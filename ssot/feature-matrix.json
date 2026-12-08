@@ -1,0 +1,857 @@
+{
+  "$schema": "schemas/feature-matrix.schema.json",
+  "schemaVersion": 1,
+  "assessment": {
+    "date": "2026-12-08",
+    "source": "src/engine/docs/research/pbt-feature-catalog.md",
+    "method": "다른 패키지 칸은 조사 문서 3절과 5절의 정성 판단이다. 근거 경로는 그 문서에 있고, 평가한 소스는 ssot/references.json의 고정 커밋이다. 버전은 고정 커밋의 매니페스트나 태그에서 읽었고, 읽을 수 없으면 비워 둔다."
+  },
+  "packages": [
+    {
+      "reference": "CsCheck",
+      "name": "CsCheck",
+      "language": "C#",
+      "registry": "nuget:CsCheck",
+      "version": "5.0.2",
+      "summary": true
+    },
+    {
+      "reference": "fscheck",
+      "name": "FsCheck",
+      "language": "F#/C#",
+      "registry": "nuget:FsCheck",
+      "version": "3.6.0",
+      "summary": true
+    },
+    {
+      "reference": "fsharp-hedgehog",
+      "name": "Hedgehog (F#)",
+      "language": "F#/C#",
+      "registry": "nuget:Hedgehog",
+      "version": "2.0.4",
+      "summary": true
+    },
+    {
+      "reference": "hypothesis",
+      "name": "Hypothesis",
+      "language": "Python",
+      "registry": "pypi:hypothesis",
+      "version": "6.170.33",
+      "summary": true
+    },
+    {
+      "reference": "rapid",
+      "name": "rapid",
+      "language": "Go",
+      "summary": false
+    },
+    {
+      "reference": "chaos_theory",
+      "name": "chaos_theory",
+      "language": "Rust",
+      "registry": "crates:chaos_theory",
+      "version": "0.5.2",
+      "summary": false
+    },
+    {
+      "reference": "ephyra",
+      "name": "ephyra",
+      "language": "Rust",
+      "registry": "crates:ephyra",
+      "version": "0.0.1",
+      "summary": true
+    },
+    {
+      "reference": "fast-check",
+      "name": "fast-check",
+      "language": "TypeScript",
+      "registry": "npm:fast-check",
+      "version": "4.11.0",
+      "summary": false
+    },
+    {
+      "reference": "proptest",
+      "name": "proptest",
+      "language": "Rust",
+      "registry": "crates:proptest",
+      "version": "1.12.0",
+      "summary": false
+    },
+    {
+      "reference": "rapidcheck",
+      "name": "rapidcheck",
+      "language": "C++",
+      "summary": false
+    },
+    {
+      "reference": "quickcheck",
+      "name": "QuickCheck",
+      "language": "Haskell",
+      "version": "2.19.0.0",
+      "summary": false
+    },
+    {
+      "reference": "haskell-hedgehog",
+      "name": "Hedgehog (Haskell)",
+      "language": "Haskell",
+      "version": "1.7",
+      "summary": false
+    },
+    {
+      "reference": "smallcheck",
+      "name": "SmallCheck",
+      "language": "Haskell",
+      "version": "1.2.2",
+      "summary": false
+    },
+    {
+      "reference": "qcheck",
+      "name": "QCheck",
+      "language": "OCaml",
+      "summary": false
+    },
+    {
+      "reference": "proper",
+      "name": "PropEr",
+      "language": "Erlang",
+      "summary": false
+    },
+    {
+      "reference": "test.check",
+      "name": "test.check",
+      "language": "Clojure",
+      "summary": false
+    },
+    {
+      "reference": "scalacheck",
+      "name": "ScalaCheck",
+      "language": "Scala",
+      "summary": false
+    }
+  ],
+  "features": [
+    {
+      "id": "generators",
+      "name": "생성기",
+      "catalog": "F1",
+      "scope": "planned",
+      "milestone": "0.1",
+      "criteria": [
+        "ux.tutorial-runs"
+      ],
+      "note": "명령형 draw와 LINQ 조합(`ADR draft-generator-api`)",
+      "cells": {
+        "CsCheck": "●(LINQ)",
+        "fscheck": "●(Arb+Gen)",
+        "fsharp-hedgehog": "●(CE/LINQ)",
+        "hypothesis": "●(strategy+draw)",
+        "rapid": "●(draw)",
+        "chaos_theory": "●(immediate)",
+        "ephyra": "●(Gen trait)",
+        "fast-check": "●(arb+`gen`)",
+        "proptest": "●(Strategy)",
+        "rapidcheck": "●(Gen+`*gen`)",
+        "quickcheck": "●(Arb)",
+        "haskell-hedgehog": "●(Gen)",
+        "smallcheck": "●(Serial)",
+        "qcheck": "●(Gen)",
+        "proper": "●(type)",
+        "test.check": "●(gen)",
+        "scalacheck": "●(Gen+Arb)"
+      }
+    },
+    {
+      "id": "derivation",
+      "name": "자동 도출",
+      "catalog": "F2",
+      "scope": "later",
+      "roadmapLater": "소스 생성기 기반 타입 자동 생성",
+      "note": "소스 생성기 기반 타입 자동 생성. 리플렉션은 AOT 원칙 때문에 기각(`ADR draft-generator-api`)",
+      "cells": {
+        "CsCheck": "○",
+        "fscheck": "●(리플렉션)",
+        "fsharp-hedgehog": "●(TypeShape)",
+        "hypothesis": "●(from_type)",
+        "rapid": "◐(Make)",
+        "chaos_theory": "●(derive)",
+        "ephyra": "●(derive)",
+        "fast-check": "○",
+        "proptest": "●(derive)",
+        "rapidcheck": "◐",
+        "quickcheck": "◐(Generic shrink)",
+        "haskell-hedgehog": "○",
+        "smallcheck": "●(Generic)",
+        "qcheck": "●(ppx)",
+        "proper": "●(spec)",
+        "test.check": "○",
+        "scalacheck": "○"
+      }
+    },
+    {
+      "id": "shrinking",
+      "name": "축소",
+      "catalog": "F3",
+      "scope": "planned",
+      "milestone": "0.1",
+      "criteria": [
+        "shrink.vs-cscheck",
+        "shrink.minimal",
+        "shrink.cost"
+      ],
+      "note": "choice-sequence 통합 축소(`ADR 0003`)",
+      "cells": {
+        "CsCheck": "●(무작위 재표본, 비결정)",
+        "fscheck": "◐(수동, Gen은 무축소)",
+        "fsharp-hedgehog": "●(rose)",
+        "hypothesis": "●(IR)",
+        "rapid": "●(bitstream)",
+        "chaos_theory": "●(tape)",
+        "ephyra": "◐(값 수준, map시 상실)",
+        "fast-check": "●(통합)",
+        "proptest": "●(ValueTree)",
+        "rapidcheck": "●(rose)",
+        "quickcheck": "◐(수동)",
+        "haskell-hedgehog": "●(rose)",
+        "smallcheck": "●(불필요)",
+        "qcheck": "●(QCheck2)",
+        "proper": "◐(타입)",
+        "test.check": "●(rose)",
+        "scalacheck": "◐(기본 무축소)"
+      }
+    },
+    {
+      "id": "replay",
+      "name": "재현 토큰",
+      "catalog": "F4",
+      "scope": "planned",
+      "milestone": "0.1",
+      "criteria": [
+        "det.same-seed",
+        "det.replay-token"
+      ],
+      "cells": {
+        "CsCheck": "●(seed)",
+        "fscheck": "●(seed,gamma)",
+        "fsharp-hedgehog": "●(+path)",
+        "hypothesis": "◐(blob, 버전 종속)",
+        "rapid": "●(seed/file)",
+        "chaos_theory": "●(replay 전체)",
+        "ephyra": "●(seed:iter)",
+        "fast-check": "●(seed+path)",
+        "proptest": "◐(파일 경유)",
+        "rapidcheck": "●(+path)",
+        "quickcheck": "◐",
+        "haskell-hedgehog": "●(+skip)",
+        "smallcheck": "–(결정적)",
+        "qcheck": "●",
+        "proper": "○",
+        "test.check": "●",
+        "scalacheck": "●"
+      }
+    },
+    {
+      "id": "regression-memory",
+      "name": "실패 영속화",
+      "catalog": "F5",
+      "scope": "planned",
+      "milestone": "0.1",
+      "criteria": [
+        "det.regression-memory"
+      ],
+      "cells": {
+        "CsCheck": "◐(Hash 캐시)",
+        "fscheck": "○",
+        "fsharp-hedgehog": "◐([Recheck] 수동)",
+        "hypothesis": "●(DB)",
+        "rapid": "●(fail file)",
+        "chaos_theory": "○",
+        "ephyra": "●(JSONL)",
+        "fast-check": "○",
+        "proptest": "●(regressions txt)",
+        "rapidcheck": "○",
+        "quickcheck": "○",
+        "haskell-hedgehog": "○",
+        "smallcheck": "○",
+        "qcheck": "○",
+        "proper": "◐(메모리)",
+        "test.check": "○",
+        "scalacheck": "○"
+      }
+    },
+    {
+      "id": "explicit-examples",
+      "name": "명시 예제",
+      "catalog": "F6",
+      "scope": "undecided",
+      "note": "요구사항의 `Examples:` 필드(`ADR 0004`)는 있으나 엔진 기능으로 정하지 않음",
+      "cells": {
+        "CsCheck": "○",
+        "fscheck": "○",
+        "fsharp-hedgehog": "◐(MSTest만)",
+        "hypothesis": "●",
+        "rapid": "○",
+        "chaos_theory": "◐(seeded)",
+        "ephyra": "◐(pool)",
+        "fast-check": "●",
+        "proptest": "◐",
+        "rapidcheck": "○",
+        "quickcheck": "○",
+        "haskell-hedgehog": "○",
+        "smallcheck": "○",
+        "qcheck": "○",
+        "proper": "◐",
+        "test.check": "○",
+        "scalacheck": "○"
+      }
+    },
+    {
+      "id": "stateful",
+      "name": "상태/모델",
+      "catalog": "F7",
+      "scope": "planned",
+      "milestone": "0.6",
+      "criteria": [
+        "stateful.model"
+      ],
+      "cells": {
+        "CsCheck": "●(+Spec)",
+        "fscheck": "◐(Experimental)",
+        "fsharp-hedgehog": "○",
+        "hypothesis": "●",
+        "rapid": "●",
+        "chaos_theory": "◐(패턴)",
+        "ephyra": "◐(+causality)",
+        "fast-check": "●(+async)",
+        "proptest": "●(별도 crate)",
+        "rapidcheck": "●",
+        "quickcheck": "◐(외부)",
+        "haskell-hedgehog": "●",
+        "smallcheck": "○",
+        "qcheck": "◐(외부)",
+        "proper": "●",
+        "test.check": "○",
+        "scalacheck": "●"
+      }
+    },
+    {
+      "id": "linearizability",
+      "name": "병렬·선형화",
+      "catalog": "F8",
+      "scope": "later",
+      "roadmapLater": "병행성(linearizability) 검사",
+      "note": "`ADR 0001`이 엔진 MVP에서 뺌",
+      "cells": {
+        "CsCheck": "●",
+        "fscheck": "○",
+        "fsharp-hedgehog": "○",
+        "hypothesis": "○",
+        "rapid": "○",
+        "chaos_theory": "○",
+        "ephyra": "○",
+        "fast-check": "●(scheduler)",
+        "proptest": "○",
+        "rapidcheck": "○",
+        "quickcheck": "○",
+        "haskell-hedgehog": "●",
+        "smallcheck": "○",
+        "qcheck": "◐(외부)",
+        "proper": "●",
+        "test.check": "○",
+        "scalacheck": "●"
+      }
+    },
+    {
+      "id": "statistics",
+      "name": "통계",
+      "catalog": "F9",
+      "scope": "undecided",
+      "cells": {
+        "CsCheck": "●(classify, χ²)",
+        "fscheck": "◐(classify)",
+        "fsharp-hedgehog": "○",
+        "hypothesis": "●(event)",
+        "rapid": "◐(로그)",
+        "chaos_theory": "◐(cover TODO)",
+        "ephyra": "●(cover 등)",
+        "fast-check": "◐(statistics)",
+        "proptest": "○",
+        "rapidcheck": "◐(tag)",
+        "quickcheck": "●",
+        "haskell-hedgehog": "●",
+        "smallcheck": "○",
+        "qcheck": "◐",
+        "proper": "●",
+        "test.check": "○",
+        "scalacheck": "◐"
+      }
+    },
+    {
+      "id": "coverage-assertion",
+      "name": "커버리지 단언",
+      "catalog": "F9'",
+      "scope": "undecided",
+      "note": "0.4 vacuity 검사와의 관계 미정",
+      "cells": {
+        "CsCheck": "○",
+        "fscheck": "○",
+        "fsharp-hedgehog": "○",
+        "hypothesis": "○",
+        "rapid": "○",
+        "chaos_theory": "◐",
+        "ephyra": "◐(health 경고)",
+        "fast-check": "○",
+        "proptest": "○",
+        "rapidcheck": "○",
+        "quickcheck": "●(Wilson)",
+        "haskell-hedgehog": "●(Wilson)",
+        "smallcheck": "○",
+        "qcheck": "○",
+        "proper": "○",
+        "test.check": "○",
+        "scalacheck": "○"
+      }
+    },
+    {
+      "id": "guided-generation",
+      "name": "유도 생성",
+      "catalog": "F10",
+      "scope": "undecided",
+      "note": "`ADR 0001`은 '이후'라고만 했고 로드맵 어디에도 없음",
+      "cells": {
+        "CsCheck": "○",
+        "fscheck": "○",
+        "fsharp-hedgehog": "○",
+        "hypothesis": "●(target, fuzz)",
+        "rapid": "◐(MakeFuzz)",
+        "chaos_theory": "●(mutation, libFuzzer)",
+        "ephyra": "●(target, coverage, 위치추정)",
+        "fast-check": "◐(bias)",
+        "proptest": "○",
+        "rapidcheck": "○",
+        "quickcheck": "○",
+        "haskell-hedgehog": "○",
+        "smallcheck": "○",
+        "qcheck": "○",
+        "proper": "●(targeted SA)",
+        "test.check": "○",
+        "scalacheck": "○"
+      }
+    },
+    {
+      "id": "runner",
+      "name": "러너",
+      "catalog": "F11",
+      "scope": "planned",
+      "milestone": "0.1",
+      "note": "프레임워크 무관, 실패는 예외(`ADR draft-engine-entry`)",
+      "cells": {
+        "CsCheck": "◐(무관, 예외)",
+        "fscheck": "●(xUnit2/3, NUnit)",
+        "fsharp-hedgehog": "●(xUnit3, NUnit, MSTest)",
+        "hypothesis": "●(pytest)",
+        "rapid": "●(go test)",
+        "chaos_theory": "●(#[test])",
+        "ephyra": "●(#[test])",
+        "fast-check": "●(vitest/jest)",
+        "proptest": "●",
+        "rapidcheck": "●(gtest 등)",
+        "quickcheck": "●",
+        "haskell-hedgehog": "●",
+        "smallcheck": "◐",
+        "qcheck": "●",
+        "proper": "●",
+        "test.check": "●",
+        "scalacheck": "●"
+      }
+    },
+    {
+      "id": "configuration",
+      "name": "env 설정",
+      "catalog": "F12",
+      "scope": "planned",
+      "milestone": "0.1",
+      "criteria": [
+        "det.no-ambient"
+      ],
+      "note": "무작위 탐색은 명시적 스위치로만",
+      "cells": {
+        "CsCheck": "●(CsCheck_*)",
+        "fscheck": "○",
+        "fsharp-hedgehog": "○",
+        "hypothesis": "●(profile, CI 자동)",
+        "rapid": "●(RAPID_*)",
+        "chaos_theory": "●(17종)",
+        "ephyra": "●(EPHYRA_*, json)",
+        "fast-check": "◐(global)",
+        "proptest": "●(PROPTEST_*)",
+        "rapidcheck": "●(RC_PARAMS)",
+        "quickcheck": "◐",
+        "haskell-hedgehog": "●(HEDGEHOG_*)",
+        "smallcheck": "○",
+        "qcheck": "◐",
+        "proper": "◐",
+        "test.check": "◐",
+        "scalacheck": "●(CLI)"
+      }
+    },
+    {
+      "id": "json-report",
+      "name": "JSON 리포트",
+      "catalog": "F13",
+      "scope": "planned",
+      "milestone": "0.2",
+      "criteria": [
+        "contract.schema",
+        "contract.tokens"
+      ],
+      "cells": {
+        "CsCheck": "◐(Tyche JSONL)",
+        "fscheck": "○",
+        "fsharp-hedgehog": "○",
+        "hypothesis": "◐(observability, 실험적)",
+        "rapid": "○",
+        "chaos_theory": "○",
+        "ephyra": "●(report JSON)",
+        "fast-check": "○(객체)",
+        "proptest": "○",
+        "rapidcheck": "○",
+        "quickcheck": "◐(Result)",
+        "haskell-hedgehog": "○",
+        "smallcheck": "◐(ADT)",
+        "qcheck": "○",
+        "proper": "◐(term)",
+        "test.check": "●(data map)",
+        "scalacheck": "○"
+      }
+    },
+    {
+      "id": "explain",
+      "name": "explain",
+      "catalog": "F13'",
+      "scope": "undecided",
+      "note": "0.2 처방형 안내, 0.9 `crit:ux.errors`와 관계 미정",
+      "cells": {
+        "CsCheck": "○",
+        "fscheck": "○",
+        "fsharp-hedgehog": "○",
+        "hypothesis": "●(무관 인자, 실패 전용 라인)",
+        "rapid": "◐(draw 로그)",
+        "chaos_theory": "◐(label 로그)",
+        "ephyra": "◐(signature)",
+        "fast-check": "◐(hint)",
+        "proptest": "○",
+        "rapidcheck": "○",
+        "quickcheck": "◐(labelledExamples)",
+        "haskell-hedgehog": "●(소스 인라인, diff)",
+        "smallcheck": "○",
+        "qcheck": "○",
+        "proper": "○",
+        "test.check": "○",
+        "scalacheck": "○"
+      }
+    },
+    {
+      "id": "health",
+      "name": "헬스 체크",
+      "catalog": "F14",
+      "scope": "planned",
+      "milestone": "0.4",
+      "cells": {
+        "CsCheck": "◐(Where 100)",
+        "fscheck": "◐(무한 재시도 위험)",
+        "fsharp-hedgehog": "◐(무한 재시도 위험)",
+        "hypothesis": "●(다수)",
+        "rapid": "◐",
+        "chaos_theory": "●(+결정성)",
+        "ephyra": "●(행동 지침형)",
+        "fast-check": "◐(hint)",
+        "proptest": "◐(설정 안내)",
+        "rapidcheck": "◐",
+        "quickcheck": "◐",
+        "haskell-hedgehog": "◐",
+        "smallcheck": "○",
+        "qcheck": "◐",
+        "proper": "◐",
+        "test.check": "◐",
+        "scalacheck": "◐"
+      }
+    },
+    {
+      "id": "async",
+      "name": "async",
+      "catalog": "F15",
+      "scope": "undecided",
+      "note": "기록된 결정 없음",
+      "cells": {
+        "CsCheck": "●",
+        "fscheck": "◐(동기 대기)",
+        "fsharp-hedgehog": "◐(블로킹 혼재)",
+        "hypothesis": "○",
+        "rapid": "○",
+        "chaos_theory": "○",
+        "ephyra": "○",
+        "fast-check": "●",
+        "proptest": "○",
+        "rapidcheck": "○",
+        "quickcheck": "◐",
+        "haskell-hedgehog": "◐",
+        "smallcheck": "○",
+        "qcheck": "○",
+        "proper": "–",
+        "test.check": "–",
+        "scalacheck": "◐"
+      }
+    },
+    {
+      "id": "oracles",
+      "name": "부가 오라클",
+      "catalog": "F16",
+      "scope": "undecided",
+      "cells": {
+        "CsCheck": "●(metamorphic, Faster, Hash, Equality)",
+        "fscheck": "◐",
+        "fsharp-hedgehog": "◐(tripping 없음)",
+        "hypothesis": "●(Ghostwriter 등)",
+        "rapid": "◐",
+        "chaos_theory": "◐",
+        "ephyra": "●(메타검증, 위치추정)",
+        "fast-check": "◐",
+        "proptest": "◐",
+        "rapidcheck": "○",
+        "quickcheck": "◐",
+        "haskell-hedgehog": "◐(tripping)",
+        "smallcheck": "●(exists)",
+        "qcheck": "◐(make_neg)",
+        "proper": "●(check_spec)",
+        "test.check": "○",
+        "scalacheck": "◐(exists)"
+      }
+    },
+    {
+      "id": "agent-support",
+      "name": "에이전트 지원",
+      "catalog": "F17",
+      "scope": "planned",
+      "milestone": "0.2",
+      "criteria": [
+        "ux.persona-walkthrough",
+        "contract.tokens"
+      ],
+      "cells": {
+        "CsCheck": "●(AGENTS.md, llms.txt, 플러그인)",
+        "fscheck": "○",
+        "fsharp-hedgehog": "◐(Copilot chatmode)",
+        "hypothesis": "◐(.claude 명령)",
+        "rapid": "○",
+        "chaos_theory": "○(TODO)",
+        "ephyra": "●(STARTUP, CLI 0/1/2)",
+        "fast-check": "◐(skill 문서)",
+        "proptest": "○",
+        "rapidcheck": "○",
+        "quickcheck": "○",
+        "haskell-hedgehog": "○",
+        "smallcheck": "○",
+        "qcheck": "○",
+        "proper": "○",
+        "test.check": "○",
+        "scalacheck": "○"
+      }
+    },
+    {
+      "id": "meta-checks",
+      "name": "메타 검증",
+      "catalog": "F18",
+      "scope": "undecided",
+      "cells": {
+        "CsCheck": "○",
+        "fscheck": "○",
+        "fsharp-hedgehog": "○",
+        "hypothesis": "◐",
+        "rapid": "○",
+        "chaos_theory": "●(결정성 재생)",
+        "ephyra": "●(check_generator/shrinker)",
+        "fast-check": "○",
+        "proptest": "○",
+        "rapidcheck": "○",
+        "quickcheck": "○",
+        "haskell-hedgehog": "○",
+        "smallcheck": "○",
+        "qcheck": "◐(shrink invariant)",
+        "proper": "○",
+        "test.check": "○",
+        "scalacheck": "○"
+      }
+    },
+    {
+      "id": "platform",
+      "name": "플랫폼(.NET)",
+      "catalog": "F19",
+      "scope": "planned",
+      "milestone": "0.9",
+      "criteria": [
+        "pkg.aot"
+      ],
+      "note": "net11.0, C# 15, AOT",
+      "cells": {
+        "CsCheck": "●(net10/11, AOT)",
+        "fscheck": "◐(ns2.0~net8)",
+        "fsharp-hedgehog": "◐(net8)",
+        "hypothesis": "–",
+        "rapid": "–",
+        "chaos_theory": "–",
+        "ephyra": "–",
+        "fast-check": "–",
+        "proptest": "–",
+        "rapidcheck": "–",
+        "quickcheck": "–",
+        "haskell-hedgehog": "–",
+        "smallcheck": "–",
+        "qcheck": "–",
+        "proper": "–",
+        "test.check": "–",
+        "scalacheck": "–"
+      }
+    },
+    {
+      "id": "vacuity-gate",
+      "name": "공허한 property 거부",
+      "scope": "planned",
+      "milestone": "0.4",
+      "criteria": [
+        "gate.vacuity-recall",
+        "gate.vacuity-false-positive",
+        "gate.mutation"
+      ],
+      "note": "약속 2. 조사 문서 5절의 공백",
+      "cells": {
+        "CsCheck": "○",
+        "fscheck": "○",
+        "fsharp-hedgehog": "○",
+        "hypothesis": "○",
+        "rapid": "○",
+        "chaos_theory": "◐",
+        "ephyra": "◐(health 경고)",
+        "fast-check": "○",
+        "proptest": "○",
+        "rapidcheck": "○",
+        "quickcheck": "◐(checkCoverage)",
+        "haskell-hedgehog": "◐(cover)",
+        "smallcheck": "○",
+        "qcheck": "○",
+        "proper": "○",
+        "test.check": "○",
+        "scalacheck": "○"
+      }
+    },
+    {
+      "id": "requirement-tracing",
+      "name": "요구사항 추적",
+      "scope": "planned",
+      "milestone": "0.3",
+      "criteria": [
+        "trace.analyzer",
+        "trace.report",
+        "dogfood.requirements"
+      ],
+      "note": "조사 문서 5절: 전 생태계에 없음",
+      "cells": {
+        "CsCheck": "○",
+        "fscheck": "○",
+        "fsharp-hedgehog": "○",
+        "hypothesis": "○",
+        "rapid": "○",
+        "chaos_theory": "○",
+        "ephyra": "○",
+        "fast-check": "○",
+        "proptest": "○",
+        "rapidcheck": "○",
+        "quickcheck": "○",
+        "haskell-hedgehog": "○",
+        "smallcheck": "○",
+        "qcheck": "○",
+        "proper": "○",
+        "test.check": "○",
+        "scalacheck": "○"
+      }
+    },
+    {
+      "id": "red-proof",
+      "name": "red 증명과 약화 탐지",
+      "scope": "planned",
+      "milestone": "0.5",
+      "criteria": [
+        "red.proof",
+        "guard.weakening",
+        "agent.false-green"
+      ],
+      "note": "약속 3. 조사 문서 5절",
+      "cells": {
+        "CsCheck": "○",
+        "fscheck": "○",
+        "fsharp-hedgehog": "○",
+        "hypothesis": "○",
+        "rapid": "○",
+        "chaos_theory": "○",
+        "ephyra": "○",
+        "fast-check": "○",
+        "proptest": "○",
+        "rapidcheck": "○",
+        "quickcheck": "○",
+        "haskell-hedgehog": "○",
+        "smallcheck": "○",
+        "qcheck": "◐(make_neg)",
+        "proper": "◐(fails)",
+        "test.check": "○",
+        "scalacheck": "○"
+      }
+    }
+  ],
+  "measurements": [
+    {
+      "id": "shrink-reached",
+      "question": "shrinking-challenge 13과제에서 최소 반례에 도달한 과제 수(seed 0~99)",
+      "subject": "experiment",
+      "experiment": "choice-sequence-shrink",
+      "commit": "e195acf",
+      "date": "2026-12-08",
+      "proofmark": "12/13",
+      "others": [
+        {
+          "package": "CsCheck",
+          "version": "5.0.2",
+          "settings": "iter 1e5, 하니스 기본값",
+          "value": "2/13"
+        }
+      ],
+      "note": "민감도: CsCheck iter 1e7에서 6/13, 1e3에서 0/13. 3과제의 차이는 축소가 아니라 탐색 분포에서 온다"
+    },
+    {
+      "id": "shrink-calls",
+      "question": "둘 다 최소에 도달한 실행의 축소 호출 수 비율 중앙값(Proofmark ÷ CsCheck)",
+      "subject": "experiment",
+      "experiment": "choice-sequence-shrink",
+      "commit": "e195acf",
+      "date": "2026-12-08",
+      "proofmark": "0.30",
+      "others": [
+        {
+          "package": "CsCheck",
+          "version": "5.0.2",
+          "settings": "iter 1e5",
+          "value": "1 (기준)"
+        }
+      ],
+      "note": "iter 1e3에서는 9.57로 역전. 1e5 이상에서만 성립"
+    },
+    {
+      "id": "same-seed-bytes",
+      "question": "같은 seed로 두 번 돌린 결과 파일이 바이트 단위로 같은가",
+      "subject": "experiment",
+      "experiment": "choice-sequence-shrink",
+      "commit": "e195acf",
+      "date": "2026-12-08",
+      "proofmark": "같음",
+      "others": []
+    }
+  ]
+}

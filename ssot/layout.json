@@ -14,7 +14,7 @@
     {
       "path": "README.md",
       "kind": "source",
-      "purpose": "저장소 소개와 폴더 지도"
+      "purpose": "저장소 소개와 폴더 지도. 기능 비교 구역만 생성(matrix render)"
     },
     {
       "path": "LICENSE",
@@ -97,6 +97,13 @@
       "path": "docs",
       "kind": "source",
       "purpose": "저장소 전체의 설명 문서(원본 아님). 두 컴포넌트 이상에 걸치는 것만"
+    },
+    {
+      "path": "docs/feature-matrix.md",
+      "kind": "generated",
+      "purpose": "기능 비교표 전체: 비교 버전, 고정 커밋, 기준 연결, 측정값",
+      "origin": "ssot/feature-matrix.json, ssot/roadmap.json, ssot/references.json, results/",
+      "regenerate": "dotnet tasks.cs -- matrix render"
     },
     {
       "path": "docs/repo-layout.md",

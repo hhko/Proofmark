@@ -1,6 +1,7 @@
 {
   "$schema": "schemas/roadmap.schema.json",
   "schemaVersion": 2,
+  "current": "pre-0.1",
   "promises": [
     {
       "id": "determinism",

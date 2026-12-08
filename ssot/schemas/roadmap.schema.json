@@ -6,7 +6,8 @@
     "schemaVersion",
     "promises",
     "customers",
-    "milestones"
+    "milestones",
+    "current"
   ],
   "additionalProperties": false,
   "properties": {
@@ -140,6 +141,10 @@
           }
         }
       }
+    },
+    "current": {
+      "type": "string",
+      "description": "지금 진행 중인 마일스톤. 닫기 절차는 AGENTS.md"
     }
   }
 }

@@ -16,5 +16,7 @@ ADR(결정 기록)의 목록입니다. ADR은 결정의 이유만 담습니다. 
 | `ADR 0009` | 규칙은 강제하는 곳이 소유하고, ADR은 이유만 담는다 | 유효 | `ADR 0007`을 보완, `ADR 0008`을 보완, `ADR 0010`이 보완 | ssot/adr/0009-rules-owned-by-enforcers.md |
 | `ADR 0010` | 검사한다고 적은 규칙은 먼저 실패하는 것을 보인다 | 유효 | `ADR 0009`을 보완 | ssot/adr/0010-rules-proven-red-first.md |
 | `ADR draft-csharp15-enforcement` | C# 15를 빌드가 강제하고, 컴파일러가 불러오는 구성 요소만 netstandard2.0 | 초안 | `ADR 0010`을 보완 | ssot/adr/draft-csharp15-enforcement.md |
+| `ADR draft-engine-entry` | 0.1 엔진의 진입점, 기본 seed, 실행 예산, 실패 메시지, 패키지 구성 | 초안 |  | ssot/adr/draft-engine-entry.md |
+| `ADR draft-feature-matrix` | 기능 비교표를 원본에서 생성하고, 마일스톤 단위로 닫는다 | 초안 | `ADR 0010`을 보완 | ssot/adr/draft-feature-matrix.md |
 | `ADR draft-generator-api` | 생성기 API: Gen 값 하나에 명령형 draw와 LINQ, 구간은 자동 | 초안 |  | ssot/adr/draft-generator-api.md |
 | `ADR draft-product-identifiers` | 제품 식별자: property ID, 재현 토큰, 회귀 기억, 리포트, 요구사항 연결 | 초안 | `ADR 0004`을 보완, `ADR 0008`을 보완 | ssot/adr/draft-product-identifiers.md |

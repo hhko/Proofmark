@@ -1,0 +1,217 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Feature matrix: Proofmark against other PBT packages",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "assessment",
+    "packages",
+    "features",
+    "measurements"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "assessment": {
+      "type": "object",
+      "required": [
+        "date",
+        "source",
+        "method"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "date": {
+          "type": "string",
+          "format": "date"
+        },
+        "source": {
+          "type": "string"
+        },
+        "method": {
+          "type": "string"
+        }
+      }
+    },
+    "packages": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "reference",
+          "name",
+          "language",
+          "summary"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "reference": {
+            "type": "string",
+            "description": "ssot/references.json의 dir. 고정 커밋은 거기서 온다"
+          },
+          "name": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string",
+            "description": "패키지 관리자의 버전. 모르면 비운다"
+          },
+          "summary": {
+            "type": "boolean",
+            "description": "README 요약표에 넣을지"
+          },
+          "registry": {
+            "type": "string",
+            "pattern": "^(nuget|pypi|crates|npm):[A-Za-z0-9_.-]+$",
+            "description": "새 버전을 조회할 패키지 저장소. 없으면 git 태그로 조회"
+          }
+        }
+      }
+    },
+    "features": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "scope",
+          "cells"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "catalog": {
+            "type": "string",
+            "description": "조사 문서의 분류 표시(F1…). 식별자가 아님"
+          },
+          "scope": {
+            "enum": [
+              "planned",
+              "later",
+              "undecided",
+              "out"
+            ]
+          },
+          "milestone": {
+            "type": "string"
+          },
+          "roadmapLater": {
+            "type": "string",
+            "description": "scope가 later일 때 roadmap.json later의 항목"
+          },
+          "criteria": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "note": {
+            "type": "string"
+          },
+          "cells": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^[●◐○–]"
+            }
+          }
+        }
+      }
+    },
+    "measurements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "question",
+          "subject",
+          "experiment",
+          "commit",
+          "date",
+          "proofmark",
+          "others"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$"
+          },
+          "question": {
+            "type": "string"
+          },
+          "subject": {
+            "enum": [
+              "experiment",
+              "product"
+            ],
+            "description": "experiment면 실험 엔진의 값이고 제품의 값이 아니다"
+          },
+          "commit": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{7,40}$"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "proofmark": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "others": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "package",
+                "version",
+                "value"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "package": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "string"
+                },
+                "settings": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "experiment": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$",
+            "description": "측정한 실험의 slug(exp:)"
+          }
+        }
+      }
+    }
+  }
+}

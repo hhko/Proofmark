@@ -3,6 +3,7 @@ using RepoTools.Core;
 using RepoTools.Experiments;
 using RepoTools.Ids;
 using RepoTools.Layout;
+using RepoTools.Matrix;
 using RepoTools.Quality;
 using RepoTools.Reference;
 using RepoTools.Schemas;
@@ -78,6 +79,18 @@ internal static class RuleCases
 
     static string RoadmapDoc() => File.ReadAllText(Repo.P(Quality.Quality.RoadmapDocPath)).ReplaceLineEndings("\n");
     static string SourcesDoc() => File.ReadAllText(Repo.P(Sources.SourcesDocPath)).ReplaceLineEndings("\n");
+    static string? Text(string rel) => File.Exists(Repo.P(rel)) ? File.ReadAllText(Repo.P(rel)).ReplaceLineEndings("\n") : null;
+
+    static readonly Lazy<MatrixFile> MatrixSource = new(() => Matrix.Matrix.Load());
+
+    static List<string> LintMatrix(Func<Feature, Feature> change)
+    {
+        var m = MatrixSource.Value;
+        return Matrix.Matrix.Lint(m with { Features = [change(m.Features[0]), .. m.Features.Skip(1)] }, Roadmap.Value, Criteria.Value, Sources.Load());
+    }
+
+    static List<string> MatrixGenerated(Func<string, string> readme) =>
+        MatrixCommands.GeneratedProblems(readme(Text(MatrixDoc.ReadmePath)!), Text(MatrixDoc.DocPath), MatrixSource.Value, Roadmap.Value, Quality.Quality.LoadResults(), Sources.Load());
 
     public static readonly RuleCase[] All =
     [
@@ -128,6 +141,7 @@ internal static class RuleCases
 
         Red(Rules.CriteriaFile, "unknown milestone", () => Quality.Quality.Lint(Roadmap.Value, WithFirst(c => c with { Milestone = "9.9" }), null)),
         Red(Rules.CriteriaFile, "relative without baseline", () => Quality.Quality.Lint(Roadmap.Value, WithFirst(c => c with { Rule = "relative", Baseline = null }), null)),
+        Red(Rules.CriteriaFile, "current is not a milestone", () => Quality.Quality.Lint(Roadmap.Value with { Current = "9.9" }, Criteria.Value, null)),
         Green(Rules.CriteriaFile, "repository criteria", () => Quality.Quality.Lint(Roadmap.Value, Criteria.Value, null)),
 
         Red(Rules.CriteriaChange, "criterion deleted", () => Quality.Quality.Lint(Roadmap.Value, WithFirst(_ => null), Criteria.Value)),
@@ -152,5 +166,15 @@ internal static class RuleCases
         Red(Rules.ReferenceSources, "table edited by hand", () => One(ReferenceCommands.SourcesProblem(SourcesDoc().Replace("| CsCheck |", "| CsCheck2 |"), Sources.Load()))),
         Red(Rules.ReferenceSources, "no generated region", () => One(ReferenceCommands.SourcesProblem("# Sources\n", Sources.Load()))),
         Green(Rules.ReferenceSources, "repository SOURCES.md", () => One(ReferenceCommands.SourcesProblem(SourcesDoc(), Sources.Load()))),
+
+        Red(Rules.MatrixData, "planned without milestone", () => LintMatrix(f => f with { Scope = "planned", Milestone = null, RoadmapLater = null })),
+        Red(Rules.MatrixData, "unknown criterion", () => LintMatrix(f => f with { Scope = "planned", Milestone = "0.1", RoadmapLater = null, Criteria = ["no.such"] })),
+        Red(Rules.MatrixData, "package without a cell", () => LintMatrix(f => f with { Cells = f.Cells.Skip(1).ToDictionary() })),
+        Red(Rules.MatrixData, "later not on the roadmap", () => LintMatrix(f => f with { Scope = "later", Milestone = null, Criteria = null, RoadmapLater = "no such item" })),
+        Green(Rules.MatrixData, "repository matrix", () => Matrix.Matrix.Lint(MatrixSource.Value, Roadmap.Value, Criteria.Value, Sources.Load())),
+
+        Red(Rules.MatrixGenerated, "README table edited by hand", () => MatrixGenerated(r => r.Replace("| ○ 0/3 | 0.1 |", "| ● 3/3 | 0.1 |"))),
+        Red(Rules.MatrixGenerated, "README without region", () => MatrixGenerated(r => r.Replace(MatrixDoc.RegionStart, ""))),
+        Green(Rules.MatrixGenerated, "repository README and doc", () => MatrixGenerated(r => r)),
     ];
 }

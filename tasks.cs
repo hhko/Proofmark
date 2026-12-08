@@ -20,6 +20,9 @@
 #:include tools/RepoTools/Layout/Layout.cs
 #:include tools/RepoTools/Layout/LayoutCommands.cs
 #:include tools/RepoTools/Layout/LayoutDoc.cs
+#:include tools/RepoTools/Matrix/Matrix.cs
+#:include tools/RepoTools/Matrix/MatrixCommands.cs
+#:include tools/RepoTools/Matrix/MatrixDoc.cs
 #:include tools/RepoTools/Quality/Quality.cs
 #:include tools/RepoTools/Quality/QualityCommands.cs
 #:include tools/RepoTools/Quality/RoadmapDoc.cs

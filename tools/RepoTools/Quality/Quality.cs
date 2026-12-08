@@ -5,7 +5,7 @@ using RepoTools.Core;
 namespace RepoTools.Quality;
 
 /// <summary>ssot/roadmap.json: 고객과 마일스톤(순서가 곧 진행 순서)의 단일 원천.</summary>
-internal sealed record RoadmapFile(int SchemaVersion, List<Promise> Promises, List<Customer> Customers, List<Milestone> Milestones, List<string>? Later = null);
+internal sealed record RoadmapFile(int SchemaVersion, List<Promise> Promises, List<Customer> Customers, List<Milestone> Milestones, List<string>? Later = null, string? Current = null);
 
 /// <summary>README "세 가지 약속"의 식별자. 문장은 README가 소유하고, 이름과 순서가 README와 같은지 refs check가 본다.</summary>
 internal sealed record Promise(string Id, string Name);
@@ -118,6 +118,7 @@ internal static class Quality
         foreach (var m in roadmap.Milestones)
             foreach (var c in m.Customers.Where(c => !customerIds.Contains(c)))
                 problems.Add(F(Msg.T("criteria.unknownCustomer", ("mId", m.Id), ("c", c))));
+        if (roadmap.Current is not { } current || !milestoneIds.Contains(current)) problems.Add(F(Msg.T("criteria.unknownCurrent", ("current", roadmap.Current ?? ""))));
         foreach (var d in milestoneIds.GroupBy(x => x).Where(g => g.Count() > 1))
             problems.Add(F(Msg.T("criteria.duplicateMilestone", ("dKey", d.Key))));
 

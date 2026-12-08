@@ -1,0 +1,140 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using RepoTools.Core;
+using RepoTools.Quality;
+using RepoTools.Reference;
+
+namespace RepoTools.Matrix;
+
+/// <summary>matrix check, matrix render, reference outdated.</summary>
+internal static partial class MatrixCommands
+{
+    static string? Read(string rel) => File.Exists(Repo.P(rel)) ? File.ReadAllText(Repo.P(rel)).ReplaceLineEndings("\n") : null;
+
+    /// <summary>README의 생성 구역과 docs/feature-matrix.md가 원본에서 만든 것과 같은가(순수 함수).</summary>
+    internal static List<string> GeneratedProblems(string? readme, string? doc, MatrixFile m, RoadmapFile roadmap, List<Result> results, SourcesFile sources)
+    {
+        List<string> problems = [];
+        void P(string message) => problems.Add(Rules.Tag(Rules.MatrixGenerated, message));
+        var filled = readme is null ? null : MatrixDoc.FillReadme(readme, MatrixDoc.Summary(m, roadmap, results, sources));
+        if (filled is null) P(Msg.T("matrix.noRegion", ("path", MatrixDoc.ReadmePath), ("start", MatrixDoc.RegionStart)));
+        else if (filled != readme) P(Msg.T("matrix.stale", ("path", MatrixDoc.ReadmePath)));
+        if (doc != MatrixDoc.Full(m, roadmap, results, sources)) P(Msg.T("matrix.stale", ("path", MatrixDoc.DocPath)));
+        return problems;
+    }
+
+    public static int Check(Args a)
+    {
+        a.Only();
+        var m = Matrix.Load();
+        var roadmap = Quality.Quality.LoadRoadmap();
+        var sources = Sources.Load();
+        var problems = Matrix.Lint(m, roadmap, Quality.Quality.LoadCriteria(), sources);
+        problems.AddRange(GeneratedProblems(Read(MatrixDoc.ReadmePath), Read(MatrixDoc.DocPath), m, roadmap, Quality.Quality.LoadResults(), sources));
+        foreach (var p in problems) Console.WriteLine("✗ " + p);
+        Console.WriteLine(problems.Count == 0 ? Msg.T("matrix.ok", ("features", m.Features.Count), ("packages", m.Packages.Count)) : Msg.T("matrix.problems", ("count", problems.Count)));
+        return problems.Count == 0 ? 0 : 1;
+    }
+
+    public static int Render(Args a)
+    {
+        a.Only("dry-run");
+        var m = Matrix.Load();
+        var roadmap = Quality.Quality.LoadRoadmap();
+        var sources = Sources.Load();
+        var lint = Matrix.Lint(m, roadmap, Quality.Quality.LoadCriteria(), sources);
+        if (lint.Count > 0) throw new ToolException(string.Join(Environment.NewLine, lint));
+        var results = Quality.Quality.LoadResults();
+        var readme = Read(MatrixDoc.ReadmePath);
+        var filled = (readme is null ? null : MatrixDoc.FillReadme(readme, MatrixDoc.Summary(m, roadmap, results, sources)))
+            ?? throw new ToolException(Msg.T("matrix.noRegion", ("path", MatrixDoc.ReadmePath), ("start", MatrixDoc.RegionStart)));
+        foreach (var (path, text) in new[] { (MatrixDoc.ReadmePath, filled), (MatrixDoc.DocPath, MatrixDoc.Full(m, roadmap, results, sources)) })
+        {
+            Console.WriteLine("> write " + path);
+            if (!a.Has("dry-run")) File.WriteAllText(Repo.P(path), text);
+        }
+        return 0;
+    }
+
+    [GeneratedRegex(@"\d+(\.\d+)*")]
+    private static partial Regex VersionPart();
+
+    /// <summary>태그 이름에서 버전 숫자열을 뽑는다(v5.0.2, CsCheck-5.0.2, 5.0.2 모두 5.0.2). 숫자가 없으면 null.</summary>
+    internal static Version? ParseTag(string tag)
+    {
+        var m = VersionPart().Match(tag);
+        if (!m.Success) return null;
+        var parts = m.Value.Split('.').Take(4).Select(p => int.TryParse(p, out var n) ? n : 0).ToList();
+        while (parts.Count < 2) parts.Add(0);
+        return new Version(string.Join('.', parts));
+    }
+
+    /// <summary>패키지 저장소의 최신 안정 버전을 묻는 주소와, 응답 JSON에서 버전을 꺼내는 방법.</summary>
+    internal static (string Url, Func<JsonElement, string?> Pick)? RegistryQuery(string registry)
+    {
+        var colon = registry.IndexOf(':');
+        var (kind, id) = (registry[..colon], registry[(colon + 1)..]);
+        return kind switch
+        {
+            "nuget" => ($"https://api.nuget.org/v3-flatcontainer/{id.ToLowerInvariant()}/index.json",
+                j => j.GetProperty("versions").EnumerateArray().Select(v => v.GetString()!).LastOrDefault(v => !v.Contains('-'))),
+            "pypi" => ($"https://pypi.org/pypi/{id}/json", j => j.GetProperty("info").GetProperty("version").GetString()),
+            "crates" => ($"https://crates.io/api/v1/crates/{id}", j => j.GetProperty("crate").GetProperty("max_stable_version").GetString()),
+            "npm" => ($"https://registry.npmjs.org/{id}/latest", j => j.GetProperty("version").GetString()),
+            _ => null,
+        };
+    }
+
+    static string? LatestFromRegistry(string registry)
+    {
+        if (RegistryQuery(registry) is not { } q) return null;
+        Console.WriteLine("> GET " + q.Url);
+        using HttpClient http = new() { Timeout = TimeSpan.FromSeconds(30) };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("proofmark-repotools");
+        try
+        {
+            using var doc = JsonDocument.Parse(http.GetStringAsync(q.Url).GetAwaiter().GetResult());
+            return q.Pick(doc.RootElement);
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException or KeyNotFoundException or InvalidOperationException) { return null; }
+    }
+
+    static string? LatestFromTags(string repo)
+    {
+        string[] args = ["ls-remote", "--tags", "--refs", "https://github.com/" + repo];
+        Console.WriteLine("> " + Proc.Format("git", args));
+        var (code, output, _) = Proc.Capture("git", args);
+        if (code != 0) return null;
+        var tags = output.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(l => l[(l.LastIndexOf('/') + 1)..].Trim())
+            .Where(t => ParseTag(t) is not null)
+            .ToList();
+        return tags.Count == 0 ? "" : tags.MaxBy(ParseTag);
+    }
+
+    /// <summary>
+    /// 비교 버전을 상류의 최신 버전과 대조한다. 패키지 저장소가 있으면 거기서, 없으면 git 태그에서 찾는다.
+    /// 네트워크가 필요하므로 doctor와 커밋 훅에 들지 않는다. 반환: 0 모두 최신 · 2 재평가할 패키지가 있음 · 1 조회 실패.
+    /// </summary>
+    public static int Outdated(Args a)
+    {
+        a.Only("only");
+        var m = Matrix.Load();
+        var sources = Sources.Load();
+        var only = a.Get("only")?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var stale = 0;
+        var failed = 0;
+        foreach (var p in m.Packages.Where(p => only is null || only.Contains(p.Reference)))
+        {
+            var latest = p.Registry is { } reg ? LatestFromRegistry(reg) : LatestFromTags(sources.Repos.First(r => r.Dir == p.Reference).Repo);
+            if (latest is null) { failed++; Console.WriteLine("✗ " + Msg.T("outdated.failed", ("name", p.Name))); continue; }
+            if (latest.Length == 0) { Console.WriteLine("  " + Msg.T("outdated.noTags", ("name", p.Name))); continue; }
+            var (have, upstream) = (p.Version is null ? null : ParseTag(p.Version), ParseTag(latest));
+            if (have is null) Console.WriteLine("  " + Msg.T("outdated.noVersion", ("name", p.Name), ("latest", latest)));
+            else if (upstream > have) { stale++; Console.WriteLine("  " + Msg.T("outdated.newer", ("name", p.Name), ("version", p.Version), ("latest", latest))); }
+            else Console.WriteLine("  " + Msg.T("outdated.current", ("name", p.Name), ("version", p.Version)));
+        }
+        Console.WriteLine(Msg.T("outdated.summary", ("stale", stale), ("failed", failed)));
+        return failed > 0 ? 1 : stale > 0 ? 2 : 0;
+    }
+}

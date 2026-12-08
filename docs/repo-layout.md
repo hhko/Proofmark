@@ -13,7 +13,7 @@ git으로 추적합니다. 사람이 편집하고 리뷰합니다.
 |---|---|---|
 | `AGENTS.md` | 저장소 전체 에이전트 규칙의 원본(모든 코딩 에이전트 공용) |  |
 | `CLAUDE.md` | Claude Code 진입점: @AGENTS.md 가져오기 + Claude 전용 설정만 |  |
-| `README.md` | 저장소 소개와 폴더 지도 |  |
+| `README.md` | 저장소 소개와 폴더 지도. 기능 비교 구역만 생성(matrix render) |  |
 | `LICENSE` | MIT 라이선스 전문 |  |
 | `THIRD-PARTY-NOTICES.md` | 포팅한 서드파티 코드의 저작권과 라이선스 |  |
 | `.gitignore` | git 무시 규칙. 이 파일의 분류와 일치해야 함(layout check) |  |
@@ -47,6 +47,7 @@ git으로 추적하지만 직접 편집하지 않습니다. 원본에서 다시 
 | 경로 | 목적 | 원천 · 재생성 |
 |---|---|---|
 | `ssot/roadmap.md` | 로드맵 문서. 문장은 사람이 쓰고 표시된 구역의 표만 생성(부분 생성) | `ssot/roadmap.json, ssot/release-criteria.json` · `dotnet tasks.cs -- roadmap render` |
+| `docs/feature-matrix.md` | 기능 비교표 전체: 비교 버전, 고정 커밋, 기준 연결, 측정값 | `ssot/feature-matrix.json, ssot/roadmap.json, ssot/references.json, results/` · `dotnet tasks.cs -- matrix render` |
 | `docs/repo-layout.md` | 이 폴더 정책의 사람용 문서 | `ssot/layout.json` · `dotnet tasks.cs -- layout render` |
 | `docs/glossary.md` | 용어집의 사람용 문서 | `ssot/glossary.json` · `dotnet tasks.cs -- glossary render` |
 | `docs/experiments.md` | 모든 실험의 색인 | `experiments/**/experiment.json, src/*/experiments/**/experiment.json (archive 포함)` · `dotnet tasks.cs -- experiments render` |
