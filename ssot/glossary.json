@@ -7,11 +7,19 @@
       "src/**/*.cs",
       "src/**/*.md",
       "experiments/**/*.md",
-      "tests/**/*.cs"
+      "tests/**/*.cs",
+      "docs/**/*.md",
+      "tools/**/*.cs",
+      "reference/SOURCES.md",
+      "tasks.cs"
     ],
     "exclude": [
       "src/*/docs/research/**",
-      "docs/glossary.md"
+      "docs/research/**",
+      "docs/glossary.md",
+      "docs/repo-layout.md",
+      "docs/experiments.md",
+      "docs/decisions.md"
     ]
   },
   "terms": [

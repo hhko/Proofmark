@@ -125,7 +125,7 @@
     {
       "path": "src/*/docs/research",
       "kind": "source",
-      "purpose": "컴포넌트 조사 노트. 라이브러리별 노트는 libraries/<references.json의 dir>.md"
+      "purpose": "컴포넌트 조사 노트. 라이브러리별 노트는 libraries/<references.json의 dir>.md. 날짜 있는 스냅숏(머리에 기준 커밋), 규칙의 원천이 아님"
     },
     {
       "path": "src/*/benchmarks",
@@ -165,7 +165,7 @@
     {
       "path": "docs/research",
       "kind": "source",
-      "purpose": "컴포넌트를 가로지르는 조사(기준치 근거 등)"
+      "purpose": "컴포넌트를 가로지르는 조사(기준치 근거 등). 날짜 있는 스냅숏(머리에 기준 커밋), 규칙의 원천이 아님"
     },
     {
       "path": "docs/experiments.md",

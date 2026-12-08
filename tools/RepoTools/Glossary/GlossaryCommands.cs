@@ -30,11 +30,12 @@ internal static class GlossaryCommands
             var full = Repo.P(path);
             if (!File.Exists(full)) continue;
             var lines = File.ReadAllLines(full);
+            var isCode = path.EndsWith(".cs", StringComparison.Ordinal);
             for (var i = 0; i < lines.Length; i++)
             {
                 if (lines[i].Contains(Glossary.IgnoreMarker, StringComparison.Ordinal)) continue;
                 foreach (var (word, term, regex) in rules)
-                    if (regex.Match(lines[i]) is { Success: true } m)
+                    if (regex.Match(lines[i]) is { Success: true } m && !(isCode && IsQualifiedName(lines[i], m)))
                     {
                         problems++;
                         Console.WriteLine($"✗ {path}:{i + 1}:{m.Index + 1} '{m.Value}' → '{term.TermName}' ({term.Id})");
@@ -55,6 +56,10 @@ internal static class GlossaryCommands
             : $"glossary: 문제 {problems}건 (허용하려면 그 줄에 {Glossary.IgnoreMarker} 주석)");
         return problems == 0 ? 0 : 1;
     }
+
+    /// <summary>코드에서 점이나 경로로 이어진 이름(RepoTools.Core.Repo, tools/RepoTools/Core/Args.cs)의 일부는 용어가 아니라 식별자다. 사람이 읽는 문자열과 주석만 용어 검사 대상이다.</summary>
+    static bool IsQualifiedName(string line, System.Text.RegularExpressions.Match m) =>
+        (m.Index > 0 && line[m.Index - 1] is '.' or '/') || (m.Index + m.Length < line.Length && line[m.Index + m.Length] is '.' or '/');
 
     public static int Render(Args a)
     {

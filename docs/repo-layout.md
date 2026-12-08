@@ -31,13 +31,13 @@ git으로 추적합니다. 사람이 편집하고 리뷰합니다.
 | `src` | 제품 컴포넌트 |  |
 | `src/*` | 컴포넌트 하나: 프로젝트, 테스트, 벤치마크, ssot/, docs/를 함께 둠(지역성) |  |
 | `src/*/ssot/adr` | 컴포넌트 전용 결정(ADR). 번호는 저장소 전체 순번을 따름 |  |
-| `src/*/docs/research` | 컴포넌트 조사 노트. 라이브러리별 노트는 libraries/<references.json의 dir>.md |  |
+| `src/*/docs/research` | 컴포넌트 조사 노트. 라이브러리별 노트는 libraries/<references.json의 dir>.md. 날짜 있는 스냅숏(머리에 기준 커밋), 규칙의 원천이 아님 |  |
 | `src/*/benchmarks` | 그 컴포넌트를 재는 측정 장비(하니스, 말뭉치, 에이전트 과제). 측정 대상과 함께 바뀜 |  |
 | `src/*/benchmarks/baselines` | 사람이 승인한 벤치마크 기준값. 측정 커밋, 머신, SDK를 함께 기록 |  |
 | `tests` | 컴포넌트를 가로지르는 E2E 테스트만 |  |
 | `examples` | 적용 사례. order-service는 튜토리얼 코드의 원본(공개 학습용). 평가용 정답을 두지 않음 |  |
 | `docs/tutorials` | 고객 튜토리얼. NN-slug/에 본문과 walkthrough/(페르소나 시나리오). 코드는 examples에서 끌어옴 |  |
-| `docs/research` | 컴포넌트를 가로지르는 조사(기준치 근거 등) |  |
+| `docs/research` | 컴포넌트를 가로지르는 조사(기준치 근거 등). 날짜 있는 스냅숏(머리에 기준 커밋), 규칙의 원천이 아님 |  |
 | `tools` | 저장소 도구(제품 아님). tasks.cs가 컴파일 |  |
 
 ## 생성물 (`generated`)

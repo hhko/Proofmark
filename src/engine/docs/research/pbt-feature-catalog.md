@@ -1,5 +1,7 @@
 # 기존 PBT 패키지 기능 카탈로그 (LLM-TDD 관점)
 
+> 스냅숏(2026-12-08, 커밋 8aa04c0 기준). 조사 당시의 기록이며 규칙의 원천이 아닙니다. 낡아도 고치지 않고, 다시 조사하면 이 줄을 새로 씁니다. 현재 규칙은 `AGENTS.md`와 `ssot/`에 있습니다.
+
 - 작성일: 2026-12-08
 - 근거: `reference/` 소스(고정 커밋은 `reference/SOURCES.md`) 직접 분석 + codebase-memory-mcp 인덱스(19개 프로젝트)
 - 관점: **"LLM 코딩 에이전트가 요구사항으로부터 property를 쓰고, TDD 루프(red → green → refactor)로 구현한다"** 는 사용 시나리오

@@ -18,6 +18,9 @@ internal static partial class IdsCommands
     [GeneratedRegex(@"`(?<t>exp|crit|ms|cust):(?<n>[^`\s]+)`")]
     private static partial Regex TypedRef();
 
+    [GeneratedRegex(@"^[a-z0-9][a-z0-9.-]*$")]
+    private static partial Regex ItemName();
+
     [GeneratedRegex(@"(?<![`\w])(?<t>exp|crit|ms|cust):[a-z0-9]")]
     private static partial Regex BareTypedRef();
 
@@ -30,6 +33,25 @@ internal static partial class IdsCommands
     /// <summary>refs check가 읽는 파일: 용어집 검사 범위(문서와 코드)에 원본 JSON을 더한 것. 범위는 용어집과 하나로 공유한다.</summary>
     static readonly string[] ExtraInclude = ["ssot/*.json", "**/experiment.json"];
 
+    [GeneratedRegex(@"^> 스냅숏\((?<date>\d{4}-\d{2}-\d{2}), 커밋 (?<commit>[0-9a-f]{7,40}) 기준\)")]
+    private static partial Regex SnapshotLine();
+
+    /// <summary>연구 문서는 날짜 있는 스냅숏이다(규칙 원천이 아니므로 참조·용어 검사에서 뺀다). 대신 첫 줄들에 기준 날짜와 실재하는 커밋을 적어야 한다.</summary>
+    static readonly string[] SnapshotRoots = ["docs/research", "src/*/docs/research"];
+
+    static void CheckSnapshots(List<string> problems)
+    {
+        foreach (var dir in SnapshotRoots.SelectMany(RepoTools.Layout.Layout.Expand))
+            foreach (var f in Directory.EnumerateFiles(Repo.P(dir), "*.md", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+            {
+                var rel = Repo.Rel(f);
+                var m = File.ReadLines(f).Take(10).Select(l => SnapshotLine().Match(l)).FirstOrDefault(x => x.Success);
+                if (m is null) { problems.Add($"{rel}: 연구 문서 머리에 '> 스냅숏(YYYY-MM-DD, 커밋 <hash> 기준)' 줄이 없습니다."); continue; }
+                if (Proc.Capture("git", ["-C", Repo.Root, "cat-file", "-e", m.Groups["commit"].Value + "^{commit}"]).Item1 != 0)
+                    problems.Add($"{rel}: 스냅숏 커밋 {m.Groups["commit"].Value}이 저장소에 없습니다.");
+            }
+    }
+
     sealed record Known(HashSet<string> Adrs, HashSet<string> Exps, Dictionary<string, string> Aliases, HashSet<string> Crits, HashSet<string> Milestones, HashSet<string> Customers);
 
     public static int Check(Args a)
@@ -37,6 +59,7 @@ internal static partial class IdsCommands
         a.Only();
         var problems = new List<string>();
         var adrs = CheckStructure(problems, out var known);
+        CheckSnapshots(problems);
         var files = ScanFiles();
         foreach (var path in files)
         {
@@ -191,7 +214,7 @@ internal static partial class IdsCommands
         foreach (Match m in TypedRef().Matches(fixedLine))
         {
             var (t, n) = (m.Groups["t"].Value, m.Groups["n"].Value);
-            if (n.Contains('<', StringComparison.Ordinal)) continue; // 자리표시자(`exp:<slug>`)는 규칙 설명이지 참조가 아니다
+            if (!ItemName().IsMatch(n)) continue; // 자리표시자(`exp:<slug>`, 코드의 `{id}`, `이름`)는 규칙 설명이지 참조가 아니다
             var set = t switch { "exp" => known.Exps, "crit" => known.Crits, "ms" => known.Milestones, _ => known.Customers };
             if (!set.Contains(n)) problems.Add($"없는 항목 '{m.Value}'");
         }
