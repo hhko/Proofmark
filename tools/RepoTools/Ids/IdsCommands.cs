@@ -15,13 +15,6 @@ namespace RepoTools.Ids;
 /// </summary>
 internal static partial class IdsCommands
 {
-    public const string ProseRef = "refs check#prose-ref";
-    public const string AnnotationRule = "refs check#annotation";
-    public const string DecisionReason = "refs check#decision-reason";
-    public const string AdrRelation = "refs check#adr-relation";
-    public const string AdrFrozen = "refs check#adr-frozen";
-    public const string Snapshot = "refs check#snapshot";
-
     [GeneratedRegex(@"`(?<t>exp|crit|ms|cust|promise|tut|rel):(?<n>[^`\s]+)`")]
     private static partial Regex TypedRef();
 
@@ -41,7 +34,7 @@ internal static partial class IdsCommands
     private static partial Regex DraftRef();
 
     /// <summary>규칙 줄의 근거 표시: (검사: `refs check` | 리뷰), (이유: ADR 0009 | 커밋 1196fa1).</summary>
-    [GeneratedRegex(@"\((?<k>검사|이유): (?<v>[^()]+)\)")]
+    [GeneratedRegex(DocSyntax.AnnotationPattern)]
     private static partial Regex Annotation();
 
     [GeneratedRegex(@"(?<![\w`-])req~[^\s`]*|`req~[^`]*`")]
@@ -50,7 +43,7 @@ internal static partial class IdsCommands
     [GeneratedRegex(@"^`req~[a-z0-9]+(?:-[a-z0-9]+)*~[1-9]\d*`$")]
     private static partial Regex ReqForm();
 
-    [GeneratedRegex(@"^커밋 (?<h>[0-9a-f]{7,40})$")]
+    [GeneratedRegex(DocSyntax.CommitItemPattern)]
     private static partial Regex CommitItem();
 
     [GeneratedRegex(@"^`?ADR (?:\d{4}|draft-[a-z0-9-]+)`?$")]
@@ -62,7 +55,7 @@ internal static partial class IdsCommands
     /// <summary>refs check가 읽는 파일: 용어집 검사 범위(문서와 코드)에 원본 JSON을 더한 것. 범위는 용어집과 하나로 공유한다.</summary>
     static readonly string[] ExtraInclude = ["ssot/*.json", "**/experiment.json"];
 
-    [GeneratedRegex(@"^> 스냅숏\((?<date>\d{4}-\d{2}-\d{2}), 커밋 (?<commit>[0-9a-f]{7,40}) 기준\)")]
+    [GeneratedRegex(DocSyntax.SnapshotPattern)]
     private static partial Regex SnapshotLine();
 
     /// <summary>연구 문서는 날짜 있는 스냅숏이다(규칙 원천이 아니므로 참조·용어 검사에서 뺀다). 대신 첫 줄들에 기준 날짜와 실재하는 커밋을 적어야 한다.</summary>
@@ -79,8 +72,8 @@ internal static partial class IdsCommands
     internal static IEnumerable<string> SnapshotProblems(string rel, IEnumerable<string> head, Func<string, bool> commitExists)
     {
         var m = head.Select(l => SnapshotLine().Match(l)).FirstOrDefault(x => x.Success);
-        if (m is null) yield return Rules.Tag(Snapshot, Msg.T("snapshot.missing", ("rel", rel)));
-        else if (!commitExists(m.Groups["commit"].Value)) yield return Rules.Tag(Snapshot, Msg.T("snapshot.commitMissing", ("rel", rel), ("p", m.Groups["commit"].Value)));
+        if (m is null) yield return Rules.Tag(Rules.Snapshot, Msg.T("snapshot.missing", ("rel", rel)));
+        else if (!commitExists(m.Groups["commit"].Value)) yield return Rules.Tag(Rules.Snapshot, Msg.T("snapshot.commitMissing", ("rel", rel), ("p", m.Groups["commit"].Value)));
     }
 
     internal sealed record Known(HashSet<string> Adrs, HashSet<string> Drafts, HashSet<string> Exps, Dictionary<string, string> Aliases, HashSet<string> Crits, HashSet<string> Milestones, HashSet<string> Customers, HashSet<string> Promises, HashSet<string> Tutorials, HashSet<string> Releases, Func<string, bool> CommitExists)
@@ -105,10 +98,10 @@ internal static partial class IdsCommands
         }
         var rendered = Repo.P(Ids.DecisionsPath);
         if (!File.Exists(rendered) || File.ReadAllText(rendered).ReplaceLineEndings("\n") != Ids.RenderDecisions(adrs))
-            problems.Add(Rules.Tag(AdrRelation, Msg.T("refs.decisionsStale", ("decisionsPath", Ids.DecisionsPath))));
+            problems.Add(Rules.Tag(Rules.AdrRelation, Msg.T("refs.decisionsStale", ("decisionsPath", Ids.DecisionsPath))));
         foreach (var adr in adrs.Where(x => !x.IsDraft))
             if (File.ReadAllText(Repo.P(adr.Path)).ReplaceLineEndings("\n") is var t && Ids.WithBanner(t, Ids.Banner(adr, adrs)) != t)
-                problems.Add(Rules.Tag(AdrRelation, Msg.T("refs.bannerStale", ("adrPath", adr.Path))));
+                problems.Add(Rules.Tag(Rules.AdrRelation, Msg.T("refs.bannerStale", ("adrPath", adr.Path))));
         foreach (var p in problems) Console.WriteLine("✗ " + p);
         foreach (var d in adrs.Where(x => x.IsDraft)) Console.WriteLine(Msg.T("refs.draft", ("dPath", d.Path), ("slug", d.Slug)));
         Console.WriteLine(problems.Count == 0
@@ -217,7 +210,7 @@ internal static partial class IdsCommands
             CommitExists);
 
         // 약속: 문장은 README가 소유하고 식별자는 roadmap.json이 소유한다. 이름과 순서가 같아야 한다.
-        var readme = File.ReadAllLines(Repo.P("README.md")).SkipWhile(l => l != "## 세 가지 약속").Skip(1).TakeWhile(l => !l.StartsWith("## ", StringComparison.Ordinal))
+        var readme = File.ReadAllLines(Repo.P("README.md")).SkipWhile(l => l != DocSyntax.PromisesHeading).Skip(1).TakeWhile(l => !l.StartsWith("## ", StringComparison.Ordinal))
             .Select(l => ReadmePromise().Match(l)).Where(m => m.Success).Select(m => m.Groups["name"].Value.TrimEnd('.')).ToList();
         var names = roadmap.Promises.Select(p => p.Name).ToList();
         if (!readme.SequenceEqual(names))
@@ -240,7 +233,7 @@ internal static partial class IdsCommands
     /// </summary>
     static void CheckFrozen(List<Adr> adrs, string frozen, List<string> problems)
     {
-        if (!CommitExists(frozen)) { problems.Add(Rules.Tag(AdrFrozen, Msg.T("adr.frozenMissing", ("itemTypesPath", Ids.ItemTypesPath), ("frozen", frozen)))); return; }
+        if (!CommitExists(frozen)) { problems.Add(Rules.Tag(Rules.AdrFrozen, Msg.T("adr.frozenMissing", ("itemTypesPath", Ids.ItemTypesPath), ("frozen", frozen)))); return; }
         foreach (var adr in adrs.Where(x => !x.IsDraft))
         {
             var (code, atFreeze, _) = Proc.Capture("git", ["-C", Repo.Root, "show", $"{frozen}:{adr.Path}"]);
@@ -252,10 +245,13 @@ internal static partial class IdsCommands
                 if (first is null) continue; // 아직 커밋되지 않은 새 ADR
                 baseText = Proc.Capture("git", ["-C", Repo.Root, "show", $"{first}:{adr.Path}"]).Item2;
             }
-            if (FrozenChanged(baseText, File.ReadAllText(Repo.P(adr.Path))))
-                problems.Add(Rules.Tag(AdrFrozen, Msg.T("adr.frozenChanged", ("adrPath", adr.Path), ("frozen", frozen), ("errataPrefix", Ids.ErrataPrefix))));
+            if (FrozenProblem(adr.Path, frozen, baseText, File.ReadAllText(Repo.P(adr.Path))) is { } problem) problems.Add(problem);
         }
     }
+
+    /// <summary>동결 뒤 ADR 본문이 바뀌었으면 문제 메시지(순수 함수).</summary>
+    internal static string? FrozenProblem(string adrPath, string frozen, string baseText, string current) =>
+        FrozenChanged(baseText, current) ? Rules.Tag(Rules.AdrFrozen, Msg.T("adr.frozenChanged", ("adrPath", adrPath), ("frozen", frozen), ("errataPrefix", Ids.ErrataPrefix))) : null;
 
     /// <summary>동결된 ADR의 두 판을 비교한다. 도구가 쓰는 표시 구역과 정정 줄은 빼고 본다(순수 함수).</summary>
     internal static bool FrozenChanged(string baseText, string current)
@@ -268,28 +264,28 @@ internal static partial class IdsCommands
     internal static IEnumerable<string> AdrRelationProblems(List<Adr> adrs)
     {
         foreach (var g in adrs.Where(x => !x.IsDraft).GroupBy(x => x.Number).Where(g => g.Count() > 1))
-            yield return Rules.Tag(AdrRelation, Msg.T("adr.duplicateNumber", ("gKey", g.Key), ("p", string.Join(", ", g.Select(x => x.Path)))));
+            yield return Rules.Tag(Rules.AdrRelation, Msg.T("adr.duplicateNumber", ("gKey", g.Key), ("p", string.Join(", ", g.Select(x => x.Path)))));
         foreach (var g in adrs.GroupBy(x => x.Slug).Where(g => g.Count() > 1))
-            yield return Rules.Tag(AdrRelation, Msg.T("adr.duplicateSlug", ("gKey", g.Key), ("p", string.Join(", ", g.Select(x => x.Path)))));
+            yield return Rules.Tag(Rules.AdrRelation, Msg.T("adr.duplicateSlug", ("gKey", g.Key), ("p", string.Join(", ", g.Select(x => x.Path)))));
         var numbers = adrs.Where(x => !x.IsDraft).Select(x => x.Number).ToHashSet(StringComparer.Ordinal);
         foreach (var adr in adrs)
             foreach (var x in adr.Supersedes.Concat(adr.Amends))
                 if (!numbers.Contains(x) || x == adr.Number)
-                    yield return Rules.Tag(AdrRelation, Msg.T("adr.badRelation", ("adrPath", adr.Path), ("x", x)));
+                    yield return Rules.Tag(Rules.AdrRelation, Msg.T("adr.badRelation", ("adrPath", adr.Path), ("x", x)));
     }
 
     /// <summary>AGENTS.md의 'ADR 없는 결정' 목록의 줄마다 (이유: …)가 있어야 한다(순수 함수). 값의 실재는 Inspect가 본다.</summary>
     internal static IEnumerable<string> DecisionReasonProblems(string[] lines)
     {
         var start = Array.FindIndex(lines, l => l.StartsWith(DecisionHeading, StringComparison.Ordinal));
-        if (start < 0) { yield return Rules.Tag(DecisionReason, Msg.T("refs.decisionListMissing", ("decisionHeading", DecisionHeading))); yield break; }
+        if (start < 0) { yield return Rules.Tag(Rules.DecisionReason, Msg.T("refs.decisionListMissing", ("decisionHeading", DecisionHeading))); yield break; }
         for (var i = start + 1; i < lines.Length && lines[i].StartsWith("- ", StringComparison.Ordinal); i++)
-            if (!Annotation().Matches(lines[i]).Any(m => m.Groups["k"].Value == "이유"))
-                yield return Rules.Tag(DecisionReason, Msg.T("refs.decisionReason", ("p", i + 1)));
+            if (!Annotation().Matches(lines[i]).Any(m => m.Groups["k"].Value == DocSyntax.Reason))
+                yield return Rules.Tag(Rules.DecisionReason, Msg.T("refs.decisionReason", ("p", i + 1)));
     }
 
     /// <summary>AGENTS.md에서 ADR 없는 결정 목록을 시작하는 줄.</summary>
-    public const string DecisionHeading = "ADR 없는 결정";
+    public const string DecisionHeading = DocSyntax.DecisionHeading;
 
     /// <summary>adr accept &lt;slug&gt;: 초안 draft-slug.md에 다음 번호를 주고, 저장소의 `ADR draft-&lt;slug&gt;` 참조를 `ADR NNNN`으로 바꾼다.</summary>
     public static int Accept(Args a)
@@ -338,7 +334,7 @@ internal static partial class IdsCommands
     {
         fixedLine = line;
         var problems = new List<string>();
-        void P(string m) => problems.Add(Rules.Tag(ProseRef, m));
+        void P(string m) => problems.Add(Rules.Tag(Rules.ProseRef, m));
         if (line.Contains(Ids.IgnoreMarker, StringComparison.Ordinal)) return problems;
         // 표기 규칙(백틱, 근거 표시, 요구사항 형식)은 사람이 읽는 산문(.md)에만 적용한다. 코드 주석과 JSON 필드 값에는 실재만 본다.
         var prose = path.EndsWith(".md", StringComparison.Ordinal);
@@ -375,13 +371,13 @@ internal static partial class IdsCommands
             foreach (var item in m.Groups["v"].Value.Split('|', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
             {
                 if (item.Contains('<') || item.Contains('…') || item.Contains("NNNN", StringComparison.Ordinal)) continue; // 형식 설명의 자리표시자
-                if (m.Groups["k"].Value == "검사")
+                if (m.Groups["k"].Value == DocSyntax.Check)
                 {
-                    if (item != "리뷰" && !Rules.All.Any(r => r.Key == item.Trim('`')))
-                        problems.Add(Rules.Tag(AnnotationRule, Msg.T("refs.badCheckAnnotation", ("item", item))));
+                    if (item != DocSyntax.Review && !Rules.All.Any(r => r.Key == item.Trim('`')))
+                        problems.Add(Rules.Tag(Rules.Annotation, Msg.T("refs.badCheckAnnotation", ("item", item))));
                 }
-                else if (CommitItem().Match(item) is { Success: true } c) { if (!known.CommitExists(c.Groups["h"].Value)) problems.Add(Rules.Tag(AnnotationRule, Msg.T("refs.reasonCommitMissing", ("p", c.Groups["h"].Value)))); }
-                else if (!AdrItem().IsMatch(item)) problems.Add(Rules.Tag(AnnotationRule, Msg.T("refs.badReason", ("item", item))));
+                else if (CommitItem().Match(item) is { Success: true } c) { if (!known.CommitExists(c.Groups["h"].Value)) problems.Add(Rules.Tag(Rules.Annotation, Msg.T("refs.reasonCommitMissing", ("p", c.Groups["h"].Value)))); }
+                else if (!AdrItem().IsMatch(item)) problems.Add(Rules.Tag(Rules.Annotation, Msg.T("refs.badReason", ("item", item))));
             }
         foreach (Match m in TypedRef().Matches(fixedLine))
         {

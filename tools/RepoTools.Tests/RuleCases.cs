@@ -1,0 +1,156 @@
+using System.Text.Json;
+using RepoTools.Core;
+using RepoTools.Experiments;
+using RepoTools.Ids;
+using RepoTools.Layout;
+using RepoTools.Quality;
+using RepoTools.Reference;
+using RepoTools.Schemas;
+
+namespace RepoTools.Tests;
+
+/// <summary>
+/// 규칙 하나의 사례. Violates가 참이면 그 규칙의 키로 실패해야 하고(어기는 사례), 거짓이면 그 키로 실패하지 않아야 한다(지키는 사례).
+/// 규칙마다 두 종류가 하나 이상 있어야 "강제된다"고 말한다(`ADR 0010`).
+/// </summary>
+internal sealed record RuleCase(Rule Rule, bool Violates, string Name, Func<IEnumerable<string>> Run);
+
+internal static class RuleCases
+{
+    static RuleCase Red(Rule rule, string name, Func<IEnumerable<string>> run) => new(rule, true, name, run);
+    static RuleCase Green(Rule rule, string name, Func<IEnumerable<string>> run) => new(rule, false, name, run);
+    static IEnumerable<string> One(string? problem) => problem is null ? [] : [problem];
+
+    static readonly IdsCommands.Known Known = IdsCommands.Known.Empty with
+    {
+        Adrs = ["0008", "0009"],
+        Exps = ["choice-sequence-shrink"],
+        CommitExists = h => h == "1196fa1",
+    };
+
+    static IEnumerable<string> Inspect(string path, string line) => IdsCommands.Inspect(path, line, Known, out _);
+
+    static IEnumerable<string> ParseAdr(string text)
+    {
+        var problems = new List<string>();
+        Ids.Ids.ParseAdr("0011", "x", "ssot/adr/0011-x.md", text, problems); // refs-ignore: 사례용 가짜 ADR
+        return problems;
+    }
+
+    static Adr Adr(string number, string[]? supersedes = null, string[]? amends = null) =>
+        new(number, "s" + number, $"ssot/adr/{number}-s{number}.md", "T", [.. supersedes ?? []], [.. amends ?? []]);
+
+    static Experiment Exp(string status, string? started = null, string? deadline = null, string? verdict = null, string? result = null) =>
+        new(2, "x", "T", "2026-12-01", "가설", "반증 조건", status, started, deadline, [], verdict, result, null, null) { Folder = "experiments/x" };
+
+    static IEnumerable<string> LintExp(Experiment e)
+    {
+        var problems = new List<string>();
+        Experiments.Experiments.Lint([e], new HashSet<string>(), new DateOnly(2026, 12, 9), problems, [], _ => true);
+        return problems;
+    }
+
+    static readonly Lazy<RoadmapFile> Roadmap = new(() => Quality.Quality.LoadRoadmap());
+    static readonly Lazy<CriteriaFile> Criteria = new(() => Quality.Quality.LoadCriteria());
+
+    static CriteriaFile WithFirst(Func<Criterion, Criterion?> change)
+    {
+        var all = Criteria.Value.Criteria;
+        var first = change(all[0]);
+        return Criteria.Value with { Criteria = first is null ? [.. all.Skip(1)] : [first, .. all.Skip(1)] };
+    }
+
+    static IEnumerable<string> Verdict(Func<string, string> verdictOf)
+    {
+        var due = Criteria.Value.Criteria;
+        var results = due.Select(c => new Result(c.Id, verdictOf(c.Id), "1196fa1", "2026-12-09")).ToList();
+        return QualityCommands.Verdict(due, results).Lines;
+    }
+
+    static IEnumerable<string> Schema(string value)
+    {
+        using var schema = JsonDocument.Parse("""{"type":"object","properties":{"a":{"type":"string"}},"required":["a"],"additionalProperties":false}""");
+        using var doc = JsonDocument.Parse(value);
+        var problems = new List<string>();
+        SchemaCommands.Check(schema.RootElement, doc.RootElement, "$", "x.json", "x.schema.json", problems);
+        return problems;
+    }
+
+    static string RoadmapDoc() => File.ReadAllText(Repo.P(Quality.Quality.RoadmapDocPath)).ReplaceLineEndings("\n");
+    static string SourcesDoc() => File.ReadAllText(Repo.P(Sources.SourcesDocPath)).ReplaceLineEndings("\n");
+
+    public static readonly RuleCase[] All =
+    [
+        Red(Rules.ProseRef, "ADR without backticks", () => Inspect("README.md", "참고 ADR 0008")),
+        Red(Rules.ProseRef, "unknown experiment", () => Inspect("README.md", "참고 `exp:no-such`")), // refs-ignore: 위반 사례
+        Green(Rules.ProseRef, "ADR in backticks", () => Inspect("README.md", "참고 `ADR 0008`")),
+        Green(Rules.ProseRef, "code comment is not prose", () => Inspect("tools/X.cs", "// ADR 0008")),
+
+        Red(Rules.Annotation, "unknown check", () => Inspect("AGENTS.md", "- 줄. (검사: nope check)")),
+        Red(Rules.Annotation, "reason commit missing", () => Inspect("AGENTS.md", "- 줄. (검사: 리뷰) (이유: 커밋 abcdef1)")),
+        Green(Rules.Annotation, "review and ADR reason", () => Inspect("AGENTS.md", "- 줄. (검사: 리뷰) (이유: `ADR 0008`)")),
+        Green(Rules.Annotation, "rule key", () => Inspect("AGENTS.md", "- 줄. (검사: `layout check#root-registered`) (이유: 커밋 1196fa1)")),
+
+        Red(Rules.DecisionReason, "decision without reason", () => IdsCommands.DecisionReasonProblems(["ADR 없는 결정:", "- 결정 (이유: 커밋 1196fa1)", "- 이유 없음"])),
+        Red(Rules.DecisionReason, "no decision list", () => IdsCommands.DecisionReasonProblems(["# 규칙"])),
+        Green(Rules.DecisionReason, "every decision has a reason", () => IdsCommands.DecisionReasonProblems(["ADR 없는 결정:", "- 결정 (이유: 커밋 1196fa1)", "", "## 다음"])),
+
+        Red(Rules.AdrFile, "status in front matter", () => ParseAdr("---\nstatus: accepted\n---\n\n# X\n")),
+        Red(Rules.AdrFile, "no title", () => ParseAdr("본문만\n")),
+        Green(Rules.AdrFile, "relations only", () => ParseAdr("---\namends: [0009]\n---\n\n# X\n")),
+
+        Red(Rules.AdrRelation, "target missing", () => IdsCommands.AdrRelationProblems([Adr("0011", supersedes: ["0099"])])),
+        Red(Rules.AdrRelation, "duplicate number", () => IdsCommands.AdrRelationProblems([Adr("0011"), Adr("0011") with { Slug = "other" }])),
+        Green(Rules.AdrRelation, "target exists", () => IdsCommands.AdrRelationProblems([Adr("0009"), Adr("0011", amends: ["0009"])])),
+
+        Red(Rules.AdrFrozen, "body changed after freeze", () => One(IdsCommands.FrozenProblem("a.md", "abc1234", "# X\n본문\n", "# X\n바뀐 본문\n"))),
+        Green(Rules.AdrFrozen, "errata line added", () => One(IdsCommands.FrozenProblem("a.md", "abc1234", "# X\n본문\n", "# X\n본문\n> 정정(2026-12-09) 오타\n"))),
+        Green(Rules.AdrFrozen, "banner rewritten", () => One(IdsCommands.FrozenProblem("a.md", "abc1234", "# X\n본문\n", Ids.Ids.WithBanner("# X\n본문\n", $"{Ids.Ids.BannerStart}\n> 표시\n{Ids.Ids.BannerEnd}\n")))),
+
+        Red(Rules.Snapshot, "no snapshot line", () => IdsCommands.SnapshotProblems("docs/research/a.md", ["# 조사", "", "본문"], _ => true)),
+        Red(Rules.Snapshot, "snapshot commit missing", () => IdsCommands.SnapshotProblems("docs/research/a.md", ["# 조사", "", "> 스냅숏(2026-12-09, 커밋 1234567 기준)"], _ => false)),
+        Green(Rules.Snapshot, "snapshot line with commit", () => IdsCommands.SnapshotProblems("docs/research/a.md", ["# 조사", "", "> 스냅숏(2026-12-09, 커밋 1234567 기준)"], _ => true)),
+
+        Red(Rules.RootRegistered, "stray root file", () => LayoutCommands.UnregisteredRoots(new HashSet<string> { "src" }, ["src", "stray.txt"])),
+        Green(Rules.RootRegistered, "registered and .git", () => LayoutCommands.UnregisteredRoots(new HashSet<string> { "src" }, ["src", ".git"])),
+
+        Red(Rules.RecordAppendOnly, "record modified", () => LayoutCommands.RecordChanges("M\tresults/0.1.json")),
+        Red(Rules.RecordAppendOnly, "record deleted", () => LayoutCommands.RecordChanges("D\treleases/0.1.0.json")),
+        Green(Rules.RecordAppendOnly, "record added", () => LayoutCommands.RecordChanges("A\tresults/0.2.json")),
+
+        Red(Rules.ProductExperiment, "product references experiment", () => One(LayoutCommands.ProductReferencesExperiment("src/engine/P.csproj", """<ProjectReference Include="experiments/x/x.csproj" />"""))),
+        Green(Rules.ProductExperiment, "experiment references product", () => One(LayoutCommands.ProductReferencesExperiment("src/engine/experiments/x/x.csproj", """<ProjectReference Include="../../P.csproj" />"""))),
+
+        Red(Rules.ExperimentLifecycle, "concluded without verdict", () => LintExp(Exp("concluded", "2026-12-01", "2026-12-20"))),
+        Red(Rules.ExperimentLifecycle, "running without deadline", () => LintExp(Exp("running", "2026-12-01"))),
+        Green(Rules.ExperimentLifecycle, "proposed", () => LintExp(Exp("proposed"))),
+        Green(Rules.ExperimentLifecycle, "concluded with verdict", () => LintExp(Exp("concluded", "2026-12-01", "2026-12-20", "confirmed", "결과"))),
+
+        Red(Rules.CriteriaFile, "unknown milestone", () => Quality.Quality.Lint(Roadmap.Value, WithFirst(c => c with { Milestone = "9.9" }), null)),
+        Red(Rules.CriteriaFile, "relative without baseline", () => Quality.Quality.Lint(Roadmap.Value, WithFirst(c => c with { Rule = "relative", Baseline = null }), null)),
+        Green(Rules.CriteriaFile, "repository criteria", () => Quality.Quality.Lint(Roadmap.Value, Criteria.Value, null)),
+
+        Red(Rules.CriteriaChange, "criterion deleted", () => Quality.Quality.Lint(Roadmap.Value, WithFirst(_ => null), Criteria.Value)),
+        Red(Rules.CriteriaChange, "threshold changed without history", () => Quality.Quality.Lint(Roadmap.Value, WithFirst(c => c with { Threshold = "다른 문턱" }), Criteria.Value)),
+        Red(Rules.CriteriaChange, "definition changed without version", () => Quality.Quality.Lint(Roadmap.Value, WithFirst(c => c with { Definition = "다른 정의" }), Criteria.Value)),
+        Green(Rules.CriteriaChange, "no change", () => Quality.Quality.Lint(Roadmap.Value, Criteria.Value, Criteria.Value)),
+
+        Red(Rules.RoadmapGenerated, "hand edit in generated region", () => One(QualityCommands.RoadmapProblem(RoadmapDoc().Replace("<!-- generated:customers -->\n", "<!-- generated:customers -->\n손으로 넣은 줄\n"), Roadmap.Value, Criteria.Value))),
+        Green(Rules.RoadmapGenerated, "repository roadmap", () => One(QualityCommands.RoadmapProblem(RoadmapDoc(), Roadmap.Value, Criteria.Value))),
+
+        Red(Rules.ReleaseVerdict, "one recorded fail", () => Verdict(id => id == "repo.doctor" ? "fail" : "pass")),
+        Green(Rules.ReleaseVerdict, "all pass", () => Verdict(_ => "pass")),
+
+        Red(Rules.Schema, "undefined property", () => Schema("""{"a":"x","b":1}""")),
+        Red(Rules.Schema, "wrong type", () => Schema("""{"a":1}""")),
+        Green(Rules.Schema, "valid", () => Schema("""{"a":"x"}""")),
+
+        Red(Rules.MessagesParity, "missing key", () => Msg.Problems(new() { ["a"] = "x", ["b"] = "y" }, "ko", new() { ["a"] = "x" })),
+        Red(Rules.MessagesParity, "placeholder differs", () => Msg.Problems(new() { ["a"] = "{n} items" }, "ko", new() { ["a"] = "항목 {count}개" })),
+        Green(Rules.MessagesParity, "same keys and placeholders", () => Msg.Problems(new() { ["a"] = "{n,-5} items" }, "ko", new() { ["a"] = "항목 {n}개" })),
+
+        Red(Rules.ReferenceSources, "table edited by hand", () => One(ReferenceCommands.SourcesProblem(SourcesDoc().Replace("| CsCheck |", "| CsCheck2 |"), Sources.Load()))),
+        Red(Rules.ReferenceSources, "no generated region", () => One(ReferenceCommands.SourcesProblem("# Sources\n", Sources.Load()))),
+        Green(Rules.ReferenceSources, "repository SOURCES.md", () => One(ReferenceCommands.SourcesProblem(SourcesDoc(), Sources.Load()))),
+    ];
+}

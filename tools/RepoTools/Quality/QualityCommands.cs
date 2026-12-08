@@ -25,12 +25,9 @@ internal static class QualityCommands
         return problem is null ? 0 : 1;
     }
 
-    public const string GeneratedRule = "roadmap check#generated";
-    public const string VerdictRule = "release check#verdict";
-
     /// <summary>roadmap.md의 생성 구역이 원본과 같은가(순수 함수).</summary>
     internal static string? RoadmapProblem(string doc, RoadmapFile roadmap, CriteriaFile criteria) =>
-        RoadmapDoc.Fill(doc, roadmap, criteria) == doc ? null : Rules.Tag(GeneratedRule, Msg.T("roadmap.stale", ("roadmapDocPath", Quality.RoadmapDocPath)));
+        RoadmapDoc.Fill(doc, roadmap, criteria) == doc ? null : Rules.Tag(Rules.RoadmapGenerated, Msg.T("roadmap.stale", ("roadmapDocPath", Quality.RoadmapDocPath)));
 
     /// <summary>
     /// 출시 판정(순수 함수). 기준마다 results/의 마지막 기록이 판정이다.
@@ -46,7 +43,7 @@ internal static class QualityCommands
         var fails = due.Where(c => last.TryGetValue(c.Id, out var r) && r.Verdict == "fail").Select(c => c.Id).ToList();
         if (fails.Count > 0)
         {
-            lines.Add(Rules.Tag(VerdictRule, Msg.T("release.failed", ("p", string.Join(", ", fails)))));
+            lines.Add(Rules.Tag(Rules.ReleaseVerdict, Msg.T("release.failed", ("p", string.Join(", ", fails)))));
             return (1, lines);
         }
         return (due.All(c => last.ContainsKey(c.Id)) ? 0 : 2, lines);

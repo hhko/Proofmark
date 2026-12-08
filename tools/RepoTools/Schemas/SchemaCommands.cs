@@ -16,8 +16,6 @@ internal static class SchemaCommands
     static readonly HashSet<string> Supported =
         ["type", "properties", "required", "additionalProperties", "items", "enum", "const", "pattern", "format", "minimum", "minItems"];
 
-    public const string SchemaRule = "ssot validate#schema";
-
     public static int Validate(Args a)
     {
         a.Only();
@@ -60,7 +58,7 @@ internal static class SchemaCommands
 
     internal static void Check(JsonElement schema, JsonElement value, string at, string rel, string schemaPath, List<string> problems)
     {
-        void P(string m) => problems.Add(Rules.Tag(SchemaRule, $"{rel} {at}: {m}"));
+        void P(string m) => problems.Add(Rules.Tag(Rules.Schema, $"{rel} {at}: {m}"));
         if (schema.ValueKind == JsonValueKind.True) return;
         if (schema.ValueKind != JsonValueKind.Object) { problems.Add(Msg.T("schema.notObject", ("schemaPath", schemaPath), ("at", at))); return; }
         foreach (var k in schema.EnumerateObject())

@@ -1,0 +1,15 @@
+<Project Sdk="MSTest.Sdk/4.5.3">
+  <!--
+    저장소 도구(RepoTools)의 테스트. 도구는 tasks.cs가 include 지시문으로 컴파일하는 파일 기반 앱이라 프로젝트가 없으므로,
+    같은 소스를 여기서 함께 컴파일한다(internal 판정 함수를 그대로 부른다). 실행은 프로젝트 README가 아니라 Hooks.cs와 AGENTS.md 참고
+  -->
+  <PropertyGroup>
+    <RootNamespace>RepoTools.Tests</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <!-- 결과 폴더를 저장소 루트(TestResults/)가 아니라 프로젝트의 bin 아래에 둔다. -->
+    <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --results-directory $(MSBuildProjectDirectory)/bin/TestResults</TestingPlatformCommandLineArguments>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../RepoTools/**/*.cs" Exclude="../RepoTools/Program.cs;../RepoTools/obj/**;../RepoTools/bin/**" LinkBase="RepoTools" />
+  </ItemGroup>
+</Project>

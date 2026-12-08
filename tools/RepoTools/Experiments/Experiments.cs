@@ -95,20 +95,17 @@ internal static partial class Experiments
     /// <summary>
     /// 실험 규칙. problems는 실패, warnings는 경고(기한 초과 등 사람 판단이 필요한 것).
     /// today는 인자로 받아 같은 입력이면 같은 결과가 나오게 한다.
-    /// </summary>
-    public const string LifecycleRule = "experiments check#lifecycle";
-
     public static void Lint(List<Experiment> all, ISet<string> criteriaIds, DateOnly today, List<string> problems, List<string> warnings, Func<string, bool>? readmeExists = null)
     {
         readmeExists ??= folder => File.Exists(Repo.P(folder, "README.md"));
         // 식별자와 별칭은 저장소 전체에서 유일하다. 위치가 달라도(컴포넌트, 루트, archive) 같은 이름을 쓸 수 없다.
         var names = all.SelectMany(e => new[] { (Name: e.Id, e.Folder) }.Concat((e.Aliases ?? []).Select(a => (Name: a, e.Folder))));
         foreach (var g in names.GroupBy(x => x.Name, StringComparer.Ordinal).Where(g => g.Count() > 1))
-            problems.Add(Rules.Tag(LifecycleRule, Msg.T("exp.duplicateName", ("gKey", g.Key), ("p", string.Join(", ", g.Select(x => x.Folder))))));
+            problems.Add(Rules.Tag(Rules.ExperimentLifecycle, Msg.T("exp.duplicateName", ("gKey", g.Key), ("p", string.Join(", ", g.Select(x => x.Folder))))));
 
         foreach (var e in all)
         {
-            void P(string m) => problems.Add(Rules.Tag(LifecycleRule, $"{e.Id} ({e.Folder}): {m}"));
+            void P(string m) => problems.Add(Rules.Tag(Rules.ExperimentLifecycle, $"{e.Id} ({e.Folder}): {m}"));
             var name = Path.GetFileName(e.Folder);
             if (e.SchemaVersion != 2) P(Msg.T("exp.schemaVersion", ("schemaVersion", e.SchemaVersion)));
             if (e.Id != name) P(Msg.T("exp.idFolder", ("name", name)));
@@ -143,21 +140,4 @@ internal static partial class Experiments
         }
     }
 
-    /// <summary>docs/experiments.md: 흩어진 실험의 색인. 실험 원본만으로 결정된다.</summary>
-    public static string Render(List<Experiment> all)
-    {
-        var sb = new StringBuilder();
-        sb.Append("<!-- 생성됨: */experiments/*/experiment.json → dotnet tasks.cs -- experiments render. 직접 편집하지 마세요. -->\n");
-        sb.Append("# 실험 색인\n\n");
-        sb.Append("가설을 반증하는 버리는 실험의 목록입니다. 원본은 각 폴더의 `experiment.json`이고, 규칙은 `ADR 0007`과 `ADR 0008`에 있습니다.\n");
-        if (all.Count == 0) return sb.Append("\n아직 실험이 없습니다.\n").ToString();
-        sb.Append("\n| 만든 날 | ID | 제목 | 상태 | 판정 | 기간 | 관련 기준 | 위치 |\n|---|---|---|---|---|---|---|---|\n");
-        foreach (var e in all.OrderBy(e => e.Created, StringComparer.Ordinal).ThenBy(e => e.Id, StringComparer.Ordinal))
-        {
-            var period = e.Started is null ? "" : $"{e.Started} ~ {e.Deadline}";
-            var aliases = e.Aliases is { Count: > 0 } ? $" (옛 이름 {string.Join(", ", e.Aliases)})" : "";
-            sb.Append($"| {e.Created} | `exp:{e.Id}`{aliases} | {e.Title.Replace("|", "\\|")} | {e.Status} | {e.Verdict ?? ""} | {period} | {string.Join(", ", e.Criteria.Select(c => $"`crit:{c}`"))} | {e.Folder} |\n");
-        }
-        return sb.ToString();
-    }
 }

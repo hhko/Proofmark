@@ -6,7 +6,7 @@
 ## 진입점
 
 - 모든 작업은 `dotnet tasks.cs -- <명령>`입니다(Linux, macOS: `./tasks.cs <명령>`). 셸 스크립트는 두지 않습니다. 명령 목록은 `dotnet tasks.cs -- help`.
-- 처음 받으면 `dotnet tasks.cs -- hooks install`. 커밋 전에 doctor가 돕니다. 손으로 돌릴 때는 `dotnet tasks.cs -- doctor`.
+- 처음 받으면 `dotnet tasks.cs -- hooks install`. 커밋 전에 doctor가 돌고, `tools/`가 바뀌면 도구 테스트(`dotnet test --project tools/RepoTools.Tests`)도 돕니다. 손으로 돌릴 때는 `dotnet tasks.cs -- doctor`.
 - 원본의 위치는 `ssot/README.md`, 폴더의 분류는 `docs/repo-layout.md`, 결정 목록은 `docs/decisions.md`에 있습니다.
 - 모든 기능은 `README.md`의 세 가지 약속에 비추어 판단합니다(`ADR 0005`).
 - 도구 출력은 영어가 기본입니다. 한국어로 보려면 `REPOTOOLS_LANG=ko`.

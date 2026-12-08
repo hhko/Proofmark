@@ -26,18 +26,11 @@ Proofmark는 요구사항 하나하나를 결정적인 property 테스트로 묶
 - 테스트를 자동으로 만들어 주는 도구가 아닙니다. 쓰는 것은 사람이나 에이전트가 하고, Proofmark는 판정합니다.
 - 협업 기능이 없어도 독립 PBT로서 제값을 합니다.
 
-## 저장소 지도
+## 저장소 둘러보기
 
-| 위치 | 내용 |
-|---|---|
-| `src/engine/` | PBT 엔진 |
-| `src/collab/` | 협업 레이어(요구사항 추적, CLI) |
-| `ssot/` | 원본: 결정(ADR), 용어집, 참조 목록, 폴더 정책, 로드맵과 출시 기준, 항목 유형. 지도는 `ssot/README.md` |
-| `docs/` | 설명 문서. `repo-layout.md`, `glossary.md`, `decisions.md`, `experiments.md`는 생성물 |
-| `experiments/` | 여러 컴포넌트에 걸친 버리는 실험(한 컴포넌트의 실험은 `src/<컴포넌트>/experiments/`) |
-| `tools/` | 저장소 도구. `dotnet tasks.cs -- doctor`로 상태 점검 |
-
-에이전트 규칙은 `AGENTS.md`에 있습니다.
+- 폴더마다 무엇이 있고 어떻게 다루는지: `docs/repo-layout.md`(생성 문서, 원본은 `ssot/layout.json`)
+- 원본 파일의 지도: `ssot/README.md`
+- 에이전트와 기여자의 규칙: `AGENTS.md`. 시작은 `dotnet tasks.cs -- hooks install`, 점검은 `dotnet tasks.cs -- doctor`
 
 ## 라이선스
 

@@ -100,15 +100,10 @@ internal static class Quality
 
     /// <summary>
     /// 기준 파일 자체의 규칙(현재 상태만 보고 판정)과, 마지막 커밋과 비교한 변경 규칙을 검사한다.
-    /// 반환: 문제 목록(비어 있으면 통과). 같은 입력이면 같은 순서로 같은 문제를 낸다.
-    /// </summary>
-    public const string FileRule = "criteria lint#file";
-    public const string ChangeRule = "criteria lint#change";
-
     public static List<string> Lint(RoadmapFile roadmap, CriteriaFile file, CriteriaFile? previous)
     {
         var problems = new List<string>();
-        static string F(string m) => Core.Rules.Tag(FileRule, m);
+        static string F(string m) => Core.Rules.Tag(Core.Rules.CriteriaFile, m);
         if (file.SchemaVersion != 2) problems.Add(F(Msg.T("criteria.schemaVersion", ("schemaVersion", file.SchemaVersion))));
         if (roadmap.SchemaVersion != 2) problems.Add(F(Msg.T("criteria.roadmapSchemaVersion", ("schemaVersion", roadmap.SchemaVersion))));
         var promiseIds = roadmap.Promises.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
@@ -147,7 +142,7 @@ internal static class Quality
                 P(Msg.T("criteria.instrumentPath", ("inst", inst)));
         }
 
-        if (previous is not null) problems.AddRange(LintChanges(previous, file).Select(m => Core.Rules.Tag(ChangeRule, m)));
+        if (previous is not null) problems.AddRange(LintChanges(previous, file).Select(m => Core.Rules.Tag(Core.Rules.CriteriaChange, m)));
         return problems;
     }
 

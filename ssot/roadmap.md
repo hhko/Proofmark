@@ -5,7 +5,7 @@
 ## 원칙
 
 - **약속 하나 = 마일스톤 하나.** 각 0.x 마일스톤은 README의 약속 또는 강점 하나를 끝까지(엔진 → CLI → 에이전트 문서 → 튜토리얼) 완성합니다.
-- **가설부터 반증합니다.** 0.1 전에 버리는 실험 두 개로 엔진 가설과 가치 가설을 먼저 확인합니다. 실험 규칙은 `AGENTS.md`(Repository layout)에, 목록은 `docs/experiments.md`(생성)에 있습니다.
+- **가설부터 반증합니다.** 0.1 전에 버리는 실험 두 개로 엔진 가설과 가치 가설을 먼저 확인합니다. 실험의 생애주기는 `experiments check`가 강제하고(`dotnet tasks.cs -- rules`), 이유는 `ADR 0007`에, 목록은 `docs/experiments.md`(생성)에 있습니다.
 - **기능이 아니라 고객의 성공으로 닫습니다.** 마일스톤은 고객이 적용 사례를 튜토리얼대로 해 보고 성공했을 때 닫습니다. 기술 기준과 사용성 기준을 둘 다 통과해야 합니다.
 - **튜토리얼을 먼저 씁니다.** 구현 전에 그 마일스톤의 튜토리얼 초안을 쓰고, 그 코드로 API를 검토합니다. 튜토리얼 코드의 원본은 `examples/order-service/`입니다.
 - **엔진은 혼자서도 쓸 만해야 합니다.** 0.1만 써도 독립 PBT로 제값을 해야 합니다.
@@ -76,7 +76,7 @@
 |---|---|---|---|---|---|
 | `shrink.cost` | 0.1 | 축소 비용이 감당할 만한가? | <= 3.0 (대비 CsCheck@TBD) | 가설 · 재검토: `exp:choice-sequence-shrink` 결론 후 | `src/engine/benchmarks/shrink-challenge` · on_commit |
 | `shrink.minimal` | 0.1 | 알려진 최소 반례에 도달하는 과제가 기준 라이브러리 이상인가? | minimal_tasks >= baseline (대비 CsCheck@TBD) | 가설 · 재검토: 과제별 최소 반례 정의 확정 후 | `src/engine/benchmarks/shrink-challenge` · on_commit |
-| `shrink.vs-cscheck` | 0.1 | shrinking-challenge에서 CsCheck보다 덜 줄이는 과제가 있는가? | worse_tasks == 0 (대비 CsCheck@TBD) | 가설 · 재검토: `exp:choice-sequence-shrink` 결론 후, 기준 라이브러리 버전 고정 시 | `src/engine/benchmarks/shrink-challenge` · on_commit |
+| `shrink.vs-cscheck` | 0.1 | shrinking-challenge에서 CsCheck보다 덜 줄이는 과제가 있는가? | worse_tasks == 0 (대비 CsCheck 5.0.2 @ e520928 (ssot/references.json 고정 커밋), iter 1e5) | 가설 · 재검토: `exp:choice-sequence-shrink` 결론 후, 기준 라이브러리 버전 고정 시 | `src/engine/benchmarks/shrink-challenge` · on_commit |
 
 ### usability
 
@@ -95,7 +95,7 @@
 | ID | 마일스톤 | 질문 | 통과 기준 | 상태 | 측정 장비 · 주기 |
 |---|---|---|---|---|---|
 | `repo.doctor` | 0.1 | 저장소 규칙과 테스트가 지켜지는가? | 통과 | 근거 있음 | `tools` · on_commit |
-| `repo.longevity-review` | 0.1 | 알려진 종류의 운영 실수가 다시 일어나면 규칙과 도구가 막는가? | 막힘이 기준선보다 많고 대상의 절반 이상 (대비 bcb28f9 재적용: 26건 중 막힘 6(자동 3, 구조 3)) | 가설 · 재검토: 진단을 다시 연 결과를 구현한 뒤, 늦어도 0.1 마일스톤 판정 전 | `docs/research/governance-replay.md` · on_milestone |
+| `repo.longevity-review` | 0.1 | 알려진 종류의 운영 실수가 다시 일어나면 규칙과 도구가 막는가? | 검사하는 종류의 누락 = 0 | 가설 · 재검토: 0.1 보류 검증 뒤. 누락이 나오면 그 규칙의 어기는 사례를 더하고 문턱을 다시 본다 | `docs/research/governance-holdout.md` · on_milestone |
 | `dogfood.requirements` | 0.3 | Proofmark가 자기 요구사항을 스스로 추적, 증명하는가? | 추적 100%(0.3), 증명 100%(0.9) | 근거 있음 | `tests` · on_commit |
 | `repo.file-split` | 0.3 | 한 파일에 항목을 모아 두는 원본이 아직 다루기 쉬운가? | 원본마다 항목 50개 이하, 같은 파일 병합 충돌 2회 미만 | 가설 · 재검토: 어느 원본이든 항목이 50개를 넘거나 같은 파일에서 병합 충돌이 두 번째로 날 때, 늦어도 0.3 착수 전 | `tools` · on_milestone |
 | `api.freeze` | 0.9 | 공개 API가 고정되고 문서화됐는가? | 100% | 근거 있음 | on_commit |

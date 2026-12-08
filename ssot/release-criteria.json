@@ -93,10 +93,10 @@
       "promise": "determinism",
       "milestone": "0.1",
       "question": "shrinking-challenge에서 CsCheck보다 덜 줄이는 과제가 있는가?",
-      "definition": "jlink/shrinking-challenge 11과제 × 고정 seed 100개. 과제마다 평균 반례 크기를 기준 라이브러리와 비교",
-      "definitionVersion": 1,
+      "definition": "jlink/shrinking-challenge 13과제 × 고정 seed 100개. 과제마다 평균 반례 크기를 기준 라이브러리와 비교",
+      "definitionVersion": 2,
       "instrument": "src/engine/benchmarks/shrink-challenge",
-      "baseline": "CsCheck@TBD",
+      "baseline": "CsCheck 5.0.2 @ e520928 (ssot/references.json 고정 커밋), iter 1e5",
       "subjectRequired": false,
       "rule": "relative",
       "threshold": "worse_tasks == 0",
@@ -107,7 +107,15 @@
       ],
       "reviewWhen": "`exp:choice-sequence-shrink` 결론 후, 기준 라이브러리 버전 고정 시",
       "cadence": "on_commit",
-      "history": []
+      "history": [
+        {
+          "date": "2026-12-09",
+          "field": "baseline",
+          "from": "CsCheck@TBD",
+          "to": "CsCheck 5.0.2 @ e520928 (ssot/references.json 고정 커밋), iter 1e5",
+          "reason": "기준 라이브러리 버전을 references.json의 고정 커밋으로 정함. `exp:choice-sequence-shrink`가 같은 버전과 반복 수를 썼다. 과제 수도 실제 과제 목록(13개)에 맞춤. 측정 전 변경"
+        }
+      ]
     },
     {
       "id": "shrink.minimal",
@@ -739,19 +747,19 @@
       "promise": null,
       "milestone": "0.1",
       "question": "알려진 종류의 운영 실수가 다시 일어나면 규칙과 도구가 막는가?",
-      "definition": "알려진 불일치·사고 목록(마일스톤마다 새로 찾은 것을 더함)을 현재 규칙과 도구에 다시 대어, 막힘(검사가 실패하거나 구조상 생길 수 없음) 건수를 센다. 판정은 코드를 쓰지 않는 독립 에이전트가 실수를 재현해 확인한다",
-      "definitionVersion": 2,
-      "instrument": "docs/research/governance-replay.md",
-      "baseline": "bcb28f9 재적용: 26건 중 막힘 6(자동 3, 구조 3)",
+      "definition": "0.1에서, `ADR 0010` 이후 새로 생긴 불일치와 사고만 모은다(보류 집합: 기준선을 만든 사례로 다시 재지 않는다). 코드를 쓰지 않는 독립 에이전트가 각 건이 규칙 키가 있는 종류(검사하는 종류)인지, 그런데도 doctor를 통과했는지 판정한다. 누락은 검사하는 종류인데 통과한 건이다",
+      "definitionVersion": 3,
+      "instrument": "docs/research/governance-holdout.md",
+      "baseline": null,
       "subjectRequired": false,
-      "rule": "relative",
-      "threshold": "막힘이 기준선보다 많고 대상의 절반 이상",
+      "rule": "absolute",
+      "threshold": "검사하는 종류의 누락 = 0",
       "status": "hypothesis",
       "sources": [
-        "ADR 0008",
-        "ADR 0009"
+        "ADR 0009",
+        "ADR 0010"
       ],
-      "reviewWhen": "진단을 다시 연 결과를 구현한 뒤, 늦어도 0.1 마일스톤 판정 전",
+      "reviewWhen": "0.1 보류 검증 뒤. 누락이 나오면 그 규칙의 어기는 사례를 더하고 문턱을 다시 본다",
       "cadence": "on_milestone",
       "history": [
         {
@@ -774,6 +782,20 @@
           "from": "proposed",
           "to": "hypothesis",
           "reason": "절반 문턱에 근거가 없음"
+        },
+        {
+          "date": "2026-12-09",
+          "field": "baseline",
+          "from": "bcb28f9 재적용: 26건 중 막힘 6(자동 3, 구조 3)",
+          "to": "",
+          "reason": "`ADR 0010`: 기준선을 만든 사례로 다시 재면 결과가 좋게 나오기 쉬워 보류 검증으로 바꿈. 상대 비교 대신 절대 문턱"
+        },
+        {
+          "date": "2026-12-09",
+          "field": "threshold",
+          "from": "막힘이 기준선보다 많고 대상의 절반 이상",
+          "to": "검사하는 종류의 누락 = 0",
+          "reason": "규칙 키마다 어기는 사례로 실패를 보였으므로, 검사한다고 한 종류는 새 사례에서도 잡혀야 한다. 측정 전 변경. 0이 너무 엄격한지는 근거가 없어 hypothesis 유지"
         }
       ]
     }

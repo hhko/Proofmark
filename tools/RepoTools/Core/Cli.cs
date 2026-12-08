@@ -38,6 +38,8 @@ internal static class Cli
                 "reference" when a.Sub() == "fetch" => ReferenceCommands.Fetch(a),
                 "reference" when a.Sub() == "status" => ReferenceCommands.Status(a),
                 "reference" when a.Sub() == "index" => ReferenceCommands.Index(a),
+                "reference" when a.Sub() == "render" => ReferenceCommands.Render(a),
+                "reference" when a.Sub() == "check" => ReferenceCommands.Check(a),
                 "layout" when a.Sub() == "check" => LayoutCommands.Check(a),
                 "layout" when a.Sub() == "render" => LayoutCommands.Render(a),
                 "glossary" when a.Sub() == "check" => GlossaryCommands.Check(a),
@@ -88,10 +90,11 @@ internal static class Cli
         Console.WriteLine();
         var refs = IdsCommands.Check(a);
         Console.WriteLine();
+        var sources = ReferenceCommands.Check(a);
         var reference = includeReference ? ReferenceCommands.Status(a) : 0;
         if (includeReference) Console.WriteLine();
         var messages = Msg.Check(a);
-        return layout == 0 && schemas == 0 && glossary == 0 && criteria == 0 && roadmap == 0 && experiments == 0 && refs == 0 && reference == 0 && messages == 0 ? 0 : 1;
+        return layout == 0 && schemas == 0 && glossary == 0 && criteria == 0 && roadmap == 0 && experiments == 0 && refs == 0 && sources == 0 && reference == 0 && messages == 0 ? 0 : 1;
     }
 
     static int Fail(string message)

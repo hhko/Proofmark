@@ -26,7 +26,7 @@ internal sealed record SourceEntry(
 [JsonSerializable(typeof(SourcesFile))]
 internal sealed partial class SourcesJson : JsonSerializerContext;
 
-internal static class Sources
+internal static partial class Sources
 {
     public static readonly string[] Categories = ["permissive", "copyleft", "no-license"];
 
@@ -56,25 +56,6 @@ internal static class Sources
         if (missing.Count > 0) throw new ToolException(Msg.T("references.unknownRepo") + string.Join(", ", missing));
         return [.. file.Repos.Where(r => names.Contains(r.Dir, StringComparer.OrdinalIgnoreCase))];
     }
-
-    public static string PolicyRule(string category) => category switch
-    {
-        "permissive" => "PERMISSIVE: code may be ported/adapted. Keep upstream copyright notice, add entry to our THIRD-PARTY-NOTICES, and note the source path+commit in a comment at the ported code.",
-        "copyleft" => "COPYLEFT — IDEAS ONLY. Do NOT copy, translate, or closely paraphrase code, comments, or docs into our package. Write a design note in your own words first and implement from the note. This is an independent implementation, not a legal clean room (an LLM may already know this code), so code that solves the same problem gets a similarity check by a separate, non-coding agent before it merges (AGENTS.md).",
-        _ => "REFERENCE ONLY. Cite as a source; do not copy content.",
-    };
-
-    /// <summary>각 저장소 루트에 두는 라이선스 표식. 인덱스에도 함께 들어가 검색 결과 옆에 정책이 보인다.</summary>
-    public static string PolicyText(SourceEntry r) =>
-        $"""
-        # LICENSE POLICY — {r.Dir} — {r.License}
-
-        - Category: **{r.Category.ToUpperInvariant()}**
-        - Upstream: {r.Repo} @ {r.Commit}
-        - License file: {r.LicenseFile ?? "(none)"} · Full table: ../../SOURCES.md
-        - Rule for our package: **{PolicyRule(r.Category)}**
-        {(r.Note is null ? "" : "- Note: " + r.Note)}
-        """.TrimEnd() + "\n";
 
     public const string PolicyFileName = "_LICENSE_POLICY.md";
 }

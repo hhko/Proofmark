@@ -55,6 +55,34 @@ internal static class ReferenceCommands
         return failed == 0 ? 0 : 1;
     }
 
+    /// <summary>SOURCES.md의 생성 구역이 references.json과 같은가(순수 함수). 로컬 폴더가 필요 없어 커밋 전 hook에서도 돈다.</summary>
+    internal static string? SourcesProblem(string? doc, SourcesFile file) =>
+        doc is null ? Rules.Tag(Rules.ReferenceSources, Msg.T("reference.sourcesMissing", ("path", Sources.SourcesDocPath)))
+        : Sources.FillTable(doc, file) is not { } filled ? Rules.Tag(Rules.ReferenceSources, Msg.T("reference.sourcesNoRegion", ("path", Sources.SourcesDocPath), ("start", Sources.TableStart)))
+        : filled != doc ? Rules.Tag(Rules.ReferenceSources, Msg.T("reference.sourcesStale", ("path", Sources.SourcesDocPath)))
+        : null;
+
+    static string? ReadSourcesDoc() => File.Exists(Repo.P(Sources.SourcesDocPath)) ? File.ReadAllText(Repo.P(Sources.SourcesDocPath)).ReplaceLineEndings("\n") : null;
+
+    public static int Check(Args a)
+    {
+        a.Only();
+        var problem = SourcesProblem(ReadSourcesDoc(), Sources.Load());
+        Console.WriteLine(problem is null ? Msg.T("reference.sourcesOk") : "✗ " + problem);
+        return problem is null ? 0 : 1;
+    }
+
+    public static int Render(Args a)
+    {
+        a.Only("dry-run");
+        var doc = ReadSourcesDoc();
+        var filled = doc is null ? null : Sources.FillTable(doc, Sources.Load());
+        if (filled is null) throw new ToolException(SourcesProblem(doc, Sources.Load())!);
+        Console.WriteLine("> write " + Sources.SourcesDocPath);
+        if (!a.Has("dry-run")) File.WriteAllText(Repo.P(Sources.SourcesDocPath), filled);
+        return 0;
+    }
+
     /// <summary>각 저장소가 고정 커밋에 있는지, 라이선스 파일과 정책 표식이 있고 현재 정책 문구와 같은지, 분류 밖 폴더가 없는지 검사한다. 문제가 있으면 1.</summary>
     public static int Status(Args a)
     {
@@ -64,16 +92,16 @@ internal static class ReferenceCommands
         foreach (var r in Sources.Select(file, a.Get("only")))
         {
             string state;
-            if (!Directory.Exists(System.IO.Path.Combine(r.Path, ".git"))) state = "MISSING (dotnet tasks.cs -- reference fetch)";
+            if (!Directory.Exists(System.IO.Path.Combine(r.Path, ".git"))) state = Msg.T("reference.stateMissing");
             else
             {
                 var (code, head, _) = Proc.Capture("git", ["-C", r.Path, "rev-parse", "HEAD"]);
                 head = head.Trim();
-                state = code != 0 ? "GIT ERROR"
-                    : head != r.Commit ? $"DRIFT (HEAD {head[..Math.Min(12, head.Length)]} ≠ {r.Commit[..12]})"
-                    : r.LicenseFile is not null && !File.Exists(System.IO.Path.Combine(r.Path, r.LicenseFile)) ? "NO LICENSE FILE " + r.LicenseFile
-                    : !File.Exists(System.IO.Path.Combine(r.Path, Sources.PolicyFileName)) ? "NO " + Sources.PolicyFileName
-                    : File.ReadAllText(System.IO.Path.Combine(r.Path, Sources.PolicyFileName)) != Sources.PolicyText(r) ? "STALE " + Sources.PolicyFileName + Msg.T("reference.policyRewrite")
+                state = code != 0 ? Msg.T("reference.stateGitError")
+                    : head != r.Commit ? Msg.T("reference.stateDrift", ("head", head[..Math.Min(12, head.Length)]), ("commit", r.Commit[..12]))
+                    : r.LicenseFile is not null && !File.Exists(System.IO.Path.Combine(r.Path, r.LicenseFile)) ? Msg.T("reference.stateNoLicense", ("file", r.LicenseFile))
+                    : !File.Exists(System.IO.Path.Combine(r.Path, Sources.PolicyFileName)) ? Msg.T("reference.stateNoPolicy", ("file", Sources.PolicyFileName))
+                    : File.ReadAllText(System.IO.Path.Combine(r.Path, Sources.PolicyFileName)) != Sources.PolicyText(r) ? Msg.T("reference.stateStalePolicy", ("file", Sources.PolicyFileName))
                     : "ok";
             }
             if (state != "ok") problems++;

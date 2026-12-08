@@ -7,7 +7,17 @@ namespace RepoTools.Core;
 /// <summary>
 /// 도구 출력 문장. 문장은 코드가 아니라 tools/RepoTools/Messages/&lt;언어&gt;.json에 있다(키 → 문장 틀).
 /// 언어는 환경 변수 REPOTOOLS_LANG(en, ko)로 고르고, 기본은 en이다. 고른 언어에 없는 키는 en 문장을 쓴다.
-/// 문장 틀의 자리표시자는 {이름} 또는 {이름,정렬폭}이다. 생성 문서(roadmap.md, decisions.md 등)는 출력이 아니라 저장소 문서라서 여기 속하지 않는다.
+/// 문장 틀의 자리표시자는 {이름} 또는 {이름,정렬폭}이다.
+///
+/// 다국어 범위(이 주석과 tools/RepoTools.Tests/LanguageScopeTests.cs가 소유한다. 이유는 `ADR 0010`):
+/// - 대상: 콘솔(stdout, stderr)에 쓰는 모든 문장. 검사 결과, 문제 메시지, 오류(ToolException), 도움말, 규칙 설명.
+/// - 대상 아님, 저장소 문서 언어(한국어) 고정: 저장소에 파일로 쓰는 생성 문서(*Doc.cs: repo-layout.md, glossary.md,
+///   decisions.md와 ADR 표시 구역, experiments.md, roadmap.md 생성 구역)와 문서에서 읽는 문법 표식(DocSyntax.cs).
+/// - 대상 아님, 영어 고정: reference/ 아래 문서(SourcesDoc.cs), 도구 버그용 예외(InvalidOperationException),
+///   언어 파일을 읽기 전의 메시지(MessagesException, REPOTOOLS_LANG 경고), 명령 반향("> write 경로" 같은 실행 표시).
+/// - 대상 아님: 코드 주석.
+/// 테스트가 강제하는 것: 한글 리터럴은 *Doc.cs와 DocSyntax.cs에만 있고, 콘솔 출력과 ToolException에 쓰는 글자 리터럴은
+/// Msg.T를 거치거나 테스트의 허용 목록(이유와 함께)에 있다. 범위를 넓힐 때는 이 주석과 그 테스트를 함께 바꾼다.
 /// </summary>
 internal static partial class Msg
 {
@@ -72,7 +82,7 @@ internal static partial class Msg
         foreach (var k in other.Keys.Except(reference.Keys).Order(StringComparer.Ordinal)) problems.Add(T("messages.extraKey", ("file", language + ".json"), ("key", k), ("reference", Default + ".json")));
         foreach (var k in reference.Keys.Intersect(other.Keys).Order(StringComparer.Ordinal))
             if (Names(reference[k]) != Names(other[k])) problems.Add(T("messages.placeholders", ("file", language + ".json"), ("key", k), ("names", Names(other[k])), ("reference", Default + ".json"), ("referenceNames", Names(reference[k]))));
-        return problems;
+        return [.. problems.Select(p => Rules.Tag(Rules.MessagesParity, p))];
     }
 
     /// <summary>messages check: 모든 언어 파일이 en과 같은 키, 같은 자리표시자를 갖는다.</summary>
@@ -81,14 +91,13 @@ internal static partial class Msg
         a.Only();
         var reference = Load(Default);
         var problems = Languages.Where(l => l != Default).SelectMany(l => Problems(reference, l, Load(l))).ToList();
-        foreach (var p in problems) Console.WriteLine("✗ " + Rules.Tag(ParityRule, p));
+        foreach (var p in problems) Console.WriteLine("✗ " + p);
         Console.WriteLine(problems.Count == 0
             ? T("messages.ok", ("languages", string.Join(", ", Languages)), ("keys", reference.Count))
             : T("messages.problems", ("count", problems.Count)));
         return problems.Count == 0 ? 0 : 1;
     }
 
-    public const string ParityRule = "messages check#parity";
 }
 
 /// <summary>언어 파일을 읽지 못함. 이때는 문장 파일을 쓸 수 없으므로 메시지는 영어 고정이다.</summary>

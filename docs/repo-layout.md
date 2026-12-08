@@ -35,9 +35,9 @@ git으로 추적합니다. 사람이 편집하고 리뷰합니다.
 | `src/*/benchmarks/baselines` | 사람이 승인한 벤치마크 기준값. 측정 커밋, 머신, SDK를 함께 기록 |  |
 | `tests` | 컴포넌트를 가로지르는 E2E 테스트만 |  |
 | `examples` | 적용 사례. order-service는 튜토리얼 코드의 원본(공개 학습용). 평가용 정답을 두지 않음 |  |
-| `docs/tutorials` | 고객 튜토리얼. NN-slug/에 본문과 walkthrough/(페르소나 시나리오). 코드는 examples에서 끌어옴 |  |
+| `docs/tutorials` | 고객 튜토리얼. <slug>/에(순서는 roadmap.json의 마일스톤 순서를 따름) 본문과 walkthrough/(페르소나 시나리오). 코드는 examples에서 끌어옴 |  |
 | `docs/research` | 컴포넌트를 가로지르는 조사(기준치 근거 등). 날짜 있는 스냅숏(머리에 기준 커밋), 규칙의 원천이 아님 |  |
-| `tools` | 저장소 도구(제품 아님). tasks.cs가 컴파일 |  |
+| `tools` | 저장소 도구(제품 아님). RepoTools는 tasks.cs가 컴파일하고, RepoTools.Tests(MSTest)가 규칙 사례와 다국어 범위를 검사 |  |
 
 ## 생성물 (`generated`)
 
@@ -53,7 +53,7 @@ git으로 추적하지만 직접 편집하지 않습니다. 원본에서 다시 
 
 ## 실험 (`experiment`)
 
-git으로 추적하지만 제품 빌드에서 빠지고, 제품 프로젝트가 참조하면 안 됩니다. 판정은 experiment.json에 남기고 결정이 바뀌면 ADR을 씁니다. 끝나면 코드를 태그로 보존하고 archive/<slug>/로 옮겨 README와 experiment.json만 남깁니다.
+git으로 추적하지만 제품 빌드에서 빠지고, 제품 프로젝트가 참조하면 안 됩니다. 결론이 나면 판정을 experiment.json에 남기고, 결정이 바뀌면 ADR을 씁니다. 보관할 때는 코드가 있던 마지막 커밋에 exp/<slug> 태그를 달고 같은 컴포넌트의 experiments/archive/<slug>/로 옮겨 README와 experiment.json만 남깁니다.
 
 | 경로 | 목적 | 원천 · 재생성 |
 |---|---|---|

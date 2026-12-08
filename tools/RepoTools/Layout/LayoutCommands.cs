@@ -81,31 +81,27 @@ internal static class LayoutCommands
             var value = Environment.GetEnvironmentVariable(e.Path[1..]);
             Console.WriteLine(value is null
                 ? Msg.T("layout.externalUnset", ("ePath", e.Path))
-                : $"· {e.Path,-30} {value} {(Directory.Exists(value) ? "있음" : "없음")}");
+                : $"· {e.Path,-30} {value} {(Directory.Exists(value) ? Msg.T("layout.exists") : Msg.T("layout.absent"))}");
         }
 
         Console.WriteLine(problems == 0 ? Msg.T("layout.ok") : Msg.T("layout.problems", ("problems", problems)));
         return problems == 0 ? 0 : 1;
     }
 
-    public const string RootRegistered = "layout check#root-registered";
-    public const string RecordAppendOnly = "layout check#record-append-only";
-    public const string ProductExperiment = "layout check#product-experiment";
-
     /// <summary>등록되지 않은 루트 항목(순수 함수).</summary>
     internal static IEnumerable<string> UnregisteredRoots(ISet<string> registered, IEnumerable<string> present) =>
         present.Where(e => e != ".git" && !registered.Contains(e)).Order(StringComparer.Ordinal)
-            .Select(e => Rules.Tag(RootRegistered, Msg.T("layout.unregisteredRoot", ("e", e))));
+            .Select(e => Rules.Tag(Rules.RootRegistered, Msg.T("layout.unregisteredRoot", ("e", e))));
 
     /// <summary>git diff --name-status HEAD 출력에서 기록 파일의 추가 아닌 변경(순수 함수).</summary>
     internal static IEnumerable<string> RecordChanges(string nameStatus) =>
         nameStatus.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(l => !l.StartsWith('A'))
-            .Select(l => Rules.Tag(RecordAppendOnly, Msg.T("layout.recordChanged") + l));
+            .Select(l => Rules.Tag(Rules.RecordAppendOnly, Msg.T("layout.recordChanged") + l));
 
     /// <summary>제품 프로젝트(experiments 밖의 .csproj)가 실험을 참조하는가(순수 함수).</summary>
     internal static string? ProductReferencesExperiment(string rel, string csproj) =>
         !rel.Contains("/experiments/", StringComparison.Ordinal) && csproj.Contains("experiments", StringComparison.OrdinalIgnoreCase)
-            ? Rules.Tag(ProductExperiment, Msg.T("layout.productExperiment", ("rel", rel)))
+            ? Rules.Tag(Rules.ProductExperiment, Msg.T("layout.productExperiment", ("rel", rel)))
             : null;
 
     public static int Render(Args a)

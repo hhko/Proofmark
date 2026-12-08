@@ -36,7 +36,7 @@ internal static class Hooks
         var (_, staged, _) = Proc.Capture("git", ["-C", Repo.Root, "diff", "--cached", "--name-only"]);
         if (!staged.Split('\n').Any(f => f.StartsWith("tools/", StringComparison.Ordinal) || f.Trim() == "tasks.cs")) return 0;
         Console.WriteLine();
-        Console.WriteLine("> dotnet run --project " + TestProject);
-        return Proc.Run("dotnet", ["run", "--project", Repo.P(TestProject)], dryRun: false);
+        Console.WriteLine("> dotnet test --project " + TestProject);
+        return Proc.Run("dotnet", ["test", "--project", Repo.P(TestProject)], dryRun: false);
     }
 }
