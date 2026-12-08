@@ -738,21 +738,44 @@
       "category": "release",
       "promise": null,
       "milestone": "0.1",
-      "question": "식별자와 참조 규칙이 저장소가 커져도 지켜지는가?",
-      "definition": "마일스톤마다 ADR 0008의 원칙(이름표, 원본 하나, 백틱 표기)을 점검: refs check 통과, 별칭과 폐기 용어가 늘어난 이유, 필드 대신 식별자나 산문에 숨은 관계가 있는지 표본 검토",
-      "definitionVersion": 1,
-      "instrument": null,
-      "baseline": null,
+      "question": "알려진 종류의 운영 실수가 다시 일어나면 규칙과 도구가 막는가?",
+      "definition": "알려진 불일치·사고 목록(마일스톤마다 새로 찾은 것을 더함)을 현재 규칙과 도구에 다시 대어, 막힘(검사가 실패하거나 구조상 생길 수 없음) 건수를 센다. 판정은 코드를 쓰지 않는 독립 에이전트가 실수를 재현해 확인한다",
+      "definitionVersion": 2,
+      "instrument": "docs/research/governance-replay.md",
+      "baseline": "bcb28f9 재적용: 26건 중 막힘 6(자동 3, 구조 3)",
       "subjectRequired": false,
-      "rule": "absolute",
-      "threshold": "점검 기록 있음, 고칠 것 0건 또는 ADR로 처리",
-      "status": "proposed",
+      "rule": "relative",
+      "threshold": "막힘이 기준선보다 많고 대상의 절반 이상",
+      "status": "hypothesis",
       "sources": [
-        "ADR 0008"
+        "ADR 0008",
+        "ADR 0009"
       ],
-      "reviewWhen": "0.1 마일스톤 판정 전",
+      "reviewWhen": "진단을 다시 연 결과를 구현한 뒤, 늦어도 0.1 마일스톤 판정 전",
       "cadence": "on_milestone",
-      "history": []
+      "history": [
+        {
+          "date": "2026-12-08",
+          "field": "baseline",
+          "from": "",
+          "to": "bcb28f9 재적용: 26건 중 막힘 6(자동 3, 구조 3)",
+          "reason": "첫 재적용 측정(docs/research/governance-replay.md). 기준선으로 씀"
+        },
+        {
+          "date": "2026-12-08",
+          "field": "threshold",
+          "from": "점검 기록 있음, 고칠 것 0건 또는 ADR로 처리",
+          "to": "막힘이 기준선보다 많고 대상의 절반 이상",
+          "reason": "ADR 0009의 검증 방식(알려진 실수 재적용)으로 정의를 바꿈. 첫 측정 전 기록. 절반은 근거 없는 값이라 hypothesis"
+        },
+        {
+          "date": "2026-12-08",
+          "field": "status",
+          "from": "proposed",
+          "to": "hypothesis",
+          "reason": "절반 문턱에 근거가 없음"
+        }
+      ]
     }
   ]
 }
