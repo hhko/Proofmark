@@ -1,0 +1,18 @@
+# ssot/: 단일 진실 원천 지도
+
+하나의 사실은 아래 파일 하나만 소유합니다. 다른 곳은 ID로 참조하거나 `dotnet tasks.cs`가 생성합니다. 사람이 편집하는 원본만 둡니다(생성물은 두지 않음).
+컴포넌트 전용 SSOT는 `<컴포넌트>/ssot/`에 두고 이 표에 등록합니다.
+
+| 파일 | 소유하는 사실 | 생성·소비처 | 검증 |
+|---|---|---|---|
+| `references.json` | 참조 저장소: 고정 커밋, 라이선스, 라이선스 분류(폴더), 제외 경로 | `reference fetch/status/index`, `reference/*/_LICENSE_POLICY.md`, (예정) `reference/SOURCES.md` | `reference status` |
+| `layout.json` | 폴더 정책: 위치마다 분류(원본, 생성물, 재생성 가능, 머신 로컬)와 목적 | `docs/repo-layout.md`(생성), `.gitignore`와 대조 | `layout check`, `doctor` |
+| `adr/` | 저장소 전체 결정(ADR). 번호는 저장소 전체에서 하나의 순번 | `AGENTS.md`의 결정 목록 | 리뷰, `layout check`(번호 중복) |
+| `roadmap.json` | 고객, 마일스톤(순서가 곧 진행 순서) | `roadmap.md`의 생성 구역 | `roadmap check`, `criteria lint` |
+| `release-criteria.json` | 출시 기준: 질문, 정의와 버전, 측정 장비, 기준선, 문턱값, 상태, 출처, 재검토 조건, 주기, 비용, 변경 이력 | `roadmap.md`, `release check`, (0.3부터) `*.req.md` | `criteria lint`, `release check` |
+| `roadmap.md` | 원칙 문장(사람) + 생성된 표 | 사람 | `roadmap check` |
+| `glossary.json` | 용어, 정의, 사용 금지어 | `docs/glossary.md`(생성), 추적 파일 전체 | `glossary check`, `doctor` |
+| `src/engine/ssot/adr/` | 엔진 전용 결정(ADR) | 엔진 코드와 문서 | 리뷰, `layout check`(번호 중복) |
+| `schemas/` | SSOT 파일의 JSON Schema | 편집기 검증 | (예정) `ssot validate` |
+
+SSOT 밖의 원천(도구가 위치를 요구해 루트에 둠): `README.md`(미션과 비전, `adr/0005`), `LICENSE`(MIT), `global.json`(SDK), `Directory.Build.props`(TFM, C# 버전), 에이전트 규칙(`AGENTS.md`, `CLAUDE.md`는 가져오기만).

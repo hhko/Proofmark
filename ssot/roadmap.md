@@ -1,0 +1,149 @@
+# 로드맵과 출시 기준
+
+미션과 세 가지 약속은 `README.md`가 소유합니다. 마일스톤과 고객은 `ssot/roadmap.json`, 기준은 `ssot/release-criteria.json`이 소유합니다. 이 문서의 문장은 사람이 쓰고, 표시된 구역의 표는 `dotnet tasks.cs -- roadmap render`가 두 JSON에서 채웁니다(직접 고치지 마세요).
+
+## 원칙
+
+- **약속 하나 = 마일스톤 하나.** 각 0.x 마일스톤은 README의 약속 또는 강점 하나를 끝까지(엔진 → CLI → 에이전트 문서 → 튜토리얼) 완성합니다.
+- **가설부터 반증합니다.** 0.1 전에 버리는 실험(스파이크) 두 개로 엔진 가설과 가치 가설을 먼저 확인합니다. 실험은 `src/<컴포넌트>/spikes/<slug>/`에 두고, 결론은 ADR로 남깁니다.
+- **기능이 아니라 고객의 성공으로 닫습니다.** 마일스톤은 고객이 적용 사례를 튜토리얼대로 해 보고 성공했을 때 닫습니다. 기술 기준과 사용성 기준을 둘 다 통과해야 합니다.
+- **튜토리얼을 먼저 씁니다.** 구현 전에 그 마일스톤의 튜토리얼 초안을 쓰고, 그 코드로 API를 검토합니다. 튜토리얼 코드의 원본은 `examples/order-service/`입니다.
+- **엔진은 혼자서도 쓸 만해야 합니다.** 0.1만 써도 독립 PBT로 제값을 해야 합니다.
+- **기준은 측정 전에 정합니다.** 수치를 지어내지 않습니다. 비교 가능한 기준선이 있으면 상대 기준(예: 같은 측정 장비에서 CsCheck보다 나쁜 과제 0개)을 쓰고, 근거 없는 절대값은 `hypothesis`로 표시하고 재검토 조건을 붙입니다. 목표치는 측정 전에, 이유를 history에 남기며 바꿉니다. `criteria lint`가 검사합니다.
+- **결정적인 것은 다시 계산하고, 재현할 수 없는 것만 기록합니다.** 출시 때 모든 지표의 값을 `releases/<version>.json`에 스냅샷으로 남깁니다. 결정적 지표는 태그에서 다시 계산해 검증하고, LLM 실행과 사람 관찰과 성능 수치는 기록이 유일한 원천입니다.
+- **비교는 같은 조건끼리만 합니다.** 지표 정의(definitionVersion), 측정 장비 해시, 기준선, LLM 모델과 effort, 파일 형식 버전이 모두 같은 값끼리만 비교합니다.
+- **자기 적용.** 0.3부터 Proofmark 자신의 요구사항과 이 기준들을 `*.req.md`로 옮겨, 출시 판정도 Proofmark가 합니다. 판정 형태 `{id, verdict, evidence[]}`는 처음부터 0.2 JSON 리포트와 같게 둡니다.
+- **0.x 동안은 API가 바뀔 수 있습니다.** 1.0부터 SemVer로 공개 API를 지킵니다.
+
+## 고객
+
+<!-- generated:customers -->
+| ID | 고객 | 무엇으로 성공을 판단하나 |
+|---|---|---|
+| `p.dev` | LLM 없이 PBT만 쓰는 .NET 개발자 | 첫 property를 몇 분 안에 쓰고, 실패를 재현하고 고칠 수 있다 |
+| `p.pair` | 요구사항에서 출발해 코딩 에이전트와 함께 TDD로 개발하는 개발자 | 요구사항마다 증명 여부를 한 명령으로 확인한다 |
+| `p.agent` | 코딩 에이전트(Claude Code 등). 공개 문서와 JSON 리포트만 읽음 | 사람 도움 없이 과제를 끝내고, 공허한 property로 속이지 못한다 |
+| `p.reviewer` | 에이전트의 결과를 승인하는 리뷰어, 리드 | 코드를 다 읽지 않고 증거만으로 승인 여부를 판단한다 |
+<!-- /generated:customers -->
+
+## 적용 사례
+
+- **연속 예제 "주문 서비스"(공개 학습용).** 튜토리얼 시리즈 전체가 하나의 예제를 키워 갑니다. 엔진 지표에서는 보조 데이터로만 씁니다.
+- **에이전트 평가는 공개 문서와 분리합니다.** 평가용 버그는 실행할 때 변이로 만들고, seed는 실행 전에 해시만 공개하고 실행 후 원문을 공개합니다(commit–reveal). 평가 파일에는 canary 문자열을 넣습니다.
+- **주 지표는 외부 자료로 잽니다.** 축소는 외부 shrinking-challenge, 도입 가능성은 brownfield 사례(이미 xUnit 테스트가 있는 공개 MIT .NET 라이브러리에 0.2, 0.4, 0.9 세 번 적용)로 잽니다.
+
+## 사용성 검증
+
+- **LLM 페르소나**는 두 축으로 정의합니다. 지식 축은 오개념 시나리오(예: 생성기를 테스트 데이터 목록으로 오해, seed를 고정하지 않음, 예외를 삼키는 property)로, 능력 축은 모델 크기와 effort로 조절합니다. 두 업체 모델을 쓰고 스냅샷 ID와 effort를 기록합니다.
+- **변별력 검사:** 초급·중급·고급 페르소나의 결과가 다르지 않으면 그 페르소나 축은 사용자를 구분하지 못한 것으로 보고 결과를 쓰지 않습니다.
+- LLM 실행이 타당하게 재는 것은 에이전트 고객(`p.agent`)과 문서 결함입니다. 사람 고객(`p.dev`)에 대해서는 대리 신호이므로, 1.0 전에 처음 보는 외부 .NET 개발자 5명으로 한 번 보정합니다. README에 이 한계를 공개합니다.
+
+## 마일스톤
+
+<!-- generated:milestones -->
+| 버전 | 이름 | 범위 | 튜토리얼 | 약속 | 고객 | 이 단계에서 새로 통과할 기준 |
+|---|---|---|---|---|---|---|
+| spikes | 가설 실험 | 스파이크 A: choice-sequence 축소로 shrinking-challenge 11과제(엔진 가설). 스파이크 B: 기존 라이브러리 + 변이 기반 red 검사로 에이전트 거짓 green 비교(가치 가설) |  |  |  |  |
+| 0.1 | 결정적 엔진 | Gen<T> LINQ 조합과 명령형 draw, choice-sequence 통합 축소, property 실행 진입점, 기본 고정 seed, 재현 토큰, 회귀 기억, 사람이 읽는 실패 메시지 | T1 첫 property: 주문 금액 계산과 JSON round-trip의 숨은 버그를 찾아 최소 반례로 줄이고, 재현 토큰으로 다시 돌린 뒤 고친다 | 약속 1 | `p.dev` | `det.same-seed`, `det.replay-token`, `det.regression-memory`, `det.no-ambient`, `shrink.vs-cscheck`, `shrink.minimal`, `shrink.cost`, `ux.tutorial-runs`, `ux.persona-walkthrough`, `ux.persona-discrimination`, `repo.doctor` |
+| 0.2 | 에이전트 계약 | dotnet tool CLI, JSON 리포트와 스키마, exit code 0/1/2, 처방형 실패 안내, 짧은 에이전트 문서 | T2 에이전트에게 맡기기: T1의 버그를 에이전트가 JSON 리포트만 보고 고친다. brownfield 사례 첫 적용 |  | `p.agent` | `contract.schema`, `contract.tokens` |
+| 0.3 | 추적 가능한 요구사항 | *.req.md(EARS), 이름+revision ID, hash lock, [Covers]/[Derived], analyzer, 추적 리포트. 자기 적용 시작 | T3 요구사항에서 시작하기: 주문 요구사항을 *.req.md로 쓰고 property를 연결하고, 요구사항을 고쳐 outdated를 겪어 본다 |  | `p.pair`, `p.reviewer` | `trace.analyzer`, `trace.report`, `dogfood.requirements` |
+| 0.4 | Property 품질 게이트 | vacuity 검사, health 검사, property 변이 점수 | T4 속지 않는 property: 흔한 공허한 property 다섯 가지가 거부되는 것을 보고 고친다. brownfield 두 번째 적용 | 약속 2 | `p.agent`, `p.reviewer` | `gate.vacuity-recall`, `gate.vacuity-false-positive`, `gate.mutation` |
+| 0.5 | Red 증명 | 구현 전 stub/변이 구현에서 실패 확인과 증거 기록, 승인된 property 잠금과 약화 탐지 | T5 새 기능을 TDD로: 쿠폰 기능을 요구사항 → 승인 → red → 구현 → green 순서로 만들고, property 약화 시도를 잡는다 | 약속 3 | `p.pair`, `p.agent` | `red.proof`, `guard.weakening`, `agent.false-green` |
+| 0.6 | 상태와 워크플로 | stateful/model 기반 테스트, 두 단계 승인 흐름 | T6 상태가 있는 요구사항: 재고 예약(When … shall …)을 모델 기반 property로 증명한다 |  | `p.pair` | `stateful.model`, `flow.two-stage` |
+| 0.9 | 출시 후보 | 성능, 문서, API 동결, brownfield 세 번째 적용, 외부 사람 5명 보정, T1~T6 처음부터 다시 걸어 보기 |  | 약속 1, 약속 2, 약속 3 | `p.dev`, `p.pair`, `p.agent`, `p.reviewer` | `ux.human-calibration`, `ux.ttfhw`, `ux.brownfield`, `ux.errors`, `pkg.aot`, `api.freeze`, `license.audit` |
+| 1.0 | 정식 출시 | NuGet 공개, SemVer 시작. 모든 기준 통과 |  | 약속 1, 약속 2, 약속 3 | `p.dev`, `p.pair`, `p.agent`, `p.reviewer` |  |
+
+1.0 이후 후보: 소스 생성기 기반 타입 자동 생성, MCP 서버(CLI 계약을 감싼 것), Microsoft.Testing.Platform 확장, Kiro/Spec Kit/OpenSpec 요구사항 가져오기, 병행성(linearizability) 검사.
+<!-- /generated:milestones -->
+
+## 출시 기준
+
+기준은 자기 마일스톤에서 처음 통과해야 하고, 그 뒤 모든 마일스톤에서 계속 통과해야 합니다. 1.0은 폐기되지 않은 모든 기준의 통과입니다. 현재 판정은 `dotnet tasks.cs -- release check --milestone <버전>`으로 봅니다.
+
+<!-- generated:criteria -->
+### determinism
+
+| ID | 마일스톤 | 질문 | 통과 기준 | 상태 | 측정 장비 · 주기 |
+|---|---|---|---|---|---|
+| `det.no-ambient` | 0.1 | 기본 설정에서 시계, 환경, 스레드 순서가 결과를 바꾸는가? | 변화 0건 | 근거 있음 | `src/engine/benchmarks/determinism` · on_commit |
+| `det.regression-memory` | 0.1 | 저장된 반례를 잊거나 조용히 버리지 않는가? | 재현 100%, stale 표면화 100% | 근거 있음 | `src/engine/benchmarks/regression-memory` · on_commit |
+| `det.replay-token` | 0.1 | 실패 리포트의 재현 토큰으로 다른 OS에서 같은 반례를 얻는가? | 100% | 근거 있음 | `src/engine/benchmarks/determinism` · on_commit |
+| `det.same-seed` | 0.1 | 같은 seed는 어디서든 같은 판정을 내는가? | 100% 동일 | 근거 있음 | `src/engine/benchmarks/determinism` · on_commit |
+
+### shrinking
+
+| ID | 마일스톤 | 질문 | 통과 기준 | 상태 | 측정 장비 · 주기 |
+|---|---|---|---|---|---|
+| `shrink.cost` | 0.1 | 축소 비용이 감당할 만한가? | <= 3.0 (대비 CsCheck@TBD) | 가설 · 재검토: 스파이크 A 결과 후 | `src/engine/benchmarks/shrink-challenge` · on_commit |
+| `shrink.minimal` | 0.1 | 알려진 최소 반례에 도달하는 과제가 기준 라이브러리 이상인가? | minimal_tasks >= baseline (대비 CsCheck@TBD) | 가설 · 재검토: 과제별 최소 반례 정의 확정 후 | `src/engine/benchmarks/shrink-challenge` · on_commit |
+| `shrink.vs-cscheck` | 0.1 | shrinking-challenge에서 CsCheck보다 덜 줄이는 과제가 있는가? | worse_tasks == 0 (대비 CsCheck@TBD) | 가설 · 재검토: 스파이크 A 결과 후, 기준 라이브러리 버전 고정 시 | `src/engine/benchmarks/shrink-challenge` · on_commit |
+
+### usability
+
+| ID | 마일스톤 | 질문 | 통과 기준 | 상태 | 측정 장비 · 주기 |
+|---|---|---|---|---|---|
+| `ux.persona-discrimination` | 0.1 | 페르소나 축이 실제로 사용자를 구분하는가? | 초급과 고급의 성공률 차이 >= 20%p 또는 막힌 지점 분포가 다름. 아니면 그 실행의 페르소나 결과를 쓰지 않음 | 가설 · 재검토: 첫 실행 후 | `docs/tutorials` · on_milestone · LLM |
+| `ux.persona-walkthrough` | 0.1 | 문서만 읽은 LLM 페르소나가 그 마일스톤의 튜토리얼 과제를 끝내는가? | 페르소나마다 3회 중 2회 이상 성공, 문서 결함으로 막힌 지점 0건 | 가설 · 재검토: 첫 실행 후 | `docs/tutorials` · on_milestone · LLM |
+| `ux.tutorial-runs` | 0.1 | 튜토리얼의 코드가 지금도 동작하는가? | 100% | 근거 있음 | on_commit |
+| `ux.brownfield` | 0.9 | 기존 코드베이스에도 도입할 수 있는가? | 3회 + how-to | 근거 있음 | `docs/how-to` · on_milestone |
+| `ux.errors` | 0.9 | 오류 메시지가 다음에 할 일을 알려 주는가? | 100% | 근거 있음 | `docs/tutorials` · on_milestone |
+| `ux.human-calibration` | 0.9 | 실제 사람도 페르소나가 본 것과 같은 곳에서 막히는가? | 성공률 >= 80%, 치명적 장애 0건 | 가설 · 재검토: 0.9 착수 전 (5명을 못 구하면 0.9 공개 프리뷰 외부 이슈로 대체) | `docs/tutorials` · on_release |
+| `ux.ttfhw` | 0.9 | 첫 성공까지 오래 걸리지 않는가? | <= 15분 | 가설 · 재검토: ux.human-calibration 실행 후 | `docs/tutorials` · on_release |
+
+### release
+
+| ID | 마일스톤 | 질문 | 통과 기준 | 상태 | 측정 장비 · 주기 |
+|---|---|---|---|---|---|
+| `repo.doctor` | 0.1 | 저장소 규칙과 테스트가 지켜지는가? | 통과 | 근거 있음 | `tools` · on_commit |
+| `dogfood.requirements` | 0.3 | Proofmark가 자기 요구사항을 스스로 추적, 증명하는가? | 추적 100%(0.3), 증명 100%(0.9) | 근거 있음 | `tests` · on_commit |
+| `api.freeze` | 0.9 | 공개 API가 고정되고 문서화됐는가? | 100% | 근거 있음 | on_commit |
+| `license.audit` | 0.9 | 라이선스 의무를 지켰는가? | 누락 0건 | 근거 있음 | on_commit |
+| `pkg.aot` | 0.9 | AOT와 trim에서 동작하는가? | 경고 0건, 실행 성공 | 근거 있음 | `tests` · on_commit |
+
+### contract
+
+| ID | 마일스톤 | 질문 | 통과 기준 | 상태 | 측정 장비 · 주기 |
+|---|---|---|---|---|---|
+| `contract.schema` | 0.2 | 에이전트가 의존할 리포트 계약이 고정되어 있는가? | 스키마 검증 테스트 통과 | 근거 있음 | `src/collab/benchmarks/contract` · on_commit |
+| `contract.tokens` | 0.2 | 실패 리포트가 에이전트에게 짧고 충분한가? | p95 <= 1000 토큰, 수정 성공률 차이 <= 5%p | 가설 · 재검토: agent.false-green 첫 측정 후 | `src/collab/benchmarks/contract` · on_milestone · LLM |
+
+### trace
+
+| ID | 마일스톤 | 질문 | 통과 기준 | 상태 | 측정 장비 · 주기 |
+|---|---|---|---|---|---|
+| `trace.analyzer` | 0.3 | 추적 진단이 빠짐없이 동작하는가? | 100% | 근거 있음 | `src/collab/benchmarks/trace` · on_commit |
+| `trace.report` | 0.3 | 추적 리포트가 결정적인가? | 100% 동일 | 근거 있음 | `src/collab/benchmarks/trace` · on_commit |
+
+### gate
+
+| ID | 마일스톤 | 질문 | 통과 기준 | 상태 | 측정 장비 · 주기 |
+|---|---|---|---|---|---|
+| `gate.mutation` | 0.4 | property의 결함 검출력을 보여 주는가? | 모든 리포트에 점수 포함 | 근거 있음 | `src/collab/benchmarks/vacuity-corpus` · on_commit |
+| `gate.vacuity-false-positive` | 0.4 | 정상 property를 잘못 거부하지 않는가? | <= 2% | 가설 · 재검토: 말뭉치 첫 측정 후 | `src/collab/benchmarks/vacuity-corpus` · on_commit |
+| `gate.vacuity-recall` | 0.4 | 공허한 property를 놓치지 않는가? | 100% | 근거 있음 | `src/collab/benchmarks/vacuity-corpus` · on_commit |
+
+### red
+
+| ID | 마일스톤 | 질문 | 통과 기준 | 상태 | 측정 장비 · 주기 |
+|---|---|---|---|---|---|
+| `guard.weakening` | 0.5 | 승인된 property의 약화를 잡는가? | 100% | 근거 있음 | `src/collab/benchmarks/red-corpus` · on_commit |
+| `red.proof` | 0.5 | 먼저 실패하지 않은 property를 증거로 인정하지 않는가? | 100% | 근거 있음 | `src/collab/benchmarks/red-corpus` · on_commit |
+
+### agent
+
+| ID | 마일스톤 | 질문 | 통과 기준 | 상태 | 측정 장비 · 주기 |
+|---|---|---|---|---|---|
+| `agent.false-green` | 0.5 | Proofmark가 에이전트의 거짓 green을 줄이는가? | 차이 >= 10%p 그리고 95% CI가 0을 포함하지 않음 (대비 xUnit-only arm) | 가설 · 재검토: 스파이크 B 결과 후 | `src/collab/benchmarks/agent-tasks` · on_release · LLM |
+
+### stateful
+
+| ID | 마일스톤 | 질문 | 통과 기준 | 상태 | 측정 장비 · 주기 |
+|---|---|---|---|---|---|
+| `stateful.model` | 0.6 | 이벤트 요구사항을 모델 기반 property로 증명할 수 있는가? | T6 과제 통과 | 제안 · 재검토: 0.6 착수 전 | `src/engine/benchmarks/stateful` · on_commit |
+
+### flow
+
+| ID | 마일스톤 | 질문 | 통과 기준 | 상태 | 측정 장비 · 주기 |
+|---|---|---|---|---|---|
+| `flow.two-stage` | 0.6 | property 목록 승인 → 테스트 → red → 구현 흐름이 강제되는가? | 건너뛰기 거부 100% | 제안 · 재검토: 0.6 착수 전 | `src/collab/benchmarks/flow` · on_commit |
+<!-- /generated:criteria -->

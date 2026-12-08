@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Pinned reference repositories",
+  "type": "object",
+  "required": ["snapshot", "repos"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "snapshot": { "type": "string", "format": "date" },
+    "repos": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["dir", "category", "repo", "commit", "license", "licenseFile"],
+        "additionalProperties": false,
+        "properties": {
+          "dir": { "type": "string", "pattern": "^[A-Za-z0-9._-]+$" },
+          "category": { "enum": ["permissive", "copyleft", "no-license"] },
+          "repo": { "type": "string", "pattern": "^[^/]+/[^/]+$" },
+          "commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+          "license": { "type": "string" },
+          "licenseFile": { "type": ["string", "null"] },
+          "note": { "type": "string" },
+          "skipPaths": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,143 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using RepoTools.Core;
+
+namespace RepoTools.Quality;
+
+/// <summary>ssot/roadmap.json: 고객과 마일스톤(순서가 곧 진행 순서)의 단일 원천.</summary>
+internal sealed record RoadmapFile(int SchemaVersion, List<Customer> Customers, List<Milestone> Milestones, List<string>? Later = null);
+
+internal sealed record Customer(string Id, string Name, string Success);
+
+internal sealed record Milestone(string Id, string Name, string Scope, List<int> Promises, List<string> Customers, string? Tutorial = null);
+
+/// <summary>ssot/release-criteria.json: 무엇을 왜 재고 어디까지를 통과로 보는지의 단일 원천.</summary>
+internal sealed record CriteriaFile(int SchemaVersion, List<Criterion> Criteria);
+
+internal sealed record Criterion(
+    string Id,
+    string Category,
+    int? Promise,
+    string Milestone,
+    string Question,
+    string Definition,
+    int DefinitionVersion,
+    string? Instrument,
+    string? Baseline,
+    bool SubjectRequired,
+    string Rule,
+    string Threshold,
+    string Status,
+    List<string> Sources,
+    string? ReviewWhen,
+    string Cadence,
+    CostBudget? CostBudget,
+    List<HistoryEntry> History);
+
+internal sealed record CostBudget(int? Tokens = null, int? Minutes = null);
+
+internal sealed record HistoryEntry(string Date, string Field, string From, string To, string Reason);
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, ReadCommentHandling = JsonCommentHandling.Skip)]
+[JsonSerializable(typeof(RoadmapFile))]
+[JsonSerializable(typeof(CriteriaFile))]
+internal sealed partial class QualityJson : JsonSerializerContext;
+
+internal static class Quality
+{
+    public const string RoadmapPath = "ssot/roadmap.json";
+    public const string CriteriaPath = "ssot/release-criteria.json";
+    public const string RoadmapDocPath = "ssot/roadmap.md";
+
+    public static readonly string[] Statuses = ["proposed", "hypothesis", "evidenced", "retired"];
+    public static readonly string[] Cadences = ["on_commit", "on_milestone", "on_release"];
+    public static readonly string[] Rules = ["absolute", "relative"];
+
+    public static RoadmapFile LoadRoadmap(string? text = null) =>
+        Parse(text ?? Read(RoadmapPath), RoadmapPath, QualityJson.Default.RoadmapFile);
+
+    public static CriteriaFile LoadCriteria(string? text = null) =>
+        Parse(text ?? Read(CriteriaPath), CriteriaPath, QualityJson.Default.CriteriaFile);
+
+    static string Read(string rel)
+    {
+        var path = Repo.P(rel);
+        return File.Exists(path) ? File.ReadAllText(path) : throw new ToolException(rel + "이 없습니다.");
+    }
+
+    static T Parse<T>(string text, string rel, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> info)
+    {
+        try { return JsonSerializer.Deserialize(text, info) ?? throw new ToolException(rel + "을 읽지 못했습니다."); }
+        catch (JsonException e) { throw new ToolException(rel + " 형식 오류: " + e.Message); }
+    }
+
+    /// <summary>마일스톤 순서. 기준은 자기 마일스톤부터 이후 모든 마일스톤에서 유지된다.</summary>
+    public static int Order(RoadmapFile r, string milestone) => r.Milestones.FindIndex(m => m.Id == milestone);
+
+    /// <summary>
+    /// 기준 파일 자체의 규칙(현재 상태만 보고 판정)과, 마지막 커밋과 비교한 변경 규칙을 검사한다.
+    /// 반환: 문제 목록(비어 있으면 통과). 같은 입력이면 같은 순서로 같은 문제를 낸다.
+    /// </summary>
+    public static List<string> Lint(RoadmapFile roadmap, CriteriaFile file, CriteriaFile? previous)
+    {
+        var problems = new List<string>();
+        if (file.SchemaVersion != 1) problems.Add($"schemaVersion {file.SchemaVersion}은 지원하지 않습니다(1).");
+
+        var milestoneIds = roadmap.Milestones.Select(m => m.Id).ToList();
+        var customerIds = roadmap.Customers.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var m in roadmap.Milestones)
+            foreach (var c in m.Customers.Where(c => !customerIds.Contains(c)))
+                problems.Add($"roadmap {m.Id}: 없는 고객 '{c}'");
+        foreach (var d in milestoneIds.GroupBy(x => x).Where(g => g.Count() > 1))
+            problems.Add($"roadmap: 마일스톤 id 중복 '{d.Key}'");
+
+        foreach (var g in file.Criteria.GroupBy(c => c.Id, StringComparer.Ordinal).Where(g => g.Count() > 1))
+            problems.Add($"{g.Key}: id 중복 (폐기한 id도 재사용 금지)");
+
+        foreach (var c in file.Criteria)
+        {
+            void P(string m) => problems.Add($"{c.Id}: {m}");
+            if (!milestoneIds.Contains(c.Milestone)) P($"없는 마일스톤 '{c.Milestone}'");
+            if (!Statuses.Contains(c.Status)) P($"알 수 없는 status '{c.Status}'");
+            if (!Cadences.Contains(c.Cadence)) P($"알 수 없는 cadence '{c.Cadence}'");
+            if (!Rules.Contains(c.Rule)) P($"알 수 없는 rule '{c.Rule}'");
+            if (c.DefinitionVersion < 1) P("definitionVersion은 1 이상");
+            if (c.Rule == "relative" && string.IsNullOrWhiteSpace(c.Baseline)) P("relative 기준에는 baseline이 필요합니다.");
+            if (c.Status is "proposed" or "hypothesis" && string.IsNullOrWhiteSpace(c.ReviewWhen)) P($"{c.Status} 기준에는 reviewWhen(재검토 조건)이 필요합니다.");
+            if (c.Status == "evidenced" && c.Sources.Count == 0) P("evidenced 기준에는 sources가 필요합니다.");
+            if (c.SubjectRequired && c.Cadence == "on_commit") P("LLM이 관여하는 기준(subjectRequired)은 on_commit으로 돌릴 수 없습니다(비용, 비결정성).");
+            if (c.SubjectRequired && c.CostBudget is null) P("LLM이 관여하는 기준에는 costBudget이 필요합니다.");
+            if (c.Instrument is { } inst && (Path.IsPathRooted(inst) || inst.Contains('\\') || inst.Contains("..", StringComparison.Ordinal)))
+                P($"instrument '{inst}'는 / 구분자를 쓰는 저장소 상대 경로여야 합니다.");
+        }
+
+        if (previous is not null) problems.AddRange(LintChanges(previous, file));
+        return problems;
+    }
+
+    /// <summary>
+    /// 마지막 커밋 대비 변경 규칙:
+    /// id는 지우지 않는다(retired로 둔다) · 의미(definition, instrument, baseline)가 바뀌면 definitionVersion을 올린다 ·
+    /// threshold, status, baseline을 바꾸면 그 변경을 history에 남긴다.
+    /// </summary>
+    static IEnumerable<string> LintChanges(CriteriaFile previous, CriteriaFile current)
+    {
+        var now = current.Criteria.ToDictionary(c => c.Id, StringComparer.Ordinal);
+        foreach (var old in previous.Criteria)
+        {
+            if (!now.TryGetValue(old.Id, out var c))
+            {
+                yield return $"{old.Id}: 기준을 지웠습니다. 지우지 말고 status를 retired로 바꿉니다.";
+                continue;
+            }
+            var meaningChanged = old.Definition != c.Definition || old.Instrument != c.Instrument || old.Baseline != c.Baseline;
+            if (meaningChanged && c.DefinitionVersion <= old.DefinitionVersion)
+                yield return $"{c.Id}: definition, instrument, baseline 중 하나가 바뀌었는데 definitionVersion이 그대로입니다({old.DefinitionVersion}). 이전 측정과 비교할 수 없으므로 올립니다.";
+            foreach (var (field, from, to) in new[] { ("threshold", old.Threshold, c.Threshold), ("status", old.Status, c.Status), ("baseline", old.Baseline ?? "", c.Baseline ?? "") })
+                if (from != to && !c.History.Skip(old.History.Count).Any(h => h.Field == field && h.From == from && h.To == to))
+                    yield return $"{c.Id}: {field}를 '{from}' → '{to}'로 바꿨지만 history에 이유가 없습니다.";
+            if (c.History.Count < old.History.Count || !c.History.Take(old.History.Count).SequenceEqual(old.History))
+                yield return $"{c.Id}: history는 추가만 할 수 있습니다.";
+        }
+    }
+}

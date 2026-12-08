@@ -1,0 +1,71 @@
+using RepoTools.Core;
+
+namespace RepoTools.Glossary;
+
+/// <summary>용어집(ssot/glossary.json) 검사와 문서 생성.</summary>
+internal static class GlossaryCommands
+{
+    /// <summary>
+    /// 검사 범위의 파일(git이 추적하거나 무시하지 않는 파일)에서 사용 금지어를 찾는다.
+    /// 파일과 줄 순서로 보고하므로 같은 저장소 상태면 같은 출력이다. 생성 문서가 원본과 다르면 문제로 센다.
+    /// </summary>
+    public static int Check(Args a)
+    {
+        a.Only();
+        var file = Glossary.Load();
+        var include = file.Scope.Include.Select(Glossary.Glob).ToList();
+        var exclude = (file.Scope.Exclude ?? []).Select(Glossary.Glob).ToList();
+        var rules = file.Terms
+            .SelectMany(t => (t.Avoid ?? []).Select(w => (Word: w, Term: t, Regex: Glossary.Pattern(w))))
+            .ToList();
+
+        var (code, output, err) = Proc.Capture("git", ["-C", Repo.Root, "ls-files", "--cached", "--others", "--exclude-standard"]);
+        if (code != 0) throw new ToolException("git ls-files 실패: " + err.Trim());
+        var files = output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(p => include.Any(g => g.IsMatch(p)) && !exclude.Any(g => g.IsMatch(p)))
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        var problems = 0;
+        foreach (var path in files)
+        {
+            var full = Repo.P(path);
+            if (!File.Exists(full)) continue;
+            var lines = File.ReadAllLines(full);
+            for (var i = 0; i < lines.Length; i++)
+            {
+                if (lines[i].Contains(Glossary.IgnoreMarker, StringComparison.Ordinal)) continue;
+                foreach (var (word, term, regex) in rules)
+                    if (regex.Match(lines[i]) is { Success: true } m)
+                    {
+                        problems++;
+                        Console.WriteLine($"✗ {path}:{i + 1}:{m.Index + 1} '{m.Value}' → '{term.TermName}' ({term.Id})");
+                    }
+            }
+        }
+
+        var rendered = Repo.P(Glossary.RenderedPath);
+        var upToDate = File.Exists(rendered) && File.ReadAllText(rendered).ReplaceLineEndings("\n") == Glossary.Render(file);
+        if (!upToDate)
+        {
+            problems++;
+            Console.WriteLine($"✗ {Glossary.RenderedPath} 원본과 다릅니다 (glossary render)");
+        }
+
+        Console.WriteLine(problems == 0
+            ? $"glossary: 모두 정상 (용어 {file.Terms.Count}개, 파일 {files.Count}개 검사)"
+            : $"glossary: 문제 {problems}건 (허용하려면 줄 끝에 {Glossary.IgnoreMarker} 주석)");
+        return problems == 0 ? 0 : 1;
+    }
+
+    public static int Render(Args a)
+    {
+        a.Only("dry-run");
+        Console.WriteLine("> write " + Glossary.RenderedPath);
+        if (a.Has("dry-run")) return 0;
+        var path = Repo.P(Glossary.RenderedPath);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, Glossary.Render(Glossary.Load()));
+        return 0;
+    }
+}

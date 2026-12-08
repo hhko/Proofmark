@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Glossary",
+  "type": "object",
+  "required": ["scope", "terms"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "scope": {
+      "type": "object",
+      "description": "glossary check가 사용 금지어를 찾는 파일. glob: * 는 / 를 넘지 않고, ** 는 넘는다",
+      "required": ["include"],
+      "additionalProperties": false,
+      "properties": {
+        "include": { "type": "array", "items": { "type": "string" } },
+        "exclude": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "terms": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "term", "context", "definition"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+          "term": { "type": "string" },
+          "context": { "type": "array", "items": { "enum": ["engine", "collab"] }, "minItems": 1 },
+          "definition": { "type": "string" },
+          "avoid": { "type": "array", "items": { "type": "string" }, "description": "대신 쓰면 안 되는 말. 영문은 단어 단위, 대소문자 무시" },
+          "related": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    }
+  }
+}

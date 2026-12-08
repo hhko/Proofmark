@@ -1,0 +1,136 @@
+using System.Text.Json;
+using RepoTools.Core;
+
+namespace RepoTools.Reference;
+
+/// <summary>
+/// reference/ 관리: references.json의 고정 커밋으로 받기(fetch), 상태 검사(status), 코드 인덱싱(index).
+/// reference/는 git에 올리지 않으므로(목록은 ssot/references.json) 새 클론과 CI는 fetch로 같은 소스를 받는다.
+/// </summary>
+internal static class ReferenceCommands
+{
+    /// <summary>
+    /// 저장소마다: git init → 고정 커밋만 얕게 fetch → 분리된 HEAD로 checkout(skipPaths는 제외 pathspec)
+    /// → _LICENSE_POLICY.md 기록. 이미 받은 저장소는 커밋만 맞춘다. 모든 OS에서 같은 파일 집합이 되도록 skipPaths는 OS와 무관하게 적용한다.
+    /// </summary>
+    public static int Fetch(Args a)
+    {
+        a.Only("only", "dry-run");
+        var dry = a.Has("dry-run");
+        var failed = 0;
+        foreach (var r in Sources.Select(Sources.Load(), a.Get("only")))
+        {
+            Console.WriteLine($"== {r.Category}/{r.Dir} @ {r.Commit[..12]} ({r.License})");
+            if (!dry) Directory.CreateDirectory(r.Path);
+            var steps = new List<string[]>();
+            if (!Directory.Exists(System.IO.Path.Combine(r.Path, ".git")))
+            {
+                steps.Add(["init", "-q"]);
+                steps.Add(["remote", "add", "origin", r.Url]);
+            }
+            steps.Add(["fetch", "-q", "--depth", "1", "origin", r.Commit]);
+            if (r.SkipPaths is { Count: > 0 })
+            {
+                // Windows 예약 이름(aux 등)은 sparse-checkout으로도 경로 검사를 피하지 못한다.
+                // HEAD만 고정 커밋으로 옮기고, 제외 pathspec으로 나머지 파일을 받는다. 결과 파일 집합은 OS와 무관하게 같다.
+                steps.Add(["update-ref", "--no-deref", "HEAD", "FETCH_HEAD"]);
+                steps.Add(["checkout", "-q", "--force", "FETCH_HEAD", "--", ".", .. r.SkipPaths.Select(p => ":(exclude)" + p)]);
+            }
+            else
+                steps.Add(["-c", "advice.detachedHead=false", "checkout", "-q", "--force", "FETCH_HEAD"]);
+            var ok = true;
+            foreach (var s in steps)
+                if (Proc.Run("git", ["-C", r.Path, .. s], dry) != 0) { ok = false; break; }
+            if (!ok) { failed++; Console.Error.WriteLine($"   실패: {r.Dir}"); continue; }
+            var policy = System.IO.Path.Combine(r.Path, Sources.PolicyFileName);
+            Console.WriteLine("> write " + Repo.Rel(policy));
+            if (!dry) File.WriteAllText(policy, Sources.PolicyText(r));
+        }
+        Console.WriteLine(failed == 0 ? "fetch 완료" : $"fetch 실패 {failed}건");
+        return failed == 0 ? 0 : 1;
+    }
+
+    /// <summary>각 저장소가 고정 커밋에 있는지, 라이선스 파일과 정책 표식이 있는지, 분류 밖 폴더가 없는지 검사한다. 문제가 있으면 1.</summary>
+    public static int Status(Args a)
+    {
+        a.Only("only");
+        var file = Sources.Load();
+        var problems = 0;
+        foreach (var r in Sources.Select(file, a.Get("only")))
+        {
+            string state;
+            if (!Directory.Exists(System.IO.Path.Combine(r.Path, ".git"))) state = "MISSING (dotnet tasks.cs -- reference fetch)";
+            else
+            {
+                var (code, head, _) = Proc.Capture("git", ["-C", r.Path, "rev-parse", "HEAD"]);
+                head = head.Trim();
+                state = code != 0 ? "GIT ERROR"
+                    : head != r.Commit ? $"DRIFT (HEAD {head[..Math.Min(12, head.Length)]} ≠ {r.Commit[..12]})"
+                    : r.LicenseFile is not null && !File.Exists(System.IO.Path.Combine(r.Path, r.LicenseFile)) ? "NO LICENSE FILE " + r.LicenseFile
+                    : !File.Exists(System.IO.Path.Combine(r.Path, Sources.PolicyFileName)) ? "NO " + Sources.PolicyFileName
+                    : "ok";
+            }
+            if (state != "ok") problems++;
+            Console.WriteLine($"{(state == "ok" ? "✓" : "✗")} {r.Category + "/" + r.Dir,-30} {r.License,-18} {state}");
+        }
+        foreach (var cat in Sources.Categories)
+        {
+            var dir = Repo.P("reference", cat);
+            if (!Directory.Exists(dir)) continue;
+            foreach (var d in Directory.GetDirectories(dir))
+                if (!file.Repos.Any(r => r.Category == cat && r.Dir == System.IO.Path.GetFileName(d)))
+                {
+                    problems++;
+                    Console.WriteLine($"✗ {Repo.Rel(d),-30} references.json에 없는 폴더(라이선스 미확인)");
+                }
+        }
+        Console.WriteLine(problems == 0 ? "status: 모두 정상" : $"status: 문제 {problems}건");
+        return problems == 0 ? 0 : 1;
+    }
+
+    /// <summary>
+    /// codebase-memory-mcp로 각 저장소를 인덱싱한다. 실행 파일은 CBM_EXE, PATH, 기본 설치 위치 순으로 찾는다.
+    /// Windows에서 v0.12.x는 캐시/런타임 폴더의 상위 ACL을 검사하므로 CBM_CACHE_DIR, CBM_RUNTIME_DIR이 설정되어 있어야 한다(CLAUDE.md).
+    /// </summary>
+    public static int Index(Args a)
+    {
+        a.Only("only", "dry-run");
+        var dry = a.Has("dry-run");
+        var exe = FindCbm() ?? throw new ToolException("codebase-memory-mcp 실행 파일을 찾지 못했습니다. CBM_EXE를 지정하거나 PATH에 추가합니다.");
+        if (OperatingSystem.IsWindows() && (Environment.GetEnvironmentVariable("CBM_CACHE_DIR") is null || Environment.GetEnvironmentVariable("CBM_RUNTIME_DIR") is null))
+            throw new ToolException("Windows에서는 CBM_CACHE_DIR, CBM_RUNTIME_DIR을 먼저 설정합니다(CLAUDE.md의 Code index 참고).");
+        var failed = 0;
+        foreach (var r in Sources.Select(Sources.Load(), a.Get("only")))
+        {
+            if (!Directory.Exists(r.Path)) { Console.Error.WriteLine($"✗ {r.Dir}: 없음 (먼저 reference fetch)"); failed++; continue; }
+            string[] args = ["cli", "index_repository", "--repo-path", r.Path.Replace('\\', '/')];
+            Console.WriteLine("> " + Proc.Format(exe, args));
+            if (dry) continue;
+            var (code, output, err) = Proc.Capture(exe, args);
+            var last = output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault() ?? "";
+            try
+            {
+                using var doc = JsonDocument.Parse(last);
+                var root = doc.RootElement;
+                Console.WriteLine($"  {root.GetProperty("project").GetString()} nodes={root.GetProperty("nodes")} edges={root.GetProperty("edges")} status={root.GetProperty("status").GetString()}");
+                if (code != 0 || root.GetProperty("status").GetString() != "indexed") failed++;
+            }
+            catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException)
+            {
+                failed++;
+                Console.Error.WriteLine($"  실패(code {code}): {(err.Trim().Length > 0 ? err.Trim() : last)}");
+            }
+        }
+        return failed == 0 ? 0 : 1;
+    }
+
+    static string? FindCbm()
+    {
+        if (Environment.GetEnvironmentVariable("CBM_EXE") is { Length: > 0 } env) return env;
+        if (Proc.Which("codebase-memory-mcp") is { } onPath) return onPath;
+        var local = OperatingSystem.IsWindows()
+            ? System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "codebase-memory-mcp", "codebase-memory-mcp.exe")
+            : System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "bin", "codebase-memory-mcp");
+        return File.Exists(local) ? local : null;
+    }
+}

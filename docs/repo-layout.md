@@ -1,0 +1,84 @@
+<!-- 생성됨: ssot/layout.json → dotnet tasks.cs -- layout render. 직접 편집하지 마세요. -->
+# 저장소 폴더 정책
+
+원칙은 지역성입니다. 관련된 것은 함께 두고, 두 컴포넌트 이상에 걸치는 것만 루트로 올립니다.
+원본(결정, 사실 데이터)은 `ssot/`에, 설명은 `docs/`에 두며, 같은 규칙을 컴포넌트 안(`src/<컴포넌트>/ssot`, `docs`)에도 적용합니다.
+`dotnet tasks.cs -- layout check`가 실제 폴더, `.gitignore`, 이 문서가 정책과 일치하는지 검사합니다.
+
+## 원본 (`source`)
+
+git으로 추적합니다. 사람이 편집하고 리뷰합니다.
+
+| 경로 | 목적 | 원천 · 재생성 |
+|---|---|---|
+| `AGENTS.md` | 저장소 전체 에이전트 규칙의 원본(모든 코딩 에이전트 공용) |  |
+| `CLAUDE.md` | Claude Code 진입점: @AGENTS.md 가져오기 + Claude 전용 설정만 |  |
+| `README.md` | 저장소 소개와 폴더 지도 |  |
+| `LICENSE` | MIT 라이선스 전문 |  |
+| `THIRD-PARTY-NOTICES.md` | 포팅한 서드파티 코드의 저작권과 라이선스 |  |
+| `.gitignore` | git 무시 규칙. 이 파일의 분류와 일치해야 함(layout check) |  |
+| `global.json` | .NET SDK 고정. 도구가 루트 위치를 요구함 |  |
+| `Directory.Build.props` | TFM, C# 버전 등 공통 빌드 설정. 도구가 루트 위치를 요구함 |  |
+| `tasks.cs` | 저장소 작업의 단일 진입점 |  |
+| `ssot` | 저장소 전체의 원본: 결정, 참조 목록, 폴더 정책, 스키마 |  |
+| `ssot/adr` | 저장소 전체 결정(ADR). 번호는 저장소 전체에서 하나의 순번 |  |
+| `ssot/glossary.json` | 용어집 원본. glossary check가 사용 금지어를 검사 |  |
+| `ssot/roadmap.json` | 고객과 마일스톤(순서가 곧 진행 순서) |  |
+| `ssot/release-criteria.json` | 출시 기준의 단일 원천: 무엇을 왜 재고 어디까지를 통과로 보나. criteria lint가 변경 규칙을 검사 |  |
+| `docs` | 저장소 전체의 설명 문서(원본 아님). 두 컴포넌트 이상에 걸치는 것만 |  |
+| `src` | 제품 컴포넌트 |  |
+| `src/*` | 컴포넌트 하나: 프로젝트, 테스트, 벤치마크, ssot/, docs/를 함께 둠(지역성) |  |
+| `src/*/ssot/adr` | 컴포넌트 전용 결정(ADR). 번호는 저장소 전체 순번을 따름 |  |
+| `src/*/docs/research` | 컴포넌트 조사 노트. 라이브러리별 노트는 libraries/<references.json의 dir>.md |  |
+| `src/*/benchmarks` | 그 컴포넌트를 재는 측정 장비(하니스, 말뭉치, 에이전트 과제). 측정 대상과 함께 바뀜 |  |
+| `src/*/benchmarks/baselines` | 사람이 승인한 벤치마크 기준값. 측정 커밋, 머신, SDK를 함께 기록 |  |
+| `tests` | 컴포넌트를 가로지르는 E2E 테스트만 |  |
+| `examples` | 적용 사례. order-service는 튜토리얼 코드의 원본(공개 학습용). 평가용 정답을 두지 않음 |  |
+| `docs/tutorials` | 고객 튜토리얼. NN-slug/에 본문과 walkthrough/(페르소나 시나리오). 코드는 examples에서 끌어옴 |  |
+| `docs/research` | 컴포넌트를 가로지르는 조사(기준치 근거 등) |  |
+| `tools` | 저장소 도구(제품 아님). tasks.cs가 컴파일 |  |
+
+## 생성물 (`generated`)
+
+git으로 추적하지만 직접 편집하지 않습니다. 원본에서 다시 생성합니다.
+
+| 경로 | 목적 | 원천 · 재생성 |
+|---|---|---|
+| `ssot/roadmap.md` | 로드맵 문서. 문장은 사람이 쓰고 표시된 구역의 표만 생성(부분 생성) | `ssot/roadmap.json, ssot/release-criteria.json` · `dotnet tasks.cs -- roadmap render` |
+| `docs/repo-layout.md` | 이 폴더 정책의 사람용 문서 | `ssot/layout.json` · `dotnet tasks.cs -- layout render` |
+| `docs/glossary.md` | 용어집의 사람용 문서 | `ssot/glossary.json` · `dotnet tasks.cs -- glossary render` |
+
+## 실험 (`experiment`)
+
+git으로 추적하지만 제품 빌드에서 빠지고, 제품 프로젝트가 참조하면 안 됩니다. 결론은 ADR로 옮기고, 끝나면 태그로 보존한 뒤 지울 수 있습니다.
+
+| 경로 | 목적 | 원천 · 재생성 |
+|---|---|---|
+| `src/*/spikes` | 그 컴포넌트의 가설을 반증하는 버리는 실험. <slug>/README.md에 가설, 반증 조건, 방법, 결과. 결론은 ADR로 |  |
+
+## 기록 (`record`)
+
+추가만 할 수 있습니다. 마지막 커밋에 있던 기록 파일은 수정, 삭제할 수 없습니다.
+
+| 경로 | 목적 | 원천 · 재생성 |
+|---|---|---|
+| `releases` | 출시 판정 스냅샷 <version>.json: 모든 지표 값과 다섯 가지 버전, 재현할 수 없는 측정(LLM, 사람, 성능). 출시 커밋에서만 추가 |  |
+
+## 재생성 가능 (`regenerable`)
+
+git이 무시합니다. 언제든 지우고 다시 만들 수 있습니다.
+
+| 경로 | 목적 | 원천 · 재생성 |
+|---|---|---|
+| `reference` | 서드파티 참조 소스. 신뢰하지 않음: 빌드·실행 금지. 폴더 = 라이선스 분류 | `ssot/references.json` · `dotnet tasks.cs -- reference fetch` |
+| `artifacts` | 빌드, 테스트, 벤치마크 출력과 로그 | `dotnet build / test / 벤치마크 실행` |
+
+## 머신 로컬 (`machine-local`)
+
+git이 무시하거나 저장소 밖에 있습니다. 사람과 머신마다 다릅니다.
+
+| 경로 | 목적 | 원천 · 재생성 |
+|---|---|---|
+| `.mcp.json` | 사람마다 다른 MCP 설정(절대 경로 포함). 설정법은 CLAUDE.md |  |
+| `$CBM_CACHE_DIR` (저장소 밖, 기본값 `C:/cbm/cache`) | codebase-memory-mcp 인덱스. Windows ACL 제약으로 C 드라이브 바로 아래의 소유자 전용 폴더 |  |
+| `$CBM_RUNTIME_DIR` (저장소 밖, 기본값 `C:/cbm/rt`) | codebase-memory-mcp 런타임 설정 |  |

@@ -1,0 +1,20 @@
+# Third-party reference sources: re-fetch with `dotnet tasks.cs -- reference fetch` (pinned in ssot/references.json)
+/reference/*
+!/reference/SOURCES.md
+
+# Machine-local MCP config (contains absolute, per-user paths). See CLAUDE.md for setup.
+/.mcp.json
+
+# .NET build output
+bin/
+obj/
+*.user
+.vs/
+TestResults/
+
+# PBT tool local artifacts
+.hypothesis/
+.cscheck/
+
+# Build, test and benchmark output (see ssot/layout.json)
+/artifacts/

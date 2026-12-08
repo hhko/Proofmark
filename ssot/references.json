@@ -1,0 +1,154 @@
+{
+  "$schema": "schemas/references.schema.json",
+  "snapshot": "2026-12-08",
+  "repos": [
+    {
+      "dir": "CsCheck",
+      "category": "permissive",
+      "repo": "AnthonyLloyd/CsCheck",
+      "commit": "e52092858dffbaf705dcd75cb5fd843d72fa0477",
+      "license": "Apache-2.0",
+      "licenseFile": "LICENSE"
+    },
+    {
+      "dir": "ephyra",
+      "category": "permissive",
+      "repo": "datadog-labs/ephyra",
+      "commit": "d39a4cfd46596fa921cd5526084b44ca78187368",
+      "license": "MIT",
+      "licenseFile": "LICENSE",
+      "note": "Do NOT copy from case-studies/ (vendored third-party code)."
+    },
+    {
+      "dir": "fscheck",
+      "category": "permissive",
+      "repo": "fscheck/fscheck",
+      "commit": "1ef52cfc65d5c318f5ee4da467df9087ad03e34c",
+      "license": "BSD-3-Clause",
+      "licenseFile": "License.txt"
+    },
+    {
+      "dir": "quickcheck",
+      "category": "permissive",
+      "repo": "nick8325/quickcheck",
+      "commit": "3d8fe8686024760006ca1ca656cbdd82cd71f11e",
+      "license": "BSD-3-Clause",
+      "licenseFile": "LICENSE"
+    },
+    {
+      "dir": "fsharp-hedgehog",
+      "category": "permissive",
+      "repo": "hedgehogqa/fsharp-hedgehog",
+      "commit": "21f554f68465c67de8d1cacf3eb66ade3f847b7c",
+      "license": "Apache-2.0",
+      "licenseFile": "LICENSE"
+    },
+    {
+      "dir": "haskell-hedgehog",
+      "category": "permissive",
+      "repo": "hedgehogqa/haskell-hedgehog",
+      "commit": "7845181d887d2f082ea537b6992d37f243314c46",
+      "license": "BSD-3-Clause",
+      "licenseFile": "hedgehog/LICENSE"
+    },
+    {
+      "dir": "fast-check",
+      "category": "permissive",
+      "repo": "dubzzz/fast-check",
+      "commit": "469f5bfd7d12302eb43864ee918d3e201b07c1e5",
+      "license": "MIT",
+      "licenseFile": "LICENSE"
+    },
+    {
+      "dir": "proptest",
+      "category": "permissive",
+      "repo": "proptest-rs/proptest",
+      "commit": "70cf37d46b7d83393b6ed94c611f8c52209f585d",
+      "license": "MIT OR Apache-2.0",
+      "licenseFile": "LICENSE-MIT"
+    },
+    {
+      "dir": "scalacheck",
+      "category": "permissive",
+      "repo": "typelevel/scalacheck",
+      "commit": "32d482ce5359bafe02dc535df9a153c54e2e4767",
+      "license": "BSD-3-Clause",
+      "licenseFile": "LICENSE"
+    },
+    {
+      "dir": "rapidcheck",
+      "category": "permissive",
+      "repo": "emil-e/rapidcheck",
+      "commit": "2c3c4365aca21ef4e612768fdc95b1ce8b39a651",
+      "license": "BSD-2-Clause",
+      "licenseFile": "LICENSE.md"
+    },
+    {
+      "dir": "qcheck",
+      "category": "permissive",
+      "repo": "c-cube/qcheck",
+      "commit": "77ef95f60e4c15c867e4c4fd2305fc3edfc67462",
+      "license": "BSD-2-Clause",
+      "licenseFile": "LICENSE"
+    },
+    {
+      "dir": "smallcheck",
+      "category": "permissive",
+      "repo": "Bodigrim/smallcheck",
+      "commit": "433ada587bf4ff898031aaa5530c0b7aaab10e3a",
+      "license": "BSD-3-Clause",
+      "licenseFile": "LICENSE"
+    },
+    {
+      "dir": "hypothesis",
+      "category": "copyleft",
+      "repo": "hypothesisworks/hypothesis",
+      "commit": "46ae1a2f1120ee3da33953e6a55c119bf274a366",
+      "license": "MPL-2.0",
+      "licenseFile": "LICENSE.txt"
+    },
+    {
+      "dir": "rapid",
+      "category": "copyleft",
+      "repo": "flyingmutant/rapid",
+      "commit": "6706a6fd83736ba24aaf55ef2621fdf00c2c27e8",
+      "license": "MPL-2.0",
+      "licenseFile": "LICENSE"
+    },
+    {
+      "dir": "chaos_theory",
+      "category": "copyleft",
+      "repo": "flyingmutant/chaos_theory",
+      "commit": "08a96e102b0efdb1768077de18d447acba81711a",
+      "license": "MPL-2.0",
+      "licenseFile": "LICENSE"
+    },
+    {
+      "dir": "test.check",
+      "category": "copyleft",
+      "repo": "clojure/test.check",
+      "commit": "5ba3a25b60cf66ff531db8f44d89145abfacfa5c",
+      "license": "EPL-1.0",
+      "licenseFile": "LICENSE",
+      "skipPaths": [
+        "src/target/cljs/self-host/clojure/test/check/test/aux.cljs"
+      ]
+    },
+    {
+      "dir": "proper",
+      "category": "copyleft",
+      "repo": "proper-testing/proper",
+      "commit": "9b0da8778206b0f264c942fabca45d0f9bda2e7b",
+      "license": "GPL-3.0",
+      "licenseFile": "COPYING"
+    },
+    {
+      "dir": "pbt-frameworks",
+      "category": "no-license",
+      "repo": "jmid/pbt-frameworks",
+      "commit": "c8760c2c656f121dfe7146329d2b2730f923d0ac",
+      "license": "NONE",
+      "licenseFile": null
+    }
+  ]
+}

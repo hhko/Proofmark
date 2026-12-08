@@ -1,0 +1,198 @@
+{
+  "$schema": "schemas/layout.schema.json",
+  "entries": [
+    {
+      "path": "AGENTS.md",
+      "kind": "source",
+      "purpose": "저장소 전체 에이전트 규칙의 원본(모든 코딩 에이전트 공용)"
+    },
+    {
+      "path": "CLAUDE.md",
+      "kind": "source",
+      "purpose": "Claude Code 진입점: @AGENTS.md 가져오기 + Claude 전용 설정만"
+    },
+    {
+      "path": "README.md",
+      "kind": "source",
+      "purpose": "저장소 소개와 폴더 지도"
+    },
+    {
+      "path": "LICENSE",
+      "kind": "source",
+      "purpose": "MIT 라이선스 전문"
+    },
+    {
+      "path": "THIRD-PARTY-NOTICES.md",
+      "kind": "source",
+      "purpose": "포팅한 서드파티 코드의 저작권과 라이선스"
+    },
+    {
+      "path": ".gitignore",
+      "kind": "source",
+      "purpose": "git 무시 규칙. 이 파일의 분류와 일치해야 함(layout check)"
+    },
+    {
+      "path": "global.json",
+      "kind": "source",
+      "purpose": ".NET SDK 고정. 도구가 루트 위치를 요구함"
+    },
+    {
+      "path": "Directory.Build.props",
+      "kind": "source",
+      "purpose": "TFM, C# 버전 등 공통 빌드 설정. 도구가 루트 위치를 요구함"
+    },
+    {
+      "path": "tasks.cs",
+      "kind": "source",
+      "purpose": "저장소 작업의 단일 진입점"
+    },
+    {
+      "path": "ssot",
+      "kind": "source",
+      "purpose": "저장소 전체의 원본: 결정, 참조 목록, 폴더 정책, 스키마"
+    },
+    {
+      "path": "ssot/adr",
+      "kind": "source",
+      "purpose": "저장소 전체 결정(ADR). 번호는 저장소 전체에서 하나의 순번"
+    },
+    {
+      "path": "ssot/roadmap.md",
+      "kind": "generated",
+      "purpose": "로드맵 문서. 문장은 사람이 쓰고 표시된 구역의 표만 생성(부분 생성)",
+      "origin": "ssot/roadmap.json, ssot/release-criteria.json",
+      "regenerate": "dotnet tasks.cs -- roadmap render"
+    },
+    {
+      "path": "ssot/glossary.json",
+      "kind": "source",
+      "purpose": "용어집 원본. glossary check가 사용 금지어를 검사"
+    },
+    {
+      "path": "ssot/roadmap.json",
+      "kind": "source",
+      "purpose": "고객과 마일스톤(순서가 곧 진행 순서)"
+    },
+    {
+      "path": "ssot/release-criteria.json",
+      "kind": "source",
+      "purpose": "출시 기준의 단일 원천: 무엇을 왜 재고 어디까지를 통과로 보나. criteria lint가 변경 규칙을 검사"
+    },
+    {
+      "path": "docs",
+      "kind": "source",
+      "purpose": "저장소 전체의 설명 문서(원본 아님). 두 컴포넌트 이상에 걸치는 것만"
+    },
+    {
+      "path": "docs/repo-layout.md",
+      "kind": "generated",
+      "origin": "ssot/layout.json",
+      "regenerate": "dotnet tasks.cs -- layout render",
+      "purpose": "이 폴더 정책의 사람용 문서"
+    },
+    {
+      "path": "docs/glossary.md",
+      "kind": "generated",
+      "origin": "ssot/glossary.json",
+      "regenerate": "dotnet tasks.cs -- glossary render",
+      "purpose": "용어집의 사람용 문서"
+    },
+    {
+      "path": "src",
+      "kind": "source",
+      "purpose": "제품 컴포넌트"
+    },
+    {
+      "path": "src/*",
+      "kind": "source",
+      "purpose": "컴포넌트 하나: 프로젝트, 테스트, 벤치마크, ssot/, docs/를 함께 둠(지역성)"
+    },
+    {
+      "path": "src/*/ssot/adr",
+      "kind": "source",
+      "purpose": "컴포넌트 전용 결정(ADR). 번호는 저장소 전체 순번을 따름"
+    },
+    {
+      "path": "src/*/docs/research",
+      "kind": "source",
+      "purpose": "컴포넌트 조사 노트. 라이브러리별 노트는 libraries/<references.json의 dir>.md"
+    },
+    {
+      "path": "src/*/benchmarks",
+      "kind": "source",
+      "purpose": "그 컴포넌트를 재는 측정 장비(하니스, 말뭉치, 에이전트 과제). 측정 대상과 함께 바뀜"
+    },
+    {
+      "path": "src/*/spikes",
+      "kind": "experiment",
+      "purpose": "그 컴포넌트의 가설을 반증하는 버리는 실험. <slug>/README.md에 가설, 반증 조건, 방법, 결과. 결론은 ADR로"
+    },
+    {
+      "path": "src/*/benchmarks/baselines",
+      "kind": "source",
+      "purpose": "사람이 승인한 벤치마크 기준값. 측정 커밋, 머신, SDK를 함께 기록"
+    },
+    {
+      "path": "tests",
+      "kind": "source",
+      "purpose": "컴포넌트를 가로지르는 E2E 테스트만"
+    },
+    {
+      "path": "examples",
+      "kind": "source",
+      "purpose": "적용 사례. order-service는 튜토리얼 코드의 원본(공개 학습용). 평가용 정답을 두지 않음"
+    },
+    {
+      "path": "docs/tutorials",
+      "kind": "source",
+      "purpose": "고객 튜토리얼. NN-slug/에 본문과 walkthrough/(페르소나 시나리오). 코드는 examples에서 끌어옴"
+    },
+    {
+      "path": "docs/research",
+      "kind": "source",
+      "purpose": "컴포넌트를 가로지르는 조사(기준치 근거 등)"
+    },
+    {
+      "path": "releases",
+      "kind": "record",
+      "purpose": "출시 판정 스냅샷 <version>.json: 모든 지표 값과 다섯 가지 버전, 재현할 수 없는 측정(LLM, 사람, 성능). 출시 커밋에서만 추가"
+    },
+    {
+      "path": "tools",
+      "kind": "source",
+      "purpose": "저장소 도구(제품 아님). tasks.cs가 컴파일"
+    },
+    {
+      "path": "reference",
+      "kind": "regenerable",
+      "origin": "ssot/references.json",
+      "regenerate": "dotnet tasks.cs -- reference fetch",
+      "purpose": "서드파티 참조 소스. 신뢰하지 않음: 빌드·실행 금지. 폴더 = 라이선스 분류"
+    },
+    {
+      "path": "artifacts",
+      "kind": "regenerable",
+      "regenerate": "dotnet build / test / 벤치마크 실행",
+      "purpose": "빌드, 테스트, 벤치마크 출력과 로그"
+    },
+    {
+      "path": ".mcp.json",
+      "kind": "machine-local",
+      "purpose": "사람마다 다른 MCP 설정(절대 경로 포함). 설정법은 CLAUDE.md"
+    },
+    {
+      "path": "$CBM_CACHE_DIR",
+      "kind": "machine-local",
+      "external": true,
+      "default": "C:/cbm/cache",
+      "purpose": "codebase-memory-mcp 인덱스. Windows ACL 제약으로 C 드라이브 바로 아래의 소유자 전용 폴더"
+    },
+    {
+      "path": "$CBM_RUNTIME_DIR",
+      "kind": "machine-local",
+      "external": true,
+      "default": "C:/cbm/rt",
+      "purpose": "codebase-memory-mcp 런타임 설정"
+    }
+  ]
+}

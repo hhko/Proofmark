@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Release criteria (single owner of what is measured, why, and the thresholds)",
+  "type": "object",
+  "required": ["schemaVersion", "criteria"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "schemaVersion": { "const": 1 },
+    "criteria": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "category", "milestone", "question", "definition", "definitionVersion", "rule", "threshold", "status", "sources", "cadence", "history"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z]+\.[a-z0-9-]+$", "description": "영구 ID. 폐기해도 지우지 않고 재사용하지 않음" },
+          "category": { "type": "string" },
+          "promise": { "type": ["integer", "null"], "enum": [1, 2, 3, null] },
+          "milestone": { "type": "string", "description": "처음 통과해야 하는 마일스톤(roadmap.json의 id). 이후 모든 마일스톤에서도 유지" },
+          "question": { "type": "string" },
+          "definition": { "type": "string" },
+          "definitionVersion": { "type": "integer", "minimum": 1, "description": "의미(문제 세트, 계산식, 측정 장비 경로, 기준선)가 바뀌면 올림" },
+          "instrument": { "type": ["string", "null"], "description": "측정 장비 경로. 해시는 측정 시 도구가 계산" },
+          "baseline": { "type": ["string", "null"], "description": "상대 기준의 비교 대상(예: CsCheck@4.2.1)" },
+          "subjectRequired": { "type": "boolean", "description": "LLM 모델 스냅샷 ID와 effort를 측정 기록에 남겨야 하는가" },
+          "rule": { "enum": ["absolute", "relative"] },
+          "threshold": { "type": "string" },
+          "status": { "enum": ["proposed", "hypothesis", "evidenced", "retired"] },
+          "sources": { "type": "array", "items": { "type": "string" } },
+          "reviewWhen": { "type": ["string", "null"], "description": "proposed, hypothesis에서 필수. 날짜보다 사건 조건" },
+          "cadence": { "enum": ["on_commit", "on_milestone", "on_release"] },
+          "costBudget": {
+            "type": "object", "additionalProperties": false,
+            "properties": { "tokens": { "type": "integer" }, "minutes": { "type": "integer" } }
+          },
+          "history": {
+            "type": "array",
+            "description": "threshold, status, baseline 변경 이력. 측정 전에 바꾸고 이유를 남김",
+            "items": {
+              "type": "object", "required": ["date", "field", "from", "to", "reason"], "additionalProperties": false,
+              "properties": { "date": { "type": "string", "format": "date" }, "field": { "type": "string" }, "from": { "type": "string" }, "to": { "type": "string" }, "reason": { "type": "string" } }
+            }
+          }
+        }
+      }
+    }
+  }
+}

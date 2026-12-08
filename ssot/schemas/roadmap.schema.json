@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Roadmap: customers and milestones",
+  "type": "object",
+  "required": ["schemaVersion", "customers", "milestones"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "schemaVersion": { "const": 1 },
+    "customers": {
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["id", "name", "success"], "additionalProperties": false,
+        "properties": { "id": { "type": "string", "pattern": "^p\.[a-z]+$" }, "name": { "type": "string" }, "success": { "type": "string" } }
+      }
+    },
+    "milestones": {
+      "type": "array",
+      "description": "순서가 곧 진행 순서",
+      "items": {
+        "type": "object", "required": ["id", "name", "scope", "promises", "customers"], "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "scope": { "type": "string" },
+          "promises": { "type": "array", "items": { "enum": [1, 2, 3] } },
+          "customers": { "type": "array", "items": { "type": "string" } },
+          "tutorial": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "later": { "type": "array", "items": { "type": "string" } }
+  }
+}
