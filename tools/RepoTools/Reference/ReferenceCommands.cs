@@ -76,8 +76,7 @@ internal static class ReferenceCommands
     {
         a.Only("dry-run");
         var doc = ReadSourcesDoc();
-        var filled = doc is null ? null : Sources.FillTable(doc, Sources.Load());
-        if (filled is null) throw new ToolException(SourcesProblem(doc, Sources.Load())!);
+        var filled = (doc is null ? null : Sources.FillTable(doc, Sources.Load())) ?? throw new ToolException(SourcesProblem(doc, Sources.Load())!);
         Console.WriteLine("> write " + Sources.SourcesDocPath);
         if (!a.Has("dry-run")) File.WriteAllText(Repo.P(Sources.SourcesDocPath), filled);
         return 0;

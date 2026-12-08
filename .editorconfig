@@ -1,0 +1,84 @@
+root = true
+
+# 출처: cscheck-book 저장소의 .editorconfig(커밋 879eca6, 같은 저자). C# 규칙을 옮겨 왔다.
+# 줄 끝은 .gitattributes가 정한다.
+[*]
+charset = utf-8
+end_of_line = lf
+indent_style = space
+indent_size = 4
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{json,jsonl,yaml,yml,xml,csproj,props,targets,slnx}]
+indent_size = 2
+
+[*.cs]
+# 최신 C# 문법 강제(C# 15). 빌드에서 검사하고(EnforceCodeStyleInBuild) TreatWarningsAsErrors로 오류가 된다.
+# 분석기가 없는 C# 14, 15 규칙은 csharp check가 검사한다.
+csharp_style_namespace_declarations = file_scoped:warning
+dotnet_diagnostic.IDE0161.severity = warning
+csharp_style_prefer_primary_constructors = true:warning
+dotnet_diagnostic.IDE0290.severity = warning
+dotnet_style_prefer_collection_expression = when_types_loosely_match:warning
+dotnet_diagnostic.IDE0028.severity = warning
+dotnet_diagnostic.IDE0300.severity = warning
+dotnet_diagnostic.IDE0301.severity = warning
+dotnet_diagnostic.IDE0302.severity = warning
+dotnet_diagnostic.IDE0303.severity = warning
+dotnet_diagnostic.IDE0304.severity = warning
+dotnet_diagnostic.IDE0305.severity = warning
+csharp_style_implicit_object_creation_when_type_is_apparent = true:warning
+dotnet_diagnostic.IDE0090.severity = warning
+csharp_prefer_simple_using_statement = true:warning
+dotnet_diagnostic.IDE0063.severity = warning
+csharp_style_prefer_switch_expression = true:warning
+dotnet_diagnostic.IDE0066.severity = warning
+csharp_style_prefer_pattern_matching = true:warning
+dotnet_diagnostic.IDE0078.severity = warning
+csharp_style_prefer_not_pattern = true:warning
+dotnet_diagnostic.IDE0083.severity = warning
+csharp_style_pattern_matching_over_as_with_null_check = true:warning
+dotnet_diagnostic.IDE0019.severity = warning
+csharp_style_pattern_matching_over_is_with_cast_check = true:warning
+dotnet_diagnostic.IDE0020.severity = warning
+csharp_style_prefer_extended_property_pattern = true:warning
+dotnet_diagnostic.IDE0170.severity = warning
+csharp_style_prefer_range_operator = true:warning
+dotnet_diagnostic.IDE0057.severity = warning
+csharp_style_prefer_index_operator = true:warning
+dotnet_diagnostic.IDE0056.severity = warning
+csharp_style_prefer_null_check_over_type_check = true:warning
+dotnet_diagnostic.IDE0150.severity = warning
+dotnet_style_coalesce_expression = true:warning
+dotnet_diagnostic.IDE0029.severity = warning
+dotnet_diagnostic.IDE0030.severity = warning
+dotnet_style_null_propagation = true:warning
+dotnet_diagnostic.IDE0031.severity = warning
+dotnet_style_prefer_compound_assignment = true:warning
+dotnet_diagnostic.IDE0054.severity = warning
+dotnet_diagnostic.IDE0074.severity = warning
+csharp_style_prefer_utf8_string_literals = true:warning
+dotnet_diagnostic.IDE0230.severity = warning
+# IDE0250, IDE0251은 C# 15 union 선언(컴파일러가 struct로 낮춤)에 오탐을 내므로 제안 수준으로 둔다.
+csharp_style_prefer_readonly_struct = true:suggestion
+dotnet_diagnostic.IDE0250.severity = suggestion
+csharp_style_prefer_readonly_struct_member = true:suggestion
+dotnet_diagnostic.IDE0251.severity = suggestion
+csharp_prefer_system_threading_lock = true:warning
+dotnet_diagnostic.IDE0330.severity = warning
+csharp_style_prefer_tuple_swap = true:warning
+dotnet_diagnostic.IDE0180.severity = warning
+csharp_style_prefer_method_group_conversion = true:warning
+dotnet_diagnostic.IDE0200.severity = warning
+csharp_style_prefer_unbound_generic_type_in_nameof = true:warning
+dotnet_diagnostic.IDE0340.severity = warning
+csharp_style_prefer_simple_property_accessors = true:warning
+dotnet_diagnostic.IDE0360.severity = warning
+dotnet_style_prefer_auto_properties = true:warning
+dotnet_diagnostic.IDE0032.severity = warning
+dotnet_style_prefer_conditional_expression_over_assignment = true:suggestion
+csharp_style_var_for_built_in_types = true:silent
+
+[*.md]
+trim_trailing_whitespace = false

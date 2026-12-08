@@ -42,6 +42,11 @@
       "purpose": ".NET SDK 고정. 도구가 루트 위치를 요구함"
     },
     {
+      "path": ".editorconfig",
+      "kind": "source",
+      "purpose": "편집기 저장 형식과 C# 15 최신 문법 규칙. 빌드가 오류로 강제(EnforceCodeStyleInBuild)"
+    },
+    {
       "path": "Directory.Build.props",
       "kind": "source",
       "purpose": "TFM, C# 버전 등 공통 빌드 설정. 도구가 루트 위치를 요구함"

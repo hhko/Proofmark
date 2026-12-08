@@ -218,7 +218,7 @@ internal static partial class IdsCommands
         return adrs;
     }
 
-    static readonly Dictionary<string, bool> Commits = new(StringComparer.Ordinal);
+    static readonly Dictionary<string, bool> Commits = [with(StringComparer.Ordinal)];
 
     static bool CommitExists(string hash)
     {
@@ -322,11 +322,10 @@ internal static partial class IdsCommands
         var exclude = (scope.Exclude ?? []).Select(GlossaryData.Glob).ToList();
         var (code, output, err) = Proc.Capture("git", ["-C", Repo.Root, "ls-files", "--cached", "--others", "--exclude-standard"]);
         if (code != 0) throw new ToolException(Msg.T("git.lsFilesFailed") + err.Trim());
-        return output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        return [.. output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Where(p => include.Any(g => g.IsMatch(p)) && !exclude.Any(g => g.IsMatch(p)) && File.Exists(Repo.P(p)))
             .Distinct()
-            .Order(StringComparer.Ordinal)
-            .ToList();
+            .Order(StringComparer.Ordinal)];
     }
 
     /// <summary>한 줄의 참조 문제를 찾고, 고칠 수 있는 것(옛 이름, ADR 경로, ADR 백틱)을 고친 줄을 함께 돌려준다(순수 함수, selftest가 쓴다).</summary>
@@ -390,7 +389,7 @@ internal static partial class IdsCommands
             P(Msg.T("refs.typedBacktick", ("p", m.Groups["t"].Value)));
         // 요구사항(0.3)은 아직 실재를 볼 원본이 없으므로 형식만 본다: `req~이름~리비전`.
         foreach (Match m in prose ? ReqRef().Matches(fixedLine) : Enumerable.Empty<Match>())
-            if (!m.Value.Any(ch => ch is '<' or '…' or '.' || ch > 127) && !ReqForm().IsMatch(m.Value)) P(Msg.T("refs.badReq", ("mValue", m.Value)));
+            if (!m.Value.Any(ch => ch is '<' or '…' or '.' or > (char)127) && !ReqForm().IsMatch(m.Value)) P(Msg.T("refs.badReq", ("mValue", m.Value)));
         return problems;
     }
 }

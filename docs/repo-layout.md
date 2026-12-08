@@ -19,6 +19,7 @@ git으로 추적합니다. 사람이 편집하고 리뷰합니다.
 | `.gitignore` | git 무시 규칙. 이 파일의 분류와 일치해야 함(layout check) |  |
 | `.gitattributes` | 줄 끝 정책: 모든 텍스트 파일을 저장소와 작업 트리에서 LF로(OS와 무관하게 같은 바이트) |  |
 | `global.json` | .NET SDK 고정. 도구가 루트 위치를 요구함 |  |
+| `.editorconfig` | 편집기 저장 형식과 C# 15 최신 문법 규칙. 빌드가 오류로 강제(EnforceCodeStyleInBuild) |  |
 | `Directory.Build.props` | TFM, C# 버전 등 공통 빌드 설정. 도구가 루트 위치를 요구함 |  |
 | `tasks.cs` | 저장소 작업의 단일 진입점 |  |
 | `ssot` | 저장소 전체의 원본: 결정, 참조 목록, 폴더 정책, 스키마 |  |

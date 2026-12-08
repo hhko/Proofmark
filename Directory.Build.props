@@ -11,4 +11,8 @@
     <Deterministic>true</Deterministic>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
+  <!-- 프로젝트가 LangVersion을 바꾸지 못하게 한다(출처: cscheck-book Directory.Build.props, 커밋 879eca6). -->
+  <Target Name="ProofmarkRequireCSharp15" BeforeTargets="CoreCompile" Condition="'$(LangVersion)' != '15'">
+    <Error Text="This repository pins C# 15 (LangVersion=15). Current: $(LangVersion)" />
+  </Target>
 </Project>
