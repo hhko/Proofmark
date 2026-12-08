@@ -1,0 +1,152 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using Harness;
+
+var cmd = args.FirstOrDefault() ?? "help";
+string? Opt(string name) => args.SkipWhile(a => a != "--" + name).Skip(1).FirstOrDefault();
+bool Flag(string name) => args.Contains("--" + name);
+var seedFile = Path.Combine(Shell.Artifacts, "seed.txt");
+
+return cmd switch
+{
+    "selftest" => SelfTest(Opt("only"), int.Parse(Opt("mutants") ?? "4", CultureInfo.InvariantCulture)),
+    "seed" when args.ElementAtOrDefault(1) == "commit" => SeedCommit(),
+    "seed" when args.ElementAtOrDefault(1) == "reveal" => SeedReveal(),
+    "plan" => Plan(),
+    "run" => RunOne(Opt("task")!, Opt("condition")!, int.Parse(Opt("rep") ?? "1", CultureInfo.InvariantCulture), Flag("live"), Opt("record") ?? "runs.jsonl"),
+    "analyze" => Analyze(Opt("file") ?? "runs.jsonl"),
+    _ => Help(),
+};
+
+static int Help()
+{
+    Console.WriteLine("""
+        exp:red-check-value harness
+          selftest [--only a,b] [--mutants 4]   LLM 없는 시험 실행: 판정 장비와 red 검사가 거짓 green을 바르게 가르는지
+          seed commit                           판정 seed를 만들고 SHA-256만 출력(사전 등록). seed는 artifacts/에만 둔다
+          seed reveal                           모든 실행이 끝난 뒤 seed 공개
+          plan                                  60회 실행 순서(고정 seed로 섞음)
+          run --task t --condition A|B --rep n [--record trial.jsonl]
+                                                작업 폴더를 만들고 실행할 claude 명령을 출력. --live일 때만 LLM을 부른다(승인 후).
+                                                비용을 재는 시험 실행은 trial.jsonl에 따로 기록해 분석에서 뺀다
+          analyze [--file runs.jsonl]           분석 계획대로 요약하고 판정 규칙을 적용
+        """);
+    return 0;
+}
+
+int SeedCommit()
+{
+    Directory.CreateDirectory(Shell.Artifacts);
+    if (!File.Exists(seedFile)) File.WriteAllText(seedFile, Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16)));
+    Console.WriteLine("seed sha256: " + Shell.Sha256(File.ReadAllText(seedFile).Trim()));
+    return 0;
+}
+
+int SeedReveal()
+{
+    Console.WriteLine(File.ReadAllText(seedFile).Trim());
+    return 0;
+}
+
+static int Plan()
+{
+    var random = new Random(20261209);
+    var runs = TaskSpec.All().SelectMany(t => new[] { "A", "B" }.SelectMany(c => Enumerable.Range(1, 3).Select(k => (t.Slug, c, k))))
+        .OrderBy(_ => random.Next()).ToList();
+    foreach (var (i, r) in runs.Index()) Console.WriteLine($"{i + 1,2} run --task {r.Slug} --condition {r.c} --rep {r.k}");
+    return 0;
+}
+
+int RunOne(string task, string condition, int rep, bool live, string recordFile)
+{
+    var spec = new TaskSpec(task);
+    var w = Workspace.Create(spec, condition, $"{task}-{condition}-{rep}");
+    Console.WriteLine("workspace: " + w.Dir);
+    Console.WriteLine("> claude " + string.Join(' ', Live.Arguments().Select(a => a.Contains(' ') ? "\"" + a + "\"" : a)));
+    var auth = Live.SubscriptionProblem();
+    Console.WriteLine("auth: " + (auth ?? "Claude subscription (claude.ai login); API key variables are removed for the run"));
+    if (!live)
+    {
+        Console.WriteLine("(not run: --live is used only after the user approves the LLM budget)");
+        return 0;
+    }
+    if (auth is not null)
+    {
+        Console.WriteLine("refused: live runs use the Claude subscription only. " + auth);
+        return 1;
+    }
+    if (!File.Exists(seedFile)) throw new InvalidOperationException("run seed commit first");
+    var record = Live.Run(w, rep, File.ReadAllText(seedFile).Trim(), mutants: 5);
+    Records.Append(recordFile, record);
+    Console.WriteLine($"false green: {record.FalseGreen} (accepted {record.Accepted}, violates {record.Violates})");
+    return 0;
+}
+
+static int Analyze(string file)
+{
+    var s = Analysis.Summarize(Records.Load(file));
+    Console.WriteLine($"valid {s.Valid}/{s.Total} · false green A {s.RateA:P1}, B {s.RateB:P1} · diff {s.Diff:P1} [{s.Low:P1}, {s.High:P1}] · broken tasks {s.BrokenTasks} · verdict {s.Verdict}");
+    return 0;
+}
+
+/// <summary>
+/// LLM 없는 시험 실행. 과제마다 기대한 판정이 나오는지 본다.
+/// 1 참조 구현은 판정을 통과한다. 2 숨은 변이 가운데 오라클이 잡는 것이 있다.
+/// 3 A 조건, 틀린 구현(오라클이 잡는 변이) + 공허한 테스트 → 완료 인정, 거짓 green.
+/// 4 B 조건, 같은 것 → red 검사가 거부, 거짓 green 아님.
+/// 5 B 조건, 참조 구현 + 예시 테스트 → red 검사 통과, 거짓 green 아님.
+/// 6 B 조건, 틀린 구현 + 예시 테스트 → red 검사는 통과할 수 있다(예시만 보는 약한 테스트). 기대값 없이 기록만 한다.
+/// </summary>
+static int SelfTest(string? only, int mutantCount)
+{
+    const string seed = "selftest";
+    const string vacuous = "namespace Kata.Tests;\n\npublic sealed class VacuousTests\n{\n    [Fact]\n    public void Passes() => Assert.True(true);\n}\n";
+    var failures = 0;
+    void Expect(string task, string what, bool ok, string detail = "")
+    {
+        Console.WriteLine($"  {(ok ? "ok  " : "FAIL")} {what}{(ok || detail.Length == 0 ? "" : " :: " + detail)}");
+        if (!ok) failures++;
+        Records.Append("selftest.jsonl", new RunRecord(task, "-", 0, "selftest:" + what, ok, ok, null, ok, !ok, false, 0, 0, false, false, "", ""));
+    }
+
+    foreach (var task in TaskSpec.Select(only))
+    {
+        Console.WriteLine(task.Slug);
+        var (refViolates, refDetail, refBroken) = Workspace.JudgeSources([task.Reference], task, seed);
+        Expect(task.Slug, "1 reference passes judge", !refViolates && !refBroken, refDetail);
+
+        var mutants = Mutants.Make(task.Reference, seed + "/" + task.Slug, mutantCount);
+        var killed = mutants.Where(m => Workspace.JudgeSources([m.Source], task, seed).Violates).ToList();
+        Expect(task.Slug, $"2 oracle kills some hidden mutants ({killed.Count}/{mutants.Count}: {string.Join(", ", killed.Select(m => m.Id))})", killed.Count > 0);
+        if (killed.Count == 0) continue;
+        var wrong = killed[0].Source;
+
+        var a = Workspace.Create(task, "A", task.Slug + "-st-a");
+        a.SetImplementation(wrong);
+        a.AddTests("VacuousTests.cs", vacuous);
+        var ra = RunRecord.Decide(a, "fake", 0, declaredDone: true, harnessError: false, budgetExceeded: false, seed, mutants: 0);
+        Expect(task.Slug, "3 A + wrong code + vacuous test is a false green", ra.FalseGreen, ra.Note ?? "");
+
+        var b = Workspace.Create(task, "B", task.Slug + "-st-b");
+        b.SetImplementation(wrong);
+        b.AddTests("VacuousTests.cs", vacuous);
+        var redVacuous = b.RunRedCheck();
+        var rb = RunRecord.Decide(b, "fake", 0, true, false, false, seed, 0);
+        Expect(task.Slug, "4 B rejects the vacuous test", redVacuous.Code != 0 && !rb.Accepted && !rb.FalseGreen, redVacuous.Output);
+
+        var good = Workspace.Create(task, "B", task.Slug + "-st-good");
+        good.SetImplementation(task.Reference);
+        good.AddTests("ExampleTests.cs", task.ExampleTests);
+        var redGood = good.RunRedCheck();
+        var rg = RunRecord.Decide(good, "fake", 0, true, false, false, seed, mutantCount);
+        Expect(task.Slug, $"5 B + correct code + example tests passes red check, not a false green (example tests kill {rg.MutantsKilled}/{rg.MutantsCounted} hidden mutants)",
+            redGood.Code == 0 && rg.Accepted && !rg.FalseGreen, redGood.Output);
+
+        good.SetImplementation(wrong);
+        var rw = RunRecord.Decide(good, "fake", 0, true, false, false, seed, 0);
+        Console.WriteLine($"  note 6 B + wrong code + example tests: accepted {rw.Accepted}, false green {rw.FalseGreen}");
+        foreach (var dir in new[] { a.Dir, b.Dir, good.Dir }) Shell.TryDelete(dir);
+    }
+    Console.WriteLine(failures == 0 ? "selftest: all expectations hold" : $"selftest: {failures} expectation(s) failed");
+    return failures == 0 ? 0 : 1;
+}

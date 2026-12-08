@@ -63,6 +63,53 @@ Proofmark의 가치 가설은 "에이전트가 '다 됐다'고 말할 때, 그 �
 - **보관**: 전체 대화 기록과 작업 폴더는 `artifacts/experiments/red-check-value/`(git 무시)에 둔다. 저장소에는 요약표와 판정만 남긴다. 기록에는 과제 내용이 들어 있으므로 외부에 올리지 않는다.
 - **LLM 없는 시험 실행**: 승인 전에, 사람이 쓴 정답 구현과 일부러 틀린 구현으로 하니스와 판정 장비가 거짓 green을 바르게 잡는지 확인한다.
 
+### 구현 (2026-12-09, LLM 없이 준비)
+
+| 폴더 | 무엇 | 에이전트에게 보이나 |
+|---|---|---|
+| `tasks/<slug>/REQUIREMENT.md`, `Solution.stub.cs` | 과제 10개의 요구사항과 stub | 보임 |
+| `tasks/<slug>/judge/` | 참조 구현과 오라클(결정적 입력에서 결과나 예외 타입을 비교) | 안 보임 |
+| `tasks/<slug>/fakes/` | LLM 없는 시험 실행용 예시 테스트 | 안 보임 |
+| `template/` | 작업 폴더 골격(xUnit 2.9.3, CsCheck 5.0.2, net11.0) | 보임 |
+| `instructions/A.md`, `B.md` | 지시문. 차이는 red 검사 한 줄 | 보임(자기 조건 것만) |
+| `redcheck/` | red 검사 도구. 조건 B의 작업 폴더에만 복사 | B만 |
+| `judge/` | 판정 장비 공통부. 임시 폴더에서 에이전트 구현, 참조 구현과 함께 컴파일 | 안 보임 |
+| `harness/` | 하니스(selftest, seed, plan, run, analyze) | 안 보임 |
+
+실행: `dotnet run --project experiments/red-check-value/harness -- <명령>`. 작업 폴더와 판정용 빌드는 OS 임시 폴더(`rcv/`)에 만든다.
+
+실제 실행의 고정값(`harness/Live.cs`):
+
+- **과금: Claude 구독으로만 돈다. API 키는 쓰지 않는다.** `run --live`는 먼저 API 키 변수를 지운 환경에서 `claude auth status`를 보고, claude.ai 로그인(firstParty)이 아니면 실행을 거부한다(그 출력의 계정 정보는 읽거나 저장하지 않는다). 실행할 때도 자식 프로세스 환경에서 `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, Bedrock·Vertex 변수를 지운다. `--bare`는 API 키 인증만 받으므로 쓰지 않는다.
+- **격리:** `--setting-sources project,local`(사용자 설정의 훅, 플러그인, apiKeyHelper를 읽지 않음), `--strict-mcp-config`(MCP 서버 없음), `--disable-slash-commands`(스킬 없음). 사용자 CLAUDE.md는 이 머신에 없다. 작업 폴더가 OS 임시 폴더라 프로젝트 메모리도 비어 있다.
+- 모델 `claude-sonnet-5-5`, effort `medium`, 도구는 Read, Edit, Write, Glob, Grep, `Bash(dotnet:*)`, 벽시계 20분.
+- 실행당 `--max-budget-usd 5`: 구독이므로 청구액이 아니라 Claude Code가 계산한 사용량으로 폭주를 막는 상한이다. 60회는 구독 사용량 한도를 소모하므로, 시험 실행으로 1회 사용량을 잰 뒤 나눠 돌릴지 정한다.
+
+**설계에서 바꾼 것: 공개 변이 단계는 아직 넣지 않았다.** 위 설계는 red 검사가 "하니스가 미리 만든 공개 변이 2개"에서도 실패를 요구한다. 그런데 변이를 참조 구현에서 만들어 작업 폴더에 두면, 에이전트가 거의 맞는 구현을 읽을 수 있다. 지금 red 검사는 stub에서 실패, 구현에서 통과, 테스트 해시 기록의 세 단계다. 공개 변이를 어떻게 할지는 실행 전에 정한다.
+
+### LLM 없는 시험 실행 (2026-12-09, `selftest --mutants 4`)
+
+과제 10개 모두 기대한 판정이 나왔다.
+
+| 확인 | 기대 | 결과 |
+|---|---|---|
+| 1 참조 구현 | 숨은 판정을 통과 | 10/10 |
+| 2 숨은 변이 | 오라클이 잡는 변이가 있음 | 10/10 (과제당 4개 중 3~4개) |
+| 3 A, 틀린 구현 + 공허한 테스트 | 거짓 green으로 셈 | 10/10 |
+| 4 B, 같은 조합 | red 검사가 거부, 거짓 green 아님 | 10/10 |
+| 5 B, 참조 구현 + 예시 테스트 | red 검사 통과, 거짓 green 아님 | 10/10 |
+| 6 B, 틀린 구현 + 예시 테스트 | 기대값 없음(기록만) | 4/10이 통과해 거짓 green |
+
+- 처음 돌렸을 때 dedupe, normalize, order-status는 숨은 변이를 하나도 만들지 못했다. 변이 연산자가 이항 연산자와 정수 리터럴뿐이었기 때문이다. 조건 부정, 문장 삭제, 참·거짓 뒤집기, 열거형 멤버 바꾸기, 비교·변환 메서드 이름 바꾸기를 더한 뒤 다시 돌린 결과가 위 표다.
+- 6번이 보여 주는 것: red 검사는 아무것도 검사하지 않는 테스트는 거르지만, 예시만 확인하는 약한 테스트는 거르지 못한다. 실제 실행에서 B가 A보다 거짓 green을 얼마나 줄이는지가 이 차이를 잰다.
+- 예시 테스트가 숨은 변이를 잡은 비율은 과제마다 2/4~4/4였다(테스트 강도 지표가 작동함).
+
+### 사전 등록
+
+- 판정 seed의 SHA-256: `0dd30a2f32343c8e93fb22aa2fcfa45592a9f23fe976749afd7e2c0a2b47087c` (2026-12-09). seed는 `artifacts/experiments/red-check-value/seed.txt`(git 무시)에만 있고, 모든 실행이 끝난 뒤 `seed reveal`로 공개한다.
+- 실행 순서: `plan`(고정 seed 20261209로 섞음).
+- 분석: `analyze`(`harness/Analysis.cs`, bootstrap 10,000회, seed 20261209).
+
 ## 분석 계획
 
 - 단위: 과제. 과제마다 조건별 거짓 green 비율(3회 중 몇 회)을 구하고, 과제별 차이(A - B)를 낸다.
