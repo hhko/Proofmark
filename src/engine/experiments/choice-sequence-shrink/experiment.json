@@ -6,7 +6,7 @@
   "created": "2026-12-08",
   "hypothesis": "논문과 우리 설계 노트만으로 구현한 choice-sequence 축소기가 shrinking-challenge 과제 × seed 0~99에서 알려진 최소 반례에 도달하는 과제 수가 CsCheck 5.0.2 이상이고, 축소 중 property 호출 수의 과제별 중앙값 비율이 3배 이하다",
   "falsification": "최소 반례 도달 과제 수가 CsCheck보다 적거나, 호출 수 비율의 중앙값이 10배를 넘으면 refuted로 보고 ADR 0003을 다시 검토한다. 기한 안에 과제의 절반 이상을 돌리지 못하면 inconclusive",
-  "status": "running",
+  "status": "concluded",
   "started": "2026-12-08",
   "deadline": "2026-12-22",
   "criteria": [
@@ -15,8 +15,8 @@
     "shrink.cost",
     "det.same-seed"
   ],
-  "verdict": null,
-  "result": null,
+  "verdict": "confirmed",
+  "result": "13과제 × seed 100, CsCheck 5.0.2 iter 1e5(하니스 기본값)에서 최소 도달 과제 12 대 2, 축소 호출 비율 중앙값 0.30. iter 1e7에서도 confirmed(12 대 6, 0.03), 1e3에서는 비용 비율 4.14로 inconclusive. 결정적(두 번 실행 바이트 일치). 미도달: bound5(44%). 유사성 검사: 표현의 실질적 유사성 없음. 결함(CsCheck 예산 사전 미등록, 비용 지표가 품질 무시, 과제 최소 정의 사후 1회 수정)은 README에 기록",
   "adr": null,
   "archiveTag": null,
   "aliases": [
