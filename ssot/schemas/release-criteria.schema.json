@@ -14,7 +14,7 @@
         "required": ["id", "category", "milestone", "question", "definition", "definitionVersion", "rule", "threshold", "status", "sources", "cadence", "history"],
         "additionalProperties": false,
         "properties": {
-          "id": { "type": "string", "pattern": "^[a-z]+\.[a-z0-9-]+$", "description": "영구 ID. 폐기해도 지우지 않고 재사용하지 않음" },
+          "id": { "type": "string", "pattern": "^[a-z]+\\.[a-z0-9-]+$", "description": "영구 ID. 폐기해도 지우지 않고 재사용하지 않음" },
           "category": { "type": "string" },
           "promise": { "type": ["integer", "null"], "enum": [1, 2, 3, null] },
           "milestone": { "type": "string", "description": "처음 통과해야 하는 마일스톤(roadmap.json의 id). 이후 모든 마일스톤에서도 유지" },

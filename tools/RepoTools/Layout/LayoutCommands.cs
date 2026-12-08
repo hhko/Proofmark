@@ -71,6 +71,17 @@ internal static class LayoutCommands
             Report(false, "ADR " + g.Key, "번호 중복: " + string.Join(", ", g.Order(StringComparer.Ordinal)));
         Console.WriteLine($"· ADR {adrs.Count}개, 다음 번호 {(adrs.Count == 0 ? 1 : adrs.Max(f => int.Parse(System.IO.Path.GetFileName(f)[..4])) + 1):D4}");
 
+        // 원본 JSON(ssot의 원본과 스키마, 실험 원본)은 모두 JSON으로 읽혀야 한다. 도구가 읽지 않는 스키마도 여기서 잡는다.
+        var jsonSources = Directory.EnumerateFiles(Repo.P("ssot"), "*.json", SearchOption.AllDirectories)
+            .Concat(Directory.EnumerateFiles(Repo.Root, "experiment.json", SearchOption.AllDirectories)
+                .Where(f => !Repo.Rel(f).StartsWith("reference/", StringComparison.Ordinal)))
+            .Order(StringComparer.Ordinal);
+        foreach (var f in jsonSources)
+        {
+            try { using var _ = System.Text.Json.JsonDocument.Parse(File.ReadAllText(f), new() { CommentHandling = System.Text.Json.JsonCommentHandling.Skip }); }
+            catch (System.Text.Json.JsonException ex) { Report(false, Repo.Rel(f), "JSON 형식 오류: " + ex.Message); }
+        }
+
         var rendered = Repo.P(Layout.RenderedPath);
         var expected = Layout.Render(file);
         Report(File.Exists(rendered) && File.ReadAllText(rendered).ReplaceLineEndings("\n") == expected, Layout.RenderedPath,
