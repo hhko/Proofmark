@@ -43,17 +43,17 @@
 <!-- generated:milestones -->
 | 버전 | 이름 | 범위 | 튜토리얼 | 약속 | 고객 | 이 단계에서 새로 통과할 기준 |
 |---|---|---|---|---|---|---|
-| pre-0.1 | 0.1 이전 실험 | 엔진 가설(choice-sequence 축소를 만들 수 있는가)과 가치 가설(red 검사가 에이전트의 거짓 green을 줄이는가)을 반증해 본다 (`exp:choice-sequence-shrink`, `exp:red-check-value`) |  |  |  |  |
-| 0.1 | 결정적 엔진 | Gen<T> LINQ 조합과 명령형 draw, choice-sequence 통합 축소, property 실행 진입점, 기본 고정 seed, 재현 토큰, 회귀 기억, 사람이 읽는 실패 메시지 | T1 `tut:first-property` 첫 property: 주문 금액 계산과 JSON round-trip의 숨은 버그를 찾아 최소 반례로 줄이고, 재현 토큰으로 다시 돌린 뒤 고친다 | `promise:determinism` | `cust:dev` | `det.same-seed`, `det.replay-token`, `det.regression-memory`, `det.no-ambient`, `shrink.vs-cscheck`, `shrink.minimal`, `shrink.cost`, `ux.tutorial-runs`, `ux.persona-walkthrough`, `ux.persona-discrimination`, `repo.doctor`, `repo.longevity-review` |
-| 0.2 | 에이전트 계약 | dotnet tool CLI, JSON 리포트와 스키마, exit code 0/1/2, 처방형 실패 안내, 짧은 에이전트 문서 | T2 `tut:agent-handoff` 에이전트에게 맡기기: `tut:first-property`의 버그를 에이전트가 JSON 리포트만 보고 고친다. brownfield 사례 첫 적용 |  | `cust:agent` | `contract.schema`, `contract.tokens` |
-| 0.3 | 추적 가능한 요구사항 | *.req.md(EARS), 이름+revision ID, hash lock, [Covers]/[Derived], analyzer, 추적 리포트. 자기 적용 시작 | T3 `tut:requirements-first` 요구사항에서 시작하기: 주문 요구사항을 *.req.md로 쓰고 property를 연결하고, 요구사항을 고쳐 outdated를 겪어 본다 |  | `cust:pair`, `cust:reviewer` | `trace.analyzer`, `trace.report`, `dogfood.requirements`, `repo.file-split` |
-| 0.4 | Property 품질 게이트 | vacuity 검사, health 검사, property 변이 점수 | T4 `tut:no-vacuous-property` 속지 않는 property: 흔한 공허한 property 다섯 가지가 거부되는 것을 보고 고친다. brownfield 두 번째 적용 | `promise:no-vacuous-pass` | `cust:agent`, `cust:reviewer` | `gate.vacuity-recall`, `gate.vacuity-false-positive`, `gate.mutation` |
+| pre-0.1 | 0.1 이전 실험 | 엔진 가설(choice-sequence 축소를 만들 수 있는가)과 가치 가설(red 검사가 에이전트의 거짓 green을 줄이는가)을 반증해 본다. 가치 가설 실험은 0.1 제품 코드를 쓰기 전에 끝낸다 (`exp:choice-sequence-shrink`, `exp:red-check-value`) |  |  |  |  |
+| 0.1 | 결정적 엔진 | Gen<T> LINQ 조합과 명령형 draw, choice-sequence 통합 축소, property 실행 진입점(동기와 async), 기본 고정 seed, 재현 토큰, 회귀 기억, 사람이 읽는 실패 메시지 | T1 `tut:first-property` 첫 property: 주문 금액 계산과 JSON round-trip의 숨은 버그를 찾아 최소 반례로 줄이고, 재현 토큰으로 다시 돌린 뒤 고친다 | `promise:determinism` | `cust:dev` | `det.same-seed`, `det.replay-token`, `det.regression-memory`, `det.no-ambient`, `shrink.vs-cscheck`, `shrink.minimal`, `shrink.cost`, `ux.tutorial-runs`, `ux.persona-walkthrough`, `ux.persona-discrimination`, `repo.doctor`, `repo.longevity-review`, `runner.frameworks` |
+| 0.2 | 에이전트 계약 | dotnet tool CLI, JSON 리포트와 스키마, exit code 0/1/2, 처방형 실패 안내(explain 포함), 짧은 에이전트 문서 | T2 `tut:agent-handoff` 에이전트에게 맡기기: `tut:first-property`의 버그를 에이전트가 JSON 리포트만 보고 고친다. brownfield 사례 첫 적용 |  | `cust:agent` | `contract.schema`, `contract.tokens` |
+| 0.3 | 추적 가능한 요구사항 | *.req.md(EARS), 이름+revision ID, hash lock, [Covers]/[Derived], analyzer, 추적 리포트, 요구사항 예시를 항상 도는 명시 예제로. 자기 적용 시작 | T3 `tut:requirements-first` 요구사항에서 시작하기: 주문 요구사항을 *.req.md로 쓰고 property를 연결하고, 요구사항을 고쳐 outdated를 겪어 본다 |  | `cust:pair`, `cust:reviewer` | `trace.analyzer`, `trace.report`, `dogfood.requirements`, `repo.file-split` |
+| 0.4 | Property 품질 게이트 | vacuity 검사(통계와 커버리지 단언), health 검사, 생성기 메타 검증, property 변이 점수 | T4 `tut:no-vacuous-property` 속지 않는 property: 흔한 공허한 property 다섯 가지가 거부되는 것을 보고 고친다. brownfield 두 번째 적용 | `promise:no-vacuous-pass` | `cust:agent`, `cust:reviewer` | `gate.vacuity-recall`, `gate.vacuity-false-positive`, `gate.mutation`, `gate.health` |
 | 0.5 | Red 증명 | 구현 전 stub/변이 구현에서 실패 확인과 증거 기록, 승인된 property 잠금과 약화 탐지 | T5 `tut:tdd-feature` 새 기능을 TDD로: 쿠폰 기능을 요구사항 → 승인 → red → 구현 → green 순서로 만들고, property 약화 시도를 잡는다 | `promise:red-first` | `cust:pair`, `cust:agent` | `red.proof`, `guard.weakening`, `agent.false-green` |
-| 0.6 | 상태와 워크플로 | stateful/model 기반 테스트, 두 단계 승인 흐름 | T6 `tut:stateful-requirement` 상태가 있는 요구사항: 재고 예약(When … shall …)을 모델 기반 property로 증명한다 |  | `cust:pair` | `stateful.model`, `flow.two-stage` |
+| 0.6 | 상태와 워크플로 | stateful/model 기반 테스트, 소스 생성기 기반 타입 자동 생성, 두 단계 승인 흐름 | T6 `tut:stateful-requirement` 상태가 있는 요구사항: 재고 예약(When … shall …)을 모델 기반 property로 증명한다 |  | `cust:pair` | `stateful.model`, `flow.two-stage` |
 | 0.9 | 출시 후보 | 성능, 문서, API 동결, brownfield 세 번째 적용, 외부 사람 5명 보정, 모든 튜토리얼을 처음부터 다시 걸어 보기 |  | `promise:determinism`, `promise:no-vacuous-pass`, `promise:red-first` | `cust:dev`, `cust:pair`, `cust:agent`, `cust:reviewer` | `ux.human-calibration`, `ux.ttfhw`, `ux.brownfield`, `ux.errors`, `pkg.aot`, `api.freeze`, `license.audit` |
 | 1.0 | 정식 출시 | NuGet 공개, SemVer 시작. 모든 기준 통과 |  | `promise:determinism`, `promise:no-vacuous-pass`, `promise:red-first` | `cust:dev`, `cust:pair`, `cust:agent`, `cust:reviewer` |  |
 
-1.0 이후 후보: 소스 생성기 기반 타입 자동 생성, MCP 서버(CLI 계약을 감싼 것), Microsoft.Testing.Platform 확장, Kiro/Spec Kit/OpenSpec 요구사항 가져오기, 병행성(linearizability) 검사.
+1.0 이후 후보: MCP 서버(CLI 계약을 감싼 것), Microsoft.Testing.Platform 확장, Kiro/Spec Kit/OpenSpec 요구사항 가져오기, 병행성(linearizability) 검사, 유도 생성(targeted, coverage-guided, 퍼저 연동), 부가 오라클(metamorphic, 차분, 성능 비교).
 <!-- /generated:milestones -->
 
 ## 출시 기준
@@ -96,6 +96,7 @@
 |---|---|---|---|---|---|
 | `repo.doctor` | 0.1 | 저장소 규칙과 테스트가 지켜지는가? | 통과 | 근거 있음 | `tools` · on_commit |
 | `repo.longevity-review` | 0.1 | 알려진 종류의 운영 실수가 다시 일어나면 규칙과 도구가 막는가? | 검사하는 종류의 누락 = 0 | 가설 · 재검토: 0.1 보류 검증 뒤. 누락이 나오면 그 규칙의 어기는 사례를 더하고 문턱을 다시 본다 | `docs/research/governance-holdout.md` · on_milestone |
+| `runner.frameworks` | 0.1 | 어느 테스트 프레임워크에서도 같은 판정이 나오는가? | 4/4 프레임워크에서 property별 판정 일치 | 근거 있음 | `src/engine/tests/framework-matrix` · on_commit |
 | `dogfood.requirements` | 0.3 | Proofmark가 자기 요구사항을 스스로 추적, 증명하는가? | 추적 100%(0.3), 증명 100%(0.9) | 근거 있음 | `tests` · on_commit |
 | `repo.file-split` | 0.3 | 한 파일에 항목을 모아 두는 원본이 아직 다루기 쉬운가? | 원본마다 항목 50개 이하, 같은 파일 병합 충돌 2회 미만 | 가설 · 재검토: 어느 원본이든 항목이 50개를 넘거나 같은 파일에서 병합 충돌이 두 번째로 날 때, 늦어도 0.3 착수 전 | `tools` · on_milestone |
 | `api.freeze` | 0.9 | 공개 API가 고정되고 문서화됐는가? | 100% | 근거 있음 | on_commit |
@@ -120,6 +121,7 @@
 
 | ID | 마일스톤 | 질문 | 통과 기준 | 상태 | 측정 장비 · 주기 |
 |---|---|---|---|---|---|
+| `gate.health` | 0.4 | 잘못 쓴 생성기를 원인과 처방과 함께 알려 주는가? | 결함 사례 검출 100%, 정상 사례 경고 0건 | 가설 · 재검토: 말뭉치 첫 측정 후 | `src/collab/benchmarks/health-corpus` · on_commit |
 | `gate.mutation` | 0.4 | property의 결함 검출력을 보여 주는가? | 모든 리포트에 점수 포함 | 근거 있음 | `src/collab/benchmarks/vacuity-corpus` · on_commit |
 | `gate.vacuity-false-positive` | 0.4 | 정상 property를 잘못 거부하지 않는가? | <= 2% | 가설 · 재검토: 말뭉치 첫 측정 후 | `src/collab/benchmarks/vacuity-corpus` · on_commit |
 | `gate.vacuity-recall` | 0.4 | 공허한 property를 놓치지 않는가? | 100% | 근거 있음 | `src/collab/benchmarks/vacuity-corpus` · on_commit |

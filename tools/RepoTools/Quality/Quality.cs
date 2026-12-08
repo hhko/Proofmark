@@ -5,7 +5,10 @@ using RepoTools.Core;
 namespace RepoTools.Quality;
 
 /// <summary>ssot/roadmap.json: 고객과 마일스톤(순서가 곧 진행 순서)의 단일 원천.</summary>
-internal sealed record RoadmapFile(int SchemaVersion, List<Promise> Promises, List<Customer> Customers, List<Milestone> Milestones, List<string>? Later = null, string? Current = null);
+internal sealed record RoadmapFile(int SchemaVersion, List<Promise> Promises, List<Customer> Customers, List<Milestone> Milestones, List<string>? Later = null, string? Current = null, List<GoalMeasure>? GoalMeasures = null);
+
+/// <summary>README의 미션이나 비전을 재는 출시 기준. 판정은 results/에서 계산한다.</summary>
+internal sealed record GoalMeasure(string Goal, List<string> Criteria);
 
 /// <summary>README "세 가지 약속"의 식별자. 문장은 README가 소유하고, 이름과 순서가 README와 같은지 refs check가 본다.</summary>
 internal sealed record Promise(string Id, string Name);
@@ -124,6 +127,11 @@ internal static class Quality
 
         foreach (var g in file.Criteria.GroupBy(c => c.Id, StringComparer.Ordinal).Where(g => g.Count() > 1))
             problems.Add(F(Msg.T("criteria.duplicateId", ("gKey", g.Key))));
+
+        var criterionIds = file.Criteria.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var g in roadmap.GoalMeasures ?? [])
+            foreach (var id in g.Criteria.Where(id => !criterionIds.Contains(id)))
+                problems.Add(F(Msg.T("criteria.unknownGoalCriterion", ("goal", g.Goal), ("id", id))));
 
         foreach (var c in file.Criteria)
         {

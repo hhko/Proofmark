@@ -13,6 +13,8 @@ internal static class MatrixDoc
     public const string DocPath = "docs/feature-matrix.md";
     public const string RegionStart = "<!-- generated:features -->";
     public const string RegionEnd = "<!-- /generated:features -->";
+    public const string GoalStart = "<!-- generated:goal-measures -->";
+    public const string GoalEnd = "<!-- /generated:goal-measures -->";
 
     static string Cell(string? s) => (s ?? "").Replace("|", "\\|").Replace("\n", " ");
 
@@ -105,12 +107,34 @@ internal static class MatrixDoc
         return sb.ToString();
     }
 
-    /// <summary>README의 생성 구역을 채운다. 구역 표식이 없으면 null.</summary>
-    public static string? FillReadme(string doc, string body)
+    /// <summary>README의 생성 구역 하나를 채운다. 구역 표식이 없으면 null.</summary>
+    public static string? Fill(string doc, string start, string end, string body)
     {
-        var a = doc.IndexOf(RegionStart, StringComparison.Ordinal);
-        var b = doc.IndexOf(RegionEnd, StringComparison.Ordinal);
+        var a = doc.IndexOf(start, StringComparison.Ordinal);
+        var b = doc.IndexOf(end, StringComparison.Ordinal);
         if (a < 0 || b < a) return null;
-        return doc[..(a + RegionStart.Length)] + "\n" + body + doc[b..];
+        return doc[..(a + start.Length)] + "\n" + body + doc[b..];
+    }
+
+    /// <summary>README의 두 생성 구역(목표 지표, 기능 비교)을 채운다. 어느 하나라도 표식이 없으면 null.</summary>
+    public static string? FillReadme(string doc, MatrixFile m, RoadmapFile roadmap, CriteriaFile criteria, List<Result> results, SourcesFile sources) =>
+        Fill(doc, GoalStart, GoalEnd, Goals(roadmap, criteria, results)) is { } withGoals
+            ? Fill(withGoals, RegionStart, RegionEnd, Summary(m, roadmap, results, sources))
+            : null;
+
+    /// <summary>미션과 비전을 재는 기준과 그 현재 판정(results/의 마지막 기록).</summary>
+    public static string Goals(RoadmapFile roadmap, CriteriaFile criteria, List<Result> results)
+    {
+        Dictionary<string, Result> last = [with(StringComparer.Ordinal)];
+        foreach (var r in results) last[r.Criterion] = r;
+        var status = new Dictionary<string, string> { ["proposed"] = "제안", ["hypothesis"] = "가설", ["evidenced"] = "근거 있음", ["retired"] = "폐기" };
+        var sb = new StringBuilder("무엇으로 재나(생성 구역, 원본은 `ssot/roadmap.json`의 `goalMeasures`):\n\n| 목표 | 기준 | 질문 | 마일스톤 | 통과 기준 | 문턱 근거 | 지금 판정 |\n|---|---|---|---|---|---|---|\n");
+        foreach (var g in roadmap.GoalMeasures ?? [])
+            foreach (var c in g.Criteria.Select(id => criteria.Criteria.First(x => x.Id == id)))
+            {
+                var verdict = last.TryGetValue(c.Id, out var r) ? $"{r.Verdict} ({r.Date}, {r.Commit})" : "측정 안 함";
+                sb.Append($"| {(g.Goal == "mission" ? "미션" : "비전")} | `crit:{c.Id}` | {Cell(c.Question)} | {c.Milestone} | {Cell(c.Threshold)} | {status.GetValueOrDefault(c.Status, c.Status)} | {verdict} |\n");
+            }
+        return sb.ToString();
     }
 }

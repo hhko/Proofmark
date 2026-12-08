@@ -2,6 +2,21 @@
   "$schema": "schemas/roadmap.schema.json",
   "schemaVersion": 2,
   "current": "pre-0.1",
+  "goalMeasures": [
+    {
+      "goal": "mission",
+      "criteria": [
+        "agent.false-green"
+      ]
+    },
+    {
+      "goal": "vision",
+      "criteria": [
+        "trace.report",
+        "dogfood.requirements"
+      ]
+    }
+  ],
   "promises": [
     {
       "id": "determinism",
@@ -42,7 +57,7 @@
     {
       "id": "pre-0.1",
       "name": "0.1 이전 실험",
-      "scope": "엔진 가설(choice-sequence 축소를 만들 수 있는가)과 가치 가설(red 검사가 에이전트의 거짓 green을 줄이는가)을 반증해 본다",
+      "scope": "엔진 가설(choice-sequence 축소를 만들 수 있는가)과 가치 가설(red 검사가 에이전트의 거짓 green을 줄이는가)을 반증해 본다. 가치 가설 실험은 0.1 제품 코드를 쓰기 전에 끝낸다",
       "promises": [],
       "customers": [],
       "tutorial": null,
@@ -54,7 +69,7 @@
     {
       "id": "0.1",
       "name": "결정적 엔진",
-      "scope": "Gen<T> LINQ 조합과 명령형 draw, choice-sequence 통합 축소, property 실행 진입점, 기본 고정 seed, 재현 토큰, 회귀 기억, 사람이 읽는 실패 메시지",
+      "scope": "Gen<T> LINQ 조합과 명령형 draw, choice-sequence 통합 축소, property 실행 진입점(동기와 async), 기본 고정 seed, 재현 토큰, 회귀 기억, 사람이 읽는 실패 메시지",
       "promises": [
         "determinism"
       ],
@@ -70,7 +85,7 @@
     {
       "id": "0.2",
       "name": "에이전트 계약",
-      "scope": "dotnet tool CLI, JSON 리포트와 스키마, exit code 0/1/2, 처방형 실패 안내, 짧은 에이전트 문서",
+      "scope": "dotnet tool CLI, JSON 리포트와 스키마, exit code 0/1/2, 처방형 실패 안내(explain 포함), 짧은 에이전트 문서",
       "promises": [],
       "customers": [
         "agent"
@@ -84,7 +99,7 @@
     {
       "id": "0.3",
       "name": "추적 가능한 요구사항",
-      "scope": "*.req.md(EARS), 이름+revision ID, hash lock, [Covers]/[Derived], analyzer, 추적 리포트. 자기 적용 시작",
+      "scope": "*.req.md(EARS), 이름+revision ID, hash lock, [Covers]/[Derived], analyzer, 추적 리포트, 요구사항 예시를 항상 도는 명시 예제로. 자기 적용 시작",
       "promises": [],
       "customers": [
         "pair",
@@ -99,7 +114,7 @@
     {
       "id": "0.4",
       "name": "Property 품질 게이트",
-      "scope": "vacuity 검사, health 검사, property 변이 점수",
+      "scope": "vacuity 검사(통계와 커버리지 단언), health 검사, 생성기 메타 검증, property 변이 점수",
       "promises": [
         "no-vacuous-pass"
       ],
@@ -133,7 +148,7 @@
     {
       "id": "0.6",
       "name": "상태와 워크플로",
-      "scope": "stateful/model 기반 테스트, 두 단계 승인 흐름",
+      "scope": "stateful/model 기반 테스트, 소스 생성기 기반 타입 자동 생성, 두 단계 승인 흐름",
       "promises": [],
       "customers": [
         "pair"
@@ -180,10 +195,11 @@
     }
   ],
   "later": [
-    "소스 생성기 기반 타입 자동 생성",
     "MCP 서버(CLI 계약을 감싼 것)",
     "Microsoft.Testing.Platform 확장",
     "Kiro/Spec Kit/OpenSpec 요구사항 가져오기",
-    "병행성(linearizability) 검사"
+    "병행성(linearizability) 검사",
+    "유도 생성(targeted, coverage-guided, 퍼저 연동)",
+    "부가 오라클(metamorphic, 차분, 성능 비교)"
   ]
 }

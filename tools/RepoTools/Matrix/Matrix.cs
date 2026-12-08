@@ -15,8 +15,9 @@ internal sealed record Assessment(string Date, string Source, string Method);
 /// <summary>
 /// 비교 대상. Reference는 ssot/references.json의 dir이고, 고정 커밋은 거기서 온다. Version은 패키지 관리자의 버전(모르면 없음).
 /// Registry는 새 버전을 조회할 곳(nuget:Id, pypi:id, crates:id, npm:id). 없으면 상류 git 태그로 조회한다.
+/// Dotnet이면 .NET 동등성 규칙에 든다.
 /// </summary>
-internal sealed record MatrixPackage(string Reference, string Name, string Language, bool Summary, string? Version = null, string? Registry = null);
+internal sealed record MatrixPackage(string Reference, string Name, string Language, bool Summary, bool Dotnet, string? Version = null, string? Registry = null);
 
 /// <summary>기능 하나. Scope: planned(Milestone 필수) · later(roadmap.json later의 항목) · undecided(결정 없음) · out(범위 밖, 이유 필수).</summary>
 internal sealed record Feature(
@@ -44,6 +45,12 @@ internal static class Matrix
     public const string Path = "ssot/feature-matrix.json";
     public static readonly string[] Scopes = ["planned", "later", "undecided", "out"];
     static readonly string[] Levels = ["●", "◐", "○", "–"];
+
+    /// <summary>
+    /// .NET 동등성 규칙: .NET 패키지 가운데 이만큼이 충실(●)한 기능은 1.0 범위(planned)여야 한다.
+    /// "협업 기능이 없어도 독립 PBT로서 제값을 한다"(README)의 정량 정의다(ADR draft-goal-measures).
+    /// </summary>
+    public const int ParityMinimum = 2;
 
     public static MatrixFile Load(string? text = null)
     {
@@ -77,6 +84,7 @@ internal static class Matrix
         foreach (var p in packages.Where(p => !refs.Contains(p))) P(Msg.T("matrix.unknownReference", ("id", p)));
         foreach (var g in m.Features.GroupBy(f => f.Id).Where(g => g.Count() > 1)) P(Msg.T("matrix.duplicateFeature", ("id", g.Key)));
 
+        var dotnet = m.Packages.Where(p => p.Dotnet).Select(p => p.Reference).ToList();
         var milestones = roadmap.Milestones.Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
         var later = (roadmap.Later ?? []).ToHashSet(StringComparer.Ordinal);
         var criterionIds = criteria.Criteria.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
@@ -94,6 +102,8 @@ internal static class Matrix
             foreach (var p in packages.Where(p => !f.Cells.ContainsKey(p))) F(Msg.T("matrix.missingCell", ("id", p)));
             foreach (var p in f.Cells.Keys.Where(p => !packages.Contains(p))) F(Msg.T("matrix.unknownCell", ("id", p)));
             foreach (var (p, v) in f.Cells.Where(kv => !Levels.Any(l => kv.Value.StartsWith(l, StringComparison.Ordinal)))) F(Msg.T("matrix.badLevel", ("id", p), ("value", v)));
+            var full = dotnet.Count(p => f.Cells.GetValueOrDefault(p)?.StartsWith('●') == true);
+            if (full >= ParityMinimum && f.Scope != "planned") F(Msg.T("matrix.parity", ("full", full), ("count", dotnet.Count), ("scope", f.Scope)));
         }
         foreach (var x in m.Measurements)
             foreach (var o in x.Others.Where(o => !packages.Contains(o.Package)))

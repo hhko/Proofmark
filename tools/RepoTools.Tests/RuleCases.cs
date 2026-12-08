@@ -90,7 +90,7 @@ internal static class RuleCases
     }
 
     static List<string> MatrixGenerated(Func<string, string> readme) =>
-        MatrixCommands.GeneratedProblems(readme(Text(MatrixDoc.ReadmePath)!), Text(MatrixDoc.DocPath), MatrixSource.Value, Roadmap.Value, Quality.Quality.LoadResults(), Sources.Load());
+        MatrixCommands.GeneratedProblems(readme(Text(MatrixDoc.ReadmePath)!), Text(MatrixDoc.DocPath), MatrixSource.Value, Roadmap.Value, Criteria.Value, Quality.Quality.LoadResults(), Sources.Load());
 
     public static readonly RuleCase[] All =
     [
@@ -142,6 +142,7 @@ internal static class RuleCases
         Red(Rules.CriteriaFile, "unknown milestone", () => Quality.Quality.Lint(Roadmap.Value, WithFirst(c => c with { Milestone = "9.9" }), null)),
         Red(Rules.CriteriaFile, "relative without baseline", () => Quality.Quality.Lint(Roadmap.Value, WithFirst(c => c with { Rule = "relative", Baseline = null }), null)),
         Red(Rules.CriteriaFile, "current is not a milestone", () => Quality.Quality.Lint(Roadmap.Value with { Current = "9.9" }, Criteria.Value, null)),
+        Red(Rules.CriteriaFile, "goal measured by an unknown criterion", () => Quality.Quality.Lint(Roadmap.Value with { GoalMeasures = [new("mission", ["no.such"])] }, Criteria.Value, null)),
         Green(Rules.CriteriaFile, "repository criteria", () => Quality.Quality.Lint(Roadmap.Value, Criteria.Value, null)),
 
         Red(Rules.CriteriaChange, "criterion deleted", () => Quality.Quality.Lint(Roadmap.Value, WithFirst(_ => null), Criteria.Value)),
@@ -171,9 +172,11 @@ internal static class RuleCases
         Red(Rules.MatrixData, "unknown criterion", () => LintMatrix(f => f with { Scope = "planned", Milestone = "0.1", RoadmapLater = null, Criteria = ["no.such"] })),
         Red(Rules.MatrixData, "package without a cell", () => LintMatrix(f => f with { Cells = f.Cells.Skip(1).ToDictionary() })),
         Red(Rules.MatrixData, "later not on the roadmap", () => LintMatrix(f => f with { Scope = "later", Milestone = null, Criteria = null, RoadmapLater = "no such item" })),
+        Red(Rules.MatrixData, ".NET parity feature left undecided", () => LintMatrix(f => f with { Scope = "undecided", Milestone = null, Criteria = null })),
         Green(Rules.MatrixData, "repository matrix", () => Matrix.Matrix.Lint(MatrixSource.Value, Roadmap.Value, Criteria.Value, Sources.Load())),
 
         Red(Rules.MatrixGenerated, "README table edited by hand", () => MatrixGenerated(r => r.Replace("| ○ 0/3 | 0.1 |", "| ● 3/3 | 0.1 |"))),
+        Red(Rules.MatrixGenerated, "goal measures edited by hand", () => MatrixGenerated(r => r.Replace("| 측정 안 함 |", "| pass |"))),
         Red(Rules.MatrixGenerated, "README without region", () => MatrixGenerated(r => r.Replace(MatrixDoc.RegionStart, ""))),
         Green(Rules.MatrixGenerated, "repository README and doc", () => MatrixGenerated(r => r)),
     ];

@@ -11,6 +11,7 @@
       "reference": "CsCheck",
       "name": "CsCheck",
       "language": "C#",
+      "dotnet": true,
       "registry": "nuget:CsCheck",
       "version": "5.0.2",
       "summary": true
@@ -19,6 +20,7 @@
       "reference": "fscheck",
       "name": "FsCheck",
       "language": "F#/C#",
+      "dotnet": true,
       "registry": "nuget:FsCheck",
       "version": "3.6.0",
       "summary": true
@@ -27,6 +29,7 @@
       "reference": "fsharp-hedgehog",
       "name": "Hedgehog (F#)",
       "language": "F#/C#",
+      "dotnet": true,
       "registry": "nuget:Hedgehog",
       "version": "2.0.4",
       "summary": true
@@ -35,6 +38,7 @@
       "reference": "hypothesis",
       "name": "Hypothesis",
       "language": "Python",
+      "dotnet": false,
       "registry": "pypi:hypothesis",
       "version": "6.170.33",
       "summary": true
@@ -43,12 +47,14 @@
       "reference": "rapid",
       "name": "rapid",
       "language": "Go",
+      "dotnet": false,
       "summary": false
     },
     {
       "reference": "chaos_theory",
       "name": "chaos_theory",
       "language": "Rust",
+      "dotnet": false,
       "registry": "crates:chaos_theory",
       "version": "0.5.2",
       "summary": false
@@ -57,6 +63,7 @@
       "reference": "ephyra",
       "name": "ephyra",
       "language": "Rust",
+      "dotnet": false,
       "registry": "crates:ephyra",
       "version": "0.0.1",
       "summary": true
@@ -65,6 +72,7 @@
       "reference": "fast-check",
       "name": "fast-check",
       "language": "TypeScript",
+      "dotnet": false,
       "registry": "npm:fast-check",
       "version": "4.11.0",
       "summary": false
@@ -73,6 +81,7 @@
       "reference": "proptest",
       "name": "proptest",
       "language": "Rust",
+      "dotnet": false,
       "registry": "crates:proptest",
       "version": "1.12.0",
       "summary": false
@@ -81,12 +90,14 @@
       "reference": "rapidcheck",
       "name": "rapidcheck",
       "language": "C++",
+      "dotnet": false,
       "summary": false
     },
     {
       "reference": "quickcheck",
       "name": "QuickCheck",
       "language": "Haskell",
+      "dotnet": false,
       "version": "2.19.0.0",
       "summary": false
     },
@@ -94,6 +105,7 @@
       "reference": "haskell-hedgehog",
       "name": "Hedgehog (Haskell)",
       "language": "Haskell",
+      "dotnet": false,
       "version": "1.7",
       "summary": false
     },
@@ -101,6 +113,7 @@
       "reference": "smallcheck",
       "name": "SmallCheck",
       "language": "Haskell",
+      "dotnet": false,
       "version": "1.2.2",
       "summary": false
     },
@@ -108,24 +121,28 @@
       "reference": "qcheck",
       "name": "QCheck",
       "language": "OCaml",
+      "dotnet": false,
       "summary": false
     },
     {
       "reference": "proper",
       "name": "PropEr",
       "language": "Erlang",
+      "dotnet": false,
       "summary": false
     },
     {
       "reference": "test.check",
       "name": "test.check",
       "language": "Clojure",
+      "dotnet": false,
       "summary": false
     },
     {
       "reference": "scalacheck",
       "name": "ScalaCheck",
       "language": "Scala",
+      "dotnet": false,
       "summary": false
     }
   ],
@@ -164,9 +181,9 @@
       "id": "derivation",
       "name": "자동 도출",
       "catalog": "F2",
-      "scope": "later",
-      "roadmapLater": "소스 생성기 기반 타입 자동 생성",
-      "note": "소스 생성기 기반 타입 자동 생성. 리플렉션은 AOT 원칙 때문에 기각(`ADR draft-generator-api`)",
+      "scope": "planned",
+      "milestone": "0.6",
+      "note": "소스 생성기로. 리플렉션은 AOT 원칙 때문에 기각(`ADR draft-generator-api`). .NET 동등성 규칙으로 1.0 범위(`ADR draft-goal-measures`)",
       "cells": {
         "CsCheck": "○",
         "fscheck": "●(리플렉션)",
@@ -282,8 +299,9 @@
       "id": "explicit-examples",
       "name": "명시 예제",
       "catalog": "F6",
-      "scope": "undecided",
-      "note": "요구사항의 `Examples:` 필드(`ADR 0004`)는 있으나 엔진 기능으로 정하지 않음",
+      "scope": "planned",
+      "milestone": "0.3",
+      "note": "요구사항의 `Examples:`(`ADR 0004`)를 항상 도는 예제로",
       "cells": {
         "CsCheck": "○",
         "fscheck": "○",
@@ -364,7 +382,9 @@
       "id": "statistics",
       "name": "통계",
       "catalog": "F9",
-      "scope": "undecided",
+      "scope": "planned",
+      "milestone": "0.4",
+      "note": "커버리지 단언에 필요한 label",
       "cells": {
         "CsCheck": "●(classify, χ²)",
         "fscheck": "◐(classify)",
@@ -389,8 +409,13 @@
       "id": "coverage-assertion",
       "name": "커버리지 단언",
       "catalog": "F9'",
-      "scope": "undecided",
-      "note": "0.4 vacuity 검사와의 관계 미정",
+      "scope": "planned",
+      "milestone": "0.4",
+      "criteria": [
+        "gate.vacuity-recall",
+        "gate.vacuity-false-positive"
+      ],
+      "note": "vacuity 검사의 수단",
       "cells": {
         "CsCheck": "○",
         "fscheck": "○",
@@ -415,8 +440,9 @@
       "id": "guided-generation",
       "name": "유도 생성",
       "catalog": "F10",
-      "scope": "undecided",
-      "note": "`ADR 0001`은 '이후'라고만 했고 로드맵 어디에도 없음",
+      "scope": "later",
+      "roadmapLater": "유도 생성(targeted, coverage-guided, 퍼저 연동)",
+      "note": "판정의 신뢰가 아니라 탐색력을 높이는 기능이고, coverage-guided는 실행 중 계측이 필요하다. choice-sequence 위에 나중에 얹어도 생성기 API가 바뀌지 않는다(`ADR draft-goal-measures`)",
       "cells": {
         "CsCheck": "○",
         "fscheck": "○",
@@ -443,6 +469,9 @@
       "catalog": "F11",
       "scope": "planned",
       "milestone": "0.1",
+      "criteria": [
+        "runner.frameworks"
+      ],
       "note": "프레임워크 무관, 실패는 예외(`ADR draft-engine-entry`)",
       "cells": {
         "CsCheck": "◐(무관, 예외)",
@@ -528,8 +557,12 @@
       "id": "explain",
       "name": "explain",
       "catalog": "F13'",
-      "scope": "undecided",
-      "note": "0.2 처방형 안내, 0.9 `crit:ux.errors`와 관계 미정",
+      "scope": "planned",
+      "milestone": "0.2",
+      "criteria": [
+        "contract.tokens"
+      ],
+      "note": "처방형 실패 안내의 일부",
       "cells": {
         "CsCheck": "○",
         "fscheck": "○",
@@ -556,6 +589,9 @@
       "catalog": "F14",
       "scope": "planned",
       "milestone": "0.4",
+      "criteria": [
+        "gate.health"
+      ],
       "cells": {
         "CsCheck": "◐(Where 100)",
         "fscheck": "◐(무한 재시도 위험)",
@@ -580,8 +616,9 @@
       "id": "async",
       "name": "async",
       "catalog": "F15",
-      "scope": "undecided",
-      "note": "기록된 결정 없음",
+      "scope": "planned",
+      "milestone": "0.1",
+      "note": "Task, ValueTask property. 진입점 API와 함께 정한다",
       "cells": {
         "CsCheck": "●",
         "fscheck": "◐(동기 대기)",
@@ -606,7 +643,9 @@
       "id": "oracles",
       "name": "부가 오라클",
       "catalog": "F16",
-      "scope": "undecided",
+      "scope": "later",
+      "roadmapLater": "부가 오라클(metamorphic, 차분, 성능 비교)",
+      "note": "미션(판정을 믿을 수 있는가)보다 탐색 범위를 넓히는 기능",
       "cells": {
         "CsCheck": "●(metamorphic, Faster, Hash, Equality)",
         "fscheck": "◐",
@@ -661,7 +700,9 @@
       "id": "meta-checks",
       "name": "메타 검증",
       "catalog": "F18",
-      "scope": "undecided",
+      "scope": "planned",
+      "milestone": "0.4",
+      "note": "에이전트가 쓴 생성기의 결정성과 축소 계약 검사",
       "cells": {
         "CsCheck": "○",
         "fscheck": "○",

@@ -798,6 +798,48 @@
           "reason": "규칙 키마다 어기는 사례로 실패를 보였으므로, 검사한다고 한 종류는 새 사례에서도 잡혀야 한다. 측정 전 변경. 0이 너무 엄격한지는 근거가 없어 hypothesis 유지"
         }
       ]
+    },
+    {
+      "id": "runner.frameworks",
+      "category": "release",
+      "promise": null,
+      "milestone": "0.1",
+      "question": "어느 테스트 프레임워크에서도 같은 판정이 나오는가?",
+      "definition": "같은 property 묶음(통과하는 것과 실패하는 것)을 xUnit, NUnit, MSTest, TUnit 프로젝트에서 돌려, 프레임워크마다 통과와 실패가 property별로 같은지 본다",
+      "definitionVersion": 1,
+      "instrument": "src/engine/tests/framework-matrix",
+      "baseline": null,
+      "subjectRequired": false,
+      "rule": "absolute",
+      "threshold": "4/4 프레임워크에서 property별 판정 일치",
+      "status": "evidenced",
+      "sources": [
+        "AGENTS.md"
+      ],
+      "reviewWhen": null,
+      "cadence": "on_commit",
+      "history": []
+    },
+    {
+      "id": "gate.health",
+      "category": "gate",
+      "promise": "no-vacuous-pass",
+      "milestone": "0.4",
+      "question": "잘못 쓴 생성기를 원인과 처방과 함께 알려 주는가?",
+      "definition": "알려진 결함 생성기 사례(필터 과다, 크기 미도달, 느린 생성, 비결정 생성)와 정상 생성기 사례로 된 말뭉치에서, 결함 사례마다 원인과 다음 할 일을 하나 이상 내는지, 정상 사례에 경고를 내지 않는지 본다",
+      "definitionVersion": 1,
+      "instrument": "src/collab/benchmarks/health-corpus",
+      "baseline": null,
+      "subjectRequired": false,
+      "rule": "absolute",
+      "threshold": "결함 사례 검출 100%, 정상 사례 경고 0건",
+      "status": "hypothesis",
+      "sources": [
+        "src/engine/docs/research/pbt-feature-catalog.md"
+      ],
+      "reviewWhen": "말뭉치 첫 측정 후",
+      "cadence": "on_commit",
+      "history": []
     }
   ]
 }

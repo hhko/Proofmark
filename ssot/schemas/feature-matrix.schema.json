@@ -47,7 +47,8 @@
           "reference",
           "name",
           "language",
-          "summary"
+          "summary",
+          "dotnet"
         ],
         "additionalProperties": false,
         "properties": {
@@ -73,6 +74,10 @@
             "type": "string",
             "pattern": "^(nuget|pypi|crates|npm):[A-Za-z0-9_.-]+$",
             "description": "새 버전을 조회할 패키지 저장소. 없으면 git 태그로 조회"
+          },
+          "dotnet": {
+            "type": "boolean",
+            "description": ".NET 동등성 규칙에 드는 패키지"
           }
         }
       }

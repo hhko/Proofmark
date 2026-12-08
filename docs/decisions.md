@@ -19,4 +19,5 @@ ADR(결정 기록)의 목록입니다. ADR은 결정의 이유만 담습니다. 
 | `ADR draft-engine-entry` | 0.1 엔진의 진입점, 기본 seed, 실행 예산, 실패 메시지, 패키지 구성 | 초안 |  | ssot/adr/draft-engine-entry.md |
 | `ADR draft-feature-matrix` | 기능 비교표를 원본에서 생성하고, 마일스톤 단위로 닫는다 | 초안 | `ADR 0010`을 보완 | ssot/adr/draft-feature-matrix.md |
 | `ADR draft-generator-api` | 생성기 API: Gen 값 하나에 명령형 draw와 LINQ, 구간은 자동 | 초안 |  | ssot/adr/draft-generator-api.md |
+| `ADR draft-goal-measures` | 미션과 비전에 측정 지표를 붙이고, 1.0 범위를 비교표로 정한다 | 초안 | `ADR 0001`을 보완 | ssot/adr/draft-goal-measures.md |
 | `ADR draft-product-identifiers` | 제품 식별자: property ID, 재현 토큰, 회귀 기억, 리포트, 요구사항 연결 | 초안 | `ADR 0004`을 보완, `ADR 0008`을 보완 | ssot/adr/draft-product-identifiers.md |

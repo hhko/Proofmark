@@ -12,12 +12,12 @@ internal static partial class MatrixCommands
     static string? Read(string rel) => File.Exists(Repo.P(rel)) ? File.ReadAllText(Repo.P(rel)).ReplaceLineEndings("\n") : null;
 
     /// <summary>README의 생성 구역과 docs/feature-matrix.md가 원본에서 만든 것과 같은가(순수 함수).</summary>
-    internal static List<string> GeneratedProblems(string? readme, string? doc, MatrixFile m, RoadmapFile roadmap, List<Result> results, SourcesFile sources)
+    internal static List<string> GeneratedProblems(string? readme, string? doc, MatrixFile m, RoadmapFile roadmap, CriteriaFile criteria, List<Result> results, SourcesFile sources)
     {
         List<string> problems = [];
         void P(string message) => problems.Add(Rules.Tag(Rules.MatrixGenerated, message));
-        var filled = readme is null ? null : MatrixDoc.FillReadme(readme, MatrixDoc.Summary(m, roadmap, results, sources));
-        if (filled is null) P(Msg.T("matrix.noRegion", ("path", MatrixDoc.ReadmePath), ("start", MatrixDoc.RegionStart)));
+        var filled = readme is null ? null : MatrixDoc.FillReadme(readme, m, roadmap, criteria, results, sources);
+        if (filled is null) P(Msg.T("matrix.noRegion", ("path", MatrixDoc.ReadmePath), ("start", MatrixDoc.GoalStart + ", " + MatrixDoc.RegionStart)));
         else if (filled != readme) P(Msg.T("matrix.stale", ("path", MatrixDoc.ReadmePath)));
         if (doc != MatrixDoc.Full(m, roadmap, results, sources)) P(Msg.T("matrix.stale", ("path", MatrixDoc.DocPath)));
         return problems;
@@ -29,8 +29,9 @@ internal static partial class MatrixCommands
         var m = Matrix.Load();
         var roadmap = Quality.Quality.LoadRoadmap();
         var sources = Sources.Load();
-        var problems = Matrix.Lint(m, roadmap, Quality.Quality.LoadCriteria(), sources);
-        problems.AddRange(GeneratedProblems(Read(MatrixDoc.ReadmePath), Read(MatrixDoc.DocPath), m, roadmap, Quality.Quality.LoadResults(), sources));
+        var criteria = Quality.Quality.LoadCriteria();
+        var problems = Matrix.Lint(m, roadmap, criteria, sources);
+        problems.AddRange(GeneratedProblems(Read(MatrixDoc.ReadmePath), Read(MatrixDoc.DocPath), m, roadmap, criteria, Quality.Quality.LoadResults(), sources));
         foreach (var p in problems) Console.WriteLine("✗ " + p);
         Console.WriteLine(problems.Count == 0 ? Msg.T("matrix.ok", ("features", m.Features.Count), ("packages", m.Packages.Count)) : Msg.T("matrix.problems", ("count", problems.Count)));
         return problems.Count == 0 ? 0 : 1;
@@ -42,12 +43,13 @@ internal static partial class MatrixCommands
         var m = Matrix.Load();
         var roadmap = Quality.Quality.LoadRoadmap();
         var sources = Sources.Load();
-        var lint = Matrix.Lint(m, roadmap, Quality.Quality.LoadCriteria(), sources);
+        var criteria = Quality.Quality.LoadCriteria();
+        var lint = Matrix.Lint(m, roadmap, criteria, sources);
         if (lint.Count > 0) throw new ToolException(string.Join(Environment.NewLine, lint));
         var results = Quality.Quality.LoadResults();
         var readme = Read(MatrixDoc.ReadmePath);
-        var filled = (readme is null ? null : MatrixDoc.FillReadme(readme, MatrixDoc.Summary(m, roadmap, results, sources)))
-            ?? throw new ToolException(Msg.T("matrix.noRegion", ("path", MatrixDoc.ReadmePath), ("start", MatrixDoc.RegionStart)));
+        var filled = (readme is null ? null : MatrixDoc.FillReadme(readme, m, roadmap, criteria, results, sources))
+            ?? throw new ToolException(Msg.T("matrix.noRegion", ("path", MatrixDoc.ReadmePath), ("start", MatrixDoc.GoalStart + ", " + MatrixDoc.RegionStart)));
         foreach (var (path, text) in new[] { (MatrixDoc.ReadmePath, filled), (MatrixDoc.DocPath, MatrixDoc.Full(m, roadmap, results, sources)) })
         {
             Console.WriteLine("> write " + path);

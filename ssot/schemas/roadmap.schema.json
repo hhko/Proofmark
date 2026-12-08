@@ -7,7 +7,8 @@
     "promises",
     "customers",
     "milestones",
-    "current"
+    "current",
+    "goalMeasures"
   ],
   "additionalProperties": false,
   "properties": {
@@ -145,6 +146,33 @@
     "current": {
       "type": "string",
       "description": "지금 진행 중인 마일스톤. 닫기 절차는 AGENTS.md"
+    },
+    "goalMeasures": {
+      "type": "array",
+      "description": "README의 미션과 비전을 무엇으로 재는지. 판정은 results/에서 계산한다",
+      "items": {
+        "type": "object",
+        "required": [
+          "goal",
+          "criteria"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "goal": {
+            "enum": [
+              "mission",
+              "vision"
+            ]
+          },
+          "criteria": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
     }
   }
 }
