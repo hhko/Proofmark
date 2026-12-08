@@ -23,13 +23,18 @@ internal static class ReferenceCommands
             Console.WriteLine($"== {r.Category}/{r.Dir} @ {r.Commit[..12]} ({r.License})");
             if (!dry) Directory.CreateDirectory(r.Path);
             var steps = new List<string[]>();
-            if (!Directory.Exists(System.IO.Path.Combine(r.Path, ".git")))
+            // 이미 고정 커밋에 있으면 받지 않고 정책 표식만 다시 쓴다(정책 문구가 바뀐 경우).
+            var atCommit = Directory.Exists(System.IO.Path.Combine(r.Path, ".git"))
+                && Proc.Capture("git", ["-C", r.Path, "rev-parse", "HEAD"]) is (0, var h, _) && h.Trim() == r.Commit;
+            if (atCommit) Console.WriteLine("   이미 고정 커밋: 받기 생략");
+            else if (!Directory.Exists(System.IO.Path.Combine(r.Path, ".git")))
             {
                 steps.Add(["init", "-q"]);
                 steps.Add(["remote", "add", "origin", r.Url]);
             }
-            steps.Add(["fetch", "-q", "--depth", "1", "origin", r.Commit]);
-            if (r.SkipPaths is { Count: > 0 })
+            if (!atCommit) steps.Add(["fetch", "-q", "--depth", "1", "origin", r.Commit]);
+            if (atCommit) { }
+            else if (r.SkipPaths is { Count: > 0 })
             {
                 // Windows 예약 이름(aux 등)은 sparse-checkout으로도 경로 검사를 피하지 못한다.
                 // HEAD만 고정 커밋으로 옮기고, 제외 pathspec으로 나머지 파일을 받는다. 결과 파일 집합은 OS와 무관하게 같다.
@@ -50,7 +55,7 @@ internal static class ReferenceCommands
         return failed == 0 ? 0 : 1;
     }
 
-    /// <summary>각 저장소가 고정 커밋에 있는지, 라이선스 파일과 정책 표식이 있는지, 분류 밖 폴더가 없는지 검사한다. 문제가 있으면 1.</summary>
+    /// <summary>각 저장소가 고정 커밋에 있는지, 라이선스 파일과 정책 표식이 있고 현재 정책 문구와 같은지, 분류 밖 폴더가 없는지 검사한다. 문제가 있으면 1.</summary>
     public static int Status(Args a)
     {
         a.Only("only");
@@ -68,6 +73,7 @@ internal static class ReferenceCommands
                     : head != r.Commit ? $"DRIFT (HEAD {head[..Math.Min(12, head.Length)]} ≠ {r.Commit[..12]})"
                     : r.LicenseFile is not null && !File.Exists(System.IO.Path.Combine(r.Path, r.LicenseFile)) ? "NO LICENSE FILE " + r.LicenseFile
                     : !File.Exists(System.IO.Path.Combine(r.Path, Sources.PolicyFileName)) ? "NO " + Sources.PolicyFileName
+                    : File.ReadAllText(System.IO.Path.Combine(r.Path, Sources.PolicyFileName)) != Sources.PolicyText(r) ? "STALE " + Sources.PolicyFileName + " (reference fetch로 다시 씀)"
                     : "ok";
             }
             if (state != "ok") problems++;

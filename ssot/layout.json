@@ -170,7 +170,7 @@
     {
       "path": "docs/experiments.md",
       "kind": "generated",
-      "origin": "*/experiments/*/experiment.json",
+      "origin": "experiments/**/experiment.json, src/*/experiments/**/experiment.json (archive 포함)",
       "regenerate": "dotnet tasks.cs -- experiments render",
       "purpose": "모든 실험의 색인"
     },

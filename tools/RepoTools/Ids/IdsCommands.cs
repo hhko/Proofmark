@@ -51,7 +51,7 @@ internal static partial class IdsCommands
         foreach (var p in problems) Console.WriteLine("✗ " + p);
         Console.WriteLine(problems.Count == 0
             ? $"refs: 모두 정상 (ADR {adrs.Count}개, 실험 {known.Exps.Count}개, 기준 {known.Crits.Count}개, 파일 {files.Count}개 검사)"
-            : $"refs: 문제 {problems.Count}건 (옛 이름과 ADR 경로는 refs fix, 일부러 인용하면 줄 끝에 {Ids.IgnoreMarker})");
+            : $"refs: 문제 {problems.Count}건 (옛 이름과 ADR 경로는 refs fix, 일부러 인용하면 그 줄에 {Ids.IgnoreMarker})");
         return problems.Count == 0 ? 0 : 1;
     }
 

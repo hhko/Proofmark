@@ -11,7 +11,7 @@
       "type": "array",
       "items": {
         "type": "object", "required": ["id", "name", "success"], "additionalProperties": false,
-        "properties": { "id": { "type": "string", "pattern": "^p\\.[a-z]+$" }, "name": { "type": "string" }, "success": { "type": "string" } }
+        "properties": { "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" }, "name": { "type": "string" }, "success": { "type": "string" } }
       }
     },
     "milestones": {
@@ -26,7 +26,7 @@
           "promises": { "type": "array", "items": { "enum": [1, 2, 3] } },
           "customers": { "type": "array", "items": { "type": "string" } },
           "tutorial": { "type": ["string", "null"] },
-          "experiments": { "type": "array", "items": { "type": "string", "pattern": "^exp-\\d{4}$" }, "description": "이 단계에서 결론을 내야 할 실험 ID. 원본은 각 experiment.json" }
+          "experiments": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" }, "description": "이 단계에서 결론을 내야 할 실험 ID. 원본은 각 experiment.json" }
         }
       }
     },

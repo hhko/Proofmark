@@ -49,12 +49,12 @@ git으로 추적하지만 직접 편집하지 않습니다. 원본에서 다시 
 | `ssot/roadmap.md` | 로드맵 문서. 문장은 사람이 쓰고 표시된 구역의 표만 생성(부분 생성) | `ssot/roadmap.json, ssot/release-criteria.json` · `dotnet tasks.cs -- roadmap render` |
 | `docs/repo-layout.md` | 이 폴더 정책의 사람용 문서 | `ssot/layout.json` · `dotnet tasks.cs -- layout render` |
 | `docs/glossary.md` | 용어집의 사람용 문서 | `ssot/glossary.json` · `dotnet tasks.cs -- glossary render` |
-| `docs/experiments.md` | 모든 실험의 색인 | `*/experiments/*/experiment.json` · `dotnet tasks.cs -- experiments render` |
+| `docs/experiments.md` | 모든 실험의 색인 | `experiments/**/experiment.json, src/*/experiments/**/experiment.json (archive 포함)` · `dotnet tasks.cs -- experiments render` |
 | `docs/decisions.md` | ADR 머리말에서 만든 결정 색인(주제별 현재 결정과 관계): refs render | `ssot/adr/*.md, src/*/ssot/adr/*.md (머리말)` · `dotnet tasks.cs -- refs render` |
 
 ## 실험 (`experiment`)
 
-git으로 추적하지만 제품 빌드에서 빠지고, 제품 프로젝트가 참조하면 안 됩니다. 결론은 ADR로 옮기고, 끝나면 태그로 보존한 뒤 지울 수 있습니다.
+git으로 추적하지만 제품 빌드에서 빠지고, 제품 프로젝트가 참조하면 안 됩니다. 판정은 experiment.json에 남기고 결정이 바뀌면 ADR을 씁니다. 끝나면 코드를 태그로 보존하고 archive/<slug>/로 옮겨 README와 experiment.json만 남깁니다.
 
 | 경로 | 목적 | 원천 · 재생성 |
 |---|---|---|

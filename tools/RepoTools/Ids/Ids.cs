@@ -34,7 +34,7 @@ internal static partial class Ids
     public const string ItemTypesPath = "ssot/item-types.json";
     public const string DecisionsPath = "docs/decisions.md";
 
-    /// <summary>줄 끝에 이 표식이 있으면 그 줄의 참조는 검사하지 않는다(옛 이름을 일부러 인용할 때).</summary>
+    /// <summary>줄 어디에든 이 표식이 있으면 그 줄의 참조는 검사하지 않는다(옛 이름을 일부러 인용할 때).</summary>
     public const string IgnoreMarker = "refs-ignore";
 
     public static readonly string[] Classes = ["append-only", "lifecycle", "living"];

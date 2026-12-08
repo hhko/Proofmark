@@ -17,6 +17,7 @@
 #:include tools/RepoTools/Quality/RoadmapDoc.cs
 #:include tools/RepoTools/Reference/ReferenceCommands.cs
 #:include tools/RepoTools/Reference/Sources.cs
+#:include tools/RepoTools/Schemas/SchemaCommands.cs
 
 // 저장소 작업의 단일 진입점입니다. 로직은 tools/RepoTools에 있고, 이 파일은 그 소스를 함께 컴파일해 인자를 넘기기만 합니다.
 // Windows: dotnet tasks.cs -- <명령>    Linux, macOS: ./tasks.cs <명령>    명령 목록: dotnet tasks.cs -- help

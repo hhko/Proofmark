@@ -60,7 +60,7 @@ internal static class Sources
     public static string PolicyRule(string category) => category switch
     {
         "permissive" => "PERMISSIVE: code may be ported/adapted. Keep upstream copyright notice, add entry to our THIRD-PARTY-NOTICES, and note the source path+commit in a comment at the ported code.",
-        "copyleft" => "COPYLEFT — IDEAS ONLY. Do NOT copy, translate, or closely paraphrase code, comments, or docs into our package. Read to understand concepts/algorithms, then write an independent design note and implement from that note (clean-room).",
+        "copyleft" => "COPYLEFT — IDEAS ONLY. Do NOT copy, translate, or closely paraphrase code, comments, or docs into our package. Write a design note in your own words first and implement from the note. This is an independent implementation, not a legal clean room (an LLM may already know this code), so code that solves the same problem gets a similarity check by a separate, non-coding agent before it merges (AGENTS.md).",
         _ => "REFERENCE ONLY. Cite as a source; do not copy content.",
     };
 

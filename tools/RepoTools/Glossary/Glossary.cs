@@ -33,7 +33,7 @@ internal static class Glossary
 {
     public const string RenderedPath = "docs/glossary.md";
 
-    /// <summary>줄 끝에 이 표식이 있으면 그 줄의 사용 금지어는 허용한다(다른 라이브러리 용어 인용 등).</summary>
+    /// <summary>줄 어디에든 이 표식이 있으면 그 줄의 사용 금지어는 허용한다(다른 라이브러리 용어 인용 등).</summary>
     public const string IgnoreMarker = "glossary-ignore";
 
     static readonly string[] Contexts = ["engine", "collab", "repo"];

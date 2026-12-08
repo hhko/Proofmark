@@ -1,6 +1,6 @@
 # Reference sources (pinned)
 
-Snapshot date: 2026-12-08. Layout: `permissive/<dir>`, `copyleft/<dir>`, `no-license/<dir>` by license category (see ../CLAUDE.md). Shallow clones (`--depth 1`). To reproduce exactly:
+Snapshot date: 2026-12-08. Layout: `permissive/<dir>`, `copyleft/<dir>`, `no-license/<dir>` by license category (see ../AGENTS.md). Shallow clones (`--depth 1`). To reproduce exactly:
 `git clone <url> <dir> && git -C <dir> checkout <commit>`
 
 | Dir | Repository | Commit | Commit date |
@@ -29,7 +29,7 @@ Snapshot date: 2026-12-08. Layout: `permissive/<dir>`, `copyleft/<dir>`, `no-lic
 
 | Dir | License | Evidence | Porting/derivation obligations (C# package) |
 |---|---|---|---|
-| CsCheck | Apache-2.0 | `LICENSE`, csproj `PackageLicenseExpression` | Permissive. Keep copyright + LICENSE, add NOTICE, mark modified files. Patent grant included. |
+| CsCheck | Apache-2.0 | `LICENSE`, csproj `PackageLicenseExpression` | Permissive. Keep copyright + LICENSE, copy upstream NOTICE text (if any) into THIRD-PARTY-NOTICES, mark modified files. Patent grant included. |
 | ephyra | MIT (Copyright 2026 Datadog) | `LICENSE`, workspace `Cargo.toml` | Permissive. Keep copyright notice. `case-studies/` vendors 3rd-party code (Apache/MIT etc.) — see `LICENSE-3rdparty.csv`; do not copy from there. |
 | fscheck | BSD-3-Clause (Kurt Schelfthout) | `License.txt`, fsproj | Permissive. Keep copyright notice; no endorsement using author names. |
 | hypothesis | MPL-2.0 (file-level copyleft) | `LICENSE.txt`; `vendor/pretty.py` has its own license | Copying/translating code makes that file MPL-2.0 (source must stay available). Ideas/algorithms are free to reimplement. |
@@ -47,7 +47,7 @@ Snapshot date: 2026-12-08. Layout: `permissive/<dir>`, `copyleft/<dir>`, `no-lic
 | chaos_theory | MPL-2.0 | `LICENSE` | As Hypothesis/rapid. |
 | smallcheck | BSD-3-Clause | `LICENSE` | Permissive. |
 | pbt-frameworks | **None** (no LICENSE file) | — | All rights reserved by default. Cite as a reference only; do not copy content. |
-| shrinking-challenge | **None** (no LICENSE file) | — | All rights reserved by default. Cite only; exp-0001 restates the tasks in its own words. |
+| shrinking-challenge | **None** (no LICENSE file) | — | All rights reserved by default. Cite only; `exp:choice-sequence-shrink` restates the tasks in its own words. |
 
 Notes:
 - jqwik (jqwik-team/jqwik, EPL-2.0): **removed 2026-12-08.** Since 1.10 it carries an "Anti-AI Usage Clause" stating the project is not meant to be used by AI coding agents. Out of respect for the authors' wishes it is not kept, indexed, or analyzed here.

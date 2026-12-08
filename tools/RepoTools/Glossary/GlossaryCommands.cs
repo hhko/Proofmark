@@ -52,7 +52,7 @@ internal static class GlossaryCommands
 
         Console.WriteLine(problems == 0
             ? $"glossary: 모두 정상 (용어 {file.Terms.Count}개, 파일 {files.Count}개 검사)"
-            : $"glossary: 문제 {problems}건 (허용하려면 줄 끝에 {Glossary.IgnoreMarker} 주석)");
+            : $"glossary: 문제 {problems}건 (허용하려면 그 줄에 {Glossary.IgnoreMarker} 주석)");
         return problems == 0 ? 0 : 1;
     }
 

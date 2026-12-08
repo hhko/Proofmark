@@ -116,7 +116,7 @@
       "context": [
         "repo"
       ],
-      "definition": "저장소에서 식별자로 부르는 단위. ADR, 실험, 출시 기준, 마일스톤, 고객, 요구사항이 항목이다. 항목의 유형은 ssot/item-types.json에 등록한다.",
+      "definition": "저장소에서 식별자로 부르는 단위(ADR, 실험, 출시 기준, 마일스톤 등). 어떤 유형이 있는지는 ssot/item-types.json이 정한다.",
       "related": [
         "item-type",
         "identifier"

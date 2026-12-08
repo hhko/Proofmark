@@ -34,8 +34,9 @@ npm과 PyPI의 `proofmark`(LLM 출력 품질 도구)와는 관계없는 별개 �
 |---|---|
 | `src/engine/` | PBT 엔진 |
 | `src/collab/` | 협업 레이어(요구사항 추적, CLI) |
-| `ssot/` | 원본: 결정(ADR), 용어집, 참조 목록, 폴더 정책 |
-| `docs/` | 설명 문서(`repo-layout.md`, `glossary.md`는 생성물) |
+| `ssot/` | 원본: 결정(ADR), 용어집, 참조 목록, 폴더 정책, 로드맵과 출시 기준, 항목 유형. 지도는 `ssot/README.md` |
+| `docs/` | 설명 문서. `repo-layout.md`, `glossary.md`, `decisions.md`, `experiments.md`는 생성물 |
+| `experiments/` | 여러 컴포넌트에 걸친 버리는 실험(한 컴포넌트의 실험은 `src/<컴포넌트>/experiments/`) |
 | `tools/` | 저장소 도구. `dotnet tasks.cs -- doctor`로 상태 점검 |
 
 에이전트 규칙은 `AGENTS.md`에 있습니다.
