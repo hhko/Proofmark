@@ -31,7 +31,9 @@
       "promises": [],
       "customers": [],
       "tutorial": null,
-      "experiments": []
+      "experiments": [
+        "exp-0001"
+      ]
     },
     {
       "id": "0.1",

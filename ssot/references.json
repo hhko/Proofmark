@@ -149,6 +149,15 @@
       "commit": "c8760c2c656f121dfe7146329d2b2730f923d0ac",
       "license": "NONE",
       "licenseFile": null
+    },
+    {
+      "dir": "shrinking-challenge",
+      "category": "no-license",
+      "repo": "jlink/shrinking-challenge",
+      "commit": "54c577b0ab68e3f83da4175af412745b5964bb10",
+      "license": "NONE",
+      "licenseFile": null,
+      "note": "Benchmark task definitions for exp-0001. No license: cite only; restate tasks in our own words, copy no text or code."
     }
   ]
 }

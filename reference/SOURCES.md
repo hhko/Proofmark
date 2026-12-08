@@ -10,6 +10,7 @@ Snapshot date: 2026-12-08. Layout: `permissive/<dir>`, `copyleft/<dir>`, `no-lic
 | fscheck | https://github.com/fscheck/fscheck | 1ef52cfc65d5c318f5ee4da467df9087ad03e34c | 2026-10-21T22:33:59+01:00 |
 | hypothesis | https://github.com/hypothesisworks/hypothesis | 46ae1a2f1120ee3da33953e6a55c119bf274a366 | 2026-12-07T22:23:05+00:00 |
 | pbt-frameworks | https://github.com/jmid/pbt-frameworks | c8760c2c656f121dfe7146329d2b2730f923d0ac | 2026-09-08T00:09:15+02:00 |
+| shrinking-challenge | https://github.com/jlink/shrinking-challenge | 54c577b0ab68e3f83da4175af412745b5964bb10 | 2026-09-03T13:07:38Z |
 | quickcheck | https://github.com/nick8325/quickcheck | 3d8fe8686024760006ca1ca656cbdd82cd71f11e | 2026-09-16T13:10:55+02:00 |
 | rapid | https://github.com/flyingmutant/rapid | 6706a6fd83736ba24aaf55ef2621fdf00c2c27e8 | 2026-09-04T11:44:59+03:00 |
 | fsharp-hedgehog | https://github.com/hedgehogqa/fsharp-hedgehog | 21f554f68465c67de8d1cacf3eb66ade3f847b7c | 2026-10-18T11:45:55+02:00 |
@@ -46,6 +47,7 @@ Snapshot date: 2026-12-08. Layout: `permissive/<dir>`, `copyleft/<dir>`, `no-lic
 | chaos_theory | MPL-2.0 | `LICENSE` | As Hypothesis/rapid. |
 | smallcheck | BSD-3-Clause | `LICENSE` | Permissive. |
 | pbt-frameworks | **None** (no LICENSE file) | — | All rights reserved by default. Cite as a reference only; do not copy content. |
+| shrinking-challenge | **None** (no LICENSE file) | — | All rights reserved by default. Cite only; exp-0001 restates the tasks in its own words. |
 
 Notes:
 - jqwik (jqwik-team/jqwik, EPL-2.0): **removed 2026-12-08.** Since 1.10 it carries an "Anti-AI Usage Clause" stating the project is not meant to be used by AI coding agents. Out of respect for the authors' wishes it is not kept, indexed, or analyzed here.
