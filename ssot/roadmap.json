@@ -32,7 +32,8 @@
       "customers": [],
       "tutorial": null,
       "experiments": [
-        "exp-0001"
+        "exp-0001",
+        "exp-0002"
       ]
     },
     {
