@@ -17,6 +17,7 @@ git으로 추적합니다. 사람이 편집하고 리뷰합니다.
 | `LICENSE` | MIT 라이선스 전문 |  |
 | `THIRD-PARTY-NOTICES.md` | 포팅한 서드파티 코드의 저작권과 라이선스 |  |
 | `.gitignore` | git 무시 규칙. 이 파일의 분류와 일치해야 함(layout check) |  |
+| `.gitattributes` | 줄 끝 정책: 모든 텍스트 파일을 저장소와 작업 트리에서 LF로(OS와 무관하게 같은 바이트) |  |
 | `global.json` | .NET SDK 고정. 도구가 루트 위치를 요구함 |  |
 | `Directory.Build.props` | TFM, C# 버전 등 공통 빌드 설정. 도구가 루트 위치를 요구함 |  |
 | `tasks.cs` | 저장소 작업의 단일 진입점 |  |

@@ -1,0 +1,13 @@
+# 줄 끝은 저장소와 작업 트리 모두 LF로 통일한다. OS와 무관하게 같은 바이트여야
+# tasks.cs의 shebang이 Linux/macOS에서 돌고, 생성 문서 비교와 요구사항 hash 잠금(ADR 0004)이 같은 결과를 낸다.
+* text=auto eol=lf
+
+# 이진 파일: 자동 판별에 맡기지 않는다.
+*.png binary
+*.jpg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.zip binary
+*.nupkg binary
+*.snk binary
