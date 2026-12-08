@@ -10,6 +10,7 @@ The folder a repo sits in is its license category, and each repo root has `_LICE
 - `reference/permissive/` (MIT, Apache-2.0, BSD): code may be ported. Keep the upstream copyright notice, add the library to our THIRD-PARTY-NOTICES, and put a comment at the ported code naming the source path and commit.
   Code ported from an Apache-2.0 source (CsCheck, fsharp-hedgehog) stays under Apache-2.0 inside our MIT package: keep its Apache header, mark the file as changed, and copy the upstream NOTICE text, if any, into THIRD-PARTY-NOTICES.
 - `reference/copyleft/` (MPL-2.0, EPL, GPL-3.0): **ideas only**. Never copy, translate or closely paraphrase code, comments or docs from here into our package. Write a design note in your own words first, then implement from the note.
+  An LLM's prior knowledge of such code cannot be switched off, so code that solves the same problem as a copyleft source gets a similarity check before it merges: a separate agent, which writes no code, compares it with that source (structure, identifiers, comments, constants, order) and records the result next to the code.
 - `reference/no-license/`: cite only; copy nothing.
 
 The codebase-memory-mcp project names follow the folder (`...-reference-copyleft-<repo>`). Before using any search result from the index, check which category it came from.
@@ -28,7 +29,7 @@ Single entry point: `dotnet tasks.cs -- <command>` (Linux/macOS: `./tasks.cs <co
 - Package/repository name: **Proofmark** (2026-12-08). "proof" = the deterministic test, "mark" = the traceable evidence left only after passing. NuGet ID free; npm/PyPI `proofmark` exist in the adjacent LLM-output-quality space (accepted; differentiate in README).
 - Package license: **MIT** (2026-12-08, changed from Apache-2.0), `Copyright (c) 2026 The Proofmark Authors` (contributors are recorded in git history). No NOTICE file.
 - Own engine + separate collaboration layer: `ssot/adr/0001`. The package never calls an LLM: `ssot/adr/0002`.
-- Engine shrinking: choice-sequence IR, clean-room: `src/engine/ssot/adr/0003`.
+- Engine shrinking: choice-sequence IR, independent implementation (not legal clean-room: the LLM may have seen the code; similarity-checked instead): `src/engine/ssot/adr/0003`.
 - Collaboration layer channel: `dotnet tool` CLI first (exit 0 pass / 1 fail / 2 work left, JSON report) + short agent docs (AGENTS.md, llms.txt, one-page skill). MCP server later, wrapping the same contract.
 - Roadmap, quantitative criteria and records: `ssot/adr/0006`. Folder principle and experiments: `ssot/adr/0007`.
 - Requirement format: `*.req.md`, one EARS sentence each, IDs `req~<name>~<rev>`, content-hash lock, `[Covers]` + analyzer: `ssot/adr/0004`.

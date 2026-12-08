@@ -5,7 +5,7 @@
 - 관점: **"LLM 코딩 에이전트가 요구사항으로부터 property를 쓰고, TDD 루프(red → green → refactor)로 구현한다"** 는 사용 시나리오
 - 근거 표기: `경로:줄`은 `reference/` 기준. 약어 — CS=`permissive/CsCheck`, FC=`permissive/fscheck`, HH=`permissive/fsharp-hedgehog`, HY=`copyleft/hypothesis/hypothesis/src/hypothesis`, RA=`copyleft/rapid`, CT=`copyleft/chaos_theory/chaos_theory`, EP=`permissive/ephyra`, FK=`permissive/fast-check/packages/fast-check/src`, PT=`permissive/proptest`, RC=`permissive/rapidcheck`, QC=`permissive/quickcheck/src/Test/QuickCheck`, HG=`permissive/haskell-hedgehog/hedgehog/src/Hedgehog/Internal`, SC=`permissive/smallcheck/Test/SmallCheck`, QK=`permissive/qcheck/src`, PR=`copyleft/proper`, TC=`copyleft/test.check/src/main/clojure/clojure/test/check`, SK=`permissive/scalacheck/core/shared/src/main/scala/org/scalacheck`
 
-> ⚖️ **라이선스 주의**: copyleft(MPL/EPL/GPL) 패키지의 내용은 **아이디어 수준**으로만 기술했고, 구현 시에도 clean-room 원칙을 따른다(`CLAUDE.md`).
+> ⚖️ **라이선스 주의**: copyleft(MPL/EPL/GPL) 패키지의 내용은 **아이디어 수준**으로만 기술했고, 구현은 원본 코드를 열지 않는 독립 구현으로 하고, 병합 전에 유사성 검사를 받는다(`AGENTS.md`).
 >
 > 🚫 **jqwik 제외**: jqwik(1.10+)은 "Anti-AI Usage Clause"로 AI 코딩 에이전트의 사용을 원치 않는다고 명시하고, 실행 시 에이전트를 겨냥한 문구를 stdout에 출력한다(`copyleft/jqwik/documentation/src/docs/include/how-to-use.md:176-190`). 저작자 의사를 존중해 **본 카탈로그의 분석 대상에서 제외**했다. 이 점 자체가 "LLM 시대에 PBT 도구가 에이전트를 어떻게 대하는가"의 한 사례다.
 
@@ -247,7 +247,7 @@
 | # | 자료 | 이유 |
 |---|---|---|
 | R1 | jmid/shrinking-challenge, Etna 저장소 (+라이선스·커밋 고정) | B1, B2 |
-| R2 | Hypothesis 논문/블로그: "Test-case reduction via test-case generation"(internal shrinking), Hypothesis 2020 paper, MacIver의 IR 설계 문서 | IR 축소 clean-room 설계 근거(코드가 아닌 **논문**에서 아이디어 습득) |
+| R2 | Hypothesis 논문/블로그: "Test-case reduction via test-case generation"(internal shrinking), Hypothesis 2020 paper, MacIver의 IR 설계 문서 | IR 축소 독립 구현 설계 근거(코드가 아닌 **논문**에서 아이디어 습득) |
 | R3 | **OpenPBTStats / Tyche** 포맷 명세 | 관측 출력 표준 채택 여부 |
 | R4 | .NET 11 / C# 15 언어 기능 공식 문서(extension members, union types 상태, interceptors, source generators, `field` 등) | API 설계 제약 |
 | R5 | xUnit v3 / TUnit / MSTest v3 / NUnit 4 확장 API (Microsoft.Testing.Platform 포함) | 러너 통합 방식 결정 |
@@ -265,7 +265,7 @@
 
 1. 미션: "LLM 친화"의 1순위 정의 — 결정성? 기계 판독 출력? 요구사항 추적? 에이전트 프로토콜?
 2. 범위: 라이브러리만 / + CLI / + MCP 서버 / + Claude Code 스킬
-3. 축소 엔진: choice-sequence IR(clean-room) vs rose tree vs CsCheck식
+3. 축소 엔진: choice-sequence IR(독립 구현) vs rose tree vs CsCheck식
 4. 결정성 정책: 기본 seed 고정(derandomize by default)?
 5. 영속화 형식과 위치(VCS 커밋 전제?)
 6. 요구사항 ↔ property 추적 모델(ID 체계, 문서 형식)

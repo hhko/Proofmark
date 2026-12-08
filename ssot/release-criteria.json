@@ -658,8 +658,8 @@
       "promise": null,
       "milestone": "0.9",
       "question": "라이선스 의무를 지켰는가?",
-      "definition": "THIRD-PARTY-NOTICES가 이식한 코드와 일치하고, copyleft에서 영향받은 기능마다 clean-room 설계 노트가 있다",
-      "definitionVersion": 1,
+      "definition": "THIRD-PARTY-NOTICES가 이식한 코드와 일치하고, copyleft에서 영향받은 기능마다 독립 구현 설계 노트와 유사성 검사 기록(코드를 쓰지 않는 별도 에이전트가 원본과 비교)이 있다",
+      "definitionVersion": 2,
       "instrument": null,
       "baseline": null,
       "subjectRequired": false,
@@ -671,7 +671,15 @@
       ],
       "reviewWhen": null,
       "cadence": "on_commit",
-      "history": []
+      "history": [
+        {
+          "date": "2026-12-08",
+          "field": "definition",
+          "from": "THIRD-PARTY-NOTICES가 이식한 코드와 일치하고, copyleft에서 영향받은 기능마다 clean-room 설계 노트가 있다",
+          "to": "THIRD-PARTY-NOTICES가 이식한 코드와 일치하고, copyleft에서 영향받은 기능마다 독립 구현 설계 노트와 유사성 검사 기록(코드를 쓰지 않는 별도 에이전트가 원본과 비교)이 있다",
+          "reason": "LLM의 사전 지식 때문에 법적 clean-room을 보장할 수 없어, 결과물 유사성 검사를 요건에 넣음(ADR 0003)"
+        }
+      ]
     }
   ]
 }

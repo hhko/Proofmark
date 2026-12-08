@@ -1,4 +1,4 @@
-# exp-0001: clean-room choice-sequence 축소가 CsCheck만큼 줄이는가
+# exp-0001: 독립 구현한 choice-sequence 축소가 CsCheck만큼 줄이는가
 
 상태와 판정의 원본은 `experiment.json`이다. 이 문서는 설계 노트, 방법, 결과 서술을 담는다.
 
@@ -6,7 +6,7 @@
 
 ADR 0003은 엔진의 축소를 choice-sequence 방식(통합 축소)으로 정했다. 이 결정에는 두 가지 가정이 있다.
 
-1. 논문 수준의 설명만으로, 다른 구현의 코드를 보지 않고도 쓸 만한 축소기를 만들 수 있다(clean-room).
+1. 논문 수준의 설명만으로, 다른 구현의 코드를 보지 않고도 쓸 만한 축소기를 만들 수 있다(독립 구현). 법적 의미의 clean-room은 아니다. 구현하는 LLM이 Hypothesis 코드를 학습했을 수 있으므로, 결과물 유사성 검사(방법 6단계)로 보완한다(ADR 0003).
 2. 그 축소기가 .NET 생태계에서 비교할 만한 라이브러리(CsCheck)보다 덜 줄이지 않고, 비용이 감당할 만하다.
 
 둘 중 하나라도 틀리면 0.1 엔진의 핵심 설계가 바뀐다. 그래서 제품 코드를 쓰기 전에 버리는 실험으로 확인한다.
@@ -17,7 +17,8 @@ ADR 0003은 엔진의 축소를 choice-sequence 방식(통합 축소)으로 정�
 |---|---|---|
 | MacIver & Donaldson, "Test-Case Reduction via Test-Case Generation: Insights from the Hypothesis Reducer", ECOOP 2020, LIPIcs 166, 13:1–13:27, doi:10.4230/LIPIcs.ECOOP.2020.13 | 논문, CC-BY 3.0 | 개념을 우리 말로 정리하고 인용한다 |
 | `jlink/shrinking-challenge@54c577b` | 라이선스 없음 (`reference/no-license/`) | 과제를 인용만 한다. 과제 정의는 아래에 우리 말로 다시 쓴다. 저장소 안의 라이브러리별 구현 코드와 리포트는 열지 않는다 |
-| Hypothesis 소스 | copyleft (MPL-2.0) | **열지 않는다** |
+| Hypothesis 소스 | copyleft (MPL-2.0) | **열지 않는다**. 결과가 나온 뒤 별도 에이전트의 유사성 검사에서만 연다 |
+| 구현하는 LLM(Claude)의 사전 지식 | 통제 불가 | 학습 데이터에 Hypothesis가 있었을 수 있다. 논문 밖에서 기억으로 쓴 것을 밝힌다: coupling 과제의 property 정의, 설계 노트의 "같은 값 함께 낮추기"와 "짝 옮기기" 패스의 발상 |
 | CsCheck 5.0.2 | Apache-2.0, NuGet | 실행 결과만 비교하는 블랙박스로 쓴다. 소스는 열지 않는다(설계가 끌려가지 않게) |
 
 ## 설계 노트 (우리 말로)
@@ -98,6 +99,7 @@ ADR 0003은 엔진의 축소를 choice-sequence 방식(통합 축소)으로 정�
 3. **CsCheck**: NuGet 5.0.2를 이 실험의 csproj에서만 참조한다. 같은 과제를 CsCheck의 공개 API로 쓰고, 같은 seed 수만큼 돌린다. 호출 수는 property 안에서 센다.
 4. **결정성**: 우리 엔진으로 전체를 두 번 돌려 결과 파일이 바이트 단위로 같은지 본다.
 5. **원시 결과**: `artifacts/experiments/exp-0001/` (git 무시). 요약표만 아래 "결과"와 `experiment.json`에 남긴다.
+6. **유사성 검사**: 결과가 나온 뒤, 코드를 쓰지 않는 별도 에이전트가 우리 C# 코드와 Hypothesis 축소기 소스를 비교한다(구조, 식별자, 주석, 상수, 패스 순서). 구현하는 쪽은 끝까지 그 소스를 열지 않는다. 결과는 아래 "유사성 검사" 절에 남기고, 실질적 유사가 있으면 그 부분을 다시 쓴 뒤에만 ADR로 넘긴다.
 
 ### 판정에 쓰는 수
 
@@ -115,6 +117,10 @@ ADR 0003은 엔진의 축소를 choice-sequence 방식(통합 축소)으로 정�
 ## Q22 메모 (생성기 API 작성감)
 
 구현하면서 채운다.
+
+## 유사성 검사
+
+결과가 나온 뒤 채운다.
 
 ## 결과
 
