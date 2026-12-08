@@ -20,26 +20,41 @@ internal sealed record ItemType(
     string Prose,
     List<string> Layout,
     string? Versioning = null,
-    string? Note = null);
+    string? Note = null,
+    string? FrozenAt = null);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, ReadCommentHandling = JsonCommentHandling.Skip)]
 [JsonSerializable(typeof(ItemTypesFile))]
 internal sealed partial class ItemTypesJson : JsonSerializerContext;
 
-/// <summary>ADR 파일 하나. 머리말(--- 사이의 key: value)에 상태, 주제, 대체·보완 관계를 둔다.</summary>
-internal sealed record Adr(string Number, string Path, string Title, string? Status, List<string> Topics, List<string> SupersededBy, List<string> AmendedBy);
+/// <summary>
+/// ADR 파일 하나. 번호가 있으면 병합된 결정(accepted), draft-&lt;slug&gt;.md는 초안(proposed)이다. 상태는 손으로 쓰지 않고 파일 이름과 관계에서 계산한다.
+/// 머리말에는 새 ADR 쪽의 관계(supersedes, amends)만 둔다. 옛 ADR의 "대체됨" 표시와 색인은 도구가 만든다(ADR 0009).
+/// </summary>
+internal sealed record Adr(string Number, string Slug, string Path, string Title, List<string> Supersedes, List<string> Amends)
+{
+    public bool IsDraft => Number.Length == 0;
+    /// <summary>문서에서 부르는 이름: `ADR 0008` 또는 `ADR draft-&lt;slug&gt;`.</summary>
+    public string Ref => IsDraft ? "ADR draft-" + Slug : "ADR " + Number;
+}
 
 internal static partial class Ids
 {
     public const string ItemTypesPath = "ssot/item-types.json";
     public const string DecisionsPath = "docs/decisions.md";
+    public const string AdrDir = "ssot/adr";
 
     /// <summary>줄 어디에든 이 표식이 있으면 그 줄의 참조는 검사하지 않는다(옛 이름을 일부러 인용할 때).</summary>
     public const string IgnoreMarker = "refs-ignore";
 
+    /// <summary>옛 ADR 파일 안에서 도구가 쓰는 구역(대체·보완 표시). 동결 검사는 이 구역을 빼고 비교한다.</summary>
+    public const string BannerStart = "<!-- 생성: refs render. 직접 고치지 마세요 -->";
+    public const string BannerEnd = "<!-- /생성 -->";
+
+    /// <summary>동결 뒤에도 더할 수 있는 정정 줄의 머리.</summary>
+    public const string ErrataPrefix = "> 정정(";
+
     public static readonly string[] Classes = ["append-only", "lifecycle", "living"];
-    public static readonly string[] AdrStatuses = ["proposed", "accepted", "superseded", "deprecated"];
-    public static readonly string[] AdrRoots = ["ssot/adr", "src/*/ssot/adr"];
 
     public static ItemTypesFile LoadItemTypes()
     {
@@ -49,44 +64,48 @@ internal static partial class Ids
         catch (JsonException e) { throw new ToolException(ItemTypesPath + " 형식 오류: " + e.Message); }
     }
 
-    [GeneratedRegex(@"^(?<num>\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.md$")]
+    [GeneratedRegex(@"^(?:(?<num>\d{4})|draft)-(?<slug>[a-z0-9]+(?:-[a-z0-9]+)*)\.md$")]
     private static partial Regex AdrFileName();
 
-    /// <summary>ADR 파일 전부(전역, 컴포넌트). 파일 이름 규칙에 맞지 않는 .md는 problems에 넣는다.</summary>
+    /// <summary>ADR 파일 전부(번호 순, 초안은 뒤). 파일 이름 규칙에 맞지 않는 .md는 problems에 넣는다.</summary>
     public static List<Adr> LoadAdrs(List<string> problems)
     {
         var adrs = new List<Adr>();
-        foreach (var dir in AdrRoots.SelectMany(RepoTools.Layout.Layout.Expand).Order(StringComparer.Ordinal))
-            foreach (var file in Directory.GetFiles(Repo.P(dir), "*.md").Order(StringComparer.Ordinal))
-            {
-                var rel = dir + "/" + System.IO.Path.GetFileName(file);
-                var m = AdrFileName().Match(System.IO.Path.GetFileName(file));
-                if (!m.Success) { problems.Add($"{rel}: ADR 파일 이름은 NNNN-slug.md여야 합니다."); continue; }
-                adrs.Add(ParseAdr(m.Groups["num"].Value, rel, File.ReadAllText(file).ReplaceLineEndings("\n"), problems));
-            }
-        return adrs;
+        foreach (var file in Directory.GetFiles(Repo.P(AdrDir), "*.md").Order(StringComparer.Ordinal))
+        {
+            var name = System.IO.Path.GetFileName(file);
+            var rel = AdrDir + "/" + name;
+            var m = AdrFileName().Match(name);
+            if (!m.Success) { problems.Add($"{rel}: ADR 파일 이름은 NNNN-slug.md(병합된 결정) 또는 draft-slug.md(초안)여야 합니다."); continue; }
+            adrs.Add(ParseAdr(m.Groups["num"].Value, m.Groups["slug"].Value, rel, File.ReadAllText(file).ReplaceLineEndings("\n"), problems));
+        }
+        return [.. adrs.OrderBy(a => a.IsDraft).ThenBy(a => a.Number, StringComparer.Ordinal).ThenBy(a => a.Slug, StringComparer.Ordinal)];
     }
 
-    static Adr ParseAdr(string number, string rel, string text, List<string> problems)
+    static Adr ParseAdr(string number, string slug, string rel, string text, List<string> problems)
     {
         var meta = new Dictionary<string, string>(StringComparer.Ordinal);
         var body = text;
-        if (text.StartsWith("---\n", StringComparison.Ordinal) && text.IndexOf("\n---\n", 3, StringComparison.Ordinal) is var end and > 0)
+        if (text.StartsWith("---\n", StringComparison.Ordinal))
         {
-            foreach (var line in text[4..end].Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            var end = text.IndexOf("\n---\n", 3, StringComparison.Ordinal);
+            if (end < 0) problems.Add($"{rel}: 머리말을 닫는 ---가 없습니다.");
+            else
             {
-                var colon = line.IndexOf(':');
-                if (colon < 0) { problems.Add($"{rel}: 머리말 줄 '{line}'은 key: value 형식이 아닙니다."); continue; }
-                meta[line[..colon].Trim()] = line[(colon + 1)..].Trim();
+                foreach (var line in text[4..end].Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var colon = line.IndexOf(':');
+                    if (colon < 0) { problems.Add($"{rel}: 머리말 줄 '{line}'은 key: value 형식이 아닙니다."); continue; }
+                    meta[line[..colon].Trim()] = line[(colon + 1)..].Trim();
+                }
+                body = text[(end + 5)..];
             }
-            body = text[(end + 5)..];
         }
-        else problems.Add($"{rel}: 머리말(--- status, topics ---)이 없습니다.");
         var title = body.Split('\n').FirstOrDefault(l => l.StartsWith("# ", StringComparison.Ordinal))?[2..].Trim() ?? "";
         if (title.Length == 0) problems.Add($"{rel}: 제목(# ...)이 없습니다.");
-        foreach (var key in meta.Keys.Where(k => k is not ("status" or "date" or "topics" or "superseded-by" or "amended-by")))
-            problems.Add($"{rel}: 알 수 없는 머리말 키 '{key}'(status, date, topics, superseded-by, amended-by).");
-        return new Adr(number, rel, title, meta.GetValueOrDefault("status"), List(meta, "topics"), List(meta, "superseded-by"), List(meta, "amended-by"));
+        foreach (var key in meta.Keys.Where(k => k is not ("supersedes" or "amends")))
+            problems.Add($"{rel}: 알 수 없는 머리말 키 '{key}'. 머리말에는 supersedes, amends만 둡니다(상태와 날짜는 파일 이름과 git이 압니다).");
+        return new Adr(number, slug, rel, title, List(meta, "supersedes"), List(meta, "amends"));
     }
 
     static List<string> List(Dictionary<string, string> meta, string key) =>
@@ -97,27 +116,62 @@ internal static partial class Ids
     /// <summary>ADR 번호 하나가 실제로 있는가. 다른 도구(experiments)가 adr 필드를 검사할 때 쓴다.</summary>
     public static bool AdrExists(string number) => LoadAdrs([]).Any(a => a.Number == number);
 
-    /// <summary>docs/decisions.md: 주제별 현재 결정과 전체 목록. ADR 머리말만으로 결정된다. 역방향 관계(대체함, 보완함)는 여기서 만든다.</summary>
+    /// <summary>계산한 상태: 초안은 proposed, 번호가 있으면 accepted, 다른 ADR이 supersedes로 가리키면 superseded.</summary>
+    public static string Status(Adr a, List<Adr> all) =>
+        a.IsDraft ? "proposed" : all.Any(o => !o.IsDraft && o.Supersedes.Contains(a.Number)) ? "superseded" : "accepted";
+
+    /// <summary>옛 ADR에 들어갈 생성 구역(들어오는 관계가 없으면 null). 병합된 ADR이 가리킬 때만 표시한다.</summary>
+    public static string? Banner(Adr a, List<Adr> all)
+    {
+        var by = all.Where(o => !o.IsDraft && o.Supersedes.Contains(a.Number)).Select(o => $"`{o.Ref}`").ToList();
+        var am = all.Where(o => !o.IsDraft && o.Amends.Contains(a.Number)).Select(o => $"`{o.Ref}`").ToList();
+        if (a.IsDraft || by.Count + am.Count == 0) return null;
+        var parts = new List<string>();
+        if (by.Count > 0) parts.Add($"이 결정은 {string.Join(", ", by)}이 대체했습니다. 지금 유효한 결정은 그쪽을 봅니다.");
+        if (am.Count > 0) parts.Add($"{string.Join(", ", am)}이 이 결정의 일부를 바꿨습니다.");
+        return $"{BannerStart}\n> {string.Join(" ", parts)}\n{BannerEnd}\n";
+    }
+
+    /// <summary>파일 텍스트에 생성 구역을 넣거나 바꾸거나 뺀다. 위치는 머리말 바로 뒤(머리말이 없으면 맨 앞).</summary>
+    public static string WithBanner(string text, string? banner)
+    {
+        // 정규형: [머리말 + 빈 줄] [구역 + 빈 줄] 본문. 같은 입력이면 몇 번을 돌려도 같은 결과다.
+        text = StripBanner(text);
+        var at = 0;
+        if (text.StartsWith("---\n", StringComparison.Ordinal) && text.IndexOf("\n---\n", 3, StringComparison.Ordinal) is var end and > 0) at = end + 5;
+        var head = at > 0 ? text[..at] + "\n" : "";
+        return head + (banner is null ? "" : banner + "\n") + text[at..].TrimStart('\n');
+    }
+
+    public static string StripBanner(string text)
+    {
+        var s = text.IndexOf(BannerStart, StringComparison.Ordinal);
+        if (s < 0) return text;
+        var e = text.IndexOf(BannerEnd, s, StringComparison.Ordinal);
+        if (e < 0) return text;
+        e += BannerEnd.Length;
+        while (e < text.Length && text[e] == '\n') e++;
+        return text[..s] + text[e..];
+    }
+
+    /// <summary>docs/decisions.md: ADR 목록과 관계. 지금 지킬 규칙은 AGENTS.md와 ssot/가 소유하므로 여기에는 주제 색인을 두지 않는다.</summary>
     public static string RenderDecisions(List<Adr> adrs)
     {
         static string Cell(string s) => s.Replace("|", "\\|");
+        var label = new Dictionary<string, string> { ["proposed"] = "초안", ["accepted"] = "유효", ["superseded"] = "대체됨" };
         var sb = new StringBuilder();
-        sb.Append("<!-- 생성됨: ADR 머리말 → dotnet tasks.cs -- refs render. 직접 편집하지 마세요. -->\n");
+        sb.Append("<!-- 생성됨: ssot/adr/*.md → dotnet tasks.cs -- refs render. 직접 편집하지 마세요. -->\n");
         sb.Append("# 결정 색인\n\n");
-        sb.Append("ADR(결정 기록)의 목록입니다. 원본은 각 ADR 파일의 머리말이고, 규칙은 `ADR 0008`에 있습니다. 지금 유효한 결정은 주제별 표에서 찾습니다.\n");
-        sb.Append("\n## 주제별 현재 결정\n\n| 주제 | ADR |\n|---|---|\n");
-        var current = adrs.Where(a => a.Status == "accepted").ToList();
-        foreach (var topic in current.SelectMany(a => a.Topics).Distinct().Order(StringComparer.Ordinal))
-            sb.Append($"| {topic} | {string.Join(", ", current.Where(a => a.Topics.Contains(topic)).Select(a => $"`ADR {a.Number}` {Cell(a.Title)}"))} |\n");
-        sb.Append("\n## 전체\n\n| ADR | 제목 | 상태 | 주제 | 관계 | 위치 |\n|---|---|---|---|---|---|\n");
-        foreach (var a in adrs.OrderBy(a => a.Number, StringComparer.Ordinal))
+        sb.Append("ADR(결정 기록)의 목록입니다. ADR은 결정의 이유만 담습니다. 지금 지킬 규칙은 `AGENTS.md`와 `ssot/`에 있습니다. 상태는 파일 이름과 관계에서 계산하고, 날짜는 git 기록을 봅니다.\n");
+        sb.Append("\n| ADR | 제목 | 상태 | 관계 | 위치 |\n|---|---|---|---|---|\n");
+        foreach (var a in adrs)
         {
             var rel = new List<string>();
-            rel.AddRange(a.SupersededBy.Select(x => $"`ADR {x}`이 대체"));
-            rel.AddRange(a.AmendedBy.Select(x => $"`ADR {x}`이 보완"));
-            rel.AddRange(adrs.Where(o => o.SupersededBy.Contains(a.Number)).Select(o => $"`ADR {o.Number}`을 대체"));
-            rel.AddRange(adrs.Where(o => o.AmendedBy.Contains(a.Number)).Select(o => $"`ADR {o.Number}`을 보완"));
-            sb.Append($"| `ADR {a.Number}` | {Cell(a.Title)} | {a.Status} | {string.Join(", ", a.Topics)} | {string.Join(", ", rel)} | {a.Path} |\n");
+            rel.AddRange(a.Supersedes.Select(x => $"`ADR {x}`을 대체"));
+            rel.AddRange(a.Amends.Select(x => $"`ADR {x}`을 보완"));
+            rel.AddRange(adrs.Where(o => !o.IsDraft && o.Supersedes.Contains(a.Number) && !a.IsDraft).Select(o => $"`{o.Ref}`이 대체"));
+            rel.AddRange(adrs.Where(o => !o.IsDraft && o.Amends.Contains(a.Number) && !a.IsDraft).Select(o => $"`{o.Ref}`이 보완"));
+            sb.Append($"| `{a.Ref}` | {Cell(a.Title)} | {label[Status(a, adrs)]} | {string.Join(", ", rel)} | {a.Path} |\n");
         }
         return sb.ToString();
     }

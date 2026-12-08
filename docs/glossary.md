@@ -7,7 +7,7 @@ Proofmark에서 쓰는 말의 정의입니다. 사용 금지어는 `dotnet tasks
 
 `adr` · repo
 
-결정 기록(Architecture Decision Record). 머리말에 상태, 주제, 관계를 두고, 병합한 뒤 의미를 바꾸려면 새 ADR로 대체하거나 보완한다.
+결정 기록(Architecture Decision Record). 결정의 이유(배경, 기각한 안, 결과)만 담고, 지금 지킬 규칙은 그것을 강제하는 곳이 소유한다. 병합한 뒤 의미를 바꾸려면 새 ADR로 대체하거나 보완한다.
 
 _관련_: Ordinal
 

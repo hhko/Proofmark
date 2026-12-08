@@ -22,15 +22,14 @@ git으로 추적합니다. 사람이 편집하고 리뷰합니다.
 | `Directory.Build.props` | TFM, C# 버전 등 공통 빌드 설정. 도구가 루트 위치를 요구함 |  |
 | `tasks.cs` | 저장소 작업의 단일 진입점 |  |
 | `ssot` | 저장소 전체의 원본: 결정, 참조 목록, 폴더 정책, 스키마 |  |
-| `ssot/adr` | 저장소 전체 결정(ADR). 번호는 저장소 전체에서 하나의 순번 |  |
+| `ssot/adr` | 모든 결정(ADR, 결정의 이유만). 한 폴더, 번호는 저장소 전체에서 하나의 순번. 초안은 draft-<slug>.md |  |
 | `ssot/glossary.json` | 용어집 원본. glossary check가 사용 금지어를 검사 |  |
 | `ssot/roadmap.json` | 고객과 마일스톤(순서가 곧 진행 순서) |  |
 | `ssot/release-criteria.json` | 출시 기준의 단일 원천: 무엇을 왜 재고 어디까지를 통과로 보나. criteria lint가 변경 규칙을 검사 |  |
 | `ssot/item-types.json` | 항목 유형 등록부: 부류, 식별자 규칙, 산문 표기, 원본 위치(이 파일의 항목을 가리킴), 용어(ADR 0008) |  |
 | `docs` | 저장소 전체의 설명 문서(원본 아님). 두 컴포넌트 이상에 걸치는 것만 |  |
 | `src` | 제품 컴포넌트 |  |
-| `src/*` | 컴포넌트 하나: 프로젝트, 테스트, 벤치마크, ssot/, docs/를 함께 둠(지역성) |  |
-| `src/*/ssot/adr` | 컴포넌트 전용 결정(ADR). 번호는 저장소 전체 순번을 따름 |  |
+| `src/*` | 컴포넌트 하나: 프로젝트, 테스트, 벤치마크, docs/를 함께 둠(지역성) |  |
 | `src/*/docs/research` | 컴포넌트 조사 노트. 라이브러리별 노트는 libraries/<references.json의 dir>.md. 날짜 있는 스냅숏(머리에 기준 커밋), 규칙의 원천이 아님 |  |
 | `src/*/benchmarks` | 그 컴포넌트를 재는 측정 장비(하니스, 말뭉치, 에이전트 과제). 측정 대상과 함께 바뀜 |  |
 | `src/*/benchmarks/baselines` | 사람이 승인한 벤치마크 기준값. 측정 커밋, 머신, SDK를 함께 기록 |  |
@@ -50,7 +49,7 @@ git으로 추적하지만 직접 편집하지 않습니다. 원본에서 다시 
 | `docs/repo-layout.md` | 이 폴더 정책의 사람용 문서 | `ssot/layout.json` · `dotnet tasks.cs -- layout render` |
 | `docs/glossary.md` | 용어집의 사람용 문서 | `ssot/glossary.json` · `dotnet tasks.cs -- glossary render` |
 | `docs/experiments.md` | 모든 실험의 색인 | `experiments/**/experiment.json, src/*/experiments/**/experiment.json (archive 포함)` · `dotnet tasks.cs -- experiments render` |
-| `docs/decisions.md` | ADR 머리말에서 만든 결정 색인(주제별 현재 결정과 관계): refs render | `ssot/adr/*.md, src/*/ssot/adr/*.md (머리말)` · `dotnet tasks.cs -- refs render` |
+| `docs/decisions.md` | ADR 목록과 관계, 계산한 상태: refs render | `ssot/adr/*.md` · `dotnet tasks.cs -- refs render` |
 
 ## 실험 (`experiment`)
 

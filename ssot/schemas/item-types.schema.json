@@ -42,7 +42,7 @@
               "lifecycle",
               "living"
             ],
-            "description": "추가 전용 기록 / 생애주기가 있는 기록 / 살아 있는 정의"
+            "description": "append-only: 쓴 뒤 바꾸지 않음 / lifecycle: 상태는 바뀌어도 식별자와 내용은 그대로 / living: 의미가 바뀌면 버전(versioning)을 올림"
           },
           "identifier": {
             "type": "string",
@@ -67,6 +67,14 @@
           },
           "note": {
             "type": "string"
+          },
+          "frozenAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9a-f]{7,40}$",
+            "description": "이 유형의 기록을 동결한 커밋(adr만). 첫 원격 push와 v0.1.0 중 먼저 오는 때에 적는다. null이면 아직 동결 전"
           }
         }
       }

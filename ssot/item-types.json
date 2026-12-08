@@ -6,13 +6,13 @@
       "id": "adr",
       "term": "adr",
       "class": "lifecycle",
-      "identifier": "4자리 순번(병합 직전에 받음) + 파일 이름의 slug. 순번이 식별자를 겸하는 유일한 유형",
+      "identifier": "4자리 순번(병합 직전에 adr accept로 받음) + 파일 이름의 slug. 초안은 draft-<slug>, 문서에서 `ADR draft-<slug>`",
       "prose": "`ADR NNNN`",
       "layout": [
-        "ssot/adr",
-        "src/*/ssot/adr"
+        "ssot/adr"
       ],
-      "note": "상태(proposed, accepted, superseded, deprecated)와 관계(superseded-by, amended-by)는 머리말 필드. 병합 뒤 의미를 바꾸려면 새 ADR"
+      "note": "상태는 손으로 쓰지 않는다: 초안 proposed, 번호가 있으면 accepted, 다른 ADR의 supersedes가 가리키면 superseded. 관계는 새 ADR 머리말의 supersedes, amends에만 쓰고, 옛 ADR의 표시는 refs render가 만든다. frozenAt 뒤로는 병합된 ADR 본문을 바꾸지 않는다(정정 줄만)",
+      "frozenAt": null
     },
     {
       "id": "exp",

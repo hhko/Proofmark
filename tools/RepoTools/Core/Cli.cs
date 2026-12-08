@@ -11,6 +11,10 @@ namespace RepoTools.Core;
 
 internal static class Cli
 {
+    /// <summary>규칙 줄의 (검사: …)에 쓸 수 있는 명령. doctor가 돌리는 검사와 출시 판정.</summary>
+    public static readonly string[] Checks =
+        ["layout check", "ssot validate", "glossary check", "criteria lint", "roadmap check", "experiments check", "refs check", "reference status", "release check", "doctor"];
+
     public static Task<int> RunAsync(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8;
@@ -40,6 +44,7 @@ internal static class Cli
                 "refs" when a.Sub() == "check" => IdsCommands.Check(a),
                 "refs" when a.Sub() == "fix" => IdsCommands.Fix(a),
                 "refs" when a.Sub() == "render" => IdsCommands.Render(a),
+                "adr" when a.Sub() == "accept" => IdsCommands.Accept(a),
                 "ssot" when a.Sub() == "validate" => SchemaCommands.Validate(a),
                 "doctor" => Doctor(a),
                 _ => Fail("알 수 없는 명령: " + string.Join(' ', args) + Environment.NewLine + Help),
@@ -111,9 +116,10 @@ internal static class Cli
           ssot validate                               ssot/*.json과 experiment.json을 각자의 $schema로 검증
 
         항목 식별자와 참조 (ssot/item-types.json이 등록부, ADR 0008)
-          refs check                                  ADR 머리말, 식별자 유일성, 문서 속 참조 실재, 옛 이름과 ADR 경로, 결정 색인 일치 검사
+          refs check                                  ADR 번호·관계·동결, 결정의 이유 표시, 식별자 유일성, 문서 속 참조 실재, 옛 이름과 ADR 경로, 결정 색인 일치 검사
           refs fix         [--dry-run]                옛 이름과 ADR 경로를 정식 표기로 고치기
-          refs render      [--dry-run]                docs/decisions.md(결정 색인) 생성
+          refs render      [--dry-run]                docs/decisions.md(결정 색인)와 옛 ADR의 대체·보완 표시 생성
+          adr accept <slug> [--dry-run]               초안 ssot/adr/draft-<slug>.md에 다음 번호를 주고 참조를 고치기(병합 직전)
 
           doctor                                      layout + ssot validate + glossary + criteria + roadmap + experiments + refs + reference 검사
         """;

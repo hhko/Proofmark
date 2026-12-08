@@ -59,7 +59,7 @@
     {
       "path": "ssot/adr",
       "kind": "source",
-      "purpose": "저장소 전체 결정(ADR). 번호는 저장소 전체에서 하나의 순번"
+      "purpose": "모든 결정(ADR, 결정의 이유만). 한 폴더, 번호는 저장소 전체에서 하나의 순번. 초안은 draft-<slug>.md"
     },
     {
       "path": "ssot/roadmap.md",
@@ -115,12 +115,7 @@
     {
       "path": "src/*",
       "kind": "source",
-      "purpose": "컴포넌트 하나: 프로젝트, 테스트, 벤치마크, ssot/, docs/를 함께 둠(지역성)"
-    },
-    {
-      "path": "src/*/ssot/adr",
-      "kind": "source",
-      "purpose": "컴포넌트 전용 결정(ADR). 번호는 저장소 전체 순번을 따름"
+      "purpose": "컴포넌트 하나: 프로젝트, 테스트, 벤치마크, docs/를 함께 둠(지역성)"
     },
     {
       "path": "src/*/docs/research",
@@ -177,8 +172,8 @@
     {
       "path": "docs/decisions.md",
       "kind": "generated",
-      "purpose": "ADR 머리말에서 만든 결정 색인(주제별 현재 결정과 관계): refs render",
-      "origin": "ssot/adr/*.md, src/*/ssot/adr/*.md (머리말)",
+      "purpose": "ADR 목록과 관계, 계산한 상태: refs render",
+      "origin": "ssot/adr/*.md",
       "regenerate": "dotnet tasks.cs -- refs render"
     },
     {

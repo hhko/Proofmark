@@ -1,9 +1,3 @@
----
-status: accepted
-date: 2026-12-08
-topics: [engine, shrinking, licensing]
----
-
 # 엔진 축소는 choice-sequence IR 방식(독립 구현)
 
 엔진은 생성 중 내린 선택(정수·실수·불리언·바이트 등)을 순서대로 기록하고, 축소는 값이 아니라 이 기록을 줄여 다시 생성하는 방식으로 한다. 이 기록이 그대로 재현 키·회귀 기억(결정성 강점)이 되고, 분포·공허성 분석(품질 게이트)의 데이터가 되며, `Select`/`SelectMany`/`Where` 뒤에서도 축소가 유지된다. 아이디어의 출처는 Hypothesis(MPL-2.0)이므로 코드가 아니라 논문·설계 노트에서 출발해 독립 구현으로 구현한다. 구현 난도는 shrinking challenge 벤치마크 통과를 출시 관문으로 두어 관리한다.
