@@ -33,6 +33,6 @@ internal sealed class Args
     {
         var unknown = _options.Keys.Where(k => !allowed.Contains(k, StringComparer.Ordinal)).ToList();
         return unknown.Count == 0 ? this
-            : throw new ToolException($"받지 않는 옵션입니다: {string.Join(", ", unknown.Select(k => "--" + k))} (받는 옵션: {string.Join(", ", allowed.Select(k => "--" + k))})");
+            : throw new ToolException(Msg.T("args.unknownOption", ("p", string.Join(", ", unknown.Select(k => "--" + k))), ("p2", allowed.Length == 0 ? Msg.T("args.none") : string.Join(", ", allowed.Select(k => "--" + k)))));
     }
 }

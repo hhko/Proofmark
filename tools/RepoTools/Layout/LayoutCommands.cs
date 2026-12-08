@@ -26,19 +26,18 @@ internal static class LayoutCommands
 
         var inRepo = file.Entries.Where(e => !e.External).ToList();
         var topLevel = inRepo.Select(e => e.Path.Split('/')[0]).ToHashSet(StringComparer.Ordinal);
-        foreach (var entry in Directory.EnumerateFileSystemEntries(Repo.Root).Select(System.IO.Path.GetFileName).OfType<string>().Order(StringComparer.Ordinal))
-            if (entry != ".git" && !topLevel.Contains(entry))
-                Report(false, entry, "ssot/layout.json에 없는 루트 항목(분류를 정해 등록합니다)");
+        foreach (var p in UnregisteredRoots(topLevel, Directory.EnumerateFileSystemEntries(Repo.Root).Select(System.IO.Path.GetFileName).OfType<string>()))
+            Report(false, "", p);
 
         foreach (var e in inRepo)
         {
             var paths = Layout.Expand(e.Path).ToList();
-            if (paths.Count == 0) { Console.WriteLine($"· {e.Path,-30} 아직 없음"); continue; }
+            if (paths.Count == 0) { Console.WriteLine(Msg.T("layout.notYet", ("ePath", e.Path))); continue; }
             foreach (var p in paths)
             {
                 var ignored = IsIgnored(Directory.Exists(Repo.P(p)) ? p + "/" + Probe : p);
                 Report(ignored != e.Tracked, p, ignored == e.Tracked
-                    ? (e.Tracked ? "git이 무시하지만 분류는 추적(" : "git이 추적하지만 분류는 무시(") + e.Kind + "). .gitignore를 고칩니다."
+                    ? (e.Tracked ? Msg.T("layout.ignoredButTracked") : Msg.T("layout.trackedButIgnored")) + e.Kind + Msg.T("layout.fixGitignore")
                     : e.Kind);
             }
         }
@@ -49,17 +48,14 @@ internal static class LayoutCommands
             {
                 var (code, changed, _) = Proc.Capture("git", ["-C", Repo.Root, "diff", "--name-status", "HEAD", "--", p]);
                 if (code != 0) continue;
-                foreach (var line in changed.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(l => !l.StartsWith('A')))
-                    Report(false, p, "기록은 추가만 할 수 있습니다: " + line);
+                foreach (var problem in RecordChanges(changed))
+                    Report(false, p, problem);
             }
 
         // experiment: 제품 프로젝트(experiments 밖의 .csproj)가 실험 프로젝트를 참조하면 안 된다. 실험 → 제품 참조는 허용.
         foreach (var proj in Directory.EnumerateFiles(Repo.P("src"), "*.csproj", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
         {
-            var rel = Repo.Rel(proj);
-            if (rel.Contains("/experiments/", StringComparison.Ordinal)) continue;
-            if (File.ReadAllText(proj).Contains("experiments", StringComparison.OrdinalIgnoreCase))
-                Report(false, rel, "제품 프로젝트가 experiments(실험)를 참조합니다.");
+            if (ProductReferencesExperiment(Repo.Rel(proj), File.ReadAllText(proj)) is { } problem) Report(false, "", problem);
         }
 
         // ADR 번호와 항목 식별자의 유일성은 refs check가 맡는다(ADR 0008).
@@ -72,25 +68,45 @@ internal static class LayoutCommands
         foreach (var f in jsonSources)
         {
             try { using var _ = System.Text.Json.JsonDocument.Parse(File.ReadAllText(f), new() { CommentHandling = System.Text.Json.JsonCommentHandling.Skip }); }
-            catch (System.Text.Json.JsonException ex) { Report(false, Repo.Rel(f), "JSON 형식 오류: " + ex.Message); }
+            catch (System.Text.Json.JsonException ex) { Report(false, Repo.Rel(f), Msg.T("layout.badJson") + ex.Message); }
         }
 
         var rendered = Repo.P(Layout.RenderedPath);
         var expected = Layout.Render(file);
         Report(File.Exists(rendered) && File.ReadAllText(rendered).ReplaceLineEndings("\n") == expected, Layout.RenderedPath,
-            File.Exists(rendered) ? "생성물 일치 여부 (불일치면 layout render)" : "없음 (layout render)");
+            File.Exists(rendered) ? Msg.T("layout.renderMatch") : Msg.T("layout.renderMissing"));
 
         foreach (var e in file.Entries.Where(e => e.External))
         {
             var value = Environment.GetEnvironmentVariable(e.Path[1..]);
             Console.WriteLine(value is null
-                ? $"· {e.Path,-30} 설정 안 됨 (이 도구를 쓸 때만 필요, 기본값 {e.Default})"
+                ? Msg.T("layout.externalUnset", ("ePath", e.Path))
                 : $"· {e.Path,-30} {value} {(Directory.Exists(value) ? "있음" : "없음")}");
         }
 
-        Console.WriteLine(problems == 0 ? "layout: 모두 정상" : $"layout: 문제 {problems}건");
+        Console.WriteLine(problems == 0 ? Msg.T("layout.ok") : Msg.T("layout.problems", ("problems", problems)));
         return problems == 0 ? 0 : 1;
     }
+
+    public const string RootRegistered = "layout check#root-registered";
+    public const string RecordAppendOnly = "layout check#record-append-only";
+    public const string ProductExperiment = "layout check#product-experiment";
+
+    /// <summary>등록되지 않은 루트 항목(순수 함수).</summary>
+    internal static IEnumerable<string> UnregisteredRoots(ISet<string> registered, IEnumerable<string> present) =>
+        present.Where(e => e != ".git" && !registered.Contains(e)).Order(StringComparer.Ordinal)
+            .Select(e => Rules.Tag(RootRegistered, Msg.T("layout.unregisteredRoot", ("e", e))));
+
+    /// <summary>git diff --name-status HEAD 출력에서 기록 파일의 추가 아닌 변경(순수 함수).</summary>
+    internal static IEnumerable<string> RecordChanges(string nameStatus) =>
+        nameStatus.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(l => !l.StartsWith('A'))
+            .Select(l => Rules.Tag(RecordAppendOnly, Msg.T("layout.recordChanged") + l));
+
+    /// <summary>제품 프로젝트(experiments 밖의 .csproj)가 실험을 참조하는가(순수 함수).</summary>
+    internal static string? ProductReferencesExperiment(string rel, string csproj) =>
+        !rel.Contains("/experiments/", StringComparison.Ordinal) && csproj.Contains("experiments", StringComparison.OrdinalIgnoreCase)
+            ? Rules.Tag(ProductExperiment, Msg.T("layout.productExperiment", ("rel", rel)))
+            : null;
 
     public static int Render(Args a)
     {
@@ -111,7 +127,7 @@ internal static class LayoutCommands
         {
             0 => true,
             1 => false,
-            _ => throw new ToolException("git check-ignore 실패: " + err.Trim()),
+            _ => throw new ToolException(Msg.T("layout.checkIgnoreFailed") + err.Trim()),
         };
     }
 }

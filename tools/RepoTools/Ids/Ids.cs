@@ -59,15 +59,17 @@ internal static partial class Ids
     public static ItemTypesFile LoadItemTypes()
     {
         var path = Repo.P(ItemTypesPath);
-        if (!File.Exists(path)) throw new ToolException(ItemTypesPath + "이 없습니다.");
-        try { return JsonSerializer.Deserialize(File.ReadAllText(path), ItemTypesJson.Default.ItemTypesFile) ?? throw new ToolException(ItemTypesPath + "을 읽지 못했습니다."); }
-        catch (JsonException e) { throw new ToolException(ItemTypesPath + " 형식 오류: " + e.Message); }
+        if (!File.Exists(path)) throw new ToolException(ItemTypesPath + Msg.T("file.missing"));
+        try { return JsonSerializer.Deserialize(File.ReadAllText(path), ItemTypesJson.Default.ItemTypesFile) ?? throw new ToolException(ItemTypesPath + Msg.T("file.cannotRead")); }
+        catch (JsonException e) { throw new ToolException(ItemTypesPath + Msg.T("file.badFormat") + e.Message); }
     }
 
     [GeneratedRegex(@"^(?:(?<num>\d{4})|draft)-(?<slug>[a-z0-9]+(?:-[a-z0-9]+)*)\.md$")]
-    private static partial Regex AdrFileName();
+    internal static partial Regex AdrFileName();
 
     /// <summary>ADR 파일 전부(번호 순, 초안은 뒤). 파일 이름 규칙에 맞지 않는 .md는 problems에 넣는다.</summary>
+    public const string AdrFile = "refs check#adr-file";
+
     public static List<Adr> LoadAdrs(List<string> problems)
     {
         var adrs = new List<Adr>();
@@ -76,35 +78,35 @@ internal static partial class Ids
             var name = System.IO.Path.GetFileName(file);
             var rel = AdrDir + "/" + name;
             var m = AdrFileName().Match(name);
-            if (!m.Success) { problems.Add($"{rel}: ADR 파일 이름은 NNNN-slug.md(병합된 결정) 또는 draft-slug.md(초안)여야 합니다."); continue; }
+            if (!m.Success) { problems.Add(Rules.Tag(AdrFile, Msg.T("adr.badFileName", ("rel", rel)))); continue; }
             adrs.Add(ParseAdr(m.Groups["num"].Value, m.Groups["slug"].Value, rel, File.ReadAllText(file).ReplaceLineEndings("\n"), problems));
         }
         return [.. adrs.OrderBy(a => a.IsDraft).ThenBy(a => a.Number, StringComparer.Ordinal).ThenBy(a => a.Slug, StringComparer.Ordinal)];
     }
 
-    static Adr ParseAdr(string number, string slug, string rel, string text, List<string> problems)
+    internal static Adr ParseAdr(string number, string slug, string rel, string text, List<string> problems)
     {
         var meta = new Dictionary<string, string>(StringComparer.Ordinal);
         var body = text;
         if (text.StartsWith("---\n", StringComparison.Ordinal))
         {
             var end = text.IndexOf("\n---\n", 3, StringComparison.Ordinal);
-            if (end < 0) problems.Add($"{rel}: 머리말을 닫는 ---가 없습니다.");
+            if (end < 0) problems.Add(Rules.Tag(AdrFile, Msg.T("adr.frontMatterOpen", ("rel", rel))));
             else
             {
                 foreach (var line in text[4..end].Split('\n', StringSplitOptions.RemoveEmptyEntries))
                 {
                     var colon = line.IndexOf(':');
-                    if (colon < 0) { problems.Add($"{rel}: 머리말 줄 '{line}'은 key: value 형식이 아닙니다."); continue; }
+                    if (colon < 0) { problems.Add(Rules.Tag(AdrFile, Msg.T("adr.frontMatterLine", ("rel", rel), ("line", line)))); continue; }
                     meta[line[..colon].Trim()] = line[(colon + 1)..].Trim();
                 }
                 body = text[(end + 5)..];
             }
         }
         var title = body.Split('\n').FirstOrDefault(l => l.StartsWith("# ", StringComparison.Ordinal))?[2..].Trim() ?? "";
-        if (title.Length == 0) problems.Add($"{rel}: 제목(# ...)이 없습니다.");
+        if (title.Length == 0) problems.Add(Rules.Tag(AdrFile, Msg.T("adr.titleMissing", ("rel", rel))));
         foreach (var key in meta.Keys.Where(k => k is not ("supersedes" or "amends")))
-            problems.Add($"{rel}: 알 수 없는 머리말 키 '{key}'. 머리말에는 supersedes, amends만 둡니다(상태와 날짜는 파일 이름과 git이 압니다).");
+            problems.Add(Rules.Tag(AdrFile, Msg.T("adr.unknownKey", ("rel", rel), ("key", key))));
         return new Adr(number, slug, rel, title, List(meta, "supersedes"), List(meta, "amends"));
     }
 

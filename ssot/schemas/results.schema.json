@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Measurement results",
+  "description": "출시 기준의 측정 결과. 추가만 한다(layout check). 같은 기준의 마지막 기록이 현재 판정(release check)",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "results"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "criterion",
+          "verdict",
+          "commit",
+          "date"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "criterion": {
+            "type": "string",
+            "description": "release-criteria.json의 id"
+          },
+          "verdict": {
+            "enum": [
+              "pass",
+              "fail"
+            ]
+          },
+          "commit": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{7,40}$",
+            "description": "측정한 커밋"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "instrumentHash": {
+            "type": "string",
+            "description": "측정 장비의 해시(같은 장비끼리만 비교)"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

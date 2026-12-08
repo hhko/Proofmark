@@ -33,18 +33,18 @@ internal static class Sources
     public static SourcesFile Load()
     {
         var path = Core.Repo.P("ssot", "references.json");
-        if (!File.Exists(path)) throw new ToolException("ssot/references.json이 없습니다.");
+        if (!File.Exists(path)) throw new ToolException(Msg.T("references.missing"));
         SourcesFile? parsed;
         try { parsed = JsonSerializer.Deserialize(File.ReadAllText(path), SourcesJson.Default.SourcesFile); }
-        catch (JsonException e) { throw new ToolException("ssot/references.json 형식 오류: " + e.Message); }
-        var file = parsed ?? throw new ToolException("ssot/references.json을 읽지 못했습니다.");
+        catch (JsonException e) { throw new ToolException(Msg.T("references.badFormat") + e.Message); }
+        var file = parsed ?? throw new ToolException(Msg.T("references.cannotRead"));
         foreach (var r in file.Repos)
         {
-            if (!Categories.Contains(r.Category)) throw new ToolException($"{r.Dir}: 알 수 없는 category '{r.Category}' ({string.Join(", ", Categories)})");
-            if (r.Commit.Length != 40) throw new ToolException($"{r.Dir}: commit은 40자 SHA여야 합니다.");
+            if (!Categories.Contains(r.Category)) throw new ToolException(Msg.T("references.unknownCategory", ("dir", r.Dir), ("category", r.Category), ("p", string.Join(", ", Categories))));
+            if (r.Commit.Length != 40) throw new ToolException(Msg.T("references.commitLength", ("dir", r.Dir)));
         }
         var dup = file.Repos.GroupBy(r => r.Dir, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1);
-        return dup is null ? file : throw new ToolException($"dir 중복: {dup.Key}");
+        return dup is null ? file : throw new ToolException(Msg.T("references.duplicateDir", ("dupKey", dup.Key)));
     }
 
     /// <summary>--only a,b 로 고른 저장소. 없으면 전체.</summary>
@@ -53,7 +53,7 @@ internal static class Sources
         if (string.IsNullOrEmpty(only)) return file.Repos;
         var names = only.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var missing = names.Where(n => !file.Repos.Any(r => r.Dir.Equals(n, StringComparison.OrdinalIgnoreCase))).ToList();
-        if (missing.Count > 0) throw new ToolException("references.json에 없는 저장소: " + string.Join(", ", missing));
+        if (missing.Count > 0) throw new ToolException(Msg.T("references.unknownRepo") + string.Join(", ", missing));
         return [.. file.Repos.Where(r => names.Contains(r.Dir, StringComparer.OrdinalIgnoreCase))];
     }
 

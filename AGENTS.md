@@ -1,84 +1,47 @@
-# Project rules
+# 프로젝트 규칙
 
-Rules for every coding agent in this repo. `CLAUDE.md` imports this file; edit here, not there.
+이 저장소에서 일하는 모든 코딩 에이전트의 규칙입니다. `CLAUDE.md`가 이 파일을 가져오므로 여기만 고칩니다.
+기계가 검사하는 규칙은 여기 적지 않습니다. 목록과 설명은 `dotnet tasks.cs -- rules`가 보여 주고, 어기면 그 검사가 `[명령#키]` 메시지로 알려 줍니다(`ADR 0009`).
 
-## Reference code & licenses
+## 진입점
 
-`reference/` holds third-party PBT libraries for study. They are pinned in `reference/SOURCES.md` (commit + license).
-The folder a repo sits in is its license category, and each repo root has `_LICENSE_POLICY.md`:
+- 모든 작업은 `dotnet tasks.cs -- <명령>`입니다(Linux, macOS: `./tasks.cs <명령>`). 셸 스크립트는 두지 않습니다. 명령 목록은 `dotnet tasks.cs -- help`.
+- 처음 받으면 `dotnet tasks.cs -- hooks install`. 커밋 전에 doctor가 돕니다. 손으로 돌릴 때는 `dotnet tasks.cs -- doctor`.
+- 원본의 위치는 `ssot/README.md`, 폴더의 분류는 `docs/repo-layout.md`, 결정 목록은 `docs/decisions.md`에 있습니다.
+- 모든 기능은 `README.md`의 세 가지 약속에 비추어 판단합니다(`ADR 0005`).
+- 도구 출력은 영어가 기본입니다. 한국어로 보려면 `REPOTOOLS_LANG=ko`.
 
-- `reference/permissive/` (MIT, Apache-2.0, BSD): code may be ported. Keep the upstream copyright notice, add the library to our THIRD-PARTY-NOTICES, and put a comment at the ported code naming the source path and commit.
-  Code ported from an Apache-2.0 source (CsCheck, fsharp-hedgehog) stays under Apache-2.0 inside our MIT package: keep its Apache header, mark the file as changed, and copy the upstream NOTICE text, if any, into THIRD-PARTY-NOTICES.
-- `reference/copyleft/` (MPL-2.0, EPL, GPL-3.0): **ideas only**. Never copy, translate or closely paraphrase code, comments or docs from here into our package. Write a design note in your own words first, then implement from the note.
-  An LLM's prior knowledge of such code cannot be switched off, so code that solves the same problem as a copyleft source gets a similarity check before it merges: a separate agent, which writes no code, compares it with that source (structure, identifiers, comments, constants, order) and records the result next to the code.
-- `reference/no-license/`: cite only; copy nothing.
+## 참조 코드와 라이선스
 
-The codebase-memory-mcp project names follow the folder (`...-reference-copyleft-<repo>`). Before using any search result from the index, check which category it came from.
+`reference/`의 외부 라이브러리는 공부용입니다. 폴더가 곧 라이선스 분류입니다. 각 저장소 루트의 `_LICENSE_POLICY.md`는 그 분류를 표시만 합니다. (검사: 리뷰)
+- `reference/permissive/`(MIT, Apache-2.0, BSD): 옮겨 올 수 있습니다. 원본 저작권 표시를 지키고, 우리 THIRD-PARTY-NOTICES에 라이브러리를 더하고, 옮긴 코드에 원본 경로와 커밋을 주석으로 답니다. Apache-2.0에서 옮긴 코드(CsCheck, fsharp-hedgehog)는 MIT 패키지 안에서도 Apache-2.0으로 남습니다. Apache 머리말을 지키고, 바꾼 파일이라고 표시하고, 원본 NOTICE가 있으면 THIRD-PARTY-NOTICES에 옮겨 적습니다. (검사: 리뷰)
+- `reference/copyleft/`(MPL-2.0, EPL, GPL-3.0): **아이디어만** 씁니다. 코드, 주석, 문서를 복사하거나 번역하거나 가깝게 바꿔 쓰지 않습니다. 먼저 자기 말로 설계 노트를 쓰고, 노트에서 구현합니다. 같은 문제를 푸는 코드는 병합 전에 코드를 쓰지 않는 별도 에이전트가 그 원본과 비교해(구조, 이름, 주석, 상수, 순서) 결과를 코드 옆에 남깁니다. (검사: 리뷰)
+- `reference/no-license/`: 인용만 합니다. 아무것도 복사하지 않습니다. (검사: 리뷰)
+- 코드 색인(codebase-memory-mcp)의 검색 결과는 쓰기 전에 어느 분류에서 왔는지 확인합니다. 프로젝트 이름이 폴더를 따릅니다. (검사: 리뷰)
+- `reference/`의 코드는 빌드하거나 실행하지 않습니다. 내려받은, 믿을 수 없는 소스입니다. (검사: 리뷰)
 
-Never build or run code in `reference/`. It is untrusted downloaded source. (검사: 리뷰)
+## 리뷰로만 지키는 규칙
 
-`reference/` is git-ignored except `SOURCES.md` (hand-maintained; keep it in step with `ssot/references.json`). `ssot/references.json` is the SSOT for pinned repos. Rebuild with `dotnet tasks.cs -- reference fetch`, check with `reference status`, index with `reference index`. When adding a repo, add it to `ssot/references.json` and the tables in `reference/SOURCES.md`.
+- 식별자는 이름표입니다. 날짜, 상태, 범주, 순서를 넣지 않고 필드에 둡니다. (검사: 리뷰) (이유: `ADR 0008`)
+- 새 결정은 `ssot/adr/draft-<slug>.md`에 이유만(배경, 결정, 기각한 안, 결과) 씁니다. 명세는 규칙의 주인(스키마, 도구, 이 파일)에 둡니다. 병합 직전에 `adr accept <slug>`. 동결 시점은 `ssot/item-types.json`의 `frozenAt`입니다. (검사: 리뷰) (이유: `ADR 0009`)
+- 문턱값을 지어내지 않습니다. 측정한 기준선에 대한 상대 규칙을 먼저 쓰고, 근거 없는 절댓값은 `hypothesis`와 `reviewWhen`으로 둡니다. (검사: 리뷰) (이유: `ADR 0006`)
+- 연구 문서는 그날의 스냅숏입니다. 낡으면 고치지 않고 새로 조사해서 씁니다. 라이브러리 노트는 `src/<컴포넌트>/docs/research/libraries/<dir>.md`에 두고 첫 줄에 라이선스 분류를 적습니다. (검사: 리뷰) (이유: `ADR 0009`)
+- `examples/order-service/`는 공개 학습 자료입니다. 평가 정답을 두지 않습니다. 에이전트 평가는 실행할 때 commit–reveal 시드로 만든 버그를 씁니다. (검사: 리뷰) (이유: `ADR 0007`)
+- 임시 파일은 OS나 세션의 임시 폴더에 둡니다. (검사: 리뷰) (이유: `ADR 0007`)
 
-## Repo tasks
+## 커밋
 
-Single entry point: `dotnet tasks.cs -- <command>` (Linux/macOS: `./tasks.cs <command>`). Logic lives in `tools/RepoTools`; `tasks.cs` compiles it via `#:include` (one line per file, no wildcards). No shell scripts (.sh/.ps1): every task is C# so it runs the same on every OS. .NET 11 SDK pinned in `global.json`; C# 15 in `Directory.Build.props`.
+Conventional Commits 1.0.0과 일곱 규칙(cbea.ms)을 따르고, 커밋 메시지는 영어로 씁니다. (검사: 리뷰)
+- 제목: `type(scope): description`, 명령형, 마침표 없음, 50자(최대 72자). type: `feat`, `fix`, `docs`, `refactor`, `test`, `perf`, `build`, `ci`, `chore`. 호환을 깨면 콜론 앞 `!` 또는 `BREAKING CHANGE:` 꼬리말.
+- scope는 폴더를 따릅니다: `engine`, `collab`, `ssot`, `docs`, `tools`, `reference`. 저장소 전체에 걸치면 생략합니다.
+- 본문: 제목 뒤 빈 줄, 72열에서 줄바꿈, 어떻게가 아니라 무엇과 왜. 꼬리말(`Co-Authored-By:` 등)은 맨 끝에 git trailer 형식으로.
+- 사용자가 요청할 때만 커밋합니다.
 
-## How rules are written
+## 결정
 
-A rule is owned by whatever enforces it: a schema or a tool check if a machine can check it, otherwise one line here or in a component README (`ADR 0009`).
-- End a rule line with what checks it and why, when known: `(검사: `refs check` | 리뷰) (이유: ADR NNNN | 커밋 <hash>)`. `refs check` verifies that every named check, ADR and commit exists. (검사: `refs check`)
-- ADRs hold reasons only: background, the decision in brief, rejected options, consequences. Specs go to the owner above, and the ADR points there.
-
-## Decisions so far
-
-Decisions with an ADR: see `docs/decisions.md` (generated list with computed status and relations). Judge every feature against the three promises in `README.md` (`ADR 0005`).
-Decisions without an ADR (each line ends with its reason; `refs check` requires it):
-- Package/repository name: **Proofmark** (2026-12-08). "proof" = the deterministic test, "mark" = the traceable evidence left only after passing. NuGet ID free; npm/PyPI `proofmark` exist in the adjacent LLM-output-quality space (accepted; differentiate in README). (이유: 커밋 1196fa1)
-- Package license: **MIT** (2026-12-08, changed from Apache-2.0), `Copyright (c) 2026 The Proofmark Authors` (contributors are recorded in git history). No NOTICE file. (이유: 커밋 1196fa1)
-- Collaboration layer channel: `dotnet tool` CLI first (exit 0 pass / 1 fail / 2 work left, JSON report) + short agent docs (AGENTS.md, llms.txt, one-page skill). MCP server later, wrapping the same contract. (이유: 커밋 1196fa1)
-- Test framework integration: the engine is framework-agnostic (a failing property throws, so it runs under xUnit, NUnit, MSTest or TUnit with no adapter). JSON report and exit codes belong to the collaboration CLI. No framework adapters in the MVP; a Microsoft.Testing.Platform extension is the first candidate afterwards. (이유: 커밋 1196fa1)
-- Target: net11.0 only, C# 15 (`LangVersion=15`), AOT/trim compatible (source generators, no reflection). (이유: 커밋 1196fa1)
-
-## Identifiers and references
-
-Item types, their identifier rules and prose forms: `ssot/item-types.json` (`ADR 0008`).
-- An identifier is a label, not a description: never put dates, status, category or order in it; use fields. (검사: 리뷰)
-- In prose, refer to an item by its one canonical form, in backticks: `ADR 0008`, `ADR draft-<slug>`, `exp:<slug>`, `crit:<id>`, `ms:<id>`, `cust:<slug>`, `promise:<slug>`, `tut:<slug>`, `req~<name>~<rev>` (`~` only for requirements). In JSON fields use the bare name. Never link ADRs by path outside generated docs. (검사: `refs check`)
-- Write each relation once, as a field on one side; tools generate the reverse and the indexes. (검사: `refs check`)
-- `refs fix` rewrites old aliases and ADR paths to canonical forms.
-
-## ADRs
-
-- One folder, `ssot/adr/`, for every component. Write a new ADR as `draft-<slug>.md`; just before merge, `dotnet tasks.cs -- adr accept <slug>` gives it the next number and rewrites `ADR draft-<slug>` references. (검사: `refs check`)
-- Front matter holds only relations, on the new ADR: `supersedes: [NNNN]`, `amends: [NNNN]`. Status is computed (draft = proposed, numbered = accepted, superseded when another ADR says so); the date is in git. `refs render` writes `docs/decisions.md` and the banner in older ADRs; never edit either by hand. (검사: `refs check`)
-- Before the freeze, edit an ADR freely. At the first remote push or v0.1.0, whichever comes first, record that commit as `frozenAt` of the `adr` type in `ssot/item-types.json`; after it, never change a merged ADR's text: change meaning with a new ADR, fix typos by adding a `> 정정(YYYY-MM-DD) …` line. (검사: `refs check`)
-
-## Repository layout
-
-Principle: locality. Place a file by what it changes together with; only what spans two or more components, or what a tool requires at the root, goes to the root (`ADR 0007`).
-- Kinds are enforced by path rules in `ssot/layout.json`, not by folders: source, generated, experiment, record, regenerable, machine-local. Register any new root entry there, then run `dotnet tasks.cs -- layout render` and `dotnet tasks.cs -- doctor`. `docs/repo-layout.md` is generated: do not edit it. (검사: `layout check`)
-- `ssot/` holds repo-wide sources of truth; `ssot/README.md` maps every one, including component-level ones.
-- Components live in `src/<component>/`: projects, tests, `benchmarks/` (instruments that measure this component), `experiments/` (see below), `docs/research/`.
-- Research docs (`docs/research/`, `src/<component>/docs/research/`) are dated snapshots, not sources of rules: each starts with a `> 스냅숏(YYYY-MM-DD, 커밋 <hash> 기준)` line, and stale content is replaced by a new survey, not patched. Library-specific notes: `src/<component>/docs/research/libraries/<dir>.md`, where `<dir>` matches `ssot/references.json`; start each with the source's license category. Never put our notes inside `reference/`. (검사: `refs check`)
-- Experiments (throwaway hypothesis tests, `ADR 0007`): folder `<slug>/` under `src/<component>/experiments/` (one component) or root `experiments/` (several); the slug is the ID (`exp:<slug>`), unique across the repo, with no date or number (dates go in `created`/`started`). `experiment.json` is the source (hypothesis, falsification condition, status, deadline, criteria, verdict, result); `README.md` holds the design note. (검사: `experiments check`)
-- Lifecycle: proposed → running (with a deadline) → concluded (verdict and result; an ADR if a decision changed, a criterion `history` entry if its status changed) → archived: tag the last commit with code `exp/<slug>`, move the folder to `experiments/archive/<slug>/` and keep only the two files. (검사: `experiments check`)
-- Experiments may reference the product; product projects must never reference an experiment. Experiments stay out of the product solution and pin their own package versions in their project files. (검사: `layout check`)
-- `examples/order-service/` is the source of tutorial code (public learning material). Never put evaluation answers there: agent evaluations use bugs generated at run time with commit–reveal seeds. (검사: 리뷰)
-- `releases/<version>.json` is a record: add only, at release commits. Never edit or delete an existing one. (검사: `layout check`)
-- Temporary files go to the OS or session temp folder, never into the repo. (검사: `layout check`)
-
-## Roadmap and release criteria
-
-- `ssot/roadmap.json` owns promise IDs, customers, milestones and tutorials; `ssot/release-criteria.json` owns the criteria. `ssot/roadmap.md` is partly generated: edit prose freely (its principles section owns how measurements are compared and snapshotted), but regenerate the marked regions with `dotnet tasks.cs -- roadmap render`. (검사: `roadmap check`) (이유: ADR 0006)
-- Do not invent thresholds. Prefer a relative rule against a measured baseline; mark an unsupported absolute value `hypothesis` with a `reviewWhen` condition. (검사: `criteria lint` | 리뷰) (이유: ADR 0006)
-- Never delete a criterion (set `retired`). Bump `definitionVersion` when the definition, instrument or baseline changes. Record every threshold, status or baseline change in `history` with a reason, before measuring. (검사: `criteria lint`)
-- `dotnet tasks.cs -- release check --milestone <id>` gives the verdict: 0 pass, 1 fail, 2 work left.
-
-## Commits
-
-Conventional Commits 1.0.0 plus the seven rules (cbea.ms), in English.
-- Subject: `type(scope): description`, imperative, no final period, 50 characters (72 at most). Types: `feat`, `fix`, `docs`, `refactor`, `test`, `perf`, `build`, `ci`, `chore`. Breaking change: `!` before the colon or a `BREAKING CHANGE:` footer.
-- Scope matches the folder: `engine`, `collab`, `ssot`, `docs`, `tools`, `reference`. Omit it when the change spans the repo.
-- Body: blank line after the subject, wrapped at 72 columns, says what and why, not how.
-- Trailers (`Co-Authored-By:` and so on) go last, in git trailer format.
-- Commit only when the user asks.
+ADR 없는 결정 (줄마다 이유 표시):
+- 패키지·저장소 이름은 **Proofmark**입니다. "proof"는 결정적 테스트, "mark"는 통과한 뒤에만 남는 추적 가능한 증거입니다. NuGet ID는 비어 있고, npm·PyPI의 `proofmark`(이웃한 LLM 출력 품질 분야)는 받아들입니다. (이유: 커밋 1196fa1)
+- 패키지 라이선스는 **MIT**, `Copyright (c) 2026 The Proofmark Authors`입니다(기여자는 git 기록). NOTICE 파일은 두지 않습니다. (이유: 커밋 1196fa1)
+- 협업 계층의 경로는 `dotnet tool` CLI가 먼저입니다(종료 코드 0 통과, 1 실패, 2 남은 작업, JSON 리포트)와 짧은 에이전트 문서(AGENTS.md, llms.txt, 한 쪽짜리 skill). MCP 서버는 나중에 같은 계약을 감쌉니다. (이유: 커밋 1196fa1)
+- 엔진은 테스트 프레임워크와 무관합니다. 실패한 속성은 예외를 던지므로 xUnit, NUnit, MSTest, TUnit에서 어댑터 없이 돕니다. MVP에는 어댑터를 두지 않고, 다음 후보는 Microsoft.Testing.Platform 확장입니다. (이유: 커밋 1196fa1)
+- 대상은 net11.0만, C# 15(`LangVersion=15`), AOT·트리밍 호환(소스 생성기, 리플렉션 없음)입니다. (이유: 커밋 1196fa1)

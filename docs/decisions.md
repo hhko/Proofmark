@@ -13,4 +13,5 @@ ADR(결정 기록)의 목록입니다. ADR은 결정의 이유만 담습니다. 
 | `ADR 0006` | 정량 기준 체계: 기준 하나의 단일 원천, 결정적 지표는 재계산, 재현 불가능한 것만 출시 단위로 기록 | 유효 |  | ssot/adr/0006-quantitative-criteria-system.md |
 | `ADR 0007` | 폴더는 "함께 바뀌는 것"으로 배치하고, 종류는 경로 규칙으로 강제하며, 실험은 컴포넌트 안에 둔다 | 유효 | `ADR 0008`이 보완, `ADR 0009`이 보완 | ssot/adr/0007-locality-and-experiments.md |
 | `ADR 0008` | 항목 식별자는 설명이 아닌 이름표다: 유형 등록부, 백틱 정식 표기, 원본 하나와 검사 | 유효 | `ADR 0007`을 보완, `ADR 0009`이 보완 | ssot/adr/0008-item-identifiers.md |
-| `ADR 0009` | 규칙은 강제하는 곳이 소유하고, ADR은 이유만 담는다 | 유효 | `ADR 0007`을 보완, `ADR 0008`을 보완 | ssot/adr/0009-rules-owned-by-enforcers.md |
+| `ADR 0009` | 규칙은 강제하는 곳이 소유하고, ADR은 이유만 담는다 | 유효 | `ADR 0007`을 보완, `ADR 0008`을 보완, `ADR 0010`이 보완 | ssot/adr/0009-rules-owned-by-enforcers.md |
+| `ADR 0010` | 검사한다고 적은 규칙은 먼저 실패하는 것을 보인다 | 유효 | `ADR 0009`을 보완 | ssot/adr/0010-rules-proven-red-first.md |

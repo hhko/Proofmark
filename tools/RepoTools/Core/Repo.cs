@@ -15,7 +15,7 @@ internal static class Repo
             for (var d = new DirectoryInfo(start); d is not null; d = d.Parent)
                 if (File.Exists(Path.Combine(d.FullName, "tasks.cs")) && File.Exists(Path.Combine(d.FullName, "global.json")))
                     return d.FullName;
-        throw new ToolException("저장소 루트(tasks.cs와 global.json이 있는 폴더)를 찾지 못했습니다.");
+        throw new ToolException(Msg.T("repo.rootNotFound"));
     }
 
     public static string P(params string[] parts) => Path.Combine([Root, .. parts]);

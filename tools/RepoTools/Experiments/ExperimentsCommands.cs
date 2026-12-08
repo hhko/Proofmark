@@ -19,18 +19,18 @@ internal static class ExperimentsCommands
         var ids = all.Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
         foreach (var m in QualityData.LoadRoadmap().Milestones)
             foreach (var x in (m.Experiments ?? []).Where(x => !ids.Contains(x)))
-                problems.Add($"roadmap {m.Id}: 없는 실험 '{x}'");
+                problems.Add(Msg.T("exp.roadmapUnknown", ("mId", m.Id), ("x", x)));
 
         var rendered = Repo.P(Experiments.RenderedPath);
         if (!File.Exists(rendered) || File.ReadAllText(rendered).ReplaceLineEndings("\n") != Experiments.Render(all))
-            problems.Add($"{Experiments.RenderedPath}가 원본과 다릅니다 (experiments render)");
+            problems.Add(Msg.T("exp.renderStale", ("renderedPath", Experiments.RenderedPath)));
 
         foreach (var p in problems) Console.WriteLine("✗ " + p);
         foreach (var w in warnings) Console.WriteLine("⚠ " + w);
         var byStatus = string.Join(", ", all.GroupBy(e => e.Status).Select(g => $"{g.Key} {g.Count()}"));
         Console.WriteLine(problems.Count == 0
-            ? $"experiments: 모두 정상 (실험 {all.Count}개{(all.Count > 0 ? ": " + byStatus : "")})"
-            : $"experiments: 문제 {problems.Count}건");
+            ? Msg.T("exp.ok", ("allCount", all.Count), ("p", (all.Count > 0 ? ": " + byStatus : "")))
+            : Msg.T("exp.problems", ("problemsCount", problems.Count)));
         return problems.Count == 0 ? 0 : 1;
     }
 
@@ -39,7 +39,7 @@ internal static class ExperimentsCommands
         a.Only("dry-run");
         var problems = new List<string>();
         var all = Experiments.LoadAll(problems);
-        if (problems.Count > 0) throw new ToolException("실험을 읽지 못했습니다: " + string.Join("; ", problems));
+        if (problems.Count > 0) throw new ToolException(Msg.T("exp.loadFailed") + string.Join("; ", problems));
         Console.WriteLine("> write " + Experiments.RenderedPath);
         if (!a.Has("dry-run")) File.WriteAllText(Repo.P(Experiments.RenderedPath), Experiments.Render(all));
         return 0;

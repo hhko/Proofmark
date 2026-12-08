@@ -67,6 +67,7 @@ git으로 추적하지만 제품 빌드에서 빠지고, 제품 프로젝트가 
 | 경로 | 목적 | 원천 · 재생성 |
 |---|---|---|
 | `releases` | 출시 판정 스냅샷 <version>.json: 모든 지표 값과 다섯 가지 버전, 재현할 수 없는 측정(LLM, 사람, 성능). 출시 커밋에서만 추가 |  |
+| `results` | 출시 기준의 측정 결과 <milestone>.json(추가만). release check가 판정에 쓴다. 기준 파일의 status는 결과가 아니라 문턱값의 근거 수준 |  |
 
 ## 재생성 가능 (`regenerable`)
 
@@ -84,5 +85,5 @@ git이 무시하거나 저장소 밖에 있습니다. 사람과 머신마다 다
 | 경로 | 목적 | 원천 · 재생성 |
 |---|---|---|
 | `.mcp.json` | 사람마다 다른 MCP 설정(절대 경로 포함). 설정법은 CLAUDE.md |  |
-| `$CBM_CACHE_DIR` (저장소 밖, 기본값 `C:/cbm/cache`) | codebase-memory-mcp 인덱스. Windows ACL 제약으로 C 드라이브 바로 아래의 소유자 전용 폴더 |  |
-| `$CBM_RUNTIME_DIR` (저장소 밖, 기본값 `C:/cbm/rt`) | codebase-memory-mcp 런타임 설정 |  |
+| `$CBM_CACHE_DIR` (저장소 밖) | codebase-memory-mcp 인덱스. 소유자만 접근할 수 있는 폴더(설정법은 CLAUDE.md) |  |
+| `$CBM_RUNTIME_DIR` (저장소 밖) | codebase-memory-mcp 런타임 설정. 소유자만 접근할 수 있는 폴더(설정법은 CLAUDE.md) |  |

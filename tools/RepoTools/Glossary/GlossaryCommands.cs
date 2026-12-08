@@ -18,7 +18,7 @@ internal static class GlossaryCommands
         var rules = Glossary.AvoidList(file).Select(x => (x.Word, x.Term, Regex: Glossary.Pattern(x.Word))).ToList();
 
         var (code, output, err) = Proc.Capture("git", ["-C", Repo.Root, "ls-files", "--cached", "--others", "--exclude-standard"]);
-        if (code != 0) throw new ToolException("git ls-files 실패: " + err.Trim());
+        if (code != 0) throw new ToolException(Msg.T("git.lsFilesFailed") + err.Trim());
         var files = output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Where(p => include.Any(g => g.IsMatch(p)) && !exclude.Any(g => g.IsMatch(p)))
             .Order(StringComparer.Ordinal)
@@ -48,12 +48,12 @@ internal static class GlossaryCommands
         if (!upToDate)
         {
             problems++;
-            Console.WriteLine($"✗ {Glossary.RenderedPath} 원본과 다릅니다 (glossary render)");
+            Console.WriteLine(Msg.T("glossary.renderStale", ("renderedPath", Glossary.RenderedPath)));
         }
 
         Console.WriteLine(problems == 0
-            ? $"glossary: 모두 정상 (용어 {file.Terms.Count}개, 파일 {files.Count}개 검사)"
-            : $"glossary: 문제 {problems}건 (허용하려면 그 줄에 {Glossary.IgnoreMarker} 주석)");
+            ? Msg.T("glossary.ok", ("termsCount", file.Terms.Count), ("filesCount", files.Count))
+            : Msg.T("glossary.problems", ("problems", problems), ("ignoreMarker", Glossary.IgnoreMarker)));
         return problems == 0 ? 0 : 1;
     }
 

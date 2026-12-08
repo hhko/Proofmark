@@ -20,7 +20,7 @@ internal static class Proc
         Console.WriteLine("> " + Format(exe, args));
         Console.Out.Flush();
         if (dryRun) return 0;
-        using var p = Process.Start(Start(exe, args, workDir, env, redirect: false)) ?? throw new ToolException("실행하지 못했습니다: " + exe);
+        using var p = Process.Start(Start(exe, args, workDir, env, redirect: false)) ?? throw new ToolException(Msg.T("proc.cannotRun") + exe);
         p.WaitForExit();
         return p.ExitCode;
     }
@@ -28,7 +28,7 @@ internal static class Proc
     /// <summary>출력을 모아 돌려주는 실행(조회용). 명령은 출력하지 않는다.</summary>
     public static (int Code, string Out, string Err) Capture(string exe, IReadOnlyList<string> args, string? workDir = null, IReadOnlyDictionary<string, string>? env = null)
     {
-        using var p = Process.Start(Start(exe, args, workDir, env, redirect: true)) ?? throw new ToolException("실행하지 못했습니다: " + exe);
+        using var p = Process.Start(Start(exe, args, workDir, env, redirect: true)) ?? throw new ToolException(Msg.T("proc.cannotRun") + exe);
         var err = p.StandardError.ReadToEndAsync();
         var output = p.StandardOutput.ReadToEnd();
         p.WaitForExit();

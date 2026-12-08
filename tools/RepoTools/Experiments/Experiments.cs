@@ -78,16 +78,16 @@ internal static partial class Experiments
                 var folder = Repo.Rel(dir);
                 var name = Path.GetFileName(dir);
                 if (name == ArchiveFolder && !root.EndsWith("/" + ArchiveFolder, StringComparison.Ordinal)) continue;
-                if (!Slug().IsMatch(name)) { problems.Add($"{folder}: 폴더 이름은 slug(소문자, 숫자, 하이픈)여야 합니다."); continue; }
+                if (!Slug().IsMatch(name)) { problems.Add(Msg.T("exp.folderNotSlug", ("folder", folder))); continue; }
                 var file = Path.Combine(dir, FileName);
-                if (!File.Exists(file)) { problems.Add($"{folder}: {FileName}이 없습니다."); continue; }
+                if (!File.Exists(file)) { problems.Add(Msg.T("exp.fileMissing", ("folder", folder), ("fileName", FileName))); continue; }
                 try
                 {
                     var e = JsonSerializer.Deserialize(File.ReadAllText(file), ExperimentJson.Default.Experiment);
-                    if (e is null) { problems.Add($"{folder}/{FileName}을 읽지 못했습니다."); continue; }
+                    if (e is null) { problems.Add(Msg.T("exp.cannotRead", ("folder", folder), ("fileName", FileName))); continue; }
                     list.Add(e with { Folder = folder });
                 }
-                catch (JsonException ex) { problems.Add($"{folder}/{FileName} 형식 오류: {ex.Message}"); }
+                catch (JsonException ex) { problems.Add(Msg.T("exp.badFormat", ("folder", folder), ("fileName", FileName), ("message", ex.Message))); }
             }
         return list;
     }
@@ -96,46 +96,49 @@ internal static partial class Experiments
     /// 실험 규칙. problems는 실패, warnings는 경고(기한 초과 등 사람 판단이 필요한 것).
     /// today는 인자로 받아 같은 입력이면 같은 결과가 나오게 한다.
     /// </summary>
-    public static void Lint(List<Experiment> all, ISet<string> criteriaIds, DateOnly today, List<string> problems, List<string> warnings)
+    public const string LifecycleRule = "experiments check#lifecycle";
+
+    public static void Lint(List<Experiment> all, ISet<string> criteriaIds, DateOnly today, List<string> problems, List<string> warnings, Func<string, bool>? readmeExists = null)
     {
+        readmeExists ??= folder => File.Exists(Repo.P(folder, "README.md"));
         // 식별자와 별칭은 저장소 전체에서 유일하다. 위치가 달라도(컴포넌트, 루트, archive) 같은 이름을 쓸 수 없다.
         var names = all.SelectMany(e => new[] { (Name: e.Id, e.Folder) }.Concat((e.Aliases ?? []).Select(a => (Name: a, e.Folder))));
         foreach (var g in names.GroupBy(x => x.Name, StringComparer.Ordinal).Where(g => g.Count() > 1))
-            problems.Add($"실험 식별자·별칭 중복 '{g.Key}': {string.Join(", ", g.Select(x => x.Folder))}");
+            problems.Add(Rules.Tag(LifecycleRule, Msg.T("exp.duplicateName", ("gKey", g.Key), ("p", string.Join(", ", g.Select(x => x.Folder))))));
 
         foreach (var e in all)
         {
-            void P(string m) => problems.Add($"{e.Id} ({e.Folder}): {m}");
+            void P(string m) => problems.Add(Rules.Tag(LifecycleRule, $"{e.Id} ({e.Folder}): {m}"));
             var name = Path.GetFileName(e.Folder);
-            if (e.SchemaVersion != 2) P($"schemaVersion {e.SchemaVersion}은 지원하지 않습니다(2).");
-            if (e.Id != name) P($"id는 폴더 이름 '{name}'과 같아야 합니다.");
-            if (!DateOnly.TryParse(e.Created, out _)) P("created(만든 날, YYYY-MM-DD)가 필요합니다.");
-            if (e.Status == "archived" != InArchive(e)) P($"archived 상태와 {ArchiveFolder}/ 폴더 위치가 맞지 않습니다(보관하면 옮기고, 아니면 두지 않음).");
-            if (!Statuses.Contains(e.Status)) P($"알 수 없는 status '{e.Status}' ({string.Join(", ", Statuses)})");
-            if (string.IsNullOrWhiteSpace(e.Hypothesis) || string.IsNullOrWhiteSpace(e.Falsification)) P("가설과 반증 조건은 비울 수 없습니다.");
-            foreach (var c in e.Criteria.Where(c => !criteriaIds.Contains(c))) P($"없는 기준 '{c}'");
-            if (!File.Exists(Repo.P(e.Folder, "README.md"))) P("README.md(설계 노트와 서술)가 없습니다.");
+            if (e.SchemaVersion != 2) P(Msg.T("exp.schemaVersion", ("schemaVersion", e.SchemaVersion)));
+            if (e.Id != name) P(Msg.T("exp.idFolder", ("name", name)));
+            if (!DateOnly.TryParse(e.Created, out _)) P(Msg.T("exp.createdMissing"));
+            if (e.Status == "archived" != InArchive(e)) P(Msg.T("exp.archiveLocation", ("archiveFolder", ArchiveFolder)));
+            if (!Statuses.Contains(e.Status)) P(Msg.T("exp.unknownStatus", ("status", e.Status), ("p", string.Join(", ", Statuses))));
+            if (string.IsNullOrWhiteSpace(e.Hypothesis) || string.IsNullOrWhiteSpace(e.Falsification)) P(Msg.T("exp.hypothesisEmpty"));
+            foreach (var c in e.Criteria.Where(c => !criteriaIds.Contains(c))) P(Msg.T("exp.unknownCriterion", ("c", c)));
+            if (!readmeExists(e.Folder)) P(Msg.T("exp.readmeMissing"));
 
             if (e.Status is "running" or "concluded" or "archived")
             {
-                if (!DateOnly.TryParse(e.Started, out _)) P("진행을 시작한 실험에는 started(YYYY-MM-DD)가 필요합니다.");
-                if (!DateOnly.TryParse(e.Deadline, out var deadline)) P("진행을 시작한 실험에는 deadline(YYYY-MM-DD)이 필요합니다.");
-                else if (e.Status == "running" && deadline < today) warnings.Add($"{e.Id}: 기한 {e.Deadline}이 지났는데 running입니다. 결론을 내거나 기한을 고칩니다.");
+                if (!DateOnly.TryParse(e.Started, out _)) P(Msg.T("exp.startedMissing"));
+                if (!DateOnly.TryParse(e.Deadline, out var deadline)) P(Msg.T("exp.deadlineMissing"));
+                else if (e.Status == "running" && deadline < today) warnings.Add(Msg.T("exp.deadlinePassed", ("eId", e.Id), ("deadline", e.Deadline)));
             }
             if (e.Status is "concluded" or "archived")
             {
-                if (e.Verdict is null || !Verdicts.Contains(e.Verdict)) P($"결론이 난 실험에는 verdict({string.Join(", ", Verdicts)})가 필요합니다.");
-                if (string.IsNullOrWhiteSpace(e.Result)) P("결론이 난 실험에는 result(결과 요약)가 필요합니다.");
-                if (e.Adr is { } adr && !RepoTools.Ids.Ids.AdrExists(adr)) P($"adr '{adr}'는 없는 ADR 번호입니다(NNNN).");
+                if (e.Verdict is null || !Verdicts.Contains(e.Verdict)) P(Msg.T("exp.verdictMissing", ("p", string.Join(", ", Verdicts))));
+                if (string.IsNullOrWhiteSpace(e.Result)) P(Msg.T("exp.resultMissing"));
+                if (e.Adr is { } adr && !RepoTools.Ids.Ids.AdrExists(adr)) P(Msg.T("exp.unknownAdr", ("adr", adr)));
             }
-            else if (e.Verdict is not null) P("verdict는 결론이 난 뒤에만 씁니다.");
+            else if (e.Verdict is not null) P(Msg.T("exp.verdictEarly"));
 
             if (e.Status == "archived")
             {
-                if (e.ArchiveTag != "exp/" + e.Id) P($"보관한 실험의 archiveTag는 exp/{e.Id}(코드가 있던 마지막 커밋의 태그)여야 합니다.");
-                else if (Proc.Capture("git", ["-C", Repo.Root, "rev-parse", "--verify", "--quiet", "refs/tags/" + e.ArchiveTag]).Code != 0) P($"태그 '{e.ArchiveTag}'가 없습니다.");
+                if (e.ArchiveTag != "exp/" + e.Id) P(Msg.T("exp.archiveTag", ("eId", e.Id)));
+                else if (Proc.Capture("git", ["-C", Repo.Root, "rev-parse", "--verify", "--quiet", "refs/tags/" + e.ArchiveTag]).Code != 0) P(Msg.T("exp.tagMissing", ("archiveTag", e.ArchiveTag)));
                 var extra = Directory.EnumerateFileSystemEntries(Repo.P(e.Folder)).Select(Path.GetFileName).Where(n => n is not ("README.md" or FileName)).ToList();
-                if (extra.Count > 0) P($"보관한 실험에는 README.md와 {FileName}만 남깁니다: {string.Join(", ", extra)}");
+                if (extra.Count > 0) P(Msg.T("exp.archiveExtra", ("fileName", FileName), ("p", string.Join(", ", extra))));
             }
         }
     }

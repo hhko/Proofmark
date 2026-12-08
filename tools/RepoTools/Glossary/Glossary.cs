@@ -42,30 +42,30 @@ internal static class Glossary
     public static GlossaryFile Load()
     {
         var path = Repo.P("ssot", "glossary.json");
-        if (!File.Exists(path)) throw new ToolException("ssot/glossary.json이 없습니다.");
+        if (!File.Exists(path)) throw new ToolException(Msg.T("glossary.missing"));
         GlossaryFile? parsed;
         try { parsed = JsonSerializer.Deserialize(File.ReadAllText(path), GlossaryJson.Default.GlossaryFile); }
-        catch (JsonException e) { throw new ToolException("ssot/glossary.json 형식 오류: " + e.Message); }
-        var file = parsed ?? throw new ToolException("ssot/glossary.json을 읽지 못했습니다.");
+        catch (JsonException e) { throw new ToolException(Msg.T("glossary.badFormat") + e.Message); }
+        var file = parsed ?? throw new ToolException(Msg.T("glossary.cannotRead"));
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var t in file.Terms)
         {
-            if (!ids.Add(t.Id)) throw new ToolException($"용어 id 중복: {t.Id}");
-            if (t.Context.Count == 0 || t.Context.Any(c => !Contexts.Contains(c))) throw new ToolException($"{t.Id}: context는 {string.Join(", ", Contexts)} 중 하나 이상");
-            if (t.Status is { } st && !Statuses.Contains(st)) throw new ToolException($"{t.Id}: status는 {string.Join(", ", Statuses)} 중 하나");
+            if (!ids.Add(t.Id)) throw new ToolException(Msg.T("glossary.duplicateId", ("tId", t.Id)));
+            if (t.Context.Count == 0 || t.Context.Any(c => !Contexts.Contains(c))) throw new ToolException(Msg.T("glossary.context", ("tId", t.Id), ("p", string.Join(", ", Contexts))));
+            if (t.Status is { } st && !Statuses.Contains(st)) throw new ToolException(Msg.T("glossary.status", ("tId", t.Id), ("p", string.Join(", ", Statuses))));
         }
         foreach (var t in file.Terms.Where(t => t.Deprecated))
             if (t.ReplacedBy is null || !file.Terms.Any(x => x.Id == t.ReplacedBy && !x.Deprecated))
-                throw new ToolException($"{t.Id}: 폐기된 용어에는 살아 있는 용어를 가리키는 replacedBy가 필요합니다.");
+                throw new ToolException(Msg.T("glossary.replacedBy", ("tId", t.Id)));
         foreach (var t in file.Terms)
             foreach (var r in t.Related ?? [])
-                if (!ids.Contains(r)) throw new ToolException($"{t.Id}: related '{r}'는 없는 용어입니다.");
+                if (!ids.Contains(r)) throw new ToolException(Msg.T("glossary.relatedUnknown", ("tId", t.Id), ("r", r)));
         var avoidOwner = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var t in file.Terms)
             foreach (var w in t.Avoid ?? [])
             {
-                if (avoidOwner.TryGetValue(w, out var other)) throw new ToolException($"사용 금지어 '{w}'가 {other}와 {t.Id}에 중복됩니다.");
-                if (file.Terms.Any(x => !x.Deprecated && x.TermName.Equals(w, StringComparison.OrdinalIgnoreCase))) throw new ToolException($"{t.Id}: '{w}'는 용어 자체라서 금지할 수 없습니다.");
+                if (avoidOwner.TryGetValue(w, out var other)) throw new ToolException(Msg.T("glossary.avoidDuplicate", ("w", w), ("other", other), ("tId", t.Id)));
+                if (file.Terms.Any(x => !x.Deprecated && x.TermName.Equals(w, StringComparison.OrdinalIgnoreCase))) throw new ToolException(Msg.T("glossary.avoidSelf", ("tId", t.Id), ("w", w)));
                 avoidOwner[w] = t.Id;
             }
         return file;

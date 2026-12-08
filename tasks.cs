@@ -1,8 +1,11 @@
 #!/usr/bin/env -S dotnet --
 #:include tools/RepoTools/Core/Args.cs
 #:include tools/RepoTools/Core/Cli.cs
+#:include tools/RepoTools/Core/Hooks.cs
+#:include tools/RepoTools/Core/Msg.cs
 #:include tools/RepoTools/Core/Proc.cs
 #:include tools/RepoTools/Core/Repo.cs
+#:include tools/RepoTools/Core/Rules.cs
 #:include tools/RepoTools/Core/ToolException.cs
 #:include tools/RepoTools/Experiments/Experiments.cs
 #:include tools/RepoTools/Experiments/ExperimentsCommands.cs

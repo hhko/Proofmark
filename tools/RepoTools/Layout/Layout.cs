@@ -34,19 +34,19 @@ internal static class Layout
     public static LayoutFile Load()
     {
         var path = Repo.P("ssot", "layout.json");
-        if (!File.Exists(path)) throw new ToolException("ssot/layout.json이 없습니다.");
+        if (!File.Exists(path)) throw new ToolException(Msg.T("layout.missing"));
         LayoutFile? parsed;
         try { parsed = JsonSerializer.Deserialize(File.ReadAllText(path), LayoutJson.Default.LayoutFile); }
-        catch (JsonException e) { throw new ToolException("ssot/layout.json 형식 오류: " + e.Message); }
-        var file = parsed ?? throw new ToolException("ssot/layout.json을 읽지 못했습니다.");
+        catch (JsonException e) { throw new ToolException(Msg.T("layout.badFormat") + e.Message); }
+        var file = parsed ?? throw new ToolException(Msg.T("layout.cannotRead"));
         foreach (var e in file.Entries)
         {
-            if (!Kinds.Contains(e.Kind)) throw new ToolException($"{e.Path}: 알 수 없는 kind '{e.Kind}' ({string.Join(", ", Kinds)})");
-            if (e.External != e.Path.StartsWith('$')) throw new ToolException($"{e.Path}: external 항목은 $환경변수 경로로, 저장소 항목은 상대 경로로 씁니다.");
-            if (e.Kind == "generated" && (e.Origin is null || e.Regenerate is null)) throw new ToolException($"{e.Path}: generated 항목에는 origin과 regenerate가 필요합니다.");
+            if (!Kinds.Contains(e.Kind)) throw new ToolException(Msg.T("layout.unknownKind", ("ePath", e.Path), ("kind", e.Kind), ("p", string.Join(", ", Kinds))));
+            if (e.External != e.Path.StartsWith('$')) throw new ToolException(Msg.T("layout.externalPath", ("ePath", e.Path)));
+            if (e.Kind == "generated" && (e.Origin is null || e.Regenerate is null)) throw new ToolException(Msg.T("layout.generatedFields", ("ePath", e.Path)));
         }
         var dup = file.Entries.GroupBy(e => e.Path, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1);
-        return dup is null ? file : throw new ToolException($"path 중복: {dup.Key}");
+        return dup is null ? file : throw new ToolException(Msg.T("layout.duplicatePath", ("dupKey", dup.Key)));
     }
 
     /// <summary>한 단계 와일드카드(*)를 실제 폴더로 펼친다. 없는 경로는 펼치지 않는다.</summary>
@@ -87,7 +87,7 @@ internal static class Layout
             sb.Append($"\n## {title} (`{kind}`)\n\n{rule}\n\n| 경로 | 목적 | 원천 · 재생성 |\n|---|---|---|\n");
             foreach (var e in entries)
             {
-                var path = e.External ? $"`{e.Path}` (저장소 밖, 기본값 `{e.Default}`)" : $"`{e.Path}`";
+                var path = e.External ? (e.Default is null ? $"`{e.Path}` (저장소 밖)" : $"`{e.Path}` (저장소 밖, 기본값 `{e.Default}`)") : $"`{e.Path}`";
                 var origin = string.Join(" · ", new[] { e.Origin is null ? null : $"`{e.Origin}`", e.Regenerate is null ? null : $"`{e.Regenerate}`" }.OfType<string>());
                 sb.Append($"| {path} | {e.Purpose.Replace("|", "\\|")} | {origin} |\n");
             }

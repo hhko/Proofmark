@@ -26,7 +26,7 @@ internal static class ReferenceCommands
             // 이미 고정 커밋에 있으면 받지 않고 정책 표식만 다시 쓴다(정책 문구가 바뀐 경우).
             var atCommit = Directory.Exists(System.IO.Path.Combine(r.Path, ".git"))
                 && Proc.Capture("git", ["-C", r.Path, "rev-parse", "HEAD"]) is (0, var h, _) && h.Trim() == r.Commit;
-            if (atCommit) Console.WriteLine("   이미 고정 커밋: 받기 생략");
+            if (atCommit) Console.WriteLine(Msg.T("reference.alreadyPinned"));
             else if (!Directory.Exists(System.IO.Path.Combine(r.Path, ".git")))
             {
                 steps.Add(["init", "-q"]);
@@ -46,12 +46,12 @@ internal static class ReferenceCommands
             var ok = true;
             foreach (var s in steps)
                 if (Proc.Run("git", ["-C", r.Path, .. s], dry) != 0) { ok = false; break; }
-            if (!ok) { failed++; Console.Error.WriteLine($"   실패: {r.Dir}"); continue; }
+            if (!ok) { failed++; Console.Error.WriteLine(Msg.T("reference.failedOne", ("dir", r.Dir))); continue; }
             var policy = System.IO.Path.Combine(r.Path, Sources.PolicyFileName);
             Console.WriteLine("> write " + Repo.Rel(policy));
             if (!dry) File.WriteAllText(policy, Sources.PolicyText(r));
         }
-        Console.WriteLine(failed == 0 ? "fetch 완료" : $"fetch 실패 {failed}건");
+        Console.WriteLine(failed == 0 ? Msg.T("reference.fetchDone") : Msg.T("reference.fetchFailed", ("failed", failed)));
         return failed == 0 ? 0 : 1;
     }
 
@@ -73,7 +73,7 @@ internal static class ReferenceCommands
                     : head != r.Commit ? $"DRIFT (HEAD {head[..Math.Min(12, head.Length)]} ≠ {r.Commit[..12]})"
                     : r.LicenseFile is not null && !File.Exists(System.IO.Path.Combine(r.Path, r.LicenseFile)) ? "NO LICENSE FILE " + r.LicenseFile
                     : !File.Exists(System.IO.Path.Combine(r.Path, Sources.PolicyFileName)) ? "NO " + Sources.PolicyFileName
-                    : File.ReadAllText(System.IO.Path.Combine(r.Path, Sources.PolicyFileName)) != Sources.PolicyText(r) ? "STALE " + Sources.PolicyFileName + " (reference fetch로 다시 씀)"
+                    : File.ReadAllText(System.IO.Path.Combine(r.Path, Sources.PolicyFileName)) != Sources.PolicyText(r) ? "STALE " + Sources.PolicyFileName + Msg.T("reference.policyRewrite")
                     : "ok";
             }
             if (state != "ok") problems++;
@@ -87,28 +87,29 @@ internal static class ReferenceCommands
                 if (!file.Repos.Any(r => r.Category == cat && r.Dir == System.IO.Path.GetFileName(d)))
                 {
                     problems++;
-                    Console.WriteLine($"✗ {Repo.Rel(d),-30} references.json에 없는 폴더(라이선스 미확인)");
+                    Console.WriteLine(Msg.T("reference.unregistered", ("p", Repo.Rel(d))));
                 }
         }
-        Console.WriteLine(problems == 0 ? "status: 모두 정상" : $"status: 문제 {problems}건");
+        Console.WriteLine(problems == 0 ? Msg.T("reference.ok") : Msg.T("reference.problems", ("problems", problems)));
         return problems == 0 ? 0 : 1;
     }
 
     /// <summary>
     /// codebase-memory-mcp로 각 저장소를 인덱싱한다. 실행 파일은 CBM_EXE, PATH, 기본 설치 위치 순으로 찾는다.
-    /// Windows에서 v0.12.x는 캐시/런타임 폴더의 상위 ACL을 검사하므로 CBM_CACHE_DIR, CBM_RUNTIME_DIR이 설정되어 있어야 한다(CLAUDE.md).
+    /// v0.12.x는 Windows에서 캐시·런타임 폴더와 그 상위 폴더의 권한을 검사하고, 기본 위치(사용자 프로필 아래)는 이를 통과하지 못할 수 있다.
+    /// 그래서 Windows에서는 CBM_CACHE_DIR, CBM_RUNTIME_DIR을 요구한다(CLAUDE.md). 다른 OS는 기본 위치를 쓴다.
     /// </summary>
     public static int Index(Args a)
     {
         a.Only("only", "dry-run");
         var dry = a.Has("dry-run");
-        var exe = FindCbm() ?? throw new ToolException("codebase-memory-mcp 실행 파일을 찾지 못했습니다. CBM_EXE를 지정하거나 PATH에 추가합니다.");
+        var exe = FindCbm() ?? throw new ToolException(Msg.T("reference.cbmMissing"));
         if (OperatingSystem.IsWindows() && (Environment.GetEnvironmentVariable("CBM_CACHE_DIR") is null || Environment.GetEnvironmentVariable("CBM_RUNTIME_DIR") is null))
-            throw new ToolException("Windows에서는 CBM_CACHE_DIR, CBM_RUNTIME_DIR을 먼저 설정합니다(CLAUDE.md의 Code index 참고).");
+            throw new ToolException(Msg.T("reference.cbmEnv"));
         var failed = 0;
         foreach (var r in Sources.Select(Sources.Load(), a.Get("only")))
         {
-            if (!Directory.Exists(r.Path)) { Console.Error.WriteLine($"✗ {r.Dir}: 없음 (먼저 reference fetch)"); failed++; continue; }
+            if (!Directory.Exists(r.Path)) { Console.Error.WriteLine(Msg.T("reference.notFetched", ("dir", r.Dir))); failed++; continue; }
             string[] args = ["cli", "index_repository", "--repo-path", r.Path.Replace('\\', '/')];
             Console.WriteLine("> " + Proc.Format(exe, args));
             if (dry) continue;
@@ -124,7 +125,7 @@ internal static class ReferenceCommands
             catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException)
             {
                 failed++;
-                Console.Error.WriteLine($"  실패(code {code}): {(err.Trim().Length > 0 ? err.Trim() : last)}");
+                Console.Error.WriteLine(Msg.T("reference.indexFailed", ("code", code), ("p", (err.Trim().Length > 0 ? err.Trim() : last))));
             }
         }
         return failed == 0 ? 0 : 1;

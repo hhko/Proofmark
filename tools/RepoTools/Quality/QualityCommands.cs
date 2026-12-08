@@ -10,7 +10,7 @@ internal static class QualityCommands
         a.Only("dry-run");
         var path = Repo.P(Quality.RoadmapDocPath);
         var filled = RoadmapDoc.Fill(File.ReadAllText(path), Quality.LoadRoadmap(), Quality.LoadCriteria());
-        Console.WriteLine("> write " + Quality.RoadmapDocPath + " (생성 구역만)");
+        Console.WriteLine("> write " + Quality.RoadmapDocPath + Msg.T("roadmap.renderRegions"));
         if (!a.Has("dry-run")) File.WriteAllText(path, filled);
         return 0;
     }
@@ -20,9 +20,36 @@ internal static class QualityCommands
         a.Only();
         var path = Repo.P(Quality.RoadmapDocPath);
         var current = File.ReadAllText(path).ReplaceLineEndings("\n");
-        var ok = RoadmapDoc.Fill(current, Quality.LoadRoadmap(), Quality.LoadCriteria()) == current;
-        Console.WriteLine(ok ? "roadmap: 생성 구역이 원본과 일치" : $"✗ {Quality.RoadmapDocPath}의 생성 구역이 원본과 다릅니다 (roadmap render)");
-        return ok ? 0 : 1;
+        var problem = RoadmapProblem(current, Quality.LoadRoadmap(), Quality.LoadCriteria());
+        Console.WriteLine(problem is null ? Msg.T("roadmap.ok") : "✗ " + problem);
+        return problem is null ? 0 : 1;
+    }
+
+    public const string GeneratedRule = "roadmap check#generated";
+    public const string VerdictRule = "release check#verdict";
+
+    /// <summary>roadmap.md의 생성 구역이 원본과 같은가(순수 함수).</summary>
+    internal static string? RoadmapProblem(string doc, RoadmapFile roadmap, CriteriaFile criteria) =>
+        RoadmapDoc.Fill(doc, roadmap, criteria) == doc ? null : Rules.Tag(GeneratedRule, Msg.T("roadmap.stale", ("roadmapDocPath", Quality.RoadmapDocPath)));
+
+    /// <summary>
+    /// 출시 판정(순수 함수). 기준마다 results/의 마지막 기록이 판정이다.
+    /// 반환: 0 모두 pass · 1 fail이 하나라도 있음 · 2 측정되지 않은 기준이 있음(fail은 없음).
+    /// </summary>
+    internal static (int Code, List<string> Lines) Verdict(List<Criterion> due, List<Result> results)
+    {
+        var last = new Dictionary<string, Result>(StringComparer.Ordinal);
+        foreach (var r in results) last[r.Criterion] = r;
+        var lines = due.Select(c => last.TryGetValue(c.Id, out var r)
+            ? Msg.T("release.resultLine", ("cId", c.Id), ("milestone", c.Milestone), ("verdict", r.Verdict), ("date", r.Date), ("commit", r.Commit))
+            : Msg.T("release.notMeasured", ("cId", c.Id), ("milestone", c.Milestone), ("instrument", c.Instrument ?? Msg.T("release.noInstrument")))).ToList();
+        var fails = due.Where(c => last.TryGetValue(c.Id, out var r) && r.Verdict == "fail").Select(c => c.Id).ToList();
+        if (fails.Count > 0)
+        {
+            lines.Add(Rules.Tag(VerdictRule, Msg.T("release.failed", ("p", string.Join(", ", fails)))));
+            return (1, lines);
+        }
+        return (due.All(c => last.ContainsKey(c.Id)) ? 0 : 2, lines);
     }
 
     /// <summary>기준 파일 규칙 + 마지막 커밋 대비 변경 규칙. 커밋이 없으면 변경 규칙은 건너뛴다.</summary>
@@ -37,19 +64,19 @@ internal static class QualityCommands
         var skipped = "";
         if (code == 0)
             try { previous = Quality.LoadCriteria(previousText); }
-            catch (ToolException) { skipped = " · 마지막 커밋의 형식이 달라 변경 규칙은 이번만 건너뜀(형식 이전)"; }
+            catch (ToolException) { skipped = Msg.T("criteria.formatMigration"); }
         var problems = Quality.Lint(roadmap, current, previous);
         foreach (var p in problems) Console.WriteLine("✗ " + p);
         var byStatus = string.Join(", ", current.Criteria.GroupBy(c => c.Status).OrderBy(g => Array.IndexOf(Quality.Statuses, g.Key)).Select(g => $"{g.Key} {g.Count()}"));
         Console.WriteLine(problems.Count == 0
-            ? $"criteria: 모두 정상 (기준 {current.Criteria.Count}개: {byStatus}){(code != 0 ? " · 마지막 커밋이 없어 변경 규칙은 건너뜀" : skipped)}"
-            : $"criteria: 문제 {problems.Count}건");
+            ? Msg.T("criteria.ok", ("criteriaCount", current.Criteria.Count), ("byStatus", byStatus), ("p", (code != 0 ? Msg.T("criteria.noPreviousCommit") : skipped)))
+            : Msg.T("criteria.problems", ("problemsCount", problems.Count)));
         return problems.Count == 0 ? 0 : 1;
     }
 
     /// <summary>
     /// 출시 판정. 대상 마일스톤까지 통과해야 할 기준마다 판정을 낸다.
-    /// 지금은 측정 장비가 없으므로 모든 기준이 not-measured다. 판정 형태 {id, verdict, evidence[]}는 0.2 JSON 리포트의 초안이다.
+    /// 측정 결과는 results/&lt;milestone&gt;.json(추가만 하는 기록)에 있고, 기준 파일의 status는 문턱값의 근거 수준일 뿐 결과가 아니다(ADR 0010).
     /// exit: 0 모두 통과 · 1 실패 있음 · 2 남은 작업(측정 안 됨)
     /// </summary>
     public static int ReleaseCheck(Args a)
@@ -59,17 +86,17 @@ internal static class QualityCommands
         var criteria = Quality.LoadCriteria();
         var target = a.Get("milestone") ?? "1.0";
         var targetOrder = Quality.Order(roadmap, target);
-        if (targetOrder < 0) throw new ToolException($"없는 마일스톤: {target} ({string.Join(", ", roadmap.Milestones.Select(m => m.Id))})");
+        if (targetOrder < 0) throw new ToolException(Msg.T("release.unknownMilestone", ("target", target), ("p", string.Join(", ", roadmap.Milestones.Select(m => m.Id)))));
 
         var due = criteria.Criteria
             .Where(c => c.Status != "retired" && Quality.Order(roadmap, c.Milestone) <= targetOrder)
             .OrderBy(c => Quality.Order(roadmap, c.Milestone)).ThenBy(c => c.Id, StringComparer.Ordinal)
             .ToList();
-        Console.WriteLine($"release check: {target}까지 통과해야 할 기준 {due.Count}개");
-        foreach (var c in due)
-            Console.WriteLine($"  · {c.Id,-30} {c.Milestone,-6} {c.Status,-10} not-measured ({(c.Instrument is null ? "측정 장비 미정" : "측정 장비 미구현: " + c.Instrument)})");
-        var hypotheses = due.Count(c => c.Status is "proposed" or "hypothesis");
-        Console.WriteLine($"판정: 남은 작업 (측정 0/{due.Count}, 가설·제안 상태 {hypotheses}개)");
-        return due.Count == 0 ? 0 : 2;
+        var results = Quality.LoadResults();
+        var (verdict, lines) = Verdict(due, results);
+        Console.WriteLine(Msg.T("release.header", ("target", target), ("dueCount", due.Count), ("resultsCount", results.Count)));
+        foreach (var l in lines) Console.WriteLine("  · " + l);
+        Console.WriteLine(verdict switch { 0 => Msg.T("release.pass"), 1 => Msg.T("release.fail"), _ => Msg.T("release.workLeft") });
+        return verdict;
     }
 }
