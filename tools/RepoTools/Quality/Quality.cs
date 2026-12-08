@@ -9,7 +9,7 @@ internal sealed record RoadmapFile(int SchemaVersion, List<Customer> Customers, 
 
 internal sealed record Customer(string Id, string Name, string Success);
 
-internal sealed record Milestone(string Id, string Name, string Scope, List<int> Promises, List<string> Customers, string? Tutorial = null);
+internal sealed record Milestone(string Id, string Name, string Scope, List<int> Promises, List<string> Customers, string? Tutorial = null, List<string>? Experiments = null);
 
 /// <summary>ssot/release-criteria.json: 무엇을 왜 재고 어디까지를 통과로 보는지의 단일 원천.</summary>
 internal sealed record CriteriaFile(int SchemaVersion, List<Criterion> Criteria);

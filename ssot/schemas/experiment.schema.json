@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Experiment (one throwaway hypothesis test)",
+  "type": "object",
+  "required": ["schemaVersion", "id", "title", "hypothesis", "falsification", "status", "criteria"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "schemaVersion": { "const": 1 },
+    "id": { "type": "string", "pattern": "^exp-\d{4}$", "description": "폴더 번호와 같음. 저장소 전체 순번" },
+    "title": { "type": "string" },
+    "hypothesis": { "type": "string", "description": "반증할 수 있는 문장" },
+    "falsification": { "type": "string", "description": "어떤 결과가 나오면 가설을 버리는가. 실행 전에 확정" },
+    "status": { "enum": ["proposed", "running", "concluded", "archived"] },
+    "started": { "type": ["string", "null"], "format": "date" },
+    "deadline": { "type": ["string", "null"], "format": "date" },
+    "criteria": { "type": "array", "items": { "type": "string" }, "description": "이 실험이 근거를 줄 release-criteria.json의 기준 ID" },
+    "verdict": { "enum": ["confirmed", "refuted", "inconclusive", null] },
+    "result": { "type": ["string", "null"] },
+    "adr": { "type": ["string", "null"], "description": "결정이 바뀌었으면 그 ADR 경로" },
+    "archiveTag": { "type": ["string", "null"], "description": "보관 시 코드가 있던 마지막 커밋의 태그(exp/NNNN)" }
+  }
+}

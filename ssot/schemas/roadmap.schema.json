@@ -25,7 +25,8 @@
           "scope": { "type": "string" },
           "promises": { "type": "array", "items": { "enum": [1, 2, 3] } },
           "customers": { "type": "array", "items": { "type": "string" } },
-          "tutorial": { "type": ["string", "null"] }
+          "tutorial": { "type": ["string", "null"] },
+          "experiments": { "type": "array", "items": { "type": "string", "pattern": "^exp-\d{4}$" }, "description": "이 단계에서 결론을 내야 할 실험 ID. 원본은 각 experiment.json" }
         }
       }
     },

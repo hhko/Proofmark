@@ -4,6 +4,8 @@
 #:include tools/RepoTools/Core/Proc.cs
 #:include tools/RepoTools/Core/Repo.cs
 #:include tools/RepoTools/Core/ToolException.cs
+#:include tools/RepoTools/Experiments/Experiments.cs
+#:include tools/RepoTools/Experiments/ExperimentsCommands.cs
 #:include tools/RepoTools/Glossary/Glossary.cs
 #:include tools/RepoTools/Glossary/GlossaryCommands.cs
 #:include tools/RepoTools/Layout/Layout.cs

@@ -123,9 +123,9 @@
       "purpose": "그 컴포넌트를 재는 측정 장비(하니스, 말뭉치, 에이전트 과제). 측정 대상과 함께 바뀜"
     },
     {
-      "path": "src/*/spikes",
+      "path": "src/*/experiments",
       "kind": "experiment",
-      "purpose": "그 컴포넌트의 가설을 반증하는 버리는 실험. <slug>/README.md에 가설, 반증 조건, 방법, 결과. 결론은 ADR로"
+      "purpose": "한 컴포넌트의 가설을 반증하는 버리는 실험. NNNN-slug/에 experiment.json(원본), README.md(설계 노트), 코드. 번호는 저장소 전체 순번. 제품은 참조 금지"
     },
     {
       "path": "src/*/benchmarks/baselines",
@@ -136,6 +136,11 @@
       "path": "tests",
       "kind": "source",
       "purpose": "컴포넌트를 가로지르는 E2E 테스트만"
+    },
+    {
+      "path": "experiments",
+      "kind": "experiment",
+      "purpose": "여러 컴포넌트에 걸치는 가설의 실험. 규칙은 src/*/experiments와 같음"
     },
     {
       "path": "examples",
@@ -151,6 +156,13 @@
       "path": "docs/research",
       "kind": "source",
       "purpose": "컴포넌트를 가로지르는 조사(기준치 근거 등)"
+    },
+    {
+      "path": "docs/experiments.md",
+      "kind": "generated",
+      "origin": "*/experiments/*/experiment.json",
+      "regenerate": "dotnet tasks.cs -- experiments render",
+      "purpose": "모든 실험의 색인"
     },
     {
       "path": "releases",

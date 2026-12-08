@@ -33,6 +33,16 @@ _쓰지 않는 말_: core, runtime
 
 _관련_: Property, Collaboration layer
 
+## Experiment
+
+`experiment` · engine, collab
+
+반증할 수 있는 가설 하나를 정해진 기한 안에 실행해 판정하는 버리는 활동. 코드는 버려도 가설, 반증 조건, 판정은 남는다.
+
+_쓰지 않는 말_: spike, PoC
+
+_관련_: Requirement
+
 ## Property
 
 `property` · engine, collab

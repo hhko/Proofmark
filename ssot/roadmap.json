@@ -2,21 +2,146 @@
   "$schema": "schemas/roadmap.schema.json",
   "schemaVersion": 1,
   "customers": [
-    { "id": "p.dev", "name": "LLM 없이 PBT만 쓰는 .NET 개발자", "success": "첫 property를 몇 분 안에 쓰고, 실패를 재현하고 고칠 수 있다" },
-    { "id": "p.pair", "name": "요구사항에서 출발해 코딩 에이전트와 함께 TDD로 개발하는 개발자", "success": "요구사항마다 증명 여부를 한 명령으로 확인한다" },
-    { "id": "p.agent", "name": "코딩 에이전트(Claude Code 등). 공개 문서와 JSON 리포트만 읽음", "success": "사람 도움 없이 과제를 끝내고, 공허한 property로 속이지 못한다" },
-    { "id": "p.reviewer", "name": "에이전트의 결과를 승인하는 리뷰어, 리드", "success": "코드를 다 읽지 않고 증거만으로 승인 여부를 판단한다" }
+    {
+      "id": "p.dev",
+      "name": "LLM 없이 PBT만 쓰는 .NET 개발자",
+      "success": "첫 property를 몇 분 안에 쓰고, 실패를 재현하고 고칠 수 있다"
+    },
+    {
+      "id": "p.pair",
+      "name": "요구사항에서 출발해 코딩 에이전트와 함께 TDD로 개발하는 개발자",
+      "success": "요구사항마다 증명 여부를 한 명령으로 확인한다"
+    },
+    {
+      "id": "p.agent",
+      "name": "코딩 에이전트(Claude Code 등). 공개 문서와 JSON 리포트만 읽음",
+      "success": "사람 도움 없이 과제를 끝내고, 공허한 property로 속이지 못한다"
+    },
+    {
+      "id": "p.reviewer",
+      "name": "에이전트의 결과를 승인하는 리뷰어, 리드",
+      "success": "코드를 다 읽지 않고 증거만으로 승인 여부를 판단한다"
+    }
   ],
   "milestones": [
-    { "id": "spikes", "name": "가설 실험", "scope": "스파이크 A: choice-sequence 축소로 shrinking-challenge 11과제(엔진 가설). 스파이크 B: 기존 라이브러리 + 변이 기반 red 검사로 에이전트 거짓 green 비교(가치 가설)", "promises": [], "customers": [], "tutorial": null },
-    { "id": "0.1", "name": "결정적 엔진", "scope": "Gen<T> LINQ 조합과 명령형 draw, choice-sequence 통합 축소, property 실행 진입점, 기본 고정 seed, 재현 토큰, 회귀 기억, 사람이 읽는 실패 메시지", "promises": [1], "customers": ["p.dev"], "tutorial": "T1 첫 property: 주문 금액 계산과 JSON round-trip의 숨은 버그를 찾아 최소 반례로 줄이고, 재현 토큰으로 다시 돌린 뒤 고친다" },
-    { "id": "0.2", "name": "에이전트 계약", "scope": "dotnet tool CLI, JSON 리포트와 스키마, exit code 0/1/2, 처방형 실패 안내, 짧은 에이전트 문서", "promises": [], "customers": ["p.agent"], "tutorial": "T2 에이전트에게 맡기기: T1의 버그를 에이전트가 JSON 리포트만 보고 고친다. brownfield 사례 첫 적용" },
-    { "id": "0.3", "name": "추적 가능한 요구사항", "scope": "*.req.md(EARS), 이름+revision ID, hash lock, [Covers]/[Derived], analyzer, 추적 리포트. 자기 적용 시작", "promises": [], "customers": ["p.pair", "p.reviewer"], "tutorial": "T3 요구사항에서 시작하기: 주문 요구사항을 *.req.md로 쓰고 property를 연결하고, 요구사항을 고쳐 outdated를 겪어 본다" },
-    { "id": "0.4", "name": "Property 품질 게이트", "scope": "vacuity 검사, health 검사, property 변이 점수", "promises": [2], "customers": ["p.agent", "p.reviewer"], "tutorial": "T4 속지 않는 property: 흔한 공허한 property 다섯 가지가 거부되는 것을 보고 고친다. brownfield 두 번째 적용" },
-    { "id": "0.5", "name": "Red 증명", "scope": "구현 전 stub/변이 구현에서 실패 확인과 증거 기록, 승인된 property 잠금과 약화 탐지", "promises": [3], "customers": ["p.pair", "p.agent"], "tutorial": "T5 새 기능을 TDD로: 쿠폰 기능을 요구사항 → 승인 → red → 구현 → green 순서로 만들고, property 약화 시도를 잡는다" },
-    { "id": "0.6", "name": "상태와 워크플로", "scope": "stateful/model 기반 테스트, 두 단계 승인 흐름", "promises": [], "customers": ["p.pair"], "tutorial": "T6 상태가 있는 요구사항: 재고 예약(When … shall …)을 모델 기반 property로 증명한다" },
-    { "id": "0.9", "name": "출시 후보", "scope": "성능, 문서, API 동결, brownfield 세 번째 적용, 외부 사람 5명 보정, T1~T6 처음부터 다시 걸어 보기", "promises": [1, 2, 3], "customers": ["p.dev", "p.pair", "p.agent", "p.reviewer"], "tutorial": null },
-    { "id": "1.0", "name": "정식 출시", "scope": "NuGet 공개, SemVer 시작. 모든 기준 통과", "promises": [1, 2, 3], "customers": ["p.dev", "p.pair", "p.agent", "p.reviewer"], "tutorial": null }
+    {
+      "id": "pre-0.1",
+      "name": "0.1 이전 실험",
+      "scope": "엔진 가설(choice-sequence 축소를 만들 수 있는가)과 가치 가설(red 검사가 에이전트의 거짓 green을 줄이는가)을 반증해 본다",
+      "promises": [],
+      "customers": [],
+      "tutorial": null,
+      "experiments": []
+    },
+    {
+      "id": "0.1",
+      "name": "결정적 엔진",
+      "scope": "Gen<T> LINQ 조합과 명령형 draw, choice-sequence 통합 축소, property 실행 진입점, 기본 고정 seed, 재현 토큰, 회귀 기억, 사람이 읽는 실패 메시지",
+      "promises": [
+        1
+      ],
+      "customers": [
+        "p.dev"
+      ],
+      "tutorial": "T1 첫 property: 주문 금액 계산과 JSON round-trip의 숨은 버그를 찾아 최소 반례로 줄이고, 재현 토큰으로 다시 돌린 뒤 고친다"
+    },
+    {
+      "id": "0.2",
+      "name": "에이전트 계약",
+      "scope": "dotnet tool CLI, JSON 리포트와 스키마, exit code 0/1/2, 처방형 실패 안내, 짧은 에이전트 문서",
+      "promises": [],
+      "customers": [
+        "p.agent"
+      ],
+      "tutorial": "T2 에이전트에게 맡기기: T1의 버그를 에이전트가 JSON 리포트만 보고 고친다. brownfield 사례 첫 적용"
+    },
+    {
+      "id": "0.3",
+      "name": "추적 가능한 요구사항",
+      "scope": "*.req.md(EARS), 이름+revision ID, hash lock, [Covers]/[Derived], analyzer, 추적 리포트. 자기 적용 시작",
+      "promises": [],
+      "customers": [
+        "p.pair",
+        "p.reviewer"
+      ],
+      "tutorial": "T3 요구사항에서 시작하기: 주문 요구사항을 *.req.md로 쓰고 property를 연결하고, 요구사항을 고쳐 outdated를 겪어 본다"
+    },
+    {
+      "id": "0.4",
+      "name": "Property 품질 게이트",
+      "scope": "vacuity 검사, health 검사, property 변이 점수",
+      "promises": [
+        2
+      ],
+      "customers": [
+        "p.agent",
+        "p.reviewer"
+      ],
+      "tutorial": "T4 속지 않는 property: 흔한 공허한 property 다섯 가지가 거부되는 것을 보고 고친다. brownfield 두 번째 적용"
+    },
+    {
+      "id": "0.5",
+      "name": "Red 증명",
+      "scope": "구현 전 stub/변이 구현에서 실패 확인과 증거 기록, 승인된 property 잠금과 약화 탐지",
+      "promises": [
+        3
+      ],
+      "customers": [
+        "p.pair",
+        "p.agent"
+      ],
+      "tutorial": "T5 새 기능을 TDD로: 쿠폰 기능을 요구사항 → 승인 → red → 구현 → green 순서로 만들고, property 약화 시도를 잡는다"
+    },
+    {
+      "id": "0.6",
+      "name": "상태와 워크플로",
+      "scope": "stateful/model 기반 테스트, 두 단계 승인 흐름",
+      "promises": [],
+      "customers": [
+        "p.pair"
+      ],
+      "tutorial": "T6 상태가 있는 요구사항: 재고 예약(When … shall …)을 모델 기반 property로 증명한다"
+    },
+    {
+      "id": "0.9",
+      "name": "출시 후보",
+      "scope": "성능, 문서, API 동결, brownfield 세 번째 적용, 외부 사람 5명 보정, T1~T6 처음부터 다시 걸어 보기",
+      "promises": [
+        1,
+        2,
+        3
+      ],
+      "customers": [
+        "p.dev",
+        "p.pair",
+        "p.agent",
+        "p.reviewer"
+      ],
+      "tutorial": null
+    },
+    {
+      "id": "1.0",
+      "name": "정식 출시",
+      "scope": "NuGet 공개, SemVer 시작. 모든 기준 통과",
+      "promises": [
+        1,
+        2,
+        3
+      ],
+      "customers": [
+        "p.dev",
+        "p.pair",
+        "p.agent",
+        "p.reviewer"
+      ],
+      "tutorial": null
+    }
   ],
-  "later": ["소스 생성기 기반 타입 자동 생성", "MCP 서버(CLI 계약을 감싼 것)", "Microsoft.Testing.Platform 확장", "Kiro/Spec Kit/OpenSpec 요구사항 가져오기", "병행성(linearizability) 검사"]
+  "later": [
+    "소스 생성기 기반 타입 자동 생성",
+    "MCP 서버(CLI 계약을 감싼 것)",
+    "Microsoft.Testing.Platform 확장",
+    "Kiro/Spec Kit/OpenSpec 요구사항 가져오기",
+    "병행성(linearizability) 검사"
+  ]
 }

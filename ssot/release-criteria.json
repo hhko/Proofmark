@@ -105,7 +105,7 @@
         "https://github.com/jlink/shrinking-challenge",
         "docs/research/release-criteria-research.md"
       ],
-      "reviewWhen": "스파이크 A 결과 후, 기준 라이브러리 버전 고정 시",
+      "reviewWhen": "exp-0001(choice-sequence 축소 실험) 결론 후, 기준 라이브러리 버전 고정 시",
       "cadence": "on_commit",
       "history": []
     },
@@ -148,7 +148,7 @@
         "MacIver & Donaldson, ECOOP 2020",
         "docs/research/release-criteria-research.md"
       ],
-      "reviewWhen": "스파이크 A 결과 후",
+      "reviewWhen": "exp-0001(choice-sequence 축소 실험) 결론 후",
       "cadence": "on_commit",
       "history": []
     },
@@ -479,7 +479,7 @@
         "https://arxiv.org/abs/2406.12045",
         "docs/research/release-criteria-research.md"
       ],
-      "reviewWhen": "스파이크 B 결과 후",
+      "reviewWhen": "exp-0002(red 검사 가치 실험) 결론 후",
       "cadence": "on_release",
       "costBudget": {
         "tokens": 20000000,

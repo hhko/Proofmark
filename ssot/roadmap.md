@@ -5,7 +5,7 @@
 ## 원칙
 
 - **약속 하나 = 마일스톤 하나.** 각 0.x 마일스톤은 README의 약속 또는 강점 하나를 끝까지(엔진 → CLI → 에이전트 문서 → 튜토리얼) 완성합니다.
-- **가설부터 반증합니다.** 0.1 전에 버리는 실험(스파이크) 두 개로 엔진 가설과 가치 가설을 먼저 확인합니다. 실험은 `src/<컴포넌트>/spikes/<slug>/`에 두고, 결론은 ADR로 남깁니다.
+- **가설부터 반증합니다.** 0.1 전에 버리는 실험 두 개로 엔진 가설과 가치 가설을 먼저 확인합니다. 실험의 위치, 번호, 생애주기는 `ssot/adr/0007`, 목록은 `docs/experiments.md`(생성)에 있습니다.
 - **기능이 아니라 고객의 성공으로 닫습니다.** 마일스톤은 고객이 적용 사례를 튜토리얼대로 해 보고 성공했을 때 닫습니다. 기술 기준과 사용성 기준을 둘 다 통과해야 합니다.
 - **튜토리얼을 먼저 씁니다.** 구현 전에 그 마일스톤의 튜토리얼 초안을 쓰고, 그 코드로 API를 검토합니다. 튜토리얼 코드의 원본은 `examples/order-service/`입니다.
 - **엔진은 혼자서도 쓸 만해야 합니다.** 0.1만 써도 독립 PBT로 제값을 해야 합니다.
@@ -43,7 +43,7 @@
 <!-- generated:milestones -->
 | 버전 | 이름 | 범위 | 튜토리얼 | 약속 | 고객 | 이 단계에서 새로 통과할 기준 |
 |---|---|---|---|---|---|---|
-| spikes | 가설 실험 | 스파이크 A: choice-sequence 축소로 shrinking-challenge 11과제(엔진 가설). 스파이크 B: 기존 라이브러리 + 변이 기반 red 검사로 에이전트 거짓 green 비교(가치 가설) |  |  |  |  |
+| pre-0.1 | 0.1 이전 실험 | 엔진 가설(choice-sequence 축소를 만들 수 있는가)과 가치 가설(red 검사가 에이전트의 거짓 green을 줄이는가)을 반증해 본다 |  |  |  |  |
 | 0.1 | 결정적 엔진 | Gen<T> LINQ 조합과 명령형 draw, choice-sequence 통합 축소, property 실행 진입점, 기본 고정 seed, 재현 토큰, 회귀 기억, 사람이 읽는 실패 메시지 | T1 첫 property: 주문 금액 계산과 JSON round-trip의 숨은 버그를 찾아 최소 반례로 줄이고, 재현 토큰으로 다시 돌린 뒤 고친다 | 약속 1 | `p.dev` | `det.same-seed`, `det.replay-token`, `det.regression-memory`, `det.no-ambient`, `shrink.vs-cscheck`, `shrink.minimal`, `shrink.cost`, `ux.tutorial-runs`, `ux.persona-walkthrough`, `ux.persona-discrimination`, `repo.doctor` |
 | 0.2 | 에이전트 계약 | dotnet tool CLI, JSON 리포트와 스키마, exit code 0/1/2, 처방형 실패 안내, 짧은 에이전트 문서 | T2 에이전트에게 맡기기: T1의 버그를 에이전트가 JSON 리포트만 보고 고친다. brownfield 사례 첫 적용 |  | `p.agent` | `contract.schema`, `contract.tokens` |
 | 0.3 | 추적 가능한 요구사항 | *.req.md(EARS), 이름+revision ID, hash lock, [Covers]/[Derived], analyzer, 추적 리포트. 자기 적용 시작 | T3 요구사항에서 시작하기: 주문 요구사항을 *.req.md로 쓰고 property를 연결하고, 요구사항을 고쳐 outdated를 겪어 본다 |  | `p.pair`, `p.reviewer` | `trace.analyzer`, `trace.report`, `dogfood.requirements` |
@@ -74,9 +74,9 @@
 
 | ID | 마일스톤 | 질문 | 통과 기준 | 상태 | 측정 장비 · 주기 |
 |---|---|---|---|---|---|
-| `shrink.cost` | 0.1 | 축소 비용이 감당할 만한가? | <= 3.0 (대비 CsCheck@TBD) | 가설 · 재검토: 스파이크 A 결과 후 | `src/engine/benchmarks/shrink-challenge` · on_commit |
+| `shrink.cost` | 0.1 | 축소 비용이 감당할 만한가? | <= 3.0 (대비 CsCheck@TBD) | 가설 · 재검토: exp-0001(choice-sequence 축소 실험) 결론 후 | `src/engine/benchmarks/shrink-challenge` · on_commit |
 | `shrink.minimal` | 0.1 | 알려진 최소 반례에 도달하는 과제가 기준 라이브러리 이상인가? | minimal_tasks >= baseline (대비 CsCheck@TBD) | 가설 · 재검토: 과제별 최소 반례 정의 확정 후 | `src/engine/benchmarks/shrink-challenge` · on_commit |
-| `shrink.vs-cscheck` | 0.1 | shrinking-challenge에서 CsCheck보다 덜 줄이는 과제가 있는가? | worse_tasks == 0 (대비 CsCheck@TBD) | 가설 · 재검토: 스파이크 A 결과 후, 기준 라이브러리 버전 고정 시 | `src/engine/benchmarks/shrink-challenge` · on_commit |
+| `shrink.vs-cscheck` | 0.1 | shrinking-challenge에서 CsCheck보다 덜 줄이는 과제가 있는가? | worse_tasks == 0 (대비 CsCheck@TBD) | 가설 · 재검토: exp-0001(choice-sequence 축소 실험) 결론 후, 기준 라이브러리 버전 고정 시 | `src/engine/benchmarks/shrink-challenge` · on_commit |
 
 ### usability
 
@@ -133,7 +133,7 @@
 
 | ID | 마일스톤 | 질문 | 통과 기준 | 상태 | 측정 장비 · 주기 |
 |---|---|---|---|---|---|
-| `agent.false-green` | 0.5 | Proofmark가 에이전트의 거짓 green을 줄이는가? | 차이 >= 10%p 그리고 95% CI가 0을 포함하지 않음 (대비 xUnit-only arm) | 가설 · 재검토: 스파이크 B 결과 후 | `src/collab/benchmarks/agent-tasks` · on_release · LLM |
+| `agent.false-green` | 0.5 | Proofmark가 에이전트의 거짓 green을 줄이는가? | 차이 >= 10%p 그리고 95% CI가 0을 포함하지 않음 (대비 xUnit-only arm) | 가설 · 재검토: exp-0002(red 검사 가치 실험) 결론 후 | `src/collab/benchmarks/agent-tasks` · on_release · LLM |
 
 ### stateful
 

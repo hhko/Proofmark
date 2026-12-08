@@ -47,6 +47,7 @@ git으로 추적하지만 직접 편집하지 않습니다. 원본에서 다시 
 | `ssot/roadmap.md` | 로드맵 문서. 문장은 사람이 쓰고 표시된 구역의 표만 생성(부분 생성) | `ssot/roadmap.json, ssot/release-criteria.json` · `dotnet tasks.cs -- roadmap render` |
 | `docs/repo-layout.md` | 이 폴더 정책의 사람용 문서 | `ssot/layout.json` · `dotnet tasks.cs -- layout render` |
 | `docs/glossary.md` | 용어집의 사람용 문서 | `ssot/glossary.json` · `dotnet tasks.cs -- glossary render` |
+| `docs/experiments.md` | 모든 실험의 색인 | `*/experiments/*/experiment.json` · `dotnet tasks.cs -- experiments render` |
 
 ## 실험 (`experiment`)
 
@@ -54,7 +55,8 @@ git으로 추적하지만 제품 빌드에서 빠지고, 제품 프로젝트가 
 
 | 경로 | 목적 | 원천 · 재생성 |
 |---|---|---|
-| `src/*/spikes` | 그 컴포넌트의 가설을 반증하는 버리는 실험. <slug>/README.md에 가설, 반증 조건, 방법, 결과. 결론은 ADR로 |  |
+| `src/*/experiments` | 한 컴포넌트의 가설을 반증하는 버리는 실험. NNNN-slug/에 experiment.json(원본), README.md(설계 노트), 코드. 번호는 저장소 전체 순번. 제품은 참조 금지 |  |
+| `experiments` | 여러 컴포넌트에 걸치는 가설의 실험. 규칙은 src/*/experiments와 같음 |  |
 
 ## 기록 (`record`)
 

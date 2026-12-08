@@ -53,7 +53,8 @@ internal static partial class RoadmapDoc
         {
             var ids = cf.Criteria.Where(c => c.Milestone == m.Id && c.Status != "retired").Select(c => $"`{c.Id}`");
             var promises = m.Promises.Count == 0 ? "" : string.Join(", ", m.Promises.Select(p => "약속 " + p));
-            sb.Append($"| {m.Id} | {Cell(m.Name)} | {Cell(m.Scope)} | {Cell(m.Tutorial)} | {promises} | {string.Join(", ", m.Customers.Select(c => $"`{c}`"))} | {string.Join(", ", ids)} |\n");
+            var scope = m.Experiments is { Count: > 0 } ? $"{m.Scope} ({string.Join(", ", m.Experiments.Select(x => $"`{x}`"))}, docs/experiments.md)" : m.Scope;
+            sb.Append($"| {m.Id} | {Cell(m.Name)} | {Cell(scope)} | {Cell(m.Tutorial)} | {promises} | {string.Join(", ", m.Customers.Select(c => $"`{c}`"))} | {string.Join(", ", ids)} |\n");
         }
         if (r.Later is { Count: > 0 }) sb.Append($"\n1.0 이후 후보: {string.Join(", ", r.Later)}.\n");
         return sb.ToString();

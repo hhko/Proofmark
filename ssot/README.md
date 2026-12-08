@@ -11,6 +11,7 @@
 | `roadmap.json` | 고객, 마일스톤(순서가 곧 진행 순서) | `roadmap.md`의 생성 구역 | `roadmap check`, `criteria lint` |
 | `release-criteria.json` | 출시 기준: 질문, 정의와 버전, 측정 장비, 기준선, 문턱값, 상태, 출처, 재검토 조건, 주기, 비용, 변경 이력 | `roadmap.md`, `release check`, (0.3부터) `*.req.md` | `criteria lint`, `release check` |
 | `roadmap.md` | 원칙 문장(사람) + 생성된 표 | 사람 | `roadmap check` |
+| `*/experiments/NNNN-slug/experiment.json` | 실험 하나의 가설, 반증 조건, 상태, 기한, 판정 | `docs/experiments.md`(생성), `roadmap.json`의 실험 ID | `experiments check` |
 | `glossary.json` | 용어, 정의, 사용 금지어 | `docs/glossary.md`(생성), 추적 파일 전체 | `glossary check`, `doctor` |
 | `src/engine/ssot/adr/` | 엔진 전용 결정(ADR) | 엔진 코드와 문서 | 리뷰, `layout check`(번호 중복) |
 | `schemas/` | SSOT 파일의 JSON Schema | 편집기 검증 | (예정) `ssot validate` |

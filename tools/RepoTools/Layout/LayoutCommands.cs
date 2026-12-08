@@ -53,13 +53,13 @@ internal static class LayoutCommands
                     Report(false, p, "기록은 추가만 할 수 있습니다: " + line);
             }
 
-        // experiment: 제품 프로젝트(spikes 밖의 .csproj)가 실험 프로젝트를 참조하면 안 된다.
+        // experiment: 제품 프로젝트(experiments 밖의 .csproj)가 실험 프로젝트를 참조하면 안 된다. 실험 → 제품 참조는 허용.
         foreach (var proj in Directory.EnumerateFiles(Repo.P("src"), "*.csproj", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
         {
             var rel = Repo.Rel(proj);
-            if (rel.Contains("/spikes/", StringComparison.Ordinal)) continue;
-            if (File.ReadAllText(proj).Contains("spikes", StringComparison.OrdinalIgnoreCase))
-                Report(false, rel, "제품 프로젝트가 spikes(실험)를 참조합니다.");
+            if (rel.Contains("/experiments/", StringComparison.Ordinal)) continue;
+            if (File.ReadAllText(proj).Contains("experiments", StringComparison.OrdinalIgnoreCase))
+                Report(false, rel, "제품 프로젝트가 experiments(실험)를 참조합니다.");
         }
 
         // ADR 번호는 저장소 전체에서 하나의 순번이다. 위치(전역, 컴포넌트)가 달라도 같은 번호를 쓸 수 없다.

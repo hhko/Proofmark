@@ -1,49 +1,113 @@
 {
   "$schema": "schemas/glossary.schema.json",
   "scope": {
-    "include": ["*.md", "ssot/**/*.md", "src/**/*.cs", "src/**/*.md", "tests/**/*.cs"],
-    "exclude": ["src/*/docs/research/**", "docs/glossary.md"]
+    "include": [
+      "*.md",
+      "ssot/**/*.md",
+      "src/**/*.cs",
+      "src/**/*.md",
+      "tests/**/*.cs"
+    ],
+    "exclude": [
+      "src/*/docs/research/**",
+      "docs/glossary.md"
+    ]
   },
   "terms": [
     {
       "id": "engine",
       "term": "Engine",
-      "context": ["engine"],
+      "context": [
+        "engine"
+      ],
       "definition": "Property를 실행하는 독립 PBT 라이브러리. 값 생성, 축소, 재현을 담당하며 협업 레이어 없이도 쓸 수 있다.",
-      "avoid": ["core", "runtime"],
-      "related": ["property", "collaboration-layer"]
+      "avoid": [
+        "core",
+        "runtime"
+      ],
+      "related": [
+        "property",
+        "collaboration-layer"
+      ]
     },
     {
       "id": "collaboration-layer",
       "term": "Collaboration layer",
-      "context": ["collab"],
+      "context": [
+        "collab"
+      ],
       "definition": "Engine 위에서 요구사항, Property, TDD 단계를 잇고 에이전트의 산출물을 판정하는 계층. LLM을 호출하지 않는다.",
-      "avoid": ["AI layer", "integration layer"],
-      "related": ["engine", "agent", "requirement"]
+      "avoid": [
+        "AI layer",
+        "integration layer"
+      ],
+      "related": [
+        "engine",
+        "agent",
+        "requirement"
+      ]
     },
     {
       "id": "agent",
       "term": "Agent",
-      "context": ["collab"],
+      "context": [
+        "collab"
+      ],
       "definition": "Collaboration layer의 계약을 따라 property와 구현을 작성하는 바깥의 LLM 코딩 도구(Claude Code 등). 패키지의 일부가 아니다.",
-      "avoid": ["bot", "assistant"],
-      "related": ["collaboration-layer"]
+      "avoid": [
+        "bot",
+        "assistant"
+      ],
+      "related": [
+        "collaboration-layer"
+      ]
     },
     {
       "id": "property",
       "term": "Property",
-      "context": ["engine", "collab"],
+      "context": [
+        "engine",
+        "collab"
+      ],
       "definition": "모든 생성 입력에 대해 성립해야 하는 실행 가능한 명제.",
-      "avoid": ["PBT test"],
-      "related": ["requirement", "engine"]
+      "avoid": [
+        "PBT test"
+      ],
+      "related": [
+        "requirement",
+        "engine"
+      ]
     },
     {
       "id": "requirement",
       "term": "Requirement",
-      "context": ["collab"],
+      "context": [
+        "collab"
+      ],
       "definition": "사람이 승인한, 시스템이 지켜야 할 행동 하나. EARS 문장 하나로 쓰고 이름과 개정 번호로 식별한다. 하나 이상의 Property로 증명된다.",
-      "avoid": ["user story", "feature request"],
-      "related": ["property"]
+      "avoid": [
+        "user story",
+        "feature request"
+      ],
+      "related": [
+        "property"
+      ]
+    },
+    {
+      "id": "experiment",
+      "term": "Experiment",
+      "context": [
+        "engine",
+        "collab"
+      ],
+      "definition": "반증할 수 있는 가설 하나를 정해진 기한 안에 실행해 판정하는 버리는 활동. 코드는 버려도 가설, 반증 조건, 판정은 남는다.",
+      "avoid": [
+        "spike",
+        "PoC"
+      ],
+      "related": [
+        "requirement"
+      ]
     }
   ]
 }
