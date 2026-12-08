@@ -2,34 +2,144 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Roadmap: customers and milestones",
   "type": "object",
-  "required": ["schemaVersion", "customers", "milestones"],
+  "required": [
+    "schemaVersion",
+    "promises",
+    "customers",
+    "milestones"
+  ],
   "additionalProperties": false,
   "properties": {
-    "$schema": { "type": "string" },
-    "schemaVersion": { "const": 1 },
+    "$schema": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "const": 2
+    },
     "customers": {
       "type": "array",
       "items": {
-        "type": "object", "required": ["id", "name", "success"], "additionalProperties": false,
-        "properties": { "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" }, "name": { "type": "string" }, "success": { "type": "string" } }
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "success"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "success": {
+            "type": "string"
+          }
+        }
       }
     },
     "milestones": {
       "type": "array",
       "description": "순서가 곧 진행 순서",
       "items": {
-        "type": "object", "required": ["id", "name", "scope", "promises", "customers"], "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "scope",
+          "promises",
+          "customers"
+        ],
+        "additionalProperties": false,
         "properties": {
-          "id": { "type": "string" },
-          "name": { "type": "string" },
-          "scope": { "type": "string" },
-          "promises": { "type": "array", "items": { "enum": [1, 2, 3] } },
-          "customers": { "type": "array", "items": { "type": "string" } },
-          "tutorial": { "type": ["string", "null"] },
-          "experiments": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" }, "description": "이 단계에서 결론을 내야 할 실험 ID. 원본은 각 experiment.json" }
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "promises": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+            },
+            "description": "promises[].id"
+          },
+          "customers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tutorial": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "id",
+              "title",
+              "summary"
+            ],
+            "additionalProperties": false,
+            "description": "표시 번호(T1…)는 마일스톤 순서에서 계산한다",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+              },
+              "title": {
+                "type": "string"
+              },
+              "summary": {
+                "type": "string"
+              }
+            }
+          },
+          "experiments": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+            },
+            "description": "이 단계에서 결론을 내야 할 실험 ID. 원본은 각 experiment.json"
+          }
         }
       }
     },
-    "later": { "type": "array", "items": { "type": "string" } }
+    "later": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "promises": {
+      "type": "array",
+      "minItems": 1,
+      "description": "README '세 가지 약속'의 식별자와 이름. 순서와 이름은 README와 같아야 한다(refs check). 문장은 README가 소유",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      }
+    }
   }
 }

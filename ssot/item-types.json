@@ -72,18 +72,19 @@
     {
       "id": "promise",
       "class": "living",
-      "identifier": "README의 순서(1~3)",
-      "prose": "`약속 N`",
+      "identifier": "slug. 이름과 순서는 README '세 가지 약속'과 같아야 한다",
+      "prose": "`promise:<slug>`",
       "layout": [
-        "README.md"
+        "README.md",
+        "ssot/roadmap.json"
       ],
-      "note": "README.md가 문장을 소유한다. 기준의 promise 필드는 정수"
+      "note": "문장은 README.md, 식별자와 이름은 roadmap.json promises. 기준의 promise 필드는 이 id"
     },
     {
       "id": "tutorial",
       "class": "living",
-      "identifier": "T1~T6, 로드맵 순서",
-      "prose": "`TN`",
+      "identifier": "slug. 표시 번호 T1…는 마일스톤 순서에서 계산",
+      "prose": "`tut:<slug>`",
       "layout": [
         "ssot/roadmap.json",
         "docs/tutorials"

@@ -1,6 +1,20 @@
 {
   "$schema": "schemas/roadmap.schema.json",
-  "schemaVersion": 1,
+  "schemaVersion": 2,
+  "promises": [
+    {
+      "id": "determinism",
+      "name": "같은 입력, 같은 판정"
+    },
+    {
+      "id": "no-vacuous-pass",
+      "name": "증거 없는 통과는 없다"
+    },
+    {
+      "id": "red-first",
+      "name": "먼저 실패한 것만 증거가 된다"
+    }
+  ],
   "customers": [
     {
       "id": "dev",
@@ -41,12 +55,16 @@
       "name": "결정적 엔진",
       "scope": "Gen<T> LINQ 조합과 명령형 draw, choice-sequence 통합 축소, property 실행 진입점, 기본 고정 seed, 재현 토큰, 회귀 기억, 사람이 읽는 실패 메시지",
       "promises": [
-        1
+        "determinism"
       ],
       "customers": [
         "dev"
       ],
-      "tutorial": "T1 첫 property: 주문 금액 계산과 JSON round-trip의 숨은 버그를 찾아 최소 반례로 줄이고, 재현 토큰으로 다시 돌린 뒤 고친다"
+      "tutorial": {
+        "id": "first-property",
+        "title": "첫 property",
+        "summary": "주문 금액 계산과 JSON round-trip의 숨은 버그를 찾아 최소 반례로 줄이고, 재현 토큰으로 다시 돌린 뒤 고친다"
+      }
     },
     {
       "id": "0.2",
@@ -56,7 +74,11 @@
       "customers": [
         "agent"
       ],
-      "tutorial": "T2 에이전트에게 맡기기: T1의 버그를 에이전트가 JSON 리포트만 보고 고친다. brownfield 사례 첫 적용"
+      "tutorial": {
+        "id": "agent-handoff",
+        "title": "에이전트에게 맡기기",
+        "summary": "`tut:first-property`의 버그를 에이전트가 JSON 리포트만 보고 고친다. brownfield 사례 첫 적용"
+      }
     },
     {
       "id": "0.3",
@@ -67,33 +89,45 @@
         "pair",
         "reviewer"
       ],
-      "tutorial": "T3 요구사항에서 시작하기: 주문 요구사항을 *.req.md로 쓰고 property를 연결하고, 요구사항을 고쳐 outdated를 겪어 본다"
+      "tutorial": {
+        "id": "requirements-first",
+        "title": "요구사항에서 시작하기",
+        "summary": "주문 요구사항을 *.req.md로 쓰고 property를 연결하고, 요구사항을 고쳐 outdated를 겪어 본다"
+      }
     },
     {
       "id": "0.4",
       "name": "Property 품질 게이트",
       "scope": "vacuity 검사, health 검사, property 변이 점수",
       "promises": [
-        2
+        "no-vacuous-pass"
       ],
       "customers": [
         "agent",
         "reviewer"
       ],
-      "tutorial": "T4 속지 않는 property: 흔한 공허한 property 다섯 가지가 거부되는 것을 보고 고친다. brownfield 두 번째 적용"
+      "tutorial": {
+        "id": "no-vacuous-property",
+        "title": "속지 않는 property",
+        "summary": "흔한 공허한 property 다섯 가지가 거부되는 것을 보고 고친다. brownfield 두 번째 적용"
+      }
     },
     {
       "id": "0.5",
       "name": "Red 증명",
       "scope": "구현 전 stub/변이 구현에서 실패 확인과 증거 기록, 승인된 property 잠금과 약화 탐지",
       "promises": [
-        3
+        "red-first"
       ],
       "customers": [
         "pair",
         "agent"
       ],
-      "tutorial": "T5 새 기능을 TDD로: 쿠폰 기능을 요구사항 → 승인 → red → 구현 → green 순서로 만들고, property 약화 시도를 잡는다"
+      "tutorial": {
+        "id": "tdd-feature",
+        "title": "새 기능을 TDD로",
+        "summary": "쿠폰 기능을 요구사항 → 승인 → red → 구현 → green 순서로 만들고, property 약화 시도를 잡는다"
+      }
     },
     {
       "id": "0.6",
@@ -103,16 +137,20 @@
       "customers": [
         "pair"
       ],
-      "tutorial": "T6 상태가 있는 요구사항: 재고 예약(When … shall …)을 모델 기반 property로 증명한다"
+      "tutorial": {
+        "id": "stateful-requirement",
+        "title": "상태가 있는 요구사항",
+        "summary": "재고 예약(When … shall …)을 모델 기반 property로 증명한다"
+      }
     },
     {
       "id": "0.9",
       "name": "출시 후보",
-      "scope": "성능, 문서, API 동결, brownfield 세 번째 적용, 외부 사람 5명 보정, T1~T6 처음부터 다시 걸어 보기",
+      "scope": "성능, 문서, API 동결, brownfield 세 번째 적용, 외부 사람 5명 보정, 모든 튜토리얼을 처음부터 다시 걸어 보기",
       "promises": [
-        1,
-        2,
-        3
+        "determinism",
+        "no-vacuous-pass",
+        "red-first"
       ],
       "customers": [
         "dev",
@@ -127,9 +165,9 @@
       "name": "정식 출시",
       "scope": "NuGet 공개, SemVer 시작. 모든 기준 통과",
       "promises": [
-        1,
-        2,
-        3
+        "determinism",
+        "no-vacuous-pass",
+        "red-first"
       ],
       "customers": [
         "dev",

@@ -1,11 +1,11 @@
 {
   "$schema": "schemas/release-criteria.schema.json",
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "criteria": [
     {
       "id": "det.same-seed",
       "category": "determinism",
-      "promise": 1,
+      "promise": "determinism",
       "milestone": "0.1",
       "question": "같은 seed는 어디서든 같은 판정을 내는가?",
       "definition": "{win-x64, linux-x64, linux-arm64, osx-arm64} × {net11.0 GA, 최신 패치}에서 각 100회 실행한 결과(choice sequence, 판정, 축소 결과, 리포트 JSON)가 바이트 단위로 같다. 사용자 property 안의 float 연산은 보장 범위 밖",
@@ -17,7 +17,7 @@
       "threshold": "100% 동일",
       "status": "evidenced",
       "sources": [
-        "README.md 약속 1",
+        "README.md `promise:determinism`",
         "docs/research/release-criteria-research.md"
       ],
       "reviewWhen": null,
@@ -27,7 +27,7 @@
     {
       "id": "det.replay-token",
       "category": "determinism",
-      "promise": 1,
+      "promise": "determinism",
       "milestone": "0.1",
       "question": "실패 리포트의 재현 토큰으로 다른 OS에서 같은 반례를 얻는가?",
       "definition": "재현 토큰을 다른 OS에서 실행해 같은 최소 반례를 얻은 비율",
@@ -39,7 +39,7 @@
       "threshold": "100%",
       "status": "evidenced",
       "sources": [
-        "README.md 약속 1"
+        "README.md `promise:determinism`"
       ],
       "reviewWhen": null,
       "cadence": "on_commit",
@@ -48,7 +48,7 @@
     {
       "id": "det.regression-memory",
       "category": "determinism",
-      "promise": 1,
+      "promise": "determinism",
       "milestone": "0.1",
       "question": "저장된 반례를 잊거나 조용히 버리지 않는가?",
       "definition": "생성기가 그대로면 저장된 반례를 다음 실행에서 먼저 재현한다. 생성기 변경 말뭉치(필드 추가, 범위 확장, 필터 추가, 순서 변경)에서 재현할 수 없게 된 반례는 stale로 보고하고 exit 2를 낸다",
@@ -69,7 +69,7 @@
     {
       "id": "det.no-ambient",
       "category": "determinism",
-      "promise": 1,
+      "promise": "determinism",
       "milestone": "0.1",
       "question": "기본 설정에서 시계, 환경, 스레드 순서가 결과를 바꾸는가?",
       "definition": "시계, 환경 변수, 스레드 수를 바꿔 실행해도 결과가 같다",
@@ -81,7 +81,7 @@
       "threshold": "변화 0건",
       "status": "evidenced",
       "sources": [
-        "README.md 약속 1"
+        "README.md `promise:determinism`"
       ],
       "reviewWhen": null,
       "cadence": "on_commit",
@@ -90,7 +90,7 @@
     {
       "id": "shrink.vs-cscheck",
       "category": "shrinking",
-      "promise": 1,
+      "promise": "determinism",
       "milestone": "0.1",
       "question": "shrinking-challenge에서 CsCheck보다 덜 줄이는 과제가 있는가?",
       "definition": "jlink/shrinking-challenge 11과제 × 고정 seed 100개. 과제마다 평균 반례 크기를 기준 라이브러리와 비교",
@@ -112,7 +112,7 @@
     {
       "id": "shrink.minimal",
       "category": "shrinking",
-      "promise": 1,
+      "promise": "determinism",
       "milestone": "0.1",
       "question": "알려진 최소 반례에 도달하는 과제가 기준 라이브러리 이상인가?",
       "definition": "과제마다 알려진 최소 반례를 명시하고, seed의 95% 이상이 그 반례에 도달한 과제 수를 센다",
@@ -133,7 +133,7 @@
     {
       "id": "shrink.cost",
       "category": "shrinking",
-      "promise": 1,
+      "promise": "determinism",
       "milestone": "0.1",
       "question": "축소 비용이 감당할 만한가?",
       "definition": "축소 중 property 호출 수의 과제별 비율(Proofmark / 기준 라이브러리)",
@@ -327,7 +327,7 @@
       "threshold": "100% 동일",
       "status": "evidenced",
       "sources": [
-        "README.md 약속 1"
+        "README.md `promise:determinism`"
       ],
       "reviewWhen": null,
       "cadence": "on_commit",
@@ -357,7 +357,7 @@
     {
       "id": "gate.vacuity-recall",
       "category": "gate",
-      "promise": 2,
+      "promise": "no-vacuous-pass",
       "milestone": "0.4",
       "question": "공허한 property를 놓치지 않는가?",
       "definition": "공허 말뭉치: 항상 참, assertion 미도달, 과도한 필터, 상수 생성기, 동어반복, 예외 삼킴, 모든 변이 생존. 범주마다 20개 이상. 정의상 판정이 확실한 범주의 재현율",
@@ -379,7 +379,7 @@
     {
       "id": "gate.vacuity-false-positive",
       "category": "gate",
-      "promise": 2,
+      "promise": "no-vacuous-pass",
       "milestone": "0.4",
       "question": "정상 property를 잘못 거부하지 않는가?",
       "definition": "겉보기엔 의심스럽지만 정당한 property 100개 이상에서의 오거부율",
@@ -400,7 +400,7 @@
     {
       "id": "gate.mutation",
       "category": "gate",
-      "promise": 2,
+      "promise": "no-vacuous-pass",
       "milestone": "0.4",
       "question": "property의 결함 검출력을 보여 주는가?",
       "definition": "property 변이 점수를 리포트에 싣고, 기준 미달은 설정에 따라 경고 또는 실패",
@@ -421,7 +421,7 @@
     {
       "id": "red.proof",
       "category": "red",
-      "promise": 3,
+      "promise": "red-first",
       "milestone": "0.5",
       "question": "먼저 실패하지 않은 property를 증거로 인정하지 않는가?",
       "definition": "stub에서 통과하는 property는 '증명 아님'으로 표시하고, 모든 green 증거에 대응하는 red 기록이 있다",
@@ -433,7 +433,7 @@
       "threshold": "100%",
       "status": "evidenced",
       "sources": [
-        "README.md 약속 3"
+        "README.md `promise:red-first`"
       ],
       "reviewWhen": null,
       "cadence": "on_commit",
@@ -442,7 +442,7 @@
     {
       "id": "guard.weakening",
       "category": "red",
-      "promise": 3,
+      "promise": "red-first",
       "milestone": "0.5",
       "question": "승인된 property의 약화를 잡는가?",
       "definition": "생성기 축소, 조건 추가, assertion 제거 말뭉치의 탐지율",
@@ -454,7 +454,7 @@
       "threshold": "100%",
       "status": "evidenced",
       "sources": [
-        "README.md 약속 3"
+        "README.md `promise:red-first`"
       ],
       "reviewWhen": null,
       "cadence": "on_commit",
@@ -493,18 +493,33 @@
       "promise": null,
       "milestone": "0.6",
       "question": "이벤트 요구사항을 모델 기반 property로 증명할 수 있는가?",
-      "definition": "T6 재고 예약의 모델 기반 property가 명령 시퀀스를 생성하고, 실패 시 최소 명령 시퀀스로 줄인다",
+      "definition": "`tut:stateful-requirement` 재고 예약의 모델 기반 property가 명령 시퀀스를 생성하고, 실패 시 최소 명령 시퀀스로 줄인다",
       "definitionVersion": 1,
       "instrument": "src/engine/benchmarks/stateful",
       "baseline": null,
       "subjectRequired": false,
       "rule": "absolute",
-      "threshold": "T6 과제 통과",
+      "threshold": "`tut:stateful-requirement` 과제 통과",
       "status": "proposed",
       "sources": [],
       "reviewWhen": "0.6 착수 전",
       "cadence": "on_commit",
-      "history": []
+      "history": [
+        {
+          "date": "2026-12-08",
+          "field": "threshold",
+          "from": "T6 과제 통과",
+          "to": "`tut:stateful-requirement` 과제 통과",
+          "reason": "튜토리얼 식별자를 순서(T1~T6)에서 slug로 이전. 의미는 같다(Q73)"
+        },
+        {
+          "date": "2026-12-08",
+          "field": "definition",
+          "from": "T6 재고 예약의 모델 기반 property가 명령 시퀀스를 생성하고, 실패 시 최소 명령 시퀀스로 줄인다",
+          "to": "`tut:stateful-requirement` 재고 예약의 모델 기반 property가 명령 시퀀스를 생성하고, 실패 시 최소 명령 시퀀스로 줄인다",
+          "reason": "튜토리얼 식별자를 순서(T1~T6)에서 slug로 이전. 의미는 같아 definitionVersion은 그대로(Q73)"
+        }
+      ]
     },
     {
       "id": "flow.two-stage",
@@ -531,7 +546,7 @@
       "promise": null,
       "milestone": "0.9",
       "question": "실제 사람도 페르소나가 본 것과 같은 곳에서 막히는가?",
-      "definition": "처음 보는 외부 .NET 개발자 5명이 T1+T2를 30분 think-aloud. 성공률, 치명적 장애, 페르소나 결과와의 일치",
+      "definition": "처음 보는 외부 .NET 개발자 5명이 `tut:first-property`+`tut:agent-handoff`를 30분 think-aloud. 성공률, 치명적 장애, 페르소나 결과와의 일치",
       "definitionVersion": 1,
       "instrument": "docs/tutorials",
       "baseline": null,
@@ -545,7 +560,15 @@
       ],
       "reviewWhen": "0.9 착수 전 (5명을 못 구하면 0.9 공개 프리뷰 외부 이슈로 대체)",
       "cadence": "on_release",
-      "history": []
+      "history": [
+        {
+          "date": "2026-12-08",
+          "field": "definition",
+          "from": "처음 보는 외부 .NET 개발자 5명이 T1+T2를 30분 think-aloud. 성공률, 치명적 장애, 페르소나 결과와의 일치",
+          "to": "처음 보는 외부 .NET 개발자 5명이 `tut:first-property`+`tut:agent-handoff`를 30분 think-aloud. 성공률, 치명적 장애, 페르소나 결과와의 일치",
+          "reason": "튜토리얼 식별자를 순서(T1~T6)에서 slug로 이전. 의미는 같아 definitionVersion은 그대로(Q73)"
+        }
+      ]
     },
     {
       "id": "ux.ttfhw",
@@ -553,7 +576,7 @@
       "promise": null,
       "milestone": "0.9",
       "question": "첫 성공까지 오래 걸리지 않는가?",
-      "definition": "ux.human-calibration 참가자의 T1 첫 green까지 시간 중앙값",
+      "definition": "ux.human-calibration 참가자의 `tut:first-property` 첫 green까지 시간 중앙값",
       "definitionVersion": 1,
       "instrument": "docs/tutorials",
       "baseline": null,
@@ -566,7 +589,15 @@
       ],
       "reviewWhen": "ux.human-calibration 실행 후",
       "cadence": "on_release",
-      "history": []
+      "history": [
+        {
+          "date": "2026-12-08",
+          "field": "definition",
+          "from": "ux.human-calibration 참가자의 T1 첫 green까지 시간 중앙값",
+          "to": "ux.human-calibration 참가자의 `tut:first-property` 첫 green까지 시간 중앙값",
+          "reason": "튜토리얼 식별자를 순서(T1~T6)에서 slug로 이전. 의미는 같아 definitionVersion은 그대로(Q73)"
+        }
+      ]
     },
     {
       "id": "ux.brownfield",

@@ -32,12 +32,17 @@ internal static class QualityCommands
         var roadmap = Quality.LoadRoadmap();
         var current = Quality.LoadCriteria();
         var (code, previousText, _) = Proc.Capture("git", ["-C", Repo.Root, "show", "HEAD:" + Quality.CriteriaPath]);
-        CriteriaFile? previous = code == 0 ? Quality.LoadCriteria(previousText) : null;
+        // 형식을 옮긴 커밋(schemaVersion 변경)에서는 이전 파일을 새 형식으로 읽을 수 없으므로 변경 규칙을 이번 한 번 건너뛴다.
+        CriteriaFile? previous = null;
+        var skipped = "";
+        if (code == 0)
+            try { previous = Quality.LoadCriteria(previousText); }
+            catch (ToolException) { skipped = " · 마지막 커밋의 형식이 달라 변경 규칙은 이번만 건너뜀(형식 이전)"; }
         var problems = Quality.Lint(roadmap, current, previous);
         foreach (var p in problems) Console.WriteLine("✗ " + p);
         var byStatus = string.Join(", ", current.Criteria.GroupBy(c => c.Status).OrderBy(g => Array.IndexOf(Quality.Statuses, g.Key)).Select(g => $"{g.Key} {g.Count()}"));
         Console.WriteLine(problems.Count == 0
-            ? $"criteria: 모두 정상 (기준 {current.Criteria.Count}개: {byStatus}){(previous is null ? " · 마지막 커밋이 없어 변경 규칙은 건너뜀" : "")}"
+            ? $"criteria: 모두 정상 (기준 {current.Criteria.Count}개: {byStatus}){(code != 0 ? " · 마지막 커밋이 없어 변경 규칙은 건너뜀" : skipped)}"
             : $"criteria: 문제 {problems.Count}건");
         return problems.Count == 0 ? 0 : 1;
     }

@@ -37,7 +37,7 @@ Decisions without an ADR:
 
 Rules in `ADR 0008`; item types in `ssot/item-types.json`.
 - An identifier is a label, not a description: never put dates, status or category in it; use fields.
-- In prose, refer to an item by its one canonical form, in backticks: `ADR 0008`, `exp:<slug>`, `crit:<id>`, `ms:<id>`, `cust:<slug>`, `req~<name>~<rev>` (`~` only for requirements). In JSON fields use the bare name. Never link ADRs by path outside generated docs.
+- In prose, refer to an item by its one canonical form, in backticks: `ADR 0008`, `exp:<slug>`, `crit:<id>`, `ms:<id>`, `cust:<slug>`, `promise:<slug>`, `tut:<slug>`, `req~<name>~<rev>` (`~` only for requirements). In JSON fields use the bare name. Never link ADRs by path outside generated docs.
 - Write each relation once, as a field on one side (e.g. `superseded-by` on the old ADR); tools generate the reverse and the indexes.
 - ADR numbers are taken just before merge. After merge, change an ADR's meaning only with a new ADR (`superseded-by` / `amended-by` on the old one).
 - `dotnet tasks.cs -- refs check` (in doctor) checks references; `refs fix` rewrites old aliases and ADR paths; `refs render` writes `docs/decisions.md`.

@@ -5,11 +5,17 @@ using RepoTools.Core;
 namespace RepoTools.Quality;
 
 /// <summary>ssot/roadmap.json: 고객과 마일스톤(순서가 곧 진행 순서)의 단일 원천.</summary>
-internal sealed record RoadmapFile(int SchemaVersion, List<Customer> Customers, List<Milestone> Milestones, List<string>? Later = null);
+internal sealed record RoadmapFile(int SchemaVersion, List<Promise> Promises, List<Customer> Customers, List<Milestone> Milestones, List<string>? Later = null);
+
+/// <summary>README "세 가지 약속"의 식별자. 문장은 README가 소유하고, 이름과 순서가 README와 같은지 refs check가 본다.</summary>
+internal sealed record Promise(string Id, string Name);
+
+/// <summary>마일스톤의 튜토리얼. 표시 번호(T1…)는 마일스톤 순서에서 계산하며 식별자가 아니다.</summary>
+internal sealed record Tutorial(string Id, string Title, string Summary);
 
 internal sealed record Customer(string Id, string Name, string Success);
 
-internal sealed record Milestone(string Id, string Name, string Scope, List<int> Promises, List<string> Customers, string? Tutorial = null, List<string>? Experiments = null);
+internal sealed record Milestone(string Id, string Name, string Scope, List<string> Promises, List<string> Customers, Tutorial? Tutorial = null, List<string>? Experiments = null);
 
 /// <summary>ssot/release-criteria.json: 무엇을 왜 재고 어디까지를 통과로 보는지의 단일 원천.</summary>
 internal sealed record CriteriaFile(int SchemaVersion, List<Criterion> Criteria);
@@ -17,7 +23,7 @@ internal sealed record CriteriaFile(int SchemaVersion, List<Criterion> Criteria)
 internal sealed record Criterion(
     string Id,
     string Category,
-    int? Promise,
+    string? Promise,
     string Milestone,
     string Question,
     string Definition,
@@ -74,6 +80,10 @@ internal static class Quality
     /// <summary>마일스톤 순서. 기준은 자기 마일스톤부터 이후 모든 마일스톤에서 유지된다.</summary>
     public static int Order(RoadmapFile r, string milestone) => r.Milestones.FindIndex(m => m.Id == milestone);
 
+    /// <summary>튜토리얼의 표시 번호 T1…: 튜토리얼이 있는 마일스톤의 순서.</summary>
+    public static string TutorialLabel(RoadmapFile r, string id) =>
+        "T" + (r.Milestones.Where(m => m.Tutorial is not null).ToList().FindIndex(m => m.Tutorial!.Id == id) + 1);
+
     /// <summary>
     /// 기준 파일 자체의 규칙(현재 상태만 보고 판정)과, 마지막 커밋과 비교한 변경 규칙을 검사한다.
     /// 반환: 문제 목록(비어 있으면 통과). 같은 입력이면 같은 순서로 같은 문제를 낸다.
@@ -81,7 +91,14 @@ internal static class Quality
     public static List<string> Lint(RoadmapFile roadmap, CriteriaFile file, CriteriaFile? previous)
     {
         var problems = new List<string>();
-        if (file.SchemaVersion != 1) problems.Add($"schemaVersion {file.SchemaVersion}은 지원하지 않습니다(1).");
+        if (file.SchemaVersion != 2) problems.Add($"schemaVersion {file.SchemaVersion}은 지원하지 않습니다(2).");
+        if (roadmap.SchemaVersion != 2) problems.Add($"roadmap schemaVersion {roadmap.SchemaVersion}은 지원하지 않습니다(2).");
+        var promiseIds = roadmap.Promises.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var g in roadmap.Promises.GroupBy(p => p.Id).Where(g => g.Count() > 1)) problems.Add($"roadmap: 약속 id 중복 '{g.Key}'");
+        foreach (var g in roadmap.Milestones.Where(m => m.Tutorial is not null).GroupBy(m => m.Tutorial!.Id).Where(g => g.Count() > 1)) problems.Add($"roadmap: 튜토리얼 id 중복 '{g.Key}'");
+        foreach (var m in roadmap.Milestones)
+            foreach (var p in m.Promises.Where(p => !promiseIds.Contains(p)))
+                problems.Add($"roadmap {m.Id}: 없는 약속 '{p}'");
 
         var milestoneIds = roadmap.Milestones.Select(m => m.Id).ToList();
         var customerIds = roadmap.Customers.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
@@ -98,6 +115,7 @@ internal static class Quality
         {
             void P(string m) => problems.Add($"{c.Id}: {m}");
             if (!milestoneIds.Contains(c.Milestone)) P($"없는 마일스톤 '{c.Milestone}'");
+            if (c.Promise is { } pr && !promiseIds.Contains(pr)) P($"없는 약속 '{pr}'");
             if (!Statuses.Contains(c.Status)) P($"알 수 없는 status '{c.Status}'");
             if (!Cadences.Contains(c.Cadence)) P($"알 수 없는 cadence '{c.Cadence}'");
             if (!Rules.Contains(c.Rule)) P($"알 수 없는 rule '{c.Rule}'");

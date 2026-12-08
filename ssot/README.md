@@ -8,7 +8,7 @@
 | `references.json` | 참조 저장소: 고정 커밋, 라이선스, 라이선스 분류(폴더), 제외 경로 | `reference fetch/status/index`, `reference/*/_LICENSE_POLICY.md`(생성). `reference/SOURCES.md`는 손으로 맞춤 | `reference status` |
 | `layout.json` | 폴더 정책: 위치마다 분류(원본, 생성물, 실험, 기록, 재생성 가능, 머신 로컬)와 목적 | `docs/repo-layout.md`(생성), `.gitignore`와 대조 | `layout check`, `doctor` |
 | `adr/` | 저장소 전체 결정(ADR). 번호는 저장소 전체에서 하나의 순번이고 병합 직전에 받음. 머리말에 상태, 주제, 관계 | `docs/decisions.md`(생성) | 리뷰, `refs check` |
-| `roadmap.json` | 고객, 마일스톤(순서가 곧 진행 순서) | `roadmap.md`의 생성 구역 | `roadmap check`, `criteria lint` |
+| `roadmap.json` | 약속 식별자(문장은 README), 고객, 마일스톤(순서가 곧 진행 순서), 마일스톤별 튜토리얼 | `roadmap.md`의 생성 구역 | `roadmap check`, `criteria lint` |
 | `release-criteria.json` | 출시 기준: 질문, 정의와 버전, 측정 장비, 기준선, 문턱값, 상태, 출처, 재검토 조건, 주기, 비용, 변경 이력 | `roadmap.md`, `release check`, (0.3부터) `*.req.md` | `criteria lint`, `release check` |
 | `roadmap.md` | 원칙 문장(사람) + 생성된 표 | 사람 | `roadmap check` |
 | `*/experiments/<slug>/experiment.json` | 실험 하나의 가설, 반증 조건, 상태, 기한, 판정, 옛 이름 | `docs/experiments.md`(생성), `roadmap.json`의 실험 ID | `experiments check` |

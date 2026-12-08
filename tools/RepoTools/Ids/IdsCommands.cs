@@ -15,13 +15,16 @@ namespace RepoTools.Ids;
 /// </summary>
 internal static partial class IdsCommands
 {
-    [GeneratedRegex(@"`(?<t>exp|crit|ms|cust):(?<n>[^`\s]+)`")]
+    [GeneratedRegex(@"`(?<t>exp|crit|ms|cust|promise|tut):(?<n>[^`\s]+)`")]
     private static partial Regex TypedRef();
+
+    [GeneratedRegex(@"^\d\. \*\*(?<name>.+?)\*\*")]
+    private static partial Regex ReadmePromise();
 
     [GeneratedRegex(@"^[a-z0-9][a-z0-9.-]*$")]
     private static partial Regex ItemName();
 
-    [GeneratedRegex(@"(?<![`\w])(?<t>exp|crit|ms|cust):[a-z0-9]")]
+    [GeneratedRegex(@"(?<![`\w])(?<t>exp|crit|ms|cust|promise|tut):[a-z0-9]")]
     private static partial Regex BareTypedRef();
 
     [GeneratedRegex(@"(?<![\w-])ADR (?<n>\d{4})(?!\d)")]
@@ -52,7 +55,7 @@ internal static partial class IdsCommands
             }
     }
 
-    sealed record Known(HashSet<string> Adrs, HashSet<string> Exps, Dictionary<string, string> Aliases, HashSet<string> Crits, HashSet<string> Milestones, HashSet<string> Customers);
+    sealed record Known(HashSet<string> Adrs, HashSet<string> Exps, Dictionary<string, string> Aliases, HashSet<string> Crits, HashSet<string> Milestones, HashSet<string> Customers, HashSet<string> Promises, HashSet<string> Tutorials);
 
     public static int Check(Args a)
     {
@@ -169,7 +172,16 @@ internal static partial class IdsCommands
             aliases,
             QualityData.LoadCriteria().Criteria.Select(c => c.Id).ToHashSet(StringComparer.Ordinal),
             roadmap.Milestones.Select(m => m.Id).ToHashSet(StringComparer.Ordinal),
-            roadmap.Customers.Select(c => c.Id).ToHashSet(StringComparer.Ordinal));
+            roadmap.Customers.Select(c => c.Id).ToHashSet(StringComparer.Ordinal),
+            roadmap.Promises.Select(p => p.Id).ToHashSet(StringComparer.Ordinal),
+            roadmap.Milestones.Where(m => m.Tutorial is not null).Select(m => m.Tutorial!.Id).ToHashSet(StringComparer.Ordinal));
+
+        // 약속: 문장은 README가 소유하고 식별자는 roadmap.json이 소유한다. 이름과 순서가 같아야 한다.
+        var readme = File.ReadAllLines(Repo.P("README.md")).SkipWhile(l => l != "## 세 가지 약속").Skip(1).TakeWhile(l => !l.StartsWith("## ", StringComparison.Ordinal))
+            .Select(l => ReadmePromise().Match(l)).Where(m => m.Success).Select(m => m.Groups["name"].Value.TrimEnd('.')).ToList();
+        var names = roadmap.Promises.Select(p => p.Name).ToList();
+        if (!readme.SequenceEqual(names))
+            problems.Add($"README.md '세 가지 약속'({string.Join(" / ", readme)})과 roadmap.json promises({string.Join(" / ", names)})의 이름·순서가 다릅니다.");
         return adrs;
     }
 
@@ -215,7 +227,7 @@ internal static partial class IdsCommands
         {
             var (t, n) = (m.Groups["t"].Value, m.Groups["n"].Value);
             if (!ItemName().IsMatch(n)) continue; // 자리표시자(`exp:<slug>`, 코드의 `{id}`, `이름`)는 규칙 설명이지 참조가 아니다
-            var set = t switch { "exp" => known.Exps, "crit" => known.Crits, "ms" => known.Milestones, _ => known.Customers };
+            var set = t switch { "exp" => known.Exps, "crit" => known.Crits, "ms" => known.Milestones, "promise" => known.Promises, "tut" => known.Tutorials, _ => known.Customers };
             if (!set.Contains(n)) problems.Add($"없는 항목 '{m.Value}'");
         }
         foreach (Match m in BareTypedRef().Matches(fixedLine))

@@ -52,9 +52,10 @@ internal static partial class RoadmapDoc
         foreach (var m in r.Milestones)
         {
             var ids = cf.Criteria.Where(c => c.Milestone == m.Id && c.Status != "retired").Select(c => $"`{c.Id}`");
-            var promises = m.Promises.Count == 0 ? "" : string.Join(", ", m.Promises.Select(p => "약속 " + p));
+            var promises = string.Join(", ", m.Promises.Select(p => $"`promise:{p}`"));
+            var tutorial = m.Tutorial is { } t ? $"{Quality.TutorialLabel(r, t.Id)} `tut:{t.Id}` {t.Title}: {t.Summary}" : "";
             var scope = m.Experiments is { Count: > 0 } ? $"{m.Scope} ({string.Join(", ", m.Experiments.Select(x => $"`exp:{x}`"))})" : m.Scope;
-            sb.Append($"| {m.Id} | {Cell(m.Name)} | {Cell(scope)} | {Cell(m.Tutorial)} | {promises} | {string.Join(", ", m.Customers.Select(c => $"`cust:{c}`"))} | {string.Join(", ", ids)} |\n");
+            sb.Append($"| {m.Id} | {Cell(m.Name)} | {Cell(scope)} | {Cell(tutorial)} | {promises} | {string.Join(", ", m.Customers.Select(c => $"`cust:{c}`"))} | {string.Join(", ", ids)} |\n");
         }
         if (r.Later is { Count: > 0 }) sb.Append($"\n1.0 이후 후보: {string.Join(", ", r.Later)}.\n");
         return sb.ToString();
