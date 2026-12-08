@@ -25,6 +25,7 @@ git으로 추적합니다. 사람이 편집하고 리뷰합니다.
 | `ssot/glossary.json` | 용어집 원본. glossary check가 사용 금지어를 검사 |  |
 | `ssot/roadmap.json` | 고객과 마일스톤(순서가 곧 진행 순서) |  |
 | `ssot/release-criteria.json` | 출시 기준의 단일 원천: 무엇을 왜 재고 어디까지를 통과로 보나. criteria lint가 변경 규칙을 검사 |  |
+| `ssot/item-types.json` | 항목 유형 등록부: 부류, 식별자 규칙, 산문 표기, 원본 위치(이 파일의 항목을 가리킴), 용어(ADR 0008) |  |
 | `docs` | 저장소 전체의 설명 문서(원본 아님). 두 컴포넌트 이상에 걸치는 것만 |  |
 | `src` | 제품 컴포넌트 |  |
 | `src/*` | 컴포넌트 하나: 프로젝트, 테스트, 벤치마크, ssot/, docs/를 함께 둠(지역성) |  |
@@ -48,6 +49,7 @@ git으로 추적하지만 직접 편집하지 않습니다. 원본에서 다시 
 | `docs/repo-layout.md` | 이 폴더 정책의 사람용 문서 | `ssot/layout.json` · `dotnet tasks.cs -- layout render` |
 | `docs/glossary.md` | 용어집의 사람용 문서 | `ssot/glossary.json` · `dotnet tasks.cs -- glossary render` |
 | `docs/experiments.md` | 모든 실험의 색인 | `*/experiments/*/experiment.json` · `dotnet tasks.cs -- experiments render` |
+| `docs/decisions.md` | ADR 머리말에서 만든 결정 색인(주제별 현재 결정과 관계): refs render | `ssot/adr/*.md, src/*/ssot/adr/*.md (머리말)` · `dotnet tasks.cs -- refs render` |
 
 ## 실험 (`experiment`)
 
@@ -55,7 +57,7 @@ git으로 추적하지만 제품 빌드에서 빠지고, 제품 프로젝트가 
 
 | 경로 | 목적 | 원천 · 재생성 |
 |---|---|---|
-| `src/*/experiments` | 한 컴포넌트의 가설을 반증하는 버리는 실험. NNNN-slug/에 experiment.json(원본), README.md(설계 노트), 코드. 번호는 저장소 전체 순번. 제품은 참조 금지 |  |
+| `src/*/experiments` | 한 컴포넌트의 가설을 반증하는 버리는 실험. <slug>/에 experiment.json(원본), README.md(설계 노트), 코드. slug는 저장소 전체에서 유일(ADR 0008). 보관하면 archive/<slug>/. 제품은 참조 금지 |  |
 | `experiments` | 여러 컴포넌트에 걸치는 가설의 실험. 규칙은 src/*/experiments와 같음 |  |
 
 ## 기록 (`record`)

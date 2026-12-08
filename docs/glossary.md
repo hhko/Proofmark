@@ -3,6 +3,14 @@
 
 Proofmark에서 쓰는 말의 정의입니다. 사용 금지어는 `dotnet tasks.cs -- glossary check`가 검사합니다.
 
+## ADR
+
+`adr` · repo
+
+결정 기록(Architecture Decision Record). 머리말에 상태, 주제, 관계를 두고, 병합한 뒤 의미를 바꾸려면 새 ADR로 대체하거나 보완한다.
+
+_관련_: Ordinal
+
 ## Agent
 
 `agent` · collab
@@ -22,6 +30,22 @@ Engine 위에서 요구사항, Property, TDD 단계를 잇고 에이전트의 �
 _쓰지 않는 말_: AI layer, integration layer
 
 _관련_: Engine, Agent, Requirement
+
+## Customer
+
+`customer` · repo
+
+Proofmark가 가치를 주려는 사람이나 에이전트의 유형(dev, pair, agent, reviewer).
+
+_관련_: Milestone
+
+## Definition version
+
+`definition-version` · repo
+
+출시 기준의 정의, 측정 장비, 기준선 중 하나라도 바뀌면 올리는 번호(definitionVersion). 의미가 같아도 오를 수 있어 리비전과 구분한다.
+
+_관련_: Release criterion, Revision
 
 ## Engine
 
@@ -43,6 +67,50 @@ _쓰지 않는 말_: spike, PoC
 
 _관련_: Requirement
 
+## Identifier
+
+`identifier` · repo
+
+항목을 가리키는, 만든 뒤 바꾸지 않는 이름. 이름표일 뿐 설명이 아니므로 바뀌는 정보(날짜, 상태, 범주)는 필드에 둔다. 문서에서는 유형별 정식 표기를 백틱 안에 쓴다.
+
+_쓰지 않는 말_: 실험 번호
+
+_관련_: Item, Ordinal
+
+## Item
+
+`item` · repo
+
+저장소에서 식별자로 부르는 단위. ADR, 실험, 출시 기준, 마일스톤, 고객, 요구사항이 항목이다. 항목의 유형은 ssot/item-types.json에 등록한다.
+
+_관련_: Item type, Identifier
+
+## Item type
+
+`item-type` · repo
+
+항목의 유형. 유형마다 부류(추가 전용 기록, 생애주기가 있는 기록, 살아 있는 정의), 식별자 규칙, 산문 표기, 원본 위치를 ssot/item-types.json에 적는다. 파일의 분류(layout.json의 kind)와는 다른 말이다.
+
+_쓰지 않는 말_: item kind
+
+_관련_: Item
+
+## Milestone
+
+`milestone` · repo
+
+출시 기준을 묶는 진행 단계(0.1, pre-0.1 등). 순서는 roadmap.json의 배열 순서다.
+
+_관련_: Release criterion, Customer
+
+## Ordinal
+
+`ordinal` · repo
+
+순서를 나타내는 표시용 번호. ADR 번호만 식별자를 겸하며, 병합 직전에 받는다.
+
+_관련_: Identifier, ADR
+
 ## Property
 
 `property` · engine, collab
@@ -53,6 +121,14 @@ _쓰지 않는 말_: PBT test
 
 _관련_: Requirement, Engine
 
+## Release criterion
+
+`criterion` · repo
+
+출시 판정에 쓰는 정량 질문 하나. 정의, 장비, 문턱값, 상태, 변경 이력을 ssot/release-criteria.json에 둔다. 지우지 않고 retired로 둔다.
+
+_관련_: Milestone, Definition version
+
 ## Requirement
 
 `requirement` · collab
@@ -62,3 +138,11 @@ _관련_: Requirement, Engine
 _쓰지 않는 말_: user story, feature request
 
 _관련_: Property
+
+## Revision
+
+`revision` · repo
+
+요구사항의 의미가 바뀔 때 사람이 올리는 번호(req~이름~리비전). 측정 장비만 바뀌어도 오르는 정의 버전과 다르다.
+
+_관련_: Requirement, Definition version

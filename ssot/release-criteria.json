@@ -105,7 +105,7 @@
         "https://github.com/jlink/shrinking-challenge",
         "docs/research/release-criteria-research.md"
       ],
-      "reviewWhen": "exp-0001(choice-sequence 축소 실험) 결론 후, 기준 라이브러리 버전 고정 시",
+      "reviewWhen": "`exp:choice-sequence-shrink` 결론 후, 기준 라이브러리 버전 고정 시",
       "cadence": "on_commit",
       "history": []
     },
@@ -148,7 +148,7 @@
         "MacIver & Donaldson, ECOOP 2020",
         "docs/research/release-criteria-research.md"
       ],
-      "reviewWhen": "exp-0001(choice-sequence 축소 실험) 결론 후",
+      "reviewWhen": "`exp:choice-sequence-shrink` 결론 후",
       "cadence": "on_commit",
       "history": []
     },
@@ -306,7 +306,7 @@
       "threshold": "100%",
       "status": "evidenced",
       "sources": [
-        "ssot/adr/0004-requirement-format.md"
+        "`ADR 0004`"
       ],
       "reviewWhen": null,
       "cadence": "on_commit",
@@ -479,7 +479,7 @@
         "https://arxiv.org/abs/2406.12045",
         "docs/research/release-criteria-research.md"
       ],
-      "reviewWhen": "exp-0002(red 검사 가치 실험) 결론 후",
+      "reviewWhen": "`exp:red-check-value` 결론 후",
       "cadence": "on_release",
       "costBudget": {
         "tokens": 20000000,
@@ -680,6 +680,48 @@
           "reason": "LLM의 사전 지식 때문에 법적 clean-room을 보장할 수 없어, 결과물 유사성 검사를 요건에 넣음(ADR 0003)"
         }
       ]
+    },
+    {
+      "id": "repo.file-split",
+      "category": "release",
+      "promise": null,
+      "milestone": "0.3",
+      "question": "한 파일에 항목을 모아 두는 원본이 아직 다루기 쉬운가?",
+      "definition": "항목을 배열로 모은 원본(release-criteria.json, roadmap.json, glossary.json 등) 각각의 항목 수와, 같은 원본 파일에서 난 병합 충돌 횟수. 문턱을 넘은 원본은 항목별 파일로 나눈다",
+      "definitionVersion": 1,
+      "instrument": "tools",
+      "baseline": null,
+      "subjectRequired": false,
+      "rule": "absolute",
+      "threshold": "원본마다 항목 50개 이하, 같은 파일 병합 충돌 2회 미만",
+      "status": "hypothesis",
+      "sources": [
+        "ADR 0008"
+      ],
+      "reviewWhen": "어느 원본이든 항목이 50개를 넘거나 같은 파일에서 병합 충돌이 두 번째로 날 때, 늦어도 0.3 착수 전",
+      "cadence": "on_milestone",
+      "history": []
+    },
+    {
+      "id": "repo.longevity-review",
+      "category": "release",
+      "promise": null,
+      "milestone": "0.1",
+      "question": "식별자와 참조 규칙이 저장소가 커져도 지켜지는가?",
+      "definition": "마일스톤마다 ADR 0008의 원칙(이름표, 원본 하나, 백틱 표기)을 점검: refs check 통과, 별칭과 폐기 용어가 늘어난 이유, 필드 대신 식별자나 산문에 숨은 관계가 있는지 표본 검토",
+      "definitionVersion": 1,
+      "instrument": null,
+      "baseline": null,
+      "subjectRequired": false,
+      "rule": "absolute",
+      "threshold": "점검 기록 있음, 고칠 것 0건 또는 ADR로 처리",
+      "status": "proposed",
+      "sources": [
+        "ADR 0008"
+      ],
+      "reviewWhen": "0.1 마일스톤 판정 전",
+      "cadence": "on_milestone",
+      "history": []
     }
   ]
 }

@@ -4,7 +4,7 @@ using System.Text.Json;
 using Exp0001.Challenges;
 using Exp0001.Engine;
 
-// exp-0001 하니스. README "방법"과 "판정에 쓰는 수"를 그대로 구현한다.
+// `exp:choice-sequence-shrink` 하니스. README "방법"과 "판정에 쓰는 수"를 그대로 구현한다.
 // 사용: dotnet run -c Release -- [--engine ours|cscheck|both] [--seeds 100] [--task id,id] [--out DIR]
 //                                 [--max-examples 10000] [--shrink-budget 50000] [--cs-iter 100000]
 
@@ -81,7 +81,7 @@ sealed record Options(string[] Engines, int Seeds, HashSet<string>? Tasks, strin
             engine == "both" ? ["ours", "cscheck"] : [engine],
             int.Parse(Get("seeds") ?? "100", CultureInfo.InvariantCulture),
             Get("task")?.Split(',').ToHashSet(StringComparer.Ordinal),
-            Get("out") ?? Path.Combine(FindRepoRoot(), "artifacts", "experiments", "exp-0001"),
+            Get("out") ?? Path.Combine(FindRepoRoot(), "artifacts", "experiments", "choice-sequence-shrink"),
             int.Parse(Get("max-examples") ?? "10000", CultureInfo.InvariantCulture),
             long.Parse(Get("shrink-budget") ?? "50000", CultureInfo.InvariantCulture),
             long.Parse(Get("cs-iter") ?? "100000", CultureInfo.InvariantCulture));
@@ -139,7 +139,7 @@ static class Summary
     public static string Build(List<IChallenge> tasks, Dictionary<string, List<Result>> results, Options opt)
     {
         var sb = new StringBuilder();
-        sb.Append(CultureInfo.InvariantCulture, $"# exp-0001 요약\n\nseed {opt.Seeds}개, 탐색 한도 {opt.MaxExamples}, 우리 축소 한도 {opt.ShrinkBudget}회, CsCheck iter {opt.CsIter}.\n\n");
+        sb.Append(CultureInfo.InvariantCulture, $"# `exp:choice-sequence-shrink` 요약\n\nseed {opt.Seeds}개, 탐색 한도 {opt.MaxExamples}, 우리 축소 한도 {opt.ShrinkBudget}회, CsCheck iter {opt.CsIter}.\n\n");
         sb.Append("| 과제 | 엔진 | 찾음 | 최소 도달 | 찾은 것 중 도달 | 최소보다 작음(정의 오류) | 한도 도달 | 축소 호출 중앙값 | 크기 중앙값 예 |\n|---|---|---|---|---|---|---|---|---|\n");
         var reached = new Dictionary<string, int>();
         var ratios = new List<double>();

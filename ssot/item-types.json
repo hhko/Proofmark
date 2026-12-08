@@ -1,0 +1,103 @@
+{
+  "$schema": "schemas/item-types.schema.json",
+  "schemaVersion": 1,
+  "types": [
+    {
+      "id": "adr",
+      "term": "adr",
+      "class": "lifecycle",
+      "identifier": "4자리 순번(병합 직전에 받음) + 파일 이름의 slug. 순번이 식별자를 겸하는 유일한 유형",
+      "prose": "`ADR NNNN`",
+      "layout": [
+        "ssot/adr",
+        "src/*/ssot/adr"
+      ],
+      "note": "상태(proposed, accepted, superseded, deprecated)와 관계(superseded-by, amended-by)는 머리말 필드. 병합 뒤 의미를 바꾸려면 새 ADR"
+    },
+    {
+      "id": "exp",
+      "term": "experiment",
+      "class": "lifecycle",
+      "identifier": "slug = 폴더 이름. 날짜는 created, started 필드",
+      "prose": "`exp:<slug>`",
+      "layout": [
+        "experiments",
+        "src/*/experiments"
+      ],
+      "note": "보관하면 <experiments>/archive/<slug>/로 옮기고 태그 exp/<slug>. 옛 이름은 aliases"
+    },
+    {
+      "id": "req",
+      "term": "requirement",
+      "class": "living",
+      "identifier": "이름 + 리비전 (OpenFastTrace 문법)",
+      "prose": "`req~<name>~<rev>`",
+      "layout": [],
+      "versioning": "revision",
+      "note": "물결표는 요구사항에만 쓴다. *.req.md 위치는 0.3에서 layout.json에 등록"
+    },
+    {
+      "id": "crit",
+      "term": "criterion",
+      "class": "living",
+      "identifier": "범주 약어.이름. 접두 약어는 만들 때의 힌트일 뿐 category 필드와 대조하지 않는다",
+      "prose": "`crit:<id>`",
+      "layout": [
+        "ssot/release-criteria.json"
+      ],
+      "versioning": "definitionVersion",
+      "note": "지우지 않고 status retired. 0.3부터 같은 이름을 *.req.md에서 이어 쓴다"
+    },
+    {
+      "id": "ms",
+      "term": "milestone",
+      "class": "living",
+      "identifier": "SemVer 또는 pre-<버전>",
+      "prose": "`ms:<id>`",
+      "layout": [
+        "ssot/roadmap.json"
+      ],
+      "note": "순서는 roadmap.json의 배열 순서"
+    },
+    {
+      "id": "cust",
+      "term": "customer",
+      "class": "living",
+      "identifier": "slug",
+      "prose": "`cust:<slug>`",
+      "layout": [
+        "ssot/roadmap.json"
+      ]
+    },
+    {
+      "id": "promise",
+      "class": "living",
+      "identifier": "README의 순서(1~3)",
+      "prose": "`약속 N`",
+      "layout": [
+        "README.md"
+      ],
+      "note": "README.md가 문장을 소유한다. 기준의 promise 필드는 정수"
+    },
+    {
+      "id": "tutorial",
+      "class": "living",
+      "identifier": "T1~T6, 로드맵 순서",
+      "prose": "`TN`",
+      "layout": [
+        "ssot/roadmap.json",
+        "docs/tutorials"
+      ]
+    },
+    {
+      "id": "release",
+      "class": "append-only",
+      "identifier": "SemVer",
+      "prose": "`rel:<version>`",
+      "layout": [
+        "releases"
+      ],
+      "note": "출시 커밋에서 추가만 한다"
+    }
+  ]
+}

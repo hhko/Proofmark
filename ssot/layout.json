@@ -79,6 +79,11 @@
       "purpose": "출시 기준의 단일 원천: 무엇을 왜 재고 어디까지를 통과로 보나. criteria lint가 변경 규칙을 검사"
     },
     {
+      "path": "ssot/item-types.json",
+      "kind": "source",
+      "purpose": "항목 유형 등록부: 부류, 식별자 규칙, 산문 표기, 원본 위치(이 파일의 항목을 가리킴), 용어(ADR 0008)"
+    },
+    {
       "path": "docs",
       "kind": "source",
       "purpose": "저장소 전체의 설명 문서(원본 아님). 두 컴포넌트 이상에 걸치는 것만"
@@ -125,7 +130,7 @@
     {
       "path": "src/*/experiments",
       "kind": "experiment",
-      "purpose": "한 컴포넌트의 가설을 반증하는 버리는 실험. NNNN-slug/에 experiment.json(원본), README.md(설계 노트), 코드. 번호는 저장소 전체 순번. 제품은 참조 금지"
+      "purpose": "한 컴포넌트의 가설을 반증하는 버리는 실험. <slug>/에 experiment.json(원본), README.md(설계 노트), 코드. slug는 저장소 전체에서 유일(ADR 0008). 보관하면 archive/<slug>/. 제품은 참조 금지"
     },
     {
       "path": "src/*/benchmarks/baselines",
@@ -163,6 +168,13 @@
       "origin": "*/experiments/*/experiment.json",
       "regenerate": "dotnet tasks.cs -- experiments render",
       "purpose": "모든 실험의 색인"
+    },
+    {
+      "path": "docs/decisions.md",
+      "kind": "generated",
+      "purpose": "ADR 머리말에서 만든 결정 색인(주제별 현재 결정과 관계): refs render",
+      "origin": "ssot/adr/*.md, src/*/ssot/adr/*.md (머리말)",
+      "regenerate": "dotnet tasks.cs -- refs render"
     },
     {
       "path": "releases",

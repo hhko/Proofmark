@@ -1,6 +1,7 @@
 using System.Text;
 using RepoTools.Experiments;
 using RepoTools.Glossary;
+using RepoTools.Ids;
 using RepoTools.Layout;
 using RepoTools.Quality;
 using RepoTools.Reference;
@@ -35,6 +36,9 @@ internal static class Cli
                 "release" when a.Sub() == "check" => QualityCommands.ReleaseCheck(a),
                 "experiments" when a.Sub() == "check" => ExperimentsCommands.Check(a),
                 "experiments" when a.Sub() == "render" => ExperimentsCommands.Render(a),
+                "refs" when a.Sub() == "check" => IdsCommands.Check(a),
+                "refs" when a.Sub() == "fix" => IdsCommands.Fix(a),
+                "refs" when a.Sub() == "render" => IdsCommands.Render(a),
                 "doctor" => Doctor(a),
                 _ => Fail("알 수 없는 명령: " + string.Join(' ', args) + Environment.NewLine + Help),
             });
@@ -46,7 +50,7 @@ internal static class Cli
         }
     }
 
-    /// <summary>저장소 상태 종합 점검: 폴더 정책, 용어, 기준, 로드맵 문서, 실험, 참조 소스. 하나라도 문제가 있으면 1.</summary>
+    /// <summary>저장소 상태 종합 점검: 폴더 정책, 용어, 기준, 로드맵 문서, 실험, 항목 참조, 참조 소스. 하나라도 문제가 있으면 1.</summary>
     static int Doctor(Args a)
     {
         a.Only();
@@ -59,8 +63,10 @@ internal static class Cli
         Console.WriteLine();
         var experiments = ExperimentsCommands.Check(a);
         Console.WriteLine();
+        var refs = IdsCommands.Check(a);
+        Console.WriteLine();
         var reference = ReferenceCommands.Status(a);
-        return layout == 0 && glossary == 0 && criteria == 0 && roadmap == 0 && experiments == 0 && reference == 0 ? 0 : 1;
+        return layout == 0 && glossary == 0 && criteria == 0 && roadmap == 0 && experiments == 0 && refs == 0 && reference == 0 ? 0 : 1;
     }
 
     static int Fail(string message)
@@ -93,10 +99,15 @@ internal static class Cli
           criteria lint                               기준 규칙 + 마지막 커밋 대비 변경 규칙 검사
           release check    [--milestone 0.1]          마일스톤까지의 기준 판정 (0 통과, 1 실패, 2 남은 작업)
 
-        실험 (*/experiments/NNNN-slug/experiment.json이 원본)
-          experiments check                           번호, 상태, 기한, 결론 요건, 보관 태그, 색인 일치 검사
+        실험 (*/experiments/<id>/experiment.json이 원본, 보관하면 */experiments/archive/<id>/)
+          experiments check                           식별자, 상태, 기한, 결론 요건, 보관 위치와 태그, 색인 일치 검사
           experiments render [--dry-run]              docs/experiments.md 생성
 
-          doctor                                      layout + glossary + criteria + roadmap + experiments + reference 검사
+        항목 식별자와 참조 (ssot/item-types.json이 등록부, ADR 0008)
+          refs check                                  ADR 머리말, 식별자 유일성, 문서 속 참조 실재, 옛 이름과 ADR 경로, 결정 색인 일치 검사
+          refs fix         [--dry-run]                옛 이름과 ADR 경로를 정식 표기로 고치기
+          refs render      [--dry-run]                docs/decisions.md(결정 색인) 생성
+
+          doctor                                      layout + glossary + criteria + roadmap + experiments + refs + reference 검사
         """;
 }

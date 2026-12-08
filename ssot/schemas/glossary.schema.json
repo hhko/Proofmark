@@ -25,10 +25,12 @@
         "properties": {
           "id": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
           "term": { "type": "string" },
-          "context": { "type": "array", "items": { "enum": ["engine", "collab"] }, "minItems": 1 },
+          "context": { "type": "array", "items": { "enum": ["engine", "collab", "repo"] }, "minItems": 1, "description": "repo: 제품이 아니라 저장소 운영에서 쓰는 말" },
           "definition": { "type": "string" },
           "avoid": { "type": "array", "items": { "type": "string" }, "description": "대신 쓰면 안 되는 말. 영문은 단어 단위, 대소문자 무시" },
-          "related": { "type": "array", "items": { "type": "string" } }
+          "related": { "type": "array", "items": { "type": "string" } },
+          "status": { "enum": ["active", "deprecated"], "description": "없으면 active. deprecated면 이 용어 이름이 쓰지 않을 말이 된다" },
+          "replacedBy": { "type": "string", "description": "폐기된 용어 대신 쓸 살아 있는 용어 id" }
         }
       }
     }

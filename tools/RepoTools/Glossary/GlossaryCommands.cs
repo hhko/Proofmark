@@ -15,9 +15,7 @@ internal static class GlossaryCommands
         var file = Glossary.Load();
         var include = file.Scope.Include.Select(Glossary.Glob).ToList();
         var exclude = (file.Scope.Exclude ?? []).Select(Glossary.Glob).ToList();
-        var rules = file.Terms
-            .SelectMany(t => (t.Avoid ?? []).Select(w => (Word: w, Term: t, Regex: Glossary.Pattern(w))))
-            .ToList();
+        var rules = Glossary.AvoidList(file).Select(x => (x.Word, x.Term, Regex: Glossary.Pattern(x.Word))).ToList();
 
         var (code, output, err) = Proc.Capture("git", ["-C", Repo.Root, "ls-files", "--cached", "--others", "--exclude-standard"]);
         if (code != 0) throw new ToolException("git ls-files 실패: " + err.Trim());

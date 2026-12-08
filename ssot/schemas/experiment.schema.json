@@ -2,22 +2,109 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Experiment (one throwaway hypothesis test)",
   "type": "object",
-  "required": ["schemaVersion", "id", "title", "hypothesis", "falsification", "status", "criteria"],
+  "required": [
+    "schemaVersion",
+    "id",
+    "title",
+    "created",
+    "hypothesis",
+    "falsification",
+    "status",
+    "criteria"
+  ],
   "additionalProperties": false,
   "properties": {
-    "$schema": { "type": "string" },
-    "schemaVersion": { "const": 1 },
-    "id": { "type": "string", "pattern": "^exp-\\d{4}$", "description": "폴더 번호와 같음. 저장소 전체 순번" },
-    "title": { "type": "string" },
-    "hypothesis": { "type": "string", "description": "반증할 수 있는 문장" },
-    "falsification": { "type": "string", "description": "어떤 결과가 나오면 가설을 버리는가. 실행 전에 확정" },
-    "status": { "enum": ["proposed", "running", "concluded", "archived"] },
-    "started": { "type": ["string", "null"], "format": "date" },
-    "deadline": { "type": ["string", "null"], "format": "date" },
-    "criteria": { "type": "array", "items": { "type": "string" }, "description": "이 실험이 근거를 줄 release-criteria.json의 기준 ID" },
-    "verdict": { "enum": ["confirmed", "refuted", "inconclusive", null] },
-    "result": { "type": ["string", "null"] },
-    "adr": { "type": ["string", "null"], "description": "결정이 바뀌었으면 그 ADR 경로" },
-    "archiveTag": { "type": ["string", "null"], "description": "보관 시 코드가 있던 마지막 커밋의 태그(exp/NNNN)" }
+    "$schema": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "const": 2
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "description": "폴더 이름과 같은 slug. 저장소 전체에서 유일하고 만든 뒤 바꾸지 않는다(ADR 0008)"
+    },
+    "title": {
+      "type": "string"
+    },
+    "created": {
+      "type": "string",
+      "format": "date",
+      "description": "만든 날. 정보용이며 순서 판단에 쓰지 않는다"
+    },
+    "hypothesis": {
+      "type": "string",
+      "description": "반증할 수 있는 문장"
+    },
+    "falsification": {
+      "type": "string",
+      "description": "어떤 결과가 나오면 가설을 버리는가. 실행 전에 확정"
+    },
+    "status": {
+      "enum": [
+        "proposed",
+        "running",
+        "concluded",
+        "archived"
+      ]
+    },
+    "started": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "deadline": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    },
+    "criteria": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "이 실험이 근거를 줄 release-criteria.json의 기준 ID"
+    },
+    "verdict": {
+      "enum": [
+        "confirmed",
+        "refuted",
+        "inconclusive",
+        null
+      ]
+    },
+    "result": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "adr": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^\\d{4}$", "description": "결정이 바뀌었으면 그 ADR 번호(NNNN)"
+    },
+    "archiveTag": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^exp/[a-z0-9-]+$",
+      "description": "보관 시 코드가 있던 마지막 커밋의 태그 exp/<id>"
+    },
+    "aliases": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "옛 식별자. 바꿀 수 없는 기록(커밋 메시지 등)을 위해 남긴다. refs fix가 문서의 옛 이름을 현재 이름으로 고친다"
+    }
   }
 }

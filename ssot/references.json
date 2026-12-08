@@ -157,7 +157,7 @@
       "commit": "54c577b0ab68e3f83da4175af412745b5964bb10",
       "license": "NONE",
       "licenseFile": null,
-      "note": "Benchmark task definitions for exp-0001. No license: cite only; restate tasks in our own words, copy no text or code."
+      "note": "Benchmark task definitions for `exp:choice-sequence-shrink`. No license: cite only; restate tasks in our own words, copy no text or code."
     }
   ]
 }

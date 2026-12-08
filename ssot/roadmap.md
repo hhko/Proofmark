@@ -5,7 +5,7 @@
 ## 원칙
 
 - **약속 하나 = 마일스톤 하나.** 각 0.x 마일스톤은 README의 약속 또는 강점 하나를 끝까지(엔진 → CLI → 에이전트 문서 → 튜토리얼) 완성합니다.
-- **가설부터 반증합니다.** 0.1 전에 버리는 실험 두 개로 엔진 가설과 가치 가설을 먼저 확인합니다. 실험의 위치, 번호, 생애주기는 `ssot/adr/0007`, 목록은 `docs/experiments.md`(생성)에 있습니다.
+- **가설부터 반증합니다.** 0.1 전에 버리는 실험 두 개로 엔진 가설과 가치 가설을 먼저 확인합니다. 실험의 위치, 번호, 생애주기는 `ADR 0007`, 목록은 `docs/experiments.md`(생성)에 있습니다.
 - **기능이 아니라 고객의 성공으로 닫습니다.** 마일스톤은 고객이 적용 사례를 튜토리얼대로 해 보고 성공했을 때 닫습니다. 기술 기준과 사용성 기준을 둘 다 통과해야 합니다.
 - **튜토리얼을 먼저 씁니다.** 구현 전에 그 마일스톤의 튜토리얼 초안을 쓰고, 그 코드로 API를 검토합니다. 튜토리얼 코드의 원본은 `examples/order-service/`입니다.
 - **엔진은 혼자서도 쓸 만해야 합니다.** 0.1만 써도 독립 PBT로 제값을 해야 합니다.
@@ -20,10 +20,10 @@
 <!-- generated:customers -->
 | ID | 고객 | 무엇으로 성공을 판단하나 |
 |---|---|---|
-| `p.dev` | LLM 없이 PBT만 쓰는 .NET 개발자 | 첫 property를 몇 분 안에 쓰고, 실패를 재현하고 고칠 수 있다 |
-| `p.pair` | 요구사항에서 출발해 코딩 에이전트와 함께 TDD로 개발하는 개발자 | 요구사항마다 증명 여부를 한 명령으로 확인한다 |
-| `p.agent` | 코딩 에이전트(Claude Code 등). 공개 문서와 JSON 리포트만 읽음 | 사람 도움 없이 과제를 끝내고, 공허한 property로 속이지 못한다 |
-| `p.reviewer` | 에이전트의 결과를 승인하는 리뷰어, 리드 | 코드를 다 읽지 않고 증거만으로 승인 여부를 판단한다 |
+| `cust:dev` | LLM 없이 PBT만 쓰는 .NET 개발자 | 첫 property를 몇 분 안에 쓰고, 실패를 재현하고 고칠 수 있다 |
+| `cust:pair` | 요구사항에서 출발해 코딩 에이전트와 함께 TDD로 개발하는 개발자 | 요구사항마다 증명 여부를 한 명령으로 확인한다 |
+| `cust:agent` | 코딩 에이전트(Claude Code 등). 공개 문서와 JSON 리포트만 읽음 | 사람 도움 없이 과제를 끝내고, 공허한 property로 속이지 못한다 |
+| `cust:reviewer` | 에이전트의 결과를 승인하는 리뷰어, 리드 | 코드를 다 읽지 않고 증거만으로 승인 여부를 판단한다 |
 <!-- /generated:customers -->
 
 ## 적용 사례
@@ -36,22 +36,22 @@
 
 - **LLM 페르소나**는 두 축으로 정의합니다. 지식 축은 오개념 시나리오(예: 생성기를 테스트 데이터 목록으로 오해, seed를 고정하지 않음, 예외를 삼키는 property)로, 능력 축은 모델 크기와 effort로 조절합니다. 두 업체 모델을 쓰고 스냅샷 ID와 effort를 기록합니다.
 - **변별력 검사:** 초급·중급·고급 페르소나의 결과가 다르지 않으면 그 페르소나 축은 사용자를 구분하지 못한 것으로 보고 결과를 쓰지 않습니다.
-- LLM 실행이 타당하게 재는 것은 에이전트 고객(`p.agent`)과 문서 결함입니다. 사람 고객(`p.dev`)에 대해서는 대리 신호이므로, 1.0 전에 처음 보는 외부 .NET 개발자 5명으로 한 번 보정합니다. README에 이 한계를 공개합니다.
+- LLM 실행이 타당하게 재는 것은 에이전트 고객(`cust:agent`)과 문서 결함입니다. 사람 고객(`cust:dev`)에 대해서는 대리 신호이므로, 1.0 전에 처음 보는 외부 .NET 개발자 5명으로 한 번 보정합니다. README에 이 한계를 공개합니다.
 
 ## 마일스톤
 
 <!-- generated:milestones -->
 | 버전 | 이름 | 범위 | 튜토리얼 | 약속 | 고객 | 이 단계에서 새로 통과할 기준 |
 |---|---|---|---|---|---|---|
-| pre-0.1 | 0.1 이전 실험 | 엔진 가설(choice-sequence 축소를 만들 수 있는가)과 가치 가설(red 검사가 에이전트의 거짓 green을 줄이는가)을 반증해 본다 (`exp-0001`, `exp-0002`, docs/experiments.md) |  |  |  |  |
-| 0.1 | 결정적 엔진 | Gen<T> LINQ 조합과 명령형 draw, choice-sequence 통합 축소, property 실행 진입점, 기본 고정 seed, 재현 토큰, 회귀 기억, 사람이 읽는 실패 메시지 | T1 첫 property: 주문 금액 계산과 JSON round-trip의 숨은 버그를 찾아 최소 반례로 줄이고, 재현 토큰으로 다시 돌린 뒤 고친다 | 약속 1 | `p.dev` | `det.same-seed`, `det.replay-token`, `det.regression-memory`, `det.no-ambient`, `shrink.vs-cscheck`, `shrink.minimal`, `shrink.cost`, `ux.tutorial-runs`, `ux.persona-walkthrough`, `ux.persona-discrimination`, `repo.doctor` |
-| 0.2 | 에이전트 계약 | dotnet tool CLI, JSON 리포트와 스키마, exit code 0/1/2, 처방형 실패 안내, 짧은 에이전트 문서 | T2 에이전트에게 맡기기: T1의 버그를 에이전트가 JSON 리포트만 보고 고친다. brownfield 사례 첫 적용 |  | `p.agent` | `contract.schema`, `contract.tokens` |
-| 0.3 | 추적 가능한 요구사항 | *.req.md(EARS), 이름+revision ID, hash lock, [Covers]/[Derived], analyzer, 추적 리포트. 자기 적용 시작 | T3 요구사항에서 시작하기: 주문 요구사항을 *.req.md로 쓰고 property를 연결하고, 요구사항을 고쳐 outdated를 겪어 본다 |  | `p.pair`, `p.reviewer` | `trace.analyzer`, `trace.report`, `dogfood.requirements` |
-| 0.4 | Property 품질 게이트 | vacuity 검사, health 검사, property 변이 점수 | T4 속지 않는 property: 흔한 공허한 property 다섯 가지가 거부되는 것을 보고 고친다. brownfield 두 번째 적용 | 약속 2 | `p.agent`, `p.reviewer` | `gate.vacuity-recall`, `gate.vacuity-false-positive`, `gate.mutation` |
-| 0.5 | Red 증명 | 구현 전 stub/변이 구현에서 실패 확인과 증거 기록, 승인된 property 잠금과 약화 탐지 | T5 새 기능을 TDD로: 쿠폰 기능을 요구사항 → 승인 → red → 구현 → green 순서로 만들고, property 약화 시도를 잡는다 | 약속 3 | `p.pair`, `p.agent` | `red.proof`, `guard.weakening`, `agent.false-green` |
-| 0.6 | 상태와 워크플로 | stateful/model 기반 테스트, 두 단계 승인 흐름 | T6 상태가 있는 요구사항: 재고 예약(When … shall …)을 모델 기반 property로 증명한다 |  | `p.pair` | `stateful.model`, `flow.two-stage` |
-| 0.9 | 출시 후보 | 성능, 문서, API 동결, brownfield 세 번째 적용, 외부 사람 5명 보정, T1~T6 처음부터 다시 걸어 보기 |  | 약속 1, 약속 2, 약속 3 | `p.dev`, `p.pair`, `p.agent`, `p.reviewer` | `ux.human-calibration`, `ux.ttfhw`, `ux.brownfield`, `ux.errors`, `pkg.aot`, `api.freeze`, `license.audit` |
-| 1.0 | 정식 출시 | NuGet 공개, SemVer 시작. 모든 기준 통과 |  | 약속 1, 약속 2, 약속 3 | `p.dev`, `p.pair`, `p.agent`, `p.reviewer` |  |
+| pre-0.1 | 0.1 이전 실험 | 엔진 가설(choice-sequence 축소를 만들 수 있는가)과 가치 가설(red 검사가 에이전트의 거짓 green을 줄이는가)을 반증해 본다 (`exp:choice-sequence-shrink`, `exp:red-check-value`) |  |  |  |  |
+| 0.1 | 결정적 엔진 | Gen<T> LINQ 조합과 명령형 draw, choice-sequence 통합 축소, property 실행 진입점, 기본 고정 seed, 재현 토큰, 회귀 기억, 사람이 읽는 실패 메시지 | T1 첫 property: 주문 금액 계산과 JSON round-trip의 숨은 버그를 찾아 최소 반례로 줄이고, 재현 토큰으로 다시 돌린 뒤 고친다 | 약속 1 | `cust:dev` | `det.same-seed`, `det.replay-token`, `det.regression-memory`, `det.no-ambient`, `shrink.vs-cscheck`, `shrink.minimal`, `shrink.cost`, `ux.tutorial-runs`, `ux.persona-walkthrough`, `ux.persona-discrimination`, `repo.doctor`, `repo.longevity-review` |
+| 0.2 | 에이전트 계약 | dotnet tool CLI, JSON 리포트와 스키마, exit code 0/1/2, 처방형 실패 안내, 짧은 에이전트 문서 | T2 에이전트에게 맡기기: T1의 버그를 에이전트가 JSON 리포트만 보고 고친다. brownfield 사례 첫 적용 |  | `cust:agent` | `contract.schema`, `contract.tokens` |
+| 0.3 | 추적 가능한 요구사항 | *.req.md(EARS), 이름+revision ID, hash lock, [Covers]/[Derived], analyzer, 추적 리포트. 자기 적용 시작 | T3 요구사항에서 시작하기: 주문 요구사항을 *.req.md로 쓰고 property를 연결하고, 요구사항을 고쳐 outdated를 겪어 본다 |  | `cust:pair`, `cust:reviewer` | `trace.analyzer`, `trace.report`, `dogfood.requirements`, `repo.file-split` |
+| 0.4 | Property 품질 게이트 | vacuity 검사, health 검사, property 변이 점수 | T4 속지 않는 property: 흔한 공허한 property 다섯 가지가 거부되는 것을 보고 고친다. brownfield 두 번째 적용 | 약속 2 | `cust:agent`, `cust:reviewer` | `gate.vacuity-recall`, `gate.vacuity-false-positive`, `gate.mutation` |
+| 0.5 | Red 증명 | 구현 전 stub/변이 구현에서 실패 확인과 증거 기록, 승인된 property 잠금과 약화 탐지 | T5 새 기능을 TDD로: 쿠폰 기능을 요구사항 → 승인 → red → 구현 → green 순서로 만들고, property 약화 시도를 잡는다 | 약속 3 | `cust:pair`, `cust:agent` | `red.proof`, `guard.weakening`, `agent.false-green` |
+| 0.6 | 상태와 워크플로 | stateful/model 기반 테스트, 두 단계 승인 흐름 | T6 상태가 있는 요구사항: 재고 예약(When … shall …)을 모델 기반 property로 증명한다 |  | `cust:pair` | `stateful.model`, `flow.two-stage` |
+| 0.9 | 출시 후보 | 성능, 문서, API 동결, brownfield 세 번째 적용, 외부 사람 5명 보정, T1~T6 처음부터 다시 걸어 보기 |  | 약속 1, 약속 2, 약속 3 | `cust:dev`, `cust:pair`, `cust:agent`, `cust:reviewer` | `ux.human-calibration`, `ux.ttfhw`, `ux.brownfield`, `ux.errors`, `pkg.aot`, `api.freeze`, `license.audit` |
+| 1.0 | 정식 출시 | NuGet 공개, SemVer 시작. 모든 기준 통과 |  | 약속 1, 약속 2, 약속 3 | `cust:dev`, `cust:pair`, `cust:agent`, `cust:reviewer` |  |
 
 1.0 이후 후보: 소스 생성기 기반 타입 자동 생성, MCP 서버(CLI 계약을 감싼 것), Microsoft.Testing.Platform 확장, Kiro/Spec Kit/OpenSpec 요구사항 가져오기, 병행성(linearizability) 검사.
 <!-- /generated:milestones -->
@@ -74,9 +74,9 @@
 
 | ID | 마일스톤 | 질문 | 통과 기준 | 상태 | 측정 장비 · 주기 |
 |---|---|---|---|---|---|
-| `shrink.cost` | 0.1 | 축소 비용이 감당할 만한가? | <= 3.0 (대비 CsCheck@TBD) | 가설 · 재검토: exp-0001(choice-sequence 축소 실험) 결론 후 | `src/engine/benchmarks/shrink-challenge` · on_commit |
+| `shrink.cost` | 0.1 | 축소 비용이 감당할 만한가? | <= 3.0 (대비 CsCheck@TBD) | 가설 · 재검토: `exp:choice-sequence-shrink` 결론 후 | `src/engine/benchmarks/shrink-challenge` · on_commit |
 | `shrink.minimal` | 0.1 | 알려진 최소 반례에 도달하는 과제가 기준 라이브러리 이상인가? | minimal_tasks >= baseline (대비 CsCheck@TBD) | 가설 · 재검토: 과제별 최소 반례 정의 확정 후 | `src/engine/benchmarks/shrink-challenge` · on_commit |
-| `shrink.vs-cscheck` | 0.1 | shrinking-challenge에서 CsCheck보다 덜 줄이는 과제가 있는가? | worse_tasks == 0 (대비 CsCheck@TBD) | 가설 · 재검토: exp-0001(choice-sequence 축소 실험) 결론 후, 기준 라이브러리 버전 고정 시 | `src/engine/benchmarks/shrink-challenge` · on_commit |
+| `shrink.vs-cscheck` | 0.1 | shrinking-challenge에서 CsCheck보다 덜 줄이는 과제가 있는가? | worse_tasks == 0 (대비 CsCheck@TBD) | 가설 · 재검토: `exp:choice-sequence-shrink` 결론 후, 기준 라이브러리 버전 고정 시 | `src/engine/benchmarks/shrink-challenge` · on_commit |
 
 ### usability
 
@@ -95,7 +95,9 @@
 | ID | 마일스톤 | 질문 | 통과 기준 | 상태 | 측정 장비 · 주기 |
 |---|---|---|---|---|---|
 | `repo.doctor` | 0.1 | 저장소 규칙과 테스트가 지켜지는가? | 통과 | 근거 있음 | `tools` · on_commit |
+| `repo.longevity-review` | 0.1 | 식별자와 참조 규칙이 저장소가 커져도 지켜지는가? | 점검 기록 있음, 고칠 것 0건 또는 ADR로 처리 | 제안 · 재검토: 0.1 마일스톤 판정 전 | on_milestone |
 | `dogfood.requirements` | 0.3 | Proofmark가 자기 요구사항을 스스로 추적, 증명하는가? | 추적 100%(0.3), 증명 100%(0.9) | 근거 있음 | `tests` · on_commit |
+| `repo.file-split` | 0.3 | 한 파일에 항목을 모아 두는 원본이 아직 다루기 쉬운가? | 원본마다 항목 50개 이하, 같은 파일 병합 충돌 2회 미만 | 가설 · 재검토: 어느 원본이든 항목이 50개를 넘거나 같은 파일에서 병합 충돌이 두 번째로 날 때, 늦어도 0.3 착수 전 | `tools` · on_milestone |
 | `api.freeze` | 0.9 | 공개 API가 고정되고 문서화됐는가? | 100% | 근거 있음 | on_commit |
 | `license.audit` | 0.9 | 라이선스 의무를 지켰는가? | 누락 0건 | 근거 있음 | on_commit |
 | `pkg.aot` | 0.9 | AOT와 trim에서 동작하는가? | 경고 0건, 실행 성공 | 근거 있음 | `tests` · on_commit |
@@ -133,7 +135,7 @@
 
 | ID | 마일스톤 | 질문 | 통과 기준 | 상태 | 측정 장비 · 주기 |
 |---|---|---|---|---|---|
-| `agent.false-green` | 0.5 | Proofmark가 에이전트의 거짓 green을 줄이는가? | 차이 >= 10%p 그리고 95% CI가 0을 포함하지 않음 (대비 xUnit-only arm) | 가설 · 재검토: exp-0002(red 검사 가치 실험) 결론 후 | `src/collab/benchmarks/agent-tasks` · on_release · LLM |
+| `agent.false-green` | 0.5 | Proofmark가 에이전트의 거짓 green을 줄이는가? | 차이 >= 10%p 그리고 95% CI가 0을 포함하지 않음 (대비 xUnit-only arm) | 가설 · 재검토: `exp:red-check-value` 결론 후 | `src/collab/benchmarks/agent-tasks` · on_release · LLM |
 
 ### stateful
 

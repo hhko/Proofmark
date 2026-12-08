@@ -25,24 +25,30 @@ Single entry point: `dotnet tasks.cs -- <command>` (Linux/macOS: `./tasks.cs <co
 
 ## Decisions so far
 
-- Mission and vision: `README.md` owns the text; rationale in `ssot/adr/0005`. Judge every feature against the three promises there.
+Decisions with an ADR: see `docs/decisions.md` (generated from ADR front matter; current decisions by topic). Judge every feature against the three promises in `README.md` (`ADR 0005`).
+Decisions without an ADR:
 - Package/repository name: **Proofmark** (2026-12-08). "proof" = the deterministic test, "mark" = the traceable evidence left only after passing. NuGet ID free; npm/PyPI `proofmark` exist in the adjacent LLM-output-quality space (accepted; differentiate in README).
 - Package license: **MIT** (2026-12-08, changed from Apache-2.0), `Copyright (c) 2026 The Proofmark Authors` (contributors are recorded in git history). No NOTICE file.
-- Own engine + separate collaboration layer: `ssot/adr/0001`. The package never calls an LLM: `ssot/adr/0002`.
-- Engine shrinking: choice-sequence IR, independent implementation (not legal clean-room: the LLM may have seen the code; similarity-checked instead): `src/engine/ssot/adr/0003`.
 - Collaboration layer channel: `dotnet tool` CLI first (exit 0 pass / 1 fail / 2 work left, JSON report) + short agent docs (AGENTS.md, llms.txt, one-page skill). MCP server later, wrapping the same contract.
-- Roadmap, quantitative criteria and records: `ssot/adr/0006`. Folder principle and experiments: `ssot/adr/0007`.
-- Requirement format: `*.req.md`, one EARS sentence each, IDs `req~<name>~<rev>`, content-hash lock, `[Covers]` + analyzer: `ssot/adr/0004`.
 - Test framework integration: the engine is framework-agnostic (a failing property throws, so it runs under xUnit, NUnit, MSTest or TUnit with no adapter). JSON report and exit codes belong to the collaboration CLI. No framework adapters in the MVP; a Microsoft.Testing.Platform extension is the first candidate afterwards.
 - Target: net11.0 only, C# 15 (`LangVersion=15`), AOT/trim compatible (source generators, no reflection).
 
+## Identifiers and references
+
+Rules in `ADR 0008`; item types in `ssot/item-types.json`.
+- An identifier is a label, not a description: never put dates, status or category in it; use fields.
+- In prose, refer to an item by its one canonical form, in backticks: `ADR 0008`, `exp:<slug>`, `crit:<id>`, `ms:<id>`, `cust:<slug>`, `req~<name>~<rev>` (`~` only for requirements). In JSON fields use the bare name. Never link ADRs by path outside generated docs.
+- Write each relation once, as a field on one side (e.g. `superseded-by` on the old ADR); tools generate the reverse and the indexes.
+- ADR numbers are taken just before merge. After merge, change an ADR's meaning only with a new ADR (`superseded-by` / `amended-by` on the old one).
+- `dotnet tasks.cs -- refs check` (in doctor) checks references; `refs fix` rewrites old aliases and ADR paths; `refs render` writes `docs/decisions.md`.
+
 ## Repository layout
 
-Principle: locality. Place a file by what it changes together with; only what spans two or more components, or what a tool requires at the root, goes to the root (`ssot/adr/0007`).
+Principle: locality. Place a file by what it changes together with; only what spans two or more components, or what a tool requires at the root, goes to the root (`ADR 0007`).
 - Kinds are enforced by path rules in `ssot/layout.json`, not by folders: source, generated, experiment, record, regenerable, machine-local. Register any new root entry there, then run `dotnet tasks.cs -- layout render` and `dotnet tasks.cs -- doctor`. `docs/repo-layout.md` is generated: do not edit it.
 - `ssot/` holds repo-wide sources of truth; `ssot/README.md` maps every one, including component-level ones.
 - Components live in `src/<component>/`: projects, tests, `benchmarks/` (instruments that measure this component), `experiments/` (see below), `ssot/adr/`, `docs/research/`. Library-specific notes: `src/<component>/docs/research/libraries/<dir>.md`, where `<dir>` matches `ssot/references.json`; start each with the source's license category. Never put our notes inside `reference/`.
-- Experiments (throwaway hypothesis tests, `ssot/adr/0007`): `exp-NNNN` in folder `NNNN-slug/` under `src/<component>/experiments/` (one component) or root `experiments/` (several). Numbers are one sequence across the repo. `experiment.json` is the source (hypothesis, falsification condition, status, deadline, criteria, verdict, result); `README.md` holds the design note. Conclude with a verdict and, if a decision changed, an ADR; archive by tagging `exp/NNNN` and keeping only the two files. Product projects must never reference an experiment. `dotnet tasks.cs -- experiments check` enforces this.
+- Experiments (throwaway hypothesis tests, `ADR 0007`, `ADR 0008`): folder `<slug>/` under `src/<component>/experiments/` (one component) or root `experiments/` (several); the slug is the ID (`exp:<slug>`), unique across the repo, with no date or number (dates go in `created`/`started`). `experiment.json` is the source (hypothesis, falsification condition, status, deadline, criteria, verdict, result); `README.md` holds the design note. Conclude with a verdict and, if a decision changed, an ADR; archive by tagging `exp/<slug>`, moving the folder to `experiments/archive/<slug>/` and keeping only the two files. Product projects must never reference an experiment. `dotnet tasks.cs -- experiments check` enforces this.
 - `examples/order-service/` is the source of tutorial code (public learning material). Never put evaluation answers there: agent evaluations use bugs generated at run time with commit–reveal seeds.
 - `releases/<version>.json` is a record: add only, at release commits. Never edit or delete an existing one.
 - Temporary files go to the OS or session temp folder, never into the repo.

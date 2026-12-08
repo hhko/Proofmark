@@ -29,7 +29,7 @@ internal static class ExperimentsCommands
         foreach (var w in warnings) Console.WriteLine("⚠ " + w);
         var byStatus = string.Join(", ", all.GroupBy(e => e.Status).Select(g => $"{g.Key} {g.Count()}"));
         Console.WriteLine(problems.Count == 0
-            ? $"experiments: 모두 정상 (실험 {all.Count}개{(all.Count > 0 ? ": " + byStatus : "")}, 다음 번호 {NextNumber(all):D4})"
+            ? $"experiments: 모두 정상 (실험 {all.Count}개{(all.Count > 0 ? ": " + byStatus : "")})"
             : $"experiments: 문제 {problems.Count}건");
         return problems.Count == 0 ? 0 : 1;
     }
@@ -45,6 +45,4 @@ internal static class ExperimentsCommands
         return 0;
     }
 
-    static int NextNumber(List<Experiment> all) =>
-        all.Count == 0 ? 1 : all.Max(e => int.Parse(Path.GetFileName(e.Folder)[..4])) + 1;
 }

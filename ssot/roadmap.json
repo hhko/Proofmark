@@ -3,22 +3,22 @@
   "schemaVersion": 1,
   "customers": [
     {
-      "id": "p.dev",
+      "id": "dev",
       "name": "LLM 없이 PBT만 쓰는 .NET 개발자",
       "success": "첫 property를 몇 분 안에 쓰고, 실패를 재현하고 고칠 수 있다"
     },
     {
-      "id": "p.pair",
+      "id": "pair",
       "name": "요구사항에서 출발해 코딩 에이전트와 함께 TDD로 개발하는 개발자",
       "success": "요구사항마다 증명 여부를 한 명령으로 확인한다"
     },
     {
-      "id": "p.agent",
+      "id": "agent",
       "name": "코딩 에이전트(Claude Code 등). 공개 문서와 JSON 리포트만 읽음",
       "success": "사람 도움 없이 과제를 끝내고, 공허한 property로 속이지 못한다"
     },
     {
-      "id": "p.reviewer",
+      "id": "reviewer",
       "name": "에이전트의 결과를 승인하는 리뷰어, 리드",
       "success": "코드를 다 읽지 않고 증거만으로 승인 여부를 판단한다"
     }
@@ -32,8 +32,8 @@
       "customers": [],
       "tutorial": null,
       "experiments": [
-        "exp-0001",
-        "exp-0002"
+        "choice-sequence-shrink",
+        "red-check-value"
       ]
     },
     {
@@ -44,7 +44,7 @@
         1
       ],
       "customers": [
-        "p.dev"
+        "dev"
       ],
       "tutorial": "T1 첫 property: 주문 금액 계산과 JSON round-trip의 숨은 버그를 찾아 최소 반례로 줄이고, 재현 토큰으로 다시 돌린 뒤 고친다"
     },
@@ -54,7 +54,7 @@
       "scope": "dotnet tool CLI, JSON 리포트와 스키마, exit code 0/1/2, 처방형 실패 안내, 짧은 에이전트 문서",
       "promises": [],
       "customers": [
-        "p.agent"
+        "agent"
       ],
       "tutorial": "T2 에이전트에게 맡기기: T1의 버그를 에이전트가 JSON 리포트만 보고 고친다. brownfield 사례 첫 적용"
     },
@@ -64,8 +64,8 @@
       "scope": "*.req.md(EARS), 이름+revision ID, hash lock, [Covers]/[Derived], analyzer, 추적 리포트. 자기 적용 시작",
       "promises": [],
       "customers": [
-        "p.pair",
-        "p.reviewer"
+        "pair",
+        "reviewer"
       ],
       "tutorial": "T3 요구사항에서 시작하기: 주문 요구사항을 *.req.md로 쓰고 property를 연결하고, 요구사항을 고쳐 outdated를 겪어 본다"
     },
@@ -77,8 +77,8 @@
         2
       ],
       "customers": [
-        "p.agent",
-        "p.reviewer"
+        "agent",
+        "reviewer"
       ],
       "tutorial": "T4 속지 않는 property: 흔한 공허한 property 다섯 가지가 거부되는 것을 보고 고친다. brownfield 두 번째 적용"
     },
@@ -90,8 +90,8 @@
         3
       ],
       "customers": [
-        "p.pair",
-        "p.agent"
+        "pair",
+        "agent"
       ],
       "tutorial": "T5 새 기능을 TDD로: 쿠폰 기능을 요구사항 → 승인 → red → 구현 → green 순서로 만들고, property 약화 시도를 잡는다"
     },
@@ -101,7 +101,7 @@
       "scope": "stateful/model 기반 테스트, 두 단계 승인 흐름",
       "promises": [],
       "customers": [
-        "p.pair"
+        "pair"
       ],
       "tutorial": "T6 상태가 있는 요구사항: 재고 예약(When … shall …)을 모델 기반 property로 증명한다"
     },
@@ -115,10 +115,10 @@
         3
       ],
       "customers": [
-        "p.dev",
-        "p.pair",
-        "p.agent",
-        "p.reviewer"
+        "dev",
+        "pair",
+        "agent",
+        "reviewer"
       ],
       "tutorial": null
     },
@@ -132,10 +132,10 @@
         3
       ],
       "customers": [
-        "p.dev",
-        "p.pair",
-        "p.agent",
-        "p.reviewer"
+        "dev",
+        "pair",
+        "agent",
+        "reviewer"
       ],
       "tutorial": null
     }

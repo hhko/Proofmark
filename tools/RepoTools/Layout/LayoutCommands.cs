@@ -62,14 +62,7 @@ internal static class LayoutCommands
                 Report(false, rel, "제품 프로젝트가 experiments(실험)를 참조합니다.");
         }
 
-        // ADR 번호는 저장소 전체에서 하나의 순번이다. 위치(전역, 컴포넌트)가 달라도 같은 번호를 쓸 수 없다.
-        var adrs = Layout.Expand("ssot/adr").Concat(Layout.Expand("src/*/ssot/adr"))
-            .SelectMany(d => Directory.GetFiles(Repo.P(d), "*.md").Select(f => d + "/" + System.IO.Path.GetFileName(f)))
-            .Where(f => System.Text.RegularExpressions.Regex.IsMatch(System.IO.Path.GetFileName(f), @"^\d{4}-"))
-            .ToList();
-        foreach (var g in adrs.GroupBy(f => System.IO.Path.GetFileName(f)[..4]).Where(g => g.Count() > 1).OrderBy(g => g.Key, StringComparer.Ordinal))
-            Report(false, "ADR " + g.Key, "번호 중복: " + string.Join(", ", g.Order(StringComparer.Ordinal)));
-        Console.WriteLine($"· ADR {adrs.Count}개, 다음 번호 {(adrs.Count == 0 ? 1 : adrs.Max(f => int.Parse(System.IO.Path.GetFileName(f)[..4])) + 1):D4}");
+        // ADR 번호와 항목 식별자의 유일성은 refs check가 맡는다(ADR 0008).
 
         // 원본 JSON(ssot의 원본과 스키마, 실험 원본)은 모두 JSON으로 읽혀야 한다. 도구가 읽지 않는 스키마도 여기서 잡는다.
         var jsonSources = Directory.EnumerateFiles(Repo.P("ssot"), "*.json", SearchOption.AllDirectories)

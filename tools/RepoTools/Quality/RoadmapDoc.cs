@@ -42,7 +42,7 @@ internal static partial class RoadmapDoc
     static string Customers(RoadmapFile r)
     {
         var sb = new StringBuilder("| ID | 고객 | 무엇으로 성공을 판단하나 |\n|---|---|---|\n");
-        foreach (var c in r.Customers) sb.Append($"| `{c.Id}` | {Cell(c.Name)} | {Cell(c.Success)} |\n");
+        foreach (var c in r.Customers) sb.Append($"| `cust:{c.Id}` | {Cell(c.Name)} | {Cell(c.Success)} |\n");
         return sb.ToString();
     }
 
@@ -53,8 +53,8 @@ internal static partial class RoadmapDoc
         {
             var ids = cf.Criteria.Where(c => c.Milestone == m.Id && c.Status != "retired").Select(c => $"`{c.Id}`");
             var promises = m.Promises.Count == 0 ? "" : string.Join(", ", m.Promises.Select(p => "약속 " + p));
-            var scope = m.Experiments is { Count: > 0 } ? $"{m.Scope} ({string.Join(", ", m.Experiments.Select(x => $"`{x}`"))}, docs/experiments.md)" : m.Scope;
-            sb.Append($"| {m.Id} | {Cell(m.Name)} | {Cell(scope)} | {Cell(m.Tutorial)} | {promises} | {string.Join(", ", m.Customers.Select(c => $"`{c}`"))} | {string.Join(", ", ids)} |\n");
+            var scope = m.Experiments is { Count: > 0 } ? $"{m.Scope} ({string.Join(", ", m.Experiments.Select(x => $"`exp:{x}`"))})" : m.Scope;
+            sb.Append($"| {m.Id} | {Cell(m.Name)} | {Cell(scope)} | {Cell(m.Tutorial)} | {promises} | {string.Join(", ", m.Customers.Select(c => $"`cust:{c}`"))} | {string.Join(", ", ids)} |\n");
         }
         if (r.Later is { Count: > 0 }) sb.Append($"\n1.0 이후 후보: {string.Join(", ", r.Later)}.\n");
         return sb.ToString();

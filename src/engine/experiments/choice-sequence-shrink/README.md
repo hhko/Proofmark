@@ -1,4 +1,4 @@
-# exp-0001: 독립 구현한 choice-sequence 축소가 CsCheck만큼 줄이는가
+# 독립 구현한 choice-sequence 축소가 CsCheck만큼 줄이는가 (`exp:choice-sequence-shrink`)
 
 상태와 판정의 원본은 `experiment.json`이다. 이 문서는 설계 노트, 방법, 결과 서술을 담는다.
 
@@ -98,7 +98,7 @@ ADR 0003은 엔진의 축소를 choice-sequence 방식(통합 축소)으로 정�
 2. **우리 엔진**: 위 설계 노트만 보고 구현한다. 생성기 API는 이 실험에 필요한 만큼만 만든다(제품 API가 아니다). API 작성감에 대한 관찰은 아래 "Q22 메모"에 적는다.
 3. **CsCheck**: NuGet 5.0.2를 이 실험의 csproj에서만 참조한다. 같은 과제를 CsCheck의 공개 API로 쓰고, 같은 seed 수만큼 돌린다. 호출 수는 property 안에서 센다.
 4. **결정성**: 우리 엔진으로 전체를 두 번 돌려 결과 파일이 바이트 단위로 같은지 본다.
-5. **원시 결과**: `artifacts/experiments/exp-0001/` (git 무시). 요약표만 아래 "결과"와 `experiment.json`에 남긴다.
+5. **원시 결과**: `artifacts/experiments/choice-sequence-shrink/` (git 무시). 요약표만 아래 "결과"와 `experiment.json`에 남긴다.
 6. **유사성 검사**: 결과가 나온 뒤, 코드를 쓰지 않는 별도 에이전트가 우리 C# 코드와 Hypothesis 축소기 소스를 비교한다(구조, 식별자, 주석, 상수, 패스 순서). 구현하는 쪽은 끝까지 그 소스를 열지 않는다. 결과는 아래 "유사성 검사" 절에 남기고, 실질적 유사가 있으면 그 부분을 다시 쓴 뒤에만 ADR로 넘긴다.
 
 ### 판정에 쓰는 수

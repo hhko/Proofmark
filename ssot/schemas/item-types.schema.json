@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Item types",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "types"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "types": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "class",
+          "identifier",
+          "prose",
+          "layout"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z]+$",
+            "description": "산문 참조의 접두사(exp:, crit: 등)이기도 하다"
+          },
+          "term": {
+            "type": "string",
+            "description": "ssot/glossary.json의 용어 id"
+          },
+          "class": {
+            "enum": [
+              "append-only",
+              "lifecycle",
+              "living"
+            ],
+            "description": "추가 전용 기록 / 생애주기가 있는 기록 / 살아 있는 정의"
+          },
+          "identifier": {
+            "type": "string",
+            "description": "식별자 규칙(사람용 설명)"
+          },
+          "prose": {
+            "type": "string",
+            "description": "문서에서 부르는 정식 표기. 항상 백틱 안에 쓴다"
+          },
+          "layout": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "원본 위치: ssot/layout.json의 항목 path. 경로를 여기서 다시 정의하지 않는다"
+          },
+          "versioning": {
+            "enum": [
+              "revision",
+              "definitionVersion"
+            ]
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

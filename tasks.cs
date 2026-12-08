@@ -8,6 +8,8 @@
 #:include tools/RepoTools/Experiments/ExperimentsCommands.cs
 #:include tools/RepoTools/Glossary/Glossary.cs
 #:include tools/RepoTools/Glossary/GlossaryCommands.cs
+#:include tools/RepoTools/Ids/Ids.cs
+#:include tools/RepoTools/Ids/IdsCommands.cs
 #:include tools/RepoTools/Layout/Layout.cs
 #:include tools/RepoTools/Layout/LayoutCommands.cs
 #:include tools/RepoTools/Quality/Quality.cs

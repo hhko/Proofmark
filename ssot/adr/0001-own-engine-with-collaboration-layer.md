@@ -1,3 +1,9 @@
+---
+status: accepted
+date: 2026-12-08
+topics: [architecture, collaboration]
+---
+
 # 자체 PBT 엔진 + 엔진과 분리된 협업 레이어
 
 미션의 핵심 강점(결정성 기본값, property 품질 게이트, property 단위 red 증명)은 기존 .NET 엔진 위에 얹는 레이어로는 확보할 수 없다. CsCheck는 타임스탬프 seed·멀티스레드·무작위 재표본 축소로 실행 전체가 비결정적이고(`reference/permissive/CsCheck/CsCheck/PCG.cs:25,40`, `Check.cs:95-137`), 실패를 예외 문자열로만 알린다. 그래서 엔진을 자체 코드베이스로 새로 만든다(포크가 아님: 바꿔야 할 것이 바로 엔진의 핵심 설계다). permissive 라이선스 코드는 출처를 밝혀 이식하고, copyleft의 아이디어는 원본 코드를 열지 않는 독립 구현으로 재설계하고, 병합 전에 유사성 검사를 거친다(법적 clean-room은 아니다. 이유는 ADR 0003).

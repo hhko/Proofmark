@@ -1,8 +1,9 @@
 {
   "$schema": "../../ssot/schemas/experiment.schema.json",
-  "schemaVersion": 1,
-  "id": "exp-0002",
+  "schemaVersion": 2,
+  "id": "red-check-value",
   "title": "Red 검사가 에이전트의 거짓 green을 줄이는가 (파일럿)",
+  "created": "2026-12-08",
   "hypothesis": "같은 에이전트(Claude Code claude -p, Sonnet급, effort 고정)가 요구사항을 테스트 먼저 구현할 때, 테스트가 구현 전 stub과 변이 코드에서 실패해야만 green으로 인정하는 결정적 red 검사 단계를 더하면, xUnit만 쓰는 조건보다 거짓 green 비율이 낮다. 이 파일럿(10과제 × 2조건 × k=3 = 60회)의 목적은 효과 크기와 분산을 추정해 agent.false-green 본 측정(50과제 이상, k=5)을 돌릴 가치가 있는지 정하는 것이다",
   "falsification": "실행 전에 확정: (1) 과제 단위로 짝지은 거짓 green 비율 차이(A - B)의 점추정이 5%p 미만이거나 B가 A보다 나쁘면 refuted로 보고 red 검사의 가치 가설을 다시 세우기 전까지 본 측정을 하지 않는다. (2) 대조군 A의 거짓 green 비율이 10% 미만이면(줄일 문제 자체가 작음) refuted로 같다. (3) 유효 실행(하니스 오류, 예산 초과 제외)이 48회 미만이거나 과제 판정 장비(숨은 오라클, 변이)가 과제 3개 이상에서 작동하지 않으면 inconclusive. 점추정 5%p 이상이면 confirmed로 보고 본 측정의 표본 크기를 이 분산으로 다시 계산한다. 파일럿이므로 유의성은 주장하지 않는다",
   "status": "proposed",
@@ -16,5 +17,8 @@
   "verdict": null,
   "result": null,
   "adr": null,
-  "archiveTag": null
+  "archiveTag": null,
+  "aliases": [
+    "exp-0002"
+  ]
 }
