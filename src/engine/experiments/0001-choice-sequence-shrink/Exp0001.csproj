@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- exp-0001 전용. 제품 솔루션과 패키지에 넣지 않는다. 제품 프로젝트는 이 프로젝트를 참조할 수 없다(ADR 0007). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Exp0001</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- 비교 대상. 실행 결과만 보는 블랙박스로 쓴다(README "출처와 참조 규칙"). -->
+    <PackageReference Include="CsCheck" Version="5.0.2" />
+  </ItemGroup>
+</Project>
