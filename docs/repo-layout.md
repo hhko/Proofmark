@@ -38,7 +38,7 @@ git으로 추적합니다. 사람이 편집하고 리뷰합니다.
 | `examples` | 적용 사례. order-service는 튜토리얼 코드의 원본(공개 학습용). 평가용 정답을 두지 않음 |  |
 | `docs/tutorials` | 고객 튜토리얼. <slug>/에(순서는 roadmap.json의 마일스톤 순서를 따름) 본문과 walkthrough/(페르소나 시나리오). 코드는 examples에서 끌어옴 |  |
 | `docs/research` | 컴포넌트를 가로지르는 조사(기준치 근거 등). 날짜 있는 스냅숏(머리에 기준 커밋), 규칙의 원천이 아님 |  |
-| `tools` | 저장소 도구(제품 아님). RepoTools는 tasks.cs가 컴파일하고, RepoTools.Tests(MSTest)가 규칙 사례와 다국어 범위를 검사 |  |
+| `tools` | 저장소 도구(제품 아님). RepoTools는 tasks.cs가 컴파일하고, RepoTools.Tests(MSTest)가 규칙 사례와 다국어 범위를 검사하고, StyleAnalyzers(netstandard2.0)가 모든 C# 코드에 C# 15 문법을 강제 |  |
 
 ## 생성물 (`generated`)
 

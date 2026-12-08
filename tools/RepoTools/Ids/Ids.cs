@@ -69,7 +69,7 @@ internal static partial class Ids
 
     public static List<Adr> LoadAdrs(List<string> problems)
     {
-        var adrs = new List<Adr>();
+        List<Adr> adrs = [];
         foreach (var file in Directory.GetFiles(Repo.P(AdrDir), "*.md").Order(StringComparer.Ordinal))
         {
             var name = System.IO.Path.GetFileName(file);
@@ -83,7 +83,7 @@ internal static partial class Ids
 
     internal static Adr ParseAdr(string number, string slug, string rel, string text, List<string> problems)
     {
-        var meta = new Dictionary<string, string>(StringComparer.Ordinal);
+        Dictionary<string, string> meta = [with(StringComparer.Ordinal)];
         var body = text;
         if (text.StartsWith("---\n", StringComparison.Ordinal))
         {

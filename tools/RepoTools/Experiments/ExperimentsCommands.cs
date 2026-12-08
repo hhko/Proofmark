@@ -10,8 +10,8 @@ internal static class ExperimentsCommands
     public static int Check(Args a)
     {
         a.Only();
-        var problems = new List<string>();
-        var warnings = new List<string>();
+        List<string> problems = [];
+        List<string> warnings = [];
         var all = Experiments.LoadAll(problems);
         var criteriaIds = QualityData.LoadCriteria().Criteria.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
         Experiments.Lint(all, criteriaIds, DateOnly.FromDateTime(DateTime.Today), problems, warnings);
@@ -37,7 +37,7 @@ internal static class ExperimentsCommands
     public static int Render(Args a)
     {
         a.Only("dry-run");
-        var problems = new List<string>();
+        List<string> problems = [];
         var all = Experiments.LoadAll(problems);
         if (problems.Count > 0) throw new ToolException(Msg.T("exp.loadFailed") + string.Join("; ", problems));
         Console.WriteLine("> write " + Experiments.RenderedPath);

@@ -15,7 +15,7 @@ internal static partial class Ids
         var by = all.Where(o => !o.IsDraft && o.Supersedes.Contains(a.Number)).Select(o => $"`{o.Ref}`").ToList();
         var am = all.Where(o => !o.IsDraft && o.Amends.Contains(a.Number)).Select(o => $"`{o.Ref}`").ToList();
         if (a.IsDraft || by.Count + am.Count == 0) return null;
-        var parts = new List<string>();
+        List<string> parts = [];
         if (by.Count > 0) parts.Add($"이 결정은 {string.Join(", ", by)}이 대체했습니다. 지금 유효한 결정은 그쪽을 봅니다.");
         if (am.Count > 0) parts.Add($"{string.Join(", ", am)}이 이 결정의 일부를 바꿨습니다.");
         return $"{BannerStart}\n> {string.Join(" ", parts)}\n{BannerEnd}\n";
@@ -32,7 +32,7 @@ internal static partial class Ids
         sb.Append("\n| ADR | 제목 | 상태 | 관계 | 위치 |\n|---|---|---|---|---|\n");
         foreach (var a in adrs)
         {
-            var rel = new List<string>();
+            List<string> rel = [];
             rel.AddRange(a.Supersedes.Select(x => $"`ADR {x}`을 대체"));
             rel.AddRange(a.Amends.Select(x => $"`ADR {x}`을 보완"));
             rel.AddRange(adrs.Where(o => !o.IsDraft && o.Supersedes.Contains(a.Number) && !a.IsDraft).Select(o => $"`{o.Ref}`이 대체"));

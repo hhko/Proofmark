@@ -22,7 +22,7 @@ internal static class ReferenceCommands
         {
             Console.WriteLine($"== {r.Category}/{r.Dir} @ {r.Commit[..12]} ({r.License})");
             if (!dry) Directory.CreateDirectory(r.Path);
-            var steps = new List<string[]>();
+            List<string[]> steps = [];
             // 이미 고정 커밋에 있으면 받지 않고 정책 표식만 다시 쓴다(정책 문구가 바뀐 경우).
             var atCommit = Directory.Exists(System.IO.Path.Combine(r.Path, ".git"))
                 && Proc.Capture("git", ["-C", r.Path, "rev-parse", "HEAD"]) is (0, var h, _) && h.Trim() == r.Commit;

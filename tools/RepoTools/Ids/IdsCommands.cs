@@ -84,7 +84,7 @@ internal static partial class IdsCommands
     public static int Check(Args a)
     {
         a.Only();
-        var problems = new List<string>();
+        List<string> problems = [];
         var adrs = CheckStructure(problems, out var known);
         CheckSnapshots(problems);
         problems.AddRange(DecisionReasonProblems(File.ReadAllLines(Repo.P("AGENTS.md"))));
@@ -114,7 +114,7 @@ internal static partial class IdsCommands
     public static int Fix(Args a)
     {
         a.Only("dry-run");
-        var structure = new List<string>();
+        List<string> structure = [];
         CheckStructure(structure, out var known);
         if (structure.Count > 0)
             throw new ToolException(Msg.T("refs.fixStructureFirst") + Environment.NewLine + string.Join(Environment.NewLine, structure));
@@ -145,7 +145,7 @@ internal static partial class IdsCommands
         a.Only("dry-run");
         Console.WriteLine("> write " + Ids.DecisionsPath);
         if (a.Has("dry-run")) return 0;
-        var problems = new List<string>();
+        List<string> problems = [];
         var adrs = Ids.LoadAdrs(problems);
         var text = Ids.RenderDecisions(adrs);
         if (problems.Count > 0) throw new ToolException(string.Join(Environment.NewLine, problems));
@@ -186,7 +186,7 @@ internal static partial class IdsCommands
 
         // 실험(별칭 포함), 기준, 마일스톤, 고객. 실험 자체의 규칙은 experiments check가 본다.
         var exps = ExperimentsData.LoadAll([]);
-        var aliases = new Dictionary<string, string>(StringComparer.Ordinal);
+        Dictionary<string, string> aliases = [with(StringComparer.Ordinal)];
         var expIds = exps.Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
         foreach (var e in exps)
             foreach (var al in e.Aliases ?? [])
@@ -293,7 +293,7 @@ internal static partial class IdsCommands
         a.Only("dry-run");
         var slug = a.Sub(1);
         if (slug.Length == 0) throw new ToolException(Msg.T("adr.acceptUsage"));
-        var problems = new List<string>();
+        List<string> problems = [];
         var adrs = Ids.LoadAdrs(problems);
         var draft = adrs.FirstOrDefault(x => x.IsDraft && x.Slug == slug) ?? throw new ToolException(Msg.T("adr.draftMissing", ("adrDir", Ids.AdrDir), ("slug", slug)));
         var number = ((adrs.Where(x => !x.IsDraft).Select(x => int.Parse(x.Number, System.Globalization.CultureInfo.InvariantCulture)).DefaultIfEmpty(0).Max()) + 1).ToString("D4", System.Globalization.CultureInfo.InvariantCulture);
@@ -332,7 +332,7 @@ internal static partial class IdsCommands
     internal static List<string> Inspect(string path, string line, Known known, out string fixedLine)
     {
         fixedLine = line;
-        var problems = new List<string>();
+        List<string> problems = [];
         void P(string m) => problems.Add(Rules.Tag(Rules.ProseRef, m));
         if (line.Contains(Ids.IgnoreMarker, StringComparison.Ordinal)) return problems;
         // 표기 규칙(백틱, 근거 표시, 요구사항 형식)은 사람이 읽는 산문(.md)에만 적용한다. 코드 주석과 JSON 필드 값에는 실재만 본다.

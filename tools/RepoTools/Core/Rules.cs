@@ -68,6 +68,7 @@ internal static class Rules
             foreach (var r in g) Console.WriteLine(Msg.T("rules.line", ("p", r.Key[(r.Key.IndexOf('#') + 1)..]), ("text", r.Text), ("reason", r.Reason.StartsWith(DocSyntax.Commit + " ", StringComparison.Ordinal) ? Msg.T("rules.commit", ("hash", r.Reason[(DocSyntax.Commit.Length + 1)..])) : r.Reason)));
         }
         Console.WriteLine(Msg.T("rules.summary", ("length", All.Length)));
+        Console.WriteLine(Msg.T("rules.build"));
         return 0;
     }
 }

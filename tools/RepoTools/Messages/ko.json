@@ -205,6 +205,7 @@
   "rule.release check#verdict": "release check는 results/에 기록된 fail이 하나라도 있으면 1, 측정되지 않은 기준이 있으면 2, 모두 pass면 0을 낸다.",
   "rule.roadmap check#generated": "ssot/roadmap.md의 생성 구역은 roadmap.json, release-criteria.json에서 roadmap render로 만든 것과 같다.",
   "rule.ssot validate#schema": "ssot/*.json과 experiment.json은 자기 $schema가 가리키는 ssot/schemas/의 스키마를 지킨다.",
+  "rules.build": "빌드 규칙(모든 빌드에서 오류): PMB001~PMB005는 Directory.Build.props, PMS001~PMS005는 tools/StyleAnalyzers/AnalyzerReleases.Unshipped.md에 있습니다.",
   "rules.commit": "커밋 {hash}",
   "rules.line": "  #{p,-20} {text} (이유: {reason})",
   "rules.summary": "규칙 {length}개. 이 밖의 규칙은 AGENTS.md(리뷰)에 있습니다.",

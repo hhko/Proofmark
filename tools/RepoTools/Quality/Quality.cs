@@ -102,7 +102,7 @@ internal static class Quality
     /// 기준 파일 자체의 규칙(현재 상태만 보고 판정)과, 마지막 커밋과 비교한 변경 규칙을 검사한다.
     public static List<string> Lint(RoadmapFile roadmap, CriteriaFile file, CriteriaFile? previous)
     {
-        var problems = new List<string>();
+        List<string> problems = [];
         static string F(string m) => Core.Rules.Tag(Core.Rules.CriteriaFile, m);
         if (file.SchemaVersion != 2) problems.Add(F(Msg.T("criteria.schemaVersion", ("schemaVersion", file.SchemaVersion))));
         if (roadmap.SchemaVersion != 2) problems.Add(F(Msg.T("criteria.roadmapSchemaVersion", ("schemaVersion", roadmap.SchemaVersion))));

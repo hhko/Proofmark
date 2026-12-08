@@ -35,7 +35,7 @@ internal static class QualityCommands
     /// </summary>
     internal static (int Code, List<string> Lines) Verdict(List<Criterion> due, List<Result> results)
     {
-        var last = new Dictionary<string, Result>(StringComparer.Ordinal);
+        Dictionary<string, Result> last = [with(StringComparer.Ordinal)];
         foreach (var r in results) last[r.Criterion] = r;
         var lines = due.Select(c => last.TryGetValue(c.Id, out var r)
             ? Msg.T("release.resultLine", ("cId", c.Id), ("milestone", c.Milestone), ("verdict", r.Verdict), ("date", r.Date), ("commit", r.Commit))

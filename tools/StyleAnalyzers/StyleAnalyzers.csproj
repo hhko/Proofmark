@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    저장소의 모든 C# 코드에 C# 14, 15 문법을 강제하는 Roslyn 분석기. 컴파일러가 불러오므로 netstandard2.0이다.
+    규칙과 이유는 ADR draft-csharp15-enforcement. 출처: cscheck-book의 tool csharp(커밋 879eca6, 같은 저자).
+    Roslyn 참조는 지원하는 가장 낮은 SDK의 컴파일러보다 높으면 안 된다(높으면 컴파일러가 불러오지 못한다).
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
+    <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
+  </ItemGroup>
+</Project>

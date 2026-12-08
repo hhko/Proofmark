@@ -1,5 +1,10 @@
 <Project>
-  <!-- 모든 프로젝트 공통 설정. 기준: .NET 11(net11.0) + C# 15. tasks.cs(파일 기반 앱)에도 적용된다. -->
+  <!--
+    모든 프로젝트 공통 설정. tasks.cs(파일 기반 앱)에도 적용된다.
+    기준: 런타임 코드는 .NET 11(net11.0) + C# 15. 컴파일러가 불러오는 구성 요소(소스 생성기, 분석기)만
+    IsRoslynComponent=true로 표시하고 netstandard2.0을 쓴다. 이유는 ADR draft-csharp15-enforcement.
+    최신 문법 강제는 세 겹이다: 아래 MSBuild 검사(PMB), .editorconfig의 IDE 규칙, tools/StyleAnalyzers(PMS).
+  -->
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <LangVersion>15</LangVersion>
@@ -11,8 +16,21 @@
     <Deterministic>true</Deterministic>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
-  <!-- 프로젝트가 LangVersion을 바꾸지 못하게 한다(출처: cscheck-book Directory.Build.props, 커밋 879eca6). -->
-  <Target Name="ProofmarkRequireCSharp15" BeforeTargets="CoreCompile" Condition="'$(LangVersion)' != '15'">
-    <Error Text="This repository pins C# 15 (LangVersion=15). Current: $(LangVersion)" />
+
+  <!-- 저장소 문법 분석기는 자기 자신을 뺀 모든 프로젝트에 붙는다. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'StyleAnalyzers'">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)tools/StyleAnalyzers/StyleAnalyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!--
+    프로젝트가 공통 설정을 덮어써 규칙을 피하지 못하게 한다. 위반을 모두 보이도록 오류를 내고 계속 간다.
+    출처: cscheck-book의 Directory.Build.props와 tool csharp CB100~103(커밋 879eca6, 같은 저자).
+  -->
+  <Target Name="ProofmarkBuildPolicy" BeforeTargets="CoreCompile">
+    <Error Code="PMB001" ContinueOnError="ErrorAndContinue" Condition="'$(LangVersion)' != '15'" Text="This repository pins C# 15 (LangVersion=15). Current: $(LangVersion)" />
+    <Error Code="PMB002" ContinueOnError="ErrorAndContinue" Condition="'$(TargetFramework)' != 'net11.0' and !('$(IsRoslynComponent)' == 'true' and '$(TargetFramework)' == 'netstandard2.0')" Text="Target net11.0. Only compiler-loaded components (IsRoslynComponent=true) target netstandard2.0. Current: $(TargetFramework)" />
+    <Error Code="PMB003" ContinueOnError="ErrorAndContinue" Condition="'$(EnforceCodeStyleInBuild)' != 'true'" Text="Do not turn off EnforceCodeStyleInBuild." />
+    <Error Code="PMB004" ContinueOnError="ErrorAndContinue" Condition="'$(TreatWarningsAsErrors)' != 'true'" Text="Do not turn off TreatWarningsAsErrors." />
+    <Error Code="PMB005" ContinueOnError="ErrorAndContinue" Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(NoWarn)', '\b(IDE|PMS)\d'))" Text="Do not turn off IDE or PMS rules with NoWarn: $(NoWarn)" />
   </Target>
 </Project>

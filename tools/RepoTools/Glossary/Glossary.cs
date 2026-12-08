@@ -47,7 +47,7 @@ internal static partial class Glossary
         try { parsed = JsonSerializer.Deserialize(File.ReadAllText(path), GlossaryJson.Default.GlossaryFile); }
         catch (JsonException e) { throw new ToolException(Msg.T("glossary.badFormat") + e.Message); }
         var file = parsed ?? throw new ToolException(Msg.T("glossary.cannotRead"));
-        var ids = new HashSet<string>(StringComparer.Ordinal);
+        HashSet<string> ids = [with(StringComparer.Ordinal)];
         foreach (var t in file.Terms)
         {
             if (!ids.Add(t.Id)) throw new ToolException(Msg.T("glossary.duplicateId", ("tId", t.Id)));
@@ -60,7 +60,7 @@ internal static partial class Glossary
         foreach (var t in file.Terms)
             foreach (var r in t.Related ?? [])
                 if (!ids.Contains(r)) throw new ToolException(Msg.T("glossary.relatedUnknown", ("tId", t.Id), ("r", r)));
-        var avoidOwner = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, string> avoidOwner = [with(StringComparer.OrdinalIgnoreCase)];
         foreach (var t in file.Terms)
             foreach (var w in t.Avoid ?? [])
             {

@@ -32,7 +32,7 @@ internal static class RuleCases
 
     static IEnumerable<string> ParseAdr(string text)
     {
-        var problems = new List<string>();
+        List<string> problems = [];
         Ids.Ids.ParseAdr("0011", "x", "ssot/adr/0011-x.md", text, problems); // refs-ignore: 사례용 가짜 ADR
         return problems;
     }
@@ -45,8 +45,8 @@ internal static class RuleCases
 
     static IEnumerable<string> LintExp(Experiment e)
     {
-        var problems = new List<string>();
-        Experiments.Experiments.Lint([e], new HashSet<string>(), new DateOnly(2026, 12, 9), problems, [], _ => true);
+        List<string> problems = [];
+        Experiments.Experiments.Lint([e], (HashSet<string>)[], new DateOnly(2026, 12, 9), problems, [], _ => true);
         return problems;
     }
 
@@ -71,7 +71,7 @@ internal static class RuleCases
     {
         using var schema = JsonDocument.Parse("""{"type":"object","properties":{"a":{"type":"string"}},"required":["a"],"additionalProperties":false}""");
         using var doc = JsonDocument.Parse(value);
-        var problems = new List<string>();
+        List<string> problems = [];
         SchemaCommands.Check(schema.RootElement, doc.RootElement, "$", "x.json", "x.schema.json", problems);
         return problems;
     }
@@ -111,8 +111,8 @@ internal static class RuleCases
         Red(Rules.Snapshot, "snapshot commit missing", () => IdsCommands.SnapshotProblems("docs/research/a.md", ["# 조사", "", "> 스냅숏(2026-12-09, 커밋 1234567 기준)"], _ => false)),
         Green(Rules.Snapshot, "snapshot line with commit", () => IdsCommands.SnapshotProblems("docs/research/a.md", ["# 조사", "", "> 스냅숏(2026-12-09, 커밋 1234567 기준)"], _ => true)),
 
-        Red(Rules.RootRegistered, "stray root file", () => LayoutCommands.UnregisteredRoots(new HashSet<string> { "src" }, ["src", "stray.txt"])),
-        Green(Rules.RootRegistered, "registered and .git", () => LayoutCommands.UnregisteredRoots(new HashSet<string> { "src" }, ["src", ".git"])),
+        Red(Rules.RootRegistered, "stray root file", () => LayoutCommands.UnregisteredRoots((HashSet<string>)["src"], ["src", "stray.txt"])),
+        Green(Rules.RootRegistered, "registered and .git", () => LayoutCommands.UnregisteredRoots((HashSet<string>)["src"], ["src", ".git"])),
 
         Red(Rules.RecordAppendOnly, "record modified", () => LayoutCommands.RecordChanges("M\tresults/0.1.json")),
         Red(Rules.RecordAppendOnly, "record deleted", () => LayoutCommands.RecordChanges("D\treleases/0.1.0.json")),

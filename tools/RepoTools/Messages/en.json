@@ -205,6 +205,7 @@
   "rule.release check#verdict": "release check returns 1 if any fail is recorded in results/, 2 if some criterion is not measured, and 0 if all pass.",
   "rule.roadmap check#generated": "The generated regions of ssot/roadmap.md equal what roadmap render makes from roadmap.json and release-criteria.json.",
   "rule.ssot validate#schema": "ssot/*.json and experiment.json follow the schema in ssot/schemas/ that their $schema points to.",
+  "rules.build": "Build rules (errors in every build): PMB001-PMB005 in Directory.Build.props, PMS001-PMS005 in tools/StyleAnalyzers/AnalyzerReleases.Unshipped.md.",
   "rules.commit": "commit {hash}",
   "rules.line": "  #{p,-20} {text} (reason: {reason})",
   "rules.summary": "{length} rules. Other rules are in AGENTS.md (review).",

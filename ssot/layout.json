@@ -194,7 +194,7 @@
     {
       "path": "tools",
       "kind": "source",
-      "purpose": "저장소 도구(제품 아님). RepoTools는 tasks.cs가 컴파일하고, RepoTools.Tests(MSTest)가 규칙 사례와 다국어 범위를 검사"
+      "purpose": "저장소 도구(제품 아님). RepoTools는 tasks.cs가 컴파일하고, RepoTools.Tests(MSTest)가 규칙 사례와 다국어 범위를 검사하고, StyleAnalyzers(netstandard2.0)가 모든 C# 코드에 C# 15 문법을 강제"
     },
     {
       "path": "reference",

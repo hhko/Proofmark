@@ -52,7 +52,7 @@ internal static partial class Experiments
     /// <summary>experiments 폴더(루트, 컴포넌트)와 그 아래 archive 폴더를 모두 찾는다. 경로 순서로 정렬해 결정적이다.</summary>
     public static List<string> Roots()
     {
-        var roots = new List<string>();
+        List<string> roots = [];
         void Add(string rel)
         {
             if (!Directory.Exists(Repo.P(rel))) return;
@@ -71,7 +71,7 @@ internal static partial class Experiments
     /// <summary>모든 실험을 읽는다. 형식 오류는 문제 목록에 넣고 그 실험은 건너뛴다.</summary>
     public static List<Experiment> LoadAll(List<string> problems)
     {
-        var list = new List<Experiment>();
+        List<Experiment> list = [];
         foreach (var root in Roots())
             foreach (var dir in Directory.GetDirectories(Repo.P(root)).Order(StringComparer.Ordinal))
             {

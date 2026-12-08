@@ -15,6 +15,7 @@ namespace RepoTools.Core;
 ///   decisions.md와 ADR 표시 구역, experiments.md, roadmap.md 생성 구역)와 문서에서 읽는 문법 표식(DocSyntax.cs).
 /// - 대상 아님, 영어 고정: reference/ 아래 문서(SourcesDoc.cs), 도구 버그용 예외(InvalidOperationException),
 ///   언어 파일을 읽기 전의 메시지(MessagesException, REPOTOOLS_LANG 경고), 명령 반향("> write 경로" 같은 실행 표시).
+/// - 대상 아님, 영어 고정: 빌드 진단(Directory.Build.props의 PMB, tools/StyleAnalyzers의 PMS). 컴파일러 진단의 관례를 따른다.
 /// - 대상 아님: 코드 주석.
 /// 테스트가 강제하는 것: 한글 리터럴은 *Doc.cs와 DocSyntax.cs에만 있고, 콘솔 출력과 ToolException에 쓰는 글자 리터럴은
 /// Msg.T를 거치거나 테스트의 허용 목록(이유와 함께)에 있다. 범위를 넓힐 때는 이 주석과 그 테스트를 함께 바꾼다.
@@ -77,7 +78,7 @@ internal static partial class Msg
     internal static List<string> Problems(Dictionary<string, string> reference, string language, Dictionary<string, string> other)
     {
         static string Names(string t) => string.Join(",", Placeholder().Matches(t).Select(m => m.Groups["name"].Value).Distinct().Order(StringComparer.Ordinal));
-        var problems = new List<string>();
+        List<string> problems = [];
         foreach (var k in reference.Keys.Except(other.Keys).Order(StringComparer.Ordinal)) problems.Add(T("messages.missingKey", ("file", language + ".json"), ("key", k)));
         foreach (var k in other.Keys.Except(reference.Keys).Order(StringComparer.Ordinal)) problems.Add(T("messages.extraKey", ("file", language + ".json"), ("key", k), ("reference", Default + ".json")));
         foreach (var k in reference.Keys.Intersect(other.Keys).Order(StringComparer.Ordinal))

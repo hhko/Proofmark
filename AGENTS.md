@@ -44,4 +44,4 @@ ADR 없는 결정 (줄마다 이유 표시):
 - 패키지 라이선스는 **MIT**, `Copyright (c) 2026 The Proofmark Authors`입니다(기여자는 git 기록). NOTICE 파일은 두지 않습니다. (이유: 커밋 1196fa1)
 - 협업 계층의 경로는 `dotnet tool` CLI가 먼저입니다(종료 코드 0 통과, 1 실패, 2 남은 작업, JSON 리포트)와 짧은 에이전트 문서(AGENTS.md, llms.txt, 한 쪽짜리 skill). MCP 서버는 나중에 같은 계약을 감쌉니다. (이유: 커밋 1196fa1)
 - 엔진은 테스트 프레임워크와 무관합니다. 실패한 속성은 예외를 던지므로 xUnit, NUnit, MSTest, TUnit에서 어댑터 없이 돕니다. MVP에는 어댑터를 두지 않고, 다음 후보는 Microsoft.Testing.Platform 확장입니다. (이유: 커밋 1196fa1)
-- 대상은 net11.0만, C# 15(`LangVersion=15`), AOT·트리밍 호환(소스 생성기, 리플렉션 없음)입니다. (이유: 커밋 1196fa1)
+- 런타임 코드의 대상은 net11.0만, C# 15(`LangVersion=15`), AOT·트리밍 호환(소스 생성기, 리플렉션 없음)입니다. 컴파일러가 불러오는 구성 요소(소스 생성기, 분석기)만 `IsRoslynComponent=true`와 netstandard2.0을 씁니다. C# 15 문법은 빌드가 오류로 강제합니다. (이유: `ADR draft-csharp15-enforcement`)

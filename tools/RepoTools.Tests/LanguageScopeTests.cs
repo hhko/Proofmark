@@ -57,7 +57,7 @@ public sealed partial class LanguageScopeTests
     [TestMethod]
     public void ConsoleAndToolErrorLiteralsGoThroughMessages()
     {
-        var found = new List<string>();
+        List<string> found = [];
         foreach (var (rel, text) in Sources().Where(s => !IsDocumentFile(s.Rel)))
         {
             var literals = CSharpLiterals.Scan(text);
@@ -104,7 +104,7 @@ internal static partial class CSharpLiterals
 
     public static List<Literal> Scan(string s)
     {
-        var result = new List<Literal>();
+        List<Literal> result = [];
         Scan(s, 0, s.Length, result);
         return result;
     }

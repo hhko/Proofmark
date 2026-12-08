@@ -19,7 +19,7 @@ internal static class SchemaCommands
     public static int Validate(Args a)
     {
         a.Only();
-        var problems = new List<string>();
+        List<string> problems = [];
         var instances = Directory.GetFiles(Repo.P("ssot"), "*.json")
             .Concat(Directory.EnumerateFiles(Repo.Root, "experiment.json", SearchOption.AllDirectories)
                 .Where(f => !Repo.Rel(f).StartsWith("reference/", StringComparison.Ordinal) && !Repo.Rel(f).StartsWith("artifacts/", StringComparison.Ordinal)))
