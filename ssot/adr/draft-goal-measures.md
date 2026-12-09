@@ -17,7 +17,7 @@ amends: [0001]
 ## 결정
 
 - **목표에 지표를 붙인다:** 미션은 `crit:agent.false-green`으로, 비전은 `crit:trace.report`와 `crit:dogfood.requirements`로 잰다. README의 미션과 비전 아래에 이 기준들과 현재 판정을 생성한다. 연결은 `roadmap.json`의 `goalMeasures`가 소유한다.
-- **가치 가설을 먼저 검증한다:** `exp:red-check-value`를 0.1 제품 코드를 쓰기 전에 끝낸다. LLM 실행이므로 예산을 적어 따로 승인받는다. refuted이면 미션 문장부터 다시 쓴다.
+- **가치 가설을 먼저 검증한다:** `exp:red-check-value`를 0.1 제품 코드를 쓰기 전에 끝낸다. LLM 실행이므로 예산을 적어 따로 승인받는다. refuted이면 미션 문장부터 다시 쓴다(결과와 그 해석은 `ADR draft-false-green-scope`).
 - **.NET 동등성 규칙:** .NET 패키지 셋 가운데 둘 이상이 충실한 기능은 1.0 범위에 둔다. 이것이 "독립 PBT로서 제값"의 정의이며, `matrix check`가 검사한다. 그 결과 자동 도출(소스 생성기)이 1.0 이후 후보에서 0.6으로 들어온다.
 - **미정 기능의 범위:** 기능별로 다음과 같이 둔다.
   - async: 0.1. 진입점 API와 함께 정해야 나중에 API가 깨지지 않는다.

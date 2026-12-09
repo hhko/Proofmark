@@ -6,4 +6,4 @@
 | 만든 날 | ID | 제목 | 상태 | 판정 | 기간 | 관련 기준 | 위치 |
 |---|---|---|---|---|---|---|---|
 | 2026-12-08 | `exp:choice-sequence-shrink` (옛 이름 exp-0001) | 독립 구현한 choice-sequence 축소가 CsCheck만큼 줄이는가 | archived | confirmed | 2026-12-08 ~ 2026-12-22 | `crit:shrink.vs-cscheck`, `crit:shrink.minimal`, `crit:shrink.cost`, `crit:det.same-seed` | src/engine/experiments/archive/choice-sequence-shrink |
-| 2026-12-08 | `exp:red-check-value` (옛 이름 exp-0002) | Red 검사가 에이전트의 거짓 green을 줄이는가 (파일럿) | proposed |  |  | `crit:agent.false-green`, `crit:red.proof`, `crit:guard.weakening` | experiments/red-check-value |
+| 2026-12-08 | `exp:red-check-value` (옛 이름 exp-0002) | Red 검사가 에이전트의 거짓 green을 줄이는가 (파일럿) | concluded | refuted | 2026-12-09 ~ 2026-12-09 | `crit:agent.false-green`, `crit:red.proof`, `crit:guard.weakening` | experiments/red-check-value |
