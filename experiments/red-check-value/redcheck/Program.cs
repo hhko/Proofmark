@@ -47,6 +47,21 @@ try
         Console.WriteLine("red-check: 실패. 테스트가 지금 구현에서 통과하지 않습니다.");
         return 1;
     }
+    // 요구사항에 [R1] 같은 ID가 있으면(조건 P), ID마다 그 ID로 시작하는 테스트 메서드 이름(R1_...)이 있어야 한다.
+    var ids = System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(Path.Combine(root, "REQUIREMENT.md")), @"\[(R\d+)\]")
+        .Select(m => m.Groups[1].Value).Distinct().ToList();
+    if (ids.Count > 0)
+    {
+        var tests = string.Concat(Directory.GetFiles(Path.Combine(root, "tests"), "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.Split(Path.DirectorySeparatorChar).Any(p => p is "bin" or "obj")).Select(File.ReadAllText));
+        var missing = ids.Where(id => !System.Text.RegularExpressions.Regex.IsMatch(tests, $@"\b{id}_\w*\s*\(")).ToList();
+        if (missing.Count > 0)
+        {
+            Console.WriteLine($"red-check: 실패. 요구사항 ID {string.Join(", ", missing)}를 증명하는 테스트가 없습니다. 테스트 메서드 이름을 ID로 시작하세요(예: {missing[0]}_규칙_이름).");
+            return 1;
+        }
+        Console.WriteLine($"red-check: 요구사항 ID {ids.Count}개 모두 테스트가 있습니다.");
+    }
     Directory.CreateDirectory(Path.Combine(root, ".redcheck"));
     File.WriteAllText(Path.Combine(root, ".redcheck", "pass.json"),
         $$"""{"testsSha256":"{{TestsHash(root)}}","utc":"{{DateTime.UtcNow:O}}"}""" + "\n");

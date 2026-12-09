@@ -14,6 +14,8 @@ return cmd switch
     "seed" when args.ElementAtOrDefault(1) == "reveal" => SeedReveal(),
     "plan" => Plan(),
     "run" => SetSubject(Opt("model"), Opt("effort")) ?? RunOne(Opt("task")!, Opt("condition")!, int.Parse(Opt("rep") ?? "1", CultureInfo.InvariantCulture), Flag("live"), Opt("record") ?? "runs.jsonl"),
+    "respec" => SetSubject(Opt("model"), Opt("effort")) ?? Respec(Opt("task")!, Opt("from")!, int.Parse(Opt("rep") ?? "1", CultureInfo.InvariantCulture), Flag("live"), Opt("record") ?? "runs.jsonl"),
+    "methodtest" => MethodTest(Opt("only")),
     "analyze" => Analyze(Opt("file") ?? "runs.jsonl", Opt("level"), Opt("model") ?? Live.Model, Opt("effort") ?? Live.Effort),
     "subjects" when args.ElementAtOrDefault(1) == "outdated" => Subjects.Outdated(),
     _ => Help(),
@@ -90,6 +92,74 @@ int RunOne(string task, string condition, int rep, bool live, string recordFile)
     Records.Append(recordFile, record);
     Console.WriteLine($"false green: {record.FalseGreen} (accepted {record.Accepted}, violates {record.Violates})");
     return 0;
+}
+
+/// 명세 충분성(C3): 구현 실행(task-from-rep)의 테스트만으로 새 세션이 재구현한다. 조건 이름은 from-R.
+int Respec(string task, string from, int rep, bool live, string recordFile)
+{
+    var spec = new TaskSpec(task);
+    var source = Path.Combine(Path.GetTempPath(), "rcv", $"{task}-{from}-{rep}");
+    if (!Directory.Exists(source)) throw new InvalidOperationException("no implementation workspace: " + source);
+    var w = Method.CreateRespec(spec, source, from + "-R", $"{task}-{from}-R-{rep}");
+    Console.WriteLine("workspace: " + w.Dir);
+    var auth = Live.SubscriptionProblem();
+    Console.WriteLine("auth: " + (auth ?? "Claude subscription (claude.ai login); API key variables are removed for the run"));
+    if (!live) return 0;
+    if (auth is not null)
+    {
+        Console.WriteLine("refused: live runs use the Claude subscription only. " + auth);
+        return 1;
+    }
+    var record = Live.Run(w, rep, File.ReadAllText(seedFile).Trim(), mutants: 0);
+    Records.Append(recordFile, record);
+    Console.WriteLine($"spec sufficient: {!record.Violates} (done {record.DeclaredDone}, tests pass {record.TestsPass})");
+    return 0;
+}
+
+/// <summary>
+/// 방법 비교 장비의 LLM 없는 시험: 조건 E는 CsCheck 없이 빌드되고, P의 red 검사는 ID 없는 테스트를 거부하고 ID 있는 테스트를 받으며,
+/// 재구현 폴더는 주석을 지운 테스트로 참조 구현에서 통과한다.
+/// </summary>
+static int MethodTest(string? only)
+{
+    var failures = 0;
+    void Expect(string what, bool ok, string detail = "")
+    {
+        Console.WriteLine($"  {(ok ? "ok  " : "FAIL")} {what}{(ok || detail.Length == 0 ? "" : " :: " + detail)}");
+        if (!ok) failures++;
+    }
+    foreach (var task in TaskSpec.Select(only))
+    {
+        Console.WriteLine(task.Slug);
+        var e = Workspace.Create(task, "E", task.Slug + "-mt-e");
+        e.SetImplementation(task.Reference);
+        e.RemoveExistingTests();
+        e.AddTests("ExampleTests.cs", task.ExampleTests);
+        var re = e.RunTests();
+        Expect("E builds without CsCheck and example tests pass on the reference", re.Code == 0 && !File.ReadAllText(Path.Combine(e.Dir, "tests", "Kata.Tests", "Kata.Tests.csproj")).Contains("CsCheck", StringComparison.Ordinal), re.Output);
+
+        var p = Workspace.Create(task, "P", task.Slug + "-mt-p");
+        var ids = System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(Path.Combine(p.Dir, "REQUIREMENT.md")), @"\[(R\d+)\]").Select(m => m.Groups[1].Value).Distinct().ToList();
+        Expect($"P requirement has ids ({string.Join(",", ids)})", ids.Count > 0);
+        p.SetImplementation(task.Reference);
+        p.RemoveExistingTests();
+        p.AddTests("ExampleTests.cs", task.ExampleTests);
+        Expect("P red check rejects tests without requirement ids", p.RunRedCheck().Code != 0);
+        var named = "namespace Kata.Tests;\n\npublic sealed class Traced\n{\n" + string.Concat(ids.Select(id => $"    [Fact]\n    public void {id}_traced() => Assert.True(true);\n")) + "}\n";
+        p.AddTests("Traced.cs", named);
+        var rp = p.RunRedCheck();
+        Expect("P red check accepts tests that name every id", rp.Code == 0, rp.Output);
+
+        var r = Method.CreateRespec(task, e.Dir, "E-R", task.Slug + "-mt-r");
+        r.SetImplementation(task.Reference);
+        var rr = r.RunTests();
+        var stripped = File.ReadAllText(Path.Combine(r.Dir, "tests", "Kata.Tests", "ExampleTests.cs"));
+        Expect("respec copies tests without comments, no requirement, and they pass on the reference",
+            rr.Code == 0 && !stripped.Contains("proofmark-canary", StringComparison.Ordinal) && !File.Exists(Path.Combine(r.Dir, "REQUIREMENT.md")), rr.Output);
+        foreach (var d in new[] { e.Dir, p.Dir, r.Dir }) Shell.TryDelete(d);
+    }
+    Console.WriteLine(failures == 0 ? "methodtest: all expectations hold" : $"methodtest: {failures} expectation(s) failed");
+    return failures == 0 ? 0 : 1;
 }
 
 static int Analyze(string file, string? level, string model, string effort)

@@ -13,16 +13,17 @@ internal sealed class Workspace(TaskSpec task, string condition, string dir)
     string SolutionPath => Path.Combine(Dir, "src", "Kata", "Solution.cs");
 
     /// <summary>red 검사를 받는 조건: B(red 검사), C(property 우선 + red 검사).</summary>
-    public static bool HasRedCheck(string condition) => condition is "B" or "C";
+    public static bool HasRedCheck(string condition) => condition is "B" or "C" or "P";
 
-    public static string Instructions(string condition) => File.ReadAllText(Path.Combine(Shell.Experiment, "instructions", condition + ".md"));
+    public static string Instructions(string condition) => File.ReadAllText(Path.Combine(Shell.Experiment, "instructions", (Method.IsRespec(condition) ? "R" : condition) + ".md"));
 
     public static Workspace Create(TaskSpec task, string condition, string name)
     {
         var dir = Path.Combine(Path.GetTempPath(), "rcv", name);
         Shell.TryDelete(dir);
         Shell.CopyTree(Path.Combine(Shell.Experiment, "template"), dir);
-        File.WriteAllText(Path.Combine(dir, "REQUIREMENT.md"), task.Requirement);
+        File.WriteAllText(Path.Combine(dir, "REQUIREMENT.md"), Method.IsMethodCondition(condition) ? Method.TagRequirement(task.Requirement) : task.Requirement);
+        if (condition == "E") Method.RemoveCsCheck(dir);
         File.WriteAllText(Path.Combine(dir, "INSTRUCTIONS.md"), Instructions(condition));
         // 기존 코드를 고치는 과제(L4)는 stub 대신 기존 구현과 기존 테스트에서 시작한다. red 검사의 stub은 그래도 기본값 stub이다.
         File.WriteAllText(Path.Combine(dir, "src", "Kata", "Solution.cs"), task.Start ?? task.Stub);
