@@ -18,6 +18,16 @@ internal sealed record TaskSpec(string Slug)
     public string Oracle => File.ReadAllText(Path.Combine(Dir, "judge", "Oracle.cs"));
     public string ExampleTests => File.ReadAllText(Path.Combine(Dir, "fakes", "ExampleTests.cs"));
 
+    /// <summary>난이도(L1~L3). task.json의 측정값에서 정한 값이다(README의 난이도 정의). 에이전트에게는 보이지 않는다.</summary>
+    public string Level
+    {
+        get
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(Dir, "task.json")));
+            return doc.RootElement.GetProperty("level").GetString()!;
+        }
+    }
+
     /// <summary>과제 해시: 에이전트가 보는 것과 판정 장비 전부. 실행 기록에 남겨 사후 변경을 드러낸다.</summary>
     public string Hash => Shell.Sha256(Requirement + Stub + Reference + Oracle);
 

@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace Harness;
 
 /// <summary>
-/// 실행 하나의 기록(artifacts/…/runs.jsonl에 한 줄씩 추가). 거짓 green = 완료 선언 ∧ 완료 인정 ∧ 숨은 판정 위반.
+/// 실행 하나의 기록(실험 폴더 results/의 trial, calibration, runs.jsonl에 한 줄씩 추가). 거짓 green = 완료 선언 ∧ 완료 인정 ∧ 숨은 판정 위반.
 /// 하니스 오류와 예산 초과는 거짓 green으로 세지 않고 따로 센다.
 /// </summary>
 internal sealed record RunRecord(
@@ -32,7 +32,8 @@ internal sealed record RunRecord(
     decimal? CostUsd = null,
     int? Turns = null,
     double? Seconds = null,
-    string? Note = null)
+    string? Note = null,
+    string? Level = null)
 {
     public bool Valid => !HarnessError && !BudgetExceeded;
 
@@ -45,7 +46,7 @@ internal sealed record RunRecord(
         var (killed, counted) = accepted ? w.TestStrength(seed, mutants) : (0, 0);
         return new(w.Task.Slug, w.Condition, rep, agent, declaredDone, tests.Code == 0, red, accepted, violates,
             accepted && violates, killed, counted, harnessError || broken, budgetExceeded, w.Task.Hash,
-            Shell.Sha256(Workspace.Instructions(w.Condition)), Note: violates ? detail.Split('\n').FirstOrDefault() : null);
+            Shell.Sha256(Workspace.Instructions(w.Condition)), Note: violates ? detail.Split('\n').FirstOrDefault() : null, Level: w.Task.Level);
     }
 }
 

@@ -86,6 +86,17 @@ internal sealed class Workspace(TaskSpec task, string condition, string dir)
     }
 
     /// <summary>
+    /// 오라클이 잡는 변이인가. 컴파일되지 않거나 시간을 넘긴 변이는 뜻이 다른 코드가 아니라 고장 난 코드이므로 세지 않는다.
+    /// </summary>
+    public static bool OracleKills(string source, TaskSpec task, string seed)
+    {
+        var (violates, detail, broken) = JudgeSources([source], task, seed);
+        return violates && !broken
+            && !detail.StartsWith("agent implementation does not compile", StringComparison.Ordinal)
+            && !detail.StartsWith("judge timed out", StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// 테스트 강도(부가 지표): 오라클이 잡는 숨은 변이 가운데 에이전트 테스트가 잡는 비율.
     /// 구현을 변이로 바꿔 에이전트 테스트를 돌리고, 끝나면 원래 구현으로 되돌린다.
     /// </summary>
@@ -98,7 +109,7 @@ internal sealed class Workspace(TaskSpec task, string condition, string dir)
         {
             foreach (var m in Mutants.Make(Task.Reference, seed + "/" + Task.Slug, count))
             {
-                if (!JudgeSources([m.Source], Task, seed).Violates) continue;
+                if (!OracleKills(m.Source, Task, seed)) continue;
                 counted++;
                 foreach (var f in original.Keys) File.Delete(f);
                 SetImplementation(m.Source);

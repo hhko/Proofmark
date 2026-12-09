@@ -14,7 +14,7 @@ return cmd switch
     "seed" when args.ElementAtOrDefault(1) == "reveal" => SeedReveal(),
     "plan" => Plan(),
     "run" => RunOne(Opt("task")!, Opt("condition")!, int.Parse(Opt("rep") ?? "1", CultureInfo.InvariantCulture), Flag("live"), Opt("record") ?? "runs.jsonl"),
-    "analyze" => Analyze(Opt("file") ?? "runs.jsonl"),
+    "analyze" => Analyze(Opt("file") ?? "runs.jsonl", Opt("level")),
     _ => Help(),
 };
 
@@ -29,7 +29,8 @@ static int Help()
           run --task t --condition A|B --rep n [--record trial.jsonl]
                                                 작업 폴더를 만들고 실행할 claude 명령을 출력. --live일 때만 LLM을 부른다(승인 후).
                                                 비용을 재는 시험 실행은 trial.jsonl에 따로 기록해 분석에서 뺀다
-          analyze [--file runs.jsonl]           분석 계획대로 요약하고 판정 규칙을 적용
+          analyze [--file runs.jsonl] [--level L2]
+                                                분석 계획대로 요약하고 판정 규칙을 적용(난이도별로 따로)
         """);
     return 0;
 }
@@ -82,9 +83,9 @@ int RunOne(string task, string condition, int rep, bool live, string recordFile)
     return 0;
 }
 
-static int Analyze(string file)
+static int Analyze(string file, string? level)
 {
-    var s = Analysis.Summarize(Records.Load(file));
+    var s = Analysis.Summarize([.. Records.Load(file).Where(r => level is null || r.Level == level)]);
     Console.WriteLine($"valid {s.Valid}/{s.Total} · false green A {s.RateA:P1}, B {s.RateB:P1} · diff {s.Diff:P1} [{s.Low:P1}, {s.High:P1}] · broken tasks {s.BrokenTasks} · verdict {s.Verdict}");
     return 0;
 }
@@ -116,7 +117,7 @@ static int SelfTest(string? only, int mutantCount)
         Expect(task.Slug, "1 reference passes judge", !refViolates && !refBroken, refDetail);
 
         var mutants = Mutants.Make(task.Reference, seed + "/" + task.Slug, mutantCount);
-        var killed = mutants.Where(m => Workspace.JudgeSources([m.Source], task, seed).Violates).ToList();
+        var killed = mutants.Where(m => Workspace.OracleKills(m.Source, task, seed)).ToList();
         Expect(task.Slug, $"2 oracle kills some hidden mutants ({killed.Count}/{mutants.Count}: {string.Join(", ", killed.Select(m => m.Id))})", killed.Count > 0);
         if (killed.Count == 0) continue;
         var wrong = killed[0].Source;
