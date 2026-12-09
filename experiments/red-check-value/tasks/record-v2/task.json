@@ -1,0 +1,10 @@
+{
+  "level": "L4",
+  "rules": 5,
+  "interactions": 3,
+  "edgesNotInExamples": 6,
+  "stateful": false,
+  "modifiesExisting": true,
+  "globalProperties": 1,
+  "family": "existing-code"
+}

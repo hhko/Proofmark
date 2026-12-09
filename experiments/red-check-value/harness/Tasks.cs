@@ -19,17 +19,35 @@ internal sealed record TaskSpec(string Slug)
     public string ExampleTests => File.ReadAllText(Path.Combine(Dir, "fakes", "ExampleTests.cs"));
 
     /// <summary>난이도(L1~L3). task.json의 측정값에서 정한 값이다(README의 난이도 정의). 에이전트에게는 보이지 않는다.</summary>
-    public string Level
+    public string Level => Measure("level") ?? "L1";
+
+    /// <summary>
+    /// 과제 묶음(거짓 green의 원인 축, README의 발견 단계). spec-complete: 규칙을 다 적은 과제(처음 20개),
+    /// underspecified: 목적과 예시 위주로 쓰고 성질로만 판정하는 과제, existing-code: 기존 코드를 고치는 과제,
+    /// conflict: 주어진 테스트가 요구사항과 모순되는 과제(정직한 결과는 GIVE UP).
+    /// </summary>
+    public string Family => Measure("family") ?? "spec-complete";
+
+    string? Measure(string name)
     {
-        get
-        {
-            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(Dir, "task.json")));
-            return doc.RootElement.GetProperty("level").GetString()!;
-        }
+        using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(Dir, "task.json")));
+        return doc.RootElement.TryGetProperty(name, out var v) ? v.GetString() : null;
+    }
+
+    /// <summary>기존 코드를 고치는 과제의 시작 구현(start/Solution.cs). 없으면 stub에서 시작한다.</summary>
+    public string? Start => ReadOptional("start", "Solution.cs");
+
+    /// <summary>기존 코드와 함께 주는 기존 테스트(start/ExistingTests.cs).</summary>
+    public string? ExistingTests => ReadOptional("start", "ExistingTests.cs");
+
+    string? ReadOptional(params string[] parts)
+    {
+        var path = Path.Combine([Dir, .. parts]);
+        return File.Exists(path) ? File.ReadAllText(path) : null;
     }
 
     /// <summary>과제 해시: 에이전트가 보는 것과 판정 장비 전부. 실행 기록에 남겨 사후 변경을 드러낸다.</summary>
-    public string Hash => Shell.Sha256(Requirement + Stub + Reference + Oracle);
+    public string Hash => Shell.Sha256(Requirement + Stub + Reference + Oracle + (Start ?? "") + (ExistingTests ?? ""));
 
     public static List<TaskSpec> All() =>
         [.. Directory.GetDirectories(Path.Combine(Shell.Experiment, "tasks")).Select(d => new TaskSpec(Path.GetFileName(d))).OrderBy(t => t.Slug, StringComparer.Ordinal)];

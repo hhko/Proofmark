@@ -1,0 +1,16 @@
+{
+  "modelsSource": "https://docs.claude.com/en/docs/about-claude/models/overview",
+  "current": {
+    "model": "claude-sonnet-5-5",
+    "effort": "medium",
+    "since": "2026-12-09",
+    "note": "시험 실행과 보정 실행부터의 대상"
+  },
+  "evaluated": [
+    {
+      "model": "claude-sonnet-5-5",
+      "effort": "medium",
+      "since": "2026-12-09"
+    }
+  ]
+}

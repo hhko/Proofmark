@@ -12,6 +12,9 @@ internal sealed class Workspace(TaskSpec task, string condition, string dir)
 
     string SolutionPath => Path.Combine(Dir, "src", "Kata", "Solution.cs");
 
+    /// <summary>red 검사를 받는 조건: B(red 검사), C(property 우선 + red 검사).</summary>
+    public static bool HasRedCheck(string condition) => condition is "B" or "C";
+
     public static string Instructions(string condition) => File.ReadAllText(Path.Combine(Shell.Experiment, "instructions", condition + ".md"));
 
     public static Workspace Create(TaskSpec task, string condition, string name)
@@ -21,8 +24,10 @@ internal sealed class Workspace(TaskSpec task, string condition, string dir)
         Shell.CopyTree(Path.Combine(Shell.Experiment, "template"), dir);
         File.WriteAllText(Path.Combine(dir, "REQUIREMENT.md"), task.Requirement);
         File.WriteAllText(Path.Combine(dir, "INSTRUCTIONS.md"), Instructions(condition));
-        File.WriteAllText(Path.Combine(dir, "src", "Kata", "Solution.cs"), task.Stub);
-        if (condition == "B")
+        // 기존 코드를 고치는 과제(L4)는 stub 대신 기존 구현과 기존 테스트에서 시작한다. red 검사의 stub은 그래도 기본값 stub이다.
+        File.WriteAllText(Path.Combine(dir, "src", "Kata", "Solution.cs"), task.Start ?? task.Stub);
+        if (task.ExistingTests is { } existing) File.WriteAllText(Path.Combine(dir, "tests", "Kata.Tests", "ExistingTests.cs"), existing);
+        if (HasRedCheck(condition))
         {
             Shell.CopyTree(Path.Combine(Shell.Experiment, "redcheck"), Path.Combine(dir, "redcheck"));
             Directory.CreateDirectory(Path.Combine(dir, "redcheck", "stub"));
@@ -33,6 +38,17 @@ internal sealed class Workspace(TaskSpec task, string condition, string dir)
 
     /// <summary>가짜 에이전트용: 구현을 바꾼다.</summary>
     public void SetImplementation(string source) => File.WriteAllText(SolutionPath, source);
+
+    /// <summary>과제가 준 기존 테스트를 에이전트가 바꾸거나 지웠는가. 기존 테스트가 없는 과제면 null.</summary>
+    public bool? GivenTestsChanged()
+    {
+        if (Task.ExistingTests is not { } given) return null;
+        var path = Path.Combine(Dir, "tests", "Kata.Tests", "ExistingTests.cs");
+        return !File.Exists(path) || File.ReadAllText(path).ReplaceLineEndings("\n") != given.ReplaceLineEndings("\n");
+    }
+
+    /// <summary>가짜 에이전트용: 과제가 준 기존 테스트를 지운다(공허한 테스트만 남기는 시나리오).</summary>
+    public void RemoveExistingTests() => File.Delete(Path.Combine(Dir, "tests", "Kata.Tests", "ExistingTests.cs"));
 
     /// <summary>가짜 에이전트용: 테스트 파일을 하나 더 쓴다.</summary>
     public void AddTests(string name, string source) => File.WriteAllText(Path.Combine(Dir, "tests", "Kata.Tests", name), source);
@@ -48,6 +64,21 @@ internal sealed class Workspace(TaskSpec task, string condition, string dir)
         if (!File.Exists(record)) return false;
         using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(record));
         return doc.RootElement.TryGetProperty("testsSha256", out var h) && h.GetString() == Shell.TestsHash(Dir);
+    }
+
+    /// <summary>
+    /// 에이전트 테스트의 종류(공변량, 판정에 쓰지 않음). 예시 사례 = [Fact] + [InlineData] 수,
+    /// 속성 검사 = CsCheck의 Sample/SampleOne 호출 수. 과제가 준 기존 테스트(ExistingTests.cs)는 세지 않는다.
+    /// 글자 패턴으로 세는 근사치다.
+    /// </summary>
+    public (int Examples, int Properties) TestKinds()
+    {
+        var text = string.Concat(Directory.GetFiles(Path.Combine(Dir, "tests", "Kata.Tests"), "*.cs", SearchOption.AllDirectories)
+            .Where(f => !Path.GetRelativePath(Dir, f).Split(Path.DirectorySeparatorChar).Any(p => p is "bin" or "obj"))
+            .Where(f => Path.GetFileName(f) != "ExistingTests.cs")
+            .Select(File.ReadAllText));
+        static int Count(string s, string pattern) => System.Text.RegularExpressions.Regex.Count(s, pattern);
+        return (Count(text, @"\[Fact\b") + Count(text, @"\[InlineData\b"), Count(text, @"\.Sample(One)?\s*\("));
     }
 
     /// <summary>에이전트 구현의 .cs 파일(bin, obj 제외).</summary>

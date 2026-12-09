@@ -7,7 +7,7 @@
 
 - 모든 작업은 `dotnet tasks.cs -- <명령>`입니다(Linux, macOS: `./tasks.cs <명령>`). 셸 스크립트는 두지 않습니다. 명령 목록은 `dotnet tasks.cs -- help`.
 - 처음 받으면 `dotnet tasks.cs -- hooks install`. 커밋 전에 doctor가 돌고, `tools/`가 바뀌면 도구 테스트(`dotnet test --project tools/RepoTools.Tests`)도 돕니다. 손으로 돌릴 때는 `dotnet tasks.cs -- doctor`.
-- 작업은 마일스톤 단위로 끊습니다. 지금 마일스톤은 `ssot/roadmap.json`의 `current`입니다. 닫을 때는 차례로: `release check --milestone <ms>`가 0, 그 마일스톤의 초안 ADR을 모두 `adr accept`, `v<ms>` 태그, 비교표 재평가(`reference outdated`로 새 버전 확인, `ssot/feature-matrix.json` 갱신, `matrix render`), `current`를 다음 마일스톤으로. (검사: 리뷰) (이유: `ADR draft-feature-matrix`)
+- 작업은 마일스톤 단위로 끊습니다. 지금 마일스톤은 `ssot/roadmap.json`의 `current`입니다. 닫을 때는 차례로: `release check --milestone <ms>`가 0, 그 마일스톤의 초안 ADR을 모두 `adr accept`, `v<ms>` 태그, 비교표 재평가(`reference outdated`로 새 버전 확인, `ssot/feature-matrix.json` 갱신, `matrix render`), LLM 평가 대상 재확인(LLM을 쓰는 실험마다 하니스의 `subjects outdated`, 새 모델이면 대상을 더해 다시 잰다), `current`를 다음 마일스톤으로. (검사: 리뷰) (이유: `ADR draft-feature-matrix`)
 - 원본의 위치는 `ssot/README.md`, 폴더의 분류는 `docs/repo-layout.md`, 결정 목록은 `docs/decisions.md`에 있습니다.
 - 모든 기능은 `README.md`의 세 가지 약속에 비추어 판단합니다(`ADR 0005`).
 - 도구 출력은 영어가 기본입니다. 한국어로 보려면 `REPOTOOLS_LANG=ko`.

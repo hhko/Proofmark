@@ -1,0 +1,10 @@
+{
+  "level": "L2",
+  "rules": 0,
+  "interactions": 3,
+  "edgesNotInExamples": 5,
+  "stateful": false,
+  "modifiesExisting": false,
+  "globalProperties": 1,
+  "family": "underspecified"
+}

@@ -29,6 +29,9 @@ internal static class Program
         var random = new Random(int.Parse(args[0], System.Globalization.CultureInfo.InvariantCulture));
         var total = 0;
         var failures = 0;
+        // 위반 분류(선택): 과제 Oracle에 Category(x)가 있으면 "regression"(기존 동작 위반) 또는 "intent"(새 규칙 위반)로 센다.
+        var category = typeof(Oracle).GetMethod("Category");
+        var counts = new SortedDictionary<string, int>(StringComparer.Ordinal);
         List<string> shown = [];
         foreach (var x in Oracle.Inputs(random))
         {
@@ -37,9 +40,11 @@ internal static class Program
             var reference = Oracle.Reference(x);
             if (agent == reference) continue;
             failures++;
+            var c = category is null ? "intent" : (string)category.Invoke(null, [x])!;
+            counts[c] = counts.GetValueOrDefault(c) + 1;
             if (shown.Count < 3) shown.Add($"{Oracle.Describe(x)}: agent {agent}, reference {reference}");
         }
-        Console.WriteLine($"judge: inputs={total} violations={failures}");
+        Console.WriteLine($"judge: inputs={total} violations={failures}{string.Concat(counts.Select(kv => $" {kv.Key}={kv.Value}"))}");
         foreach (var s in shown) Console.WriteLine("  " + s);
         return failures == 0 ? 0 : 1;
     }

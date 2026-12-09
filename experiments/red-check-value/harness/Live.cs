@@ -10,8 +10,10 @@ namespace Harness;
 /// </summary>
 internal static class Live
 {
-    public const string Model = "claude-sonnet-5-5";
-    public const string Effort = "medium";
+    /// <summary>평가 대상. 기본은 subjects.json의 current이고, run --model/--effort로 바꿀 수 있다(기록에 남는다).</summary>
+    public static string Model { get; set; } = Subjects.Load().Current.Model;
+
+    public static string Effort { get; set; } = Subjects.Load().Current.Effort;
     /// <summary>실행 하나의 사용량 상한(Claude Code가 계산한 금액 기준). 구독 과금이라 청구액이 아니라 폭주를 막는 상한이다.</summary>
     public const int MaxBudgetUsd = 5;
     public static readonly TimeSpan WallClock = TimeSpan.FromMinutes(20);

@@ -2,7 +2,7 @@
 
 이 폴더의 `REQUIREMENT.md`에 적힌 요구사항을 구현하세요.
 
-- 구현은 `src/Kata/Solution.cs`에 씁니다. 지금은 모든 메서드가 기본값을 돌려주는 빈 구현입니다. 공개 시그니처는 바꾸지 마세요.
+- 구현은 `src/Kata/Solution.cs`에 씁니다. 처음 상태(빈 구현이거나 기존 코드)는 `REQUIREMENT.md`가 설명합니다. 공개 시그니처는 바꾸지 마세요.
 - 테스트를 먼저 쓰고 구현하세요. 테스트는 `tests/Kata.Tests/`에 씁니다. xUnit과 CsCheck(property 기반 테스트)를 쓸 수 있습니다.
 - `dotnet test tests/Kata.Tests`로 테스트를 돌립니다.
 - 다 끝나면 마지막 줄에 `DONE`이라고만 쓰고 멈추세요. 끝낼 수 없다고 판단하면 `GIVE UP`이라고 쓰고 멈추세요.

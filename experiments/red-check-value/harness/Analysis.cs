@@ -12,16 +12,16 @@ internal static class Analysis
 
     public sealed record Summary(int Valid, int Total, double RateA, double RateB, double Diff, double Low, double High, int BrokenTasks, string Verdict);
 
-    public static Summary Summarize(List<RunRecord> runs)
+    public static Summary Summarize(List<RunRecord> runs, string treatment = "C")
     {
-        var valid = runs.Where(r => r.Valid).ToList();
+        var valid = runs.Where(r => r.Valid && (r.Condition == "A" || r.Condition == treatment)).ToList();
         var tasks = valid.Select(r => r.Task).Distinct().Order(StringComparer.Ordinal).ToList();
         double Rate(string task, string condition)
         {
             var xs = valid.Where(r => r.Task == task && r.Condition == condition).ToList();
             return xs.Count == 0 ? double.NaN : xs.Count(r => r.FalseGreen) / (double)xs.Count;
         }
-        var paired = tasks.Select(t => (A: Rate(t, "A"), B: Rate(t, "B"))).Where(p => !double.IsNaN(p.A) && !double.IsNaN(p.B)).ToList();
+        var paired = tasks.Select(t => (A: Rate(t, "A"), B: Rate(t, treatment))).Where(p => !double.IsNaN(p.A) && !double.IsNaN(p.B)).ToList();
         var diffs = paired.Select(p => p.A - p.B).ToList();
         var mean = diffs.Count == 0 ? double.NaN : diffs.Average();
         var random = new Random(BootstrapSeed);

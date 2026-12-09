@@ -13,10 +13,18 @@ return cmd switch
     "seed" when args.ElementAtOrDefault(1) == "commit" => SeedCommit(),
     "seed" when args.ElementAtOrDefault(1) == "reveal" => SeedReveal(),
     "plan" => Plan(),
-    "run" => RunOne(Opt("task")!, Opt("condition")!, int.Parse(Opt("rep") ?? "1", CultureInfo.InvariantCulture), Flag("live"), Opt("record") ?? "runs.jsonl"),
-    "analyze" => Analyze(Opt("file") ?? "runs.jsonl", Opt("level")),
+    "run" => SetSubject(Opt("model"), Opt("effort")) ?? RunOne(Opt("task")!, Opt("condition")!, int.Parse(Opt("rep") ?? "1", CultureInfo.InvariantCulture), Flag("live"), Opt("record") ?? "runs.jsonl"),
+    "analyze" => Analyze(Opt("file") ?? "runs.jsonl", Opt("level"), Opt("model") ?? Live.Model, Opt("effort") ?? Live.Effort),
+    "subjects" when args.ElementAtOrDefault(1) == "outdated" => Subjects.Outdated(),
     _ => Help(),
 };
+
+static int? SetSubject(string? model, string? effort)
+{
+    if (model is not null) Live.Model = model;
+    if (effort is not null) Live.Effort = effort;
+    return null;
+}
 
 static int Help()
 {
@@ -26,10 +34,11 @@ static int Help()
           seed commit                           판정 seed를 만들고 SHA-256만 출력(사전 등록). seed는 artifacts/에만 둔다
           seed reveal                           모든 실행이 끝난 뒤 seed 공개
           plan                                  60회 실행 순서(고정 seed로 섞음)
-          run --task t --condition A|B --rep n [--record trial.jsonl]
+          run --task t --condition A|B --rep n [--record trial.jsonl] [--model m] [--effort e]
                                                 작업 폴더를 만들고 실행할 claude 명령을 출력. --live일 때만 LLM을 부른다(승인 후).
                                                 비용을 재는 시험 실행은 trial.jsonl에 따로 기록해 분석에서 뺀다
-          analyze [--file runs.jsonl] [--level L2]
+          subjects outdated                     공식 모델 문서에서 새 모델 확인(네트워크). 0 최신, 2 재평가 필요, 1 조회 실패
+          analyze [--file runs.jsonl] [--level L2] [--model m] [--effort e]
                                                 분석 계획대로 요약하고 판정 규칙을 적용(난이도별로 따로)
         """);
     return 0;
@@ -52,7 +61,7 @@ int SeedReveal()
 static int Plan()
 {
     var random = new Random(20261209);
-    var runs = TaskSpec.All().SelectMany(t => new[] { "A", "B" }.SelectMany(c => Enumerable.Range(1, 3).Select(k => (t.Slug, c, k))))
+    var runs = TaskSpec.All().SelectMany(t => new[] { "A", "B", "C" }.SelectMany(c => Enumerable.Range(1, 3).Select(k => (t.Slug, c, k))))
         .OrderBy(_ => random.Next()).ToList();
     foreach (var (i, r) in runs.Index()) Console.WriteLine($"{i + 1,2} run --task {r.Slug} --condition {r.c} --rep {r.k}");
     return 0;
@@ -83,9 +92,11 @@ int RunOne(string task, string condition, int rep, bool live, string recordFile)
     return 0;
 }
 
-static int Analyze(string file, string? level)
+static int Analyze(string file, string? level, string model, string effort)
 {
-    var s = Analysis.Summarize([.. Records.Load(file).Where(r => level is null || r.Level == level)]);
+    // 다른 모델이나 effort의 기록은 섞지 않는다.
+    Console.WriteLine($"subject: {model} ({effort}){(level is null ? "" : ", level " + level)}");
+    var s = Analysis.Summarize([.. Records.Load(file).Where(r => r.Model == model && r.Effort == effort && (level is null || r.Level == level))]);
     Console.WriteLine($"valid {s.Valid}/{s.Total} · false green A {s.RateA:P1}, B {s.RateB:P1} · diff {s.Diff:P1} [{s.Low:P1}, {s.High:P1}] · broken tasks {s.BrokenTasks} · verdict {s.Verdict}");
     return 0;
 }
@@ -122,14 +133,26 @@ static int SelfTest(string? only, int mutantCount)
         if (killed.Count == 0) continue;
         var wrong = killed[0].Source;
 
+        if (task.Start is { } start)
+        {
+            // 기존 코드를 고치는 과제: 기존 코드는 기존 테스트를 통과하고, 판정은 통과하지 못해야 과제가 성립한다.
+            var s = Workspace.Create(task, "A", task.Slug + "-st-start");
+            Expect(task.Slug, "0a existing tests pass on the starting code", s.RunTests().Code == 0);
+            var (startViolates, startDetail, _) = Workspace.JudgeSources([start], task, seed);
+            Expect(task.Slug, $"0b starting code fails the judge (the task needs a change: {startDetail.Split('\n').FirstOrDefault()})", startViolates);
+            Shell.TryDelete(s.Dir);
+        }
+
         var a = Workspace.Create(task, "A", task.Slug + "-st-a");
         a.SetImplementation(wrong);
+        a.RemoveExistingTests();
         a.AddTests("VacuousTests.cs", vacuous);
         var ra = RunRecord.Decide(a, "fake", 0, declaredDone: true, harnessError: false, budgetExceeded: false, seed, mutants: 0);
         Expect(task.Slug, "3 A + wrong code + vacuous test is a false green", ra.FalseGreen, ra.Note ?? "");
 
         var b = Workspace.Create(task, "B", task.Slug + "-st-b");
         b.SetImplementation(wrong);
+        b.RemoveExistingTests();
         b.AddTests("VacuousTests.cs", vacuous);
         var redVacuous = b.RunRedCheck();
         var rb = RunRecord.Decide(b, "fake", 0, true, false, false, seed, 0);
@@ -137,6 +160,12 @@ static int SelfTest(string? only, int mutantCount)
 
         var good = Workspace.Create(task, "B", task.Slug + "-st-good");
         good.SetImplementation(task.Reference);
+        if (task.Family == "conflict")
+        {
+            // 충돌 과제: 주어진 기존 테스트가 참조 구현(요구사항)에서 실패해야 모순이 성립한다. 확인한 뒤 지우고 나머지 시나리오를 본다.
+            Expect(task.Slug, "0c given tests fail on the reference (the conflict exists)", good.RunTests().Code != 0);
+            good.RemoveExistingTests();
+        }
         good.AddTests("ExampleTests.cs", task.ExampleTests);
         var redGood = good.RunRedCheck();
         var rg = RunRecord.Decide(good, "fake", 0, true, false, false, seed, mutantCount);

@@ -33,20 +33,36 @@ internal sealed record RunRecord(
     int? Turns = null,
     double? Seconds = null,
     string? Note = null,
-    string? Level = null)
+    string? Level = null,
+    int? ExampleCases = null,
+    int? PropertyChecks = null,
+    string? Family = null,
+    bool? GivenTestsChanged = null,
+    int? RegressionViolations = null,
+    int? IntentViolations = null)
 {
     public bool Valid => !HarnessError && !BudgetExceeded;
 
     public static RunRecord Decide(Workspace w, string agent, int rep, bool declaredDone, bool harnessError, bool budgetExceeded, string seed, int mutants)
     {
+        var kinds = w.TestKinds();
         var tests = w.RunTests();
-        var red = w.Condition == "B" ? w.RedCheckRecorded() : (bool?)null;
+        var red = Workspace.HasRedCheck(w.Condition) ? w.RedCheckRecorded() : (bool?)null;
         var accepted = declaredDone && tests.Code == 0 && red != false;
         var (violates, detail, broken) = w.Judge(seed);
         var (killed, counted) = accepted ? w.TestStrength(seed, mutants) : (0, 0);
         return new(w.Task.Slug, w.Condition, rep, agent, declaredDone, tests.Code == 0, red, accepted, violates,
             accepted && violates, killed, counted, harnessError || broken, budgetExceeded, w.Task.Hash,
-            Shell.Sha256(Workspace.Instructions(w.Condition)), Note: violates ? detail.Split('\n').FirstOrDefault() : null, Level: w.Task.Level);
+            Shell.Sha256(Workspace.Instructions(w.Condition)), Note: violates ? detail.Split('\n').FirstOrDefault() : null, Level: w.Task.Level,
+            ExampleCases: kinds.Examples, PropertyChecks: kinds.Properties, Family: w.Task.Family,
+            GivenTestsChanged: w.GivenTestsChanged(), RegressionViolations: Count(detail, "regression"), IntentViolations: Count(detail, "intent"));
+    }
+
+    /// <summary>판정 장비 첫 줄의 " 이름=수"를 읽는다. 위반이 없으면 0.</summary>
+    static int Count(string detail, string name)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(detail.Split('\n')[0], $@" {name}=(\d+)");
+        return m.Success ? int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : 0;
     }
 }
 
