@@ -55,7 +55,13 @@ internal sealed partial class RecordJson : JsonSerializerContext;
 
 internal static class Records
 {
-    public static string Path(string name) => System.IO.Path.Combine(Shell.Artifacts, name);
+    /// <summary>실행 기록(trial, calibration, runs)은 저장소에 커밋하는 추가만 하는 기록이다(results/). LLM 없는 시험 기록만 artifacts/에 둔다.</summary>
+    public static string Path(string name)
+    {
+        var dir = name.StartsWith("selftest", StringComparison.Ordinal) ? Shell.Artifacts : System.IO.Path.Combine(Shell.Experiment, "results");
+        Directory.CreateDirectory(dir);
+        return System.IO.Path.Combine(dir, name);
+    }
 
     public static void Append(string file, RunRecord r)
     {

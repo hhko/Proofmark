@@ -1,6 +1,7 @@
 #!/usr/bin/env -S dotnet --
 #:include tools/RepoTools/Commits/CommitMessage.cs
 #:include tools/RepoTools/Commits/CommitsCommands.cs
+#:include tools/RepoTools/Commits/Evidence.cs
 #:include tools/RepoTools/Core/Args.cs
 #:include tools/RepoTools/Core/Cli.cs
 #:include tools/RepoTools/Core/DocSyntax.cs

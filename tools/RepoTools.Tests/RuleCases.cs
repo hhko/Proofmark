@@ -1,4 +1,5 @@
 using System.Text.Json;
+using RepoTools.Commits;
 using RepoTools.Core;
 using RepoTools.Experiments;
 using RepoTools.Ids;
@@ -30,6 +31,10 @@ internal static class RuleCases
     };
 
     static IEnumerable<string> CommitProblems(string message) => Commits.CommitMessage.Lint(message).Problems;
+
+    static readonly Evidence.Registry FakeRegistry = new(["runner.frameworks"], ["red-check-value"]);
+
+    static IEnumerable<string> EvidenceProblems(string message, Evidence.Change change) => Evidence.Problems(Commits.CommitMessage.Clean(message), change, FakeRegistry);
 
     static IEnumerable<string> Inspect(string path, string line) => IdsCommands.Inspect(path, line, Known, out _);
 
@@ -196,5 +201,15 @@ internal static class RuleCases
         Red(Rules.CommitLanguage, "English body", () => CommitProblems("feat: add a thing\n\nAdd the thing because it was missing.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>")),
         Green(Rules.CommitLanguage, "Korean body with English trailer", () => CommitProblems("feat: add a thing\n\n본문은 한국어로 쓴다.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>")),
         Green(Rules.CommitLanguage, "subject only", () => CommitProblems("feat: add a thing\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>")),
+        Red(Rules.CommitEvidenceRef, "unknown criterion", () => EvidenceProblems("feat: add a thing\n\n본문.\n\nCriterion: crit:no.such\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>", Evidence.Change.None)), // refs-ignore: 꼬리말 사례
+        Red(Rules.CommitEvidenceRef, "experiment without prefix", () => EvidenceProblems("feat: add a thing\n\n본문.\n\nExperiment: red-check-value\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>", Evidence.Change.None)),
+        Green(Rules.CommitEvidenceRef, "known criterion with its record", () => EvidenceProblems("feat: add a thing\n\n본문.\n\nCriterion: crit:runner.frameworks\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>", new(["runner.frameworks"], [], []))), // refs-ignore: 꼬리말 사례
+        Green(Rules.CommitEvidenceRef, "requirement in OpenFastTrace form", () => EvidenceProblems("feat: add a thing\n\n본문.\n\nRequirement: req~cart-total~1\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>", Evidence.Change.None)),
+        Red(Rules.CommitEvidence, "verdict record without trailer", () => EvidenceProblems("feat: add a thing\n\n본문.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>", new(["runner.frameworks"], [], []))),
+        Red(Rules.CommitEvidence, "trailer without record", () => EvidenceProblems("feat: add a thing\n\n본문.\n\nCriterion: crit:runner.frameworks\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>", Evidence.Change.None)), // refs-ignore: 꼬리말 사례
+        Red(Rules.CommitEvidence, "experiment verdict without trailer", () => EvidenceProblems("feat: add a thing\n\n본문.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>", new([], ["red-check-value"], []))),
+        Red(Rules.CommitEvidence, "run records found by path without trailer", () => EvidenceProblems("feat: add a thing\n\n본문.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>", Evidence.Diff(["experiments/red-check-value/results/runs.jsonl"], (_, before) => before ? null : "{}"))),
+        Green(Rules.CommitEvidence, "run records with trailer", () => EvidenceProblems("feat: add a thing\n\n본문.\n\nExperiment: exp:red-check-value\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>", new([], [], ["red-check-value"]))), // refs-ignore: 꼬리말 사례
+        Green(Rules.CommitEvidence, "no evidence change, no trailer", () => EvidenceProblems("feat: add a thing\n\n본문.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>", Evidence.Change.None)),
     ];
 }
