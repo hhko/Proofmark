@@ -31,6 +31,8 @@ internal static class Live
         "--effort", Effort,
         "--permission-mode", "dontAsk",
         "--allowedTools", "Read", "Edit", "Write", "Glob", "Grep", "Bash(dotnet:*)", "PowerShell(dotnet:*)",
+        // 작업 폴더를 오가고 파일을 읽고 쓰는 흔한 셸 명령. 방법 비교에서 이것이 거부된 뒤 멈춘 실행이 있었다(README).
+        "Bash(cd:*)", "Bash(ls:*)", "Bash(cat:*)", "Bash(mkdir:*)", "PowerShell(cd:*)", "PowerShell(Set-Location:*)", "PowerShell(Get-ChildItem:*)", "PowerShell(Get-Content:*)", "PowerShell(Set-Content:*)",
         "--no-session-persistence",
         "--max-budget-usd", MaxBudgetUsd.ToString(System.Globalization.CultureInfo.InvariantCulture),
     ];
