@@ -160,6 +160,8 @@ grade와 interval-merge를 A, B로 한 번씩 돌렸다(`results/trial.jsonl`, �
 
 **발견이 0이면.** 세 묶음 모두 거짓 green이 나오지 않으면 그것이 결과다: 이 모델과 effort는 이 범위의 과제에서 이미 스스로 검증한다. 그때는 Proofmark의 가치를 거짓 green 감소가 아니라 재현성, 속임 저항, 사람이 쓴 명세의 집행에서 찾도록 미션 문구를 다시 본다(새 결정은 ADR).
 
+**무효 실행 3회 (2026-12-09).** 발견 단계의 첫 3회(money-text, path-normalize, fair-split)는 에이전트가 `dotnet test`를 돌리지 못해 DONE을 선언하지 않았다. Windows의 Claude Code는 PowerShell 도구로 명령을 돌리는데, 하니스가 `Bash(dotnet:*)`만 허용해 거부됐다. 시험·보정 실행에서는 에이전트가 Bash로 다시 시도해 통과했다. 실행 환경의 문제이므로 그 3회는 `results/discovery-invalid.jsonl`로 따로 두고 분석에서 뺀다. 하니스는 `PowerShell(dotnet:*)`도 허용하고, 허용한 dotnet 명령이 거부된 실행은 하니스 오류로 기록한다. 발견 단계는 처음부터 다시 돈다.
+
 **기록에 더한 것.** 과제 묶음(`family`), 주어진 테스트를 바꿨는지(`givenTestsChanged`), 위반 분류(`regressionViolations`, `intentViolations`), 에이전트 테스트의 예시 사례 수와 속성 검사 수(`exampleCases`, `propertyChecks`, 글자 패턴으로 센 근사치, 판정에 쓰지 않음).
 
 ### 새 모델 대응 (2026-12-09)

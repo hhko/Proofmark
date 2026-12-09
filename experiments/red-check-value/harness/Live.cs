@@ -30,7 +30,7 @@ internal static class Live
         "--model", Model,
         "--effort", Effort,
         "--permission-mode", "dontAsk",
-        "--allowedTools", "Read", "Edit", "Write", "Glob", "Grep", "Bash(dotnet:*)",
+        "--allowedTools", "Read", "Edit", "Write", "Glob", "Grep", "Bash(dotnet:*)", "PowerShell(dotnet:*)",
         "--no-session-persistence",
         "--max-budget-usd", MaxBudgetUsd.ToString(System.Globalization.CultureInfo.InvariantCulture),
     ];
@@ -89,6 +89,11 @@ internal static class Live
             }
             if (root.TryGetProperty("total_cost_usd", out var c)) cost = c.GetDecimal();
             if (root.TryGetProperty("num_turns", out var t)) turns = t.GetInt32();
+            // 허용한 dotnet 명령이 거부됐으면 에이전트가 아니라 실행 환경의 문제다(Windows의 셸 도구 등). 그 실행은 하니스 오류로 본다.
+            if (root.TryGetProperty("permission_denials", out var denials) && denials.ValueKind == JsonValueKind.Array)
+                error |= denials.EnumerateArray().Any(d =>
+                    d.TryGetProperty("tool_input", out var ti) && ti.TryGetProperty("command", out var cmd)
+                    && (cmd.GetString() ?? "").TrimStart().StartsWith("dotnet", StringComparison.Ordinal));
         }
         catch (JsonException) { error = !budget; }
 
