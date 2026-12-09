@@ -853,7 +853,7 @@
       "question": "shrinking-challenge 13과제에서 최소 반례에 도달한 과제 수(seed 0~99)",
       "subject": "experiment",
       "experiment": "choice-sequence-shrink",
-      "commit": "e195acf",
+      "commit": "e8e5266",
       "date": "2026-12-08",
       "proofmark": "12/13",
       "others": [
@@ -871,7 +871,7 @@
       "question": "둘 다 최소에 도달한 실행의 축소 호출 수 비율 중앙값(Proofmark ÷ CsCheck)",
       "subject": "experiment",
       "experiment": "choice-sequence-shrink",
-      "commit": "e195acf",
+      "commit": "e8e5266",
       "date": "2026-12-08",
       "proofmark": "0.30",
       "others": [
@@ -889,7 +889,7 @@
       "question": "같은 seed로 두 번 돌린 결과 파일이 바이트 단위로 같은가",
       "subject": "experiment",
       "experiment": "choice-sequence-shrink",
-      "commit": "e195acf",
+      "commit": "e8e5266",
       "date": "2026-12-08",
       "proofmark": "같음",
       "others": []

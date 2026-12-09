@@ -74,9 +74,9 @@ Proofmark는 요구사항 하나하나를 결정적인 property 테스트로 묶
 
 | 측정 | 대상 | Proofmark | 비교 | 출처 |
 |---|---|---|---|---|
-| shrinking-challenge 13과제에서 최소 반례에 도달한 과제 수(seed 0~99) | 실험 엔진(제품 아님) | 12/13 | CsCheck 5.0.2 (iter 1e5, 하니스 기본값): 2/13 | `exp:choice-sequence-shrink` · e195acf · 2026-12-08 |
-| 둘 다 최소에 도달한 실행의 축소 호출 수 비율 중앙값(Proofmark ÷ CsCheck) | 실험 엔진(제품 아님) | 0.30 | CsCheck 5.0.2 (iter 1e5): 1 (기준) | `exp:choice-sequence-shrink` · e195acf · 2026-12-08 |
-| 같은 seed로 두 번 돌린 결과 파일이 바이트 단위로 같은가 | 실험 엔진(제품 아님) | 같음 | – | `exp:choice-sequence-shrink` · e195acf · 2026-12-08 |
+| shrinking-challenge 13과제에서 최소 반례에 도달한 과제 수(seed 0~99) | 실험 엔진(제품 아님) | 12/13 | CsCheck 5.0.2 (iter 1e5, 하니스 기본값): 2/13 | `exp:choice-sequence-shrink` · e8e5266 · 2026-12-08 |
+| 둘 다 최소에 도달한 실행의 축소 호출 수 비율 중앙값(Proofmark ÷ CsCheck) | 실험 엔진(제품 아님) | 0.30 | CsCheck 5.0.2 (iter 1e5): 1 (기준) | `exp:choice-sequence-shrink` · e8e5266 · 2026-12-08 |
+| 같은 seed로 두 번 돌린 결과 파일이 바이트 단위로 같은가 | 실험 엔진(제품 아님) | 같음 | – | `exp:choice-sequence-shrink` · e8e5266 · 2026-12-08 |
 
 패키지 17개 전체, 비교 버전과 고정 커밋, 기준 연결: `docs/feature-matrix.md`.
 <!-- /generated:features -->

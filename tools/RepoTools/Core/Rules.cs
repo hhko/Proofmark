@@ -29,7 +29,7 @@ internal static class Rules
     public static readonly Rule CriteriaChange = new("criteria lint#change", "ADR 0006");
     public static readonly Rule RoadmapGenerated = new("roadmap check#generated", "ADR 0006");
     public static readonly Rule ReleaseVerdict = new("release check#verdict", "ADR 0010");
-    public static readonly Rule Schema = new("ssot validate#schema", DocSyntax.Commit + " 9053111");
+    public static readonly Rule Schema = new("ssot validate#schema", DocSyntax.Commit + " 4aa6e08");
     public static readonly Rule MessagesParity = new("messages check#parity", "ADR 0010");
     public static readonly Rule ReferenceSources = new("reference check#sources", "ADR 0010");
     public static readonly Rule MatrixData = new("matrix check#data", "ADR draft-feature-matrix");

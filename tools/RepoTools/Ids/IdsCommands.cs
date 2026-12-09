@@ -33,7 +33,7 @@ internal static partial class IdsCommands
     [GeneratedRegex(@"(?<![\w-])ADR draft-(?<s>[a-z0-9]+(?:-[a-z0-9]+)*)")]
     private static partial Regex DraftRef();
 
-    /// <summary>규칙 줄의 근거 표시: (검사: `refs check` | 리뷰), (이유: ADR 0009 | 커밋 1196fa1).</summary>
+    /// <summary>규칙 줄의 근거 표시: (검사: `refs check` | 리뷰), (이유: ADR 0009 | 커밋 4c55079).</summary>
     [GeneratedRegex(DocSyntax.AnnotationPattern)]
     private static partial Regex Annotation();
 
