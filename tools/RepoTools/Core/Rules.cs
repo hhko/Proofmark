@@ -34,6 +34,9 @@ internal static class Rules
     public static readonly Rule ReferenceSources = new("reference check#sources", "ADR 0010");
     public static readonly Rule MatrixData = new("matrix check#data", "ADR draft-feature-matrix");
     public static readonly Rule MatrixGenerated = new("matrix check#generated", "ADR draft-feature-matrix");
+    public static readonly Rule CommitSubject = new("commits check#subject", "ADR draft-commit-messages");
+    public static readonly Rule CommitBody = new("commits check#body", "ADR draft-commit-messages");
+    public static readonly Rule CommitLanguage = new("commits check#language", "ADR draft-commit-messages");
 
     /// <summary>모든 규칙. 위 필드보다 뒤에 둔다(정적 필드는 선언 순서로 초기화된다).</summary>
     public static readonly Rule[] All =
@@ -58,6 +61,9 @@ internal static class Rules
         ReferenceSources,
         MatrixData,
         MatrixGenerated,
+        CommitSubject,
+        CommitBody,
+        CommitLanguage,
     ];
 
     /// <summary>규칙을 어긴 문제 메시지. 규칙 객체만 받으므로 등록하지 않은 규칙으로는 태그할 수 없다(컴파일 오류).</summary>

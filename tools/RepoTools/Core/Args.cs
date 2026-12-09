@@ -3,7 +3,7 @@ namespace RepoTools.Core;
 /// <summary>간단한 인자 해석: 위치 인자와 --옵션(--key value 또는 --key=value).</summary>
 internal sealed class Args
 {
-    static readonly HashSet<string> Valued = [with(StringComparer.Ordinal), "only", "milestone"];
+    static readonly HashSet<string> Valued = [with(StringComparer.Ordinal), "only", "milestone", "file"];
 
     readonly Dictionary<string, string?> _options = [with(StringComparer.Ordinal)];
     public List<string> Positional { get; } = [];

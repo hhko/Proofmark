@@ -29,6 +29,8 @@ internal static class RuleCases
         CommitExists = h => h == "1196fa1",
     };
 
+    static IEnumerable<string> CommitProblems(string message) => Commits.CommitMessage.Lint(message).Problems;
+
     static IEnumerable<string> Inspect(string path, string line) => IdsCommands.Inspect(path, line, Known, out _);
 
     static IEnumerable<string> ParseAdr(string text)
@@ -179,5 +181,20 @@ internal static class RuleCases
         Red(Rules.MatrixGenerated, "goal measures edited by hand", () => MatrixGenerated(r => r.Replace("| 측정 안 함 |", "| pass |"))),
         Red(Rules.MatrixGenerated, "README without region", () => MatrixGenerated(r => r.Replace(MatrixDoc.RegionStart, ""))),
         Green(Rules.MatrixGenerated, "repository README and doc", () => MatrixGenerated(r => r)),
+        Red(Rules.CommitSubject, "no type", () => CommitProblems("add a thing")),
+        Red(Rules.CommitSubject, "unknown type", () => CommitProblems("feature: add a thing")),
+        Red(Rules.CommitSubject, "unknown scope", () => CommitProblems("feat(experiments): add a thing")),
+        Red(Rules.CommitSubject, "final period", () => CommitProblems("feat: add a thing.")),
+        Red(Rules.CommitSubject, "over 72 characters", () => CommitProblems("feat: " + new string('a', 67))),
+        Green(Rules.CommitSubject, "scope from the list, 51 to 72 characters only warns", () => CommitProblems("feat(tools): " + new string('a', 45))),
+        Green(Rules.CommitSubject, "breaking change marker", () => CommitProblems("feat(engine)!: drop the old entry point")),
+        Green(Rules.CommitSubject, "merge commit is exempt", () => CommitProblems("Merge branch 'x'")),
+        Red(Rules.CommitBody, "no blank second line", () => CommitProblems("feat: add a thing\n본문은 한국어로 쓴다.")),
+        Red(Rules.CommitBody, "Korean line over 72 columns", () => CommitProblems("feat: add a thing\n\n" + string.Concat(Enumerable.Repeat("가나다 ", 13)))),
+        Green(Rules.CommitBody, "Korean line at 72 columns", () => CommitProblems("feat: add a thing\n\n" + string.Concat(Enumerable.Repeat("가나다 ", 9)) + "가나다라a")),
+        Green(Rules.CommitBody, "long word without spaces", () => CommitProblems("feat: add a thing\n\n본문은 한국어로 쓴다.\nhttps://example.com/" + new string('a', 80))),
+        Red(Rules.CommitLanguage, "English body", () => CommitProblems("feat: add a thing\n\nAdd the thing because it was missing.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>")),
+        Green(Rules.CommitLanguage, "Korean body with English trailer", () => CommitProblems("feat: add a thing\n\n본문은 한국어로 쓴다.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>")),
+        Green(Rules.CommitLanguage, "subject only", () => CommitProblems("feat: add a thing\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>")),
     ];
 }

@@ -32,11 +32,9 @@
 
 ## 커밋
 
-Conventional Commits 1.0.0과 일곱 규칙(cbea.ms)을 따릅니다. 제목은 영어, 본문은 한국어로 씁니다. (검사: 리뷰)
-- 제목: `type(scope): description`, 명령형, 마침표 없음, 50자(최대 72자). type: `feat`, `fix`, `docs`, `refactor`, `test`, `perf`, `build`, `ci`, `chore`. 호환을 깨면 콜론 앞 `!` 또는 `BREAKING CHANGE:` 꼬리말.
-- scope는 폴더를 따릅니다: `engine`, `collab`, `ssot`, `docs`, `tools`, `reference`. 저장소 전체에 걸치면 생략합니다.
-- 본문: 제목 뒤 빈 줄, 72열에서 줄바꿈, 어떻게가 아니라 무엇과 왜. 꼬리말(`Co-Authored-By:` 등)은 맨 끝에 git trailer 형식으로.
-- 사용자가 요청할 때만 커밋합니다.
+Conventional Commits 1.0.0과 일곱 규칙(cbea.ms)을 따릅니다. 제목은 영어, 본문은 한국어. 형식(type, scope, 길이, 줄바꿈, 본문 언어)은 `commit-msg` hook과 doctor가 검사하고, 목록은 `rules`가 보여 줍니다.
+- 제목은 명령형으로, 본문은 어떻게가 아니라 무엇과 왜를 씁니다. 꼬리말(`Co-Authored-By:` 등)은 맨 끝에 git trailer 형식으로. (검사: 리뷰)
+- 사용자가 요청할 때만 커밋합니다. (검사: 리뷰)
 
 ## 결정
 
