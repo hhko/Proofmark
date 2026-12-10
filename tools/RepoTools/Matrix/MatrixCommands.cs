@@ -143,6 +143,27 @@ internal static partial class MatrixCommands
             else Console.WriteLine("  " + Msg.T("outdated.current", ("name", p.Name), ("version", p.Version)));
         }
         Console.WriteLine(Msg.T("outdated.summary", ("stale", stale), ("failed", failed)));
-        return failed > 0 ? 1 : stale > 0 ? 2 : 0;
+        var code = failed > 0 ? 1 : stale > 0 ? 2 : 0;
+        // 모든 비교 대상이 최신임을 확인했으면 그 사실을 원본에 남긴다. release check는 이 기록으로 "닫기 전에 다시 확인했나"를 판정한다.
+        if (code == 0 && only is null)
+        {
+            var current = Quality.Quality.LoadRoadmap().Current ?? "";
+            Console.WriteLine("> write " + Matrix.Path + Msg.T("tool.checkedFor", ("field", "assessment.checkedFor"), ("value", current)));
+            File.WriteAllText(Repo.P(Matrix.Path), WithCheckedFor(File.ReadAllText(Repo.P(Matrix.Path)).ReplaceLineEndings("\n"), current));
+        }
+        return code;
     }
+
+    /// <summary>assessment.checkedFor 값을 넣거나 바꾼 원본 텍스트. 나머지 서식은 그대로 둔다(순수 함수).</summary>
+    internal static string WithCheckedFor(string json, string milestone)
+    {
+        var line = $"    \"checkedFor\": \"{milestone}\"";
+        if (CheckedForLine().IsMatch(json)) return CheckedForLine().Replace(json, line, 1);
+        var at = json.IndexOf("\"assessment\": {", StringComparison.Ordinal);
+        var end = json.IndexOf("\n  }", at, StringComparison.Ordinal);
+        return json[..end] + ",\n" + line + json[end..];
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex("^    \"checkedFor\": \"[^\"]*\"", System.Text.RegularExpressions.RegexOptions.Multiline)]
+    private static partial System.Text.RegularExpressions.Regex CheckedForLine();
 }

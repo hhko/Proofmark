@@ -45,7 +45,7 @@ internal static class MatrixDoc
         r.Milestones.FirstOrDefault(m => m.Id == r.Current) is { } m ? $"`{m.Id}` {m.Name}" : $"`{r.Current}`";
 
     static string Legend(MatrixFile m, string doc) =>
-        $"기호: ● 충실, ◐ 일부만 또는 제약 있음, ○ 없음, – 해당 없음. Proofmark 칸은 연결된 출시 기준 가운데 {Links.Link("results/", doc, Links.Tracked)}에 통과로 기록된 수입니다. 다른 패키지 칸은 {m.Assessment.Date}에 사람이 판단한 값입니다({Links.Link(m.Assessment.Source, doc, Links.Tracked)}).\n";
+        $"기호: ● 충실, ◐ 일부만 또는 제약 있음, ○ 없음, – 해당 없음. Proofmark 칸은 연결된 출시 기준 가운데 {Links.Link("results/", doc, Links.Tracked)}가 통과로 기록한 기준의 수입니다. 다른 패키지 칸은 {m.Assessment.Date}에 메인테이너가 조사해 판단했습니다({Links.Link(m.Assessment.Source, doc, Links.Tracked)}).\n";
 
     static void Table(StringBuilder sb, MatrixFile m, List<MatrixPackage> packages, List<Result> results, SourcesFile sources, bool full)
     {
@@ -86,7 +86,7 @@ internal static class MatrixDoc
         sb.Append($"지금 마일스톤: {Current(roadmap)}.\n\n");
         Table(sb, m, [.. m.Packages.Where(p => p.Summary)], results, sources, full: false);
         sb.Append('\n').Append(Legend(m, ReadmePath));
-        sb.Append("\n측정값\n\n");
+        sb.Append("\n측정한 값과 그 출처입니다.\n\n");
         Measurements(sb, m, full: false);
         sb.Append($"\n패키지 {m.Packages.Count}개 전체와 비교 버전, 고정 커밋, 기준 연결은 {Links.Link(DocPath, ReadmePath, Links.Tracked)}에 있습니다.\n");
         return sb.ToString();

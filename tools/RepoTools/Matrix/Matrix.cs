@@ -10,7 +10,8 @@ namespace RepoTools.Matrix;
 internal sealed record MatrixFile(int SchemaVersion, Assessment Assessment, List<MatrixPackage> Packages, List<Feature> Features, List<Measurement> Measurements);
 
 /// <summary>다른 패키지 칸을 언제, 무엇으로 평가했는지. 칸 하나하나가 아니라 평가 한 번에 근거가 붙는다.</summary>
-internal sealed record Assessment(string Date, string Source, string Method);
+/// <param name="CheckedFor">reference outdated가 모든 비교 대상이 최신임을 확인한 마일스톤(도구가 기록). release check가 닫기 의무로 본다.</param>
+internal sealed record Assessment(string Date, string Source, string Method, string? CheckedFor = null);
 
 /// <summary>
 /// 비교 대상. Reference는 ssot/references.json의 dir이고, 고정 커밋은 거기서 온다. Version은 패키지 관리자의 버전(모르면 없음).

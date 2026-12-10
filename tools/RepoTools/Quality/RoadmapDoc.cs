@@ -51,7 +51,7 @@ internal static partial class RoadmapDoc
 
     /// <summary>
     /// 범위는 손으로 쓰지 않는다. 새 기능은 feature-matrix.json에서 그 마일스톤에 처음 생기는 기능이고,
-    /// 크기는 새 기능, 새 기준, 새로 여는 설계 묶음의 수다(ADR draft-milestone-slicing의 R6).
+    /// 크기는 새 기능, 새 기준, 새로 여는 설계 묶음의 수다(ADR 0017의 R6).
     /// </summary>
     static string Milestones(RoadmapFile r, CriteriaFile cf, Matrix.MatrixFile mf)
     {

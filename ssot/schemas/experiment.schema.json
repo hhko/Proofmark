@@ -99,6 +99,10 @@
       "pattern": "^exp/[a-z0-9-]+$",
       "description": "보관 시 코드가 있던 마지막 커밋의 태그 exp/<id>"
     },
+    "llm": {
+      "type": "boolean",
+      "description": "LLM(claude)을 부르는 실험. 참이면 실험 폴더에 subjects.json이 있고, 하니스가 공용 실행 장치 tools/LlmRun을 참조한다(experiments check#llm-harness)"
+    },
     "aliases": {
       "type": "array",
       "items": {

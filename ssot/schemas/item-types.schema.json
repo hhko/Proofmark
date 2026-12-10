@@ -68,13 +68,38 @@
           "note": {
             "type": "string"
           },
-          "frozenAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "pattern": "^[0-9a-f]{7,40}$",
-            "description": "이 유형의 기록을 동결한 커밋(adr만). 첫 원격 push와 v0.1.0 중 먼저 오는 때에 적는다. null이면 아직 동결 전"
+          "scopes": {
+            "type": "array",
+            "description": "ADR 범주(adr 유형만). ADR 머리말의 scope가 id 가운데 하나여야 한다",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "title",
+                "meaning",
+                "accept"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z-]*$"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "meaning": {
+                  "type": "string"
+                },
+                "accept": {
+                  "enum": [
+                    "bundle-close",
+                    "first-enforcement"
+                  ],
+                  "description": "코드가 판정하는 수락 사건. bundle-close: 설계 묶음의 첫 마일스톤을 닫을 때. first-enforcement: 처음 강제하는 커밋에서, 남은 초안은 마일스톤 닫기의 남은 일"
+                }
+              }
+            }
           }
         }
       }

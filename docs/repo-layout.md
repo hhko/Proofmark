@@ -26,9 +26,13 @@ git으로 추적합니다. 사람이 편집하고 리뷰합니다.
 | `ssot` | 저장소 전체의 원본: 결정, 참조 목록, 폴더 정책, 스키마 |  |
 | `ssot/adr` | 모든 결정(ADR, 결정의 이유만). 한 폴더, 번호는 저장소 전체에서 하나의 순번. 초안은 draft-<slug>.md |  |
 | `ssot/glossary.json` | 용어집 원본. glossary check가 사용 금지어를 검사 |  |
-| `ssot/roadmap.json` | 고객과 마일스톤(순서가 곧 진행 순서) |  |
+| `ssot/roadmap.json` | 약속 식별자(문장은 README.md), 고객, 마일스톤(늘리는 증거, 튜토리얼, 순서가 곧 진행 순서), 목표 지표의 연결, 설계 묶음 |  |
 | `ssot/release-criteria.json` | 출시 기준의 단일 원천: 무엇을 왜 재고 어디까지를 통과로 보나. criteria lint가 변경 규칙을 검사 |  |
-| `ssot/item-types.json` | 항목 유형 등록부: 부류, 식별자 규칙, 산문 표기, 원본 위치(이 파일의 항목을 가리킴), 용어(ADR 0008) |  |
+| `ssot/item-types.json` | 항목 유형 등록부: 부류, 식별자 규칙, 산문 표기, 원본 위치(이 파일의 항목을 가리킴), 용어(`ADR 0008`). ADR 동결 시점은 git에서 계산하므로 여기 적지 않음 |  |
+| `ssot/references.json` | 참조 저장소: 고정 커밋, 라이선스, 분류, 제외 경로, 고정한 날짜(snapshot) |  |
+| `ssot/layout.json` | 폴더 정책: 위치마다 분류와 목적. ssot/ 바로 아래 항목은 저마다 여기 항목이 있어야 함(layout check) |  |
+| `ssot/feature-matrix.json` | 기능마다 다른 PBT 패키지와의 비교, 처음 생기는 마일스톤, 계획 연결(목표, 먼저 있어야 하는 기능, 설계 묶음, 위험 실험), 측정값, 버전을 다시 확인한 마일스톤(checkedFor, reference outdated가 기록). README.md의 비교 구역도 여기서 생성 |  |
+| `ssot/schemas` | 원본 JSON의 스키마(ssot validate) |  |
 | `docs` | 저장소 전체의 설명 문서(원본 아님). 두 컴포넌트 이상에 걸치는 것만 |  |
 | `src` | 제품 컴포넌트 |  |
 | `src/*` | 컴포넌트 하나: 프로젝트, 테스트, 벤치마크, docs/를 함께 둠(지역성) |  |
@@ -47,7 +51,8 @@ git으로 추적하지만 직접 편집하지 않습니다. 원본에서 다시 
 
 | 경로 | 목적 | 원천 · 재생성 |
 |---|---|---|
-| `ssot/roadmap.md` | 로드맵 문서. 문장은 사람이 쓰고 표시된 구역의 표만 생성(부분 생성) | `ssot/roadmap.json, ssot/release-criteria.json` · `dotnet tasks.cs -- roadmap render` |
+| `ssot/roadmap.md` | 로드맵 문서. 원칙 문장은 사람이 쓰고(마일스톤 번호 없이) 표시된 구역의 표만 생성(부분 생성) | `ssot/roadmap.json, ssot/release-criteria.json` · `dotnet tasks.cs -- roadmap render` |
+| `ssot/README.md` | 원본 지도. ssot/ 바로 아래 항목마다 소유하는 사실과 생성물. 문장은 사람이 쓰고 지도 표만 생성(부분 생성) | `ssot/layout.json` · `dotnet tasks.cs -- layout render` |
 | `docs/feature-matrix.md` | 기능 비교표 전체: 비교 버전, 고정 커밋, 기준 연결, 측정값 | `ssot/feature-matrix.json, ssot/roadmap.json, ssot/references.json, results/` · `dotnet tasks.cs -- matrix render` |
 | `docs/repo-layout.md` | 이 폴더 정책의 사람용 문서 | `ssot/layout.json` · `dotnet tasks.cs -- layout render` |
 | `docs/glossary.md` | 용어집의 사람용 문서 | `ssot/glossary.json` · `dotnet tasks.cs -- glossary render` |

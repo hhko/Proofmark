@@ -9,7 +9,7 @@ internal sealed record RoadmapFile(int SchemaVersion, List<Promise> Promises, Li
 
 /// <summary>
 /// 함께 설계해야 하는 결정의 묶음. 묶음에 든 기능은 ssot/feature-matrix.json의 design이 가리킨다.
-/// Adrs는 ADR 번호 표기 또는 초안 표기(접두어 draft-)이고, 묶음의 첫 마일스톤을 닫기 전에 모두 수락되어야 한다(ADR draft-milestone-slicing).
+/// Adrs는 ADR 번호 표기 또는 초안 표기(접두어 draft-)이고, 묶음의 첫 마일스톤을 닫기 전에 모두 수락되어야 한다(ADR 0017).
 /// </summary>
 internal sealed record Design(string Id, string Name, List<string> Adrs);
 
@@ -65,7 +65,7 @@ internal sealed record HistoryEntry(string Date, string Field, string From, stri
 [JsonSerializable(typeof(ResultsFile))]
 internal sealed partial class QualityJson : JsonSerializerContext;
 
-internal static class Quality
+internal static partial class Quality
 {
     public const string RoadmapPath = "ssot/roadmap.json";
     public const string CriteriaPath = "ssot/release-criteria.json";
@@ -171,6 +171,8 @@ internal static class Quality
     /// </summary>
     static IEnumerable<string> LintChanges(CriteriaFile previous, CriteriaFile current)
     {
+        var accepted = Ids.Ids.LoadAdrs([]).Where(a => !a.IsDraft).ToDictionary(a => a.Slug, a => a.Number, StringComparer.Ordinal);
+        string AcceptedRefs(string text) => DraftRef().Replace(text, m => accepted.TryGetValue(m.Groups["s"].Value, out var n) ? "ADR " + n : m.Value);
         var now = current.Criteria.ToDictionary(c => c.Id, StringComparer.Ordinal);
         foreach (var old in previous.Criteria)
         {
@@ -185,8 +187,13 @@ internal static class Quality
             foreach (var (field, from, to) in new[] { ("threshold", old.Threshold, c.Threshold), ("status", old.Status, c.Status), ("baseline", old.Baseline ?? "", c.Baseline ?? "") })
                 if (from != to && !c.History.Skip(old.History.Count).Any(h => h.Field == field && h.From == from && h.To == to))
                     yield return Msg.T("criteria.historyMissing", ("cId", c.Id), ("field", field), ("from", from), ("to", to));
-            if (c.History.Count < old.History.Count || !c.History.Take(old.History.Count).SequenceEqual(old.History))
+            // adr accept가 초안 참조를 번호로 바꾼 것은 의미의 변경이 아니다. 두 판의 참조를 같은 이름으로 맞춘 뒤 비교한다.
+            HistoryEntry Canon(HistoryEntry h) => h with { Reason = AcceptedRefs(h.Reason) };
+            if (c.History.Count < old.History.Count || !c.History.Take(old.History.Count).Select(Canon).SequenceEqual(old.History.Select(Canon)))
                 yield return Msg.T("criteria.historyAppendOnly", ("cId", c.Id));
         }
     }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"ADR draft-(?<s>[a-z0-9-]+)")]
+    private static partial System.Text.RegularExpressions.Regex DraftRef();
 }

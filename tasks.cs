@@ -7,6 +7,9 @@
 #:include tools/RepoTools/Core/DocSyntax.cs
 #:include tools/RepoTools/Core/Hooks.cs
 #:include tools/RepoTools/Core/Links.cs
+#:include tools/RepoTools/Llm/LlmCommands.cs
+#:include tools/LlmRun/Live.cs
+#:include tools/LlmRun/Subjects.cs
 #:include tools/RepoTools/Core/Msg.cs
 #:include tools/RepoTools/Core/Proc.cs
 #:include tools/RepoTools/Core/Repo.cs

@@ -76,12 +76,31 @@ internal static class QualityCommands
     /// 측정 결과는 results/&lt;milestone&gt;.json(추가만 하는 기록)에 있고, 기준 파일의 status는 문턱값의 근거 수준일 뿐 결과가 아니다(ADR 0010).
     /// exit: 0 모두 통과 · 1 실패 있음 · 2 남은 작업(측정 안 됨)
     /// </summary>
+    /// <summary>
+    /// 마일스톤을 닫는 의무(순수 함수). 사람이 기억할 절차가 아니라, 도구가 남긴 기록과 git 태그에서 계산한다.
+    /// 비교표 재확인(reference outdated가 기록), LLM 평가 대상 재확인(llm outdated가 기록), 마지막으로 v&lt;마일스톤&gt; 태그.
+    /// </summary>
+    internal static IEnumerable<string> CloseObligations(string target, bool tagExists, string? matrixCheckedFor, IEnumerable<(string Id, string? CheckedFor)> llm, IEnumerable<string>? repoDrafts = null, bool tagOnMain = true, IEnumerable<string>? branches = null)
+    {
+        // 열린 브랜치는 main 밖의 일이다. 병합하거나 닫아서 지운 뒤에 닫는다.
+        foreach (var b in branches ?? []) yield return Rules.Tag(Rules.ReleaseClose, Msg.T("release.closeBranch", ("target", target), ("branch", b)));
+        // 저장소(repo) 초안은 강제되기 전의 제안이다. 마일스톤을 넘겨 남지 않게, 닫기 전에 수락하거나 지운다.
+        foreach (var d in repoDrafts ?? []) yield return Rules.Tag(Rules.ReleaseClose, Msg.T("release.closeDraft", ("target", target), ("draft", d)));
+        if (matrixCheckedFor != target) yield return Rules.Tag(Rules.ReleaseClose, Msg.T("release.closeMatrix", ("target", target)));
+        foreach (var (id, checkedFor) in llm.Where(x => x.CheckedFor != target))
+            yield return Rules.Tag(Rules.ReleaseClose, Msg.T("release.closeLlm", ("target", target), ("id", id)));
+        if (!tagExists) yield return Rules.Tag(Rules.ReleaseClose, Msg.T("release.closeTag", ("target", target)));
+        // 출시는 main의 태그다. 브랜치에서 건 태그는 main의 역사에 없을 수 있다.
+        else if (!tagOnMain) yield return Rules.Tag(Rules.ReleaseClose, Msg.T("release.closeTagOffMain", ("target", target)));
+    }
+
     public static int ReleaseCheck(Args a)
     {
         a.Only("milestone");
         var roadmap = Quality.LoadRoadmap();
         var criteria = Quality.LoadCriteria();
-        var target = a.Get("milestone") ?? "1.0";
+        // 기본은 지금 마일스톤이다. 옵션 없이 돌린 사람과 에이전트가 같은 대상을 판정한다.
+        var target = a.Get("milestone") ?? roadmap.Current ?? "";
         var targetOrder = Quality.Order(roadmap, target);
         if (targetOrder < 0) throw new ToolException(Msg.T("release.unknownMilestone", ("target", target), ("p", string.Join(", ", roadmap.Milestones.Select(m => m.Id)))));
 
@@ -94,6 +113,15 @@ internal static class QualityCommands
         var open = Matrix.Plan.OpenDesigns(Matrix.Matrix.Load(), roadmap, target);
         lines.AddRange(open);
         if (open.Count > 0 && verdict == 0) verdict = 2;
+        var matrix = Matrix.Matrix.Load();
+        var tag = Proc.Capture("git", ["-C", Repo.Root, "rev-parse", "-q", "--verify", $"refs/tags/v{target}"]).Code == 0;
+        var firstEnforcement = Ids.Ids.LoadAdrScopes().Where(s => s.Accept == Ids.Ids.FirstEnforcement).Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
+        var repoDrafts = Ids.Ids.LoadAdrs([]).Where(x => x.IsDraft && firstEnforcement.Contains(x.Scope)).Select(x => x.Path);
+        var baseRef = Proc.Capture("git", ["-C", Repo.Root, "rev-parse", "-q", "--verify", "refs/remotes/origin/main"]).Code == 0 ? "refs/remotes/origin/main" : "refs/heads/main";
+        var tagOnMain = tag && Proc.Capture("git", ["-C", Repo.Root, "merge-base", "--is-ancestor", $"refs/tags/v{target}^{{commit}}", baseRef]).Code == 0;
+        var close = CloseObligations(target, tag, matrix.Assessment.CheckedFor, Llm.LlmCommands.SubjectsCheckedFor(), repoDrafts, tagOnMain, Hooks.RemoteBranches()).ToList();
+        lines.AddRange(close);
+        if (close.Count > 0 && verdict == 0) verdict = 2;
         Console.WriteLine(Msg.T("release.header", ("target", target), ("dueCount", due.Count), ("resultsCount", results.Count)));
         foreach (var l in lines) Console.WriteLine("  · " + l);
         Console.WriteLine(verdict switch { 0 => Msg.T("release.pass"), 1 => Msg.T("release.fail"), _ => Msg.T("release.workLeft") });

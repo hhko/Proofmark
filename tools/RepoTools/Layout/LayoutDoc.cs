@@ -41,3 +41,43 @@ internal static partial class Layout
         return sb.ToString();
     }
 }
+
+/// <summary>ssot/README.md(원본 지도)의 생성 구역. 지도도 사본이므로 손으로 쓰지 않고 layout.json에서 만든다.</summary>
+internal static partial class Layout
+{
+    public const string SsotMapPath = "ssot/README.md";
+    public const string SsotMapStart = "<!-- generated:ssot-map 원본: ssot/layout.json → dotnet tasks.cs -- layout render. 직접 편집하지 마세요. -->";
+    public const string SsotMapEnd = "<!-- /generated:ssot-map -->";
+
+    /// <summary>ssot/ 바로 아래 항목마다 한 줄: 소유하는 사실(purpose)과, 그것을 원천으로 삼는 생성물(origin에 이름이 나오는 항목).</summary>
+    public static string SsotMapTable(LayoutFile file)
+    {
+        var sb = new StringBuilder("| 파일 | 소유하는 사실 | 여기서 생성되는 것 |\n|---|---|---|\n");
+        foreach (var e in file.Entries.Where(e => !e.External && IsSsotChild(e.Path)).OrderBy(e => e.Path, StringComparer.Ordinal))
+        {
+            var made = file.Entries.Where(o => o.Origin is { } origin && origin.Split(',').Select(x => x.Trim()).Any(x => x == e.Path || x.StartsWith(e.Path + "/", StringComparison.Ordinal)))
+                .Select(o => $"`{o.Path}`").ToList();
+            sb.Append($"| `{e.Path["ssot/".Length..]}` | {e.Purpose.Replace("|", "\\|")} | {string.Join(", ", made)} |\n");
+        }
+        return sb.ToString();
+    }
+
+    public static bool IsSsotChild(string path) => path.StartsWith("ssot/", StringComparison.Ordinal) && path.Count(c => c == '/') == 1;
+
+    /// <summary>문서의 생성 구역을 채운 결과. 표시가 없으면 null(순수 함수).</summary>
+    public static string? FillSsotMap(string doc, LayoutFile file)
+    {
+        var s = doc.IndexOf(SsotMapStart, StringComparison.Ordinal);
+        var e = doc.IndexOf(SsotMapEnd, StringComparison.Ordinal);
+        if (s < 0 || e < s) return null;
+        return doc[..(s + SsotMapStart.Length)] + "\n" + SsotMapTable(file) + doc[e..];
+    }
+
+    /// <summary>ssot/ 바로 아래의 파일과 폴더는 저마다 자기 항목이 있어야 한다. 그래야 원본 지도에서 빠지지 않는다(순수 함수).</summary>
+    public static IEnumerable<string> SsotEntryProblems(IEnumerable<string> children, LayoutFile file)
+    {
+        var known = file.Entries.Select(e => e.Path).ToHashSet(StringComparer.Ordinal);
+        return children.Where(c => !known.Contains(c)).Order(StringComparer.Ordinal)
+            .Select(c => Rules.Tag(Rules.SsotEntry, Msg.T("layout.ssotEntry", ("path", c), ("layoutPath", "ssot/layout.json"))));
+    }
+}

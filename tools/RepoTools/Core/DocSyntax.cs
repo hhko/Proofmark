@@ -19,6 +19,10 @@ internal static class DocSyntax
     public const string SnapshotPattern = @"^> 스냅숏\((?<date>\d{4}-\d{2}-\d{2}), " + Commit + @" (?<commit>[0-9a-f]{7,40}) 기준\)";
 
     /// <summary>동결 뒤에도 더할 수 있는 정정 줄의 머리.</summary>
+    /// <summary>copyleft 비교 기록(&lt;이름&gt;.similarity.md)의 필수 줄 머리: 비교한 사람과 비교한 원본 커밋.</summary>
+    public const string SimilarityReviewer = "리뷰어:";
+    public const string SimilaritySource = "원본:";
+
     public const string ErrataPrefix = "> 정정(";
 
     /// <summary>옛 ADR 파일 안에서 도구가 쓰는 구역(대체·보완 표시). 동결 검사는 이 구역을 빼고 비교한다.</summary>

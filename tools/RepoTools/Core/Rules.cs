@@ -21,7 +21,7 @@ internal static class Rules
     public static readonly Rule AdrRelation = new("refs check#adr-relation", "ADR 0009");
     public static readonly Rule AdrFrozen = new("refs check#adr-frozen", "ADR 0009");
     public static readonly Rule Snapshot = new("refs check#snapshot", "ADR 0009");
-    public static readonly Rule PathLink = new("refs check#link", "ADR draft-path-links");
+    public static readonly Rule PathLink = new("refs check#link", "ADR 0016");
     public static readonly Rule RootRegistered = new("layout check#root-registered", "ADR 0007");
     public static readonly Rule RecordAppendOnly = new("layout check#record-append-only", "ADR 0006");
     public static readonly Rule ProductExperiment = new("layout check#product-experiment", "ADR 0007");
@@ -35,7 +35,17 @@ internal static class Rules
     public static readonly Rule ReferenceSources = new("reference check#sources", "ADR 0010");
     public static readonly Rule MatrixData = new("matrix check#data", "ADR 0013");
     public static readonly Rule MatrixGenerated = new("matrix check#generated", "ADR 0013");
-    public static readonly Rule MilestonePlan = new("matrix check#plan", "ADR draft-milestone-slicing");
+    public static readonly Rule MilestonePlan = new("matrix check#plan", "ADR 0017");
+    public static readonly Rule LocalSetup = new("hooks check#setup", "ADR 0019");
+    public static readonly Rule CiGate = new("hooks check#ci", "ADR 0019");
+    public static readonly Rule PushBranch = new("hooks pre-push#main", "ADR 0019");
+    public static readonly Rule DraftReason = new("refs check#draft-reason", "ADR 0019");
+    public static readonly Rule MilestoneProse = new("refs check#milestone-prose", "ADR 0019");
+    public static readonly Rule SsotEntry = new("layout check#ssot-entry", "ADR 0019");
+    public static readonly Rule LlmHarness = new("experiments check#llm-harness", "ADR 0019");
+    public static readonly Rule CopyleftEvidence = new("refs check#copyleft-evidence", "ADR 0019");
+    public static readonly Rule AdrScope = new("refs check#adr-scope", "ADR 0019");
+    public static readonly Rule ReleaseClose = new("release check#close", "ADR 0019");
     public static readonly Rule CommitSubject = new("commits check#subject", "ADR 0011");
     public static readonly Rule CommitBody = new("commits check#body", "ADR 0011");
     public static readonly Rule CommitLanguage = new("commits check#language", "ADR 0011");
@@ -67,6 +77,16 @@ internal static class Rules
         MatrixData,
         MatrixGenerated,
         MilestonePlan,
+        LocalSetup,
+        CiGate,
+        PushBranch,
+        DraftReason,
+        MilestoneProse,
+        SsotEntry,
+        LlmHarness,
+        ReleaseClose,
+        AdrScope,
+        CopyleftEvidence,
         CommitSubject,
         CommitBody,
         CommitLanguage,
