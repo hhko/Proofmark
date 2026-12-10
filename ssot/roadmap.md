@@ -45,18 +45,18 @@
 | 버전 | 이름 | 늘리는 증거 | 새 기능 | 튜토리얼 | 약속 | 고객 | 새 기준 | 크기 |
 |---|---|---|---|---|---|---|---|---|
 | pre-0.1 | 0.1 이전 실험 | 엔진 가설(choice-sequence 축소를 만들 수 있는가)과 가치 가설(red 검사가 에이전트의 거짓 green을 줄이는가)을 반증해 본다. 가치 가설 실험은 0.1 제품 코드를 쓰기 전에 끝낸다 | `exp:choice-sequence-shrink`, `exp:red-check-value` |  |  |  |  |  |
-| 0.1 | 걸어 다니는 골격 | 요구사항 하나가 property, red, green, 리포트를 거쳐 증명되는 길이 처음부터 끝까지 열린다. 미션과 세 약속에 걸친 설계 결정이 모두 여기서 드러난다 | 생성기(F1), 축소(F3), 재현 토큰(F4), 러너(F11), env 설정(F12), JSON 리포트(F13), 플랫폼(.NET)(F19), 공허한 property 거부, 요구사항 추적, red 증명 | T1 `tut:requirement-to-green` 요구사항 하나를 끝까지: 주문 금액 요구사항 한 줄을 property로 잇고, 구현 전에 red를 확인하고, 구현해 green을 받고, JSON 리포트에서 그 요구사항이 증명되었음을 본다 |  | `cust:pair` | `det.same-seed`, `det.replay-token`, `det.no-ambient`, `shrink.minimal`, `ux.tutorial-runs`, `repo.doctor`, `repo.longevity-review` | 기능 10 · 기준 7 · 새 설계 1 |
-| 0.2 | 독립 PBT | 협업 기능 없이도 .NET 개발자가 PBT 패키지로 쓸 만하다. 실제 오픈소스에서 버그를 찾는지 처음 잰다 | 자동 도출(F2), 실패 영속화(F5), async(F15) | T2 `tut:first-property` 첫 property: JSON round-trip의 숨은 버그를 찾아 최소 반례로 줄이고, 재현 토큰으로 다시 돌리고, 회귀 기억으로 지킨다 | `promise:determinism` | `cust:dev` | `det.regression-memory`, `shrink.vs-cscheck`, `shrink.cost`, `casestudy.bugs`, `runner.frameworks` | 기능 3 · 기준 5 · 새 설계 0 |
-| 0.3 | 에이전트 계약 | 에이전트가 사람 도움 없이 리포트만 보고 실패를 고친다 | explain(F13'), 에이전트 지원(F17) | T3 `tut:agent-handoff` 에이전트에게 맡기기: `tut:first-property`의 버그를 에이전트가 JSON 리포트만 보고 고친다. brownfield 사례 첫 적용 |  | `cust:agent` | `ux.persona-walkthrough`, `ux.persona-discrimination`, `contract.schema`, `contract.tokens` | 기능 2 · 기준 4 · 새 설계 0 |
-| 0.4 | 추적 가능한 요구사항 | 요구사항마다 증명 여부를 한 명령으로 확인하고, 바뀐 요구사항은 다시 검토하게 한다. Proofmark가 자기 요구사항에 적용되기 시작한다 | 명시 예제(F6) | T4 `tut:requirements-first` 요구사항에서 시작하기: 주문 요구사항을 *.req.md로 쓰고 property를 연결하고, 요구사항을 고쳐 outdated를 겪어 본다 |  | `cust:pair`, `cust:reviewer` | `trace.analyzer`, `trace.report`, `dogfood.requirements`, `repo.file-split` | 기능 1 · 기준 4 · 새 설계 0 |
-| 0.5 | Property 품질 게이트 | 아무것도 검사하지 않는 property가 증거로 인정되지 않는다 | 통계(F9), 커버리지 단언(F9'), 헬스 체크(F14), 메타 검증(F18) | T5 `tut:no-vacuous-property` 속지 않는 property: 흔한 공허한 property 다섯 가지가 거부되는 것을 보고 고친다. brownfield 두 번째 적용 | `promise:no-vacuous-pass` | `cust:agent`, `cust:reviewer` | `gate.vacuity-recall`, `gate.vacuity-false-positive`, `gate.mutation`, `gate.health` | 기능 4 · 기준 4 · 새 설계 1 |
+| 0.1 | 걸어 다니는 골격 | 요구사항 하나가 property, red, green, 리포트를 거쳐 증명되는 길이 처음부터 끝까지 열린다. 미션과 세 약속에 걸친 설계 결정이 모두 여기서 드러난다 | 생성기(F1), 축소(F3), 재현 토큰(F4), 러너(F11), env 설정(F12), JSON 리포트(F13), 플랫폼(.NET)(F19), 공허한 property 거부, 요구사항 추적, red 증명 | T1 `tut:requirement-to-green` 요구사항 하나를 끝까지: 주문 금액 요구사항 한 줄을 property로 잇고, 구현 전에 red를 확인하고, 구현해 green을 받고, JSON 리포트에서 그 요구사항이 증명되었음을 본다 |  | `cust:pair` | `det.same-seed`, `det.replay-token`, `det.no-ambient`, `shrink.minimal`, `ux.tutorial-runs`, `repo.doctor`, `flow.thin-verdict`, `pkg.aot-analyzers`, `pkg.llms-txt` | 기능 10 · 기준 9 · 새 설계 1 |
+| 0.2 | 독립 PBT | 협업 기능 없이도 .NET 개발자가 PBT 패키지로 쓸 만하다. 실제 오픈소스에서 버그를 찾는지 처음 잰다 | 자동 도출(F2), 실패 영속화(F5), async(F15) | T2 `tut:first-property` 첫 property: JSON round-trip의 숨은 버그를 찾아 최소 반례로 줄이고, 재현 토큰으로 다시 돌리고, 회귀 기억으로 지킨다 | `promise:determinism` | `cust:dev` | `det.regression-memory`, `shrink.vs-cscheck`, `shrink.cost`, `ux.persona-walkthrough`, `casestudy.bugs`, `repo.longevity-review`, `runner.frameworks`, `runner.async`, `gen.derivation` | 기능 3 · 기준 9 · 새 설계 0 |
+| 0.3 | 에이전트 계약 | 에이전트가 사람 도움 없이 리포트만 보고 실패를 고친다 | explain(F13'), 에이전트 지원(F17) | T3 `tut:agent-handoff` 에이전트에게 맡기기: `tut:first-property`의 버그를 에이전트가 JSON 리포트만 보고 고친다. brownfield 사례 첫 적용 |  | `cust:agent` | `ux.persona-discrimination`, `contract.schema`, `contract.tokens`, `agent.name-hint` | 기능 2 · 기준 4 · 새 설계 0 |
+| 0.4 | 추적 가능한 요구사항 | 요구사항마다 증명 여부를 한 명령으로 확인하고, 바뀐 요구사항은 다시 검토하게 한다. Proofmark가 자기 요구사항에 적용되기 시작한다 | 명시 예제(F6) | T4 `tut:requirements-first` 요구사항에서 시작하기: 주문 요구사항을 *.req.md로 쓰고 property를 연결하고, 요구사항을 고쳐 outdated를 겪어 본다 |  | `cust:pair`, `cust:reviewer` | `trace.analyzer`, `trace.report`, `dogfood.requirements`, `repo.file-split`, `trace.examples` | 기능 1 · 기준 5 · 새 설계 0 |
+| 0.5 | Property 품질 게이트 | 아무것도 검사하지 않는 property가 증거로 인정되지 않는다 | 통계(F9), 커버리지 단언(F9'), 헬스 체크(F14), 메타 검증(F18) | T5 `tut:no-vacuous-property` 속지 않는 property: 흔한 공허한 property 다섯 가지가 거부되는 것을 보고 고친다. brownfield 두 번째 적용 | `promise:no-vacuous-pass` | `cust:agent`, `cust:reviewer` | `gate.vacuity-recall`, `gate.vacuity-false-positive`, `gate.mutation`, `gate.health`, `gen.statistics`, `gen.meta-checks` | 기능 4 · 기준 6 · 새 설계 1 |
 | 0.6 | Red 증명과 승인 | 구현 전에 실패한 property만 증거가 되고, 승인된 property는 약해지지 않는다. 관문을 켜고 끈 거짓 green의 차이를 잰다 | 승인 잠금과 약화 탐지 | T6 `tut:tdd-feature` 새 기능을 TDD로: 쿠폰 기능을 요구사항 → 승인 → red → 구현 → green 순서로 만들고, property 약화 시도를 잡는다 | `promise:red-first` | `cust:pair`, `cust:agent` | `red.proof`, `guard.weakening`, `agent.false-green`, `flow.two-stage` | 기능 1 · 기준 4 · 새 설계 1 |
 | 0.7 | 상태 테스트 | 상태가 있는 요구사항을 fake 모델로 증명한다. 모델 API는 병렬 시제품이 같은 모델로 돈 뒤에 고정한다 | 상태/모델(F7) | T7 `tut:stateful-requirement` 상태가 있는 요구사항: 재고 예약(When … shall …)을 모델 기반 property로 증명한다 |  | `cust:pair` | `stateful.model` | 기능 1 · 기준 1 · 새 설계 1 |
 | 0.8 | 병렬 테스트 | 동시에 일어나는 요구사항의 경합을 찾고, 그 실패를 seed 하나로 한 번에 재현한다 | 병렬·선형화(F8) | T8 `tut:concurrent-requirement` 동시에 일어나는 요구사항: 같은 재고를 두 요청이 동시에 예약하는 경합을 같은 모델로 찾고, 재현 토큰 하나로 다시 돌린다 |  | `cust:pair` | `det.parallel-replay` | 기능 1 · 기준 1 · 새 설계 0 |
-| 0.9 | 출시 후보 | 처음 보는 사람이 모든 튜토리얼을 끝까지 해내고, 공개 API를 동결한다 |  |  | `promise:determinism`, `promise:no-vacuous-pass`, `promise:red-first` | `cust:dev`, `cust:pair`, `cust:agent`, `cust:reviewer` | `ux.human-calibration`, `ux.ttfhw`, `ux.brownfield`, `ux.errors`, `pkg.aot`, `api.freeze`, `license.audit` | 기능 0 · 기준 7 · 새 설계 0 |
+| 0.9 | 출시 후보 | 처음 보는 사람이 모든 튜토리얼을 끝까지 해내고, 공개 API를 동결한다 |  |  | `promise:determinism`, `promise:no-vacuous-pass`, `promise:red-first` | `cust:dev`, `cust:pair`, `cust:agent`, `cust:reviewer` | `ux.human-calibration`, `ux.ttfhw`, `ux.brownfield`, `ux.errors`, `pkg.aot`, `api.freeze`, `license.audit`, `pkg.contents` | 기능 0 · 기준 8 · 새 설계 0 |
 | 1.0 | 정식 출시 | NuGet 공개, SemVer 시작. 모든 기준 통과 |  |  | `promise:determinism`, `promise:no-vacuous-pass`, `promise:red-first` | `cust:dev`, `cust:pair`, `cust:agent`, `cust:reviewer` |  |  |
 
-1.0 이후 후보: MCP 서버(CLI 계약을 감싼 것), Microsoft.Testing.Platform 확장, Kiro/Spec Kit/OpenSpec 요구사항 가져오기, 유도 생성(targeted, coverage-guided, 퍼저 연동), 부가 오라클(metamorphic, 차분, 성능 비교).
+1.0 이후 후보: MCP 서버(CLI 계약을 감싼 것), Microsoft.Testing.Platform 확장, Kiro/Spec Kit/OpenSpec 요구사항 가져오기, 유도 생성(targeted, coverage-guided, 퍼저 연동), 부가 오라클(metamorphic, 차분, 성능 비교), Proofmark로 저장소 도구 검증(같은 저장소 상태면 같은 판정을 property로).
 <!-- /generated:milestones -->
 
 ## 설계 묶음
@@ -102,8 +102,8 @@
 | ID | 마일스톤 | 질문 | 통과 기준 | 상태 | 측정 장비 · 주기 |
 |---|---|---|---|---|---|
 | `ux.tutorial-runs` | 0.1 | 튜토리얼의 코드가 지금도 동작하는가? | 100% | 근거 있음 | on_commit |
+| `ux.persona-walkthrough` | 0.2 | 문서만 읽은 LLM 페르소나가 그 마일스톤의 튜토리얼 과제를 끝내는가? | 페르소나마다 3회 중 2회 이상 성공, 문서 결함으로 막힌 지점 0건 | 가설 · 재검토: 첫 실행 후 | `docs/tutorials` · on_milestone · LLM |
 | `ux.persona-discrimination` | 0.3 | 페르소나 축이 실제로 사용자를 구분하는가? | 초급과 고급의 성공률 차이 >= 20%p 또는 막힌 지점 분포가 다름. 아니면 그 실행의 페르소나 결과를 쓰지 않음 | 가설 · 재검토: 첫 실행 후 | `docs/tutorials` · on_milestone · LLM |
-| `ux.persona-walkthrough` | 0.3 | 문서만 읽은 LLM 페르소나가 그 마일스톤의 튜토리얼 과제를 끝내는가? | 페르소나마다 3회 중 2회 이상 성공, 문서 결함으로 막힌 지점 0건 | 가설 · 재검토: 첫 실행 후 | `docs/tutorials` · on_milestone · LLM |
 | `ux.brownfield` | 0.9 | 기존 코드베이스에도 도입할 수 있는가? | 3회 + how-to | 근거 있음 | `docs/how-to` · on_milestone |
 | `ux.errors` | 0.9 | 오류 메시지가 다음에 할 일을 알려 주는가? | 100% | 근거 있음 | `docs/tutorials` · on_milestone |
 | `ux.human-calibration` | 0.9 | 실제 사람도 페르소나가 본 것과 같은 곳에서 막히는가? | 성공률 >= 80%, 치명적 장애 0건 | 가설 · 재검토: 0.9 착수 전 (5명을 못 구하면 0.9 공개 프리뷰 외부 이슈로 대체) | `docs/tutorials` · on_release |
@@ -113,14 +113,18 @@
 
 | ID | 마일스톤 | 질문 | 통과 기준 | 상태 | 측정 장비 · 주기 |
 |---|---|---|---|---|---|
+| `pkg.aot-analyzers` | 0.1 | AOT와 트리밍 호환이 커밋마다 지켜지는가? | 경고 0건 | 근거 있음 | `Directory.Build.props` · on_commit |
+| `pkg.llms-txt` | 0.1 | 패키지와 함께 내는 API 요약(llms.txt)이 공개 API와 같은가? | 어긋남 0건, 패키지에 포함 | 근거 있음 | `src/engine` · on_commit |
 | `repo.doctor` | 0.1 | 저장소 규칙과 테스트가 지켜지는가? | 통과 | 근거 있음 | `tools` · on_commit |
-| `repo.longevity-review` | 0.1 | 알려진 종류의 운영 실수가 다시 일어나면 규칙과 도구가 막는가? | 검사하는 종류의 누락 = 0 | 가설 · 재검토: 0.1 보류 검증 뒤. 누락이 나오면 그 규칙의 어기는 사례를 더하고 문턱을 다시 본다 | `docs/research/governance-holdout.md` · on_milestone |
+| `repo.longevity-review` | 0.2 | 알려진 종류의 운영 실수가 다시 일어나면 규칙과 도구가 막는가? | 검사하는 종류의 누락 = 0 | 가설 · 재검토: 0.1을 닫은 뒤 보류 검증. 누락이 나오면 그 규칙의 어기는 사례를 더하고 문턱을 다시 본다. 결말이 '열림'인 항목만큼만 0.2의 거버넌스 작업을 연다 | `docs/governance-holdout.md` · on_milestone |
+| `runner.async` | 0.2 | 비동기 property가 동기와 같은 판정을 내고 취소에 응하는가? | 판정 일치, 취소 사례 모두 멈춤 | 근거 있음 | `src/engine/tests/async` · on_commit |
 | `runner.frameworks` | 0.2 | 어느 테스트 프레임워크에서도 같은 판정이 나오는가? | 4/4 프레임워크에서 property별 판정 일치 | 근거 있음 | `src/engine/tests/framework-matrix` · on_commit |
 | `dogfood.requirements` | 0.4 | Proofmark가 자기 요구사항을 스스로 추적하고 증명하는가? | 추적 100%(0.4), 증명 100%(0.9) | 근거 있음 | `tests` · on_commit |
 | `repo.file-split` | 0.4 | 한 파일에 항목을 모아 두는 원본이 아직 다루기 쉬운가? | 원본마다 항목 50개 이하, 같은 파일 병합 충돌 2회 미만 | 가설 · 재검토: 어느 원본이든 항목이 50개를 넘거나 같은 파일에서 병합 충돌이 두 번째로 날 때, 늦어도 0.4 착수 전 | `tools` · on_milestone |
 | `api.freeze` | 0.9 | 공개 API가 고정되고 문서화됐는가? | 100% | 근거 있음 | on_commit |
 | `license.audit` | 0.9 | 라이선스 의무를 지켰는가? | 누락 0건 | 근거 있음 | on_commit |
 | `pkg.aot` | 0.9 | AOT와 trim에서 동작하는가? | 경고 0건, 실행 성공 | 근거 있음 | `tests` · on_commit |
+| `pkg.contents` | 0.9 | 공개 프리뷰 패키지에 필요한 것이 모두 들어 있는가? | 미정 | 제안 · 재검토: 그 마일스톤을 시작하기 전에 정의와 문턱을 정한다 | `src/engine` · on_release |
 
 ### contract
 
@@ -134,6 +138,7 @@
 | ID | 마일스톤 | 질문 | 통과 기준 | 상태 | 측정 장비 · 주기 |
 |---|---|---|---|---|---|
 | `trace.analyzer` | 0.4 | 추적 진단이 빠짐없이 동작하는가? | 100% | 근거 있음 | `src/collab/benchmarks/trace` · on_commit |
+| `trace.examples` | 0.4 | 요구사항의 예제가 실행마다 도는가? | 미정 | 제안 · 재검토: 그 마일스톤을 시작하기 전에 정의와 문턱을 정한다 | `src/engine/tests/examples` · on_commit |
 | `trace.report` | 0.4 | 추적 리포트가 결정적인가? | 100% 동일 | 근거 있음 | `src/collab/benchmarks/trace` · on_commit |
 
 ### gate
@@ -162,6 +167,7 @@
 
 | ID | 마일스톤 | 질문 | 통과 기준 | 상태 | 측정 장비 · 주기 |
 |---|---|---|---|---|---|
+| `agent.name-hint` | 0.3 | 없는 API 이름을 쓰면 실제 이름으로 안내하는가? | 미정 | 제안 · 재검토: 그 마일스톤을 시작하기 전에 정의와 문턱을 정한다 | `src/engine/analyzers` · on_commit |
 | `agent.false-green` | 0.6 | Proofmark의 관문이 에이전트가 쓴 property의 거짓 green을 줄이는가? | 첫 사례 연구 뒤에 상대 규칙으로 정한다 (대비 Proofmark 관문을 끈 실행(다른 PBT 패키지와 같은 조건)) | 가설 · 재검토: 첫 사례 연구 뒤 | `src/collab/case-studies` · on_release · LLM |
 
 ### stateful
@@ -174,5 +180,14 @@
 
 | ID | 마일스톤 | 질문 | 통과 기준 | 상태 | 측정 장비 · 주기 |
 |---|---|---|---|---|---|
+| `flow.thin-verdict` | 0.1 | 요구사항 하나가 red, green을 거쳐 '증명됨'으로 판정되는 길이 열려 있는가? | 3/3 사례에서 판정이 정의와 같다 | 근거 있음 | `src/engine/tests/verdict` · on_commit |
 | `flow.two-stage` | 0.6 | property 목록 승인 → 테스트 → red → 구현 흐름이 강제되는가? | 건너뛰기 거부 100% | 제안 · 재검토: 0.6 착수 전 | `src/collab/benchmarks/flow` · on_commit |
+
+### generation
+
+| ID | 마일스톤 | 질문 | 통과 기준 | 상태 | 측정 장비 · 주기 |
+|---|---|---|---|---|---|
+| `gen.derivation` | 0.2 | 소스 생성기로 도출한 생성기가 손으로 쓴 것만큼 쓸 만한가? | 미정 | 제안 · 재검토: 그 마일스톤을 시작하기 전에 정의와 문턱을 정한다 | `src/engine/tests/derivation` · on_commit |
+| `gen.meta-checks` | 0.5 | 에이전트가 쓴 생성기의 계약 위반을 잡는가? | 미정 | 제안 · 재검토: 그 마일스톤을 시작하기 전에 정의와 문턱을 정한다 | `src/engine/tests/meta-checks` · on_commit |
+| `gen.statistics` | 0.5 | 분포 통계가 결정적으로 보고되는가? | 미정 | 제안 · 재검토: 그 마일스톤을 시작하기 전에 정의와 문턱을 정한다 | `src/engine/tests/statistics` · on_commit |
 <!-- /generated:criteria -->

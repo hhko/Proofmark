@@ -3,29 +3,35 @@ amends: []
 scope: product
 ---
 
-# 첫 엔진의 진입점, 기본 seed, 실행 예산, 실패 메시지, 패키지 구성
+# 첫 엔진의 진입점, 기본 seed, 실행 예산, 실패 메시지, 판정 전달, 패키지 구성
 
 ## 배경
 
-첫 마일스톤인 골격(`ssot/roadmap.md`의 마일스톤 표)에는 property 실행 진입점(러너), 기본 고정 seed(env 설정), 실패 메시지와 JSON 리포트가 있다. property ID는 소스 생성기가 잡기로 했고(`ADR draft-product-identifiers`), 생성기 API는 `ADR draft-generator-api`가 정했다. 엔진은 테스트 프레임워크와 무관하고 실패하면 예외를 던진다(AGENTS.md의 결정). 결정성은 세 가지 약속의 하나다(`ADR 0005`).
+첫 마일스톤인 골격(`ssot/roadmap.md`의 마일스톤 표)에는 property 실행 진입점(러너), 기본 고정 seed(env 설정), 실패 메시지와 JSON 리포트가 있다. property ID는 소스 생성기가 잡기로 했고(`ADR draft-product-identifiers`), 생성기 API는 `ADR draft-generator-api`가 정했다. 엔진은 테스트 프레임워크와 무관하고 실패하면 예외를 던진다(AGENTS.md의 결정). 결정성은 세 가지 약속의 하나다(`ADR 0005`). 네 프레임워크와 Microsoft.Testing.Platform의 확장 방식은 `src/engine/docs/research/test-framework-integration.md`에 조사했다. 아무 예외나 실패로 처리되는 것은 넷 모두 같지만, 건너뜀과 판정 보류는 프레임워크마다 자기 예외 형식으로만 알릴 수 있고, 성공한 테스트의 콘솔 출력은 보이지 않는다고 봐야 한다. 같은 조사에서 `PropertyAttribute`가 NUnit과 TUnit(그 네임스페이스를 기본으로 전역 using한다)에 있어 같은 이름을 쓰면 컴파일 모호성 오류가 나고, FsCheck와 Hedgehog에서는 그 자체가 테스트 속성이라는 것을 확인했다. `Proposition`은 네 프레임워크, .NET 기본 라이브러리, 비교 라이브러리 어디에도 같은 이름의 형식이 없다(2026-12-10 GitHub 코드 검색, 같은 검색이 NUnit과 TUnit의 `PropertyAttribute`는 찾았다).
 
 ## 결정
 
-- **진입점:** 테스트 메서드에 `[Property]` 속성을 붙이고 안에서 `Prop.Check`를 부른다. 소스 생성기는 속성이 붙은 메서드에서 property ID와 전체 ID 목록을 만들고, 속성 없이 `Prop.Check`를 부르면 진단으로 알린다. 실패하면 예외를 던지므로 xUnit, NUnit, MSTest, TUnit에서 어댑터 없이 돈다.
-- **기본 seed:** property ID의 해시로 정한다. 같은 property는 실행마다 같은 입력을 받고, property끼리는 서로 다른 입력을 받는다. 무작위 탐색은 명시적으로 켤 때만 하고, 그때 쓴 seed를 반드시 출력한다.
+- **진입점:** 테스트 메서드에 `[Proposition]` 속성을 붙이고 안에서 `Prop.Check`를 부른다. 속성은 증명할 명제를 세우고, `Prop.Check`가 그 명제를 검사하며, red를 거쳐 green이 되어야 판정이 '증명됨'이 된다. 이름이 증명된 결과가 아니라 증명의 대상을 부르므로 판정 어휘와 부딪히지 않는다. 소스 생성기는 속성이 붙은 메서드에서 property ID와 전체 ID 목록을 만들고, 속성 없이 `Prop.Check`를 부르면 진단으로 알린다. 실패하면 예외를 던지므로 xUnit, NUnit, MSTest, TUnit에서 어댑터 없이 돈다.
+- **기본 seed:** property ID의 해시로 정한다. 같은 property는 실행마다 같은 입력을 받고, property끼리는 서로 다른 입력을 받는다. 무작위 탐색은 명시적으로 켤 때만 하고, 그때 쓴 seed를 반드시 결과 파일에 남긴다. 호스트의 재시도(`[Retry]`, `--retry-failed-tests`)가 같은 property를 다시 돌려도 같은 입력을 받으므로, 찾은 반례가 재시도로 사라지지 않는다.
 - **실행 예산:** 예제 수와 축소 한도의 기본값은 가설로 두고, `crit:shrink.vs-cscheck` 기준선을 잰 뒤 다시 본다. 출발점은 스파이크 A의 측정값이다.
 - **실패 메시지:** property ID, 최소 반례, 예외, 재현 토큰과 그대로 붙여 넣을 재현 방법 한 줄 순서로 쓴다. 값 출력의 길이 상한은 가설로 두고, 스택은 사용자 코드 줄만 남긴다. JSON 리포트는 같은 필드를 구조화한 것이다.
+- **판정 전달:** 테스트 프레임워크에는 통과와 실패만 전한다. 실패는 예외다. 증명 판정(증명됨, 증명 아님, 남은 작업)은 property마다 남긴 결과 파일에 쓰고, 실행이 끝나면 얇은 CLI가 이를 모아 JSON 리포트와 종료 코드(0 통과, 1 실패, 2 남은 작업)를 낸다. 성공했을 때의 정보는 콘솔이 아니라 이 파일로만 낸다. 프레임워크에 판정 보류를 알릴 공통 방법이 없으므로, red 기록 없이 통과한 property('증명 아님')는 테스트로는 통과로 두고 CLI가 종료 코드 2로 알린다. 처음 쓴 property에 red 기록이 없는 것은 자연스러운 상태라 실패로 보이면 평소 개발 흐름이 막힌다. CI는 CLI의 종료 코드로 막는다. 검사를 한 번도 하지 않은 실행은 증거가 전혀 없고 실행 중에 알 수 있으므로 예외를 던져 실패로 둔다.
+- **취소:** async 진입점은 `CancellationToken`을 받는다. 토큰을 주는 방법이 프레임워크마다 달라 엔진이 직접 받는다. 취소되면 다음 사례 전에 멈추고 취소로 보고한다.
 - **병렬을 막지 않음:** 진입점은 property 하나가 여러 연산을 동시에 실행하는 경우를 막지 않는다. 실행 문맥(seed, 선택 기록, 예산)은 스레드 정적 상태가 아니라 property 실행 하나에 묶인 값으로 전달하고, 동기와 async 진입점이 같은 문맥을 쓴다. 나중에 오는 병렬 테스트가 이 진입점을 바꾸지 않고 얹힐 수 있어야 한다(`ADR draft-parallel-determinism`).
-- **패키지:** NuGet 패키지는 `Proofmark` 하나다. 런타임 라이브러리(net11.0)와 소스 생성기·분석기(netstandard2.0, `analyzers/`)를 함께 담는다.
+- **패키지:** 라이브러리 패키지 `Proofmark`는 런타임 라이브러리(net11.0)와 소스 생성기·분석기(netstandard2.0, `analyzers/`)를 함께 담는다. CLI는 `PackAsTool`로 만든 dotnet tool 패키지로 따로 낸다. 둘 다 `Proofmark` 접두사를 쓴다.
 
-명세(속성과 메서드 이름, 해시 함수, 메시지 문법)는 엔진의 코드와 참조 문서가 소유한다.
+명세(메서드 이름, 해시 함수, 메시지 문법)는 엔진의 코드와 참조 문서가 소유한다.
 
 ## 기각한 안
 
+- **속성 이름 `[Property]`:** PBT에서 가장 익숙하지만 NUnit, TUnit과 컴파일 충돌이 나고, FsCheck와 Hedgehog에서 옮겨 오는 사용자는 뜻을 헷갈린다.
+- **다른 속성 이름:** `[Holds]`는 짧고 판정과 역할이 나뉘지만 이 뜻의 hold를 비원어민이 바로 알아보기 어렵다. `[Proof]`는 증명이 끝난 결과물을 불러 red 전에는 '증명 아닌 증명'이 된다. `[Claim]`은 `System.Security.Claims.Claim` 때문에 인증의 claim이 먼저 떠오른다. `[Prove]`는 속성 이름에 명령형 동사를 쓰는 관례가 드물다. `[Theory]`(xUnit), `[ForAll]`(FsCheck, Hedgehog의 함수), `[Rule]`(상태 테스트의 다른 뜻)은 기존 이름과 겹친다.
 - **속성 없이 호출만, 인터셉터로 ID 주입:** 쓰기는 가장 짧지만 구현이 복잡하고, 표시가 보이지 않아 빠뜨린 것을 알리기 어렵다.
 - **모든 property에 같은 상수 seed:** property끼리 같은 입력 흐름을 받아 탐색이 겹친다.
 - **실행마다 무작위 seed:** 결정성 약속에 어긋난다.
 - **생성기를 별도 패키지로:** 사용자가 빠뜨리면 property ID가 생기지 않는다.
+- **판정을 Microsoft.Testing.Platform 확장으로 모음:** 확장 하나로 MSTest, TUnit, xUnit v3를 덮지만, 아직 기본인 VSTest 사용자가 빠진다. 확장은 결과를 읽고 세션 단위로 쓸 수만 있어 다른 프레임워크의 테스트에 판정을 덧붙이기 어렵다. IDE 표시를 개선하는 일로 나중에 본다.
+- **프레임워크별 어댑터:** 넷을 따로 유지해야 하고, 프레임워크 무관이라는 결정과 맞지 않는다.
 
 ## 결과
 

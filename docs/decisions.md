@@ -27,7 +27,7 @@ Proofmark를 쓰는 사람과 엔진에 영향을 주는 결정입니다. 초안
 | `ADR 0014` | 미션과 비전에 측정 지표를 붙이고, 1.0 범위를 비교표로 정한다 | 유효 | `ADR 0001`을 보완, `ADR 0017`이 보완 | ssot/adr/0014-goal-measures.md |
 | `ADR 0015` | 미션의 증거는 실제 .NET 오픈소스 사례 연구로 낸다 | 유효 | `ADR 0018`이 보완 | ssot/adr/0015-false-green-scope.md |
 | `ADR 0018` | 미션은 두 층으로 잰다: 버그를 찾는가, 그리고 PBT 자체의 거짓 green을 줄이는가 | 유효 | `ADR 0015`을 보완 | ssot/adr/0018-mission-two-layers.md |
-| `ADR draft-engine-entry` | 첫 엔진의 진입점, 기본 seed, 실행 예산, 실패 메시지, 패키지 구성 | 초안 |  | ssot/adr/draft-engine-entry.md |
+| `ADR draft-engine-entry` | 첫 엔진의 진입점, 기본 seed, 실행 예산, 실패 메시지, 판정 전달, 패키지 구성 | 초안 |  | ssot/adr/draft-engine-entry.md |
 | `ADR draft-generator-api` | 생성기 API: Gen 값 하나에 명령형 draw와 LINQ, 구간은 자동 | 초안 |  | ssot/adr/draft-generator-api.md |
 | `ADR draft-parallel-determinism` | 병렬 테스트는 상태 테스트와 함께 설계하고, 결정적 스케줄러 없이는 내지 않는다 | 초안 | `ADR 0001`을 보완 | ssot/adr/draft-parallel-determinism.md |
 | `ADR draft-product-identifiers` | 제품 식별자: property ID, 재현 토큰, 회귀 기억, 리포트, 요구사항 연결 | 초안 | `ADR 0004`을 보완, `ADR 0008`을 보완 | ssot/adr/draft-product-identifiers.md |
