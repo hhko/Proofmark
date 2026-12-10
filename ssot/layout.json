@@ -32,6 +32,11 @@
       "purpose": "git 무시 규칙. 이 파일의 분류와 일치해야 함(layout check)"
     },
     {
+      "path": ".github",
+      "kind": "source",
+      "purpose": "GitHub Actions 워크플로. 참조 소스를 고정 커밋으로 받은 뒤 doctor 전체와 도구 테스트를 Windows와 Linux에서 돌림(단계는 모두 tasks.cs 명령)"
+    },
+    {
       "path": ".gitattributes",
       "kind": "source",
       "purpose": "줄 끝 정책: 모든 텍스트 파일을 저장소와 작업 트리에서 LF로(OS와 무관하게 같은 바이트)"

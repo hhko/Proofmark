@@ -1,5 +1,7 @@
 # Proofmark
 
+[![CI](https://github.com/hhko/Proofmark/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/hhko/Proofmark/actions/workflows/ci.yml)
+
 > 요구사항이 증명되기 전에는 끝난 것이 아니다.
 
 .NET 11 / C# 15용 property-based testing. 요구사항에서 출발해 코딩 에이전트와 함께 TDD로 구현할 때, 각 요구사항이 증명되었는지를 결정적으로 판정합니다.

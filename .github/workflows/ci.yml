@@ -1,0 +1,80 @@
+# CI: 로컬과 같은 검사를 Windows와 Linux에서 돌립니다. 모든 단계는 진입점 tasks.cs의 명령입니다.
+# 참조 소스는 git에 올리지 않으므로 ssot/references.json의 고정 커밋으로 다시 받은 뒤, 빼는 검사 없이 doctor 전체를 돌립니다.
+# 받은 참조 소스는 빌드하거나 실행하지 않습니다(AGENTS.md). doctor는 커밋, 라이선스 파일, 정책 표식만 봅니다.
+# 액션은 릴리스 커밋 SHA로 고정합니다(주석에 태그).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+
+jobs:
+  check:
+    name: check (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      # commits check와 criteria lint가 이력을 읽으므로 전체 히스토리를 받습니다.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: .NET SDK (global.json)
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: NuGet 캐시
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('global.json', '**/*.csproj', 'Directory.Build.props') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      # 셸 스크립트를 두지 않는다는 규칙을 CI가 확인합니다. 이 뒤로 PowerShell에 기대는 단계가 생기면 Linux 잡이 실패합니다.
+      - name: pwsh 치우기 (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          for i in 1 2 3 4 5; do
+            p=$(command -v pwsh) || break
+            sudo mv "$p" "$p.disabled"
+            hash -r
+          done
+          if command -v pwsh; then echo "pwsh is still on PATH"; exit 1; fi
+
+      # 셔뱅과 실행 비트로 tasks.cs를 바로 실행할 수 있는지 봅니다(AGENTS.md의 ./tasks.cs).
+      - name: tasks.cs 직접 실행 (Linux)
+        if: runner.os == 'Linux'
+        run: ./tasks.cs help
+
+      - name: 참조 소스 받기 (고정 커밋)
+        run: dotnet tasks.cs -- reference fetch
+
+      - name: doctor
+        run: dotnet tasks.cs -- doctor
+
+      - name: 도구 테스트
+        run: dotnet test --project tools/RepoTools.Tests
