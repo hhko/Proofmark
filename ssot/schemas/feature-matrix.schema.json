@@ -115,7 +115,35 @@
             ]
           },
           "milestone": {
-            "type": "string"
+            "type": "string",
+            "description": "기능이 처음(얇게라도) 생기는 마일스톤. 깊이는 연결한 기준의 마일스톤이 정한다"
+          },
+          "serves": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "이 기능이 증거를 늘리는 목표: mission, vision, parity, 또는 roadmap.json의 약속 ID"
+          },
+          "requires": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]*$"
+            },
+            "description": "먼저 있어야 하는 기능 ID"
+          },
+          "design": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$",
+            "description": "roadmap.json designs의 설계 묶음 ID"
+          },
+          "risks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "이 기능의 마일스톤 전에 결론 나야 하는 실험 ID"
           },
           "roadmapLater": {
             "type": "string",

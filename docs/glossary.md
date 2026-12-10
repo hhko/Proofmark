@@ -99,7 +99,9 @@ _관련_: Item
 
 `milestone` · repo
 
-출시 기준을 묶는 진행 단계(0.1, pre-0.1 등). 순서는 roadmap.json의 배열 순서다.
+미션의 증거를 늘리는, 출시할 수 있는 수직 증분 하나(0.1, pre-0.1 등). 기간이 아니라 출시 기준으로 닫고 버전 하나에 대응한다. 순서는 roadmap.json의 배열 순서이고, 기능이 어느 마일스톤에 드는지는 feature-matrix.json의 연결에서 따라 나온다. Scrum의 증분(Increment)에 해당한다.
+
+_쓰지 않는 말_: sprint, 스프린트
 
 _관련_: Release criterion, Customer
 

@@ -35,27 +35,29 @@ Proofmark는 요구사항마다 결정적인 property 테스트를 붙이고, �
 
 ## 무엇으로 재나
 
-미션, 비전, 약속마다 출시 기준을 하나 이상 연결했습니다. 문턱 근거가 "가설"인 기준은 아직 근거 있는 문턱값이 없어서, 첫 측정 뒤에 정합니다. 미션 기준의 측정 수단은 실험용으로 만든 과제에서 실제 .NET 오픈소스 사례 연구로 바꾸는 중입니다(`ADR 0015`).
+미션, 비전, 약속마다 출시 기준을 하나 이상 연결했습니다. 문턱 근거가 "가설"인 기준은 아직 근거 있는 문턱값이 없어서, 첫 측정 뒤에 정합니다. 미션은 실제 .NET 오픈소스 사례 연구에서 두 층으로 잽니다. Proofmark property가 버그를 찾는지, 그리고 에이전트가 쓴 property가 아무것도 증명하지 못하면서 통과하는 경우를 Proofmark의 관문이 막는지입니다. 두 번째 층은 다른 PBT 패키지에 없는 몫입니다(`ADR draft-mission-two-layers`).
 
 <!-- generated:goal-measures 원본: ssot/roadmap.json, ssot/release-criteria.json, results/ → dotnet tasks.cs -- matrix render. 직접 편집하지 마세요. -->
 | 목표 | 기준 | 질문 | 마일스톤 | 통과 기준 | 문턱 근거 | 지금 판정 |
 |---|---|---|---|---|---|---|
-| 미션 | `crit:agent.false-green` | Proofmark가 실제 코드의 거짓 green을 찾아내는가? | 0.5 | 첫 사례 연구 뒤에 상대 규칙으로 정한다 | 가설 | 측정 안 함 |
-| 비전 | `crit:trace.report` | 추적 리포트가 결정적인가? | 0.3 | 100% 동일 | 근거 있음 | 측정 안 함 |
-| 비전 | `crit:dogfood.requirements` | Proofmark가 자기 요구사항을 스스로 추적하고 증명하는가? | 0.3 | 추적 100%(0.3), 증명 100%(0.9) | 근거 있음 | 측정 안 함 |
+| 미션 | `crit:agent.false-green` | Proofmark의 관문이 에이전트가 쓴 property의 거짓 green을 줄이는가? | 0.6 | 첫 사례 연구 뒤에 상대 규칙으로 정한다 | 가설 | 측정 안 함 |
+| 미션 | `crit:casestudy.bugs` | Proofmark property가 실제 .NET 오픈소스에서 원저자가 인정하는 버그를 찾는가? | 0.2 | 첫 사례 연구 뒤에 상대 규칙으로 정한다 | 가설 | 측정 안 함 |
+| 비전 | `crit:trace.report` | 추적 리포트가 결정적인가? | 0.4 | 100% 동일 | 근거 있음 | 측정 안 함 |
+| 비전 | `crit:dogfood.requirements` | Proofmark가 자기 요구사항을 스스로 추적하고 증명하는가? | 0.4 | 추적 100%(0.4), 증명 100%(0.9) | 근거 있음 | 측정 안 함 |
 | 약속 1 | `crit:det.same-seed` | 같은 seed는 어디서든 같은 판정을 내는가? | 0.1 | 100% 동일 | 근거 있음 | 측정 안 함 |
 | 약속 1 | `crit:det.replay-token` | 실패 리포트의 재현 토큰으로 다른 OS에서 같은 반례를 얻는가? | 0.1 | 100% | 근거 있음 | 측정 안 함 |
-| 약속 1 | `crit:det.regression-memory` | 저장된 반례를 잊거나 조용히 버리지 않는가? | 0.1 | 재현 100%, stale 표면화 100% | 근거 있음 | 측정 안 함 |
+| 약속 1 | `crit:det.regression-memory` | 저장된 반례를 잊거나 조용히 버리지 않는가? | 0.2 | 재현 100%, stale 표면화 100% | 근거 있음 | 측정 안 함 |
 | 약속 1 | `crit:det.no-ambient` | 기본 설정에서 시계, 환경, 스레드 순서가 결과를 바꾸는가? | 0.1 | 변화 0건 | 근거 있음 | 측정 안 함 |
-| 약속 1 | `crit:shrink.vs-cscheck` | shrinking-challenge에서 CsCheck보다 덜 줄이는 과제가 있는가? | 0.1 | worse_tasks == 0 | 가설 | 측정 안 함 |
+| 약속 1 | `crit:det.parallel-replay` | 병렬 property의 실패를 seed 하나로 한 번에 재현하는가? | 0.8 | 100% 동일 | 근거 있음 | 측정 안 함 |
+| 약속 1 | `crit:shrink.vs-cscheck` | shrinking-challenge에서 CsCheck보다 덜 줄이는 과제가 있는가? | 0.2 | worse_tasks == 0 | 가설 | 측정 안 함 |
 | 약속 1 | `crit:shrink.minimal` | 알려진 최소 반례에 도달하는 과제가 기준 라이브러리 이상인가? | 0.1 | minimal_tasks >= baseline | 가설 | 측정 안 함 |
-| 약속 1 | `crit:shrink.cost` | 축소 호출 수가 기준 라이브러리에 비해 감당할 만한가? | 0.1 | <= 3.0 | 가설 | 측정 안 함 |
-| 약속 2 | `crit:gate.vacuity-recall` | 공허한 property를 놓치지 않는가? | 0.4 | 100% | 근거 있음 | 측정 안 함 |
-| 약속 2 | `crit:gate.vacuity-false-positive` | 정상 property를 잘못 거부하지 않는가? | 0.4 | <= 2% | 가설 | 측정 안 함 |
-| 약속 2 | `crit:gate.mutation` | 리포트가 property의 결함 검출력(변이 점수)을 보여 주는가? | 0.4 | 모든 리포트에 점수 포함 | 근거 있음 | 측정 안 함 |
-| 약속 2 | `crit:gate.health` | 잘못 쓴 생성기를 원인과 처방과 함께 알려 주는가? | 0.4 | 결함 사례 검출 100%, 정상 사례 경고 0건 | 가설 | 측정 안 함 |
-| 약속 3 | `crit:red.proof` | 먼저 실패하지 않은 property를 증거로 인정하지 않는가? | 0.5 | 100% | 근거 있음 | 측정 안 함 |
-| 약속 3 | `crit:guard.weakening` | 승인된 property의 약화를 잡는가? | 0.5 | 100% | 근거 있음 | 측정 안 함 |
+| 약속 1 | `crit:shrink.cost` | 축소 호출 수가 기준 라이브러리에 비해 감당할 만한가? | 0.2 | <= 3.0 | 가설 | 측정 안 함 |
+| 약속 2 | `crit:gate.vacuity-recall` | 공허한 property를 놓치지 않는가? | 0.5 | 100% | 근거 있음 | 측정 안 함 |
+| 약속 2 | `crit:gate.vacuity-false-positive` | 정상 property를 잘못 거부하지 않는가? | 0.5 | <= 2% | 가설 | 측정 안 함 |
+| 약속 2 | `crit:gate.mutation` | 리포트가 property의 결함 검출력(변이 점수)을 보여 주는가? | 0.5 | 모든 리포트에 점수 포함 | 근거 있음 | 측정 안 함 |
+| 약속 2 | `crit:gate.health` | 잘못 쓴 생성기를 원인과 처방과 함께 알려 주는가? | 0.5 | 결함 사례 검출 100%, 정상 사례 경고 0건 | 가설 | 측정 안 함 |
+| 약속 3 | `crit:red.proof` | 먼저 실패하지 않은 property를 증거로 인정하지 않는가? | 0.6 | 100% | 근거 있음 | 측정 안 함 |
+| 약속 3 | `crit:guard.weakening` | 승인된 property의 약화를 잡는가? | 0.6 | 100% | 근거 있음 | 측정 안 함 |
 <!-- /generated:goal-measures -->
 
 ## 하지 않는 것
@@ -69,34 +71,35 @@ Proofmark는 요구사항마다 결정적인 property 테스트를 붙이고, �
 아직 패키지를 내지 않았습니다.
 
 <!-- generated:features 원본: ssot/feature-matrix.json, results/ → dotnet tasks.cs -- matrix render. 직접 편집하지 마세요. -->
-지금 마일스톤: `0.1` 결정적 엔진.
+지금 마일스톤: `0.1` 걸어 다니는 골격.
 
 | 기능 | Proofmark 지금 | Proofmark 1.0 목표 | CsCheck 5.0.2 | FsCheck 3.6.0 | Hedgehog (F#) 2.0.4 | Hypothesis 6.170.33 | ephyra 0.0.1 |
 |---|---|---|---|---|---|---|---|
 | 생성기 (F1) | ○ 0/1 | 0.1 | ●(LINQ) | ●(Arb+Gen) | ●(CE/LINQ) | ●(strategy+draw) | ●(Gen trait) |
-| 자동 도출 (F2) | ○ 기준 없음 | 0.6 | ○ | ●(리플렉션) | ●(TypeShape) | ●(from_type) | ●(derive) |
+| 자동 도출 (F2) | ○ 기준 없음 | 0.2 | ○ | ●(리플렉션) | ●(TypeShape) | ●(from_type) | ●(derive) |
 | 축소 (F3) | ○ 0/3 | 0.1 | ●(무작위 재표본, 비결정) | ◐(수동, Gen은 무축소) | ●(rose) | ●(IR) | ◐(값 수준, map시 상실) |
 | 재현 토큰 (F4) | ○ 0/2 | 0.1 | ●(seed) | ●(seed,gamma) | ●(+path) | ◐(blob, 버전 종속) | ●(seed:iter) |
-| 실패 영속화 (F5) | ○ 0/1 | 0.1 | ◐(Hash 캐시) | ○ | ◐([Recheck] 수동) | ●(DB) | ●(JSONL) |
-| 명시 예제 (F6) | ○ 기준 없음 | 0.3 | ○ | ○ | ◐(MSTest만) | ● | ◐(pool) |
-| 상태/모델 (F7) | ○ 0/1 | 0.6 | ●(+Spec) | ◐(Experimental) | ○ | ● | ◐(+causality) |
-| 병렬·선형화 (F8) | ○ | 1.0 이후 | ● | ○ | ○ | ○ | ○ |
-| 통계 (F9) | ○ 기준 없음 | 0.4 | ●(classify, χ²) | ◐(classify) | ○ | ●(event) | ●(cover 등) |
-| 커버리지 단언 (F9') | ○ 0/2 | 0.4 | ○ | ○ | ○ | ○ | ◐(health 경고) |
+| 실패 영속화 (F5) | ○ 0/1 | 0.2 | ◐(Hash 캐시) | ○ | ◐([Recheck] 수동) | ●(DB) | ●(JSONL) |
+| 명시 예제 (F6) | ○ 기준 없음 | 0.4 | ○ | ○ | ◐(MSTest만) | ● | ◐(pool) |
+| 상태/모델 (F7) | ○ 0/1 | 0.7 | ●(+Spec) | ◐(Experimental) | ○ | ● | ◐(+causality) |
+| 병렬·선형화 (F8) | ○ 0/1 | 0.8 | ● | ○ | ○ | ○ | ○ |
+| 통계 (F9) | ○ 기준 없음 | 0.5 | ●(classify, χ²) | ◐(classify) | ○ | ●(event) | ●(cover 등) |
+| 커버리지 단언 (F9') | ○ 0/2 | 0.5 | ○ | ○ | ○ | ○ | ◐(health 경고) |
 | 유도 생성 (F10) | ○ | 1.0 이후 | ○ | ○ | ○ | ●(target, fuzz) | ●(target, coverage, 위치추정) |
 | 러너 (F11) | ○ 0/1 | 0.1 | ◐(무관, 예외) | ●(xUnit2/3, NUnit) | ●(xUnit3, NUnit, MSTest) | ●(pytest) | ●(#[test]) |
 | env 설정 (F12) | ○ 0/1 | 0.1 | ●(CsCheck_*) | ○ | ○ | ●(profile, CI 자동) | ●(EPHYRA_*, json) |
-| JSON 리포트 (F13) | ○ 0/2 | 0.2 | ◐(Tyche JSONL) | ○ | ○ | ◐(observability, 실험적) | ●(report JSON) |
-| explain (F13') | ○ 0/1 | 0.2 | ○ | ○ | ○ | ●(무관 인자, 실패 전용 라인) | ◐(signature) |
-| 헬스 체크 (F14) | ○ 0/1 | 0.4 | ◐(Where 100) | ◐(무한 재시도 위험) | ◐(무한 재시도 위험) | ●(다수) | ●(행동 지침형) |
-| async (F15) | ○ 기준 없음 | 0.1 | ● | ◐(동기 대기) | ◐(블로킹 혼재) | ○ | ○ |
+| JSON 리포트 (F13) | ○ 0/2 | 0.1 | ◐(Tyche JSONL) | ○ | ○ | ◐(observability, 실험적) | ●(report JSON) |
+| explain (F13') | ○ 0/1 | 0.3 | ○ | ○ | ○ | ●(무관 인자, 실패 전용 라인) | ◐(signature) |
+| 헬스 체크 (F14) | ○ 0/1 | 0.5 | ◐(Where 100) | ◐(무한 재시도 위험) | ◐(무한 재시도 위험) | ●(다수) | ●(행동 지침형) |
+| async (F15) | ○ 기준 없음 | 0.2 | ● | ◐(동기 대기) | ◐(블로킹 혼재) | ○ | ○ |
 | 부가 오라클 (F16) | ○ | 1.0 이후 | ●(metamorphic, Faster, Hash, Equality) | ◐ | ◐(tripping 없음) | ●(Ghostwriter 등) | ●(메타검증, 위치추정) |
-| 에이전트 지원 (F17) | ○ 0/2 | 0.2 | ●(AGENTS.md, llms.txt, 플러그인) | ○ | ◐(Copilot chatmode) | ◐(.claude 명령) | ●(STARTUP, CLI 0/1/2) |
-| 메타 검증 (F18) | ○ 기준 없음 | 0.4 | ○ | ○ | ○ | ◐ | ●(check_generator/shrinker) |
-| 플랫폼(.NET) (F19) | ○ 0/1 | 0.9 | ●(net10/11, AOT) | ◐(ns2.0~net8) | ◐(net8) | – | – |
-| 공허한 property 거부 (신규) | ○ 0/3 | 0.4 | ○ | ○ | ○ | ○ | ◐(health 경고) |
-| 요구사항 추적 (신규) | ○ 0/3 | 0.3 | ○ | ○ | ○ | ○ | ○ |
-| red 증명과 약화 탐지 (신규) | ○ 0/3 | 0.5 | ○ | ○ | ○ | ○ | ○ |
+| 에이전트 지원 (F17) | ○ 0/2 | 0.3 | ●(AGENTS.md, llms.txt, 플러그인) | ○ | ◐(Copilot chatmode) | ◐(.claude 명령) | ●(STARTUP, CLI 0/1/2) |
+| 메타 검증 (F18) | ○ 기준 없음 | 0.5 | ○ | ○ | ○ | ◐ | ●(check_generator/shrinker) |
+| 플랫폼(.NET) (F19) | ○ 0/1 | 0.1 | ●(net10/11, AOT) | ◐(ns2.0~net8) | ◐(net8) | – | – |
+| 공허한 property 거부 (신규) | ○ 0/3 | 0.1 | ○ | ○ | ○ | ○ | ◐(health 경고) |
+| 요구사항 추적 (신규) | ○ 0/3 | 0.1 | ○ | ○ | ○ | ○ | ○ |
+| red 증명 (신규) | ○ 0/1 | 0.1 | ○ | ○ | ○ | ○ | ○ |
+| 승인 잠금과 약화 탐지 (신규) | ○ 0/3 | 0.6 | ○ | ○ | ○ | ○ | ○ |
 
 기호: ● 충실, ◐ 일부만 또는 제약 있음, ○ 없음, – 해당 없음. Proofmark 칸은 연결된 출시 기준 가운데 `results/`에 통과로 기록된 수입니다. 다른 패키지 칸은 2026-12-08에 사람이 판단한 값입니다(`src/engine/docs/research/pbt-feature-catalog.md`).
 

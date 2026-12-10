@@ -7,3 +7,4 @@
 |---|---|---|---|---|---|---|---|
 | 2026-12-08 | `exp:choice-sequence-shrink` (옛 이름 exp-0001) | 독립 구현한 choice-sequence 축소가 CsCheck만큼 줄이는가 | archived | confirmed | 2026-12-08 ~ 2026-12-22 | `crit:shrink.vs-cscheck`, `crit:shrink.minimal`, `crit:shrink.cost`, `crit:det.same-seed` | src/engine/experiments/archive/choice-sequence-shrink |
 | 2026-12-08 | `exp:red-check-value` (옛 이름 exp-0002) | Red 검사가 에이전트의 거짓 green을 줄이는가 (파일럿) | archived | refuted | 2026-12-09 ~ 2026-12-09 | `crit:agent.false-green`, `crit:red.proof`, `crit:guard.weakening` | experiments/archive/red-check-value |
+| 2026-12-10 | `exp:deterministic-scheduler` | IL을 다시 쓰지 않고 병렬 실패를 seed 하나로 재현할 수 있는가 | proposed |  |  | `crit:det.parallel-replay`, `crit:stateful.model` | src/engine/experiments/deterministic-scheduler |

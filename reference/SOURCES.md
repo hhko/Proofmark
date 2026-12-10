@@ -7,6 +7,7 @@ Snapshot date: 2026-12-08. Generated from `ssot/references.json` by `dotnet task
 
 | Dir | Category | Repository | Commit | License | License file |
 |---|---|---|---|---|---|
+| coyote | permissive | https://github.com/microsoft/coyote | 4d2f9dd4e0fdeb528557e7058f3e4379c184c6da | MIT | `LICENSE` |
 | CsCheck | permissive | https://github.com/AnthonyLloyd/CsCheck | e52092858dffbaf705dcd75cb5fd843d72fa0477 | Apache-2.0 | `LICENSE` |
 | ephyra | permissive | https://github.com/datadog-labs/ephyra | d39a4cfd46596fa921cd5526084b44ca78187368 | MIT | `LICENSE` |
 | fast-check | permissive | https://github.com/dubzzz/fast-check | 469f5bfd7d12302eb43864ee918d3e201b07c1e5 | MIT | `LICENSE` |

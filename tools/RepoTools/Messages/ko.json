@@ -289,5 +289,20 @@
   "types.class": "{itemTypesPath}: {tId}의 class는 {p} 중 하나",
   "types.duplicate": "{itemTypesPath}: 유형 id 중복 '{gKey}'",
   "types.layout": "{itemTypesPath}: {tId}의 layout '{l}'이 ssot/layout.json 항목이 아닙니다.",
-  "types.term": "{itemTypesPath}: {tId}의 term '{term}'이 용어집에 없습니다."
+  "types.term": "{itemTypesPath}: {tId}의 term '{term}'이 용어집에 없습니다.",
+  "criteria.duplicateDesign": "roadmap.json designs에 '{id}'가 두 번 이상 있습니다",
+  "plan.criterionBeforeFeature": "기준 {id}는 {criterion}에 요구되어, 기능이 생기는 {milestone}보다 이릅니다. 기능의 마일스톤은 처음 생기는 때이고, 기준은 그때나 그 뒤입니다",
+  "plan.unknownRequire": "'{id}'를 필요로 하지만 planned 기능이 아닙니다",
+  "plan.requireLater": "{id}를 필요로 하지만 그 기능은 {required}에 와서 이 기능의 {milestone}보다 늦습니다",
+  "plan.unknownDesign": "설계 묶음 '{id}'가 roadmap.json designs에 없습니다",
+  "plan.unknownRisk": "위험 '{id}'는 실험이 아닙니다",
+  "plan.riskOpen": "실험 {id}가 아직 {status}인데 현재 마일스톤이 이 기능의 {milestone}에 이르렀습니다. 먼저 결론을 내세요",
+  "plan.servesNothing": "기여하는 목표가 없습니다. 이 기능이 증거를 늘리는 미션, 비전, parity, 약속 가운데 하나를 적으세요",
+  "plan.unknownGoal": "모르는 목표 '{goal}'(아는 것: {p})",
+  "plan.emptyDesign": "설계 묶음 {id}에 planned 기능이 없습니다",
+  "plan.noTutorial": "마일스톤 {milestone}은 기능을 더하지만 닫을 튜토리얼이나 고객이 없습니다",
+  "plan.tooManyDesigns": "마일스톤 {milestone}이 설계 묶음 {count}개를 엽니다(최대 {max}, 가설): {p}. 범위를 줄이거나 묶음을 옮기세요",
+  "plan.skeletonGap": "첫 마일스톤 {milestone}에 {goal}에 기여하는 기능이 없습니다. 첫 마일스톤은 미션과 모든 약속을 얇게 관통하는 골격이어야 합니다",
+  "plan.designOpen": "설계 묶음 {id}가 {milestone}에 시작했지만 결정이 모두 수락되지 않았습니다: {p}",
+  "rule.matrix check#plan": "마일스톤은 ssot/feature-matrix.json의 연결과 roadmap.json designs에서 따라 나온다. 연결한 기준은 기능보다 이르게 요구하지 않고, 필요한 기능은 늦지 않게 오고, 설계 묶음과 위험 실험이 실재하고, 현재 마일스톤이 기능에 이르기 전에 위험 실험이 결론 나고, planned 기능은 목표에 기여하고, 기능을 더하는 마일스톤에는 튜토리얼이 있고, 마일스톤 하나가 여는 설계 묶음 수에 상한이 있고, 첫 마일스톤은 미션과 모든 약속에 기여한다. release check는 결정이 수락되지 않은 설계 묶음을 남은 작업으로 알린다."
 }

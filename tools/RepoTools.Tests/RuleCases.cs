@@ -90,6 +90,16 @@ internal static class RuleCases
 
     static readonly Lazy<MatrixFile> MatrixSource = new(() => Matrix.Matrix.Load());
 
+    static readonly Dictionary<string, string> Concluded = new() { ["deterministic-scheduler"] = "concluded" };
+
+    /// <summary>기능 하나(id)를 바꾸고, 필요하면 로드맵과 실험 상태도 바꿔 계획 규칙을 돌린다.</summary>
+    static List<string> LintPlan(string id, Func<Feature, Feature> change, Func<RoadmapFile, RoadmapFile>? roadmap = null, Dictionary<string, string>? experiments = null)
+    {
+        var m = MatrixSource.Value;
+        var changed = m with { Features = [.. m.Features.Select(f => f.Id == id ? change(f) : f)] };
+        return Matrix.Plan.Lint(changed, (roadmap ?? (r => r))(Roadmap.Value), Criteria.Value, experiments ?? Concluded);
+    }
+
     static List<string> LintMatrix(Func<Feature, Feature> change)
     {
         var m = MatrixSource.Value;
@@ -157,8 +167,8 @@ internal static class RuleCases
         Red(Rules.CriteriaChange, "definition changed without version", () => Quality.Quality.Lint(Roadmap.Value, WithFirst(c => c with { Definition = "다른 정의" }), Criteria.Value)),
         Green(Rules.CriteriaChange, "no change", () => Quality.Quality.Lint(Roadmap.Value, Criteria.Value, Criteria.Value)),
 
-        Red(Rules.RoadmapGenerated, "hand edit in generated region", () => One(QualityCommands.RoadmapProblem(RoadmapDoc().Replace("<!-- generated:customers -->\n", "<!-- generated:customers -->\n손으로 넣은 줄\n"), Roadmap.Value, Criteria.Value))),
-        Green(Rules.RoadmapGenerated, "repository roadmap", () => One(QualityCommands.RoadmapProblem(RoadmapDoc(), Roadmap.Value, Criteria.Value))),
+        Red(Rules.RoadmapGenerated, "hand edit in generated region", () => One(QualityCommands.RoadmapProblem(RoadmapDoc().Replace("<!-- generated:customers -->\n", "<!-- generated:customers -->\n손으로 넣은 줄\n"), Roadmap.Value, Criteria.Value, MatrixSource.Value))),
+        Green(Rules.RoadmapGenerated, "repository roadmap", () => One(QualityCommands.RoadmapProblem(RoadmapDoc(), Roadmap.Value, Criteria.Value, MatrixSource.Value))),
 
         Red(Rules.ReleaseVerdict, "one recorded fail", () => Verdict(id => id == "repo.doctor" ? "fail" : "pass")),
         Green(Rules.ReleaseVerdict, "all pass", () => Verdict(_ => "pass")),
@@ -181,6 +191,18 @@ internal static class RuleCases
         Red(Rules.MatrixData, "later not on the roadmap", () => LintMatrix(f => f with { Scope = "later", Milestone = null, Criteria = null, RoadmapLater = "no such item" })),
         Red(Rules.MatrixData, ".NET parity feature left undecided", () => LintMatrix(f => f with { Scope = "undecided", Milestone = null, Criteria = null })),
         Green(Rules.MatrixData, "repository matrix", () => Matrix.Matrix.Lint(MatrixSource.Value, Roadmap.Value, Criteria.Value, Sources.Load())),
+
+        Red(Rules.MilestonePlan, "criterion due before its feature", () => LintPlan("stateful", f => f with { Criteria = ["det.same-seed"] })),
+        Red(Rules.MilestonePlan, "requires a later feature", () => LintPlan("generators", f => f with { Requires = ["stateful"] })),
+        Red(Rules.MilestonePlan, "unknown design", () => LintPlan("generators", f => f with { Design = "no-such" })),
+        Red(Rules.MilestonePlan, "risk still open when its milestone is current", () => LintPlan("stateful", f => f, r => r with { Current = "0.7" }, new() { ["deterministic-scheduler"] = "proposed" })),
+        Red(Rules.MilestonePlan, "feature serves nothing", () => LintPlan("generators", f => f with { Serves = null })),
+        Red(Rules.MilestonePlan, "two new designs in one milestone", () => LintPlan("statistics", f => f with { Milestone = "0.1" })),
+        Red(Rules.MilestonePlan, "first milestone misses a promise", () => LintPlan("red-proof", f => f with { Milestone = "0.2" })),
+        Red(Rules.MilestonePlan, "milestone adds features without a tutorial", () => LintPlan("generators", f => f, r => r with { Milestones = [.. r.Milestones.Select(x => x.Id == "0.2" ? x with { Tutorial = null } : x)] })),
+        Red(Rules.MilestonePlan, "release with a design still in draft", () => Matrix.Plan.OpenDesigns(MatrixSource.Value, Roadmap.Value, "0.1")),
+        Green(Rules.MilestonePlan, "repository plan", () => Matrix.Plan.Lint(MatrixSource.Value, Roadmap.Value, Criteria.Value, MatrixCommands.ExperimentStatus())),
+        Green(Rules.MilestonePlan, "release before any design starts", () => Matrix.Plan.OpenDesigns(MatrixSource.Value, Roadmap.Value, "pre-0.1")),
 
         Red(Rules.MatrixGenerated, "README table edited by hand", () => MatrixGenerated(r => r.Replace("| ○ 0/3 | 0.1 |", "| ● 3/3 | 0.1 |"))),
         Red(Rules.MatrixGenerated, "goal measures edited by hand", () => MatrixGenerated(r => r.Replace("| 측정 안 함 |", "| pass |"))),

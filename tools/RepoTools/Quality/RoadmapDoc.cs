@@ -13,10 +13,10 @@ internal static partial class RoadmapDoc
     [GeneratedRegex(@"<!-- generated:(?<name>[a-z-]+) -->\n(?<body>.*?)<!-- /generated:\k<name> -->", RegexOptions.Singleline)]
     private static partial Regex Region();
 
-    public static readonly string[] Sections = ["customers", "milestones", "criteria"];
+    public static readonly string[] Sections = ["customers", "milestones", "designs", "criteria"];
 
     /// <summary>문서의 생성 구역을 모두 다시 채운 결과. 없는 구역이나 모르는 구역은 오류.</summary>
-    public static string Fill(string document, RoadmapFile roadmap, CriteriaFile criteria)
+    public static string Fill(string document, RoadmapFile roadmap, CriteriaFile criteria, Matrix.MatrixFile matrix)
     {
         var text = document.ReplaceLineEndings("\n");
         var found = Region().Matches(text).Select(m => m.Groups["name"].Value).ToList();
@@ -30,7 +30,8 @@ internal static partial class RoadmapDoc
             var body = name switch
             {
                 "customers" => Customers(roadmap),
-                "milestones" => Milestones(roadmap, criteria),
+                "milestones" => Milestones(roadmap, criteria, matrix),
+                "designs" => Designs(roadmap, matrix),
                 _ => Criteria(roadmap, criteria),
             };
             return $"<!-- generated:{name} -->\n{body}<!-- /generated:{name} -->";
@@ -46,18 +47,40 @@ internal static partial class RoadmapDoc
         return sb.ToString();
     }
 
-    static string Milestones(RoadmapFile r, CriteriaFile cf)
+    static string Feature(Matrix.Feature f) => f.Catalog is null ? f.Name : $"{f.Name}({f.Catalog})";
+
+    /// <summary>
+    /// 범위는 손으로 쓰지 않는다. 새 기능은 feature-matrix.json에서 그 마일스톤에 처음 생기는 기능이고,
+    /// 크기는 새 기능, 새 기준, 새로 여는 설계 묶음의 수다(ADR draft-milestone-slicing의 R6).
+    /// </summary>
+    static string Milestones(RoadmapFile r, CriteriaFile cf, Matrix.MatrixFile mf)
     {
-        var sb = new StringBuilder("| 버전 | 이름 | 범위 | 튜토리얼 | 약속 | 고객 | 이 단계에서 새로 통과할 기준 |\n|---|---|---|---|---|---|---|\n");
+        var sb = new StringBuilder("| 버전 | 이름 | 늘리는 증거 | 새 기능 | 튜토리얼 | 약속 | 고객 | 새 기준 | 크기 |\n|---|---|---|---|---|---|---|---|---|\n");
         foreach (var m in r.Milestones)
         {
-            var ids = cf.Criteria.Where(c => c.Milestone == m.Id && c.Status != "retired").Select(c => $"`{c.Id}`");
+            var ids = cf.Criteria.Where(c => c.Milestone == m.Id && c.Status != "retired").Select(c => $"`{c.Id}`").ToList();
+            var features = Matrix.Plan.Planned(mf).Where(f => f.Milestone == m.Id).ToList();
+            var open = (r.Designs ?? []).Count(d => Matrix.Plan.IsOpen(d) && Matrix.Plan.Earliest(d, mf, r) == m.Id);
             var promises = string.Join(", ", m.Promises.Select(p => $"`promise:{p}`"));
             var tutorial = m.Tutorial is { } t ? $"{Quality.TutorialLabel(r, t.Id)} `tut:{t.Id}` {t.Title}: {t.Summary}" : "";
-            var scope = m.Experiments is { Count: > 0 } ? $"{m.Scope} ({string.Join(", ", m.Experiments.Select(x => $"`exp:{x}`"))})" : m.Scope;
-            sb.Append($"| {m.Id} | {Cell(m.Name)} | {Cell(scope)} | {Cell(tutorial)} | {promises} | {string.Join(", ", m.Customers.Select(c => $"`cust:{c}`"))} | {string.Join(", ", ids)} |\n");
+            var added = string.Join(", ", features.Select(Feature).Concat((m.Experiments ?? []).Select(x => $"`exp:{x}`")));
+            var size = features.Count + ids.Count == 0 ? "" : $"기능 {features.Count} · 기준 {ids.Count} · 새 설계 {open}";
+            sb.Append($"| {m.Id} | {Cell(m.Name)} | {Cell(m.Goal)} | {Cell(added)} | {Cell(tutorial)} | {promises} | {string.Join(", ", m.Customers.Select(c => $"`cust:{c}`"))} | {string.Join(", ", ids)} | {size} |\n");
         }
         if (r.Later is { Count: > 0 }) sb.Append($"\n1.0 이후 후보: {string.Join(", ", r.Later)}.\n");
+        return sb.ToString();
+    }
+
+    /// <summary>설계 묶음: 결정(ADR), 묶음에 든 기능, 첫 마일스톤. 결정은 첫 마일스톤을 닫기 전에 수락한다(R3).</summary>
+    static string Designs(RoadmapFile r, Matrix.MatrixFile mf)
+    {
+        var sb = new StringBuilder("| ID | 설계 묶음 | 결정 | 기능 | 첫 마일스톤 |\n|---|---|---|---|---|\n");
+        foreach (var d in (r.Designs ?? []).OrderBy(d => Quality.Order(r, Matrix.Plan.Earliest(d, mf, r) ?? "")))
+        {
+            var features = Matrix.Plan.Planned(mf).Where(f => f.Design == d.Id).OrderBy(f => Quality.Order(r, f.Milestone!)).Select(f => $"{Feature(f)} {f.Milestone}");
+            var adrs = d.Adrs.Count == 0 ? "아직 없음" : string.Join(", ", d.Adrs.Select(a => $"`{a}`"));
+            sb.Append($"| `{d.Id}` | {Cell(d.Name)} | {adrs} | {Cell(string.Join(", ", features))} | {Matrix.Plan.Earliest(d, mf, r)} |\n");
+        }
         return sb.ToString();
     }
 

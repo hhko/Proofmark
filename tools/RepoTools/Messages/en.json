@@ -289,5 +289,20 @@
   "types.class": "{itemTypesPath}: the class of {tId} must be one of {p}",
   "types.duplicate": "{itemTypesPath}: duplicate type id '{gKey}'",
   "types.layout": "{itemTypesPath}: layout '{l}' of {tId} is not an entry of ssot/layout.json.",
-  "types.term": "{itemTypesPath}: term '{term}' of {tId} is not in the glossary."
+  "types.term": "{itemTypesPath}: term '{term}' of {tId} is not in the glossary.",
+  "criteria.duplicateDesign": "design '{id}' appears more than once in roadmap.json designs",
+  "plan.criterionBeforeFeature": "criterion {id} is due at {criterion}, before the feature exists at {milestone}. A feature's milestone is when it first exists; its criteria come then or later",
+  "plan.unknownRequire": "requires '{id}', which is not a planned feature",
+  "plan.requireLater": "requires {id}, which arrives at {required}, after this feature's {milestone}",
+  "plan.unknownDesign": "design '{id}' is not in roadmap.json designs",
+  "plan.unknownRisk": "risk '{id}' is not an experiment",
+  "plan.riskOpen": "experiment {id} is still {status}, but the current milestone has reached this feature's {milestone}. Conclude it first",
+  "plan.servesNothing": "serves nothing. Name the mission, vision, parity or a promise this feature adds evidence for",
+  "plan.unknownGoal": "serves unknown goal '{goal}' (known: {p})",
+  "plan.emptyDesign": "design {id} has no planned feature",
+  "plan.noTutorial": "milestone {milestone} adds features but has no tutorial or customer to close it with",
+  "plan.tooManyDesigns": "milestone {milestone} opens {count} design bundles (max {max}, a hypothesis): {p}. Cut scope or move a bundle",
+  "plan.skeletonGap": "the first milestone {milestone} has no feature that serves {goal}. It must be a walking skeleton through the mission and every promise",
+  "plan.designOpen": "design {id} started at {milestone} but its decisions are not all accepted: {p}",
+  "rule.matrix check#plan": "Milestones follow from the links in ssot/feature-matrix.json and roadmap.json designs: linked criteria are not due before their feature, required features come no later, designs and risk experiments exist, a risk experiment is concluded before the current milestone reaches its feature, every planned feature serves a goal, every milestone that adds features has a tutorial, a milestone opens at most a set number of design bundles, the first milestone serves the mission and every promise, and release check reports design bundles whose decisions are not yet accepted."
 }

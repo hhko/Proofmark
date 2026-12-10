@@ -5,7 +5,13 @@ using RepoTools.Core;
 namespace RepoTools.Quality;
 
 /// <summary>ssot/roadmap.json: 고객과 마일스톤(순서가 곧 진행 순서)의 단일 원천.</summary>
-internal sealed record RoadmapFile(int SchemaVersion, List<Promise> Promises, List<Customer> Customers, List<Milestone> Milestones, List<string>? Later = null, string? Current = null, List<GoalMeasure>? GoalMeasures = null);
+internal sealed record RoadmapFile(int SchemaVersion, List<Promise> Promises, List<Customer> Customers, List<Milestone> Milestones, List<string>? Later = null, string? Current = null, List<GoalMeasure>? GoalMeasures = null, List<Design>? Designs = null);
+
+/// <summary>
+/// 함께 설계해야 하는 결정의 묶음. 묶음에 든 기능은 ssot/feature-matrix.json의 design이 가리킨다.
+/// Adrs는 ADR 번호 표기 또는 초안 표기(접두어 draft-)이고, 묶음의 첫 마일스톤을 닫기 전에 모두 수락되어야 한다(ADR draft-milestone-slicing).
+/// </summary>
+internal sealed record Design(string Id, string Name, List<string> Adrs);
 
 /// <summary>README의 미션이나 비전을 재는 출시 기준. 판정은 results/에서 계산한다.</summary>
 internal sealed record GoalMeasure(string Goal, List<string> Criteria);
@@ -18,7 +24,8 @@ internal sealed record Tutorial(string Id, string Title, string Summary);
 
 internal sealed record Customer(string Id, string Name, string Success);
 
-internal sealed record Milestone(string Id, string Name, string Scope, List<string> Promises, List<string> Customers, Tutorial? Tutorial = null, List<string>? Experiments = null);
+/// <summary>마일스톤 하나. Goal은 이 증분이 늘리는 증거이고, 범위(새 기능)는 feature-matrix.json에서 계산한다.</summary>
+internal sealed record Milestone(string Id, string Name, string Goal, List<string> Promises, List<string> Customers, Tutorial? Tutorial = null, List<string>? Experiments = null);
 
 /// <summary>ssot/release-criteria.json: 무엇을 왜 재고 어디까지를 통과로 보는지의 단일 원천.</summary>
 internal sealed record CriteriaFile(int SchemaVersion, List<Criterion> Criteria);
@@ -108,7 +115,7 @@ internal static class Quality
         List<string> problems = [];
         static string F(string m) => Core.Rules.Tag(Core.Rules.CriteriaFile, m);
         if (file.SchemaVersion != 2) problems.Add(F(Msg.T("criteria.schemaVersion", ("schemaVersion", file.SchemaVersion))));
-        if (roadmap.SchemaVersion != 2) problems.Add(F(Msg.T("criteria.roadmapSchemaVersion", ("schemaVersion", roadmap.SchemaVersion))));
+        if (roadmap.SchemaVersion != 3) problems.Add(F(Msg.T("criteria.roadmapSchemaVersion", ("schemaVersion", roadmap.SchemaVersion))));
         var promiseIds = roadmap.Promises.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
         foreach (var g in roadmap.Promises.GroupBy(p => p.Id).Where(g => g.Count() > 1)) problems.Add(F(Msg.T("criteria.duplicatePromise", ("gKey", g.Key))));
         foreach (var g in roadmap.Milestones.Where(m => m.Tutorial is not null).GroupBy(m => m.Tutorial!.Id).Where(g => g.Count() > 1)) problems.Add(F(Msg.T("criteria.duplicateTutorial", ("gKey", g.Key))));
@@ -122,6 +129,8 @@ internal static class Quality
             foreach (var c in m.Customers.Where(c => !customerIds.Contains(c)))
                 problems.Add(F(Msg.T("criteria.unknownCustomer", ("mId", m.Id), ("c", c))));
         if (roadmap.Current is not { } current || !milestoneIds.Contains(current)) problems.Add(F(Msg.T("criteria.unknownCurrent", ("current", roadmap.Current ?? ""))));
+        foreach (var g in (roadmap.Designs ?? []).GroupBy(d => d.Id).Where(g => g.Count() > 1))
+            problems.Add(F(Msg.T("criteria.duplicateDesign", ("id", g.Key))));
         foreach (var d in milestoneIds.GroupBy(x => x).Where(g => g.Count() > 1))
             problems.Add(F(Msg.T("criteria.duplicateMilestone", ("dKey", d.Key))));
 

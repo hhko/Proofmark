@@ -16,7 +16,7 @@
       "type": "string"
     },
     "schemaVersion": {
-      "const": 2
+      "const": 3
     },
     "customers": {
       "type": "array",
@@ -50,7 +50,7 @@
         "required": [
           "id",
           "name",
-          "scope",
+          "goal",
           "promises",
           "customers"
         ],
@@ -62,8 +62,9 @@
           "name": {
             "type": "string"
           },
-          "scope": {
-            "type": "string"
+          "goal": {
+            "type": "string",
+            "description": "이 증분이 늘리는 증거 한 문장. 범위(새 기능)는 feature-matrix.json에서 계산한다"
           },
           "promises": {
             "type": "array",
@@ -111,6 +112,35 @@
               "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
             },
             "description": "이 단계에서 결론을 내야 할 실험 ID. 원본은 각 experiment.json"
+          }
+        }
+      }
+    },
+    "designs": {
+      "type": "array",
+      "description": "함께 설계해야 하는 결정의 묶음. 묶음의 첫 마일스톤을 닫기 전에 결정을 모두 수락한다",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "adrs"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "adrs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^ADR (\\d{4}|draft-[a-z0-9-]+)$"
+            }
           }
         }
       }

@@ -19,7 +19,12 @@ internal sealed record Assessment(string Date, string Source, string Method);
 /// </summary>
 internal sealed record MatrixPackage(string Reference, string Name, string Language, bool Summary, bool Dotnet, string? Version = null, string? Registry = null);
 
-/// <summary>기능 하나. Scope: planned(Milestone 필수) · later(roadmap.json later의 항목) · undecided(결정 없음) · out(범위 밖, 이유 필수).</summary>
+/// <summary>
+/// 기능 하나. Scope: planned(Milestone 필수) · later(roadmap.json later의 항목) · undecided(결정 없음) · out(범위 밖, 이유 필수).
+/// Milestone은 기능이 처음(얇게라도) 생기는 마일스톤이고, 깊이는 연결한 기준의 마일스톤이 정한다.
+/// 계획 연결(Plan이 검사): Serves는 기여하는 목표(mission, vision, parity, 약속 ID), Requires는 먼저 있어야 하는 기능,
+/// Design은 함께 설계하는 묶음(roadmap.json designs), Risks는 먼저 결론 나야 하는 실험.
+/// </summary>
 internal sealed record Feature(
     string Id,
     string Name,
@@ -29,7 +34,11 @@ internal sealed record Feature(
     string? Milestone = null,
     string? RoadmapLater = null,
     List<string>? Criteria = null,
-    string? Note = null);
+    string? Note = null,
+    List<string>? Serves = null,
+    List<string>? Requires = null,
+    string? Design = null,
+    List<string>? Risks = null);
 
 /// <summary>정량 비교 한 건. Subject가 experiment면 실험 엔진(Experiment slug)의 값이고 제품의 값이 아니다.</summary>
 internal sealed record Measurement(string Id, string Question, string Subject, string Experiment, string Commit, string Date, string Proofmark, List<MeasuredOther> Others, string? Note = null);

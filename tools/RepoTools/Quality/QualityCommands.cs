@@ -9,7 +9,7 @@ internal static class QualityCommands
     {
         a.Only("dry-run");
         var path = Repo.P(Quality.RoadmapDocPath);
-        var filled = RoadmapDoc.Fill(File.ReadAllText(path), Quality.LoadRoadmap(), Quality.LoadCriteria());
+        var filled = RoadmapDoc.Fill(File.ReadAllText(path), Quality.LoadRoadmap(), Quality.LoadCriteria(), Matrix.Matrix.Load());
         Console.WriteLine("> write " + Quality.RoadmapDocPath + Msg.T("roadmap.renderRegions"));
         if (!a.Has("dry-run")) File.WriteAllText(path, filled);
         return 0;
@@ -20,14 +20,14 @@ internal static class QualityCommands
         a.Only();
         var path = Repo.P(Quality.RoadmapDocPath);
         var current = File.ReadAllText(path).ReplaceLineEndings("\n");
-        var problem = RoadmapProblem(current, Quality.LoadRoadmap(), Quality.LoadCriteria());
+        var problem = RoadmapProblem(current, Quality.LoadRoadmap(), Quality.LoadCriteria(), Matrix.Matrix.Load());
         Console.WriteLine(problem is null ? Msg.T("roadmap.ok") : "✗ " + problem);
         return problem is null ? 0 : 1;
     }
 
     /// <summary>roadmap.md의 생성 구역이 원본과 같은가(순수 함수).</summary>
-    internal static string? RoadmapProblem(string doc, RoadmapFile roadmap, CriteriaFile criteria) =>
-        RoadmapDoc.Fill(doc, roadmap, criteria) == doc ? null : Rules.Tag(Rules.RoadmapGenerated, Msg.T("roadmap.stale", ("roadmapDocPath", Quality.RoadmapDocPath)));
+    internal static string? RoadmapProblem(string doc, RoadmapFile roadmap, CriteriaFile criteria, Matrix.MatrixFile matrix) =>
+        RoadmapDoc.Fill(doc, roadmap, criteria, matrix) == doc ? null : Rules.Tag(Rules.RoadmapGenerated, Msg.T("roadmap.stale", ("roadmapDocPath", Quality.RoadmapDocPath)));
 
     /// <summary>
     /// 출시 판정(순수 함수). 기준마다 results/의 마지막 기록이 판정이다.
@@ -91,6 +91,9 @@ internal static class QualityCommands
             .ToList();
         var results = Quality.LoadResults();
         var (verdict, lines) = Verdict(due, results);
+        var open = Matrix.Plan.OpenDesigns(Matrix.Matrix.Load(), roadmap, target);
+        lines.AddRange(open);
+        if (open.Count > 0 && verdict == 0) verdict = 2;
         Console.WriteLine(Msg.T("release.header", ("target", target), ("dueCount", due.Count), ("resultsCount", results.Count)));
         foreach (var l in lines) Console.WriteLine("  · " + l);
         Console.WriteLine(verdict switch { 0 => Msg.T("release.pass"), 1 => Msg.T("release.fail"), _ => Msg.T("release.workLeft") });

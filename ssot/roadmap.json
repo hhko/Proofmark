@@ -1,12 +1,13 @@
 {
   "$schema": "schemas/roadmap.schema.json",
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "current": "0.1",
   "goalMeasures": [
     {
       "goal": "mission",
       "criteria": [
-        "agent.false-green"
+        "agent.false-green",
+        "casestudy.bugs"
       ]
     },
     {
@@ -57,10 +58,9 @@
     {
       "id": "pre-0.1",
       "name": "0.1 이전 실험",
-      "scope": "엔진 가설(choice-sequence 축소를 만들 수 있는가)과 가치 가설(red 검사가 에이전트의 거짓 green을 줄이는가)을 반증해 본다. 가치 가설 실험은 0.1 제품 코드를 쓰기 전에 끝낸다",
+      "goal": "엔진 가설(choice-sequence 축소를 만들 수 있는가)과 가치 가설(red 검사가 에이전트의 거짓 green을 줄이는가)을 반증해 본다. 가치 가설 실험은 0.1 제품 코드를 쓰기 전에 끝낸다",
       "promises": [],
       "customers": [],
-      "tutorial": null,
       "experiments": [
         "choice-sequence-shrink",
         "red-check-value"
@@ -68,8 +68,22 @@
     },
     {
       "id": "0.1",
-      "name": "결정적 엔진",
-      "scope": "Gen<T> LINQ 조합과 명령형 draw, choice-sequence 통합 축소, property 실행 진입점(동기와 async), 기본 고정 seed, 재현 토큰, 회귀 기억, 사람이 읽는 실패 메시지, 공개 API에서 생성한 한 쪽짜리 API 요약(llms.txt)",
+      "name": "걸어 다니는 골격",
+      "goal": "요구사항 하나가 property, red, green, 리포트를 거쳐 증명되는 길이 처음부터 끝까지 열린다. 미션과 세 약속에 걸친 설계 결정이 모두 여기서 드러난다",
+      "promises": [],
+      "customers": [
+        "pair"
+      ],
+      "tutorial": {
+        "id": "requirement-to-green",
+        "title": "요구사항 하나를 끝까지",
+        "summary": "주문 금액 요구사항 한 줄을 property로 잇고, 구현 전에 red를 확인하고, 구현해 green을 받고, JSON 리포트에서 그 요구사항이 증명되었음을 본다"
+      }
+    },
+    {
+      "id": "0.2",
+      "name": "독립 PBT",
+      "goal": "협업 기능 없이도 .NET 개발자가 PBT 패키지로 쓸 만하다. 실제 오픈소스에서 버그를 찾는지 처음 잰다",
       "promises": [
         "determinism"
       ],
@@ -79,13 +93,13 @@
       "tutorial": {
         "id": "first-property",
         "title": "첫 property",
-        "summary": "주문 금액 계산과 JSON round-trip의 숨은 버그를 찾아 최소 반례로 줄이고, 재현 토큰으로 다시 돌린 뒤 고친다"
+        "summary": "JSON round-trip의 숨은 버그를 찾아 최소 반례로 줄이고, 재현 토큰으로 다시 돌리고, 회귀 기억으로 지킨다"
       }
     },
     {
-      "id": "0.2",
+      "id": "0.3",
       "name": "에이전트 계약",
-      "scope": "dotnet tool CLI, JSON 리포트와 스키마, exit code 0/1/2, 처방형 실패 안내(explain 포함), 짧은 에이전트 문서",
+      "goal": "에이전트가 사람 도움 없이 리포트만 보고 실패를 고친다",
       "promises": [],
       "customers": [
         "agent"
@@ -97,9 +111,9 @@
       }
     },
     {
-      "id": "0.3",
+      "id": "0.4",
       "name": "추적 가능한 요구사항",
-      "scope": "*.req.md(EARS), 이름+revision ID, hash lock, [Covers]/[Derived], analyzer, 추적 리포트, 요구사항 예시를 항상 도는 명시 예제로. 자기 적용 시작",
+      "goal": "요구사항마다 증명 여부를 한 명령으로 확인하고, 바뀐 요구사항은 다시 검토하게 한다. Proofmark가 자기 요구사항에 적용되기 시작한다",
       "promises": [],
       "customers": [
         "pair",
@@ -112,9 +126,9 @@
       }
     },
     {
-      "id": "0.4",
+      "id": "0.5",
       "name": "Property 품질 게이트",
-      "scope": "vacuity 검사(통계와 커버리지 단언), health 검사, 생성기 메타 검증, property 변이 점수",
+      "goal": "아무것도 검사하지 않는 property가 증거로 인정되지 않는다",
       "promises": [
         "no-vacuous-pass"
       ],
@@ -129,9 +143,9 @@
       }
     },
     {
-      "id": "0.5",
-      "name": "Red 증명",
-      "scope": "구현 전 stub/변이 구현에서 실패 확인과 증거 기록, 승인된 property 잠금과 약화 탐지",
+      "id": "0.6",
+      "name": "Red 증명과 승인",
+      "goal": "구현 전에 실패한 property만 증거가 되고, 승인된 property는 약해지지 않는다. 관문을 켜고 끈 거짓 green의 차이를 잰다",
       "promises": [
         "red-first"
       ],
@@ -146,9 +160,9 @@
       }
     },
     {
-      "id": "0.6",
-      "name": "상태와 워크플로",
-      "scope": "stateful/model 기반 테스트, 소스 생성기 기반 타입 자동 생성, 두 단계 승인 흐름",
+      "id": "0.7",
+      "name": "상태 테스트",
+      "goal": "상태가 있는 요구사항을 fake 모델로 증명한다. 모델 API는 병렬 시제품이 같은 모델로 돈 뒤에 고정한다",
       "promises": [],
       "customers": [
         "pair"
@@ -160,9 +174,23 @@
       }
     },
     {
+      "id": "0.8",
+      "name": "병렬 테스트",
+      "goal": "동시에 일어나는 요구사항의 경합을 찾고, 그 실패를 seed 하나로 한 번에 재현한다",
+      "promises": [],
+      "customers": [
+        "pair"
+      ],
+      "tutorial": {
+        "id": "concurrent-requirement",
+        "title": "동시에 일어나는 요구사항",
+        "summary": "같은 재고를 두 요청이 동시에 예약하는 경합을 같은 모델로 찾고, 재현 토큰 하나로 다시 돌린다"
+      }
+    },
+    {
       "id": "0.9",
       "name": "출시 후보",
-      "scope": "성능, 문서, API 동결, brownfield 세 번째 적용, 외부 사람 5명 보정, 모든 튜토리얼을 처음부터 다시 걸어 보기",
+      "goal": "처음 보는 사람이 모든 튜토리얼을 끝까지 해내고, 공개 API를 동결한다",
       "promises": [
         "determinism",
         "no-vacuous-pass",
@@ -173,13 +201,12 @@
         "pair",
         "agent",
         "reviewer"
-      ],
-      "tutorial": null
+      ]
     },
     {
       "id": "1.0",
       "name": "정식 출시",
-      "scope": "NuGet 공개, SemVer 시작. 모든 기준 통과",
+      "goal": "NuGet 공개, SemVer 시작. 모든 기준 통과",
       "promises": [
         "determinism",
         "no-vacuous-pass",
@@ -190,15 +217,55 @@
         "pair",
         "agent",
         "reviewer"
-      ],
-      "tutorial": null
+      ]
+    }
+  ],
+  "designs": [
+    {
+      "id": "engine-core",
+      "name": "선택 기록과 축소",
+      "adrs": [
+        "ADR 0003"
+      ]
+    },
+    {
+      "id": "core-contract",
+      "name": "실행과 증거의 계약: 진입점, 생성기, 식별자, 재현 토큰, 리포트",
+      "adrs": [
+        "ADR draft-engine-entry",
+        "ADR draft-generator-api",
+        "ADR draft-product-identifiers"
+      ]
+    },
+    {
+      "id": "requirements",
+      "name": "요구사항 형식과 연결",
+      "adrs": [
+        "ADR 0004"
+      ]
+    },
+    {
+      "id": "vacuity-measures",
+      "name": "공허성 측정: 통계, 커버리지 단언, health, 메타 검증",
+      "adrs": []
+    },
+    {
+      "id": "approval",
+      "name": "승인, 잠금, 약화 탐지",
+      "adrs": []
+    },
+    {
+      "id": "command-model",
+      "name": "명령 모델: 상태 테스트와 병렬 테스트가 함께 쓰는 모델 API와 스케줄 기록",
+      "adrs": [
+        "ADR draft-parallel-determinism"
+      ]
     }
   ],
   "later": [
     "MCP 서버(CLI 계약을 감싼 것)",
     "Microsoft.Testing.Platform 확장",
     "Kiro/Spec Kit/OpenSpec 요구사항 가져오기",
-    "병행성(linearizability) 검사",
     "유도 생성(targeted, coverage-guided, 퍼저 연동)",
     "부가 오라클(metamorphic, 차분, 성능 비교)"
   ]

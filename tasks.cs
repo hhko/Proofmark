@@ -26,6 +26,7 @@
 #:include tools/RepoTools/Matrix/Matrix.cs
 #:include tools/RepoTools/Matrix/MatrixCommands.cs
 #:include tools/RepoTools/Matrix/MatrixDoc.cs
+#:include tools/RepoTools/Matrix/Plan.cs
 #:include tools/RepoTools/Quality/Quality.cs
 #:include tools/RepoTools/Quality/QualityCommands.cs
 #:include tools/RepoTools/Quality/RoadmapDoc.cs

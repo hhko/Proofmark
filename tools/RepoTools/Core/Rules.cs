@@ -34,6 +34,7 @@ internal static class Rules
     public static readonly Rule ReferenceSources = new("reference check#sources", "ADR 0010");
     public static readonly Rule MatrixData = new("matrix check#data", "ADR 0013");
     public static readonly Rule MatrixGenerated = new("matrix check#generated", "ADR 0013");
+    public static readonly Rule MilestonePlan = new("matrix check#plan", "ADR draft-milestone-slicing");
     public static readonly Rule CommitSubject = new("commits check#subject", "ADR 0011");
     public static readonly Rule CommitBody = new("commits check#body", "ADR 0011");
     public static readonly Rule CommitLanguage = new("commits check#language", "ADR 0011");
@@ -63,6 +64,7 @@ internal static class Rules
         ReferenceSources,
         MatrixData,
         MatrixGenerated,
+        MilestonePlan,
         CommitSubject,
         CommitBody,
         CommitLanguage,

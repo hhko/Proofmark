@@ -100,6 +100,15 @@
       "licenseFile": "LICENSE"
     },
     {
+      "dir": "coyote",
+      "category": "permissive",
+      "repo": "microsoft/coyote",
+      "commit": "4d2f9dd4e0fdeb528557e7058f3e4379c184c6da",
+      "license": "MIT",
+      "licenseFile": "LICENSE",
+      "note": "v1.7.11. Deterministic concurrency testing (systematic scheduling via IL rewriting). Read for the scheduler design; check AOT fit before taking ideas."
+    },
+    {
       "dir": "hypothesis",
       "category": "copyleft",
       "repo": "hypothesisworks/hypothesis",

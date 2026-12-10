@@ -23,6 +23,10 @@ internal static partial class MatrixCommands
         return problems;
     }
 
+    /// <summary>실험 ID에서 상태로. 별칭은 넣지 않는다. 읽기 문제는 experiments check가 낸다.</summary>
+    internal static Dictionary<string, string> ExperimentStatus() =>
+        Experiments.Experiments.LoadAll([]).ToDictionary(e => e.Id, e => e.Status, StringComparer.Ordinal);
+
     public static int Check(Args a)
     {
         a.Only();
@@ -31,6 +35,7 @@ internal static partial class MatrixCommands
         var sources = Sources.Load();
         var criteria = Quality.Quality.LoadCriteria();
         var problems = Matrix.Lint(m, roadmap, criteria, sources);
+        problems.AddRange(Plan.Lint(m, roadmap, criteria, ExperimentStatus()));
         problems.AddRange(GeneratedProblems(Read(MatrixDoc.ReadmePath), Read(MatrixDoc.DocPath), m, roadmap, criteria, Quality.Quality.LoadResults(), sources));
         foreach (var p in problems) Console.WriteLine("✗ " + p);
         Console.WriteLine(problems.Count == 0 ? Msg.T("matrix.ok", ("features", m.Features.Count), ("packages", m.Packages.Count)) : Msg.T("matrix.problems", ("count", problems.Count)));
@@ -45,6 +50,7 @@ internal static partial class MatrixCommands
         var sources = Sources.Load();
         var criteria = Quality.Quality.LoadCriteria();
         var lint = Matrix.Lint(m, roadmap, criteria, sources);
+        lint.AddRange(Plan.Lint(m, roadmap, criteria, ExperimentStatus()));
         if (lint.Count > 0) throw new ToolException(string.Join(Environment.NewLine, lint));
         var results = Quality.Quality.LoadResults();
         var readme = Read(MatrixDoc.ReadmePath);
