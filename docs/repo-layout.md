@@ -22,6 +22,7 @@ git으로 추적합니다. 사람이 편집하고 리뷰합니다.
 | `global.json` | .NET SDK 고정. 도구가 루트 위치를 요구함 |  |
 | `.editorconfig` | 편집기 저장 형식과 C# 15 최신 문법 규칙. 빌드가 오류로 강제(EnforceCodeStyleInBuild) |  |
 | `Directory.Build.props` | TFM, C# 버전 등 공통 빌드 설정. 도구가 루트 위치를 요구함 |  |
+| `Proofmark.slnx` | 추적되는 모든 프로젝트를 담은 솔루션. CI가 빌드하고, layout check가 빠진 프로젝트를 막는다 |  |
 | `tasks.cs` | 저장소 작업의 단일 진입점 |  |
 | `ssot` | 저장소 전체의 원본: 결정, 참조 목록, 폴더 정책, 스키마 |  |
 | `ssot/adr` | 모든 결정(ADR, 결정의 이유만). 한 폴더, 번호는 저장소 전체에서 하나의 순번. 초안은 draft-<slug>.md |  |
@@ -32,6 +33,7 @@ git으로 추적합니다. 사람이 편집하고 리뷰합니다.
 | `ssot/references.json` | 참조 저장소: 고정 커밋, 라이선스, 분류, 제외 경로, 고정한 날짜(snapshot) |  |
 | `ssot/layout.json` | 폴더 정책: 위치마다 분류와 목적. ssot/ 바로 아래 항목은 저마다 여기 항목이 있어야 함(layout check) |  |
 | `ssot/feature-matrix.json` | 기능마다 다른 PBT 패키지와의 비교, 처음 생기는 마일스톤, 계획 연결(목표, 먼저 있어야 하는 기능, 설계 묶음, 위험 실험), 측정값, 버전을 다시 확인한 마일스톤(checkedFor, reference outdated가 기록). README.md의 비교 구역도 여기서 생성 |  |
+| `ssot/github.json` | GitHub 저장소 설정의 원본(필수 검사, 병합 방식, 관리자 적용, 브랜치 자동 삭제). github check가 실제 설정과 비교하고 일치를 확인한 마일스톤(checkedFor)을 기록. CI 워크플로가 돌 OS도 여기서 온다 |  |
 | `ssot/schemas` | 원본 JSON의 스키마(ssot validate) |  |
 | `docs` | 저장소 전체의 설명 문서(원본 아님). 두 컴포넌트 이상에 걸치는 것만 |  |
 | `src` | 제품 컴포넌트 |  |

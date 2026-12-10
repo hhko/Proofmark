@@ -25,6 +25,9 @@ internal static class DocSyntax
 
     public const string ErrataPrefix = "> 정정(";
 
+    /// <summary>ADR 초안의 절 제목(## 뒤). ADR은 이유만 담는다.</summary>
+    public static readonly string[] AdrSections = ["배경", "결정", "기각한 안", "결과"];
+
     /// <summary>옛 ADR 파일 안에서 도구가 쓰는 구역(대체·보완 표시). 동결 검사는 이 구역을 빼고 비교한다.</summary>
     public const string BannerStart = "<!-- 생성: refs render. 직접 고치지 마세요 -->";
     public const string BannerEnd = "<!-- /생성 -->";

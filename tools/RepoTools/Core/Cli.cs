@@ -63,6 +63,7 @@ internal static class Cli
                 "adr" when a.Sub() == "accept" => IdsCommands.Accept(a),
                 "rules" => Rules.List(a),
                 "llm" when a.Sub() == "check" => Llm.LlmCommands.Check(a),
+                "github" when a.Sub() == "check" => Github.GithubCommands.Check(a),
                 "llm" when a.Sub() == "outdated" => Llm.LlmCommands.Outdated(a),
                 "messages" when a.Sub() == "check" => Msg.Check(a),
                 "hooks" when a.Sub() == "install" => Hooks.Install(a),

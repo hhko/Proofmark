@@ -148,7 +148,7 @@ flowchart LR
 - 빌드: C# 규칙
 - 커밋: 스테이징한 내용으로 doctor, 그리고 메시지 규칙
 - push: main으로 바로 가는 push 거부
-- PR: Windows와 Linux의 CI. 통과해야 병합 버튼이 열립니다
+- PR: Windows와 Linux의 CI(doctor, 모든 프로젝트 빌드, 도구 테스트). 통과해야 병합 버튼이 열립니다
 
 ```mermaid
 flowchart LR

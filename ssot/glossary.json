@@ -19,8 +19,7 @@
       "docs/glossary.md",
       "docs/repo-layout.md",
       "docs/experiments.md",
-      "docs/decisions.md",
-      "ssot/adr/0*.md"
+      "docs/decisions.md"
     ]
   },
   "terms": [

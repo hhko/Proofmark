@@ -20,7 +20,8 @@ internal static class GlossaryCommands
         var (code, output, err) = Proc.Capture("git", ["-C", Repo.Root, "ls-files", "--cached", "--others", "--exclude-standard"]);
         if (code != 0) throw new ToolException(Msg.T("git.lsFilesFailed") + err.Trim());
         var files = output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(p => include.Any(g => g.IsMatch(p)) && !exclude.Any(g => g.IsMatch(p)))
+            // 수락한 ADR은 동결되어 고칠 수 없으므로 보지 않는다. 새 쓰지 않을 말이 동결된 ADR과 부딪히면 어느 쪽도 고칠 수 없다(ADR 0019).
+            .Where(p => include.Any(g => g.IsMatch(p)) && !exclude.Any(g => g.IsMatch(p)) && !Ids.Ids.IsAcceptedAdr(p))
             .Order(StringComparer.Ordinal)
             .ToList();
 

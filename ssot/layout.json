@@ -57,6 +57,11 @@
       "purpose": "TFM, C# 버전 등 공통 빌드 설정. 도구가 루트 위치를 요구함"
     },
     {
+      "path": "Proofmark.slnx",
+      "kind": "source",
+      "purpose": "추적되는 모든 프로젝트를 담은 솔루션. CI가 빌드하고, layout check가 빠진 프로젝트를 막는다"
+    },
+    {
       "path": "tasks.cs",
       "kind": "source",
       "purpose": "저장소 작업의 단일 진입점"
@@ -119,6 +124,11 @@
       "path": "ssot/feature-matrix.json",
       "kind": "source",
       "purpose": "기능마다 다른 PBT 패키지와의 비교, 처음 생기는 마일스톤, 계획 연결(목표, 먼저 있어야 하는 기능, 설계 묶음, 위험 실험), 측정값, 버전을 다시 확인한 마일스톤(checkedFor, reference outdated가 기록). README.md의 비교 구역도 여기서 생성"
+    },
+    {
+      "path": "ssot/github.json",
+      "kind": "source",
+      "purpose": "GitHub 저장소 설정의 원본(필수 검사, 병합 방식, 관리자 적용, 브랜치 자동 삭제). github check가 실제 설정과 비교하고 일치를 확인한 마일스톤(checkedFor)을 기록. CI 워크플로가 돌 OS도 여기서 온다"
     },
     {
       "path": "ssot/schemas",

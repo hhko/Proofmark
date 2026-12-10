@@ -13,6 +13,17 @@ internal static class LayoutCommands
     /// 3) 생성물이 원본에서 다시 만든 결과와 같은가
     /// 4) 저장소 밖 위치는 환경변수와 존재 여부만 보고(문제로 세지 않음: 그 도구를 쓰는 사람만 필요)
     /// </summary>
+    public const string SolutionPath = "Proofmark.slnx";
+
+    /// <summary>솔루션에 빠진 프로젝트(순수 함수). 솔루션의 Project Path와 git이 추적하는 csproj를 비교한다.</summary>
+    internal static IEnumerable<string> ProjectsBuiltProblems(IEnumerable<string> projects, string? solution)
+    {
+        if (solution is null) { yield return Rules.Tag(Rules.ProjectsBuilt, Msg.T("layout.solutionMissing", ("p", SolutionPath))); yield break; }
+        var listed = System.Text.RegularExpressions.Regex.Matches(solution, "Path=\"(?<p>[^\"]+)\"").Select(m => m.Groups["p"].Value.Replace('\\', '/')).ToHashSet(StringComparer.Ordinal);
+        foreach (var p in projects.Where(p => !listed.Contains(p)))
+            yield return Rules.Tag(Rules.ProjectsBuilt, Msg.T("layout.projectNotBuilt", ("project", p), ("p", SolutionPath)));
+    }
+
     public static int Check(Args a)
     {
         a.Only();
@@ -76,6 +87,12 @@ internal static class LayoutCommands
         var children = lsSsot.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(f => File.Exists(Repo.P(f)))
             .Select(f => string.Join('/', f.Split('/').Take(2))).Distinct();
         foreach (var problem in Layout.SsotEntryProblems(children, file)) Report(false, "", problem);
+
+        // 추적되는 프로젝트는 모두 솔루션에 들어 CI가 빌드한다. 빌드되지 않는 프로젝트 파일은 깨져도 green이 유지된다(ADR 0019).
+        var (_, lsProj, _) = Proc.Capture("git", ["-C", Repo.Root, "ls-files", "--cached", "--others", "--exclude-standard", "*.csproj"]);
+        var projects = lsProj.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(f => !f.StartsWith("reference/", StringComparison.Ordinal) && File.Exists(Repo.P(f)));
+        var solution = Repo.P(SolutionPath);
+        foreach (var problem in ProjectsBuiltProblems(projects, File.Exists(solution) ? File.ReadAllText(solution) : null)) Report(false, "", problem);
         var map = Repo.P(Layout.SsotMapPath);
         var mapText = File.Exists(map) ? File.ReadAllText(map).ReplaceLineEndings("\n") : "";
         var filled = Layout.FillSsotMap(mapText, file);

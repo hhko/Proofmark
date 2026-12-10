@@ -68,6 +68,10 @@ internal static partial class Ids
         catch (JsonException e) { throw new ToolException(ItemTypesPath + Msg.T("file.badFormat") + e.Message); }
     }
 
+    /// <summary>수락한(번호 있는) ADR 파일인가. 동결 검사와 같은 기준이다.</summary>
+    public static bool IsAcceptedAdr(string rel) =>
+        rel.StartsWith(AdrDir + "/", StringComparison.Ordinal) && AdrFileName().Match(Path.GetFileName(rel)) is { Success: true } m && m.Groups["num"].Success;
+
     [GeneratedRegex(@"^(?:(?<num>\d{4})|draft)-(?<slug>[a-z0-9]+(?:-[a-z0-9]+)*)\.md$")]
     internal static partial Regex AdrFileName();
 

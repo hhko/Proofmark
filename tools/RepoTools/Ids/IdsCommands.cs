@@ -63,9 +63,14 @@ internal static partial class IdsCommands
 
     static void CheckSnapshots(List<string> problems)
     {
+        List<string> docs = [];
         foreach (var dir in SnapshotRoots.SelectMany(RepoTools.Layout.Layout.Expand))
             foreach (var f in Directory.EnumerateFiles(Repo.P(dir), "*.md", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+            {
+                docs.Add(Repo.Rel(f));
                 problems.AddRange(SnapshotProblems(Repo.Rel(f), File.ReadLines(f).Take(10), CommitExists));
+            }
+        CheckResearchFrozen(docs, problems);
     }
 
     /// <summary>연구 문서 하나의 스냅숏 줄 검사(순수 함수, selftest가 쓴다).</summary>
@@ -94,7 +99,10 @@ internal static partial class IdsCommands
             problems.AddRange(MilestoneProseProblems(path, File.ReadAllLines(Repo.P(path)), milestones));
         var code = Links.Tracked.Where(f => f.EndsWith(".cs", StringComparison.Ordinal) && !f.StartsWith("reference/", StringComparison.Ordinal) && !f.StartsWith("tools/RepoTools", StringComparison.Ordinal))
             .Select(f => (f, File.ReadAllText(Repo.P(f))));
-        problems.AddRange(CopyleftEvidenceProblems(code, p => File.Exists(Repo.P(p)) ? File.ReadAllText(Repo.P(p)) : null));
+        var codeFiles = code.ToList();
+        problems.AddRange(CopyleftEvidenceProblems(codeFiles, p => File.Exists(Repo.P(p)) ? File.ReadAllText(Repo.P(p)) : null));
+        problems.AddRange(PermissiveEvidenceProblems(codeFiles, File.Exists(Repo.P(NoticesPath)) ? File.ReadAllText(Repo.P(NoticesPath)) : null));
+        problems.AddRange(AdrSectionProblems(adrs.Where(x => x.IsDraft).Select(x => (x.Path, File.ReadAllText(Repo.P(x.Path))))));
         var files = ScanFiles();
         foreach (var path in files)
         {

@@ -2,6 +2,7 @@ using System.Text.Json;
 using RepoTools.Commits;
 using RepoTools.Core;
 using RepoTools.Experiments;
+using RepoTools.Github;
 using RepoTools.Ids;
 using RepoTools.Layout;
 using RepoTools.Matrix;
@@ -37,6 +38,8 @@ internal static class RuleCases
     static IEnumerable<string> EvidenceProblems(string message, Evidence.Change change) => Evidence.Problems(Commits.CommitMessage.Clean(message), change, FakeRegistry);
 
     static IEnumerable<string> Inspect(string path, string line) => IdsCommands.Inspect(path, line, Known, out _);
+
+    static readonly GithubFile Gh = new("o/r", "main", ["check (a)", "check (b)"], true, true, true, false, false, true);
 
     static readonly List<AdrScope> Scopes = [new("product", "P", "m", Ids.Ids.BundleClose), new("repo", "R", "m", Ids.Ids.FirstEnforcement)];
 
@@ -236,7 +239,8 @@ internal static class RuleCases
 
         Red(Rules.ReleaseClose, "versions not re-checked and no tag", () => QualityCommands.CloseObligations("0.1", false, null, [])),
         Red(Rules.ReleaseClose, "LLM subjects checked for an older milestone", () => QualityCommands.CloseObligations("0.2", true, "0.2", [("x", "0.1")])),
-        Green(Rules.ReleaseClose, "every closing duty done", () => QualityCommands.CloseObligations("0.2", true, "0.2", [("x", "0.2")])),
+        Green(Rules.ReleaseClose, "every closing duty done", () => QualityCommands.CloseObligations("0.2", true, "0.2", [("x", "0.2")], [], true, [], "0.2")),
+        Red(Rules.ReleaseClose, "GitHub settings not checked in this milestone", () => QualityCommands.CloseObligations("0.2", true, "0.2", [], [], true, [], "0.1")),
 
         Red(Rules.AdrScope, "front matter without scope", () => IdsCommands.ScopeProblems([new("0003", "x", "a.md", "T", [], [])], Scopes, (HashSet<string>)[])),
         Red(Rules.AdrScope, "scope with an acceptance event the tools do not judge", () => IdsCommands.ScopeProblems([], (List<AdrScope>)[new("x", "X", "m", "someday")], (HashSet<string>)[])),
@@ -247,9 +251,26 @@ internal static class RuleCases
         Green(Rules.AdrFrozen, "scope line added once to a frozen ADR", () => One(IdsCommands.FrozenProblem("a.md", "abc1234", "# X\n본문\n", "---\nscope: product\n---\n\n# X\n본문\n"))),
         Red(Rules.ReleaseClose, "branch left open at close", () => QualityCommands.CloseObligations("0.2", true, "0.2", [], [], true, ["origin/x"])),
         Red(Rules.ReleaseClose, "release tag not on main", () => QualityCommands.CloseObligations("0.2", true, "0.2", [], [], false, [])),
-        Red(Rules.CiGate, "CI workflow without doctor", () => Hooks.CiProblems(string.Join("\n", Hooks.CiRequired.Where(r => !r.Contains("doctor", StringComparison.Ordinal))))),
-        Red(Rules.CiGate, "CI step only in a comment", () => Hooks.CiProblems(string.Join("\n", Hooks.CiRequired.Select(r => r.Contains("doctor", StringComparison.Ordinal) ? "# " + r : r)))),
-        Green(Rules.CiGate, "CI workflow runs every gate", () => Hooks.CiProblems(string.Join("\n", Hooks.CiRequired))),
+        Red(Rules.CiGate, "CI workflow without doctor", () => Hooks.CiProblems(string.Join("\n", Hooks.CiRequired.Where(r => !r.Contains("doctor", StringComparison.Ordinal)).Append("os-a")), ["os-a"])),
+        Red(Rules.CiGate, "CI step only in a comment", () => Hooks.CiProblems(string.Join("\n", Hooks.CiRequired.Select(r => r.Contains("doctor", StringComparison.Ordinal) ? "# " + r : r).Append("os-a")), ["os-a"])),
+        Red(Rules.CiGate, "CI workflow misses an OS that branch protection requires", () => Hooks.CiProblems(string.Join("\n", Hooks.CiRequired), ["os-a"])),
+        Green(Rules.CiGate, "CI workflow runs every gate", () => Hooks.CiProblems(string.Join("\n", Hooks.CiRequired.Append("os-a")), ["os-a"])),
+        Red(Rules.AdrSections, "draft without the rejected options", () => IdsCommands.AdrSectionProblems([("d.md", "# X\n## 배경\n## 결정\n## 결과\n")])),
+        Green(Rules.AdrSections, "draft with every section", () => IdsCommands.AdrSectionProblems([("d.md", "# X\n## 배경\n## 결정\n## 기각한 안\n## 결과\n")])),
+        Red(Rules.ResearchFrozen, "research document edited after its snapshot", () => One(IdsCommands.ResearchFrozenProblem("r.md", "abc1234", "a\nb\n", "a\nc\n"))),
+        Green(Rules.ResearchFrozen, "correction line added to a research document", () => One(IdsCommands.ResearchFrozenProblem("r.md", "abc1234", "a\nb\n", "a\nb\n> 정정(2026-12-10): x\n"))),
+        Red(Rules.PermissiveEvidence, "permissive code without a source commit", () => IdsCommands.PermissiveEvidenceProblems([("x.cs", "// from reference/permissive/CsCheck/Gen.cs")], "CsCheck")),
+        Red(Rules.PermissiveEvidence, "permissive library missing from the notices", () => IdsCommands.PermissiveEvidenceProblems([("x.cs", "// from reference/permissive/CsCheck/Gen.cs @ 0123abc")], null)),
+        Green(Rules.PermissiveEvidence, "permissive code with commit and notice", () => IdsCommands.PermissiveEvidenceProblems([("x.cs", "// from reference/permissive/CsCheck/Gen.cs @ 0123abc")], "## CsCheck")),
+        Red(Rules.ReferenceBuild, "project reference into reference/", () => IdsCommands.ReferenceBuildProblems([("a.csproj", "<ProjectReference Include=\"../reference/permissive/x/x.csproj\" />")])),
+        Red(Rules.ReferenceBuild, "file-based app pulling reference/", () => IdsCommands.ReferenceBuildProblems([("t.cs", "#:project reference/permissive/x")])),
+        Green(Rules.ReferenceBuild, "builds that stay outside reference/", () => IdsCommands.ReferenceBuildProblems([("a.csproj", "<ProjectReference Include=\"../tools/LlmRun/LlmRun.csproj\" />"), ("reference/x/x.csproj", "<Compile Include=\"reference/y.cs\" />")])),
+        Red(Rules.ProjectsBuilt, "project missing from the solution", () => LayoutCommands.ProjectsBuiltProblems(["tools/A/A.csproj", "tools/B/B.csproj"], """<Solution><Project Path="tools/A/A.csproj" /></Solution>""")),
+        Red(Rules.ProjectsBuilt, "no solution", () => LayoutCommands.ProjectsBuiltProblems(["tools/A/A.csproj"], null)),
+        Green(Rules.ProjectsBuilt, "every project in the solution", () => LayoutCommands.ProjectsBuiltProblems(["tools/A/A.csproj"], """<Solution><Folder Name="/tools/"><Project Path="tools\A\A.csproj" /></Folder></Solution>""")),
+        Red(Rules.GithubSettings, "rebase merge left on", () => GithubCommands.SettingsProblems(Gh, Gh with { AllowRebaseMerge = true })),
+        Red(Rules.GithubSettings, "a required check missing", () => GithubCommands.SettingsProblems(Gh, Gh with { RequiredChecks = ["check (a)"] })),
+        Green(Rules.GithubSettings, "settings equal, checks in another order", () => GithubCommands.SettingsProblems(Gh, Gh with { RequiredChecks = ["check (b)", "check (a)"] })),
         Red(Rules.ReleaseClose, "repo draft left at close", () => QualityCommands.CloseObligations("0.2", true, "0.2", [], ["ssot/adr/draft-x.md"])),
 
         Red(Rules.CopyleftEvidence, "copyleft-inspired code without a record", () => IdsCommands.CopyleftEvidenceProblems([("src/engine/X.cs", "// idea: reference/copyleft/hypothesis/x.py")], _ => null)),

@@ -45,6 +45,12 @@ internal static class Rules
     public static readonly Rule LlmHarness = new("experiments check#llm-harness", "ADR 0019");
     public static readonly Rule CopyleftEvidence = new("refs check#copyleft-evidence", "ADR 0019");
     public static readonly Rule AdrScope = new("refs check#adr-scope", "ADR 0019");
+    public static readonly Rule AdrSections = new("refs check#adr-sections", "ADR 0019");
+    public static readonly Rule ResearchFrozen = new("refs check#research-frozen", "ADR 0019");
+    public static readonly Rule PermissiveEvidence = new("refs check#permissive-evidence", "ADR 0019");
+    public static readonly Rule ReferenceBuild = new("reference check#no-build", "ADR 0019");
+    public static readonly Rule ProjectsBuilt = new("layout check#projects-built", "ADR 0019");
+    public static readonly Rule GithubSettings = new("github check#settings", "ADR 0019");
     public static readonly Rule ReleaseClose = new("release check#close", "ADR 0019");
     public static readonly Rule CommitSubject = new("commits check#subject", "ADR 0011");
     public static readonly Rule CommitBody = new("commits check#body", "ADR 0011");
@@ -86,6 +92,12 @@ internal static class Rules
         LlmHarness,
         ReleaseClose,
         AdrScope,
+        AdrSections,
+        ResearchFrozen,
+        PermissiveEvidence,
+        ReferenceBuild,
+        GithubSettings,
+        ProjectsBuilt,
         CopyleftEvidence,
         CommitSubject,
         CommitBody,
