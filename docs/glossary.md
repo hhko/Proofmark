@@ -95,6 +95,16 @@ _쓰지 않는 말_: item kind
 
 _관련_: Item
 
+## Maintainer
+
+`maintainer` · repo
+
+이 저장소에서 무엇을 만들지 정하고, ADR을 수락하고, PR을 병합하고, GitHub 저장소 설정을 바꾸는 사람. 코딩 에이전트는 메인테이너가 아니다. 한국어 문서에서는 '메인테이너'로 쓴다.
+
+_쓰지 않는 말_: 저장소 소유자
+
+_관련_: Agent
+
 ## Milestone
 
 `milestone` · repo

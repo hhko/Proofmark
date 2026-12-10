@@ -19,7 +19,8 @@
       "docs/glossary.md",
       "docs/repo-layout.md",
       "docs/experiments.md",
-      "docs/decisions.md"
+      "docs/decisions.md",
+      "ssot/adr/0*.md"
     ]
   },
   "terms": [
@@ -243,6 +244,20 @@
       "definition": "Proofmark가 가치를 주려는 사람이나 에이전트의 유형(dev, pair, agent, reviewer).",
       "related": [
         "milestone"
+      ]
+    },
+    {
+      "id": "maintainer",
+      "term": "Maintainer",
+      "context": [
+        "repo"
+      ],
+      "definition": "이 저장소에서 무엇을 만들지 정하고, ADR을 수락하고, PR을 병합하고, GitHub 저장소 설정을 바꾸는 사람. 코딩 에이전트는 메인테이너가 아니다. 한국어 문서에서는 '메인테이너'로 쓴다.",
+      "avoid": [
+        "저장소 소유자"
+      ],
+      "related": [
+        "agent"
       ]
     }
   ]
