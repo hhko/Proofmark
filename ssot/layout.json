@@ -32,6 +32,11 @@
       "purpose": "git 무시 규칙. 이 파일의 분류와 일치해야 함(layout check)"
     },
     {
+      "path": ".mailmap",
+      "kind": "source",
+      "purpose": "같은 사람의 여러 작성자 이름을 하나로 묶음(git log, shortlog, blame이 읽음)"
+    },
+    {
       "path": ".github",
       "kind": "source",
       "purpose": "GitHub Actions 워크플로. 참조 소스를 고정 커밋으로 받은 뒤 doctor 전체와 도구 테스트를 Windows와 Linux에서 돌림(단계는 모두 tasks.cs 명령)"
