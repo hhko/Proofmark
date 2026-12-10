@@ -74,7 +74,7 @@
 
 | ID | 마일스톤 | 질문 | 통과 기준 | 상태 | 측정 장비 · 주기 |
 |---|---|---|---|---|---|
-| `shrink.cost` | 0.1 | 축소 비용이 감당할 만한가? | <= 3.0 (대비 CsCheck@TBD) | 가설 · 재검토: `exp:choice-sequence-shrink` 결론 후 | `src/engine/benchmarks/shrink-challenge` · on_commit |
+| `shrink.cost` | 0.1 | 축소 호출 수가 기준 라이브러리에 비해 감당할 만한가? | <= 3.0 (대비 CsCheck@TBD) | 가설 · 재검토: `exp:choice-sequence-shrink` 결론 후 | `src/engine/benchmarks/shrink-challenge` · on_commit |
 | `shrink.minimal` | 0.1 | 알려진 최소 반례에 도달하는 과제가 기준 라이브러리 이상인가? | minimal_tasks >= baseline (대비 CsCheck@TBD) | 가설 · 재검토: 과제별 최소 반례 정의 확정 후 | `src/engine/benchmarks/shrink-challenge` · on_commit |
 | `shrink.vs-cscheck` | 0.1 | shrinking-challenge에서 CsCheck보다 덜 줄이는 과제가 있는가? | worse_tasks == 0 (대비 CsCheck 5.0.2 @ e520928 (ssot/references.json 고정 커밋), iter 1e5) | 가설 · 재검토: `exp:choice-sequence-shrink` 결론 후, 기준 라이브러리 버전 고정 시 | `src/engine/benchmarks/shrink-challenge` · on_commit |
 
@@ -88,7 +88,7 @@
 | `ux.brownfield` | 0.9 | 기존 코드베이스에도 도입할 수 있는가? | 3회 + how-to | 근거 있음 | `docs/how-to` · on_milestone |
 | `ux.errors` | 0.9 | 오류 메시지가 다음에 할 일을 알려 주는가? | 100% | 근거 있음 | `docs/tutorials` · on_milestone |
 | `ux.human-calibration` | 0.9 | 실제 사람도 페르소나가 본 것과 같은 곳에서 막히는가? | 성공률 >= 80%, 치명적 장애 0건 | 가설 · 재검토: 0.9 착수 전 (5명을 못 구하면 0.9 공개 프리뷰 외부 이슈로 대체) | `docs/tutorials` · on_release |
-| `ux.ttfhw` | 0.9 | 첫 성공까지 오래 걸리지 않는가? | <= 15분 | 가설 · 재검토: ux.human-calibration 실행 후 | `docs/tutorials` · on_release |
+| `ux.ttfhw` | 0.9 | 처음 쓰는 사람이 첫 property를 통과시키기까지 걸리는 시간이 짧은가? | <= 15분 | 가설 · 재검토: ux.human-calibration 실행 후 | `docs/tutorials` · on_release |
 
 ### release
 
@@ -97,7 +97,7 @@
 | `repo.doctor` | 0.1 | 저장소 규칙과 테스트가 지켜지는가? | 통과 | 근거 있음 | `tools` · on_commit |
 | `repo.longevity-review` | 0.1 | 알려진 종류의 운영 실수가 다시 일어나면 규칙과 도구가 막는가? | 검사하는 종류의 누락 = 0 | 가설 · 재검토: 0.1 보류 검증 뒤. 누락이 나오면 그 규칙의 어기는 사례를 더하고 문턱을 다시 본다 | `docs/research/governance-holdout.md` · on_milestone |
 | `runner.frameworks` | 0.1 | 어느 테스트 프레임워크에서도 같은 판정이 나오는가? | 4/4 프레임워크에서 property별 판정 일치 | 근거 있음 | `src/engine/tests/framework-matrix` · on_commit |
-| `dogfood.requirements` | 0.3 | Proofmark가 자기 요구사항을 스스로 추적, 증명하는가? | 추적 100%(0.3), 증명 100%(0.9) | 근거 있음 | `tests` · on_commit |
+| `dogfood.requirements` | 0.3 | Proofmark가 자기 요구사항을 스스로 추적하고 증명하는가? | 추적 100%(0.3), 증명 100%(0.9) | 근거 있음 | `tests` · on_commit |
 | `repo.file-split` | 0.3 | 한 파일에 항목을 모아 두는 원본이 아직 다루기 쉬운가? | 원본마다 항목 50개 이하, 같은 파일 병합 충돌 2회 미만 | 가설 · 재검토: 어느 원본이든 항목이 50개를 넘거나 같은 파일에서 병합 충돌이 두 번째로 날 때, 늦어도 0.3 착수 전 | `tools` · on_milestone |
 | `api.freeze` | 0.9 | 공개 API가 고정되고 문서화됐는가? | 100% | 근거 있음 | on_commit |
 | `license.audit` | 0.9 | 라이선스 의무를 지켰는가? | 누락 0건 | 근거 있음 | on_commit |
@@ -122,7 +122,7 @@
 | ID | 마일스톤 | 질문 | 통과 기준 | 상태 | 측정 장비 · 주기 |
 |---|---|---|---|---|---|
 | `gate.health` | 0.4 | 잘못 쓴 생성기를 원인과 처방과 함께 알려 주는가? | 결함 사례 검출 100%, 정상 사례 경고 0건 | 가설 · 재검토: 말뭉치 첫 측정 후 | `src/collab/benchmarks/health-corpus` · on_commit |
-| `gate.mutation` | 0.4 | property의 결함 검출력을 보여 주는가? | 모든 리포트에 점수 포함 | 근거 있음 | `src/collab/benchmarks/vacuity-corpus` · on_commit |
+| `gate.mutation` | 0.4 | 리포트가 property의 결함 검출력(변이 점수)을 보여 주는가? | 모든 리포트에 점수 포함 | 근거 있음 | `src/collab/benchmarks/vacuity-corpus` · on_commit |
 | `gate.vacuity-false-positive` | 0.4 | 정상 property를 잘못 거부하지 않는가? | <= 2% | 가설 · 재검토: 말뭉치 첫 측정 후 | `src/collab/benchmarks/vacuity-corpus` · on_commit |
 | `gate.vacuity-recall` | 0.4 | 공허한 property를 놓치지 않는가? | 100% | 근거 있음 | `src/collab/benchmarks/vacuity-corpus` · on_commit |
 

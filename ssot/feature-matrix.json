@@ -183,7 +183,7 @@
       "catalog": "F2",
       "scope": "planned",
       "milestone": "0.6",
-      "note": "소스 생성기로. 리플렉션은 AOT 원칙 때문에 기각(`ADR draft-generator-api`). .NET 동등성 규칙으로 1.0 범위(`ADR draft-goal-measures`)",
+      "note": "소스 생성기로 만든다. AOT 원칙 때문에 리플렉션은 쓰지 않는다(`ADR draft-generator-api`). .NET 동등성 규칙에 따라 1.0에 넣는다(`ADR draft-goal-measures`)",
       "cells": {
         "CsCheck": "○",
         "fscheck": "●(리플렉션)",
@@ -301,7 +301,7 @@
       "catalog": "F6",
       "scope": "planned",
       "milestone": "0.3",
-      "note": "요구사항의 `Examples:`(`ADR 0004`)를 항상 도는 예제로",
+      "note": "요구사항의 `Examples:`(`ADR 0004`)를 실행할 때마다 도는 예제로 쓴다",
       "cells": {
         "CsCheck": "○",
         "fscheck": "○",
@@ -357,7 +357,7 @@
       "catalog": "F8",
       "scope": "later",
       "roadmapLater": "병행성(linearizability) 검사",
-      "note": "`ADR 0001`이 엔진 MVP에서 뺌",
+      "note": "`ADR 0001`이 엔진 MVP에서 뺐다",
       "cells": {
         "CsCheck": "●",
         "fscheck": "○",
@@ -384,7 +384,7 @@
       "catalog": "F9",
       "scope": "planned",
       "milestone": "0.4",
-      "note": "커버리지 단언에 필요한 label",
+      "note": "커버리지 단언이 쓰는 label을 모은다",
       "cells": {
         "CsCheck": "●(classify, χ²)",
         "fscheck": "◐(classify)",
@@ -415,7 +415,7 @@
         "gate.vacuity-recall",
         "gate.vacuity-false-positive"
       ],
-      "note": "vacuity 검사의 수단",
+      "note": "공허한 property를 잡는 수단",
       "cells": {
         "CsCheck": "○",
         "fscheck": "○",
@@ -442,7 +442,7 @@
       "catalog": "F10",
       "scope": "later",
       "roadmapLater": "유도 생성(targeted, coverage-guided, 퍼저 연동)",
-      "note": "판정의 신뢰가 아니라 탐색력을 높이는 기능이고, coverage-guided는 실행 중 계측이 필요하다. choice-sequence 위에 나중에 얹어도 생성기 API가 바뀌지 않는다(`ADR draft-goal-measures`)",
+      "note": "판정의 신뢰보다 탐색력을 높인다. coverage-guided는 실행 중 계측이 필요하다. choice-sequence 위에 나중에 얹어도 생성기 API는 그대로다(`ADR draft-goal-measures`)",
       "cells": {
         "CsCheck": "○",
         "fscheck": "○",
@@ -502,7 +502,7 @@
       "criteria": [
         "det.no-ambient"
       ],
-      "note": "무작위 탐색은 명시적 스위치로만",
+      "note": "무작위 탐색은 명시적 스위치로만 켠다",
       "cells": {
         "CsCheck": "●(CsCheck_*)",
         "fscheck": "○",
@@ -645,7 +645,7 @@
       "catalog": "F16",
       "scope": "later",
       "roadmapLater": "부가 오라클(metamorphic, 차분, 성능 비교)",
-      "note": "미션(판정을 믿을 수 있는가)보다 탐색 범위를 넓히는 기능",
+      "note": "판정의 신뢰보다 탐색 범위를 넓힌다",
       "cells": {
         "CsCheck": "●(metamorphic, Faster, Hash, Equality)",
         "fscheck": "◐",
@@ -702,7 +702,7 @@
       "catalog": "F18",
       "scope": "planned",
       "milestone": "0.4",
-      "note": "에이전트가 쓴 생성기의 결정성과 축소 계약 검사",
+      "note": "에이전트가 쓴 생성기의 결정성과 축소 계약을 검사한다",
       "cells": {
         "CsCheck": "○",
         "fscheck": "○",
@@ -763,7 +763,7 @@
         "gate.vacuity-false-positive",
         "gate.mutation"
       ],
-      "note": "약속 2. 조사 문서 5절의 공백",
+      "note": "약속 2. 조사한 17개 패키지에 충실한 구현이 없다(`src/engine/docs/research/pbt-feature-catalog.md` 5절)",
       "cells": {
         "CsCheck": "○",
         "fscheck": "○",
@@ -794,7 +794,7 @@
         "trace.report",
         "dogfood.requirements"
       ],
-      "note": "조사 문서 5절: 전 생태계에 없음",
+      "note": "조사한 17개 패키지에 구현이 없다(`src/engine/docs/research/pbt-feature-catalog.md` 5절)",
       "cells": {
         "CsCheck": "○",
         "fscheck": "○",
@@ -825,7 +825,7 @@
         "guard.weakening",
         "agent.false-green"
       ],
-      "note": "약속 3. 조사 문서 5절",
+      "note": "약속 3. 조사한 17개 패키지에 구현이 없다(`src/engine/docs/research/pbt-feature-catalog.md` 5절)",
       "cells": {
         "CsCheck": "○",
         "fscheck": "○",
@@ -864,7 +864,7 @@
           "value": "2/13"
         }
       ],
-      "note": "민감도: CsCheck iter 1e7에서 6/13, 1e3에서 0/13. 3과제의 차이는 축소가 아니라 탐색 분포에서 온다"
+      "note": "민감도: CsCheck는 iter 1e7에서 6/13, 1e3에서 0/13. 3과제의 차이는 탐색 분포에서 온다"
     },
     {
       "id": "shrink-calls",
@@ -882,7 +882,7 @@
           "value": "1 (기준)"
         }
       ],
-      "note": "iter 1e3에서는 9.57로 역전. 1e5 이상에서만 성립"
+      "note": "iter 1e3에서는 9.57로 뒤집힌다. iter 1e5 이상에서만 성립한다"
     },
     {
       "id": "same-seed-bytes",

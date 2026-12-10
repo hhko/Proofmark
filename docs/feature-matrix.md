@@ -1,6 +1,7 @@
+<!-- 생성됨: ssot/feature-matrix.json, results/ → dotnet tasks.cs -- matrix render. 직접 편집하지 마세요. -->
 # 기능 비교
 
-생성 문서입니다. 고치지 말고 `ssot/feature-matrix.json`를 고친 뒤 `dotnet tasks.cs -- matrix render`를 돌립니다. 지금 마일스톤: `pre-0.1` 0.1 이전 실험.
+지금 마일스톤: `pre-0.1` 0.1 이전 실험.
 
 ## 비교 버전
 
@@ -33,36 +34,36 @@
 | 기능 | Proofmark 지금 | Proofmark 1.0 목표 | CsCheck 5.0.2 | FsCheck 3.6.0 | Hedgehog (F#) 2.0.4 | Hypothesis 6.170.33 | rapid @6706a6f | chaos_theory 0.5.2 | ephyra 0.0.1 | fast-check 4.11.0 | proptest 1.12.0 | rapidcheck @2c3c436 | QuickCheck 2.19.0.0 | Hedgehog (Haskell) 1.7 | SmallCheck 1.2.2 | QCheck @77ef95f | PropEr @9b0da87 | test.check @5ba3a25 | ScalaCheck @32d482c | 기준 | 메모 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 생성기 (F1) | ○ 0/1 | 0.1 | ●(LINQ) | ●(Arb+Gen) | ●(CE/LINQ) | ●(strategy+draw) | ●(draw) | ●(immediate) | ●(Gen trait) | ●(arb+`gen`) | ●(Strategy) | ●(Gen+`*gen`) | ●(Arb) | ●(Gen) | ●(Serial) | ●(Gen) | ●(type) | ●(gen) | ●(Gen+Arb) | `crit:ux.tutorial-runs` | 명령형 draw와 LINQ 조합(`ADR draft-generator-api`) |
-| 자동 도출 (F2) | ○ 기준 없음 | 0.6 | ○ | ●(리플렉션) | ●(TypeShape) | ●(from_type) | ◐(Make) | ●(derive) | ●(derive) | ○ | ●(derive) | ◐ | ◐(Generic shrink) | ○ | ●(Generic) | ●(ppx) | ●(spec) | ○ | ○ |  | 소스 생성기로. 리플렉션은 AOT 원칙 때문에 기각(`ADR draft-generator-api`). .NET 동등성 규칙으로 1.0 범위(`ADR draft-goal-measures`) |
+| 자동 도출 (F2) | ○ 기준 없음 | 0.6 | ○ | ●(리플렉션) | ●(TypeShape) | ●(from_type) | ◐(Make) | ●(derive) | ●(derive) | ○ | ●(derive) | ◐ | ◐(Generic shrink) | ○ | ●(Generic) | ●(ppx) | ●(spec) | ○ | ○ |  | 소스 생성기로 만든다. AOT 원칙 때문에 리플렉션은 쓰지 않는다(`ADR draft-generator-api`). .NET 동등성 규칙에 따라 1.0에 넣는다(`ADR draft-goal-measures`) |
 | 축소 (F3) | ○ 0/3 | 0.1 | ●(무작위 재표본, 비결정) | ◐(수동, Gen은 무축소) | ●(rose) | ●(IR) | ●(bitstream) | ●(tape) | ◐(값 수준, map시 상실) | ●(통합) | ●(ValueTree) | ●(rose) | ◐(수동) | ●(rose) | ●(불필요) | ●(QCheck2) | ◐(타입) | ●(rose) | ◐(기본 무축소) | `crit:shrink.vs-cscheck`, `crit:shrink.minimal`, `crit:shrink.cost` | choice-sequence 통합 축소(`ADR 0003`) |
 | 재현 토큰 (F4) | ○ 0/2 | 0.1 | ●(seed) | ●(seed,gamma) | ●(+path) | ◐(blob, 버전 종속) | ●(seed/file) | ●(replay 전체) | ●(seed:iter) | ●(seed+path) | ◐(파일 경유) | ●(+path) | ◐ | ●(+skip) | –(결정적) | ● | ○ | ● | ● | `crit:det.same-seed`, `crit:det.replay-token` |  |
 | 실패 영속화 (F5) | ○ 0/1 | 0.1 | ◐(Hash 캐시) | ○ | ◐([Recheck] 수동) | ●(DB) | ●(fail file) | ○ | ●(JSONL) | ○ | ●(regressions txt) | ○ | ○ | ○ | ○ | ○ | ◐(메모리) | ○ | ○ | `crit:det.regression-memory` |  |
-| 명시 예제 (F6) | ○ 기준 없음 | 0.3 | ○ | ○ | ◐(MSTest만) | ● | ○ | ◐(seeded) | ◐(pool) | ● | ◐ | ○ | ○ | ○ | ○ | ○ | ◐ | ○ | ○ |  | 요구사항의 `Examples:`(`ADR 0004`)를 항상 도는 예제로 |
+| 명시 예제 (F6) | ○ 기준 없음 | 0.3 | ○ | ○ | ◐(MSTest만) | ● | ○ | ◐(seeded) | ◐(pool) | ● | ◐ | ○ | ○ | ○ | ○ | ○ | ◐ | ○ | ○ |  | 요구사항의 `Examples:`(`ADR 0004`)를 실행할 때마다 도는 예제로 쓴다 |
 | 상태/모델 (F7) | ○ 0/1 | 0.6 | ●(+Spec) | ◐(Experimental) | ○ | ● | ● | ◐(패턴) | ◐(+causality) | ●(+async) | ●(별도 crate) | ● | ◐(외부) | ● | ○ | ◐(외부) | ● | ○ | ● | `crit:stateful.model` |  |
-| 병렬·선형화 (F8) | ○ | 1.0 이후 | ● | ○ | ○ | ○ | ○ | ○ | ○ | ●(scheduler) | ○ | ○ | ○ | ● | ○ | ◐(외부) | ● | ○ | ● |  | `ADR 0001`이 엔진 MVP에서 뺌 |
-| 통계 (F9) | ○ 기준 없음 | 0.4 | ●(classify, χ²) | ◐(classify) | ○ | ●(event) | ◐(로그) | ◐(cover TODO) | ●(cover 등) | ◐(statistics) | ○ | ◐(tag) | ● | ● | ○ | ◐ | ● | ○ | ◐ |  | 커버리지 단언에 필요한 label |
-| 커버리지 단언 (F9') | ○ 0/2 | 0.4 | ○ | ○ | ○ | ○ | ○ | ◐ | ◐(health 경고) | ○ | ○ | ○ | ●(Wilson) | ●(Wilson) | ○ | ○ | ○ | ○ | ○ | `crit:gate.vacuity-recall`, `crit:gate.vacuity-false-positive` | vacuity 검사의 수단 |
-| 유도 생성 (F10) | ○ | 1.0 이후 | ○ | ○ | ○ | ●(target, fuzz) | ◐(MakeFuzz) | ●(mutation, libFuzzer) | ●(target, coverage, 위치추정) | ◐(bias) | ○ | ○ | ○ | ○ | ○ | ○ | ●(targeted SA) | ○ | ○ |  | 판정의 신뢰가 아니라 탐색력을 높이는 기능이고, coverage-guided는 실행 중 계측이 필요하다. choice-sequence 위에 나중에 얹어도 생성기 API가 바뀌지 않는다(`ADR draft-goal-measures`) |
+| 병렬·선형화 (F8) | ○ | 1.0 이후 | ● | ○ | ○ | ○ | ○ | ○ | ○ | ●(scheduler) | ○ | ○ | ○ | ● | ○ | ◐(외부) | ● | ○ | ● |  | `ADR 0001`이 엔진 MVP에서 뺐다 |
+| 통계 (F9) | ○ 기준 없음 | 0.4 | ●(classify, χ²) | ◐(classify) | ○ | ●(event) | ◐(로그) | ◐(cover TODO) | ●(cover 등) | ◐(statistics) | ○ | ◐(tag) | ● | ● | ○ | ◐ | ● | ○ | ◐ |  | 커버리지 단언이 쓰는 label을 모은다 |
+| 커버리지 단언 (F9') | ○ 0/2 | 0.4 | ○ | ○ | ○ | ○ | ○ | ◐ | ◐(health 경고) | ○ | ○ | ○ | ●(Wilson) | ●(Wilson) | ○ | ○ | ○ | ○ | ○ | `crit:gate.vacuity-recall`, `crit:gate.vacuity-false-positive` | 공허한 property를 잡는 수단 |
+| 유도 생성 (F10) | ○ | 1.0 이후 | ○ | ○ | ○ | ●(target, fuzz) | ◐(MakeFuzz) | ●(mutation, libFuzzer) | ●(target, coverage, 위치추정) | ◐(bias) | ○ | ○ | ○ | ○ | ○ | ○ | ●(targeted SA) | ○ | ○ |  | 판정의 신뢰보다 탐색력을 높인다. coverage-guided는 실행 중 계측이 필요하다. choice-sequence 위에 나중에 얹어도 생성기 API는 그대로다(`ADR draft-goal-measures`) |
 | 러너 (F11) | ○ 0/1 | 0.1 | ◐(무관, 예외) | ●(xUnit2/3, NUnit) | ●(xUnit3, NUnit, MSTest) | ●(pytest) | ●(go test) | ●(#[test]) | ●(#[test]) | ●(vitest/jest) | ● | ●(gtest 등) | ● | ● | ◐ | ● | ● | ● | ● | `crit:runner.frameworks` | 프레임워크 무관, 실패는 예외(`ADR draft-engine-entry`) |
-| env 설정 (F12) | ○ 0/1 | 0.1 | ●(CsCheck_*) | ○ | ○ | ●(profile, CI 자동) | ●(RAPID_*) | ●(17종) | ●(EPHYRA_*, json) | ◐(global) | ●(PROPTEST_*) | ●(RC_PARAMS) | ◐ | ●(HEDGEHOG_*) | ○ | ◐ | ◐ | ◐ | ●(CLI) | `crit:det.no-ambient` | 무작위 탐색은 명시적 스위치로만 |
+| env 설정 (F12) | ○ 0/1 | 0.1 | ●(CsCheck_*) | ○ | ○ | ●(profile, CI 자동) | ●(RAPID_*) | ●(17종) | ●(EPHYRA_*, json) | ◐(global) | ●(PROPTEST_*) | ●(RC_PARAMS) | ◐ | ●(HEDGEHOG_*) | ○ | ◐ | ◐ | ◐ | ●(CLI) | `crit:det.no-ambient` | 무작위 탐색은 명시적 스위치로만 켠다 |
 | JSON 리포트 (F13) | ○ 0/2 | 0.2 | ◐(Tyche JSONL) | ○ | ○ | ◐(observability, 실험적) | ○ | ○ | ●(report JSON) | ○(객체) | ○ | ○ | ◐(Result) | ○ | ◐(ADT) | ○ | ◐(term) | ●(data map) | ○ | `crit:contract.schema`, `crit:contract.tokens` |  |
 | explain (F13') | ○ 0/1 | 0.2 | ○ | ○ | ○ | ●(무관 인자, 실패 전용 라인) | ◐(draw 로그) | ◐(label 로그) | ◐(signature) | ◐(hint) | ○ | ○ | ◐(labelledExamples) | ●(소스 인라인, diff) | ○ | ○ | ○ | ○ | ○ | `crit:contract.tokens` | 처방형 실패 안내의 일부 |
 | 헬스 체크 (F14) | ○ 0/1 | 0.4 | ◐(Where 100) | ◐(무한 재시도 위험) | ◐(무한 재시도 위험) | ●(다수) | ◐ | ●(+결정성) | ●(행동 지침형) | ◐(hint) | ◐(설정 안내) | ◐ | ◐ | ◐ | ○ | ◐ | ◐ | ◐ | ◐ | `crit:gate.health` |  |
 | async (F15) | ○ 기준 없음 | 0.1 | ● | ◐(동기 대기) | ◐(블로킹 혼재) | ○ | ○ | ○ | ○ | ● | ○ | ○ | ◐ | ◐ | ○ | ○ | – | – | ◐ |  | Task, ValueTask property. 진입점 API와 함께 정한다 |
-| 부가 오라클 (F16) | ○ | 1.0 이후 | ●(metamorphic, Faster, Hash, Equality) | ◐ | ◐(tripping 없음) | ●(Ghostwriter 등) | ◐ | ◐ | ●(메타검증, 위치추정) | ◐ | ◐ | ○ | ◐ | ◐(tripping) | ●(exists) | ◐(make_neg) | ●(check_spec) | ○ | ◐(exists) |  | 미션(판정을 믿을 수 있는가)보다 탐색 범위를 넓히는 기능 |
+| 부가 오라클 (F16) | ○ | 1.0 이후 | ●(metamorphic, Faster, Hash, Equality) | ◐ | ◐(tripping 없음) | ●(Ghostwriter 등) | ◐ | ◐ | ●(메타검증, 위치추정) | ◐ | ◐ | ○ | ◐ | ◐(tripping) | ●(exists) | ◐(make_neg) | ●(check_spec) | ○ | ◐(exists) |  | 판정의 신뢰보다 탐색 범위를 넓힌다 |
 | 에이전트 지원 (F17) | ○ 0/2 | 0.2 | ●(AGENTS.md, llms.txt, 플러그인) | ○ | ◐(Copilot chatmode) | ◐(.claude 명령) | ○ | ○(TODO) | ●(STARTUP, CLI 0/1/2) | ◐(skill 문서) | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | `crit:ux.persona-walkthrough`, `crit:contract.tokens` |  |
-| 메타 검증 (F18) | ○ 기준 없음 | 0.4 | ○ | ○ | ○ | ◐ | ○ | ●(결정성 재생) | ●(check_generator/shrinker) | ○ | ○ | ○ | ○ | ○ | ○ | ◐(shrink invariant) | ○ | ○ | ○ |  | 에이전트가 쓴 생성기의 결정성과 축소 계약 검사 |
+| 메타 검증 (F18) | ○ 기준 없음 | 0.4 | ○ | ○ | ○ | ◐ | ○ | ●(결정성 재생) | ●(check_generator/shrinker) | ○ | ○ | ○ | ○ | ○ | ○ | ◐(shrink invariant) | ○ | ○ | ○ |  | 에이전트가 쓴 생성기의 결정성과 축소 계약을 검사한다 |
 | 플랫폼(.NET) (F19) | ○ 0/1 | 0.9 | ●(net10/11, AOT) | ◐(ns2.0~net8) | ◐(net8) | – | – | – | – | – | – | – | – | – | – | – | – | – | – | `crit:pkg.aot` | net11.0, C# 15, AOT |
-| 공허한 property 거부 (신규) | ○ 0/3 | 0.4 | ○ | ○ | ○ | ○ | ○ | ◐ | ◐(health 경고) | ○ | ○ | ○ | ◐(checkCoverage) | ◐(cover) | ○ | ○ | ○ | ○ | ○ | `crit:gate.vacuity-recall`, `crit:gate.vacuity-false-positive`, `crit:gate.mutation` | 약속 2. 조사 문서 5절의 공백 |
-| 요구사항 추적 (신규) | ○ 0/3 | 0.3 | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | `crit:trace.analyzer`, `crit:trace.report`, `crit:dogfood.requirements` | 조사 문서 5절: 전 생태계에 없음 |
-| red 증명과 약화 탐지 (신규) | ○ 0/3 | 0.5 | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ◐(make_neg) | ◐(fails) | ○ | ○ | `crit:red.proof`, `crit:guard.weakening`, `crit:agent.false-green` | 약속 3. 조사 문서 5절 |
+| 공허한 property 거부 (신규) | ○ 0/3 | 0.4 | ○ | ○ | ○ | ○ | ○ | ◐ | ◐(health 경고) | ○ | ○ | ○ | ◐(checkCoverage) | ◐(cover) | ○ | ○ | ○ | ○ | ○ | `crit:gate.vacuity-recall`, `crit:gate.vacuity-false-positive`, `crit:gate.mutation` | 약속 2. 조사한 17개 패키지에 충실한 구현이 없다(`src/engine/docs/research/pbt-feature-catalog.md` 5절) |
+| 요구사항 추적 (신규) | ○ 0/3 | 0.3 | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | `crit:trace.analyzer`, `crit:trace.report`, `crit:dogfood.requirements` | 조사한 17개 패키지에 구현이 없다(`src/engine/docs/research/pbt-feature-catalog.md` 5절) |
+| red 증명과 약화 탐지 (신규) | ○ 0/3 | 0.5 | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ◐(make_neg) | ◐(fails) | ○ | ○ | `crit:red.proof`, `crit:guard.weakening`, `crit:agent.false-green` | 약속 3. 조사한 17개 패키지에 구현이 없다(`src/engine/docs/research/pbt-feature-catalog.md` 5절) |
 
-기호: ● 충실 · ◐ 부분이나 제약 · ○ 없음 · – 해당 없음. Proofmark 칸은 연결된 출시 기준 가운데 `results/`에 통과로 기록된 수이고(손으로 쓰지 않음), 다른 패키지 칸은 2026-12-08의 정성 판단입니다(`src/engine/docs/research/pbt-feature-catalog.md`).
+기호: ● 충실, ◐ 일부만 또는 제약 있음, ○ 없음, – 해당 없음. Proofmark 칸은 연결된 출시 기준 가운데 `results/`에 통과로 기록된 수입니다. 다른 패키지 칸은 2026-12-08에 사람이 판단한 값입니다(`src/engine/docs/research/pbt-feature-catalog.md`).
 
 ## 측정값
 
 | 측정 | 대상 | Proofmark | 비교 | 출처 | 메모 |
 |---|---|---|---|---|---|
-| shrinking-challenge 13과제에서 최소 반례에 도달한 과제 수(seed 0~99) | 실험 엔진(제품 아님) | 12/13 | CsCheck 5.0.2 (iter 1e5, 하니스 기본값): 2/13 | `exp:choice-sequence-shrink` · e8e5266 · 2026-12-08 | 민감도: CsCheck iter 1e7에서 6/13, 1e3에서 0/13. 3과제의 차이는 축소가 아니라 탐색 분포에서 온다 |
-| 둘 다 최소에 도달한 실행의 축소 호출 수 비율 중앙값(Proofmark ÷ CsCheck) | 실험 엔진(제품 아님) | 0.30 | CsCheck 5.0.2 (iter 1e5): 1 (기준) | `exp:choice-sequence-shrink` · e8e5266 · 2026-12-08 | iter 1e3에서는 9.57로 역전. 1e5 이상에서만 성립 |
+| shrinking-challenge 13과제에서 최소 반례에 도달한 과제 수(seed 0~99) | 실험 엔진(제품 아님) | 12/13 | CsCheck 5.0.2 (iter 1e5, 하니스 기본값): 2/13 | `exp:choice-sequence-shrink` · e8e5266 · 2026-12-08 | 민감도: CsCheck는 iter 1e7에서 6/13, 1e3에서 0/13. 3과제의 차이는 탐색 분포에서 온다 |
+| 둘 다 최소에 도달한 실행의 축소 호출 수 비율 중앙값(Proofmark ÷ CsCheck) | 실험 엔진(제품 아님) | 0.30 | CsCheck 5.0.2 (iter 1e5): 1 (기준) | `exp:choice-sequence-shrink` · e8e5266 · 2026-12-08 | iter 1e3에서는 9.57로 뒤집힌다. iter 1e5 이상에서만 성립한다 |
 | 같은 seed로 두 번 돌린 결과 파일이 바이트 단위로 같은가 | 실험 엔진(제품 아님) | 같음 | – | `exp:choice-sequence-shrink` · e8e5266 · 2026-12-08 |  |

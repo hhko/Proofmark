@@ -11,9 +11,9 @@ internal static class MatrixDoc
 {
     public const string ReadmePath = "README.md";
     public const string DocPath = "docs/feature-matrix.md";
-    public const string RegionStart = "<!-- generated:features -->";
+    public const string RegionStart = "<!-- generated:features 원본: ssot/feature-matrix.json, results/ → dotnet tasks.cs -- matrix render. 직접 편집하지 마세요. -->";
     public const string RegionEnd = "<!-- /generated:features -->";
-    public const string GoalStart = "<!-- generated:goal-measures -->";
+    public const string GoalStart = "<!-- generated:goal-measures 원본: ssot/roadmap.json, ssot/release-criteria.json, results/ → dotnet tasks.cs -- matrix render. 직접 편집하지 마세요. -->";
     public const string GoalEnd = "<!-- /generated:goal-measures -->";
 
     static string Cell(string? s) => (s ?? "").Replace("|", "\\|").Replace("\n", " ");
@@ -44,7 +44,7 @@ internal static class MatrixDoc
         r.Milestones.FirstOrDefault(m => m.Id == r.Current) is { } m ? $"`{m.Id}` {m.Name}" : $"`{r.Current}`";
 
     static string Legend(MatrixFile m) =>
-        $"기호: ● 충실 · ◐ 부분이나 제약 · ○ 없음 · – 해당 없음. Proofmark 칸은 연결된 출시 기준 가운데 `results/`에 통과로 기록된 수이고(손으로 쓰지 않음), 다른 패키지 칸은 {m.Assessment.Date}의 정성 판단입니다(`{m.Assessment.Source}`).\n";
+        $"기호: ● 충실, ◐ 일부만 또는 제약 있음, ○ 없음, – 해당 없음. Proofmark 칸은 연결된 출시 기준 가운데 `results/`에 통과로 기록된 수입니다. 다른 패키지 칸은 {m.Assessment.Date}에 사람이 판단한 값입니다(`{m.Assessment.Source}`).\n";
 
     static void Table(StringBuilder sb, MatrixFile m, List<MatrixPackage> packages, List<Result> results, SourcesFile sources, bool full)
     {
@@ -82,20 +82,20 @@ internal static class MatrixDoc
     public static string Summary(MatrixFile m, RoadmapFile roadmap, List<Result> results, SourcesFile sources)
     {
         var sb = new StringBuilder();
-        sb.Append($"지금 마일스톤: {Current(roadmap)}. 생성 구역입니다. 원본은 `{Matrix.Path}`이고 `dotnet tasks.cs -- matrix render`로 만듭니다.\n\n");
+        sb.Append($"지금 마일스톤: {Current(roadmap)}.\n\n");
         Table(sb, m, [.. m.Packages.Where(p => p.Summary)], results, sources, full: false);
         sb.Append('\n').Append(Legend(m));
-        sb.Append("\n측정값:\n\n");
+        sb.Append("\n측정값\n\n");
         Measurements(sb, m, full: false);
-        sb.Append($"\n패키지 {m.Packages.Count}개 전체, 비교 버전과 고정 커밋, 기준 연결: `{DocPath}`.\n");
+        sb.Append($"\n패키지 {m.Packages.Count}개 전체와 비교 버전, 고정 커밋, 기준 연결은 `{DocPath}`에 있습니다.\n");
         return sb.ToString();
     }
 
     /// <summary>docs/feature-matrix.md 전체.</summary>
     public static string Full(MatrixFile m, RoadmapFile roadmap, List<Result> results, SourcesFile sources)
     {
-        var sb = new StringBuilder("# 기능 비교\n\n");
-        sb.Append($"생성 문서입니다. 고치지 말고 `{Matrix.Path}`를 고친 뒤 `dotnet tasks.cs -- matrix render`를 돌립니다. 지금 마일스톤: {Current(roadmap)}.\n\n");
+        var sb = new StringBuilder($"<!-- 생성됨: {Matrix.Path}, results/ → dotnet tasks.cs -- matrix render. 직접 편집하지 마세요. -->\n# 기능 비교\n\n");
+        sb.Append($"지금 마일스톤: {Current(roadmap)}.\n\n");
         sb.Append("## 비교 버전\n\n평가 방법: ").Append(m.Assessment.Method).Append("\n\n| 패키지 | 언어 | 버전 | 고정 커밋 | 참조 폴더 |\n|---|---|---|---|---|\n");
         foreach (var p in m.Packages)
             sb.Append($"| {Cell(p.Name)} | {Cell(p.Language)} | {p.Version ?? "기록 없음"} | {Commit(p, sources)} | `{p.Reference}` |\n");
@@ -129,7 +129,7 @@ internal static class MatrixDoc
         Dictionary<string, Result> last = [with(StringComparer.Ordinal)];
         foreach (var r in results) last[r.Criterion] = r;
         var status = new Dictionary<string, string> { ["proposed"] = "제안", ["hypothesis"] = "가설", ["evidenced"] = "근거 있음", ["retired"] = "폐기" };
-        var sb = new StringBuilder("생성 구역입니다. 연결의 원본은 `ssot/roadmap.json`(미션과 비전의 `goalMeasures`)과 `ssot/release-criteria.json`(약속별 `promise`)이고, 판정은 `results/`의 마지막 기록입니다.\n\n| 목표 | 기준 | 질문 | 마일스톤 | 통과 기준 | 문턱 근거 | 지금 판정 |\n|---|---|---|---|---|---|---|\n");
+        var sb = new StringBuilder("| 목표 | 기준 | 질문 | 마일스톤 | 통과 기준 | 문턱 근거 | 지금 판정 |\n|---|---|---|---|---|---|---|\n");
         void Row(string goal, Criterion c)
         {
             var verdict = last.TryGetValue(c.Id, out var r) ? $"{r.Verdict} ({r.Date}, {r.Commit})" : "측정 안 함";
