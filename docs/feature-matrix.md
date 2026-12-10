@@ -30,7 +30,7 @@
 
 ## 기능
 
-| 기능 | Proofmark 지금 | 1.0 목표 | CsCheck 5.0.2 | FsCheck 3.6.0 | Hedgehog (F#) 2.0.4 | Hypothesis 6.170.33 | rapid @6706a6f | chaos_theory 0.5.2 | ephyra 0.0.1 | fast-check 4.11.0 | proptest 1.12.0 | rapidcheck @2c3c436 | QuickCheck 2.19.0.0 | Hedgehog (Haskell) 1.7 | SmallCheck 1.2.2 | QCheck @77ef95f | PropEr @9b0da87 | test.check @5ba3a25 | ScalaCheck @32d482c | 기준 | 메모 |
+| 기능 | Proofmark 지금 | Proofmark 1.0 목표 | CsCheck 5.0.2 | FsCheck 3.6.0 | Hedgehog (F#) 2.0.4 | Hypothesis 6.170.33 | rapid @6706a6f | chaos_theory 0.5.2 | ephyra 0.0.1 | fast-check 4.11.0 | proptest 1.12.0 | rapidcheck @2c3c436 | QuickCheck 2.19.0.0 | Hedgehog (Haskell) 1.7 | SmallCheck 1.2.2 | QCheck @77ef95f | PropEr @9b0da87 | test.check @5ba3a25 | ScalaCheck @32d482c | 기준 | 메모 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 생성기 (F1) | ○ 0/1 | 0.1 | ●(LINQ) | ●(Arb+Gen) | ●(CE/LINQ) | ●(strategy+draw) | ●(draw) | ●(immediate) | ●(Gen trait) | ●(arb+`gen`) | ●(Strategy) | ●(Gen+`*gen`) | ●(Arb) | ●(Gen) | ●(Serial) | ●(Gen) | ●(type) | ●(gen) | ●(Gen+Arb) | `crit:ux.tutorial-runs` | 명령형 draw와 LINQ 조합(`ADR draft-generator-api`) |
 | 자동 도출 (F2) | ○ 기준 없음 | 0.6 | ○ | ●(리플렉션) | ●(TypeShape) | ●(from_type) | ◐(Make) | ●(derive) | ●(derive) | ○ | ●(derive) | ◐ | ◐(Generic shrink) | ○ | ●(Generic) | ●(ppx) | ●(spec) | ○ | ○ |  | 소스 생성기로. 리플렉션은 AOT 원칙 때문에 기각(`ADR draft-generator-api`). .NET 동등성 규칙으로 1.0 범위(`ADR draft-goal-measures`) |

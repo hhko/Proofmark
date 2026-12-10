@@ -41,7 +41,7 @@ Proofmark는 요구사항 하나하나를 결정적인 property 테스트로 묶
 <!-- generated:features -->
 지금 마일스톤: `pre-0.1` 0.1 이전 실험. 생성 구역입니다. 원본은 `ssot/feature-matrix.json`이고 `dotnet tasks.cs -- matrix render`로 만듭니다.
 
-| 기능 | Proofmark 지금 | 1.0 목표 | CsCheck 5.0.2 | FsCheck 3.6.0 | Hedgehog (F#) 2.0.4 | Hypothesis 6.170.33 | ephyra 0.0.1 |
+| 기능 | Proofmark 지금 | Proofmark 1.0 목표 | CsCheck 5.0.2 | FsCheck 3.6.0 | Hedgehog (F#) 2.0.4 | Hypothesis 6.170.33 | ephyra 0.0.1 |
 |---|---|---|---|---|---|---|---|
 | 생성기 (F1) | ○ 0/1 | 0.1 | ●(LINQ) | ●(Arb+Gen) | ●(CE/LINQ) | ●(strategy+draw) | ●(Gen trait) |
 | 자동 도출 (F2) | ○ 기준 없음 | 0.6 | ○ | ●(리플렉션) | ●(TypeShape) | ●(from_type) | ●(derive) |
