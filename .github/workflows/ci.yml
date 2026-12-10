@@ -76,5 +76,9 @@ jobs:
       - name: doctor
         run: dotnet tasks.cs -- doctor
 
+      # 추적되는 모든 프로젝트를 빌드한다. 빌드하지 않는 프로젝트 파일은 깨져도 아무 검사도 알리지 않는다(layout check#projects-built).
+      - name: 솔루션 빌드
+        run: dotnet build Proofmark.slnx
+
       - name: 도구 테스트
         run: dotnet test --project tools/RepoTools.Tests

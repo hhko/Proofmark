@@ -80,8 +80,10 @@ internal static class QualityCommands
     /// 마일스톤을 닫는 의무(순수 함수). 사람이 기억할 절차가 아니라, 도구가 남긴 기록과 git 태그에서 계산한다.
     /// 비교표 재확인(reference outdated가 기록), LLM 평가 대상 재확인(llm outdated가 기록), 마지막으로 v&lt;마일스톤&gt; 태그.
     /// </summary>
-    internal static IEnumerable<string> CloseObligations(string target, bool tagExists, string? matrixCheckedFor, IEnumerable<(string Id, string? CheckedFor)> llm, IEnumerable<string>? repoDrafts = null, bool tagOnMain = true, IEnumerable<string>? branches = null)
+    internal static IEnumerable<string> CloseObligations(string target, bool tagExists, string? matrixCheckedFor, IEnumerable<(string Id, string? CheckedFor)> llm, IEnumerable<string>? repoDrafts = null, bool tagOnMain = true, IEnumerable<string>? branches = null, string? githubCheckedFor = null)
     {
+        // GitHub 설정은 저장소 밖에 있으므로, 이 마일스톤에서 github check로 원본과 같음을 확인했어야 한다.
+        if (githubCheckedFor != target) yield return Rules.Tag(Rules.ReleaseClose, Msg.T("release.closeGithub", ("target", target)));
         // 열린 브랜치는 main 밖의 일이다. 병합하거나 닫아서 지운 뒤에 닫는다.
         foreach (var b in branches ?? []) yield return Rules.Tag(Rules.ReleaseClose, Msg.T("release.closeBranch", ("target", target), ("branch", b)));
         // 저장소(repo) 초안은 강제되기 전의 제안이다. 마일스톤을 넘겨 남지 않게, 닫기 전에 수락하거나 지운다.
@@ -119,7 +121,7 @@ internal static class QualityCommands
         var repoDrafts = Ids.Ids.LoadAdrs([]).Where(x => x.IsDraft && firstEnforcement.Contains(x.Scope)).Select(x => x.Path);
         var baseRef = Proc.Capture("git", ["-C", Repo.Root, "rev-parse", "-q", "--verify", "refs/remotes/origin/main"]).Code == 0 ? "refs/remotes/origin/main" : "refs/heads/main";
         var tagOnMain = tag && Proc.Capture("git", ["-C", Repo.Root, "merge-base", "--is-ancestor", $"refs/tags/v{target}^{{commit}}", baseRef]).Code == 0;
-        var close = CloseObligations(target, tag, matrix.Assessment.CheckedFor, Llm.LlmCommands.SubjectsCheckedFor(), repoDrafts, tagOnMain, Hooks.RemoteBranches()).ToList();
+        var close = CloseObligations(target, tag, matrix.Assessment.CheckedFor, Llm.LlmCommands.SubjectsCheckedFor(), repoDrafts, tagOnMain, Hooks.RemoteBranches(), Github.GithubCommands.Load().CheckedFor).ToList();
         lines.AddRange(close);
         if (close.Count > 0 && verdict == 0) verdict = 2;
         Console.WriteLine(Msg.T("release.header", ("target", target), ("dueCount", due.Count), ("resultsCount", results.Count)));

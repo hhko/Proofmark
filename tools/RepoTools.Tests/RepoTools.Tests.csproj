@@ -10,7 +10,7 @@
     <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --results-directory $(MSBuildProjectDirectory)/bin/TestResults</TestingPlatformCommandLineArguments>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../RepoTools/**/*.cs" Exclude="../RepoTools/Program.cs;../RepoTools/obj/**;../RepoTools/bin/**" LinkBase="RepoTools" />
+    <Compile Include="../RepoTools/**/*.cs" Exclude="../RepoTools/obj/**;../RepoTools/bin/**" LinkBase="RepoTools" />
     <Compile Include="../LlmRun/**/*.cs" Exclude="../LlmRun/obj/**;../LlmRun/bin/**" LinkBase="LlmRun" />
   </ItemGroup>
   <ItemGroup>

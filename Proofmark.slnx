@@ -1,0 +1,8 @@
+<Solution>
+  <!-- 추적되는 모든 프로젝트. CI가 이 솔루션을 빌드하므로 빌드되지 않는 프로젝트가 남지 않는다(layout check#projects-built). reference/의 프로젝트는 넣지 않는다. -->
+  <Folder Name="/tools/">
+    <Project Path="tools/LlmRun/LlmRun.csproj" />
+    <Project Path="tools/RepoTools.Tests/RepoTools.Tests.csproj" />
+    <Project Path="tools/StyleAnalyzers/StyleAnalyzers.csproj" />
+  </Folder>
+</Solution>

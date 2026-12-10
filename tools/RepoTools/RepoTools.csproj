@@ -1,7 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <!-- 저장소 작업 도구. 보통은 루트의 tasks.cs로 실행한다(dotnet tasks.cs -- help). -->
-  <PropertyGroup>
-    <OutputType>Exe</OutputType>
-    <RootNamespace>RepoTools</RootNamespace>
-  </PropertyGroup>
-</Project>

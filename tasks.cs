@@ -18,12 +18,14 @@
 #:include tools/RepoTools/Experiments/Experiments.cs
 #:include tools/RepoTools/Experiments/ExperimentsCommands.cs
 #:include tools/RepoTools/Experiments/ExperimentsDoc.cs
+#:include tools/RepoTools/Github/GithubCommands.cs
 #:include tools/RepoTools/Glossary/Glossary.cs
 #:include tools/RepoTools/Glossary/GlossaryCommands.cs
 #:include tools/RepoTools/Glossary/GlossaryDoc.cs
 #:include tools/RepoTools/Ids/DecisionsDoc.cs
 #:include tools/RepoTools/Ids/Ids.cs
 #:include tools/RepoTools/Ids/IdsCommands.cs
+#:include tools/RepoTools/Ids/ReviewChecks.cs
 #:include tools/RepoTools/Layout/Layout.cs
 #:include tools/RepoTools/Layout/LayoutCommands.cs
 #:include tools/RepoTools/Layout/LayoutDoc.cs

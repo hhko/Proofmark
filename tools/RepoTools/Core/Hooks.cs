@@ -58,25 +58,24 @@ internal static class Hooks
 
     /// <summary>
     /// CI 워크플로가 관문으로 돌릴 것(ADR 0019). GitHub는 PR 브랜치의 워크플로로 CI를 돌리므로, PR 하나가 검사를 빼고 스스로 green을 받지 못하게
-    /// 로컬 doctor와 CI 둘 다 이 목록을 본다. 두 OS 이름은 main 브랜치 보호의 필수 검사 이름이기도 하다.
+    /// 로컬 doctor와 CI 둘 다 이 목록을 본다. 돌 OS는 ssot/github.json의 필수 검사 이름("check (&lt;os&gt;)")에서 온다.
     /// </summary>
     internal static readonly string[] CiRequired =
     [
         "pull_request:",
-        "windows-2025",
-        "ubuntu-24.04",
         "fetch-depth: 0",
         "dotnet tasks.cs -- reference fetch",
         "dotnet tasks.cs -- doctor",
+        "dotnet build Proofmark.slnx",
         "dotnet test --project tools/RepoTools.Tests",
     ];
 
     /// <summary>CI 워크플로 본문에서 빠진 관문(순수 함수). 주석 줄은 보지 않는다.</summary>
-    internal static List<string> CiProblems(string? text)
+    internal static List<string> CiProblems(string? text, IEnumerable<string> operatingSystems)
     {
         if (text is null) return [Rules.Tag(Rules.CiGate, Msg.T("hooks.ciMissing", ("p", CiPath)))];
         var code = string.Join("\n", text.ReplaceLineEndings("\n").Split('\n').Where(l => !l.TrimStart().StartsWith('#')));
-        return [.. CiRequired.Where(r => !code.Contains(r, StringComparison.Ordinal)).Select(r => Rules.Tag(Rules.CiGate, Msg.T("hooks.ciStep", ("p", CiPath), ("step", r))))];
+        return [.. CiRequired.Concat(operatingSystems).Where(r => !code.Contains(r, StringComparison.Ordinal)).Select(r => Rules.Tag(Rules.CiGate, Msg.T("hooks.ciStep", ("p", CiPath), ("step", r))))];
     }
 
     /// <summary>
@@ -111,7 +110,7 @@ internal static class Hooks
     {
         a.Only();
         var problems = SetupProblems();
-        problems.AddRange(CiProblems(File.Exists(Repo.P(CiPath)) ? File.ReadAllText(Repo.P(CiPath)) : null));
+        problems.AddRange(CiProblems(File.Exists(Repo.P(CiPath)) ? File.ReadAllText(Repo.P(CiPath)) : null, Github.GithubCommands.CiOperatingSystems(Github.GithubCommands.Load())));
         foreach (var w in StaleBranches(LocalBranches())) Console.WriteLine("! " + w);
         foreach (var p in problems) Console.WriteLine("✗ " + p);
         Console.WriteLine(problems.Count == 0 ? Msg.T("hooks.setupOk") : Msg.T("hooks.setupHint"));

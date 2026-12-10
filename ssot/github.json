@@ -1,0 +1,16 @@
+{
+  "$schema": "schemas/github.schema.json",
+  "repo": "hhko/Proofmark",
+  "branch": "main",
+  "requiredChecks": [
+    "check (windows-2025)",
+    "check (ubuntu-24.04)"
+  ],
+  "strict": true,
+  "enforceAdmins": true,
+  "allowMergeCommit": true,
+  "allowSquashMerge": false,
+  "allowRebaseMerge": false,
+  "deleteBranchOnMerge": true,
+  "checkedFor": "0.1"
+}

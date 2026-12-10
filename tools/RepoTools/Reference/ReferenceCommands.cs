@@ -69,7 +69,9 @@ internal static class ReferenceCommands
         a.Only();
         var problem = SourcesProblem(ReadSourcesDoc(), Sources.Load());
         Console.WriteLine(problem is null ? Msg.T("reference.sourcesOk") : "✗ " + problem);
-        return problem is null ? 0 : 1;
+        var build = Ids.IdsCommands.ReferenceBuildProblems(Ids.IdsCommands.BuildFiles()).ToList();
+        foreach (var b in build) Console.WriteLine("✗ " + b);
+        return problem is null && build.Count == 0 ? 0 : 1;
     }
 
     public static int Render(Args a)

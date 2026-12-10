@@ -7,8 +7,8 @@
 
 - 모든 작업은 `dotnet tasks.cs -- <명령>`입니다(Linux, macOS: `./tasks.cs <명령>`). 셸 스크립트는 두지 않습니다. 명령 목록은 `dotnet tasks.cs -- help`.
 - 처음 받으면 `dotnet tasks.cs -- hooks install`. 커밋 전에 스테이징한 내용으로 doctor가 돌고, `tools/`가 바뀌면 도구 테스트(`dotnet test --project tools/RepoTools.Tests`)도 돕니다. 손으로 돌릴 때는 `dotnet tasks.cs -- doctor`.
-- 변경은 브랜치에 커밋해 올리고, PR에서 CI가 통과하면 병합 커밋으로 병합합니다(커밋 해시가 바뀌지 않게). main에는 바로 push하지 않습니다(pre-push hook이 막습니다). 브랜치 이름은 변경을 부르는 짧은 slug이고 범주, 상태, 날짜를 넣지 않습니다. 브랜치는 병합하거나 닫으면 지웁니다. (검사: 리뷰) (이유: `ADR 0019`)
-- 작업은 마일스톤 단위로 끊습니다. 지금 마일스톤은 `ssot/roadmap.json`의 `current`입니다. 닫을 때는 `release check`(기본이 지금 마일스톤)가 보여 주는 남은 일을 0이 될 때까지 처리하고, `current`를 다음 마일스톤으로 옮깁니다. 비교 버전이 낡았으면 `ssot/feature-matrix.json`을 갱신해 `matrix render`, 새 모델이 나왔으면 평가 대상을 더해 다시 잽니다. (검사: 리뷰) (이유: `ADR 0019`)
+- 변경은 브랜치에 커밋해 올리고, PR에서 CI가 통과하면 병합 커밋으로 병합합니다(커밋 해시가 바뀌지 않게). main에는 바로 push하지 않습니다(pre-push hook이 막습니다). 브랜치 이름은 변경을 부르는 짧은 slug이고 범주, 상태, 날짜를 넣지 않습니다. 브랜치는 병합하거나 닫으면 지웁니다. 병합할지는 메인테이너가 정하고, 에이전트는 메인테이너가 지시할 때만 병합합니다. GitHub 설정(필수 검사, 병합 방식, 관리자 적용)은 `ssot/github.json`이 원본입니다. (검사: `hooks pre-push#main` | `github check#settings` | 리뷰) (이유: `ADR 0019`)
+- 작업은 마일스톤 단위로 끊습니다. 지금 마일스톤은 `ssot/roadmap.json`의 `current`입니다. 닫을 때는 `release check`(기본이 지금 마일스톤)가 보여 주는 남은 일을 0이 될 때까지 처리하고, `current`를 다음 마일스톤으로 옮깁니다. 비교 버전이 낡았으면 `ssot/feature-matrix.json`을 갱신해 `matrix render`, 새 모델이 나왔으면 평가 대상을 더해 다시 잽니다. (검사: `release check#close` | 리뷰) (이유: `ADR 0019`)
 - 원본의 위치는 `ssot/README.md`, 폴더의 분류는 `docs/repo-layout.md`, 결정 목록은 `docs/decisions.md`에 있습니다.
 - 모든 기능은 `README.md`의 세 가지 약속에 비추어 판단합니다(`ADR 0005`).
 - 도구 출력은 영어가 기본입니다. 한국어로 보려면 `REPOTOOLS_LANG=ko`.
@@ -16,27 +16,27 @@
 ## 참조 코드와 라이선스
 
 `reference/`의 외부 라이브러리는 공부용입니다. 폴더가 곧 라이선스 분류입니다. 각 저장소 루트의 `_LICENSE_POLICY.md`는 그 분류를 표시만 합니다. (검사: 리뷰)
-- `reference/permissive/`(MIT, Apache-2.0, BSD): 옮겨 올 수 있습니다. 원본 저작권 표시를 지키고, 우리 THIRD-PARTY-NOTICES에 라이브러리를 더하고, 옮긴 코드에 원본 경로와 커밋을 주석으로 답니다. Apache-2.0에서 옮긴 코드(CsCheck, fsharp-hedgehog)는 MIT 패키지 안에서도 Apache-2.0으로 남습니다. Apache 머리말을 지키고, 바꾼 파일이라고 표시하고, 원본 NOTICE가 있으면 THIRD-PARTY-NOTICES에 옮겨 적습니다. (검사: 리뷰)
+- `reference/permissive/`(MIT, Apache-2.0, BSD): 옮겨 올 수 있습니다. 원본 저작권 표시를 지키고, 우리 THIRD-PARTY-NOTICES에 라이브러리를 더하고, 옮긴 코드에 원본 경로와 커밋을 주석으로 답니다. Apache-2.0에서 옮긴 코드(CsCheck, fsharp-hedgehog)는 MIT 패키지 안에서도 Apache-2.0으로 남습니다. Apache 머리말을 지키고, 바꾼 파일이라고 표시하고, 원본 NOTICE가 있으면 THIRD-PARTY-NOTICES에 옮겨 적습니다. 원본 커밋과 THIRD-PARTY-NOTICES 항목이 있는지는 `refs check`가, 옮긴 범위와 저작권 표시는 리뷰가 봅니다. (검사: `refs check#permissive-evidence` | 리뷰)
 - `reference/copyleft/`(MPL-2.0, EPL, GPL-3.0): **아이디어만** 씁니다. 코드, 주석, 문서를 복사하거나 번역하거나 가깝게 바꿔 쓰지 않습니다. 먼저 자기 말로 설계 노트를 쓰고, 노트에서 구현합니다. 같은 문제를 푸는 코드는 병합 전에 코드를 쓰지 않는 별도 에이전트가 그 원본과 비교해(구조, 이름, 주석, 상수, 순서) 결과를 코드 옆 `<이름>.similarity.md`에 남깁니다. 기록이 있는지는 `refs check`가, 비교 내용은 리뷰가 봅니다. (검사: 리뷰) (이유: `ADR 0019`)
 - `reference/no-license/`: 인용만 합니다. 아무것도 복사하지 않습니다. (검사: 리뷰)
 - 코드 색인(codebase-memory-mcp)의 검색 결과는 쓰기 전에 어느 분류에서 왔는지 확인합니다. 프로젝트 이름이 폴더를 따릅니다. (검사: 리뷰)
-- `reference/`의 코드는 빌드하거나 실행하지 않습니다. 내려받은, 믿을 수 없는 소스입니다. (검사: 리뷰)
+- `reference/`의 코드는 빌드하거나 실행하지 않습니다. 내려받은, 믿을 수 없는 소스입니다. 빌드 정의가 `reference/`를 넣으면 `reference check`가 막고, 손으로 실행하지 않는 것은 리뷰가 봅니다. (검사: `reference check#no-build` | 리뷰)
 
 ## 리뷰로만 지키는 규칙
 
 - 식별자는 이름표입니다. 날짜, 상태, 범주, 순서를 넣지 않고 필드에 둡니다. (검사: 리뷰) (이유: `ADR 0008`)
 - ADR은 되돌리기 어렵고, 맥락 없이 보면 놀랍고, 실제로 다른 안과 맞바꾼 결정만 씁니다. 하나라도 빠지면 이유는 커밋 본문에 둡니다. (검사: 리뷰) (이유: `ADR 0019`)
-- 새 결정은 `ssot/adr/draft-<slug>.md`에 이유만(배경, 결정, 기각한 안, 결과) 쓰고, 머리말에 범주(`scope`)를 둡니다. 범주와 그 수락 시점은 `ssot/item-types.json`의 `adr.scopes`에 있고, 그 시점에 `adr accept <slug>`. 명세는 규칙의 주인(스키마, 도구, 이 파일)에 둡니다. 수락한 ADR은 수락 커밋부터 동결됩니다(`refs check`가 git에서 계산). (검사: 리뷰) (이유: `ADR 0019`)
-- 문턱값을 지어내지 않습니다. 측정한 기준선에 대한 상대 규칙을 먼저 쓰고, 근거 없는 절댓값은 `hypothesis`와 `reviewWhen`으로 둡니다. (검사: 리뷰) (이유: `ADR 0006`)
-- 연구 문서는 그날의 스냅숏입니다. 낡으면 고치지 않고 새로 조사해서 씁니다. 라이브러리 노트는 `src/<컴포넌트>/docs/research/libraries/<dir>.md`에 두고 첫 줄에 라이선스 분류를 적습니다. (검사: 리뷰) (이유: `ADR 0009`)
+- 새 결정은 `ssot/adr/draft-<slug>.md`에 이유만(배경, 결정, 기각한 안, 결과) 쓰고, 머리말에 범주(`scope`)를 둡니다. 범주와 그 수락 시점은 `ssot/item-types.json`의 `adr.scopes`에 있고, 그 시점에 `adr accept <slug>`. 명세는 규칙의 주인(스키마, 도구, 이 파일)에 둡니다. 수락한 ADR은 수락 커밋부터 동결됩니다(`refs check`가 git에서 계산). (검사: `refs check#adr-sections` | `refs check#adr-scope` | 리뷰) (이유: `ADR 0019`)
+- 문턱값을 지어내지 않습니다. 측정한 기준선에 대한 상대 규칙을 먼저 쓰고, 근거 없는 절댓값은 `hypothesis`와 `reviewWhen`으로 둡니다. (검사: `criteria lint#file` | 리뷰) (이유: `ADR 0006`)
+- 연구 문서는 그날의 스냅숏입니다. 낡으면 고치지 않고 새로 조사해서 씁니다. 라이브러리 노트는 `src/<컴포넌트>/docs/research/libraries/<dir>.md`에 두고 첫 줄에 라이선스 분류를 적습니다. (검사: `refs check#research-frozen` | 리뷰) (이유: `ADR 0009`)
 - `examples/order-service/`는 공개 학습 자료입니다. 평가 정답을 두지 않습니다. 에이전트 평가는 실행할 때 commit–reveal 시드로 만든 버그를 씁니다. (검사: 리뷰) (이유: `ADR 0007`)
-- 임시 파일은 OS나 세션의 임시 폴더에 둡니다. (검사: 리뷰) (이유: `ADR 0007`)
+- 임시 파일은 OS나 세션의 임시 폴더에 둡니다. (검사: `layout check#root-registered` | 리뷰) (이유: `ADR 0007`)
 
 ## 커밋
 
 Conventional Commits 1.0.0과 일곱 규칙(cbea.ms)을 따릅니다. 제목은 영어, 본문은 한국어. 형식(type, scope, 길이, 줄바꿈, 본문 언어)은 `commit-msg` hook과 doctor가 검사하고, 목록은 `rules`가 보여 줍니다.
 - 제목은 명령형으로, 본문은 어떻게가 아니라 무엇과 왜를 씁니다. 꼬리말(`Co-Authored-By:` 등)은 맨 끝에 git trailer 형식으로. (검사: 리뷰)
-- 사용자가 요청할 때만 커밋합니다. (검사: 리뷰)
+- 메인테이너가 요청할 때만 커밋합니다. (검사: 리뷰)
 
 ## 결정
 
