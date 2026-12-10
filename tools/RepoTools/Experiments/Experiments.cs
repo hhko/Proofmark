@@ -134,6 +134,8 @@ internal static partial class Experiments
             {
                 if (e.ArchiveTag != "exp/" + e.Id) P(Msg.T("exp.archiveTag", ("eId", e.Id)));
                 else if (Proc.Capture("git", ["-C", Repo.Root, "rev-parse", "--verify", "--quiet", "refs/tags/" + e.ArchiveTag]).Code != 0) P(Msg.T("exp.tagMissing", ("archiveTag", e.ArchiveTag)));
+                // 가벼운 태그는 push.followTags로 따라 올라가지 않아, 로컬에서는 통과하고 원격(CI)에서만 빠진다.
+                else if (Proc.Capture("git", ["-C", Repo.Root, "cat-file", "-t", "refs/tags/" + e.ArchiveTag]).Out.Trim() != "tag") P(Msg.T("exp.tagLightweight", ("archiveTag", e.ArchiveTag)));
                 var extra = Directory.EnumerateFileSystemEntries(Repo.P(e.Folder)).Select(Path.GetFileName).Where(n => n is not ("README.md" or FileName)).ToList();
                 if (extra.Count > 0) P(Msg.T("exp.archiveExtra", ("fileName", FileName), ("p", string.Join(", ", extra))));
             }

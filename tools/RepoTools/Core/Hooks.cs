@@ -31,6 +31,9 @@ internal static class Hooks
             File.WriteAllText(path, $"#!/bin/sh\n{Marker} (written by: dotnet tasks.cs -- hooks install)\nexec dotnet tasks.cs -- {command}\n");
             if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(path, (UnixFileMode)0b111_101_101);
         }
+        // 보관 태그(주석 달린 exp/<id>)가 git push에 따라 올라가게 한다. 빠지면 원격의 doctor가 실패한다.
+        if (Proc.Run("git", ["-C", Repo.Root, "config", "push.followTags", "true"], a.Has("dry-run")) != 0)
+            throw new ToolException(Msg.T("hooks.followTagsFailed"));
         return 0;
     }
 
