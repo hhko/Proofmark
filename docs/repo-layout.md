@@ -95,5 +95,6 @@ git이 무시하거나 저장소 밖에 있습니다. 사람과 머신마다 다
 | 경로 | 목적 | 원천 · 재생성 |
 |---|---|---|
 | `.mcp.json` | 사람마다 다른 MCP 설정(절대 경로 포함). 설정법은 CLAUDE.md |  |
+| `.claude` | 사람마다 다른 Claude Code 설정(settings.local.json). 거버넌스 동결 동안 tools/ 편집에 권한 프롬프트를 거는 자리(AGENTS.md) |  |
 | `$CBM_CACHE_DIR` (저장소 밖) | codebase-memory-mcp 인덱스. 소유자만 접근할 수 있는 폴더(설정법은 CLAUDE.md) |  |
 | `$CBM_RUNTIME_DIR` (저장소 밖) | codebase-memory-mcp 런타임 설정. 소유자만 접근할 수 있는 폴더(설정법은 CLAUDE.md) |  |

@@ -264,6 +264,11 @@
       "purpose": "사람마다 다른 MCP 설정(절대 경로 포함). 설정법은 CLAUDE.md"
     },
     {
+      "path": ".claude",
+      "kind": "machine-local",
+      "purpose": "사람마다 다른 Claude Code 설정(settings.local.json). 거버넌스 동결 동안 tools/ 편집에 권한 프롬프트를 거는 자리(AGENTS.md)"
+    },
+    {
       "path": "$CBM_CACHE_DIR",
       "kind": "machine-local",
       "external": true,

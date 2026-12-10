@@ -18,3 +18,4 @@ TestResults/
 
 # Build, test and benchmark output (see ssot/layout.json)
 /artifacts/
+/.claude/

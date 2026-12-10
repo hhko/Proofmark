@@ -72,8 +72,8 @@
       "promise": "determinism",
       "milestone": "0.1",
       "question": "기본 설정에서 시계, 환경, 스레드 순서가 결과를 바꾸는가?",
-      "definition": "시계, 환경 변수, 스레드 수를 바꿔 실행해도 결과가 같다",
-      "definitionVersion": 1,
+      "definition": "시계, 환경 변수, 스레드 수, 호스트 테스트 프레임워크의 병렬 실행과 테스트 순서 무작위화를 바꿔 실행해도 결과가 같다",
+      "definitionVersion": 2,
       "instrument": "src/engine/benchmarks/determinism",
       "baseline": null,
       "subjectRequired": false,
@@ -85,7 +85,15 @@
       ],
       "reviewWhen": null,
       "cadence": "on_commit",
-      "history": []
+      "history": [
+        {
+          "date": "2026-12-10",
+          "field": "definition",
+          "from": "시계, 환경 변수, 스레드 수를 바꿔 실행해도 결과가 같다",
+          "to": "시계, 환경 변수, 스레드 수, 호스트 테스트 프레임워크의 병렬 실행과 테스트 순서 무작위화를 바꿔 실행해도 결과가 같다",
+          "reason": "호스트 프레임워크의 병렬 실행(TUnit은 기본이 병렬)과 순서 무작위화도 주변 상태다. seed가 property ID 해시이므로 순서와 무관해야 한다"
+        }
+      ]
     },
     {
       "id": "det.parallel-replay",
@@ -207,7 +215,7 @@
       "id": "ux.persona-walkthrough",
       "category": "usability",
       "promise": null,
-      "milestone": "0.3",
+      "milestone": "0.2",
       "question": "문서만 읽은 LLM 페르소나가 그 마일스톤의 튜토리얼 과제를 끝내는가?",
       "definition": "페르소나(지식 시나리오 × 모델·effort) 3종 × k=3회, 두 업체 모델. 성공, 턴, 토큰, 오류, 문서에 없어서 막힌 지점을 기록",
       "definitionVersion": 1,
@@ -226,7 +234,15 @@
         "tokens": 2000000,
         "minutes": 120
       },
-      "history": []
+      "history": [
+        {
+          "date": "2026-12-10",
+          "field": "milestone",
+          "from": "0.3",
+          "to": "0.2",
+          "reason": "0.2의 `cust:dev` 튜토리얼이 0.9까지 사용성 검증 없이 닫히지 않게 한다"
+        }
+      ]
     },
     {
       "id": "ux.persona-discrimination",
@@ -828,11 +844,11 @@
       "id": "repo.longevity-review",
       "category": "release",
       "promise": null,
-      "milestone": "0.1",
+      "milestone": "0.2",
       "question": "알려진 종류의 운영 실수가 다시 일어나면 규칙과 도구가 막는가?",
-      "definition": "0.1에서, `ADR 0010` 이후 새로 생긴 불일치와 사고만 모은다(보류 집합: 기준선을 만든 사례로 다시 재지 않는다). 코드를 쓰지 않는 독립 에이전트가 각 건이 규칙 키가 있는 종류(검사하는 종류)인지, 그런데도 doctor를 통과했는지 판정한다. 누락은 검사하는 종류인데 통과한 건이다",
-      "definitionVersion": 3,
-      "instrument": "docs/research/governance-holdout.md",
+      "definition": "0.1 기간에 main에 들어간 운영 문제를 docs/governance-holdout.md에 덧붙여 모은다(보류 집합: `ADR 0010` 뒤에 생긴 것만, 기준선을 만든 사례로 다시 재지 않는다). 코드를 쓰지 않는 독립 에이전트가 각 건이 그때 규칙 키가 있던 종류(검사하는 종류)인지, 그런데도 doctor를 통과했는지, 결말이 있는지 판정한다. 누락은 검사하는 종류인데 통과한 건이다",
+      "definitionVersion": 4,
+      "instrument": "docs/governance-holdout.md",
       "baseline": null,
       "subjectRequired": false,
       "rule": "absolute",
@@ -842,7 +858,7 @@
         "ADR 0009",
         "ADR 0010"
       ],
-      "reviewWhen": "0.1 보류 검증 뒤. 누락이 나오면 그 규칙의 어기는 사례를 더하고 문턱을 다시 본다",
+      "reviewWhen": "0.1을 닫은 뒤 보류 검증. 누락이 나오면 그 규칙의 어기는 사례를 더하고 문턱을 다시 본다. 결말이 '열림'인 항목만큼만 0.2의 거버넌스 작업을 연다",
       "cadence": "on_milestone",
       "history": [
         {
@@ -879,6 +895,20 @@
           "from": "막힘이 기준선보다 많고 대상의 절반 이상",
           "to": "검사하는 종류의 누락 = 0",
           "reason": "규칙 키마다 어기는 사례로 실패를 보였으므로, 검사한다고 한 종류는 새 사례에서도 잡혀야 한다. 측정 전 변경. 0이 너무 엄격한지는 근거가 없어 hypothesis 유지"
+        },
+        {
+          "date": "2026-12-10",
+          "field": "milestone",
+          "from": "0.1",
+          "to": "0.2",
+          "reason": "0.1을 닫는 일을 거버넌스 측정에 묶지 않는다. 0.1 동안 거버넌스는 동결하고(AGENTS.md), 이 기준은 0.1 기간의 운영 문제 목록을 0.1을 닫은 뒤 판정한다"
+        },
+        {
+          "date": "2026-12-10",
+          "field": "instrument",
+          "from": "docs/research/governance-holdout.md",
+          "to": "docs/governance-holdout.md",
+          "reason": "장비 파일이 없었다. 덧붙이는 목록이라 동결되는 연구 폴더 밖에 둔다. 사고 원장 도구는 만들지 않는다(대표 사고가 fix 커밋이 아니어서 커밋 type으로 모을 수 없다)"
         }
       ]
     },
@@ -888,8 +918,8 @@
       "promise": null,
       "milestone": "0.2",
       "question": "어느 테스트 프레임워크에서도 같은 판정이 나오는가?",
-      "definition": "같은 property 묶음(통과하는 것과 실패하는 것)을 xUnit, NUnit, MSTest, TUnit 프로젝트에서 돌려, 프레임워크마다 통과와 실패가 property별로 같은지 본다",
-      "definitionVersion": 1,
+      "definition": "같은 property 묶음(통과하는 것과 실패하는 것)을 xUnit, NUnit, MSTest, TUnit 프로젝트에서 돌려, 프레임워크마다 통과와 실패가 property별로 같은지 본다. 프레임워크 이름 필드를 뺀 리포트 JSON이 바이트 단위로 같은지도 본다",
+      "definitionVersion": 2,
       "instrument": "src/engine/tests/framework-matrix",
       "baseline": null,
       "subjectRequired": false,
@@ -901,7 +931,15 @@
       ],
       "reviewWhen": null,
       "cadence": "on_commit",
-      "history": []
+      "history": [
+        {
+          "date": "2026-12-10",
+          "field": "definition",
+          "from": "같은 property 묶음(통과하는 것과 실패하는 것)을 xUnit, NUnit, MSTest, TUnit 프로젝트에서 돌려, 프레임워크마다 통과와 실패가 property별로 같은지 본다",
+          "to": "같은 property 묶음(통과하는 것과 실패하는 것)을 xUnit, NUnit, MSTest, TUnit 프로젝트에서 돌려, 프레임워크마다 통과와 실패가 property별로 같은지 본다. 프레임워크 이름 필드를 뺀 리포트 JSON이 바이트 단위로 같은지도 본다",
+          "reason": "약속 1(어디서든 같은 판정)은 통과/실패뿐 아니라 리포트까지 같아야 지켜진다"
+        }
+      ]
     },
     {
       "id": "gate.health",
@@ -909,8 +947,8 @@
       "promise": "no-vacuous-pass",
       "milestone": "0.5",
       "question": "잘못 쓴 생성기를 원인과 처방과 함께 알려 주는가?",
-      "definition": "알려진 결함 생성기 사례(필터 과다, 크기 미도달, 느린 생성, 비결정 생성)와 정상 생성기 사례로 된 말뭉치에서, 결함 사례마다 원인과 다음 할 일을 하나 이상 내는지, 정상 사례에 경고를 내지 않는지 본다",
-      "definitionVersion": 1,
+      "definition": "알려진 결함 생성기 사례(필터 과다, 크기 미도달, 느린 생성, 비결정 생성)와 정상 생성기 사례로 된 말뭉치에서, 결함 사례마다 원인과 다음 할 일을 하나 이상 내는지, 정상 사례에 경고를 내지 않는지 본다. 비결정 생성기 사례에는 호스트 프레임워크의 재시도 속성([Retry])으로 통과처럼 보이는 경우를 넣는다",
+      "definitionVersion": 2,
       "instrument": "src/collab/benchmarks/health-corpus",
       "baseline": null,
       "subjectRequired": false,
@@ -922,7 +960,306 @@
       ],
       "reviewWhen": "말뭉치 첫 측정 후",
       "cadence": "on_commit",
-      "history": []
+      "history": [
+        {
+          "date": "2026-12-10",
+          "field": "definition",
+          "from": "알려진 결함 생성기 사례(필터 과다, 크기 미도달, 느린 생성, 비결정 생성)와 정상 생성기 사례로 된 말뭉치에서, 결함 사례마다 원인과 다음 할 일을 하나 이상 내는지, 정상 사례에 경고를 내지 않는지 본다",
+          "to": "알려진 결함 생성기 사례(필터 과다, 크기 미도달, 느린 생성, 비결정 생성)와 정상 생성기 사례로 된 말뭉치에서, 결함 사례마다 원인과 다음 할 일을 하나 이상 내는지, 정상 사례에 경고를 내지 않는지 본다. 비결정 생성기 사례에는 호스트 프레임워크의 재시도 속성([Retry])으로 통과처럼 보이는 경우를 넣는다",
+          "reason": "MSTest와 TUnit의 재시도 속성이 비결정 property를 통과로 가릴 수 있다"
+        }
+      ]
+    },
+    {
+      "id": "flow.thin-verdict",
+      "category": "flow",
+      "promise": null,
+      "milestone": "0.1",
+      "question": "요구사항 하나가 red, green을 거쳐 '증명됨'으로 판정되는 길이 열려 있는가?",
+      "definition": "세 사례를 판정한다. red 기록 없이 통과한 property는 '증명 아님', 검사를 한 번도 하지 않은 property는 거부, red 다음 green이면 '증명됨'. 깊은 판정(공허함, 약화)은 gate.*와 red.*가 맡는다",
+      "definitionVersion": 1,
+      "instrument": "src/engine/tests/verdict",
+      "baseline": null,
+      "subjectRequired": false,
+      "rule": "absolute",
+      "threshold": "3/3 사례에서 판정이 정의와 같다",
+      "status": "evidenced",
+      "sources": [
+        "roadmap.json 0.1 목표"
+      ],
+      "reviewWhen": null,
+      "cadence": "on_commit",
+      "history": [
+        {
+          "date": "2026-12-10",
+          "field": "status",
+          "from": "",
+          "to": "evidenced",
+          "reason": "마일스톤 계획 검토에서 이 기능이나 목표를 재는 기준이 없음을 찾음"
+        }
+      ]
+    },
+    {
+      "id": "runner.async",
+      "category": "release",
+      "promise": null,
+      "milestone": "0.2",
+      "question": "비동기 property가 동기와 같은 판정을 내고 취소에 응하는가?",
+      "definition": "같은 property를 동기와 Task, ValueTask로 써서 판정과 리포트가 같은지 본다. 호스트가 준 CancellationToken을 취소하면 다음 사례 전에 멈추고 취소로 보고한다",
+      "definitionVersion": 1,
+      "instrument": "src/engine/tests/async",
+      "baseline": null,
+      "subjectRequired": false,
+      "rule": "absolute",
+      "threshold": "판정 일치, 취소 사례 모두 멈춤",
+      "status": "evidenced",
+      "sources": [
+        "ADR draft-engine-entry"
+      ],
+      "reviewWhen": null,
+      "cadence": "on_commit",
+      "history": [
+        {
+          "date": "2026-12-10",
+          "field": "status",
+          "from": "",
+          "to": "evidenced",
+          "reason": "마일스톤 계획 검토에서 이 기능이나 목표를 재는 기준이 없음을 찾음"
+        }
+      ]
+    },
+    {
+      "id": "pkg.aot-analyzers",
+      "category": "release",
+      "promise": null,
+      "milestone": "0.1",
+      "question": "AOT와 트리밍 호환이 커밋마다 지켜지는가?",
+      "definition": "런타임 프로젝트가 IsAotCompatible을 켜고, 트리밍·AOT 분석기 경고를 빌드 오류로 둔다. NativeAOT 실행은 pkg.aot가 본다",
+      "definitionVersion": 1,
+      "instrument": "Directory.Build.props",
+      "baseline": null,
+      "subjectRequired": false,
+      "rule": "absolute",
+      "threshold": "경고 0건",
+      "status": "evidenced",
+      "sources": [
+        "AGENTS.md 결정 목록"
+      ],
+      "reviewWhen": null,
+      "cadence": "on_commit",
+      "history": [
+        {
+          "date": "2026-12-10",
+          "field": "status",
+          "from": "",
+          "to": "evidenced",
+          "reason": "마일스톤 계획 검토에서 이 기능이나 목표를 재는 기준이 없음을 찾음"
+        }
+      ]
+    },
+    {
+      "id": "pkg.llms-txt",
+      "category": "release",
+      "promise": null,
+      "milestone": "0.1",
+      "question": "패키지와 함께 내는 API 요약(llms.txt)이 공개 API와 같은가?",
+      "definition": "llms.txt를 공개 API에서 생성하고, 공개 API와 어긋나면 빌드가 실패하며, 패키지 안에 들어 있다",
+      "definitionVersion": 1,
+      "instrument": "src/engine",
+      "baseline": null,
+      "subjectRequired": false,
+      "rule": "absolute",
+      "threshold": "어긋남 0건, 패키지에 포함",
+      "status": "evidenced",
+      "sources": [
+        "ADR draft-generator-api"
+      ],
+      "reviewWhen": null,
+      "cadence": "on_commit",
+      "history": [
+        {
+          "date": "2026-12-10",
+          "field": "status",
+          "from": "",
+          "to": "evidenced",
+          "reason": "마일스톤 계획 검토에서 이 기능이나 목표를 재는 기준이 없음을 찾음"
+        }
+      ]
+    },
+    {
+      "id": "gen.derivation",
+      "category": "generation",
+      "promise": null,
+      "milestone": "0.2",
+      "question": "소스 생성기로 도출한 생성기가 손으로 쓴 것만큼 쓸 만한가?",
+      "definition": "도출한 생성기가 리플렉션 없이 AOT 예제에서 돌고, 같은 버그에 손으로 쓴 생성기와 같은 최소 반례로 축소되는지 본다",
+      "definitionVersion": 1,
+      "instrument": "src/engine/tests/derivation",
+      "baseline": null,
+      "subjectRequired": false,
+      "rule": "absolute",
+      "threshold": "미정",
+      "status": "proposed",
+      "sources": [
+        "ADR draft-generator-api",
+        "ADR 0014"
+      ],
+      "reviewWhen": "그 마일스톤을 시작하기 전에 정의와 문턱을 정한다",
+      "cadence": "on_commit",
+      "history": [
+        {
+          "date": "2026-12-10",
+          "field": "status",
+          "from": "",
+          "to": "proposed",
+          "reason": "마일스톤 계획 검토에서 이 기능이나 목표를 재는 기준이 없음을 찾음"
+        }
+      ]
+    },
+    {
+      "id": "trace.examples",
+      "category": "trace",
+      "promise": null,
+      "milestone": "0.4",
+      "question": "요구사항의 예제가 실행마다 도는가?",
+      "definition": "요구사항의 Examples:가 실행마다 도는 예제가 되고, 예제가 바뀌면 그 property가 다시 검토 대상이 된다",
+      "definitionVersion": 1,
+      "instrument": "src/engine/tests/examples",
+      "baseline": null,
+      "subjectRequired": false,
+      "rule": "absolute",
+      "threshold": "미정",
+      "status": "proposed",
+      "sources": [
+        "ADR 0004"
+      ],
+      "reviewWhen": "그 마일스톤을 시작하기 전에 정의와 문턱을 정한다",
+      "cadence": "on_commit",
+      "history": [
+        {
+          "date": "2026-12-10",
+          "field": "status",
+          "from": "",
+          "to": "proposed",
+          "reason": "마일스톤 계획 검토에서 이 기능이나 목표를 재는 기준이 없음을 찾음"
+        }
+      ]
+    },
+    {
+      "id": "gen.statistics",
+      "category": "generation",
+      "promise": null,
+      "milestone": "0.5",
+      "question": "분포 통계가 결정적으로 보고되는가?",
+      "definition": "label 분포가 리포트에 실리고 같은 seed면 같다. 커버리지 단언이 이 통계로 판정된다",
+      "definitionVersion": 1,
+      "instrument": "src/engine/tests/statistics",
+      "baseline": null,
+      "subjectRequired": false,
+      "rule": "absolute",
+      "threshold": "미정",
+      "status": "proposed",
+      "sources": [
+        "README.md `promise:no-vacuous-pass`"
+      ],
+      "reviewWhen": "그 마일스톤을 시작하기 전에 정의와 문턱을 정한다",
+      "cadence": "on_commit",
+      "history": [
+        {
+          "date": "2026-12-10",
+          "field": "status",
+          "from": "",
+          "to": "proposed",
+          "reason": "마일스톤 계획 검토에서 이 기능이나 목표를 재는 기준이 없음을 찾음"
+        }
+      ]
+    },
+    {
+      "id": "gen.meta-checks",
+      "category": "generation",
+      "promise": null,
+      "milestone": "0.5",
+      "question": "에이전트가 쓴 생성기의 계약 위반을 잡는가?",
+      "definition": "결정성이 깨진 생성기와 축소 계약을 어기는 생성기 말뭉치에서 사례마다 진단이 나오는지 본다",
+      "definitionVersion": 1,
+      "instrument": "src/engine/tests/meta-checks",
+      "baseline": null,
+      "subjectRequired": false,
+      "rule": "absolute",
+      "threshold": "미정",
+      "status": "proposed",
+      "sources": [
+        "README.md `promise:determinism`"
+      ],
+      "reviewWhen": "그 마일스톤을 시작하기 전에 정의와 문턱을 정한다",
+      "cadence": "on_commit",
+      "history": [
+        {
+          "date": "2026-12-10",
+          "field": "status",
+          "from": "",
+          "to": "proposed",
+          "reason": "마일스톤 계획 검토에서 이 기능이나 목표를 재는 기준이 없음을 찾음"
+        }
+      ]
+    },
+    {
+      "id": "agent.name-hint",
+      "category": "agent",
+      "promise": null,
+      "milestone": "0.3",
+      "question": "없는 API 이름을 쓰면 실제 이름으로 안내하는가?",
+      "definition": "공개 API에 없는 이름을 쓴 코드에 분석기가 가장 가까운 실제 이름을 진단으로 낸다. 첫 사례는 다른 PBT 라이브러리에서 익숙한 `[Property]`를 쓴 코드에 `[Proposition]`을 안내하는 것이다(`ADR draft-engine-entry`)",
+      "definitionVersion": 1,
+      "instrument": "src/engine/analyzers",
+      "baseline": null,
+      "subjectRequired": false,
+      "rule": "absolute",
+      "threshold": "미정",
+      "status": "proposed",
+      "sources": [
+        "ADR draft-generator-api"
+      ],
+      "reviewWhen": "그 마일스톤을 시작하기 전에 정의와 문턱을 정한다",
+      "cadence": "on_commit",
+      "history": [
+        {
+          "date": "2026-12-10",
+          "field": "status",
+          "from": "",
+          "to": "proposed",
+          "reason": "마일스톤 계획 검토에서 이 기능이나 목표를 재는 기준이 없음을 찾음"
+        }
+      ]
+    },
+    {
+      "id": "pkg.contents",
+      "category": "release",
+      "promise": null,
+      "milestone": "0.9",
+      "question": "공개 프리뷰 패키지에 필요한 것이 모두 들어 있는가?",
+      "definition": "패키지에 analyzers/ 배치, SourceLink, 결정적 빌드, README와 llms.txt가 들어 있고, 작성자 같은 식별 정보가 패키지마다 같고, 라이선스는 license 요소로, 아이콘은 icon 요소로 패키지 안에 두며, 패키지 검증을 통과한다. 0.9에 공개 프리뷰로 낸다",
+      "definitionVersion": 1,
+      "instrument": "src/engine",
+      "baseline": null,
+      "subjectRequired": false,
+      "rule": "absolute",
+      "threshold": "미정",
+      "status": "proposed",
+      "sources": [
+        "roadmap.json 1.0 목표"
+      ],
+      "reviewWhen": "그 마일스톤을 시작하기 전에 정의와 문턱을 정한다",
+      "cadence": "on_release",
+      "history": [
+        {
+          "date": "2026-12-10",
+          "field": "status",
+          "from": "",
+          "to": "proposed",
+          "reason": "마일스톤 계획 검토에서 이 기능이나 목표를 재는 기준이 없음을 찾음"
+        }
+      ]
     }
   ]
 }

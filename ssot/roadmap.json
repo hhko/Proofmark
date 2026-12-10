@@ -267,6 +267,7 @@
     "Microsoft.Testing.Platform 확장",
     "Kiro/Spec Kit/OpenSpec 요구사항 가져오기",
     "유도 생성(targeted, coverage-guided, 퍼저 연동)",
-    "부가 오라클(metamorphic, 차분, 성능 비교)"
+    "부가 오라클(metamorphic, 차분, 성능 비교)",
+    "Proofmark로 저장소 도구 검증(같은 저장소 상태면 같은 판정을 property로)"
   ]
 }
