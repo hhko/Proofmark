@@ -122,19 +122,25 @@ internal static class MatrixDoc
             ? Fill(withGoals, RegionStart, RegionEnd, Summary(m, roadmap, results, sources))
             : null;
 
-    /// <summary>미션과 비전을 재는 기준과 그 현재 판정(results/의 마지막 기록).</summary>
+    /// <summary>미션, 비전, 세 가지 약속을 재는 기준과 그 현재 판정(results/의 마지막 기록).
+    /// 미션과 비전은 roadmap.json의 goalMeasures가, 약속은 각 기준의 promise가 연결을 소유한다.</summary>
     public static string Goals(RoadmapFile roadmap, CriteriaFile criteria, List<Result> results)
     {
         Dictionary<string, Result> last = [with(StringComparer.Ordinal)];
         foreach (var r in results) last[r.Criterion] = r;
         var status = new Dictionary<string, string> { ["proposed"] = "제안", ["hypothesis"] = "가설", ["evidenced"] = "근거 있음", ["retired"] = "폐기" };
-        var sb = new StringBuilder("무엇으로 재나(생성 구역, 원본은 `ssot/roadmap.json`의 `goalMeasures`):\n\n| 목표 | 기준 | 질문 | 마일스톤 | 통과 기준 | 문턱 근거 | 지금 판정 |\n|---|---|---|---|---|---|---|\n");
+        var sb = new StringBuilder("생성 구역입니다. 연결의 원본은 `ssot/roadmap.json`(미션과 비전의 `goalMeasures`)과 `ssot/release-criteria.json`(약속별 `promise`)이고, 판정은 `results/`의 마지막 기록입니다.\n\n| 목표 | 기준 | 질문 | 마일스톤 | 통과 기준 | 문턱 근거 | 지금 판정 |\n|---|---|---|---|---|---|---|\n");
+        void Row(string goal, Criterion c)
+        {
+            var verdict = last.TryGetValue(c.Id, out var r) ? $"{r.Verdict} ({r.Date}, {r.Commit})" : "측정 안 함";
+            sb.Append($"| {goal} | `crit:{c.Id}` | {Cell(c.Question)} | {c.Milestone} | {Cell(c.Threshold)} | {status.GetValueOrDefault(c.Status, c.Status)} | {verdict} |\n");
+        }
         foreach (var g in roadmap.GoalMeasures ?? [])
             foreach (var c in g.Criteria.Select(id => criteria.Criteria.First(x => x.Id == id)))
-            {
-                var verdict = last.TryGetValue(c.Id, out var r) ? $"{r.Verdict} ({r.Date}, {r.Commit})" : "측정 안 함";
-                sb.Append($"| {(g.Goal == "mission" ? "미션" : "비전")} | `crit:{c.Id}` | {Cell(c.Question)} | {c.Milestone} | {Cell(c.Threshold)} | {status.GetValueOrDefault(c.Status, c.Status)} | {verdict} |\n");
-            }
+                Row(g.Goal == "mission" ? "미션" : "비전", c);
+        for (var n = 0; n < roadmap.Promises.Count; n++)
+            foreach (var c in criteria.Criteria.Where(x => x.Promise == roadmap.Promises[n].Id && x.Status != "retired"))
+                Row($"약속 {n + 1}", c);
         return sb.ToString();
     }
 }
