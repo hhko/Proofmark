@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/feature-matrix.json, results/ → dotnet tasks.cs -- matrix render. 직접 편집하지 마세요. -->
 # 기능 비교
 
-지금 마일스톤: `pre-0.1` 0.1 이전 실험.
+지금 마일스톤: `0.1` 결정적 엔진.
 
 ## 비교 버전
 

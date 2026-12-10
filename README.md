@@ -69,7 +69,7 @@ Proofmark는 요구사항마다 결정적인 property 테스트를 붙이고, �
 아직 패키지를 내지 않았습니다.
 
 <!-- generated:features 원본: ssot/feature-matrix.json, results/ → dotnet tasks.cs -- matrix render. 직접 편집하지 마세요. -->
-지금 마일스톤: `pre-0.1` 0.1 이전 실험.
+지금 마일스톤: `0.1` 결정적 엔진.
 
 | 기능 | Proofmark 지금 | Proofmark 1.0 목표 | CsCheck 5.0.2 | FsCheck 3.6.0 | Hedgehog (F#) 2.0.4 | Hypothesis 6.170.33 | ephyra 0.0.1 |
 |---|---|---|---|---|---|---|---|
