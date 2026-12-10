@@ -473,27 +473,44 @@
       "category": "agent",
       "promise": null,
       "milestone": "0.5",
-      "question": "Proofmark가 에이전트의 거짓 green을 줄이는가?",
-      "definition": "정답 테스트를 숨긴 .NET 과제 50개 이상(변이 생성, seed commit–reveal, canary), 과제마다 k=5. Proofmark 사용군과 xUnit만 쓴 대조군의 거짓 green 비율 차이와 과제 단위 bootstrap 95% 신뢰구간",
-      "definitionVersion": 1,
-      "instrument": "src/collab/benchmarks/agent-tasks",
-      "baseline": "xUnit-only arm",
+      "question": "Proofmark가 실제 코드의 거짓 green을 찾아내는가?",
+      "definition": "유명 .NET 오픈소스 사례 연구(0.1 이후 마일스톤마다 대상을 더함)에서 Proofmark property가 찾은 버그 가운데 원저자가 확인한 수와 고친 수, 버그 나이 분포(코드에 들어온 지 1년 안의 버그는 CI를 통과한 새 변경의 거짓 green으로 셈), 명세 조항과 property의 연결률. 커밋에 에이전트 작성 표시가 있으면 따로 센다",
+      "definitionVersion": 2,
+      "instrument": "src/collab/case-studies",
+      "baseline": "대상 프로젝트의 기존 테스트와 CI",
       "subjectRequired": true,
       "rule": "relative",
-      "threshold": "차이 >= 10%p 그리고 95% CI가 0을 포함하지 않음",
+      "threshold": "첫 사례 연구 뒤에 상대 규칙으로 정한다",
       "status": "hypothesis",
       "sources": [
         "https://arxiv.org/abs/2307.04346",
         "https://arxiv.org/abs/2406.12045",
-        "docs/research/release-criteria-research.md"
+        "docs/research/release-criteria-research.md",
+        "https://github.com/datadog-labs/ephyra/blob/main/TROPHIES.md",
+        "experiments/archive/red-check-value/README.md"
       ],
-      "reviewWhen": "`exp:red-check-value` 결론 후",
+      "reviewWhen": "첫 사례 연구 뒤",
       "cadence": "on_release",
       "costBudget": {
         "tokens": 20000000,
         "minutes": 600
       },
-      "history": []
+      "history": [
+        {
+          "date": "2026-12-10",
+          "field": "threshold",
+          "from": "차이 >= 10%p 그리고 95% CI가 0을 포함하지 않음",
+          "to": "첫 사례 연구 뒤에 상대 규칙으로 정한다",
+          "reason": "한 파일 규모의 만든 과제에서는 50회 실행에 거짓 green이 0이라 차이를 잴 수 없었다. 측정 수단을 실제 .NET 오픈소스 사례 연구로 바꾼다(ADR false-green-scope). 측정 전 변경"
+        },
+        {
+          "date": "2026-12-10",
+          "field": "baseline",
+          "from": "xUnit-only arm",
+          "to": "대상 프로젝트의 기존 테스트와 CI",
+          "reason": "한 파일 규모의 만든 과제에서는 50회 실행에 거짓 green이 0이라 차이를 잴 수 없었다. 측정 수단을 실제 .NET 오픈소스 사례 연구로 바꾼다(ADR false-green-scope). 측정 전 변경"
+        }
+      ]
     },
     {
       "id": "stateful.model",

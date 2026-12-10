@@ -32,13 +32,13 @@ internal static class Rules
     public static readonly Rule Schema = new("ssot validate#schema", DocSyntax.Commit + " 4aa6e08");
     public static readonly Rule MessagesParity = new("messages check#parity", "ADR 0010");
     public static readonly Rule ReferenceSources = new("reference check#sources", "ADR 0010");
-    public static readonly Rule MatrixData = new("matrix check#data", "ADR draft-feature-matrix");
-    public static readonly Rule MatrixGenerated = new("matrix check#generated", "ADR draft-feature-matrix");
-    public static readonly Rule CommitSubject = new("commits check#subject", "ADR draft-commit-messages");
-    public static readonly Rule CommitBody = new("commits check#body", "ADR draft-commit-messages");
-    public static readonly Rule CommitLanguage = new("commits check#language", "ADR draft-commit-messages");
-    public static readonly Rule CommitEvidenceRef = new("commits check#evidence-ref", "ADR draft-commit-messages");
-    public static readonly Rule CommitEvidence = new("commits check#evidence", "ADR draft-commit-messages");
+    public static readonly Rule MatrixData = new("matrix check#data", "ADR 0013");
+    public static readonly Rule MatrixGenerated = new("matrix check#generated", "ADR 0013");
+    public static readonly Rule CommitSubject = new("commits check#subject", "ADR 0011");
+    public static readonly Rule CommitBody = new("commits check#body", "ADR 0011");
+    public static readonly Rule CommitLanguage = new("commits check#language", "ADR 0011");
+    public static readonly Rule CommitEvidenceRef = new("commits check#evidence-ref", "ADR 0011");
+    public static readonly Rule CommitEvidence = new("commits check#evidence", "ADR 0011");
 
     /// <summary>모든 규칙. 위 필드보다 뒤에 둔다(정적 필드는 선언 순서로 초기화된다).</summary>
     public static readonly Rule[] All =

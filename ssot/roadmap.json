@@ -69,7 +69,7 @@
     {
       "id": "0.1",
       "name": "결정적 엔진",
-      "scope": "Gen<T> LINQ 조합과 명령형 draw, choice-sequence 통합 축소, property 실행 진입점(동기와 async), 기본 고정 seed, 재현 토큰, 회귀 기억, 사람이 읽는 실패 메시지",
+      "scope": "Gen<T> LINQ 조합과 명령형 draw, choice-sequence 통합 축소, property 실행 진입점(동기와 async), 기본 고정 seed, 재현 토큰, 회귀 기억, 사람이 읽는 실패 메시지, 공개 API에서 생성한 한 쪽짜리 API 요약(llms.txt)",
       "promises": [
         "determinism"
       ],

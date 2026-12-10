@@ -48,7 +48,7 @@ internal static class Matrix
 
     /// <summary>
     /// .NET 동등성 규칙: .NET 패키지 가운데 이만큼이 충실(●)한 기능은 1.0 범위(planned)여야 한다.
-    /// "협업 기능이 없어도 독립 PBT로서 제값을 한다"(README)의 정량 정의다(ADR draft-goal-measures).
+    /// "협업 기능이 없어도 독립 PBT로서 제값을 한다"(README)의 정량 정의다(ADR 0014).
     /// </summary>
     public const int ParityMinimum = 2;
 

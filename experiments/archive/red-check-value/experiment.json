@@ -1,0 +1,24 @@
+{
+  "$schema": "../../../ssot/schemas/experiment.schema.json",
+  "schemaVersion": 2,
+  "id": "red-check-value",
+  "title": "Red 검사가 에이전트의 거짓 green을 줄이는가 (파일럿)",
+  "created": "2026-12-08",
+  "hypothesis": "같은 에이전트(Claude Code claude -p, 모델 claude-sonnet-5-5, effort medium)가 스스로 쓴 테스트로 검증해도, 덜 된 명세, 기존 코드 수정, 명세와 주어진 테스트의 충돌 가운데 적어도 한 조건에서는 숨은 오라클이 틀렸다고 판정하는 완료(거짓 green)가 생긴다. 그 조건에서, 구현 전에 별도 세션이 요구사항만 보고 쓰고 하니스가 잠근 속성 테스트를 통과해야 완료로 인정하면(조건 D) 거짓 green이 줄어든다. 규칙을 다 적은 과제 24개의 시험·보정 실행 14회는 거짓 green 0이었다(README의 설계 변경 2)",
+  "falsification": "실행 전에 확정: (1) 발견 단계(세 묶음, 조건 A, 과제당 1회)에서 거짓 green이 한 번도 나오지 않으면 가설의 앞부분이 refuted이고, 비교 단계를 돌리지 않는다. (2) 비교 단계의 과제 수, 반복 수, 효과 문턱은 발견 결과를 보고 본 실행 승인 전에 README에 등록한다. 등록 전에는 판정하지 않는다. (3) 판정 장비가 과제 2개 이상에서 작동하지 않으면 inconclusive. 파일럿이므로 유의성은 주장하지 않는다",
+  "status": "archived",
+  "started": "2026-12-09",
+  "deadline": "2026-12-09",
+  "criteria": [
+    "agent.false-green",
+    "red.proof",
+    "guard.weakening"
+  ],
+  "verdict": "refuted",
+  "result": "claude-sonnet-5-5, effort medium, 한 파일 규모 과제에서 유효 실행 50회 거짓 green 0. 규칙을 다 적은 과제, 덜 된 명세, 기존 코드 수정, 주어진 테스트와의 충돌 모두 0이었고, 예시만(E), 속성만(PBT), Proofmark 방법 대용품(P) 사이에서도 정확성, 효율, 테스트만으로의 재구현 모두 P가 낫지 않았다. 범위: Proofmark 엔진이 아닌 대용품, 과제당 1회, 한 모델. 외부 연구가 PBT의 필요성과 거짓 green을 보고한 조건(실제 저장소, 여러 파일, 덜 된 이슈, 약한 모델)은 재지 않았다. 다른 모델의 같은 측정은 README의 대상별 결과에 덧붙인다. claude-haiku-5-5의 18회는 셸 명령 거부로 판정하지 못했다. 해석과 후속(실제 .NET 오픈소스 사례 연구)은 ADR 0015",
+  "adr": null,
+  "archiveTag": "exp/red-check-value",
+  "aliases": [
+    "exp-0002"
+  ]
+}

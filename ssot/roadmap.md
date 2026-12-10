@@ -44,7 +44,7 @@
 | 버전 | 이름 | 범위 | 튜토리얼 | 약속 | 고객 | 이 단계에서 새로 통과할 기준 |
 |---|---|---|---|---|---|---|
 | pre-0.1 | 0.1 이전 실험 | 엔진 가설(choice-sequence 축소를 만들 수 있는가)과 가치 가설(red 검사가 에이전트의 거짓 green을 줄이는가)을 반증해 본다. 가치 가설 실험은 0.1 제품 코드를 쓰기 전에 끝낸다 (`exp:choice-sequence-shrink`, `exp:red-check-value`) |  |  |  |  |
-| 0.1 | 결정적 엔진 | Gen<T> LINQ 조합과 명령형 draw, choice-sequence 통합 축소, property 실행 진입점(동기와 async), 기본 고정 seed, 재현 토큰, 회귀 기억, 사람이 읽는 실패 메시지 | T1 `tut:first-property` 첫 property: 주문 금액 계산과 JSON round-trip의 숨은 버그를 찾아 최소 반례로 줄이고, 재현 토큰으로 다시 돌린 뒤 고친다 | `promise:determinism` | `cust:dev` | `det.same-seed`, `det.replay-token`, `det.regression-memory`, `det.no-ambient`, `shrink.vs-cscheck`, `shrink.minimal`, `shrink.cost`, `ux.tutorial-runs`, `ux.persona-walkthrough`, `ux.persona-discrimination`, `repo.doctor`, `repo.longevity-review`, `runner.frameworks` |
+| 0.1 | 결정적 엔진 | Gen<T> LINQ 조합과 명령형 draw, choice-sequence 통합 축소, property 실행 진입점(동기와 async), 기본 고정 seed, 재현 토큰, 회귀 기억, 사람이 읽는 실패 메시지, 공개 API에서 생성한 한 쪽짜리 API 요약(llms.txt) | T1 `tut:first-property` 첫 property: 주문 금액 계산과 JSON round-trip의 숨은 버그를 찾아 최소 반례로 줄이고, 재현 토큰으로 다시 돌린 뒤 고친다 | `promise:determinism` | `cust:dev` | `det.same-seed`, `det.replay-token`, `det.regression-memory`, `det.no-ambient`, `shrink.vs-cscheck`, `shrink.minimal`, `shrink.cost`, `ux.tutorial-runs`, `ux.persona-walkthrough`, `ux.persona-discrimination`, `repo.doctor`, `repo.longevity-review`, `runner.frameworks` |
 | 0.2 | 에이전트 계약 | dotnet tool CLI, JSON 리포트와 스키마, exit code 0/1/2, 처방형 실패 안내(explain 포함), 짧은 에이전트 문서 | T2 `tut:agent-handoff` 에이전트에게 맡기기: `tut:first-property`의 버그를 에이전트가 JSON 리포트만 보고 고친다. brownfield 사례 첫 적용 |  | `cust:agent` | `contract.schema`, `contract.tokens` |
 | 0.3 | 추적 가능한 요구사항 | *.req.md(EARS), 이름+revision ID, hash lock, [Covers]/[Derived], analyzer, 추적 리포트, 요구사항 예시를 항상 도는 명시 예제로. 자기 적용 시작 | T3 `tut:requirements-first` 요구사항에서 시작하기: 주문 요구사항을 *.req.md로 쓰고 property를 연결하고, 요구사항을 고쳐 outdated를 겪어 본다 |  | `cust:pair`, `cust:reviewer` | `trace.analyzer`, `trace.report`, `dogfood.requirements`, `repo.file-split` |
 | 0.4 | Property 품질 게이트 | vacuity 검사(통계와 커버리지 단언), health 검사, 생성기 메타 검증, property 변이 점수 | T4 `tut:no-vacuous-property` 속지 않는 property: 흔한 공허한 property 다섯 가지가 거부되는 것을 보고 고친다. brownfield 두 번째 적용 | `promise:no-vacuous-pass` | `cust:agent`, `cust:reviewer` | `gate.vacuity-recall`, `gate.vacuity-false-positive`, `gate.mutation`, `gate.health` |
@@ -137,7 +137,7 @@
 
 | ID | 마일스톤 | 질문 | 통과 기준 | 상태 | 측정 장비 · 주기 |
 |---|---|---|---|---|---|
-| `agent.false-green` | 0.5 | Proofmark가 에이전트의 거짓 green을 줄이는가? | 차이 >= 10%p 그리고 95% CI가 0을 포함하지 않음 (대비 xUnit-only arm) | 가설 · 재검토: `exp:red-check-value` 결론 후 | `src/collab/benchmarks/agent-tasks` · on_release · LLM |
+| `agent.false-green` | 0.5 | Proofmark가 실제 코드의 거짓 green을 찾아내는가? | 첫 사례 연구 뒤에 상대 규칙으로 정한다 (대비 대상 프로젝트의 기존 테스트와 CI) | 가설 · 재검토: 첫 사례 연구 뒤 | `src/collab/case-studies` · on_release · LLM |
 
 ### stateful
 

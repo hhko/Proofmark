@@ -1,8 +1,0 @@
-{
-  "level": "L2",
-  "rules": 10,
-  "interactions": 2,
-  "edgesNotInExamples": 6,
-  "stateful": false,
-  "modifiesExisting": false
-}

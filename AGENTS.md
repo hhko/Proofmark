@@ -7,7 +7,7 @@
 
 - 모든 작업은 `dotnet tasks.cs -- <명령>`입니다(Linux, macOS: `./tasks.cs <명령>`). 셸 스크립트는 두지 않습니다. 명령 목록은 `dotnet tasks.cs -- help`.
 - 처음 받으면 `dotnet tasks.cs -- hooks install`. 커밋 전에 doctor가 돌고, `tools/`가 바뀌면 도구 테스트(`dotnet test --project tools/RepoTools.Tests`)도 돕니다. 손으로 돌릴 때는 `dotnet tasks.cs -- doctor`.
-- 작업은 마일스톤 단위로 끊습니다. 지금 마일스톤은 `ssot/roadmap.json`의 `current`입니다. 닫을 때는 차례로: `release check --milestone <ms>`가 0, 그 마일스톤의 초안 ADR을 모두 `adr accept`, `v<ms>` 태그, 비교표 재평가(`reference outdated`로 새 버전 확인, `ssot/feature-matrix.json` 갱신, `matrix render`), LLM 평가 대상 재확인(LLM을 쓰는 실험마다 하니스의 `subjects outdated`, 새 모델이면 대상을 더해 다시 잰다), `current`를 다음 마일스톤으로. (검사: 리뷰) (이유: `ADR draft-feature-matrix`)
+- 작업은 마일스톤 단위로 끊습니다. 지금 마일스톤은 `ssot/roadmap.json`의 `current`입니다. 닫을 때는 차례로: `release check --milestone <ms>`가 0, 그 마일스톤의 초안 ADR을 모두 `adr accept`, `v<ms>` 태그, 비교표 재평가(`reference outdated`로 새 버전 확인, `ssot/feature-matrix.json` 갱신, `matrix render`), LLM 평가 대상 재확인(LLM을 쓰는 실험마다 하니스의 `subjects outdated`, 새 모델이면 대상을 더해 다시 잰다), `current`를 다음 마일스톤으로. (검사: 리뷰) (이유: `ADR 0013`)
 - 원본의 위치는 `ssot/README.md`, 폴더의 분류는 `docs/repo-layout.md`, 결정 목록은 `docs/decisions.md`에 있습니다.
 - 모든 기능은 `README.md`의 세 가지 약속에 비추어 판단합니다(`ADR 0005`).
 - 도구 출력은 영어가 기본입니다. 한국어로 보려면 `REPOTOOLS_LANG=ko`.
@@ -43,4 +43,4 @@ ADR 없는 결정 (줄마다 이유 표시):
 - 패키지 라이선스는 **MIT**, `Copyright (c) 2026 The Proofmark Authors`입니다(기여자는 git 기록). NOTICE 파일은 두지 않습니다. (이유: 커밋 4c55079)
 - 협업 계층의 경로는 `dotnet tool` CLI가 먼저입니다(종료 코드 0 통과, 1 실패, 2 남은 작업, JSON 리포트)와 짧은 에이전트 문서(AGENTS.md, llms.txt, 한 쪽짜리 skill). MCP 서버는 나중에 같은 계약을 감쌉니다. (이유: 커밋 4c55079)
 - 엔진은 테스트 프레임워크와 무관합니다. 실패한 속성은 예외를 던지므로 xUnit, NUnit, MSTest, TUnit에서 어댑터 없이 돕니다. MVP에는 어댑터를 두지 않고, 다음 후보는 Microsoft.Testing.Platform 확장입니다. (이유: 커밋 4c55079)
-- 런타임 코드의 대상은 net11.0만, C# 15(`LangVersion=15`), AOT·트리밍 호환(소스 생성기, 리플렉션 없음)입니다. 컴파일러가 불러오는 구성 요소(소스 생성기, 분석기)만 `IsRoslynComponent=true`와 netstandard2.0을 씁니다. C# 15 문법은 빌드가 오류로 강제합니다. (이유: `ADR draft-csharp15-enforcement`)
+- 런타임 코드의 대상은 net11.0만, C# 15(`LangVersion=15`), AOT·트리밍 호환(소스 생성기, 리플렉션 없음)입니다. 컴파일러가 불러오는 구성 요소(소스 생성기, 분석기)만 `IsRoslynComponent=true`와 netstandard2.0을 씁니다. C# 15 문법은 빌드가 오류로 강제합니다. (이유: `ADR 0012`)
