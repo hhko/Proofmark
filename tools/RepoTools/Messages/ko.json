@@ -304,5 +304,8 @@
   "plan.tooManyDesigns": "마일스톤 {milestone}이 설계 묶음 {count}개를 엽니다(최대 {max}, 가설): {p}. 범위를 줄이거나 묶음을 옮기세요",
   "plan.skeletonGap": "첫 마일스톤 {milestone}에 {goal}에 기여하는 기능이 없습니다. 첫 마일스톤은 미션과 모든 약속을 얇게 관통하는 골격이어야 합니다",
   "plan.designOpen": "설계 묶음 {id}가 {milestone}에 시작했지만 결정이 모두 수락되지 않았습니다: {p}",
-  "rule.matrix check#plan": "마일스톤은 ssot/feature-matrix.json의 연결과 roadmap.json designs에서 따라 나온다. 연결한 기준은 기능보다 이르게 요구하지 않고, 필요한 기능은 늦지 않게 오고, 설계 묶음과 위험 실험이 실재하고, 현재 마일스톤이 기능에 이르기 전에 위험 실험이 결론 나고, planned 기능은 목표에 기여하고, 기능을 더하는 마일스톤에는 튜토리얼이 있고, 마일스톤 하나가 여는 설계 묶음 수에 상한이 있고, 첫 마일스톤은 미션과 모든 약속에 기여한다. release check는 결정이 수락되지 않은 설계 묶음을 남은 작업으로 알린다."
+  "rule.matrix check#plan": "마일스톤은 ssot/feature-matrix.json의 연결과 roadmap.json designs에서 따라 나온다. 연결한 기준은 기능보다 이르게 요구하지 않고, 필요한 기능은 늦지 않게 오고, 설계 묶음과 위험 실험이 실재하고, 현재 마일스톤이 기능에 이르기 전에 위험 실험이 결론 나고, planned 기능은 목표에 기여하고, 기능을 더하는 마일스톤에는 튜토리얼이 있고, 마일스톤 하나가 여는 설계 묶음 수에 상한이 있고, 첫 마일스톤은 미션과 모든 약속에 기여한다. release check는 결정이 수락되지 않은 설계 묶음을 남은 작업으로 알린다.",
+  "links.broken": "링크 대상 '{target}'은 git이 추적하는 파일이나 폴더가 아닙니다",
+  "links.unlinked": "'{path}'는 저장소에 있으니 링크로 씁니다(refs fix가 고칩니다)",
+  "rule.refs check#link": "문서의 상대 링크는 git이 추적하는 파일이나 폴더를 가리킨다. 안내 문서(README.md, docs/how-we-work.md)에서 백틱으로 쓴 저장소 경로가 실재하면 링크로 건다. refs fix가 링크를 걸고, 생성기도 같은 함수를 쓴다."
 }

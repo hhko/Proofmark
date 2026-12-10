@@ -1,4 +1,5 @@
 using System.Text;
+using RepoTools.Core;
 using RepoTools.Quality;
 using RepoTools.Reference;
 
@@ -43,8 +44,8 @@ internal static class MatrixDoc
     static string Current(RoadmapFile r) =>
         r.Milestones.FirstOrDefault(m => m.Id == r.Current) is { } m ? $"`{m.Id}` {m.Name}" : $"`{r.Current}`";
 
-    static string Legend(MatrixFile m) =>
-        $"기호: ● 충실, ◐ 일부만 또는 제약 있음, ○ 없음, – 해당 없음. Proofmark 칸은 연결된 출시 기준 가운데 `results/`에 통과로 기록된 수입니다. 다른 패키지 칸은 {m.Assessment.Date}에 사람이 판단한 값입니다(`{m.Assessment.Source}`).\n";
+    static string Legend(MatrixFile m, string doc) =>
+        $"기호: ● 충실, ◐ 일부만 또는 제약 있음, ○ 없음, – 해당 없음. Proofmark 칸은 연결된 출시 기준 가운데 {Links.Link("results/", doc, Links.Tracked)}에 통과로 기록된 수입니다. 다른 패키지 칸은 {m.Assessment.Date}에 사람이 판단한 값입니다({Links.Link(m.Assessment.Source, doc, Links.Tracked)}).\n";
 
     static void Table(StringBuilder sb, MatrixFile m, List<MatrixPackage> packages, List<Result> results, SourcesFile sources, bool full)
     {
@@ -84,10 +85,10 @@ internal static class MatrixDoc
         var sb = new StringBuilder();
         sb.Append($"지금 마일스톤: {Current(roadmap)}.\n\n");
         Table(sb, m, [.. m.Packages.Where(p => p.Summary)], results, sources, full: false);
-        sb.Append('\n').Append(Legend(m));
+        sb.Append('\n').Append(Legend(m, ReadmePath));
         sb.Append("\n측정값\n\n");
         Measurements(sb, m, full: false);
-        sb.Append($"\n패키지 {m.Packages.Count}개 전체와 비교 버전, 고정 커밋, 기준 연결은 `{DocPath}`에 있습니다.\n");
+        sb.Append($"\n패키지 {m.Packages.Count}개 전체와 비교 버전, 고정 커밋, 기준 연결은 {Links.Link(DocPath, ReadmePath, Links.Tracked)}에 있습니다.\n");
         return sb.ToString();
     }
 
@@ -101,7 +102,7 @@ internal static class MatrixDoc
             sb.Append($"| {Cell(p.Name)} | {Cell(p.Language)} | {p.Version ?? "기록 없음"} | {Commit(p, sources)} | `{p.Reference}` |\n");
         sb.Append("\n상류에 새 버전이 나왔는지는 `dotnet tasks.cs -- reference outdated`로 봅니다(네트워크 필요, doctor에 들지 않음). 재평가는 마일스톤을 닫을 때 합니다.\n\n## 기능\n\n");
         Table(sb, m, m.Packages, results, sources, full: true);
-        sb.Append('\n').Append(Legend(m));
+        sb.Append('\n').Append(Legend(m, DocPath));
         sb.Append("\n## 측정값\n\n");
         Measurements(sb, m, full: true);
         return sb.ToString();

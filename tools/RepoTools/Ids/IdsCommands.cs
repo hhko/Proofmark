@@ -95,6 +95,8 @@ internal static partial class IdsCommands
             for (var i = 0; i < lines.Length; i++)
                 foreach (var p in Inspect(path, lines[i], known, out _))
                     problems.Add($"{path}:{i + 1}: {p}");
+            if (path.EndsWith(".md", StringComparison.Ordinal))
+                problems.AddRange(Links.Problems(path, lines, Links.Tracked, out _));
         }
         var rendered = Repo.P(Ids.DecisionsPath);
         if (!File.Exists(rendered) || File.ReadAllText(rendered).ReplaceLineEndings("\n") != Ids.RenderDecisions(adrs))
@@ -130,6 +132,12 @@ internal static partial class IdsCommands
             {
                 Inspect(path, lines[i], known, out var fixedLine);
                 if (fixedLine != lines[i]) { lines[i] = fixedLine; edits++; }
+            }
+            if (path.EndsWith(".md", StringComparison.Ordinal))
+            {
+                Links.Problems(path, lines, Links.Tracked, out var linked);
+                edits += linked.Where((l, i) => l != lines[i]).Count();
+                lines = linked;
             }
             if (edits == 0) continue;
             changed++;

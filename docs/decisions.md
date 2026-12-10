@@ -25,4 +25,5 @@ ADR(결정 기록)의 목록입니다. ADR은 결정의 이유만 담습니다. 
 | `ADR draft-milestone-slicing` | 마일스톤은 미션에서 기능까지의 연결에서 계산하고, 나누는 기준을 도구가 검사한다 | 초안 | `ADR 0013`을 보완 | ssot/adr/draft-milestone-slicing.md |
 | `ADR draft-mission-two-layers` | 미션은 두 층으로 잰다: 버그를 찾는가, 그리고 PBT 자체의 거짓 green을 줄이는가 | 초안 | `ADR 0015`을 보완 | ssot/adr/draft-mission-two-layers.md |
 | `ADR draft-parallel-determinism` | 병렬 테스트는 상태 테스트와 함께 설계하고, 결정적 스케줄러 없이는 내지 않는다 | 초안 | `ADR 0001`을 보완 | ssot/adr/draft-parallel-determinism.md |
+| `ADR draft-path-links` | 안내 문서의 저장소 경로는 실재할 때 링크로 걸고, 도구가 판단한다 | 초안 |  | ssot/adr/draft-path-links.md |
 | `ADR draft-product-identifiers` | 제품 식별자: property ID, 재현 토큰, 회귀 기억, 리포트, 요구사항 연결 | 초안 | `ADR 0004`을 보완, `ADR 0008`을 보완 | ssot/adr/draft-product-identifiers.md |

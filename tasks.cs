@@ -6,6 +6,7 @@
 #:include tools/RepoTools/Core/Cli.cs
 #:include tools/RepoTools/Core/DocSyntax.cs
 #:include tools/RepoTools/Core/Hooks.cs
+#:include tools/RepoTools/Core/Links.cs
 #:include tools/RepoTools/Core/Msg.cs
 #:include tools/RepoTools/Core/Proc.cs
 #:include tools/RepoTools/Core/Repo.cs

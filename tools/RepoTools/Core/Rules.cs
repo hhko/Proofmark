@@ -21,6 +21,7 @@ internal static class Rules
     public static readonly Rule AdrRelation = new("refs check#adr-relation", "ADR 0009");
     public static readonly Rule AdrFrozen = new("refs check#adr-frozen", "ADR 0009");
     public static readonly Rule Snapshot = new("refs check#snapshot", "ADR 0009");
+    public static readonly Rule PathLink = new("refs check#link", "ADR draft-path-links");
     public static readonly Rule RootRegistered = new("layout check#root-registered", "ADR 0007");
     public static readonly Rule RecordAppendOnly = new("layout check#record-append-only", "ADR 0006");
     public static readonly Rule ProductExperiment = new("layout check#product-experiment", "ADR 0007");
@@ -51,6 +52,7 @@ internal static class Rules
         AdrRelation,
         AdrFrozen,
         Snapshot,
+        PathLink,
         RootRegistered,
         RecordAppendOnly,
         ProductExperiment,

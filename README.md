@@ -11,7 +11,7 @@ Proofmark는 .NET 11 / C# 15용 property-based testing 패키지입니다. 요�
 코딩 에이전트는 코드와 그 코드의 테스트를 함께 씁니다. 에이전트가 코드에서 놓친 경우는 테스트에서도 놓치기 쉽습니다. 그래서 테스트가 모두 통과해도 코드가 틀릴 수 있고, 우리는 이것을 **거짓 green**이라고 부릅니다.
 
 - 작은 과제에서는 드뭅니다. 우리 실험에서 한 파일 규모 과제 50회는 거짓 green이 0이었습니다(`exp:red-check-value`).
-- 실제 저장소에서는 흔합니다. 한 연구는 실제 저장소의 이슈에서 테스트를 통과한 패치의 7.8~29.6%가 틀렸다고 보고했습니다(`docs/research/llm-false-green-research.md`). [ephyra](https://github.com/datadog-labs/ephyra)가 오픈소스 27곳에서 찾아 보고한 버그 중 나이를 기록한 478건을 보면, 249건이 코드에 들어온 지 1년이 안 된 변경이었습니다. 모두 CI와 리뷰를 통과해 병합된 코드입니다.
+- 실제 저장소에서는 흔합니다. 한 연구는 실제 저장소의 이슈에서 테스트를 통과한 패치의 7.8~29.6%가 틀렸다고 보고했습니다([`docs/research/llm-false-green-research.md`](docs/research/llm-false-green-research.md)). [ephyra](https://github.com/datadog-labs/ephyra)가 오픈소스 27곳에서 찾아 보고한 버그 중 나이를 기록한 478건을 보면, 249건이 코드에 들어온 지 1년이 안 된 변경이었습니다. 모두 CI와 리뷰를 통과해 병합된 코드입니다.
 
 에이전트가 쓴 코드를 사람이 전부 다시 읽으면 에이전트에게 맡긴 시간을 그대로 돌려줘야 합니다. 대신 에이전트가 고르지 않은 입력으로 요구사항을 검사하고, 누구든 그 판정을 같은 결과로 재현할 수 있게 합니다.
 
@@ -35,7 +35,7 @@ Proofmark는 요구사항마다 결정적인 property 테스트를 붙이고, �
 
 ## 무엇으로 재나
 
-미션, 비전, 약속마다 출시 기준을 하나 이상 연결했습니다. 문턱 근거가 "가설"인 기준은 아직 근거 있는 문턱값이 없어서, 첫 측정 뒤에 정합니다. 미션은 실제 .NET 오픈소스 사례 연구에서 두 층으로 잽니다. Proofmark property가 버그를 찾는지, 그리고 에이전트가 쓴 property가 아무것도 증명하지 못하면서 통과하는 경우를 Proofmark의 관문이 막는지입니다. 두 번째 층은 다른 PBT 패키지에 없는 몫입니다(`ADR draft-mission-two-layers`).
+미션, 비전, 약속마다 출시 기준을 하나 이상 연결했습니다. 문턱 근거가 "가설"인 기준은 아직 근거 있는 문턱값이 없어서, 첫 측정 뒤에 정합니다. 미션은 실제 .NET 오픈소스 사례 연구에서 두 층으로 잽니다. Proofmark property가 버그를 찾는지, 그리고 에이전트가 쓴 property가 아무것도 증명하지 못하면서 통과하는 경우를 Proofmark의 관문이 막는지입니다. 두 번째 층은 다른 PBT 패키지에 없는 몫입니다([`ADR draft-mission-two-layers`](docs/decisions.md)).
 
 <!-- generated:goal-measures 원본: ssot/roadmap.json, ssot/release-criteria.json, results/ → dotnet tasks.cs -- matrix render. 직접 편집하지 마세요. -->
 | 목표 | 기준 | 질문 | 마일스톤 | 통과 기준 | 문턱 근거 | 지금 판정 |
@@ -101,7 +101,7 @@ Proofmark는 요구사항마다 결정적인 property 테스트를 붙이고, �
 | red 증명 (신규) | ○ 0/1 | 0.1 | ○ | ○ | ○ | ○ | ○ |
 | 승인 잠금과 약화 탐지 (신규) | ○ 0/3 | 0.6 | ○ | ○ | ○ | ○ | ○ |
 
-기호: ● 충실, ◐ 일부만 또는 제약 있음, ○ 없음, – 해당 없음. Proofmark 칸은 연결된 출시 기준 가운데 `results/`에 통과로 기록된 수입니다. 다른 패키지 칸은 2026-12-08에 사람이 판단한 값입니다(`src/engine/docs/research/pbt-feature-catalog.md`).
+기호: ● 충실, ◐ 일부만 또는 제약 있음, ○ 없음, – 해당 없음. Proofmark 칸은 연결된 출시 기준 가운데 `results/`에 통과로 기록된 수입니다. 다른 패키지 칸은 2026-12-08에 사람이 판단한 값입니다([`src/engine/docs/research/pbt-feature-catalog.md`](src/engine/docs/research/pbt-feature-catalog.md)).
 
 측정값
 
@@ -111,16 +111,34 @@ Proofmark는 요구사항마다 결정적인 property 테스트를 붙이고, �
 | 둘 다 최소에 도달한 실행의 축소 호출 수 비율 중앙값(Proofmark ÷ CsCheck) | 실험 엔진(제품 아님) | 0.30 | CsCheck 5.0.2 (iter 1e5): 1 (기준) | `exp:choice-sequence-shrink` · e8e5266 · 2026-12-08 |
 | 같은 seed로 두 번 돌린 결과 파일이 바이트 단위로 같은가 | 실험 엔진(제품 아님) | 같음 | – | `exp:choice-sequence-shrink` · e8e5266 · 2026-12-08 |
 
-패키지 17개 전체와 비교 버전, 고정 커밋, 기준 연결은 `docs/feature-matrix.md`에 있습니다.
+패키지 17개 전체와 비교 버전, 고정 커밋, 기준 연결은 [`docs/feature-matrix.md`](docs/feature-matrix.md)에 있습니다.
 <!-- /generated:features -->
+
+## 이 저장소가 일하는 방식
+
+이 저장소도 코딩 에이전트와 함께 개발합니다. 그래서 Proofmark가 약속하는 원리로 일합니다. 사람이 기억해야 할 규칙은 검사로 옮기고, 판정은 원본에서 다시 계산합니다. 미션에서 태그까지 한 사슬로 이어지고, 사슬이 끊기면 커밋이 막힙니다.
+
+```mermaid
+flowchart LR
+    A["미션과 비전"] --> B["약속과<br/>목표 지표"]
+    B --> C["기능의 연결"]
+    C --> D["마일스톤"]
+    D --> E["출시 기준"]
+    E --> F["측정 기록"]
+    F --> G["release check"]
+    G --> H["태그"]
+```
+
+결정적인 것은 검사, 생성 문서, 출시 판정입니다. 무엇을 만들지는 사람이 정하고, 에이전트의 작업 자체는 비결정적입니다. 커밋, push, 마일스톤 닫기 때 무엇이 도는지는 [`docs/how-we-work.md`](docs/how-we-work.md)에 있습니다.
 
 ## 저장소 둘러보기
 
-- 폴더마다 무엇이 있고 어떻게 다루는지: `docs/repo-layout.md`(생성 문서, 원본은 `ssot/layout.json`)
-- 원본 파일의 지도: `ssot/README.md`
-- 결정과 그 이유: `docs/decisions.md`
-- 에이전트와 기여자의 규칙: `AGENTS.md`. 시작은 `dotnet tasks.cs -- hooks install`, 점검은 `dotnet tasks.cs -- doctor`
+- 일하는 방식과 사건마다 도는 검사: [`docs/how-we-work.md`](docs/how-we-work.md)
+- 폴더마다 무엇이 있고 어떻게 다루는지: [`docs/repo-layout.md`](docs/repo-layout.md)(생성 문서, 원본은 [`ssot/layout.json`](ssot/layout.json))
+- 원본 파일의 지도: [`ssot/README.md`](ssot/README.md)
+- 결정과 그 이유: [`docs/decisions.md`](docs/decisions.md)
+- 에이전트와 기여자의 규칙: [`AGENTS.md`](AGENTS.md). 시작은 `dotnet tasks.cs -- hooks install`, 점검은 `dotnet tasks.cs -- doctor`
 
 ## 라이선스
 
-MIT. `LICENSE`를 보세요.
+MIT. [`LICENSE`](LICENSE)를 보세요.

@@ -59,7 +59,7 @@
 | red 증명 (신규) | ○ 0/1 | 0.1 | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ◐(make_neg) | ◐(fails) | ○ | ○ | `crit:red.proof` | 약속 3. 구현 전 stub에서 실패한 기록이 있어야 green을 증거로 인정한다. 조사한 17개 패키지에 구현이 없다(`src/engine/docs/research/pbt-feature-catalog.md` 5절) |
 | 승인 잠금과 약화 탐지 (신규) | ○ 0/3 | 0.6 | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | `crit:guard.weakening`, `crit:agent.false-green`, `crit:flow.two-stage` | 승인된 property를 잠그고, 약하게 바꾸면 잡고, 요구사항 승인과 property 승인을 두 단계로 나눈다. 조사한 17개 패키지에 구현이 없다(`src/engine/docs/research/pbt-feature-catalog.md` 5절) |
 
-기호: ● 충실, ◐ 일부만 또는 제약 있음, ○ 없음, – 해당 없음. Proofmark 칸은 연결된 출시 기준 가운데 `results/`에 통과로 기록된 수입니다. 다른 패키지 칸은 2026-12-08에 사람이 판단한 값입니다(`src/engine/docs/research/pbt-feature-catalog.md`).
+기호: ● 충실, ◐ 일부만 또는 제약 있음, ○ 없음, – 해당 없음. Proofmark 칸은 연결된 출시 기준 가운데 `results/`에 통과로 기록된 수입니다. 다른 패키지 칸은 2026-12-08에 사람이 판단한 값입니다([`src/engine/docs/research/pbt-feature-catalog.md`](../src/engine/docs/research/pbt-feature-catalog.md)).
 
 ## 측정값
 

@@ -204,6 +204,11 @@ internal static class RuleCases
         Green(Rules.MilestonePlan, "repository plan", () => Matrix.Plan.Lint(MatrixSource.Value, Roadmap.Value, Criteria.Value, MatrixCommands.ExperimentStatus())),
         Green(Rules.MilestonePlan, "release before any design starts", () => Matrix.Plan.OpenDesigns(MatrixSource.Value, Roadmap.Value, "pre-0.1")),
 
+        Red(Rules.PathLink, "broken relative link", () => Links.Problems("docs/x.md", ["see [a](../nope.md)"], Links.Expand(["docs/x.md", "README.md"]), out _)),
+        Red(Rules.PathLink, "existing path in a guide without a link", () => Links.Problems("README.md", ["see `docs/x.md`"], Links.Expand(["docs/x.md", "README.md"]), out _)),
+        Green(Rules.PathLink, "linked path and missing path in backticks", () => Links.Problems("README.md", ["see [`docs/x.md`](docs/x.md) and `results/`", "```", "`docs/x.md`", "```"], Links.Expand(["docs/x.md", "README.md"]), out _)),
+        Green(Rules.PathLink, "backticks outside guides stay as they are", () => Links.Problems("docs/y.md", ["see `docs/x.md` and [up](../README.md)"], Links.Expand(["docs/x.md", "docs/y.md", "README.md"]), out _)),
+
         Red(Rules.MatrixGenerated, "README table edited by hand", () => MatrixGenerated(r => r.Replace("| ○ 0/3 | 0.1 |", "| ● 3/3 | 0.1 |"))),
         Red(Rules.MatrixGenerated, "goal measures edited by hand", () => MatrixGenerated(r => r.Replace("| 측정 안 함 |", "| pass |"))),
         Red(Rules.MatrixGenerated, "README without region", () => MatrixGenerated(r => r.Replace(MatrixDoc.RegionStart, ""))),
