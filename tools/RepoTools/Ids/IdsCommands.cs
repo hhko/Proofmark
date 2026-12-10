@@ -112,7 +112,18 @@ internal static partial class IdsCommands
             if (File.ReadAllText(Repo.P(adr.Path)).ReplaceLineEndings("\n") is var t && Ids.WithBanner(t, Ids.Banner(adr, adrs, t, milestones)) != t)
                 problems.Add(Rules.Tag(Rules.AdrRelation, Msg.T("refs.bannerStale", ("adrPath", adr.Path))));
         foreach (var p in problems) Console.WriteLine("✗ " + p);
-        foreach (var d in adrs.Where(x => x.IsDraft)) Console.WriteLine(Msg.T("refs.draft", ("dPath", d.Path), ("slug", d.Slug)));
+        // 안내는 초안의 범주가 고른 수락 사건에서 만든다. 범주 이름을 문구에 다시 적지 않는다(ADR 0019).
+        var accepts = Ids.LoadAdrScopes().GroupBy(x => x.Id).ToDictionary(g => g.Key, g => g.First().Accept, StringComparer.Ordinal);
+        foreach (var d in adrs.Where(x => x.IsDraft))
+        {
+            var key = accepts.GetValueOrDefault(d.Scope) switch
+            {
+                Ids.BundleClose => "refs.draftBundleClose",
+                Ids.FirstEnforcement => "refs.draftFirstEnforcement",
+                _ => "refs.draftUnknown",
+            };
+            Console.WriteLine(Msg.T(key, ("dPath", d.Path), ("slug", d.Slug), ("scope", d.Scope)));
+        }
         Console.WriteLine(problems.Count == 0
             ? Msg.T("refs.ok", ("adrsCount", adrs.Count), ("expsCount", known.Exps.Count), ("critsCount", known.Crits.Count), ("filesCount", files.Count))
             : Msg.T("refs.problems", ("problemsCount", problems.Count), ("ignoreMarker", Ids.IgnoreMarker)));
