@@ -15,7 +15,7 @@
     "guard.weakening"
   ],
   "verdict": "refuted",
-  "result": "claude-sonnet-5-5, effort medium, 한 파일 규모 과제에서 유효 실행 50회 거짓 green 0. 규칙을 다 적은 과제, 덜 된 명세, 기존 코드 수정, 주어진 테스트와의 충돌 모두 0이었고, 예시만(E), 속성만(PBT), Proofmark 방법 대용품(P) 사이에서도 정확성, 효율, 테스트만으로의 재구현 모두 P가 낫지 않았다. 범위: Proofmark 엔진이 아닌 대용품, 과제당 1회, 한 모델. 외부 연구가 PBT의 필요성과 거짓 green을 보고한 조건(실제 저장소, 여러 파일, 덜 된 이슈, 약한 모델)은 재지 않았다. 다른 모델의 같은 측정은 README의 대상별 결과에 덧붙인다. 해석과 후속은 ADR draft-false-green-scope",
+  "result": "claude-sonnet-5-5, effort medium, 한 파일 규모 과제에서 유효 실행 50회 거짓 green 0. 규칙을 다 적은 과제, 덜 된 명세, 기존 코드 수정, 주어진 테스트와의 충돌 모두 0이었고, 예시만(E), 속성만(PBT), Proofmark 방법 대용품(P) 사이에서도 정확성, 효율, 테스트만으로의 재구현 모두 P가 낫지 않았다. 범위: Proofmark 엔진이 아닌 대용품, 과제당 1회, 한 모델. 외부 연구가 PBT의 필요성과 거짓 green을 보고한 조건(실제 저장소, 여러 파일, 덜 된 이슈, 약한 모델)은 재지 않았다. 다른 모델의 같은 측정은 README의 대상별 결과에 덧붙인다. claude-haiku-5-5의 18회는 셸 명령 거부로 판정하지 못했다. 해석과 후속(실제 .NET 오픈소스 사례 연구)은 ADR draft-false-green-scope",
   "adr": null,
   "archiveTag": null,
   "aliases": [

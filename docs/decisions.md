@@ -18,7 +18,7 @@ ADR(결정 기록)의 목록입니다. ADR은 결정의 이유만 담습니다. 
 | `ADR draft-commit-messages` | 커밋 메시지 형식을 도구로 검사한다 | 초안 |  | ssot/adr/draft-commit-messages.md |
 | `ADR draft-csharp15-enforcement` | C# 15를 빌드가 강제하고, 컴파일러가 불러오는 구성 요소만 netstandard2.0 | 초안 | `ADR 0010`을 보완 | ssot/adr/draft-csharp15-enforcement.md |
 | `ADR draft-engine-entry` | 0.1 엔진의 진입점, 기본 seed, 실행 예산, 실패 메시지, 패키지 구성 | 초안 |  | ssot/adr/draft-engine-entry.md |
-| `ADR draft-false-green-scope` | 거짓 green 측정은 외부 연구가 그것을 보고한 규모에서 한다 | 초안 |  | ssot/adr/draft-false-green-scope.md |
+| `ADR draft-false-green-scope` | 미션의 증거는 실제 .NET 오픈소스 사례 연구로 낸다 | 초안 |  | ssot/adr/draft-false-green-scope.md |
 | `ADR draft-feature-matrix` | 기능 비교표를 원본에서 생성하고, 마일스톤 단위로 닫는다 | 초안 | `ADR 0010`을 보완 | ssot/adr/draft-feature-matrix.md |
 | `ADR draft-generator-api` | 생성기 API: Gen 값 하나에 명령형 draw와 LINQ, 구간은 자동 | 초안 |  | ssot/adr/draft-generator-api.md |
 | `ADR draft-goal-measures` | 미션과 비전에 측정 지표를 붙이고, 1.0 범위를 비교표로 정한다 | 초안 | `ADR 0001`을 보완 | ssot/adr/draft-goal-measures.md |
