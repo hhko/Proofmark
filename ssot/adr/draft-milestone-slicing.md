@@ -1,5 +1,5 @@
 ---
-amends: [0013]
+amends: [0006, 0013, 0014]
 ---
 
 # 마일스톤은 미션에서 기능까지의 연결에서 계산하고, 나누는 기준을 도구가 검사한다
@@ -58,5 +58,6 @@ amends: [0013]
 
 - `ssot/feature-matrix.json` 기능에 `serves`, `requires`, `design`, `risks`가 생긴다. `ssot/roadmap.json`은 스키마 버전 3이 되고, 마일스톤의 `scope`가 `goal`로 바뀌며 `designs`가 생긴다.
 - `ssot/roadmap.md`의 마일스톤 표에 새 기능과 크기(기능 수, 기준 수, 새 설계 묶음 수)가 생성되고, 설계 묶음 표가 생긴다.
+- 이전 ADR에 적힌 마일스톤 번호는 재계산 결과로 바뀐다. `ADR 0014`의 기능별 배정(async, explain, 명시 예제, 통계 등)과 `ADR 0006`의 자기 적용 시작(0.3에서 0.4로)이 그렇다. 지금 배정은 `ssot/roadmap.md`가 생성한다.
 - `ADR 0001`이 뒤로 미룬 병렬 테스트는 0.8로 들어온다(`ADR draft-parallel-determinism`).
 - 0.1이 가장 많은 설계를 연다. 핵심 계약 묶음 하나에 초안 ADR 셋(`ADR draft-engine-entry`, `ADR draft-generator-api`, `ADR draft-product-identifiers`)이 들어 있고, 모두 0.1을 닫기 전에 수락해야 한다.

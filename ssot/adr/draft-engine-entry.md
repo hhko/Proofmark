@@ -6,7 +6,7 @@ amends: []
 
 ## 배경
 
-0.1 범위(`ssot/roadmap.json`)에는 property 실행 진입점, 기본 고정 seed, 사람이 읽는 실패 메시지가 있다. property ID는 소스 생성기가 잡기로 했고(`ADR draft-product-identifiers`), 생성기 API는 `ADR draft-generator-api`가 정했다. 엔진은 테스트 프레임워크와 무관하고 실패하면 예외를 던진다(AGENTS.md의 결정). 결정성은 세 가지 약속의 하나다(`ADR 0005`).
+0.1 골격(`ssot/roadmap.md`의 마일스톤 표)에는 property 실행 진입점(러너), 기본 고정 seed(env 설정), 실패 메시지와 JSON 리포트가 있다. property ID는 소스 생성기가 잡기로 했고(`ADR draft-product-identifiers`), 생성기 API는 `ADR draft-generator-api`가 정했다. 엔진은 테스트 프레임워크와 무관하고 실패하면 예외를 던진다(AGENTS.md의 결정). 결정성은 세 가지 약속의 하나다(`ADR 0005`).
 
 ## 결정
 
