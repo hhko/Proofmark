@@ -2,7 +2,12 @@ namespace RepoTools.Core;
 
 internal static class Repo
 {
-    public static string Root => field ??= Environment.GetEnvironmentVariable("REPOTOOLS_ROOT") ?? FindRoot();
+    /// <summary>저장소 루트. 커밋 전 hook은 스테이징한 내용을 꺼낸 임시 작업 트리로 잠시 바꾼다(Hooks.StagedDoctor).</summary>
+    public static string Root
+    {
+        get => field ??= Environment.GetEnvironmentVariable("REPOTOOLS_ROOT") ?? FindRoot();
+        set;
+    }
 
     /// <summary>
     /// tasks.cs로 실행하면 실행 파일이 임시 캐시 폴더에 있으므로 진입 파일의 폴더(EntryPointFileDirectoryPath)를 먼저 본다.

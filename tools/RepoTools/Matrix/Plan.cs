@@ -4,7 +4,7 @@ using RepoTools.Quality;
 namespace RepoTools.Matrix;
 
 /// <summary>
-/// 마일스톤을 나누는 규칙(ADR draft-milestone-slicing). 마일스톤은 손으로 고르는 목록이 아니라
+/// 마일스톤을 나누는 규칙(ADR 0017). 마일스톤은 손으로 고르는 목록이 아니라
 /// 미션에서 기능까지의 연결(serves, requires, design, risks)에서 따라 나오는 결과이고, 이 검사가 그 연결을 지킨다.
 /// R1 한 곳에서 정한다 · R2 의존 순서 · R3 설계는 함께 · R4 위험 먼저 · R5 증거로 닫는다 · R6 크기 예산 · R7 첫 마일스톤은 골격.
 /// </summary>

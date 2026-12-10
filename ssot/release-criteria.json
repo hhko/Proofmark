@@ -388,7 +388,7 @@
           "field": "threshold",
           "from": "추적 100%(0.3), 증명 100%(0.9)",
           "to": "추적 100%(0.4), 증명 100%(0.9)",
-          "reason": "마일스톤 재구성으로 추적 마일스톤이 0.4가 됐다(ADR draft-milestone-slicing). 문턱의 뜻은 같다"
+          "reason": "마일스톤 재구성으로 추적 마일스톤이 0.4가 됐다(ADR 0017). 문턱의 뜻은 같다"
         }
       ]
     },
@@ -574,7 +574,7 @@
           "field": "baseline",
           "from": "대상 프로젝트의 기존 테스트와 CI",
           "to": "Proofmark 관문을 끈 실행(다른 PBT 패키지와 같은 조건)",
-          "reason": "버그를 찾는 일은 다른 PBT 패키지도 하므로 Proofmark 덕분인지 보여 주지 못한다. 버그 찾기는 casestudy.bugs로 옮기고, 이 기준은 PBT 자체의 거짓 green(공허하거나 약한 property)을 관문 유무로 잰다(ADR draft-mission-two-layers). 측정 전 변경"
+          "reason": "버그를 찾는 일은 다른 PBT 패키지도 하므로 Proofmark 덕분인지 보여 주지 못한다. 버그 찾기는 casestudy.bugs로 옮기고, 이 기준은 PBT 자체의 거짓 green(공허하거나 약한 property)을 관문 유무로 잰다(ADR 0018). 측정 전 변경"
         }
       ]
     },

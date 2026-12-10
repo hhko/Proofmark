@@ -35,6 +35,10 @@
         },
         "method": {
           "type": "string"
+        },
+        "checkedFor": {
+          "type": "string",
+          "description": "reference outdated가 모든 비교 대상이 최신임을 확인한 마일스톤. 도구가 쓰고 사람은 쓰지 않는다. release check의 닫기 의무"
         }
       }
     },

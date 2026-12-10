@@ -35,7 +35,7 @@ Proofmark는 요구사항마다 결정적인 property 테스트를 붙이고, �
 
 ## 무엇으로 재나
 
-미션, 비전, 약속마다 출시 기준을 하나 이상 연결했습니다. 문턱 근거가 "가설"인 기준은 아직 근거 있는 문턱값이 없어서, 첫 측정 뒤에 정합니다. 미션은 실제 .NET 오픈소스 사례 연구에서 두 층으로 잽니다. Proofmark property가 버그를 찾는지, 그리고 에이전트가 쓴 property가 아무것도 증명하지 못하면서 통과하는 경우를 Proofmark의 관문이 막는지입니다. 두 번째 층은 다른 PBT 패키지에 없는 몫입니다([`ADR draft-mission-two-layers`](docs/decisions.md)).
+미션, 비전, 약속마다 출시 기준을 하나 이상 연결했습니다. 문턱 근거가 "가설"인 기준은 아직 근거 있는 문턱값이 없어서, 첫 측정 뒤에 정합니다. 미션은 실제 .NET 오픈소스 사례 연구에서 두 층으로 잽니다. Proofmark property가 버그를 찾는지, 그리고 에이전트가 쓴 property가 아무것도 증명하지 못하면서 통과하는 경우를 Proofmark의 관문이 막는지입니다. 두 번째 층은 다른 PBT 패키지에 없는 몫입니다([`ADR 0018`](docs/decisions.md)).
 
 <!-- generated:goal-measures 원본: ssot/roadmap.json, ssot/release-criteria.json, results/ → dotnet tasks.cs -- matrix render. 직접 편집하지 마세요. -->
 | 목표 | 기준 | 질문 | 마일스톤 | 통과 기준 | 문턱 근거 | 지금 판정 |
@@ -64,7 +64,7 @@ Proofmark는 요구사항마다 결정적인 property 테스트를 붙이고, �
 
 - LLM 래퍼가 아닙니다. 패키지 안에서 LLM을 호출하지 않습니다.
 - 테스트를 대신 써 주는 도구가 아닙니다. 사람이나 에이전트가 테스트를 쓰고, Proofmark는 판정합니다.
-- 협업 기능을 쓰지 않아도 독립 PBT 패키지로 쓸 수 있습니다. .NET PBT 패키지 셋(CsCheck, FsCheck, Hedgehog) 가운데 둘 이상이 충실하게 제공하는 기능은 1.0에 모두 넣습니다.
+- 협업 기능을 쓰지 않아도 독립 PBT 패키지로 쓸 수 있습니다. .NET PBT 패키지 셋(CsCheck, FsCheck, Hedgehog) 가운데 둘 이상이 충실하게 제공하는 기능은 정식 출시(`v1.0`)에 모두 넣습니다.
 
 ## 지금 어디까지 왔나
 
@@ -114,9 +114,20 @@ Proofmark는 요구사항마다 결정적인 property 테스트를 붙이고, �
 패키지 17개 전체와 비교 버전, 고정 커밋, 기준 연결은 [`docs/feature-matrix.md`](docs/feature-matrix.md)에 있습니다.
 <!-- /generated:features -->
 
+## 로드맵
+
+마일스톤 목록, 마일스톤마다 늘리는 증거, 새 기능, 튜토리얼, 출시 기준은 [`ssot/roadmap.md`](ssot/roadmap.md)에 있습니다.
+
+- **마일스톤은 출시할 수 있는 수직 증분입니다.** 기간이 다 되어서가 아니라 출시 기준을 통과해야 닫고, 버전 하나에 대응합니다.
+- **첫 마일스톤은 걸어 다니는 골격입니다.** 미션과 세 약속을 얇게 한 번 관통하고, 이후 마일스톤이 하나씩 깊게 만듭니다.
+- **어느 기능이 어느 마일스톤에 드는지는 계산합니다.** 기능마다 기여하는 목표, 먼저 있어야 하는 기능, 함께 설계할 결정, 먼저 결론 낼 실험을 적고([`ssot/feature-matrix.json`](ssot/feature-matrix.json)), 도구가 그 연결에서 배치를 검사하고 표를 생성합니다(`ADR 0017`).
+- **지금 마일스톤에 남은 일**은 `dotnet tasks.cs -- release check`가 보여 줍니다.
+
+로드맵 문서의 표는 원본([`ssot/roadmap.json`](ssot/roadmap.json), [`ssot/release-criteria.json`](ssot/release-criteria.json), [`ssot/feature-matrix.json`](ssot/feature-matrix.json))에서 생성하므로, 이 README에는 마일스톤 번호와 배정을 옮겨 적지 않습니다.
+
 ## 이 저장소가 일하는 방식
 
-이 저장소도 코딩 에이전트와 함께 개발합니다. 그래서 Proofmark가 약속하는 원리로 일합니다. 사람이 기억해야 할 규칙은 검사로 옮기고, 판정은 원본에서 다시 계산합니다. 미션에서 태그까지 한 사슬로 이어지고, 사슬이 끊기면 커밋이 막힙니다.
+이 저장소도 코딩 에이전트와 함께 개발합니다. 그래서 Proofmark가 약속하는 원리로 일합니다. 기준은 질문 하나입니다. 같은 저장소 상태에서 누가 일하든 같은 판정과 같은 남은 일이 나오는가, green은 참인가, 해야 할 일이 모두 저장소 안에 있는가(`ADR 0019`). 그래서 사람이 기억해야 할 규칙은 검사로 옮기고, 판정과 남은 일은 원본과 git 기록에서 다시 계산합니다. 미션에서 태그까지 한 사슬로 이어지고, 사슬이 끊기면 커밋이 막힙니다.
 
 ```mermaid
 flowchart LR
@@ -129,11 +140,19 @@ flowchart LR
     G --> H["태그"]
 ```
 
-결정적인 것은 검사, 생성 문서, 출시 판정입니다. 무엇을 만들지는 사람이 정하고, 에이전트의 작업 자체는 비결정적입니다. 커밋, push, 마일스톤 닫기 때 무엇이 도는지는 [`docs/how-we-work.md`](docs/how-we-work.md)에 있습니다.
+변경은 관문 넷을 지나 main에 들어갑니다. 빌드는 C# 규칙을, 커밋은 스테이징한 내용으로 doctor와 메시지 규칙을, push는 main 직접 push 금지를, PR은 Windows와 Linux의 CI를 봅니다.
+
+```mermaid
+flowchart LR
+    W["원본 고치기"] --> B["빌드"] --> C["커밋<br/>pre-commit · commit-msg"] --> P["브랜치 push<br/>pre-push"] --> R["PR의 CI"] -->|"병합 커밋"| M["main"]
+```
+
+결정적인 것은 검사, 생성 문서, 출시 판정과 남은 일입니다. 무엇을 만들지는 사람이 정하고, 에이전트의 작업 자체는 비결정적입니다. 사건마다 무엇이 언제 도는지 큰 그림부터 보려면 [`docs/how-we-work.md`](docs/how-we-work.md)를 읽으세요.
 
 ## 저장소 둘러보기
 
 - 일하는 방식과 사건마다 도는 검사: [`docs/how-we-work.md`](docs/how-we-work.md)
+- 마일스톤과 출시 기준: [`ssot/roadmap.md`](ssot/roadmap.md)
 - 폴더마다 무엇이 있고 어떻게 다루는지: [`docs/repo-layout.md`](docs/repo-layout.md)(생성 문서, 원본은 [`ssot/layout.json`](ssot/layout.json))
 - 원본 파일의 지도: [`ssot/README.md`](ssot/README.md)
 - 결정과 그 이유: [`docs/decisions.md`](docs/decisions.md)

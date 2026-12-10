@@ -62,9 +62,13 @@ internal static class Cli
                 "refs" when a.Sub() == "render" => IdsCommands.Render(a),
                 "adr" when a.Sub() == "accept" => IdsCommands.Accept(a),
                 "rules" => Rules.List(a),
+                "llm" when a.Sub() == "check" => Llm.LlmCommands.Check(a),
+                "llm" when a.Sub() == "outdated" => Llm.LlmCommands.Outdated(a),
                 "messages" when a.Sub() == "check" => Msg.Check(a),
                 "hooks" when a.Sub() == "install" => Hooks.Install(a),
                 "hooks" when a.Sub() == "pre-commit" => Hooks.PreCommit(a),
+                "hooks" when a.Sub() == "pre-push" => Hooks.PrePush(a),
+                "hooks" when a.Sub() == "check" => Hooks.Check(a),
                 "ssot" when a.Sub() == "validate" => SchemaCommands.Validate(a),
                 "doctor" => Doctor(a),
                 _ => Fail(Msg.T("cli.unknownCommand") + string.Join(' ', args) + Environment.NewLine + Msg.T("cli.help")),
@@ -104,7 +108,15 @@ internal static class Cli
         var messages = Msg.Check(a);
         Console.WriteLine();
         var commits = CommitsCommands.Check(a);
-        return commits == 0 && layout == 0 && schemas == 0 && glossary == 0 && criteria == 0 && roadmap == 0 && matrix == 0 && experiments == 0 && refs == 0 && sources == 0 && reference == 0 && messages == 0 ? 0 : 1;
+        Console.WriteLine();
+        var setup = Hooks.Check(a);
+        // 마지막 줄은 doctor 전체의 판정이다. 앞 검사의 마지막 줄("status: all good" 등)을 전체 판정으로 읽지 않게 한다.
+        (string Name, int Code)[] parts = [("layout", layout), ("ssot validate", schemas), ("glossary", glossary), ("criteria", criteria), ("roadmap", roadmap), ("matrix", matrix),
+            ("experiments", experiments), ("refs", refs), ("reference check", sources), ("reference status", reference), ("messages", messages), ("commits", commits), ("hooks check", setup)];
+        var failed = parts.Where(p => p.Code != 0).Select(p => p.Name).ToList();
+        Console.WriteLine();
+        Console.WriteLine(failed.Count == 0 ? Msg.T("doctor.pass") : Msg.T("doctor.fail", ("failed", string.Join(", ", failed))));
+        return failed.Count == 0 ? 0 : 1;
     }
 
     static int Fail(string message)

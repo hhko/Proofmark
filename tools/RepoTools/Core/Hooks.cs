@@ -1,7 +1,7 @@
 namespace RepoTools.Core;
 
 /// <summary>
-/// git hook 설치와 실행. hook 파일(.git/hooks/pre-commit, commit-msg)은 머신 로컬이고 이 명령을 부르는 한 줄뿐이다.
+/// git hook 설치와 실행. hook 파일(.git/hooks/pre-commit, commit-msg, pre-push)은 머신 로컬이고 이 명령을 부르는 한 줄뿐이다.
 /// 검사 로직은 모두 여기(C#)에 있어서 OS마다 같게 돈다.
 /// </summary>
 internal static class Hooks
@@ -15,7 +15,7 @@ internal static class Hooks
         var (code, dir, err) = Proc.Capture("git", ["-C", Repo.Root, "rev-parse", "--git-path", "hooks"]);
         if (code != 0) throw new ToolException(Msg.T("hooks.revParseFailed") + err.Trim());
         var hooks = Path.GetFullPath(Path.Combine(Repo.Root, dir.Trim()));
-        (string Name, string Command)[] all = [("pre-commit", "hooks pre-commit"), ("commit-msg", "hooks commit-msg \"$1\"")];
+        var all = All;
         foreach (var (name, _) in all)
         {
             var path = Path.Combine(hooks, name);
@@ -37,6 +37,60 @@ internal static class Hooks
         return 0;
     }
 
+    /// <summary>설치하는 hook과 그 hook이 부르는 명령.</summary>
+    static readonly (string Name, string Command)[] All = [("pre-commit", "hooks pre-commit"), ("commit-msg", "hooks commit-msg \"$1\""), ("pre-push", "hooks pre-push \"$1\" \"$2\"")];
+
+    /// <summary>
+    /// 이 머신이 관문을 갖췄는지(hook 셋, push.followTags). 관문이 빠진 머신에서는 검사를 건너뛴 커밋과 태그 없는 push가 조용히 나간다.
+    /// CI는 hook을 쓰지 않으므로 보지 않는다.
+    /// </summary>
+    public static List<string> SetupProblems()
+    {
+        if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true" || Environment.GetEnvironmentVariable("CI") == "true") return [];
+        var (code, dir, _) = Proc.Capture("git", ["-C", Repo.Root, "rev-parse", "--git-common-dir"]);
+        if (code != 0) return [];
+        var hooks = Path.Combine(Path.GetFullPath(Path.Combine(Repo.Root, dir.Trim())), "hooks");
+        var (_, follow, _) = Proc.Capture("git", ["-C", Repo.Root, "config", "--get", "push.followTags"]);
+        return SetupProblems(All.Select(h => (h.Name, File.Exists(Path.Combine(hooks, h.Name)) ? File.ReadAllText(Path.Combine(hooks, h.Name)) : null)), follow.Trim());
+    }
+
+    public static int Check(Args a)
+    {
+        a.Only();
+        var problems = SetupProblems();
+        foreach (var p in problems) Console.WriteLine("✗ " + p);
+        Console.WriteLine(problems.Count == 0 ? Msg.T("hooks.setupOk") : Msg.T("hooks.setupHint"));
+        return problems.Count == 0 ? 0 : 1;
+    }
+
+    /// <summary>hook 파일 내용과 설정 값에서 문제(순수 함수).</summary>
+    internal static List<string> SetupProblems(IEnumerable<(string Name, string? Text)> hooks, string followTags)
+    {
+        List<string> problems = [];
+        foreach (var (name, text) in hooks)
+            if (text is null || !text.Contains(Marker, StringComparison.Ordinal) || !text.Contains("hooks " + name, StringComparison.Ordinal))
+                problems.Add(Rules.Tag(Rules.LocalSetup, Msg.T("hooks.missing", ("name", name))));
+        if (followTags != "true") problems.Add(Rules.Tag(Rules.LocalSetup, Msg.T("hooks.followTagsOff")));
+        return problems;
+    }
+
+    /// <summary>
+    /// push 전(pre-push hook): main에 바로 올리지 않는다. 변경은 브랜치로 올리고 PR에서 CI를 통과한 뒤 병합한다.
+    /// git이 표준 입력으로 넘기는 줄 "&lt;로컬 ref&gt; &lt;sha&gt; &lt;원격 ref&gt; &lt;sha&gt;"에서 원격 ref를 본다.
+    /// </summary>
+    public static int PrePush(Args a)
+    {
+        var refs = Console.In.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(l => l.Split(' ')).Where(p => p.Length >= 3).Select(p => p[2]);
+        var problem = PushProblem(refs);
+        if (problem is null) return 0;
+        Console.Error.WriteLine("✗ " + problem);
+        return 1;
+    }
+
+    /// <summary>보호하는 브랜치로 가는 push면 문제(순수 함수).</summary>
+    internal static string? PushProblem(IEnumerable<string> remoteRefs) =>
+        remoteRefs.Any(r => r == "refs/heads/main") ? Rules.Tag(Rules.PushBranch, Msg.T("hooks.pushMain")) : null;
+
     /// <summary>커밋 메시지 검사(commit-msg hook). 인자는 git이 넘기는 메시지 파일 경로.</summary>
     public static int CommitMsg(Args a)
     {
@@ -46,11 +100,11 @@ internal static class Hooks
         return Commits.CommitsCommands.Check(new Args(["check", "--file", file]));
     }
 
-    /// <summary>커밋 전: doctor(참조 소스 검사 제외), 그리고 tools/가 바뀐 커밋이면 도구 테스트(테스트 프로젝트가 있을 때).</summary>
+    /// <summary>커밋 전: 스테이징한 내용으로 doctor(참조 소스 검사 제외), 그리고 tools/가 바뀐 커밋이면 도구 테스트(테스트 프로젝트가 있을 때).</summary>
     public static int PreCommit(Args a)
     {
         a.Only();
-        var doctor = Cli.Doctor(a, includeReference: false);
+        var doctor = StagedDoctor(a);
         if (doctor != 0) return doctor;
         if (!Directory.Exists(Repo.P(TestProject))) return 0;
         var (_, staged, _) = Proc.Capture("git", ["-C", Repo.Root, "diff", "--cached", "--name-only"]);
@@ -58,5 +112,36 @@ internal static class Hooks
         Console.WriteLine();
         Console.WriteLine("> dotnet test --project " + TestProject);
         return Proc.Run("dotnet", ["test", "--project", Repo.P(TestProject)], dryRun: false);
+    }
+
+    /// <summary>
+    /// 커밋될 내용은 작업 트리가 아니라 인덱스다. 인덱스를 임시 작업 트리(HEAD는 같음)에 꺼내 그곳에서 doctor를 돌린다.
+    /// 스테이징하지 않은 고침이 작업 트리에 있어도, 깨진 커밋이 통과하지 않는다.
+    /// </summary>
+    static int StagedDoctor(Args a)
+    {
+        var root = Repo.Root;
+        var (code, tree, err) = Proc.Capture("git", ["-C", root, "write-tree"]);
+        if (code != 0) throw new ToolException(Msg.T("hooks.stagedFailed") + err.Trim());
+        // git이 hook에 넘긴 인덱스 위치(GIT_INDEX_FILE)는 위 write-tree에만 쓴다. 임시 작업 트리는 자기 인덱스를 쓴다.
+        string[] gitVars = ["GIT_INDEX_FILE", "GIT_DIR", "GIT_WORK_TREE"];
+        var saved = gitVars.ToDictionary(v => v, Environment.GetEnvironmentVariable);
+        foreach (var v in gitVars) Environment.SetEnvironmentVariable(v, null);
+        var dir = Path.Combine(Path.GetTempPath(), "repotools-staged-" + Guid.NewGuid().ToString("N")[..12]);
+        try
+        {
+            if (Proc.Capture("git", ["-C", root, "worktree", "add", "--detach", "--no-checkout", dir, "HEAD"]) is { Code: not 0 } add) throw new ToolException(Msg.T("hooks.stagedFailed") + add.Err.Trim());
+            if (Proc.Capture("git", ["-C", dir, "read-tree", tree.Trim()]) is { Code: not 0 } read) throw new ToolException(Msg.T("hooks.stagedFailed") + read.Err.Trim());
+            if (Proc.Capture("git", ["-C", dir, "checkout-index", "-a", "-f"]) is { Code: not 0 } co) throw new ToolException(Msg.T("hooks.stagedFailed") + co.Err.Trim());
+            Console.WriteLine(Msg.T("hooks.staged"));
+            Repo.Root = dir;
+            return Cli.Doctor(a, includeReference: false);
+        }
+        finally
+        {
+            Repo.Root = root;
+            Proc.Capture("git", ["-C", root, "worktree", "remove", "--force", dir]);
+            foreach (var (k, v) in saved) Environment.SetEnvironmentVariable(k, v);
+        }
     }
 }

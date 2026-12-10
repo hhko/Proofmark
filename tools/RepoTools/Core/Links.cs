@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace RepoTools.Core;
 
 /// <summary>
-/// 문서 안의 저장소 경로 링크(ADR draft-path-links). 링크는 git이 추적하는 파일이나 폴더만 가리킨다.
+/// 문서 안의 저장소 경로 링크(ADR 0016). 링크는 git이 추적하는 파일이나 폴더만 가리킨다.
 /// 안내 문서(Guides)에서는 백틱으로 쓴 경로가 실재하면 링크로 건다. 링크 여부는 저장소 상태에서 계산하므로 손으로 고르지 않는다.
 /// </summary>
 internal static partial class Links

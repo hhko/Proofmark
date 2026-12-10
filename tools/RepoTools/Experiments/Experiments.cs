@@ -27,7 +27,8 @@ internal sealed record Experiment(
     string? Result,
     string? Adr,
     string? ArchiveTag,
-    List<string>? Aliases = null)
+    List<string>? Aliases = null,
+    bool Llm = false)
 {
     /// <summary>저장소 상대 폴더(도구가 채움).</summary>
     [JsonIgnore] public string Folder { get; init; } = "";
@@ -136,6 +137,8 @@ internal static partial class Experiments
                 else if (Proc.Capture("git", ["-C", Repo.Root, "rev-parse", "--verify", "--quiet", "refs/tags/" + e.ArchiveTag]).Code != 0) P(Msg.T("exp.tagMissing", ("archiveTag", e.ArchiveTag)));
                 // 가벼운 태그는 push.followTags로 따라 올라가지 않아, 로컬에서는 통과하고 원격(CI)에서만 빠진다.
                 else if (Proc.Capture("git", ["-C", Repo.Root, "cat-file", "-t", "refs/tags/" + e.ArchiveTag]).Out.Trim() != "tag") P(Msg.T("exp.tagLightweight", ("archiveTag", e.ArchiveTag)));
+                // 태그가 가리키는 커밋은 HEAD의 역사에 있어야 한다. 병합에서 해시가 바뀌거나 브랜치가 지워져도 코드를 다시 찾을 수 있게(ADR 0019).
+                else if (Proc.Capture("git", ["-C", Repo.Root, "merge-base", "--is-ancestor", e.ArchiveTag + "^{commit}", "HEAD"]).Code != 0) P(Msg.T("exp.tagUnreachable", ("archiveTag", e.ArchiveTag)));
                 var extra = Directory.EnumerateFileSystemEntries(Repo.P(e.Folder)).Select(Path.GetFileName).Where(n => n is not ("README.md" or FileName)).ToList();
                 if (extra.Count > 0) P(Msg.T("exp.archiveExtra", ("fileName", FileName), ("p", string.Join(", ", extra))));
             }

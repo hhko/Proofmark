@@ -88,6 +88,13 @@ internal static partial class IdsCommands
         var adrs = CheckStructure(problems, out var known);
         CheckSnapshots(problems);
         problems.AddRange(DecisionReasonProblems(File.ReadAllLines(Repo.P("AGENTS.md"))));
+        problems.AddRange(DraftReasonProblems(Rules.All.Select(r => ("Rules.cs " + r.Key, r.Reason)).Concat(File.ReadAllLines(Repo.P("AGENTS.md")).Select((l, i) => ($"AGENTS.md:{i + 1}", l)))));
+        var milestones = MilestoneIds();
+        foreach (var path in ProsePaths(adrs))
+            problems.AddRange(MilestoneProseProblems(path, File.ReadAllLines(Repo.P(path)), milestones));
+        var code = Links.Tracked.Where(f => f.EndsWith(".cs", StringComparison.Ordinal) && !f.StartsWith("reference/", StringComparison.Ordinal) && !f.StartsWith("tools/RepoTools", StringComparison.Ordinal))
+            .Select(f => (f, File.ReadAllText(Repo.P(f))));
+        problems.AddRange(CopyleftEvidenceProblems(code, p => File.Exists(Repo.P(p)) ? File.ReadAllText(Repo.P(p)) : null));
         var files = ScanFiles();
         foreach (var path in files)
         {
@@ -99,10 +106,10 @@ internal static partial class IdsCommands
                 problems.AddRange(Links.Problems(path, lines, Links.Tracked, out _));
         }
         var rendered = Repo.P(Ids.DecisionsPath);
-        if (!File.Exists(rendered) || File.ReadAllText(rendered).ReplaceLineEndings("\n") != Ids.RenderDecisions(adrs))
+        if (!File.Exists(rendered) || File.ReadAllText(rendered).ReplaceLineEndings("\n") != Ids.RenderDecisions(adrs, Ids.LoadAdrScopes()))
             problems.Add(Rules.Tag(Rules.AdrRelation, Msg.T("refs.decisionsStale", ("decisionsPath", Ids.DecisionsPath))));
         foreach (var adr in adrs.Where(x => !x.IsDraft))
-            if (File.ReadAllText(Repo.P(adr.Path)).ReplaceLineEndings("\n") is var t && Ids.WithBanner(t, Ids.Banner(adr, adrs)) != t)
+            if (File.ReadAllText(Repo.P(adr.Path)).ReplaceLineEndings("\n") is var t && Ids.WithBanner(t, Ids.Banner(adr, adrs, t, milestones)) != t)
                 problems.Add(Rules.Tag(Rules.AdrRelation, Msg.T("refs.bannerStale", ("adrPath", adr.Path))));
         foreach (var p in problems) Console.WriteLine("✗ " + p);
         foreach (var d in adrs.Where(x => x.IsDraft)) Console.WriteLine(Msg.T("refs.draft", ("dPath", d.Path), ("slug", d.Slug)));
@@ -155,13 +162,13 @@ internal static partial class IdsCommands
         if (a.Has("dry-run")) return 0;
         List<string> problems = [];
         var adrs = Ids.LoadAdrs(problems);
-        var text = Ids.RenderDecisions(adrs);
+        var text = Ids.RenderDecisions(adrs, Ids.LoadAdrScopes());
         if (problems.Count > 0) throw new ToolException(string.Join(Environment.NewLine, problems));
         foreach (var adr in adrs.Where(x => !x.IsDraft))
         {
             var full = Repo.P(adr.Path);
             var old = File.ReadAllText(full).ReplaceLineEndings("\n");
-            var updated = Ids.WithBanner(old, Ids.Banner(adr, adrs));
+            var updated = Ids.WithBanner(old, Ids.Banner(adr, adrs, old, MilestoneIds()));
             if (updated == old) continue;
             Console.WriteLine("> write " + adr.Path + Msg.T("refs.bannerWritten"));
             File.WriteAllText(full, updated);
@@ -189,8 +196,9 @@ internal static partial class IdsCommands
         // ADR: 번호 유일, 관계는 새 쪽에만(supersedes, amends)이고 대상은 병합된 다른 ADR. 동결 뒤에는 본문을 바꾸지 않는다.
         var adrs = Ids.LoadAdrs(problems);
         problems.AddRange(AdrRelationProblems(adrs));
+        problems.AddRange(ScopeProblems(adrs, Ids.LoadAdrScopes(), BundledAdrs()));
         var numbers = adrs.Where(x => !x.IsDraft).Select(x => x.Number).ToHashSet(StringComparer.Ordinal);
-        if (types.Types.FirstOrDefault(t => t.Id == "adr")?.FrozenAt is { } frozen) CheckFrozen(adrs, frozen, problems);
+        CheckFrozen(adrs, problems);
 
         // 실험(별칭 포함), 기준, 마일스톤, 고객. 실험 자체의 규칙은 experiments check가 본다.
         var exps = ExperimentsData.LoadAll([]);
@@ -231,29 +239,116 @@ internal static partial class IdsCommands
     static bool CommitExists(string hash)
     {
         if (!Commits.TryGetValue(hash, out var ok))
-            Commits[hash] = ok = Proc.Capture("git", ["-C", Repo.Root, "cat-file", "-e", hash + "^{commit}"]).Item1 == 0;
+            // 이 머신에 있는 것으로는 부족하다. 브랜치를 지우면 사라지는 커밋을 가리키지 않도록, HEAD의 역사에서 닿아야 한다(ADR 0019).
+            Commits[hash] = ok = Proc.Capture("git", ["-C", Repo.Root, "cat-file", "-e", hash + "^{commit}"]).Item1 == 0
+                && Proc.Capture("git", ["-C", Repo.Root, "merge-base", "--is-ancestor", hash, "HEAD"]).Item1 == 0;
         return ok;
     }
 
     /// <summary>
-    /// 동결(item-types.json adr.frozenAt) 뒤에는 병합된 ADR의 본문을 바꾸지 않는다. 비교 기준은 동결 커밋의 파일, 그 뒤에 생긴 ADR은 처음 커밋된 판이다.
+    /// 수락한 ADR은 수락 커밋부터 동결된다(손으로 적는 동결 시점 없음, git에서 계산). 비교 기준은 수락 커밋의 판이다.
     /// 허용: 도구가 쓰는 대체·보완 구역, 새로 더한 정정 줄("> 정정(").
     /// </summary>
-    static void CheckFrozen(List<Adr> adrs, string frozen, List<string> problems)
+    /// <summary>
+    /// 첫 원격 push(ADR 0009의 동결 시점). 이미 일어난 사건이라 상수다. 그 전에 수락한 ADR은 이 커밋의 판이 기준이고,
+    /// 그 뒤에 수락한 ADR은 수락 커밋의 판이 기준이다. 손으로 채울 필드가 없으므로 동결이 조용히 꺼질 수 없다.
+    /// </summary>
+    public const string FreezeStart = "a015133";
+
+    /// <summary>계획 사실(기능과 마일스톤의 짝)을 적으면 안 되는 사람 문서: 동결될 초안 ADR, 안내 문서, 지도와 규칙 문서.</summary>
+    static IEnumerable<string> ProsePaths(List<Adr> adrs) =>
+        adrs.Where(x => x.IsDraft).Select(x => x.Path).Concat(Links.Guides).Concat(["ssot/roadmap.md", "ssot/README.md", "AGENTS.md"]).Distinct().Where(p => File.Exists(Repo.P(p)));
+
+    /// <summary>
+    /// 사람이 쓴 문장의 마일스톤 번호. 마일스톤의 내용은 계획 연결에서 계산되므로 번호를 산문에 적으면 다시 나눌 때 조용히 낡는다.
+    /// 생성 구역과 코드 블록은 보지 않는다. 버전 표기(`v1.0`)는 마일스톤이 아니라 출시 버전이다(순수 함수).
+    /// </summary>
+    internal static IEnumerable<string> MilestoneProseProblems(string path, string[] lines, IReadOnlySet<string> milestones)
     {
-        if (!CommitExists(frozen)) { problems.Add(Rules.Tag(Rules.AdrFrozen, Msg.T("adr.frozenMissing", ("itemTypesPath", Ids.ItemTypesPath), ("frozen", frozen)))); return; }
+        var generated = false;
+        var fence = false;
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var l = lines[i];
+            if (l.TrimStart().StartsWith("```", StringComparison.Ordinal)) { fence = !fence; continue; }
+            if (l.Contains("<!-- generated:", StringComparison.Ordinal)) { generated = true; continue; }
+            if (l.Contains("<!-- /generated:", StringComparison.Ordinal)) { generated = false; continue; }
+            if (fence || generated) continue;
+            foreach (var m in Ids.MilestoneMentions(l, milestones).Distinct())
+                yield return Rules.Tag(Rules.MilestoneProse, Msg.T("refs.milestoneProse", ("path", path), ("line", i + 1), ("m", m)));
+        }
+    }
+
+    /// <summary>copyleft 비교 기록의 파일 이름: 코드 파일과 같은 폴더의 &lt;이름&gt;.similarity.md.</summary>
+    public static string SimilarityPath(string codePath) => codePath[..codePath.LastIndexOf('.')] + ".similarity.md";
+
+    /// <summary>
+    /// copyleft 참조 소스(reference/copyleft/)를 인용한 코드에는 옆에 비교 기록이 있어야 한다. 기록에는 비교한 사람(리뷰어: 사람 이름 또는 에이전트와 모델)과
+    /// 비교한 원본 커밋(원본: 40자 또는 7자 이상 해시)이 있다. 비교의 내용 판단은 리뷰가 하고, 기록이 있는지만 기계가 본다(순수 함수).
+    /// </summary>
+    internal static IEnumerable<string> CopyleftEvidenceProblems(IEnumerable<(string Path, string Text)> code, Func<string, string?> read)
+    {
+        foreach (var (path, text) in code.Where(c => c.Text.Contains("reference/copyleft/", StringComparison.Ordinal)))
+        {
+            var record = SimilarityPath(path);
+            var body = read(record);
+            if (body is null) { yield return Rules.Tag(Rules.CopyleftEvidence, Msg.T("refs.copyleftMissing", ("path", path), ("record", record))); continue; }
+            var lines = body.ReplaceLineEndings("\n").Split('\n');
+            if (!lines.Any(l => l.StartsWith(DocSyntax.SimilarityReviewer, StringComparison.Ordinal) && l.Length > DocSyntax.SimilarityReviewer.Length + 1)
+                || !lines.Any(l => l.StartsWith(DocSyntax.SimilaritySource, StringComparison.Ordinal) && CommitHash().IsMatch(l)))
+                yield return Rules.Tag(Rules.CopyleftEvidence, Msg.T("refs.copyleftFields", ("record", record)));
+        }
+    }
+
+    [GeneratedRegex(@"\b[0-9a-f]{7,40}\b")]
+    private static partial Regex CommitHash();
+
+    /// <summary>강제되는 규칙의 이유는 수락한 ADR이어야 한다. 초안을 이유로 대면 결정이 확정되지 않은 채 강제된다(순수 함수).</summary>
+    internal static IEnumerable<string> DraftReasonProblems(IEnumerable<(string Where, string Text)> reasons) =>
+        reasons.Where(r => r.Text.Contains(DocSyntax.Reason + ": ADR draft-", StringComparison.Ordinal) || r.Text.StartsWith("ADR draft-", StringComparison.Ordinal))
+            .Select(r => Rules.Tag(Rules.DraftReason, Msg.T("refs.draftReason", ("where", r.Where))));
+
+    /// <summary>
+    /// 범주와 설계 묶음의 일치(순수 함수). product 초안은 설계 묶음에 들어야 끝나는 사건(묶음의 첫 마일스톤 닫기)이 계산된다.
+    /// 설계 묶음에 든 ADR은 product다.
+    /// </summary>
+    internal static IEnumerable<string> ScopeProblems(IEnumerable<Adr> adrs, IReadOnlyList<AdrScope> scopes, IReadOnlySet<string> bundled)
+    {
+        // 등록부: 범주마다 코드가 아는 수락 사건 하나, id는 겹치지 않는다.
+        if (scopes.Count == 0) yield return Rules.Tag(Rules.AdrScope, Msg.T("adr.scopesMissing", ("p", Ids.ItemTypesPath)));
+        foreach (var s in scopes.Where(s => !Ids.AcceptEvents.Contains(s.Accept)))
+            yield return Rules.Tag(Rules.AdrScope, Msg.T("adr.scopeAccept", ("scope", s.Id), ("accept", s.Accept), ("events", string.Join(", ", Ids.AcceptEvents))));
+        foreach (var g in scopes.GroupBy(s => s.Id).Where(g => g.Count() > 1))
+            yield return Rules.Tag(Rules.AdrScope, Msg.T("adr.scopeDuplicate", ("scope", g.Key)));
+        var byId = scopes.GroupBy(s => s.Id).ToDictionary(g => g.Key, g => g.First().Accept, StringComparer.Ordinal);
+        foreach (var a in adrs)
+        {
+            if (!byId.TryGetValue(a.Scope, out var accept))
+            {
+                yield return Rules.Tag(Rules.AdrScope, Msg.T("adr.scope", ("rel", a.Path), ("scope", a.Scope), ("scopes", string.Join(", ", byId.Keys))));
+                continue;
+            }
+            if (a.IsDraft && accept == Ids.BundleClose && !bundled.Contains(a.Ref)) yield return Rules.Tag(Rules.AdrScope, Msg.T("adr.productUnbundled", ("rel", a.Path), ("scope", a.Scope)));
+            if (bundled.Contains(a.Ref) && accept != Ids.BundleClose) yield return Rules.Tag(Rules.AdrScope, Msg.T("adr.repoBundled", ("rel", a.Path), ("scope", a.Scope)));
+        }
+    }
+
+    /// <summary>설계 묶음에 든 ADR(문서 표기).</summary>
+    static IReadOnlySet<string> BundledAdrs() => (QualityData.LoadRoadmap().Designs ?? []).SelectMany(d => d.Adrs).ToHashSet(StringComparer.Ordinal);
+
+    static IReadOnlySet<string> MilestoneIds() => QualityData.LoadRoadmap().Milestones.Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
+
+    static void CheckFrozen(List<Adr> adrs, List<string> problems)
+    {
         foreach (var adr in adrs.Where(x => !x.IsDraft))
         {
-            var (code, atFreeze, _) = Proc.Capture("git", ["-C", Repo.Root, "show", $"{frozen}:{adr.Path}"]);
-            string? baseText = code == 0 ? atFreeze : null;
-            if (baseText is null)
-            {
-                var (_, log, _) = Proc.Capture("git", ["-C", Repo.Root, "log", "--diff-filter=A", "--format=%H", "--", adr.Path]);
-                var first = log.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault();
-                if (first is null) continue; // 아직 커밋되지 않은 새 ADR
-                baseText = Proc.Capture("git", ["-C", Repo.Root, "show", $"{first}:{adr.Path}"]).Item2;
-            }
-            if (FrozenProblem(adr.Path, frozen, baseText, File.ReadAllText(Repo.P(adr.Path))) is { } problem) problems.Add(problem);
+            // 수락 커밋: 번호 있는 파일이 처음 생긴 커밋. 아직 커밋되지 않은 수락은 동결 전이다.
+            var (_, log, _) = Proc.Capture("git", ["-C", Repo.Root, "log", "--diff-filter=A", "--format=%h", "--", adr.Path]);
+            var accepted = log.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault();
+            if (accepted is null) continue;
+            if (Proc.Capture("git", ["-C", Repo.Root, "merge-base", "--is-ancestor", accepted, FreezeStart]).Item1 == 0) accepted = FreezeStart;
+            var baseText = Proc.Capture("git", ["-C", Repo.Root, "show", $"{accepted}:{adr.Path}"]).Item2;
+            if (FrozenProblem(adr.Path, accepted, baseText, File.ReadAllText(Repo.P(adr.Path))) is { } problem) problems.Add(problem);
         }
     }
 
@@ -264,8 +359,11 @@ internal static partial class IdsCommands
     /// <summary>동결된 ADR의 두 판을 비교한다. 도구가 쓰는 표시 구역과 정정 줄은 빼고 본다(순수 함수).</summary>
     internal static bool FrozenChanged(string baseText, string current)
     {
-        static string Norm(string t) => string.Join("\n", Ids.StripBanner(t.ReplaceLineEndings("\n")).Split('\n').Where(l => !l.StartsWith(Ids.ErrataPrefix, StringComparison.Ordinal))).TrimEnd();
-        return Norm(baseText) != Norm(current);
+        static string Norm(string t) => string.Join("\n", Ids.StripBanner(t.ReplaceLineEndings("\n")).Split('\n').Where(l => !l.StartsWith(Ids.ErrataPrefix, StringComparison.Ordinal))).Trim('\n');
+        // 머리말의 scope 줄은 범주를 도입하기 전에 동결된 ADR에 한 번만 더할 수 있다(ADR 0019). 수락 판에 이미 있으면 바꿀 수 없다.
+        static bool HasScope(string t) => t.ReplaceLineEndings("\n").Split('\n').Any(l => l.StartsWith("scope:", StringComparison.Ordinal));
+        static string DropScope(string t) => t.ReplaceLineEndings("\n").Split('\n').Where(l => !l.StartsWith("scope:", StringComparison.Ordinal)).Aggregate("", (a, l) => a + l + "\n").Replace("---\n---\n", "");
+        return Norm(baseText) != Norm(HasScope(baseText) ? current : DropScope(current));
     }
 
     /// <summary>ADR 번호·slug 유일, 관계 대상 실재(순수 함수).</summary>

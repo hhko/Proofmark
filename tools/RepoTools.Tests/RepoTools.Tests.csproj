@@ -11,6 +11,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../RepoTools/**/*.cs" Exclude="../RepoTools/Program.cs;../RepoTools/obj/**;../RepoTools/bin/**" LinkBase="RepoTools" />
+    <Compile Include="../LlmRun/**/*.cs" Exclude="../LlmRun/obj/**;../LlmRun/bin/**" LinkBase="LlmRun" />
   </ItemGroup>
   <ItemGroup>
     <!-- 문법 분석기 테스트: Directory.Build.props가 붙인 분석기 참조를 일반 참조로 바꿔 분석기 형식을 직접 부른다. -->

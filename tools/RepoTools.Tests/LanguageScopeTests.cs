@@ -18,6 +18,8 @@ public sealed partial class LanguageScopeTests
     {
         ["> write "] = "명령 반향: 쓰는 파일",
         ["> fix "] = "명령 반향: 고치는 파일",
+        ["checkedFor"] = "필드 이름(명령 반향의 일부, llm outdated)",
+        ["assessment.checkedFor"] = "필드 이름(명령 반향의 일부, reference outdated)",
         ["> GET "] = "명령 반향: 조회하는 주소",
         [" → ADR "] = "명령 반향의 일부(adr accept)",
         ["> dotnet test --project "] = "명령 반향: 실행하는 명령",

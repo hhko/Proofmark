@@ -29,7 +29,8 @@ internal static class CommitsCommands
             return problems.Count == 0 ? 0 : 1;
         }
 
-        var (code, log, _) = Git("log", "--format=%H%n%B" + Separator);
+        // 병합 커밋은 건너뛴다. 메시지는 GitHub가 만들고, 그 안의 커밋들이 이미 이 검사를 통과했다(ADR 0019).
+        var (code, log, _) = Git("log", "--no-merges", "--format=%H%n%B" + Separator);
         if (code != 0)
         {
             // git 저장소가 아니거나 아직 커밋이 없으면 볼 이력이 없다.
@@ -66,7 +67,7 @@ internal static class CommitsCommands
         var (_, added, _) = Git("log", "--format=%H", "--diff-filter=A", "--", Evidence.RuleFile);
         var first = Paths(added).LastOrDefault();
         if (first is null) return [];
-        var (_, after, _) = Git("rev-list", first + "..HEAD");
+        var (_, after, _) = Git("rev-list", "--no-merges", first + "..HEAD");
         return [.. Paths(after), first];
     }
 

@@ -39,7 +39,7 @@ public sealed class RuleTests
     {
         Assert.HasCount(Rules.All.Length, Rules.All.Select(r => r.Key).Distinct());
         foreach (var r in Rules.All)
-            Assert.MatchesRegex(@"^[a-z]+ [a-z]+#[a-z0-9-]+$", r.Key);
+            Assert.MatchesRegex(@"^[a-z]+ [a-z-]+#[a-z0-9-]+$", r.Key);
     }
 
     [TestMethod]

@@ -6,8 +6,9 @@
 ## 진입점
 
 - 모든 작업은 `dotnet tasks.cs -- <명령>`입니다(Linux, macOS: `./tasks.cs <명령>`). 셸 스크립트는 두지 않습니다. 명령 목록은 `dotnet tasks.cs -- help`.
-- 처음 받으면 `dotnet tasks.cs -- hooks install`. 커밋 전에 doctor가 돌고, `tools/`가 바뀌면 도구 테스트(`dotnet test --project tools/RepoTools.Tests`)도 돕니다. 손으로 돌릴 때는 `dotnet tasks.cs -- doctor`.
-- 작업은 마일스톤 단위로 끊습니다. 지금 마일스톤은 `ssot/roadmap.json`의 `current`입니다. 닫을 때는 차례로: `release check --milestone <ms>`가 0, 그 마일스톤의 초안 ADR을 모두 `adr accept`, `v<ms>` 태그, 비교표 재평가(`reference outdated`로 새 버전 확인, `ssot/feature-matrix.json` 갱신, `matrix render`), LLM 평가 대상 재확인(LLM을 쓰는 실험마다 하니스의 `subjects outdated`, 새 모델이면 대상을 더해 다시 잰다), `current`를 다음 마일스톤으로. (검사: 리뷰) (이유: `ADR 0013`)
+- 처음 받으면 `dotnet tasks.cs -- hooks install`. 커밋 전에 스테이징한 내용으로 doctor가 돌고, `tools/`가 바뀌면 도구 테스트(`dotnet test --project tools/RepoTools.Tests`)도 돕니다. 손으로 돌릴 때는 `dotnet tasks.cs -- doctor`.
+- 변경은 브랜치에 커밋해 올리고, PR에서 CI가 통과하면 병합 커밋으로 병합합니다(커밋 해시가 바뀌지 않게). main에는 바로 push하지 않습니다(pre-push hook이 막습니다). 브랜치 이름은 변경을 부르는 짧은 slug이고 범주, 상태, 날짜를 넣지 않습니다. 브랜치는 병합하거나 닫으면 지웁니다. (검사: 리뷰) (이유: `ADR 0019`)
+- 작업은 마일스톤 단위로 끊습니다. 지금 마일스톤은 `ssot/roadmap.json`의 `current`입니다. 닫을 때는 `release check`(기본이 지금 마일스톤)가 보여 주는 남은 일을 0이 될 때까지 처리하고, `current`를 다음 마일스톤으로 옮깁니다. 비교 버전이 낡았으면 `ssot/feature-matrix.json`을 갱신해 `matrix render`, 새 모델이 나왔으면 평가 대상을 더해 다시 잽니다. (검사: 리뷰) (이유: `ADR 0019`)
 - 원본의 위치는 `ssot/README.md`, 폴더의 분류는 `docs/repo-layout.md`, 결정 목록은 `docs/decisions.md`에 있습니다.
 - 모든 기능은 `README.md`의 세 가지 약속에 비추어 판단합니다(`ADR 0005`).
 - 도구 출력은 영어가 기본입니다. 한국어로 보려면 `REPOTOOLS_LANG=ko`.
@@ -16,7 +17,7 @@
 
 `reference/`의 외부 라이브러리는 공부용입니다. 폴더가 곧 라이선스 분류입니다. 각 저장소 루트의 `_LICENSE_POLICY.md`는 그 분류를 표시만 합니다. (검사: 리뷰)
 - `reference/permissive/`(MIT, Apache-2.0, BSD): 옮겨 올 수 있습니다. 원본 저작권 표시를 지키고, 우리 THIRD-PARTY-NOTICES에 라이브러리를 더하고, 옮긴 코드에 원본 경로와 커밋을 주석으로 답니다. Apache-2.0에서 옮긴 코드(CsCheck, fsharp-hedgehog)는 MIT 패키지 안에서도 Apache-2.0으로 남습니다. Apache 머리말을 지키고, 바꾼 파일이라고 표시하고, 원본 NOTICE가 있으면 THIRD-PARTY-NOTICES에 옮겨 적습니다. (검사: 리뷰)
-- `reference/copyleft/`(MPL-2.0, EPL, GPL-3.0): **아이디어만** 씁니다. 코드, 주석, 문서를 복사하거나 번역하거나 가깝게 바꿔 쓰지 않습니다. 먼저 자기 말로 설계 노트를 쓰고, 노트에서 구현합니다. 같은 문제를 푸는 코드는 병합 전에 코드를 쓰지 않는 별도 에이전트가 그 원본과 비교해(구조, 이름, 주석, 상수, 순서) 결과를 코드 옆에 남깁니다. (검사: 리뷰)
+- `reference/copyleft/`(MPL-2.0, EPL, GPL-3.0): **아이디어만** 씁니다. 코드, 주석, 문서를 복사하거나 번역하거나 가깝게 바꿔 쓰지 않습니다. 먼저 자기 말로 설계 노트를 쓰고, 노트에서 구현합니다. 같은 문제를 푸는 코드는 병합 전에 코드를 쓰지 않는 별도 에이전트가 그 원본과 비교해(구조, 이름, 주석, 상수, 순서) 결과를 코드 옆 `<이름>.similarity.md`에 남깁니다. 기록이 있는지는 `refs check`가, 비교 내용은 리뷰가 봅니다. (검사: 리뷰) (이유: `ADR 0019`)
 - `reference/no-license/`: 인용만 합니다. 아무것도 복사하지 않습니다. (검사: 리뷰)
 - 코드 색인(codebase-memory-mcp)의 검색 결과는 쓰기 전에 어느 분류에서 왔는지 확인합니다. 프로젝트 이름이 폴더를 따릅니다. (검사: 리뷰)
 - `reference/`의 코드는 빌드하거나 실행하지 않습니다. 내려받은, 믿을 수 없는 소스입니다. (검사: 리뷰)
@@ -24,7 +25,8 @@
 ## 리뷰로만 지키는 규칙
 
 - 식별자는 이름표입니다. 날짜, 상태, 범주, 순서를 넣지 않고 필드에 둡니다. (검사: 리뷰) (이유: `ADR 0008`)
-- 새 결정은 `ssot/adr/draft-<slug>.md`에 이유만(배경, 결정, 기각한 안, 결과) 씁니다. 명세는 규칙의 주인(스키마, 도구, 이 파일)에 둡니다. 병합 직전에 `adr accept <slug>`. 동결 시점은 `ssot/item-types.json`의 `frozenAt`입니다. (검사: 리뷰) (이유: `ADR 0009`)
+- ADR은 되돌리기 어렵고, 맥락 없이 보면 놀랍고, 실제로 다른 안과 맞바꾼 결정만 씁니다. 하나라도 빠지면 이유는 커밋 본문에 둡니다. (검사: 리뷰) (이유: `ADR 0019`)
+- 새 결정은 `ssot/adr/draft-<slug>.md`에 이유만(배경, 결정, 기각한 안, 결과) 쓰고, 머리말에 범주(`scope`)를 둡니다. 범주와 그 수락 시점은 `ssot/item-types.json`의 `adr.scopes`에 있고, 그 시점에 `adr accept <slug>`. 명세는 규칙의 주인(스키마, 도구, 이 파일)에 둡니다. 수락한 ADR은 수락 커밋부터 동결됩니다(`refs check`가 git에서 계산). (검사: 리뷰) (이유: `ADR 0019`)
 - 문턱값을 지어내지 않습니다. 측정한 기준선에 대한 상대 규칙을 먼저 쓰고, 근거 없는 절댓값은 `hypothesis`와 `reviewWhen`으로 둡니다. (검사: 리뷰) (이유: `ADR 0006`)
 - 연구 문서는 그날의 스냅숏입니다. 낡으면 고치지 않고 새로 조사해서 씁니다. 라이브러리 노트는 `src/<컴포넌트>/docs/research/libraries/<dir>.md`에 두고 첫 줄에 라이선스 분류를 적습니다. (검사: 리뷰) (이유: `ADR 0009`)
 - `examples/order-service/`는 공개 학습 자료입니다. 평가 정답을 두지 않습니다. 에이전트 평가는 실행할 때 commit–reveal 시드로 만든 버그를 씁니다. (검사: 리뷰) (이유: `ADR 0007`)

@@ -71,6 +71,16 @@ internal static class LayoutCommands
             catch (System.Text.Json.JsonException ex) { Report(false, Repo.Rel(f), Msg.T("layout.badJson") + ex.Message); }
         }
 
+        // ssot/ 바로 아래 항목(git이 추적하는 것)은 저마다 정책 항목이 있고, 원본 지도는 그 항목에서 생성된다.
+        var (_, lsSsot, _) = Proc.Capture("git", ["-C", Repo.Root, "ls-files", "--cached", "--others", "--exclude-standard", "ssot"]);
+        var children = lsSsot.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(f => File.Exists(Repo.P(f)))
+            .Select(f => string.Join('/', f.Split('/').Take(2))).Distinct();
+        foreach (var problem in Layout.SsotEntryProblems(children, file)) Report(false, "", problem);
+        var map = Repo.P(Layout.SsotMapPath);
+        var mapText = File.Exists(map) ? File.ReadAllText(map).ReplaceLineEndings("\n") : "";
+        var filled = Layout.FillSsotMap(mapText, file);
+        Report(filled is not null && filled == mapText, Layout.SsotMapPath, filled is null ? Msg.T("layout.ssotMapMarkers") : Msg.T("layout.renderMatch"));
+
         var rendered = Repo.P(Layout.RenderedPath);
         var expected = Layout.Render(file);
         Report(File.Exists(rendered) && File.ReadAllText(rendered).ReplaceLineEndings("\n") == expected, Layout.RenderedPath,
@@ -112,6 +122,10 @@ internal static class LayoutCommands
         if (a.Has("dry-run")) return 0;
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
         File.WriteAllText(path, Layout.Render(Layout.Load()));
+        var map = Repo.P(Layout.SsotMapPath);
+        var filled = Layout.FillSsotMap(File.ReadAllText(map).ReplaceLineEndings("\n"), Layout.Load()) ?? throw new ToolException(Msg.T("layout.ssotMapMarkers"));
+        Console.WriteLine("> write " + Layout.SsotMapPath);
+        File.WriteAllText(map, filled);
         return 0;
     }
 

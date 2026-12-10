@@ -21,6 +21,9 @@ internal static class ExperimentsCommands
             foreach (var x in (m.Experiments ?? []).Where(x => !ids.Contains(x)))
                 problems.Add(Msg.T("exp.roadmapUnknown", ("mId", m.Id), ("x", x)));
 
+        foreach (var e in all.Where(e => !e.Folder.Contains("/archive/", StringComparison.Ordinal)))
+            problems.AddRange(Llm.LlmCommands.HarnessProblems(e.Id, e.Llm, Llm.LlmCommands.CodeFiles(e.Folder)));
+
         var rendered = Repo.P(Experiments.RenderedPath);
         if (!File.Exists(rendered) || File.ReadAllText(rendered).ReplaceLineEndings("\n") != Experiments.Render(all))
             problems.Add(Msg.T("exp.renderStale", ("renderedPath", Experiments.RenderedPath)));

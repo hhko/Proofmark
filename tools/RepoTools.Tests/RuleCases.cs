@@ -38,6 +38,8 @@ internal static class RuleCases
 
     static IEnumerable<string> Inspect(string path, string line) => IdsCommands.Inspect(path, line, Known, out _);
 
+    static readonly List<AdrScope> Scopes = [new("product", "P", "m", Ids.Ids.BundleClose), new("repo", "R", "m", Ids.Ids.FirstEnforcement)];
+
     static IEnumerable<string> ParseAdr(string text)
     {
         List<string> problems = [];
@@ -208,6 +210,46 @@ internal static class RuleCases
         Red(Rules.PathLink, "existing path in a guide without a link", () => Links.Problems("README.md", ["see `docs/x.md`"], Links.Expand(["docs/x.md", "README.md"]), out _)),
         Green(Rules.PathLink, "linked path and missing path in backticks", () => Links.Problems("README.md", ["see [`docs/x.md`](docs/x.md) and `results/`", "```", "`docs/x.md`", "```"], Links.Expand(["docs/x.md", "README.md"]), out _)),
         Green(Rules.PathLink, "backticks outside guides stay as they are", () => Links.Problems("docs/y.md", ["see `docs/x.md` and [up](../README.md)"], Links.Expand(["docs/x.md", "docs/y.md", "README.md"]), out _)),
+
+        Red(Rules.LocalSetup, "pre-push hook missing", () => Hooks.SetupProblems([("pre-commit", "# RepoTools hook\nexec dotnet tasks.cs -- hooks pre-commit"), ("pre-push", null)], "true")),
+        Red(Rules.LocalSetup, "push.followTags off", () => Hooks.SetupProblems([("pre-commit", "# RepoTools hook\nexec dotnet tasks.cs -- hooks pre-commit")], "")),
+        Green(Rules.LocalSetup, "hooks installed and followTags on", () => Hooks.SetupProblems([("pre-commit", "# RepoTools hook\nexec dotnet tasks.cs -- hooks pre-commit"), ("pre-push", "# RepoTools hook\nexec dotnet tasks.cs -- hooks pre-push \"$1\" \"$2\"")], "true")),
+
+        Red(Rules.PushBranch, "push to main", () => One(Hooks.PushProblem(["refs/heads/main"]))),
+        Green(Rules.PushBranch, "push a branch and a tag", () => One(Hooks.PushProblem(["refs/heads/audit-fixes", "refs/tags/exp/x"]))),
+
+        Red(Rules.DraftReason, "rule reason is a draft", () => IdsCommands.DraftReasonProblems([("Rules.cs x#y", "ADR draft-x")])), // refs-ignore: 사례용 가짜 초안
+        Red(Rules.DraftReason, "AGENTS.md line gives a draft", () => IdsCommands.DraftReasonProblems([("AGENTS.md:3", "- 규칙. (검사: 리뷰) (이유: ADR draft-x)")])), // refs-ignore: 사례용 가짜 초안
+        Green(Rules.DraftReason, "accepted ADR as reason", () => IdsCommands.DraftReasonProblems([("Rules.cs x#y", "ADR 0019"), ("AGENTS.md:3", "- 규칙. (검사: 리뷰) (이유: `ADR 0019`)")])),
+
+        Red(Rules.MilestoneProse, "feature paired with a milestone", () => IdsCommands.MilestoneProseProblems("ssot/adr/draft-x.md", ["명시 예제는 0.3에 넣는다."], (HashSet<string>)["0.3", "1.0"])),
+        Red(Rules.MilestoneProse, "pre-release milestone", () => IdsCommands.MilestoneProseProblems("README.md", ["pre-0.1에 실험한다."], (HashSet<string>)["pre-0.1"])),
+        Green(Rules.MilestoneProse, "versions, generated regions and code are fine", () => IdsCommands.MilestoneProseProblems("README.md", ["Conventional Commits 1.0.0, MPL-2.0, `v1.0` 태그, 0.5% 이하", "<!-- generated:x -->", "| 0.3 |", "<!-- /generated:x -->", "```", "0.3", "```"], (HashSet<string>)["0.3", "0.5", "1.0"])),
+
+        Red(Rules.SsotEntry, "file under ssot without its own entry", () => Layout.Layout.SsotEntryProblems(["ssot/feature-matrix.json"], new([new("ssot", "source", "원본")]))),
+        Green(Rules.SsotEntry, "every child has an entry", () => Layout.Layout.SsotEntryProblems(["ssot/feature-matrix.json"], new([new("ssot", "source", "원본"), new("ssot/feature-matrix.json", "source", "비교표")]))),
+
+        Red(Rules.LlmHarness, "code runs claude without llm: true", () => Llm.LlmCommands.HarnessProblems("x", false, [("experiments/x/h/Run.cs", "Process.Start(\"claude\")")])),
+        Red(Rules.LlmHarness, "llm experiment without the shared gate", () => Llm.LlmCommands.HarnessProblems("x", true, [("experiments/x/subjects.json", "{}"), ("experiments/x/h/H.csproj", "<Project />")])),
+        Green(Rules.LlmHarness, "llm experiment on the shared gate", () => Llm.LlmCommands.HarnessProblems("x", true, [("experiments/x/subjects.json", "{}"), ("experiments/x/h/H.csproj", "<ProjectReference Include=\"..\\..\\..\\tools\\LlmRun\\LlmRun.csproj\" />")])),
+        Green(Rules.LlmHarness, "experiment without LLM", () => Llm.LlmCommands.HarnessProblems("x", false, [("experiments/x/h/Run.cs", "Process.Start(\"dotnet\")")])),
+
+        Red(Rules.ReleaseClose, "versions not re-checked and no tag", () => QualityCommands.CloseObligations("0.1", false, null, [])),
+        Red(Rules.ReleaseClose, "LLM subjects checked for an older milestone", () => QualityCommands.CloseObligations("0.2", true, "0.2", [("x", "0.1")])),
+        Green(Rules.ReleaseClose, "every closing duty done", () => QualityCommands.CloseObligations("0.2", true, "0.2", [("x", "0.2")])),
+
+        Red(Rules.AdrScope, "front matter without scope", () => IdsCommands.ScopeProblems([new("0003", "x", "a.md", "T", [], [])], Scopes, (HashSet<string>)[])),
+        Red(Rules.AdrScope, "scope with an acceptance event the tools do not judge", () => IdsCommands.ScopeProblems([], (List<AdrScope>)[new("x", "X", "m", "someday")], (HashSet<string>)[])),
+        Red(Rules.AdrScope, "product draft outside any design bundle", () => IdsCommands.ScopeProblems([new("", "x", "ssot/adr/draft-x.md", "T", [], [], "product")], Scopes, (HashSet<string>)[])),
+        Red(Rules.AdrScope, "bundled ADR marked repo", () => IdsCommands.ScopeProblems([new("0003", "x", "`ADR 0003`", "T", [], [], "repo")], Scopes, (HashSet<string>)["ADR 0003"])),
+        Green(Rules.AdrScope, "declared scopes that match the bundles", () => IdsCommands.ScopeProblems([new("", "x", "ssot/adr/draft-x.md", "T", [], [], "product"), new("0004", "y", "b.md", "T", [], [], "repo")], Scopes, (HashSet<string>)["ADR draft-x"])), // refs-ignore: 사례용 가짜 초안
+        Red(Rules.AdrFrozen, "scope changed after it was frozen", () => One(IdsCommands.FrozenProblem("a.md", "abc1234", "---\nscope: repo\n---\n# X\n본문\n", "---\nscope: product\n---\n# X\n본문\n"))),
+        Green(Rules.AdrFrozen, "scope line added once to a frozen ADR", () => One(IdsCommands.FrozenProblem("a.md", "abc1234", "# X\n본문\n", "---\nscope: product\n---\n\n# X\n본문\n"))),
+        Red(Rules.ReleaseClose, "repo draft left at close", () => QualityCommands.CloseObligations("0.2", true, "0.2", [], ["ssot/adr/draft-x.md"])),
+
+        Red(Rules.CopyleftEvidence, "copyleft-inspired code without a record", () => IdsCommands.CopyleftEvidenceProblems([("src/engine/X.cs", "// idea: reference/copyleft/hypothesis/x.py")], _ => null)),
+        Red(Rules.CopyleftEvidence, "record without reviewer", () => IdsCommands.CopyleftEvidenceProblems([("src/engine/X.cs", "// idea: reference/copyleft/hypothesis/x.py")], _ => "원본: abc1234\n")),
+        Green(Rules.CopyleftEvidence, "record with reviewer and source commit", () => IdsCommands.CopyleftEvidenceProblems([("src/engine/X.cs", "// idea: reference/copyleft/hypothesis/x.py")], p => p == "src/engine/X.similarity.md" ? "리뷰어: 별도 에이전트 (claude-opus-5-5)\n원본: abc1234\n" : null)),
 
         Red(Rules.MatrixGenerated, "README table edited by hand", () => MatrixGenerated(r => r.Replace("| ○ 0/3 | 0.1 |", "| ● 3/3 | 0.1 |"))),
         Red(Rules.MatrixGenerated, "goal measures edited by hand", () => MatrixGenerated(r => r.Replace("| 측정 안 함 |", "| pass |"))),

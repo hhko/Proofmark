@@ -3,79 +3,134 @@
 Proofmark는 에이전트가 쓴 코드를 결정적인 검사로 믿게 하려는 패키지입니다. 이 저장소도 코딩 에이전트와 함께 개발하므로 같은 원리로 일합니다.
 - 사람이 기억해야 할 규칙은 검사로 옮깁니다.
 - 사실 하나는 원본 하나에만 둡니다.
-- 판정은 그 원본에서 다시 계산합니다.
+- 판정과 남은 일은 그 원본과 git 기록에서 다시 계산합니다.
 
-처음 왔다면 1절부터 차례로 읽으면 됩니다. 규칙 문장과 명령 옵션은 여기에 옮기지 않았습니다. 옮긴 사본은 낡으므로, 아래 표의 원본을 보세요.
+처음 왔다면 1절에서 3절까지 읽으면 전체 흐름이 잡힙니다. 4절부터는 필요할 때 찾아 읽는 세부입니다. 규칙 문장과 명령 옵션은 여기에 옮기지 않았습니다. 옮긴 사본은 낡으므로, 아래 표의 원본을 보세요.
 
 | 알고 싶은 것 | 소유한 곳 |
 |---|---|
 | 기계가 검사하는 규칙과 이유 | `dotnet tasks.cs -- rules` |
 | 명령 전체 | `dotnet tasks.cs -- help` |
+| 지금 마일스톤에 남은 일 | `dotnet tasks.cs -- release check` |
 | 리뷰로만 지키는 규칙, ADR 없는 결정 | [`AGENTS.md`](../AGENTS.md) |
 | 사실마다 원본이 어디인가 | [`ssot/README.md`](../ssot/README.md) |
+| 마일스톤과 그 내용 | [`ssot/roadmap.md`](../ssot/roadmap.md) |
 | 폴더마다 무엇을 두나 | [`docs/repo-layout.md`](../docs/repo-layout.md) |
 | 결정과 그 이유 | [`docs/decisions.md`](../docs/decisions.md) |
 
-## 결정적인 것과 아닌 것
+## 1. 결정적 업무 체계란
+
+이 저장소가 지키려는 성질은 질문 하나로 적을 수 있습니다(`ADR 0019`).
+
+> 같은 저장소 상태가 주어지면, 누가 일하든 같은 판정과 같은 **남은 일 목록**이 나오는가? green은 참인가? 사건이 일으키는 일까지 모든 일이 검사가 볼 수 있는 저장소 안에 있는가?
+
+| 성질 | 뜻 | 깨지면 생기는 일 |
+|---|---|---|
+| 재현성 | 같은 상태에서 같은 판정과 같은 남은 일 | 사람이나 에이전트마다 결론이 다릅니다 |
+| 정합성 | green이면 실제로 맞다 | 검사는 통과했는데 문서나 결정이 틀려 있습니다(거짓 green) |
+| 완결성 | 해야 할 일이 모두 저장소 안에 있다 | 대화, 개인 메모리, 누군가의 기억에만 있는 규칙과 할 일이 생깁니다 |
+
+무엇을 만들지, 어느 안을 고를지는 사람이 정합니다. 그래서 "다음에 무엇을 하라"는 계산하지 않고, "무엇이 남았나"만 계산합니다.
 
 | 결정적인 것: 원본이 같으면 결과가 같다 | 결정적이지 않은 것 |
 |---|---|
-| 검사: doctor, 커밋 메시지 검사, 빌드 규칙, CI | 무엇을 만들지, 어느 안을 고를지는 사람이 정합니다 |
-| 생성 문서: README의 표, [`ssot/roadmap.md`](../ssot/roadmap.md), [`docs/`](../docs/)의 생성 문서 | 에이전트의 작업은 같은 지시에도 결과가 다릅니다 |
-| 출시 판정(`release check`), 마일스톤 배치 규칙 | LLM 실험, 사람 관찰, 성능 수치는 기록만이 원천입니다 |
+| 검사: doctor, hook, 빌드 규칙, CI | 무엇을 만들지, 어느 안을 고를지 |
+| 생성 문서: README의 표, [`ssot/roadmap.md`](../ssot/roadmap.md)와 [`ssot/README.md`](../ssot/README.md)의 표, [`docs/`](../docs/)의 생성 문서 | 에이전트의 작업(같은 지시에도 결과가 다릅니다) |
+| 출시 판정과 남은 일(`release check`), 마일스톤 배치, ADR 동결 시점 | LLM 실험, 사람 관찰, 성능 수치(기록만이 원천입니다) |
 
 이 경계는 Proofmark의 원칙과 같습니다. 비결정적인 LLM은 밖에 두고, 결정성은 안에 둡니다(`ADR 0002`).
 
-## 1. 큰 그림: 미션에서 태그까지
+## 2. 큰 그림
+
+저장소는 세 층으로 움직입니다. 사람과 에이전트는 **원본**을 고칩니다. 고친 것은 **관문**을 지나야 main에 들어갑니다. main의 상태에서 도구가 **판정과 남은 일**을 계산합니다.
 
 ```mermaid
 flowchart LR
-    A["미션과 비전<br/>README.md"] --> B["세 가지 약속과<br/>목표 지표"]
-    B --> C["기능의 연결<br/>serves · requires · design · risks<br/>ssot/feature-matrix.json"]
-    C --> D["마일스톤<br/>ssot/roadmap.json"]
-    D --> E["출시 기준<br/>ssot/release-criteria.json"]
-    E --> F["측정 기록<br/>results/"]
-    F --> G["release check<br/>0 통과 · 1 실패 · 2 남은 작업"]
-    G --> H["태그 v&lt;마일스톤&gt;"]
+    subgraph who["일하는 사람"]
+        H["사람: 무엇을 만들지 결정"]
+        AG["코딩 에이전트: 구현"]
+    end
+    subgraph src["원본 (무엇이 참인가)"]
+        R1["README.md<br/>미션 · 비전 · 약속"]
+        R2["ssot/*.json<br/>기능 · 마일스톤 · 기준 · 폴더 정책"]
+        R3["ssot/adr/<br/>결정의 이유"]
+        R4["코드와 실험"]
+    end
+    subgraph gate["관문 (언제 검사하나)"]
+        G1["빌드<br/>PMB · PMS"]
+        G2["커밋<br/>pre-commit · commit-msg"]
+        G3["push<br/>pre-push"]
+        G4["PR<br/>CI: Windows · Linux"]
+    end
+    subgraph out["판정 (무엇이 남았나)"]
+        O1["생성 문서"]
+        O2["release check<br/>0 통과 · 1 실패 · 2 남은 일"]
+        O3["태그 v&lt;버전&gt;"]
+    end
+    H --> src
+    AG --> src
+    src --> G1 --> G2 --> G3 --> G4 -->|"병합 커밋"| MAIN["main"]
+    MAIN --> O1
+    MAIN --> O2 --> O3
+    O2 -.->|"남은 일"| H
 ```
 
-- 모든 기능은 README의 세 가지 약속에 비추어 판단합니다(`ADR 0005`).
-- 미션, 비전, 약속마다 출시 기준을 하나 이상 연결합니다. README의 "무엇으로 재나" 표가 그 연결과 판정을 보여 줍니다(`ADR 0014`).
-- 고리마다 원본과 검사가 하나씩 있습니다. 고리를 끊는 변경은 커밋할 때 doctor가 막습니다.
+- 원본에는 사람만 손댑니다. 생성 문서는 원본에서 다시 만들고, 관문은 둘이 어긋나면 막습니다.
+- 관문은 **커밋될 내용**을 **병합 전에** 봅니다. 그래서 main에는 검사를 통과한 상태만 들어갑니다.
+- `release check`가 계산한 남은 일이 다음 작업의 출발점입니다. 그 목록은 누가 돌려도 같습니다.
 
-## 2. 원본과 생성 문서
+## 3. 변경 하나가 main에 들어가기까지
 
-사실 하나는 파일 하나에만 적습니다. 다른 문서는 식별자로 그 파일을 가리키거나, 도구가 원본에서 생성합니다.
+한 변경이 지나는 사건과 그때 도는 검사입니다. 모든 검사는 `tasks.cs`의 명령이므로 Windows, Linux, macOS에서 같게 돕니다.
 
 ```mermaid
-flowchart LR
-    subgraph src["원본(사람이 고침)"]
-        S1["ssot/*.json"]
-        S2["ssot/adr/"]
-        S3["*/experiments/*/experiment.json"]
-        S4["results/"]
-    end
-    subgraph gen["생성(손대지 않음)"]
-        G1["README의 표"]
-        G2["ssot/roadmap.md의 표"]
-        G3["docs/*.md"]
-        G4["reference/SOURCES.md의 표"]
-    end
-    src -- "render" --> gen
-    gen -- "check: 원본에서 다시 만든 것과 같은가" --> src
+sequenceDiagram
+    autonumber
+    actor W as 사람 / 에이전트
+    participant B as 빌드
+    participant PC as pre-commit
+    participant CM as commit-msg
+    participant PP as pre-push
+    participant CI as PR의 CI
+    participant M as main
+    W->>B: dotnet build
+    B-->>W: C# 15 규칙 위반이면 오류
+    W->>PC: git commit
+    Note over PC: 스테이징한 내용만 임시 작업 트리에 꺼냄
+    PC->>PC: doctor 전체 (참조 소스 상태 제외)
+    PC->>PC: tools/가 바뀌면 도구 테스트
+    PC->>CM: 통과하면 메시지 검사
+    CM-->>W: 형식이 틀리면 커밋 거부
+    W->>PP: git push (브랜치)
+    PP-->>W: main으로 가는 push는 거부
+    W->>CI: PR 열기
+    CI->>CI: 참조 소스 받기 → doctor 전체 → 도구 테스트
+    CI-->>W: 실패하면 병합 불가 (브랜치 보호)
+    W->>M: CI 통과 뒤 병합 커밋으로 병합, 브랜치 삭제
 ```
 
-- 생성 구역은 `<!-- generated:… -->` 표시로 둘러쌉니다. 구역 안을 손으로 고치면 그 영역의 check가 실패합니다. 문장을 바꾸려면 원본이나 생성기를 고치세요.
-- 생성 명령은 영역마다 있습니다: `matrix render`, `roadmap render`, `refs render`, `layout render`, `glossary render`, `experiments render`, `reference render`.
-- 원본 JSON은 모두 [`ssot/schemas/`](../ssot/schemas/)의 스키마를 지킵니다(`ssot validate`).
+| 사건 | 관문 | 보는 것 | 어디에 정의 |
+|---|---|---|---|
+| 빌드 | PMB001~005 | C# 15, net11.0, 경고는 오류, 규칙 끄기 금지 | `Directory.Build.props` |
+| 빌드 | PMS001~005 | 최신 C# 문법 | [`tools/StyleAnalyzers/`](../tools/StyleAnalyzers/) |
+| 커밋 | pre-commit | 스테이징한 내용으로 doctor, [`tools/`](../tools/)가 바뀌면 도구 테스트 | `hooks pre-commit` |
+| 커밋 | commit-msg | Conventional Commits, 제목 영어, 본문 한국어, 증거 꼬리말 | `commits check` |
+| push | pre-push | main으로 바로 가는 push 거부 | `hooks pre-push` |
+| PR | CI | Windows와 Linux에서 참조 소스를 받은 뒤 doctor 전체와 도구 테스트 | [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) |
+| 언제든 | doctor | 아래 목록 전체와 이 머신의 hook 설치 | `dotnet tasks.cs -- doctor` |
 
-## 3. 식별자로 부른다
+**doctor가 보는 것:** 폴더 배치와 원본 지도, 스키마, 용어, 출시 기준, 로드맵, 비교표와 마일스톤 배치, 실험, 식별자와 ADR(동결 포함), 문서의 링크와 마일스톤 번호, 참조 소스, 도구 문장, 커밋 기록, hook 설치. 마지막 줄 `doctor: 통과` 또는 `doctor: 실패(…)`가 전체 판정입니다.
 
-- ADR, 실험, 출시 기준, 요구사항, 마일스톤, 고객, 약속, 튜토리얼, 출시는 식별자로 부릅니다. 문서에서는 백틱 안의 정식 표기를 씁니다. 예: `ADR 0008`, `exp:deterministic-scheduler`, `crit:det.same-seed`.
-- 유형과 표기는 [`ssot/item-types.json`](../ssot/item-types.json)이 정합니다(`ADR 0008`).
-- 식별자는 이름표입니다. 날짜, 상태, 범주, 순서는 넣지 않고 필드에 둡니다.
-- `refs check`는 가리킨 항목이 실재하는지 봅니다. 옛 이름과 ADR 경로는 `refs fix`가 고칩니다.
-- 용어는 [`ssot/glossary.json`](../ssot/glossary.json)이 정의합니다. 쓰지 않을 말은 `glossary check`가 잡습니다. 인용처럼 꼭 써야 하는 줄에는 `glossary-ignore` 표시를 답니다.
+**pre-commit이 스테이징한 내용을 보는 이유:** 작업 트리에는 아직 스테이징하지 않은 고침이 있을 수 있습니다. 작업 트리를 검사하면, 그 고침 덕분에 통과한 깨진 커밋이 나갑니다. 그래서 hook은 인덱스를 임시 작업 트리로 꺼내 그곳에서 doctor를 돌립니다.
+
+**main에 바로 push하지 않는 이유:** push한 뒤에 도는 CI는 실패를 알릴 뿐 막지 못합니다. 브랜치와 PR을 거치면 CI가 병합 전에 돕니다. 병합은 병합 커밋으로 합니다. rebase와 squash 병합은 커밋을 새로 써서 해시를 바꾸는데, 이 저장소는 커밋 해시를 기록으로 씁니다(연구 스냅숏, 측정값, 규칙의 이유, 실험 보존 태그). 병합 커밋의 메시지는 GitHub가 만들므로 커밋 메시지 검사는 병합 커밋을 건너뜁니다. GitHub의 브랜치 보호(필수 상태 검사, 병합 커밋만 허용)와 병합 뒤 브랜치 자동 삭제는 저장소 소유자가 켭니다.
+
+**브랜치는 일회용 그릇입니다.** 판정과 기록은 내용과 main의 역사에서만 계산하고, 브랜치의 이름이나 존재에 기대지 않습니다.
+- 이름은 변경을 부르는 짧은 slug입니다. 범주(커밋 type이 담습니다), 상태, 날짜를 넣지 않습니다. 이름을 읽는 도구는 없습니다.
+- 생명주기는 만들기, push, PR, 병합 또는 닫기, 삭제입니다. 오래 사는 브랜치(develop, release 등)는 두지 않고, 출시는 main의 태그로 표시합니다.
+- 문서나 원본에 적은 커밋 해시와 보존 태그는 HEAD의 역사에서 닿아야 검사를 통과합니다. 지워질 브랜치에만 있는 커밋을 가리키면 새로 받은 저장소에서 깨지기 때문입니다.
+
+**검사에 막히면:** 메시지 앞의 `[명령#키]`가 어긴 규칙입니다. `--no-verify`로 hook을 건너뛰지 말고 원본을 고치세요. 규칙이 틀렸다면 규칙과 그 테스트를 함께 고칩니다.
 
 ## 4. 받기
 
@@ -84,40 +139,67 @@ dotnet tasks.cs -- hooks install
 ```
 
 - 모든 작업의 입구는 `tasks.cs` 하나입니다. .NET 11 파일 기반 앱이고, 셸 스크립트는 두지 않습니다. Linux와 macOS에서는 `./tasks.cs <명령>`도 됩니다.
-- `hooks install`은 git hook 두 개(`pre-commit`, `commit-msg`)를 설치합니다. 또 `push.followTags`를 켜서 실험 보존 태그가 커밋과 함께 push되게 합니다.
-- 참조 소스는 `dotnet tasks.cs -- reference fetch`로 고정 커밋을 받습니다(7절).
+- `hooks install`은 git hook 셋(`pre-commit`, `commit-msg`, `pre-push`)을 설치하고, `push.followTags`를 켜서 실험 보존 태그가 push와 함께 올라가게 합니다. 빠졌으면 doctor의 `hooks check`가 알립니다. CI에는 hook이 없으므로 이 검사를 건너뜁니다.
+- 참조 소스는 `dotnet tasks.cs -- reference fetch`로 고정 커밋을 받습니다(9절).
 - 도구 출력은 영어가 기본입니다. 한국어로 보려면 `REPOTOOLS_LANG=ko`를 설정합니다.
 - 임시 파일은 저장소 밖(OS나 세션의 임시 폴더)에 둡니다. 루트의 모든 항목은 [`ssot/layout.json`](../ssot/layout.json)에 등록되어 있어야 합니다.
 
-## 5. 일하기: 사건마다 검사가 돈다
+## 5. 미션에서 태그까지
+
+원본 사이의 사슬입니다. 고리마다 원본 하나와 검사 하나가 있어서, 고리를 끊는 변경은 커밋할 때 막힙니다.
 
 ```mermaid
-flowchart TB
-    subgraph build["빌드할 때"]
-        B1["PMB001~005: C# 15, net11.0,<br/>경고는 오류, 규칙 끄기 금지"]
-        B2["PMS001~005: 최신 C# 문법 강제"]
-    end
-    subgraph commit["커밋할 때"]
-        P1["pre-commit: doctor"]
-        P2["tools/가 바뀌면 도구 테스트"]
-        P3["commit-msg: 커밋 메시지 규칙"]
-    end
-    subgraph push["push할 때"]
-        C1["CI: Windows와 Linux<br/>참조 소스 받기 → 전체 doctor → 도구 테스트"]
-    end
-    build --> commit --> push
+flowchart LR
+    A["미션과 비전<br/>README.md"] --> B["세 가지 약속과<br/>목표 지표"]
+    B --> C["기능의 연결<br/>serves · requires · design · risks<br/>ssot/feature-matrix.json"]
+    C --> D["마일스톤<br/>ssot/roadmap.json"]
+    D --> E["출시 기준<br/>ssot/release-criteria.json"]
+    E --> F["측정 기록<br/>results/"]
+    F --> G["release check"]
+    G --> H["태그 v&lt;버전&gt;"]
 ```
 
-**doctor가 보는 것:** 폴더 배치, 스키마, 용어, 출시 기준, 로드맵, 비교표와 마일스톤 배치, 실험, 식별자와 ADR, 참조 소스, 도구 문장, 커밋 기록. 도구 문장이란 언어 파일 사이의 키와 자리표시자를 말합니다.
+- 모든 기능은 README의 세 가지 약속에 비추어 판단합니다(`ADR 0005`).
+- 미션, 비전, 약속마다 출시 기준을 하나 이상 연결합니다. README의 "무엇으로 재나" 표가 그 연결과 판정을 보여 줍니다(`ADR 0014`).
 
-**커밋 메시지 규칙:**
-- Conventional Commits를 따르고, 제목은 영어, 본문은 한국어로 씁니다. 본문은 72열에서 줄을 바꿉니다(`ADR 0011`).
-- 출시 판정 기록이나 실험 실행 기록을 더한 커밋, 실험 판정을 바꾼 커밋은 증거 꼬리말을 답니다(`Criterion:`, `Experiment:`, `Requirement:`). 그런 변경이 없으면 증거 꼬리말을 달지 않습니다.
-- 커밋은 사람이 요청할 때만 합니다.
+## 6. 원본과 생성 문서
 
-**검사에 막히면:** 메시지 앞의 `[명령#키]`가 어긴 규칙입니다. `--no-verify`로 hook을 건너뛰지 말고 원본을 고치세요. 규칙이 틀렸다면 규칙과 그 테스트를 함께 고칩니다.
+사실 하나는 파일 하나에만 적습니다. 다른 문서는 식별자로 그 파일을 가리키거나, 도구가 원본에서 생성합니다.
 
-## 6. 규칙은 어디에 있고, 어떻게 믿나
+```mermaid
+flowchart LR
+    subgraph src["원본 (사람이 고침)"]
+        S1["ssot/*.json"]
+        S2["ssot/adr/"]
+        S3["*/experiments/*/experiment.json"]
+        S4["results/"]
+    end
+    subgraph gen["생성 (손대지 않음)"]
+        G1["README의 표"]
+        G2["ssot/roadmap.md의 표"]
+        G5["ssot/README.md의 원본 지도"]
+        G3["docs/*.md"]
+        G4["옛 ADR의 표시 구역"]
+    end
+    src -- "render" --> gen
+    gen -- "check: 원본에서 다시 만든 것과 같은가" --> src
+```
+
+- 생성 구역은 `<!-- generated:… -->` 표시로 둘러쌉니다. 구역 안을 손으로 고치면 그 영역의 check가 실패합니다. 문장을 바꾸려면 원본이나 생성기를 고치세요.
+- 생성 명령은 영역마다 있습니다: `matrix render`, `roadmap render`, `refs render`, `layout render`, `glossary render`, `experiments render`, `reference render`.
+- 원본 지도([`ssot/README.md`](../ssot/README.md))도 생성합니다. [`ssot/`](../ssot/) 바로 아래에 파일을 더하면 [`ssot/layout.json`](../ssot/layout.json)에 항목을 더해야 `layout check`가 통과합니다. 그래서 지도에서 원본이 빠질 수 없습니다.
+- 원본 JSON은 모두 [`ssot/schemas/`](../ssot/schemas/)의 스키마를 지킵니다(`ssot validate`).
+
+## 7. 식별자로 부른다
+
+- ADR, 실험, 출시 기준, 요구사항, 마일스톤, 고객, 약속, 튜토리얼, 출시는 식별자로 부릅니다. 문서에서는 백틱 안의 정식 표기를 씁니다. 예: `ADR 0008`, `exp:deterministic-scheduler`, `crit:det.same-seed`.
+- 유형과 표기는 [`ssot/item-types.json`](../ssot/item-types.json)이 정합니다(`ADR 0008`). 식별자는 이름표라서 날짜, 상태, 범주, 순서를 넣지 않고 필드에 둡니다.
+- `refs check`는 가리킨 항목이 실재하는지 봅니다. 옛 이름과 ADR 경로는 `refs fix`가 고칩니다.
+- **안내 문서와 초안 ADR에는 마일스톤 번호를 쓰지 않습니다.** 마일스톤의 내용은 기능의 연결에서 계산되므로, 다시 나누면 산문의 번호가 조용히 틀립니다. "골격", "추적 마일스톤"처럼 이름이나 목표로 부르고, 번호는 생성되는 [`ssot/roadmap.md`](../ssot/roadmap.md)에 맡깁니다. 출시 버전은 `v1.0`처럼 씁니다.
+- **안내 문서의 저장소 경로는 실재하면 링크로 겁니다(`ADR 0016`).** `refs fix`가 링크를 겁니다.
+- 용어는 [`ssot/glossary.json`](../ssot/glossary.json)이 정의합니다. 쓰지 않을 말은 `glossary check`가 잡습니다. 인용처럼 꼭 써야 하는 줄에는 `glossary-ignore` 표시를 답니다.
+
+## 8. 규칙은 어디에 있고, 어떻게 믿나
 
 | 종류 | 어디에 | 어떻게 지키나 |
 |---|---|---|
@@ -127,38 +209,48 @@ flowchart TB
 | ADR 없는 결정 | [`AGENTS.md`](../AGENTS.md)의 "결정"(줄마다 `(이유: …)`) | 리뷰, 이유 표시는 검사 |
 
 - **규칙은 강제하는 곳이 소유합니다(`ADR 0009`).** ADR에는 이유만 남깁니다.
+- **강제되는 규칙의 이유는 수락한 ADR입니다.** 초안을 이유로 대면 `refs check`가 막습니다.
 - **검사한다고 적은 규칙은 먼저 실패하는 것을 보입니다(`ADR 0010`).** 규칙마다 어기는 사례와 지키는 사례를 도구 테스트([`tools/RepoTools.Tests`](../tools/RepoTools.Tests))에 둡니다.
+- **리뷰 규칙은 증거를 남기는 쪽으로 옮깁니다.** copyleft 비교 기록처럼 증거 형태를 정할 수 있으면, 증거가 있는지는 기계가 보고 내용은 리뷰가 봅니다.
 
-## 7. 참조 소스와 라이선스
+## 9. 참조 소스와 라이선스
 
 다른 PBT 라이브러리의 소스를 공부용으로 [`reference/`](../reference/)에 둡니다. 폴더 이름이 라이선스 분류입니다.
 
 | 분류 | 할 수 있는 것 |
 |---|---|
 | `reference/permissive/` (MIT, Apache-2.0, BSD) | 출처를 밝히고 옮겨 올 수 있다. 원본 경로와 커밋을 주석으로 달고, THIRD-PARTY-NOTICES에 더한다 |
-| `reference/copyleft/` (MPL, EPL, GPL) | 아이디어만 쓴다. 먼저 자기 말로 설계 노트를 쓰고 거기서 구현한다. 병합 전에 다른 에이전트가 원본과 비교한다 |
+| `reference/copyleft/` (MPL, EPL, GPL) | 아이디어만 쓴다. 먼저 자기 말로 설계 노트를 쓰고 거기서 구현한다. 코드를 쓰지 않은 에이전트가 원본과 비교한 기록을 코드 옆 `<이름>.similarity.md`에 남긴다(리뷰어, 비교한 원본 커밋) |
 | `reference/no-license/` | 인용만 한다 |
 
 - 고정 커밋과 분류는 [`ssot/references.json`](../ssot/references.json)이 소유합니다.
-- `reference status`는 받은 소스가 고정 커밋과 맞는지 봅니다. `reference outdated`는 상류의 새 버전을 확인합니다.
+- `reference status`는 받은 소스가 고정 커밋과 맞는지 봅니다. `reference outdated`는 상류의 새 버전을 확인하고, 모두 최신이면 그 마일스톤에서 확인했다는 기록을 남깁니다.
 - [`reference/`](../reference/)의 코드는 빌드하거나 실행하지 않습니다. 인터넷에서 내려받은 코드라 믿을 근거가 없습니다.
 
-## 8. 결정하기
+## 10. 결정하기
 
 ```mermaid
 flowchart LR
     Q["질문"] --> D["ADR 초안<br/>ssot/adr/draft-&lt;slug&gt;.md<br/>배경 · 결정 · 기각한 안 · 결과"]
-    D --> I["구현과 측정"]
-    I --> A["adr accept &lt;slug&gt;<br/>번호를 받고 참조가 바뀜"]
-    A --> F["동결: 본문은 바꾸지 않고<br/>정정 줄이나 새 ADR로"]
+    D --> K{"머리말 scope의<br/>수락 사건"}
+    K -->|"first-enforcement"| A1["처음 강제하는 커밋에서<br/>adr accept"]
+    K -->|"bundle-close"| A2["설계 묶음의 첫 마일스톤을<br/>닫을 때 adr accept"]
+    A1 --> F["동결: 수락 커밋부터<br/>본문은 정정 줄이나 새 ADR로만"]
+    A2 --> F
 ```
 
-- ADR의 머리말에는 새 ADR이 옛 ADR과 맺는 관계(`supersedes`, `amends`)만 적습니다. 옛 ADR의 표시와 [`docs/decisions.md`](../docs/decisions.md)는 `refs render`가 만듭니다.
-- 함께 설계해야 하는 결정은 설계 묶음([`ssot/roadmap.json`](../ssot/roadmap.json)의 `designs`)으로 둡니다. 묶음의 첫 마일스톤을 닫기 전에 그 묶음의 ADR을 모두 수락합니다.
+- **ADR은 되돌리기 어려운 선택의 이유를, 그 선택을 다시 열려는 사람에게 남깁니다.** 판정은 ADR의 존재, 상태, 관계, 범주에만 기대고 본문 문장에는 기대지 않습니다.
+- **ADR감인지 먼저 봅니다.** 되돌리기 어렵고, 맥락 없이 보면 놀랍고, 실제로 다른 안과 맞바꾼 결정만 ADR로 씁니다. 하나라도 빠지면 이유는 커밋 본문에 둡니다.
+- **범주는 머리말의 `scope`로 선언합니다.** 범주의 목록과 뜻은 [`ssot/item-types.json`](../ssot/item-types.json)의 `adr.scopes`에 있습니다. [`docs/decisions.md`](../docs/decisions.md)가 그 등록부에서 범주별, 상태별 건수를 만듭니다.
+- **수락 시점은 범주가 고른 사건입니다.** 범주마다 `accept`에 도구가 판정하는 사건 하나를 적습니다. `first-enforcement`는 그 결정을 처음 강제하는 커밋에서 수락합니다. `bundle-close`의 초안은 설계 묶음([`ssot/roadmap.json`](../ssot/roadmap.json)의 `designs`)에 들어야 하고, 묶음의 첫 마일스톤을 닫을 때 수락합니다. 새 범주는 등록부 한 항목으로 더하고, 새 사건이 필요할 때만 도구를 고칩니다.
+- **초안마다 끝나는 사건이 있습니다.** 열린 설계 묶음과 `first-enforcement` 범주의 남은 초안은 `release check`가 남은 일로 보입니다. 그래서 초안이 기한 없이 남지 않습니다.
+- **동결 시점은 git에서 계산합니다.** 수락한 ADR은 수락 커밋부터 본문을 바꾸지 않습니다. 첫 원격 push 전에 수락한 ADR은 그 push부터입니다. 손으로 적는 필드가 없으므로 동결이 조용히 꺼지지 않습니다. 범주를 들이기 전에 동결된 ADR에는 머리말의 `scope` 줄 하나만 한 번 더할 수 있습니다.
+- **옛 ADR의 표시 구역은 계산합니다.** `refs render`가 세 가지를 붙입니다. 수락한 ADR이 대체하거나 보완했는지, 초안이 바꾸려 하는지(수락 전), 본문의 마일스톤 번호가 수락 당시의 계획인지입니다.
+- ADR의 머리말에는 새 ADR이 옛 ADR과 맺는 관계(`supersedes`, `amends`)만 적습니다. 목록은 [`docs/decisions.md`](../docs/decisions.md)가 생성합니다.
 
-## 9. 마일스톤 계획하기
+## 11. 마일스톤 계획하기
 
-마일스톤은 미션의 증거를 늘리는, 출시할 수 있는 수직 증분입니다. 기간이 다 되어서가 아니라 출시 기준을 통과해야 닫습니다. 어느 기능이 어느 마일스톤에 드는지는 기능의 연결에서 계산합니다(`ADR draft-milestone-slicing`).
+마일스톤은 미션의 증거를 늘리는, 출시할 수 있는 수직 증분입니다. 기간이 다 되어서가 아니라 출시 기준을 통과해야 닫습니다. 어느 기능이 어느 마일스톤에 드는지는 기능의 연결에서 계산합니다(`ADR 0017`).
 
 ```mermaid
 flowchart LR
@@ -180,12 +272,12 @@ flowchart LR
 | R4 위험 먼저 | 현재 마일스톤이 기능에 이르기 전에 실험이 결론 난다 |
 | R5 증거로 닫는다 | 기능은 목표에 기여하고, 마일스톤은 튜토리얼로 닫는다 |
 | R6 크기 예산 | 마일스톤 하나가 새로 여는 설계 묶음 수에 상한이 있다(가설) |
-| R7 첫 마일스톤은 골격 | 0.1은 미션과 세 약속을 얇게 관통한다 |
+| R7 첫 마일스톤은 골격 | 첫 마일스톤은 미션과 세 약속을 얇게 관통한다 |
 
 - **튜토리얼을 먼저 씁니다.** 구현 전에 그 마일스톤의 튜토리얼 초안을 쓰고, 그 코드로 API를 검토합니다.
-- **0.x 동안은 API가 바뀔 수 있습니다.** 1.0부터 SemVer로 지킵니다.
+- **정식 출시 전에는 API가 바뀔 수 있습니다.** `v1.0`부터 SemVer로 지킵니다.
 
-## 10. 기준을 정하고 판정하기
+## 12. 기준을 정하고 판정하기
 
 - **기준은 측정 전에 정합니다(`ADR 0006`).**
   - 비교할 기준선이 있으면 상대 규칙을 씁니다.
@@ -196,7 +288,7 @@ flowchart LR
 - **결정적인 지표는 태그에서 다시 계산해 검증합니다.** LLM 실행, 사람 관찰, 성능 수치는 다시 잴 수 없으므로 기록을 원천으로 씁니다.
 - **비교는 같은 조건끼리만 합니다.** 같은 조건이란 정의 버전, 측정 장비, 기준선, LLM 모델과 effort, 파일 형식 버전이 모두 같다는 뜻입니다.
 
-## 11. 가설은 실험으로 반증한다
+## 13. 가설은 실험으로 반증한다
 
 ```mermaid
 stateDiagram-v2
@@ -209,23 +301,50 @@ stateDiagram-v2
 - **실험마다 가설과 반증 조건을 실행 전에 적습니다.** 위치는 주제에 가까운 곳입니다. 엔진 실험은 [`src/engine/experiments/`](../src/engine/experiments/), 여러 컴포넌트에 걸치면 루트 [`experiments/`](../experiments/)입니다(`ADR 0007`).
 - **생애주기는 `experiments check`가 검사합니다.** 대상은 기한, 판정 필드, 보존 위치, 보존 태그입니다.
 - **제품 코드는 실험을 참조하지 않습니다.** 실험은 제품을 참조할 수 있습니다.
-- **LLM을 쓰는 실험은 사람이 승인한 뒤에만 실행합니다.** 마일스톤을 닫을 때마다 하니스의 `subjects outdated`로 새 모델이 나왔는지 확인합니다.
 - **에이전트 평가는 공개 학습 자료와 분리합니다.** `examples/order-service/`에는 평가 정답을 두지 않습니다. 평가용 버그는 실행할 때 commit–reveal seed로 만듭니다.
 
-## 12. 조사는 스냅숏으로 남긴다
+**LLM을 부르는 실험**은 공용 실행 장치 [`tools/LlmRun`](../tools/LlmRun)으로만 claude를 실행합니다. 이 장치는 실험이 아니므로 실험을 보존해도 사라지지 않습니다.
+
+```mermaid
+flowchart LR
+    E["실험 하니스<br/>experiment.json: llm true<br/>subjects.json: 평가 대상 모델"] -->|"ProjectReference"| L["tools/LlmRun<br/>Live.Claude()"]
+    L --> C1{"claude auth status가<br/>구독 로그인인가"}
+    C1 -->|"아니오"| X["실행하지 않음"]
+    C1 -->|"예"| C2["API 키 변수를 지운 환경에서<br/>claude -p 실행"]
+```
+
+- 사람이 승인한 뒤에만 실행합니다. API 키로는 돌지 않으므로, API 키 인증만 받는 실행 방식은 이 장치로 쓸 수 없습니다.
+- `experiments check`는 claude를 부르는 코드가 있는 실험이 `llm: true`인지, 평가 대상 파일이 있는지, 공용 장치를 참조하는지 봅니다.
+- `dotnet tasks.cs -- llm check`는 이 머신이 구독 로그인인지, `llm outdated`는 평가 대상보다 새 모델이 나왔는지 봅니다.
+
+## 14. 조사는 스냅숏으로 남긴다
 
 - **연구 문서는 그날의 기록입니다.** 위치는 [`docs/research/`](../docs/research/)나 `src/<컴포넌트>/docs/research/`입니다. 머리에 `> 스냅숏(날짜, 커밋 기준)` 줄을 두고, 커밋이 실재하는지 검사합니다.
 - **낡은 연구 문서는 고치지 않고, 다시 조사해 새 문서를 씁니다.** 라이브러리 노트는 첫 줄에 라이선스 분류를 적습니다.
 
-## 13. 마일스톤 닫기
+## 15. 마일스톤 닫기
+
+닫는 절차는 외울 목록이 아닙니다. `release check`가 지금 마일스톤([`ssot/roadmap.json`](../ssot/roadmap.json)의 `current`)에 남은 일을 계산해 보여 주고, 목록이 빌 때 0을 냅니다.
 
 ```mermaid
-flowchart LR
-    R["release check<br/>--milestone &lt;ms&gt;가 0"] --> A["초안 ADR을<br/>모두 adr accept"]
-    A --> T["v&lt;ms&gt; 태그"]
-    T --> M["비교표 재평가<br/>reference outdated → matrix render"]
-    M --> L["LLM 평가 대상 재확인<br/>subjects outdated"]
-    L --> N["current를<br/>다음 마일스톤으로"]
+flowchart TB
+    RC["dotnet tasks.cs -- release check"] --> C1["출시 기준<br/>results/의 기록이 문턱을 넘는가"]
+    RC --> C2["설계 묶음<br/>이 마일스톤에서 여는 묶음의 ADR이 모두 수락됐나"]
+    RC --> C3["비교 버전 재확인<br/>reference outdated가 이 마일스톤에서 기록했나"]
+    RC --> C4["LLM 평가 대상 재확인<br/>llm outdated가 실험마다 기록했나"]
+    RC --> C5["태그 v&lt;버전&gt;<br/>다른 항목이 모두 통과한 커밋에"]
+    C1 & C2 & C3 & C4 & C5 --> V{"모두 통과"}
+    V -->|"예: 0"| N["current를 다음 마일스톤으로"]
+    V -->|"아니오: 1 또는 2"| W["남은 일을 처리"]
 ```
 
-순서와 각 단계의 정의는 [`AGENTS.md`](../AGENTS.md)가 소유합니다(`ADR 0013`). 지금 마일스톤은 [`ssot/roadmap.json`](../ssot/roadmap.json)의 `current`입니다.
+- 비교 버전이 낡았으면 [`ssot/feature-matrix.json`](../ssot/feature-matrix.json)을 갱신하고 `matrix render`를 돌린 뒤 `reference outdated`를 다시 돌립니다. 새 모델이 나왔으면 평가 대상을 더해 다시 잽니다.
+- 각 항목의 근거는 사람이 적은 날짜가 아니라 도구가 남긴 기록과 git 태그입니다. 그래서 누가 돌려도 같은 남은 일이 나옵니다.
+
+## 16. 아직 남은 약점
+
+이 체계가 아직 보장하지 못하는 것입니다. 고칠 때까지 리뷰가 메웁니다.
+
+- **리뷰로만 지키는 규칙이 남아 있습니다.** [`AGENTS.md`](../AGENTS.md)의 `(검사: 리뷰)` 줄입니다. 하나씩 기계 검사, 증거 검사, 원칙 가운데로 옮깁니다.
+- **리뷰어가 하나로 겹칠 수 있습니다.** 지금은 기여자 한 명과 코딩 에이전트가 일합니다. 그래서 "별도 에이전트"의 비교와 리뷰에는 누가 했는지 기록을 남깁니다.
+- **브랜치 보호는 GitHub 설정입니다.** 저장소 소유자가 켜야 CI가 병합을 막습니다. 그 전에는 로컬 pre-push hook만 막습니다.
