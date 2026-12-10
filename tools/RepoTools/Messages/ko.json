@@ -336,7 +336,7 @@
   "rule.refs check#milestone-prose": "동결되거나 안내하는 사람 문서(초안 ADR, README.md, docs/how-we-work.md, ssot/roadmap.md, ssot/README.md, AGENTS.md)의 생성 구역 밖에는 마일스톤 번호를 쓰지 않는다. 번호가 있는 수락 ADR에는 계산한 표시가 붙는다.",
   "rule.layout check#ssot-entry": "ssot/ 바로 아래 파일과 폴더는 저마다 ssot/layout.json에 항목이 있다. ssot/README.md의 원본 지도는 그 항목에서 생성한다.",
   "rule.experiments check#llm-harness": "claude를 실행하는 실험은 llm: true이고, subjects.json을 두고, 공용 실행 장치 tools/LlmRun(구독 로그인만, API 키 변수 제거)을 참조한다.",
-  "rule.release check#close": "마일스톤 닫기는 계산한다: 그 마일스톤에서 비교 버전을 다시 확인했고(assessment.checkedFor), 살아 있는 LLM 실험마다 평가 대상을 다시 확인했고(subjects.json checkedFor), v<마일스톤> 태그가 있다.",
+  "rule.release check#close": "마일스톤 닫기는 계산한다: 그 마일스톤에서 비교 버전을 다시 확인했고(assessment.checkedFor), 살아 있는 LLM 실험마다 평가 대상을 다시 확인했고(subjects.json checkedFor), 처음 강제하는 범주의 초안과 main 밖의 원격 브랜치가 남지 않았고, v<마일스톤> 태그가 main의 역사에 있다.",
   "refs.copyleftMissing": "{path}: reference/copyleft/를 인용하는데 비교 기록 {record}이 없습니다. 코드를 쓰지 않은 별도 에이전트가 원본과 비교해 그 결과를 거기 남깁니다.",
   "refs.copyleftFields": "{record}: '리뷰어: …' 줄(사람, 또는 에이전트와 모델)과 비교한 원본 커밋이 있는 '원본: …' 줄이 있어야 합니다",
   "rule.refs check#copyleft-evidence": "reference/copyleft/를 인용한 코드 옆에는 비교 기록 <이름>.similarity.md가 있고, 리뷰어와 비교한 원본 커밋을 적는다. 코드가 원본에 가까운지의 판단은 리뷰가 한다.",
@@ -350,5 +350,12 @@
   "rule.refs check#adr-scope": "모든 ADR은 ssot/item-types.json(adr.scopes)에 등록된 범주를 선언하고, 범주마다 도구가 판정하는 수락 사건이 있다. 묶음을 닫을 때 수락하는 범주의 초안은 설계 묶음에 들고, 묶음에 든 ADR은 그런 범주다. 동결된 ADR에는 scope 줄을 한 번만 더할 수 있다.",
   "adr.scopesMissing": "{p}: adr 유형에 scopes가 없습니다",
   "adr.scopeAccept": "ADR 범주 {scope}: accept '{accept}'는 도구가 판정하는 수락 사건이 아닙니다({events})",
-  "adr.scopeDuplicate": "ADR 범주 {scope}가 두 번 등록되어 있습니다"
+  "adr.scopeDuplicate": "ADR 범주 {scope}가 두 번 등록되어 있습니다",
+  "hooks.ciMissing": "{p}가 없습니다. CI는 병합 전 관문입니다",
+  "hooks.ciStep": "{p}가 '{step}'을 돌리지 않습니다. GitHub는 PR 브랜치의 워크플로로 CI를 돌리므로 그 안의 관문이 빠지면 안 됩니다",
+  "hooks.branchMerged": "브랜치 {name}는 이미 origin/main에 들어갔습니다. 지웁니다: git branch -d {name}",
+  "hooks.branchGone": "브랜치 {name}는 원격에서 사라졌습니다(병합 또는 닫힘). 지웁니다: git branch -D {name}",
+  "release.closeBranch": "{target} 닫기: 브랜치 {branch}가 남아 있습니다. PR을 병합하거나 닫은 뒤에 닫습니다.",
+  "release.closeTagOffMain": "{target} 닫기: 태그 v{target}가 main의 역사에 없습니다. main에 병합한 커밋에 겁니다.",
+  "rule.hooks check#ci": "CI 워크플로는 main으로 가는 PR에서 windows-2025와 ubuntu-24.04로, 전체 이력을 받아 참조를 받고 doctor와 도구 테스트를 돌린다."
 }

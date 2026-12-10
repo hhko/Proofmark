@@ -54,10 +54,65 @@ internal static class Hooks
         return SetupProblems(All.Select(h => (h.Name, File.Exists(Path.Combine(hooks, h.Name)) ? File.ReadAllText(Path.Combine(hooks, h.Name)) : null)), follow.Trim());
     }
 
+    public const string CiPath = ".github/workflows/ci.yml";
+
+    /// <summary>
+    /// CI 워크플로가 관문으로 돌릴 것(ADR 0019). GitHub는 PR 브랜치의 워크플로로 CI를 돌리므로, PR 하나가 검사를 빼고 스스로 green을 받지 못하게
+    /// 로컬 doctor와 CI 둘 다 이 목록을 본다. 두 OS 이름은 main 브랜치 보호의 필수 검사 이름이기도 하다.
+    /// </summary>
+    internal static readonly string[] CiRequired =
+    [
+        "pull_request:",
+        "windows-2025",
+        "ubuntu-24.04",
+        "fetch-depth: 0",
+        "dotnet tasks.cs -- reference fetch",
+        "dotnet tasks.cs -- doctor",
+        "dotnet test --project tools/RepoTools.Tests",
+    ];
+
+    /// <summary>CI 워크플로 본문에서 빠진 관문(순수 함수). 주석 줄은 보지 않는다.</summary>
+    internal static List<string> CiProblems(string? text)
+    {
+        if (text is null) return [Rules.Tag(Rules.CiGate, Msg.T("hooks.ciMissing", ("p", CiPath)))];
+        var code = string.Join("\n", text.ReplaceLineEndings("\n").Split('\n').Where(l => !l.TrimStart().StartsWith('#')));
+        return [.. CiRequired.Where(r => !code.Contains(r, StringComparison.Ordinal)).Select(r => Rules.Tag(Rules.CiGate, Msg.T("hooks.ciStep", ("p", CiPath), ("step", r))))];
+    }
+
+    /// <summary>
+    /// 끝났는데 남은 로컬 브랜치(경고). 지금 브랜치와 main은 빼고, origin/main에 이미 들어갔거나 원격에서 사라진 브랜치를 보인다.
+    /// 브랜치는 일회용 그릇이므로 끝나면 지운다(ADR 0019).
+    /// </summary>
+    internal static IEnumerable<string> StaleBranches(IEnumerable<(string Name, bool Current, bool Merged, bool Gone)> branches) =>
+        branches.Where(b => !b.Current && b.Name != "main" && (b.Merged || b.Gone)).Select(b => Msg.T(b.Gone ? "hooks.branchGone" : "hooks.branchMerged", ("name", b.Name)));
+
+    static IEnumerable<(string, bool, bool, bool)> LocalBranches()
+    {
+        var (code, list, _) = Proc.Capture("git", ["-C", Repo.Root, "for-each-ref", "refs/heads", "--format=%(HEAD)|%(refname:short)|%(upstream:track)"]);
+        if (code != 0) yield break;
+        var hasBase = Proc.Capture("git", ["-C", Repo.Root, "rev-parse", "-q", "--verify", "refs/remotes/origin/main"]).Code == 0;
+        foreach (var line in list.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var p = line.Split('|');
+            if (p.Length < 3) continue;
+            var merged = hasBase && Proc.Capture("git", ["-C", Repo.Root, "merge-base", "--is-ancestor", "refs/heads/" + p[1], "refs/remotes/origin/main"]).Code == 0;
+            yield return (p[1], p[0] == "*", merged, p[2].Contains("gone", StringComparison.Ordinal));
+        }
+    }
+
+    /// <summary>origin의 브랜치 가운데 main이 아닌 것(fetch한 기준). 마일스톤을 닫을 때 남아 있으면 끝나지 않은 일이다.</summary>
+    public static List<string> RemoteBranches()
+    {
+        var (code, list, _) = Proc.Capture("git", ["-C", Repo.Root, "for-each-ref", "refs/remotes/origin", "--format=%(refname:short)"]);
+        return code != 0 ? [] : [.. list.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(n => n is not ("origin/main" or "origin/HEAD" or "origin"))];
+    }
+
     public static int Check(Args a)
     {
         a.Only();
         var problems = SetupProblems();
+        problems.AddRange(CiProblems(File.Exists(Repo.P(CiPath)) ? File.ReadAllText(Repo.P(CiPath)) : null));
+        foreach (var w in StaleBranches(LocalBranches())) Console.WriteLine("! " + w);
         foreach (var p in problems) Console.WriteLine("✗ " + p);
         Console.WriteLine(problems.Count == 0 ? Msg.T("hooks.setupOk") : Msg.T("hooks.setupHint"));
         return problems.Count == 0 ? 0 : 1;

@@ -245,6 +245,11 @@ internal static class RuleCases
         Green(Rules.AdrScope, "declared scopes that match the bundles", () => IdsCommands.ScopeProblems([new("", "x", "ssot/adr/draft-x.md", "T", [], [], "product"), new("0004", "y", "b.md", "T", [], [], "repo")], Scopes, (HashSet<string>)["ADR draft-x"])), // refs-ignore: 사례용 가짜 초안
         Red(Rules.AdrFrozen, "scope changed after it was frozen", () => One(IdsCommands.FrozenProblem("a.md", "abc1234", "---\nscope: repo\n---\n# X\n본문\n", "---\nscope: product\n---\n# X\n본문\n"))),
         Green(Rules.AdrFrozen, "scope line added once to a frozen ADR", () => One(IdsCommands.FrozenProblem("a.md", "abc1234", "# X\n본문\n", "---\nscope: product\n---\n\n# X\n본문\n"))),
+        Red(Rules.ReleaseClose, "branch left open at close", () => QualityCommands.CloseObligations("0.2", true, "0.2", [], [], true, ["origin/x"])),
+        Red(Rules.ReleaseClose, "release tag not on main", () => QualityCommands.CloseObligations("0.2", true, "0.2", [], [], false, [])),
+        Red(Rules.CiGate, "CI workflow without doctor", () => Hooks.CiProblems(string.Join("\n", Hooks.CiRequired.Where(r => !r.Contains("doctor", StringComparison.Ordinal))))),
+        Red(Rules.CiGate, "CI step only in a comment", () => Hooks.CiProblems(string.Join("\n", Hooks.CiRequired.Select(r => r.Contains("doctor", StringComparison.Ordinal) ? "# " + r : r)))),
+        Green(Rules.CiGate, "CI workflow runs every gate", () => Hooks.CiProblems(string.Join("\n", Hooks.CiRequired))),
         Red(Rules.ReleaseClose, "repo draft left at close", () => QualityCommands.CloseObligations("0.2", true, "0.2", [], ["ssot/adr/draft-x.md"])),
 
         Red(Rules.CopyleftEvidence, "copyleft-inspired code without a record", () => IdsCommands.CopyleftEvidenceProblems([("src/engine/X.cs", "// idea: reference/copyleft/hypothesis/x.py")], _ => null)),

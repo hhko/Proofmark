@@ -37,6 +37,7 @@ internal static class Rules
     public static readonly Rule MatrixGenerated = new("matrix check#generated", "ADR 0013");
     public static readonly Rule MilestonePlan = new("matrix check#plan", "ADR 0017");
     public static readonly Rule LocalSetup = new("hooks check#setup", "ADR 0019");
+    public static readonly Rule CiGate = new("hooks check#ci", "ADR 0019");
     public static readonly Rule PushBranch = new("hooks pre-push#main", "ADR 0019");
     public static readonly Rule DraftReason = new("refs check#draft-reason", "ADR 0019");
     public static readonly Rule MilestoneProse = new("refs check#milestone-prose", "ADR 0019");
@@ -77,6 +78,7 @@ internal static class Rules
         MatrixGenerated,
         MilestonePlan,
         LocalSetup,
+        CiGate,
         PushBranch,
         DraftReason,
         MilestoneProse,

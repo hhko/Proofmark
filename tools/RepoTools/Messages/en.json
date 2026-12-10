@@ -336,7 +336,7 @@
   "rule.refs check#milestone-prose": "Hand-written prose that freezes or guides (draft ADRs, README.md, docs/how-we-work.md, ssot/roadmap.md, ssot/README.md, AGENTS.md) holds no milestone numbers outside generated regions. Accepted ADRs that hold them get a computed banner.",
   "rule.layout check#ssot-entry": "Every file and folder directly under ssot/ has its own entry in ssot/layout.json; the source map in ssot/README.md is generated from those entries.",
   "rule.experiments check#llm-harness": "An experiment whose code runs claude says llm: true, keeps subjects.json, and references the shared run gate tools/LlmRun (subscription login only, API-key variables removed).",
-  "rule.release check#close": "Closing a milestone is computed: comparison versions re-checked for it (assessment.checkedFor), each live LLM experiment's models re-checked for it (subjects.json checkedFor), and tag v<milestone>.",
+  "rule.release check#close": "Closing a milestone is computed: comparison versions re-checked for it (assessment.checkedFor), each live LLM experiment's subjects re-checked (subjects.json checkedFor), no draft of a first-enforcement scope and no remote branch besides main left, and tag v<milestone> on main's history.",
   "refs.copyleftMissing": "{path}: cites reference/copyleft/ but has no comparison record {record}. A separate agent that did not write the code compares it with the source and records the result there.",
   "refs.copyleftFields": "{record}: needs a '리뷰어: …' line (person, or agent and model) and a '원본: …' line with the compared source commit",
   "rule.refs check#copyleft-evidence": "Code that cites reference/copyleft/ has a comparison record <name>.similarity.md beside it, naming the reviewer and the compared source commit. Whether the code is too close stays a review judgement.",
@@ -350,5 +350,12 @@
   "rule.refs check#adr-scope": "Every ADR declares a scope registered in ssot/item-types.json (adr.scopes), and each scope names an acceptance event the tools judge. A draft whose scope is accepted at bundle close belongs to a design bundle; a bundled ADR has such a scope. Frozen ADRs may gain a scope line once.",
   "adr.scopesMissing": "{p}: the adr type has no scopes",
   "adr.scopeAccept": "ADR scope {scope}: accept '{accept}' is not an event the tools judge ({events})",
-  "adr.scopeDuplicate": "ADR scope {scope} is registered twice"
+  "adr.scopeDuplicate": "ADR scope {scope} is registered twice",
+  "hooks.ciMissing": "{p} is missing; CI is the gate before merge",
+  "hooks.ciStep": "{p} does not run '{step}'. GitHub runs the workflow from the pull request's branch, so the gate must stay complete there",
+  "hooks.branchMerged": "branch {name} is already in origin/main. Delete it: git branch -d {name}",
+  "hooks.branchGone": "branch {name} is gone from the remote (merged or closed). Delete it: git branch -D {name}",
+  "release.closeBranch": "closing {target}: branch {branch} is still open. Merge or close its pull request first.",
+  "release.closeTagOffMain": "closing {target}: tag v{target} is not on main. Tag the merged commit on main.",
+  "rule.hooks check#ci": "The CI workflow runs on pull requests to main on windows-2025 and ubuntu-24.04 with full history, fetches references, and runs doctor and the tool tests."
 }
