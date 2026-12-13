@@ -7,7 +7,7 @@
 - **마일스톤은 미션의 증거를 늘리는 수직 증분입니다.** 기간이 아니라 출시 기준으로 닫고, 버전 하나에 대응합니다. 첫 마일스톤은 미션과 세 약속을 얇게 관통하는 골격이고, 이후 마일스톤이 하나씩 깊게 만듭니다.
 - **마일스톤은 고르지 않고 계산합니다.** 기능마다 기여하는 목표, 먼저 있어야 하는 기능, 함께 설계하는 묶음, 먼저 반증할 실험을 적고(`ssot/feature-matrix.json`), 마일스톤은 그 연결을 지키는 자리에 둡니다. 나누는 기준 일곱(한 곳에서 정한다, 의존 순서, 설계는 함께, 위험 먼저, 증거로 닫는다, 크기 예산, 첫 마일스톤은 골격)은 `matrix check#plan`이 검사합니다. 이유는 `ADR 0017`에 있습니다.
 - **가설부터 반증합니다.** 첫 마일스톤 전에 버리는 실험 두 개로 엔진 가설과 가치 가설을 먼저 확인합니다. 실험의 생애주기는 `experiments check`가 강제하고(`dotnet tasks.cs -- rules`), 이유는 `ADR 0007`에, 목록은 `docs/experiments.md`(생성)에 있습니다.
-- **기능이 아니라 고객의 성공으로 닫습니다.** 마일스톤은 고객이 적용 사례를 튜토리얼대로 해 보고 성공했을 때 닫습니다. 기술 기준과 사용성 기준을 둘 다 통과해야 합니다.
+- **기능이 아니라 고객의 성공으로 닫습니다.** 마일스톤은 고객이 적용 사례를 튜토리얼대로 해 보고 성공했을 때 닫습니다. 기술 기준과 사용성 기준을 둘 다 통과해야 합니다. 골격은 튜토리얼이 빌드되고 돌아가는지(`crit:ux.tutorial-runs`)로 닫고, 페르소나가 튜토리얼을 걷는 측정은 그다음 마일스톤부터 그때까지의 모든 튜토리얼을 대상으로 합니다.
 - **튜토리얼을 먼저 씁니다.** 구현 전에 그 마일스톤의 튜토리얼 초안을 쓰고, 그 코드로 API를 검토합니다. 튜토리얼 코드의 원본은 `examples/order-service/`입니다.
 - **엔진은 혼자서도 쓸 만해야 합니다.** 독립 PBT 마일스톤까지만 써도 협업 기능 없이 PBT 패키지로 제값을 해야 합니다.
 - **기준은 측정 전에 정합니다.** 수치를 지어내지 않습니다. 비교 가능한 기준선이 있으면 상대 기준(예: 같은 측정 장비에서 CsCheck보다 나쁜 과제 0개)을 쓰고, 근거 없는 절대값은 `hypothesis`로 표시하고 재검토 조건을 붙입니다. 목표치는 측정 전에, 이유를 history에 남기며 바꿉니다. `criteria lint`가 검사합니다.
@@ -67,7 +67,7 @@
 | ID | 설계 묶음 | 결정 | 기능 | 첫 마일스톤 |
 |---|---|---|---|---|
 | `engine-core` | 선택 기록과 축소 | `ADR 0003` | 축소(F3) 0.1 | 0.1 |
-| `core-contract` | 실행과 증거의 계약: 진입점, 생성기, 식별자, 재현 토큰, 리포트 | `ADR draft-engine-entry`, `ADR draft-generator-api`, `ADR draft-product-identifiers`, `ADR draft-vision-above-mission`, `ADR draft-evidence-record` | 생성기(F1) 0.1, 재현 토큰(F4) 0.1, 러너(F11) 0.1, env 설정(F12) 0.1, JSON 리포트(F13) 0.1, 공허한 property 거부 0.1, red 증명 0.1, 자동 도출(F2) 0.2, 실패 영속화(F5) 0.2, async(F15) 0.2, explain(F13') 0.3 | 0.1 |
+| `core-contract` | 실행과 증거의 계약: 진입점, 생성기, 식별자, 재현 토큰, 리포트 | `ADR draft-engine-entry`, `ADR draft-generator-api`, `ADR draft-product-identifiers`, `ADR draft-vision-above-mission`, `ADR draft-evidence-record`, `ADR draft-case-study-policy` | 생성기(F1) 0.1, 재현 토큰(F4) 0.1, 러너(F11) 0.1, env 설정(F12) 0.1, JSON 리포트(F13) 0.1, 공허한 property 거부 0.1, red 증명 0.1, 자동 도출(F2) 0.2, 실패 영속화(F5) 0.2, async(F15) 0.2, explain(F13') 0.3 | 0.1 |
 | `requirements` | 요구사항 형식과 연결 | `ADR 0004` | 요구사항 추적 0.1, 명시 예제(F6) 0.4 | 0.1 |
 | `vacuity-measures` | 공허성 측정: 통계, 커버리지 단언, health, 메타 검증 | 아직 없음 | 통계(F9) 0.5, 커버리지 단언(F9') 0.5, 헬스 체크(F14) 0.5, 메타 검증(F18) 0.5 | 0.5 |
 | `approval` | 승인, 잠금, 약화 탐지 | 아직 없음 | 승인 잠금과 약화 탐지 0.6 | 0.6 |
@@ -102,7 +102,7 @@
 | ID | 마일스톤 | 질문 | 통과 기준 | 상태 | 측정 장비 · 주기 |
 |---|---|---|---|---|---|
 | `ux.tutorial-runs` | 0.1 | 튜토리얼의 코드가 지금도 동작하는가? | 100% | 근거 있음 | on_commit |
-| `ux.persona-walkthrough` | 0.2 | 문서만 읽은 LLM 페르소나가 그 마일스톤의 튜토리얼 과제를 끝내는가? | 페르소나마다 3회 중 2회 이상 성공, 문서 결함으로 막힌 지점 0건 | 가설 · 재검토: 첫 실행 후 | `docs/tutorials` · on_milestone · LLM |
+| `ux.persona-walkthrough` | 0.2 | 문서만 읽은 LLM 페르소나가 그 마일스톤까지의 튜토리얼 과제를 끝내는가? | 페르소나마다 3회 중 2회 이상 성공, 문서 결함으로 막힌 지점 0건 | 가설 · 재검토: 첫 실행 후 | `docs/tutorials` · on_milestone · LLM |
 | `ux.persona-discrimination` | 0.3 | 페르소나 축이 실제로 사용자를 구분하는가? | 초급과 고급의 성공률 차이 >= 20%p 또는 막힌 지점 분포가 다름. 아니면 그 실행의 페르소나 결과를 쓰지 않음 | 가설 · 재검토: 첫 실행 후 | `docs/tutorials` · on_milestone · LLM |
 | `ux.brownfield` | 0.9 | 기존 코드베이스에도 도입할 수 있는가? | 3회 + how-to | 근거 있음 | `docs/how-to` · on_milestone |
 | `ux.errors` | 0.9 | 오류 메시지가 다음에 할 일을 알려 주는가? | 100% | 근거 있음 | `docs/tutorials` · on_milestone |
@@ -161,7 +161,7 @@
 
 | ID | 마일스톤 | 질문 | 통과 기준 | 상태 | 측정 장비 · 주기 |
 |---|---|---|---|---|---|
-| `casestudy.bugs` | 0.2 | Proofmark property가 실제 .NET 오픈소스에서 원저자가 인정하는 버그를 찾는가? | 첫 사례 연구 뒤에 상대 규칙으로 정한다 (대비 대상 프로젝트의 기존 테스트와 CI) | 가설 · 재검토: 첫 사례 연구 뒤 | `src/collab/case-studies` · on_release · LLM |
+| `casestudy.bugs` | 0.2 | Proofmark property가 실제 .NET 오픈소스에서 원저자가 인정하는 버그를 찾는가? | 첫 사례 연구는 기준선이다. 그 결과를 기록하고, 두 번째 대상부터 적용할 상대 규칙의 숫자를 이 기준의 history에 고정한다 (대비 대상 프로젝트의 기존 테스트와 CI) | 가설 · 재검토: 첫 사례 연구 뒤. 측정은 사례 연구 정책(`ADR draft-case-study-policy`)을 수락한 뒤 시작한다 | `src/collab/case-studies` · on_release · LLM |
 
 ### agent
 

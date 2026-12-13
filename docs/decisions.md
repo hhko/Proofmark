@@ -9,9 +9,9 @@ ADR(결정 기록)의 목록입니다. ADR은 결정의 이유만 담습니다. 
 
 | 범주 | 유효 | 초안 | 대체됨 | 합계 |
 |---|---|---|---|---|
-| 제품(`product`) | 8 | 6 | 0 | 14 |
+| 제품(`product`) | 8 | 7 | 0 | 15 |
 | 저장소(`repo`) | 11 | 0 | 0 | 11 |
-| 합계 | 19 | 6 | 0 | 25 |
+| 합계 | 19 | 7 | 0 | 26 |
 
 ## 제품(`product`)
 
@@ -27,6 +27,7 @@ Proofmark를 쓰는 사람과 엔진에 영향을 주는 결정입니다. 초안
 | `ADR 0014` | 미션과 비전에 측정 지표를 붙이고, 1.0 범위를 비교표로 정한다 | 유효 | `ADR 0001`을 보완, `ADR 0017`이 보완 | ssot/adr/0014-goal-measures.md |
 | `ADR 0015` | 미션의 증거는 실제 .NET 오픈소스 사례 연구로 낸다 | 유효 | `ADR 0018`이 보완 | ssot/adr/0015-false-green-scope.md |
 | `ADR 0018` | 미션은 두 층으로 잰다: 버그를 찾는가, 그리고 PBT 자체의 거짓 green을 줄이는가 | 유효 | `ADR 0015`을 보완 | ssot/adr/0018-mission-two-layers.md |
+| `ADR draft-case-study-policy` | 사례 연구 대상 코드의 위치와 신뢰 정책 | 초안 |  | ssot/adr/draft-case-study-policy.md |
 | `ADR draft-engine-entry` | 첫 엔진의 진입점, 기본 seed, 실행 예산, 실패 메시지, 판정 전달, 패키지 구성 | 초안 |  | ssot/adr/draft-engine-entry.md |
 | `ADR draft-evidence-record` | 증거 기록: red 기록, 골격의 승인, 관문 끄기 | 초안 |  | ssot/adr/draft-evidence-record.md |
 | `ADR draft-generator-api` | 생성기 API: Gen 값 하나에 명령형 draw와 LINQ, 구간은 자동 | 초안 |  | ssot/adr/draft-generator-api.md |
