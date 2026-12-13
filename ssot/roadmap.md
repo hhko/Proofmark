@@ -24,7 +24,7 @@
 | `cust:dev` | LLM 없이 PBT만 쓰는 .NET 개발자 | 첫 property를 몇 분 안에 쓰고, 실패를 재현하고 고칠 수 있다 |
 | `cust:pair` | 요구사항에서 출발해 코딩 에이전트와 함께 TDD로 개발하는 개발자 | 요구사항마다 증명 여부를 한 명령으로 확인한다 |
 | `cust:agent` | 코딩 에이전트(Claude Code 등). 공개 문서와 JSON 리포트만 읽음 | 사람 도움 없이 과제를 끝내고, 공허한 property로 속이지 못한다 |
-| `cust:reviewer` | 에이전트의 결과를 승인하는 리뷰어, 리드 | 코드를 다 읽지 않고 증거만으로 승인 여부를 판단한다 |
+| `cust:reviewer` | 에이전트의 결과를 병합할지 판단하는 리뷰어, 리드 | 코드를 다 읽지 않고 증거만으로 병합 여부를 판단한다 |
 <!-- /generated:customers -->
 
 ## 적용 사례
@@ -67,7 +67,7 @@
 | ID | 설계 묶음 | 결정 | 기능 | 첫 마일스톤 |
 |---|---|---|---|---|
 | `engine-core` | 선택 기록과 축소 | `ADR 0003` | 축소(F3) 0.1 | 0.1 |
-| `core-contract` | 실행과 증거의 계약: 진입점, 생성기, 식별자, 재현 토큰, 리포트 | `ADR draft-engine-entry`, `ADR draft-generator-api`, `ADR draft-product-identifiers`, `ADR draft-vision-above-mission` | 생성기(F1) 0.1, 재현 토큰(F4) 0.1, 러너(F11) 0.1, env 설정(F12) 0.1, JSON 리포트(F13) 0.1, 공허한 property 거부 0.1, red 증명 0.1, 자동 도출(F2) 0.2, 실패 영속화(F5) 0.2, async(F15) 0.2, explain(F13') 0.3 | 0.1 |
+| `core-contract` | 실행과 증거의 계약: 진입점, 생성기, 식별자, 재현 토큰, 리포트 | `ADR draft-engine-entry`, `ADR draft-generator-api`, `ADR draft-product-identifiers`, `ADR draft-vision-above-mission`, `ADR draft-evidence-record` | 생성기(F1) 0.1, 재현 토큰(F4) 0.1, 러너(F11) 0.1, env 설정(F12) 0.1, JSON 리포트(F13) 0.1, 공허한 property 거부 0.1, red 증명 0.1, 자동 도출(F2) 0.2, 실패 영속화(F5) 0.2, async(F15) 0.2, explain(F13') 0.3 | 0.1 |
 | `requirements` | 요구사항 형식과 연결 | `ADR 0004` | 요구사항 추적 0.1, 명시 예제(F6) 0.4 | 0.1 |
 | `vacuity-measures` | 공허성 측정: 통계, 커버리지 단언, health, 메타 검증 | 아직 없음 | 통계(F9) 0.5, 커버리지 단언(F9') 0.5, 헬스 체크(F14) 0.5, 메타 검증(F18) 0.5 | 0.5 |
 | `approval` | 승인, 잠금, 약화 탐지 | 아직 없음 | 승인 잠금과 약화 탐지 0.6 | 0.6 |

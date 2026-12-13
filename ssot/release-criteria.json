@@ -478,8 +478,8 @@
       "promise": "red-first",
       "milestone": "0.6",
       "question": "먼저 실패하지 않은 property를 증거로 인정하지 않는가?",
-      "definition": "stub에서 통과하는 property는 '증명 아님'으로 표시하고, 모든 green 증거에 대응하는 red 기록이 있다",
-      "definitionVersion": 1,
+      "definition": "stub에서 통과하는 property는 '증명 아님'으로 표시하고, 모든 green 증거에 유효한 red 기록(`ADR draft-evidence-record`: 단언으로 반증, 지금의 property 본문 해시)이 있다",
+      "definitionVersion": 2,
       "instrument": "src/collab/benchmarks/red-corpus",
       "baseline": null,
       "subjectRequired": false,
@@ -491,7 +491,15 @@
       ],
       "reviewWhen": null,
       "cadence": "on_commit",
-      "history": []
+      "history": [
+        {
+          "date": "2026-12-14",
+          "field": "definition",
+          "from": "1",
+          "to": "2",
+          "reason": "red 기록의 뜻을 정했다(Q265, Q266). flow.thin-verdict와 같은 정의를 쓴다. 측정 전 변경"
+        }
+      ]
     },
     {
       "id": "guard.weakening",
@@ -985,8 +993,8 @@
       "promise": null,
       "milestone": "0.1",
       "question": "요구사항 하나가 red, green을 거쳐 '증명됨'으로 판정되는 길이 열려 있는가?",
-      "definition": "세 사례를 판정한다. red 기록 없이 통과한 property는 '증명 아님', 검사를 한 번도 하지 않은 property는 거부, red 다음 green이면 '증명됨'. 깊은 판정(공허함, 약화)은 gate.*와 red.*가 맡는다",
-      "definitionVersion": 1,
+      "definition": "세 사례를 판정한다. 유효한 red 기록(`ADR draft-evidence-record`: 단언으로 반증한 재현 토큰과 지금의 property 본문 해시를 커밋한 기록) 없이 통과한 property는 '증명 아님', 검사를 한 번도 하지 않은 property는 거부, red 다음 green이면 '증명됨'. 깊은 판정(공허함, 약화)은 gate.*와 red.*가 맡는다",
+      "definitionVersion": 2,
       "instrument": "src/engine/tests/verdict",
       "baseline": null,
       "subjectRequired": false,
@@ -1005,6 +1013,13 @@
           "from": "",
           "to": "evidenced",
           "reason": "마일스톤 계획 검토에서 이 기능이나 목표를 재는 기준이 없음을 찾음"
+        },
+        {
+          "date": "2026-12-14",
+          "field": "definition",
+          "from": "1",
+          "to": "2",
+          "reason": "red 기록의 뜻을 정했다(Q265, Q266). 이 기준과 red.proof가 같은 정의를 쓴다. 측정 전 변경"
         }
       ]
     },
