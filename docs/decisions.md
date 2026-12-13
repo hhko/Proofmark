@@ -9,9 +9,9 @@ ADR(결정 기록)의 목록입니다. ADR은 결정의 이유만 담습니다. 
 
 | 범주 | 유효 | 초안 | 대체됨 | 합계 |
 |---|---|---|---|---|
-| 제품(`product`) | 8 | 4 | 0 | 12 |
+| 제품(`product`) | 8 | 5 | 0 | 13 |
 | 저장소(`repo`) | 11 | 0 | 0 | 11 |
-| 합계 | 19 | 4 | 0 | 23 |
+| 합계 | 19 | 5 | 0 | 24 |
 
 ## 제품(`product`)
 
@@ -31,6 +31,7 @@ Proofmark를 쓰는 사람과 엔진에 영향을 주는 결정입니다. 초안
 | `ADR draft-generator-api` | 생성기 API: Gen 값 하나에 명령형 draw와 LINQ, 구간은 자동 | 초안 |  | ssot/adr/draft-generator-api.md |
 | `ADR draft-parallel-determinism` | 병렬 테스트는 상태 테스트와 함께 설계하고, 결정적 스케줄러 없이는 내지 않는다 | 초안 | `ADR 0001`을 보완 | ssot/adr/draft-parallel-determinism.md |
 | `ADR draft-product-identifiers` | 제품 식별자: property ID, 재현 토큰, 회귀 기억, 리포트, 요구사항 연결 | 초안 | `ADR 0004`을 보완, `ADR 0008`을 보완 | ssot/adr/draft-product-identifiers.md |
+| `ADR draft-vision-above-mission` | 비전을 맨 위에 두고, 미션은 그 아래에서 요구사항과 결정적 증거로 쓴다 | 초안 | `ADR 0005`을 보완, `ADR 0014`을 보완, `ADR 0015`을 보완 | ssot/adr/draft-vision-above-mission.md |
 
 ## 저장소(`repo`)
 

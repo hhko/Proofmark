@@ -27,6 +27,6 @@
 | `*/experiments/<slug>/experiment.json` | 실험 하나의 가설, 반증 조건, 상태, 판정(`docs/experiments.md` 생성) |
 | `results/<milestone>.json` | 출시 기준의 측정 결과(추가만 하는 기록, `release check`가 읽음) |
 | `tools/RepoTools/Messages/<언어>.json` | 저장소 도구의 출력 문장 |
-| `README.md` | 미션, 비전, 세 가지 약속(`ADR 0005`) |
+| `README.md` | 비전, 미션, 세 가지 약속(`ADR 0005`, `ADR draft-vision-above-mission`) |
 | `AGENTS.md` | 기계가 검사하지 못하는 규칙과 ADR 없는 결정 |
 | `global.json`, `Directory.Build.props`, `LICENSE` | SDK, 대상 프레임워크와 C# 버전, 라이선스 |
