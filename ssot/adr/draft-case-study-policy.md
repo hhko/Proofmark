@@ -1,6 +1,7 @@
 ---
 amends: []
 scope: product
+evidence: `crit:casestudy.bugs`
 ---
 
 # 사례 연구 대상 코드의 위치와 신뢰 정책
@@ -26,4 +27,4 @@ scope: product
 ## 결과
 
 - 사례 연구에는 격리된 실행 환경이 필요하다. 그 구성은 첫 사례 연구를 시작하기 전에 정한다.
-- 사례 연구만의 설계 묶음이 없어, 이 결정은 골격의 core-contract 묶음과 함께 수락된다. 제품 범주의 수락 사건이 묶음을 닫을 때뿐이라서다(`docs/governance-holdout.md`).
+- 이 결정의 증거 항목은 `crit:casestudy.bugs`다. 그 기준의 마일스톤을 닫을 때 수락하고, 측정은 수락한 뒤에 시작한다.

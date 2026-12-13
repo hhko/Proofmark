@@ -88,6 +88,36 @@ internal static class Plan
         return problems;
     }
 
+    /// <summary>
+    /// 머리말 evidence가 가리키는 항목의 마일스톤. crit:&lt;id&gt;는 폐기되지 않은 기준, feature:&lt;id&gt;는 계획된 기능이다.
+    /// 항목이 없거나 마일스톤이 없으면 null(ADR 0020).
+    /// </summary>
+    public static string? EvidenceMilestone(string evidence, MatrixFile m, CriteriaFile c)
+    {
+        if (evidence.StartsWith(Ids.Ids.EvidenceCriterion, StringComparison.Ordinal))
+            return c.Criteria.FirstOrDefault(x => x.Id == evidence[Ids.Ids.EvidenceCriterion.Length..] && x.Status != "retired")?.Milestone;
+        if (evidence.StartsWith(Ids.Ids.EvidenceFeature, StringComparison.Ordinal))
+            return Planned(m).FirstOrDefault(f => f.Id == evidence[Ids.Ids.EvidenceFeature.Length..])?.Milestone;
+        return null;
+    }
+
+    /// <summary>출시 판정: 증거 항목의 마일스톤이 대상 마일스톤까지인 초안은 수락해야 한다. 남은 초안마다 한 줄.</summary>
+    public static List<string> OpenEvidence(IEnumerable<Ids.Adr> adrs, MatrixFile m, CriteriaFile c, RoadmapFile r, string target)
+    {
+        var limit = Quality.Quality.Order(r, target);
+        return [.. adrs
+            .Where(a => a.IsDraft && a.Evidence.Length > 0 && EvidenceMilestone(a.Evidence, m, c) is { } e && Quality.Quality.Order(r, e) <= limit)
+            .Select(a => Tag(Msg.T("plan.evidenceOpen", ("ref", a.Ref), ("evidence", a.Evidence), ("milestone", EvidenceMilestone(a.Evidence, m, c)))))];
+    }
+
+    /// <summary>그 마일스톤을 닫을 때 수락할 초안의 수: 그때 시작하는 묶음의 초안과, 증거 항목이 그 마일스톤에 있는 초안. 크기 예산의 기준선을 다시 잴 때 쓴다.</summary>
+    public static int DraftsToAccept(IEnumerable<Ids.Adr> adrs, MatrixFile m, CriteriaFile c, RoadmapFile r, string milestone)
+    {
+        var drafts = adrs.Where(a => a.IsDraft).ToList();
+        var bundled = (r.Designs ?? []).Where(d => Earliest(d, m, r) == milestone).SelectMany(d => d.Adrs).ToHashSet(StringComparer.Ordinal);
+        return drafts.Count(a => bundled.Contains(a.Ref) || (a.Evidence.Length > 0 && EvidenceMilestone(a.Evidence, m, c) == milestone));
+    }
+
     /// <summary>R3 출시 판정: 대상 마일스톤까지 시작한 설계 묶음은 결정이 모두 수락되어 있어야 한다. 남은 묶음마다 한 줄.</summary>
     public static List<string> OpenDesigns(MatrixFile m, RoadmapFile r, string target)
     {

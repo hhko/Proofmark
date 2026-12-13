@@ -3,6 +3,14 @@
 
 Proofmark에서 쓰는 말의 정의입니다. 사용 금지어는 `dotnet tasks.cs -- glossary check`가 검사합니다.
 
+## Acceptance
+
+`acceptance` · repo
+
+ADR 초안이 번호를 받아 동결되는 일. 결정이 현실에서 처음 확인되는 사건에서 일어난다. 저장소 결정은 처음 강제하는 커밋에서, 제품 결정은 증거 항목의 마일스톤을 닫을 때다. 증거 항목은 함께 설계하는 설계 묶음이거나, 머리말 evidence가 가리키는 기준이나 기능이다. 마일스톤을 닫는 압력이나 논의가 끝났다는 선언은 수락의 근거가 아니다.
+
+_관련_: ADR, Ordinal, Milestone
+
 ## ADR
 
 `adr` · repo

@@ -93,10 +93,10 @@
                 },
                 "accept": {
                   "enum": [
-                    "bundle-close",
+                    "evidence-close",
                     "first-enforcement"
                   ],
-                  "description": "코드가 판정하는 수락 사건. bundle-close: 설계 묶음의 첫 마일스톤을 닫을 때. first-enforcement: 처음 강제하는 커밋에서, 남은 초안은 마일스톤 닫기의 남은 일"
+                  "description": "코드가 판정하는 수락 사건. evidence-close: 증거 항목(설계 묶음, 또는 ADR 머리말 evidence의 기준이나 기능)의 마일스톤을 닫을 때. first-enforcement: 처음 강제하는 커밋에서, 남은 초안은 마일스톤 닫기의 남은 일"
                 }
               }
             }

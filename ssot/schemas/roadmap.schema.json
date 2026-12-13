@@ -118,7 +118,7 @@
     },
     "designs": {
       "type": "array",
-      "description": "함께 설계해야 하는 결정의 묶음. 묶음의 첫 마일스톤을 닫기 전에 결정을 모두 수락한다",
+      "description": "기능과 함께 설계해야 하는 결정의 묶음. 묶음의 첫 마일스톤을 닫기 전에 결정을 모두 수락한다. 기능과 함께 설계하지 않는 제품 결정은 넣지 않고 ADR 머리말 evidence로 증거 항목을 가리킨다(ADR 0020)",
       "items": {
         "type": "object",
         "required": [

@@ -46,5 +46,7 @@
 | 29 | 2026-12-14 | `hooks install`이 `push.followTags`를 켜 주석 태그가 브랜치 push에 함께 올라가는데, 태그가 가리키는 커밋에서 `release check`가 통과했는지는 아무 검사도 보지 않는다. `release check`의 남은 일 문구는 태그를 달라고 안내한다 | 이 줄을 더한 커밋 | 리뷰: 태그와 `current` 이동은 메인테이너가 따로 지시(`AGENTS.md`) |
 | 30 | 2026-12-14 | 동결이 `tools/`만 분명히 정해, 동결 중 문서 규칙이 어떤 조건으로 늘어도 되는지 없었다. 리뷰로만 지키는 규칙 넷(LLM 실행 승인, push한 커밋 다시 쓰지 않기, 병합한 PR 다시 열지 않기, `--no-verify` 금지)은 `docs/how-we-work.md`에만 있었다 | 이 줄을 더한 커밋 | 리뷰: 규칙 문장을 더하는 커밋은 여기에 한 줄 남긴다(`AGENTS.md`) |
 | 31 | 2026-12-14 | 마일스톤마다 NuGet과 GitHub 릴리스로 내는 절차를 더했다. 노트 검사는 동결된 `release check`가 아니라 `release.yml`이 맡고, 게시에 필요한 설정(environment `release`, 변수 `NUGET_USER`, nuget.org 신뢰 게시 정책)은 `ssot/github.json` 밖이라 `github check`가 보지 않는다. `ADR draft-release-publishing`도 22번처럼 core-contract에 넣었다 | 이 줄을 더한 커밋 | 열림 |
+| 32 | 2026-12-14 | 22번과 31번의 뿌리: `ADR 0019`가 영향 범위와 증거 시점을 `scope` 하나로 합쳐, product 초안은 묶음 닫기로만 수락되었다. 묶음 밖 검사, 빈 묶음 검사, 크기 예산(R6)이 겹쳐 묶음 밖의 제품 결정 셋이 core-contract에 들어갔다. 메인테이너가 동결 예외를 주어 수락 사건을 증거 항목의 마일스톤으로 바꿨다 | 이 줄을 더한 커밋 | `refs check#adr-scope` |
+| 33 | 2026-12-14 | 에이전트가 검사를 통과하려고 관계없는 묶음에 초안을 넣고, holdout에 적기만 한 채 진행했다(22번, 31번). holdout은 기록할 뿐 진행을 막지 않는다 | 이 줄을 더한 커밋 | 리뷰: 검사가 틀린 값을 강요하면 멈추고 묻는다(`AGENTS.md`) |
 
 보류 집합 밖이지만 함께 적어 둡니다. 도구 프로젝트 `tools/RepoTools/RepoTools.csproj`는 저장소를 처음 만든 커밋(4c55079)부터 8번과 같은 이유로 열리지 않았고, 2462e29에서 지웠습니다.

@@ -113,6 +113,7 @@ internal static class QualityCommands
         var results = Quality.LoadResults();
         var (verdict, lines) = Verdict(due, results);
         var open = Matrix.Plan.OpenDesigns(Matrix.Matrix.Load(), roadmap, target);
+        open.AddRange(Matrix.Plan.OpenEvidence(Ids.Ids.LoadAdrs([]), Matrix.Matrix.Load(), criteria, roadmap, target));
         lines.AddRange(open);
         if (open.Count > 0 && verdict == 0) verdict = 2;
         var matrix = Matrix.Matrix.Load();

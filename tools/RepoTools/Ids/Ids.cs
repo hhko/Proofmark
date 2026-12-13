@@ -34,8 +34,9 @@ internal sealed partial class ItemTypesJson : JsonSerializerContext;
 /// ADR 파일 하나. 번호가 있으면 병합된 결정(accepted), draft-&lt;slug&gt;.md는 초안(proposed)이다. 상태는 손으로 쓰지 않고 파일 이름과 관계에서 계산한다.
 /// 머리말에는 새 ADR 쪽의 관계(supersedes, amends)만 둔다. 옛 ADR의 "대체됨" 표시와 색인은 도구가 만든다(ADR 0009).
 /// </summary>
-/// <param name="Scope">영향 범위(머리말 scope): product는 Proofmark를 쓰는 사람과 엔진, repo는 이 저장소가 일하는 방식. 수락 시점을 정한다(ADR 0019).</param>
-internal sealed record Adr(string Number, string Slug, string Path, string Title, List<string> Supersedes, List<string> Amends, string Scope = "")
+/// <param name="Scope">영향 범위(머리말 scope): product는 Proofmark를 쓰는 사람과 엔진, repo는 이 저장소가 일하는 방식. 수락 사건의 종류를 정한다(ADR 0019).</param>
+/// <param name="Evidence">설계 묶음에 들지 않은 초안의 증거 항목(머리말 evidence, 문서 표기처럼 백틱으로 감싼다): crit:&lt;id&gt; 또는 feature:&lt;id&gt;. 수락할 마일스톤은 그 항목의 마일스톤이다(ADR 0020).</param>
+internal sealed record Adr(string Number, string Slug, string Path, string Title, List<string> Supersedes, List<string> Amends, string Scope = "", string Evidence = "")
 {
     public bool IsDraft => Number.Length == 0;
     /// <summary>문서에서 부르는 이름: `ADR 0008` 또는 `ADR draft-&lt;slug&gt;`.</summary>
@@ -110,20 +111,26 @@ internal static partial class Ids
         }
         var title = body.Split('\n').FirstOrDefault(l => l.StartsWith("# ", StringComparison.Ordinal))?[2..].Trim() ?? "";
         if (title.Length == 0) problems.Add(Rules.Tag(Rules.AdrFile, Msg.T("adr.titleMissing", ("rel", rel))));
-        foreach (var key in meta.Keys.Where(k => k is not ("supersedes" or "amends" or "scope")))
+        foreach (var key in meta.Keys.Where(k => k is not ("supersedes" or "amends" or "scope" or "evidence")))
             problems.Add(Rules.Tag(Rules.AdrFile, Msg.T("adr.unknownKey", ("rel", rel), ("key", key))));
         var scope = meta.GetValueOrDefault("scope") ?? "";
-        return new Adr(number, slug, rel, title, List(meta, "supersedes"), List(meta, "amends"), scope);
+        return new Adr(number, slug, rel, title, List(meta, "supersedes"), List(meta, "amends"), scope, (meta.GetValueOrDefault("evidence") ?? "").Trim('`'));
     }
 
     /// <summary>
     /// 코드가 판정하는 수락 사건(ADR 0019). 범주의 이름과 뜻은 item-types.json이 갖고, 범주는 이 가운데 하나를 고른다.
-    /// bundle-close: 초안은 설계 묶음에 들고, 묶음의 첫 마일스톤을 닫을 때 수락한다.
+    /// 두 사건 모두 결정이 현실에서 처음 확인되는 때다(ADR 0020).
+    /// evidence-close: 초안은 증거 항목 하나를 갖는다. 설계 묶음에 들거나, 머리말 evidence로 기준이나 기능을 가리킨다.
+    /// 그 항목의 마일스톤(묶음은 첫 마일스톤)을 닫을 때 수락한다.
     /// first-enforcement: 처음 강제하는 커밋에서 수락하고, 마일스톤을 닫을 때 남은 초안은 남은 일이다.
     /// </summary>
-    public const string BundleClose = "bundle-close";
+    public const string EvidenceClose = "evidence-close";
     public const string FirstEnforcement = "first-enforcement";
-    public static readonly string[] AcceptEvents = [BundleClose, FirstEnforcement];
+    public static readonly string[] AcceptEvents = [EvidenceClose, FirstEnforcement];
+
+    /// <summary>머리말 evidence에 쓸 수 있는 항목의 접두어. 기준은 문서 표기(crit:)를 그대로 쓰고, 기능은 문서 표기가 없어 feature:를 쓴다.</summary>
+    public const string EvidenceCriterion = "crit:";
+    public const string EvidenceFeature = "feature:";
 
     /// <summary>ADR 범주 등록부(item-types.json의 adr.scopes).</summary>
     public static List<AdrScope> LoadAdrScopes() => LoadItemTypes().Types.FirstOrDefault(t => t.Id == "adr")?.Scopes ?? [];

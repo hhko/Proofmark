@@ -1,6 +1,7 @@
 ---
 amends: [0005, 0014, 0015]
 scope: product
+evidence: `crit:vision.measure-review`
 ---
 
 # 비전을 맨 위에 두고, 미션은 그 아래에서 요구사항과 결정적 증거로 쓴다

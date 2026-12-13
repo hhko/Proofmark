@@ -41,7 +41,12 @@ internal static class RuleCases
 
     static readonly GithubFile Gh = new("o/r", "main", ["check (a)", "check (b)"], true, true, true, false, false, true);
 
-    static readonly List<AdrScope> Scopes = [new("product", "P", "m", Ids.Ids.BundleClose), new("repo", "R", "m", Ids.Ids.FirstEnforcement)];
+    static readonly List<AdrScope> Scopes = [new("product", "P", "m", Ids.Ids.EvidenceClose), new("repo", "R", "m", Ids.Ids.FirstEnforcement)];
+
+    /// <summary>사례용 증거 항목: 가짜 기준 a.b만 마일스톤이 있고, 나머지는 없다.</summary>
+    static string? Ev(string evidence) => evidence == "crit:a.b" ? "0.2" : null; // refs-ignore: 사례용 증거 항목
+
+    static Adr Draft(string slug, string scope, string evidence = "") => new("", slug, $"ssot/adr/draft-{slug}.md", "T", [], [], scope, evidence); // refs-ignore: 사례용 가짜 초안
 
     static IEnumerable<string> ParseAdr(string text)
     {
@@ -94,6 +99,10 @@ internal static class RuleCases
     static string? Text(string rel) => File.Exists(Repo.P(rel)) ? File.ReadAllText(Repo.P(rel)).ReplaceLineEndings("\n") : null;
 
     static readonly Lazy<MatrixFile> MatrixSource = new(() => Matrix.Matrix.Load());
+    /// <summary>저장소의 첫 기준을 증거로 가리키는 사례용 초안과, 그 기준의 마일스톤.</summary>
+    static readonly Lazy<Criterion> FirstCriterion = new(() => Criteria.Value.Criteria.First(c => c.Status != "retired"));
+    static readonly Lazy<Adr> EvidenceDraft = new(() => Draft("x", "product", "crit:" + FirstCriterion.Value.Id)); // refs-ignore: 사례용 증거 항목
+    static readonly Lazy<string> EvidenceDue = new(() => FirstCriterion.Value.Milestone);
 
     static readonly Dictionary<string, string> Concluded = new() { ["deterministic-scheduler"] = "concluded" };
 
@@ -208,6 +217,8 @@ internal static class RuleCases
         Red(Rules.MilestonePlan, "release with a design still in draft", () => Matrix.Plan.OpenDesigns(MatrixSource.Value, Roadmap.Value, "0.1")),
         Green(Rules.MilestonePlan, "repository plan", () => Matrix.Plan.Lint(MatrixSource.Value, Roadmap.Value, Criteria.Value, MatrixCommands.ExperimentStatus())),
         Green(Rules.MilestonePlan, "release before any design starts", () => Matrix.Plan.OpenDesigns(MatrixSource.Value, Roadmap.Value, "pre-0.1")),
+        Red(Rules.MilestonePlan, "release while a decision's evidence item is due", () => Matrix.Plan.OpenEvidence([EvidenceDraft.Value], MatrixSource.Value, Criteria.Value, Roadmap.Value, EvidenceDue.Value)),
+        Green(Rules.MilestonePlan, "release before a decision's evidence item is due", () => Matrix.Plan.OpenEvidence([EvidenceDraft.Value], MatrixSource.Value, Criteria.Value, Roadmap.Value, "pre-0.1")),
 
         Red(Rules.PathLink, "broken relative link", () => Links.Problems("docs/x.md", ["see [a](../nope.md)"], Links.Expand(["docs/x.md", "README.md"]), out _)),
         Red(Rules.PathLink, "existing path in a guide without a link", () => Links.Problems("README.md", ["see `docs/x.md`"], Links.Expand(["docs/x.md", "README.md"]), out _)),
@@ -242,11 +253,15 @@ internal static class RuleCases
         Green(Rules.ReleaseClose, "every closing duty done", () => QualityCommands.CloseObligations("0.2", true, "0.2", [("x", "0.2")], [], true, [], "0.2")),
         Red(Rules.ReleaseClose, "GitHub settings not checked in this milestone", () => QualityCommands.CloseObligations("0.2", true, "0.2", [], [], true, [], "0.1")),
 
-        Red(Rules.AdrScope, "front matter without scope", () => IdsCommands.ScopeProblems([new("0003", "x", "a.md", "T", [], [])], Scopes, (HashSet<string>)[])),
-        Red(Rules.AdrScope, "scope with an acceptance event the tools do not judge", () => IdsCommands.ScopeProblems([], (List<AdrScope>)[new("x", "X", "m", "someday")], (HashSet<string>)[])),
-        Red(Rules.AdrScope, "product draft outside any design bundle", () => IdsCommands.ScopeProblems([new("", "x", "ssot/adr/draft-x.md", "T", [], [], "product")], Scopes, (HashSet<string>)[])),
-        Red(Rules.AdrScope, "bundled ADR marked repo", () => IdsCommands.ScopeProblems([new("0003", "x", "`ADR 0003`", "T", [], [], "repo")], Scopes, (HashSet<string>)["ADR 0003"])),
-        Green(Rules.AdrScope, "declared scopes that match the bundles", () => IdsCommands.ScopeProblems([new("", "x", "ssot/adr/draft-x.md", "T", [], [], "product"), new("0004", "y", "b.md", "T", [], [], "repo")], Scopes, (HashSet<string>)["ADR draft-x"])), // refs-ignore: 사례용 가짜 초안
+        Red(Rules.AdrScope, "front matter without scope", () => IdsCommands.ScopeProblems([new("0003", "x", "a.md", "T", [], [])], Scopes, (HashSet<string>)[], Ev)),
+        Red(Rules.AdrScope, "scope with an acceptance event the tools do not judge", () => IdsCommands.ScopeProblems([], (List<AdrScope>)[new("x", "X", "m", "someday")], (HashSet<string>)[], Ev)),
+        Red(Rules.AdrScope, "product draft outside any design bundle", () => IdsCommands.ScopeProblems([new("", "x", "ssot/adr/draft-x.md", "T", [], [], "product")], Scopes, (HashSet<string>)[], Ev)),
+        Red(Rules.AdrScope, "bundled ADR marked repo", () => IdsCommands.ScopeProblems([new("0003", "x", "`ADR 0003`", "T", [], [], "repo")], Scopes, (HashSet<string>)["ADR 0003"], Ev)),
+        Green(Rules.AdrScope, "declared scopes that match the bundles", () => IdsCommands.ScopeProblems([new("", "x", "ssot/adr/draft-x.md", "T", [], [], "product"), new("0004", "y", "b.md", "T", [], [], "repo")], Scopes, (HashSet<string>)["ADR draft-x"], Ev)), // refs-ignore: 사례용 가짜 초안
+        Red(Rules.AdrScope, "product draft in a design bundle that also names evidence", () => IdsCommands.ScopeProblems([Draft("x", "product", "crit:a.b")], Scopes, (HashSet<string>)["ADR draft-x"], Ev)), // refs-ignore: 사례용 가짜 초안
+        Red(Rules.AdrScope, "evidence that names no criterion or feature with a milestone", () => IdsCommands.ScopeProblems([Draft("x", "product", "crit:none")], Scopes, (HashSet<string>)[], Ev)), // refs-ignore: 사례용 증거 항목
+        Red(Rules.AdrScope, "repo draft that names evidence", () => IdsCommands.ScopeProblems([Draft("x", "repo", "crit:a.b")], Scopes, (HashSet<string>)[], Ev)), // refs-ignore: 사례용 증거 항목
+        Green(Rules.AdrScope, "product draft outside bundles whose evidence is a criterion", () => IdsCommands.ScopeProblems([Draft("x", "product", "crit:a.b")], Scopes, (HashSet<string>)[], Ev)), // refs-ignore: 사례용 증거 항목
         Red(Rules.AdrFrozen, "scope changed after it was frozen", () => One(IdsCommands.FrozenProblem("a.md", "abc1234", "---\nscope: repo\n---\n# X\n본문\n", "---\nscope: product\n---\n# X\n본문\n"))),
         Green(Rules.AdrFrozen, "scope line added once to a frozen ADR", () => One(IdsCommands.FrozenProblem("a.md", "abc1234", "# X\n본문\n", "---\nscope: product\n---\n\n# X\n본문\n"))),
         Red(Rules.ReleaseClose, "branch left open at close", () => QualityCommands.CloseObligations("0.2", true, "0.2", [], [], true, ["origin/x"])),
