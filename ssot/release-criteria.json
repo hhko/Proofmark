@@ -154,9 +154,9 @@
       "milestone": "0.1",
       "question": "알려진 최소 반례에 도달하는 과제가 기준 라이브러리 이상인가?",
       "definition": "과제마다 알려진 최소 반례를 명시하고, seed의 95% 이상이 그 반례에 도달한 과제 수를 센다",
-      "definitionVersion": 1,
+      "definitionVersion": 2,
       "instrument": "src/engine/benchmarks/shrink-challenge",
-      "baseline": "CsCheck@TBD",
+      "baseline": "CsCheck 5.0.2 @ e520928 (ssot/references.json 고정 커밋), iter 1e5",
       "subjectRequired": false,
       "rule": "relative",
       "threshold": "minimal_tasks >= baseline",
@@ -166,7 +166,15 @@
       ],
       "reviewWhen": "과제별 최소 반례 정의 확정 후",
       "cadence": "on_commit",
-      "history": []
+      "history": [
+        {
+          "date": "2026-12-14",
+          "field": "baseline",
+          "from": "CsCheck@TBD",
+          "to": "CsCheck 5.0.2 @ e520928 (ssot/references.json 고정 커밋), iter 1e5",
+          "reason": "shrink.vs-cscheck와 같은 장비와 기준선. 실험이 결과를 보기 전에 정한 하니스 기본값이다. 측정 전 변경. 정의의 '95% 이상'은 실험의 reached(90% 이상)보다 엄격하며 그대로 둔다"
+        }
+      ]
     },
     {
       "id": "shrink.cost",
@@ -175,9 +183,9 @@
       "milestone": "0.2",
       "question": "축소 호출 수가 기준 라이브러리에 비해 감당할 만한가?",
       "definition": "축소 중 property 호출 수의 과제별 비율(Proofmark / 기준 라이브러리)",
-      "definitionVersion": 1,
+      "definitionVersion": 2,
       "instrument": "src/engine/benchmarks/shrink-challenge",
-      "baseline": "CsCheck@TBD",
+      "baseline": "CsCheck 5.0.2 @ e520928 (ssot/references.json 고정 커밋), iter 1e5",
       "subjectRequired": false,
       "rule": "relative",
       "threshold": "<= 3.0",
@@ -188,7 +196,15 @@
       ],
       "reviewWhen": "`exp:choice-sequence-shrink` 결론 후",
       "cadence": "on_commit",
-      "history": []
+      "history": [
+        {
+          "date": "2026-12-14",
+          "field": "baseline",
+          "from": "CsCheck@TBD",
+          "to": "CsCheck 5.0.2 @ e520928 (ssot/references.json 고정 커밋), iter 1e5",
+          "reason": "shrink.vs-cscheck와 같은 장비와 기준선. 실험이 결과를 보기 전에 정한 하니스 기본값이다. 측정 전 변경."
+        }
+      ]
     },
     {
       "id": "ux.tutorial-runs",
@@ -400,8 +416,8 @@
       "promise": null,
       "milestone": "0.4",
       "question": "Proofmark가 자기 요구사항을 스스로 추적하고 증명하는가?",
-      "definition": "Proofmark 자신의 요구사항과 이 기준들이 *.req.md로 쓰여 있고 Proofmark로 추적된다(0.4), 증명된다(1.0)",
-      "definitionVersion": 2,
+      "definition": "Proofmark 자신의 요구사항과 이 기준들이 *.req.md로 쓰여 있고 Proofmark로 추적된다(0.4), 증명된다(0.9)",
+      "definitionVersion": 3,
       "instrument": "tests",
       "baseline": null,
       "subjectRequired": false,
@@ -420,6 +436,13 @@
           "from": "추적 100%(0.3), 증명 100%(0.9)",
           "to": "추적 100%(0.4), 증명 100%(0.9)",
           "reason": "마일스톤 재구성으로 추적 마일스톤이 0.4가 됐다(ADR 0017). 문턱의 뜻은 같다"
+        },
+        {
+          "date": "2026-12-14",
+          "field": "definition",
+          "from": "2",
+          "to": "3",
+          "reason": "정의의 증명 시점(1.0)을 문턱(0.9)과 맞췄다. 측정 전 변경"
         }
       ]
     },
