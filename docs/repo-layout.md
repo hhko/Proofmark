@@ -18,7 +18,7 @@ git으로 추적합니다. 사람이 편집하고 리뷰합니다.
 | `THIRD-PARTY-NOTICES.md` | 포팅한 서드파티 코드의 저작권과 라이선스 |  |
 | `.gitignore` | git 무시 규칙. 이 파일의 분류와 일치해야 함(layout check) |  |
 | `.mailmap` | 같은 사람의 여러 작성자 이름을 하나로 묶음(git log, shortlog, blame이 읽음) |  |
-| `.github` | GitHub Actions 워크플로. 참조 소스를 고정 커밋으로 받은 뒤 doctor 전체, 솔루션 빌드, 도구 테스트를 Windows와 Linux에서 돌림(단계는 모두 tasks.cs 명령) |  |
+| `.github` | GitHub Actions 워크플로. 참조 소스를 고정 커밋으로 받은 뒤 doctor 전체, 솔루션 빌드, 도구 테스트를 Windows와 Linux에서 돌림. release.yml은 v<버전> 태그에서 NuGet과 GitHub 릴리스로 냄(단계는 모두 tasks.cs 명령) |  |
 | `.gitattributes` | 줄 끝 정책: 모든 텍스트 파일을 저장소와 작업 트리에서 LF로(OS와 무관하게 같은 바이트) |  |
 | `global.json` | .NET SDK 고정. 도구가 루트 위치를 요구함 |  |
 | `.editorconfig` | 편집기 저장 형식과 C# 15 최신 문법 규칙. 빌드가 오류로 강제(EnforceCodeStyleInBuild) |  |
@@ -77,7 +77,7 @@ git으로 추적하지만 제품 빌드에서 빠지고, 제품 프로젝트가 
 
 | 경로 | 목적 | 원천 · 재생성 |
 |---|---|---|
-| `releases` | 출시 판정 스냅샷 <version>.json: 모든 지표 값과 다섯 가지 버전, 재현할 수 없는 측정(LLM, 사람, 성능). 출시 커밋에서만 추가 |  |
+| `releases` | 출시 판정 스냅샷 <version>.json(모든 지표 값과 다섯 가지 버전, 재현할 수 없는 측정)과 릴리스 노트 <version>.md(영문, 기본), <version>.ko.md(한국어). 마일스톤을 닫는 커밋에서만 추가 |  |
 | `results` | 출시 기준의 측정 결과 <milestone>.json(추가만). release check가 판정에 쓴다. 기준 파일의 status는 결과가 아니라 문턱값의 근거 수준 |  |
 
 ## 재생성 가능 (`regenerable`)
