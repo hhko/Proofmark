@@ -45,8 +45,8 @@
     },
     {
       "id": "reviewer",
-      "name": "에이전트의 결과를 승인하는 리뷰어, 리드",
-      "success": "코드를 다 읽지 않고 증거만으로 승인 여부를 판단한다"
+      "name": "에이전트의 결과를 병합할지 판단하는 리뷰어, 리드",
+      "success": "코드를 다 읽지 않고 증거만으로 병합 여부를 판단한다"
     }
   ],
   "milestones": [
@@ -230,7 +230,8 @@
         "ADR draft-engine-entry",
         "ADR draft-generator-api",
         "ADR draft-product-identifiers",
-        "ADR draft-vision-above-mission"
+        "ADR draft-vision-above-mission",
+        "ADR draft-evidence-record"
       ]
     },
     {

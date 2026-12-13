@@ -21,6 +21,14 @@ _쓰지 않는 말_: bot, assistant
 
 _관련_: Collaboration layer
 
+## Approval
+
+`approval` · collab
+
+골격에서는 메인테이너가 PR로 병합해 main에 들어온 요구사항을 승인한 것으로 본다. 승인 뒤의 변경은 hash 잠금이 잡는다. property 목록의 승인과 잠금은 approval 설계 묶음이 정한다.
+
+_관련_: Requirement, Maintainer
+
 ## Collaboration layer
 
 `collaboration-layer` · collab
@@ -66,6 +74,14 @@ _관련_: Property, Collaboration layer
 _쓰지 않는 말_: spike, PoC
 
 _관련_: Requirement
+
+## False green
+
+`false-green` · collab
+
+테스트가 통과했는데 요구사항이 지켜지지 않은 상태. 두 층이 있다. 예시 테스트는 통과했지만 코드가 틀린 층(어떤 PBT든 property로 찾는다)과, property가 통과했지만 아무것도 증명하지 않는 층(Proofmark의 관문이 막는다).
+
+_관련_: Vacuous property, Red
 
 ## Identifier
 
@@ -141,6 +157,14 @@ _쓰지 않는 말_: PBT test, 명제
 
 _관련_: Requirement, Engine
 
+## Red
+
+`red` · engine, collab
+
+구현 전에 property가 단언으로 반증된 상태와 그 기록. 반증한 재현 토큰과 property 본문 해시를 테스트 프로젝트에 커밋해 남기고, 본문이 바뀌면 기록은 무효가 된다. 구현이 없어서 던진 예외(NotImplementedException)는 red가 아니다.
+
+_관련_: Property, False green
+
 ## Release criterion
 
 `criterion` · repo
@@ -166,6 +190,14 @@ _관련_: Property
 요구사항의 의미가 바뀔 때 사람이 올리는 번호(req~이름~리비전). 측정 장비만 바뀌어도 오르는 정의 버전과 다르다.
 
 _관련_: Requirement, Definition version
+
+## Vacuous property
+
+`vacuous-property` · engine, collab
+
+구현이 무엇이든 참이거나 아무것도 검사하지 않는 property. 전제 조건이 모든 입력을 걸러 검사가 한 번도 돌지 않는 property가 그 예다. 약속 2가 거부한다.
+
+_관련_: Property, False green
 
 ## Vision
 
