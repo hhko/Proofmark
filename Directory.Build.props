@@ -23,6 +23,21 @@
   </ItemGroup>
 
   <!--
+    제품 패키지(src/ 아래 프로젝트)의 버전은 MinVer가 가장 가까운 v<버전> 태그에서 계산한다. 태그 없는 커밋은 0.1.1-alpha.0.3처럼
+    출시판이 아님이 버전에 드러난다. 릴리스 워크플로는 영문 릴리스 노트 파일을 ProofmarkReleaseNotesFile로 넘기고,
+    nuget.org는 그 텍스트를 Markdown 없이 그대로 보인다. 이유는 ADR draft-release-publishing.
+  -->
+  <PropertyGroup Condition="$(MSBuildProjectDirectory.StartsWith('$(MSBuildThisFileDirectory)src'))">
+    <MinVerTagPrefix>v</MinVerTagPrefix>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <PackageReleaseNotes Condition="'$(ProofmarkReleaseNotesFile)' != ''">$([System.IO.File]::ReadAllText('$(ProofmarkReleaseNotesFile)'))</PackageReleaseNotes>
+  </PropertyGroup>
+  <ItemGroup Condition="$(MSBuildProjectDirectory.StartsWith('$(MSBuildThisFileDirectory)src'))">
+    <PackageReference Include="MinVer" Version="8.0.0" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!--
     프로젝트가 공통 설정을 덮어써 규칙을 피하지 못하게 한다. 위반을 모두 보이도록 오류를 내고 계속 간다.
     출처: cscheck-book의 Directory.Build.props와 tool csharp CB100~103(커밋 879eca6, 같은 저자).
   -->

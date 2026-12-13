@@ -1,0 +1,134 @@
+# 릴리스: 메인테이너가 main의 커밋에 v<버전> 태그를 push하면 돕니다(ADR draft-release-publishing).
+# 검증 잡이 태그, 남은 일, 릴리스 노트, 패키지 버전을 확인하고, 게시 잡은 environment `release`에서 메인테이너가 승인해야 돕니다.
+# NuGet은 신뢰 게시(OIDC)로 올립니다. 저장소에 API 키를 두지 않습니다. nuget.org에 올린 버전은 지울 수 없습니다.
+# 액션은 릴리스 커밋 SHA로 고정합니다(주석에 태그).
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      # MinVer가 태그를 찾고 release check가 이력을 읽으므로 전체 히스토리를 받습니다. 얕게 받으면 MinVer가 조용히 0.0.0-alpha로 넘어갑니다.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: .NET SDK (global.json)
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: 버전과 마일스톤
+        id: version
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          version="${tag#v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "tag must be v<major>.<minor>.<patch>: $tag"; exit 1; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "milestone=${version%.*}" >> "$GITHUB_OUTPUT"
+
+      - name: 태그가 main의 역사에 있는가
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+
+      - name: 참조 소스 받기 (고정 커밋)
+        run: dotnet tasks.cs -- reference fetch
+
+      # 태그가 가리키는 커밋에서 그 마일스톤의 남은 일이 0이어야 합니다(0 통과, 1 실패, 2 남은 일).
+      - name: release check
+        run: dotnet tasks.cs -- release check --milestone "${{ steps.version.outputs.milestone }}"
+
+      # 영문(기본)과 한국어 노트가 있고, 서로를 태그 고정 링크로 가리키며, nuget.org가 그대로 보여 줄 수 있는 형식인지 봅니다.
+      - name: 릴리스 노트
+        run: |
+          v="${{ steps.version.outputs.version }}"
+          base="https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/releases"
+          en="releases/$v.md"; ko="releases/$v.ko.md"
+          test -f "$en" || { echo "missing $en"; exit 1; }
+          test -f "$ko" || { echo "missing $ko"; exit 1; }
+          grep -qF "$base/$v.ko.md" "$en" || { echo "$en must link to $base/$v.ko.md"; exit 1; }
+          grep -qF "$base/$v.md" "$ko" || { echo "$ko must link to $base/$v.md"; exit 1; }
+          if grep -nE '^\s*\||!\[|\]\((\.|/|[a-zA-Z0-9_-]+\.md)' "$en" "$ko"; then echo "release notes: no tables, images, or relative links (nuget.org shows plain text)"; exit 1; fi
+          test "$(wc -c < "$en")" -le 35000 || { echo "$en exceeds 35000 characters (nuget.org limit)"; exit 1; }
+
+      # 제품 프로젝트(src/)만 묶습니다. 버전은 MinVer가 태그에서 계산하고, 릴리스 노트는 영문 파일을 그대로 넣습니다.
+      - name: 패키지
+        run: |
+          v="${{ steps.version.outputs.version }}"
+          mapfile -t projects < <(git ls-files 'src/*.csproj')
+          test "${#projects[@]}" -gt 0 || { echo "no product projects under src/"; exit 1; }
+          for p in "${projects[@]}"; do
+            dotnet pack "$p" -c Release -o artifacts/package -p:ProofmarkReleaseNotesFile="$GITHUB_WORKSPACE/releases/$v.md"
+          done
+          shopt -s nullglob
+          pkgs=(artifacts/package/*.nupkg)
+          test "${#pkgs[@]}" -gt 0 || { echo "no packages were produced"; exit 1; }
+          for f in "${pkgs[@]}"; do
+            case "$f" in *".$v.nupkg") ;; *) echo "version mismatch: $f is not $v"; exit 1 ;; esac
+          done
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          path: artifacts/package/
+          if-no-files-found: error
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # 메인테이너가 승인해야 게시합니다. nuget.org의 신뢰 게시 정책도 이 environment에 묶습니다.
+    environment: release
+    permissions:
+      contents: write
+      id-token: write
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: artifacts/package
+
+      # 초안으로 만들고 패키지를 붙인 뒤, NuGet 게시가 끝나면 공개합니다. 본문은 영문 노트이고 첫 줄이 한국어 노트로 갑니다.
+      - name: GitHub 릴리스 초안
+        run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" --notes-file "releases/$VERSION.md" artifacts/package/*
+
+      - name: NuGet 로그인 (신뢰 게시)
+        id: nuget
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ vars.NUGET_USER }}
+
+      - name: NuGet 게시
+        run: dotnet nuget push "artifacts/package/*.nupkg" --api-key "${{ steps.nuget.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json
+
+      - name: GitHub 릴리스 공개
+        run: gh release edit "$GITHUB_REF_NAME" --draft=false --latest
