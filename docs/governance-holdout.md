@@ -34,5 +34,16 @@
 | 17 | 2026-12-13 | `reference fetch`는 색인하지 않고 `reference status`는 색인을 보지 않는다. 나중에 더한 coyote(bea72ae)와 shrinking-challenge(6f22603)가 메인테이너 머신의 코드 색인에 없었고, 2026-12-13에 손으로 색인했다. 색인은 머신 로컬이라 색인 도구를 설정한 머신에서만 검사할 수 있다 | 없음 | 열림 |
 | 18 | 2026-12-13 | 기능의 `serves`가 여전히 `vision`을 받는다(`tools/RepoTools/Matrix/Plan.cs`의 `Goals`, `plan.servesNothing` 메시지, `ssot/schemas/feature-matrix.schema.json`의 설명). `ADR draft-vision-above-mission`은 비전을 미션을 거쳐 재므로 기능이 비전을 직접 섬기지 않는다 | 없음 | 열림 |
 | 19 | 2026-12-13 | 비교표 범례(`tools/RepoTools/Matrix/MatrixDoc.cs`)가 `assessment.date`만 보이고 `assessment.method`는 보이지 않는다. 2026-12-13에 CsCheck 칸 셋을 다시 판단한 사실이 README와 `docs/feature-matrix.md`의 범례에 나타나지 않는다 | 없음 | 열림 |
+| 20 | 2026-12-14 | PR 여섯 개(#10~#15)를 앞 PR의 브랜치를 기준으로 사슬처럼 열고 `gh pr merge --delete-branch`로 병합하자 #11, #13, #15가 닫히고 #12, #14는 main이 아닌 브랜치에 병합되었다 | 9408300 | 리뷰: PR은 모두 main을 기준으로 연다(`AGENTS.md`) |
+| 21 | 2026-12-14 | 에이전트가 쓴 PR 본문이 꼬리말 없이 끝나 병합 커밋에 공동 작성자가 남지 않았다 | ca3b5e8 | 리뷰: PR 본문을 `Co-Authored-By:`로 끝낸다(`AGENTS.md`) |
+| 22 | 2026-12-14 | product 범주의 수락 사건이 설계 묶음을 닫을 때뿐이라, 묶음 밖의 제품 결정은 관계없는 묶음에 끼워야 수락된다. `ADR draft-vision-above-mission`이 core-contract에 들었고, `ADR draft-case-study-policy`도 사례 연구 묶음을 열 기능이 없어(`plan.emptyDesign`) core-contract에 넣었다 | 없음 | 열림 |
+| 23 | 2026-12-14 | 동결 중 `tools/` 변경을 거는 장치가 기계 로컬 `Edit(/tools/**)` 프롬프트뿐이라 `Write`와 셸은 걸리지 않고, PR에서 `tools/` 변경이 어느 예외(검사 버그와 어기는 사례, 측정 장비와 그 `crit:`)인지 적게 하는 요구가 없다 | 없음 | 열림 |
+| 24 | 2026-12-14 | `help`의 adr accept 설명(처음 강제하는 커밋에서), `adr.duplicateNumber` 메시지(병합 직전에), `rules #adr-file`(머리말에는 supersedes, amends만)이 `adr.scopes`의 수락 사건, 머리말의 `scope`와 다르다 | 없음 | 열림 |
+| 25 | 2026-12-14 | `release check#close`의 GitHub 의무가 마일스톤 중 아무 때의 `github check` 기록으로 채워져, 닫는 시점의 설정을 확인하지 않는다(0.1의 기록은 2462e29). `rules #close` 설명에도 GitHub 항목이 없다 | 없음 | 열림 |
+| 26 | 2026-12-14 | 비교표의 'Proofmark 1.0 목표' 열에 1.0 목표가 아니라 기능이 처음 들어오는 마일스톤이 찍힌다(`MatrixDoc.cs`) | 없음 | 열림 |
+| 27 | 2026-12-14 | `refs check#milestone-prose`가 ssot/*.json의 자유 문장 필드(note, purpose 등)를 보지 않아, 마일스톤 재구성 뒤 `item-types.json`의 note에 낡은 번호(0.3)가 남았다 | 이 줄을 더한 커밋 | 열림 |
+| 28 | 2026-12-14 | `LayoutDoc.cs`의 고정 문장이 실제와 다르다. regenerable 절의 'git이 무시합니다'(`reference/SOURCES.md`는 추적), 머리말의 `src/<컴포넌트>/ssot`(layout.json에 없음) | 없음 | 열림 |
+| 29 | 2026-12-14 | `hooks install`이 `push.followTags`를 켜 주석 태그가 브랜치 push에 함께 올라가는데, 태그가 가리키는 커밋에서 `release check`가 통과했는지는 아무 검사도 보지 않는다. `release check`의 남은 일 문구는 태그를 달라고 안내한다 | 이 줄을 더한 커밋 | 리뷰: 태그와 `current` 이동은 메인테이너가 따로 지시(`AGENTS.md`) |
+| 30 | 2026-12-14 | 동결이 `tools/`만 분명히 정해, 동결 중 문서 규칙이 어떤 조건으로 늘어도 되는지 없었다. 리뷰로만 지키는 규칙 넷(LLM 실행 승인, push한 커밋 다시 쓰지 않기, 병합한 PR 다시 열지 않기, `--no-verify` 금지)은 `docs/how-we-work.md`에만 있었다 | 이 줄을 더한 커밋 | 리뷰: 규칙 문장을 더하는 커밋은 여기에 한 줄 남긴다(`AGENTS.md`) |
 
 보류 집합 밖이지만 함께 적어 둡니다. 도구 프로젝트 `tools/RepoTools/RepoTools.csproj`는 저장소를 처음 만든 커밋(4c55079)부터 8번과 같은 이유로 열리지 않았고, 2462e29에서 지웠습니다.

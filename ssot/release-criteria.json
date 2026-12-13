@@ -197,8 +197,8 @@
       "milestone": "0.1",
       "question": "튜토리얼의 코드가 지금도 동작하는가?",
       "definition": "docs/tutorials의 모든 코드 조각이 examples에서 끌어온 것이고, CI에서 빌드, 실행된다",
-      "definitionVersion": 1,
-      "instrument": null,
+      "definitionVersion": 2,
+      "instrument": ".github/workflows/ci.yml",
       "baseline": null,
       "subjectRequired": false,
       "rule": "absolute",
@@ -209,7 +209,15 @@
       ],
       "reviewWhen": null,
       "cadence": "on_commit",
-      "history": []
+      "history": [
+        {
+          "date": "2026-12-14",
+          "field": "instrument",
+          "from": "",
+          "to": ".github/workflows/ci.yml",
+          "reason": "측정 장비가 비어 있었다. CI의 튜토리얼 빌드·실행 단계가 장비다(Q270). 측정 전 변경"
+        }
+      ]
     },
     {
       "id": "ux.persona-walkthrough",

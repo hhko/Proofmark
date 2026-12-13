@@ -17,27 +17,30 @@
 
 `reference/`의 외부 라이브러리는 공부용입니다. 폴더가 곧 라이선스 분류입니다. 각 저장소 루트의 `_LICENSE_POLICY.md`는 그 분류를 표시만 합니다. (검사: 리뷰)
 - `reference/permissive/`(MIT, Apache-2.0, BSD): 옮겨 올 수 있습니다. 원본 저작권 표시를 지키고, 우리 THIRD-PARTY-NOTICES에 라이브러리를 더하고, 옮긴 코드에 원본 경로와 커밋을 주석으로 답니다. Apache-2.0에서 옮긴 코드(CsCheck, fsharp-hedgehog)는 MIT 패키지 안에서도 Apache-2.0으로 남습니다. Apache 머리말을 지키고, 바꾼 파일이라고 표시하고, 원본 NOTICE가 있으면 THIRD-PARTY-NOTICES에 옮겨 적습니다. 원본 커밋과 THIRD-PARTY-NOTICES 항목이 있는지는 `refs check`가, 옮긴 범위와 저작권 표시는 리뷰가 봅니다. (검사: `refs check#permissive-evidence` | 리뷰)
-- `reference/copyleft/`(MPL-2.0, EPL, GPL-3.0): **아이디어만** 씁니다. 코드, 주석, 문서를 복사하거나 번역하거나 가깝게 바꿔 쓰지 않습니다. 먼저 자기 말로 설계 노트를 쓰고, 노트에서 구현합니다. 같은 문제를 푸는 코드는 병합 전에 코드를 쓰지 않는 별도 에이전트가 그 원본과 비교해(구조, 이름, 주석, 상수, 순서) 결과를 코드 옆 `<이름>.similarity.md`에 남깁니다. 기록이 있는지는 `refs check`가, 비교 내용은 리뷰가 봅니다. (검사: 리뷰) (이유: `ADR 0019`)
+- `reference/copyleft/`(MPL-2.0, EPL, GPL-3.0): **아이디어만** 씁니다. 코드, 주석, 문서를 복사하거나 번역하거나 가깝게 바꿔 쓰지 않습니다. 먼저 자기 말로 설계 노트를 쓰고, 노트에서 구현합니다. 같은 문제를 푸는 코드는 파일 머리에 `// idea: reference/copyleft/<저장소>` 주석을 답니다. 병합 전에 코드를 쓰지 않는 별도 에이전트가 그 원본과 비교해(구조, 이름, 주석, 상수, 순서) 결과를 코드 옆 `<이름>.similarity.md`에 남깁니다. 그 경로를 적은 파일에 기록이 있는지는 `refs check`가, 비교 내용은 리뷰가 봅니다. (검사: `refs check#copyleft-evidence` | 리뷰) (이유: `ADR 0019`)
 - `reference/no-license/`: 인용만 합니다. 아무것도 복사하지 않습니다. (검사: 리뷰)
 - 코드 색인(codebase-memory-mcp)의 검색 결과는 쓰기 전에 어느 분류에서 왔는지 확인합니다. 프로젝트 이름이 폴더를 따릅니다. (검사: 리뷰)
 - `reference/`의 코드는 빌드하거나 실행하지 않습니다. 내려받은, 믿을 수 없는 소스입니다. 빌드 정의가 `reference/`를 넣으면 `reference check`가 막고, 손으로 실행하지 않는 것은 리뷰가 봅니다. (검사: `reference check#no-build` | 리뷰)
 
 ## 리뷰로만 지키는 규칙
 
-- **걸어 다니는 골격 마일스톤을 닫을 때까지 거버넌스를 동결합니다.** `tools/` 변경은 두 종류만 합니다. 제품 커밋을 막는 검사 버그 수정(어기는 사례와 함께)과 그 마일스톤의 출시 기준을 재는 측정 장비입니다. 예외는 메인테이너만 줍니다(`tools/` 편집 권한 프롬프트와 PR 병합). ADR은 예외를 만들지 않고, 새 ADR은 `scope: product`만 씁니다. 운영 문제를 찾으면 `docs/governance-holdout.md`에 한 줄 덧붙이기만 합니다. (검사: 리뷰) (이유: `ADR 0010`)
+- **걸어 다니는 골격 마일스톤을 닫을 때까지 거버넌스를 동결합니다.** `tools/` 변경은 두 종류만 합니다. 제품 커밋을 막는 검사 버그 수정(어기는 사례와 함께)과 그 마일스톤의 출시 기준을 재는 측정 장비입니다. 예외는 메인테이너만 줍니다(`tools/` 편집 권한 프롬프트와 PR 병합). ADR은 예외를 만들지 않고, 새 ADR은 `scope: product`만 씁니다. 운영 문제를 찾으면 `docs/governance-holdout.md`에 한 줄 덧붙이기만 합니다. 동결 중에도 이 파일과 `docs/how-we-work.md`의 규칙 문장은 고칠 수 있고, 운영 규칙을 더하는 커밋은 같은 커밋에서 holdout에 그 계기를 한 줄 남깁니다. (검사: 리뷰) (이유: `ADR 0010` | 커밋 0611efb)
 - 식별자는 이름표입니다. 날짜, 상태, 범주, 순서를 넣지 않고 필드에 둡니다. (검사: 리뷰) (이유: `ADR 0008`)
 - ADR은 되돌리기 어렵고, 맥락 없이 보면 놀랍고, 실제로 다른 안과 맞바꾼 결정만 씁니다. 하나라도 빠지면 이유는 커밋 본문에 둡니다. (검사: 리뷰) (이유: `ADR 0019`)
 - 새 결정은 `ssot/adr/draft-<slug>.md`에 이유만(배경, 결정, 기각한 안, 결과) 쓰고, 머리말에 범주(`scope`)를 둡니다. 범주와 그 수락 시점은 `ssot/item-types.json`의 `adr.scopes`에 있고, 그 시점에 `adr accept <slug>`. 명세는 규칙의 주인(스키마, 도구, 이 파일)에 둡니다. 수락한 ADR은 수락 커밋부터 동결됩니다(`refs check`가 git에서 계산). (검사: `refs check#adr-sections` | `refs check#adr-scope` | 리뷰) (이유: `ADR 0019`)
 - 문턱값을 지어내지 않습니다. 측정한 기준선에 대한 상대 규칙을 먼저 쓰고, 근거 없는 절댓값은 `hypothesis`와 `reviewWhen`으로 둡니다. (검사: `criteria lint#file` | 리뷰) (이유: `ADR 0006`)
 - 연구 문서는 그날의 스냅숏입니다. 낡으면 고치지 않고 새로 조사해서 씁니다. 라이브러리 노트는 `src/<컴포넌트>/docs/research/libraries/<dir>.md`에 두고 첫 줄에 라이선스 분류를 적습니다. (검사: `refs check#research-frozen` | 리뷰) (이유: `ADR 0009`)
 - `examples/order-service/`는 공개 학습 자료입니다. 평가 정답을 두지 않습니다. 에이전트 평가는 실행할 때 commit–reveal 시드로 만든 버그를 씁니다. (검사: 리뷰) (이유: `ADR 0007`)
+- LLM을 부르는 실험과 측정은 메인테이너가 승인한 뒤에만 실행합니다. (검사: 리뷰)
+- push한 커밋은 amend나 rebase로 다시 쓰지 않습니다. PR을 연 뒤 찾은 버그는 같은 브랜치에 새 커밋으로, 병합한 뒤 찾은 버그는 새 브랜치와 PR로 고치고, 병합한 PR은 다시 열지 않습니다. (검사: 리뷰)
+- `--no-verify`로 hook을 건너뛰지 않습니다. 규칙이 틀렸다면 규칙과 그 테스트를 함께 고칩니다. (검사: 리뷰)
 - 임시 파일은 OS나 세션의 임시 폴더에 둡니다. (검사: `layout check#root-registered` | 리뷰) (이유: `ADR 0007`)
 
 ## 커밋
 
 Conventional Commits 1.0.0과 일곱 규칙(cbea.ms)을 따릅니다. 제목은 영어, 본문은 한국어. 형식(type, scope, 길이, 줄바꿈, 본문 언어)은 `commit-msg` hook과 doctor가 검사하고, 목록은 `rules`가 보여 줍니다.
 - 제목은 명령형으로, 본문은 어떻게가 아니라 무엇과 왜를 씁니다. 꼬리말(`Co-Authored-By:` 등)은 맨 끝에 git trailer 형식으로. (검사: 리뷰)
-- 메인테이너가 요청할 때만 커밋합니다. (검사: 리뷰)
+- 메인테이너가 요청할 때만 커밋합니다. 커밋을 요청받으면 브랜치 push와 PR 열기까지 합니다. 출시 태그를 달거나 `ssot/roadmap.json`의 `current`를 옮기는 일은 병합처럼 메인테이너가 따로 지시할 때만 합니다. `hooks install`이 `push.followTags`를 켜 두므로, 지시 없이 주석 태그를 만들지 않습니다. (검사: 리뷰)
 
 ## 결정
 

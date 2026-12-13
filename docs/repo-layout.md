@@ -13,12 +13,12 @@ git으로 추적합니다. 사람이 편집하고 리뷰합니다.
 |---|---|---|
 | `AGENTS.md` | 저장소 전체 에이전트 규칙의 원본(모든 코딩 에이전트 공용) |  |
 | `CLAUDE.md` | Claude Code 진입점: @AGENTS.md 가져오기 + Claude 전용 설정만 |  |
-| `README.md` | 저장소 소개와 폴더 지도. 기능 비교 구역만 생성(matrix render) |  |
+| `README.md` | 저장소 소개. 목표 지표와 기능 비교 구역을 생성(matrix render) |  |
 | `LICENSE` | MIT 라이선스 전문 |  |
 | `THIRD-PARTY-NOTICES.md` | 포팅한 서드파티 코드의 저작권과 라이선스 |  |
 | `.gitignore` | git 무시 규칙. 이 파일의 분류와 일치해야 함(layout check) |  |
 | `.mailmap` | 같은 사람의 여러 작성자 이름을 하나로 묶음(git log, shortlog, blame이 읽음) |  |
-| `.github` | GitHub Actions 워크플로. 참조 소스를 고정 커밋으로 받은 뒤 doctor 전체와 도구 테스트를 Windows와 Linux에서 돌림(단계는 모두 tasks.cs 명령) |  |
+| `.github` | GitHub Actions 워크플로. 참조 소스를 고정 커밋으로 받은 뒤 doctor 전체, 솔루션 빌드, 도구 테스트를 Windows와 Linux에서 돌림(단계는 모두 tasks.cs 명령) |  |
 | `.gitattributes` | 줄 끝 정책: 모든 텍스트 파일을 저장소와 작업 트리에서 LF로(OS와 무관하게 같은 바이트) |  |
 | `global.json` | .NET SDK 고정. 도구가 루트 위치를 요구함 |  |
 | `.editorconfig` | 편집기 저장 형식과 C# 15 최신 문법 규칙. 빌드가 오류로 강제(EnforceCodeStyleInBuild) |  |
@@ -87,7 +87,7 @@ git이 무시합니다. 언제든 지우고 다시 만들 수 있습니다.
 | 경로 | 목적 | 원천 · 재생성 |
 |---|---|---|
 | `reference` | 서드파티 참조 소스. 신뢰하지 않음: 빌드·실행 금지. 폴더 = 라이선스 분류 | `ssot/references.json` · `dotnet tasks.cs -- reference fetch` |
-| `artifacts` | 빌드, 테스트, 벤치마크 출력과 로그 | `dotnet build / test / 벤치마크 실행` |
+| `artifacts` | 빌드, 테스트, 벤치마크 출력과 로그, 실험 원자료, 로컬 설명 페이지(추적 안 함) | `dotnet build / test / 벤치마크 실행` |
 
 ## 머신 로컬 (`machine-local`)
 
