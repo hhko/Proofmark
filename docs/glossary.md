@@ -143,7 +143,7 @@ _관련_: Vision, Release criterion
 
 `ordinal` · repo
 
-순서를 나타내는 표시용 번호. ADR 번호만 식별자를 겸하며, 병합 직전에 받는다.
+순서를 나타내는 표시용 번호. ADR 번호만 식별자를 겸하며, 범주의 수락 사건에서 받는다(ssot/item-types.json의 adr.scopes).
 
 _관련_: Identifier, ADR
 

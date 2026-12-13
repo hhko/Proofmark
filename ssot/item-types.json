@@ -6,7 +6,7 @@
       "id": "adr",
       "term": "adr",
       "class": "lifecycle",
-      "identifier": "4자리 순번(병합 직전에 adr accept로 받음) + 파일 이름의 slug. 초안은 draft-<slug>, 문서에서 `ADR draft-<slug>`",
+      "identifier": "4자리 순번(범주의 수락 사건에서 adr accept로 받음, adr.scopes) + 파일 이름의 slug. 초안은 draft-<slug>, 문서에서 `ADR draft-<slug>`",
       "prose": "`ADR NNNN`",
       "layout": [
         "ssot/adr"
@@ -47,7 +47,7 @@
       "prose": "`req~<name>~<rev>`",
       "layout": [],
       "versioning": "revision",
-      "note": "물결표는 요구사항에만 쓴다. *.req.md 위치는 0.3에서 layout.json에 등록"
+      "note": "물결표는 요구사항에만 쓴다. *.req.md 위치는 추적 마일스톤에서 layout.json에 등록"
     },
     {
       "id": "crit",
@@ -59,7 +59,7 @@
         "ssot/release-criteria.json"
       ],
       "versioning": "definitionVersion",
-      "note": "지우지 않고 status retired. 0.3부터 같은 이름을 *.req.md에서 이어 쓴다"
+      "note": "지우지 않고 status retired. 추적 마일스톤부터 같은 이름을 *.req.md에서 이어 쓴다"
     },
     {
       "id": "ms",

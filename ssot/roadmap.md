@@ -101,7 +101,7 @@
 
 | ID | 마일스톤 | 질문 | 통과 기준 | 상태 | 측정 장비 · 주기 |
 |---|---|---|---|---|---|
-| `ux.tutorial-runs` | 0.1 | 튜토리얼의 코드가 지금도 동작하는가? | 100% | 근거 있음 | on_commit |
+| `ux.tutorial-runs` | 0.1 | 튜토리얼의 코드가 지금도 동작하는가? | 100% | 근거 있음 | `.github/workflows/ci.yml` · on_commit |
 | `ux.persona-walkthrough` | 0.2 | 문서만 읽은 LLM 페르소나가 그 마일스톤까지의 튜토리얼 과제를 끝내는가? | 페르소나마다 3회 중 2회 이상 성공, 문서 결함으로 막힌 지점 0건 | 가설 · 재검토: 첫 실행 후 | `docs/tutorials` · on_milestone · LLM |
 | `ux.persona-discrimination` | 0.3 | 페르소나 축이 실제로 사용자를 구분하는가? | 초급과 고급의 성공률 차이 >= 20%p 또는 막힌 지점 분포가 다름. 아니면 그 실행의 페르소나 결과를 쓰지 않음 | 가설 · 재검토: 첫 실행 후 | `docs/tutorials` · on_milestone · LLM |
 | `ux.brownfield` | 0.9 | 기존 코드베이스에도 도입할 수 있는가? | 3회 + how-to | 근거 있음 | `docs/how-to` · on_milestone |
