@@ -5,7 +5,7 @@
 
 ## 비교 버전
 
-평가 방법: 다른 패키지 칸은 조사 문서 3절과 5절의 정성 판단이다. 근거 경로는 그 문서에 있고, 평가한 소스는 ssot/references.json의 고정 커밋이다. 버전은 고정 커밋의 매니페스트나 태그에서 읽었고, 읽을 수 없으면 비워 둔다.
+평가 방법: 다른 패키지 칸은 조사 문서 3절과 5절의 정성 판단이다. 근거 경로는 그 문서에 있고, 평가한 소스는 ssot/references.json의 고정 커밋이다. 버전은 고정 커밋의 매니페스트나 태그에서 읽었고, 읽을 수 없으면 비워 둔다. 고유 기능 세 줄(공허한 property 거부, 요구사항 추적, red 증명)의 CsCheck 칸은 2026-12-13에 다시 판단했다(조사 문서의 정정 줄).
 
 | 패키지 | 언어 | 버전 | 고정 커밋 | 참조 폴더 |
 |---|---|---|---|---|
@@ -54,10 +54,10 @@
 | 에이전트 지원 (F17) | ○ 0/2 | 0.3 | ●(AGENTS.md, llms.txt, 플러그인) | ○ | ◐(Copilot chatmode) | ◐(.claude 명령) | ○ | ○(TODO) | ●(STARTUP, CLI 0/1/2) | ◐(skill 문서) | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | `crit:contract.tokens`, `crit:agent.name-hint` | 짧은 에이전트 문서와 skill, 리포트만 보고 고치는 흐름. CLI의 얇은 첫 형태(report, verify, 종료 코드 0 통과, 1 실패, 2 남은 작업)는 json-report와 함께 0.1에 둔다 |
 | 메타 검증 (F18) | ○ 0/1 | 0.5 | ○ | ○ | ○ | ◐ | ○ | ●(결정성 재생) | ●(check_generator/shrinker) | ○ | ○ | ○ | ○ | ○ | ○ | ◐(shrink invariant) | ○ | ○ | ○ | `crit:gen.meta-checks` | 에이전트가 쓴 생성기의 결정성과 축소 계약을 검사한다 |
 | 플랫폼(.NET) (F19) | ○ 0/2 | 0.1 | ●(net10/11, AOT) | ◐(ns2.0~net8) | ◐(net8) | – | – | – | – | – | – | – | – | – | – | – | – | – | – | `crit:pkg.aot`, `crit:pkg.aot-analyzers` | net11.0, C# 15, AOT |
-| 공허한 property 거부 (신규) | ○ 0/3 | 0.1 | ○ | ○ | ○ | ○ | ○ | ◐ | ◐(health 경고) | ○ | ○ | ○ | ◐(checkCoverage) | ◐(cover) | ○ | ○ | ○ | ○ | ○ | `crit:gate.vacuity-recall`, `crit:gate.vacuity-false-positive`, `crit:gate.mutation` | 약속 2. 조사한 17개 패키지에 충실한 구현이 없다(`src/engine/docs/research/pbt-feature-catalog.md` 5절). 0.1에는 검사가 한 번도 돌지 않았거나 입력이 모두 버려진 property를 거부하는 것만 있다 |
-| 요구사항 추적 (신규) | ○ 0/3 | 0.1 | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | `crit:trace.analyzer`, `crit:trace.report`, `crit:dogfood.requirements` | 조사한 17개 패키지에 구현이 없다(`src/engine/docs/research/pbt-feature-catalog.md` 5절). 0.1에는 요구사항 ID와 property의 연결만 있고, *.req.md(EARS), hash lock, [Covers]/[Derived], analyzer, 추적 리포트는 0.4 기준이 요구한다 |
-| red 증명 (신규) | ○ 0/2 | 0.1 | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ◐(make_neg) | ◐(fails) | ○ | ○ | `crit:red.proof`, `crit:flow.thin-verdict` | 약속 3. 구현 전 stub에서 실패한 기록이 있어야 green을 증거로 인정한다. 조사한 17개 패키지에 구현이 없다(`src/engine/docs/research/pbt-feature-catalog.md` 5절) |
-| 승인 잠금과 약화 탐지 (신규) | ○ 0/3 | 0.6 | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | `crit:guard.weakening`, `crit:agent.false-green`, `crit:flow.two-stage` | 승인된 property를 잠그고, 약하게 바꾸면 잡고, 요구사항 승인과 property 승인을 두 단계로 나눈다. 조사한 17개 패키지에 구현이 없다(`src/engine/docs/research/pbt-feature-catalog.md` 5절) |
+| 공허한 property 거부 (신규) | ○ 0/3 | 0.1 | ◐(Spec: NeverTriggered, 단언해야 막음) | ○ | ○ | ○ | ○ | ◐ | ◐(health 경고) | ○ | ○ | ○ | ◐(checkCoverage) | ◐(cover) | ○ | ○ | ○ | ○ | ○ | `crit:gate.vacuity-recall`, `crit:gate.vacuity-false-positive`, `crit:gate.mutation` | 약속 2. 조사한 17개 패키지에 충실한 구현이 없다(`src/engine/docs/research/pbt-feature-catalog.md` 5절과 정정 줄). CsCheck는 상태 모델 명세(Spec)에서만 조건이 한 번도 일어나지 않은 요구사항을 보고하고, 막으려면 테스트가 따로 단언해야 한다. 0.1에는 검사가 한 번도 돌지 않았거나 입력이 모두 버려진 property를 거부하는 것만 있다 |
+| 요구사항 추적 (신규) | ○ 0/3 | 0.1 | ◐(Spec: 요구사항 ID와 인용문, 상태 모델만) | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | `crit:trace.analyzer`, `crit:trace.report`, `crit:dogfood.requirements` | 조사한 17개 패키지에 충실한 구현이 없다(`src/engine/docs/research/pbt-feature-catalog.md` 5절과 정정 줄). CsCheck는 상태 모델 명세(Spec)의 요구사항에 ID와 문서 인용문을 붙여 위반 메시지와 리포트에 보인다. 요구사항 파일, 잠금, 일반 property와의 연결, 추적 리포트는 없다. 0.1에는 요구사항 ID와 property의 연결만 있고, *.req.md(EARS), hash lock, [Covers]/[Derived], analyzer, 추적 리포트는 0.4 기준이 요구한다 |
+| red 증명 (신규) | ○ 0/2 | 0.1 | ◐(Spec: Faults) | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ◐(make_neg) | ◐(fails) | ○ | ○ | `crit:red.proof`, `crit:flow.thin-verdict` | 약속 3. 구현 전 stub에서 실패한 기록이 있어야 green을 증거로 인정한다. 조사한 17개 패키지에 충실한 구현이 없다(`src/engine/docs/research/pbt-feature-catalog.md` 5절과 정정 줄). QCheck make_neg, PropEr fails, CsCheck Spec의 Faults(심은 결함마다 잡은 요구사항을 보고하고 못 잡으면 실패)는 실패를 확인하는 데까지만 한다. 구현 전 실패 기록을 증거의 조건으로 삼는 곳은 없다 |
+| 승인 잠금과 약화 탐지 (신규) | ○ 0/3 | 0.6 | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | `crit:guard.weakening`, `crit:agent.false-green`, `crit:flow.two-stage` | 승인된 property를 잠그고, 약하게 바꾸면 잡고, 요구사항 승인과 property 승인을 두 단계로 나눈다. 조사한 17개 패키지에 구현이 없다(`src/engine/docs/research/pbt-feature-catalog.md` 5절과 정정 줄). CsCheck Spec의 Faults는 선언한 결함이 더는 잡히지 않으면 실패하지만, 잠금과 승인이 없어 구현하는 쪽이 결함 선언까지 고칠 수 있다 |
 
 기호: ● 충실, ◐ 일부만 또는 제약 있음, ○ 없음, – 해당 없음. Proofmark 칸은 연결된 출시 기준 가운데 `results/`가 통과로 기록한 기준의 수입니다. 다른 패키지 칸은 2026-12-08에 메인테이너가 조사해 판단했습니다([`src/engine/docs/research/pbt-feature-catalog.md`](../src/engine/docs/research/pbt-feature-catalog.md)).
 

@@ -33,5 +33,6 @@
 | 16 | 2026-12-11 | PR 본문의 "확인" 칸이 필수 검사를 손으로 베낀 것이었고, PR #3(86949d6)에서 CI 칸이 빈 채 병합되었다 | 이 줄을 더한 커밋 | 구조: PR 본문에 변하는 사실을 쓰지 않음(`AGENTS.md`) |
 | 17 | 2026-12-13 | `reference fetch`는 색인하지 않고 `reference status`는 색인을 보지 않는다. 나중에 더한 coyote(bea72ae)와 shrinking-challenge(6f22603)가 메인테이너 머신의 코드 색인에 없었고, 2026-12-13에 손으로 색인했다. 색인은 머신 로컬이라 색인 도구를 설정한 머신에서만 검사할 수 있다 | 없음 | 열림 |
 | 18 | 2026-12-13 | 기능의 `serves`가 여전히 `vision`을 받는다(`tools/RepoTools/Matrix/Plan.cs`의 `Goals`, `plan.servesNothing` 메시지, `ssot/schemas/feature-matrix.schema.json`의 설명). `ADR draft-vision-above-mission`은 비전을 미션을 거쳐 재므로 기능이 비전을 직접 섬기지 않는다 | 없음 | 열림 |
+| 19 | 2026-12-13 | 비교표 범례(`tools/RepoTools/Matrix/MatrixDoc.cs`)가 `assessment.date`만 보이고 `assessment.method`는 보이지 않는다. 2026-12-13에 CsCheck 칸 셋을 다시 판단한 사실이 README와 `docs/feature-matrix.md`의 범례에 나타나지 않는다 | 없음 | 열림 |
 
 보류 집합 밖이지만 함께 적어 둡니다. 도구 프로젝트 `tools/RepoTools/RepoTools.csproj`는 저장소를 처음 만든 커밋(4c55079)부터 8번과 같은 이유로 열리지 않았고, 2462e29에서 지웠습니다.

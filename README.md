@@ -104,9 +104,9 @@ Proofmark는 .NET 11 / C# 15용 property-based testing 패키지입니다. 요�
 | 에이전트 지원 (F17) | ○ 0/2 | 0.3 | ●(AGENTS.md, llms.txt, 플러그인) | ○ | ◐(Copilot chatmode) | ◐(.claude 명령) | ●(STARTUP, CLI 0/1/2) |
 | 메타 검증 (F18) | ○ 0/1 | 0.5 | ○ | ○ | ○ | ◐ | ●(check_generator/shrinker) |
 | 플랫폼(.NET) (F19) | ○ 0/2 | 0.1 | ●(net10/11, AOT) | ◐(ns2.0~net8) | ◐(net8) | – | – |
-| 공허한 property 거부 (신규) | ○ 0/3 | 0.1 | ○ | ○ | ○ | ○ | ◐(health 경고) |
-| 요구사항 추적 (신규) | ○ 0/3 | 0.1 | ○ | ○ | ○ | ○ | ○ |
-| red 증명 (신규) | ○ 0/2 | 0.1 | ○ | ○ | ○ | ○ | ○ |
+| 공허한 property 거부 (신규) | ○ 0/3 | 0.1 | ◐(Spec: NeverTriggered, 단언해야 막음) | ○ | ○ | ○ | ◐(health 경고) |
+| 요구사항 추적 (신규) | ○ 0/3 | 0.1 | ◐(Spec: 요구사항 ID와 인용문, 상태 모델만) | ○ | ○ | ○ | ○ |
+| red 증명 (신규) | ○ 0/2 | 0.1 | ◐(Spec: Faults) | ○ | ○ | ○ | ○ |
 | 승인 잠금과 약화 탐지 (신규) | ○ 0/3 | 0.6 | ○ | ○ | ○ | ○ | ○ |
 
 기호: ● 충실, ◐ 일부만 또는 제약 있음, ○ 없음, – 해당 없음. Proofmark 칸은 연결된 출시 기준 가운데 `results/`가 통과로 기록한 기준의 수입니다. 다른 패키지 칸은 2026-12-08에 메인테이너가 조사해 판단했습니다([`src/engine/docs/research/pbt-feature-catalog.md`](src/engine/docs/research/pbt-feature-catalog.md)).
