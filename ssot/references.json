@@ -109,6 +109,15 @@
       "note": "v1.7.11. Deterministic concurrency testing (systematic scheduling via IL rewriting). Read for the scheduler design; check AOT fit before taking ideas."
     },
     {
+      "dir": "stryker-net",
+      "category": "permissive",
+      "repo": "stryker-mutator/stryker-net",
+      "commit": "66294b6cc0c2e924fa03e974d62c09b9ed82c6da",
+      "license": "Apache-2.0",
+      "licenseFile": "LICENSE",
+      "note": "dotnet-stryker@5.2.0. Mutation testing for .NET (Roslyn source mutation). Read for mutator and mutant-activation design (`crit:gate.mutation`); check AOT fit before taking ideas."
+    },
+    {
       "dir": "hypothesis",
       "category": "copyleft",
       "repo": "hypothesisworks/hypothesis",
