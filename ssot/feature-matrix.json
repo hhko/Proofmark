@@ -567,7 +567,7 @@
       "criteria": [
         "runner.frameworks"
       ],
-      "note": "프레임워크 무관, 실패는 예외(`ADR draft-engine-entry`). 동등성 규칙상 FsCheck, Hedgehog 수준(프레임워크 고유 속성, 재현 속성)이 필요한지 0.9 전에 판단한다",
+      "note": "프레임워크 무관, 실패는 예외(`ADR draft-engine-entry`). 동등성 규칙상 FsCheck, Hedgehog 수준(프레임워크 고유 특성, 재현 특성)이 필요한지 0.9 전에 판단한다",
       "cells": {
         "CsCheck": "◐(무관, 예외)",
         "fscheck": "●(xUnit2/3, NUnit)",

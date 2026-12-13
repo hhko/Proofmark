@@ -78,9 +78,10 @@
         "engine",
         "collab"
       ],
-      "definition": "모든 생성 입력에 대해 성립해야 하는 실행 가능한 명제.",
+      "definition": "모든 생성 입력에 대해 참이어야 하는, 실행할 수 있는 주장. 코드에서는 `[Proposition]` 특성으로 표시한다. 한국어 문서에서도 이 개념은 property라고만 부른다.",
       "avoid": [
-        "PBT test"
+        "PBT test",
+        "명제"
       ],
       "related": [
         "requirement",

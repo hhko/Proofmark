@@ -135,9 +135,9 @@ _관련_: Identifier, ADR
 
 `property` · engine, collab
 
-모든 생성 입력에 대해 성립해야 하는 실행 가능한 명제.
+모든 생성 입력에 대해 참이어야 하는, 실행할 수 있는 주장. 코드에서는 `[Proposition]` 특성으로 표시한다. 한국어 문서에서도 이 개념은 property라고만 부른다.
 
-_쓰지 않는 말_: PBT test
+_쓰지 않는 말_: PBT test, 명제
 
 _관련_: Requirement, Engine
 
