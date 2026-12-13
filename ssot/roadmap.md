@@ -93,8 +93,8 @@
 
 | ID | 마일스톤 | 질문 | 통과 기준 | 상태 | 측정 장비 · 주기 |
 |---|---|---|---|---|---|
-| `shrink.minimal` | 0.1 | 알려진 최소 반례에 도달하는 과제가 기준 라이브러리 이상인가? | minimal_tasks >= baseline (대비 CsCheck@TBD) | 가설 · 재검토: 과제별 최소 반례 정의 확정 후 | `src/engine/benchmarks/shrink-challenge` · on_commit |
-| `shrink.cost` | 0.2 | 축소 호출 수가 기준 라이브러리에 비해 감당할 만한가? | <= 3.0 (대비 CsCheck@TBD) | 가설 · 재검토: `exp:choice-sequence-shrink` 결론 후 | `src/engine/benchmarks/shrink-challenge` · on_commit |
+| `shrink.minimal` | 0.1 | 알려진 최소 반례에 도달하는 과제가 기준 라이브러리 이상인가? | minimal_tasks >= baseline (대비 CsCheck 5.0.2 @ e520928 (ssot/references.json 고정 커밋), iter 1e5) | 가설 · 재검토: 과제별 최소 반례 정의 확정 후 | `src/engine/benchmarks/shrink-challenge` · on_commit |
+| `shrink.cost` | 0.2 | 축소 호출 수가 기준 라이브러리에 비해 감당할 만한가? | <= 3.0 (대비 CsCheck 5.0.2 @ e520928 (ssot/references.json 고정 커밋), iter 1e5) | 가설 · 재검토: `exp:choice-sequence-shrink` 결론 후 | `src/engine/benchmarks/shrink-challenge` · on_commit |
 | `shrink.vs-cscheck` | 0.2 | shrinking-challenge에서 CsCheck보다 덜 줄이는 과제가 있는가? | worse_tasks == 0 (대비 CsCheck 5.0.2 @ e520928 (ssot/references.json 고정 커밋), iter 1e5) | 가설 · 재검토: `exp:choice-sequence-shrink` 결론 후, 기준 라이브러리 버전 고정 시 | `src/engine/benchmarks/shrink-challenge` · on_commit |
 
 ### usability

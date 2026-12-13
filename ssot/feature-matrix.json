@@ -640,7 +640,8 @@
       "design": "core-contract",
       "criteria": [
         "contract.schema",
-        "contract.tokens"
+        "contract.tokens",
+        "det.same-seed"
       ],
       "note": "실행이 끝나면 얇은 CLI(report, verify, 종료 코드 0/1/2)가 property마다 남긴 결과 파일을 하나의 리포트로 모은다. 테스트 프레임워크는 통과와 실패만 안다",
       "cells": {
@@ -925,7 +926,8 @@
       "criteria": [
         "gate.vacuity-recall",
         "gate.vacuity-false-positive",
-        "gate.mutation"
+        "gate.mutation",
+        "flow.thin-verdict"
       ],
       "note": "약속 2. 조사한 17개 패키지에 충실한 구현이 없다(`src/engine/docs/research/pbt-feature-catalog.md` 5절과 정정 줄). CsCheck는 상태 모델 명세(Spec)에서만 조건이 한 번도 일어나지 않은 요구사항을 보고하고, 막으려면 테스트가 따로 단언해야 한다. 0.1에는 검사가 한 번도 돌지 않았거나 입력이 모두 버려진 property를 거부하는 것만 있다",
       "cells": {
@@ -963,7 +965,8 @@
       "criteria": [
         "trace.analyzer",
         "trace.report",
-        "dogfood.requirements"
+        "dogfood.requirements",
+        "flow.thin-verdict"
       ],
       "note": "조사한 17개 패키지에 충실한 구현이 없다(`src/engine/docs/research/pbt-feature-catalog.md` 5절과 정정 줄). CsCheck는 상태 모델 명세(Spec)의 요구사항에 ID와 문서 인용문을 붙여 위반 메시지와 리포트에 보인다. 요구사항 파일, 잠금, 일반 property와의 연결, 추적 리포트는 없다. 0.1에는 요구사항 ID와 property의 연결만 있고, *.req.md(EARS), hash lock, [Covers]/[Derived], analyzer, 추적 리포트는 0.4 기준이 요구한다",
       "cells": {
@@ -1087,7 +1090,7 @@
     },
     {
       "id": "shrink-calls",
-      "question": "둘 다 최소에 도달한 실행의 축소 호출 수 비율 중앙값(Proofmark ÷ CsCheck)",
+      "question": "과제별 축소 호출 수 비율(Proofmark ÷ CsCheck)의 중앙값",
       "subject": "experiment",
       "experiment": "choice-sequence-shrink",
       "commit": "e8e5266",
@@ -1101,7 +1104,7 @@
           "value": "1 (기준)"
         }
       ],
-      "note": "iter 1e3에서는 9.57로 뒤집힌다. iter 1e5 이상에서만 성립한다"
+      "note": "iter 1e3에서는 4.14(판정 불가), 1e7에서는 0.03. 둘 다 최소에 도달한 실행만 비교한 보조 지표는 1e5에서 0.21, 1e3에서 9.57(5과제, 믿기 어려움)"
     },
     {
       "id": "same-seed-bytes",

@@ -99,7 +99,7 @@ Proofmark는 .NET 11 / C# 15용 property-based testing 패키지입니다. 요�
 | 유도 생성 (F10) | ○ | 1.0 이후 | ○ | ○ | ○ | ●(target, fuzz) | ●(target, coverage, 위치추정) |
 | 러너 (F11) | ○ 0/1 | 0.1 | ◐(무관, 예외) | ●(xUnit2/3, NUnit) | ●(xUnit3, NUnit, MSTest) | ●(pytest) | ●(#[test]) |
 | env 설정 (F12) | ○ 0/1 | 0.1 | ●(CsCheck_*) | ○ | ○ | ●(profile, CI 자동) | ●(EPHYRA_*, json) |
-| JSON 리포트 (F13) | ○ 0/2 | 0.1 | ◐(Tyche JSONL) | ○ | ○ | ◐(observability, 실험적) | ●(report JSON) |
+| JSON 리포트 (F13) | ○ 0/3 | 0.1 | ◐(Tyche JSONL) | ○ | ○ | ◐(observability, 실험적) | ●(report JSON) |
 | explain (F13') | ○ 0/1 | 0.3 | ○ | ○ | ○ | ●(무관 인자, 실패 전용 라인) | ◐(signature) |
 | 헬스 체크 (F14) | ○ 0/1 | 0.5 | ◐(Where 100) | ◐(무한 재시도 위험) | ◐(무한 재시도 위험) | ●(다수) | ●(행동 지침형) |
 | async (F15) | ○ 0/1 | 0.2 | ● | ◐(동기 대기) | ◐(블로킹 혼재) | ○ | ○ |
@@ -107,8 +107,8 @@ Proofmark는 .NET 11 / C# 15용 property-based testing 패키지입니다. 요�
 | 에이전트 지원 (F17) | ○ 0/2 | 0.3 | ●(AGENTS.md, llms.txt, 플러그인) | ○ | ◐(Copilot chatmode) | ◐(.claude 명령) | ●(STARTUP, CLI 0/1/2) |
 | 메타 검증 (F18) | ○ 0/1 | 0.5 | ○ | ○ | ○ | ◐ | ●(check_generator/shrinker) |
 | 플랫폼(.NET) (F19) | ○ 0/2 | 0.1 | ●(net10/11, AOT) | ◐(ns2.0~net8) | ◐(net8) | – | – |
-| 공허한 property 거부 (신규) | ○ 0/3 | 0.1 | ◐(Spec: NeverTriggered, 단언해야 막음) | ○ | ○ | ○ | ◐(health 경고) |
-| 요구사항 추적 (신규) | ○ 0/3 | 0.1 | ◐(Spec: 요구사항 ID와 인용문, 상태 모델만) | ○ | ○ | ○ | ○ |
+| 공허한 property 거부 (신규) | ○ 0/4 | 0.1 | ◐(Spec: NeverTriggered, 단언해야 막음) | ○ | ○ | ○ | ◐(health 경고) |
+| 요구사항 추적 (신규) | ○ 0/4 | 0.1 | ◐(Spec: 요구사항 ID와 인용문, 상태 모델만) | ○ | ○ | ○ | ○ |
 | red 증명 (신규) | ○ 0/2 | 0.1 | ◐(Spec: Faults) | ○ | ○ | ○ | ○ |
 | 승인 잠금과 약화 탐지 (신규) | ○ 0/3 | 0.6 | ○ | ○ | ○ | ○ | ○ |
 
@@ -119,7 +119,7 @@ Proofmark는 .NET 11 / C# 15용 property-based testing 패키지입니다. 요�
 | 측정 | 대상 | Proofmark | 비교 | 출처 |
 |---|---|---|---|---|
 | shrinking-challenge 13과제에서 최소 반례에 도달한 과제 수(seed 0~99) | 실험 엔진(제품 아님) | 12/13 | CsCheck 5.0.2 (iter 1e5, 하니스 기본값): 2/13 | `exp:choice-sequence-shrink` · e8e5266 · 2026-12-08 |
-| 둘 다 최소에 도달한 실행의 축소 호출 수 비율 중앙값(Proofmark ÷ CsCheck) | 실험 엔진(제품 아님) | 0.30 | CsCheck 5.0.2 (iter 1e5): 1 (기준) | `exp:choice-sequence-shrink` · e8e5266 · 2026-12-08 |
+| 과제별 축소 호출 수 비율(Proofmark ÷ CsCheck)의 중앙값 | 실험 엔진(제품 아님) | 0.30 | CsCheck 5.0.2 (iter 1e5): 1 (기준) | `exp:choice-sequence-shrink` · e8e5266 · 2026-12-08 |
 | 같은 seed로 두 번 돌린 결과 파일이 바이트 단위로 같은가 | 실험 엔진(제품 아님) | 같음 | – | `exp:choice-sequence-shrink` · e8e5266 · 2026-12-08 |
 
 패키지 17개 전체와 비교 버전, 고정 커밋, 기준 연결은 [`docs/feature-matrix.md`](docs/feature-matrix.md)에 있습니다.
