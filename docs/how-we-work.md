@@ -51,7 +51,7 @@ flowchart LR
         AG["코딩 에이전트: 구현"]
     end
     subgraph src["원본 (무엇이 참인가)"]
-        R1["README.md<br/>미션 · 비전 · 약속"]
+        R1["README.md<br/>비전 · 미션 · 약속"]
         R2["ssot/*.json<br/>기능 · 마일스톤 · 기준 · 폴더 정책 · GitHub 설정"]
         R3["ssot/adr/<br/>결정의 이유"]
         R4["코드와 실험"]
@@ -190,7 +190,7 @@ dotnet tasks.cs -- hooks install
 
 ```mermaid
 flowchart LR
-    A["미션과 비전<br/>README.md"] --> B["세 가지 약속과<br/>목표 지표"]
+    A["비전과 미션<br/>README.md"] --> B["세 가지 약속과<br/>목표 지표"]
     B --> C["기능의 연결<br/>serves · requires · design · risks<br/>ssot/feature-matrix.json"]
     C --> D["마일스톤<br/>ssot/roadmap.json"]
     D --> E["출시 기준<br/>ssot/release-criteria.json"]
@@ -200,7 +200,8 @@ flowchart LR
 ```
 
 - 모든 기능은 README의 세 가지 약속에 비추어 판단합니다(`ADR 0005`).
-- 미션, 비전, 약속마다 출시 기준을 하나 이상 연결합니다. README의 "무엇으로 재나" 표가 그 연결과 판정을 보여 줍니다(`ADR 0014`).
+- 비전은 맨 위의 목표이고, 미션은 그 아래에서 비전을 이루려고 하는 일입니다(`ADR draft-vision-above-mission`).
+- 미션과 약속마다 출시 기준을 하나 이상 연결하고, 비전은 미션을 거쳐 잽니다. README의 "무엇으로 재나" 표가 그 연결과 판정을 보여 줍니다(`ADR 0014`).
 
 ## 6. 원본과 생성 문서
 
@@ -306,7 +307,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    F["기능"] -- serves --> G["미션 · 비전 · 약속 · 동등성"]
+    F["기능"] -- serves --> G["미션 · 약속 · 동등성"]
     F -- requires --> F2["먼저 있어야 하는 기능"]
     F -- design --> D["설계 묶음과 ADR"]
     F -- risks --> X["먼저 결론 낼 실험"]

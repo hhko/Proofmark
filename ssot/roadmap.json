@@ -7,12 +7,7 @@
       "goal": "mission",
       "criteria": [
         "agent.false-green",
-        "casestudy.bugs"
-      ]
-    },
-    {
-      "goal": "vision",
-      "criteria": [
+        "casestudy.bugs",
         "trace.report",
         "dogfood.requirements"
       ]
@@ -234,7 +229,8 @@
       "adrs": [
         "ADR draft-engine-entry",
         "ADR draft-generator-api",
-        "ADR draft-product-identifiers"
+        "ADR draft-product-identifiers",
+        "ADR draft-vision-above-mission"
       ]
     },
     {

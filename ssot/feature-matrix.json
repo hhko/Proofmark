@@ -338,7 +338,7 @@
       "scope": "planned",
       "milestone": "0.4",
       "serves": [
-        "vision"
+        "mission"
       ],
       "requires": [
         "requirement-tracing"
@@ -375,7 +375,7 @@
       "scope": "planned",
       "milestone": "0.7",
       "serves": [
-        "vision",
+        "mission",
         "parity"
       ],
       "requires": [
@@ -954,7 +954,7 @@
       "scope": "planned",
       "milestone": "0.1",
       "serves": [
-        "vision"
+        "mission"
       ],
       "requires": [
         "runner"

@@ -115,6 +115,14 @@ _쓰지 않는 말_: sprint, 스프린트
 
 _관련_: Release criterion, Customer
 
+## Mission
+
+`mission` · repo
+
+비전을 이루려고 Proofmark가 하는 일. 세 가지 약속이 이를 지키는 방법이고, 출시 기준으로 잰다. 원문은 README가 소유한다.
+
+_관련_: Vision, Release criterion
+
 ## Ordinal
 
 `ordinal` · repo
@@ -158,3 +166,11 @@ _관련_: Property
 요구사항의 의미가 바뀔 때 사람이 올리는 번호(req~이름~리비전). 측정 장비만 바뀌어도 오르는 정의 버전과 다르다.
 
 _관련_: Requirement, Definition version
+
+## Vision
+
+`vision` · repo
+
+Proofmark가 가려는 세상. 목표의 맨 위에 있고 미션을 품는다. 직접 재지 않고 미션의 기준을 거쳐 잰다. 원문은 README가 소유한다.
+
+_관련_: Mission

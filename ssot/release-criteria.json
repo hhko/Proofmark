@@ -1260,6 +1260,35 @@
           "reason": "마일스톤 계획 검토에서 이 기능이나 목표를 재는 기준이 없음을 찾음"
         }
       ]
+    },
+    {
+      "id": "vision.measure-review",
+      "category": "vision",
+      "promise": null,
+      "milestone": "0.2",
+      "question": "첫 사례 연구 결과를 보고 비전을 잴 방법을 다시 정했는가?",
+      "definition": "`crit:casestudy.bugs`의 첫 결과가 나온 뒤, 비전을 직접 재는 기준을 둘지 정한다. 두기로 하면 새 ADR과 기준을 쓰고, 두지 않기로 하면 그 이유를 이 기준의 결과 메모에 남긴다",
+      "definitionVersion": 1,
+      "instrument": null,
+      "baseline": null,
+      "subjectRequired": false,
+      "rule": "absolute",
+      "threshold": "결정이 ADR 또는 결과 메모로 남아 있다",
+      "status": "proposed",
+      "sources": [
+        "ADR draft-vision-above-mission"
+      ],
+      "reviewWhen": "`crit:casestudy.bugs` 첫 결과 뒤",
+      "cadence": "on_milestone",
+      "history": [
+        {
+          "date": "2026-12-14",
+          "field": "status",
+          "from": "",
+          "to": "proposed",
+          "reason": "비전을 첫 사례 연구 뒤 다시 보기로 했지만(Q263), ADR의 결과 문장으로만 남아 때가 와도 알리는 장치가 없었다. 기준으로 두면 그 마일스톤의 release check가 남은 일로 보인다"
+        }
+      ]
     }
   ]
 }

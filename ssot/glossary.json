@@ -258,6 +258,29 @@
       "related": [
         "agent"
       ]
+    },
+    {
+      "id": "vision",
+      "term": "Vision",
+      "context": [
+        "repo"
+      ],
+      "definition": "Proofmark가 가려는 세상. 목표의 맨 위에 있고 미션을 품는다. 직접 재지 않고 미션의 기준을 거쳐 잰다. 원문은 README가 소유한다.",
+      "related": [
+        "mission"
+      ]
+    },
+    {
+      "id": "mission",
+      "term": "Mission",
+      "context": [
+        "repo"
+      ],
+      "definition": "비전을 이루려고 Proofmark가 하는 일. 세 가지 약속이 이를 지키는 방법이고, 출시 기준으로 잰다. 원문은 README가 소유한다.",
+      "related": [
+        "vision",
+        "criterion"
+      ]
     }
   ]
 }
