@@ -600,15 +600,17 @@
       "promise": null,
       "milestone": "0.7",
       "question": "이벤트 요구사항을 모델 기반 property로 증명할 수 있는가?",
-      "definition": "`tut:stateful-requirement` 재고 예약의 모델 기반 property가 명령 시퀀스를 생성하고, 실패 시 최소 명령 시퀀스로 줄인다",
-      "definitionVersion": 1,
+      "definition": "`tut:stateful-requirement` 재고 예약의 모델 기반 property가 명령 시퀀스를 생성하고, 실패 시 최소 명령 시퀀스로 줄인다. 이 property도 일반 property와 같은 관문(공허성 거부, red 기록, 승인 잠금, 추적 리포트)을 거친다",
+      "definitionVersion": 2,
       "instrument": "src/engine/benchmarks/stateful",
       "baseline": null,
       "subjectRequired": false,
       "rule": "absolute",
       "threshold": "`tut:stateful-requirement` 과제 통과",
       "status": "proposed",
-      "sources": [],
+      "sources": [
+        "src/engine/docs/research/pbt-feature-catalog.md"
+      ],
       "reviewWhen": "0.7 착수 전",
       "cadence": "on_commit",
       "history": [
@@ -625,6 +627,13 @@
           "from": "T6 재고 예약의 모델 기반 property가 명령 시퀀스를 생성하고, 실패 시 최소 명령 시퀀스로 줄인다",
           "to": "`tut:stateful-requirement` 재고 예약의 모델 기반 property가 명령 시퀀스를 생성하고, 실패 시 최소 명령 시퀀스로 줄인다",
           "reason": "튜토리얼 식별자를 순서(T1~T6)에서 slug로 이전. 의미는 같아 definitionVersion은 그대로(Q73)"
+        },
+        {
+          "date": "2026-12-14",
+          "field": "definition",
+          "from": "`tut:stateful-requirement` 재고 예약의 모델 기반 property가 명령 시퀀스를 생성하고, 실패 시 최소 명령 시퀀스로 줄인다",
+          "to": "`tut:stateful-requirement` 재고 예약의 모델 기반 property가 명령 시퀀스를 생성하고, 실패 시 최소 명령 시퀀스로 줄인다. 이 property도 일반 property와 같은 관문(공허성 거부, red 기록, 승인 잠금, 추적 리포트)을 거친다",
+          "reason": "CsCheck Spec은 조건이 한 번도 일어나지 않은 요구사항을 보고만 하고, 잡을 결함은 손으로 선언해야 한다. 상태 property가 일반 property의 관문을 그대로 거쳐야 이 마일스톤에서 Spec과 다른 점을 잰다(Q262)"
         }
       ]
     },
@@ -1258,6 +1267,35 @@
           "from": "",
           "to": "proposed",
           "reason": "마일스톤 계획 검토에서 이 기능이나 목표를 재는 기준이 없음을 찾음"
+        }
+      ]
+    },
+    {
+      "id": "design.spec-baseline",
+      "category": "design",
+      "promise": null,
+      "milestone": "0.5",
+      "question": "공허성 측정 설계가 CsCheck Spec을 새로 조사한 문서 위에서 시작하는가?",
+      "definition": "공허성 측정 설계 묶음의 첫 ADR을 쓰기 전에 CsCheck Spec(NeverTriggered, Faults, 상태 모델 요구사항)을 새로 조사한 연구 문서가 `src/engine/docs/research/`에 있고, 그 묶음의 ADR이 배경에서 이 문서를 비교 기준으로 인용한다. 승인, 명령 모델 설계도 같은 문서에서 출발한다",
+      "definitionVersion": 1,
+      "instrument": null,
+      "baseline": null,
+      "subjectRequired": false,
+      "rule": "absolute",
+      "threshold": "조사 문서가 있고 공허성 측정 설계 ADR이 인용한다",
+      "status": "proposed",
+      "sources": [
+        "src/engine/docs/research/pbt-feature-catalog.md"
+      ],
+      "reviewWhen": "공허성 측정 설계 묶음의 첫 ADR을 쓰기 전",
+      "cadence": "on_milestone",
+      "history": [
+        {
+          "date": "2026-12-14",
+          "field": "status",
+          "from": "",
+          "to": "proposed",
+          "reason": "Spec을 설계의 비교 기준으로 삼고 첫 설계 때 새로 조사하기로 했지만(Q262), 메모로만 남아 때가 와도 알리는 장치가 없었다. 기준으로 두면 그 마일스톤의 release check가 남은 일로 보인다"
         }
       ]
     },

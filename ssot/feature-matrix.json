@@ -389,7 +389,7 @@
       "criteria": [
         "stateful.model"
       ],
-      "note": "첫 설계 후보: 요구사항에서 쓴 fake(메모리 안의 참조 구현)를 모델로 삼고, fake 자체도 같은 property로 계약 검사한다(stevana 2024, src/engine/docs/research/stateful-parallel-pbt.md)",
+      "note": "첫 설계 후보: 요구사항에서 쓴 fake(메모리 안의 참조 구현)를 모델로 삼고, fake 자체도 같은 property로 계약 검사한다(stevana 2024, src/engine/docs/research/stateful-parallel-pbt.md). CsCheck Spec은 상태 공간 전수 탐색(Exhaustive, Boundary), 시간 요구사항 형식(Response, Precedes, NeverAfter, AtMost), 모델의 모든 전이로 구현 대조(ConformExhaustive), 교착 검출까지 한다. .NET 패키지 셋 가운데 CsCheck만 가진 기능이라 1.0에 넣지 않는다(`ADR 0014`의 동등성 규칙). 대신 공허성 측정, 승인, 명령 모델 설계가 Spec을 비교 기준으로 삼고, 그중 첫 설계를 시작할 때 Spec을 새로 조사한다(`crit:design.spec-baseline`)",
       "cells": {
         "CsCheck": "●(+Spec)",
         "fscheck": "◐(Experimental)",

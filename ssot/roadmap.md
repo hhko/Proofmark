@@ -49,7 +49,7 @@
 | 0.2 | 독립 PBT | 협업 기능 없이도 .NET 개발자가 PBT 패키지로 쓸 만하다. 실제 오픈소스에서 버그를 찾는지 처음 잰다 | 자동 도출(F2), 실패 영속화(F5), async(F15) | T2 `tut:first-property` 첫 property: JSON round-trip의 숨은 버그를 찾아 최소 반례로 줄이고, 재현 토큰으로 다시 돌리고, 회귀 기억으로 지킨다 | `promise:determinism` | `cust:dev` | `det.regression-memory`, `shrink.vs-cscheck`, `shrink.cost`, `ux.persona-walkthrough`, `casestudy.bugs`, `repo.longevity-review`, `runner.frameworks`, `runner.async`, `gen.derivation`, `vision.measure-review` | 기능 3 · 기준 10 · 새 설계 0 |
 | 0.3 | 에이전트 계약 | 에이전트가 사람 도움 없이 리포트만 보고 실패를 고친다 | explain(F13'), 에이전트 지원(F17) | T3 `tut:agent-handoff` 에이전트에게 맡기기: `tut:first-property`의 버그를 에이전트가 JSON 리포트만 보고 고친다. brownfield 사례 첫 적용 |  | `cust:agent` | `ux.persona-discrimination`, `contract.schema`, `contract.tokens`, `agent.name-hint` | 기능 2 · 기준 4 · 새 설계 0 |
 | 0.4 | 추적 가능한 요구사항 | 요구사항마다 증명 여부를 한 명령으로 확인하고, 바뀐 요구사항은 다시 검토하게 한다. Proofmark가 자기 요구사항에 적용되기 시작한다 | 명시 예제(F6) | T4 `tut:requirements-first` 요구사항에서 시작하기: 주문 요구사항을 *.req.md로 쓰고 property를 연결하고, 요구사항을 고쳐 outdated를 겪어 본다 |  | `cust:pair`, `cust:reviewer` | `trace.analyzer`, `trace.report`, `dogfood.requirements`, `repo.file-split`, `trace.examples` | 기능 1 · 기준 5 · 새 설계 0 |
-| 0.5 | Property 품질 게이트 | 아무것도 검사하지 않는 property가 증거로 인정되지 않는다 | 통계(F9), 커버리지 단언(F9'), 헬스 체크(F14), 메타 검증(F18) | T5 `tut:no-vacuous-property` 속지 않는 property: 흔한 공허한 property 다섯 가지가 거부되는 것을 보고 고친다. brownfield 두 번째 적용 | `promise:no-vacuous-pass` | `cust:agent`, `cust:reviewer` | `gate.vacuity-recall`, `gate.vacuity-false-positive`, `gate.mutation`, `gate.health`, `gen.statistics`, `gen.meta-checks` | 기능 4 · 기준 6 · 새 설계 1 |
+| 0.5 | Property 품질 게이트 | 아무것도 검사하지 않는 property가 증거로 인정되지 않는다 | 통계(F9), 커버리지 단언(F9'), 헬스 체크(F14), 메타 검증(F18) | T5 `tut:no-vacuous-property` 속지 않는 property: 흔한 공허한 property 다섯 가지가 거부되는 것을 보고 고친다. brownfield 두 번째 적용 | `promise:no-vacuous-pass` | `cust:agent`, `cust:reviewer` | `gate.vacuity-recall`, `gate.vacuity-false-positive`, `gate.mutation`, `gate.health`, `gen.statistics`, `gen.meta-checks`, `design.spec-baseline` | 기능 4 · 기준 7 · 새 설계 1 |
 | 0.6 | Red 증명과 승인 | 구현 전에 실패한 property만 증거가 되고, 승인된 property는 약해지지 않는다. 관문을 켜고 끈 거짓 green의 차이를 잰다 | 승인 잠금과 약화 탐지 | T6 `tut:tdd-feature` 새 기능을 TDD로: 쿠폰 기능을 요구사항 → 승인 → red → 구현 → green 순서로 만들고, property 약화 시도를 잡는다 | `promise:red-first` | `cust:pair`, `cust:agent` | `red.proof`, `guard.weakening`, `agent.false-green`, `flow.two-stage` | 기능 1 · 기준 4 · 새 설계 1 |
 | 0.7 | 상태 테스트 | 상태가 있는 요구사항을 fake 모델로 증명한다. 모델 API는 병렬 시제품이 같은 모델로 돈 뒤에 고정한다 | 상태/모델(F7) | T7 `tut:stateful-requirement` 상태가 있는 요구사항: 재고 예약(When … shall …)을 모델 기반 property로 증명한다 |  | `cust:pair` | `stateful.model` | 기능 1 · 기준 1 · 새 설계 1 |
 | 0.8 | 병렬 테스트 | 동시에 일어나는 요구사항의 경합을 찾고, 그 실패를 seed 하나로 한 번에 재현한다 | 병렬·선형화(F8) | T8 `tut:concurrent-requirement` 동시에 일어나는 요구사항: 같은 재고를 두 요청이 동시에 예약하는 경합을 같은 모델로 찾고, 재현 토큰 하나로 다시 돌린다 |  | `cust:pair` | `det.parallel-replay` | 기능 1 · 기준 1 · 새 설계 0 |
@@ -190,6 +190,12 @@
 | `gen.derivation` | 0.2 | 소스 생성기로 도출한 생성기가 손으로 쓴 것만큼 쓸 만한가? | 미정 | 제안 · 재검토: 그 마일스톤을 시작하기 전에 정의와 문턱을 정한다 | `src/engine/tests/derivation` · on_commit |
 | `gen.meta-checks` | 0.5 | 에이전트가 쓴 생성기의 계약 위반을 잡는가? | 미정 | 제안 · 재검토: 그 마일스톤을 시작하기 전에 정의와 문턱을 정한다 | `src/engine/tests/meta-checks` · on_commit |
 | `gen.statistics` | 0.5 | 분포 통계가 결정적으로 보고되는가? | 미정 | 제안 · 재검토: 그 마일스톤을 시작하기 전에 정의와 문턱을 정한다 | `src/engine/tests/statistics` · on_commit |
+
+### design
+
+| ID | 마일스톤 | 질문 | 통과 기준 | 상태 | 측정 장비 · 주기 |
+|---|---|---|---|---|---|
+| `design.spec-baseline` | 0.5 | 공허성 측정 설계가 CsCheck Spec을 새로 조사한 문서 위에서 시작하는가? | 조사 문서가 있고 공허성 측정 설계 ADR이 인용한다 | 제안 · 재검토: 공허성 측정 설계 묶음의 첫 ADR을 쓰기 전 | on_milestone |
 
 ### vision
 
