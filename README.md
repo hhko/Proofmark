@@ -45,11 +45,13 @@ Proofmark는 .NET 11 / C# 15용 property-based testing 패키지입니다. 요�
 
 나머지 두 미션 기준은 추적 리포트가 결정적인지, Proofmark가 자기 요구사항을 추적하고 증명하는지 봅니다. 문턱 근거가 "가설"인 기준은 첫 측정 뒤에 문턱값을 정합니다.
 
+사용성은 LLM 페르소나로 잽니다. 에이전트 고객에게는 직접 신호지만 사람 개발자에게는 대리 신호이므로, 정식 출시 전에 처음 보는 개발자로 한 번 보정합니다.
+
 <!-- generated:goal-measures 원본: ssot/roadmap.json, ssot/release-criteria.json, results/ → dotnet tasks.cs -- matrix render. 직접 편집하지 마세요. -->
 | 목표 | 기준 | 질문 | 마일스톤 | 통과 기준 | 문턱 근거 | 지금 판정 |
 |---|---|---|---|---|---|---|
 | 미션 | `crit:agent.false-green` | Proofmark의 관문이 에이전트가 쓴 property의 거짓 green을 줄이는가? | 0.6 | 첫 사례 연구 뒤에 상대 규칙으로 정한다 | 가설 | 측정 안 함 |
-| 미션 | `crit:casestudy.bugs` | Proofmark property가 실제 .NET 오픈소스에서 원저자가 인정하는 버그를 찾는가? | 0.2 | 첫 사례 연구 뒤에 상대 규칙으로 정한다 | 가설 | 측정 안 함 |
+| 미션 | `crit:casestudy.bugs` | Proofmark property가 실제 .NET 오픈소스에서 원저자가 인정하는 버그를 찾는가? | 0.2 | 첫 사례 연구는 기준선이다. 그 결과를 기록하고, 두 번째 대상부터 적용할 상대 규칙의 숫자를 이 기준의 history에 고정한다 | 가설 | 측정 안 함 |
 | 미션 | `crit:trace.report` | 추적 리포트가 결정적인가? | 0.4 | 100% 동일 | 근거 있음 | 측정 안 함 |
 | 미션 | `crit:dogfood.requirements` | Proofmark가 자기 요구사항을 스스로 추적하고 증명하는가? | 0.4 | 추적 100%(0.4), 증명 100%(0.9) | 근거 있음 | 측정 안 함 |
 | 약속 1 | `crit:det.same-seed` | 같은 seed는 어디서든 같은 판정을 내는가? | 0.1 | 100% 동일 | 근거 있음 | 측정 안 함 |
