@@ -44,7 +44,7 @@ internal static class Rules
     public static readonly Rule SsotEntry = new("layout check#ssot-entry", "ADR 0019");
     public static readonly Rule LlmHarness = new("experiments check#llm-harness", "ADR 0019");
     public static readonly Rule CopyleftEvidence = new("refs check#copyleft-evidence", "ADR 0019");
-    public static readonly Rule AdrScope = new("refs check#adr-scope", "ADR 0019");
+    public static readonly Rule AdrScope = new("refs check#adr-scope", "ADR 0020");
     public static readonly Rule AdrSections = new("refs check#adr-sections", "ADR 0019");
     public static readonly Rule ResearchFrozen = new("refs check#research-frozen", "ADR 0019");
     public static readonly Rule PermissiveEvidence = new("refs check#permissive-evidence", "ADR 0019");

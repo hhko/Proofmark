@@ -230,10 +230,7 @@
         "ADR draft-engine-entry",
         "ADR draft-generator-api",
         "ADR draft-product-identifiers",
-        "ADR draft-vision-above-mission",
-        "ADR draft-evidence-record",
-        "ADR draft-case-study-policy",
-        "ADR draft-release-publishing"
+        "ADR draft-evidence-record"
       ]
     },
     {

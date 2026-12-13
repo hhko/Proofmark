@@ -1,6 +1,7 @@
 ---
 amends: []
 scope: product
+evidence: `feature:platform`
 ---
 
 # 마일스톤마다 NuGet과 GitHub 릴리스로 내기

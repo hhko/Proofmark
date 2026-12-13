@@ -11,13 +11,13 @@
       "layout": [
         "ssot/adr"
       ],
-      "note": "상태는 손으로 쓰지 않는다: 초안 proposed, 번호가 있으면 accepted, 다른 ADR의 supersedes가 가리키면 superseded. 관계는 새 ADR 머리말의 supersedes, amends에만 쓰고, 옛 ADR의 표시는 refs render가 만든다. 수락한 ADR은 수락 커밋(번호 있는 파일이 처음 생긴 커밋)부터 본문을 바꾸지 않는다(정정 줄만). 동결 시점은 git에서 계산한다. 범주는 머리말의 scope이고 scopes의 id 가운데 하나다. accept는 코드가 판정하는 수락 사건(bundle-close, first-enforcement)이다",
+      "note": "상태는 손으로 쓰지 않는다: 초안 proposed, 번호가 있으면 accepted, 다른 ADR의 supersedes가 가리키면 superseded. 관계는 새 ADR 머리말의 supersedes, amends에만 쓰고, 옛 ADR의 표시는 refs render가 만든다. 수락한 ADR은 수락 커밋(번호 있는 파일이 처음 생긴 커밋)부터 본문을 바꾸지 않는다(정정 줄만). 동결 시점은 git에서 계산한다. 범주는 머리말의 scope이고 scopes의 id 가운데 하나다. accept는 코드가 판정하는 수락 사건(evidence-close, first-enforcement)이다. 묶음 밖의 evidence-close 초안은 머리말 evidence에 증거 항목을 적는다",
       "scopes": [
         {
           "id": "product",
           "title": "제품",
           "meaning": "Proofmark를 쓰는 사람과 엔진에 영향을 주는 결정입니다.",
-          "accept": "bundle-close"
+          "accept": "evidence-close"
         },
         {
           "id": "repo",

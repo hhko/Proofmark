@@ -41,7 +41,7 @@ internal static partial class Ids
     /// <summary>수락 사건의 설명. 사건을 판정하는 코드가 갖는다(Ids.AcceptEvents).</summary>
     static readonly Dictionary<string, string> AcceptText = new(StringComparer.Ordinal)
     {
-        [BundleClose] = "초안은 `ssot/roadmap.json`의 설계 묶음에 들고, 묶음의 첫 마일스톤을 닫을 때 수락합니다.",
+        [EvidenceClose] = "초안은 증거 항목 하나를 갖고, 그 항목의 마일스톤을 닫을 때 수락합니다. 증거 항목은 `ssot/roadmap.json`의 설계 묶음(묶음의 첫 마일스톤)이거나, 머리말 `evidence`가 가리키는 기준(`crit:<id>`) 또는 기능(`feature:<id>`)입니다.",
         [FirstEnforcement] = "그 결정을 처음 강제하는 커밋에서 수락합니다. 마일스톤을 닫을 때 남은 초안은 `release check`가 남은 일로 보입니다.",
     };
 

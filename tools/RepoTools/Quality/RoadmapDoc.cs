@@ -51,10 +51,12 @@ internal static partial class RoadmapDoc
 
     /// <summary>
     /// 범위는 손으로 쓰지 않는다. 새 기능은 feature-matrix.json에서 그 마일스톤에 처음 생기는 기능이고,
-    /// 크기는 새 기능, 새 기준, 새로 여는 설계 묶음의 수다(ADR 0017의 R6).
+    /// 크기는 새 기능, 새 기준, 새로 여는 설계 묶음의 수다(ADR 0017의 R6). 그 마일스톤에서 수락할 결정의 수도 보인다.
+    /// 판정은 묶음 수로만 하고, 결정 수는 크기 예산을 다시 잴 때의 기록이다(ADR 0020).
     /// </summary>
     static string Milestones(RoadmapFile r, CriteriaFile cf, Matrix.MatrixFile mf)
     {
+        var adrs = Ids.Ids.LoadAdrs([]);
         var sb = new StringBuilder("| 버전 | 이름 | 늘리는 증거 | 새 기능 | 튜토리얼 | 약속 | 고객 | 새 기준 | 크기 |\n|---|---|---|---|---|---|---|---|---|\n");
         foreach (var m in r.Milestones)
         {
@@ -64,7 +66,7 @@ internal static partial class RoadmapDoc
             var promises = string.Join(", ", m.Promises.Select(p => $"`promise:{p}`"));
             var tutorial = m.Tutorial is { } t ? $"{Quality.TutorialLabel(r, t.Id)} `tut:{t.Id}` {t.Title}: {t.Summary}" : "";
             var added = string.Join(", ", features.Select(Feature).Concat((m.Experiments ?? []).Select(x => $"`exp:{x}`")));
-            var size = features.Count + ids.Count == 0 ? "" : $"기능 {features.Count} · 기준 {ids.Count} · 새 설계 {open}";
+            var size = features.Count + ids.Count == 0 ? "" : $"기능 {features.Count} · 기준 {ids.Count} · 새 설계 {open} · 수락할 결정 {Matrix.Plan.DraftsToAccept(adrs, mf, cf, r, m.Id)}";
             sb.Append($"| {m.Id} | {Cell(m.Name)} | {Cell(m.Goal)} | {Cell(added)} | {Cell(tutorial)} | {promises} | {string.Join(", ", m.Customers.Select(c => $"`cust:{c}`"))} | {string.Join(", ", ids)} | {size} |\n");
         }
         if (r.Later is { Count: > 0 }) sb.Append($"\n1.0 이후 후보: {string.Join(", ", r.Later)}.\n");

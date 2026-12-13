@@ -126,7 +126,7 @@ internal static partial class IdsCommands
         {
             var key = accepts.GetValueOrDefault(d.Scope) switch
             {
-                Ids.BundleClose => "refs.draftBundleClose",
+                Ids.EvidenceClose => "refs.draftEvidenceClose",
                 Ids.FirstEnforcement => "refs.draftFirstEnforcement",
                 _ => "refs.draftUnknown",
             };
@@ -215,7 +215,8 @@ internal static partial class IdsCommands
         // ADR: 번호 유일, 관계는 새 쪽에만(supersedes, amends)이고 대상은 병합된 다른 ADR. 동결 뒤에는 본문을 바꾸지 않는다.
         var adrs = Ids.LoadAdrs(problems);
         problems.AddRange(AdrRelationProblems(adrs));
-        problems.AddRange(ScopeProblems(adrs, Ids.LoadAdrScopes(), BundledAdrs()));
+        var (evMatrix, evCriteria) = (Matrix.Matrix.Load(), QualityData.LoadCriteria());
+        problems.AddRange(ScopeProblems(adrs, Ids.LoadAdrScopes(), BundledAdrs(), e => Matrix.Plan.EvidenceMilestone(e, evMatrix, evCriteria)));
         var numbers = adrs.Where(x => !x.IsDraft).Select(x => x.Number).ToHashSet(StringComparer.Ordinal);
         CheckFrozen(adrs, problems);
 
@@ -328,10 +329,11 @@ internal static partial class IdsCommands
             .Select(r => Rules.Tag(Rules.DraftReason, Msg.T("refs.draftReason", ("where", r.Where))));
 
     /// <summary>
-    /// 범주와 설계 묶음의 일치(순수 함수). product 초안은 설계 묶음에 들어야 끝나는 사건(묶음의 첫 마일스톤 닫기)이 계산된다.
-    /// 설계 묶음에 든 ADR은 product다.
+    /// 범주와 증거 항목의 일치(순수 함수). evidence-close 초안은 증거 항목을 꼭 하나 가져야 끝나는 사건이 계산된다:
+    /// 설계 묶음에 들거나, 머리말 evidence가 마일스톤이 있는 기준이나 기능을 가리킨다. 묶음에 든 ADR과 evidence를 쓴 초안은 evidence-close 범주다.
+    /// evidenceMilestone은 증거 항목의 마일스톤(없으면 null)이다.
     /// </summary>
-    internal static IEnumerable<string> ScopeProblems(IEnumerable<Adr> adrs, IReadOnlyList<AdrScope> scopes, IReadOnlySet<string> bundled)
+    internal static IEnumerable<string> ScopeProblems(IEnumerable<Adr> adrs, IReadOnlyList<AdrScope> scopes, IReadOnlySet<string> bundled, Func<string, string?> evidenceMilestone)
     {
         // 등록부: 범주마다 코드가 아는 수락 사건 하나, id는 겹치지 않는다.
         if (scopes.Count == 0) yield return Rules.Tag(Rules.AdrScope, Msg.T("adr.scopesMissing", ("p", Ids.ItemTypesPath)));
@@ -347,8 +349,12 @@ internal static partial class IdsCommands
                 yield return Rules.Tag(Rules.AdrScope, Msg.T("adr.scope", ("rel", a.Path), ("scope", a.Scope), ("scopes", string.Join(", ", byId.Keys))));
                 continue;
             }
-            if (a.IsDraft && accept == Ids.BundleClose && !bundled.Contains(a.Ref)) yield return Rules.Tag(Rules.AdrScope, Msg.T("adr.productUnbundled", ("rel", a.Path), ("scope", a.Scope)));
-            if (bundled.Contains(a.Ref) && accept != Ids.BundleClose) yield return Rules.Tag(Rules.AdrScope, Msg.T("adr.repoBundled", ("rel", a.Path), ("scope", a.Scope)));
+            var hasEvidence = a.Evidence.Length > 0;
+            if (a.IsDraft && accept == Ids.EvidenceClose && !bundled.Contains(a.Ref) && !hasEvidence) yield return Rules.Tag(Rules.AdrScope, Msg.T("adr.productUnbundled", ("rel", a.Path), ("scope", a.Scope)));
+            if (a.IsDraft && bundled.Contains(a.Ref) && hasEvidence) yield return Rules.Tag(Rules.AdrScope, Msg.T("adr.evidenceTwice", ("rel", a.Path), ("evidence", a.Evidence)));
+            if (a.IsDraft && hasEvidence && accept == Ids.EvidenceClose && evidenceMilestone(a.Evidence) is null) yield return Rules.Tag(Rules.AdrScope, Msg.T("adr.evidenceUnknown", ("rel", a.Path), ("evidence", a.Evidence)));
+            if (a.IsDraft && hasEvidence && accept != Ids.EvidenceClose) yield return Rules.Tag(Rules.AdrScope, Msg.T("adr.evidenceScope", ("rel", a.Path), ("scope", a.Scope)));
+            if (bundled.Contains(a.Ref) && accept != Ids.EvidenceClose) yield return Rules.Tag(Rules.AdrScope, Msg.T("adr.repoBundled", ("rel", a.Path), ("scope", a.Scope)));
         }
     }
 
