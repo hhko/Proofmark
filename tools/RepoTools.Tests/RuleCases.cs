@@ -39,6 +39,13 @@ internal static class RuleCases
 
     static IEnumerable<string> Inspect(string path, string line) => IdsCommands.Inspect(path, line, Known, out _);
 
+    /// <summary>문서 한 편을 refs check처럼 줄마다 검사한다.</summary>
+    static IEnumerable<string> InspectDoc(string path, params string[] lines)
+    {
+        var fenced = IdsCommands.FencedLines(lines);
+        return lines.SelectMany((l, i) => IdsCommands.Inspect(path, l, Known, out _, fenced[i]));
+    }
+
     static readonly GithubFile Gh = new("o/r", "main", ["check (a)", "check (b)"], true, true, true, false, false, true);
 
     static readonly List<AdrScope> Scopes = [new("product", "P", "m", Ids.Ids.EvidenceClose), new("repo", "R", "m", Ids.Ids.FirstEnforcement)];
@@ -129,6 +136,9 @@ internal static class RuleCases
         Red(Rules.ProseRef, "unknown experiment", () => Inspect("README.md", "참고 `exp:no-such`")), // refs-ignore: 위반 사례
         Green(Rules.ProseRef, "ADR in backticks", () => Inspect("README.md", "참고 `ADR 0008`")),
         Green(Rules.ProseRef, "code comment is not prose", () => Inspect("tools/X.cs", "// ADR 0008")),
+        Green(Rules.ProseRef, "requirement in a code fence is code", () => InspectDoc("docs/x.md", "```csharp", "[Covers(\"req~order-total~1\")]", "```")),
+        Red(Rules.ProseRef, "requirement outside a code fence", () => InspectDoc("docs/x.md", "```csharp", "```", "[Covers(\"req~order-total~1\")]")),
+        Red(Rules.ProseRef, "unknown ADR in a code fence", () => InspectDoc("docs/x.md", "```text", "`ADR 9999`", "```")), // refs-ignore: 위반 사례
 
         Red(Rules.Annotation, "unknown check", () => Inspect("AGENTS.md", "- 줄. (검사: nope check)")),
         Red(Rules.Annotation, "reason commit missing", () => Inspect("AGENTS.md", "- 줄. (검사: 리뷰) (이유: 커밋 abcdef1)")),
