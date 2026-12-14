@@ -53,6 +53,7 @@
     {
       "id": "pre-0.1",
       "name": "0.1 이전 실험",
+      "title": "Experiments before the skeleton",
       "goal": "엔진 가설(choice-sequence 축소를 만들 수 있는가)과 가치 가설(red 검사가 에이전트의 거짓 green을 줄이는가)을 반증해 본다. 가치 가설 실험은 0.1 제품 코드를 쓰기 전에 끝낸다",
       "promises": [],
       "customers": [],
@@ -64,6 +65,7 @@
     {
       "id": "0.1",
       "name": "걸어 다니는 골격",
+      "title": "Walking skeleton",
       "goal": "요구사항 하나가 property, red, green, 리포트를 거쳐 증명되는 길이 처음부터 끝까지 열린다. 미션과 세 약속에 걸친 설계 결정이 모두 여기서 드러난다",
       "promises": [],
       "customers": [
@@ -78,6 +80,7 @@
     {
       "id": "0.2",
       "name": "독립 PBT",
+      "title": "Standalone PBT",
       "goal": "협업 기능 없이도 .NET 개발자가 PBT 패키지로 쓸 만하다. 실제 오픈소스에서 버그를 찾는지 처음 잰다",
       "promises": [
         "determinism"
@@ -94,6 +97,7 @@
     {
       "id": "0.3",
       "name": "에이전트 계약",
+      "title": "Agent contract",
       "goal": "에이전트가 사람 도움 없이 리포트만 보고 실패를 고친다",
       "promises": [],
       "customers": [
@@ -108,6 +112,7 @@
     {
       "id": "0.4",
       "name": "추적 가능한 요구사항",
+      "title": "Traceable requirements",
       "goal": "요구사항마다 증명 여부를 한 명령으로 확인하고, 바뀐 요구사항은 다시 검토하게 한다. Proofmark가 자기 요구사항에 적용되기 시작한다",
       "promises": [],
       "customers": [
@@ -123,6 +128,7 @@
     {
       "id": "0.5",
       "name": "Property 품질 게이트",
+      "title": "Property quality gate",
       "goal": "아무것도 검사하지 않는 property가 증거로 인정되지 않는다",
       "promises": [
         "no-vacuous-pass"
@@ -140,6 +146,7 @@
     {
       "id": "0.6",
       "name": "Red 증명과 승인",
+      "title": "Red proof and approval",
       "goal": "구현 전에 실패한 property만 증거가 되고, 승인된 property는 약해지지 않는다. 관문을 켜고 끈 거짓 green의 차이를 잰다",
       "promises": [
         "red-first"
@@ -157,6 +164,7 @@
     {
       "id": "0.7",
       "name": "상태 테스트",
+      "title": "Stateful testing",
       "goal": "상태가 있는 요구사항을 fake 모델로 증명한다. 모델 API는 병렬 시제품이 같은 모델로 돈 뒤에 고정한다",
       "promises": [],
       "customers": [
@@ -171,6 +179,7 @@
     {
       "id": "0.8",
       "name": "병렬 테스트",
+      "title": "Parallel testing",
       "goal": "동시에 일어나는 요구사항의 경합을 찾고, 그 실패를 seed 하나로 한 번에 재현한다",
       "promises": [],
       "customers": [
@@ -185,6 +194,7 @@
     {
       "id": "0.9",
       "name": "출시 후보",
+      "title": "Release candidate",
       "goal": "처음 보는 사람이 모든 튜토리얼을 끝까지 해내고, 공개 API를 동결한다",
       "promises": [
         "determinism",
@@ -201,6 +211,7 @@
     {
       "id": "1.0",
       "name": "정식 출시",
+      "title": "General availability",
       "goal": "NuGet 공개, SemVer 시작. 모든 기준 통과",
       "promises": [
         "determinism",

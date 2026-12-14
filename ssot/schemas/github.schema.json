@@ -57,6 +57,35 @@
     "deleteBranchOnMerge": {
       "type": "boolean"
     },
+    "privateVulnerabilityReporting": {
+      "type": "boolean",
+      "description": "비공개 취약점 신고를 켜는가. github check는 아직 보지 않는다(holdout 34번)"
+    },
+    "labels": {
+      "type": "array",
+      "description": "저장소에 있어야 할 라벨 전부. 여기 없는 라벨은 지운다. 닫는 이유(duplicate, not_planned)가 대신하는 상태 라벨은 두지 않는다. github check는 아직 보지 않는다(holdout 34번)",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "color",
+          "description"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{6}$"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      }
+    },
     "checkedFor": {
       "type": [
         "string",

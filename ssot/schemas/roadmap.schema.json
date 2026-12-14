@@ -50,6 +50,7 @@
         "required": [
           "id",
           "name",
+          "title",
           "goal",
           "promises",
           "customers"
@@ -61,6 +62,10 @@
           },
           "name": {
             "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "description": "영어 이름. GitHub 마일스톤 제목은 'v<id> <title>'이다(커밋처럼 제목은 영어). 동기화 도구가 생기기 전까지는 GitHub에 손으로 맞춘다(holdout 34번)"
           },
           "goal": {
             "type": "string",
