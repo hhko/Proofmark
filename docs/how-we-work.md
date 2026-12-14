@@ -376,7 +376,7 @@ stateDiagram-v2
 - **실험마다 가설과 반증 조건을 실행 전에 적습니다.** 위치는 주제에 가까운 곳입니다. 엔진 실험은 [`src/engine/experiments/`](../src/engine/experiments/), 여러 컴포넌트에 걸치면 루트 [`experiments/`](../experiments/)입니다(`ADR 0007`).
 - **생애주기는 `experiments check`가 검사합니다.** 대상은 기한, 판정 필드, 보존 위치, 보존 태그입니다.
 - **제품 코드는 실험을 참조하지 않습니다.** 실험은 제품을 참조할 수 있습니다.
-- **에이전트 평가는 공개 학습 자료와 분리합니다.** `examples/order-service/`에는 평가 정답을 두지 않습니다. 평가용 버그는 실행할 때 commit–reveal seed로 만듭니다.
+- **에이전트 평가는 공개 학습 자료와 분리합니다.** [`examples/order-service/`](../examples/order-service/README.md)에는 평가 정답을 두지 않습니다. 평가용 버그는 실행할 때 commit–reveal seed로 만듭니다.
 
 **LLM을 부르는 실험**은 공용 실행 장치 [`tools/LlmRun`](../tools/LlmRun)으로만 claude를 실행합니다. 이 장치는 실험이 아니므로 실험을 보존해도 사라지지 않습니다.
 
