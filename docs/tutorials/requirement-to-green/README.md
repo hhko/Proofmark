@@ -27,17 +27,19 @@ dotnet tool install Proofmark.Cli
 
 <!-- snippet: examples/order-service/requirements/order-total.req.md -->
 ```markdown
-# Order total
+# 주문 금액
 
 ## req~order-total~1
 
-WHEN an order is created from its lines, THE SYSTEM SHALL set the order total to the sum of unit price times quantity over all lines.
+주문을 주문 줄로 만들면, 시스템은 주문 금액을 모든 줄의 단가 × 수량의 합으로 정해야 한다.
 
-Domain: 0 to 20 lines; unit price 0.00 to 10,000.00 in steps of 0.01; quantity 1 to 100.
-Examples: no lines gives 0.00; one line of 2.50 × 4 gives 10.00; lines 1.00 × 1 and 3.00 × 2 give 7.00.
+Domain: 줄 0~20개, 단가 0.00~10,000.00(0.01 단위), 수량 1~100
+Examples: 줄이 없으면 0.00, 2.50 × 4 한 줄이면 10.00, 1.00 × 1과 3.00 × 2 두 줄이면 7.00
 Status: approved
 Needs: property
 ```
+
+문장과 필드의 값은 팀의 언어로 씁니다. 이 예처럼 한국어로 써도 되고 영어로 써도 됩니다. ID와 필드 이름(`Domain:`, `Examples:`, `Status:`, `Needs:`)은 도구가 읽는 표시이므로 언어와 상관없이 그대로 씁니다.
 
 요구사항은 PR로 병합되어 main에 들어왔을 때 승인된 것으로 봅니다.
 
@@ -77,8 +79,8 @@ public void Total_is_the_sum_of_price_times_quantity() =>
 
 <!-- snippet: examples/order-service/src/OrderService/Order.cs#total-stub -->
 ```csharp
-// Stub before the implementation: return a default value.
-// A NotImplementedException would not count as red, because no assertion refuted anything.
+// 구현 전의 stub: 기본값을 돌려준다.
+// NotImplementedException은 단언이 반증한 것이 아니므로 red로 세지 않는다.
 public decimal Total => 0m;
 ```
 

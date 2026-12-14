@@ -8,8 +8,8 @@ public sealed class Order(IReadOnlyList<OrderLine> lines)
 
 #if TUTORIAL_RED
     #region total-stub
-    // Stub before the implementation: return a default value.
-    // A NotImplementedException would not count as red, because no assertion refuted anything.
+    // 구현 전의 stub: 기본값을 돌려준다.
+    // NotImplementedException은 단언이 반증한 것이 아니므로 red로 세지 않는다.
     public decimal Total => 0m;
     #endregion
 #else
