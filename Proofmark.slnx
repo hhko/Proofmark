@@ -2,6 +2,7 @@
   <!-- 추적되는 모든 프로젝트. CI가 이 솔루션을 빌드하므로 빌드되지 않는 프로젝트가 남지 않는다(layout check#projects-built). reference/의 프로젝트는 넣지 않는다. -->
   <Folder Name="/src/engine/">
     <Project Path="src/engine/Proofmark/Proofmark.csproj" />
+    <Project Path="src/engine/Proofmark.Generators/Proofmark.Generators.csproj" />
     <Project Path="src/engine/Proofmark.Tests/Proofmark.Tests.csproj" />
   </Folder>
   <Folder Name="/tools/">

@@ -1,2 +1,33 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    엔진. 라이브러리 패키지는 Proofmark 하나이고, 소스 생성기(Proofmark.Generators)를 analyzers/dotnet/cs에 함께 담는다.
+    이유는 ADR draft-release-publishing과 ADR draft-engine-entry의 패키지 항목.
+    AOT와 트리밍 호환(IsAotCompatible)이고, 그 분석기 경고는 Directory.Build.props의 TreatWarningsAsErrors로 빌드 오류가 된다.
+  -->
+  <PropertyGroup>
+    <IsAotCompatible>true</IsAotCompatible>
+    <PackageId>Proofmark</PackageId>
+    <Authors>The Proofmark Authors</Authors>
+    <Copyright>Copyright (c) 2026 The Proofmark Authors</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <Description>Property-based testing for .NET that proves a requirement only after its property failed first and then passed.</Description>
+    <PackageProjectUrl>https://github.com/hhko/Proofmark</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/hhko/Proofmark</RepositoryUrl>
+    <PackageTags>property-based-testing;testing;tdd</PackageTags>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);AddGeneratorToPackage</TargetsForTfmSpecificContentInPackage>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 생성기를 먼저 빌드하게 하되 엔진의 참조로 넣지는 않는다. 사용자 프로젝트에서는 패키지가 분석기로 붙인다. -->
+    <ProjectReference Include="../Proofmark.Generators/Proofmark.Generators.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
+
+  <Target Name="AddGeneratorToPackage">
+    <MSBuild Projects="../Proofmark.Generators/Proofmark.Generators.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" ItemName="_ProofmarkGenerator" />
+    </MSBuild>
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="@(_ProofmarkGenerator)" PackagePath="analyzers/dotnet/cs" />
+    </ItemGroup>
+  </Target>
 </Project>
