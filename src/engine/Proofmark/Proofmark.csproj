@@ -7,10 +7,11 @@
   <PropertyGroup>
     <IsAotCompatible>true</IsAotCompatible>
     <PackageId>Proofmark</PackageId>
-    <Authors>The Proofmark Authors</Authors>
+    <Authors>hhko</Authors>
     <Copyright>Copyright (c) 2026 The Proofmark Authors</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <Description>Property-based testing for .NET that proves a requirement only after its property failed first and then passed.</Description>
+    <!-- 원본은 ssot/github.json의 description이다. 저장소 About과 같은 문장을 쓴다. -->
+    <Description>Property-based testing for .NET that proves each requirement with deterministic evidence, so you can trust code you haven&apos;t read.</Description>
     <PackageProjectUrl>https://github.com/hhko/Proofmark</PackageProjectUrl>
     <RepositoryUrl>https://github.com/hhko/Proofmark</RepositoryUrl>
     <PackageTags>property-based-testing;testing;tdd</PackageTags>

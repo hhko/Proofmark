@@ -25,6 +25,10 @@
       "pattern": "^[^/]+/[^/]+$",
       "description": "owner/name"
     },
+    "description": {
+      "type": "string",
+      "description": "저장소 About과 NuGet 패키지 설명에 같이 쓰는 한 문장. README의 비전과 미션을 옮긴다. 엔진 프로젝트의 Description이 이 값과 같다. github check는 아직 보지 않는다(holdout 34번)"
+    },
     "branch": {
       "type": "string",
       "description": "보호하는 브랜치"
