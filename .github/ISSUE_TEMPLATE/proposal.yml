@@ -1,0 +1,27 @@
+name: Proposal / 제안
+description: A problem Proofmark should solve, or a change to how it works. / Proofmark가 풀어야 할 문제나 동작의 변경.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / 문제
+      description: What you are trying to do and what gets in the way. Describe the problem before a solution. / 하려는 일과 막히는 곳. 해결책보다 문제를 먼저 적어 주세요.
+    validations:
+      required: true
+  - type: dropdown
+    id: promise
+    attributes:
+      label: Which promise does it touch? / 어느 약속에 닿나요?
+      description: The three promises are in the README. / 세 약속은 README에 있습니다.
+      options:
+        - 1. Same input, same verdict / 같은 입력, 같은 판정
+        - 2. No pass without evidence / 증거 없는 통과는 없다
+        - 3. Only a failure seen first counts as evidence / 먼저 실패한 것만 증거가 된다
+        - None of them / 어느 것도 아님
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered / 생각해 본 다른 방법

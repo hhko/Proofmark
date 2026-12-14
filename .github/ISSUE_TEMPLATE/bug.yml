@@ -1,0 +1,45 @@
+name: Bug report / 버그 신고
+description: Proofmark gave a wrong verdict, failed to replay a failure, or crashed. / 판정이 틀렸거나, 실패를 재현하지 못했거나, 비정상 종료했습니다.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The same seed gives the same verdict on any machine, so a replay token or seed lets us see exactly what you saw. You may write in English or Korean.
+
+        같은 seed는 어느 머신에서든 같은 판정을 내므로, 재현 토큰이나 seed가 있으면 보신 것을 그대로 다시 볼 수 있습니다. 영어나 한국어로 쓰시면 됩니다.
+
+        Security issues: report privately, not here. / 보안 문제는 여기가 아니라 비공개로 신고해 주세요: https://github.com/hhko/Proofmark/security/advisories/new
+  - type: input
+    id: version
+    attributes:
+      label: Proofmark version / Proofmark 버전
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: .NET SDK, OS, test framework / .NET SDK, OS, 테스트 프레임워크
+      placeholder: 11.0.100, Windows 11, MSTest 4.5
+    validations:
+      required: true
+  - type: input
+    id: replay
+    attributes:
+      label: Replay token or seed / 재현 토큰이나 seed
+      description: From the failure message or the JSON report, if there is one. / 실패 메시지나 JSON 리포트에 있으면 적어 주세요.
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction / 최소 재현 코드
+      description: The smallest property and generator that show the problem. / 문제를 보이는 가장 작은 property와 생성기.
+      render: csharp
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual / 기대한 것과 실제 결과
+    validations:
+      required: true
