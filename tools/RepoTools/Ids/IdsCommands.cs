@@ -107,8 +107,9 @@ internal static partial class IdsCommands
         foreach (var path in files)
         {
             var lines = File.ReadAllLines(Repo.P(path));
+            var fenced = FencedLines(lines);
             for (var i = 0; i < lines.Length; i++)
-                foreach (var p in Inspect(path, lines[i], known, out _))
+                foreach (var p in Inspect(path, lines[i], known, out _, fenced[i]))
                     problems.Add($"{path}:{i + 1}: {p}");
             if (path.EndsWith(".md", StringComparison.Ordinal))
                 problems.AddRange(Links.Problems(path, lines, Links.Tracked, out _));
@@ -154,9 +155,10 @@ internal static partial class IdsCommands
             var newline = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
             var lines = text.ReplaceLineEndings("\n").Split('\n');
             var edits = 0;
+            var fenced = FencedLines(lines);
             for (var i = 0; i < lines.Length; i++)
             {
-                Inspect(path, lines[i], known, out var fixedLine);
+                Inspect(path, lines[i], known, out var fixedLine, fenced[i]);
                 if (fixedLine != lines[i]) { lines[i] = fixedLine; edits++; }
             }
             if (path.EndsWith(".md", StringComparison.Ordinal))
@@ -459,15 +461,35 @@ internal static partial class IdsCommands
             .Order(StringComparer.Ordinal)];
     }
 
-    /// <summary>한 줄의 참조 문제를 찾고, 고칠 수 있는 것(옛 이름, ADR 경로, ADR 백틱)을 고친 줄을 함께 돌려준다(순수 함수, selftest가 쓴다).</summary>
-    internal static List<string> Inspect(string path, string line, Known known, out string fixedLine)
+    /// <summary>
+    /// 마크다운의 줄마다 코드 블록 안인지 표시한다. 여는 줄과 닫는 줄도 코드 블록으로 센다.
+    /// 마크다운이 아닌 파일은 모두 밖이다(순수 함수).
+    /// </summary>
+    internal static bool[] FencedLines(IReadOnlyList<string> lines)
+    {
+        var fenced = new bool[lines.Count];
+        var inside = false;
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var marker = lines[i].TrimStart().StartsWith("```", StringComparison.Ordinal);
+            fenced[i] = inside || marker;
+            if (marker) inside = !inside;
+        }
+        return fenced;
+    }
+
+    /// <summary>
+    /// 한 줄의 참조 문제를 찾고, 고칠 수 있는 것(옛 이름, ADR 경로, ADR 백틱)을 고친 줄을 함께 돌려준다(순수 함수, selftest가 쓴다).
+    /// <paramref name="fenced"/>는 마크다운 코드 블록 안의 줄이다. 코드이므로 산문의 표기 규칙은 보지 않고 실재만 본다.
+    /// </summary>
+    internal static List<string> Inspect(string path, string line, Known known, out string fixedLine, bool fenced = false)
     {
         fixedLine = line;
         List<string> problems = [];
         void P(string m) => problems.Add(Rules.Tag(Rules.ProseRef, m));
         if (line.Contains(Ids.IgnoreMarker, StringComparison.Ordinal)) return problems;
         // 표기 규칙(백틱, 근거 표시, 요구사항 형식)은 사람이 읽는 산문(.md)에만 적용한다. 코드 주석과 JSON 필드 값에는 실재만 본다.
-        var prose = path.EndsWith(".md", StringComparison.Ordinal);
+        var prose = path.EndsWith(".md", StringComparison.Ordinal) && !fenced;
 
         // 옛 이름: 바꿀 수 없는 기록(커밋 메시지)을 위해 experiment.json의 aliases에만 남긴다.
         if (!path.EndsWith("experiment.json", StringComparison.Ordinal))
