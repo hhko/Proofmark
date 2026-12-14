@@ -1,0 +1,12 @@
+<Project Sdk="MSTest.Sdk/4.5.3">
+  <!-- 엔진과 패키지의 테스트. 테스트 프레임워크는 MSTest(Q297)이고, 엔진은 프레임워크와 무관하다. -->
+  <PropertyGroup>
+    <RootNamespace>Proofmark.Tests</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <!-- 결과 폴더를 저장소 루트(TestResults/)가 아니라 프로젝트의 bin 아래에 둔다. -->
+    <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --results-directory $(MSBuildProjectDirectory)/bin/TestResults</TestingPlatformCommandLineArguments>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Proofmark/Proofmark.csproj" />
+  </ItemGroup>
+</Project>
