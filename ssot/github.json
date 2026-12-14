@@ -2,6 +2,7 @@
   "$schema": "schemas/github.schema.json",
   "repo": "hhko/Proofmark",
   "branch": "main",
+  "description": "Property-based testing for .NET that proves each approved requirement with deterministic evidence, so you can trust code you haven't read.",
   "requiredChecks": [
     "check (windows-2025)",
     "check (ubuntu-24.04)"

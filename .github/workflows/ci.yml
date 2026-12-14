@@ -82,3 +82,7 @@ jobs:
 
       - name: 도구 테스트
         run: dotnet test --project tools/RepoTools.Tests
+
+      # 엔진과 패키지 구성의 테스트. 패키지 테스트는 dotnet pack을 실제로 돌려 nupkg를 연다.
+      - name: 엔진 테스트
+        run: dotnet test --project src/engine/Proofmark.Tests
