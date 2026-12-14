@@ -1,0 +1,74 @@
+# 회고 기록: 걸어 다니는 골격
+
+이 마일스톤을 닫을 때 회고하려고 남기는 기록입니다. 시작할 때의 계획은 고치지 않고, 진행 기록은 덧붙이기만 하며, 회고 구획은 닫을 때 채웁니다. 기록하는 규칙은 [`docs/how-we-work.md`](../how-we-work.md)의 마일스톤 닫기 절에 있습니다.
+
+## 시작할 때의 계획
+
+- 마일스톤은 2026-12-10에 시작했습니다(`current`를 옮긴 커밋 f85c874). 이슈 목록은 2026-12-15에 승인했습니다.
+- 승인하기 전에 이미 PR 25개(#1~#28)를 병합했고, 모두 저장소 운영 작업이라 엔진 코드는 0줄이었습니다. 목표 항목에서 일을 정하기로 한 계기입니다(holdout 35번).
+- 목표 항목 17개(기준 9, 수락할 결정 5, 닫기 의무 3)마다 부모 이슈 하나, 하위 이슈 14개, 합계 31개입니다(#29~#59). 하위 이슈는 튜토리얼 한 줄기를 먼저 끝까지 내는 순서이고, 단계마다 테스트를 먼저 red로 커밋합니다.
+- 승인할 때 계획에서 바꾼 것:
+  - 회고를 닫기 의무로 더했습니다(메인테이너, 2026-12-15). `release check`는 이 의무를 세지 않습니다(holdout 36번).
+  - 측정을 기록하기만 하던 하위 이슈 하나를 뺐습니다. 기준의 부모 이슈를 닫는 PR이 측정을 기록하므로 같은 일이었습니다.
+  - 목록을 만들다 출시 태그 이름이 `release check`와 `release.yml`에서 다른 것을 찾아 하위 이슈로 더했습니다(holdout 37번).
+
+| 이슈 | 제목 | 목표 항목 | blocked by |
+|---|---|---|---|
+| #29 | Keep the tutorial code running in CI | `crit:ux.tutorial-runs`, 튜토리얼 `tut:requirement-to-green` | 없음 |
+| └ #46 | Draft the requirement-to-green tutorial | 하위 일 | 없음 |
+| └ #53 | Run the tutorial from examples in CI | 하위 일 | #52 |
+| #30 | Keep AOT and trimming analyzers clean | `crit:pkg.aot-analyzers` | 없음 |
+| └ #47 | Create the engine, generator and test projects | 하위 일 | #46 |
+| #31 | Give the same verdict for the same seed everywhere | `crit:det.same-seed` | 없음 |
+| └ #48 | Add Gen, Draw and the choice record | 하위 일 | #47 |
+| └ #56 | Build the determinism benchmark across four runtimes | 하위 일 | #51 |
+| #32 | Keep ambient inputs out of the result | `crit:det.no-ambient` | 없음 |
+| └ #49 | Run a property with a fixed default seed | 하위 일 | #48 |
+| #33 | Open the verdict path from red to proven | `crit:flow.thin-verdict` | 없음 |
+| └ #50 | Give each property an ID from the source generator | 하위 일 | #49 |
+| └ #52 | Record red and judge the three verdict cases | 하위 일 | #50, #51 |
+| #34 | Reproduce a failure from its replay token on another OS | `crit:det.replay-token` | 없음 |
+| └ #51 | Write the JSON report with a replay token | 하위 일 | #49 |
+| #35 | Reach the known minimal counterexamples | `crit:shrink.minimal` | 없음 |
+| └ #54 | Rewrite the shrinker from `ADR 0003` with a similarity review | 하위 일 | #48 |
+| └ #55 | Rebuild the shrink challenges and measure the CsCheck baseline | 하위 일 | #54 |
+| #36 | Ship an llms.txt generated from the public API | `crit:pkg.llms-txt` | 없음 |
+| └ #57 | Generate llms.txt and fail the build on drift | 하위 일 | #52 |
+| #37 | Pass doctor and every test on supported OSes | `crit:repo.doctor` | #53, #56, #57 |
+| #38 | Accept the engine entry decision | `ADR draft-engine-entry` | #49, #53 |
+| #39 | Accept the generator API decision | `ADR draft-generator-api` | #48, #53 |
+| #40 | Accept the product identifiers decision | `ADR draft-product-identifiers` | #50 |
+| #41 | Accept the evidence record decision | `ADR draft-evidence-record` | #52 |
+| #42 | Accept the release publishing decision | `ADR draft-release-publishing` | #47 |
+| #43 | Recheck the comparison versions | 닫기 의무: 비교 버전 재확인(`release check#close`) | 없음 |
+| #44 | Release v0.1 | 닫기 의무: 출시 태그(`release check#close`) | #29, #30, #31, #32, #33, #34, #35, #36, #37, #38, #39, #40, #41, #42, #43, #58 |
+| └ #58 | Align the release tag name with release check | 하위 일 | 없음 |
+| #45 | Hold the milestone retrospective | 닫기 의무: 회고(메인테이너가 2026-12-15에 더함) | #44 |
+| └ #59 | Set up the milestone retrospective log | 하위 일 | 없음 |
+
+## 진행 기록
+
+계획과 달라진 일을 그 일을 담은 PR에서 한 줄씩 덧붙입니다. 이슈를 더하거나 나누거나 다시 열 때, 일이 막혔을 때, 범위를 바꿀 때, holdout에 줄을 더할 때, 동결 예외로 `tools/`를 고칠 때가 그렇습니다.
+
+| 날짜 | 이슈나 PR | 계획과 무엇이 달랐나 | 어떻게 했나 |
+|---|---|---|---|
+| 2026-12-15 | #29~#59 | 승인한 이슈의 완료 조건이 문장 하나로 여러 조건을 섞어, 무엇이 끝났는지 다시 읽어야 알 수 있었다(메인테이너 지적) | 31개 모두 체크리스트로 바꾸고, 형식을 `docs/how-we-work.md`의 이슈 본문 규칙에 적었다(Q322) |
+| 2026-12-15 | #29~#59 | 이슈에 라벨이 없어 어느 약속을 위한 일인지 보이지 않았다(메인테이너 지적). 종류만 두기로 한 Q307이 원본의 목표 축을 쓰지 않았다 | 목표 라벨 다섯을 더하고 원본에서 계산해 25개에 붙였다. 목표 라벨이 없는 6개는 운영 일이다(Q323) |
+| 2026-12-15 | #60 | 병합하면 이슈는 닫히지만 체크리스트는 체크되지 않고, 완료 조건을 누가 언제 확인하는지 절차가 없었다(메인테이너 지적) | 병합 요청 전에 에이전트가 근거와 함께 검수하는 절차를 넣었다(Q324) |
+| 2026-12-15 | #59 | 체크리스트를 체크하며 에이전트가 이슈 본문을 Windows 기본 인코딩으로 올려 한글이 모두 깨졌다. 에이전트의 화면도 같은 인코딩이라 알아채지 못했고 메인테이너가 발견했다 | 원래 본문으로 다시 올려 응답과 글자 단위로 대조했고, GitHub에 쓴 글 80건을 모두 확인해 다른 깨짐이 없음을 보았다. 쓴 뒤에는 응답을 보낸 값과 대조한다 |
+
+## 닫을 때 계산할 것
+
+모두 git과 GitHub에서 계산합니다. 손으로 세지 않습니다.
+
+- 기간: 시작일부터 출시 태그의 날짜까지.
+- 계획한 이슈와 닫을 때의 이슈: 도중에 더한 이슈 수, 그 가운데 목표 항목을 댈 수 없었던 것(0이어야 함).
+- 이슈마다 걸린 시간: 처음 연결된 PR을 연 때부터 이슈를 닫은 때까지.
+- 다시 연 이슈 수: 이슈를 닫았는데 `release check`에 항목이 남은 경우.
+- PR 수, 이슈를 닫지 않은 PR 수.
+- holdout에 더한 줄 수(35번 이후)와 동결 예외로 `tools/`를 고친 PR 수.
+- `results/`에 `fail`로 기록된 측정 수.
+
+## 회고
+
+닫을 때 메인테이너와 함께 채웁니다. 잘 된 것, 안 된 것, 다음 마일스톤에서 바꿀 운영 규칙입니다. 바꾸기로 한 것은 규칙 문장이나 holdout으로 옮기고, 여기에는 어디로 옮겼는지만 적습니다.
