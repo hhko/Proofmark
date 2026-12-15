@@ -235,6 +235,33 @@ public sealed class PropTests
         StringAssert.Contains(error.Message, "[Proposition]");
     }
 
+    /// <summary>
+    /// 생성기는 한 컴파일만 보므로, 테스트 어셈블리 둘이 같은 파일 이름, 메서드 이름, 겹치는 줄을 등록할 수 있다.
+    /// 그때 실행은 먼저 찾은 ID를 고르지 않고 멈춘다. 다른 property의 seed로 돌고 그 이름으로 증거를 남기면 안 된다.
+    /// </summary>
+    [TestMethod]
+    public void Lookup_refuses_two_properties_that_share_a_caller()
+    {
+        PropertyRegistry.Register("Twin.cs", "Total", 10, 20, "Shop.Orders.Properties.Total");
+        PropertyRegistry.Register("Twin.cs", "Total", 15, 25, "Shop.Carts.Properties.Total");
+
+        Assert.AreEqual("Shop.Orders.Properties.Total", PropertyRegistry.Find("Twin.cs", "Total", 12));
+        Assert.AreEqual("Shop.Carts.Properties.Total", PropertyRegistry.Find("Twin.cs", "Total", 22));
+        var error = Assert.ThrowsExactly<InvalidOperationException>(() => PropertyRegistry.Find("Twin.cs", "Total", 17));
+        StringAssert.Contains(error.Message, "Shop.Orders.Properties.Total");
+        StringAssert.Contains(error.Message, "Shop.Carts.Properties.Total");
+    }
+
+    /// <summary>같은 ID가 같은 범위로 두 번 등록되어도(같은 모듈을 두 번 불러온 경우 등) 후보는 하나다.</summary>
+    [TestMethod]
+    public void Lookup_accepts_the_same_registration_twice()
+    {
+        PropertyRegistry.Register("Repeat.cs", "Total", 10, 20, "Shop.Repeat.Total");
+        PropertyRegistry.Register("Repeat.cs", "Total", 10, 20, "Shop.Repeat.Total");
+
+        Assert.AreEqual("Shop.Repeat.Total", PropertyRegistry.Find("Repeat.cs", "Total", 15));
+    }
+
     [TestMethod, Proposition]
     public void Generated_IDs_are_registered()
     {
