@@ -1,43 +1,190 @@
+// idea: reference/copyleft/hypothesis
+// 생성기가 선택 기록에서 값을 만드는 방식(0이 가장 단순한 값, 리스트는 원소마다 "더 넣을까")은
+// ADR 0003과 그 실험의 설계 노트만 보고 썼다. 원본 소스는 열지 않았다. 원본과의 비교는 Gen.similarity.md에 있다.
 using Proofmark.Choices;
 
 namespace Proofmark;
 
-/// <summary>T 값을 만드는 생성기. 명령형 <see cref="Drawer.Draw{T}"/>와 LINQ가 같은 생성기를 쓴다.</summary>
+/// <summary>
+/// T 값을 만드는 생성기. 안에서는 선택 기록에서 값을 뽑는 함수 하나다.
+/// 명령형 <see cref="Drawer.Draw{T}"/>와 LINQ(<see cref="Select{TResult}"/>, SelectMany, <see cref="Where"/>)가 같은 생성기를 쓴다.
+/// </summary>
 public sealed class Gen<T>
 {
-    public Gen<TResult> Select<TResult>(Func<T, TResult> selector) => throw new NotImplementedException();
+    /// <summary>Where가 조건을 만족하는 값을 찾으려고 다시 뽑는 횟수. 넘으면 사례를 버린다. 값은 가설이다.</summary>
+    const int WhereAttempts = 100;
 
-    public Gen<TResult> SelectMany<TResult>(Func<T, Gen<TResult>> selector) => throw new NotImplementedException();
+    readonly Func<Drawer, T> generate;
 
-    public Gen<TResult> SelectMany<TNext, TResult>(Func<T, Gen<TNext>> selector, Func<T, TNext, TResult> resultSelector) => throw new NotImplementedException();
+    internal Gen(Func<Drawer, T> generate) => this.generate = generate;
 
-    public Gen<T> Where(Func<T, bool> predicate) => throw new NotImplementedException();
+    internal T Generate(Drawer drawer) => generate(drawer);
+
+    public Gen<TResult> Select<TResult>(Func<T, TResult> selector)
+    {
+        ArgumentNullException.ThrowIfNull(selector);
+        return new(d => selector(d.Draw(this)));
+    }
+
+    public Gen<TResult> SelectMany<TResult>(Func<T, Gen<TResult>> selector)
+    {
+        ArgumentNullException.ThrowIfNull(selector);
+        return new(d => d.Draw(selector(d.Draw(this))));
+    }
+
+    public Gen<TResult> SelectMany<TNext, TResult>(Func<T, Gen<TNext>> selector, Func<T, TNext, TResult> resultSelector)
+    {
+        ArgumentNullException.ThrowIfNull(selector);
+        ArgumentNullException.ThrowIfNull(resultSelector);
+        return new(d =>
+        {
+            var first = d.Draw(this);
+            return resultSelector(first, d.Draw(selector(first)));
+        });
+    }
+
+    /// <summary>조건을 만족하는 값만 낸다. 다시 뽑아도 찾지 못하면 그 사례를 버린다(실패가 아니다).</summary>
+    public Gen<T> Where(Func<T, bool> predicate)
+    {
+        ArgumentNullException.ThrowIfNull(predicate);
+        return new(d =>
+        {
+            for (var attempt = 0; attempt < WhereAttempts; attempt++)
+            {
+                var value = d.Draw(this);
+                if (predicate(value)) return value;
+            }
+
+            throw new DiscardedCaseException(DiscardReason.Unsatisfied);
+        });
+    }
 }
 
-/// <summary>생성기에서 값을 하나씩 뽑는다. property와 <see cref="Gen.Compose{T}"/>의 본문이 받는다.</summary>
+/// <summary>생성기에서 값을 하나씩 뽑는다. property의 본문과 <see cref="Gen.Compose{T}"/>의 본문이 받는다.</summary>
 public sealed class Drawer
 {
-    internal Drawer(ChoiceSource source, int lane) => throw new NotImplementedException();
+    readonly ChoiceSource source;
+    readonly int lane;
 
-    public T Draw<T>(Gen<T> gen) => throw new NotImplementedException();
+    internal Drawer(ChoiceSource source, int lane)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        this.source = source;
+        this.lane = lane;
+    }
+
+    /// <summary>생성기에서 값 하나를 뽑는다. 엔진이 뽑은 선택의 구간을 자동으로 기록한다.</summary>
+    public T Draw<T>(Gen<T> gen)
+    {
+        ArgumentNullException.ThrowIfNull(gen);
+        source.StartSpan(lane);
+        var value = gen.Generate(this);
+        source.EndSpan(lane);
+        return value;
+    }
+
+    internal ulong Choose(ulong max, Func<SplitMix64, ulong>? sample = null) => source.Choose(lane, max, sample);
 }
 
 /// <summary>내장 생성기와 명령형 생성기.</summary>
 public static class Gen
 {
-    public static Gen<T> Compose<T>(Func<Drawer, T> body) => throw new NotImplementedException();
+    /// <summary>리스트가 원소를 하나 더 넣을 확률(백분율). 값은 가설이다.</summary>
+    const ulong ContinuePercent = 80;
 
-    public static Gen<T> Const<T>(T value) => throw new NotImplementedException();
+    /// <summary>본문에서 <see cref="Drawer.Draw{T}"/>로 값을 뽑아 만드는 생성기. 조건문과 반복문을 그대로 쓴다.</summary>
+    public static Gen<T> Compose<T>(Func<Drawer, T> body)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        return new(body);
+    }
 
-    public static Gen<bool> Bool() => throw new NotImplementedException();
+    /// <summary>언제나 같은 값. 선택을 쓰지 않는다.</summary>
+    public static Gen<T> Const<T>(T value) => new(_ => value);
 
-    public static Gen<int> Int(int min, int max) => throw new NotImplementedException();
+    /// <summary>false가 더 단순한 값이다.</summary>
+    public static Gen<bool> Bool() => new(d => d.Choose(1) == 1);
 
-    public static Gen<long> Long(long min, long max) => throw new NotImplementedException();
+    /// <summary>min부터 max까지(양 끝 포함)의 정수. 0에 가까울수록 단순한 값이다.</summary>
+    public static Gen<int> Int(int min, int max)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(min, max);
+        return new(d => (int)Integer(d, min, max));
+    }
 
-    public static Gen<T> Element<T>(params T[] values) => throw new NotImplementedException();
+    /// <summary>min부터 max까지(양 끝 포함)의 정수. 0에 가까울수록 단순한 값이다.</summary>
+    public static Gen<long> Long(long min, long max)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(min, max);
+        return new(d => Integer(d, min, max));
+    }
 
-    public static Gen<T> OneOf<T>(params Gen<T>[] gens) => throw new NotImplementedException();
+    /// <summary>주어진 값 가운데 하나. 앞에 있을수록 단순한 값이다.</summary>
+    public static Gen<T> Element<T>(params T[] values)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        if (values.Length == 0) throw new ArgumentException("Give at least one value.", nameof(values));
+        T[] copy = [.. values];
+        return new(d => copy[(int)d.Choose((ulong)(copy.Length - 1))]);
+    }
 
-    public static Gen<List<T>> List<T>(Gen<T> item, int minCount = 0, int maxCount = 32) => throw new NotImplementedException();
+    /// <summary>주어진 생성기 가운데 하나로 뽑는다. 앞에 있을수록 단순한 쪽이다.</summary>
+    public static Gen<T> OneOf<T>(params Gen<T>[] gens)
+    {
+        ArgumentNullException.ThrowIfNull(gens);
+        if (gens.Length == 0) throw new ArgumentException("Give at least one generator.", nameof(gens));
+        Gen<T>[] copy = [.. gens];
+        return new(d => d.Draw(copy[(int)d.Choose((ulong)(copy.Length - 1))]));
+    }
+
+    /// <summary>
+    /// 원소 수가 minCount부터 maxCount까지인 리스트. 최소 개수를 채운 뒤에는 원소마다 "더 넣을까"를 묻고,
+    /// 그 물음과 원소가 한 구간이 되어 축소가 원소 하나를 통째로 지울 수 있다. 빈 리스트(최소 개수)가 가장 단순하다.
+    /// </summary>
+    public static Gen<List<T>> List<T>(Gen<T> item, int minCount = 0, int maxCount = 32)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentOutOfRangeException.ThrowIfNegative(minCount);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(minCount, maxCount);
+
+        var optional = new Gen<(bool More, T Item)>(d =>
+            d.Choose(1, random => random.UpTo(99) < ContinuePercent ? 1UL : 0UL) == 1 ? (true, d.Draw(item)) : (false, default!));
+
+        return new(d =>
+        {
+            List<T> list = [];
+            while (list.Count < minCount) list.Add(d.Draw(item));
+            while (list.Count < maxCount)
+            {
+                var (more, next) = d.Draw(optional);
+                if (!more) break;
+                list.Add(next);
+            }
+
+            return list;
+        });
+    }
+
+    /// <summary>
+    /// 범위의 정수 하나. 0에 가까울수록 작은 선택이 되게 매핑한다. 범위가 0을 끼면 부호를 먼저 고르고(0이 음이 아닌 쪽)
+    /// 크기를 고른다. 새로 뽑을 때는 부호를 양쪽 개수에 비례해 골라 범위 전체에서 고르게 뽑는다.
+    /// </summary>
+    static long Integer(Drawer d, long min, long max)
+    {
+        if (min >= 0) return min + (long)d.Choose(unchecked((ulong)max - (ulong)min));
+        if (max <= 0) return max - (long)d.Choose(unchecked((ulong)max - (ulong)min));
+
+        var negatives = unchecked((ulong)-(min + 1)) + 1;
+        var nonNegatives = (ulong)max + 1;
+        var negative = d.Choose(1, random => NegativeSide(random, negatives, nonNegatives)) == 1;
+        return negative ? -1 - (long)d.Choose(negatives - 1) : (long)d.Choose(nonNegatives - 1);
+    }
+
+    static ulong NegativeSide(SplitMix64 random, ulong negatives, ulong nonNegatives)
+    {
+        var total = unchecked(negatives + nonNegatives);
+        // 합이 넘치면 범위가 2^64개 전부다. 그때는 64비트 수 하나로 바로 고른다.
+        var pick = total == 0 ? random.Next() : random.UpTo(total - 1);
+        return pick < negatives ? 1UL : 0UL;
+    }
 }
