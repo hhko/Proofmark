@@ -141,6 +141,35 @@ public sealed class GenTests
         Assert.IsTrue(values.Any(v => v < 0) && values.Any(v => v > 0));
     }
 
+    /// <summary>
+    /// 경계값과 작은 값은 고르게 뽑으면 거의 나오지 않지만, 버그는 자주 거기서 드러난다.
+    /// 새로 뽑을 때 범위의 양 끝, 그 바로 안쪽, 0, 작은 크기의 값이 몇백 사례 안에 나와야 한다.
+    /// </summary>
+    [TestMethod]
+    [DataRow(-1000, 1000)]
+    [DataRow(int.MinValue, int.MaxValue)]
+    [DataRow(10, 1_000_000)]
+    [DataRow(-1_000_000, -10)]
+    public void Int_reaches_boundaries_and_small_values(int min, int max)
+    {
+        var values = Enumerable.Range(0, 500).Select(seed => Generate(Gen.Int(min, max), (ulong)seed).Value).ToHashSet();
+        int[] boundaries = [min, min + 1, max - 1, max, .. min <= 0 && max >= 0 ? [0] : (int[])[]];
+
+        foreach (var boundary in boundaries) Assert.Contains(boundary, values, $"{boundary} never drawn in [{min}, {max}]");
+        var nearest = min > 0 ? min : max < 0 ? max : 0;
+        Assert.IsTrue(values.Any(v => v != nearest && Math.Abs((long)v - nearest) <= 16), "no small value near the simplest one");
+    }
+
+    [TestMethod]
+    public void Long_reaches_its_extremes()
+    {
+        var values = Enumerable.Range(0, 500).Select(seed => Generate(Gen.Long(long.MinValue, long.MaxValue), (ulong)seed).Value).ToHashSet();
+
+        Assert.Contains(long.MinValue, values);
+        Assert.Contains(long.MaxValue, values);
+        Assert.Contains(0L, values);
+    }
+
     [TestMethod]
     public void Invalid_arguments_are_rejected()
     {
