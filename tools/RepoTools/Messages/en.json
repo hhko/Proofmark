@@ -317,7 +317,7 @@
   "hooks.pushMain": "do not push to main. Push a branch, open a pull request, and merge it with a merge commit after CI passes.",
   "hooks.stagedFailed": "could not check out the staged content: ",
   "hooks.staged": "(checking the staged content, not the working tree)",
-  "refs.milestoneProse": "{path}:{line}: milestone '{m}' in hand-written prose. Milestone contents come from the planning links, so the number goes stale when milestones are re-sliced. Name the goal or customer instead and point to ssot/roadmap.md.",
+  "refs.milestoneProse": "{path}:{line}: milestone '{m}' in hand-written prose. Milestone contents come from the planning links, so the number goes stale when milestones are re-sliced. Name the goal or customer instead and point to ssot/roadmap.md. If it is a version (ours or another product's), write it with a v, like v1.0.0.",
   "refs.draftReason": "{where}: an enforced rule gives a draft ADR as its reason. Accept the ADR in the commit that first enforces the rule (adr accept <slug>).",
   "layout.ssotEntry": "{path}: has no entry of its own in {layoutPath}, so the source map (ssot/README.md) would leave it out. Add an entry.",
   "layout.ssotMapMarkers": "ssot/README.md has no generated:ssot-map region",
