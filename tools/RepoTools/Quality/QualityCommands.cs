@@ -82,7 +82,7 @@ internal static class QualityCommands
     /// </summary>
     /// <summary>
     /// 마일스톤의 출시 태그(순수 함수). 마일스톤 하나가 출시 하나이고, 마일스톤 ID가 SemVer라서 출시 태그는 정확히 v&lt;마일스톤&gt;이다(ADR draft-release-publishing).
-    /// 릴리스 워크플로와 MinVer가 같은 번호를 쓴다. 출시 뒤의 패치는 서비스 마일스톤의 태그다.
+    /// 릴리스 워크플로와 MinVer가 같은 번호를 쓴다. 패치도 자기 마일스톤(0.1.1)을 갖고 그 이름의 태그(v0.1.1)로 닫는다.
     /// </summary>
     internal static IEnumerable<string> MilestoneTags(string target, IEnumerable<string> tags) =>
         tags.Where(t => t == "v" + target);
