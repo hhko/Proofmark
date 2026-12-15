@@ -4,4 +4,11 @@
 
 Rule ID | Category | Severity | Notes
 --------|----------|----------|-------
-PMG001 | Proofmark | Error | 파일 이름, 메서드 이름, 줄 범위가 겹치는 property 둘
+PMG001 | Proofmark | Error | [Proposition] 메서드 밖에서 Prop.Check나 Prop.CheckAsync를 부름
+PMG002 | Proofmark | Error | [Proposition] 메서드 하나에서 진입점을 두 번 이상 부름
+PMG003 | Proofmark | Error | [Proposition] 메서드가 진입점을 부르지 않음
+PMG004 | Proofmark | Error | [Proposition]이 일반 메서드가 아닌 곳에 붙음
+PMG005 | Proofmark | Error | [Proposition]이 여러 형식이 함께 쓰는 형식에 있음
+PMG006 | Proofmark | Error | 한 컴파일 안에서 두 property의 ID가 대소문자를 무시하고 같음
+PMG007 | Proofmark | Error | 쓸 수 없는 명시적 ID
+PMG008 | Proofmark | Error | 진입점 호출이 한 번 돌고 실패를 그대로 전한다고 볼 수 없는 자리에 있음

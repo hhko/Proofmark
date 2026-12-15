@@ -1,126 +1,311 @@
+using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
 
 namespace Proofmark.Generators;
 
 /// <summary>
-/// [Proposition] 메서드마다 property ID를 만들고, 그 ID를 모듈 초기화 때 등록하는 코드를 낸다(`ADR draft-product-identifiers`).
-/// 실행할 때 Prop.Check는 호출한 파일 이름, 메서드 이름, 줄 번호로 이 등록을 찾는다. 파일 경로 전체는 빌드의 경로 매핑에 따라
-/// 호출 정보와 생성기가 보는 값이 다를 수 있어 쓰지 않는다. 파일 이름과 줄은 매핑에 영향을 받지 않는다.
+/// [Proposition] 메서드마다 property ID를 만들고(`ADR draft-product-identifiers`), 그 안의 Prop.Check와 Prop.CheckAsync 호출을
+/// 인터셉터로 가로채 컴파일할 때 정한 ID를 숨긴 진입점(PropertyEntry)에 넘긴다(`ADR draft-engine-entry`의 ID 전달).
+/// 실행할 때 호출 위치로 ID를 찾지 않는다. 모듈 초기화는 전체 ID 목록을 등록한다.
+/// 규칙(PMG001~PMG008)을 어긴 호출은 가로채지 않는다. 빌드가 오류로 멈추고, 분석기를 끄고 빌드해도 그 호출은 실행할 때 거부된다.
+/// 파이프라인의 값은 모두 값으로 비교되는 레코드다. 기호, 구문, Location을 담으면 증분 캐시가 컴파일을 붙잡는다.
 /// </summary>
 [Generator(LanguageNames.CSharp)]
 public sealed class PropositionGenerator : IIncrementalGenerator
 {
     const string AttributeName = "Proofmark.PropositionAttribute";
-
-    /// <summary>매개변수 형식을 네임스페이스까지 쓰고, int 같은 별칭 대신 System.Int32처럼 쓴다. 언어 설정에 따라 바뀌지 않게 한다.</summary>
-    static readonly SymbolDisplayFormat ParameterFormat = new(
-        typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces,
-        genericsOptions: SymbolDisplayGenericsOptions.IncludeTypeParameters,
-        miscellaneousOptions: SymbolDisplayMiscellaneousOptions.ExpandNullable);
-
-    /// <summary>
-    /// 한 컴파일 안에서 파일 이름, 메서드 이름이 같고 줄 범위가 겹치는 property 둘. 실행할 때 호출 정보로 둘을 가를 수 없어,
-    /// 다른 property의 seed로 돌고 그 이름으로 증거가 남는다.
-    /// </summary>
-    static readonly DiagnosticDescriptor AmbiguousCaller = new(
-        "PMG001",
-        "Two properties share a caller",
-        "Property {0} and property {1} are both method {2} in a file named {3} on overlapping lines, so Prop.Check cannot tell them apart at run time. Rename one file or method, or move it to other lines.",
-        "Proofmark",
-        DiagnosticSeverity.Error,
-        isEnabledByDefault: true);
+    const string GeneratedNamespace = "Proofmark.Generated";
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var propositions = context.SyntaxProvider.ForAttributeWithMetadataName(
             AttributeName,
-            static (node, _) => node is MethodDeclarationSyntax,
-            static (target, _) => Describe(target));
+            static (_, _) => true,
+            static (target, _) => DescribeProposition(target));
 
-        context.RegisterSourceOutput(propositions.Collect(), static (output, found) => Emit(output, found));
+        var calls = context.SyntaxProvider.CreateSyntaxProvider(
+                static (node, _) => node is InvocationExpressionSyntax call && CalledName(call.Expression) is "Check" or "CheckAsync",
+                static (syntax, cancellationToken) => DescribeCall(syntax, cancellationToken))
+            .Where(static call => call is not null)
+            .Select(static (call, _) => call!);
+
+        var baseTypes = context.SyntaxProvider.CreateSyntaxProvider(
+                static (node, _) => node is ClassDeclarationSyntax { BaseList: not null } or RecordDeclarationSyntax { BaseList: not null, ClassOrStructKeyword.RawKind: not (int)SyntaxKind.StructKeyword },
+                static (syntax, cancellationToken) => DerivedFrom(syntax, cancellationToken))
+            .Where(static key => key is not null)
+            .Select(static (key, _) => key!);
+
+        var all = propositions.Collect().Combine(calls.Collect()).Combine(baseTypes.Collect());
+        context.RegisterSourceOutput(all, static (output, found) => Emit(output, found.Left.Left, found.Left.Right, found.Right));
     }
 
-    static Proposition Describe(GeneratorAttributeSyntaxContext target)
+    static string? CalledName(ExpressionSyntax expression) => expression switch
     {
-        var method = (IMethodSymbol)target.TargetSymbol;
+        IdentifierNameSyntax name => name.Identifier.ValueText,
+        MemberAccessExpressionSyntax access => access.Name.Identifier.ValueText,
+        _ => null,
+    };
+
+    static PropositionModel DescribeProposition(GeneratorAttributeSyntaxContext target)
+    {
+        var where = ValueLocation.Of(target.TargetSymbol.Locations.FirstOrDefault(l => l.IsInSource) ?? target.TargetNode.GetLocation());
+        if (target.TargetSymbol is not IMethodSymbol symbol)
+            return new(where.ToString(), target.TargetSymbol.ToDisplayString(), null, null, "not a method", null, null, where);
+
+        var method = symbol.PartialDefinitionPart ?? symbol;
+        var display = method.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat);
+        if (NotAMethod(method) is { } kind) return new(Key(method) ?? where.ToString(), display, null, null, kind, null, null, where);
+
         var explicitId = target.Attributes[0].NamedArguments.FirstOrDefault(a => a.Key == "Id").Value.Value as string;
-        var lines = target.TargetNode.GetLocation().GetLineSpan();
-        var path = target.TargetNode.SyntaxTree.FilePath;
-        var fileName = path.Substring(path.LastIndexOfAny(['/', '\\']) + 1);
-        return new(fileName, method.Name, lines.StartLinePosition.Line + 1, lines.EndLinePosition.Line + 1, explicitId ?? GeneratedId(method),
-            new(path, target.TargetNode.Span, lines.Span));
+        var id = explicitId ?? PropertyIds.Generated(method);
+        var invalidId = explicitId is not null && PropertyIds.IsUnusable(explicitId) ? SymbolDisplay.FormatLiteral(explicitId, quote: true) : null;
+        return new(Key(method)!, display, id, Key(method.ContainingType), null, SharedBy(method.ContainingType), invalidId, where);
     }
 
-    /// <summary>네임스페이스를 포함한 형식 이름, 메서드 이름, 제네릭 인자 수, 매개변수가 있으면 그 형식들.</summary>
-    static string GeneratedId(IMethodSymbol method)
+    /// <summary>일반 메서드가 아니면 무엇인지, 일반 메서드면 null.</summary>
+    static string? NotAMethod(IMethodSymbol method) => method.MethodKind switch
     {
-        var id = new StringBuilder(TypeName(method.ContainingType)).Append('.').Append(method.Name);
-        if (method.Arity > 0) id.Append("``").Append(method.Arity);
-        if (method.Parameters.Length > 0)
-            id.Append('(').Append(string.Join(",", method.Parameters.Select(p => p.Type.ToDisplayString(ParameterFormat)))).Append(')');
-        return id.ToString();
+        MethodKind.Ordinary => null,
+        MethodKind.LocalFunction => "a local function",
+        MethodKind.AnonymousFunction => "a lambda",
+        MethodKind.ExplicitInterfaceImplementation => "an explicit interface implementation",
+        MethodKind.PropertyGet or MethodKind.PropertySet => "a property accessor",
+        MethodKind.EventAdd or MethodKind.EventRemove or MethodKind.EventRaise => "an event accessor",
+        MethodKind.UserDefinedOperator => "an operator",
+        MethodKind.Conversion => "a conversion operator",
+        MethodKind.Destructor => "a finalizer",
+        MethodKind.Constructor or MethodKind.StaticConstructor => "a constructor",
+        _ => "not an ordinary method",
+    };
+
+    /// <summary>여러 형식이 함께 쓰는 형식이면 그 이유. 상속은 컴파일 전체를 봐야 하므로 Emit에서 따로 본다.</summary>
+    static string? SharedBy(INamedTypeSymbol type)
+    {
+        if (type.TypeKind == TypeKind.Interface) return "is an interface";
+        if (type.IsAbstract) return "is abstract";
+        if (type.IsGenericType) return "is generic";
+        for (var outer = type.ContainingType; outer is not null; outer = outer.ContainingType)
+            if (outer.IsGenericType) return "is nested in a generic type";
+        return null;
     }
 
-    /// <summary>중첩 형식은 +로 잇고, 제네릭 형식은 메타데이터 이름처럼 `1을 붙인다.</summary>
-    static string TypeName(INamedTypeSymbol type)
+    /// <summary>
+    /// 기호를 가리키는 값. 부분 메서드는 정의 쪽 기호로 모은다. 문서 주석 ID는 형식, 이름, 매개변수를 담고 파일 전용 형식도 가른다.
+    /// </summary>
+    static string? Key(ISymbol symbol) => symbol.OriginalDefinition.GetDocumentationCommentId();
+
+    static CallModel? DescribeCall(GeneratorSyntaxContext syntax, CancellationToken cancellationToken)
     {
-        if (type.ContainingType is { } outer) return TypeName(outer) + "+" + type.MetadataName;
-        return type.ContainingNamespace.IsGlobalNamespace ? type.MetadataName : type.ContainingNamespace.ToDisplayString() + "." + type.MetadataName;
+        var call = (InvocationExpressionSyntax)syntax.Node;
+        if (syntax.SemanticModel.GetSymbolInfo(call, cancellationToken).Symbol is not IMethodSymbol entry || !IsPublicEntry(entry)) return null;
+
+        var owner = Owner(syntax.SemanticModel, call, cancellationToken);
+        var ownerKey = owner is not null && IsProposition(owner) ? Key(owner) : null;
+        var misplaced = ownerKey is null ? null : CallPlacement.Misplacement(call, entry.Name == "CheckAsync");
+        var interceptable = syntax.SemanticModel.GetInterceptableLocation(call, cancellationToken);
+        return new(entry.Name, ownerKey, misplaced, interceptable?.Version ?? 0, interceptable?.Data, ValueLocation.Of(call.GetLocation()));
     }
 
-    static void Emit(SourceProductionContext output, ImmutableArray<Proposition> found)
-    {
-        if (found.IsEmpty) return;
+    /// <summary>공개 진입점 Proofmark.Prop.Check와 CheckAsync. 엔진 테스트가 쓰는 internal 겹지정은 ID를 직접 받으므로 대상이 아니다.</summary>
+    static bool IsPublicEntry(IMethodSymbol method) =>
+        method is { Name: "Check" or "CheckAsync", DeclaredAccessibility: Accessibility.Public, ContainingType: { Name: "Prop", ContainingType: null } type }
+        && IsProofmark(type.ContainingNamespace);
 
-        foreach (var group in found.GroupBy(p => (p.FileName, p.Member)))
+    static bool IsProposition(IMethodSymbol method) =>
+        (method.PartialDefinitionPart ?? method).GetAttributes().Any(a => a.AttributeClass is { Name: "PropositionAttribute", ContainingType: null } attribute && IsProofmark(attribute.ContainingNamespace));
+
+    static bool IsProofmark(INamespaceSymbol? ns) => ns is { Name: "Proofmark", ContainingNamespace.IsGlobalNamespace: true };
+
+    /// <summary>호출을 담은 멤버. 람다와 로컬 함수는 건너뛰고 그것을 담은 메서드나 접근자까지 올라간다. 메서드가 아니면 null.</summary>
+    static IMethodSymbol? Owner(SemanticModel model, InvocationExpressionSyntax call, CancellationToken cancellationToken)
+    {
+        var symbol = model.GetEnclosingSymbol(call.SpanStart, cancellationToken);
+        while (symbol is IMethodSymbol { MethodKind: MethodKind.AnonymousFunction or MethodKind.LocalFunction }) symbol = symbol.ContainingSymbol;
+        return symbol is IMethodSymbol method ? method.PartialDefinitionPart ?? method : null;
+    }
+
+    /// <summary>이 클래스가 상속하는 이 컴파일의 클래스. 그 클래스의 property는 파생 클래스에도 생겨 구체 형식 하나에 묶이지 않는다.</summary>
+    static string? DerivedFrom(GeneratorSyntaxContext syntax, CancellationToken cancellationToken) =>
+        syntax.SemanticModel.GetDeclaredSymbol(syntax.Node, cancellationToken) is INamedTypeSymbol { BaseType: { } baseType } && baseType.Locations.Any(l => l.IsInSource)
+            ? Key(baseType)
+            : null;
+
+    static void Emit(SourceProductionContext output, ImmutableArray<PropositionModel> propositions, ImmutableArray<CallModel> calls, ImmutableArray<string> baseTypes)
+    {
+        if (propositions.IsEmpty && calls.IsEmpty) return;
+
+        HashSet<string> derived = [with(StringComparer.Ordinal), .. baseTypes];
+        var callsByOwner = calls.Where(c => c.OwnerKey is not null).GroupBy(c => c.OwnerKey!, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.OrderBy(c => c.Where.Path, StringComparer.Ordinal).ThenBy(c => c.Where.Span.Start).ToList(), StringComparer.Ordinal);
+
+        foreach (var call in calls.Where(c => c.OwnerKey is null))
+            output.ReportDiagnostic(Diagnostic.Create(Rules.CallOutsideProposition, call.Where.ToLocation(), call.Entry));
+
+        Dictionary<string, PropositionModel> valid = [with(StringComparer.Ordinal)];
+        foreach (var proposition in propositions)
         {
-            var sameCaller = group.OrderBy(p => p.FirstLine).ThenBy(p => p.Id, System.StringComparer.Ordinal).ToList();
-            for (var i = 0; i < sameCaller.Count; i++)
-            for (var j = i + 1; j < sameCaller.Count; j++)
+            if (proposition.NotAMethod is { } kind)
             {
-                var (a, b) = (sameCaller[i], sameCaller[j]);
-                if (a.Id == b.Id || b.FirstLine > a.LastLine) continue;
-                output.ReportDiagnostic(Diagnostic.Create(AmbiguousCaller, b.Where.ToLocation(), [a.Id, b.Id, a.Member, a.FileName]));
+                output.ReportDiagnostic(Diagnostic.Create(Rules.NotAMethod, proposition.Where.ToLocation(), proposition.Display, kind));
+                continue;
+            }
+
+            var ok = true;
+            var shared = proposition.SharedBy ?? (derived.Contains(proposition.TypeKey!) ? "is a base class of another class in this project" : null);
+            if (shared is not null)
+            {
+                output.ReportDiagnostic(Diagnostic.Create(Rules.SharedType, proposition.Where.ToLocation(), proposition.Id, TypeOf(proposition.TypeKey!), shared));
+                ok = false;
+            }
+
+            if (proposition.InvalidId is { } literal)
+            {
+                output.ReportDiagnostic(Diagnostic.Create(Rules.InvalidId, proposition.Where.ToLocation(), literal, proposition.Display));
+                ok = false;
+            }
+
+            var own = callsByOwner.TryGetValue(proposition.Key, out var found) ? found : [];
+            if (own.Count == 0)
+            {
+                output.ReportDiagnostic(Diagnostic.Create(Rules.NoCall, proposition.Where.ToLocation(), proposition.Id));
+                ok = false;
+            }
+
+            foreach (var extra in own.Skip(1))
+            {
+                output.ReportDiagnostic(Diagnostic.Create(Rules.SecondCall, extra.Where.ToLocation(), proposition.Id));
+                ok = false;
+            }
+
+            foreach (var misplaced in own.Where(c => c.Misplaced is not null))
+            {
+                output.ReportDiagnostic(Diagnostic.Create(Rules.NotTopLevel, misplaced.Where.ToLocation(), misplaced.Entry, proposition.Id, misplaced.Misplaced));
+                ok = false;
+            }
+
+            if (ok) valid[proposition.Key] = proposition;
+        }
+
+        // 대소문자만 다른 ID도 같다고 본다. 회귀 기억의 파일 이름이 대소문자를 무시하는 파일 시스템에서 겹치기 때문이다.
+        var withIds = propositions.Where(p => p.Id is not null && p.InvalidId is null)
+            .OrderBy(p => p.Id, StringComparer.Ordinal).ThenBy(p => p.Where.Path, StringComparer.Ordinal).ThenBy(p => p.Where.Span.Start);
+        foreach (var same in withIds.GroupBy(p => p.Id!, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
+        {
+            var members = same.ToList();
+            for (var i = 0; i < members.Count; i++)
+            {
+                var other = members[i == 0 ? 1 : 0];
+                output.ReportDiagnostic(Diagnostic.Create(Rules.DuplicateId, members[i].Where.ToLocation(),
+                    SymbolDisplay.FormatLiteral(members[i].Id!, quote: true), SymbolDisplay.FormatLiteral(other.Id!, quote: true)));
+                valid.Remove(members[i].Key);
             }
         }
 
+        var intercepted = valid.Values
+            .Select(p => (p.Id, Call: callsByOwner[p.Key][0]))
+            .Where(x => x.Call.Data is not null)
+            .OrderBy(x => x.Id, StringComparer.Ordinal)
+            .ToList();
+        var ids = valid.Values.Select(p => p.Id!).OrderBy(id => id, StringComparer.Ordinal).ToList();
+        if (ids.Count == 0) return;
+
+        output.AddSource("Proofmark.Propositions.g.cs", Code(ids, intercepted));
+    }
+
+    /// <summary>문서 주석 ID("T:Shop.Tests.OrderProperties")에서 진단에 보일 형식 이름.</summary>
+    static string TypeOf(string key) => key.Substring(key.IndexOf(':') + 1);
+
+    static string Code(List<string> ids, List<(string? Id, CallModel Call)> intercepted)
+    {
         var code = new StringBuilder()
             .AppendLine("// <auto-generated/>")
-            .AppendLine("namespace Proofmark.Generated")
+            .AppendLine("#nullable enable")
+            .AppendLine()
+            .Append("namespace ").AppendLine(GeneratedNamespace)
             .AppendLine("{")
-            .AppendLine("    internal static class PropositionRegistrations")
+            .AppendLine("    file static class Propositions")
             .AppendLine("    {")
+            .AppendLine("        /// <summary>이 어셈블리의 모든 property ID. 일부만 돌린 실행에서도 stale 판정에 쓴다.</summary>")
             .AppendLine("        [global::System.Runtime.CompilerServices.ModuleInitializer]")
             .AppendLine("        internal static void Register()")
             .AppendLine("        {");
-        foreach (var p in found.OrderBy(p => p.Id, System.StringComparer.Ordinal).ThenBy(p => p.FileName, System.StringComparer.Ordinal).ThenBy(p => p.FirstLine))
+        foreach (var id in ids)
+            code.Append("            global::Proofmark.PropertyRegistry.Register(").Append(Literal(id)).AppendLine(");");
+        code.AppendLine("        }");
+
+        for (var i = 0; i < intercepted.Count; i++)
         {
-            code.Append("            global::Proofmark.PropertyRegistry.Register(")
-                .Append(Literal(p.FileName)).Append(", ")
-                .Append(Literal(p.Member)).Append(", ")
-                .Append(p.FirstLine).Append(", ")
-                .Append(p.LastLine).Append(", ")
-                .Append(Literal(p.Id)).AppendLine(");");
+            var (id, call) = intercepted[i];
+            code.AppendLine()
+                .Append("        [global::System.Runtime.CompilerServices.InterceptsLocation(").Append(call.Version).Append(", ").Append(Literal(call.Data!)).AppendLine(")]");
+            if (call.Entry == "Check")
+            {
+                code.Append("        internal static void Check").Append(i)
+                    .AppendLine("(global::System.Action<global::Proofmark.Drawer> body, global::Proofmark.PropertyOptions? options) =>")
+                    .Append("            global::Proofmark.PropertyEntry.Check(").Append(Literal(id!)).AppendLine(", body, options);");
+            }
+            else
+            {
+                code.Append("        internal static global::System.Threading.Tasks.Task CheckAsync").Append(i)
+                    .AppendLine("(global::System.Func<global::Proofmark.Drawer, global::System.Threading.CancellationToken, global::System.Threading.Tasks.Task> body, global::Proofmark.PropertyOptions? options, global::System.Threading.CancellationToken cancellationToken) =>")
+                    .Append("            global::Proofmark.PropertyEntry.CheckAsync(").Append(Literal(id!)).AppendLine(", body, options, cancellationToken);");
+            }
         }
 
-        code.AppendLine("        }").AppendLine("    }").AppendLine("}");
-        output.AddSource("Proofmark.Propositions.g.cs", code.ToString());
+        code.AppendLine("    }")
+            .AppendLine("}");
+        if (intercepted.Count > 0)
+        {
+            // 컴파일러는 이름으로 이 특성을 찾는다. 파일 전용으로 두어 사용자나 다른 생성기가 선언한 같은 이름과 부딪히지 않게 한다.
+            code.AppendLine()
+                .AppendLine("namespace System.Runtime.CompilerServices")
+                .AppendLine("{")
+                .AppendLine("    [global::System.AttributeUsage(global::System.AttributeTargets.Method, AllowMultiple = true)]")
+                .AppendLine("    file sealed class InterceptsLocationAttribute : global::System.Attribute")
+                .AppendLine("    {")
+                .AppendLine("        public InterceptsLocationAttribute(int version, string data)")
+                .AppendLine("        {")
+                .AppendLine("        }")
+                .AppendLine("    }")
+                .AppendLine("}");
+        }
+
+        return code.ToString();
     }
 
     static string Literal(string value) => SymbolDisplay.FormatLiteral(value, quote: true);
-
-    /// <summary>
-    /// 진단을 낼 위치. Location은 컴파일을 붙잡아 증분 캐시를 깨므로, 값으로만 담았다가 진단을 낼 때 다시 만든다.
-    /// </summary>
-    sealed record Where(string Path, Microsoft.CodeAnalysis.Text.TextSpan Span, Microsoft.CodeAnalysis.Text.LinePositionSpan Lines)
-    {
-        public Location ToLocation() => Location.Create(Path, Span, Lines);
-    }
-
-    sealed record Proposition(string FileName, string Member, int FirstLine, int LastLine, string Id, Where Where);
 }
+
+/// <summary>
+/// 진단을 낼 위치를 값으로 담는다. Location은 구문 트리와 컴파일을 붙잡아 증분 캐시를 깨므로, 진단을 낼 때 다시 만든다.
+/// 줄은 #line을 따르지 않은 실제 줄이다.
+/// </summary>
+internal sealed record ValueLocation(string Path, TextSpan Span, LinePositionSpan Lines)
+{
+    public static ValueLocation Of(Location location) => new(location.SourceTree?.FilePath ?? string.Empty, location.SourceSpan, location.GetLineSpan().Span);
+
+    public Location ToLocation() => Location.Create(Path, Span, Lines);
+
+    public override string ToString() => $"{Path}({Span.Start},{Span.Length})";
+}
+
+/// <summary>
+/// [Proposition]이 붙은 대상 하나. Key는 호출과 잇는 값이다. 일반 메서드가 아니면 NotAMethod에 무엇인지 담고 Id는 null이다.
+/// SharedBy는 형식 자체로 알 수 있는 공유 이유, InvalidId는 쓸 수 없는 명시적 ID의 C# 리터럴이다.
+/// </summary>
+internal sealed record PropositionModel(
+    string Key, string Display, string? Id, string? TypeKey, string? NotAMethod, string? SharedBy, string? InvalidId, ValueLocation Where);
+
+/// <summary>
+/// 공개 진입점 호출 하나. OwnerKey는 호출을 담은 [Proposition] 메서드의 Key이고, [Proposition] 밖이면 null이다.
+/// Misplaced는 PMG008의 이유. Version과 Data는 컴파일러가 정한 가로챌 위치이고 파일 내용의 체크섬을 담는다.
+/// </summary>
+internal sealed record CallModel(string Entry, string? OwnerKey, string? Misplaced, int Version, string? Data, ValueLocation Where);

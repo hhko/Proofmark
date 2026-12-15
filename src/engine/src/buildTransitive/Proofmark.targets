@@ -1,0 +1,4 @@
+<Project>
+  <!-- 다른 프로젝트를 거쳐 Proofmark를 받은 프로젝트에도 생성기가 붙으므로, 직접 참조와 같은 설정을 가져온다. -->
+  <Import Project="$(MSBuildThisFileDirectory)../build/Proofmark.targets" />
+</Project>

@@ -13,10 +13,10 @@ public static class PropertyEntry
     /// <summary>생성된 코드만 부른다. 주어진 property ID로 동기 본문을 검사한다.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static void Check(string propertyId, Action<Drawer> body, PropertyOptions? options) =>
-        throw new NotImplementedException();
+        Prop.Check(propertyId, body, options);
 
     /// <summary>생성된 코드만 부른다. 주어진 property ID로 async 본문을 검사한다.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static Task CheckAsync(string propertyId, Func<Drawer, CancellationToken, Task> body, PropertyOptions? options, CancellationToken cancellationToken) =>
-        throw new NotImplementedException();
+        Prop.CheckAsync(propertyId, body, options, cancellationToken);
 }

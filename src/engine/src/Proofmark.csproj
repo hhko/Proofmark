@@ -25,6 +25,15 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!--
+      생성기가 만드는 인터셉터의 네임스페이스를 켜는 MSBuild 설정. 직접 참조한 프로젝트는 build/를, 다른 프로젝트를 거쳐 받은
+      프로젝트는 buildTransitive/를 불러온다. 생성기는 둘 다에 붙으므로 둘 다 켜야 한다(ADR draft-engine-entry의 ID 전달).
+    -->
+    <None Update="build/Proofmark.targets" Pack="true" PackagePath="build/Proofmark.targets" />
+    <None Update="buildTransitive/Proofmark.targets" Pack="true" PackagePath="buildTransitive/Proofmark.targets" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- 생성기를 먼저 빌드하게 하되 엔진의 참조로 넣지는 않는다. 사용자 프로젝트에서는 패키지가 분석기로 붙인다. -->
     <ProjectReference Include="../gen/Proofmark.Generators.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
   </ItemGroup>
