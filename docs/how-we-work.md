@@ -416,6 +416,7 @@ flowchart TB
 ```
 
 - 비교 버전이 낡았으면 [`ssot/feature-matrix.json`](../ssot/feature-matrix.json)을 갱신하고 `matrix render`를 돌린 뒤 `reference outdated`를 다시 돌립니다. 새 모델이 나왔으면 평가 대상을 더해 다시 잽니다.
+- 출시 태그는 SemVer `v<major>.<minor>.<patch>`이고, 마일스톤은 그 앞 두 자리입니다. 마일스톤 0.1은 `v0.1.0`으로 닫히고 패치 출시는 `v0.1.1`입니다. `release check`, `release.yml`, MinVer가 같은 형식을 씁니다.
 - 출시 태그와 `current` 이동은 메인테이너가 따로 지시할 때만 합니다([`AGENTS.md`](../AGENTS.md)). 태그가 가리키는 커밋에서 `release check`가 남은 일 0이었는지는 도구가 보지 않으므로 리뷰가 봅니다.
 - **릴리스 노트는 닫는 PR에서 씁니다.** `releases/<버전>.md`(영문, 기본)와 `releases/<버전>.ko.md`(한국어)를 함께 더합니다. 각 파일의 첫 줄은 상대 언어 파일을 태그 고정 링크(`https://github.com/hhko/Proofmark/blob/v<버전>/releases/<파일>`)로 가리킵니다. 영문 파일은 GitHub 릴리스 본문과 NuGet의 릴리스 노트에 그대로 들어가는데, nuget.org는 Markdown을 그리지 않으므로 제목, 목록, 절대 URL만 쓰고 표, 이미지, 상대 링크는 쓰지 않습니다.
 - **태그를 push하면 [`release.yml`](../.github/workflows/release.yml)이 냅니다.** 태그가 main에 있는지, 그 마일스톤의 `release check`가 0인지, 노트 두 파일과 링크와 형식, 패키지 버전(MinVer가 태그에서 계산)을 확인한 뒤, environment `release`에서 메인테이너가 승인하면 GitHub 릴리스 초안을 만들고 NuGet에 신뢰 게시로 올린 뒤 릴리스를 공개합니다. nuget.org에 올린 버전은 지울 수 없으므로 승인 단계가 마지막 확인입니다(`ADR draft-release-publishing`).
