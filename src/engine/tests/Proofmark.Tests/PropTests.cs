@@ -167,22 +167,28 @@ public sealed class PropTests
         for (var i = 0; i < 8; i++) CollectionAssert.AreEqual(alone[i], together[i], $"property {i}");
     }
 
-    /// <summary>문화권 같은 실행 환경은 입력과 실패 메시지를 바꾸지 않는다(`crit:det.no-ambient`).</summary>
+    /// <summary>
+    /// 문화권 같은 실행 환경은 입력, 실패한 사례, 엔진이 쓰는 메시지의 머리 줄을 바꾸지 않는다(`crit:det.no-ambient`).
+    /// 사용자 코드가 던진 예외의 메시지는 문화권에 따라 다를 수 있어 비교하지 않는다. 그래서 리포트에도 두지 않는다(`ADR draft-engine-entry`).
+    /// </summary>
     [TestMethod]
     public void Culture_does_not_change_inputs_or_the_failure_message()
     {
-        static string FailureUnder(string culture)
+        static (string Header, int Case, ulong Seed, string Inputs) FailureUnder(string culture)
         {
             var saved = CultureInfo.CurrentCulture;
             try
             {
                 CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = new CultureInfo(culture);
-                return Assert.ThrowsExactly<PropertyFailedException>(() =>
+                List<int> inputs = [];
+                var failure = Assert.ThrowsExactly<PropertyFailedException>(() =>
                     Prop.Check("Sample.Culture", d =>
                     {
-                        var amount = d.Draw(Gen.Int(0, 1_000_000)) / 100m;
-                        Assert.IsLessThan(5_000m, amount);
-                    })).Message;
+                        var cents = d.Draw(Gen.Int(0, 1_000_000));
+                        inputs.Add(cents);
+                        Assert.IsLessThan(5_000m, cents / 100m);
+                    }));
+                return (failure.Message.Split('\n')[0], failure.Case, failure.Seed, string.Join(",", inputs));
             }
             finally
             {
