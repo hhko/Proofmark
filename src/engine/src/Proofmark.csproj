@@ -1,11 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
     엔진. 라이브러리 패키지는 Proofmark 하나이고, 소스 생성기(Proofmark.Generators)를 analyzers/dotnet/cs에 함께 담는다.
-    이유는 ADR draft-release-publishing과 ADR draft-engine-entry의 패키지 항목.
+    이유는 ADR 0021과 ADR draft-engine-entry의 패키지 항목.
     AOT와 트리밍 호환(IsAotCompatible)이고, 그 분석기 경고는 Directory.Build.props의 TreatWarningsAsErrors로 빌드 오류가 된다.
   -->
   <PropertyGroup>
     <IsAotCompatible>true</IsAotCompatible>
+    <IsPackable>true</IsPackable>
     <PackageId>Proofmark</PackageId>
     <Authors>hhko</Authors>
     <Copyright>Copyright (c) 2026 The Proofmark Authors</Copyright>
