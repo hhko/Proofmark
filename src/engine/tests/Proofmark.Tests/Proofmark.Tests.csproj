@@ -5,6 +5,11 @@
     <IsPackable>false</IsPackable>
     <!-- 결과 폴더를 저장소 루트(TestResults/)가 아니라 프로젝트의 bin 아래에 둔다. -->
     <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --results-directory $(MSBuildProjectDirectory)/bin/TestResults</TestingPlatformCommandLineArguments>
+    <!--
+      생성기가 [Proposition] 메서드의 Prop.Check 호출을 가로채는 인터셉터의 네임스페이스. 패키지를 참조하는 프로젝트는
+      build/Proofmark.targets가 켜지만, ProjectReference는 패키지의 targets를 불러오지 않으므로 여기서 직접 켠다.
+    -->
+    <InterceptorsNamespaces>$(InterceptorsNamespaces);Proofmark.Generated</InterceptorsNamespaces>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Proofmark.csproj" />
