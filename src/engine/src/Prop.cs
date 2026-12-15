@@ -50,13 +50,14 @@ public sealed class PropertyFailedException : Exception
 public static class Prop
 {
     /// <summary>property 하나를 검사한다. 본문은 <see cref="Drawer.Draw{T}"/>로 입력을 뽑고, 실패하면 예외를 던진다.</summary>
-    public static void Check(Action<Drawer> body, PropertyOptions? options = null, [CallerFilePath] string callerFile = "", [CallerMemberName] string callerMember = "") =>
-        Check(CallerId(callerFile, callerMember), body, options);
+    public static void Check(Action<Drawer> body, PropertyOptions? options = null,
+        [CallerFilePath] string callerFile = "", [CallerMemberName] string callerMember = "", [CallerLineNumber] int callerLine = 0) =>
+        Check(PropertyIdOf(callerFile, callerMember, callerLine), body, options);
 
     /// <summary>async 본문의 property 하나를 검사한다. 취소되면 다음 사례 전에 멈춘다.</summary>
     public static Task CheckAsync(Func<Drawer, CancellationToken, Task> body, PropertyOptions? options = null, CancellationToken cancellationToken = default,
-        [CallerFilePath] string callerFile = "", [CallerMemberName] string callerMember = "") =>
-        CheckAsync(CallerId(callerFile, callerMember), body, options, cancellationToken);
+        [CallerFilePath] string callerFile = "", [CallerMemberName] string callerMember = "", [CallerLineNumber] int callerLine = 0) =>
+        CheckAsync(PropertyIdOf(callerFile, callerMember, callerLine), body, options, cancellationToken);
 
     internal static void Check(string propertyId, Action<Drawer> body, PropertyOptions? options = null)
     {
@@ -120,14 +121,15 @@ public static class Prop
     }
 
     /// <summary>
-    /// 소스 생성기가 property ID를 주기 전까지 쓰는 임시 ID: 호출한 파일의 이름(확장자와 디렉터리 제외)과 메서드 이름.
-    /// 디렉터리는 머신마다 달라 넣지 않는다. 컴파일한 OS와 실행하는 OS의 경로 구분자가 다를 수 있어 둘 다 자른다.
+    /// 소스 생성기가 등록한 property ID를 호출 정보로 찾는다. 파일은 이름만 쓴다. 경로 전체는 빌드의 경로 매핑에 따라 달라질 수 있고,
+    /// 컴파일한 OS와 실행하는 OS의 경로 구분자가 다를 수 있어 둘 다 자른다. 찾지 못하면 ID를 지어내지 않고 멈춘다.
     /// </summary>
-    static string CallerId(string callerFile, string callerMember)
+    static string PropertyIdOf(string callerFile, string callerMember, int callerLine)
     {
-        var name = callerFile[(callerFile.LastIndexOfAny(['/', '\\']) + 1)..];
-        var dot = name.LastIndexOf('.');
-        return $"{(dot > 0 ? name[..dot] : name)}.{callerMember}";
+        var fileName = callerFile[(callerFile.LastIndexOfAny(['/', '\\']) + 1)..];
+        return PropertyRegistry.Find(fileName, callerMember, callerLine)
+            ?? throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
+                $"Prop.Check was called from {callerMember} ({fileName}, line {callerLine}), which has no property ID. Mark the test method with [Proposition] so the Proofmark source generator gives it one."));
     }
 }
 

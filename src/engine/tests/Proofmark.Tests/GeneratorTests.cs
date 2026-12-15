@@ -26,9 +26,12 @@ public sealed partial class GeneratorTests
     /// <summary>소스 하나에 생성기를 돌려, 생성된 코드가 컴파일되는지 보고 등록 호출을 읽는다.</summary>
     static List<Registration> Generate(string source, string path = "/repo/tests/Props.cs")
     {
-        var tree = CSharpSyntaxTree.ParseText("using System.Threading.Tasks;\nusing Proofmark;\n" + source, new CSharpParseOptions(LanguageVersion.Preview), path);
+        // 생성된 코드도 같은 언어 버전으로 파싱해야 컴파일에 함께 넣을 수 있다.
+        var parse = new CSharpParseOptions(LanguageVersion.Preview);
+        var tree = CSharpSyntaxTree.ParseText("using System.Threading.Tasks;\nusing Proofmark;\n" + source, parse, path);
         var compilation = CSharpCompilation.Create("Sample", [tree], References, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-        var driver = CSharpGeneratorDriver.Create(new PropositionGenerator()).RunGeneratorsAndUpdateCompilation(compilation, out var output, out var generatorErrors);
+        var driver = CSharpGeneratorDriver.Create([new PropositionGenerator().AsSourceGenerator()], parseOptions: parse)
+            .RunGeneratorsAndUpdateCompilation(compilation, out var output, out var generatorErrors);
 
         Assert.IsEmpty(generatorErrors, string.Join("\n", generatorErrors));
         var errors = output.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
@@ -114,9 +117,9 @@ public sealed partial class GeneratorTests
         var registration = Generate(Basic, "/repo/tests/Props.cs").Single();
 
         Assert.AreEqual("Props.cs", registration.FileName);
-        // 머리에 using 두 줄을 붙이므로 메서드는 8~9행이다. Prop.Check는 9행에서 불린다.
-        Assert.AreEqual(8, registration.FirstLine);
-        Assert.AreEqual(9, registration.LastLine);
+        // 머리에 using 두 줄을 붙이므로 특성을 포함한 메서드 선언은 7~8행이다. Prop.Check는 8행에서 불린다.
+        Assert.AreEqual(7, registration.FirstLine);
+        Assert.AreEqual(8, registration.LastLine);
     }
 
     public static IEnumerable<object[]> ChangesThatKeepTheId() =>
@@ -135,7 +138,8 @@ public sealed partial class GeneratorTests
     [DynamicData(nameof(ChangesThatKeepTheId))]
     public void ID_stays_when(string change, string source, string path)
     {
-        Assert.AreEqual(IdOf(Basic), IdOf(source, path: path), change);
+        // 오버로드를 더하면 이름이 P인 property가 둘이 되므로, 원래 ID가 그대로 남아 있는지 본다.
+        CollectionAssert.Contains(Generate(source, path).Select(r => r.Id).ToList(), IdOf(Basic), change);
     }
 
     public static IEnumerable<object[]> ChangesThatChangeTheId() =>
