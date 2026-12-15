@@ -77,9 +77,9 @@ public sealed class Drawer
     public T Draw<T>(Gen<T> gen)
     {
         ArgumentNullException.ThrowIfNull(gen);
-        source.StartSpan(lane);
+        source.OpenRange(lane);
         var value = gen.Generate(this);
-        source.EndSpan(lane);
+        source.CloseRange(lane);
         return value;
     }
 
@@ -167,21 +167,55 @@ public static class Gen
 
     /// <summary>
     /// 범위의 정수 하나. 0에 가까울수록 작은 선택이 되게 매핑한다. 범위가 0을 끼면 부호를 먼저 고르고(0이 음이 아닌 쪽)
-    /// 크기를 고른다. 새로 뽑을 때는 부호를 양쪽 개수에 비례해 골라 범위 전체에서 고르게 뽑는다.
+    /// 크기를 고른다. 이 매핑은 재생과 축소가 본다. 새로 뽑을 때 값을 고르는 방법(<see cref="Magnitude"/>, <see cref="NegativeSide"/>)은 기록에 남지 않는다.
     /// </summary>
     static long Integer(Drawer d, long min, long max)
     {
-        if (min >= 0) return min + (long)d.Choose(unchecked((ulong)max - (ulong)min));
-        if (max <= 0) return max - (long)d.Choose(unchecked((ulong)max - (ulong)min));
+        if (min >= 0) return min + (long)Offset(d, unchecked((ulong)max - (ulong)min));
+        if (max <= 0) return max - (long)Offset(d, unchecked((ulong)max - (ulong)min));
 
         var negatives = unchecked((ulong)-(min + 1)) + 1;
         var nonNegatives = (ulong)max + 1;
         var negative = d.Choose(1, random => NegativeSide(random, negatives, nonNegatives)) == 1;
-        return negative ? -1 - (long)d.Choose(negatives - 1) : (long)d.Choose(nonNegatives - 1);
+        return negative ? -1 - (long)Offset(d, negatives - 1) : (long)Offset(d, nonNegatives - 1);
     }
 
+    static ulong Offset(Drawer d, ulong bound) => d.Choose(bound, random => Magnitude(random, bound));
+
+    /// <summary>새로 뽑을 때 경계값을 고르는 비율(백분율). 값은 가설이고 축소 벤치마크로 다시 본다.</summary>
+    const ulong BoundaryPercent = 10;
+
+    /// <summary>새로 뽑을 때 가장 단순한 값 가까이의 작은 값을 고르는 비율(백분율)과 그 범위. 값은 가설이다.</summary>
+    const ulong SmallPercent = 20;
+    const ulong SmallBound = 16;
+
+    /// <summary>
+    /// 새로 뽑을 때 0부터 bound까지의 크기 하나를 고른다. 고르게만 뽑으면 범위의 양 끝, 그 바로 안쪽, 가장 단순한 값 가까이가
+    /// 거의 나오지 않는데, 버그는 자주 거기서 드러난다. 그래서 일부는 경계(0, 1, bound - 1, bound: 테스트 설계의 경계값 분석이 고르는 양 끝과 그 바로 안쪽)에서, 일부는 작은 값에서 고르고,
+    /// 나머지는 고르게 뽑는다.
+    /// </summary>
+    static ulong Magnitude(SplitMix64 random, ulong bound)
+    {
+        var roll = random.UpTo(99);
+        if (roll < BoundaryPercent)
+            return random.UpTo(3) switch
+            {
+                0 => 0,
+                1 => Math.Min(1, bound),
+                2 => bound == 0 ? 0 : bound - 1,
+                _ => bound,
+            };
+        if (roll < BoundaryPercent + SmallPercent) return random.UpTo(Math.Min(SmallBound, bound));
+        return random.UpTo(bound);
+    }
+
+    /// <summary>
+    /// 새로 뽑을 때 음수 쪽을 고를지. 보통은 양쪽 개수에 비례해 골라 범위 전체에서 고르게 뽑고,
+    /// 경계값을 고르는 비율만큼은 양쪽을 반반으로 골라 한쪽이 아주 좁아도 그쪽이 나오게 한다.
+    /// </summary>
     static ulong NegativeSide(SplitMix64 random, ulong negatives, ulong nonNegatives)
     {
+        if (random.UpTo(99) < BoundaryPercent) return random.UpTo(1);
         var total = unchecked(negatives + nonNegatives);
         // 합이 넘치면 범위가 2^64개 전부다. 그때는 64비트 수 하나로 바로 고른다.
         var pick = total == 0 ? random.Next() : random.UpTo(total - 1);

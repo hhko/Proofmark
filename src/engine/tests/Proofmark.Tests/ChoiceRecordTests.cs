@@ -47,17 +47,17 @@ public sealed class ChoiceRecordTests
     }
 
     [TestMethod]
-    public void Replay_past_the_end_discards_the_case_as_overrun()
+    public void Replay_past_the_end_discards_the_case_as_exhausted()
     {
         var source = ChoiceSource.Replay(MainOnly(1));
         source.Choose(ChoiceSource.MainLane, 9);
 
         var discarded = Assert.ThrowsExactly<DiscardedCaseException>(() => source.Choose(ChoiceSource.MainLane, 9));
-        Assert.AreEqual(DiscardReason.Overrun, discarded.Reason);
+        Assert.AreEqual(DiscardReason.Exhausted, discarded.Reason);
     }
 
     [TestMethod]
-    public void Drawing_past_the_budget_discards_the_case_as_overrun()
+    public void Drawing_past_the_budget_discards_the_case_as_exhausted()
     {
         var endless = Gen.Compose<bool>(d =>
         {
@@ -65,7 +65,7 @@ public sealed class ChoiceRecordTests
         });
 
         var discarded = Assert.ThrowsExactly<DiscardedCaseException>(() => new Drawer(ChoiceSource.Random(1, budget: 100), ChoiceSource.MainLane).Draw(endless));
-        Assert.AreEqual(DiscardReason.Overrun, discarded.Reason);
+        Assert.AreEqual(DiscardReason.Exhausted, discarded.Reason);
     }
 
     [TestMethod]
@@ -120,8 +120,8 @@ public sealed class ChoiceRecordTests
 
         new Drawer(source, ChoiceSource.MainLane).Draw(pair);
 
-        var spans = source.Record.Spans(ChoiceSource.MainLane);
-        CollectionAssert.AreEquivalent(new[] { new Span(0, 2, 0), new Span(0, 1, 1), new Span(1, 2, 1) }, spans.ToList());
+        var spans = source.Record.Ranges(ChoiceSource.MainLane);
+        CollectionAssert.AreEquivalent(new[] { new DrawRange(0, 2, 0), new DrawRange(0, 1, 1), new DrawRange(1, 2, 1) }, spans.ToList());
     }
 
     [TestMethod]

@@ -9,13 +9,13 @@ namespace Proofmark.Choices;
 internal readonly record struct Choice(ulong Value, ulong Max);
 
 /// <summary>한 갈래의 선택 순서에서 Draw 한 번이 읽은 구간 [Start, End)과 그 깊이(바깥 Draw가 0).</summary>
-internal readonly record struct Span(int Start, int End, int Depth);
+internal readonly record struct DrawRange(int Start, int End, int Depth);
 
 /// <summary>사례를 버리는 이유.</summary>
 internal enum DiscardReason
 {
     /// <summary>선택 예산을 넘었거나, 재생할 기록이 모자랐다.</summary>
-    Overrun,
+    Exhausted,
 
     /// <summary>Where의 조건을 만족하는 값을 찾지 못했다.</summary>
     Unsatisfied,
@@ -31,23 +31,23 @@ internal sealed class DiscardedCaseException(DiscardReason reason) : Exception($
 /// 선택 기록: 갈래(lane)마다 선택의 순서와 Draw의 구간을 담는다. 한 줄짜리 순서만 가정하지 않으므로,
 /// 병렬 테스트의 스케줄 결정 같은 다른 종류의 선택이 같은 기록의 다른 갈래에 들어갈 수 있다(ADR draft-generator-api).
 /// </summary>
-internal sealed class ChoiceRecord(IReadOnlyDictionary<int, IReadOnlyList<Choice>> lanes, IReadOnlyDictionary<int, IReadOnlyList<Span>> spans)
+internal sealed class ChoiceRecord(IReadOnlyDictionary<int, IReadOnlyList<Choice>> lanes, IReadOnlyDictionary<int, IReadOnlyList<DrawRange>> ranges)
 {
-    static readonly IReadOnlyDictionary<int, IReadOnlyList<Span>> NoSpans = ReadOnlyDictionary<int, IReadOnlyList<Span>>.Empty;
+    static readonly IReadOnlyDictionary<int, IReadOnlyList<DrawRange>> NoRanges = ReadOnlyDictionary<int, IReadOnlyList<DrawRange>>.Empty;
 
     /// <summary>구간 없이 선택만 담은 기록. 재생하면 구간을 다시 만든다.</summary>
-    public ChoiceRecord(IReadOnlyDictionary<int, IReadOnlyList<Choice>> lanes) : this(lanes, NoSpans) { }
+    public ChoiceRecord(IReadOnlyDictionary<int, IReadOnlyList<Choice>> lanes) : this(lanes, NoRanges) { }
 
     internal IReadOnlyDictionary<int, IReadOnlyList<Choice>> Choices { get; } = lanes;
 
-    internal IReadOnlyDictionary<int, IReadOnlyList<Span>> SpanTable { get; } = spans;
+    internal IReadOnlyDictionary<int, IReadOnlyList<DrawRange>> RangeTable { get; } = ranges;
 
     /// <summary>선택이 있는 갈래, 번호 순.</summary>
     public IEnumerable<int> Lanes => Choices.Keys.Order();
 
     public IReadOnlyList<Choice> Lane(int lane) => Choices.TryGetValue(lane, out var choices) ? choices : [];
 
-    public IReadOnlyList<Span> Spans(int lane) => SpanTable.TryGetValue(lane, out var found) ? found : [];
+    public IReadOnlyList<DrawRange> Ranges(int lane) => RangeTable.TryGetValue(lane, out var found) ? found : [];
 }
 
 /// <summary>
@@ -89,14 +89,15 @@ internal sealed class ChoiceSource
 {
     public const int MainLane = 0;
 
-    /// <summary>갈래 하나에서 사례 하나가 쓸 수 있는 선택의 수. 끝없이 뽑는 생성기를 멈춘다. 값은 가설이고 축소 벤치마크로 다시 본다.</summary>
+    /// <summary>갈래 하나에서 사례 하나가 쓸 수 있는 선택의 수. 끝없이 뽑는 생성기를 멈춘다. 값은 측정 근거가 없는 가설이고 축소 벤치마크로 다시 본다.
+    /// 단위는 다르지만(우리는 선택 개수) Hypothesis의 버퍼 크기와 같은 값이라는 것을 비교 기록이 짚었다. 다시 정할 때 함께 본다.</summary>
     public const int DefaultBudget = 8192;
 
     sealed class LaneState(SplitMix64 random)
     {
         public SplitMix64 Random { get; } = random;
         public List<Choice> Choices { get; } = [];
-        public List<Span> Spans { get; } = [];
+        public List<DrawRange> Ranges { get; } = [];
         public Stack<int> Open { get; } = [];
     }
 
@@ -116,7 +117,7 @@ internal sealed class ChoiceSource
     /// <summary>seed에서 새로 뽑는다.</summary>
     public static ChoiceSource Random(ulong seed, int budget = DefaultBudget) => new(seed, null, budget);
 
-    /// <summary>기록을 재생한다. 기록이 모자라면 사례를 버린다(Overrun).</summary>
+    /// <summary>기록을 재생한다. 기록이 모자라면 사례를 버린다(Exhausted).</summary>
     public static ChoiceSource Replay(ChoiceRecord record, int budget = DefaultBudget)
     {
         ArgumentNullException.ThrowIfNull(record);
@@ -126,7 +127,7 @@ internal sealed class ChoiceSource
     /// <summary>지금까지 실제로 쓴 선택과 닫힌 구간.</summary>
     public ChoiceRecord Record => new(
         lanes.ToDictionary(lane => lane.Key, lane => (IReadOnlyList<Choice>)[.. lane.Value.Choices]),
-        lanes.ToDictionary(lane => lane.Key, lane => (IReadOnlyList<Span>)[.. lane.Value.Spans]));
+        lanes.ToDictionary(lane => lane.Key, lane => (IReadOnlyList<DrawRange>)[.. lane.Value.Ranges]));
 
     /// <summary>
     /// 0부터 max까지에서 선택 하나. 새로 뽑을 때는 <paramref name="sample"/>(없으면 고르게)로 뽑고,
@@ -136,7 +137,7 @@ internal sealed class ChoiceSource
     {
         var state = State(lane);
         var index = state.Choices.Count;
-        if (index >= budget) throw new DiscardedCaseException(DiscardReason.Overrun);
+        if (index >= budget) throw new DiscardedCaseException(DiscardReason.Exhausted);
 
         ulong value;
         if (replay is null)
@@ -146,7 +147,7 @@ internal sealed class ChoiceSource
         else
         {
             var recorded = replay.TryGetValue(lane, out var choices) ? choices : [];
-            if (index >= recorded.Count) throw new DiscardedCaseException(DiscardReason.Overrun);
+            if (index >= recorded.Count) throw new DiscardedCaseException(DiscardReason.Exhausted);
             value = Math.Min(recorded[index].Value, max);
         }
 
@@ -155,18 +156,18 @@ internal sealed class ChoiceSource
     }
 
     /// <summary>Draw 하나의 구간을 연다.</summary>
-    public void StartSpan(int lane)
+    public void OpenRange(int lane)
     {
         var state = State(lane);
         state.Open.Push(state.Choices.Count);
     }
 
     /// <summary>가장 안쪽의 열린 구간을 닫는다. 깊이는 닫은 뒤 남은 열린 구간의 수다.</summary>
-    public void EndSpan(int lane)
+    public void CloseRange(int lane)
     {
         var state = State(lane);
         var start = state.Open.Pop();
-        state.Spans.Add(new(start, state.Choices.Count, state.Open.Count));
+        state.Ranges.Add(new(start, state.Choices.Count, state.Open.Count));
     }
 
     LaneState State(int lane)

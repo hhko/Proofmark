@@ -2,7 +2,7 @@
 
 리뷰어: 별도 에이전트(Claude Opus 5.5, general-purpose 서브에이전트). 이 코드를 쓰지 않았고 고치지도 않았다
 원본: reference/copyleft/hypothesis 커밋 46ae1a2f1120ee3da33953e6a55c119bf274a366
-비교한 날: 2026-12-15
+비교한 날: 2026-12-15 (재검토)
 비교한 원본 파일: `hypothesis/src/hypothesis/internal/conjecture/data.py`, `choice.py`, `providers.py`, `utils.py`, `engine.py`(상수만)
 
 HEAD는 `git rev-parse HEAD`로 확인했고 고정 커밋과 같다. 원본 저장소의 Python 경로는 `hypothesis-python/`이 아니라 `hypothesis/`다. 원본은 읽기만 했다.
@@ -32,3 +32,13 @@ HEAD는 `git rev-parse HEAD`로 확인했고 고정 커밋과 같다. 원본 저
 - `DefaultBudget = 8192` (`Choices.cs:93`): 원본 `BUFFER_SIZE`와 같은 값이다. 단위는 다르다.
 
 실험 문서(`src/engine/experiments/archive/choice-sequence-shrink/README.md` 137행)는 이 세 가지를 이미 짚고 "제품 구현에서는 이름을 새로 정하고, 상한은 측정 근거로 다시 정한다"고 적었다. 제품 코드는 셋을 그대로 두었다. 저작권상 다시 쓸 의무는 아니지만 그 약속과 어긋나므로 다음을 권한다. `Span`은 다른 이름(예: `DrawRange`)으로 바꾸거나 남기는 이유를 적는다. `Overrun`은 `Exhausted`나 `BudgetExceeded`처럼 뜻을 드러내는 이름으로 바꾼다. `8192`는 축소 벤치마크로 잰 값으로 바꾸거나, 그때까지 원본과 값이 같다는 사실을 가설 주석에 적는다.
+
+## 재검토(2026-12-15)
+
+커밋 `4ca8ea8` 이후의 변경(`git diff 4ca8ea8 -- src/engine/src/Choices.cs`)을 다시 보았다. 위 표는 첫 검토 때의 이름으로 적혀 있다.
+
+- 이름 바꾸기: `Span` → `DrawRange` (`Choices.cs:12`), `Spans()`/`SpanTable` → `Ranges()`/`RangeTable` (`Choices.cs:43`, `50`), `StartSpan`/`EndSpan` → `OpenRange`/`CloseRange` (`Choices.cs:159-171`), `DiscardReason.Overrun` → `Exhausted` (`Choices.cs:18`). 두 파일에 `Span`, `Overrun`, `StartSpan`, `EndSpan`이 남아 있지 않다(grep). 원본의 `Span`/`start_span`/`stop_span`, `Status.OVERRUN`/`mark_overrun`과 겹치던 낱말이 없어졌다. 필드 `Start`/`End`/`Depth`는 구간의 정의에서 나오는 이름이라 그대로 두어도 된다. 판정: 식별자 축은 "닮지 않음"으로 바뀐다.
+- `DefaultBudget = 8192` (`Choices.cs:94`): 값은 그대로이고, 주석(`Choices.cs:92-93`)이 원본의 버퍼 크기와 값이 같다는 것과 다시 정할 예정임을 밝힌다. 첫 검토에서 권한 두 방법 가운데 하나를 따랐다. 값 하나는 표현이 아니므로 판정은 "아이디어만 같음"으로 둔다. 측정으로 다시 정할 일은 남아 있다.
+- 그 밖의 구조, 재생 규칙, 순서, 상수는 바뀌지 않았다.
+
+재검토 결론: 표현이 닮은 곳은 없다. 첫 검토의 세 가지 메모 가운데 이름 둘은 해결되었고, `8192`는 주석으로 드러냈으며 측정으로 다시 정할 일만 남았다.
