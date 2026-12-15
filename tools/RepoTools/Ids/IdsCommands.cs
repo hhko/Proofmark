@@ -283,7 +283,7 @@ internal static partial class IdsCommands
 
     /// <summary>
     /// 사람이 쓴 문장의 마일스톤 번호. 마일스톤의 내용은 계획 연결에서 계산되므로 번호를 산문에 적으면 다시 나눌 때 조용히 낡는다.
-    /// 생성 구역과 코드 블록은 보지 않는다. 버전 표기(`v1.0`)는 마일스톤이 아니라 출시 버전이다(순수 함수).
+    /// 생성 구역과 코드 블록은 보지 않는다. 버전 표기(`v1.0.0`)는 마일스톤이 아니라 출시 버전이다(순수 함수).
     /// </summary>
     internal static IEnumerable<string> MilestoneProseProblems(string path, string[] lines, IReadOnlySet<string> milestones)
     {

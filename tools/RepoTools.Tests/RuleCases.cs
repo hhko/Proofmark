@@ -51,7 +51,7 @@ internal static class RuleCases
     static readonly List<AdrScope> Scopes = [new("product", "P", "m", Ids.Ids.EvidenceClose), new("repo", "R", "m", Ids.Ids.FirstEnforcement)];
 
     /// <summary>사례용 증거 항목: 가짜 기준 a.b만 마일스톤이 있고, 나머지는 없다.</summary>
-    static string? Ev(string evidence) => evidence == "crit:a.b" ? "0.2" : null; // refs-ignore: 사례용 증거 항목
+    static string? Ev(string evidence) => evidence == "crit:a.b" ? "0.2.0" : null; // refs-ignore: 사례용 증거 항목
 
     static Adr Draft(string slug, string scope, string evidence = "") => new("", slug, $"ssot/adr/draft-{slug}.md", "T", [], [], scope, evidence); // refs-ignore: 사례용 가짜 초안
 
@@ -210,7 +210,7 @@ internal static class RuleCases
         Green(Rules.ReferenceSources, "repository SOURCES.md", () => One(ReferenceCommands.SourcesProblem(SourcesDoc(), Sources.Load()))),
 
         Red(Rules.MatrixData, "planned without milestone", () => LintMatrix(f => f with { Scope = "planned", Milestone = null, RoadmapLater = null })),
-        Red(Rules.MatrixData, "unknown criterion", () => LintMatrix(f => f with { Scope = "planned", Milestone = "0.1", RoadmapLater = null, Criteria = ["no.such"] })),
+        Red(Rules.MatrixData, "unknown criterion", () => LintMatrix(f => f with { Scope = "planned", Milestone = "0.1.0", RoadmapLater = null, Criteria = ["no.such"] })),
         Red(Rules.MatrixData, "package without a cell", () => LintMatrix(f => f with { Cells = f.Cells.Skip(1).ToDictionary() })),
         Red(Rules.MatrixData, "later not on the roadmap", () => LintMatrix(f => f with { Scope = "later", Milestone = null, Criteria = null, RoadmapLater = "no such item" })),
         Red(Rules.MatrixData, ".NET parity feature left undecided", () => LintMatrix(f => f with { Scope = "undecided", Milestone = null, Criteria = null })),
@@ -221,14 +221,14 @@ internal static class RuleCases
         Red(Rules.MilestonePlan, "unknown design", () => LintPlan("generators", f => f with { Design = "no-such" })),
         Red(Rules.MilestonePlan, "risk still open when its milestone is current", () => LintPlan("stateful", f => f, r => r with { Current = "0.7.0" }, new() { ["deterministic-scheduler"] = "proposed" })),
         Red(Rules.MilestonePlan, "feature serves nothing", () => LintPlan("generators", f => f with { Serves = null })),
-        Red(Rules.MilestonePlan, "two new designs in one milestone", () => LintPlan("statistics", f => f with { Milestone = "0.1" })),
-        Red(Rules.MilestonePlan, "first milestone misses a promise", () => LintPlan("red-proof", f => f with { Milestone = "0.2" })),
+        Red(Rules.MilestonePlan, "two new designs in one milestone", () => LintPlan("statistics", f => f with { Milestone = "0.1.0" })),
+        Red(Rules.MilestonePlan, "first milestone misses a promise", () => LintPlan("red-proof", f => f with { Milestone = "0.2.0" })),
         Red(Rules.MilestonePlan, "milestone adds features without a tutorial", () => LintPlan("generators", f => f, r => r with { Milestones = [.. r.Milestones.Select(x => x.Id == "0.2.0" ? x with { Tutorial = null } : x)] })),
         Red(Rules.MilestonePlan, "release with a design still in draft", () => Matrix.Plan.OpenDesigns(MatrixSource.Value, Roadmap.Value, "0.1.0")),
         Green(Rules.MilestonePlan, "repository plan", () => Matrix.Plan.Lint(MatrixSource.Value, Roadmap.Value, Criteria.Value, MatrixCommands.ExperimentStatus())),
-        Green(Rules.MilestonePlan, "release before any design starts", () => Matrix.Plan.OpenDesigns(MatrixSource.Value, Roadmap.Value, "pre-0.1")),
+        Green(Rules.MilestonePlan, "release before any design starts", () => Matrix.Plan.OpenDesigns(MatrixSource.Value, Roadmap.Value, "pre-0.1.0")),
         Red(Rules.MilestonePlan, "release while a decision's evidence item is due", () => Matrix.Plan.OpenEvidence([EvidenceDraft.Value], MatrixSource.Value, Criteria.Value, Roadmap.Value, EvidenceDue.Value)),
-        Green(Rules.MilestonePlan, "release before a decision's evidence item is due", () => Matrix.Plan.OpenEvidence([EvidenceDraft.Value], MatrixSource.Value, Criteria.Value, Roadmap.Value, "pre-0.1")),
+        Green(Rules.MilestonePlan, "release before a decision's evidence item is due", () => Matrix.Plan.OpenEvidence([EvidenceDraft.Value], MatrixSource.Value, Criteria.Value, Roadmap.Value, "pre-0.1.0")),
 
         Red(Rules.PathLink, "broken relative link", () => Links.Problems("docs/x.md", ["see [a](../nope.md)"], Links.Expand(["docs/x.md", "README.md"]), out _)),
         Red(Rules.PathLink, "existing path in a guide without a link", () => Links.Problems("README.md", ["see `docs/x.md`"], Links.Expand(["docs/x.md", "README.md"]), out _)),
@@ -258,10 +258,10 @@ internal static class RuleCases
         Green(Rules.LlmHarness, "llm experiment on the shared gate", () => Llm.LlmCommands.HarnessProblems("x", true, [("experiments/x/subjects.json", "{}"), ("experiments/x/h/H.csproj", "<ProjectReference Include=\"..\\..\\..\\tools\\LlmRun\\LlmRun.csproj\" />")])),
         Green(Rules.LlmHarness, "experiment without LLM", () => Llm.LlmCommands.HarnessProblems("x", false, [("experiments/x/h/Run.cs", "Process.Start(\"dotnet\")")])),
 
-        Red(Rules.ReleaseClose, "versions not re-checked and no tag", () => QualityCommands.CloseObligations("0.1", false, null, [])),
-        Red(Rules.ReleaseClose, "LLM subjects checked for an older milestone", () => QualityCommands.CloseObligations("0.2", true, "0.2", [("x", "0.1")])),
-        Green(Rules.ReleaseClose, "every closing duty done", () => QualityCommands.CloseObligations("0.2", true, "0.2", [("x", "0.2")], [], true, [], "0.2")),
-        Red(Rules.ReleaseClose, "GitHub settings not checked in this milestone", () => QualityCommands.CloseObligations("0.2", true, "0.2", [], [], true, [], "0.1")),
+        Red(Rules.ReleaseClose, "versions not re-checked and no tag", () => QualityCommands.CloseObligations("0.1.0", false, null, [])),
+        Red(Rules.ReleaseClose, "LLM subjects checked for an older milestone", () => QualityCommands.CloseObligations("0.2.0", true, "0.2.0", [("x", "0.1.0")])),
+        Green(Rules.ReleaseClose, "every closing duty done", () => QualityCommands.CloseObligations("0.2.0", true, "0.2.0", [("x", "0.2.0")], [], true, [], "0.2.0")),
+        Red(Rules.ReleaseClose, "GitHub settings not checked in this milestone", () => QualityCommands.CloseObligations("0.2.0", true, "0.2.0", [], [], true, [], "0.1.0")),
 
         Red(Rules.AdrScope, "front matter without scope", () => IdsCommands.ScopeProblems([new("0003", "x", "a.md", "T", [], [])], Scopes, (HashSet<string>)[], Ev)),
         Red(Rules.AdrScope, "scope with an acceptance event the tools do not judge", () => IdsCommands.ScopeProblems([], (List<AdrScope>)[new("x", "X", "m", "someday")], (HashSet<string>)[], Ev)),
@@ -274,11 +274,11 @@ internal static class RuleCases
         Green(Rules.AdrScope, "product draft outside bundles whose evidence is a criterion", () => IdsCommands.ScopeProblems([Draft("x", "product", "crit:a.b")], Scopes, (HashSet<string>)[], Ev)), // refs-ignore: 사례용 증거 항목
         Red(Rules.AdrFrozen, "scope changed after it was frozen", () => One(IdsCommands.FrozenProblem("a.md", "abc1234", "---\nscope: repo\n---\n# X\n본문\n", "---\nscope: product\n---\n# X\n본문\n"))),
         Green(Rules.AdrFrozen, "scope line added once to a frozen ADR", () => One(IdsCommands.FrozenProblem("a.md", "abc1234", "# X\n본문\n", "---\nscope: product\n---\n\n# X\n본문\n"))),
-        Red(Rules.ReleaseClose, "branch left open at close", () => QualityCommands.CloseObligations("0.2", true, "0.2", [], [], true, ["origin/x"])),
+        Red(Rules.ReleaseClose, "branch left open at close", () => QualityCommands.CloseObligations("0.2.0", true, "0.2.0", [], [], true, ["origin/x"])),
         Green(Rules.ReleaseClose, "tag named after the milestone closes it", () => QualityCommands.CloseObligations("0.2.0", QualityCommands.MilestoneTags("0.2.0", ["v0.1.0", "v0.2.0"]).Any(), "0.2.0", [], [], true, [], "0.2.0")),
         Red(Rules.ReleaseClose, "minor-only tag is not the release tag", () => QualityCommands.CloseObligations("0.2.0", QualityCommands.MilestoneTags("0.2.0", ["v0.2"]).Any(), "0.2.0", [], [], true, [], "0.2.0")),
         Red(Rules.ReleaseClose, "patch or pre-release tag belongs to another milestone", () => QualityCommands.CloseObligations("0.2.0", QualityCommands.MilestoneTags("0.2.0", ["v0.2.1", "v0.20.0", "v0.2.0-rc.1"]).Any(), "0.2.0", [], [], true, [], "0.2.0")),
-        Red(Rules.ReleaseClose, "release tag not on main", () => QualityCommands.CloseObligations("0.2", true, "0.2", [], [], false, [])),
+        Red(Rules.ReleaseClose, "release tag not on main", () => QualityCommands.CloseObligations("0.2.0", true, "0.2.0", [], [], false, [])),
         Red(Rules.CiGate, "CI workflow without doctor", () => Hooks.CiProblems(string.Join("\n", Hooks.CiRequired.Where(r => !r.Contains("doctor", StringComparison.Ordinal)).Append("os-a")), ["os-a"])),
         Red(Rules.CiGate, "CI step only in a comment", () => Hooks.CiProblems(string.Join("\n", Hooks.CiRequired.Select(r => r.Contains("doctor", StringComparison.Ordinal) ? "# " + r : r).Append("os-a")), ["os-a"])),
         Red(Rules.CiGate, "CI workflow misses an OS that branch protection requires", () => Hooks.CiProblems(string.Join("\n", Hooks.CiRequired), ["os-a"])),
@@ -299,7 +299,7 @@ internal static class RuleCases
         Red(Rules.GithubSettings, "rebase merge left on", () => GithubCommands.SettingsProblems(Gh, Gh with { AllowRebaseMerge = true })),
         Red(Rules.GithubSettings, "a required check missing", () => GithubCommands.SettingsProblems(Gh, Gh with { RequiredChecks = ["check (a)"] })),
         Green(Rules.GithubSettings, "settings equal, checks in another order", () => GithubCommands.SettingsProblems(Gh, Gh with { RequiredChecks = ["check (b)", "check (a)"] })),
-        Red(Rules.ReleaseClose, "repo draft left at close", () => QualityCommands.CloseObligations("0.2", true, "0.2", [], ["ssot/adr/draft-x.md"])),
+        Red(Rules.ReleaseClose, "repo draft left at close", () => QualityCommands.CloseObligations("0.2.0", true, "0.2.0", [], ["ssot/adr/draft-x.md"])),
 
         Red(Rules.CopyleftEvidence, "copyleft-inspired code without a record", () => IdsCommands.CopyleftEvidenceProblems([("src/engine/X.cs", "// idea: reference/copyleft/hypothesis/x.py")], _ => null)),
         Red(Rules.CopyleftEvidence, "record without reviewer", () => IdsCommands.CopyleftEvidenceProblems([("src/engine/X.cs", "// idea: reference/copyleft/hypothesis/x.py")], _ => "원본: abc1234\n")),

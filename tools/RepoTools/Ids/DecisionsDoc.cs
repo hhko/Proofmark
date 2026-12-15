@@ -30,7 +30,7 @@ internal static partial class Ids
         return $"{BannerStart}\n> {string.Join(" ", parts)}\n{BannerEnd}\n";
     }
 
-    /// <summary>한 줄에서 마일스톤 식별자로 읽히는 토큰(맨 번호, `ms:` 표기). 버전 표기 v0.1, 1.0.0, MPL-2.0 같은 것은 아니다(순수 함수).</summary>
+    /// <summary>한 줄에서 마일스톤 식별자로 읽히는 토큰(맨 번호, `ms:` 표기). 버전 표기 v0.1.0, v1.0.0, MPL-2.0 같은 것은 아니다(순수 함수).</summary>
     public static IEnumerable<string> MilestoneMentions(string line, IReadOnlySet<string> milestones) =>
         MilestoneToken().Matches(line).Select(m => m.Groups["id"].Value).Where(milestones.Contains);
 

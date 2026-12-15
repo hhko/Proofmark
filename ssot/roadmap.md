@@ -14,7 +14,7 @@
 - **결정적인 것은 다시 계산하고, 재현할 수 없는 것만 기록합니다.** 출시 때 모든 지표의 값을 `releases/<version>.json`에 스냅샷으로 남깁니다. 결정적 지표는 태그에서 다시 계산해 검증하고, LLM 실행과 사람 관찰과 성능 수치는 기록이 유일한 원천입니다.
 - **비교는 같은 조건끼리만 합니다.** 지표 정의(definitionVersion), 측정 장비 해시, 기준선, LLM 모델과 effort, 파일 형식 버전이 모두 같은 값끼리만 비교합니다.
 - **자기 적용.** 추적 마일스톤부터 Proofmark 자신의 요구사항과 이 기준들을 `*.req.md`로 옮겨, 출시 판정도 Proofmark가 합니다. 판정 형태 `{id, verdict, evidence[]}`는 처음부터 JSON 리포트와 같게 둡니다.
-- **정식 출시 전에는 API가 바뀔 수 있습니다.** `v1.0`부터 SemVer로 공개 API를 지킵니다.
+- **정식 출시 전에는 API가 바뀔 수 있습니다.** `v1.0.0`부터 SemVer로 공개 API를 지킵니다.
 
 ## 고객
 
@@ -56,7 +56,7 @@
 | 0.9.0 | 출시 후보 | 처음 보는 사람이 모든 튜토리얼을 끝까지 해내고, 공개 API를 동결한다 |  |  | `promise:determinism`, `promise:no-vacuous-pass`, `promise:red-first` | `cust:dev`, `cust:pair`, `cust:agent`, `cust:reviewer` | `ux.human-calibration`, `ux.ttfhw`, `ux.brownfield`, `ux.errors`, `pkg.aot`, `api.freeze`, `license.audit`, `pkg.contents` | 기능 0 · 기준 8 · 새 설계 0 · 수락할 결정 0 |
 | 1.0.0 | 정식 출시 | NuGet 공개, SemVer 시작. 모든 기준 통과 |  |  | `promise:determinism`, `promise:no-vacuous-pass`, `promise:red-first` | `cust:dev`, `cust:pair`, `cust:agent`, `cust:reviewer` |  |  |
 
-1.0 이후 후보: MCP 서버(CLI 계약을 감싼 것), Microsoft.Testing.Platform 확장, Kiro/Spec Kit/OpenSpec 요구사항 가져오기, 유도 생성(targeted, coverage-guided, 퍼저 연동), 부가 오라클(metamorphic, 차분, 성능 비교), Proofmark로 저장소 도구 검증(같은 저장소 상태면 같은 판정을 property로), 결정적 장애 도우미(장애를 선택 기록에 넣어 seed로 재현하고 축소, 그 전에는 상태 테스트의 fake로 장애 처리 요구사항을 검사), 확률 요구사항(실패율 상한을 요구하는 요구사항이 실제로 나오면), 장애·변이 차원까지 한 선택 기록으로 축소(장애 도우미와 자체 변이 도구가 생긴 뒤).
+1.0.0 이후 후보: MCP 서버(CLI 계약을 감싼 것), Microsoft.Testing.Platform 확장, Kiro/Spec Kit/OpenSpec 요구사항 가져오기, 유도 생성(targeted, coverage-guided, 퍼저 연동), 부가 오라클(metamorphic, 차분, 성능 비교), Proofmark로 저장소 도구 검증(같은 저장소 상태면 같은 판정을 property로), 결정적 장애 도우미(장애를 선택 기록에 넣어 seed로 재현하고 축소, 그 전에는 상태 테스트의 fake로 장애 처리 요구사항을 검사), 확률 요구사항(실패율 상한을 요구하는 요구사항이 실제로 나오면), 장애·변이 차원까지 한 선택 기록으로 축소(장애 도우미와 자체 변이 도구가 생긴 뒤).
 <!-- /generated:milestones -->
 
 ## 설계 묶음
