@@ -38,7 +38,10 @@ git으로 추적합니다. 사람이 편집하고 리뷰합니다.
 | `ssot/schemas` | 원본 JSON의 스키마(ssot validate) |  |
 | `docs` | 저장소 전체의 설명 문서(원본 아님). 두 컴포넌트 이상에 걸치는 것만 |  |
 | `src` | 제품 컴포넌트 |  |
-| `src/*` | 컴포넌트 하나: 프로젝트, 테스트, 벤치마크, docs/를 함께 둠(지역성) |  |
+| `src/*` | 컴포넌트 하나: 프로젝트, 테스트, 벤치마크, docs/를 함께 둠(지역성). 프로젝트는 역할별 폴더(src, gen, tests)에 둠(dotnet/runtime의 src/libraries/<Lib> 방식) |  |
+| `src/*/src` | 컴포넌트의 런타임 프로젝트(net11.0). 프로젝트가 하나면 이 폴더에 바로 둠 |  |
+| `src/*/gen` | 컴파일러가 불러오는 소스 생성기와 분석기(netstandard2.0, IsRoslynComponent). 따로 패키지를 내지 않고 런타임 프로젝트의 패키지에 들어감 |  |
+| `src/*/tests` | 컴포넌트의 테스트 프로젝트와 측정 장비. 테스트 프로젝트마다 하위 폴더 하나(예: Proofmark.Tests, 프레임워크별 프로젝트) |  |
 | `src/*/docs/research` | 컴포넌트 조사 노트. 라이브러리별 노트는 libraries/<references.json의 dir>.md. 날짜 있는 스냅숏(머리에 기준 커밋), 규칙의 원천이 아님 |  |
 | `src/*/benchmarks` | 그 컴포넌트를 재는 측정 장비(하니스, 말뭉치, 에이전트 과제). 측정 대상과 함께 바뀜 |  |
 | `src/*/benchmarks/baselines` | 사람이 승인한 벤치마크 기준값. 측정 커밋, 머신, SDK를 함께 기록 |  |

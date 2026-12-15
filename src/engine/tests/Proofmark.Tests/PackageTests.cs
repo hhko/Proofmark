@@ -11,7 +11,7 @@ namespace Proofmark.Tests;
 [TestClass]
 public sealed class PackageTests
 {
-    const string EngineProject = "src/engine/Proofmark/Proofmark.csproj";
+    const string EngineProject = "src/engine/src/Proofmark.csproj";
 
     [TestMethod]
     public void Engine_is_built_as_trimmable()
