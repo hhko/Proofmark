@@ -54,5 +54,6 @@
 | 37 | 2026-12-15 | `release check`는 출시 태그를 `v<마일스톤>`(`v0.1`)으로 찾고, `release.yml`은 `v<major>.<minor>.<patch>`만 받으며 MinVer도 SemVer 태그만 버전으로 읽는다. 지금대로면 어느 태그를 달아도 둘 중 하나가 실패해 마일스톤을 닫을 수 없다. 이슈 #58에서 고친다. 처음에는 검사가 `v0.1.<patch>`를 찾게 했다가(2ea3f0f), 마일스톤 ID를 출시 버전과 같게 바꿔 짝짓기 규칙을 없앴다 | f1f6902 | `release check#close` |
 | 38 | 2026-12-15 | 제품 컴포넌트는 dotnet/runtime처럼 역할별 폴더(`src`, `gen`, `tests`)로 나눴지만(Q328, #66) `tools/`는 프로젝트 이름 폴더 그대로다. 도구마다 프로젝트가 하나라 지금은 얻는 것이 적고, `tools/` 경로를 적은 파일이 22개(수락한 ADR 2개 포함)라 동결 중에 옮기지 않는다. 동결이 풀리면 같은 구조로 옮길지 다시 본다 | 없음 | 열림 |
 | 39 | 2026-12-15 | 마일스톤 ID를 `0.1.0`처럼 SemVer로 바꾸자, 다른 규격의 버전("Conventional Commits 1.0.0")을 `refs check#milestone-prose`가 마일스톤 `1.0.0`으로 읽어 커밋을 막았다. 버전은 `v1.0.0`처럼 `v`를 붙여 쓰는 규칙을 `docs/how-we-work.md`와 검사 안내에 더했다 | f1f6902 | `refs check#milestone-prose` |
+| 40 | 2026-12-15 | `adr accept`가 문서와 C# 파일의 초안 이름만 새 번호로 바꾸고, `.github/workflows/*.yml`, `Directory.Build.props`, `*.csproj`의 주석은 그대로 둔다. `refs check`도 이 파일들을 보지 않아 낡은 이름이 남아도 알리지 않는다. `ADR 0021`을 수락할 때 세 곳을 손으로 고쳤다 | 없음 | 열림 |
 
 보류 집합 밖이지만 함께 적어 둡니다. 도구 프로젝트 `tools/RepoTools/RepoTools.csproj`는 저장소를 처음 만든 커밋(4c55079)부터 8번과 같은 이유로 열리지 않았고, 2462e29에서 지웠습니다.
