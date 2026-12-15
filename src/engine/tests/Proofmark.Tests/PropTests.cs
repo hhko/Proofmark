@@ -200,12 +200,47 @@ public sealed class PropTests
         Assert.AreEqual(FailureUnder("en-US"), FailureUnder("ko-KR"));
     }
 
-    [TestMethod]
-    public void Public_entry_names_the_property_from_its_caller_until_the_generator_does()
+    /// <summary>이 테스트 프로젝트에도 소스 생성기가 붙어 있어, [Proposition] 메서드의 Prop.Check가 생성된 ID를 받는다.</summary>
+    [TestMethod, Proposition]
+    public void Public_entry_uses_the_generated_property_ID()
     {
         var failure = Assert.ThrowsExactly<PropertyFailedException>(() => Prop.Check(d => Assert.Fail("always")));
 
-        Assert.AreEqual("PropTests.Public_entry_names_the_property_from_its_caller_until_the_generator_does", failure.PropertyId);
+        Assert.AreEqual("Proofmark.Tests.PropTests.Public_entry_uses_the_generated_property_ID", failure.PropertyId);
+        Assert.AreEqual(Prop.SeedFor(failure.PropertyId), failure.Seed);
+    }
+
+    [TestMethod, Proposition(Id = "proofmark.tests.fixed-id")]
+    public void Public_entry_uses_an_explicit_property_ID()
+    {
+        var failure = Assert.ThrowsExactly<PropertyFailedException>(() => Prop.Check(d => Assert.Fail("always")));
+
+        Assert.AreEqual("proofmark.tests.fixed-id", failure.PropertyId);
+    }
+
+    [TestMethod, Proposition]
+    public async Task Async_public_entry_uses_the_generated_property_ID()
+    {
+        var failure = await Assert.ThrowsExactlyAsync<PropertyFailedException>(() => Prop.CheckAsync((d, _) => throw new InvalidOperationException("always")));
+
+        Assert.AreEqual("Proofmark.Tests.PropTests.Async_public_entry_uses_the_generated_property_ID", failure.PropertyId);
+    }
+
+    /// <summary>[Proposition]이 없으면 생성된 ID가 없다. 임시 ID를 지어내지 않고 멈춘다.</summary>
+    [TestMethod]
+    public void Public_entry_outside_a_proposition_is_rejected()
+    {
+        var error = Assert.ThrowsExactly<InvalidOperationException>(() => Prop.Check(_ => { }));
+
+        StringAssert.Contains(error.Message, "[Proposition]");
+    }
+
+    [TestMethod, Proposition]
+    public void Generated_IDs_are_registered()
+    {
+        CollectionAssert.IsSubsetOf(
+            new[] { "Proofmark.Tests.PropTests.Public_entry_uses_the_generated_property_ID", "proofmark.tests.fixed-id" },
+            PropertyRegistry.Ids.ToList());
     }
 
     [TestMethod]
