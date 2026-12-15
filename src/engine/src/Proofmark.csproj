@@ -20,6 +20,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- 선택 기록 같은 내부 형식을 엔진 테스트가 직접 검사한다. -->
+    <InternalsVisibleTo Include="Proofmark.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- 생성기를 먼저 빌드하게 하되 엔진의 참조로 넣지는 않는다. 사용자 프로젝트에서는 패키지가 분석기로 붙인다. -->
     <ProjectReference Include="../gen/Proofmark.Generators.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
   </ItemGroup>
