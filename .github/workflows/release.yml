@@ -47,7 +47,7 @@ jobs:
           version="${tag#v}"
           if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "tag must be v<major>.<minor>.<patch>: $tag"; exit 1; fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "milestone=${version%.*}" >> "$GITHUB_OUTPUT"
+          echo "milestone=$version" >> "$GITHUB_OUTPUT"
 
       - name: 태그가 main의 역사에 있는가
         run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main

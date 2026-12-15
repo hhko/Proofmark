@@ -79,7 +79,7 @@ internal static partial class Evidence
                     experiments.Add(value[4..]);
                     break;
                 case RequirementKey when RequirementForm().IsMatch(value):
-                    // 요구사항 등록부(*.req.md)는 0.3에서 생긴다. 그때까지는 형식만 본다.
+                    // 요구사항 등록부(*.req.md)는 0.3.0에서 생긴다. 그때까지는 형식만 본다.
                     break;
                 case CriterionKey or ExperimentKey or RequirementKey:
                     problems.Add(Rules.Tag(Rules.CommitEvidenceRef, Msg.T("commits.evidenceUnknown", ("key", key), ("value", value))));

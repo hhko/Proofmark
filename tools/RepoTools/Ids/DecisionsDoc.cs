@@ -34,7 +34,7 @@ internal static partial class Ids
     public static IEnumerable<string> MilestoneMentions(string line, IReadOnlySet<string> milestones) =>
         MilestoneToken().Matches(line).Select(m => m.Groups["id"].Value).Where(milestones.Contains);
 
-    [GeneratedRegex(@"(?<![A-Za-z0-9_.\-/])(?<id>pre-\d+\.\d+|\d+\.\d+)(?![A-Za-z0-9_.%]|\.\d)")]
+    [GeneratedRegex(@"(?<![A-Za-z0-9_.\-/])(?<id>pre-\d+\.\d+\.\d+|\d+\.\d+\.\d+)(?![A-Za-z0-9_.%]|\.\d)")]
     private static partial Regex MilestoneToken();
 
     /// <summary>docs/decisions.md: ADR 목록과 관계. 지금 지킬 규칙은 AGENTS.md와 ssot/가 소유하므로 여기에는 주제 색인을 두지 않는다.</summary>

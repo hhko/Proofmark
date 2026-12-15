@@ -137,7 +137,7 @@ sequenceDiagram
 **GitHub 설정도 원본이 있습니다.** 브랜치 보호와 병합 방식은 GitHub에 있어서 저장소의 검사가 직접 읽지 못합니다. 그래서 기대하는 값을 [`ssot/github.json`](../ssot/github.json)에 두고, `dotnet tasks.cs -- github check`가 `gh`로 실제 설정을 읽어 비교합니다. 같으면 그 마일스톤에서 확인했다는 기록(`checkedFor`)을 남기고, `release check`가 마일스톤을 닫을 때 이 기록을 봅니다. 네트워크와 인증이 필요해서 doctor는 이 검사를 돌리지 않습니다.
 
 **GitHub의 마일스톤, 이슈, Project는 원본을 비추는 뷰입니다.** 계획의 원본은 [`ssot/`](../ssot/README.md)에 있고, GitHub 화면은 그것을 사람이 보기 쉽게 옮긴 것입니다. 둘이 다르면 원본이 맞고, GitHub 쪽을 원본에 맞춥니다. 조사는 [`docs/research/github-operations.md`](research/github-operations.md)에 있습니다.
-- **마일스톤:** 우리 마일스톤 하나가 GitHub 마일스톤 하나입니다. 제목은 커밋 제목처럼 영어로 `v<버전> <title>`(예: `v0.1 Walking skeleton`)이고, `title`은 [`ssot/roadmap.json`](../ssot/roadmap.json)에 있습니다. 설명은 한국어로 이름과 목표를 적습니다. 기한은 두지 않고, 그 버전을 출시하면 닫습니다. PR 절차를 만들기 전에 닫힌 첫 실험 단계도 닫힌 마일스톤으로 두고, 그 기록은 PR이 아니라 태그를 가리킵니다.
+- **마일스톤:** 우리 마일스톤 하나가 GitHub 마일스톤 하나입니다. 제목은 커밋 제목처럼 영어로 `v<버전> <title>`(예: `v0.1.0 Walking skeleton`)이고, `title`은 [`ssot/roadmap.json`](../ssot/roadmap.json)에 있습니다. 설명은 한국어로 이름과 목표를 적습니다. 기한은 두지 않고, 그 버전을 출시하면 닫습니다. PR 절차를 만들기 전에 닫힌 첫 실험 단계도 닫힌 마일스톤으로 두고, 그 기록은 PR이 아니라 태그를 가리킵니다.
 - **PR에 마일스톤을 답니다.** PR을 열 때 `current`의 마일스톤을 답니다(`gh pr create --milestone "v<버전> <title>"`). 진척은 Project의 이슈 보기(PR 제외)에서 닫힌 이슈의 비율로 읽습니다. 판정의 원본은 그래도 `release check`이고, 이슈를 닫았는데 그 항목이 `release check`에 남아 있으면 이슈를 다시 엽니다.
 - **시작한 날과 닫은 날은 계산합니다.** 시작은 `current`가 그 마일스톤으로 옮겨진 커밋의 날짜, 닫은 날은 그 버전 태그의 날짜입니다. 원본에 날짜 필드를 따로 두지 않습니다. 기한이 없는 마일스톤이 닫히지 않는 위험은 이 두 날짜를 기준선으로 잰 뒤 시간 예산을 가설로 둘지 정합니다(`ADR 0006`).
 - **마일스톤의 일은 목표 항목에서 나온 이슈로 미리 정합니다.** 일을 하다 드러난 부족함이 다음 일이 되면, 목표가 아니라 일이 일을 만듭니다(holdout 35번). 그래서 마일스톤을 시작하기 전에 그 마일스톤의 목표 항목마다 이슈를 하나 만듭니다. 목표 항목은 `release check`가 셉니다(기준, 수락할 결정, 닫기 의무). 튜토리얼처럼 여러 기준을 꿰는 큰 일은 하위 이슈로 나눕니다. 에이전트가 목록 초안을 쓰고, 메인테이너가 승인한 뒤에 시작합니다.
@@ -416,7 +416,7 @@ flowchart TB
 ```
 
 - 비교 버전이 낡았으면 [`ssot/feature-matrix.json`](../ssot/feature-matrix.json)을 갱신하고 `matrix render`를 돌린 뒤 `reference outdated`를 다시 돌립니다. 새 모델이 나왔으면 평가 대상을 더해 다시 잽니다.
-- 출시 태그는 SemVer `v<major>.<minor>.<patch>`이고, 마일스톤은 그 앞 두 자리입니다. 마일스톤 0.1은 `v0.1.0`으로 닫히고 패치 출시는 `v0.1.1`입니다. `release check`, `release.yml`, MinVer가 같은 형식을 씁니다.
+- 마일스톤 하나가 출시 하나입니다. 마일스톤 ID는 SemVer `<major>.<minor>.<patch>`이고, 출시 태그는 `v<마일스톤>`, NuGet 버전도 같은 번호입니다. `release check`, `release.yml`, MinVer가 같은 번호를 씁니다. 출시 뒤 패치가 필요해지면 그때 서비스 마일스톤(`0.1.x`)을 만듭니다.
 - 출시 태그와 `current` 이동은 메인테이너가 따로 지시할 때만 합니다([`AGENTS.md`](../AGENTS.md)). 태그가 가리키는 커밋에서 `release check`가 남은 일 0이었는지는 도구가 보지 않으므로 리뷰가 봅니다.
 - **릴리스 노트는 닫는 PR에서 씁니다.** `releases/<버전>.md`(영문, 기본)와 `releases/<버전>.ko.md`(한국어)를 함께 더합니다. 각 파일의 첫 줄은 상대 언어 파일을 태그 고정 링크(`https://github.com/hhko/Proofmark/blob/v<버전>/releases/<파일>`)로 가리킵니다. 영문 파일은 GitHub 릴리스 본문과 NuGet의 릴리스 노트에 그대로 들어가는데, nuget.org는 Markdown을 그리지 않으므로 제목, 목록, 절대 URL만 쓰고 표, 이미지, 상대 링크는 쓰지 않습니다.
 - **태그를 push하면 [`release.yml`](../.github/workflows/release.yml)이 냅니다.** 태그가 main에 있는지, 그 마일스톤의 `release check`가 0인지, 노트 두 파일과 링크와 형식, 패키지 버전(MinVer가 태그에서 계산)을 확인한 뒤, environment `release`에서 메인테이너가 승인하면 GitHub 릴리스 초안을 만들고 NuGet에 신뢰 게시로 올린 뒤 릴리스를 공개합니다. nuget.org에 올린 버전은 지울 수 없으므로 승인 단계가 마지막 확인입니다(`ADR draft-release-publishing`).

@@ -540,7 +540,7 @@ internal static partial class IdsCommands
         }
         foreach (Match m in BareTypedRef().Matches(fixedLine))
             P(Msg.T("refs.typedBacktick", ("p", m.Groups["t"].Value)));
-        // 요구사항(0.3)은 아직 실재를 볼 원본이 없으므로 형식만 본다: `req~이름~리비전`.
+        // 요구사항(0.3.0)은 아직 실재를 볼 원본이 없으므로 형식만 본다: `req~이름~리비전`.
         foreach (Match m in prose ? ReqRef().Matches(fixedLine) : Enumerable.Empty<Match>())
             if (!m.Value.Any(ch => ch is '<' or '…' or '.' or > (char)127) && !ReqForm().IsMatch(m.Value)) P(Msg.T("refs.badReq", ("mValue", m.Value)));
         return problems;

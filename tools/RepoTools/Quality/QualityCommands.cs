@@ -78,14 +78,14 @@ internal static class QualityCommands
     /// </summary>
     /// <summary>
     /// 마일스톤을 닫는 의무(순수 함수). 사람이 기억할 절차가 아니라, 도구가 남긴 기록과 git 태그에서 계산한다.
-    /// 비교표 재확인(reference outdated가 기록), LLM 평가 대상 재확인(llm outdated가 기록), 마지막으로 v&lt;마일스톤&gt;.&lt;patch&gt; 태그.
+    /// 비교표 재확인(reference outdated가 기록), LLM 평가 대상 재확인(llm outdated가 기록), 마지막으로 v&lt;마일스톤&gt; 태그.
     /// </summary>
     /// <summary>
-    /// 마일스톤의 출시 태그(순수 함수). 출시 태그는 SemVer `v&lt;major&gt;.&lt;minor&gt;.&lt;patch&gt;`이고 마일스톤은 그 앞 두 자리다(ADR draft-release-publishing).
-    /// 그래서 마일스톤 0.1은 v0.1.0, v0.1.1처럼 패치까지 붙은 태그로 닫힌다. 릴리스 워크플로와 MinVer가 같은 형식을 쓴다.
+    /// 마일스톤의 출시 태그(순수 함수). 마일스톤 하나가 출시 하나이고, 마일스톤 ID가 SemVer라서 출시 태그는 정확히 v&lt;마일스톤&gt;이다(ADR draft-release-publishing).
+    /// 릴리스 워크플로와 MinVer가 같은 번호를 쓴다. 출시 뒤의 패치는 서비스 마일스톤의 태그다.
     /// </summary>
     internal static IEnumerable<string> MilestoneTags(string target, IEnumerable<string> tags) =>
-        tags.Where(t => System.Text.RegularExpressions.Regex.IsMatch(t, $@"^v{System.Text.RegularExpressions.Regex.Escape(target)}\.(0|[1-9]\d*)$"));
+        tags.Where(t => t == "v" + target);
 
     internal static IEnumerable<string> CloseObligations(string target, bool tagExists, string? matrixCheckedFor, IEnumerable<(string Id, string? CheckedFor)> llm, IEnumerable<string>? repoDrafts = null, bool tagOnMain = true, IEnumerable<string>? branches = null, string? githubCheckedFor = null)
     {

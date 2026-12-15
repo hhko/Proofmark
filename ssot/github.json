@@ -25,5 +25,5 @@
     { "name": "red-first", "color": "f2a600", "description": "Promise 3: only a failure seen first counts as evidence" },
     { "name": "parity", "color": "008a17", "description": "Parity with existing PBT libraries" }
   ],
-  "checkedFor": "0.1"
+  "checkedFor": "0.1.0"
 }

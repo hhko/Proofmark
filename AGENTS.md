@@ -39,7 +39,7 @@
 
 ## 커밋
 
-Conventional Commits 1.0.0과 일곱 규칙(cbea.ms)을 따릅니다. 제목은 영어, 본문은 한국어. 형식(type, scope, 길이, 줄바꿈, 본문 언어)은 `commit-msg` hook과 doctor가 검사하고, 목록은 `rules`가 보여 줍니다.
+Conventional Commits v1.0.0과 일곱 규칙(cbea.ms)을 따릅니다. 제목은 영어, 본문은 한국어. 형식(type, scope, 길이, 줄바꿈, 본문 언어)은 `commit-msg` hook과 doctor가 검사하고, 목록은 `rules`가 보여 줍니다.
 - 제목은 명령형으로, 본문은 어떻게가 아니라 무엇과 왜를 씁니다. 꼬리말(`Co-Authored-By:` 등)은 맨 끝에 git trailer 형식으로. (검사: 리뷰)
 - 메인테이너가 요청할 때만 커밋합니다. 커밋을 요청받으면 브랜치 push와 PR 열기까지 합니다. 출시 태그를 달거나 `ssot/roadmap.json`의 `current`를 옮기는 일은 병합처럼 메인테이너가 따로 지시할 때만 합니다. `hooks install`이 `push.followTags`를 켜 두므로, 지시 없이 주석 태그를 만들지 않습니다. (검사: 리뷰)
 
