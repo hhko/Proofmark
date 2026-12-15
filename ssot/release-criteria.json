@@ -6,7 +6,7 @@
       "id": "det.same-seed",
       "category": "determinism",
       "promise": "determinism",
-      "milestone": "0.1",
+      "milestone": "0.1.0",
       "question": "같은 seed는 어디서든 같은 판정을 내는가?",
       "definition": "{win-x64, linux-x64, linux-arm64, osx-arm64} × {net11.0 GA, 최신 패치}에서 각 100회 실행한 결과(choice sequence, 판정, 축소 결과, 리포트 JSON)가 바이트 단위로 같다. 사용자 property 안의 float 연산은 보장 범위 밖",
       "definitionVersion": 1,
@@ -28,7 +28,7 @@
       "id": "det.replay-token",
       "category": "determinism",
       "promise": "determinism",
-      "milestone": "0.1",
+      "milestone": "0.1.0",
       "question": "실패 리포트의 재현 토큰으로 다른 OS에서 같은 반례를 얻는가?",
       "definition": "재현 토큰을 다른 OS에서 실행해 같은 최소 반례를 얻은 비율",
       "definitionVersion": 1,
@@ -49,7 +49,7 @@
       "id": "det.regression-memory",
       "category": "determinism",
       "promise": "determinism",
-      "milestone": "0.2",
+      "milestone": "0.2.0",
       "question": "저장된 반례를 잊거나 조용히 버리지 않는가?",
       "definition": "생성기가 그대로면 저장된 반례를 다음 실행에서 먼저 재현한다. 생성기 변경 말뭉치(필드 추가, 범위 확장, 필터 추가, 순서 변경)에서 재현할 수 없게 된 반례는 stale로 보고하고 exit 2를 낸다",
       "definitionVersion": 1,
@@ -70,7 +70,7 @@
       "id": "det.no-ambient",
       "category": "determinism",
       "promise": "determinism",
-      "milestone": "0.1",
+      "milestone": "0.1.0",
       "question": "기본 설정에서 시계, 환경, 스레드 순서가 결과를 바꾸는가?",
       "definition": "시계, 환경 변수, 스레드 수, 호스트 테스트 프레임워크의 병렬 실행과 테스트 순서 무작위화를 바꿔 실행해도 결과가 같다",
       "definitionVersion": 2,
@@ -99,7 +99,7 @@
       "id": "det.parallel-replay",
       "category": "determinism",
       "promise": "determinism",
-      "milestone": "0.8",
+      "milestone": "0.8.0",
       "question": "병렬 property의 실패를 seed 하나로 한 번에 재현하는가?",
       "definition": "알려진 경합이 있는 병렬 property를 재현 토큰으로 다시 돌리면 첫 실행에서 실패하고, 스케줄 기록, 축소 결과, 리포트 JSON이 처음 실행과 바이트 단위로 같다. 실패가 다시 날 때까지 재시도하는 방식은 통과로 보지 않는다",
       "definitionVersion": 1,
@@ -121,7 +121,7 @@
       "id": "shrink.vs-cscheck",
       "category": "shrinking",
       "promise": "determinism",
-      "milestone": "0.2",
+      "milestone": "0.2.0",
       "question": "shrinking-challenge에서 CsCheck보다 덜 줄이는 과제가 있는가?",
       "definition": "jlink/shrinking-challenge 13과제 × 고정 seed 100개. 과제마다 평균 반례 크기를 기준 라이브러리와 비교",
       "definitionVersion": 2,
@@ -151,7 +151,7 @@
       "id": "shrink.minimal",
       "category": "shrinking",
       "promise": "determinism",
-      "milestone": "0.1",
+      "milestone": "0.1.0",
       "question": "알려진 최소 반례에 도달하는 과제가 기준 라이브러리 이상인가?",
       "definition": "과제마다 알려진 최소 반례를 명시하고, seed의 95% 이상이 그 반례에 도달한 과제 수를 센다",
       "definitionVersion": 2,
@@ -180,7 +180,7 @@
       "id": "shrink.cost",
       "category": "shrinking",
       "promise": "determinism",
-      "milestone": "0.2",
+      "milestone": "0.2.0",
       "question": "축소 호출 수가 기준 라이브러리에 비해 감당할 만한가?",
       "definition": "축소 중 property 호출 수의 과제별 비율(Proofmark / 기준 라이브러리)",
       "definitionVersion": 2,
@@ -210,7 +210,7 @@
       "id": "ux.tutorial-runs",
       "category": "usability",
       "promise": null,
-      "milestone": "0.1",
+      "milestone": "0.1.0",
       "question": "튜토리얼의 코드가 지금도 동작하는가?",
       "definition": "docs/tutorials의 모든 코드 조각이 examples에서 끌어온 것이고, CI에서 빌드, 실행된다",
       "definitionVersion": 2,
@@ -239,7 +239,7 @@
       "id": "ux.persona-walkthrough",
       "category": "usability",
       "promise": null,
-      "milestone": "0.2",
+      "milestone": "0.2.0",
       "question": "문서만 읽은 LLM 페르소나가 그 마일스톤까지의 튜토리얼 과제를 끝내는가?",
       "definition": "그 마일스톤까지의 모든 튜토리얼(골격의 T1 포함)을 걷는다. 페르소나(지식 시나리오 × 모델·effort) 3종 × k=3회, 두 업체 모델. 성공, 턴, 토큰, 오류, 문서에 없어서 막힌 지점을 기록",
       "definitionVersion": 2,
@@ -279,7 +279,7 @@
       "id": "ux.persona-discrimination",
       "category": "usability",
       "promise": null,
-      "milestone": "0.3",
+      "milestone": "0.3.0",
       "question": "페르소나 축이 실제로 사용자를 구분하는가?",
       "definition": "초급·중급·고급 페르소나의 성공률과 막힌 지점 분포가 서로 다른가. ux.persona-walkthrough 실행 결과를 재사용하므로 추가 LLM 비용 없음",
       "definitionVersion": 1,
@@ -304,7 +304,7 @@
       "id": "repo.doctor",
       "category": "release",
       "promise": null,
-      "milestone": "0.1",
+      "milestone": "0.1.0",
       "question": "저장소 규칙과 테스트가 지켜지는가?",
       "definition": "dotnet tasks.cs -- doctor와 전체 테스트가 지원 OS에서 통과",
       "definitionVersion": 1,
@@ -325,7 +325,7 @@
       "id": "contract.schema",
       "category": "contract",
       "promise": null,
-      "milestone": "0.3",
+      "milestone": "0.3.0",
       "question": "에이전트가 의존할 리포트 계약이 고정되어 있는가?",
       "definition": "JSON 리포트 스키마가 버전과 함께 공개되고, exit code 0/1/2가 문서와 테스트로 고정된다",
       "definitionVersion": 1,
@@ -346,7 +346,7 @@
       "id": "contract.tokens",
       "category": "contract",
       "promise": null,
-      "milestone": "0.3",
+      "milestone": "0.3.0",
       "question": "실패 리포트가 에이전트에게 짧고 충분한가?",
       "definition": "실패 property 하나의 기본 리포트 토큰 수(고정 토크나이저, p95). 짧은 리포트와 전체 리포트의 수정 성공률 차이",
       "definitionVersion": 1,
@@ -372,7 +372,7 @@
       "id": "trace.analyzer",
       "category": "trace",
       "promise": null,
-      "milestone": "0.4",
+      "milestone": "0.4.0",
       "question": "추적 진단이 빠짐없이 동작하는가?",
       "definition": "analyzer 진단(없는 ID, revision 불일치, property 없는 요구사항, 요구사항 없는 property, suspect)마다 테스트가 있다",
       "definitionVersion": 1,
@@ -393,7 +393,7 @@
       "id": "trace.report",
       "category": "trace",
       "promise": null,
-      "milestone": "0.4",
+      "milestone": "0.4.0",
       "question": "추적 리포트가 결정적인가?",
       "definition": "같은 입력이면 추적 리포트가 바이트 단위로 같다",
       "definitionVersion": 1,
@@ -414,15 +414,15 @@
       "id": "dogfood.requirements",
       "category": "release",
       "promise": null,
-      "milestone": "0.4",
+      "milestone": "0.4.0",
       "question": "Proofmark가 자기 요구사항을 스스로 추적하고 증명하는가?",
-      "definition": "Proofmark 자신의 요구사항과 이 기준들이 *.req.md로 쓰여 있고 Proofmark로 추적된다(0.4), 증명된다(0.9)",
-      "definitionVersion": 3,
+      "definition": "Proofmark 자신의 요구사항과 이 기준들이 *.req.md로 쓰여 있고 Proofmark로 추적된다(0.4.0), 증명된다(0.9.0)",
+      "definitionVersion": 4,
       "instrument": "tests",
       "baseline": null,
       "subjectRequired": false,
       "rule": "absolute",
-      "threshold": "추적 100%(0.4), 증명 100%(0.9)",
+      "threshold": "추적 100%(0.4.0), 증명 100%(0.9.0)",
       "status": "evidenced",
       "sources": [
         "ssot/roadmap.md 원칙"
@@ -443,6 +443,20 @@
           "from": "2",
           "to": "3",
           "reason": "정의의 증명 시점(1.0)을 문턱(0.9)과 맞췄다. 측정 전 변경"
+        },
+        {
+          "date": "2026-12-15",
+          "field": "definition",
+          "from": "Proofmark 자신의 요구사항과 이 기준들이 *.req.md로 쓰여 있고 Proofmark로 추적된다(0.4), 증명된다(0.9)",
+          "to": "Proofmark 자신의 요구사항과 이 기준들이 *.req.md로 쓰여 있고 Proofmark로 추적된다(0.4.0), 증명된다(0.9.0)",
+          "reason": "마일스톤 ID를 출시 버전과 같은 SemVer로 바꿨다(Q333, #58). 가리키는 마일스톤과 뜻은 같다"
+        },
+        {
+          "date": "2026-12-15",
+          "field": "threshold",
+          "from": "추적 100%(0.4), 증명 100%(0.9)",
+          "to": "추적 100%(0.4.0), 증명 100%(0.9.0)",
+          "reason": "마일스톤 ID를 출시 버전과 같은 SemVer로 바꿨다(Q333, #58). 가리키는 마일스톤과 뜻은 같다"
         }
       ]
     },
@@ -450,7 +464,7 @@
       "id": "gate.vacuity-recall",
       "category": "gate",
       "promise": "no-vacuous-pass",
-      "milestone": "0.5",
+      "milestone": "0.5.0",
       "question": "공허한 property를 놓치지 않는가?",
       "definition": "공허 말뭉치: 항상 참, assertion 미도달, 과도한 필터, 상수 생성기, 동어반복, 예외 삼킴, 모든 변이 생존. 범주마다 20개 이상. 정의상 판정이 확실한 범주의 재현율",
       "definitionVersion": 1,
@@ -472,7 +486,7 @@
       "id": "gate.vacuity-false-positive",
       "category": "gate",
       "promise": "no-vacuous-pass",
-      "milestone": "0.5",
+      "milestone": "0.5.0",
       "question": "정상 property를 잘못 거부하지 않는가?",
       "definition": "겉보기엔 의심스럽지만 정당한 property 100개 이상에서의 오거부율",
       "definitionVersion": 1,
@@ -493,7 +507,7 @@
       "id": "gate.mutation",
       "category": "gate",
       "promise": "no-vacuous-pass",
-      "milestone": "0.5",
+      "milestone": "0.5.0",
       "question": "리포트가 property의 결함 검출력(변이 점수)을 보여 주는가?",
       "definition": "property 변이 점수를 리포트에 싣고, 기준 미달은 설정에 따라 경고 또는 실패",
       "definitionVersion": 1,
@@ -514,7 +528,7 @@
       "id": "red.proof",
       "category": "red",
       "promise": "red-first",
-      "milestone": "0.6",
+      "milestone": "0.6.0",
       "question": "먼저 실패하지 않은 property를 증거로 인정하지 않는가?",
       "definition": "stub에서 통과하는 property는 '증명 아님'으로 표시하고, 모든 green 증거에 유효한 red 기록(`ADR draft-evidence-record`: 단언으로 반증, 지금의 property 본문 해시)이 있다",
       "definitionVersion": 2,
@@ -543,7 +557,7 @@
       "id": "guard.weakening",
       "category": "red",
       "promise": "red-first",
-      "milestone": "0.6",
+      "milestone": "0.6.0",
       "question": "승인된 property의 약화를 잡는가?",
       "definition": "생성기 축소, 조건 추가, assertion 제거 말뭉치의 탐지율",
       "definitionVersion": 1,
@@ -564,10 +578,10 @@
       "id": "casestudy.bugs",
       "category": "casestudy",
       "promise": null,
-      "milestone": "0.2",
+      "milestone": "0.2.0",
       "question": "Proofmark property가 실제 .NET 오픈소스에서 원저자가 인정하는 버그를 찾는가?",
-      "definition": "유명 .NET 오픈소스 사례 연구(0.1 이후 마일스톤마다 대상을 더함)에서 Proofmark property가 찾은 버그 가운데 원저자가 확인한 수와 고친 수, 버그 나이 분포(코드에 들어온 지 1년 안의 버그는 CI를 통과한 새 변경의 거짓 green으로 셈), 명세 조항과 property의 연결률. 커밋에 에이전트 작성 표시가 있으면 따로 센다",
-      "definitionVersion": 1,
+      "definition": "유명 .NET 오픈소스 사례 연구(0.1.0 이후 마일스톤마다 대상을 더함)에서 Proofmark property가 찾은 버그 가운데 원저자가 확인한 수와 고친 수, 버그 나이 분포(코드에 들어온 지 1년 안의 버그는 CI를 통과한 새 변경의 거짓 green으로 셈), 명세 조항과 property의 연결률. 커밋에 에이전트 작성 표시가 있으면 따로 센다",
+      "definitionVersion": 2,
       "instrument": "src/collab/case-studies",
       "baseline": "대상 프로젝트의 기존 테스트와 CI",
       "subjectRequired": true,
@@ -594,6 +608,13 @@
           "from": "첫 사례 연구 뒤에 상대 규칙으로 정한다",
           "to": "첫 사례 연구는 기준선이다. 그 결과를 기록하고, 두 번째 대상부터 적용할 상대 규칙의 숫자를 이 기준의 history에 고정한다",
           "reason": "첫 결과를 보고 고른 숫자를 바로 그 결과에 적용하면 사후 맞춤이 된다(Q274, ADR 0006). ADR 0018의 '첫 사례 연구 뒤에 정한다'를 지킨다"
+        },
+        {
+          "date": "2026-12-15",
+          "field": "definition",
+          "from": "유명 .NET 오픈소스 사례 연구(0.1 이후 마일스톤마다 대상을 더함)에서 Proofmark property가 찾은 버그 가운데 원저자가 확인한 수와 고친 수, 버그 나이 분포(코드에 들어온 지 1년 안의 버그는 CI를 통과한 새 변경의 거짓 green으로 셈), 명세 조항과 property의 연결률. 커밋에 에이전트 작성 표시가 있으면 따로 센다",
+          "to": "유명 .NET 오픈소스 사례 연구(0.1.0 이후 마일스톤마다 대상을 더함)에서 Proofmark property가 찾은 버그 가운데 원저자가 확인한 수와 고친 수, 버그 나이 분포(코드에 들어온 지 1년 안의 버그는 CI를 통과한 새 변경의 거짓 green으로 셈), 명세 조항과 property의 연결률. 커밋에 에이전트 작성 표시가 있으면 따로 센다",
+          "reason": "마일스톤 ID를 출시 버전과 같은 SemVer로 바꿨다(Q333, #58). 가리키는 마일스톤과 뜻은 같다"
         }
       ]
     },
@@ -601,7 +622,7 @@
       "id": "agent.false-green",
       "category": "agent",
       "promise": null,
-      "milestone": "0.6",
+      "milestone": "0.6.0",
       "question": "Proofmark의 관문이 에이전트가 쓴 property의 거짓 green을 줄이는가?",
       "definition": "사례 연구에서 에이전트가 쓴 property 묶음을 Proofmark 관문(공허한 property 거부, red 증명, 약화 탐지)을 끈 상태와 켠 상태로 돌려, 통과했지만 증거가 되지 못하는 property(숨은 변이를 하나도 잡지 못하거나 구현 전에 실패한 적이 없는 것)가 증거로 인정된 수를 비교한다. 끈 상태는 다른 PBT 패키지와 같은 조건이다",
       "definitionVersion": 3,
@@ -652,7 +673,7 @@
       "id": "stateful.model",
       "category": "stateful",
       "promise": null,
-      "milestone": "0.7",
+      "milestone": "0.7.0",
       "question": "이벤트 요구사항을 모델 기반 property로 증명할 수 있는가?",
       "definition": "`tut:stateful-requirement` 재고 예약의 모델 기반 property가 명령 시퀀스를 생성하고, 실패 시 최소 명령 시퀀스로 줄인다. 이 property도 일반 property와 같은 관문(공허성 거부, red 기록, 승인 잠금, 추적 리포트)을 거친다",
       "definitionVersion": 2,
@@ -665,7 +686,7 @@
       "sources": [
         "src/engine/docs/research/pbt-feature-catalog.md"
       ],
-      "reviewWhen": "0.7 착수 전",
+      "reviewWhen": "0.7.0 착수 전",
       "cadence": "on_commit",
       "history": [
         {
@@ -688,6 +709,13 @@
           "from": "`tut:stateful-requirement` 재고 예약의 모델 기반 property가 명령 시퀀스를 생성하고, 실패 시 최소 명령 시퀀스로 줄인다",
           "to": "`tut:stateful-requirement` 재고 예약의 모델 기반 property가 명령 시퀀스를 생성하고, 실패 시 최소 명령 시퀀스로 줄인다. 이 property도 일반 property와 같은 관문(공허성 거부, red 기록, 승인 잠금, 추적 리포트)을 거친다",
           "reason": "CsCheck Spec은 조건이 한 번도 일어나지 않은 요구사항을 보고만 하고, 잡을 결함은 손으로 선언해야 한다. 상태 property가 일반 property의 관문을 그대로 거쳐야 이 마일스톤에서 Spec과 다른 점을 잰다(Q262)"
+        },
+        {
+          "date": "2026-12-15",
+          "field": "reviewWhen",
+          "from": "0.7 착수 전",
+          "to": "0.7.0 착수 전",
+          "reason": "마일스톤 ID를 출시 버전과 같은 SemVer로 바꿨다(Q333, #58). 가리키는 마일스톤과 뜻은 같다"
         }
       ]
     },
@@ -695,7 +723,7 @@
       "id": "flow.two-stage",
       "category": "flow",
       "promise": null,
-      "milestone": "0.6",
+      "milestone": "0.6.0",
       "question": "property 목록 승인 → 테스트 → red → 구현 흐름이 강제되는가?",
       "definition": "승인 전 단계 건너뛰기를 CLI가 거부하고 exit 2를 낸다",
       "definitionVersion": 1,
@@ -706,15 +734,23 @@
       "threshold": "건너뛰기 거부 100%",
       "status": "proposed",
       "sources": [],
-      "reviewWhen": "0.6 착수 전",
+      "reviewWhen": "0.6.0 착수 전",
       "cadence": "on_commit",
-      "history": []
+      "history": [
+        {
+          "date": "2026-12-15",
+          "field": "reviewWhen",
+          "from": "0.6 착수 전",
+          "to": "0.6.0 착수 전",
+          "reason": "마일스톤 ID를 출시 버전과 같은 SemVer로 바꿨다(Q333, #58). 가리키는 마일스톤과 뜻은 같다"
+        }
+      ]
     },
     {
       "id": "ux.human-calibration",
       "category": "usability",
       "promise": null,
-      "milestone": "0.9",
+      "milestone": "0.9.0",
       "question": "실제 사람도 페르소나가 본 것과 같은 곳에서 막히는가?",
       "definition": "처음 보는 외부 .NET 개발자 5명이 `tut:first-property`+`tut:agent-handoff`를 30분 think-aloud. 성공률, 치명적 장애, 페르소나 결과와의 일치",
       "definitionVersion": 1,
@@ -728,7 +764,7 @@
         "https://www.nngroup.com/articles/why-you-only-need-to-test-with-5-users/",
         "docs/research/release-criteria-research.md"
       ],
-      "reviewWhen": "0.9 착수 전 (5명을 못 구하면 0.9 공개 프리뷰 외부 이슈로 대체)",
+      "reviewWhen": "0.9.0 착수 전 (5명을 못 구하면 0.9.0 공개 프리뷰 외부 이슈로 대체)",
       "cadence": "on_release",
       "history": [
         {
@@ -737,6 +773,13 @@
           "from": "처음 보는 외부 .NET 개발자 5명이 T1+T2를 30분 think-aloud. 성공률, 치명적 장애, 페르소나 결과와의 일치",
           "to": "처음 보는 외부 .NET 개발자 5명이 `tut:first-property`+`tut:agent-handoff`를 30분 think-aloud. 성공률, 치명적 장애, 페르소나 결과와의 일치",
           "reason": "튜토리얼 식별자를 순서(T1~T6)에서 slug로 이전. 의미는 같아 definitionVersion은 그대로(Q73)"
+        },
+        {
+          "date": "2026-12-15",
+          "field": "reviewWhen",
+          "from": "0.9 착수 전 (5명을 못 구하면 0.9 공개 프리뷰 외부 이슈로 대체)",
+          "to": "0.9.0 착수 전 (5명을 못 구하면 0.9.0 공개 프리뷰 외부 이슈로 대체)",
+          "reason": "마일스톤 ID를 출시 버전과 같은 SemVer로 바꿨다(Q333, #58). 가리키는 마일스톤과 뜻은 같다"
         }
       ]
     },
@@ -744,7 +787,7 @@
       "id": "ux.ttfhw",
       "category": "usability",
       "promise": null,
-      "milestone": "0.9",
+      "milestone": "0.9.0",
       "question": "처음 쓰는 사람이 첫 property를 통과시키기까지 걸리는 시간이 짧은가?",
       "definition": "ux.human-calibration 참가자의 `tut:first-property` 첫 green까지 시간 중앙값",
       "definitionVersion": 1,
@@ -773,10 +816,10 @@
       "id": "ux.brownfield",
       "category": "usability",
       "promise": null,
-      "milestone": "0.9",
+      "milestone": "0.9.0",
       "question": "기존 코드베이스에도 도입할 수 있는가?",
-      "definition": "brownfield 사례에 세 번(0.3, 0.5, 0.9) 적용한 기록과 도입 how-to가 있다",
-      "definitionVersion": 2,
+      "definition": "brownfield 사례에 세 번(0.3.0, 0.5.0, 0.9.0) 적용한 기록과 도입 how-to가 있다",
+      "definitionVersion": 3,
       "instrument": "docs/how-to",
       "baseline": null,
       "subjectRequired": false,
@@ -788,13 +831,21 @@
       ],
       "reviewWhen": null,
       "cadence": "on_milestone",
-      "history": []
+      "history": [
+        {
+          "date": "2026-12-15",
+          "field": "definition",
+          "from": "brownfield 사례에 세 번(0.3, 0.5, 0.9) 적용한 기록과 도입 how-to가 있다",
+          "to": "brownfield 사례에 세 번(0.3.0, 0.5.0, 0.9.0) 적용한 기록과 도입 how-to가 있다",
+          "reason": "마일스톤 ID를 출시 버전과 같은 SemVer로 바꿨다(Q333, #58). 가리키는 마일스톤과 뜻은 같다"
+        }
+      ]
     },
     {
       "id": "ux.errors",
       "category": "usability",
       "promise": null,
-      "milestone": "0.9",
+      "milestone": "0.9.0",
       "question": "오류 메시지가 다음에 할 일을 알려 주는가?",
       "definition": "튜토리얼과 페르소나 실행에서 만난 모든 오류 메시지의 처방 여부",
       "definitionVersion": 1,
@@ -815,7 +866,7 @@
       "id": "pkg.aot",
       "category": "release",
       "promise": null,
-      "milestone": "0.9",
+      "milestone": "0.9.0",
       "question": "AOT와 trim에서 동작하는가?",
       "definition": "trim/AOT 경고 0건, NativeAOT 예제가 지원 OS에서 실행",
       "definitionVersion": 1,
@@ -836,7 +887,7 @@
       "id": "api.freeze",
       "category": "release",
       "promise": null,
-      "milestone": "0.9",
+      "milestone": "0.9.0",
       "question": "공개 API가 고정되고 문서화됐는가?",
       "definition": "공개 API 기준 파일이 있고 모든 공개 API에 XML 문서가 있다",
       "definitionVersion": 1,
@@ -857,7 +908,7 @@
       "id": "license.audit",
       "category": "release",
       "promise": null,
-      "milestone": "0.9",
+      "milestone": "0.9.0",
       "question": "라이선스 의무를 지켰는가?",
       "definition": "THIRD-PARTY-NOTICES가 이식한 코드와 일치하고, copyleft에서 영향받은 기능마다 독립 구현 설계 노트와 유사성 검사 기록(코드를 쓰지 않는 별도 에이전트가 원본과 비교)이 있다",
       "definitionVersion": 2,
@@ -886,7 +937,7 @@
       "id": "repo.file-split",
       "category": "release",
       "promise": null,
-      "milestone": "0.4",
+      "milestone": "0.4.0",
       "question": "한 파일에 항목을 모아 두는 원본이 아직 다루기 쉬운가?",
       "definition": "항목을 배열로 모은 원본(release-criteria.json, roadmap.json, glossary.json 등) 각각의 항목 수와, 같은 원본 파일에서 난 병합 충돌 횟수. 문턱을 넘은 원본은 항목별 파일로 나눈다",
       "definitionVersion": 1,
@@ -899,18 +950,26 @@
       "sources": [
         "ADR 0008"
       ],
-      "reviewWhen": "어느 원본이든 항목이 50개를 넘거나 같은 파일에서 병합 충돌이 두 번째로 날 때, 늦어도 0.4 착수 전",
+      "reviewWhen": "어느 원본이든 항목이 50개를 넘거나 같은 파일에서 병합 충돌이 두 번째로 날 때, 늦어도 0.4.0 착수 전",
       "cadence": "on_milestone",
-      "history": []
+      "history": [
+        {
+          "date": "2026-12-15",
+          "field": "reviewWhen",
+          "from": "어느 원본이든 항목이 50개를 넘거나 같은 파일에서 병합 충돌이 두 번째로 날 때, 늦어도 0.4 착수 전",
+          "to": "어느 원본이든 항목이 50개를 넘거나 같은 파일에서 병합 충돌이 두 번째로 날 때, 늦어도 0.4.0 착수 전",
+          "reason": "마일스톤 ID를 출시 버전과 같은 SemVer로 바꿨다(Q333, #58). 가리키는 마일스톤과 뜻은 같다"
+        }
+      ]
     },
     {
       "id": "repo.longevity-review",
       "category": "release",
       "promise": null,
-      "milestone": "0.2",
+      "milestone": "0.2.0",
       "question": "알려진 종류의 운영 실수가 다시 일어나면 규칙과 도구가 막는가?",
-      "definition": "0.1 기간에 main에 들어간 운영 문제를 docs/governance-holdout.md에 덧붙여 모은다(보류 집합: `ADR 0010` 뒤에 생긴 것만, 기준선을 만든 사례로 다시 재지 않는다). 코드를 쓰지 않는 독립 에이전트가 각 건이 그때 규칙 키가 있던 종류(검사하는 종류)인지, 그런데도 doctor를 통과했는지, 결말이 있는지 판정한다. 누락은 검사하는 종류인데 통과한 건이다",
-      "definitionVersion": 4,
+      "definition": "0.1.0 기간에 main에 들어간 운영 문제를 docs/governance-holdout.md에 덧붙여 모은다(보류 집합: `ADR 0010` 뒤에 생긴 것만, 기준선을 만든 사례로 다시 재지 않는다). 코드를 쓰지 않는 독립 에이전트가 각 건이 그때 규칙 키가 있던 종류(검사하는 종류)인지, 그런데도 doctor를 통과했는지, 결말이 있는지 판정한다. 누락은 검사하는 종류인데 통과한 건이다",
+      "definitionVersion": 5,
       "instrument": "docs/governance-holdout.md",
       "baseline": null,
       "subjectRequired": false,
@@ -921,7 +980,7 @@
         "ADR 0009",
         "ADR 0010"
       ],
-      "reviewWhen": "0.1을 닫은 뒤 보류 검증. 누락이 나오면 그 규칙의 어기는 사례를 더하고 문턱을 다시 본다. 결말이 '열림'인 항목만큼만 0.2의 거버넌스 작업을 연다",
+      "reviewWhen": "0.1.0을 닫은 뒤 보류 검증. 누락이 나오면 그 규칙의 어기는 사례를 더하고 문턱을 다시 본다. 결말이 '열림'인 항목만큼만 0.2.0의 거버넌스 작업을 연다",
       "cadence": "on_milestone",
       "history": [
         {
@@ -972,6 +1031,20 @@
           "from": "docs/research/governance-holdout.md",
           "to": "docs/governance-holdout.md",
           "reason": "장비 파일이 없었다. 덧붙이는 목록이라 동결되는 연구 폴더 밖에 둔다. 사고 원장 도구는 만들지 않는다(대표 사고가 fix 커밋이 아니어서 커밋 type으로 모을 수 없다)"
+        },
+        {
+          "date": "2026-12-15",
+          "field": "definition",
+          "from": "0.1 기간에 main에 들어간 운영 문제를 docs/governance-holdout.md에 덧붙여 모은다(보류 집합: `ADR 0010` 뒤에 생긴 것만, 기준선을 만든 사례로 다시 재지 않는다). 코드를 쓰지 않는 독립 에이전트가 각 건이 그때 규칙 키가 있던 종류(검사하는 종류)인지, 그런데도 doctor를 통과했는지, 결말이 있는지 판정한다. 누락은 검사하는 종류인데 통과한 건이다",
+          "to": "0.1.0 기간에 main에 들어간 운영 문제를 docs/governance-holdout.md에 덧붙여 모은다(보류 집합: `ADR 0010` 뒤에 생긴 것만, 기준선을 만든 사례로 다시 재지 않는다). 코드를 쓰지 않는 독립 에이전트가 각 건이 그때 규칙 키가 있던 종류(검사하는 종류)인지, 그런데도 doctor를 통과했는지, 결말이 있는지 판정한다. 누락은 검사하는 종류인데 통과한 건이다",
+          "reason": "마일스톤 ID를 출시 버전과 같은 SemVer로 바꿨다(Q333, #58). 가리키는 마일스톤과 뜻은 같다"
+        },
+        {
+          "date": "2026-12-15",
+          "field": "reviewWhen",
+          "from": "0.1을 닫은 뒤 보류 검증. 누락이 나오면 그 규칙의 어기는 사례를 더하고 문턱을 다시 본다. 결말이 '열림'인 항목만큼만 0.2의 거버넌스 작업을 연다",
+          "to": "0.1.0을 닫은 뒤 보류 검증. 누락이 나오면 그 규칙의 어기는 사례를 더하고 문턱을 다시 본다. 결말이 '열림'인 항목만큼만 0.2.0의 거버넌스 작업을 연다",
+          "reason": "마일스톤 ID를 출시 버전과 같은 SemVer로 바꿨다(Q333, #58). 가리키는 마일스톤과 뜻은 같다"
         }
       ]
     },
@@ -979,7 +1052,7 @@
       "id": "runner.frameworks",
       "category": "release",
       "promise": null,
-      "milestone": "0.2",
+      "milestone": "0.2.0",
       "question": "어느 테스트 프레임워크에서도 같은 판정이 나오는가?",
       "definition": "같은 property 묶음(통과하는 것과 실패하는 것)을 xUnit, NUnit, MSTest, TUnit 프로젝트에서 돌려, 프레임워크마다 통과와 실패가 property별로 같은지 본다. 프레임워크 이름 필드를 뺀 리포트 JSON이 바이트 단위로 같은지도 본다",
       "definitionVersion": 2,
@@ -1008,7 +1081,7 @@
       "id": "gate.health",
       "category": "gate",
       "promise": "no-vacuous-pass",
-      "milestone": "0.5",
+      "milestone": "0.5.0",
       "question": "잘못 쓴 생성기를 원인과 처방과 함께 알려 주는가?",
       "definition": "알려진 결함 생성기 사례(필터 과다, 크기 미도달, 느린 생성, 비결정 생성)와 정상 생성기 사례로 된 말뭉치에서, 결함 사례마다 원인과 다음 할 일을 하나 이상 내는지, 정상 사례에 경고를 내지 않는지 본다. 비결정 생성기 사례에는 호스트 프레임워크의 재시도 속성([Retry])으로 통과처럼 보이는 경우를 넣는다",
       "definitionVersion": 2,
@@ -1037,7 +1110,7 @@
       "id": "flow.thin-verdict",
       "category": "flow",
       "promise": null,
-      "milestone": "0.1",
+      "milestone": "0.1.0",
       "question": "요구사항 하나가 red, green을 거쳐 '증명됨'으로 판정되는 길이 열려 있는가?",
       "definition": "세 사례를 판정한다. 유효한 red 기록(`ADR draft-evidence-record`: 단언으로 반증한 재현 토큰과 지금의 property 본문 해시를 커밋한 기록) 없이 통과한 property는 '증명 아님', 검사를 한 번도 하지 않은 property는 거부, red 다음 green이면 '증명됨'. 깊은 판정(공허함, 약화)은 gate.*와 red.*가 맡는다",
       "definitionVersion": 2,
@@ -1048,7 +1121,7 @@
       "threshold": "3/3 사례에서 판정이 정의와 같다",
       "status": "evidenced",
       "sources": [
-        "roadmap.json 0.1 목표"
+        "roadmap.json 0.1.0 목표"
       ],
       "reviewWhen": null,
       "cadence": "on_commit",
@@ -1073,7 +1146,7 @@
       "id": "runner.async",
       "category": "release",
       "promise": null,
-      "milestone": "0.2",
+      "milestone": "0.2.0",
       "question": "비동기 property가 동기와 같은 판정을 내고 취소에 응하는가?",
       "definition": "같은 property를 동기와 Task, ValueTask로 써서 판정과 리포트가 같은지 본다. 호스트가 준 CancellationToken을 취소하면 다음 사례 전에 멈추고 취소로 보고한다",
       "definitionVersion": 1,
@@ -1102,7 +1175,7 @@
       "id": "pkg.aot-analyzers",
       "category": "release",
       "promise": null,
-      "milestone": "0.1",
+      "milestone": "0.1.0",
       "question": "AOT와 트리밍 호환이 커밋마다 지켜지는가?",
       "definition": "런타임 프로젝트가 IsAotCompatible을 켜고, 트리밍·AOT 분석기 경고를 빌드 오류로 둔다. NativeAOT 실행은 pkg.aot가 본다",
       "definitionVersion": 1,
@@ -1131,7 +1204,7 @@
       "id": "pkg.llms-txt",
       "category": "release",
       "promise": null,
-      "milestone": "0.1",
+      "milestone": "0.1.0",
       "question": "패키지와 함께 내는 API 요약(llms.txt)이 공개 API와 같은가?",
       "definition": "llms.txt를 공개 API에서 생성하고, 공개 API와 어긋나면 빌드가 실패하며, 패키지 안에 들어 있다",
       "definitionVersion": 1,
@@ -1160,7 +1233,7 @@
       "id": "gen.derivation",
       "category": "generation",
       "promise": null,
-      "milestone": "0.2",
+      "milestone": "0.2.0",
       "question": "소스 생성기로 도출한 생성기가 손으로 쓴 것만큼 쓸 만한가?",
       "definition": "도출한 생성기가 리플렉션 없이 AOT 예제에서 돌고, 같은 버그에 손으로 쓴 생성기와 같은 최소 반례로 축소되는지 본다",
       "definitionVersion": 1,
@@ -1190,7 +1263,7 @@
       "id": "trace.examples",
       "category": "trace",
       "promise": null,
-      "milestone": "0.4",
+      "milestone": "0.4.0",
       "question": "요구사항의 예제가 실행마다 도는가?",
       "definition": "요구사항의 Examples:가 실행마다 도는 예제가 되고, 예제가 바뀌면 그 property가 다시 검토 대상이 된다",
       "definitionVersion": 1,
@@ -1219,7 +1292,7 @@
       "id": "gen.statistics",
       "category": "generation",
       "promise": null,
-      "milestone": "0.5",
+      "milestone": "0.5.0",
       "question": "분포 통계가 결정적으로 보고되는가?",
       "definition": "label 분포가 리포트에 실리고 같은 seed면 같다. 커버리지 단언이 이 통계로 판정된다",
       "definitionVersion": 1,
@@ -1248,7 +1321,7 @@
       "id": "gen.meta-checks",
       "category": "generation",
       "promise": null,
-      "milestone": "0.5",
+      "milestone": "0.5.0",
       "question": "에이전트가 쓴 생성기의 계약 위반을 잡는가?",
       "definition": "결정성이 깨진 생성기와 축소 계약을 어기는 생성기 말뭉치에서 사례마다 진단이 나오는지 본다",
       "definitionVersion": 1,
@@ -1277,7 +1350,7 @@
       "id": "agent.name-hint",
       "category": "agent",
       "promise": null,
-      "milestone": "0.3",
+      "milestone": "0.3.0",
       "question": "없는 API 이름을 쓰면 실제 이름으로 안내하는가?",
       "definition": "공개 API에 없는 이름을 쓴 코드에 분석기가 가장 가까운 실제 이름을 진단으로 낸다. 첫 사례는 다른 PBT 라이브러리에서 익숙한 `[Property]`를 쓴 코드에 `[Proposition]`을 안내하는 것이다(`ADR draft-engine-entry`)",
       "definitionVersion": 1,
@@ -1306,10 +1379,10 @@
       "id": "pkg.contents",
       "category": "release",
       "promise": null,
-      "milestone": "0.9",
+      "milestone": "0.9.0",
       "question": "공개 프리뷰 패키지에 필요한 것이 모두 들어 있는가?",
-      "definition": "패키지에 analyzers/ 배치, SourceLink, 결정적 빌드, README와 llms.txt가 들어 있고, 작성자 같은 식별 정보가 패키지마다 같고, 라이선스는 license 요소로, 아이콘은 icon 요소로 패키지 안에 두며, 패키지 검증을 통과한다. 0.9에 공개 프리뷰로 낸다",
-      "definitionVersion": 1,
+      "definition": "패키지에 analyzers/ 배치, SourceLink, 결정적 빌드, README와 llms.txt가 들어 있고, 작성자 같은 식별 정보가 패키지마다 같고, 라이선스는 license 요소로, 아이콘은 icon 요소로 패키지 안에 두며, 패키지 검증을 통과한다. 0.9.0에 공개 프리뷰로 낸다",
+      "definitionVersion": 2,
       "instrument": "src/engine",
       "baseline": null,
       "subjectRequired": false,
@@ -1317,7 +1390,7 @@
       "threshold": "미정",
       "status": "proposed",
       "sources": [
-        "roadmap.json 1.0 목표"
+        "roadmap.json 1.0.0 목표"
       ],
       "reviewWhen": "그 마일스톤을 시작하기 전에 정의와 문턱을 정한다",
       "cadence": "on_release",
@@ -1328,6 +1401,13 @@
           "from": "",
           "to": "proposed",
           "reason": "마일스톤 계획 검토에서 이 기능이나 목표를 재는 기준이 없음을 찾음"
+        },
+        {
+          "date": "2026-12-15",
+          "field": "definition",
+          "from": "패키지에 analyzers/ 배치, SourceLink, 결정적 빌드, README와 llms.txt가 들어 있고, 작성자 같은 식별 정보가 패키지마다 같고, 라이선스는 license 요소로, 아이콘은 icon 요소로 패키지 안에 두며, 패키지 검증을 통과한다. 0.9에 공개 프리뷰로 낸다",
+          "to": "패키지에 analyzers/ 배치, SourceLink, 결정적 빌드, README와 llms.txt가 들어 있고, 작성자 같은 식별 정보가 패키지마다 같고, 라이선스는 license 요소로, 아이콘은 icon 요소로 패키지 안에 두며, 패키지 검증을 통과한다. 0.9.0에 공개 프리뷰로 낸다",
+          "reason": "마일스톤 ID를 출시 버전과 같은 SemVer로 바꿨다(Q333, #58). 가리키는 마일스톤과 뜻은 같다"
         }
       ]
     },
@@ -1335,7 +1415,7 @@
       "id": "design.spec-baseline",
       "category": "design",
       "promise": null,
-      "milestone": "0.5",
+      "milestone": "0.5.0",
       "question": "공허성 측정 설계가 CsCheck Spec을 새로 조사한 문서 위에서 시작하는가?",
       "definition": "공허성 측정 설계 묶음의 첫 ADR을 쓰기 전에 CsCheck Spec(NeverTriggered, Faults, 상태 모델 요구사항)을 새로 조사한 연구 문서가 `src/engine/docs/research/`에 있고, 그 묶음의 ADR이 배경에서 이 문서를 비교 기준으로 인용한다. 승인, 명령 모델 설계도 같은 문서에서 출발한다",
       "definitionVersion": 1,
@@ -1364,7 +1444,7 @@
       "id": "vision.measure-review",
       "category": "vision",
       "promise": null,
-      "milestone": "0.2",
+      "milestone": "0.2.0",
       "question": "첫 사례 연구 결과를 보고 비전을 잴 방법을 다시 정했는가?",
       "definition": "`crit:casestudy.bugs`의 첫 결과가 나온 뒤, 비전을 직접 재는 기준을 둘지 정한다. 두기로 하면 새 ADR과 기준을 쓰고, 두지 않기로 하면 그 이유를 이 기준의 결과 메모에 남긴다. 리뷰어 고객의 성공(코드를 다 읽지 않고 증거만으로 병합을 판단)을 재는 기준을 둘지도 함께 정한다",
       "definitionVersion": 2,

@@ -22,7 +22,7 @@ internal static class MatrixDoc
     static string Target(Feature f) => f.Scope switch
     {
         "planned" => f.Milestone!,
-        "later" => "1.0 이후",
+        "later" => "1.0.0 이후",
         "out" => "범위 밖",
         _ => "**미정**",
     };
@@ -49,7 +49,7 @@ internal static class MatrixDoc
 
     static void Table(StringBuilder sb, MatrixFile m, List<MatrixPackage> packages, List<Result> results, SourcesFile sources, bool full)
     {
-        sb.Append("| 기능 | Proofmark 지금 | Proofmark 1.0 목표 |");
+        sb.Append("| 기능 | Proofmark 지금 | Proofmark 1.0.0 목표 |");
         foreach (var p in packages) sb.Append($" {Cell(Head(p, sources))} |");
         if (full) sb.Append(" 기준 | 메모 |");
         sb.Append('\n').Append("|---|---|---|").Append(string.Concat(packages.Select(_ => "---|")));

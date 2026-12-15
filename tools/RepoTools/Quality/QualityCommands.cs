@@ -80,6 +80,13 @@ internal static class QualityCommands
     /// 마일스톤을 닫는 의무(순수 함수). 사람이 기억할 절차가 아니라, 도구가 남긴 기록과 git 태그에서 계산한다.
     /// 비교표 재확인(reference outdated가 기록), LLM 평가 대상 재확인(llm outdated가 기록), 마지막으로 v&lt;마일스톤&gt; 태그.
     /// </summary>
+    /// <summary>
+    /// 마일스톤의 출시 태그(순수 함수). 마일스톤 하나가 출시 하나이고, 마일스톤 ID가 SemVer라서 출시 태그는 정확히 v&lt;마일스톤&gt;이다(ADR draft-release-publishing).
+    /// 릴리스 워크플로와 MinVer가 같은 번호를 쓴다. 패치도 자기 마일스톤(0.1.1)을 갖고 그 이름의 태그(v0.1.1)로 닫는다.
+    /// </summary>
+    internal static IEnumerable<string> MilestoneTags(string target, IEnumerable<string> tags) =>
+        tags.Where(t => t == "v" + target);
+
     internal static IEnumerable<string> CloseObligations(string target, bool tagExists, string? matrixCheckedFor, IEnumerable<(string Id, string? CheckedFor)> llm, IEnumerable<string>? repoDrafts = null, bool tagOnMain = true, IEnumerable<string>? branches = null, string? githubCheckedFor = null)
     {
         // GitHub 설정은 저장소 밖에 있으므로, 이 마일스톤에서 github check로 원본과 같음을 확인했어야 한다.
@@ -117,11 +124,12 @@ internal static class QualityCommands
         lines.AddRange(open);
         if (open.Count > 0 && verdict == 0) verdict = 2;
         var matrix = Matrix.Matrix.Load();
-        var tag = Proc.Capture("git", ["-C", Repo.Root, "rev-parse", "-q", "--verify", $"refs/tags/v{target}"]).Code == 0;
+        var tags = MilestoneTags(target, Proc.Capture("git", ["-C", Repo.Root, "tag", "--list", "v*"]).Out.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)).ToList();
+        var tag = tags.Count > 0;
         var firstEnforcement = Ids.Ids.LoadAdrScopes().Where(s => s.Accept == Ids.Ids.FirstEnforcement).Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
         var repoDrafts = Ids.Ids.LoadAdrs([]).Where(x => x.IsDraft && firstEnforcement.Contains(x.Scope)).Select(x => x.Path);
         var baseRef = Proc.Capture("git", ["-C", Repo.Root, "rev-parse", "-q", "--verify", "refs/remotes/origin/main"]).Code == 0 ? "refs/remotes/origin/main" : "refs/heads/main";
-        var tagOnMain = tag && Proc.Capture("git", ["-C", Repo.Root, "merge-base", "--is-ancestor", $"refs/tags/v{target}^{{commit}}", baseRef]).Code == 0;
+        var tagOnMain = tags.Any(t => Proc.Capture("git", ["-C", Repo.Root, "merge-base", "--is-ancestor", $"refs/tags/{t}^{{commit}}", baseRef]).Code == 0);
         var close = CloseObligations(target, tag, matrix.Assessment.CheckedFor, Llm.LlmCommands.SubjectsCheckedFor(), repoDrafts, tagOnMain, Hooks.RemoteBranches(), Github.GithubCommands.Load().CheckedFor).ToList();
         lines.AddRange(close);
         if (close.Count > 0 && verdict == 0) verdict = 2;

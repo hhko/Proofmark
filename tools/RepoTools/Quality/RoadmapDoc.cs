@@ -69,7 +69,7 @@ internal static partial class RoadmapDoc
             var size = features.Count + ids.Count == 0 ? "" : $"기능 {features.Count} · 기준 {ids.Count} · 새 설계 {open} · 수락할 결정 {Matrix.Plan.DraftsToAccept(adrs, mf, cf, r, m.Id)}";
             sb.Append($"| {m.Id} | {Cell(m.Name)} | {Cell(m.Goal)} | {Cell(added)} | {Cell(tutorial)} | {promises} | {string.Join(", ", m.Customers.Select(c => $"`cust:{c}`"))} | {string.Join(", ", ids)} | {size} |\n");
         }
-        if (r.Later is { Count: > 0 }) sb.Append($"\n1.0 이후 후보: {string.Join(", ", r.Later)}.\n");
+        if (r.Later is { Count: > 0 }) sb.Append($"\n1.0.0 이후 후보: {string.Join(", ", r.Later)}.\n");
         return sb.ToString();
     }
 
