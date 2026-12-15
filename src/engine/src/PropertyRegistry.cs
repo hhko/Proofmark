@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 
 namespace Proofmark;
 
@@ -36,14 +37,27 @@ public static class PropertyRegistry
         }
     }
 
-    /// <summary>호출 정보(파일 이름, 메서드 이름, 줄)에 맞는 property ID. 없으면 null.</summary>
+    /// <summary>
+    /// 호출 정보(파일 이름, 메서드 이름, 줄)에 맞는 property ID. 없으면 null.
+    /// 후보가 둘 이상이면 고르지 않고 멈춘다. 생성기는 한 컴파일 안의 겹침만 빌드 오류(PMG001)로 막으므로,
+    /// 테스트 어셈블리 둘이 폴더만 다르고 이름이 같은 파일에서 겹치게 등록할 수 있다. 다른 property의 seed로 돌고
+    /// 그 이름으로 증거를 남기는 것보다 멈추는 편이 낫다.
+    /// </summary>
     internal static string? Find(string fileName, string member, int line)
     {
+        List<string> candidates;
         lock (Gate)
         {
-            return ByCaller.TryGetValue((fileName, member), out var ranges)
-                ? ranges.Where(r => r.FirstLine <= line && line <= r.LastLine).Select(r => r.Id).FirstOrDefault()
-                : null;
+            if (!ByCaller.TryGetValue((fileName, member), out var ranges)) return null;
+            candidates = [.. ranges.Where(r => r.FirstLine <= line && line <= r.LastLine).Select(r => r.Id).Distinct().Order(StringComparer.Ordinal)];
         }
+
+        return candidates.Count switch
+        {
+            0 => null,
+            1 => candidates[0],
+            _ => throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
+                $"Prop.Check was called from {member} ({fileName}, line {line}), which matches {candidates.Count} properties: {string.Join(", ", candidates)}. They are in files with the same name in different test projects. Rename one file or method, or move it to other lines."))
+        };
     }
 }
