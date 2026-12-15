@@ -25,7 +25,7 @@
   <!--
     제품 패키지(src/ 아래 프로젝트)의 버전은 MinVer가 가장 가까운 v<버전> 태그에서 계산한다. 태그 없는 커밋은 0.1.1-alpha.0.3처럼
     출시판이 아님이 버전에 드러난다. 릴리스 워크플로는 영문 릴리스 노트 파일을 ProofmarkReleaseNotesFile로 넘기고,
-    nuget.org는 그 텍스트를 Markdown 없이 그대로 보인다. 이유는 ADR draft-release-publishing.
+    nuget.org는 그 텍스트를 Markdown 없이 그대로 보인다. 이유는 ADR 0021.
   -->
   <PropertyGroup Condition="$(MSBuildProjectDirectory.StartsWith('$(MSBuildThisFileDirectory)src'))">
     <MinVerTagPrefix>v</MinVerTagPrefix>

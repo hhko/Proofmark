@@ -1,4 +1,4 @@
-# 릴리스: 메인테이너가 main의 커밋에 v<버전> 태그를 push하면 돕니다(ADR draft-release-publishing).
+# 릴리스: 메인테이너가 main의 커밋에 v<버전> 태그를 push하면 돕니다(ADR 0021).
 # 검증 잡이 태그, 남은 일, 릴리스 노트, 패키지 버전을 확인하고, 게시 잡은 environment `release`에서 메인테이너가 승인해야 돕니다.
 # NuGet은 신뢰 게시(OIDC)로 올립니다. 저장소에 API 키를 두지 않습니다. nuget.org에 올린 버전은 지울 수 없습니다.
 # 액션은 릴리스 커밋 SHA로 고정합니다(주석에 태그).

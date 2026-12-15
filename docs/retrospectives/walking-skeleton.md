@@ -39,7 +39,7 @@
 | #39 | Accept the generator API decision | `ADR draft-generator-api` | #48, #53 |
 | #40 | Accept the product identifiers decision | `ADR draft-product-identifiers` | #50 |
 | #41 | Accept the evidence record decision | `ADR draft-evidence-record` | #52 |
-| #42 | Accept the release publishing decision | `ADR draft-release-publishing` | #47 |
+| #42 | Accept the release publishing decision | `ADR 0021` | #47 |
 | #43 | Recheck the comparison versions | 닫기 의무: 비교 버전 재확인(`release check#close`) | 없음 |
 | #44 | Release v0.1 | 닫기 의무: 출시 태그(`release check#close`) | #29, #30, #31, #32, #33, #34, #35, #36, #37, #38, #39, #40, #41, #42, #43, #58 |
 | └ #58 | Align the release tag name with release check | 하위 일 | 없음 |
