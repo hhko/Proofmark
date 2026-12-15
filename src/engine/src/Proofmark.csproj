@@ -6,6 +6,7 @@
   -->
   <PropertyGroup>
     <IsAotCompatible>true</IsAotCompatible>
+    <IsPackable>true</IsPackable>
     <PackageId>Proofmark</PackageId>
     <Authors>hhko</Authors>
     <Copyright>Copyright (c) 2026 The Proofmark Authors</Copyright>

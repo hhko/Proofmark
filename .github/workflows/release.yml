@@ -73,7 +73,10 @@ jobs:
           test "$(wc -c < "$en")" -le 35000 || { echo "$en exceeds 35000 characters (nuget.org limit)"; exit 1; }
 
       # 제품 프로젝트(src/)만 묶습니다. 버전은 MinVer가 태그에서 계산하고, 릴리스 노트는 영문 파일을 그대로 넣습니다.
+      # 만든 패키지 목록이 ADR 0021의 목록(expected)과 정확히 같아야 합니다. 측정 장비 같은 프로젝트가 섞이면 게시 전에 멈춥니다.
       - name: 패키지
+        env:
+          EXPECTED_PACKAGES: Proofmark
         run: |
           v="${{ steps.version.outputs.version }}"
           mapfile -t projects < <(git ls-files 'src/*.csproj')
@@ -87,6 +90,9 @@ jobs:
           for f in "${pkgs[@]}"; do
             case "$f" in *".$v.nupkg") ;; *) echo "version mismatch: $f is not $v"; exit 1 ;; esac
           done
+          actual="$(for f in "${pkgs[@]}"; do n="${f##*/}"; echo "${n%.$v.nupkg}"; done | sort | xargs)"
+          expected="$(printf '%s\n' $EXPECTED_PACKAGES | sort | xargs)"
+          test "$actual" = "$expected" || { echo "packages must be exactly [$expected] (ADR 0021), got [$actual]"; exit 1; }
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

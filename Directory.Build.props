@@ -28,6 +28,9 @@
     nuget.org는 그 텍스트를 Markdown 없이 그대로 보인다. 이유는 ADR 0021.
   -->
   <PropertyGroup Condition="$(MSBuildProjectDirectory.StartsWith('$(MSBuildThisFileDirectory)src'))">
+    <!-- src/의 프로젝트는 기본으로 패키지를 만들지 않는다. 내는 프로젝트(ADR 0021의 패키지 목록)만 IsPackable=true를 적는다.
+         측정 장비나 실험 프로젝트가 설정을 빠뜨려도 nuget.org에 올라가지 않는다(올린 버전은 지울 수 없다). -->
+    <IsPackable>false</IsPackable>
     <MinVerTagPrefix>v</MinVerTagPrefix>
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
