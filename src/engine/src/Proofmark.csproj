@@ -20,11 +20,11 @@
 
   <ItemGroup>
     <!-- 생성기를 먼저 빌드하게 하되 엔진의 참조로 넣지는 않는다. 사용자 프로젝트에서는 패키지가 분석기로 붙인다. -->
-    <ProjectReference Include="../Proofmark.Generators/Proofmark.Generators.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <ProjectReference Include="../gen/Proofmark.Generators.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
   </ItemGroup>
 
   <Target Name="AddGeneratorToPackage">
-    <MSBuild Projects="../Proofmark.Generators/Proofmark.Generators.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+    <MSBuild Projects="../gen/Proofmark.Generators.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
       <Output TaskParameter="TargetOutputs" ItemName="_ProofmarkGenerator" />
     </MSBuild>
     <ItemGroup>

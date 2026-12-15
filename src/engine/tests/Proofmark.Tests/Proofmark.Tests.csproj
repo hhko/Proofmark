@@ -7,6 +7,6 @@
     <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --results-directory $(MSBuildProjectDirectory)/bin/TestResults</TestingPlatformCommandLineArguments>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../Proofmark/Proofmark.csproj" />
+    <ProjectReference Include="../../src/Proofmark.csproj" />
   </ItemGroup>
 </Project>
