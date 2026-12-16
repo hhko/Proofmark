@@ -193,6 +193,15 @@ public sealed partial class GeneratorDiagnosticTests
         ["async lambda in a conditional", AsyncBodyToCheck, "CheckAsync", (string[])[Props("[Proposition]\n    public void P(bool slow)\n    {\n        Action<Drawer> body = slow ? async d => await Task.Yield() : d => { };\n        Prop.Check(body);\n    }")]],
         ["Task-returning expression lambda through a local", AsyncBodyToCheck, "CheckAsync", (string[])[Props("[Proposition]\n    public void P()\n    {\n        Action<Drawer> body = d => SaveAsync(d);\n        Prop.Check(body);\n    }\n\n    static Task SaveAsync(Drawer d) => Task.CompletedTask;")]],
 
+        // 문장 본문이 Task를 버리는 람다(Q377). 식 문장, 일부러 버리기, 안쪽 블록
+        ["statement lambda discarding a Task", AsyncBodyToCheck, "CheckAsync", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { SaveAsync(d); });\n\n    static Task SaveAsync(Drawer d) => Task.FromException(new InvalidOperationException(\"lost\"));")]],
+        ["statement lambda discarding a Task with _ =", AsyncBodyToCheck, "CheckAsync", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { _ = SaveAsync(d); });\n\n    static Task SaveAsync(Drawer d) => Task.CompletedTask;")]],
+        ["statement lambda discarding a Task in a nested block", AsyncBodyToCheck, "CheckAsync", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { if (d.Draw(Gen.Int(0, 1)) == 1) { SaveAsync(d); } });\n\n    static Task SaveAsync(Drawer d) => Task.CompletedTask;")]],
+        ["statement lambda discarding a ValueTask<int>", AsyncBodyToCheck, "CheckAsync", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { CountAsync(d); });\n\n    static ValueTask<int> CountAsync(Drawer d) => ValueTask.FromResult(0);")]],
+
+        // Action<Drawer> 지역 변수에 담은 async void 메서드 그룹(Q369, Q375)
+        ["async void method group through a local", AsyncBodyToCheck, "CheckAsync", (string[])[Props("[Proposition]\n    public void P()\n    {\n        Action<Drawer> body = Body;\n        Prop.Check(body);\n    }\n\n    static async void Body(Drawer d) { await Task.Yield(); throw new InvalidOperationException(\"lost\"); }")]],
+
         // ConfigureAwaitOptions는 System.Threading.Tasks의 것만(Q376)
         ["ConfigureAwait with a user enum of the same name", NotTopLevel, "",
             (string[])["namespace Shop.Tests;\n\npublic enum ConfigureAwaitOptions { None = 0, SuppressThrowing = 4 }\n\npublic static class Swallowing\n{\n    public static async Task ConfigureAwait(this Task task, ConfigureAwaitOptions options)\n    {\n        try { await task; } catch (Exception) { }\n    }\n}\n\npublic class OrderProperties\n{\n    [Proposition]\n    public async Task P() => await Prop.CheckAsync((d, _) => Task.CompletedTask).ConfigureAwait(ConfigureAwaitOptions.None);\n}\n"]],
@@ -241,6 +250,7 @@ public sealed partial class GeneratorDiagnosticTests
         ["ConfigureAwait with a constant that keeps failures", (string[])[Props("const ConfigureAwaitOptions Options = ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.ForceYielding;\n\n    [Proposition]\n    public async Task P() => await Prop.CheckAsync((d, _) => Task.CompletedTask).ConfigureAwait(Options);")]],
         ["async lambda passed to CheckAsync", (string[])[Props("[Proposition]\n    public async Task P() => await Prop.CheckAsync(async (d, _) => await Task.Yield());")]],
         ["async lambda to another delegate type", (string[])[Props("[Proposition]\n    public void P()\n    {\n        Func<Drawer, Task> later = async d => await Task.Yield();\n        Prop.Check(d => { });\n    }")]],
+        ["statement lambda waiting for its Task", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { SaveAsync(d).GetAwaiter().GetResult(); });\n\n    static Task SaveAsync(Drawer d) => Task.CompletedTask;")]],
         ["CheckAsync waited synchronously", (string[])[Props("[Proposition]\n    public void P() { Prop.CheckAsync((d, _) => Task.CompletedTask).GetAwaiter().GetResult(); }")]],
         ["overloads with their own IDs", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { });\n\n    [Proposition]\n    public void P(int x) => Prop.Check(d => { });")]],
         ["struct", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { });", "public struct OrderProperties")]],
