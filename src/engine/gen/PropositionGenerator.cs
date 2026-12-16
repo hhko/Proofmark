@@ -72,9 +72,12 @@ public sealed class PropositionGenerator : IIncrementalGenerator
     }
 
     /// <summary>
-    /// 메서드 본문 어디서든(지역 변수, 형 변환, ?:, 인자) Action&lt;Drawer&gt;로 바뀌는 async 본문의 첫 위치, 없으면 null(Q369, Q374, Q375).
-    /// async 람다와 async 익명 메서드, 그리고 식이 Task, Task&lt;T&gt;, ValueTask, ValueTask&lt;T&gt;인 식 람다다. 그런 본문은 동기
-    /// Prop.Check가 실패를 보기 전에 돌아온다. 다른 대리자 형식으로 바뀌는 람다는 보지 않는다. 부분 메서드는 구현 쪽 본문도 본다.
+    /// 메서드 본문 어디서든(지역 변수, 대입, 형 변환, ?:, 인자) Action&lt;Drawer&gt;로 바뀌는 비동기 본문의 첫 위치, 없으면 null
+    /// (Q369, Q374, Q375, Q377). 그런 본문은 동기 Prop.Check가 실패를 보기 전에 돌아온다. 다음이 해당한다:
+    /// async 람다와 async 익명 메서드, 식이 Task 계열인 식 람다, 문장 본문(안쪽 블록 포함)에서 Task 계열 값을 식 문장이나 _ = 로
+    /// 버리는 람다, async 메서드의 메서드 그룹. Task 계열은 Task, Task&lt;T&gt;, ValueTask, ValueTask&lt;T&gt;이고,
+    /// .GetAwaiter().GetResult()로 기다리면 값이 남지 않으므로 해당하지 않는다. 다른 대리자 형식으로 바뀌는 본문은 보지 않는다.
+    /// 부분 메서드는 구현 쪽 본문도 본다.
     /// </summary>
     static ValueLocation? AsyncBodyIn(IMethodSymbol method, SemanticModel model)
     {
@@ -85,16 +88,37 @@ public sealed class PropositionGenerator : IIncrementalGenerator
         {
             var syntax = part.GetSyntax();
             var partModel = syntax.SyntaxTree == model.SyntaxTree ? model : model.Compilation.GetSemanticModel(syntax.SyntaxTree);
-            foreach (var function in syntax.DescendantNodes().OfType<AnonymousFunctionExpressionSyntax>())
+            foreach (var node in syntax.DescendantNodes())
             {
-                var isAsync = function.AsyncKeyword.IsKind(SyntaxKind.AsyncKeyword)
-                    || (function.ExpressionBody is { } body && IsTask(partModel.GetTypeInfo(body).Type));
-                if (isAsync && IsDrawerAction(partModel.GetTypeInfo(function).ConvertedType)) return ValueLocation.Of(function.GetLocation());
+                var asyncBody = node switch
+                {
+                    AnonymousFunctionExpressionSyntax function => IsAsyncFunction(function, partModel),
+                    IdentifierNameSyntax or MemberAccessExpressionSyntax when node.Parent is not InvocationExpressionSyntax call || call.Expression != node =>
+                        partModel.GetSymbolInfo(node).Symbol is IMethodSymbol { IsAsync: true },
+                    _ => false,
+                };
+                if (asyncBody && IsDrawerAction(partModel.GetTypeInfo(node).ConvertedType)) return ValueLocation.Of(node.GetLocation());
             }
         }
 
         return null;
     }
+
+    static bool IsAsyncFunction(AnonymousFunctionExpressionSyntax function, SemanticModel model) =>
+        function.AsyncKeyword.IsKind(SyntaxKind.AsyncKeyword)
+        || (function.ExpressionBody is { } expression && IsTask(model.GetTypeInfo(expression).Type))
+        || (function.Block is { } block && DropsTask(block, model));
+
+    /// <summary>블록(안쪽 블록 포함, 안쪽 함수 제외)이 Task 계열 값을 식 문장이나 _ = 로 버리는가.</summary>
+    static bool DropsTask(BlockSyntax block, SemanticModel model) =>
+        block.DescendantNodes(n => n is not (AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax))
+            .OfType<ExpressionStatementSyntax>()
+            .Any(statement => statement.Expression switch
+            {
+                AssignmentExpressionSyntax { Left: var left, Right: var right } discard when discard.IsKind(SyntaxKind.SimpleAssignmentExpression)
+                    && model.GetSymbolInfo(left).Symbol is IDiscardSymbol => IsTask(model.GetTypeInfo(right).Type),
+                var expression => IsTask(model.GetTypeInfo(expression).Type),
+            });
 
     static bool IsDrawerAction(ITypeSymbol? type) =>
         type is INamedTypeSymbol { Name: "Action", Arity: 1, ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } } action
@@ -145,26 +169,8 @@ public sealed class PropositionGenerator : IIncrementalGenerator
         var owner = Owner(syntax.SemanticModel, call, cancellationToken);
         var ownerKey = owner is not null && IsProposition(owner) ? Key(owner) : null;
         var misplaced = ownerKey is null ? null : CallPlacement.Misplacement(call, entry.Name == "CheckAsync", syntax.SemanticModel, cancellationToken);
-        var asyncBody = entry.Name == "Check" && HasAsyncBody(call, syntax.SemanticModel, cancellationToken);
         var interceptable = syntax.SemanticModel.GetInterceptableLocation(call, cancellationToken);
-        return new(entry.Name, ownerKey, misplaced, asyncBody, interceptable?.Version ?? 0, interceptable?.Data, ValueLocation.Of(call.GetLocation()));
-    }
-
-    /// <summary>
-    /// 동기 Prop.Check의 본문이 async 메서드의 메서드 그룹인가(Q369). 그런 본문은 async void가 되어 Prop.Check가 실패를 보기 전에
-    /// 돌아온다. 본문은 이름 있는 인자 body이거나 첫 위치 인자다. 람다는 [Proposition] 본문 전체에서 따로 본다(AsyncBodyIn).
-    /// </summary>
-    static bool HasAsyncBody(InvocationExpressionSyntax call, SemanticModel model, CancellationToken cancellationToken)
-    {
-        var arguments = call.ArgumentList.Arguments;
-        var body = arguments.FirstOrDefault(a => a.NameColon?.Name.Identifier.ValueText == "body")
-            ?? arguments.FirstOrDefault(a => a.NameColon is null);
-        return body?.Expression switch
-        {
-            null or AnonymousFunctionExpressionSyntax => false,
-            var expression => model.GetSymbolInfo(expression, cancellationToken) is var info
-                && (info.Symbol ?? info.CandidateSymbols.FirstOrDefault()) is IMethodSymbol { IsAsync: true },
-        };
+        return new(entry.Name, ownerKey, misplaced, interceptable?.Version ?? 0, interceptable?.Data, ValueLocation.Of(call.GetLocation()));
     }
 
     /// <summary>공개 진입점 Proofmark.Prop.Check와 CheckAsync. 엔진 테스트가 쓰는 internal 겹지정은 ID를 직접 받으므로 대상이 아니다.</summary>
@@ -202,9 +208,6 @@ public sealed class PropositionGenerator : IIncrementalGenerator
         foreach (var call in calls.Where(c => c.OwnerKey is null))
             output.ReportDiagnostic(Diagnostic.Create(Rules.CallOutsideProposition, call.Where.ToLocation(), call.Entry));
 
-        foreach (var call in calls.Where(c => c.AsyncBody))
-            output.ReportDiagnostic(Diagnostic.Create(Rules.AsyncBodyToCheck, call.Where.ToLocation()));
-
         Dictionary<string, PropositionModel> valid = [with(StringComparer.Ordinal)];
         foreach (var proposition in propositions)
         {
@@ -241,7 +244,6 @@ public sealed class PropositionGenerator : IIncrementalGenerator
             }
 
             var own = callsByOwner.TryGetValue(proposition.Key, out var found) ? found : [];
-            if (own.Any(c => c.AsyncBody)) ok = false;
             if (own.Count == 0)
             {
                 output.ReportDiagnostic(Diagnostic.Create(Rules.NoCall, proposition.Where.ToLocation(), proposition.Id));
@@ -369,7 +371,7 @@ internal sealed record ValueLocation(string Path, TextSpan Span, LinePositionSpa
 /// <summary>
 /// [Proposition]이 붙은 대상 하나. Key는 호출과 잇는 값이다. 일반 메서드가 아니면 NotAMethod에 무엇인지 담고 Id는 null이다.
 /// SharedBy는 형식 자체로 알 수 있는 공유 이유, InvalidId는 쓸 수 없는 명시적 ID의 C# 리터럴, AsyncVoid는 async void 메서드인지,
-/// AsyncBody는 본문에서 Action&lt;Drawer&gt;로 바뀌는 첫 async 람다의 위치다(PMG009).
+/// AsyncBody는 본문에서 Action&lt;Drawer&gt;로 바뀌는 첫 비동기 본문의 위치다(PMG009).
 /// </summary>
 internal sealed record PropositionModel(
     string Key, string Display, string? Id, string? TypeKey, string? NotAMethod, string? SharedBy, string? InvalidId, bool AsyncVoid,
@@ -377,6 +379,6 @@ internal sealed record PropositionModel(
 
 /// <summary>
 /// 공개 진입점 호출 하나. OwnerKey는 호출을 담은 [Proposition] 메서드의 Key이고, [Proposition] 밖이면 null이다.
-/// Misplaced는 PMG008의 이유, AsyncBody는 동기 Check에 async 메서드 그룹을 넘겼는지(PMG009)다. Version과 Data는 컴파일러가 정한 가로챌 위치이고 파일 내용의 체크섬을 담는다.
+/// Misplaced는 PMG008의 이유다. Version과 Data는 컴파일러가 정한 가로챌 위치이고 파일 내용의 체크섬을 담는다.
 /// </summary>
-internal sealed record CallModel(string Entry, string? OwnerKey, string? Misplaced, bool AsyncBody, int Version, string? Data, ValueLocation Where);
+internal sealed record CallModel(string Entry, string? OwnerKey, string? Misplaced, int Version, string? Data, ValueLocation Where);
