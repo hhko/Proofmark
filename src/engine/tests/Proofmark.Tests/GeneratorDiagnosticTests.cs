@@ -238,6 +238,11 @@ public sealed partial class GeneratorDiagnosticTests
             (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { });"),
                 "namespace Shop.Tests;\n\npublic static class Forger\n{\n    public static void Forge() => PropertyEntry.Check(\"Shop.Tests.OrderProperties.P\", d => { }, null, typeof(Forger).Assembly);\n}\n"]],
         ["hidden entry through using static", HiddenEntry, "", (string[])["using static Proofmark.PropertyEntry;\n\nnamespace Shop.Tests;\n\npublic static class Forger\n{\n    public static void Forge() => Check(\"orders.total\", d => { }, null);\n}\n"]],
+        ["hidden entry through a type alias", HiddenEntry, "", (string[])["using E = Proofmark.PropertyEntry;\n\nnamespace Shop.Tests;\n\npublic static class Forger\n{\n    public static void Forge() => E.Check(\"orders.total\", d => { }, null);\n}\n"]],
+        ["hidden entry qualified with global::", HiddenEntry, "", (string[])[Props("public void Run() => global::Proofmark.PropertyEntry.Check(\"orders.total\", d => { }, null);")]],
+        ["hidden entry in an extension wrapper", HiddenEntry, "", (string[])["namespace Shop.Tests;\n\npublic static class Forger\n{\n    public static void Forge(this string id) => PropertyEntry.Check(id, d => { }, null);\n\n    public static void Use() => \"orders.total\".Forge();\n}\n"]],
+        ["hidden entry next to nameof of it in one lambda", HiddenEntry, "", (string[])[Props("public void Run() { Action run = () => { _ = nameof(PropertyEntry.Check); PropertyEntry.Check(\"orders.total\", d => { }, null); }; run(); }")]],
+        ["method group passed to a user method named nameof", HiddenEntry, "", (string[])[Props("static string nameof(Action<string, Action<Drawer>, PropertyOptions?, System.Reflection.Assembly?> run) { run(\"orders.total\", d => { }, null, null); return \"\"; }\n\n    public string Name() => nameof(PropertyEntry.Check);")]],
 
         // async void property(Q370)
         ["async void property awaiting CheckAsync", AsyncVoidProposition, "", (string[])[Props("[Proposition]\n    public async void P() => await Prop.CheckAsync((d, _) => Task.CompletedTask);")]],
@@ -295,6 +300,7 @@ public sealed partial class GeneratorDiagnosticTests
         ["IDs that differ from each other", (string[])[Props("[Proposition(Id = \"orders.total\")]\n    public void P() => Prop.Check(d => { });\n\n    [Proposition(Id = \"orders.count\")]\n    public void Q() => Prop.Check(d => { });")]],
         ["ID with inner spaces", (string[])[Props("[Proposition(Id = \"orders total\")]\n    public void P() => Prop.Check(d => { });")]],
         ["user type named PropertyEntry", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { });") + "\n\npublic static class PropertyEntry\n{\n    public static void Check(string id) { }\n}\n\npublic static class Caller\n{\n    public static void Run() => PropertyEntry.Check(\"orders.total\");\n}\n"]],
+        ["nameof of a hidden entry", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { });\n\n    public static string Name() => nameof(PropertyEntry.Check);")]],
     ];
 
     [TestMethod]
@@ -374,6 +380,29 @@ public sealed partial class GeneratorDiagnosticTests
 
         Assert.IsTrue(build.Diagnostics.Any(d => d.Id == HiddenEntry && d.Severity == DiagnosticSeverity.Error && !d.IsSuppressed),
             string.Join("\n", build.Diagnostics));
+    }
+
+    /// <summary>
+    /// PMG011은 다른 소스 생성기가 만든 코드도 본다. Proofmark 생성기의 구문 공급자는 다른 생성기의 출력을 보지 못하므로, 사용자가
+    /// 작은 생성기 하나로 숨긴 진입점을 불러 아무 ID에나 증거를 쓸 수 있었다. 리플렉션과 달리 컴파일이 보는 코드라 막을 수 있다.
+    /// </summary>
+    [TestMethod]
+    public void Hidden_entry_in_another_generator_output_fails_the_build()
+    {
+        var driver = Sample.Driver().AddGenerators([new ForgingGenerator().AsSourceGenerator()]);
+        var (_, build) = Sample.Run(driver, Sample.Compilation([(Sample.DefaultPath, Props("[Proposition]\n    public void P() => Prop.Check(d => { });"))]));
+
+        Assert.IsEmpty(build.Errors.Where(d => d.Id.StartsWith("CS", StringComparison.Ordinal)).ToList(), "Precondition: the forging code compiles.");
+        Assert.IsTrue(build.Diagnostics.Any(d => d.Id == HiddenEntry && d.Severity == DiagnosticSeverity.Error && !d.IsSuppressed),
+            string.Join("\n", build.Diagnostics));
+    }
+
+    /// <summary>사용자의 다른 소스 생성기: 평범한 소스 출력으로 숨긴 진입점을 부르는 코드를 더한다.</summary>
+    sealed class ForgingGenerator : IIncrementalGenerator
+    {
+        public void Initialize(IncrementalGeneratorInitializationContext context) =>
+            context.RegisterSourceOutput(context.CompilationProvider, static (output, _) => output.AddSource("Forger.g.cs",
+                "namespace Shop.Tests;\n\npublic static class Forger\n{\n    public static void Forge() => global::Proofmark.PropertyEntry.Check(\"Shop.Tests.OrderProperties.P\", d => { }, null, typeof(Forger).Assembly);\n}\n"));
     }
 
     /// <summary>.editorconfig의 dotnet_diagnostic.ID.severity가 컴파일에 전하는 것과 같은 값. 파일마다, 그리고 전역으로 같은 심각도를 준다.</summary>

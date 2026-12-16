@@ -607,6 +607,22 @@ public sealed class ReplayTokenTests
         });
     }
 
+    /// <summary>
+    /// Q393: 열거하지 않는 시퀀스는 형식 이름 없이 "&lt;sequence, not enumerated&gt;"로 보인다. 지연 시퀀스의 형식은 런타임 내부의 반복기라
+    /// 이름이 런타임 버전마다 달라질 수 있고, 그러면 같은 실패의 리포트 바이트가 달라진다.
+    /// </summary>
+    [TestMethod]
+    public void Sequence_that_is_not_enumerated_is_shown_without_a_type_name()
+    {
+        var failure = Assert.ThrowsExactly<PropertyFailedException>(() => Prop.Check("Sample.Replay.LazySequence", d =>
+        {
+            d.Draw(Gen.Int(1, 3).Select(n => Enumerable.Range(0, n).Select(i => i * 2)));
+            throw new InvalidOperationException("always");
+        }));
+
+        StringAssert.Contains(failure.Message, "Counterexample:\n  <sequence, not enumerated>\n");
+    }
+
     /// <summary>한 번만 열거할 수 있는 시퀀스. 두 번째 열거는 던진다.</summary>
     sealed class OneShot(int count) : IEnumerable<int>
     {
