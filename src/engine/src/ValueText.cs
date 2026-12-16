@@ -10,7 +10,8 @@ namespace Proofmark;
 /// 리스트 같은 컬렉션은 형식 이름이 아니라 원소로 쓴다. 짝이 없는 서로게이트는 U+FFFD로 바꿔 어느 UTF-8 파일에도 쓸 수 있게 한다.
 /// 엔진은 값을 뽑는 순간 글자로 만들므로, 그 값을 소비하거나 끝나지 않을 수 있는 일은 하지 않는다. 그래서 원소를 쓰는 것은 개수가 정해진
 /// 컬렉션(<see cref="ICollection"/>, 참조 형식 원소의 <see cref="IReadOnlyCollection{T}"/>)뿐이다. 그 밖의 열거형(지연 시퀀스, 한 번만
-/// 열거할 수 있는 시퀀스, 무한 시퀀스)은 열거하지 않고 형식 이름만 쓴다.
+/// 열거할 수 있는 시퀀스, 무한 시퀀스)은 열거하지 않고 "&lt;sequence, not enumerated&gt;"로 쓴다. 형식 이름은 쓰지 않는다(Q393). 지연 시퀀스의
+/// 형식은 런타임 내부의 반복기라 그 이름이 런타임 버전마다 달라질 수 있다.
 /// </summary>
 internal static class ValueText
 {
@@ -40,7 +41,7 @@ internal static class ValueText
         char c => c.ToString(),
         IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
         ICollection or IReadOnlyCollection<object?> => "[" + string.Join(", ", ((IEnumerable)value).Cast<object?>().Select(Show)) + "]",
-        IEnumerable => "<sequence " + value.GetType().Name + ", not enumerated>",
+        IEnumerable => "<sequence, not enumerated>",
         _ => value.ToString() ?? "null",
     };
 
