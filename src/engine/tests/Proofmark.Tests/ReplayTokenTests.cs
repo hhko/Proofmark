@@ -1,0 +1,593 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
+namespace Proofmark.Tests;
+
+/// <summary>
+/// 재현 토큰: 실패 하나를 한 줄로 담고, 그 토큰으로 다시 돌리면 같은 반례가 나온다(`crit:det.replay-token`, `ADR draft-product-identifiers`).
+/// 토큰은 셸, 환경 변수, 특성 인자에 그대로 붙여 넣을 수 있는 문자만 쓴다. 망가진 토큰과 다른 property의 토큰은 사례를 돌리기 전에 거부하고,
+/// 생성기가 바뀌어 맞지 않는 토큰은 실패로 멈추지 않고 seed로 다시 찾는다.
+/// 환경 변수를 바꾸는 테스트가 있으므로 병렬로 돌리지 않는다.
+/// </summary>
+[TestClass]
+[DoNotParallelize]
+public sealed class ReplayTokenTests
+{
+    const string ReplayVariable = "PROOFMARK_REPLAY";
+
+    /// <summary>토큰의 문자: 영문자, 숫자, 점, 밑줄, 하이픈. 셸(sh, PowerShell, cmd)이 따옴표 없이 그대로 넘기고, C# 문자열에서 이스케이프가 필요 없다.</summary>
+    static readonly Regex SafeToken = new("^[A-Za-z0-9._-]+$", RegexOptions.CultureInvariant);
+
+    /// <summary>사례마다 뽑은 값. 실패한 사례는 마지막 항목이다.</summary>
+    sealed class Cases
+    {
+        public List<List<string>> All { get; } = [];
+
+        public List<string> Last => All[^1];
+
+        public List<string> Start()
+        {
+            List<string> values = [];
+            All.Add(values);
+            return values;
+        }
+    }
+
+    /// <summary>
+    /// 반례를 찾기까지 여러 사례를 돌리는 property. 정수, 64비트 양 끝까지 걸친 정수 리스트, 불리언을 뽑는다.
+    /// 판정은 뽑은 값에만 달려 있다(사례 번호나 실행 이력에 기대면 재생이 다른 사례를 볼 수 있다).
+    /// </summary>
+    static Action<Drawer> Several(Cases cases) => d =>
+    {
+        var values = cases.Start();
+        var count = d.Draw(Gen.Int(0, 5));
+        values.Add(count.ToString(CultureInfo.InvariantCulture));
+        foreach (var item in d.Draw(Gen.List(Gen.Long(long.MinValue, long.MaxValue), 0, 4))) values.Add(item.ToString(CultureInfo.InvariantCulture));
+        var flag = d.Draw(Gen.Bool());
+        values.Add(flag ? "true" : "false");
+        if (count == 5 && flag) throw new InvalidOperationException("count 5 with the flag");
+    };
+
+    /// <summary>값 하나를 뽑고, 크면 실패한다.</summary>
+    static Action<Drawer> OneDraw(Cases cases, int max, int failFrom) => d =>
+    {
+        var values = cases.Start();
+        var x = d.Draw(Gen.Int(0, max));
+        values.Add(x.ToString(CultureInfo.InvariantCulture));
+        if (x >= failFrom) throw new InvalidOperationException("too big");
+    };
+
+    static PropertyFailedException Fail(string id, Action<Drawer> body, PropertyOptions? options = null) =>
+        Assert.ThrowsExactly<PropertyFailedException>(() => Prop.Check(id, body, options));
+
+    /// <summary>실패를 하나 만들어 그 토큰과 실패한 사례의 값을 돌려준다.</summary>
+    static (string Token, List<string> Values, PropertyFailedException Failure) Original(string id, PropertyOptions? options = null)
+    {
+        var cases = new Cases();
+        var failure = Fail(id, Several(cases), options);
+        var token = failure.ReplayToken;
+        Assert.IsNotNull(token);
+        return (token, cases.Last, failure);
+    }
+
+    static void WithVariable(string name, string? value, Action action)
+    {
+        var saved = Environment.GetEnvironmentVariable(name);
+        Environment.SetEnvironmentVariable(name, value);
+        try
+        {
+            action();
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(name, saved);
+        }
+    }
+
+    // ---- 같은 반례를 다시 만든다 ----
+
+    [TestMethod]
+    public void Replaying_the_token_draws_the_same_values_and_fails_the_same_way()
+    {
+        var cases = new Cases();
+        var original = Fail("Sample.Replay.Several", Several(cases));
+        Assert.IsGreaterThan(0, original.Case, "Precondition: the failure must come after the first case, so replaying it differs from rerunning the default seed.");
+        var token = original.ReplayToken;
+        Assert.IsNotNull(token);
+
+        var again = new Cases();
+        var replayed = Fail("Sample.Replay.Several", Several(again), new PropertyOptions { Replay = token });
+
+        CollectionAssert.AreEqual(cases.Last, again.All[0], "The replay must draw the failing case first.");
+        CollectionAssert.AreEqual(cases.Last, again.Last, "The replay must fail on the same values.");
+        Assert.AreEqual(original.InnerException!.GetType(), replayed.InnerException!.GetType());
+        Assert.AreEqual(token, replayed.ReplayToken);
+        Assert.AreEqual(original.Signature, replayed.Signature);
+        Assert.AreEqual(original.PropertyId, replayed.PropertyId);
+    }
+
+    [TestMethod]
+    public void Same_failure_gives_the_same_token_and_signature_every_time()
+    {
+        var first = Original("Sample.Replay.Stable");
+        var second = Original("Sample.Replay.Stable");
+
+        Assert.AreEqual(first.Token, second.Token);
+        Assert.IsFalse(string.IsNullOrEmpty(first.Failure.Signature));
+        Assert.AreEqual(first.Failure.Signature, second.Failure.Signature);
+    }
+
+    /// <summary>토큰과 서명은 문화권에 따라 달라지지 않는다. tr-TR은 대소문자 변환이, ar-SA와 de-DE는 숫자 형식이 다르다.</summary>
+    [TestMethod]
+    public void Culture_does_not_change_the_token_or_the_signature()
+    {
+        static (string Token, string? Signature) Under(string culture)
+        {
+            var (savedCulture, savedUi) = (CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture);
+            try
+            {
+                CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = new CultureInfo(culture);
+                var (token, _, failure) = Original("Sample.Replay.Culture");
+                return (token, failure.Signature);
+            }
+            finally
+            {
+                (CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture) = (savedCulture, savedUi);
+            }
+        }
+
+        var expected = Under("en-US");
+        foreach (var culture in (string[])["de-DE", "tr-TR", "ar-SA", "ko-KR", ""]) Assert.AreEqual(expected, Under(culture), culture);
+    }
+
+    [TestMethod]
+    public void Token_of_an_explored_failure_replays_without_exploring()
+    {
+        var cases = new Cases();
+        var token = Fail("Sample.Replay.Explored", Several(cases), new PropertyOptions { Explore = true, Examples = 1000 }).ReplayToken;
+        Assert.IsNotNull(token);
+
+        var again = new Cases();
+        Fail("Sample.Replay.Explored", Several(again), new PropertyOptions { Replay = token });
+
+        CollectionAssert.AreEqual(cases.Last, again.All[0]);
+    }
+
+    [TestMethod]
+    public void Token_of_a_failure_under_an_explicit_seed_replays()
+    {
+        foreach (var seed in (ulong[])[0, 1, ulong.MaxValue, 0x8000_0000_0000_0000])
+        {
+            var cases = new Cases();
+            var token = Fail("Sample.Replay.Seeded", Several(cases), new PropertyOptions { Seed = seed, Examples = 1000 }).ReplayToken;
+            Assert.IsNotNull(token, $"seed {seed}");
+
+            var again = new Cases();
+            Fail("Sample.Replay.Seeded", Several(again), new PropertyOptions { Replay = token });
+
+            CollectionAssert.AreEqual(cases.Last, again.All[0], $"seed {seed}");
+        }
+    }
+
+    /// <summary>값을 하나도 뽑지 않고 실패한 property도 토큰이 있다. 빈 선택 기록이 경계다.</summary>
+    [TestMethod]
+    public void Failure_that_draws_nothing_has_a_token_that_replays()
+    {
+        var runs = 0;
+        var failure = Fail("Sample.Replay.NoDraw", _ =>
+        {
+            runs++;
+            throw new InvalidOperationException("always");
+        });
+        var token = failure.ReplayToken;
+        Assert.IsNotNull(token);
+        Assert.IsTrue(SafeToken.IsMatch(token), token);
+
+        runs = 0;
+        var replayed = Fail("Sample.Replay.NoDraw", _ =>
+        {
+            runs++;
+            throw new InvalidOperationException("always");
+        }, new PropertyOptions { Replay = token });
+
+        Assert.AreEqual(1, runs, "Replaying a failing token runs the recorded case and stops there.");
+        Assert.AreEqual(token, replayed.ReplayToken);
+    }
+
+    /// <summary>검사한 사례가 없어 실패하면 다시 만들 반례가 없으므로 토큰도 없다.</summary>
+    [TestMethod]
+    public void Failure_without_a_checked_case_has_no_token()
+    {
+        var failure = Fail("Sample.Replay.NothingChecked", d => d.Draw(Gen.Int(0, 10).Where(_ => false)));
+
+        Assert.AreEqual(-1, failure.Case);
+        Assert.IsNull(failure.ReplayToken);
+    }
+
+    [TestMethod]
+    public void Replay_of_a_fixed_bug_passes()
+    {
+        var (token, _, _) = Original("Sample.Replay.Fixed");
+        var again = new Cases();
+
+        Prop.Check("Sample.Replay.Fixed", d =>
+        {
+            var values = again.Start();
+            var count = d.Draw(Gen.Int(0, 5));
+            values.Add(count.ToString(CultureInfo.InvariantCulture));
+            d.Draw(Gen.List(Gen.Long(long.MinValue, long.MaxValue), 0, 4));
+            d.Draw(Gen.Bool());
+        }, new PropertyOptions { Replay = token });
+
+        Assert.AreEqual("5", again.All[0][0], "The replay must still draw the recorded case first.");
+    }
+
+    [TestMethod]
+    public async Task Async_replay_draws_the_same_values()
+    {
+        var (token, values, _) = Original("Sample.Replay.Async");
+        var again = new Cases();
+        var sync = Several(again);
+
+        await Assert.ThrowsExactlyAsync<PropertyFailedException>(() => Prop.CheckAsync("Sample.Replay.Async", async (d, _) =>
+        {
+            await Task.Yield();
+            sync(d);
+        }, new PropertyOptions { Replay = token }));
+
+        CollectionAssert.AreEqual(values, again.All[0]);
+    }
+
+    /// <summary>재생 문맥도 실행 하나에 묶인다. 같은 토큰을 여러 스레드에서 동시에 재생해도 값이 섞이지 않는다.</summary>
+    [TestMethod]
+    public void Concurrent_replays_do_not_share_state()
+    {
+        var (token, values, _) = Original("Sample.Replay.Concurrent");
+        var replays = new Cases[16];
+
+        Parallel.For(0, replays.Length, new ParallelOptions { MaxDegreeOfParallelism = 16 }, i =>
+        {
+            replays[i] = new Cases();
+            Fail("Sample.Replay.Concurrent", Several(replays[i]), new PropertyOptions { Replay = token });
+        });
+
+        foreach (var replay in replays) CollectionAssert.AreEqual(values, replay.All[0]);
+    }
+
+    /// <summary>
+    /// 생성기가 바뀌어 기록이 맞지 않으면(여기서는 값을 하나 더 뽑아 기록이 모자란다) 실패로 멈추지 않고 토큰의 seed로 다시 찾는다.
+    /// 다시 찾은 실패는 새 토큰을 받고, 그 토큰은 바뀐 생성기에서 재생된다. 낡았다는 보고는 리포트가 맡는다(CLI 테스트).
+    /// </summary>
+    [TestMethod]
+    public void Stale_token_falls_back_to_its_seed_and_reports_a_new_token()
+    {
+        var old = new Cases();
+        var staleToken = Fail("Sample.Replay.Stale", OneDraw(old, 9, 5)).ReplayToken;
+        Assert.IsNotNull(staleToken);
+
+        static Action<Drawer> TwoDraws(Cases cases) => d =>
+        {
+            var values = cases.Start();
+            var x = d.Draw(Gen.Int(0, 9));
+            var y = d.Draw(Gen.Int(0, 9));
+            values.Add(string.Create(CultureInfo.InvariantCulture, $"{x},{y}"));
+            if (x >= 5) throw new InvalidOperationException("too big");
+        };
+
+        var searched = new Cases();
+        var failure = Fail("Sample.Replay.Stale", TwoDraws(searched), new PropertyOptions { Replay = staleToken });
+        var fresh = failure.ReplayToken;
+
+        Assert.IsNotNull(fresh);
+        Assert.AreNotEqual(staleToken, fresh);
+        var again = new Cases();
+        Fail("Sample.Replay.Stale", TwoDraws(again), new PropertyOptions { Replay = fresh });
+        CollectionAssert.AreEqual(searched.Last, again.All[0]);
+    }
+
+    // ---- 토큰의 글자 ----
+
+    /// <summary>한 줄, 안전한 문자만, 형식 버전으로 시작한다(`pm1.`). 64비트 양 끝의 값과 긴 기록도 줄바꿈 없이 담는다.</summary>
+    [TestMethod]
+    public void Token_is_one_line_of_shell_safe_characters_with_a_format_version()
+    {
+        List<string> tokens =
+        [
+            Original("Sample.Replay.Chars").Token,
+            Fail("Sample.Replay.Extremes", d =>
+            {
+                d.Draw(Gen.Long(long.MinValue, long.MaxValue));
+                if (d.Draw(Gen.List(Gen.Long(long.MinValue, long.MaxValue), 32, 32)).Count == 32) throw new InvalidOperationException("long record");
+            }, new PropertyOptions { Seed = ulong.MaxValue }).ReplayToken!,
+        ];
+
+        foreach (var token in tokens)
+        {
+            Assert.IsTrue(SafeToken.IsMatch(token), token);
+            StringAssert.StartsWith(token, "pm1.");
+            Assert.IsFalse(token.EndsWith('.') || token.EndsWith('-'), token);
+        }
+    }
+
+    /// <summary>실제 셸에 따옴표 없이 넘겨도 바뀌지 않는다. Windows는 cmd와 (있으면) PowerShell, 그 밖은 sh.</summary>
+    [TestMethod]
+    [Timeout(120_000, CooperativeCancellation = true)]
+    public void Token_survives_a_shell_unquoted()
+    {
+        var token = Original("Sample.Replay.Shell").Token;
+
+        List<(string Shell, string Arguments)> shells = [];
+        if (OperatingSystem.IsWindows()) shells.Add(("cmd.exe", $"/d /c echo {token}"));
+        else shells.Add(("/bin/sh", $"-c \"printf '%s\\n' {token}\""));
+        if (OnPath("pwsh")) shells.Add(("pwsh", $"-NoProfile -NonInteractive -Command Write-Output {token}"));
+
+        foreach (var (shell, arguments) in shells)
+        {
+            var (exitCode, output) = Run(shell, arguments);
+            Assert.AreEqual(0, exitCode, $"{shell}: {output}");
+            Assert.AreEqual(token, output.Trim(), shell);
+        }
+    }
+
+    /// <summary>C# 문자열 리터럴과 특성 인자에 그대로 넣을 수 있다. 이스케이프가 없어 값이 글자 그대로다.</summary>
+    [TestMethod]
+    public void Token_is_a_valid_attribute_argument_as_is()
+    {
+        var token = Original("Sample.Replay.Attribute").Token;
+
+        var tree = CSharpSyntaxTree.ParseText($$"""[System.ComponentModel.Description("{{token}}")] class C { }""");
+
+        Assert.IsEmpty(tree.GetDiagnostics().ToList());
+        var literal = tree.GetRoot().DescendantNodes().OfType<LiteralExpressionSyntax>().Single();
+        Assert.AreEqual(token, literal.Token.ValueText);
+        Assert.AreEqual($"\"{token}\"", literal.Token.Text);
+    }
+
+    // ---- 망가진 토큰, 다른 property의 토큰 ----
+
+    /// <summary>망가진 토큰은 사례를 돌리기 전에 거부한다. 조용히 보통 탐색으로 넘어가면 재현했다고 착각한다.</summary>
+    [TestMethod]
+    public void Malformed_tokens_are_rejected_before_any_case_runs()
+    {
+        var token = Original("Sample.Replay.Malformed").Token;
+        List<string> malformed =
+        [
+            "", " ", "pm1", "pm1.", "pm.", "x", "pm1..", token.ToUpperInvariant(), "PM1." + token[4..],
+            token[..(token.Length / 2)] + " " + token[(token.Length / 2)..],
+            token[..(token.Length / 2)] + "\n" + token[(token.Length / 2)..],
+            token.Replace('p', 'ｐ'), // 전각 p
+            token + "A", token + ".", token + "-", token + token,
+            "\"" + token + "\"",
+        ];
+
+        foreach (var text in malformed) AssertRejected("Sample.Replay.Malformed", text);
+    }
+
+    /// <summary>잘린 토큰(터미널 줄바꿈, 복사 실수)은 더 짧은 다른 기록으로 읽히지 않고 거부된다.</summary>
+    [TestMethod]
+    public void Every_truncation_of_a_token_is_rejected()
+    {
+        var token = Original("Sample.Replay.Truncated").Token;
+
+        for (var length = 0; length < token.Length; length++) AssertRejected("Sample.Replay.Truncated", token[..length]);
+    }
+
+    /// <summary>
+    /// 글자 하나를 잘못 옮긴 토큰은 다른 기록으로 읽히지 않고 거부된다. base64의 마지막 글자처럼 버려지는 비트가 있는 인코딩도
+    /// 글자가 다르면 다른 토큰이다.
+    /// </summary>
+    [TestMethod]
+    public void Every_single_character_typo_is_rejected()
+    {
+        var token = Original("Sample.Replay.Typo").Token;
+
+        for (var i = 0; i < token.Length; i++)
+        {
+            foreach (var substitute in Substitutes(token[i]))
+            {
+                var typo = string.Concat(token.AsSpan(0, i), [substitute], token.AsSpan(i + 1));
+                AssertRejected("Sample.Replay.Typo", typo);
+            }
+        }
+    }
+
+    static IEnumerable<char> Substitutes(char c)
+    {
+        if (char.IsAsciiLetterLower(c)) yield return char.ToUpperInvariant(c);
+        if (char.IsAsciiLetterUpper(c)) yield return char.ToLowerInvariant(c);
+        if (char.IsAsciiDigit(c)) yield return (char)('0' + ((c - '0' + 1) % 10));
+        yield return c switch { '.' => '_', '_' => '-', '-' => '.', 'A' => 'B', _ => 'A' };
+        yield return c == 'Q' ? 'R' : 'Q';
+    }
+
+    /// <summary>새 형식 버전의 토큰은 망가진 것이 아니라 이 엔진이 읽지 못하는 버전이라고 알린다.</summary>
+    [TestMethod]
+    public void Token_of_an_unknown_format_version_names_the_version()
+    {
+        var token = Original("Sample.Replay.Version").Token;
+
+        var error = AssertRejected("Sample.Replay.Version", "pm2." + token[4..]);
+
+        StringAssert.Contains(error.Message, "version");
+    }
+
+    /// <summary>터미널에서 복사할 때 따라오는 앞뒤 공백과 줄바꿈은 토큰이 아니다.</summary>
+    [TestMethod]
+    public void Surrounding_white_space_is_ignored()
+    {
+        var (token, values, _) = Original("Sample.Replay.Spaces");
+
+        foreach (var text in (string[])[token + "\n", token + "\r\n", "  " + token + " ", "\t" + token])
+        {
+            var again = new Cases();
+            Fail("Sample.Replay.Spaces", Several(again), new PropertyOptions { Replay = text });
+            CollectionAssert.AreEqual(values, again.All[0], $"[{text}]");
+        }
+    }
+
+    /// <summary>다른 property의 토큰을 코드로 주면 사례를 돌리기 전에 거부한다. 다른 property의 기록이 우연히 맞아 엉뚱한 반례가 나오지 않는다.</summary>
+    [TestMethod]
+    public void Token_of_another_property_is_rejected_in_options()
+    {
+        var token = Original("Sample.Replay.Owner").Token;
+
+        AssertRejected("Sample.Replay.Other", token);
+    }
+
+    /// <summary>같은 seed와 같은 본문이라도 property가 다르면 토큰과 서명이 다르다.</summary>
+    [TestMethod]
+    public void Different_properties_never_share_a_token_or_a_signature()
+    {
+        var options = new PropertyOptions { Seed = 42 };
+        var a = Original("Sample.Replay.TwinA", options);
+        var b = Original("Sample.Replay.TwinB", options);
+
+        CollectionAssert.AreEqual(a.Values, b.Values, "Precondition: the same seed and body draw the same values.");
+        Assert.AreNotEqual(a.Token, b.Token);
+        Assert.AreNotEqual(a.Failure.Signature, b.Failure.Signature);
+    }
+
+    [TestMethod]
+    public void Replay_cannot_be_combined_with_a_seed_or_exploration()
+    {
+        var token = Original("Sample.Replay.Options").Token;
+
+        Assert.ThrowsExactly<ArgumentException>(() => Prop.Check("Sample.Replay.Options", _ => { }, new PropertyOptions { Replay = token, Seed = 1 }));
+        Assert.ThrowsExactly<ArgumentException>(() => Prop.Check("Sample.Replay.Options", _ => { }, new PropertyOptions { Replay = token, Explore = true }));
+    }
+
+    static ArgumentException AssertRejected(string id, string text)
+    {
+        var ran = false;
+        var error = Assert.Throws<ArgumentException>(() => Prop.Check(id, _ => ran = true, new PropertyOptions { Replay = text }), $"[{text}]");
+        Assert.IsFalse(ran, $"[{text}] ran a case before it was rejected.");
+        return error;
+    }
+
+    // ---- 환경 변수로 주기 ----
+
+    [TestMethod]
+    public void Token_in_the_environment_replays_its_property()
+    {
+        var (token, values, _) = Original("Sample.Replay.Environment");
+        var again = new Cases();
+
+        WithVariable(ReplayVariable, token, () => Fail("Sample.Replay.Environment", Several(again)));
+
+        CollectionAssert.AreEqual(values, again.All[0]);
+    }
+
+    /// <summary>
+    /// 환경 변수는 실행 전체에 걸리고, 필터가 여러 property를 고를 수 있다. 토큰의 주인이 아닌 property는 토큰 없이 평소대로 돈다.
+    /// </summary>
+    [TestMethod]
+    public void Token_in_the_environment_leaves_other_properties_alone()
+    {
+        var token = Original("Sample.Replay.EnvironmentOwner").Token;
+        static Action<Drawer> Passing(List<int> drawn) => d => drawn.Add(d.Draw(Gen.Int(0, 1_000_000)));
+        List<int> alone = [];
+        Prop.Check("Sample.Replay.EnvironmentBystander", Passing(alone));
+
+        List<int> withToken = [];
+        WithVariable(ReplayVariable, token, () => Prop.Check("Sample.Replay.EnvironmentBystander", Passing(withToken)));
+
+        CollectionAssert.AreEqual(alone, withToken);
+    }
+
+    /// <summary>환경 변수의 토큰이 망가졌으면 조용히 평소대로 돌지 않고, 그 변수 이름을 알리며 멈춘다. property의 실패로 세지 않는다.</summary>
+    [TestMethod]
+    public void Malformed_token_in_the_environment_stops_the_run_and_names_the_variable()
+    {
+        var ran = false;
+        Exception? error = null;
+
+        WithVariable(ReplayVariable, "pm1.not-a-token", () =>
+        {
+            try
+            {
+                Prop.Check("Sample.Replay.EnvironmentMalformed", _ => ran = true);
+            }
+            catch (Exception thrown)
+            {
+                error = thrown;
+            }
+        });
+
+        Assert.IsNotNull(error, "A malformed PROOFMARK_REPLAY must not let the property run as usual.");
+        Assert.IsNotInstanceOfType<PropertyFailedException>(error);
+        StringAssert.Contains(error.Message, ReplayVariable);
+        Assert.IsFalse(ran);
+    }
+
+    // ---- 실패 메시지 ----
+
+    /// <summary>
+    /// 실패 메시지는 property ID, 최소 반례, 예외, 재현 토큰, 그대로 붙여 넣을 재현 방법 한 줄 순서다(`ADR draft-engine-entry`).
+    /// 반례의 값은 문화권과 관계없이 같은 글자로 쓴다. 재현 방법은 마지막 줄의 `dotnet test -e PROOFMARK_REPLAY=<토큰>`이다(Q386). `VAR=값 명령` 형태는 sh에서만 돌고,
+    /// `-e`는 어느 셸에서나 같다.
+    /// </summary>
+    [TestMethod]
+    public void Failure_message_lists_ID_counterexample_exception_token_and_replay_line_in_order()
+    {
+        var (savedCulture, savedUi) = (CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture);
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = new CultureInfo("de-DE");
+            var drawn = (Big: 0, Price: 0m);
+            var failure = Fail("Sample.Replay.Message", d =>
+            {
+                drawn = (d.Draw(Gen.Int(1_000_000, 1_999_999)), d.Draw(Gen.Int(1, 99).Select(c => c + 0.5m)));
+                throw new InvalidOperationException("message marker");
+            });
+            var message = failure.Message;
+            var token = failure.ReplayToken!;
+            var big = drawn.Big.ToString(CultureInfo.InvariantCulture);
+            var price = drawn.Price.ToString(CultureInfo.InvariantCulture);
+
+            int[] positions =
+            [
+                message.IndexOf("Sample.Replay.Message", StringComparison.Ordinal),
+                message.IndexOf(big, StringComparison.Ordinal),
+                message.IndexOf(price, StringComparison.Ordinal),
+                message.IndexOf(typeof(InvalidOperationException).FullName!, StringComparison.Ordinal),
+                message.IndexOf("message marker", StringComparison.Ordinal),
+                message.IndexOf(token, StringComparison.Ordinal),
+                message.LastIndexOf(ReplayVariable + "=" + token, StringComparison.Ordinal),
+            ];
+
+            Assert.IsTrue(positions.All(p => p >= 0), $"{string.Join(", ", positions)}\n{message}");
+            CollectionAssert.AreEqual(positions.Order().ToList(), positions.ToList(), message);
+            Assert.IsFalse(message.Contains(drawn.Price.ToString(CultureInfo.CurrentCulture), StringComparison.Ordinal), message);
+            var replayLine = message.Split('\n')[^1];
+            StringAssert.Contains(replayLine, $"dotnet test -e {ReplayVariable}={token}");
+            Assert.IsFalse(replayLine.TrimStart().StartsWith(ReplayVariable + "=", StringComparison.Ordinal), $"Not every shell accepts a leading assignment: {replayLine}");
+        }
+        finally
+        {
+            (CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture) = (savedCulture, savedUi);
+        }
+    }
+
+    // ---- 도움 ----
+
+    static bool OnPath(string program) =>
+        (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+            .Any(dir => File.Exists(Path.Combine(dir, program)) || File.Exists(Path.Combine(dir, program + ".exe")));
+
+    static (int ExitCode, string Output) Run(string fileName, string arguments)
+    {
+        using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(fileName, arguments)
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        })!;
+        var output = process.StandardOutput.ReadToEndAsync();
+        var error = process.StandardError.ReadToEndAsync();
+        process.WaitForExit();
+        return (process.ExitCode, output.Result + error.Result);
+    }
+}

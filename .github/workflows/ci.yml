@@ -86,3 +86,7 @@ jobs:
       # 엔진과 패키지 구성의 테스트. 패키지 테스트는 dotnet pack을 실제로 돌려 nupkg를 연다.
       - name: 엔진 테스트
         run: dotnet test --project src/engine/tests/Proofmark.Tests
+
+      # 결과 파일을 모아 JSON 리포트와 종료 코드를 내는 CLI의 테스트. 사용자 테스트 어셈블리를 컴파일해 따로 띄운다.
+      - name: CLI 테스트
+        run: dotnet test --project src/collab/tests/Proofmark.Cli.Tests

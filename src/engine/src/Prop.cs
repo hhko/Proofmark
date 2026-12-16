@@ -20,6 +20,12 @@ public sealed record PropertyOptions
 
     /// <summary>실행마다 새 seed로 무작위 탐색한다. 쓴 seed는 실패 메시지에 남는다. 기본은 꺼져 있다.</summary>
     public bool Explore { get; init; }
+
+    /// <summary>
+    /// 다시 돌릴 실패의 재현 토큰(<see cref="PropertyFailedException.ReplayToken"/>). 주면 그 토큰의 선택 기록으로 같은 반례를 다시 만든다.
+    /// <see cref="Seed"/>, <see cref="Explore"/>와 함께 쓸 수 없다.
+    /// </summary>
+    public string? Replay { get; init; }
 }
 
 /// <summary>property가 실패했다. 사례 하나가 예외를 던졌거나, 검사한 사례가 하나도 없다.</summary>
@@ -40,6 +46,15 @@ public sealed class PropertyFailedException : Exception
 
     /// <summary>실패한 사례의 번호(0부터). 검사한 사례가 없어 실패했으면 -1.</summary>
     public int Case { get; }
+
+    /// <summary>
+    /// 이 실패의 재현 토큰. <see cref="PropertyOptions.Replay"/>나 환경 변수 PROOFMARK_REPLAY로 주면 같은 반례를 다시 만든다.
+    /// 검사한 사례가 없어 실패했으면 null.
+    /// </summary>
+    public string? ReplayToken => throw new NotImplementedException();
+
+    /// <summary>property ID와 재현 토큰에서 계산한 실패 서명. 리포트가 실패 하나를 이 이름으로 부른다(`ADR draft-product-identifiers`).</summary>
+    public string? Signature => throw new NotImplementedException();
 }
 
 /// <summary>
