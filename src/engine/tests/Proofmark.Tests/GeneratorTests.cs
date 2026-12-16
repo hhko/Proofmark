@@ -580,16 +580,26 @@ public sealed class GeneratorTests
 
     // ---- 결정성과 증분 ----
 
-    /// <summary>생성된 코드는 소스의 폴더와 OS 경로 표기에 기대지 않는다. Windows에서 빌드한 어셈블리가 Linux에서도 같은 ID를 낸다.</summary>
+    /// <summary>
+    /// 생성된 코드는 소스의 폴더에 기대지 않는다. 같은 파일 이름을 다른 폴더에서 빌드해도 같은 코드가 나온다.
+    /// 경로는 빌드하는 OS의 형식으로 만든다. InterceptsLocation 데이터의 파일 이름은 Roslyn이 그 OS의 구분자로
+    /// 자르므로(GetInterceptableLocation), 다른 OS 형식의 경로는 실제 빌드에 나오지 않는 입력이다.
+    /// 그런 경로에서도 속성 ID는 같아야 한다. Windows에서 빌드한 어셈블리가 Linux에서도 같은 ID를 낸다.
+    /// </summary>
     [TestMethod]
     public void Generated_code_does_not_depend_on_the_source_folder()
     {
+        var root = OperatingSystem.IsWindows() ? @"C:\" : "/";
+        var alice = Sample.Compile(Basic, Path.Combine(root, "home", "alice", "repo", "tests", "Props.cs"));
+        var bob = Sample.Compile(Basic, Path.Combine(root, "Users", "bob", "work", "Props.cs"));
+
+        Assert.IsNotEmpty(alice.Generated);
+        CollectionAssert.AreEqual(alice.Generated.ToList(), bob.Generated.ToList());
+        Assert.IsFalse(alice.GeneratedText.Contains("alice", StringComparison.Ordinal), alice.GeneratedText);
+
         var unix = Sample.Compile(Basic, "/home/alice/repo/tests/Props.cs");
         var windows = Sample.Compile(Basic, @"C:\Users\bob\repo\tests\Props.cs");
-
-        Assert.IsNotEmpty(unix.Generated);
-        CollectionAssert.AreEqual(unix.Generated.ToList(), windows.Generated.ToList());
-        Assert.IsFalse(unix.GeneratedText.Contains("alice", StringComparison.Ordinal), unix.GeneratedText);
+        CollectionAssert.AreEqual(unix.AssertIntercepted(), windows.AssertIntercepted());
     }
 
     /// <summary>같은 소스는 파일을 넘기는 순서와 관계없이 같은 코드를 만든다(초안 밖 가정: 생성된 코드는 정렬한다).</summary>
