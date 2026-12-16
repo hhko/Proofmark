@@ -11,6 +11,6 @@ PMG004 | Proofmark | Error | [Proposition]이 일반 메서드가 아닌 곳에 
 PMG005 | Proofmark | Error | [Proposition]이 여러 형식이 함께 쓰는 형식에 있음
 PMG006 | Proofmark | Error | 한 컴파일 안에서 두 property의 ID가 대소문자를 무시하고 같음
 PMG007 | Proofmark | Error | 쓸 수 없는 명시적 ID
-PMG008 | Proofmark | Error | 진입점 호출이 한 번 돌고 실패를 그대로 전한다고 볼 수 없는 자리에 있음(앞선 점프, 정리 범위 안에서 돌려준 작업, 실패를 삼키는 ConfigureAwait 포함)
-PMG009 | Proofmark | Error | 동기 Prop.Check에 async 본문을 넘김
+PMG008 | Proofmark | Error | 진입점 호출이 한 번 돌고 실패를 그대로 전한다고 볼 수 없는 자리에 있음(앞선 점프, 정리 범위 안에서 돌려준 작업, 실패를 삼키거나 확인할 수 없는 ConfigureAwait 포함)
+PMG009 | Proofmark | Error | [Proposition] 안에서 Action<Drawer>로 바뀌는 async 본문(async 람다, Task를 돌려주는 식 람다, async 메서드 그룹)
 PMG010 | Proofmark | Error | async void [Proposition] 메서드

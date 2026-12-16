@@ -26,7 +26,7 @@ internal static class CallPlacement
         {
             if (ConfiguredAwait(node) is { } configured)
             {
-                if (SwallowedBy(configured.ArgumentList, model, cancellationToken) is { } swallowed) return swallowed;
+                if (SwallowedBy(configured, model, cancellationToken) is { } swallowed) return swallowed;
                 node = Unparenthesized(configured);
             }
 
@@ -145,18 +145,25 @@ internal static class CallPlacement
             : null;
 
     /// <summary>
-    /// ConfigureAwait의 인자가 실패를 삼킬 수 있으면 그 이유(Q372). bool은 어떤 값이든 실패를 전한다. ConfigureAwaitOptions는
-    /// 컴파일할 때 값을 알아야 하고, 그 값에 SuppressThrowing이 없어야 한다. 그 밖의 인자는 알 수 없으므로 막는다.
+    /// ConfigureAwait가 실패를 삼킬 수 있으면 그 이유(Q372, Q376). 부른 메서드가 System.Threading.Tasks.Task의 ConfigureAwait여야
+    /// 한다(같은 이름의 확장 메서드는 무엇을 할지 모른다). 인자 하나가 bool이면 어떤 값이든 실패를 전한다. 형식이 정확히
+    /// System.Threading.Tasks.ConfigureAwaitOptions이면 컴파일할 때 값을 알아야 하고, 그 값에 SuppressThrowing이 없어야 한다.
+    /// 그 밖의 인자는 알 수 없으므로 막는다.
     /// </summary>
-    static string? SwallowedBy(ArgumentListSyntax arguments, SemanticModel model, CancellationToken cancellationToken)
+    static string? SwallowedBy(InvocationExpressionSyntax configured, SemanticModel model, CancellationToken cancellationToken)
     {
-        if (arguments.Arguments.Count != 1) return "its ConfigureAwait arguments cannot be checked";
-        var argument = arguments.Arguments[0].Expression;
+        const string Unknown = "its ConfigureAwait call cannot be checked";
+        if (model.GetSymbolInfo(configured, cancellationToken).Symbol is not IMethodSymbol { IsExtensionMethod: false, ContainingType: var owner }
+            || !IsTasksType(owner, "Task")
+            || configured.ArgumentList.Arguments.Count != 1)
+            return Unknown;
+
+        var argument = configured.ArgumentList.Arguments[0].Expression;
         var type = model.GetTypeInfo(argument, cancellationToken).ConvertedType;
         if (type?.SpecialType == SpecialType.System_Boolean) return null;
-        if (type is not INamedTypeSymbol { TypeKind: TypeKind.Enum, Name: "ConfigureAwaitOptions" } options
-            || options.GetMembers("SuppressThrowing").OfType<IFieldSymbol>().FirstOrDefault() is not { HasConstantValue: true } suppress)
-            return "its ConfigureAwait arguments cannot be checked";
+        if (!IsTasksType(type, "ConfigureAwaitOptions")
+            || ((INamedTypeSymbol)type!).GetMembers("SuppressThrowing").OfType<IFieldSymbol>().FirstOrDefault() is not { HasConstantValue: true } suppress)
+            return Unknown;
 
         var value = model.GetConstantValue(argument, cancellationToken);
         if (!value.HasValue) return "its ConfigureAwait options are not a constant, so they may suppress its failure";
@@ -164,6 +171,10 @@ internal static class CallPlacement
             ? "ConfigureAwaitOptions.SuppressThrowing turns its failure into success"
             : null;
     }
+
+    static bool IsTasksType(ITypeSymbol? type, string name) =>
+        type is INamedTypeSymbol { ContainingType: null } named && named.Name == name
+        && named.ContainingNamespace is { Name: "Tasks", ContainingNamespace: { Name: "Threading", ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } } };
 
     /// <summary>task.GetAwaiter().GetResult()이면 GetResult 호출, 아니면 null.</summary>
     static InvocationExpressionSyntax? WaitedSynchronously(SyntaxNode node) =>

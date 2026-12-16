@@ -90,8 +90,8 @@ internal static class Rules
 
     public static readonly DiagnosticDescriptor AsyncBodyToCheck = new(
         "PMG009",
-        "An async body is passed to Prop.Check",
-        "The body passed to Prop.Check is async, so it runs as async void and its failure escapes the property. Pass the async body to Prop.CheckAsync and await it.",
+        "An async body is used as a Prop.Check body",
+        "This body converts to Action<Drawer> but is async or returns a task, so Prop.Check returns before it finishes and its failure escapes the property. Pass it to Prop.CheckAsync as a task-returning body and await the call.",
         Category,
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
