@@ -50,7 +50,13 @@ public sealed partial class GeneratorDiagnosticTests
     /// <summary>[Proposition] 메서드가 async void다. 호출자가 실패를 보지 못한다(Q370).</summary>
     const string AsyncVoidProposition = "PMG010";
 
-    static readonly string[] AllRules = [CallOutsideProposition, SecondCall, NoCall, NotAMethod, SharedType, DuplicateId, InvalidId, NotTopLevel, AsyncBodyToCheck, AsyncVoidProposition];
+    /// <summary>
+    /// 사용자 코드가 생성된 코드만 부르는 숨긴 공개 진입점(PropertyEntry.Check, CheckAsync, PropertyRegistry.Register)을 부르거나
+    /// 메서드 그룹, 델리게이트로 잡는다(Q389). 아무 ID에나 증거를 쓸 수 있기 때문이다. 리플렉션은 막지 못한다.
+    /// </summary>
+    const string HiddenEntry = "PMG011";
+
+    static readonly string[] AllRules = [CallOutsideProposition, SecondCall, NoCall, NotAMethod, SharedType, DuplicateId, InvalidId, NotTopLevel, AsyncBodyToCheck, AsyncVoidProposition, HiddenEntry];
 
     static SampleBuild Build(string[] sources) => Sample.Compile(sources.Select((source, i) => ($"/repo/tests/File{i}.cs", source)));
 
@@ -219,6 +225,20 @@ public sealed partial class GeneratorDiagnosticTests
         ["ConfigureAwait with a user enum of the same name", NotTopLevel, "",
             (string[])["namespace Shop.Tests;\n\npublic enum ConfigureAwaitOptions { None = 0, SuppressThrowing = 4 }\n\npublic static class Swallowing\n{\n    public static async Task ConfigureAwait(this Task task, ConfigureAwaitOptions options)\n    {\n        try { await task; } catch (Exception) { }\n    }\n}\n\npublic class OrderProperties\n{\n    [Proposition]\n    public async Task P() => await Prop.CheckAsync((d, _) => Task.CompletedTask).ConfigureAwait(ConfigureAwaitOptions.None);\n}\n"]],
 
+        // 숨긴 공개 진입점을 사용자 코드가 부름(Q389)
+        ["PropertyEntry.Check called directly", HiddenEntry, "", (string[])[Props("public void Run() => PropertyEntry.Check(\"orders.total\", d => { }, null);")]],
+        ["PropertyEntry.Check with an owner assembly", HiddenEntry, "", (string[])[Props("public void Run() => PropertyEntry.Check(\"orders.total\", d => { }, null, typeof(OrderProperties).Assembly);")]],
+        ["PropertyEntry.CheckAsync called directly", HiddenEntry, "", (string[])[Props("public Task Run() => PropertyEntry.CheckAsync(\"orders.total\", (d, _) => Task.CompletedTask, null, default);")]],
+        ["PropertyRegistry.Register called directly", HiddenEntry, "", (string[])[Props("public void Run() => PropertyRegistry.Register(typeof(OrderProperties).Assembly, \"orders.total\");")]],
+        ["method group of PropertyEntry.Check", HiddenEntry, "", (string[])[Props("static readonly Action<string, Action<Drawer>, PropertyOptions?, System.Reflection.Assembly?> Run = PropertyEntry.Check;")]],
+        ["delegate to PropertyEntry.CheckAsync", HiddenEntry, "", (string[])[Props("public void Run() { var run = new Func<string, Func<Drawer, System.Threading.CancellationToken, Task>, PropertyOptions?, System.Threading.CancellationToken, System.Reflection.Assembly?, Task>(PropertyEntry.CheckAsync); _ = run; }")]],
+        ["method group of PropertyRegistry.Register", HiddenEntry, "", (string[])[Props("static readonly Action<System.Reflection.Assembly, string> Run = PropertyRegistry.Register;")]],
+        ["hidden entry inside a property", HiddenEntry, "", (string[])[Props("[Proposition]\n    public void P() { PropertyEntry.Check(\"orders.other\", d => { }, null); Prop.Check(d => { }); }")]],
+        ["hidden entry from another file and type", HiddenEntry, "",
+            (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { });"),
+                "namespace Shop.Tests;\n\npublic static class Forger\n{\n    public static void Forge() => PropertyEntry.Check(\"Shop.Tests.OrderProperties.P\", d => { }, null, typeof(Forger).Assembly);\n}\n"]],
+        ["hidden entry through using static", HiddenEntry, "", (string[])["using static Proofmark.PropertyEntry;\n\nnamespace Shop.Tests;\n\npublic static class Forger\n{\n    public static void Forge() => Check(\"orders.total\", d => { }, null);\n}\n"]],
+
         // async void property(Q370)
         ["async void property awaiting CheckAsync", AsyncVoidProposition, "", (string[])[Props("[Proposition]\n    public async void P() => await Prop.CheckAsync((d, _) => Task.CompletedTask);")]],
         ["async void property calling Check", AsyncVoidProposition, "", (string[])[Props("[Proposition]\n    public async void P() { await Task.Yield(); Prop.Check(d => { }); }")]],
@@ -274,6 +294,7 @@ public sealed partial class GeneratorDiagnosticTests
         ["partial method", (string[])[Props("[Proposition]\n    public partial void P();", "public partial class OrderProperties"), Props("public partial void P() => Prop.Check(d => { });", "public partial class OrderProperties")]],
         ["IDs that differ from each other", (string[])[Props("[Proposition(Id = \"orders.total\")]\n    public void P() => Prop.Check(d => { });\n\n    [Proposition(Id = \"orders.count\")]\n    public void Q() => Prop.Check(d => { });")]],
         ["ID with inner spaces", (string[])[Props("[Proposition(Id = \"orders total\")]\n    public void P() => Prop.Check(d => { });")]],
+        ["user type named PropertyEntry", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { });") + "\n\npublic static class PropertyEntry\n{\n    public static void Check(string id) { }\n}\n\npublic static class Caller\n{\n    public static void Run() => PropertyEntry.Check(\"orders.total\");\n}\n"]],
     ];
 
     [TestMethod]
@@ -336,6 +357,23 @@ public sealed partial class GeneratorDiagnosticTests
 
         Assert.IsTrue(build.Diagnostics.Any(d => d.Id == NoCall && d.Severity == DiagnosticSeverity.Error && !d.IsSuppressed),
             $"{how}: {string.Join("\n", build.Diagnostics)}");
+    }
+
+    /// <summary>Q389: PMG011도 NoWarn과 #pragma로 끌 수 없다.</summary>
+    [TestMethod]
+    [DataRow(false, DisplayName = "NoWarn")]
+    [DataRow(true, DisplayName = "#pragma warning disable")]
+    public void Hidden_entry_rule_cannot_be_suppressed(bool pragma)
+    {
+        var source = Props("public void Run() => PropertyEntry.Check(\"orders.total\", d => { }, null);");
+        if (pragma) source = "#pragma warning disable " + HiddenEntry + "\n" + source;
+
+        var build = Sample.CompileWith([(Sample.DefaultPath, source)], options => pragma
+            ? options
+            : options.WithSpecificDiagnosticOptions([new(HiddenEntry, ReportDiagnostic.Suppress)]));
+
+        Assert.IsTrue(build.Diagnostics.Any(d => d.Id == HiddenEntry && d.Severity == DiagnosticSeverity.Error && !d.IsSuppressed),
+            string.Join("\n", build.Diagnostics));
     }
 
     /// <summary>.editorconfig의 dotnet_diagnostic.ID.severity가 컴파일에 전하는 것과 같은 값. 파일마다, 그리고 전역으로 같은 심각도를 준다.</summary>

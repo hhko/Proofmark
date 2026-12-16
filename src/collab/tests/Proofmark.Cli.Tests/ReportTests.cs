@@ -285,6 +285,39 @@ public sealed class ReportTests
         Assert.AreEqual(1, run.ExitCode);
     }
 
+    /// <summary>
+    /// Q391: Explore 실행이 찾은 토큰을 재생해 통과하면, 결과와 리포트는 그 seed를 싣는다. 재생은 토큰의 seed로 이어 돌므로, seed가
+    /// 없으면 기본 seed로 통과한 것과 구별되지 않고 기본 seed의 실패를 가린다. 기본 seed로 찾은 토큰의 재생은 지금처럼 seed가 없다.
+    /// </summary>
+    [TestMethod]
+    [DataRow(true, DisplayName = "token from an Explore run")]
+    [DataRow(false, DisplayName = "token from the default seed")]
+    public void Passing_replay_carries_the_token_seed_unless_it_is_the_default(bool explored)
+    {
+        const string Id = "Sample.Report.ReplayedSeed";
+        var scratch = NewDirectory();
+        PropertyFailedException? failure;
+        try
+        {
+            using var broken = Build.Of([new(Id, """d => { if (d.Draw(Gen.Int(0, 9)) >= 5) throw new InvalidOperationException("too big"); }""",
+                explored ? "new PropertyOptions { Explore = true }" : null)], note: "before");
+            failure = broken.RunInto(scratch.FullName)[Id] as PropertyFailedException;
+        }
+        finally
+        {
+            Delete(scratch);
+        }
+
+        Assert.IsNotNull(failure, "Precondition: the broken property fails and gives a token.");
+        var (outcome, run) = Replay(Id, "d => d.Draw(Gen.Int(0, 9))", failure.ReplayToken!);
+
+        Assert.IsNull(outcome, $"{outcome}");
+        var entry = run.Entry(Id);
+        Assert.AreEqual("passed", entry.GetProperty("verdict").GetString(), run.Stdout);
+        if (explored) Assert.AreEqual(failure.Seed.ToString(CultureInfo.InvariantCulture), entry.TryGetProperty("seed", out var seed) ? seed.GetString() : null, run.Stdout);
+        else Assert.IsFalse(entry.TryGetProperty("seed", out _), run.Stdout);
+    }
+
     /// <summary>기록이 그대로 맞고 버그를 고쳐 통과한 재생은 낡은 것이 아니다.</summary>
     [TestMethod]
     public void Replay_that_fits_and_passes_is_not_stale()

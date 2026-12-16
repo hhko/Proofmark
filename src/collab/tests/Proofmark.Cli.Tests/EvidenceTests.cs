@@ -264,6 +264,54 @@ public sealed class EvidenceTests
         }
     }
 
+    /// <summary>
+    /// Q390: PROOFMARK_RESULTS가 없고 기본 폴더(AppContext.BaseDirectory/proofmark)를 쓸 수 없으면, 통과하는 property는 그대로 통과한다.
+    /// 리포트에는 증거가 없어 남은 작업(2)이다. 기본 폴더의 자리를 파일로 막아 폴더를 만들 수 없게 한다.
+    /// </summary>
+    [TestMethod]
+    public void Unwritable_default_folder_does_not_fail_a_passing_property()
+    {
+        var folder = Path.Combine(AppContext.BaseDirectory, "proofmark");
+        Delete(new DirectoryInfo(folder));
+        File.WriteAllText(folder, "not a folder");
+        using var build = Build.Of([PassingP, PassingQ]);
+        try
+        {
+            Exception? outcome = null;
+            WithVariable(ResultsVariable, null, () => outcome = build.Run(P));
+            var run = Report(folder);
+
+            Assert.IsNull(outcome, $"{outcome}");
+            Assert.AreEqual(2, run.ExitCode, run.Stdout + run.Stderr);
+            Assert.IsFalse(run.Stdout.Contains("\"passed\"", StringComparison.Ordinal), run.Stdout);
+        }
+        finally
+        {
+            File.Delete(folder);
+        }
+    }
+
+    /// <summary>Q390: PROOFMARK_RESULTS로 정한 폴더를 쓸 수 없으면 property는 지금처럼 실패한다. 사용자가 고른 증거 자리가 조용히 비지 않게.</summary>
+    [TestMethod]
+    public void Unwritable_configured_folder_fails_the_property()
+    {
+        var parent = NewDirectory();
+        var blocked = Path.Combine(parent.FullName, "results");
+        File.WriteAllText(blocked, "not a folder");
+        using var build = Build.Of([PassingP]);
+        try
+        {
+            Exception? outcome = null;
+            WithVariable(ResultsVariable, blocked, () => outcome = build.Run(P));
+
+            Assert.IsNotNull(outcome, "A passing property must fail when the configured results folder cannot be written.");
+        }
+        finally
+        {
+            Delete(parent);
+        }
+    }
+
     /// <summary>PROOFMARK_RESULTS가 없으면 테스트 어셈블리 옆(AppContext.BaseDirectory)의 proofmark/ 폴더에 결과와 ID 목록을 쓴다.</summary>
     [TestMethod]
     public void Without_the_variable_results_go_to_proofmark_next_to_the_test_assembly()
