@@ -56,11 +56,11 @@ internal static class ResultFiles
 
     static readonly ConcurrentDictionary<string, Lock> Gates = [with(StringComparer.Ordinal)];
 
-    /// <summary>지금 실행의 결과 폴더(절대 경로).</summary>
-    public static string Folder() =>
+    /// <summary>지금 실행의 결과 폴더(절대 경로)와, 그 폴더를 환경 변수로 정했는지.</summary>
+    public static (string Path, bool Configured) Folder() =>
         Environment.GetEnvironmentVariable(Variable) is { } configured && !string.IsNullOrWhiteSpace(configured)
-            ? Path.GetFullPath(configured)
-            : Path.Combine(AppContext.BaseDirectory, "proofmark");
+            ? (Path.GetFullPath(configured), true)
+            : (Path.Combine(AppContext.BaseDirectory, "proofmark"), false);
 
     public static string ResultName(string propertyId) => Stem(propertyId) + ResultSuffix;
 

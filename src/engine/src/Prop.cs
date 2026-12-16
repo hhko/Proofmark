@@ -179,6 +179,7 @@ internal sealed class PropertyRun
     readonly bool explored;
     readonly PropertyOwner? owner;
     readonly string? folder;
+    readonly bool folderConfigured;
     bool replayPending;
     bool stale;
     int attempts;
@@ -190,7 +191,7 @@ internal sealed class PropertyRun
     ChoiceSource? source;
     List<string> shown = [];
 
-    PropertyRun(string propertyId, ulong seed, int examples, ReplayToken? replay, bool explored, PropertyOwner? owner, string? folder)
+    PropertyRun(string propertyId, ulong seed, int examples, ReplayToken? replay, bool explored, PropertyOwner? owner, (string Path, bool Configured)? folder)
     {
         PropertyId = propertyId;
         Seed = seed;
@@ -200,7 +201,8 @@ internal sealed class PropertyRun
         replayPending = replay is not null;
         this.explored = explored;
         this.owner = owner;
-        this.folder = folder;
+        this.folder = folder?.Path;
+        folderConfigured = folder?.Configured ?? false;
     }
 
     public string PropertyId { get; }
@@ -210,14 +212,15 @@ internal sealed class PropertyRun
     /// <summary>
     /// 실행을 시작한다. 결과를 쓰는 실행이면 설정을 확인하거나 사례를 돌기 전에 ID 목록을 이 실행의 것으로 바꾼다(Q387). 그래서 이 property가
     /// 결과를 남기지 못하고 끝나도(설정 오류, 쓰지 못한 실패) 앞 실행의 결과는 증거가 되지 않고, 리포트에는 남은 작업으로 보인다.
-    /// 목록을 쓰지 못하면 그 예외를 던지고 사례를 돌지 않는다. 앞 실행의 결과가 이 실행의 증거로 남기 때문이다.
+    /// PROOFMARK_RESULTS로 정한 폴더에 목록을 쓰지 못하면 그 예외를 던지고 사례를 돌지 않는다. 앞 실행의 결과가 이 실행의 증거로 남기
+    /// 때문이다. 기본 폴더를 쓰지 못하면 그대로 돌고 결과를 남기지 않는다(Q390, <see cref="Record"/>).
     /// </summary>
     public static PropertyRun Start(string propertyId, PropertyOptions? options, Assembly? owner = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(propertyId);
         var registered = owner is null ? null : PropertyRegistry.Owner(owner);
-        var folder = registered is null ? null : ResultFiles.Folder();
-        if (registered is not null) ResultFiles.WriteList(folder!, registered);
+        (string Path, bool Configured)? folder = registered is null ? null : ResultFiles.Folder();
+        if (registered is not null) WriteOrSkip(folder!.Value.Configured, () => ResultFiles.WriteList(folder.Value.Path, registered));
         options ??= new();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.Examples, nameof(options.Examples));
         if (options.Seed is not null && options.Explore)
@@ -337,7 +340,7 @@ internal sealed class PropertyRun
             .Append(CultureInfo.InvariantCulture, $"Replay: dotnet test -e {ReplayTokens.Variable}={token}");
 
         var failure = new PropertyFailedException(PropertyId, Seed, caseIndex, message.ToString(), cause, token);
-        RecordQuietly(new(PropertyId, PropertyResult.Failed, [.. shown], cause.GetType().FullName, token, failure.Signature, stale, ExploredSeed));
+        RecordQuietly(new(PropertyId, PropertyResult.Failed, [.. shown], cause.GetType().FullName, token, failure.Signature, stale, RecordedSeed));
         return failure;
     }
 
@@ -348,7 +351,7 @@ internal sealed class PropertyRun
     {
         if (passed > 0)
         {
-            Record(new(PropertyId, PropertyResult.Passed, Stale: stale, Seed: ExploredSeed));
+            Record(new(PropertyId, PropertyResult.Passed, Stale: stale, Seed: RecordedSeed));
             return;
         }
 
@@ -356,20 +359,38 @@ internal sealed class PropertyRun
         var failure = new PropertyFailedException(PropertyId, Seed, -1,
             string.Create(CultureInfo.InvariantCulture, $"Property {PropertyId} checked no case (seed {Seed}): all {attempts} cases were discarded ({reasons})."),
             null);
-        RecordQuietly(new(PropertyId, PropertyResult.Failed, Stale: stale, Seed: ExploredSeed));
+        RecordQuietly(new(PropertyId, PropertyResult.Failed, Stale: stale, Seed: RecordedSeed));
         throw failure;
     }
 
     /// <summary>취소되어 끝내지 못했다. 통과도 실패도 아닌 남은 작업이다.</summary>
-    public void Cancelled() => RecordQuietly(new(PropertyId, PropertyResult.Cancelled, Stale: stale, Seed: ExploredSeed));
+    public void Cancelled() => RecordQuietly(new(PropertyId, PropertyResult.Cancelled, Stale: stale, Seed: RecordedSeed));
 
-    /// <summary>무작위 탐색한 실행만 seed를 남긴다. 기본 seed와 명시한 seed는 코드에서 다시 알 수 있다.</summary>
-    ulong? ExploredSeed => explored ? Seed : null;
+    /// <summary>
+    /// 결과에 남길 seed. 무작위 탐색한 실행의 seed와, 재생한 토큰의 seed가 ID의 기본 seed와 다를 때 그 seed다(Q391). 재생은 토큰의 seed로
+    /// 이어 돌므로, 남기지 않으면 기본 seed로 통과한 것과 구별되지 않는다. 기본 seed와 코드에 명시한 seed는 코드에서 다시 알 수 있다.
+    /// </summary>
+    ulong? RecordedSeed => explored || (replay is not null && Seed != Prop.SeedFor(PropertyId)) ? Seed : null;
 
-    /// <summary>결과 파일을 쓴다. 쓰지 못하면 테스트가 실패해 알 수 있게 예외를 그대로 던진다.</summary>
+    /// <summary>
+    /// 결과 파일을 쓴다. PROOFMARK_RESULTS로 정한 폴더를 쓰지 못하면 테스트가 실패해 알 수 있게 예외를 그대로 던진다. 기본 폴더를 쓰지
+    /// 못하면 넘긴다(Q390). 테스트 어셈블리 옆을 쓸 수 없는 환경에서도 property는 제 판정을 내고, 리포트에는 결과가 없어 남은 작업이다.
+    /// </summary>
     void Record(PropertyResult result)
     {
-        if (owner is not null) ResultFiles.Write(folder!, owner, result);
+        if (owner is not null) WriteOrSkip(folderConfigured, () => ResultFiles.Write(folder!, owner, result));
+    }
+
+    /// <summary>정한 폴더면 쓰기 오류를 던지고, 기본 폴더면 넘긴다.</summary>
+    static void WriteOrSkip(bool configured, Action write)
+    {
+        try
+        {
+            write();
+        }
+        catch (Exception error) when (!configured && error is IOException or UnauthorizedAccessException)
+        {
+        }
     }
 
     /// <summary>

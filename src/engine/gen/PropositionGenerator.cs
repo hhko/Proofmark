@@ -15,7 +15,7 @@ namespace Proofmark.Generators;
 /// [Proposition] 메서드마다 property ID를 만들고(`ADR draft-product-identifiers`), 그 안의 Prop.Check와 Prop.CheckAsync 호출을
 /// 인터셉터로 가로채 컴파일할 때 정한 ID를 숨긴 진입점(PropertyEntry)에 넘긴다(`ADR draft-engine-entry`의 ID 전달).
 /// 실행할 때 호출 위치로 ID를 찾지 않는다. 모듈 초기화는 전체 ID 목록을 자기 어셈블리와 함께 등록하고, 인터셉터도 자기 어셈블리를 넘긴다.
-/// 규칙(PMG001~PMG008)을 어긴 호출은 가로채지 않는다. 빌드가 오류로 멈추고, 분석기를 끄고 빌드해도 그 호출은 실행할 때 거부된다.
+/// 규칙(PMG001~PMG008)을 어긴 호출은 가로채지 않는다. 사용자 코드가 숨긴 진입점을 직접 쓰면 PMG011이다. 빌드가 오류로 멈추고, 분석기를 끄고 빌드해도 그 호출은 실행할 때 거부된다.
 /// 파이프라인의 값은 모두 값으로 비교되는 레코드다. 기호, 구문, Location을 담으면 증분 캐시가 컴파일을 붙잡는다.
 /// </summary>
 [Generator(LanguageNames.CSharp)]
@@ -53,6 +53,14 @@ public sealed class PropositionGenerator : IIncrementalGenerator
             .Where(static where => where is not null)
             .Select(static (where, _) => where!);
         context.RegisterSourceOutput(unobservable, static (output, where) => output.ReportDiagnostic(Diagnostic.Create(Rules.AsyncBodyToCheck, where.ToLocation())));
+
+        // PMG011은 숨긴 진입점을 가리키는 사용자 코드의 이름을 컴파일 전체에서 본다(Q389). 생성된 코드는 구문 공급자에 보이지 않는다.
+        var hidden = context.SyntaxProvider.CreateSyntaxProvider(
+                static (node, _) => HiddenEntries.IsCandidate(node),
+                static (syntax, cancellationToken) => HiddenEntries.Find(syntax, cancellationToken))
+            .Where(static use => use is not null)
+            .Select(static (use, _) => use!);
+        context.RegisterSourceOutput(hidden, static (output, use) => output.ReportDiagnostic(Diagnostic.Create(Rules.HiddenEntry, use.Where.ToLocation(), use.Entry)));
     }
 
     static string? CalledName(ExpressionSyntax expression) => expression switch
