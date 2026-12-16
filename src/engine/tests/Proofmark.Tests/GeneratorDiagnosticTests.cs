@@ -1,0 +1,358 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Microsoft.CodeAnalysis;
+
+namespace Proofmark.Tests;
+
+/// <summary>
+/// 생성기가 빌드 오류로 막는 것들(PMG 계열). property ID가 하나의 메서드, 하나의 호출, 하나의 구체 형식에 묶여야
+/// 회귀 기억과 red 기록이 다른 property를 가리키지 않는다(Q352, Q353, Q355, Q361, Q363). 규칙 번호는 Q364가 받아들였고,
+/// PMG008은 테스트 에이전트가 더한 번호다.
+/// </summary>
+[TestClass]
+public sealed partial class GeneratorDiagnosticTests
+{
+    /// <summary>Prop.Check나 Prop.CheckAsync를 [Proposition] 메서드 밖에서 부른다.</summary>
+    const string CallOutsideProposition = "PMG001";
+
+    /// <summary>[Proposition] 메서드 하나에서 진입점을 두 번 이상 부른다.</summary>
+    const string SecondCall = "PMG002";
+
+    /// <summary>[Proposition] 메서드가 진입점을 부르지 않는다. 증거 없는 통과다.</summary>
+    const string NoCall = "PMG003";
+
+    /// <summary>[Proposition]이 일반 메서드가 아닌 곳(로컬 함수, 람다, 명시적 인터페이스 구현, 속성·이벤트 접근자, 연산자, 종료자)에 붙었다.</summary>
+    const string NotAMethod = "PMG004";
+
+    /// <summary>[Proposition]이 여러 형식이 함께 쓰는 형식(추상, 제네릭, 이 컴파일에서 상속되는 클래스, 인터페이스)에 있다.</summary>
+    const string SharedType = "PMG005";
+
+    /// <summary>한 컴파일 안에서 두 property의 ID가 같다.</summary>
+    const string DuplicateId = "PMG006";
+
+    /// <summary>명시적 ID가 비었거나, 공백뿐이거나, 앞뒤에 공백이 있거나, 줄바꿈을 담았다.</summary>
+    const string InvalidId = "PMG007";
+
+    /// <summary>
+    /// [Proposition] 안의 진입점 호출이 한 번 돌고 실패가 그대로 전해진다고 볼 수 없는 자리에 있다(Q365, Q366):
+    /// 반복, 조건(if, switch 문과 식, ?:, ??), 람다, 로컬 함수 안이거나, catch가 있는 try의 본문이나 catch 블록 안이다.
+    /// 기다리지 않거나 변수에 담은 CheckAsync도 실패를 보지 못하므로 여기에 든다.
+    /// catch 없는 try/finally(본문과 finally 모두), using 블록, lock 블록, 맨 블록, 호출 뒤의 문장은 허용한다.
+    /// </summary>
+    const string NotTopLevel = "PMG008";
+
+    /// <summary>컴파일러가 먼저 막는 곳: 특성의 AttributeUsage가 Method뿐이라 생성자와 속성 자체에는 붙일 수 없다.</summary>
+    const string AttributeTargetMismatch = "CS0592";
+
+    /// <summary>동기 진입점 Prop.Check에 async 람다(또는 async void 메서드 그룹)를 넘긴다. 본문이 async void가 되어 실패가 실행기 밖으로 빠진다(Q369).</summary>
+    const string AsyncBodyToCheck = "PMG009";
+
+    /// <summary>[Proposition] 메서드가 async void다. 호출자가 실패를 보지 못한다(Q370).</summary>
+    const string AsyncVoidProposition = "PMG010";
+
+    static readonly string[] AllRules = [CallOutsideProposition, SecondCall, NoCall, NotAMethod, SharedType, DuplicateId, InvalidId, NotTopLevel, AsyncBodyToCheck, AsyncVoidProposition];
+
+    static SampleBuild Build(string[] sources) => Sample.Compile(sources.Select((source, i) => ($"/repo/tests/File{i}.cs", source)));
+
+    static string Props(string members, string head = "public class OrderProperties") => $$"""
+        namespace Shop.Tests;
+
+        {{head}}
+        {
+            {{members}}
+        }
+        """;
+
+    public static IEnumerable<object[]> Errors() =>
+    [
+        // 진입점을 [Proposition] 밖에서 부름
+        ["call in a plain method", CallOutsideProposition, "", (string[])[Props("public void Run() => Prop.Check(d => { });")]],
+        ["call in a field initializer", CallOutsideProposition, "", (string[])[Props("static readonly Action Run = () => Prop.Check(d => { });")]],
+        ["async call in a plain method", CallOutsideProposition, "", (string[])[Props("public async Task Run() => await Prop.CheckAsync((d, _) => Task.CompletedTask);")]],
+        ["call in a local function of a plain method", CallOutsideProposition, "", (string[])[Props("public void Run() { Local(); void Local() => Prop.Check(d => { }); }")]],
+        ["call in a lambda of a plain method", CallOutsideProposition, "", (string[])[Props("public void Run() { Action check = () => Prop.Check(d => { }); check(); }")]],
+
+        // 한 property에서 두 번 부름
+        ["two calls in sequence", SecondCall, "", (string[])[Props("[Proposition]\n    public void P() { Prop.Check(d => { }); Prop.Check(d => { }); }")]],
+        ["Check and CheckAsync", SecondCall, "", (string[])[Props("[Proposition]\n    public async Task P() { Prop.Check(d => { }); await Prop.CheckAsync((d, _) => Task.CompletedTask); }")]],
+        ["two calls with setup between", SecondCall, "", (string[])[Props("[Proposition]\n    public void P() { Prop.Check(d => { }); var options = new PropertyOptions { Examples = 5 }; Prop.Check(d => { }, options); }")]],
+
+        // 부르지 않음
+        ["empty body", NoCall, "", (string[])[Props("[Proposition]\n    public void P() { }")]],
+        ["call only in a helper", NoCall, "", (string[])[Props("[Proposition]\n    public void P() => Helper();\n\n    static void Helper() => Prop.Check(d => { });")]],
+        ["partial method whose implementation does not call", NoCall, "",
+            (string[])[Props("[Proposition]\n    public partial void P();", "public partial class OrderProperties"), Props("public partial void P() { }", "public partial class OrderProperties")]],
+
+        // 일반 메서드가 아닌 곳
+        ["local function", NotAMethod, "", (string[])[Props("public void Outer() { P(); [Proposition] void P() => Prop.Check(d => { }); }")]],
+        ["lambda", NotAMethod, "", (string[])[Props("public void Outer() { Action p = [Proposition] () => Prop.Check(d => { }); p(); }")]],
+        ["explicit interface implementation", NotAMethod, "",
+            (string[])["namespace Shop.Tests;\n\npublic interface IProperties { void P(); }\n\npublic class OrderProperties : IProperties\n{\n    [Proposition]\n    void IProperties.P() => Prop.Check(d => { });\n}\n"]],
+        ["property accessor", NotAMethod, "", (string[])[Props("public int Count\n    {\n        [Proposition]\n        get { Prop.Check(d => { }); return 0; }\n    }")]],
+        ["event accessor", NotAMethod, "", (string[])[Props("public event Action Changed\n    {\n        [Proposition]\n        add => Prop.Check(d => { });\n        remove { }\n    }")]],
+        ["operator", NotAMethod, "", (string[])[Props("[Proposition]\n    public static OrderProperties operator +(OrderProperties a, OrderProperties b) { Prop.Check(d => { }); return a; }")]],
+        ["conversion operator", NotAMethod, "", (string[])[Props("[Proposition]\n    public static implicit operator int(OrderProperties a) { Prop.Check(d => { }); return 0; }")]],
+        ["finalizer", NotAMethod, "", (string[])[Props("[Proposition]\n    ~OrderProperties() => Prop.Check(d => { });")]],
+        ["constructor", AttributeTargetMismatch, "", (string[])[Props("[Proposition]\n    public OrderProperties() => Prop.Check(d => { });")]],
+        ["property", AttributeTargetMismatch, "", (string[])[Props("[Proposition]\n    public int Count => 0;")]],
+
+        // 여러 형식이 함께 쓰는 형식
+        ["abstract class", SharedType, "", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { });", "public abstract class OrderProperties")]],
+        ["generic class", SharedType, "", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { });", "public class OrderProperties<T>")]],
+        ["class nested in a generic class", SharedType, "",
+            (string[])["namespace Shop.Tests;\n\npublic class Outer<T>\n{\n    public class OrderProperties\n    {\n        [Proposition]\n        public void P() => Prop.Check(d => { });\n    }\n}\n"]],
+        ["class derived from in the same file", SharedType, "",
+            (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { });") + "\n\npublic sealed class CartProperties : OrderProperties { }\n"]],
+        ["class derived from in another file", SharedType, "",
+            (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { });"), "namespace Shop.Carts;\n\npublic sealed class CartProperties : Shop.Tests.OrderProperties { }\n"]],
+        ["interface default method", SharedType, "", (string[])[Props("[Proposition]\n    void P() => Prop.Check(d => { });", "public interface IOrderProperties")]],
+
+        // 같은 ID
+        ["explicit ID equal to a generated one", DuplicateId, "Shop.Tests.OrderProperties.P",
+            (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { });\n\n    [Proposition(Id = \"Shop.Tests.OrderProperties.P\")]\n    public void Q() => Prop.Check(d => { });")]],
+        ["two explicit IDs in two files", DuplicateId, "orders.total",
+            (string[])[Props("[Proposition(Id = \"orders.total\")]\n    public void P() => Prop.Check(d => { });"), Props("[Proposition(Id = \"orders.total\")]\n    public void P() => Prop.Check(d => { });", "public class CartProperties")]],
+        ["explicit IDs equal through a constant", DuplicateId, "orders.total",
+            (string[])[Props("const string Prefix = \"orders.\";\n\n    [Proposition(Id = Prefix + \"total\")]\n    public void P() => Prop.Check(d => { });\n\n    [Proposition(Id = \"orders.total\")]\n    public void Q() => Prop.Check(d => { });")]],
+        ["explicit IDs that differ only by case", DuplicateId, "orders.total",
+            (string[])[Props("[Proposition(Id = \"orders.total\")]\n    public void P() => Prop.Check(d => { });\n\n    [Proposition(Id = \"Orders.Total\")]\n    public void Q() => Prop.Check(d => { });")]],
+        ["generated IDs that differ only by case", DuplicateId, "",
+            (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { });"), Props("[Proposition]\n    public void P() => Prop.Check(d => { });", "public class orderProperties")]],
+        ["file-local classes of the same name in two files", DuplicateId, "Shop.Tests.OrderProperties.P",
+            (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { });", "file sealed class OrderProperties"), Props("[Proposition]\n    public void P() => Prop.Check(d => { });", "file sealed class OrderProperties")]],
+
+        // 쓸 수 없는 명시적 ID
+        ["empty ID", InvalidId, "", (string[])[Props("[Proposition(Id = \"\")]\n    public void P() => Prop.Check(d => { });")]],
+        ["spaces only", InvalidId, "", (string[])[Props("[Proposition(Id = \"   \")]\n    public void P() => Prop.Check(d => { });")]],
+        ["tab only", InvalidId, "", (string[])[Props("[Proposition(Id = \"\\t\")]\n    public void P() => Prop.Check(d => { });")]],
+        ["line feed", InvalidId, "", (string[])[Props("[Proposition(Id = \"orders\\ntotal\")]\n    public void P() => Prop.Check(d => { });")]],
+        ["carriage return and line feed", InvalidId, "", (string[])[Props("[Proposition(Id = \"orders\\r\\ntotal\")]\n    public void P() => Prop.Check(d => { });")]],
+        ["carriage return", InvalidId, "", (string[])[Props("[Proposition(Id = \"orders\\rtotal\")]\n    public void P() => Prop.Check(d => { });")]],
+        ["line separator", InvalidId, "", (string[])[Props("[Proposition(Id = \"orders\\u2028total\")]\n    public void P() => Prop.Check(d => { });")]],
+        ["next line", InvalidId, "", (string[])[Props("[Proposition(Id = \"orders\\u0085total\")]\n    public void P() => Prop.Check(d => { });")]],
+        ["leading space", InvalidId, "", (string[])[Props("[Proposition(Id = \" orders.total\")]\n    public void P() => Prop.Check(d => { });")]],
+        ["trailing space", InvalidId, "", (string[])[Props("[Proposition(Id = \"orders.total \")]\n    public void P() => Prop.Check(d => { });")]],
+        ["trailing tab", InvalidId, "", (string[])[Props("[Proposition(Id = \"orders.total\\t\")]\n    public void P() => Prop.Check(d => { });")]],
+        ["line break from a constant", InvalidId, "", (string[])[Props("const string Bad = \"orders\\n\";\n\n    [Proposition(Id = Bad + \"total\")]\n    public void P() => Prop.Check(d => { });")]],
+
+        // 한 번 돌고 실패가 그대로 전해진다고 볼 수 없는 자리
+        ["inside a lambda", NotTopLevel, "", (string[])[Props("[Proposition]\n    public void P() { Action run = () => Prop.Check(d => { }); run(); }")]],
+        ["inside an async lambda", NotTopLevel, "", (string[])[Props("[Proposition]\n    public async Task P() => await Task.Run(async () => await Prop.CheckAsync((d, _) => Task.CompletedTask));")]],
+        ["inside a local function", NotTopLevel, "", (string[])[Props("[Proposition]\n    public void P() { Run(); void Run() => Prop.Check(d => { }); }")]],
+        ["inside the body of another check", NotTopLevel, "", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => Prop.Check(e => { }));")]],
+        ["inside an if", NotTopLevel, "", (string[])[Props("[Proposition]\n    public void P(bool run) { if (run) Prop.Check(d => { }); }")]],
+        ["one call in each branch", NotTopLevel, "", (string[])[Props("[Proposition]\n    public void P(bool fast) { if (fast) Prop.Check(d => { }); else Prop.Check(d => { }, new PropertyOptions { Examples = 5 }); }")]],
+        ["inside a switch statement", NotTopLevel, "", (string[])[Props("[Proposition]\n    public void P(int mode) { switch (mode) { case 0: Prop.Check(d => { }); break; } }")]],
+        ["inside a switch expression", NotTopLevel, "", (string[])[Props("[Proposition]\n    public Task P(int mode) => mode switch { 0 => Prop.CheckAsync((d, _) => Task.CompletedTask), _ => Task.CompletedTask };")]],
+        ["inside a conditional expression", NotTopLevel, "", (string[])[Props("[Proposition]\n    public Task P(bool run) => run ? Prop.CheckAsync((d, _) => Task.CompletedTask) : Task.CompletedTask;")]],
+        ["inside a null-coalescing expression", NotTopLevel, "", (string[])[Props("[Proposition]\n    public Task P() => Prop.CheckAsync((d, _) => Task.CompletedTask) ?? Task.CompletedTask;")]],
+        ["inside a for loop", NotTopLevel, "", (string[])[Props("[Proposition]\n    public void P() { for (var i = 0; i < 2; i++) Prop.Check(d => { }); }")]],
+        ["inside a foreach loop", NotTopLevel, "", (string[])[Props("[Proposition]\n    public void P() { foreach (var examples in (int[])[5]) Prop.Check(d => { }, new PropertyOptions { Examples = examples }); }")]],
+        ["inside a while loop", NotTopLevel, "", (string[])[Props("[Proposition]\n    public void P() { var again = true; while (again) { again = false; Prop.Check(d => { }); } }")]],
+        ["inside try/catch", NotTopLevel, "", (string[])[Props("[Proposition]\n    public void P() { try { Prop.Check(d => { }); } catch (Exception) { } }")]],
+        ["inside try/catch/finally", NotTopLevel, "", (string[])[Props("[Proposition]\n    public void P() { try { Prop.Check(d => { }); } catch (InvalidOperationException) { throw; } finally { } }")]],
+        ["inside a catch block", NotTopLevel, "", (string[])[Props("[Proposition]\n    public void P() { try { _ = new object(); } catch (Exception) { Prop.Check(d => { }); } }")]],
+        ["CheckAsync not awaited in an async method", NotTopLevel, "", (string[])[Props("[Proposition]\n    public async Task P() { _ = Prop.CheckAsync((d, _) => Task.CompletedTask); await Task.Yield(); }")]],
+        ["CheckAsync dropped in a sync method", NotTopLevel, "", (string[])[Props("[Proposition]\n    public void P() { Prop.CheckAsync((d, _) => Task.CompletedTask); }")]],
+        ["CheckAsync stored and awaited later", NotTopLevel, "", (string[])[Props("[Proposition]\n    public async Task P() { var run = Prop.CheckAsync((d, _) => Task.CompletedTask); await run; }")]],
+
+        // 기다려도 실패를 삼키는 설정. ConfigureAwaitOptions.SuppressThrowing은 실패한 작업을 성공처럼 끝내므로 증거 없는 통과가 된다(Q365, Q366).
+        ["CheckAsync awaited with SuppressThrowing", NotTopLevel, "", (string[])[Props("[Proposition]\n    public async Task P() => await Prop.CheckAsync((d, _) => Task.CompletedTask).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);")]],
+        ["CheckAsync awaited with SuppressThrowing among other options", NotTopLevel, "", (string[])[Props("[Proposition]\n    public async Task P() { await Prop.CheckAsync((d, _) => Task.CompletedTask).ConfigureAwait(ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.SuppressThrowing); }")]],
+        ["CheckAsync waited synchronously with SuppressThrowing", NotTopLevel, "", (string[])[Props("[Proposition]\n    public void P() { Prop.CheckAsync((d, _) => Task.CompletedTask).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing).GetAwaiter().GetResult(); }")]],
+
+        // 호출을 건너뛸 수 있는 앞선 점프(Q367). 무조건 return은 컴파일러가 경고(CS0162)만 하므로 따로 고정한다(초안 밖 가정).
+        ["conditional return before the call", NotTopLevel, "", (string[])[Props("[Proposition]\n    public void P(bool skip) { if (skip) return; Prop.Check(d => { }); }")]],
+        ["conditional return before an awaited call", NotTopLevel, "", (string[])[Props("[Proposition]\n    public async Task P(bool skip) { if (skip) return; await Prop.CheckAsync((d, _) => Task.CompletedTask); }")]],
+        ["unconditional return before the call", NotTopLevel, "", (string[])[Props("[Proposition]\n    public void P() { return; Prop.Check(d => { }); }")]],
+        ["conditional goto past the call", NotTopLevel, "", (string[])[Props("[Proposition]\n    public void P(bool skip) { if (skip) goto done; Prop.Check(d => { }); done: return; }")]],
+        ["yield before the call", NotTopLevel, "", (string[])[Props("[Proposition]\n    public System.Collections.Generic.IEnumerable<int> P() { yield return 1; Prop.Check(d => { }); }")]],
+
+        // 정리 블록 안에서 기다리지 않고 돌려준 작업: 정리가 property보다 먼저 돈다(Q371). using 선언도 같은 정리 범위로 본다(초안 밖 가정).
+        ["task returned inside a using block", NotTopLevel, "", (string[])[Props("[Proposition]\n    public Task P() { using (var stream = new System.IO.MemoryStream()) { return Prop.CheckAsync((d, _) => Task.CompletedTask); } }")]],
+        ["task returned inside try/finally", NotTopLevel, "", (string[])[Props("[Proposition]\n    public Task P() { try { return Prop.CheckAsync((d, _) => Task.CompletedTask); } finally { _ = new object(); } }")]],
+        ["task returned after a using declaration", NotTopLevel, "", (string[])[Props("[Proposition]\n    public Task P() { using var stream = new System.IO.MemoryStream(); return Prop.CheckAsync((d, _) => Task.CompletedTask); }")]],
+
+        // ConfigureAwait는 bool이나 SuppressThrowing이 없는 상수 옵션만(Q372)
+        ["ConfigureAwait with an options variable", NotTopLevel, "", (string[])[Props("[Proposition]\n    public async Task P() { var options = ConfigureAwaitOptions.None; await Prop.CheckAsync((d, _) => Task.CompletedTask).ConfigureAwait(options); }")]],
+        ["ConfigureAwait with a constant that suppresses throwing", NotTopLevel, "", (string[])[Props("const ConfigureAwaitOptions Quiet = ConfigureAwaitOptions.SuppressThrowing;\n\n    [Proposition]\n    public async Task P() => await Prop.CheckAsync((d, _) => Task.CompletedTask).ConfigureAwait(Quiet);")]],
+
+        // async 본문을 동기 진입점에(Q369)
+        ["async lambda passed to Check", AsyncBodyToCheck, "CheckAsync", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(async d => { await Task.Yield(); });")]],
+        ["async anonymous method passed to Check", AsyncBodyToCheck, "CheckAsync", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(async delegate (Drawer d) { await Task.Yield(); });")]],
+        ["async void method group passed to Check", AsyncBodyToCheck, "CheckAsync", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(Body);\n\n    static async void Body(Drawer d) => await Task.Yield();")]],
+        ["async lambda passed to Check through a local", AsyncBodyToCheck, "CheckAsync", (string[])[Props("[Proposition]\n    public void P()\n    {\n        Action<Drawer> body = async d => { await Task.Yield(); throw new InvalidOperationException(\"lost\"); };\n        Prop.Check(body);\n    }")]],
+
+        // Task를 돌려주는 식 람다를 동기 진입점에(Q374): 값인 Task가 버려진다
+        ["expression lambda returning a Task", AsyncBodyToCheck, "CheckAsync", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => SaveAsync(d));\n\n    static Task SaveAsync(Drawer d) => Task.FromException(new InvalidOperationException(\"lost\"));")]],
+        ["expression lambda returning a Task<int>", AsyncBodyToCheck, "CheckAsync", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => CountAsync(d));\n\n    static Task<int> CountAsync(Drawer d) => Task.FromResult(0);")]],
+        ["expression lambda returning a ValueTask", AsyncBodyToCheck, "CheckAsync", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => SaveAsync(d));\n\n    static ValueTask SaveAsync(Drawer d) => ValueTask.CompletedTask;")]],
+
+        // 어디서든 Action<Drawer>로 바뀌는 async 본문(Q375)
+        ["async lambda through a cast", AsyncBodyToCheck, "CheckAsync", (string[])[Props("[Proposition]\n    public void P() => Prop.Check((Action<Drawer>)(async d => await Task.Yield()));")]],
+        ["async lambda in a conditional", AsyncBodyToCheck, "CheckAsync", (string[])[Props("[Proposition]\n    public void P(bool slow)\n    {\n        Action<Drawer> body = slow ? async d => await Task.Yield() : d => { };\n        Prop.Check(body);\n    }")]],
+        ["Task-returning expression lambda through a local", AsyncBodyToCheck, "CheckAsync", (string[])[Props("[Proposition]\n    public void P()\n    {\n        Action<Drawer> body = d => SaveAsync(d);\n        Prop.Check(body);\n    }\n\n    static Task SaveAsync(Drawer d) => Task.CompletedTask;")]],
+
+        // 문장 본문이 Task를 버리는 람다(Q377). 식 문장, 일부러 버리기, 안쪽 블록
+        ["statement lambda discarding a Task", AsyncBodyToCheck, "CheckAsync", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { SaveAsync(d); });\n\n    static Task SaveAsync(Drawer d) => Task.FromException(new InvalidOperationException(\"lost\"));")]],
+        ["statement lambda discarding a Task with _ =", AsyncBodyToCheck, "CheckAsync", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { _ = SaveAsync(d); });\n\n    static Task SaveAsync(Drawer d) => Task.CompletedTask;")]],
+        ["statement lambda discarding a Task in a nested block", AsyncBodyToCheck, "CheckAsync", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { if (d.Draw(Gen.Int(0, 1)) == 1) { SaveAsync(d); } });\n\n    static Task SaveAsync(Drawer d) => Task.CompletedTask;")]],
+        ["statement lambda discarding a ValueTask<int>", AsyncBodyToCheck, "CheckAsync", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { CountAsync(d); });\n\n    static ValueTask<int> CountAsync(Drawer d) => ValueTask.FromResult(0);")]],
+
+        // Action<Drawer> 지역 변수에 담은 async void 메서드 그룹(Q369, Q375)
+        ["async void method group through a local", AsyncBodyToCheck, "CheckAsync", (string[])[Props("[Proposition]\n    public void P()\n    {\n        Action<Drawer> body = Body;\n        Prop.Check(body);\n    }\n\n    static async void Body(Drawer d) { await Task.Yield(); throw new InvalidOperationException(\"lost\"); }")]],
+
+        // 컴파일 어디서든 Action<Drawer>로 바뀌는 관찰할 수 없는 본문(Q378)
+        ["async lambda in a static field", AsyncBodyToCheck, "CheckAsync", (string[])[Props("static readonly Action<Drawer> Shared = async d => { await Task.Yield(); throw new InvalidOperationException(\"lost\"); };\n\n    [Proposition]\n    public void P() => Prop.Check(Shared);")]],
+        ["async lambda returned by a helper", AsyncBodyToCheck, "CheckAsync", (string[])[Props("static Action<Drawer> MakeBody() => async d => await Task.Yield();\n\n    [Proposition]\n    public void P() => Prop.Check(MakeBody());")]],
+        ["task lambda in a property initializer of another class", AsyncBodyToCheck, "CheckAsync",
+            (string[])[Props("[Proposition]\n    public void P() => Prop.Check(Bodies.Shared);"), "namespace Shop.Tests;\n\npublic static class Bodies\n{\n    public static Action<Drawer> Shared { get; } = d => SaveAsync(d);\n\n    static Task SaveAsync(Drawer d) => Task.CompletedTask;\n}\n"]],
+        ["async void method group in a field", AsyncBodyToCheck, "CheckAsync", (string[])[Props("static readonly Action<Drawer> Shared = Body;\n\n    static async void Body(Drawer d) => await Task.Yield();\n\n    [Proposition]\n    public void P() => Prop.Check(Shared);")]],
+
+        // 모든 awaitable(Q379)
+        ["expression lambda returning a configured task", AsyncBodyToCheck, "CheckAsync", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => SaveAsync(d).ConfigureAwait(false));\n\n    static Task SaveAsync(Drawer d) => Task.CompletedTask;")]],
+        ["statement lambda discarding a configured task", AsyncBodyToCheck, "CheckAsync", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { SaveAsync(d).ConfigureAwait(false); });\n\n    static Task SaveAsync(Drawer d) => Task.CompletedTask;")]],
+        ["expression lambda returning a user awaitable", AsyncBodyToCheck, "CheckAsync", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => Wait(d));\n\n    static Later Wait(Drawer d) => new();") + "\npublic readonly struct Later\n{\n    public LaterAwaiter GetAwaiter() => new();\n}\n\npublic readonly struct Ticket { }\n\npublic static class TicketAwaiting\n{\n    public static LaterAwaiter GetAwaiter(this Ticket ticket) => new();\n}\n\npublic readonly struct LaterAwaiter : System.Runtime.CompilerServices.INotifyCompletion\n{\n    public bool IsCompleted => true;\n\n    public void GetResult() { }\n\n    public void OnCompleted(Action continuation) => continuation();\n}\n"]],
+        ["statement lambda discarding an awaitable through an extension GetAwaiter", AsyncBodyToCheck, "CheckAsync", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { Issue(d); });\n\n    static Ticket Issue(Drawer d) => new();") + "\npublic readonly struct Later\n{\n    public LaterAwaiter GetAwaiter() => new();\n}\n\npublic readonly struct Ticket { }\n\npublic static class TicketAwaiting\n{\n    public static LaterAwaiter GetAwaiter(this Ticket ticket) => new();\n}\n\npublic readonly struct LaterAwaiter : System.Runtime.CompilerServices.INotifyCompletion\n{\n    public bool IsCompleted => true;\n\n    public void GetResult() { }\n\n    public void OnCompleted(Action continuation) => continuation();\n}\n"]],
+
+        // ConfigureAwaitOptions는 System.Threading.Tasks의 것만(Q376)
+        ["ConfigureAwait with a user enum of the same name", NotTopLevel, "",
+            (string[])["namespace Shop.Tests;\n\npublic enum ConfigureAwaitOptions { None = 0, SuppressThrowing = 4 }\n\npublic static class Swallowing\n{\n    public static async Task ConfigureAwait(this Task task, ConfigureAwaitOptions options)\n    {\n        try { await task; } catch (Exception) { }\n    }\n}\n\npublic class OrderProperties\n{\n    [Proposition]\n    public async Task P() => await Prop.CheckAsync((d, _) => Task.CompletedTask).ConfigureAwait(ConfigureAwaitOptions.None);\n}\n"]],
+
+        // async void property(Q370)
+        ["async void property awaiting CheckAsync", AsyncVoidProposition, "", (string[])[Props("[Proposition]\n    public async void P() => await Prop.CheckAsync((d, _) => Task.CompletedTask);")]],
+        ["async void property calling Check", AsyncVoidProposition, "", (string[])[Props("[Proposition]\n    public async void P() { await Task.Yield(); Prop.Check(d => { }); }")]],
+    ];
+
+    [TestMethod]
+    [DynamicData(nameof(Errors))]
+    public void Build_fails_with(string mistake, string rule, string mentions, string[] sources)
+    {
+        var build = Build(sources);
+
+        var found = build.Diagnostics.Where(d => d.Id == rule).ToList();
+        Assert.IsNotEmpty(found, $"{mistake}: expected {rule}, got:\n{string.Join("\n", build.Diagnostics)}");
+        Assert.IsTrue(found.All(d => d.Severity == DiagnosticSeverity.Error), $"{mistake}: {string.Join("\n", found)}");
+        if (mentions.Length > 0)
+            Assert.IsTrue(found.Any(d => d.GetMessage(CultureInfo.InvariantCulture).Contains(mentions, StringComparison.Ordinal)), $"{mistake}: no {rule} names {mentions}:\n{string.Join("\n", found)}");
+    }
+
+    public static IEnumerable<object[]> Allowed() =>
+    [
+        ["one call", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { });")]],
+        ["one async call", (string[])[Props("[Proposition]\n    public async Task P() => await Prop.CheckAsync((d, _) => Task.CompletedTask);")]],
+        ["task returned from the expression body", (string[])[Props("[Proposition]\n    public Task P() => Prop.CheckAsync((d, _) => Task.CompletedTask);")]],
+        ["task returned from a block", (string[])[Props("[Proposition]\n    public Task P() { var options = new PropertyOptions(); return Prop.CheckAsync((d, _) => Task.CompletedTask, options); }")]],
+        ["awaited with ConfigureAwait", (string[])[Props("[Proposition]\n    public async Task P() { await Prop.CheckAsync((d, _) => Task.CompletedTask).ConfigureAwait(false); }")]],
+        ["setup statements before the call", (string[])[Props("[Proposition]\n    public void P() { var options = new PropertyOptions { Examples = 5 }; options = options with { Seed = 3 }; Prop.Check(d => { }, options); }")]],
+        ["using declaration before the call", (string[])[Props("[Proposition]\n    public void P() { using var stream = new System.IO.MemoryStream(); Prop.Check(d => { }); }")]],
+        ["statements after the call", (string[])[Props("[Proposition]\n    public void P() { Prop.Check(d => { }); var checkedOnce = true; _ = checkedOnce; }")]],
+        ["inside try/finally", (string[])[Props("[Proposition]\n    public void P() { try { Prop.Check(d => { }); } finally { _ = new object(); } }")]],
+        ["inside a finally block", (string[])[Props("[Proposition]\n    public void P() { try { _ = new object(); } finally { Prop.Check(d => { }); } }")]],
+        ["inside a using block", (string[])[Props("[Proposition]\n    public void P() { using (var stream = new System.IO.MemoryStream()) { Prop.Check(d => { }); } }")]],
+        ["inside a lock", (string[])[Props("static readonly object Gate = new();\n\n    [Proposition]\n    public void P() { lock (Gate) { Prop.Check(d => { }); } }")]],
+        ["inside a plain block", (string[])[Props("[Proposition]\n    public void P() { { Prop.Check(d => { }); } }")]],
+        ["awaited with ConfigureAwaitOptions that keep failures", (string[])[Props("[Proposition]\n    public async Task P() => await Prop.CheckAsync((d, _) => Task.CompletedTask).ConfigureAwait(ConfigureAwaitOptions.ForceYielding);")]],
+        ["throw before the call", (string[])[Props("[Proposition]\n    public void P(bool broken) { if (broken) throw new InvalidOperationException(\"broken setup\"); Prop.Check(d => { }); }")]],
+        ["return after the call", (string[])[Props("[Proposition]\n    public void P() { Prop.Check(d => { }); return; }")]],
+        ["break that only leaves a setup loop", (string[])[Props("[Proposition]\n    public void P() { var n = 0; foreach (var x in (int[])[1, 2, 3]) { if (x == 2) break; n += x; } Prop.Check(d => { }, new PropertyOptions { Examples = n + 1 }); }")]],
+        ["return inside a setup lambda", (string[])[Props("[Proposition]\n    public void P() { Func<int, int> clamp = x => { if (x < 1) return 1; return x; }; Prop.Check(d => { }, new PropertyOptions { Examples = clamp(0) }); }")]],
+        ["task returned outside cleanup blocks", (string[])[Props("[Proposition]\n    public Task P() { var options = new PropertyOptions { Examples = 5 }; return Prop.CheckAsync((d, _) => Task.CompletedTask, options); }")]],
+        ["awaited inside a using block", (string[])[Props("[Proposition]\n    public async Task P() { using (var stream = new System.IO.MemoryStream()) { await Prop.CheckAsync((d, _) => Task.CompletedTask); } }")]],
+        ["ConfigureAwait with a bool variable", (string[])[Props("[Proposition]\n    public async Task P() { var capture = false; await Prop.CheckAsync((d, _) => Task.CompletedTask).ConfigureAwait(capture); }")]],
+        ["ConfigureAwait with a constant that keeps failures", (string[])[Props("const ConfigureAwaitOptions Options = ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.ForceYielding;\n\n    [Proposition]\n    public async Task P() => await Prop.CheckAsync((d, _) => Task.CompletedTask).ConfigureAwait(Options);")]],
+        ["async lambda passed to CheckAsync", (string[])[Props("[Proposition]\n    public async Task P() => await Prop.CheckAsync(async (d, _) => await Task.Yield());")]],
+        ["async lambda to another delegate type", (string[])[Props("[Proposition]\n    public void P()\n    {\n        Func<Drawer, Task> later = async d => await Task.Yield();\n        Prop.Check(d => { });\n    }")]],
+        ["statement lambda waiting for its Task", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { SaveAsync(d).GetAwaiter().GetResult(); });\n\n    static Task SaveAsync(Drawer d) => Task.CompletedTask;")]],
+        ["shared synchronous body in a field", (string[])[Props("static readonly Action<Drawer> Shared = d => { };\n\n    [Proposition]\n    public void P() => Prop.Check(Shared);")]],
+        ["expression lambda returning a value that is not awaitable", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => Count(d));\n\n    static int Count(Drawer d) => 0;")]],
+        ["CheckAsync waited synchronously", (string[])[Props("[Proposition]\n    public void P() { Prop.CheckAsync((d, _) => Task.CompletedTask).GetAwaiter().GetResult(); }")]],
+        ["overloads with their own IDs", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { });\n\n    [Proposition]\n    public void P(int x) => Prop.Check(d => { });")]],
+        ["struct", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { });", "public struct OrderProperties")]],
+        ["static class", (string[])[Props("[Proposition]\n    public static void P() => Prop.Check(d => { });", "public static class OrderProperties")]],
+        ["sealed class derived from another", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { });", "public sealed class OrderProperties : Base") + "\n\npublic class Base { }\n"]],
+        ["partial method", (string[])[Props("[Proposition]\n    public partial void P();", "public partial class OrderProperties"), Props("public partial void P() => Prop.Check(d => { });", "public partial class OrderProperties")]],
+        ["IDs that differ from each other", (string[])[Props("[Proposition(Id = \"orders.total\")]\n    public void P() => Prop.Check(d => { });\n\n    [Proposition(Id = \"orders.count\")]\n    public void Q() => Prop.Check(d => { });")]],
+        ["ID with inner spaces", (string[])[Props("[Proposition(Id = \"orders total\")]\n    public void P() => Prop.Check(d => { });")]],
+    ];
+
+    [TestMethod]
+    [DynamicData(nameof(Allowed))]
+    public void Build_succeeds_with(string usage, string[] sources)
+    {
+        var build = Build(sources);
+
+        Assert.IsEmpty(build.Errors, $"{usage}:\n{string.Join("\n", build.Errors)}");
+        Assert.IsEmpty(build.ProofmarkDiagnostics, $"{usage}:\n{string.Join("\n", build.ProofmarkDiagnostics)}");
+    }
+
+    /// <summary>규칙은 모두 오류이고 기본으로 켜져 있으며, 출시 전 목록(AnalyzerReleases.Unshipped.md)에 같은 순서로 있다. 옛 PMG001은 없다.</summary>
+    [TestMethod]
+    public void Rules_are_errors_listed_as_unshipped()
+    {
+        var descriptors = Sample.Descriptors().Where(d => d.Id.StartsWith("PMG", StringComparison.Ordinal)).ToList();
+        CollectionAssert.AreEqual(AllRules, descriptors.Select(d => d.Id).ToList());
+        foreach (var descriptor in descriptors)
+        {
+            Assert.AreEqual(DiagnosticSeverity.Error, descriptor.DefaultSeverity, descriptor.Id);
+            Assert.IsTrue(descriptor.IsEnabledByDefault, descriptor.Id);
+        }
+
+        var unshipped = File.ReadAllLines(Path.Combine(PackageTests.RepositoryRoot(), "src", "engine", "gen", "AnalyzerReleases.Unshipped.md"));
+        List<string> listed = [.. unshipped.Select(l => ReleaseRow().Match(l)).Where(m => m.Success).Select(m => m.Groups["id"].Value)];
+        CollectionAssert.AreEqual(AllRules, listed);
+        Assert.IsFalse(unshipped.Any(l => l.Contains("줄 범위", StringComparison.Ordinal)), "The old PMG001 (overlapping line ranges) is gone.");
+    }
+
+    /// <summary>
+    /// 규칙은 끌 수 없다(Q368). 끄면 Prop.Check 없는 property가 증거 없이 통과하기 때문이다. 서술자에 NotConfigurable 태그가 있고,
+    /// NoWarn(SpecificDiagnosticOptions), .editorconfig 심각도(SyntaxTreeOptionsProvider), #pragma로 꺼도 오류로 남는다.
+    /// </summary>
+    [TestMethod]
+    public void Rules_cannot_be_configured()
+    {
+        foreach (var descriptor in Sample.Descriptors().Where(d => d.Id.StartsWith("PMG", StringComparison.Ordinal)))
+            Assert.Contains(WellKnownDiagnosticTags.NotConfigurable, descriptor.CustomTags.ToList(), descriptor.Id);
+    }
+
+    public static IEnumerable<object[]> Suppressions() =>
+    [
+        ["NoWarn", ReportDiagnostic.Suppress, false, false],
+        ["severity lowered to warning in the project", ReportDiagnostic.Warn, false, false],
+        [".editorconfig severity none", ReportDiagnostic.Suppress, true, false],
+        ["#pragma warning disable", ReportDiagnostic.Default, false, true],
+    ];
+
+    [TestMethod]
+    [DynamicData(nameof(Suppressions))]
+    public void Suppressed_rule_still_fails_the_build(string how, ReportDiagnostic setting, bool perFile, bool pragma)
+    {
+        var source = Props("[Proposition]\n    public void P() { }");
+        if (pragma) source = "#pragma warning disable " + NoCall + "\n" + source;
+
+        var build = Sample.CompileWith([(Sample.DefaultPath, source)], options => perFile
+            ? options.WithSyntaxTreeOptionsProvider(new SeverityOverride(NoCall, setting))
+            : setting == ReportDiagnostic.Default ? options : options.WithSpecificDiagnosticOptions([new(NoCall, setting)]));
+
+        Assert.IsTrue(build.Diagnostics.Any(d => d.Id == NoCall && d.Severity == DiagnosticSeverity.Error && !d.IsSuppressed),
+            $"{how}: {string.Join("\n", build.Diagnostics)}");
+    }
+
+    /// <summary>.editorconfig의 dotnet_diagnostic.ID.severity가 컴파일에 전하는 것과 같은 값. 파일마다, 그리고 전역으로 같은 심각도를 준다.</summary>
+    sealed class SeverityOverride(string id, ReportDiagnostic severity) : SyntaxTreeOptionsProvider
+    {
+        public override GeneratedKind IsGenerated(SyntaxTree tree, CancellationToken cancellationToken) => GeneratedKind.Unknown;
+
+        public override bool TryGetDiagnosticValue(SyntaxTree tree, string diagnosticId, CancellationToken cancellationToken, out ReportDiagnostic value) =>
+            TryGetGlobalDiagnosticValue(diagnosticId, cancellationToken, out value);
+
+        public override bool TryGetGlobalDiagnosticValue(string diagnosticId, CancellationToken cancellationToken, out ReportDiagnostic value)
+        {
+            value = diagnosticId == id ? severity : ReportDiagnostic.Default;
+            return diagnosticId == id;
+        }
+    }
+
+    [GeneratedRegex(@"^(?<id>PMG\d{3})\s*\|\s*Proofmark\s*\|\s*Error\s*\|")]
+    private static partial Regex ReleaseRow();
+}

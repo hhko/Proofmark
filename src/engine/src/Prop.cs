@@ -1,6 +1,5 @@
 using System.Buffers.Binary;
 using System.Globalization;
-using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using Proofmark.Choices;
@@ -49,14 +48,23 @@ public sealed class PropertyFailedException : Exception
 /// </summary>
 public static class Prop
 {
-    /// <summary>property 하나를 검사한다. 본문은 <see cref="Drawer.Draw{T}"/>로 입력을 뽑고, 실패하면 예외를 던진다.</summary>
-    public static void Check(Action<Drawer> body, PropertyOptions? options = null, [CallerFilePath] string callerFile = "", [CallerMemberName] string callerMember = "") =>
-        Check(CallerId(callerFile, callerMember), body, options);
+    /// <summary>
+    /// property 하나를 검사한다. 본문은 <see cref="Drawer.Draw{T}"/>로 입력을 뽑고, 실패하면 예외를 던진다.
+    /// [Proposition] 메서드 본문에서 부르면 소스 생성기가 이 호출을 가로채 그 메서드의 property ID와 함께 엔진에 넘긴다.
+    /// 가로채지 않은 호출(리플렉션, 델리게이트, 메서드 그룹)은 ID가 없으므로 멈춘다.
+    /// </summary>
+    public static void Check(Action<Drawer> body, PropertyOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        throw NotIntercepted(nameof(Check));
+    }
 
-    /// <summary>async 본문의 property 하나를 검사한다. 취소되면 다음 사례 전에 멈춘다.</summary>
-    public static Task CheckAsync(Func<Drawer, CancellationToken, Task> body, PropertyOptions? options = null, CancellationToken cancellationToken = default,
-        [CallerFilePath] string callerFile = "", [CallerMemberName] string callerMember = "") =>
-        CheckAsync(CallerId(callerFile, callerMember), body, options, cancellationToken);
+    /// <summary>async 본문의 property 하나를 검사한다. 취소되면 다음 사례 전에 멈춘다. 가로채는 방식은 <see cref="Check(Action{Drawer}, PropertyOptions?)"/>와 같다.</summary>
+    public static Task CheckAsync(Func<Drawer, CancellationToken, Task> body, PropertyOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        throw NotIntercepted(nameof(CheckAsync));
+    }
 
     internal static void Check(string propertyId, Action<Drawer> body, PropertyOptions? options = null)
     {
@@ -120,15 +128,11 @@ public static class Prop
     }
 
     /// <summary>
-    /// 소스 생성기가 property ID를 주기 전까지 쓰는 임시 ID: 호출한 파일의 이름(확장자와 디렉터리 제외)과 메서드 이름.
-    /// 디렉터리는 머신마다 달라 넣지 않는다. 컴파일한 OS와 실행하는 OS의 경로 구분자가 다를 수 있어 둘 다 자른다.
+    /// 가로채지 않은 공개 진입점 호출의 오류. 호출 위치로 ID를 찾거나 지어내지 않는다. 다른 property의 seed로 돌고 그 이름으로
+    /// 증거가 남는 것보다 멈추는 편이 낫다.
     /// </summary>
-    static string CallerId(string callerFile, string callerMember)
-    {
-        var name = callerFile[(callerFile.LastIndexOfAny(['/', '\\']) + 1)..];
-        var dot = name.LastIndexOf('.');
-        return $"{(dot > 0 ? name[..dot] : name)}.{callerMember}";
-    }
+    static InvalidOperationException NotIntercepted(string entry) => new(
+        $"Prop.{entry} ran without a property ID. Call it directly in the body of a method marked [Proposition], so the Proofmark source generator intercepts the call and passes the property ID. Calls through reflection, delegates or method groups are not intercepted.");
 }
 
 /// <summary>property 실행 하나의 문맥: ID, seed, 사례 예산, 지금까지의 결과. 실행마다 새로 만들고 공유하지 않는다.</summary>

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Reflection;
 
 namespace Proofmark.Tests;
 
@@ -200,12 +201,122 @@ public sealed class PropTests
         Assert.AreEqual(FailureUnder("en-US"), FailureUnder("ko-KR"));
     }
 
-    [TestMethod]
-    public void Public_entry_names_the_property_from_its_caller_until_the_generator_does()
+    /// <summary>
+    /// 이 테스트 프로젝트에도 소스 생성기가 붙어 있다. 진입점 호출은 [Proposition] 메서드 본문의 최상위 문장이어야 하므로(Q361)
+    /// 실패를 람다로 감싸 받을 수 없다. 그래서 property는 테스트가 아닌 형식에 두고, 테스트가 그 메서드를 불러 실패를 받는다.
+    /// </summary>
+    sealed class Samples
     {
-        var failure = Assert.ThrowsExactly<PropertyFailedException>(() => Prop.Check(d => Assert.Fail("always")));
+        [Proposition]
+        public void AlwaysFails() => Prop.Check(d => Assert.Fail("always"));
 
-        Assert.AreEqual("PropTests.Public_entry_names_the_property_from_its_caller_until_the_generator_does", failure.PropertyId);
+        [Proposition(Id = "proofmark.tests.fixed-id")]
+        public void FixedId() => Prop.Check(d => Assert.Fail("always"));
+
+        [Proposition]
+        public async Task AlwaysFailsAsync() => await Prop.CheckAsync((d, _) => throw new InvalidOperationException("always"));
+    }
+
+    [TestMethod]
+    public void Public_entry_uses_the_generated_property_ID()
+    {
+        var failure = Assert.ThrowsExactly<PropertyFailedException>(() => new Samples().AlwaysFails());
+
+        Assert.AreEqual("Proofmark.Tests.PropTests+Samples.AlwaysFails", failure.PropertyId);
+        Assert.AreEqual(Prop.SeedFor(failure.PropertyId), failure.Seed);
+    }
+
+    [TestMethod]
+    public void Public_entry_uses_an_explicit_property_ID()
+    {
+        var failure = Assert.ThrowsExactly<PropertyFailedException>(() => new Samples().FixedId());
+
+        Assert.AreEqual("proofmark.tests.fixed-id", failure.PropertyId);
+    }
+
+    [TestMethod]
+    public async Task Async_public_entry_uses_the_generated_property_ID()
+    {
+        var failure = await Assert.ThrowsExactlyAsync<PropertyFailedException>(() => new Samples().AlwaysFailsAsync());
+
+        Assert.AreEqual("Proofmark.Tests.PropTests+Samples.AlwaysFailsAsync", failure.PropertyId);
+    }
+
+    /// <summary>생성된 인터셉터가 부르는 진입점은 공개이지만 편집기에서 숨긴다(Q359). 사용자 어셈블리의 생성된 코드가 불러야 하기 때문이다.</summary>
+    [TestMethod]
+    public void Entry_for_generated_code_is_public_but_hidden()
+    {
+        static bool Hidden(MemberInfo member) =>
+            member.GetCustomAttribute<System.ComponentModel.EditorBrowsableAttribute>()?.State == System.ComponentModel.EditorBrowsableState.Never;
+
+        Assert.IsTrue(typeof(PropertyEntry).IsPublic);
+        Assert.IsTrue(Hidden(typeof(PropertyEntry)));
+        Assert.IsTrue(Hidden(typeof(PropertyEntry).GetMethod(nameof(PropertyEntry.Check))!));
+        Assert.IsTrue(Hidden(typeof(PropertyEntry).GetMethod(nameof(PropertyEntry.CheckAsync))!));
+    }
+
+    /// <summary>숨긴 진입점은 받은 ID로 property를 돌린다. 기본 seed도 그 ID에서 나온다.</summary>
+    [TestMethod]
+    public void Entry_for_generated_code_runs_under_the_given_ID()
+    {
+        var failure = Assert.ThrowsExactly<PropertyFailedException>(() => PropertyEntry.Check("Sample.Entry", d => Assert.Fail("always"), null));
+
+        Assert.AreEqual("Sample.Entry", failure.PropertyId);
+        Assert.AreEqual(Prop.SeedFor("Sample.Entry"), failure.Seed);
+        CollectionAssert.AreEqual(Drawn("Sample.Entry"), DrawnThroughEntry("Sample.Entry"));
+    }
+
+    [TestMethod]
+    public async Task Async_entry_for_generated_code_runs_under_the_given_ID_and_stops_when_cancelled()
+    {
+        var failure = await Assert.ThrowsExactlyAsync<PropertyFailedException>(() =>
+            PropertyEntry.CheckAsync("Sample.EntryAsync", (d, _) => throw new InvalidOperationException("always"), null, CancellationToken.None));
+        Assert.AreEqual("Sample.EntryAsync", failure.PropertyId);
+
+        using var cancel = new CancellationTokenSource();
+        var cases = 0;
+        await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            PropertyEntry.CheckAsync("Sample.EntryCancelled", (d, _) =>
+            {
+                if (++cases == 3) cancel.Cancel();
+                return Task.CompletedTask;
+            }, null, cancel.Token));
+        Assert.AreEqual(3, cases);
+    }
+
+    static List<int> DrawnThroughEntry(string id)
+    {
+        List<int> values = [];
+        PropertyEntry.Check(id, d => values.Add(d.Draw(Small)), null);
+        return values;
+    }
+
+    /// <summary>
+    /// 생성기는 [Proposition] 메서드 안의 공개 진입점 호출만 가로채 ID를 넘긴다. 가로채지 않은 호출(리플렉션, 델리게이트)은
+    /// 임시 ID를 지어내지 않고 멈춘다. [Proposition] 밖의 직접 호출은 빌드 오류이므로(PMG001), 여기서는 리플렉션으로 부른다.
+    /// 이 프로젝트의 다른 테스트가 부르는 Prop.Check(string, ...)는 internal 진입점이라 그 규칙의 대상이 아니다.
+    /// </summary>
+    [TestMethod]
+    public void Public_entry_that_was_not_intercepted_is_rejected()
+    {
+        var check = typeof(Prop).GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Single(m => m.Name == nameof(Prop.Check) && m.GetParameters()[0].ParameterType == typeof(Action<Drawer>));
+        Action<Drawer> body = _ => { };
+        object?[] arguments = [.. check.GetParameters().Select(p => p.ParameterType == typeof(Action<Drawer>) ? body : p.DefaultValue)];
+
+        var error = Assert.ThrowsExactly<TargetInvocationException>(() => check.Invoke(null, arguments)).InnerException;
+
+        Assert.IsInstanceOfType<InvalidOperationException>(error);
+        StringAssert.Contains(error.Message, "[Proposition]");
+    }
+
+    /// <summary>생성된 코드는 모듈을 불러올 때 이 프로젝트의 모든 ID를 등록한다. 이 테스트는 Prop.Check를 부르지 않으므로 [Proposition]이 아니다.</summary>
+    [TestMethod]
+    public void Generated_IDs_are_registered()
+    {
+        CollectionAssert.IsSubsetOf(
+            new[] { "Proofmark.Tests.PropTests+Samples.AlwaysFails", "Proofmark.Tests.PropTests+Samples.AlwaysFailsAsync", "proofmark.tests.fixed-id" },
+            PropertyRegistry.Ids.ToList());
     }
 
     [TestMethod]
