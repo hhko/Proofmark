@@ -10,13 +10,20 @@ internal static class Rules
 {
     const string Category = "Proofmark";
 
+    /// <summary>
+    /// 규칙은 끌 수 없다(Q368). NoWarn, 심각도 설정, #pragma로 PMG003을 끄면 Prop.Check 없는 property가 증거 없이 통과한다.
+    /// 다른 규칙도 같이 묶어, 규칙마다 끌 수 있는지 따로 따지지 않게 한다.
+    /// </summary>
+    static readonly string[] NotConfigurable = [WellKnownDiagnosticTags.NotConfigurable];
+
     public static readonly DiagnosticDescriptor CallOutsideProposition = new(
         "PMG001",
         "Prop.Check is called outside a [Proposition] method",
         "Prop.{0} is called outside a [Proposition] method, so it has no property ID. Mark the method that calls it with [Proposition], or move the call into one.",
         Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true,
+        customTags: NotConfigurable);
 
     public static readonly DiagnosticDescriptor SecondCall = new(
         "PMG002",
@@ -24,7 +31,8 @@ internal static class Rules
         "Property {0} calls Prop.Check or Prop.CheckAsync more than once. A [Proposition] method checks one property: move each further call into its own [Proposition] method.",
         Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true,
+        customTags: NotConfigurable);
 
     public static readonly DiagnosticDescriptor NoCall = new(
         "PMG003",
@@ -32,7 +40,8 @@ internal static class Rules
         "Property {0} never calls Prop.Check or Prop.CheckAsync, so it would pass without evidence. Call one of them in the body of the method.",
         Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true,
+        customTags: NotConfigurable);
 
     public static readonly DiagnosticDescriptor NotAMethod = new(
         "PMG004",
@@ -40,7 +49,8 @@ internal static class Rules
         "[Proposition] marks {0}, which is {1}. Put it on an ordinary named method of a type.",
         Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true,
+        customTags: NotConfigurable);
 
     public static readonly DiagnosticDescriptor SharedType = new(
         "PMG005",
@@ -48,7 +58,8 @@ internal static class Rules
         "Property {0} is in type {1}, which {2}, so the property would not belong to one concrete type. Move it to a concrete, non-generic type that no class in this project derives from.",
         Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true,
+        customTags: NotConfigurable);
 
     public static readonly DiagnosticDescriptor DuplicateId = new(
         "PMG006",
@@ -56,7 +67,8 @@ internal static class Rules
         "Property ID {0} equals ID {1} of another property when case is ignored. Give one of them another explicit Id.",
         Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true,
+        customTags: NotConfigurable);
 
     public static readonly DiagnosticDescriptor InvalidId = new(
         "PMG007",
@@ -64,7 +76,8 @@ internal static class Rules
         "The explicit ID {0} of {1} cannot be used. An ID must not be empty, begin or end with white space, or contain a line break.",
         Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true,
+        customTags: NotConfigurable);
 
     public static readonly DiagnosticDescriptor NotTopLevel = new(
         "PMG008",
@@ -72,5 +85,24 @@ internal static class Rules
         "Prop.{0} in property {1} might not run exactly once with its failure passed on: {2}. Call it as a statement of the method body. Only blocks, using, lock and try/finally may surround it.",
         Category,
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true,
+        customTags: NotConfigurable);
+
+    public static readonly DiagnosticDescriptor AsyncBodyToCheck = new(
+        "PMG009",
+        "An async body is passed to Prop.Check",
+        "The body passed to Prop.Check is async, so it runs as async void and its failure escapes the property. Pass the async body to Prop.CheckAsync and await it.",
+        Category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        customTags: NotConfigurable);
+
+    public static readonly DiagnosticDescriptor AsyncVoidProposition = new(
+        "PMG010",
+        "A property is async void",
+        "Property {0} is async void, so its caller cannot see the failure. Make it return Task.",
+        Category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        customTags: NotConfigurable);
 }

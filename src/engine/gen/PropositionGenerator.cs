@@ -58,16 +58,16 @@ public sealed class PropositionGenerator : IIncrementalGenerator
     {
         var where = ValueLocation.Of(target.TargetSymbol.Locations.FirstOrDefault(l => l.IsInSource) ?? target.TargetNode.GetLocation());
         if (target.TargetSymbol is not IMethodSymbol symbol)
-            return new(where.ToString(), target.TargetSymbol.ToDisplayString(), null, null, "not a method", null, null, where);
+            return new(where.ToString(), target.TargetSymbol.ToDisplayString(), null, null, "not a method", null, null, false, where);
 
         var method = symbol.PartialDefinitionPart ?? symbol;
         var display = method.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat);
-        if (NotAMethod(method) is { } kind) return new(Key(method) ?? where.ToString(), display, null, null, kind, null, null, where);
+        if (NotAMethod(method) is { } kind) return new(Key(method) ?? where.ToString(), display, null, null, kind, null, null, false, where);
 
         var explicitId = target.Attributes[0].NamedArguments.FirstOrDefault(a => a.Key == "Id").Value.Value as string;
         var id = explicitId ?? PropertyIds.Generated(method);
         var invalidId = explicitId is not null && PropertyIds.IsUnusable(explicitId) ? SymbolDisplay.FormatLiteral(explicitId, quote: true) : null;
-        return new(Key(method)!, display, id, Key(method.ContainingType), null, SharedBy(method.ContainingType), invalidId, where);
+        return new(Key(method)!, display, id, Key(method.ContainingType), null, SharedBy(method.ContainingType), invalidId, method.IsAsync && method.ReturnsVoid, where);
     }
 
     /// <summary>일반 메서드가 아니면 무엇인지, 일반 메서드면 null.</summary>
@@ -109,9 +109,28 @@ public sealed class PropositionGenerator : IIncrementalGenerator
 
         var owner = Owner(syntax.SemanticModel, call, cancellationToken);
         var ownerKey = owner is not null && IsProposition(owner) ? Key(owner) : null;
-        var misplaced = ownerKey is null ? null : CallPlacement.Misplacement(call, entry.Name == "CheckAsync");
+        var misplaced = ownerKey is null ? null : CallPlacement.Misplacement(call, entry.Name == "CheckAsync", syntax.SemanticModel, cancellationToken);
+        var asyncBody = entry.Name == "Check" && HasAsyncBody(call, syntax.SemanticModel, cancellationToken);
         var interceptable = syntax.SemanticModel.GetInterceptableLocation(call, cancellationToken);
-        return new(entry.Name, ownerKey, misplaced, interceptable?.Version ?? 0, interceptable?.Data, ValueLocation.Of(call.GetLocation()));
+        return new(entry.Name, ownerKey, misplaced, asyncBody, interceptable?.Version ?? 0, interceptable?.Data, ValueLocation.Of(call.GetLocation()));
+    }
+
+    /// <summary>
+    /// 동기 Prop.Check의 본문이 async인가(Q369): async 람다나 async 익명 메서드, 또는 async 메서드의 메서드 그룹. 그런 본문은
+    /// async void가 되어 Prop.Check가 실패를 보기 전에 돌아온다. 본문은 이름 있는 인자 body이거나 첫 위치 인자다.
+    /// </summary>
+    static bool HasAsyncBody(InvocationExpressionSyntax call, SemanticModel model, CancellationToken cancellationToken)
+    {
+        var arguments = call.ArgumentList.Arguments;
+        var body = arguments.FirstOrDefault(a => a.NameColon?.Name.Identifier.ValueText == "body")
+            ?? arguments.FirstOrDefault(a => a.NameColon is null);
+        return body?.Expression switch
+        {
+            null => false,
+            AnonymousFunctionExpressionSyntax function => function.AsyncKeyword.IsKind(SyntaxKind.AsyncKeyword),
+            var expression => model.GetSymbolInfo(expression, cancellationToken) is var info
+                && (info.Symbol ?? info.CandidateSymbols.FirstOrDefault()) is IMethodSymbol { IsAsync: true },
+        };
     }
 
     /// <summary>공개 진입점 Proofmark.Prop.Check와 CheckAsync. 엔진 테스트가 쓰는 internal 겹지정은 ID를 직접 받으므로 대상이 아니다.</summary>
@@ -149,6 +168,9 @@ public sealed class PropositionGenerator : IIncrementalGenerator
         foreach (var call in calls.Where(c => c.OwnerKey is null))
             output.ReportDiagnostic(Diagnostic.Create(Rules.CallOutsideProposition, call.Where.ToLocation(), call.Entry));
 
+        foreach (var call in calls.Where(c => c.AsyncBody))
+            output.ReportDiagnostic(Diagnostic.Create(Rules.AsyncBodyToCheck, call.Where.ToLocation()));
+
         Dictionary<string, PropositionModel> valid = [with(StringComparer.Ordinal)];
         foreach (var proposition in propositions)
         {
@@ -172,7 +194,14 @@ public sealed class PropositionGenerator : IIncrementalGenerator
                 ok = false;
             }
 
+            if (proposition.AsyncVoid)
+            {
+                output.ReportDiagnostic(Diagnostic.Create(Rules.AsyncVoidProposition, proposition.Where.ToLocation(), proposition.Id));
+                ok = false;
+            }
+
             var own = callsByOwner.TryGetValue(proposition.Key, out var found) ? found : [];
+            if (own.Any(c => c.AsyncBody)) ok = false;
             if (own.Count == 0)
             {
                 output.ReportDiagnostic(Diagnostic.Create(Rules.NoCall, proposition.Where.ToLocation(), proposition.Id));
@@ -299,13 +328,13 @@ internal sealed record ValueLocation(string Path, TextSpan Span, LinePositionSpa
 
 /// <summary>
 /// [Proposition]이 붙은 대상 하나. Key는 호출과 잇는 값이다. 일반 메서드가 아니면 NotAMethod에 무엇인지 담고 Id는 null이다.
-/// SharedBy는 형식 자체로 알 수 있는 공유 이유, InvalidId는 쓸 수 없는 명시적 ID의 C# 리터럴이다.
+/// SharedBy는 형식 자체로 알 수 있는 공유 이유, InvalidId는 쓸 수 없는 명시적 ID의 C# 리터럴, AsyncVoid는 async void 메서드인지다.
 /// </summary>
 internal sealed record PropositionModel(
-    string Key, string Display, string? Id, string? TypeKey, string? NotAMethod, string? SharedBy, string? InvalidId, ValueLocation Where);
+    string Key, string Display, string? Id, string? TypeKey, string? NotAMethod, string? SharedBy, string? InvalidId, bool AsyncVoid, ValueLocation Where);
 
 /// <summary>
 /// 공개 진입점 호출 하나. OwnerKey는 호출을 담은 [Proposition] 메서드의 Key이고, [Proposition] 밖이면 null이다.
-/// Misplaced는 PMG008의 이유. Version과 Data는 컴파일러가 정한 가로챌 위치이고 파일 내용의 체크섬을 담는다.
+/// Misplaced는 PMG008의 이유, AsyncBody는 동기 Check에 async 본문을 넘겼는지(PMG009)다. Version과 Data는 컴파일러가 정한 가로챌 위치이고 파일 내용의 체크섬을 담는다.
 /// </summary>
-internal sealed record CallModel(string Entry, string? OwnerKey, string? Misplaced, int Version, string? Data, ValueLocation Where);
+internal sealed record CallModel(string Entry, string? OwnerKey, string? Misplaced, bool AsyncBody, int Version, string? Data, ValueLocation Where);
