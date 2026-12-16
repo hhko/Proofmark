@@ -149,6 +149,11 @@ public sealed partial class GeneratorDiagnosticTests
         ["CheckAsync not awaited in an async method", NotTopLevel, "", (string[])[Props("[Proposition]\n    public async Task P() { _ = Prop.CheckAsync((d, _) => Task.CompletedTask); await Task.Yield(); }")]],
         ["CheckAsync dropped in a sync method", NotTopLevel, "", (string[])[Props("[Proposition]\n    public void P() { Prop.CheckAsync((d, _) => Task.CompletedTask); }")]],
         ["CheckAsync stored and awaited later", NotTopLevel, "", (string[])[Props("[Proposition]\n    public async Task P() { var run = Prop.CheckAsync((d, _) => Task.CompletedTask); await run; }")]],
+
+        // 기다려도 실패를 삼키는 설정. ConfigureAwaitOptions.SuppressThrowing은 실패한 작업을 성공처럼 끝내므로 증거 없는 통과가 된다(Q365, Q366).
+        ["CheckAsync awaited with SuppressThrowing", NotTopLevel, "", (string[])[Props("[Proposition]\n    public async Task P() => await Prop.CheckAsync((d, _) => Task.CompletedTask).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);")]],
+        ["CheckAsync awaited with SuppressThrowing among other options", NotTopLevel, "", (string[])[Props("[Proposition]\n    public async Task P() { await Prop.CheckAsync((d, _) => Task.CompletedTask).ConfigureAwait(ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.SuppressThrowing); }")]],
+        ["CheckAsync waited synchronously with SuppressThrowing", NotTopLevel, "", (string[])[Props("[Proposition]\n    public void P() { Prop.CheckAsync((d, _) => Task.CompletedTask).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing).GetAwaiter().GetResult(); }")]],
     ];
 
     [TestMethod]
@@ -179,6 +184,7 @@ public sealed partial class GeneratorDiagnosticTests
         ["inside a using block", (string[])[Props("[Proposition]\n    public void P() { using (var stream = new System.IO.MemoryStream()) { Prop.Check(d => { }); } }")]],
         ["inside a lock", (string[])[Props("static readonly object Gate = new();\n\n    [Proposition]\n    public void P() { lock (Gate) { Prop.Check(d => { }); } }")]],
         ["inside a plain block", (string[])[Props("[Proposition]\n    public void P() { { Prop.Check(d => { }); } }")]],
+        ["awaited with ConfigureAwaitOptions that keep failures", (string[])[Props("[Proposition]\n    public async Task P() => await Prop.CheckAsync((d, _) => Task.CompletedTask).ConfigureAwait(ConfigureAwaitOptions.ForceYielding);")]],
         ["CheckAsync waited synchronously", (string[])[Props("[Proposition]\n    public void P() { Prop.CheckAsync((d, _) => Task.CompletedTask).GetAwaiter().GetResult(); }")]],
         ["overloads with their own IDs", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { });\n\n    [Proposition]\n    public void P(int x) => Prop.Check(d => { });")]],
         ["struct", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { });", "public struct OrderProperties")]],
