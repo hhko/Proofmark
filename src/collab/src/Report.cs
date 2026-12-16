@@ -4,16 +4,17 @@ using System.Text.Json;
 
 namespace Proofmark.Cli;
 
-/// <summary>엔진이 쓴 ID 목록 파일 하나: 테스트 어셈블리 하나의 빌드와 그 빌드의 모든 property ID.</summary>
-internal sealed record IdList(string File, string Assembly, Guid Build, IReadOnlyList<string> Ids);
+/// <summary>엔진이 쓴 ID 목록 파일 하나: 테스트 어셈블리 하나의 빌드, 마지막 실행, 그 빌드의 모든 property ID.</summary>
+internal sealed record IdList(string File, string Assembly, Guid Build, Guid Run, IReadOnlyList<string> Ids);
 
 /// <summary>엔진이 쓴 결과 파일 하나.</summary>
 internal sealed record PropertyOutcome(
-    string Id, Guid Build, string Verdict, IReadOnlyList<string>? Counterexample, string? Exception, string? Replay, string? Signature, bool Stale, string? Seed);
+    string Id, Guid Build, Guid Run, string Verdict, IReadOnlyList<string>? Counterexample, string? Exception, string? Replay, string? Signature, bool Stale, string? Seed);
 
 /// <summary>
 /// 결과 폴더를 리포트 하나로 모은다(Q384). ID 목록에 있는 property마다 항목 하나를 ID의 서수 순으로 싣는다.
-/// 그 목록과 같은 빌드(MVID)의 결과만 증거로 센다. 결과가 없거나 다른 빌드의 것이면 "not-run"이다. 목록에 없는 ID의 결과는 싣지 않는다.
+/// 그 목록과 같은 빌드(MVID), 같은 실행의 결과만 증거로 센다(Q387). 목록은 그 어셈블리의 마지막 실행이 쓴 것이다. 결과가 없거나 다른 빌드나
+/// 앞 실행의 것이면 "not-run"이다. 목록에 없는 ID의 결과는 싣지 않는다.
 /// 리포트에는 결정적인 값만 둔다. 빌드, 어셈블리 이름, 경로, 메시지, 시각은 두지 않는다.
 /// 종료 코드는 실패(1)가 남은 작업(2: 돌지 않음, 취소, 낡은 토큰, 결과 없음)보다 앞선다.
 /// </summary>
@@ -62,7 +63,7 @@ internal static class Report
         var byId = outcomes.ToLookup(o => o.Id, StringComparer.Ordinal);
         List<(string Id, PropertyOutcome? Outcome)> entries =
         [
-            .. lists.SelectMany(l => l.Ids.Select(id => (Id: id, Outcome: byId[id].FirstOrDefault(o => o.Build == l.Build))))
+            .. lists.SelectMany(l => l.Ids.Select(id => (Id: id, Outcome: byId[id].FirstOrDefault(o => o.Build == l.Build && o.Run == l.Run))))
                 .DistinctBy(e => e.Id, StringComparer.Ordinal)
                 .OrderBy(e => e.Id, StringComparer.Ordinal),
         ];
@@ -76,7 +77,7 @@ internal static class Report
         if (entries.Count == 0) stderr.Write($"proofmark: no results in {path}. Run the tests first; without results there is no evidence.\n");
         else
             stderr.Write(string.Create(CultureInfo.InvariantCulture,
-                $"proofmark: {entries.Count} properties: {entries.Count - failed - notRun - cancelled} passed, {failed} failed, {cancelled} cancelled, {notRun} not run in this build, {stale} with a stale replay token.\n"));
+                $"proofmark: {entries.Count} properties: {entries.Count - failed - notRun - cancelled} passed, {failed} failed, {cancelled} cancelled, {notRun} not run in the last run, {stale} with a stale replay token.\n"));
 
         return failed > 0 ? ExitCodes.Failed
             : entries.Count == 0 || notRun > 0 || cancelled > 0 || stale > 0 ? ExitCodes.Remaining
@@ -87,7 +88,7 @@ internal static class Report
     {
         CheckFormat(root);
         var ids = Member(root, "ids", JsonValueKind.Array).EnumerateArray().Select(NonEmptyString).ToList();
-        return new(file, String(root, "assembly"), Build(root), ids);
+        return new(file, String(root, "assembly"), Build(root), RunId(root), ids);
     }
 
     static PropertyOutcome ReadOutcome(JsonElement root)
@@ -103,7 +104,7 @@ internal static class Report
         var stale = root.TryGetProperty("stale", out var flag) && (flag.ValueKind is JsonValueKind.True or JsonValueKind.False
             ? flag.GetBoolean()
             : throw new InvalidDataException("stale is not true or false"));
-        return new(NonEmptyString(Member(root, "id", JsonValueKind.String)), Build(root), verdict, counterexample,
+        return new(NonEmptyString(Member(root, "id", JsonValueKind.String)), Build(root), RunId(root), verdict, counterexample,
             OptionalString(root, "exception"), OptionalString(root, "replay"), OptionalString(root, "signature"), stale, seed);
     }
 
@@ -114,8 +115,12 @@ internal static class Report
             throw new InvalidDataException($"it has an unknown format; this Proofmark reads format {ResultFiles.Format}");
     }
 
-    static Guid Build(JsonElement root) =>
-        Guid.TryParseExact(String(root, "build"), "D", out var build) ? build : throw new InvalidDataException("build is not a GUID");
+    static Guid Build(JsonElement root) => GuidOf(root, "build");
+
+    static Guid RunId(JsonElement root) => GuidOf(root, "run");
+
+    static Guid GuidOf(JsonElement root, string name) =>
+        Guid.TryParseExact(String(root, name), "D", out var value) ? value : throw new InvalidDataException($"{name} is not a GUID");
 
     static JsonElement Member(JsonElement root, string name, JsonValueKind kind) =>
         root.TryGetProperty(name, out var value) && value.ValueKind == kind ? value : throw new InvalidDataException($"{name} is missing or not a {kind.ToString().ToLowerInvariant()}");

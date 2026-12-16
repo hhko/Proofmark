@@ -190,7 +190,7 @@ internal sealed class PropertyRun
     ChoiceSource? source;
     List<string> shown = [];
 
-    PropertyRun(string propertyId, ulong seed, int examples, ReplayToken? replay, bool explored, PropertyOwner? owner)
+    PropertyRun(string propertyId, ulong seed, int examples, ReplayToken? replay, bool explored, PropertyOwner? owner, string? folder)
     {
         PropertyId = propertyId;
         Seed = seed;
@@ -200,16 +200,24 @@ internal sealed class PropertyRun
         replayPending = replay is not null;
         this.explored = explored;
         this.owner = owner;
-        folder = owner is null ? null : ResultFiles.Folder();
+        this.folder = folder;
     }
 
     public string PropertyId { get; }
 
     public ulong Seed { get; }
 
+    /// <summary>
+    /// 실행을 시작한다. 결과를 쓰는 실행이면 설정을 확인하거나 사례를 돌기 전에 ID 목록을 이 실행의 것으로 바꾼다(Q387). 그래서 이 property가
+    /// 결과를 남기지 못하고 끝나도(설정 오류, 쓰지 못한 실패) 앞 실행의 결과는 증거가 되지 않고, 리포트에는 남은 작업으로 보인다.
+    /// 목록을 쓰지 못하면 그 예외를 던지고 사례를 돌지 않는다. 앞 실행의 결과가 이 실행의 증거로 남기 때문이다.
+    /// </summary>
     public static PropertyRun Start(string propertyId, PropertyOptions? options, Assembly? owner = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(propertyId);
+        var registered = owner is null ? null : PropertyRegistry.Owner(owner);
+        var folder = registered is null ? null : ResultFiles.Folder();
+        if (registered is not null) ResultFiles.WriteList(folder!, registered);
         options ??= new();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.Examples, nameof(options.Examples));
         if (options.Seed is not null && options.Explore)
@@ -220,7 +228,7 @@ internal sealed class PropertyRun
         var replay = options.Replay is { } text ? FromOptions(propertyId, text) : FromEnvironment(propertyId);
         var explored = replay is null && options.Explore;
         var seed = replay?.Seed ?? options.Seed ?? (explored ? NewSeed() : Prop.SeedFor(propertyId));
-        return new(propertyId, seed, options.Examples, replay, explored, owner is null ? null : PropertyRegistry.Owner(owner));
+        return new(propertyId, seed, options.Examples, replay, explored, registered, folder);
     }
 
     /// <summary>코드로 준 토큰. 읽지 못하거나 다른 property의 것이면 사례를 돌리기 전에 거부한다.</summary>
@@ -364,7 +372,10 @@ internal sealed class PropertyRun
         if (owner is not null) ResultFiles.Write(folder!, owner, result);
     }
 
-    /// <summary>실패와 취소의 결과 파일. 쓰지 못해도 본래의 실패나 취소를 가리지 않는다. 리포트에는 결과가 없어 남은 작업으로 보인다.</summary>
+    /// <summary>
+    /// 실패와 취소의 결과 파일. 쓰지 못해도 본래의 실패나 취소를 가리지 않는다. 시작할 때 ID 목록을 이 실행의 것으로 바꿨으므로, 앞 실행의
+    /// 결과 파일이 남아 있어도 리포트에는 이 실행의 결과가 없어 남은 작업으로 보인다.
+    /// </summary>
     void RecordQuietly(PropertyResult result)
     {
         try

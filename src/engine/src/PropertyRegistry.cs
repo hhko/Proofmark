@@ -54,7 +54,10 @@ public static class PropertyRegistry
     }
 }
 
-/// <summary>property ID를 등록한 테스트 어셈블리: 이름, 빌드(MVID), ID 목록. 목록은 <see cref="PropertyRegistry"/>의 잠금 아래에서만 바꾼다.</summary>
+/// <summary>
+/// property ID를 등록한 테스트 어셈블리: 이름, 빌드(MVID), 실행, ID 목록. 목록은 <see cref="PropertyRegistry"/>의 잠금 아래에서만 바꾼다.
+/// 불러온 어셈블리 하나에 하나씩 생긴다(등록이 어셈블리마다 처음 한 번 만든다).
+/// </summary>
 internal sealed class PropertyOwner(Assembly assembly)
 {
     readonly SortedSet<string> ids = [with(StringComparer.Ordinal)];
@@ -63,6 +66,12 @@ internal sealed class PropertyOwner(Assembly assembly)
 
     /// <summary>빌드마다 바뀌는 모듈 ID. 결과 파일이 어느 빌드의 것인지 이것으로 가른다.</summary>
     public Guid Build { get; } = assembly.ManifestModule.ModuleVersionId;
+
+    /// <summary>
+    /// 이 실행의 ID: 테스트 어셈블리를 한 번 불러온 것이 실행 하나다(Q387). 같은 바이트를 다른 프로세스나 다른 문맥에 다시 불러오면 새 실행이다.
+    /// 같은 빌드의 두 실행을 가를 결정적인 값이 없으므로 무작위다. 결과 파일에만 쓰고 리포트에는 싣지 않는다.
+    /// </summary>
+    public Guid Run { get; } = Guid.NewGuid();
 
     public void Add(string propertyId) => ids.Add(propertyId);
 

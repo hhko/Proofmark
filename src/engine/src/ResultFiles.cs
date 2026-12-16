@@ -30,7 +30,8 @@ internal sealed record PropertyResult(
 /// <item>결과 파일 <c>&lt;이름&gt;.result.json</c>: property마다 하나. 같은 property를 다시 돌리면 마지막 결과로 바꾼다.</item>
 /// <item>ID 목록 <c>&lt;이름&gt;.ids.json</c>: 테스트 어셈블리 이름마다 하나. 다시 빌드한 어셈블리가 돌면 그 빌드의 목록으로 바꾼다.</item>
 /// </list>
-/// 두 파일 모두 빌드(MVID)를 적는다. 파일 이름은 사람이 읽을 부분과 원래 키(ID, 어셈블리 이름)의 해시다. 해시가 유일성을 맡으므로
+/// 두 파일 모두 빌드(MVID)와 실행(<see cref="PropertyOwner.Run"/>)을 적는다. 목록은 property가 사례를 돌기 전에 이 실행의 것으로 바꾼다.
+/// 파일 이름은 사람이 읽을 부분과 원래 키(ID, 어셈블리 이름)의 해시다. 해시가 유일성을 맡으므로
 /// 대소문자나 유니코드 정규화를 무시하는 파일 시스템, 쓸 수 없는 문자, Windows 예약 이름에서도 겹치지 않는다. 파일 안의 키가 원본이다.
 /// 쓰기는 임시 파일에 쓴 뒤 바꿔 넣으므로, 읽는 쪽은 쓰다 만 파일을 보지 않는다.
 /// </summary>
@@ -65,11 +66,20 @@ internal static class ResultFiles
 
     public static string ListName(string assemblyName) => Stem(assemblyName) + ListSuffix;
 
-    /// <summary>테스트 어셈블리의 ID 목록과 property 하나의 결과를 쓴다. 폴더가 없으면 만든다.</summary>
-    public static void Write(string folder, PropertyOwner owner, PropertyResult result)
+    /// <summary>
+    /// 테스트 어셈블리의 ID 목록을 이 실행의 것으로 쓴다. 폴더가 없으면 만든다. property가 사례를 돌기 전에 부르므로, 그 뒤 결과를 적지
+    /// 못해도 앞 실행의 결과는 이 실행의 목록과 맞지 않아 증거가 되지 않는다.
+    /// </summary>
+    public static void WriteList(string folder, PropertyOwner owner)
     {
         Directory.CreateDirectory(folder);
         Replace(Path.Combine(folder, ListName(owner.Name)), ListBytes(owner), skipIfSame: true);
+    }
+
+    /// <summary>테스트 어셈블리의 ID 목록과 property 하나의 결과를 쓴다. 폴더가 없으면 만든다.</summary>
+    public static void Write(string folder, PropertyOwner owner, PropertyResult result)
+    {
+        WriteList(folder, owner);
         Replace(Path.Combine(folder, ResultName(result.Id)), ResultBytes(owner, result), skipIfSame: false);
     }
 
@@ -78,6 +88,7 @@ internal static class ResultFiles
         writer.WriteNumber("format", Format);
         writer.WriteString("assembly", owner.Name);
         writer.WriteString("build", owner.Build.ToString("D"));
+        writer.WriteString("run", owner.Run.ToString("D"));
         writer.WriteStartArray("ids");
         foreach (var id in PropertyRegistry.IdsOf(owner)) writer.WriteStringValue(id);
         writer.WriteEndArray();
@@ -87,6 +98,7 @@ internal static class ResultFiles
     {
         writer.WriteNumber("format", Format);
         writer.WriteString("build", owner.Build.ToString("D"));
+        writer.WriteString("run", owner.Run.ToString("D"));
         writer.WriteString("id", result.Id);
         writer.WriteString("verdict", result.Verdict);
         if (result.Counterexample is { } values)
