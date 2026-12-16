@@ -631,4 +631,26 @@ public sealed class GeneratorTests
         (_, build) = Sample.Run(driver, withAnother);
         Assert.AreEqual(BasicId, IdOf(build));
     }
+
+    [TestMethod]
+    public void Extension_block_member_gets_no_empty_name_segment()
+    {
+        const string source = """
+            namespace Shop.Tests;
+
+            public static class OrderProperties
+            {
+                extension(int count)
+                {
+                    [Proposition]
+                    public void P() => Prop.Check(d => throw new InvalidOperationException("always"));
+                }
+            }
+            """;
+        var build = Sample.Compile(source);
+        if (build.ProofmarkDiagnostics.Any(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error))
+            return;
+        foreach (var id in build.AssertIntercepted())
+            Assert.DoesNotContain("+.", id, $"Property ID \"{id}\" names the extension block with an empty segment.");
+    }
 }
