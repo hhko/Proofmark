@@ -181,6 +181,7 @@ public sealed partial class GeneratorDiagnosticTests
         ["async lambda passed to Check", AsyncBodyToCheck, "CheckAsync", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(async d => { await Task.Yield(); });")]],
         ["async anonymous method passed to Check", AsyncBodyToCheck, "CheckAsync", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(async delegate (Drawer d) { await Task.Yield(); });")]],
         ["async void method group passed to Check", AsyncBodyToCheck, "CheckAsync", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(Body);\n\n    static async void Body(Drawer d) => await Task.Yield();")]],
+        ["async lambda passed to Check through a local", AsyncBodyToCheck, "CheckAsync", (string[])[Props("[Proposition]\n    public void P()\n    {\n        Action<Drawer> body = async d => { await Task.Yield(); throw new InvalidOperationException(\"lost\"); };\n        Prop.Check(body);\n    }")]],
 
         // async void property(Q370)
         ["async void property awaiting CheckAsync", AsyncVoidProposition, "", (string[])[Props("[Proposition]\n    public async void P() => await Prop.CheckAsync((d, _) => Task.CompletedTask);")]],
