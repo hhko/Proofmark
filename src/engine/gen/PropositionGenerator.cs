@@ -45,6 +45,14 @@ public sealed class PropositionGenerator : IIncrementalGenerator
 
         var all = propositions.Collect().Combine(calls.Collect()).Combine(baseTypes.Collect());
         context.RegisterSourceOutput(all, static (output, found) => Emit(output, found.Left.Left, found.Left.Right, found.Right));
+
+        // PMG009는 [Proposition] 밖(필드, 도우미, 다른 파일)의 본문도 Prop.Check로 넘어올 수 있어 컴파일 전체에서 본다(Q378).
+        var unobservable = context.SyntaxProvider.CreateSyntaxProvider(
+                static (node, _) => UnobservableBodies.IsCandidate(node),
+                static (syntax, cancellationToken) => UnobservableBodies.Find(syntax, cancellationToken))
+            .Where(static where => where is not null)
+            .Select(static (where, _) => where!);
+        context.RegisterSourceOutput(unobservable, static (output, where) => output.ReportDiagnostic(Diagnostic.Create(Rules.AsyncBodyToCheck, where.ToLocation())));
     }
 
     static string? CalledName(ExpressionSyntax expression) => expression switch
@@ -58,76 +66,17 @@ public sealed class PropositionGenerator : IIncrementalGenerator
     {
         var where = ValueLocation.Of(target.TargetSymbol.Locations.FirstOrDefault(l => l.IsInSource) ?? target.TargetNode.GetLocation());
         if (target.TargetSymbol is not IMethodSymbol symbol)
-            return new(where.ToString(), target.TargetSymbol.ToDisplayString(), null, null, "not a method", null, null, false, null, where);
+            return new(where.ToString(), target.TargetSymbol.ToDisplayString(), null, null, "not a method", null, null, false, where);
 
         var method = symbol.PartialDefinitionPart ?? symbol;
         var display = method.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat);
-        if (NotAMethod(method) is { } kind) return new(Key(method) ?? where.ToString(), display, null, null, kind, null, null, false, null, where);
+        if (NotAMethod(method) is { } kind) return new(Key(method) ?? where.ToString(), display, null, null, kind, null, null, false, where);
 
         var explicitId = target.Attributes[0].NamedArguments.FirstOrDefault(a => a.Key == "Id").Value.Value as string;
         var id = explicitId ?? PropertyIds.Generated(method);
         var invalidId = explicitId is not null && PropertyIds.IsUnusable(explicitId) ? SymbolDisplay.FormatLiteral(explicitId, quote: true) : null;
-        return new(Key(method)!, display, id, Key(method.ContainingType), null, SharedBy(method.ContainingType), invalidId, method.IsAsync && method.ReturnsVoid,
-            AsyncBodyIn(method, target.SemanticModel), where);
+        return new(Key(method)!, display, id, Key(method.ContainingType), null, SharedBy(method.ContainingType), invalidId, method.IsAsync && method.ReturnsVoid, where);
     }
-
-    /// <summary>
-    /// 메서드 본문 어디서든(지역 변수, 대입, 형 변환, ?:, 인자) Action&lt;Drawer&gt;로 바뀌는 비동기 본문의 첫 위치, 없으면 null
-    /// (Q369, Q374, Q375, Q377). 그런 본문은 동기 Prop.Check가 실패를 보기 전에 돌아온다. 다음이 해당한다:
-    /// async 람다와 async 익명 메서드, 식이 Task 계열인 식 람다, 문장 본문(안쪽 블록 포함)에서 Task 계열 값을 식 문장이나 _ = 로
-    /// 버리는 람다, async 메서드의 메서드 그룹. Task 계열은 Task, Task&lt;T&gt;, ValueTask, ValueTask&lt;T&gt;이고,
-    /// .GetAwaiter().GetResult()로 기다리면 값이 남지 않으므로 해당하지 않는다. 다른 대리자 형식으로 바뀌는 본문은 보지 않는다.
-    /// 부분 메서드는 구현 쪽 본문도 본다.
-    /// </summary>
-    static ValueLocation? AsyncBodyIn(IMethodSymbol method, SemanticModel model)
-    {
-        IEnumerable<SyntaxReference> parts = method.PartialImplementationPart is { } implementation
-            ? [.. method.DeclaringSyntaxReferences, .. implementation.DeclaringSyntaxReferences]
-            : method.DeclaringSyntaxReferences;
-        foreach (var part in parts)
-        {
-            var syntax = part.GetSyntax();
-            var partModel = syntax.SyntaxTree == model.SyntaxTree ? model : model.Compilation.GetSemanticModel(syntax.SyntaxTree);
-            foreach (var node in syntax.DescendantNodes())
-            {
-                var asyncBody = node switch
-                {
-                    AnonymousFunctionExpressionSyntax function => IsAsyncFunction(function, partModel),
-                    IdentifierNameSyntax or MemberAccessExpressionSyntax when node.Parent is not InvocationExpressionSyntax call || call.Expression != node =>
-                        partModel.GetSymbolInfo(node).Symbol is IMethodSymbol { IsAsync: true },
-                    _ => false,
-                };
-                if (asyncBody && IsDrawerAction(partModel.GetTypeInfo(node).ConvertedType)) return ValueLocation.Of(node.GetLocation());
-            }
-        }
-
-        return null;
-    }
-
-    static bool IsAsyncFunction(AnonymousFunctionExpressionSyntax function, SemanticModel model) =>
-        function.AsyncKeyword.IsKind(SyntaxKind.AsyncKeyword)
-        || (function.ExpressionBody is { } expression && IsTask(model.GetTypeInfo(expression).Type))
-        || (function.Block is { } block && DropsTask(block, model));
-
-    /// <summary>블록(안쪽 블록 포함, 안쪽 함수 제외)이 Task 계열 값을 식 문장이나 _ = 로 버리는가.</summary>
-    static bool DropsTask(BlockSyntax block, SemanticModel model) =>
-        block.DescendantNodes(n => n is not (AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax))
-            .OfType<ExpressionStatementSyntax>()
-            .Any(statement => statement.Expression switch
-            {
-                AssignmentExpressionSyntax { Left: var left, Right: var right } discard when discard.IsKind(SyntaxKind.SimpleAssignmentExpression)
-                    && model.GetSymbolInfo(left).Symbol is IDiscardSymbol => IsTask(model.GetTypeInfo(right).Type),
-                var expression => IsTask(model.GetTypeInfo(expression).Type),
-            });
-
-    static bool IsDrawerAction(ITypeSymbol? type) =>
-        type is INamedTypeSymbol { Name: "Action", Arity: 1, ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } } action
-        && action.TypeArguments[0] is INamedTypeSymbol { Name: "Drawer", ContainingType: null } drawer
-        && IsProofmark(drawer.ContainingNamespace);
-
-    static bool IsTask(ITypeSymbol? type) =>
-        type is INamedTypeSymbol { Name: "Task" or "ValueTask", ContainingType: null } task
-        && task.ContainingNamespace is { Name: "Tasks", ContainingNamespace: { Name: "Threading", ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } } };
 
     /// <summary>일반 메서드가 아니면 무엇인지, 일반 메서드면 null.</summary>
     static string? NotAMethod(IMethodSymbol method) => method.MethodKind switch
@@ -234,12 +183,6 @@ public sealed class PropositionGenerator : IIncrementalGenerator
             if (proposition.AsyncVoid)
             {
                 output.ReportDiagnostic(Diagnostic.Create(Rules.AsyncVoidProposition, proposition.Where.ToLocation(), proposition.Id));
-                ok = false;
-            }
-
-            if (proposition.AsyncBody is { } asyncBody)
-            {
-                output.ReportDiagnostic(Diagnostic.Create(Rules.AsyncBodyToCheck, asyncBody.ToLocation()));
                 ok = false;
             }
 
@@ -370,12 +313,10 @@ internal sealed record ValueLocation(string Path, TextSpan Span, LinePositionSpa
 
 /// <summary>
 /// [Proposition]이 붙은 대상 하나. Key는 호출과 잇는 값이다. 일반 메서드가 아니면 NotAMethod에 무엇인지 담고 Id는 null이다.
-/// SharedBy는 형식 자체로 알 수 있는 공유 이유, InvalidId는 쓸 수 없는 명시적 ID의 C# 리터럴, AsyncVoid는 async void 메서드인지,
-/// AsyncBody는 본문에서 Action&lt;Drawer&gt;로 바뀌는 첫 비동기 본문의 위치다(PMG009).
+/// SharedBy는 형식 자체로 알 수 있는 공유 이유, InvalidId는 쓸 수 없는 명시적 ID의 C# 리터럴, AsyncVoid는 async void 메서드인지다.
 /// </summary>
 internal sealed record PropositionModel(
-    string Key, string Display, string? Id, string? TypeKey, string? NotAMethod, string? SharedBy, string? InvalidId, bool AsyncVoid,
-    ValueLocation? AsyncBody, ValueLocation Where);
+    string Key, string Display, string? Id, string? TypeKey, string? NotAMethod, string? SharedBy, string? InvalidId, bool AsyncVoid, ValueLocation Where);
 
 /// <summary>
 /// 공개 진입점 호출 하나. OwnerKey는 호출을 담은 [Proposition] 메서드의 Key이고, [Proposition] 밖이면 null이다.
