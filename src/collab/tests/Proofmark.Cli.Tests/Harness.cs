@@ -47,16 +47,26 @@ internal sealed record CliRun(int ExitCode, string Stdout, string Stderr)
 /// 사용자의 테스트 어셈블리 하나. 엔진 테스트의 작업대(Sample)로 [Proposition] 메서드를 실제로 컴파일하고(소스 생성기, 인터셉터),
 /// 수집 가능한 문맥에 불러와 모듈 초기화로 ID를 등록한다. 한 번 불러온 어셈블리는 한 빌드(MVID 하나)다. 같은 소스를 다시
 /// 컴파일하면 다른 빌드가 된다.
+/// 한 번 불러온 어셈블리가 테스트 실행 하나다(테스트 호스트 프로세스는 테스트 어셈블리를 한 번 불러온다). 같은 Build의 RunInto를
+/// 여러 번 부르면 한 실행 안에서 property를 나눠 돈 것이고, <see cref="Rerun"/>은 같은 빌드(같은 바이트, 같은 MVID)의 새 실행이다.
 /// </summary>
 internal sealed class Build : IDisposable
 {
     readonly LoadedSample loaded;
+    readonly byte[] image;
+    readonly IReadOnlyList<Spec> specs;
     readonly Dictionary<string, MethodInfo> methods = [with(StringComparer.Ordinal)];
     readonly List<string> ids = [];
+    readonly string name;
 
-    Build(LoadedSample loaded, IReadOnlyList<Spec> specs)
+    Build(byte[] image, IReadOnlyList<Spec> specs, string name)
     {
-        this.loaded = loaded;
+        this.image = image;
+        this.specs = specs;
+        this.name = name;
+        var context = new System.Runtime.Loader.AssemblyLoadContext($"proofmark-sample-{name}", isCollectible: true);
+        loaded = new LoadedSample(context, context.LoadFromStream(new MemoryStream(image)));
+        loaded.Initialize();
         var props = loaded.Assembly.GetType("Built.Props")!;
         for (var i = 0; i < specs.Count; i++)
         {
@@ -92,10 +102,16 @@ internal sealed class Build : IDisposable
         }
 
         source.AppendLine("}");
-        var loaded = Sample.Compile(source.ToString(), assemblyName: assemblyName).Load();
-        loaded.Initialize();
-        return new(loaded, specs);
+        var compiled = Sample.Compile(source.ToString(), assemblyName: assemblyName);
+        Assert.IsEmpty(compiled.Errors, string.Join("\n", compiled.Errors));
+        using var image = new MemoryStream();
+        var emitted = compiled.Output.Emit(image);
+        Assert.IsTrue(emitted.Success, string.Join("\n", emitted.Diagnostics));
+        return new(image.ToArray(), specs, assemblyName);
     }
+
+    /// <summary>같은 빌드의 새 실행: 같은 바이트(같은 MVID)를 새 문맥에 불러온다. Hooks도 새로 시작한다.</summary>
+    public Build Rerun() => new(image, specs, name);
 
     /// <summary>이 빌드의 MVID. 결과 파일이 빌드를 알아보는 값이다.</summary>
     public Guid Mvid => loaded.Assembly.ManifestModule.ModuleVersionId;

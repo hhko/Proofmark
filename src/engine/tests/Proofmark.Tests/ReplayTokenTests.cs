@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
@@ -589,5 +590,35 @@ public sealed class ReplayTokenTests
         var error = process.StandardError.ReadToEndAsync();
         process.WaitForExit();
         return (process.ExitCode, output.Result + error.Result);
+    }
+
+    /// <summary>
+    /// 반례를 글자로 만드는 일이 뽑은 값을 건드리지 않는다. 엔진은 본문이 뽑은 값을 뽑는 순간 글자로 만드는데, 열거형이면 끝까지
+    /// 열거한다. 한 번만 열거할 수 있는 시퀀스는 본문에 오기 전에 소비되고, 무한 시퀀스(무작위 흐름 같은 생성기)는 통과할 사례에서도
+    /// 끝나지 않는다. 그 값을 한 번 쓰는 본문은 통과해야 한다.
+    /// </summary>
+    [TestMethod]
+    public void Showing_a_drawn_sequence_does_not_consume_it()
+    {
+        Prop.Check("Sample.Replay.OneShotSequence", d =>
+        {
+            var items = d.Draw(Gen.Int(1, 3).Select(n => (IEnumerable<int>)new OneShot(n)));
+            Assert.IsGreaterThan(0, items.Count());
+        });
+    }
+
+    /// <summary>한 번만 열거할 수 있는 시퀀스. 두 번째 열거는 던진다.</summary>
+    sealed class OneShot(int count) : IEnumerable<int>
+    {
+        bool used;
+
+        public IEnumerator<int> GetEnumerator()
+        {
+            if (used) throw new InvalidOperationException("This sequence can be enumerated only once.");
+            used = true;
+            return Enumerable.Range(1, count).GetEnumerator();
+        }
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
 }

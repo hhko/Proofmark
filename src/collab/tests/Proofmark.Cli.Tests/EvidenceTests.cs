@@ -1,11 +1,19 @@
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.Loader;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Emit;
+using Proofmark.Tests;
 using static Proofmark.Cli.Tests.Harness;
 
 namespace Proofmark.Cli.Tests;
 
 /// <summary>
 /// 무엇을 증거로 세는가(Q384). 엔진은 결과 파일마다 빌드(테스트 어셈블리의 MVID)를 적고, 생성된 전체 ID 목록도 결과 폴더에 쓴다.
-/// CLI는 ID 목록과 같은 빌드의 결과만 증거로 센다. 목록에 있는데 같은 빌드의 결과가 없으면 남은 작업(2)이다. 같은 빌드의 이전
-/// 실행 결과는 센다(같은 코드와 seed는 같은 판정이므로 필터한 실행이 증거를 지우지 않는다). 다른 빌드의 결과는 세지 않는다.
+/// CLI는 ID 목록과 같은 빌드의 결과만 증거로 센다. 목록에 있는데 같은 빌드의 결과가 없으면 남은 작업(2)이다. 다른 빌드의 결과는
+/// 세지 않는다. 같은 빌드라도 그 테스트 어셈블리의 이번 실행이 낸 결과만 센다(Q387). 테스트 어셈블리의 MVID는 제품 어셈블리의
+/// 본문이 바뀌어도 그대로일 수 있어서, 이전 실행의 통과가 지금 제품의 증거가 되지 못한다. 그래서 필터한 실행은 건너뛴 property를
+/// 남은 작업으로 남긴다. 실행 하나는 테스트 어셈블리를 한 번 불러온 것이다(<see cref="Build.Rerun"/>).
 /// 환경 변수를 바꾸므로 병렬로 돌리지 않는다.
 /// </summary>
 [TestClass]
@@ -40,21 +48,102 @@ public sealed class EvidenceTests
         }
     }
 
-    /// <summary>(c) 같은 빌드의 이전 실행 결과는 센다. P와 Q를 따로 필터해 돌려도 둘 다 증거가 있다.</summary>
+    /// <summary>
+    /// (c) 같은 빌드의 이전 실행 결과는 세지 않는다(Q387, Q384 (c)를 뒤집음). P와 Q를 두 실행에서 따로 필터해 돌리면, 마지막 실행에서
+    /// 돌지 않은 P는 남은 작업이다.
+    /// </summary>
     [TestMethod]
-    public void Same_build_result_from_an_earlier_filtered_run_counts()
+    public void Same_build_result_from_an_earlier_filtered_run_does_not_count()
     {
         var directory = NewDirectory();
         using var build = Build.Of([PassingP, PassingQ]);
+        using var rerun = build.Rerun();
         try
         {
             build.RunInto(directory.FullName, [P]);
-            build.RunInto(directory.FullName, [Q]);
+            rerun.RunInto(directory.FullName, [Q]);
             var run = Report(directory.FullName);
 
-            Assert.AreEqual(0, run.ExitCode, run.Stdout);
-            Assert.AreEqual("passed", run.Verdict(P));
+            Assert.AreEqual(2, run.ExitCode, run.Stdout);
+            Assert.AreEqual(NotRun, run.Verdict(P));
             Assert.AreEqual("passed", run.Verdict(Q));
+        }
+        finally
+        {
+            Delete(directory);
+        }
+    }
+
+    /// <summary>Q387: 전체를 돈 뒤 같은 빌드를 필터해 다시 돌리면, 건너뛴 property는 앞 실행의 통과가 있어도 남은 작업(2)이다.</summary>
+    [TestMethod]
+    public void Filtered_rerun_leaves_the_skipped_property_remaining()
+    {
+        var directory = NewDirectory();
+        using var build = Build.Of([PassingP, PassingQ]);
+        using var rerun = build.Rerun();
+        try
+        {
+            build.RunInto(directory.FullName);
+            rerun.RunInto(directory.FullName, [P]);
+            var run = Report(directory.FullName);
+
+            Assert.AreEqual(2, run.ExitCode, run.Stdout);
+            Assert.AreEqual("passed", run.Verdict(P));
+            Assert.AreEqual(NotRun, run.Verdict(Q));
+        }
+        finally
+        {
+            Delete(directory);
+        }
+    }
+
+    /// <summary>Q387: 필터한 실행이 남긴 남은 작업은 전체를 다시 돌리면 사라진다.</summary>
+    [TestMethod]
+    public void Full_rerun_clears_the_remaining_work_of_a_filtered_run()
+    {
+        var directory = NewDirectory();
+        using var build = Build.Of([PassingP, PassingQ]);
+        using var filtered = build.Rerun();
+        using var full = build.Rerun();
+        try
+        {
+            build.RunInto(directory.FullName);
+            filtered.RunInto(directory.FullName, [P]);
+            var afterFilter = Report(directory.FullName);
+            full.RunInto(directory.FullName);
+            var afterFull = Report(directory.FullName);
+
+            Assert.AreEqual(2, afterFilter.ExitCode, afterFilter.Stdout);
+            Assert.AreEqual(0, afterFull.ExitCode, afterFull.Stdout);
+            Assert.AreEqual("passed", afterFull.Verdict(P));
+            Assert.AreEqual("passed", afterFull.Verdict(Q));
+        }
+        finally
+        {
+            Delete(directory);
+        }
+    }
+
+    /// <summary>
+    /// Q387: 같은 빌드의 앞 실행이 남긴 결과 파일은 증거가 아니다. 실패도 마찬가지다. 앞 실행에서 실패한 Q를 이번 실행에서 돌지 않으면
+    /// 리포트는 Q를 실패(1)로 보이지 않고 남은 작업(2)으로 보인다.
+    /// </summary>
+    [TestMethod]
+    public void Result_file_from_the_previous_run_of_the_same_build_is_not_counted()
+    {
+        var directory = NewDirectory();
+        using var build = Build.Of([PassingP, new(Q, """d => { d.Draw(Gen.Int(0, 10)); if (Hooks.Cases == 1) throw new InvalidOperationException("MESSAGE-MARKER"); }""")]);
+        using var rerun = build.Rerun();
+        try
+        {
+            build.SetHook("Cases", 1);
+            build.RunInto(directory.FullName);
+            Assert.AreEqual("failed", Report(directory.FullName).Verdict(Q), "Precondition: Q failed in the previous run.");
+            rerun.RunInto(directory.FullName, [P]);
+            var run = Report(directory.FullName);
+
+            Assert.AreEqual(NotRun, run.Verdict(Q), run.Stdout);
+            Assert.AreEqual(2, run.ExitCode);
         }
         finally
         {
@@ -195,6 +284,142 @@ public sealed class EvidenceTests
         finally
         {
             Delete(folder);
+        }
+    }
+
+    /// <summary>
+    /// 거짓 초록. 제품 메서드의 본문만 바뀌면 테스트 어셈블리는 제품의 공개 모양만 보므로, 결정적 빌드에서 MVID가 그대로다.
+    /// 그 뒤 그 property를 건너뛴 필터 실행의 리포트가 바뀌기 전의 통과를 증거로 세면, 지금 제품에서 실패하는 property가 0으로 끝난다.
+    /// Q387: 이번 실행에서 돌지 않은 property는 남은 작업이므로, 건너뛴 property는 not-run이고 리포트는 2다.
+    /// </summary>
+    [TestMethod]
+    public void Pass_from_before_a_product_body_change_is_not_evidence()
+    {
+        var directory = NewDirectory();
+        var scratch = NewDirectory();
+        using var before = ShopBuild.Of("a + b");
+        using var after = ShopBuild.Of("a - b");
+        try
+        {
+            before.RunInto(directory.FullName, [ShopBuild.Total, ShopBuild.Other]);
+            var first = Report(directory.FullName);
+            Assert.AreEqual(0, first.ExitCode, "Precondition: the correct product passes.\n" + first.Stdout);
+            Assert.AreNotEqual(before.ProductMvid, after.ProductMvid, "Precondition: the product changed.");
+            Assert.AreEqual(before.TestMvid, after.TestMvid,
+                "The test assembly got a new MVID when only a product method body changed, so this setup does not reproduce the false green; the scenario needs a different setup.");
+            after.RunInto(scratch.FullName, [ShopBuild.Total]);
+            Assert.IsInstanceOfType<PropertyFailedException>(after.Outcomes[ShopBuild.Total], "Precondition: the changed product really fails the property.");
+
+            after.RunInto(directory.FullName, [ShopBuild.Other]);
+            var run = Report(directory.FullName);
+
+            Assert.AreEqual(NotRun, run.Verdict(ShopBuild.Total), "The report counted the pass from before the product change.\n" + run.Stdout);
+            Assert.AreEqual("passed", run.Verdict(ShopBuild.Other));
+            Assert.AreEqual(2, run.ExitCode);
+        }
+        finally
+        {
+            Delete(directory);
+            Delete(scratch);
+        }
+    }
+
+    /// <summary>
+    /// 제품 어셈블리(Shop)와 그것을 참조하는 테스트 어셈블리(Shop.Tests)를 SDK처럼 결정적으로 빌드한다. 테스트 어셈블리는 제품의
+    /// 참조 어셈블리(공개 모양만)를 보고 컴파일하고, 실행할 때는 제품의 실제 어셈블리와 함께 한 문맥에 불러온다.
+    /// </summary>
+    sealed class ShopBuild : IDisposable
+    {
+        public const string Total = "Shop.Tests.Total_adds_both_amounts";
+        public const string Other = "Shop.Tests.Other";
+
+        const string TestSource = """
+            using Shop;
+            namespace Shop.Tests;
+            public static class Props
+            {
+                [Proposition(Id = "Shop.Tests.Total_adds_both_amounts")]
+                public static void Total() => Prop.Check(d =>
+                {
+                    var a = d.Draw(Gen.Int(1, 100));
+                    var b = d.Draw(Gen.Int(1, 100));
+                    if (Order.Total(a, b) != a + b) throw new InvalidOperationException("wrong total");
+                });
+
+                [Proposition(Id = "Shop.Tests.Other")]
+                public static void Other() => Prop.Check(d => d.Draw(Gen.Int(0, 10)));
+            }
+            """;
+
+        readonly Context context;
+        readonly Assembly tests;
+
+        ShopBuild(Context context, Assembly tests, Guid productMvid)
+        {
+            this.context = context;
+            this.tests = tests;
+            ProductMvid = productMvid;
+        }
+
+        public Guid ProductMvid { get; }
+
+        public Guid TestMvid => tests.ManifestModule.ModuleVersionId;
+
+        public Dictionary<string, Exception?> Outcomes { get; } = [with(StringComparer.Ordinal)];
+
+        public static ShopBuild Of(string totalBody)
+        {
+            var product = Sample.Compilation([("/repo/src/Order.cs", "namespace Shop;\npublic static class Order\n{\n    public static int Total(int a, int b) => " + totalBody + ";\n}\n")], "Shop");
+            product = product.WithOptions(product.Options.WithDeterministic(true));
+            var productImage = Emit(product, metadataOnly: false);
+            var productReference = MetadataReference.CreateFromImage(Emit(product, metadataOnly: true));
+
+            var compilation = Sample.Compilation([("/repo/tests/Props.cs", TestSource)], "Shop.Tests").AddReferences(productReference);
+            compilation = compilation.WithOptions(compilation.Options.WithDeterministic(true));
+            var (_, build) = Sample.Run(Sample.Driver(), compilation);
+            Assert.IsEmpty(build.Errors, string.Join("\n", build.Errors));
+            var testImage = Emit(build.Output, metadataOnly: false);
+
+            var context = new Context();
+            context.Product = context.LoadFromStream(new MemoryStream(productImage));
+            var tests = context.LoadFromStream(new MemoryStream(testImage));
+            RuntimeHelpers.RunModuleConstructor(tests.ManifestModule.ModuleHandle);
+            return new(context, tests, context.Product.ManifestModule.ModuleVersionId);
+        }
+
+        public void RunInto(string directory, IEnumerable<string> which) =>
+            WithVariable(ResultsVariable, directory, () =>
+            {
+                foreach (var id in which)
+                {
+                    var method = tests.GetType("Shop.Tests.Props")!.GetMethod(id == Total ? "Total" : "Other")!;
+                    try
+                    {
+                        method.Invoke(null, null);
+                        Outcomes[id] = null;
+                    }
+                    catch (TargetInvocationException wrapped) when (wrapped.InnerException is not null)
+                    {
+                        Outcomes[id] = wrapped.InnerException;
+                    }
+                }
+            });
+
+        public void Dispose() => context.Unload();
+
+        static byte[] Emit(Compilation compilation, bool metadataOnly)
+        {
+            using var image = new MemoryStream();
+            var emitted = compilation.Emit(image, options: new EmitOptions(metadataOnly: metadataOnly));
+            Assert.IsTrue(emitted.Success, string.Join("\n", emitted.Diagnostics));
+            return image.ToArray();
+        }
+
+        sealed class Context() : AssemblyLoadContext("proofmark-shop", isCollectible: true)
+        {
+            public Assembly? Product { get; set; }
+
+            protected override Assembly? Load(AssemblyName assemblyName) => assemblyName.Name == "Shop" ? Product : null;
         }
     }
 }
