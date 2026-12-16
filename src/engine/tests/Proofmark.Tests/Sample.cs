@@ -53,6 +53,10 @@ internal static class Sample
     public static SampleBuild Compile(string source, string path = DefaultPath, string assemblyName = "Sample") =>
         Compile([(path, source)], assemblyName);
 
+    /// <summary>사용자 프로젝트의 설정(NoWarn, .editorconfig 심각도)을 바꾼 컴파일 옵션으로 컴파일한다.</summary>
+    public static SampleBuild CompileWith(IEnumerable<(string Path, string Source)> files, Func<CSharpCompilationOptions, CSharpCompilationOptions> configure) =>
+        Run(Driver(), Compilation(files).WithOptions(configure(Options))).Build;
+
     public static SampleBuild Compile(IEnumerable<(string Path, string Source)> files, string assemblyName = "Sample") =>
         Run(Driver(), Compilation(files, assemblyName)).Build;
 

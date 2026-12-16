@@ -44,7 +44,13 @@ public sealed partial class GeneratorDiagnosticTests
     /// <summary>컴파일러가 먼저 막는 곳: 특성의 AttributeUsage가 Method뿐이라 생성자와 속성 자체에는 붙일 수 없다.</summary>
     const string AttributeTargetMismatch = "CS0592";
 
-    static readonly string[] AllRules = [CallOutsideProposition, SecondCall, NoCall, NotAMethod, SharedType, DuplicateId, InvalidId, NotTopLevel];
+    /// <summary>동기 진입점 Prop.Check에 async 람다(또는 async void 메서드 그룹)를 넘긴다. 본문이 async void가 되어 실패가 실행기 밖으로 빠진다(Q369).</summary>
+    const string AsyncBodyToCheck = "PMG009";
+
+    /// <summary>[Proposition] 메서드가 async void다. 호출자가 실패를 보지 못한다(Q370).</summary>
+    const string AsyncVoidProposition = "PMG010";
+
+    static readonly string[] AllRules = [CallOutsideProposition, SecondCall, NoCall, NotAMethod, SharedType, DuplicateId, InvalidId, NotTopLevel, AsyncBodyToCheck, AsyncVoidProposition];
 
     static SampleBuild Build(string[] sources) => Sample.Compile(sources.Select((source, i) => ($"/repo/tests/File{i}.cs", source)));
 
@@ -154,6 +160,31 @@ public sealed partial class GeneratorDiagnosticTests
         ["CheckAsync awaited with SuppressThrowing", NotTopLevel, "", (string[])[Props("[Proposition]\n    public async Task P() => await Prop.CheckAsync((d, _) => Task.CompletedTask).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);")]],
         ["CheckAsync awaited with SuppressThrowing among other options", NotTopLevel, "", (string[])[Props("[Proposition]\n    public async Task P() { await Prop.CheckAsync((d, _) => Task.CompletedTask).ConfigureAwait(ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.SuppressThrowing); }")]],
         ["CheckAsync waited synchronously with SuppressThrowing", NotTopLevel, "", (string[])[Props("[Proposition]\n    public void P() { Prop.CheckAsync((d, _) => Task.CompletedTask).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing).GetAwaiter().GetResult(); }")]],
+
+        // 호출을 건너뛸 수 있는 앞선 점프(Q367). 무조건 return은 컴파일러가 경고(CS0162)만 하므로 따로 고정한다(초안 밖 가정).
+        ["conditional return before the call", NotTopLevel, "", (string[])[Props("[Proposition]\n    public void P(bool skip) { if (skip) return; Prop.Check(d => { }); }")]],
+        ["conditional return before an awaited call", NotTopLevel, "", (string[])[Props("[Proposition]\n    public async Task P(bool skip) { if (skip) return; await Prop.CheckAsync((d, _) => Task.CompletedTask); }")]],
+        ["unconditional return before the call", NotTopLevel, "", (string[])[Props("[Proposition]\n    public void P() { return; Prop.Check(d => { }); }")]],
+        ["conditional goto past the call", NotTopLevel, "", (string[])[Props("[Proposition]\n    public void P(bool skip) { if (skip) goto done; Prop.Check(d => { }); done: return; }")]],
+        ["yield before the call", NotTopLevel, "", (string[])[Props("[Proposition]\n    public System.Collections.Generic.IEnumerable<int> P() { yield return 1; Prop.Check(d => { }); }")]],
+
+        // 정리 블록 안에서 기다리지 않고 돌려준 작업: 정리가 property보다 먼저 돈다(Q371). using 선언도 같은 정리 범위로 본다(초안 밖 가정).
+        ["task returned inside a using block", NotTopLevel, "", (string[])[Props("[Proposition]\n    public Task P() { using (var stream = new System.IO.MemoryStream()) { return Prop.CheckAsync((d, _) => Task.CompletedTask); } }")]],
+        ["task returned inside try/finally", NotTopLevel, "", (string[])[Props("[Proposition]\n    public Task P() { try { return Prop.CheckAsync((d, _) => Task.CompletedTask); } finally { _ = new object(); } }")]],
+        ["task returned after a using declaration", NotTopLevel, "", (string[])[Props("[Proposition]\n    public Task P() { using var stream = new System.IO.MemoryStream(); return Prop.CheckAsync((d, _) => Task.CompletedTask); }")]],
+
+        // ConfigureAwait는 bool이나 SuppressThrowing이 없는 상수 옵션만(Q372)
+        ["ConfigureAwait with an options variable", NotTopLevel, "", (string[])[Props("[Proposition]\n    public async Task P() { var options = ConfigureAwaitOptions.None; await Prop.CheckAsync((d, _) => Task.CompletedTask).ConfigureAwait(options); }")]],
+        ["ConfigureAwait with a constant that suppresses throwing", NotTopLevel, "", (string[])[Props("const ConfigureAwaitOptions Quiet = ConfigureAwaitOptions.SuppressThrowing;\n\n    [Proposition]\n    public async Task P() => await Prop.CheckAsync((d, _) => Task.CompletedTask).ConfigureAwait(Quiet);")]],
+
+        // async 본문을 동기 진입점에(Q369)
+        ["async lambda passed to Check", AsyncBodyToCheck, "CheckAsync", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(async d => { await Task.Yield(); });")]],
+        ["async anonymous method passed to Check", AsyncBodyToCheck, "CheckAsync", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(async delegate (Drawer d) { await Task.Yield(); });")]],
+        ["async void method group passed to Check", AsyncBodyToCheck, "CheckAsync", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(Body);\n\n    static async void Body(Drawer d) => await Task.Yield();")]],
+
+        // async void property(Q370)
+        ["async void property awaiting CheckAsync", AsyncVoidProposition, "", (string[])[Props("[Proposition]\n    public async void P() => await Prop.CheckAsync((d, _) => Task.CompletedTask);")]],
+        ["async void property calling Check", AsyncVoidProposition, "", (string[])[Props("[Proposition]\n    public async void P() { await Task.Yield(); Prop.Check(d => { }); }")]],
     ];
 
     [TestMethod]
@@ -185,6 +216,15 @@ public sealed partial class GeneratorDiagnosticTests
         ["inside a lock", (string[])[Props("static readonly object Gate = new();\n\n    [Proposition]\n    public void P() { lock (Gate) { Prop.Check(d => { }); } }")]],
         ["inside a plain block", (string[])[Props("[Proposition]\n    public void P() { { Prop.Check(d => { }); } }")]],
         ["awaited with ConfigureAwaitOptions that keep failures", (string[])[Props("[Proposition]\n    public async Task P() => await Prop.CheckAsync((d, _) => Task.CompletedTask).ConfigureAwait(ConfigureAwaitOptions.ForceYielding);")]],
+        ["throw before the call", (string[])[Props("[Proposition]\n    public void P(bool broken) { if (broken) throw new InvalidOperationException(\"broken setup\"); Prop.Check(d => { }); }")]],
+        ["return after the call", (string[])[Props("[Proposition]\n    public void P() { Prop.Check(d => { }); return; }")]],
+        ["break that only leaves a setup loop", (string[])[Props("[Proposition]\n    public void P() { var n = 0; foreach (var x in (int[])[1, 2, 3]) { if (x == 2) break; n += x; } Prop.Check(d => { }, new PropertyOptions { Examples = n + 1 }); }")]],
+        ["return inside a setup lambda", (string[])[Props("[Proposition]\n    public void P() { Func<int, int> clamp = x => { if (x < 1) return 1; return x; }; Prop.Check(d => { }, new PropertyOptions { Examples = clamp(0) }); }")]],
+        ["task returned outside cleanup blocks", (string[])[Props("[Proposition]\n    public Task P() { var options = new PropertyOptions { Examples = 5 }; return Prop.CheckAsync((d, _) => Task.CompletedTask, options); }")]],
+        ["awaited inside a using block", (string[])[Props("[Proposition]\n    public async Task P() { using (var stream = new System.IO.MemoryStream()) { await Prop.CheckAsync((d, _) => Task.CompletedTask); } }")]],
+        ["ConfigureAwait with a bool variable", (string[])[Props("[Proposition]\n    public async Task P() { var capture = false; await Prop.CheckAsync((d, _) => Task.CompletedTask).ConfigureAwait(capture); }")]],
+        ["ConfigureAwait with a constant that keeps failures", (string[])[Props("const ConfigureAwaitOptions Options = ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.ForceYielding;\n\n    [Proposition]\n    public async Task P() => await Prop.CheckAsync((d, _) => Task.CompletedTask).ConfigureAwait(Options);")]],
+        ["async lambda passed to CheckAsync", (string[])[Props("[Proposition]\n    public async Task P() => await Prop.CheckAsync(async (d, _) => await Task.Yield());")]],
         ["CheckAsync waited synchronously", (string[])[Props("[Proposition]\n    public void P() { Prop.CheckAsync((d, _) => Task.CompletedTask).GetAwaiter().GetResult(); }")]],
         ["overloads with their own IDs", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { });\n\n    [Proposition]\n    public void P(int x) => Prop.Check(d => { });")]],
         ["struct", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { });", "public struct OrderProperties")]],
@@ -221,6 +261,55 @@ public sealed partial class GeneratorDiagnosticTests
         List<string> listed = [.. unshipped.Select(l => ReleaseRow().Match(l)).Where(m => m.Success).Select(m => m.Groups["id"].Value)];
         CollectionAssert.AreEqual(AllRules, listed);
         Assert.IsFalse(unshipped.Any(l => l.Contains("줄 범위", StringComparison.Ordinal)), "The old PMG001 (overlapping line ranges) is gone.");
+    }
+
+    /// <summary>
+    /// 규칙은 끌 수 없다(Q368). 끄면 Prop.Check 없는 property가 증거 없이 통과하기 때문이다. 서술자에 NotConfigurable 태그가 있고,
+    /// NoWarn(SpecificDiagnosticOptions), .editorconfig 심각도(SyntaxTreeOptionsProvider), #pragma로 꺼도 오류로 남는다.
+    /// </summary>
+    [TestMethod]
+    public void Rules_cannot_be_configured()
+    {
+        foreach (var descriptor in Sample.Descriptors().Where(d => d.Id.StartsWith("PMG", StringComparison.Ordinal)))
+            Assert.Contains(WellKnownDiagnosticTags.NotConfigurable, descriptor.CustomTags.ToList(), descriptor.Id);
+    }
+
+    public static IEnumerable<object[]> Suppressions() =>
+    [
+        ["NoWarn", ReportDiagnostic.Suppress, false, false],
+        ["severity lowered to warning in the project", ReportDiagnostic.Warn, false, false],
+        [".editorconfig severity none", ReportDiagnostic.Suppress, true, false],
+        ["#pragma warning disable", ReportDiagnostic.Default, false, true],
+    ];
+
+    [TestMethod]
+    [DynamicData(nameof(Suppressions))]
+    public void Suppressed_rule_still_fails_the_build(string how, ReportDiagnostic setting, bool perFile, bool pragma)
+    {
+        var source = Props("[Proposition]\n    public void P() { }");
+        if (pragma) source = "#pragma warning disable " + NoCall + "\n" + source;
+
+        var build = Sample.CompileWith([(Sample.DefaultPath, source)], options => perFile
+            ? options.WithSyntaxTreeOptionsProvider(new SeverityOverride(NoCall, setting))
+            : setting == ReportDiagnostic.Default ? options : options.WithSpecificDiagnosticOptions([new(NoCall, setting)]));
+
+        Assert.IsTrue(build.Diagnostics.Any(d => d.Id == NoCall && d.Severity == DiagnosticSeverity.Error && !d.IsSuppressed),
+            $"{how}: {string.Join("\n", build.Diagnostics)}");
+    }
+
+    /// <summary>.editorconfig의 dotnet_diagnostic.ID.severity가 컴파일에 전하는 것과 같은 값. 파일마다, 그리고 전역으로 같은 심각도를 준다.</summary>
+    sealed class SeverityOverride(string id, ReportDiagnostic severity) : SyntaxTreeOptionsProvider
+    {
+        public override GeneratedKind IsGenerated(SyntaxTree tree, CancellationToken cancellationToken) => GeneratedKind.Unknown;
+
+        public override bool TryGetDiagnosticValue(SyntaxTree tree, string diagnosticId, CancellationToken cancellationToken, out ReportDiagnostic value) =>
+            TryGetGlobalDiagnosticValue(diagnosticId, cancellationToken, out value);
+
+        public override bool TryGetGlobalDiagnosticValue(string diagnosticId, CancellationToken cancellationToken, out ReportDiagnostic value)
+        {
+            value = diagnosticId == id ? severity : ReportDiagnostic.Default;
+            return diagnosticId == id;
+        }
     }
 
     [GeneratedRegex(@"^(?<id>PMG\d{3})\s*\|\s*Proofmark\s*\|\s*Error\s*\|")]
