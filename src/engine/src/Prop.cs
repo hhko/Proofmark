@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Globalization;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using Proofmark.Choices;
@@ -31,30 +32,32 @@ public sealed record PropertyOptions
 /// <summary>property가 실패했다. 사례 하나가 예외를 던졌거나, 검사한 사례가 하나도 없다.</summary>
 public sealed class PropertyFailedException : Exception
 {
-    internal PropertyFailedException(string propertyId, ulong seed, int @case, string message, Exception? cause) : base(message, cause)
+    internal PropertyFailedException(string propertyId, ulong seed, int @case, string message, Exception? cause, string? replayToken = null) : base(message, cause)
     {
         PropertyId = propertyId;
         Seed = seed;
         Case = @case;
+        ReplayToken = replayToken;
+        Signature = replayToken is null ? null : ReplayTokens.Signature(propertyId, replayToken);
     }
 
     /// <summary>실패한 property의 ID.</summary>
     public string PropertyId { get; }
 
-    /// <summary>이 실행이 쓴 seed. 같은 seed로 다시 돌리면 같은 사례에서 실패한다.</summary>
+    /// <summary>이 실행이 쓴 seed. 같은 seed로 다시 돌리면 같은 사례에서 실패한다. 재생한 실행이면 토큰의 seed다.</summary>
     public ulong Seed { get; }
 
-    /// <summary>실패한 사례의 번호(0부터). 검사한 사례가 없어 실패했으면 -1.</summary>
+    /// <summary>실패한 사례의 번호(0부터). 재생한 토큰의 사례에서 실패했으면 0. 검사한 사례가 없어 실패했으면 -1.</summary>
     public int Case { get; }
 
     /// <summary>
     /// 이 실패의 재현 토큰. <see cref="PropertyOptions.Replay"/>나 환경 변수 PROOFMARK_REPLAY로 주면 같은 반례를 다시 만든다.
     /// 검사한 사례가 없어 실패했으면 null.
     /// </summary>
-    public string? ReplayToken => throw new NotImplementedException();
+    public string? ReplayToken { get; }
 
     /// <summary>property ID와 재현 토큰에서 계산한 실패 서명. 리포트가 실패 하나를 이 이름으로 부른다(`ADR draft-product-identifiers`).</summary>
-    public string? Signature => throw new NotImplementedException();
+    public string? Signature { get; }
 }
 
 /// <summary>
@@ -81,11 +84,12 @@ public static class Prop
         throw NotIntercepted(nameof(CheckAsync));
     }
 
-    internal static void Check(string propertyId, Action<Drawer> body, PropertyOptions? options = null)
+    /// <summary><paramref name="owner"/>는 property를 담은 테스트 어셈블리다. 주면 결과 폴더에 그 빌드의 결과와 ID 목록을 쓴다.</summary>
+    internal static void Check(string propertyId, Action<Drawer> body, PropertyOptions? options = null, Assembly? owner = null)
     {
         ArgumentNullException.ThrowIfNull(body);
-        var run = PropertyRun.Start(propertyId, options);
-        while (run.TryNextCase(out var index, out var drawer))
+        var run = PropertyRun.Start(propertyId, options, owner);
+        while (run.TryNextCase(out var drawer))
         {
             try
             {
@@ -98,38 +102,46 @@ public static class Prop
             }
             catch (Exception cause)
             {
-                throw run.Failure(index, cause);
+                if (run.Failed(cause) is { } failure) throw failure;
             }
         }
 
         run.Finish();
     }
 
-    internal static async Task CheckAsync(string propertyId, Func<Drawer, CancellationToken, Task> body, PropertyOptions? options = null, CancellationToken cancellationToken = default)
+    internal static async Task CheckAsync(string propertyId, Func<Drawer, CancellationToken, Task> body, PropertyOptions? options = null, CancellationToken cancellationToken = default, Assembly? owner = null)
     {
         ArgumentNullException.ThrowIfNull(body);
-        var run = PropertyRun.Start(propertyId, options);
-        while (true)
+        var run = PropertyRun.Start(propertyId, options, owner);
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (!run.TryNextCase(out var index, out var drawer)) break;
-            try
+            while (true)
             {
-                await body(drawer, cancellationToken).ConfigureAwait(false);
-                run.Passed();
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!run.TryNextCase(out var drawer)) break;
+                try
+                {
+                    await body(drawer, cancellationToken).ConfigureAwait(false);
+                    run.Passed();
+                }
+                catch (DiscardedCaseException discarded)
+                {
+                    run.Discarded(discarded.Reason);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception cause)
+                {
+                    if (run.Failed(cause) is { } failure) throw failure;
+                }
             }
-            catch (DiscardedCaseException discarded)
-            {
-                run.Discarded(discarded.Reason);
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception cause)
-            {
-                throw run.Failure(index, cause);
-            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            run.Cancelled();
+            throw;
         }
 
         run.Finish();
@@ -150,7 +162,11 @@ public static class Prop
         $"Prop.{entry} ran without a property ID. Call it directly in the body of a method marked [Proposition], so the Proofmark source generator intercepts the call and passes the property ID. Calls through reflection, delegates or method groups are not intercepted.");
 }
 
-/// <summary>property 실행 하나의 문맥: ID, seed, 사례 예산, 지금까지의 결과. 실행마다 새로 만들고 공유하지 않는다.</summary>
+/// <summary>
+/// property 실행 하나의 문맥: ID, seed, 사례 예산, 지금까지의 결과. 실행마다 새로 만들고 공유하지 않는다.
+/// 재현 토큰이 있으면 그 기록의 사례를 먼저 돌린다. 기록이 맞고 실패하면 그 실패로 끝나고, 맞고 통과하면 토큰의 seed로 평소의 사례를 이어 돈다.
+/// 기록이 맞지 않으면(생성기가 바뀌어 선택이 모자람, 남음, 지금의 상한을 넘음) 그 사례의 결과를 버리고 토큰의 seed로 다시 찾으며, 낡았다고 적는다.
+/// </summary>
 internal sealed class PropertyRun
 {
     /// <summary>검사할 사례 하나를 얻으려고 버릴 수 있는 사례의 배수. 값은 가설이다.</summary>
@@ -159,70 +175,205 @@ internal sealed class PropertyRun
     readonly int examples;
     readonly int maxAttempts;
     readonly SortedDictionary<DiscardReason, int> discards = [];
+    readonly ReplayToken? replay;
+    readonly bool explored;
+    readonly PropertyOwner? owner;
+    readonly string? folder;
+    bool replayPending;
+    bool stale;
     int attempts;
     int passed;
 
-    PropertyRun(string propertyId, ulong seed, int examples)
+    // 지금 돌고 있는 사례.
+    int caseIndex;
+    bool caseIsReplay;
+    ChoiceSource? source;
+    List<string> shown = [];
+
+    PropertyRun(string propertyId, ulong seed, int examples, ReplayToken? replay, bool explored, PropertyOwner? owner)
     {
         PropertyId = propertyId;
         Seed = seed;
         this.examples = examples;
         maxAttempts = examples * AttemptsPerExample;
+        this.replay = replay;
+        replayPending = replay is not null;
+        this.explored = explored;
+        this.owner = owner;
+        folder = owner is null ? null : ResultFiles.Folder();
     }
 
     public string PropertyId { get; }
 
     public ulong Seed { get; }
 
-    public static PropertyRun Start(string propertyId, PropertyOptions? options)
+    public static PropertyRun Start(string propertyId, PropertyOptions? options, Assembly? owner = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(propertyId);
         options ??= new();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.Examples, nameof(options.Examples));
         if (options.Seed is not null && options.Explore)
             throw new ArgumentException("Set either Seed or Explore, not both: an explicit seed replays one run, Explore picks a new seed.", nameof(options));
+        if (options.Replay is not null && (options.Seed is not null || options.Explore))
+            throw new ArgumentException("Set Replay alone, without Seed or Explore: the replay token already holds the seed of the failing run.", nameof(options));
 
-        var seed = options.Seed ?? (options.Explore ? NewSeed() : Prop.SeedFor(propertyId));
-        return new(propertyId, seed, options.Examples);
+        var replay = options.Replay is { } text ? FromOptions(propertyId, text) : FromEnvironment(propertyId);
+        var explored = replay is null && options.Explore;
+        var seed = replay?.Seed ?? options.Seed ?? (explored ? NewSeed() : Prop.SeedFor(propertyId));
+        return new(propertyId, seed, options.Examples, replay, explored, owner is null ? null : PropertyRegistry.Owner(owner));
     }
 
-    /// <summary>다음 사례. 사례마다 실행 seed와 사례 번호에서 따로 선택 흐름을 만든다.</summary>
-    public bool TryNextCase(out int index, out Drawer drawer)
+    /// <summary>코드로 준 토큰. 읽지 못하거나 다른 property의 것이면 사례를 돌리기 전에 거부한다.</summary>
+    static ReplayToken FromOptions(string propertyId, string text)
     {
-        if (passed >= examples || attempts >= maxAttempts)
+        if (!ReplayTokens.TryParse(text, out var token, out var problem))
+            throw new ArgumentException($"PropertyOptions.Replay is not a usable replay token: {problem}.", "options");
+        if (!token.BelongsTo(propertyId))
+            throw new ArgumentException($"PropertyOptions.Replay holds a replay token of another property, not of {propertyId}.", "options");
+        return token;
+    }
+
+    /// <summary>
+    /// 환경 변수의 토큰. 실행 전체에 걸리므로 다른 property의 토큰이면 무시한다. 읽지 못하면 조용히 평소대로 돌지 않고 멈춘다.
+    /// 비었거나 공백뿐이면 없는 것으로 본다. 이 property의 토큰이면 코드의 Seed와 Explore보다 앞선다.
+    /// </summary>
+    static ReplayToken? FromEnvironment(string propertyId)
+    {
+        var text = Environment.GetEnvironmentVariable(ReplayTokens.Variable);
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        if (!ReplayTokens.TryParse(text, out var token, out var problem))
+            throw new InvalidOperationException($"The environment variable {ReplayTokens.Variable} does not hold a usable replay token: {problem}. Set it to a token from a failure message, or unset it.");
+        return token.BelongsTo(propertyId) ? token : null;
+    }
+
+    /// <summary>다음 사례. 사례마다 실행 seed와 사례 번호에서 따로 선택 흐름을 만든다. 재현 토큰이 있으면 그 기록이 첫 사례다.</summary>
+    public bool TryNextCase(out Drawer drawer)
+    {
+        if (replayPending)
         {
-            index = -1;
-            drawer = null!;
-            return false;
+            replayPending = false;
+            caseIsReplay = true;
+            caseIndex = 0;
+            source = ChoiceSource.Replay(replay!.Record);
+        }
+        else
+        {
+            if (passed >= examples || attempts >= maxAttempts)
+            {
+                drawer = null!;
+                return false;
+            }
+
+            caseIsReplay = false;
+            caseIndex = attempts++;
+            var caseSeed = new SplitMix64(Seed ^ ((ulong)caseIndex * 0x9E3779B97F4A7C15UL)).Next();
+            source = ChoiceSource.Random(caseSeed);
         }
 
-        index = attempts++;
-        var caseSeed = new SplitMix64(Seed ^ ((ulong)index * 0x9E3779B97F4A7C15UL)).Next();
-        drawer = new Drawer(ChoiceSource.Random(caseSeed), ChoiceSource.MainLane);
+        shown = [];
+        drawer = new Drawer(source, ChoiceSource.MainLane, shown);
         return true;
     }
 
-    public void Passed() => passed++;
+    /// <summary>재생한 사례가 토큰의 기록을 그대로 썼는가. 재생한 사례가 아니면 true.</summary>
+    bool Fits => !caseIsReplay || replay!.Fits(source!.Record);
 
-    public void Discarded(DiscardReason reason) => discards[reason] = discards.GetValueOrDefault(reason) + 1;
+    public void Passed()
+    {
+        if (!Fits)
+        {
+            stale = true;
+            return;
+        }
+
+        passed++;
+    }
+
+    public void Discarded(DiscardReason reason)
+    {
+        if (caseIsReplay)
+        {
+            stale = true;
+            return;
+        }
+
+        discards[reason] = discards.GetValueOrDefault(reason) + 1;
+    }
 
     /// <summary>
-    /// 실패 예외. 첫 줄은 엔진이 쓰고 문화권과 머신에 관계없이 같다. 둘째 줄부터는 사용자 코드가 던진 예외이고,
-    /// 그 메시지는 문화권에 따라 다를 수 있다.
+    /// 사례 하나의 실패. 던질 예외를 돌려준다. 재생한 사례가 기록과 맞지 않았으면 그 실패는 토큰의 반례가 아니므로 null을 돌려주고 seed로 다시 찾는다.
+    /// 메시지는 property ID, 반례, 예외, 재현 토큰, 재현 방법 한 줄 순서다. 첫 줄은 엔진이 쓰고 문화권과 머신에 관계없이 같다.
+    /// 예외 줄은 사용자 코드가 던진 예외라 그 메시지는 문화권에 따라 다를 수 있다.
     /// </summary>
-    public PropertyFailedException Failure(int index, Exception cause) => new(
-        PropertyId, Seed, index,
-        string.Create(CultureInfo.InvariantCulture, $"Property {PropertyId} failed on case {index} (seed {Seed}).\n{cause.GetType().FullName}: {cause.Message}"),
-        cause);
+    public PropertyFailedException? Failed(Exception cause)
+    {
+        if (!Fits)
+        {
+            stale = true;
+            return null;
+        }
 
-    /// <summary>검사한 사례가 하나도 없으면 증거가 없으므로 실패로 둔다.</summary>
+        var token = ReplayTokens.Encode(PropertyId, Seed, source!.Record);
+        var message = new StringBuilder()
+            .Append(CultureInfo.InvariantCulture, $"Property {PropertyId} failed on case {caseIndex} (seed {Seed}).\n");
+        if (shown.Count == 0) message.Append("Counterexample: nothing drawn\n");
+        else
+        {
+            message.Append("Counterexample:\n");
+            foreach (var value in shown) message.Append("  ").Append(value).Append('\n');
+        }
+
+        message.Append(cause.GetType().FullName).Append(": ").Append(cause.Message).Append('\n');
+        if (stale) message.Append(CultureInfo.InvariantCulture, $"The given replay token no longer fits the generators, so this failure was found again from its seed {Seed}.\n");
+        message.Append("Replay token: ").Append(token).Append('\n')
+            .Append(CultureInfo.InvariantCulture, $"Replay: dotnet test -e {ReplayTokens.Variable}={token}");
+
+        var failure = new PropertyFailedException(PropertyId, Seed, caseIndex, message.ToString(), cause, token);
+        RecordQuietly(new(PropertyId, PropertyResult.Failed, [.. shown], cause.GetType().FullName, token, failure.Signature, stale, ExploredSeed));
+        return failure;
+    }
+
+    /// <summary>
+    /// 사례를 다 돌았다. 검사한 사례가 있으면 통과를 적는다. 검사한 사례가 하나도 없으면 증거가 없으므로 실패로 둔다.
+    /// </summary>
     public void Finish()
     {
-        if (passed > 0) return;
+        if (passed > 0)
+        {
+            Record(new(PropertyId, PropertyResult.Passed, Stale: stale, Seed: ExploredSeed));
+            return;
+        }
+
         var reasons = string.Join(", ", discards.Select(d => string.Create(CultureInfo.InvariantCulture, $"{d.Key} {d.Value}")));
-        throw new PropertyFailedException(PropertyId, Seed, -1,
+        var failure = new PropertyFailedException(PropertyId, Seed, -1,
             string.Create(CultureInfo.InvariantCulture, $"Property {PropertyId} checked no case (seed {Seed}): all {attempts} cases were discarded ({reasons})."),
             null);
+        RecordQuietly(new(PropertyId, PropertyResult.Failed, Stale: stale, Seed: ExploredSeed));
+        throw failure;
+    }
+
+    /// <summary>취소되어 끝내지 못했다. 통과도 실패도 아닌 남은 작업이다.</summary>
+    public void Cancelled() => RecordQuietly(new(PropertyId, PropertyResult.Cancelled, Stale: stale, Seed: ExploredSeed));
+
+    /// <summary>무작위 탐색한 실행만 seed를 남긴다. 기본 seed와 명시한 seed는 코드에서 다시 알 수 있다.</summary>
+    ulong? ExploredSeed => explored ? Seed : null;
+
+    /// <summary>결과 파일을 쓴다. 쓰지 못하면 테스트가 실패해 알 수 있게 예외를 그대로 던진다.</summary>
+    void Record(PropertyResult result)
+    {
+        if (owner is not null) ResultFiles.Write(folder!, owner, result);
+    }
+
+    /// <summary>실패와 취소의 결과 파일. 쓰지 못해도 본래의 실패나 취소를 가리지 않는다. 리포트에는 결과가 없어 남은 작업으로 보인다.</summary>
+    void RecordQuietly(PropertyResult result)
+    {
+        try
+        {
+            Record(result);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+        }
     }
 
     static ulong NewSeed() => BinaryPrimitives.ReadUInt64LittleEndian(RandomNumberGenerator.GetBytes(8));
