@@ -7,7 +7,7 @@ Rule ID | Category | Severity | Notes
 PMG001 | Proofmark | Error | [Proposition] 메서드 밖에서 Prop.Check나 Prop.CheckAsync를 부름
 PMG002 | Proofmark | Error | [Proposition] 메서드 하나에서 진입점을 두 번 이상 부름
 PMG003 | Proofmark | Error | [Proposition] 메서드가 진입점을 부르지 않음
-PMG004 | Proofmark | Error | [Proposition]이 일반 메서드가 아닌 곳에 붙음
+PMG004 | Proofmark | Error | [Proposition]이 일반 메서드가 아닌 곳(로컬 함수, 람다, 접근자, 연산자, 종료자, 명시적 인터페이스 구현, extension 블록의 멤버)에 붙음
 PMG005 | Proofmark | Error | [Proposition]이 여러 형식이 함께 쓰는 형식에 있음
 PMG006 | Proofmark | Error | 한 컴파일 안에서 두 property의 ID가 대소문자를 무시하고 같음
 PMG007 | Proofmark | Error | 쓸 수 없는 명시적 ID

@@ -81,6 +81,8 @@ public sealed class PropositionGenerator : IIncrementalGenerator
     /// <summary>일반 메서드가 아니면 무엇인지, 일반 메서드면 null.</summary>
     static string? NotAMethod(IMethodSymbol method) => method.MethodKind switch
     {
+        // extension 블록의 멤버는 블록 형식에 속해 형식 이름에 빈 조각이 생기고, 인스턴스도 없다(Q381).
+        _ when method.ContainingType is { IsExtension: true } => "a member of an extension block",
         MethodKind.Ordinary => null,
         MethodKind.LocalFunction => "a local function",
         MethodKind.AnonymousFunction => "a lambda",
