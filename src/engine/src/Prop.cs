@@ -314,7 +314,8 @@ internal sealed class PropertyRun
     /// <summary>
     /// 사례 하나의 실패. 던질 예외를 돌려준다. 재생한 사례가 기록과 맞지 않았으면 그 실패는 토큰의 반례가 아니므로 null을 돌려주고 seed로 다시 찾는다.
     /// 메시지는 property ID, 반례, 예외, 재현 토큰, 재현 방법 한 줄 순서다. 첫 줄은 엔진이 쓰고 문화권과 머신에 관계없이 같다.
-    /// 예외 줄은 사용자 코드가 던진 예외라 그 메시지는 문화권에 따라 다를 수 있다.
+    /// 예외 줄은 사용자 코드가 던진 예외라 그 메시지는 문화권에 따라 다를 수 있다. 메시지는 줄바꿈으로 끝난다. 실행기가 안쪽 예외를
+    /// " ---> "로 같은 줄에 이어도 재현 명령 줄은 명령으로 끝나 그대로 붙여 넣을 수 있다.
     /// </summary>
     public PropertyFailedException? Failed(Exception cause)
     {
@@ -337,7 +338,7 @@ internal sealed class PropertyRun
         message.Append(cause.GetType().FullName).Append(": ").Append(cause.Message).Append('\n');
         if (stale) message.Append(CultureInfo.InvariantCulture, $"The given replay token no longer fits the generators, so this failure was found again from its seed {Seed}.\n");
         message.Append("Replay token: ").Append(token).Append('\n')
-            .Append(CultureInfo.InvariantCulture, $"Replay: dotnet test -e {ReplayTokens.Variable}={token}");
+            .Append(CultureInfo.InvariantCulture, $"Replay: dotnet test -e {ReplayTokens.Variable}={token}").Append('\n');
 
         var failure = new PropertyFailedException(PropertyId, Seed, caseIndex, message.ToString(), cause, token);
         RecordQuietly(new(PropertyId, PropertyResult.Failed, [.. shown], cause.GetType().FullName, token, failure.Signature, stale, RecordedSeed));
@@ -375,10 +376,11 @@ internal sealed class PropertyRun
     /// <summary>
     /// 결과 파일을 쓴다. PROOFMARK_RESULTS로 정한 폴더를 쓰지 못하면 테스트가 실패해 알 수 있게 예외를 그대로 던진다. 기본 폴더를 쓰지
     /// 못하면 넘긴다(Q390). 테스트 어셈블리 옆을 쓸 수 없는 환경에서도 property는 제 판정을 내고, 리포트에는 결과가 없어 남은 작업이다.
+    /// 같은 실행에서 이 ID가 이미 실패했으면 쓰지 않는다(Q397, <see cref="PropertyOwner.Record"/>).
     /// </summary>
     void Record(PropertyResult result)
     {
-        if (owner is not null) WriteOrSkip(folderConfigured, () => ResultFiles.Write(folder!, owner, result));
+        owner?.Record(folder!, result.Id, result.Verdict == PropertyResult.Failed, () => WriteOrSkip(folderConfigured, () => ResultFiles.Write(folder!, owner, result)));
     }
 
     /// <summary>정한 폴더면 쓰기 오류를 던지고, 기본 폴더면 넘긴다.</summary>

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -76,4 +77,26 @@ internal sealed class PropertyOwner(Assembly assembly)
     public void Add(string propertyId) => ids.Add(propertyId);
 
     public IReadOnlyList<string> Snapshot() => [.. ids];
+
+    /// <summary>이 실행에서 결과 폴더마다 실패를 적은(적으려 한) property ID. 같은 실행 안에서 실패는 남는다(Q397).</summary>
+    readonly ConcurrentDictionary<(string Folder, string Id), bool> failed = [];
+
+    /// <summary>결과 폴더와 property ID마다 결과를 적는 순서를 세우는 잠금. 실패 여부를 보고 쓰는 일이 한 덩어리가 되게 한다.</summary>
+    readonly ConcurrentDictionary<(string Folder, string Id), Lock> recording = [];
+
+    /// <summary>
+    /// 이 실행에서 property 하나의 결과를 결과 폴더에 적는다. 같은 실행에서 그 ID가 그 폴더에 이미 실패했으면 아무것도 쓰지 않는다. 같은 ID가 여러 번 돌 때([DataRow]
+    /// 행마다) 뒤의 통과나 취소, 다른 실패가 처음 실패를 덮지 않는다(Q397). 실패는 쓰기 전에 표시하므로, 실패를 쓰지 못해도 뒤 통과가
+    /// 그 자리를 채우지 않고 리포트에는 남은 작업으로 보인다.
+    /// </summary>
+    public void Record(string folder, string propertyId, bool failure, Action write)
+    {
+        var key = (folder, propertyId);
+        lock (recording.GetOrAdd(key, static _ => new Lock()))
+        {
+            if (failed.ContainsKey(key)) return;
+            if (failure) failed[key] = true;
+            write();
+        }
+    }
 }
