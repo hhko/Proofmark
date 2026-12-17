@@ -572,6 +572,50 @@ public sealed class ReplayTokenTests
         }
     }
 
+    /// <summary>
+    /// 실행기가 보이는 실패에서도 재현 줄은 그대로 붙여 넣을 수 있는 명령이다(Q386). 실행기는 Message만 보이지 않고 안쪽 예외를 잇는다.
+    /// exception.ToString()은 이 런타임에서 " ---> 안쪽 예외"를 다음 줄에 쓰지만, MSTest는 예외 사슬을 "형식: 메시지"끼리 " ---> "로
+    /// 같은 줄에 잇는다(실제 MSTest 소비자 프로젝트의 출력). 그러면 Message의 마지막 줄인 재현 명령 뒤에 꼬리가 붙는다.
+    /// 두 모양 모두, 동기와 async 본문, 어설션 예외와 일반 예외 모두에서 토큰이 든 줄은 명령으로 끝나야 한다.
+    /// </summary>
+    [TestMethod]
+    [DataRow(false, DisplayName = "assertion in a synchronous body")]
+    [DataRow(true, DisplayName = "exception in an async body")]
+    public void Replay_line_stays_a_bare_command_when_the_runner_prints_the_exception(bool async)
+    {
+        static IEnumerable<Exception> Chain(Exception? e)
+        {
+            for (; e is not null; e = e.InnerException) yield return e;
+        }
+
+        var failure = async
+            ? Assert.ThrowsExactly<PropertyFailedException>(() => Prop.CheckAsync("Sample.Replay.Rendered", (d, _) =>
+            {
+                d.Draw(Gen.Int(0, 9));
+                throw new InvalidOperationException("always");
+            }).GetAwaiter().GetResult())
+            : Fail("Sample.Replay.Rendered", d =>
+            {
+                d.Draw(Gen.Int(0, 9));
+                Assert.Fail("always");
+            });
+        var command = $"dotnet test -e {ReplayVariable}={failure.ReplayToken}";
+
+        string[] renderings =
+        [
+            failure.ToString(),
+            string.Join(" ---> ", Chain(failure).Select(e => e.GetType().FullName + ": " + e.Message)),
+        ];
+
+        foreach (var rendered in renderings)
+        {
+            var lines = rendered.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Contains(ReplayVariable + "=", StringComparison.Ordinal)).ToList();
+            Assert.IsNotEmpty(lines, rendered);
+            foreach (var line in lines)
+                Assert.IsTrue(line.TrimEnd().EndsWith(command, StringComparison.Ordinal), $"The replay line has text after the command:\n{line}");
+        }
+    }
+
     // ---- 도움 ----
 
     static bool OnPath(string program) =>

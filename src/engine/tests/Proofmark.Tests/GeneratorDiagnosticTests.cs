@@ -301,6 +301,18 @@ public sealed partial class GeneratorDiagnosticTests
         ["ID with inner spaces", (string[])[Props("[Proposition(Id = \"orders total\")]\n    public void P() => Prop.Check(d => { });")]],
         ["user type named PropertyEntry", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { });") + "\n\npublic static class PropertyEntry\n{\n    public static void Check(string id) { }\n}\n\npublic static class Caller\n{\n    public static void Run() => PropertyEntry.Check(\"orders.total\");\n}\n"]],
         ["nameof of a hidden entry", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { });\n\n    public static string Name() => nameof(PropertyEntry.Check);")]],
+        // PMG011이 정당한 코드에 나지 않는다(Q395)
+        ["block namespace", (string[])["namespace Shop.Tests\n{\n    public class OrderProperties\n    {\n        [Proposition]\n        public void P() => Prop.Check(d => { });\n    }\n}\n"]],
+        ["partial class with properties in two files", (string[])[
+            Props("[Proposition]\n    public void P1() => Prop.Check(d => { });\n\n    [Proposition]\n    public async Task P2() => await Prop.CheckAsync((d, _) => Task.CompletedTask);", "public partial class OrderProperties"),
+            Props("[Proposition]\n    public void P3() => Prop.Check(d => { });\n\n    [Proposition(Id = \"orders.four\")]\n    public void P4() => Prop.Check(d => { });", "public partial class OrderProperties")]],
+        ["#line directive around the call", (string[])[Props("[Proposition]\n    public void P()\n    {\n#line 200 \"Other.cs\"\n        Prop.Check(d => { });\n#line default\n    }")]],
+        ["#line hidden around the call", (string[])[Props("[Proposition]\n    public void P()\n    {\n#line hidden\n        Prop.Check(d => { });\n#line default\n    }")]],
+        ["property in a nested type", (string[])[Props("public static class Inner\n    {\n        [Proposition]\n        public static void P() => Prop.Check(d => { });\n    }")]],
+        ["Prop through a type alias", (string[])["using P = Proofmark.Prop;\n\nnamespace Shop.Tests;\n\npublic class OrderProperties\n{\n    [Proposition]\n    public void Q() => P.Check(d => { });\n}\n"]],
+        ["Prop through using static", (string[])["using static Proofmark.Prop;\n\nnamespace Shop.Tests;\n\npublic class OrderProperties\n{\n    [Proposition]\n    public void Q() => Check(d => { });\n}\n"]],
+        ["Prop qualified with global::", (string[])[Props("[Proposition]\n    public void P() => global::Proofmark.Prop.Check(d => { });")]],
+        ["CheckAsync with named arguments out of order", (string[])[Props("[Proposition]\n    public async Task P() => await Prop.CheckAsync(cancellationToken: default, body: (d, _) => Task.CompletedTask);")]],
     ];
 
     [TestMethod]
@@ -428,6 +440,43 @@ public sealed partial class GeneratorDiagnosticTests
         Assert.IsEmpty(build.Errors.Where(d => d.Id.StartsWith("CS", StringComparison.Ordinal)).ToList(), "Precondition: the forging file compiles.");
         Assert.IsTrue(build.Diagnostics.Any(d => d.Id == HiddenEntry && d.Severity == DiagnosticSeverity.Error && !d.IsSuppressed),
             string.Join("\n", build.Diagnostics));
+    }
+
+    /// <summary>Q395: 프로젝트 설정이 달라도 정당한 property에 PMG011이 나지 않는다. 최상위 문이 있는 실행 프로젝트, nullable을 끈 프로젝트.</summary>
+    [TestMethod]
+    [DataRow("top-level statements in an executable")]
+    [DataRow("nullable disabled")]
+    public void Legitimate_property_under_other_project_settings_gets_no_PMG011(string setting)
+    {
+        var build = Sample.CompileWith(
+        [
+            ("/repo/tests/Props.cs", Props("[Proposition]\n    public void P() => Prop.Check(d => { });\n\n    [Proposition]\n    public async Task Q() => await Prop.CheckAsync((d, _) => Task.CompletedTask);")),
+            ("/repo/tests/Program.cs", setting.StartsWith("top-level", StringComparison.Ordinal) ? "Console.WriteLine(\"ready\");\n" : "namespace Shop.Tests;\n\npublic static class Nothing { }\n"),
+        ], options => setting.StartsWith("top-level", StringComparison.Ordinal)
+            ? options.WithOutputKind(OutputKind.ConsoleApplication)
+            : options.WithNullableContextOptions(NullableContextOptions.Disable));
+
+        Assert.IsEmpty(build.Errors, $"{setting}:\n{string.Join("\n", build.Errors)}");
+        Assert.IsEmpty(build.ProofmarkDiagnostics, $"{setting}:\n{string.Join("\n", build.ProofmarkDiagnostics)}");
+    }
+
+    /// <summary>Q395: 다른 소스 생성기가 함께 있어도 정당한 property에 PMG011이 나지 않는다.</summary>
+    [TestMethod]
+    public void Legitimate_property_next_to_another_generator_gets_no_PMG011()
+    {
+        var driver = Sample.Driver().AddGenerators([new HelperGenerator().AsSourceGenerator()]);
+        var (_, build) = Sample.Run(driver, Sample.Compilation([(Sample.DefaultPath, Props("[Proposition]\n    public void P() => Prop.Check(d => { });"))]));
+
+        Assert.IsEmpty(build.Errors, string.Join("\n", build.Errors));
+        Assert.IsEmpty(build.ProofmarkDiagnostics, string.Join("\n", build.ProofmarkDiagnostics));
+    }
+
+    /// <summary>사용자의 다른 소스 생성기: Proofmark와 관계없는 형식 하나를 더한다.</summary>
+    sealed class HelperGenerator : IIncrementalGenerator
+    {
+        public void Initialize(IncrementalGeneratorInitializationContext context) =>
+            context.RegisterSourceOutput(context.CompilationProvider, static (output, _) => output.AddSource("Helper.g.cs",
+                "namespace Shop.Tests;\n\npublic static class Helper\n{\n    public static int One => 1;\n}\n"));
     }
 
     /// <summary>사용자의 다른 소스 생성기: 평범한 소스 출력으로 숨긴 진입점을 부르는 코드를 더한다.</summary>

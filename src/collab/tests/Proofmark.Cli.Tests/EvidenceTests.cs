@@ -97,6 +97,34 @@ public sealed class EvidenceTests
         }
     }
 
+    /// <summary>
+    /// Q397: 한 실행 안에서 같은 ID가 여러 번 돌고(예: [DataRow] 행마다) 그중 하나라도 실패하면, 같은 실행의 뒤 통과가 그 실패를 덮지
+    /// 않는다. 리포트는 실패이고 1이다.
+    /// </summary>
+    [TestMethod]
+    public void Failure_in_a_run_is_not_overwritten_by_a_later_pass_of_the_same_ID()
+    {
+        const string Rows = "Sample.Evidence.Rows";
+        var directory = NewDirectory();
+        using var build = Build.Of([new(Rows, """d => { d.Draw(Gen.Int(0, 10)); if (Hooks.Cases++ == 0) throw new InvalidOperationException("row 1"); }""")]);
+        try
+        {
+            var first = build.RunInto(directory.FullName)[Rows];
+            var second = build.RunInto(directory.FullName)[Rows];
+            Assert.IsInstanceOfType<PropertyFailedException>(first, "Precondition: the first row fails.");
+            Assert.IsNull(second, $"Precondition: the second row passes: {second}");
+
+            var run = Report(directory.FullName);
+
+            Assert.AreEqual("failed", run.Verdict(Rows), run.Stdout);
+            Assert.AreEqual(1, run.ExitCode);
+        }
+        finally
+        {
+            Delete(directory);
+        }
+    }
+
     /// <summary>Q387: 필터한 실행이 남긴 남은 작업은 전체를 다시 돌리면 사라진다.</summary>
     [TestMethod]
     public void Full_rerun_clears_the_remaining_work_of_a_filtered_run()
