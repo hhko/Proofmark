@@ -57,6 +57,70 @@ public sealed class CoversAttributeTests
         Assert.AreEqual("Shop.Tests.OrderProperties.P", sample.FailingId());
     }
 
+    const string PropsWithPartial = """
+        namespace Shop.Tests;
+
+        public partial class OrderProperties
+        {
+            [Proposition]
+            [Covers(Requirements.Total)]
+            public void P() => Prop.Check(d => throw new InvalidOperationException("always"));
+
+            [Proposition]
+            public partial void Q();
+        }
+        """;
+
+    static string RequirementsFile(string total) => $$"""
+        namespace Shop.Tests;
+
+        public static class Requirements
+        {
+            public const string Total = "{{total}}";
+        }
+        """;
+
+    static string PartialImplementation(string covers) => $$"""
+        namespace Shop.Tests;
+
+        public partial class OrderProperties
+        {
+            {{covers}}
+            public partial void Q() => Prop.Check(d => throw new InvalidOperationException("always"));
+        }
+        """;
+
+    /// <summary>
+    /// 같은 드라이버로 다시 돌리는 IDE와 증분 빌드에서, [Proposition] 메서드가 있는 파일은 그대로이고 다른 파일만 바뀌어도 covers가 따라온다:
+    /// 상수를 둔 파일의 리비전을 올리거나, 부분 메서드의 다른 쪽 파일에 [Covers]를 더하면 생성된 코드가 새 값을 싣는다. 낡은 출력을 다시 쓰면
+    /// 리포트가 이미 바뀐 연결을 보인다(#89 구현의 확인하지 않은 가정).
+    /// </summary>
+    [TestMethod]
+    public void Driver_run_again_after_edits_in_other_files_keeps_covers_current()
+    {
+        const string PropsPath = "/repo/tests/OrderProperties.cs";
+        const string RequirementsPath = "/repo/tests/Requirements.cs";
+        const string ImplementationPath = "/repo/tests/OrderProperties.Q.cs";
+        var compilation = Sample.Compilation(
+            [(PropsPath, PropsWithPartial), (RequirementsPath, RequirementsFile("req~order-total~1")), (ImplementationPath, PartialImplementation(""))]);
+        var (driver, build) = Sample.Run(Sample.Driver(), compilation);
+        Assert.IsEmpty(build.Errors, string.Join("\n", build.Errors));
+        StringAssert.Contains(build.GeneratedText, "\"req~order-total~1\"", "Precondition: the first run carries the constant.");
+
+        var raised = compilation.ReplaceSyntaxTree(compilation.SyntaxTrees.Single(t => t.FilePath == RequirementsPath),
+            Sample.Parse(RequirementsFile("req~order-total~2"), RequirementsPath));
+        (driver, build) = Sample.Run(driver, raised);
+
+        StringAssert.Contains(build.GeneratedText, "\"req~order-total~2\"", "The constant's revision was raised in another file.\n" + build.GeneratedText);
+        Assert.DoesNotContain("\"req~order-total~1\"", build.GeneratedText, build.GeneratedText);
+
+        var covered = raised.ReplaceSyntaxTree(raised.SyntaxTrees.Single(t => t.FilePath == ImplementationPath),
+            Sample.Parse(PartialImplementation("[Covers(\"req~partial~1\")]"), ImplementationPath));
+        (_, build) = Sample.Run(driver, covered);
+
+        StringAssert.Contains(build.GeneratedText, "\"req~partial~1\"", "[Covers] was added to the implementation part in another file.\n" + build.GeneratedText);
+    }
+
     /// <summary>
     /// [Proposition] 없는 메서드의 [Covers]는 증명할 property가 없으므로 아무것도 싣지 않고, 빌드를 막지도 않는다. 요구사항 없는 property나
     /// property 없는 요구사항의 진단은 0.4.0의 analyzer가 한다.
