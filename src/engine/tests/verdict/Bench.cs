@@ -8,9 +8,9 @@ using static Proofmark.Cli.Tests.Harness;
 namespace Proofmark.Verdict.Tests;
 
 /// <summary>
-/// 판정 장비의 작업대. 사용자 저장소 하나를 흉내 낸다: 제품 코드(Built.Product)와 그것을 검사하는 property(Built.Props)를 한 테스트
-/// 어셈블리로 컴파일하고, 결과 폴더에 돌린 뒤, 테스트 프로젝트 폴더를 주어 CLI의 report를 부른다. 제품만 바꾼 두 빌드는 property 본문이
-/// 같으므로, red(구현 전의 stub) 다음 green(구현)을 그대로 재현한다. 단언은 실제 MSTest의 Assert다.
+/// 판정 장비의 작업대. 사용자 저장소 하나를 흉내 낸다: 제품 코드(Built.Product)를 제품 어셈블리로, 그것을 검사하는 property(Built.Props)를
+/// 그 어셈블리를 참조하는 테스트 어셈블리로 컴파일하고, 결과 폴더에 돌린 뒤, 테스트 프로젝트 폴더를 주어 CLI의 report를 부른다. 제품만 바꾼
+/// 두 빌드는 property 본문이 같으므로, red(구현 전의 stub) 다음 green(구현)을 그대로 재현한다. 단언은 실제 MSTest의 Assert다.
 /// 초안 밖 가정(#52): red 기록은 테스트 프로젝트의 .proofmark/red/ 아래 property마다 JSON 파일 하나이고, 필드는 format, id, body(본문 해시),
 /// replay(반증한 재현 토큰), stub(stub에서 얻었을 때만 true)이다.
 /// </summary>
@@ -53,10 +53,24 @@ internal static class Bench
     public static string Member(int index, string id, string body, string? options = null) =>
         $"    [Proposition(Id = {SymbolDisplay.FormatLiteral(id, quote: true)})]\n    public static void P{index}() => Prop.Check({body}{(options is null ? "" : ", " + options)});\n";
 
-    /// <summary>테스트 어셈블리의 소스 하나: 제품 클래스와, 손으로 쓴 property 멤버들.</summary>
-    public static string Source(string product, string members, string extra = "") =>
-        "using Microsoft.VisualStudio.TestTools.UnitTesting;\n\nnamespace Built;\n\npublic static class Product\n{\n    "
-        + product + "\n}\n\npublic static class Props\n{\n" + members + "}\n" + extra;
+    /// <summary>
+    /// 제품 코드의 파일. 제품은 테스트 어셈블리 밖의 어셈블리(Build.ProductAssembly)로 따로 컴파일한다. 사용자 저장소에서 제품이 테스트
+    /// 프로젝트 밖에 있는 것과 같다. 본문 해시는 테스트 컴파일 안의 코드만 따라가므로(Q406), 제품을 stub에서 구현으로 바꿔도 red 기록은 남는다.
+    /// </summary>
+    public static (string Path, string Source)[] ProductFiles(string product) =>
+        [("/repo/src/Product.cs", "namespace Built;\n\npublic static class Product\n{\n    " + product + "\n}\n")];
+
+    /// <summary>테스트 어셈블리의 소스 하나: 손으로 쓴 property 멤버들(Built.Props)과 그 밖의 테스트 코드.</summary>
+    public static string Props(string members, string extra = "") =>
+        "using Microsoft.VisualStudio.TestTools.UnitTesting;\n\nnamespace Built;\n\npublic static class Props\n{\n" + members + "}\n" + extra;
+
+    /// <summary>제품 어셈블리와, 그것을 참조하는 테스트 어셈블리를 컴파일한다.</summary>
+    public static Build Compile(string product, IEnumerable<(string Path, string Source)> tests, IReadOnlyList<string> propertyIds) =>
+        Build.FromSource(tests, propertyIds, product: ProductFiles(product));
+
+    /// <summary>제품 어셈블리와, Built.Props에 <paramref name="members"/>를 둔 테스트 파일 하나를 컴파일한다.</summary>
+    public static Build Compile(string product, string members, params string[] propertyIds) =>
+        Compile(product, [(Sample.DefaultPath, Props(members))], propertyIds);
 
     /// <summary>property마다 표준 멤버(P0, P1, ...)를 두고 컴파일한다.</summary>
     public static Build Of(string product, params (string Id, string Body)[] properties) =>
@@ -66,7 +80,7 @@ internal static class Bench
     {
         var members = new StringBuilder();
         for (var i = 0; i < properties.Length; i++) members.Append(Member(i, properties[i].Id, properties[i].Body, properties[i].Options));
-        return Build.FromSource([(Sample.DefaultPath, Source(product, members.ToString()))], [.. properties.Select(p => p.Id)]);
+        return Compile(product, members.ToString(), [.. properties.Select(p => p.Id)]);
     }
 
     /// <summary>테스트 프로젝트 폴더 하나. red 기록은 그 안의 .proofmark/red/에 쓰인다.</summary>

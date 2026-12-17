@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using static Proofmark.Cli.Tests.Harness;
 
 namespace Proofmark.Cli.Tests;
@@ -124,6 +125,46 @@ public sealed class ResultFileTests
 
             if (!OperatingSystem.IsWindows())
                 File.SetUnixFileMode(directory.FullName, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    /// <summary>
+    /// 결과 파일은 이번 실행에서 property에 일어난 일을 outcome에 적는다(passed, failed, rejected, cancelled). verdict는 리포트가 증거를
+    /// 판단한 말(proven, not-proven 등)에만 쓰므로(Q409) 결과 파일에는 verdict 멤버가 없다. 같은 낱말이 두 층에서 다른 값을 가지면 사람과
+    /// 에이전트가 통과(passed)를 증명됨으로 읽는다.
+    /// </summary>
+    [TestMethod]
+    public void Result_files_record_the_outcome_and_no_verdict()
+    {
+        const string Passing = "Sample.Files.Passing";
+        const string Failing = "Sample.Files.Failing";
+        const string Empty = "Sample.Files.Empty";
+        var directory = NewDirectory();
+        try
+        {
+            using (var build = Build.Of([
+                new(Passing, "d => d.Draw(Gen.Int(0, 9))"),
+                new(Failing, "d => { d.Draw(Gen.Int(0, 9)); throw new InvalidOperationException(); }"),
+                new(Empty, "d => d.Draw(Gen.Int(0, 9).Where(_ => false))"),
+            ]))
+                build.RunInto(directory.FullName);
+
+            Dictionary<string, string?> outcomes = [with(StringComparer.Ordinal)];
+            foreach (var file in directory.GetFiles("*.result.json"))
+            {
+                using var document = JsonDocument.Parse(File.ReadAllBytes(file.FullName));
+                var root = document.RootElement;
+                Assert.IsFalse(root.TryGetProperty("verdict", out _), $"{file.Name} has a verdict member: {root}");
+                outcomes[root.GetProperty("id").GetString()!] = root.TryGetProperty("outcome", out var outcome) ? outcome.GetString() : null;
+            }
+
+            Assert.AreEqual("passed", outcomes.GetValueOrDefault(Passing), Passing);
+            Assert.AreEqual("failed", outcomes.GetValueOrDefault(Failing), Failing);
+            Assert.AreEqual("rejected", outcomes.GetValueOrDefault(Empty), Empty);
+        }
+        finally
+        {
+            Delete(directory);
         }
     }
 }

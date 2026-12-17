@@ -45,8 +45,9 @@ internal static class Sample
     public static SyntaxTree Parse(string source, string path = DefaultPath) =>
         CSharpSyntaxTree.ParseText(Usings + source, ParseOptions, path, Encoding.UTF8);
 
-    public static CSharpCompilation Compilation(IEnumerable<(string Path, string Source)> files, string assemblyName = "Sample") =>
-        CSharpCompilation.Create(assemblyName, [.. files.Select(f => Parse(f.Source, f.Path))], References, Options);
+    /// <summary><paramref name="references"/>는 런타임 어셈블리 밖에 더 참조할 어셈블리다(다른 어셈블리에 둔 제품 코드 등).</summary>
+    public static CSharpCompilation Compilation(IEnumerable<(string Path, string Source)> files, string assemblyName = "Sample", IEnumerable<MetadataReference>? references = null) =>
+        CSharpCompilation.Create(assemblyName, [.. files.Select(f => Parse(f.Source, f.Path))], [.. References, .. references ?? []], Options);
 
     public static GeneratorDriver Driver() => CSharpGeneratorDriver.Create(Generators(), parseOptions: ParseOptions);
 
@@ -57,8 +58,8 @@ internal static class Sample
     public static SampleBuild CompileWith(IEnumerable<(string Path, string Source)> files, Func<CSharpCompilationOptions, CSharpCompilationOptions> configure) =>
         Run(Driver(), Compilation(files).WithOptions(configure(Options))).Build;
 
-    public static SampleBuild Compile(IEnumerable<(string Path, string Source)> files, string assemblyName = "Sample") =>
-        Run(Driver(), Compilation(files, assemblyName)).Build;
+    public static SampleBuild Compile(IEnumerable<(string Path, string Source)> files, string assemblyName = "Sample", IEnumerable<MetadataReference>? references = null) =>
+        Run(Driver(), Compilation(files, assemblyName, references)).Build;
 
     /// <summary>드라이버로 생성기를 돌리고 분석기를 붙인다. 증분 테스트는 돌려받은 드라이버를 다음 실행에 다시 쓴다.</summary>
     public static (GeneratorDriver Driver, SampleBuild Build) Run(GeneratorDriver driver, Compilation compilation)

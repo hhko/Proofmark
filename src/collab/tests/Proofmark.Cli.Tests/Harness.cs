@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
+using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Proofmark.Tests;
 
@@ -59,18 +60,29 @@ internal sealed record CliRun(int ExitCode, string Stdout, string Stderr)
 /// </summary>
 internal sealed class Build : IDisposable
 {
+    /// <summary>다른 어셈블리에 둔 제품 코드의 어셈블리 이름. 테스트 어셈블리가 이 이름으로 참조한다.</summary>
+    public const string ProductAssembly = "Built.Product";
+
     readonly LoadedSample loaded;
     readonly byte[] image;
+    readonly byte[]? productImage;
     readonly Dictionary<string, MethodInfo> methods = [with(StringComparer.Ordinal)];
     readonly List<string> ids = [];
     readonly string name;
 
-    /// <summary><paramref name="propertyIds"/>의 i번째 ID는 Built.Props의 메서드 P{i}의 것이다.</summary>
-    Build(byte[] image, IReadOnlyList<string> propertyIds, string name)
+    /// <summary><paramref name="propertyIds"/>의 i번째 ID는 Built.Props의 메서드 P{i}의 것이다. 제품 어셈블리가 있으면 같은 문맥에 먼저 불러온다.</summary>
+    Build(byte[] image, IReadOnlyList<string> propertyIds, string name, byte[]? productImage = null)
     {
         this.image = image;
         this.name = name;
+        this.productImage = productImage;
         var context = new System.Runtime.Loader.AssemblyLoadContext($"proofmark-sample-{name}", isCollectible: true);
+        if (productImage is not null)
+        {
+            var product = context.LoadFromStream(new MemoryStream(productImage));
+            context.Resolving += (_, wanted) => wanted.Name == ProductAssembly ? product : null;
+        }
+
         loaded = new LoadedSample(context, context.LoadFromStream(new MemoryStream(image)));
         loaded.Initialize();
         var props = loaded.Assembly.GetType("Built.Props")!;
@@ -114,20 +126,28 @@ internal sealed class Build : IDisposable
     /// <summary>
     /// 손으로 쓴 소스 파일들을 사용자 테스트 프로젝트처럼 컴파일한다. 소스는 정적 클래스 Built.Props에 [Proposition] 메서드 P0, P1, ...을
     /// 두고, <paramref name="propertyIds"/>의 i번째가 P{i}의 property ID다. 본문의 모양(공백, 주석, 줄바꿈, 파일 경로)을 그대로 두어야 하는
-    /// 테스트가 쓴다.
+    /// 테스트가 쓴다. <paramref name="product"/>를 주면 그 파일들은 따로 컴파일한 제품 어셈블리(<see cref="ProductAssembly"/>)가 되고
+    /// 테스트 어셈블리가 그것을 참조한다. 사용자의 제품 코드가 테스트 프로젝트 밖의 어셈블리에 있는 것과 같다.
     /// </summary>
-    public static Build FromSource(IEnumerable<(string Path, string Source)> files, IReadOnlyList<string> propertyIds, string assemblyName = "Sample")
+    public static Build FromSource(IEnumerable<(string Path, string Source)> files, IReadOnlyList<string> propertyIds, string assemblyName = "Sample",
+        IEnumerable<(string Path, string Source)>? product = null)
     {
-        var compiled = Sample.Compile(files, assemblyName);
+        var productImage = product is null ? null : Emit(Sample.Compile(product, ProductAssembly));
+        var compiled = Sample.Compile(files, assemblyName, productImage is null ? null : [MetadataReference.CreateFromImage(productImage)]);
+        return new(Emit(compiled), propertyIds, assemblyName, productImage);
+    }
+
+    static byte[] Emit(SampleBuild compiled)
+    {
         Assert.IsEmpty(compiled.Errors, string.Join("\n", compiled.Errors));
         using var image = new MemoryStream();
         var emitted = compiled.Output.Emit(image);
         Assert.IsTrue(emitted.Success, string.Join("\n", emitted.Diagnostics));
-        return new(image.ToArray(), propertyIds, assemblyName);
+        return image.ToArray();
     }
 
     /// <summary>같은 빌드의 새 실행: 같은 바이트(같은 MVID)를 새 문맥에 불러온다. Hooks도 새로 시작한다.</summary>
-    public Build Rerun() => new(image, ids, name);
+    public Build Rerun() => new(image, ids, name, productImage);
 
     /// <summary>이 빌드의 MVID. 결과 파일이 빌드를 알아보는 값이다.</summary>
     public Guid Mvid => loaded.Assembly.ManifestModule.ModuleVersionId;

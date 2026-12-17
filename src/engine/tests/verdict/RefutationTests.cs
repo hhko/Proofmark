@@ -205,9 +205,7 @@ public sealed class RefutationTests
     public void Only_failures_refuted_by_an_assertion_are_recorded_as_red(int parallelism) => WithRepository((results, project) =>
     {
         var members = string.Concat(Cases.Select((c, i) => Member(i, IdOf(i), $"d =>\n        {{\n            d.Draw(Gen.Int(0, 9));\n            {c.Statement}\n        }}")));
-        using var build = Build.FromSource(
-            [(Sample.DefaultPath, Source(Product, members)), ("/repo/tests/Frameworks.cs", Frameworks)],
-            [.. Cases.Select((_, i) => IdOf(i))]);
+        using var build = Compile(Product, [(Sample.DefaultPath, Props(members)), ("/repo/tests/Frameworks.cs", Frameworks)], [.. Cases.Select((_, i) => IdOf(i))]);
 
         var outcomes = build.RunInto(results.FullName, parallelism: parallelism);
         var notFailed = Cases.Select((c, i) => (c.Name, Outcome: outcomes[IdOf(i)])).Where(x => x.Outcome is not PropertyFailedException).ToList();
@@ -309,7 +307,7 @@ public sealed class RefutationTests
                 }
 
             """;
-        using (var red = Build.FromSource([(Sample.DefaultPath, Source(stub, members))], [SumId]))
+        using (var red = Compile(stub, members, SumId))
         {
             var failure = red.RunInto(results.FullName)[SumId] as PropertyFailedException;
             Assert.IsInstanceOfType<AssertFailedException>(failure?.InnerException, $"Precondition ({where}): the assertion saw the default answer of the stub.");
@@ -317,7 +315,7 @@ public sealed class RefutationTests
         }
 
         Assert.IsEmpty(RecordFiles(project), $"{where}: a failure caused by NotImplementedException was recorded as red.");
-        using var green = Build.FromSource([(Sample.DefaultPath, Source("public static void Start() { }\n    " + Impl, members))], [SumId]);
+        using var green = Compile("public static void Start() { }\n    " + Impl, members, SumId);
         var run = Green(green, results, project);
 
         Assert.AreEqual(NotProven, run.Verdict(SumId), $"{where}:\n{run.Stdout}");
