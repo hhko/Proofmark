@@ -91,6 +91,12 @@ public static class PropertyRegistry
     {
         lock (Gate) return owner.Snapshot();
     }
+
+    /// <summary>어셈블리 하나에서 [Covers]가 있는 property의 요구사항 ID, property ID의 서수 순.</summary>
+    internal static IReadOnlyList<(string Id, IReadOnlyList<string> Covers)> CoversOf(PropertyOwner owner)
+    {
+        lock (Gate) return owner.CoversSnapshot();
+    }
 }
 
 /// <summary>
@@ -142,6 +148,10 @@ internal sealed class PropertyOwner(Assembly assembly)
     {
         lock (PropertyRegistry.Gate) return covers.TryGetValue(propertyId, out var set) && set.Count > 0 ? [.. set] : null;
     }
+
+    /// <summary>[Covers]가 있는 property마다 요구사항 ID, property ID의 서수 순. <see cref="PropertyRegistry"/>의 잠금 아래에서 부른다.</summary>
+    public IReadOnlyList<(string Id, IReadOnlyList<string> Covers)> CoversSnapshot() =>
+        [.. covers.Where(c => c.Value.Count > 0).OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => (c.Key, (IReadOnlyList<string>)[.. c.Value]))];
 
     /// <summary>property 하나의 코드 해시. 등록되지 않았으면 null.</summary>
     public string? CodeHashOf(string propertyId)

@@ -4,8 +4,11 @@ using System.Text.Json;
 
 namespace Proofmark.Cli;
 
-/// <summary>엔진이 쓴 ID 목록 파일 하나: 테스트 어셈블리 하나의 빌드, 마지막 실행, 그 빌드의 모든 property ID.</summary>
-internal sealed record IdList(string File, string Assembly, Guid Build, Guid Run, IReadOnlyList<string> Ids);
+/// <summary>
+/// 엔진이 쓴 ID 목록 파일 하나: 테스트 어셈블리 하나의 빌드, 마지막 실행, 그 빌드의 모든 property ID, [Covers]가 있는 property마다 요구사항 ID(Q425).
+/// 리포트 항목의 covers는 이것을 따른다. 돌지 않은 항목도 가진 하나뿐인 원본이기 때문이다. 이 기능 전의 엔진이 쓴 목록에는 covers가 없다.
+/// </summary>
+internal sealed record IdList(string File, string Assembly, Guid Build, Guid Run, IReadOnlyList<string> Ids, IReadOnlyDictionary<string, List<string>> Covers);
 
 /// <summary>
 /// 엔진이 쓴 결과 파일 하나. Outcome은 이번 실행에서 일어난 일(passed, failed, rejected, cancelled)이고, 리포트의 verdict는 이것과 red 기록으로
@@ -105,7 +108,9 @@ internal static class Report
         }
 
         List<Entry> entries = [.. found.Select(e => Judge(e.Id, e.Outcome, options.Gates, records, stderr))];
-        stdout.Write(Json(entries, options.Gates));
+        Dictionary<string, List<string>> covers = [with(StringComparer.Ordinal)];
+        foreach (var (id, requirements) in lists.SelectMany(l => l.Covers)) covers.TryAdd(id, requirements);
+        stdout.Write(Json(entries, options.Gates, covers));
 
         var count = (string verdict) => entries.Count(e => e.Verdict == verdict);
         var (proven, notProven, failed, rejected, cancelled, notRun) = (count(Proven), count(NotProven), count("failed"), count(Rejected), count("cancelled"), count(NotRun));
@@ -173,7 +178,20 @@ internal static class Report
     {
         CheckFormat(root);
         var ids = Member(root, "ids", JsonValueKind.Array).EnumerateArray().Select(NonEmptyString).ToList();
-        return new(file, String(root, "assembly"), Build(root), RunId(root), ids);
+        Dictionary<string, List<string>> covers = [with(StringComparer.Ordinal)];
+        if (root.TryGetProperty("covers", out _))
+        {
+            HashSet<string> listed = [with(StringComparer.Ordinal), .. ids];
+            foreach (var member in Member(root, "covers", JsonValueKind.Object).EnumerateObject())
+            {
+                if (!listed.Contains(member.Name)) throw new InvalidDataException($"covers names property ID {member.Name}, which is not in ids");
+                covers[member.Name] = member.Value.ValueKind == JsonValueKind.Array
+                    ? [.. member.Value.EnumerateArray().Select(StringValue)]
+                    : throw new InvalidDataException($"covers of {member.Name} is not an array");
+            }
+        }
+
+        return new(file, String(root, "assembly"), Build(root), RunId(root), ids, covers);
     }
 
     static PropertyOutcome ReadOutcome(JsonElement root)
@@ -226,10 +244,11 @@ internal static class Report
 
     /// <summary>
     /// 리포트의 바이트: 두 칸 들여쓰기, LF만, 줄바꿈 하나로 끝. 관문을 끄면 맨 위에 "gates": "off"를 둔다.
-    /// 항목의 필드 순서는 id, covers, verdict, red, counterexample, exception, replay, signature, stale, seed. covers는 결과 파일의 것을 그대로 옮긴다.
+    /// 항목의 필드 순서는 id, covers, verdict, red, counterexample, exception, replay, signature, stale, seed. covers는 ID 목록의 것을 그대로 옮기고
+    /// 판정과 관계없이 싣는다(Q425). 결과 파일의 covers는 모양만 검사하고 쓰지 않는다.
     /// 문자열은 따옴표, 역슬래시, 제어 문자, 짝 없는 서로게이트만 이스케이프한다. ID의 '+'나 한글은 그대로 둔다.
     /// </summary>
-    static string Json(List<Entry> entries, bool gates)
+    static string Json(List<Entry> entries, bool gates, Dictionary<string, List<string>> covers)
     {
         var json = new StringBuilder(gates ? "{\n" : "{\n  \"gates\": \"off\",\n").Append("  \"properties\": [");
         for (var i = 0; i < entries.Count; i++)
@@ -237,7 +256,7 @@ internal static class Report
             var (id, outcome, verdict, red) = entries[i];
             json.Append(i == 0 ? "\n" : ",\n").Append("    {\n");
             List<string> fields = [Field("id", Quote(id))];
-            if (outcome?.Covers is { } covers) fields.Add(Field("covers", Strings(covers)));
+            if (covers.TryGetValue(id, out var requirements)) fields.Add(Field("covers", Strings(requirements)));
             fields.Add(Field("verdict", Quote(verdict)));
             if (red is not null) fields.Add(Field("red", Quote(red)));
             if (outcome is not null)

@@ -93,6 +93,18 @@ internal static class ResultFiles
         writer.WriteStartArray("ids");
         foreach (var id in PropertyRegistry.IdsOf(owner)) writer.WriteStringValue(id);
         writer.WriteEndArray();
+        // Q425: 돌지 않은 property도 리포트에 covers를 보이도록 목록이 [Covers]가 있는 property마다 요구사항 ID를 싣는다. 없으면 멤버도 없다.
+        var covers = PropertyRegistry.CoversOf(owner);
+        if (covers.Count == 0) return;
+        writer.WriteStartObject("covers");
+        foreach (var (id, requirements) in covers)
+        {
+            writer.WriteStartArray(id);
+            foreach (var requirement in requirements) writer.WriteStringValue(requirement);
+            writer.WriteEndArray();
+        }
+
+        writer.WriteEndObject();
     });
 
     static byte[] ResultBytes(PropertyOwner owner, PropertyResult result) => Json(writer =>
