@@ -29,7 +29,8 @@ internal static class ResultFormat
 
     /// <summary>
     /// red 기록 파일 이름의 꼬리. property마다 파일 하나이고, 이름은 <see cref="Stem"/>(ID)와 이 꼬리다. 내용은 JSON 객체 하나다:
-    /// format(<see cref="RedFormat"/>), id, body(본문 해시), replay(단언으로 반증한 재현 토큰), stub(stub에서 얻었을 때만 true).
+    /// format(<see cref="RedFormat"/>), id, codeHash(property의 코드 해시), replay(단언으로 반증한 재현 토큰),
+    /// retrofit(이미 있던 구현에 stub을 바꿔 넣어 얻었을 때만 true).
     /// 두 칸 들여쓰기, LF만, 줄바꿈 하나로 끝, BOM 없음.
     /// </summary>
     public const string RedSuffix = ".json";

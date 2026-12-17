@@ -191,7 +191,7 @@ internal sealed class PropertyRun
     readonly PropertyOwner? owner;
     readonly string? folder;
     readonly bool folderConfigured;
-    readonly string? bodyHash;
+    readonly string? codeHash;
     bool replayPending;
     bool stale;
     int attempts;
@@ -204,7 +204,7 @@ internal sealed class PropertyRun
     List<string> shown = [];
     CaseObservation? observed;
 
-    PropertyRun(string propertyId, ulong seed, int examples, ReplayToken? replay, bool explored, PropertyOwner? owner, (string Path, bool Configured)? folder, string? bodyHash)
+    PropertyRun(string propertyId, ulong seed, int examples, ReplayToken? replay, bool explored, PropertyOwner? owner, (string Path, bool Configured)? folder, string? codeHash)
     {
         PropertyId = propertyId;
         Seed = seed;
@@ -216,7 +216,7 @@ internal sealed class PropertyRun
         this.owner = owner;
         this.folder = folder?.Path;
         folderConfigured = folder?.Configured ?? false;
-        this.bodyHash = bodyHash;
+        this.codeHash = codeHash;
     }
 
     public string PropertyId { get; }
@@ -245,7 +245,7 @@ internal sealed class PropertyRun
         var replay = options.Replay is { } text ? FromOptions(propertyId, text) : FromEnvironment(propertyId);
         var explored = replay is null && options.Explore;
         var seed = replay?.Seed ?? options.Seed ?? (explored ? NewSeed() : Prop.SeedFor(propertyId));
-        return new(propertyId, seed, options.Examples, replay, explored, registered, folder, registered?.BodyOf(propertyId));
+        return new(propertyId, seed, options.Examples, replay, explored, registered, folder, registered?.CodeHashOf(propertyId));
     }
 
     /// <summary>코드로 준 토큰. 읽지 못하거나 다른 property의 것이면 사례를 돌리기 전에 거부한다.</summary>
@@ -357,7 +357,7 @@ internal sealed class PropertyRun
 
         var failure = new PropertyFailedException(PropertyId, Seed, caseIndex, message.ToString(), cause, token);
         RecordQuietly(new(PropertyId, PropertyResult.Failed, [.. shown], cause.GetType().FullName, token, failure.Signature, stale, RecordedSeed,
-            bodyHash, Refutations.ByAssertion(cause, observed)));
+            codeHash, Refutations.ByAssertion(cause, observed)));
         return failure;
     }
 
@@ -368,7 +368,7 @@ internal sealed class PropertyRun
     {
         if (passed > 0)
         {
-            Record(new(PropertyId, PropertyResult.Passed, Stale: stale, Seed: RecordedSeed, Body: bodyHash));
+            Record(new(PropertyId, PropertyResult.Passed, Stale: stale, Seed: RecordedSeed, CodeHash: codeHash));
             return;
         }
 

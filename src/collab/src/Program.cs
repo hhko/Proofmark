@@ -6,7 +6,7 @@ namespace Proofmark.Cli;
 /// CLI 진입점. <c>report --results &lt;폴더&gt;</c>는 그 폴더의 ID 목록과 같은 빌드의 결과 파일을 모아 JSON 리포트 하나를
 /// 표준 출력에 쓰고, 종료 코드로 판정을 알린다: 0 모두 증명됨, 1 실패(거부 포함), 2 남은 작업. 진단은 표준 오류에 쓴다.
 /// <c>--project &lt;테스트 프로젝트&gt;</c>를 주면 그 폴더의 red 기록(.proofmark/red/)으로 통과가 증명됨인지 가른다. 기록은 읽기만 한다(CI가 이렇게 부른다).
-/// <c>--record</c>를 더하면 이번 실행에서 단언으로 반증된 실패를 red 기록으로 쓰고(Q401), <c>--stub</c>을 더하면 그 기록에 "stub에서 얻음"을 표시한다.
+/// <c>--record</c>를 더하면 이번 실행에서 단언으로 반증된 실패를 red 기록으로 쓰고(Q401), <c>--retrofit</c>을 더하면 그 기록에 "retrofit": true(이미 있던 구현에 stub을 바꿔 넣어 얻은 red)를 표시한다.
 /// <c>--no-gates</c>는 관문을 끈다: 증명됨을 내지 않고, 실패가 없으면 2다(Q403). 환경 변수는 동작을 바꾸지 않는다.
 /// 판정이 아닌 끝은 다른 코드다: 사용법 오류 64, 결과 폴더를 믿을 수 없음(읽지 못하는 파일, 두 어셈블리의 같은 ID) 65,
 /// 없는 테스트 프로젝트 폴더 66, red 기록을 쓰지 못함 73.
@@ -31,7 +31,7 @@ public static class Program
         if (args.Count == 0 || args[0] != "report") return Usage(stderr, args.Count == 0 ? "no command given" : $"unknown command '{args[0]}'");
 
         string? results = null, project = null;
-        bool record = false, stub = false, noGates = false;
+        bool record = false, retrofit = false, noGates = false;
         for (var i = 1; i < args.Count; i++)
         {
             var hasValue = i + 1 < args.Count && args[i + 1].Length > 0;
@@ -46,15 +46,15 @@ public static class Program
                 case "--record" when !record:
                     record = true;
                     break;
-                case "--stub" when !stub:
-                    stub = true;
+                case "--retrofit" when !retrofit:
+                    retrofit = true;
                     break;
                 case "--no-gates" when !noGates:
                     noGates = true;
                     break;
                 case "--results" or "--project":
                     return Usage(stderr, $"{args[i]} needs one folder, given once");
-                case "--record" or "--stub" or "--no-gates":
+                case "--record" or "--retrofit" or "--no-gates":
                     return Usage(stderr, $"{args[i]} is given twice");
                 default:
                     return Usage(stderr, $"unknown argument '{args[i]}'");
@@ -63,13 +63,13 @@ public static class Program
 
         if (results is null) return Usage(stderr, "report needs --results <folder>");
         if (record && project is null) return Usage(stderr, "--record needs --project <test project folder>, where the red records live");
-        if (stub && !record) return Usage(stderr, "--stub marks the red records that --record writes, so it needs --record");
-        return Report.Run(new(results, project, record, stub, Gates: !noGates), stdout, stderr);
+        if (retrofit && !record) return Usage(stderr, "--retrofit marks the red records that --record writes, so it needs --record");
+        return Report.Run(new(results, project, record, retrofit, Gates: !noGates), stdout, stderr);
     }
 
     static int Usage(TextWriter stderr, string problem)
     {
-        stderr.Write($"proofmark: {problem}.\nUsage: proofmark report --results <folder> [--project <test project folder> [--record [--stub]]] [--no-gates]\n");
+        stderr.Write($"proofmark: {problem}.\nUsage: proofmark report --results <folder> [--project <test project folder> [--record [--retrofit]]] [--no-gates]\n");
         return ExitCodes.Usage;
     }
 }

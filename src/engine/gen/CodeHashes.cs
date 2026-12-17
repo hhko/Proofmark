@@ -10,7 +10,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace Proofmark.Generators;
 
 /// <summary>
-/// property 본문의 해시(`ADR draft-evidence-record`). red 기록은 이 값에 묶이므로 property의 뜻이 바뀌면 바뀌고, 뜻이 같은 고침에는 그대로다.
+/// property의 코드 해시(`ADR draft-evidence-record`, 결과 파일과 red 기록의 codeHash, Q411). red 기록은 이 값에 묶이므로 property의 뜻이 바뀌면 바뀌고, 뜻이 같은 고침에는 그대로다.
 /// 덮는 코드는 Prop.Check 호출을 담은 [Proposition] 메서드의 본문(블록이나 =&gt; 식, 부분 메서드는 호출이 있는 구현 쪽)과, 그 본문이 테스트
 /// 컴파일 안에서 닿는 코드 전부다(Q406). 닿는 코드는 이름이 가리키는 메서드(넘긴 메서드 그룹, 도우미, 확장 메서드, 로컬 함수), 생성자, 연산자,
 /// 속성과 인덱서(접근자와 초기화 식), 이벤트, 필드(형식과 초기화 식, 상수 포함)이고, 그 선언 안에서 다시 닿는 코드를 재귀로 따라간다. 한 기호는
@@ -21,12 +21,12 @@ namespace Proofmark.Generators;
 /// 값은 선언마다 표지와, 토큰마다 "글자 수:텍스트"를 이어 붙인 UTF-8의 SHA-256, 소문자 16진수다.
 /// 해시가 토큰으로 정해지므로 뜻이 같은 다시 쓰기도 기록을 무효로 만들 수 있다(Q407).
 /// </summary>
-internal static class BodyHashes
+internal static class CodeHashes
 {
     /// <summary>선언 하나의 시작 표지. 토큰은 "글자 수:텍스트"로 적으므로 토큰과 섞이지 않는다.</summary>
     const string DeclarationMark = "#";
 
-    /// <summary>호출을 담은 메서드 선언의 본문 해시. 메서드 선언 안이 아니면(필드, 접근자 등) null.</summary>
+    /// <summary>호출을 담은 메서드 선언의 코드 해시. 메서드 선언 안이 아니면(필드, 접근자 등) null.</summary>
     public static string? Of(SyntaxNode call, Compilation compilation, CancellationToken cancellationToken)
     {
         var declaration = call.Ancestors().OfType<MethodDeclarationSyntax>().FirstOrDefault();

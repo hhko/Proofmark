@@ -23,7 +23,7 @@ namespace Proofmark.Generators;
 /// 가로챈 본문을 그대로 돌리고 그 property의 ID로만 적으므로 위조가 아니다. 같은 호출을 Proofmark 생성기도 가로채므로, 사용자가 같은
 /// 모양을 따로 쓰면 컴파일러가 두 인터셉터를 거부한다.</item>
 /// <item>Register: 모듈 초기화 메서드가 자기 어셈블리와, 이 컴파일의 [Proposition] 메서드의 쓸 수 있는 ID를 상수로 넘긴다. 실제 ID를
-/// 등록할 뿐이다. 본문 해시를 함께 넘기면 그 property의 실제 본문 해시와 같은 상수여야 한다. 다른 값은 red 기록을 다른 본문에 묶는다.</item>
+/// 등록할 뿐이다. 코드 해시를 함께 넘기면 그 property의 실제 코드 해시와 같은 상수여야 한다. 다른 값은 red 기록을 다른 본문에 묶는다.</item>
 /// </list>
 /// 리플렉션은 막지 못한다. nameof는 메서드를 부르거나 잡는 연산이 아니므로 대상이 아니다.
 /// </summary>
@@ -75,7 +75,7 @@ public sealed class HiddenEntryAnalyzer : DiagnosticAnalyzer
         && Argument(call, 1)?.ConstantValue is { HasValue: true, Value: string id }
         && !PropertyIds.IsUnusable(id)
         && propositions.Value.Ids.Contains(id)
-        && (Argument(call, 2) is not { } body || (body.ConstantValue is { HasValue: true, Value: string hash } && propositions.Value.Bodies.TryGetValue(id, out var real) && hash == real));
+        && (Argument(call, 2) is not { } codeHash || (codeHash.ConstantValue is { HasValue: true, Value: string hash } && propositions.Value.CodeHashes.TryGetValue(id, out var real) && hash == real));
 
     /// <summary>Proofmark 생성기가 쓰는 인터셉터 모양: 가로챈 호출의 property ID, 자기 매개변수, 자기 어셈블리를 넘기는 식 본문 하나.</summary>
     static bool IsInterceptor(IInvocationOperation call, IMethodSymbol method, Compilation compilation, Lazy<Propositions> propositions)
@@ -119,12 +119,12 @@ public sealed class HiddenEntryAnalyzer : DiagnosticAnalyzer
     /// 이 컴파일의 [Proposition] 메서드: 그 ID들과, 그 안의 Prop.Check와 Prop.CheckAsync 호출마다 컴파일러가 정한 가로챌 위치와 ID.
     /// 숨긴 진입점 호출을 처음 만날 때 한 번 만든다.
     /// </summary>
-    sealed class Propositions(HashSet<string> ids, Dictionary<(int Version, string Data), (string Entry, string Id)> intercepted, Dictionary<string, string> bodies)
+    sealed class Propositions(HashSet<string> ids, Dictionary<(int Version, string Data), (string Entry, string Id)> intercepted, Dictionary<string, string> codeHashes)
     {
         public HashSet<string> Ids { get; } = ids;
 
-        /// <summary>property ID마다 그 Prop.Check 호출을 담은 본문의 해시(<see cref="BodyHashes"/>).</summary>
-        public Dictionary<string, string> Bodies { get; } = bodies;
+        /// <summary>property ID마다 그 Prop.Check 호출을 담은 본문의 해시(<see cref="CodeHashes"/>).</summary>
+        public Dictionary<string, string> CodeHashes { get; } = codeHashes;
 
         public Dictionary<(int Version, string Data), (string Entry, string Id)> Intercepted { get; } = intercepted;
 
@@ -132,7 +132,7 @@ public sealed class HiddenEntryAnalyzer : DiagnosticAnalyzer
         {
             HashSet<string> ids = [with(StringComparer.Ordinal)];
             Dictionary<(int, string), (string, string)> intercepted = [];
-            Dictionary<string, string> bodies = [with(StringComparer.Ordinal)];
+            Dictionary<string, string> codeHashes = [with(StringComparer.Ordinal)];
             foreach (var tree in compilation.SyntaxTrees)
             {
                 var root = tree.GetRoot(cancellationToken);
@@ -151,12 +151,12 @@ public sealed class HiddenEntryAnalyzer : DiagnosticAnalyzer
                         if (model.GetSymbolInfo(call, cancellationToken).Symbol is not IMethodSymbol entry || !PropositionGenerator.IsPublicEntry(entry)) continue;
                         if (PropositionGenerator.Owner(model, call, cancellationToken) is not { } owner || !PropositionGenerator.IsProposition(owner) || IdOf(owner) is not { } ownerId) continue;
                         if (model.GetInterceptableLocation(call, cancellationToken) is { } location) intercepted[(location.Version, location.Data)] = (entry.Name, ownerId);
-                        if (!bodies.ContainsKey(ownerId) && BodyHashes.Of(call, compilation, cancellationToken) is { } body) bodies[ownerId] = body;
+                        if (!codeHashes.ContainsKey(ownerId) && Proofmark.Generators.CodeHashes.Of(call, compilation, cancellationToken) is { } codeHash) codeHashes[ownerId] = codeHash;
                     }
                 }
             }
 
-            return new(ids, intercepted, bodies);
+            return new(ids, intercepted, codeHashes);
         }
 
         /// <summary>[Proposition] 메서드의 ID: 명시적 Id가 있으면 그것, 없으면 생성된 ID. 부분 메서드는 정의 쪽으로 모은다.</summary>

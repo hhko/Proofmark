@@ -9,14 +9,14 @@ internal sealed record IdList(string File, string Assembly, Guid Build, Guid Run
 
 /// <summary>
 /// 엔진이 쓴 결과 파일 하나. Outcome은 이번 실행에서 일어난 일(passed, failed, rejected, cancelled)이고, 리포트의 verdict는 이것과 red 기록으로
-/// 내린 증거의 판단이다(Q409). Body는 property 본문 해시, Assertion은 실패가 단언으로 반증된 것인지다.
+/// 내린 증거의 판단이다(Q409). CodeHash는 property의 코드 해시, Assertion은 실패가 단언으로 반증된 것인지다.
 /// </summary>
 internal sealed record PropertyOutcome(
     string Id, Guid Build, Guid Run, string Outcome, IReadOnlyList<string>? Counterexample, string? Exception, string? Replay, string? Signature, bool Stale, string? Seed,
-    string? Body, bool Assertion);
+    string? CodeHash, bool Assertion);
 
 /// <summary>report 한 번의 설정. Project가 없으면 red 기록을 읽지도 쓰지도 않는다.</summary>
-internal sealed record ReportOptions(string Results, string? Project, bool Record, bool Stub, bool Gates);
+internal sealed record ReportOptions(string Results, string? Project, bool Record, bool Retrofit, bool Gates);
 
 /// <summary>리포트 항목 하나: 판정과, 통과한 property의 red 기록 상태(관문을 켰을 때만).</summary>
 internal sealed record Entry(string Id, PropertyOutcome? Outcome, string Verdict, string? Red);
@@ -97,7 +97,7 @@ internal static class Report
                 .OrderBy(e => e.Id, StringComparer.Ordinal),
         ];
 
-        if (options.Record && Record(records!, found, options.Stub, stderr) is { } unwritten)
+        if (options.Record && Record(records!, found, options.Retrofit, stderr) is { } unwritten)
         {
             stderr.Write($"proofmark: no report, because a red record cannot be written to {records!.Folder}: {unwritten}\n");
             return ExitCodes.CannotRecord;
@@ -129,16 +129,16 @@ internal static class Report
     /// 이번 실행에서 단언으로 반증된 실패마다 red 기록을 쓴다(Q401). 같은 본문의 유효한 기록이 이미 있으면 고치지 않는다(커밋에 잡음이 생기지 않게).
     /// 기록이 없거나, 망가졌거나, 다른 본문의 것이면 바꾼다. 쓰지 못하면 그 까닭을 돌려준다.
     /// </summary>
-    static string? Record(RedRecords records, List<(string Id, PropertyOutcome? Outcome)> found, bool stub, TextWriter stderr)
+    static string? Record(RedRecords records, List<(string Id, PropertyOutcome? Outcome)> found, bool retrofit, TextWriter stderr)
     {
         var written = 0;
         foreach (var (id, outcome) in found)
         {
-            if (outcome is not { Outcome: "failed", Assertion: true, Body: { } body, Replay: { } replay }) continue;
-            if (records.Read(id) is { Valid: true } existing && existing.Body == body) continue;
+            if (outcome is not { Outcome: "failed", Assertion: true, CodeHash: { } codeHash, Replay: { } replay }) continue;
+            if (records.Read(id) is { Valid: true } existing && existing.CodeHash == codeHash) continue;
             try
             {
-                records.Write(id, body, replay, stub);
+                records.Write(id, codeHash, replay, retrofit);
                 written++;
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
@@ -162,10 +162,10 @@ internal static class Report
         if (record.Problem is { } problem)
             stderr.Write($"proofmark: the red record {Path.GetFileName(records!.FileOf(id))} of {id} cannot be trusted, so it proves nothing: {problem}. Record the red again with report --record.\n");
         var red = !record.Valid ? "missing"
-            : record.Body != outcome.Body || outcome.Body is null ? "outdated"
-            : record.Stub ? "stub"
+            : record.CodeHash != outcome.CodeHash || outcome.CodeHash is null ? "outdated"
+            : record.Retrofit ? "retrofit"
             : "recorded";
-        return new(id, outcome, red is "recorded" or "stub" ? Proven : NotProven, red);
+        return new(id, outcome, red is "recorded" or "retrofit" ? Proven : NotProven, red);
     }
 
     static IdList ReadList(string file, JsonElement root)
@@ -187,7 +187,7 @@ internal static class Report
             : null;
         return new(NonEmptyString(Member(root, "id", JsonValueKind.String)), Build(root), RunId(root), happened, counterexample,
             OptionalString(root, "exception"), OptionalString(root, "replay"), OptionalString(root, "signature"), Flag(root, "stale"), seed,
-            OptionalString(root, "body"), Flag(root, "assertion"));
+            OptionalString(root, "codeHash"), Flag(root, "assertion"));
     }
 
     static bool Flag(JsonElement root, string name) => root.TryGetProperty(name, out var flag) && (flag.ValueKind is JsonValueKind.True or JsonValueKind.False

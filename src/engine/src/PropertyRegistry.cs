@@ -34,19 +34,19 @@ public static class PropertyRegistry
     }
 
     /// <summary>
-    /// 생성된 코드만 부른다. property ID 하나와 그 본문 해시를 등록한다. 엔진은 그 property의 결과 파일에 본문 해시를 적고, CLI는 이것으로
+    /// 생성된 코드만 부른다. property ID 하나와 그 코드 해시를 등록한다. 엔진은 그 property의 결과 파일에 코드 해시를 적고, CLI는 이것으로
     /// red 기록이 지금의 본문의 것인지 본다(`ADR draft-evidence-record`). 해시는 생성기가 컴파일할 때 정한다.
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public static void Register(Assembly owner, string propertyId, string bodyHash)
+    public static void Register(Assembly owner, string propertyId, string codeHash)
     {
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentException.ThrowIfNullOrEmpty(propertyId);
-        ArgumentException.ThrowIfNullOrEmpty(bodyHash);
+        ArgumentException.ThrowIfNullOrEmpty(codeHash);
         lock (Gate)
         {
             AllIds.Add(propertyId);
-            Owners.GetValue(owner, static assembly => new PropertyOwner(assembly)).Add(propertyId, bodyHash);
+            Owners.GetValue(owner, static assembly => new PropertyOwner(assembly)).Add(propertyId, codeHash);
         }
     }
 
@@ -91,21 +91,21 @@ internal sealed class PropertyOwner(Assembly assembly)
     /// </summary>
     public Guid Run { get; } = Guid.NewGuid();
 
-    /// <summary>생성기가 등록한 property 본문 해시, ID마다. <see cref="PropertyRegistry"/>의 잠금 아래에서만 바꾼다.</summary>
-    readonly Dictionary<string, string> bodies = [with(StringComparer.Ordinal)];
+    /// <summary>생성기가 등록한 property 코드 해시, ID마다. <see cref="PropertyRegistry"/>의 잠금 아래에서만 바꾼다.</summary>
+    readonly Dictionary<string, string> codeHashes = [with(StringComparer.Ordinal)];
 
     public void Add(string propertyId) => ids.Add(propertyId);
 
-    public void Add(string propertyId, string bodyHash)
+    public void Add(string propertyId, string codeHash)
     {
         ids.Add(propertyId);
-        bodies[propertyId] = bodyHash;
+        codeHashes[propertyId] = codeHash;
     }
 
-    /// <summary>property 하나의 본문 해시. 등록되지 않았으면 null.</summary>
-    public string? BodyOf(string propertyId)
+    /// <summary>property 하나의 코드 해시. 등록되지 않았으면 null.</summary>
+    public string? CodeHashOf(string propertyId)
     {
-        lock (PropertyRegistry.Gate) return bodies.GetValueOrDefault(propertyId);
+        lock (PropertyRegistry.Gate) return codeHashes.GetValueOrDefault(propertyId);
     }
 
     public IReadOnlyList<string> Snapshot() => [.. ids];
