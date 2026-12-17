@@ -12,13 +12,13 @@ namespace Proofmark.Verdict.Tests;
 /// 그 어셈블리를 참조하는 테스트 어셈블리로 컴파일하고, 결과 폴더에 돌린 뒤, 테스트 프로젝트 폴더를 주어 CLI의 report를 부른다. 제품만 바꾼
 /// 두 빌드는 property 본문이 같으므로, red(구현 전의 stub) 다음 green(구현)을 그대로 재현한다. 단언은 실제 MSTest의 Assert다.
 /// 초안 밖 가정(#52): red 기록은 테스트 프로젝트의 .proofmark/red/ 아래 property마다 JSON 파일 하나이고, 필드는 format, id, body(본문 해시),
-/// replay(반증한 재현 토큰), stub(stub에서 얻었을 때만 true)이다.
+/// replay(반증한 재현 토큰), retrofit(이미 있던 구현에 stub을 바꿔 넣어 얻었을 때만 true)이다. 해시 필드는 codeHash다(Q411).
 /// </summary>
 internal static class Bench
 {
     /// <summary>
     /// red 기록을 쓰게 하는 report의 플래그(Q401). 없으면 report는 .proofmark/red/를 읽기만 한다. CI는 이 플래그 없이 부른다.
-    /// 초안 밖 가정: --stub은 --record와 함께만 쓴다(쓰지 않는 실행에 표시할 기록이 없다). 따로 주면 사용법 오류다.
+    /// 초안 밖 가정: --retrofit은 --record와 함께만 쓴다(쓰지 않는 실행에 표시할 기록이 없다). 따로 주면 사용법 오류다.
     /// </summary>
     public const string Record = "--record";
 

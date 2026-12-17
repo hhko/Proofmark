@@ -134,7 +134,7 @@ public sealed class ResultFileTests
     /// 에이전트가 통과(passed)를 증명됨으로 읽는다.
     /// </summary>
     [TestMethod]
-    public void Result_files_record_the_outcome_and_no_verdict()
+    public void Result_files_record_the_outcome_and_the_code_hash()
     {
         const string Passing = "Sample.Files.Passing";
         const string Failing = "Sample.Files.Failing";
@@ -155,12 +155,16 @@ public sealed class ResultFileTests
                 using var document = JsonDocument.Parse(File.ReadAllBytes(file.FullName));
                 var root = document.RootElement;
                 Assert.IsFalse(root.TryGetProperty("verdict", out _), $"{file.Name} has a verdict member: {root}");
+                Assert.IsFalse(root.TryGetProperty("body", out _), $"{file.Name} names its hash body, not codeHash (Q411): {root}");
                 outcomes[root.GetProperty("id").GetString()!] = root.TryGetProperty("outcome", out var outcome) ? outcome.GetString() : null;
             }
 
             Assert.AreEqual("passed", outcomes.GetValueOrDefault(Passing), Passing);
             Assert.AreEqual("failed", outcomes.GetValueOrDefault(Failing), Failing);
             Assert.AreEqual("rejected", outcomes.GetValueOrDefault(Empty), Empty);
+            using var passed = JsonDocument.Parse(File.ReadAllBytes(directory.GetFiles("*.result.json").Single(f => f.Name.StartsWith("Sample.Files.Passing.", StringComparison.Ordinal)).FullName));
+            Assert.IsTrue(passed.RootElement.TryGetProperty("codeHash", out var codeHash) && !string.IsNullOrWhiteSpace(codeHash.GetString()),
+                "A passed result carries the code hash of its property as codeHash (Q411): " + passed.RootElement);
         }
         finally
         {

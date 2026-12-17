@@ -24,7 +24,7 @@ public sealed class RecordTrustTests
     [DataRow("empty")]
     [DataRow("merge conflict")]
     [DataRow("unknown format version")]
-    [DataRow("no body hash")]
+    [DataRow("no code hash")]
     [DataRow("no replay token")]
     [DataRow("ID of another property")]
     public void Damaged_record_proves_nothing_and_is_named(string damage) => WithRepository((results, project) =>
@@ -39,7 +39,7 @@ public sealed class RecordTrustTests
             "empty" => "",
             "merge conflict" => $"<<<<<<< HEAD\n{text}=======\n{text.Replace("\"format\"", "\"format\" ", StringComparison.Ordinal)}>>>>>>> other\n",
             "unknown format version" => Edit(text, json => json["format"] = 999),
-            "no body hash" => Edit(text, json => json.Remove("body")),
+            "no code hash" => Edit(text, json => json.Remove("codeHash")),
             "no replay token" => Edit(text, json => json.Remove("replay")),
             "ID of another property" => Edit(text, json => json["id"] = OtherId),
             _ => throw new ArgumentOutOfRangeException(nameof(damage)),

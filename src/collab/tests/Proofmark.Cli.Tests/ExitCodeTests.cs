@@ -177,7 +177,7 @@ public sealed class ExitCodeTests
     }
 
     /// <summary>
-    /// report는 결과 폴더를 반드시 받는다(Q384). 없으면 사용법 오류다. --record는 --project와 함께만(Q401), --stub은 --record와 함께만
+    /// report는 결과 폴더를 반드시 받는다(Q384). 없으면 사용법 오류다. --record는 --project와 함께만(Q401), --retrofit은 --record와 함께만
     /// 쓴다(초안 밖 가정).
     /// </summary>
     [TestMethod]
@@ -189,14 +189,34 @@ public sealed class ExitCodeTests
     [DataRow("report", "--results", "folder", "--project")]
     [DataRow("report", "--results", "folder", "--project", "a", "--project", "b")]
     [DataRow("report", "--results", "folder", "--record")]
-    [DataRow("report", "--results", "folder", "--stub")]
-    [DataRow("report", "--results", "folder", "--project", "folder", "--stub")]
+    [DataRow("report", "--results", "folder", "--retrofit")]
+    [DataRow("report", "--results", "folder", "--project", "folder", "--retrofit")]
     public void Usage_error_exits_with_a_code_that_is_not_a_verdict(params string[] args)
     {
         var run = RunCli(args);
 
         Assert.IsFalse(run.ExitCode is 0 or 1 or 2, $"exit code {run.ExitCode}");
         Assert.IsFalse(string.IsNullOrWhiteSpace(run.Stderr));
+        Assert.AreEqual("", run.Stdout);
+    }
+
+    /// <summary>
+    /// --stub은 --retrofit으로 이름을 바꿨다(Q411). 옛 이름은 모르는 인자이고 사용법 오류 64로 끝난다. 사용법 줄은 --retrofit을 보이고
+    /// --stub을 보이지 않는다.
+    /// </summary>
+    [TestMethod]
+    [DataRow("report", "--results", "folder", "--project", "folder", "--record", "--stub")]
+    [DataRow("report", "--results", "folder", "--stub")]
+    public void Old_stub_switch_is_an_unknown_argument_and_exits_64(params string[] args)
+    {
+        var run = RunCli(args);
+
+        Assert.AreEqual(64, run.ExitCode, run.Stderr);
+        StringAssert.Contains(run.Stderr, "--stub");
+        var usage = run.Stderr.Split('\n').Where(line => line.StartsWith("Usage:", StringComparison.Ordinal)).ToList();
+        Assert.HasCount(1, usage, run.Stderr);
+        StringAssert.Contains(usage[0], "--retrofit");
+        Assert.DoesNotContain("--stub", usage[0]);
         Assert.AreEqual("", run.Stdout);
     }
 

@@ -17,7 +17,7 @@ namespace Proofmark.Verdict.Tests;
 public sealed class RedRecordTests
 {
     /// <summary>
-    /// 단언으로 반증된 property마다 기록 하나가 생기고, 통과한 property에는 생기지 않는다. 기록은 형식 버전, property ID, 본문 해시,
+    /// 단언으로 반증된 property마다 기록 하나가 생기고, 통과한 property에는 생기지 않는다. 기록은 형식 버전, property ID, 코드 해시(codeHash),
     /// 반증한 재현 토큰을 담는다. 토큰은 테스트 프레임워크가 받은 실패의 토큰과 같다.
     /// </summary>
     [TestMethod]
@@ -37,8 +37,10 @@ public sealed class RedRecordTests
         var (file, record) = records[SumId];
         Assert.AreEqual(1, record.GetProperty("format").GetInt32());
         Assert.AreEqual(failure.ReplayToken, record.GetProperty("replay").GetString());
-        Assert.IsFalse(string.IsNullOrWhiteSpace(record.GetProperty("body").GetString()), "The record holds no property body hash.");
-        Assert.IsFalse(record.TryGetProperty("stub", out _), "Only a red from a stub run is marked.");
+        Assert.IsTrue(record.TryGetProperty("codeHash", out var codeHash) && !string.IsNullOrWhiteSpace(codeHash.GetString()), "The record holds no code hash: " + record);
+        Assert.IsFalse(record.TryGetProperty("body", out _), "The hash is named codeHash (Q411): " + record);
+        Assert.IsFalse(record.TryGetProperty("retrofit", out _), "Only a retrofit red is marked.");
+        Assert.IsFalse(record.TryGetProperty("stub", out _), "The mark is named retrofit (Q411): " + record);
         Assert.AreEqual(new DirectoryInfo(RedFolder(project)).FullName, file.Directory!.FullName, "Records live directly in .proofmark/red/.");
         Assert.IsTrue(IsPortableName(file.Name) && file.Name.EndsWith(".json", StringComparison.Ordinal), file.Name);
     });
@@ -124,7 +126,7 @@ public sealed class RedRecordTests
         var changed = SumBody.Replace("Gen.Int(1, 100)", "Gen.Int(1, 50)", StringComparison.Ordinal);
         using (var red = Of(Stub, (SumId, SumBody)))
             Red(red, results, project);
-        var oldBody = RecordOf(project, SumId).Record.GetProperty("body").GetString();
+        var oldBody = RecordOf(project, SumId).Record.GetProperty("codeHash").GetString();
 
         using (var green = Of(Impl, (SumId, changed)))
         {
@@ -136,7 +138,7 @@ public sealed class RedRecordTests
         using (var red = Of(Stub, (SumId, changed)))
             Red(red, results, project);
         Assert.HasCount(1, RecordFiles(project), string.Join(", ", RecordFiles(project).Select(f => f.Name)));
-        Assert.AreNotEqual(oldBody, RecordOf(project, SumId).Record.GetProperty("body").GetString(), "The record still holds the old body hash.");
+        Assert.AreNotEqual(oldBody, RecordOf(project, SumId).Record.GetProperty("codeHash").GetString(), "The record still holds the old code hash.");
 
         using var final = Of(Impl, (SumId, changed));
         var run = Green(final, results, project);
@@ -193,33 +195,34 @@ public sealed class RedRecordTests
     });
 
     /// <summary>
-    /// 이미 있는 코드의 red(`ADR draft-evidence-record`): 구현 자리에 stub을 넣은 실행을 --stub으로 알리면, 그때 쓴 기록에 "stub에서 얻음"을
-    /// 표시한다. 그 red 다음의 green도 증명됨이고, 리포트는 red가 stub에서 왔다고 보인다.
+    /// 이미 있는 코드의 red(`ADR draft-evidence-record`): 구현이 이미 있던 코드에 stub을 바꿔 넣은 실행을 --retrofit으로 알리면(Q411), 그때 쓴
+    /// 기록에 "retrofit": true를 표시한다. 그 red 다음의 green도 증명됨이고, 리포트의 red 값은 retrofit이다.
     /// </summary>
     [TestMethod]
-    public void Stub_switch_marks_the_records_it_writes_and_the_proof_shows_it() => WithRepository((results, project) =>
+    public void Retrofit_switch_marks_the_records_it_writes_and_the_proof_shows_it() => WithRepository((results, project) =>
     {
         using (var red = Of(Stub, (SumId, SumBody)))
-            Red(red, results, project, "--stub");
+            Red(red, results, project, "--retrofit");
 
         var record = RecordOf(project, SumId).Record;
-        Assert.IsTrue(record.TryGetProperty("stub", out var stub) && stub.ValueKind == JsonValueKind.True, record.ToString());
+        Assert.IsTrue(record.TryGetProperty("retrofit", out var retrofit) && retrofit.ValueKind == JsonValueKind.True, record.ToString());
+        Assert.IsFalse(record.TryGetProperty("stub", out _), record.ToString());
 
         using var green = Of(Impl, (SumId, SumBody));
         var run = Green(green, results, project);
 
         Assert.AreEqual(Proven, run.Verdict(SumId), run.Stdout);
-        Assert.AreEqual("stub", run.RedOf(SumId), run.Stdout);
+        Assert.AreEqual("retrofit", run.RedOf(SumId), run.Stdout);
         Assert.AreEqual(0, run.ExitCode);
     });
 
-    /// <summary>--record --stub은 기록을 지어내지 않는다. 반증이 없는 실행에서는 아무것도 쓰지 않고, 통과는 그대로 증명 아님이다.</summary>
+    /// <summary>--record --retrofit은 기록을 지어내지 않는다. 반증이 없는 실행에서는 아무것도 쓰지 않고, 통과는 그대로 증명 아님이다.</summary>
     [TestMethod]
-    public void Stub_switch_without_a_refutation_writes_nothing() => WithRepository((results, project) =>
+    public void Retrofit_switch_without_a_refutation_writes_nothing() => WithRepository((results, project) =>
     {
         using var green = Of(Impl, (SumId, SumBody));
 
-        var run = Green(green, results, project, Record, "--stub");
+        var run = Green(green, results, project, Record, "--retrofit");
 
         Assert.IsEmpty(RecordFiles(project));
         Assert.AreEqual(NotProven, run.Verdict(SumId), run.Stdout);
