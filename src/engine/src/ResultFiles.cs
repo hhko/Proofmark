@@ -1,12 +1,13 @@
 using System.Buffers;
 using System.Collections.Concurrent;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 
 namespace Proofmark;
 
-/// <summary>property 실행 하나의 결과. 결과 파일에 쓰는 값이고, 모두 결정적이다(시각, 메시지, 스택, 경로가 없다).</summary>
+/// <summary>
+/// property 실행 하나의 결과. 결과 파일에 쓰는 값이고, 모두 결정적이다(시각, 메시지, 스택, 경로가 없다).
+/// Body는 생성기가 계산한 property 본문 해시, Assertion은 실패가 단언으로 반증된 것인지다(<see cref="Refutations"/>).
+/// </summary>
 internal sealed record PropertyResult(
     string Id,
     string Verdict,
@@ -15,10 +16,15 @@ internal sealed record PropertyResult(
     string? Replay = null,
     string? Signature = null,
     bool Stale = false,
-    ulong? Seed = null)
+    ulong? Seed = null,
+    string? Body = null,
+    bool Assertion = false)
 {
     public const string Passed = "passed";
     public const string Failed = "failed";
+
+    /// <summary>검사한 사례가 하나도 없다. 테스트는 실패하고, 리포트는 거부로 판정한다.</summary>
+    public const string Rejected = "rejected";
     public const string Cancelled = "cancelled";
 }
 
@@ -41,12 +47,6 @@ internal static class ResultFiles
     public const string ResultSuffix = ResultFormat.ResultSuffix;
     public const string ListSuffix = ResultFormat.ListSuffix;
     public const int Format = ResultFormat.Format;
-
-    /// <summary>파일 이름에서 사람이 읽을 부분의 최대 글자 수. 255바이트 이름 한도 안에 해시와 꼬리를 두려는 가설이다. 긴 ID가 많이 쓰이면 다시 본다.</summary>
-    const int ReadableLength = 64;
-
-    /// <summary>파일 이름에 붙는 해시의 16진수 자리 수(64비트). 근거 없는 가설이고, 한 폴더의 property 수가 커지면 다시 본다.</summary>
-    const int HashDigits = 16;
 
     /// <summary>다른 프로세스가 같은 파일을 바꿔 넣는 중이면 다시 해 보는 횟수와 간격(밀리초). 값은 가설이다.</summary>
     const int MoveAttempts = 50;
@@ -99,6 +99,8 @@ internal static class ResultFiles
         writer.WriteString("run", owner.Run.ToString("D"));
         writer.WriteString("id", result.Id);
         writer.WriteString("verdict", result.Verdict);
+        if (result.Body is { } body) writer.WriteString("body", body);
+        if (result.Assertion) writer.WriteBoolean("assertion", true);
         if (result.Counterexample is { } values)
         {
             writer.WriteStartArray("counterexample");
@@ -126,29 +128,7 @@ internal static class ResultFiles
         return [.. buffer.WrittenSpan, (byte)'\n'];
     }
 
-    /// <summary>
-    /// 파일 이름의 몸통: 읽을 부분(영문자, 숫자, 점, 밑줄, 하이픈만, 나머지는 밑줄), 점, 원래 키의 UTF-8 바이트를 SHA-256으로 해시한 앞부분.
-    /// 첫 조각이 Windows 예약 이름(CON, NUL, COM1 등)이면 밑줄을 붙이고, 점으로 시작하면(숨김 파일) 밑줄로 바꾼다.
-    /// </summary>
-    static string Stem(string key)
-    {
-        var readable = new StringBuilder(ReadableLength);
-        foreach (var c in key)
-        {
-            if (readable.Length == ReadableLength) break;
-            readable.Append(char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-' ? c : '_');
-        }
-
-        if (readable.Length > 0 && readable[0] == '.') readable[0] = '_';
-        var first = readable.ToString().Split('.')[0];
-        if (IsReservedOnWindows(first)) readable.Insert(first.Length, '_');
-        var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key)))[..HashDigits];
-        return readable.Append('.').Append(hash).ToString();
-    }
-
-    static bool IsReservedOnWindows(string name) =>
-        name.ToUpperInvariant() is "CON" or "PRN" or "AUX" or "NUL"
-        || (name.Length == 4 && (name.StartsWith("COM", StringComparison.OrdinalIgnoreCase) || name.StartsWith("LPT", StringComparison.OrdinalIgnoreCase)) && char.IsAsciiDigit(name[3]));
+    static string Stem(string key) => ResultFormat.Stem(key);
 
     /// <summary>
     /// 임시 파일에 쓰고 바꿔 넣는다. 같은 프로세스의 쓰기는 경로마다 잠금으로 줄 세우고, 다른 프로세스와 부딪히면 조금 기다려 다시 한다.
