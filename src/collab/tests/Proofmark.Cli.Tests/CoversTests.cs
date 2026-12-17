@@ -326,7 +326,7 @@ public sealed class CoversTests
     }
 
     /// <summary>
-    /// covers가 없는 결과 파일(이 기능 전의 엔진이 쓴 것)도 같은 형식 버전으로 읽는다. 리포트 항목에 covers가 없을 뿐 판정은 같다.
+    /// covers가 없는 결과 파일과 ID 목록(이 기능 전의 엔진이 쓴 것)도 같은 형식 버전으로 읽는다. 리포트 항목에 covers가 없을 뿐 판정은 같다.
     /// </summary>
     [TestMethod]
     public void Result_files_without_covers_are_still_read()
@@ -340,7 +340,7 @@ public sealed class CoversTests
             Assert.IsNotNull(CoversOf(before.Entry(Many)), "Precondition: the engine wrote covers.\n" + before.Stdout);
 
             var stripped = 0;
-            foreach (var file in directory.GetFiles("*.result.json"))
+            foreach (var file in directory.GetFiles("*.json"))
             {
                 var root = (JsonObject)JsonNode.Parse(File.ReadAllBytes(file.FullName))!;
                 if (root.Remove("covers")) stripped++;
@@ -349,7 +349,7 @@ public sealed class CoversTests
 
             var after = Report(directory.FullName);
 
-            Assert.AreEqual(2, stripped);
+            Assert.IsGreaterThanOrEqualTo(2, stripped);
             Assert.AreEqual(before.ExitCode, after.ExitCode, after.Stderr);
             Assert.DoesNotContain("covers", after.Stdout);
             foreach (var id in before.Ids) Assert.AreEqual(before.Verdict(id), after.Verdict(id), id);
@@ -378,6 +378,193 @@ public sealed class CoversTests
             var root = (JsonObject)JsonNode.Parse(File.ReadAllBytes(file.FullName))!;
             root["covers"] = JsonNode.Parse(covers);
             File.WriteAllText(file.FullName, root.ToJsonString() + "\n", new UTF8Encoding(false));
+
+            var run = Report(directory.FullName);
+
+            Assert.AreEqual(65, run.ExitCode, $"{shape}: {run.Stdout}\n{run.Stderr}");
+            StringAssert.Contains(run.Stderr, file.Name, shape);
+        }
+        finally
+        {
+            Delete(directory);
+        }
+    }
+
+    // Q425: 어셈블리마다의 ID 목록(*.ids.json)도 property마다 covers를 싣고, verdict가 not-run인 항목도 covers를 보인다.
+    // 초안 밖 가정: ID 목록의 covers는 property ID를 키로, 요구사항 ID 배열(서수 순, 겹침 없음)을 값으로 둔 객체다. [Covers]가 있는
+    // property만 키가 되고, 어느 property에도 [Covers]가 없으면 covers 멤버가 없다.
+
+    const string Ran = "Sample.Covers.Ran";
+
+    static FileInfo ListFile(DirectoryInfo directory) => directory.GetFiles("*.ids.json").Single();
+
+    static FileInfo ResultFile(DirectoryInfo directory, string id) =>
+        directory.GetFiles("*.result.json").Single(f => JsonDocument.Parse(File.ReadAllBytes(f.FullName)).RootElement.GetProperty("id").GetString() == id);
+
+    static void Rewrite(FileInfo file, Action<JsonObject> change)
+    {
+        var root = (JsonObject)JsonNode.Parse(File.ReadAllBytes(file.FullName))!;
+        change(root);
+        File.WriteAllText(file.FullName, root.ToJsonString() + "\n", new UTF8Encoding(false));
+    }
+
+    /// <summary>
+    /// [Covers]를 단 property가 이번 실행에서 돌지 않아도(필터로 일부만 돌림) 리포트 항목은 그 covers를 보인다. 일부만 돌릴 때 요구사항 연결이
+    /// 리포트에서 사라지면 추적하는 쪽이 연결이 끊겼다고 읽는다. ID 목록에는 [Covers]가 있는 property만 키로 있다.
+    /// </summary>
+    [TestMethod]
+    public void Not_run_entry_shows_the_covers_of_the_ID_list()
+    {
+        using var build = Build.Of([new(Many, Passes, Covers: Scrambled), new(Ran, Passes, Covers: ["req~ran~1"]), new(None, Passes)]);
+        var directory = NewDirectory();
+        try
+        {
+            build.RunInto(directory.FullName, [Ran]);
+
+            var run = Report(directory.FullName);
+            using var list = JsonDocument.Parse(File.ReadAllBytes(ListFile(directory).FullName));
+
+            Assert.AreEqual(2, run.ExitCode, run.Stderr);
+            Assert.AreEqual(NotRun, run.Verdict(Many), run.Stdout);
+            CollectionAssert.AreEqual(Sorted, CoversOf(run.Entry(Many)), run.Stdout);
+            CollectionAssert.AreEqual((string[])["id", "covers", "verdict"], run.Entry(Many).EnumerateObject().Select(p => p.Name).ToList(), run.Stdout);
+            CollectionAssert.AreEqual((string[])["id", "verdict"], run.Entry(None).EnumerateObject().Select(p => p.Name).ToList(), run.Stdout);
+            Assert.IsTrue(list.RootElement.TryGetProperty("covers", out var covers) && covers.ValueKind == JsonValueKind.Object, "The ID list carries covers: " + list.RootElement);
+            CollectionAssert.AreEqual((string[])[Many, Ran], covers.EnumerateObject().Select(p => p.Name).ToList(), "Only properties with [Covers], in ordinal order: " + list.RootElement);
+            CollectionAssert.AreEqual(Sorted, covers.GetProperty(Many).EnumerateArray().Select(c => c.GetString()).ToList(), list.RootElement.ToString());
+        }
+        finally
+        {
+            Delete(directory);
+        }
+    }
+
+    /// <summary>어느 property에도 [Covers]가 없으면 ID 목록에도 covers가 없다.</summary>
+    [TestMethod]
+    public void ID_list_without_any_covers_has_no_covers_member()
+    {
+        using var build = Build.Of([new(None, Passes)]);
+        var directory = NewDirectory();
+        try
+        {
+            build.RunInto(directory.FullName);
+            using var list = JsonDocument.Parse(File.ReadAllBytes(ListFile(directory).FullName));
+
+            Assert.IsFalse(list.RootElement.TryGetProperty("covers", out _), list.RootElement.ToString());
+        }
+        finally
+        {
+            Delete(directory);
+        }
+    }
+
+    /// <summary>
+    /// not-run 항목이 든 리포트도 바이트가 정해져 있다. 빌드하고 돌리는 문화권, 병렬 정도, 순서를 바꿔도 같다. 문화권 정렬이 생성기나 CLI에
+    /// 스며들면 대소문자와 숫자의 순서가 바뀐다.
+    /// </summary>
+    [TestMethod]
+    public void Report_with_not_run_covers_is_byte_for_byte_the_same_everywhere()
+    {
+        const string Expected = """
+            {
+              "properties": [
+                {
+                  "id": "Sample.Covers.Many",
+                  "covers": [
+                    "req~Order-total~1",
+                    "req~order-total~10",
+                    "req~order-total~2",
+                    "req~주문-총액~1"
+                  ],
+                  "verdict": "not-run"
+                },
+                {
+                  "id": "Sample.Covers.None",
+                  "verdict": "not-proven",
+                  "red": "missing"
+                }
+              ]
+            }
+
+            """;
+        foreach (var (culture, parallelism, reverse) in ((string, int, bool)[])[("en-US", 1, false), ("tr-TR", 4, true), ("ko-KR", 16, false), ("", 2, true)])
+        {
+            var stdout = WithCulture(culture, () =>
+            {
+                using var build = Build.Of([new(Many, Passes, Covers: Scrambled), new(None, Passes)], note: culture);
+                var directory = NewDirectory();
+                try
+                {
+                    build.RunInto(directory.FullName, [None], parallelism, reverse);
+                    return Report(directory.FullName).Stdout;
+                }
+                finally
+                {
+                    Delete(directory);
+                }
+            });
+
+            Assert.AreEqual(Expected.ReplaceLineEndings("\n"), stdout, $"{culture} x{parallelism} reverse={reverse}");
+        }
+    }
+
+    /// <summary>
+    /// 같은 빌드와 실행의 ID 목록과 결과 파일이 covers를 달리 적으면(손으로 고친 파일, 엔진의 버그) ID 목록을 따른다. 결정: covers는 빌드가
+    /// 컴파일할 때 정한 사실이고, ID 목록은 돌았든 안 돌았든 모든 항목이 가진 하나뿐인 원본이다. 항목마다 원본이 다르면 같은 property가 필터에
+    /// 따라 다른 covers를 보일 수 있다. 목록에 그 property의 키가 없으면 covers가 없다.
+    /// </summary>
+    [TestMethod]
+    [DataRow("another requirement in the list", true)]
+    [DataRow("no covers in the list", false)]
+    public void ID_list_wins_when_it_disagrees_with_the_result_file(string change, bool listHasMany)
+    {
+        using var build = Build.Of([new(Many, Passes, Covers: Scrambled), new(Ran, Passes, Covers: ["req~ran~1"])]);
+        var directory = NewDirectory();
+        try
+        {
+            build.RunInto(directory.FullName);
+            Rewrite(ListFile(directory), root =>
+            {
+                var covers = (JsonObject)root["covers"]!;
+                covers.Remove(Many);
+                if (listHasMany) covers[Many] = new JsonArray("req~list~1");
+            });
+            Rewrite(ResultFile(directory, Many), root => root["covers"] = new JsonArray("req~result~1"));
+
+            var run = Report(directory.FullName);
+
+            Assert.AreEqual(2, run.ExitCode, $"{change}: {run.Stderr}");
+            CollectionAssert.AreEqual(listHasMany ? (string[])["req~list~1"] : null, CoversOf(run.Entry(Many)), $"{change}:\n{run.Stdout}");
+            CollectionAssert.AreEqual((string[])["req~ran~1"], CoversOf(run.Entry(Ran)), $"{change}:\n{run.Stdout}");
+        }
+        finally
+        {
+            Delete(directory);
+        }
+    }
+
+    /// <summary>
+    /// ID 목록의 covers 모양이 틀리면 그 목록은 손댄 것이거나 망가진 것이다. 건너뛰지 않고 결과를 믿을 수 없다고 알린다(65). 목록에 없는 ID의
+    /// covers도 이 엔진이 쓴 목록이 아니다.
+    /// </summary>
+    [TestMethod]
+    [DataRow("an array", "[\"req~a~1\"]")]
+    [DataRow("a string", "\"req~a~1\"")]
+    [DataRow("null", "null")]
+    [DataRow("a string value", "{\"Sample.Covers.Many\":\"req~a~1\"}")]
+    [DataRow("a null value", "{\"Sample.Covers.Many\":null}")]
+    [DataRow("a number inside a value", "{\"Sample.Covers.Many\":[\"req~a~1\",1]}")]
+    [DataRow("null inside a value", "{\"Sample.Covers.Many\":[null]}")]
+    [DataRow("an ID outside the list", "{\"Sample.Covers.Many\":[\"req~a~1\"],\"Sample.Covers.Ghost\":[\"req~a~1\"]}")]
+    public void ID_list_whose_covers_is_malformed_cannot_be_trusted(string shape, string covers)
+    {
+        using var build = Build.Of([new(Many, Passes, Covers: Scrambled)]);
+        var directory = NewDirectory();
+        try
+        {
+            build.RunInto(directory.FullName);
+            var file = ListFile(directory);
+            Rewrite(file, root => root["covers"] = JsonNode.Parse(covers));
 
             var run = Report(directory.FullName);
 
