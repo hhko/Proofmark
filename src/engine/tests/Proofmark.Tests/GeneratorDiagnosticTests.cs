@@ -88,6 +88,7 @@ public sealed partial class GeneratorDiagnosticTests
         // 부르지 않음
         ["empty body", NoCall, "", (string[])[Props("[Proposition]\n    public void P() { }")]],
         ["call only in a helper", NoCall, "", (string[])[Props("[Proposition]\n    public void P() => Helper();\n\n    static void Helper() => Prop.Check(d => { });")]],
+        ["call only to a user method named Check", NoCall, "", (string[])[Props("[Proposition]\n    public void P() => Check(1);\n\n    static void Check(int count) { }")]],
         ["partial method whose implementation does not call", NoCall, "",
             (string[])[Props("[Proposition]\n    public partial void P();", "public partial class OrderProperties"), Props("public partial void P() { }", "public partial class OrderProperties")]],
 
@@ -330,7 +331,8 @@ public sealed partial class GeneratorDiagnosticTests
     /// <summary>
     /// #84: Prop.Check나 Prop.CheckAsync로 쓴 호출이 컴파일 오류로 바인딩되지 않는다. 컴파일러 오류가 이미 그 호출을 설명하므로
     /// "부르지 않는다"(PMG003)나 다른 PMG 진단을 덧붙이지 않는다. 덧붙이면 사람이나 에이전트가 맞는 property를 고치려 든다.
-    /// 호출 이름(Check, CheckAsync)이 의도의 근거다. 받는 쪽(Prop)이 풀리지 않거나 후보가 Proofmark의 진입점이면 그 호출로 본다.
+    /// 호출 이름(Check, CheckAsync)이 의도의 근거다. 받는 쪽(Prop)이 풀리지 않거나, 받는 쪽 없는 이름이 풀리지 않거나(Q413),
+    /// 후보가 Proofmark의 진입점이면 그 호출로 본다.
     /// </summary>
     public static IEnumerable<object[]> UnboundCalls() =>
     [
@@ -369,6 +371,11 @@ public sealed partial class GeneratorDiagnosticTests
             (string[])["using Shop.Extra;\n\nnamespace Shop.Tests;\n\npublic class OrderProperties\n{\n    [Proposition]\n    public void P() => Prop.Check(d => { });\n}\n", "namespace Shop.Extra;\n\npublic static class Prop { }\n"]],
         ["Check through using static", "CS0246",
             (string[])["using static Proofmark.Prop;\n\nnamespace Shop.Tests;\n\npublic class OrderProperties\n{\n    [Proposition]\n    public void P() => Check(Body);\n\n    static void Body(Drawr d) { }\n}\n"]],
+        ["Check through using static with an argument of the wrong type", "CS1503",
+            (string[])["using static Proofmark.Prop;\n\nnamespace Shop.Tests;\n\npublic class OrderProperties\n{\n    [Proposition]\n    public void P() => Check(42);\n}\n"]],
+        // Q413: 받는 쪽 없는 Check가 using static이 없어 풀리지 않으면 CS0103이 빠진 호출을 설명한다
+        ["bare Check without using static", "CS0103", (string[])[Props("[Proposition]\n    public void P() => Check(d => { });")]],
+        ["bare CheckAsync without using static", "CS0103", (string[])[Props("[Proposition]\n    public async Task P() => await CheckAsync((d, _) => Task.CompletedTask);")]],
 
         // 다른 규칙이 볼 자리
         ["unbound call inside an if", "CS0246", (string[])[Props("[Proposition]\n    public void P(bool run) { if (run) Prop.Check(Body); }\n\n    static void Body(Drawr d) { }")]],
@@ -423,7 +430,7 @@ public sealed partial class GeneratorDiagnosticTests
     /// #84: 컴파일 오류가 있어도 Prop.Check로 쓴 호출이 없으면 PMG003은 그대로다. 오류가 다른 곳(다른 메서드, 다른 호출, 도우미,
     /// 다른 property)에 있으면 빠진 호출을 설명하지 않는다. 철자가 틀린 Prop.Chek도 여기에 든다(테스트 에이전트의 판단):
     /// Check로 쓴 호출이 없다는 PMG003의 말이 사실이고, 고칠 곳을 가리킨다. 이름이 Check인 사용자 메서드의 호출이 실패해도,
-    /// 후보가 Proofmark의 진입점이 아니므로 빠진 Prop.Check를 설명하지 않는다.
+    /// 후보가 Proofmark의 진입점이 아니므로 빠진 Prop.Check를 설명하지 않는다. using static이 있어도 사용자 메서드가 가리면 같다(Q413).
     /// </summary>
     public static IEnumerable<object[]> NoCallNextToErrors() =>
     [
@@ -433,6 +440,10 @@ public sealed partial class GeneratorDiagnosticTests
         ["Check misspelled", "CS0117", "Shop.Tests.OrderProperties.P", (string[])[Props("[Proposition]\n    public void P() => Prop.Chek(d => { });")]],
         ["user method named Check called with a wrong argument", "CS1503", "Shop.Tests.OrderProperties.P",
             (string[])[Props("[Proposition]\n    public void P() => Check(\"now\");\n\n    static void Check(int count) { }")]],
+        ["Check body passed to a user method named Check", "CS1660", "Shop.Tests.OrderProperties.P",
+            (string[])[Props("[Proposition]\n    public void P() => Check(d => { });\n\n    static void Check(int count) { }")]],
+        ["user method named Check hiding Prop.Check from using static", "CS1660", "Shop.Tests.OrderProperties.P",
+            (string[])["using static Proofmark.Prop;\n\nnamespace Shop.Tests;\n\npublic class OrderProperties\n{\n    [Proposition]\n    public void P() => Check(d => { });\n\n    static void Check(int count) { }\n}\n"]],
         ["unbound call only in a helper", "CS0246", "Shop.Tests.OrderProperties.P",
             (string[])[Props("[Proposition]\n    public void P() => Helper();\n\n    static void Helper() => Prop.Check(Body);\n\n    static void Body(Drawr d) { }")]],
         ["unbound call in another property", "CS0246", "Shop.Tests.OrderProperties.Q",
