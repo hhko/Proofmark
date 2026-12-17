@@ -1,0 +1,16 @@
+<Project Sdk="MSTest.Sdk/4.5.3">
+  <!--
+    패키지 대신 저장소의 엔진을 프로젝트로 참조한다. 패키지는 Proofmark.targets가 InterceptorsNamespaces를 넣어 주지만,
+    프로젝트 참조에서는 그 파일이 오지 않으므로 직접 넣는다. RedStubs는 tutorial run이 red 기록을 다시 만들 때 고르는 stub 목록이다.
+  -->
+  <PropertyGroup>
+    <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --results-directory $(MSBuildProjectDirectory)/bin/TestResults</TestingPlatformCommandLineArguments>
+    <InterceptorsNamespaces>$(InterceptorsNamespaces);Proofmark.Generated</InterceptorsNamespaces>
+    <RedStubs>zero;negative</RedStubs>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/OrderService/OrderService.csproj" />
+    <ProjectReference Include="../../../../src/engine/src/Proofmark.csproj" />
+    <ProjectReference Include="../../../../src/engine/gen/Proofmark.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>

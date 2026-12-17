@@ -73,6 +73,14 @@ _쓰지 않는 말_: core, runtime
 
 _관련_: Property, Collaboration layer
 
+## Example
+
+`example` · repo
+
+기능을 함께 쓰는 실제 프로젝트 모양의 앱. examples/에 두고 마일스톤마다 자란다. 단계별 설명은 튜토리얼이 맡는다.
+
+_관련_: Tutorial
+
 ## Experiment
 
 `experiment` · engine, collab
@@ -230,6 +238,14 @@ _관련_: Property
 요구사항의 의미가 바뀔 때 사람이 올리는 번호(req~이름~리비전). 측정 장비만 바뀌어도 오르는 정의 버전과 다르다.
 
 _관련_: Requirement, Definition version
+
+## Tutorial
+
+`tutorial` · repo
+
+Proofmark를 배우는 단위. 글과 그 코드를 tutorials/<ID>/에 함께 둔다. 마일스톤의 목표를 한 이야기로 잇는 마일스톤 튜토리얼과, 기능 하나를 익히는 기능 튜토리얼이 있다.
+
+_관련_: Example, Milestone
 
 ## Vacuous property
 

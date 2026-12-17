@@ -212,8 +212,8 @@
       "promise": null,
       "milestone": "0.1.0",
       "question": "튜토리얼의 코드가 지금도 동작하는가?",
-      "definition": "docs/tutorials의 모든 코드 조각이 examples에서 끌어온 것이고, CI에서 빌드, 실행된다",
-      "definitionVersion": 2,
+      "definition": "tutorials의 모든 코드 조각이 같은 튜토리얼 폴더의 코드에서 오고, 튜토리얼과 examples의 코드가 CI에서 빌드, 실행된다",
+      "definitionVersion": 3,
       "instrument": ".github/workflows/ci.yml",
       "baseline": null,
       "subjectRequired": false,
@@ -232,6 +232,13 @@
           "from": "",
           "to": ".github/workflows/ci.yml",
           "reason": "측정 장비가 비어 있었다. CI의 튜토리얼 빌드·실행 단계가 장비다(Q270). 측정 전 변경"
+        },
+        {
+          "date": "2026-12-18",
+          "field": "definition",
+          "from": "docs/tutorials의 모든 코드 조각이 examples에서 끌어온 것이고, CI에서 빌드, 실행된다",
+          "to": "tutorials의 모든 코드 조각이 같은 튜토리얼 폴더의 코드에서 오고, 튜토리얼과 examples의 코드가 CI에서 빌드, 실행된다",
+          "reason": "튜토리얼의 글과 코드를 tutorials/<ID>/에 함께 두기로 했다(Q422, ADR 0007의 지역성). 통합 예제 examples도 CI에서 돈다"
         }
       ]
     },
@@ -242,8 +249,8 @@
       "milestone": "0.2.0",
       "question": "문서만 읽은 LLM 페르소나가 그 마일스톤까지의 튜토리얼 과제를 끝내는가?",
       "definition": "그 마일스톤까지의 모든 튜토리얼(골격의 T1 포함)을 걷는다. 페르소나(지식 시나리오 × 모델·effort) 3종 × k=3회, 두 업체 모델. 성공, 턴, 토큰, 오류, 문서에 없어서 막힌 지점을 기록",
-      "definitionVersion": 2,
-      "instrument": "docs/tutorials",
+      "definitionVersion": 3,
+      "instrument": "tutorials",
       "baseline": null,
       "subjectRequired": true,
       "rule": "absolute",
@@ -272,6 +279,13 @@
           "from": "1",
           "to": "2",
           "reason": "골격은 ux.tutorial-runs로 닫고, 골격의 튜토리얼은 이 기준이 다음 마일스톤부터 함께 걷는다(Q273). 측정 전 변경"
+        },
+        {
+          "date": "2026-12-18",
+          "field": "instrument",
+          "from": "docs/tutorials",
+          "to": "tutorials",
+          "reason": "튜토리얼의 글과 코드를 tutorials/<ID>/에 함께 두기로 했다(Q422, ADR 0007의 지역성)"
         }
       ]
     },
@@ -282,8 +296,8 @@
       "milestone": "0.3.0",
       "question": "페르소나 축이 실제로 사용자를 구분하는가?",
       "definition": "초급·중급·고급 페르소나의 성공률과 막힌 지점 분포가 서로 다른가. ux.persona-walkthrough 실행 결과를 재사용하므로 추가 LLM 비용 없음",
-      "definitionVersion": 1,
-      "instrument": "docs/tutorials",
+      "definitionVersion": 2,
+      "instrument": "tutorials",
       "baseline": null,
       "subjectRequired": true,
       "rule": "absolute",
@@ -294,7 +308,15 @@
       ],
       "reviewWhen": "첫 실행 후",
       "cadence": "on_milestone",
-      "history": [],
+      "history": [
+        {
+          "date": "2026-12-18",
+          "field": "instrument",
+          "from": "docs/tutorials",
+          "to": "tutorials",
+          "reason": "튜토리얼의 글과 코드를 tutorials/<ID>/에 함께 두기로 했다(Q422, ADR 0007의 지역성)"
+        }
+      ],
       "costBudget": {
         "tokens": 0,
         "minutes": 5
@@ -753,8 +775,8 @@
       "milestone": "0.9.0",
       "question": "실제 사람도 페르소나가 본 것과 같은 곳에서 막히는가?",
       "definition": "처음 보는 외부 .NET 개발자 5명이 `tut:first-property`+`tut:agent-handoff`를 30분 think-aloud. 성공률, 치명적 장애, 페르소나 결과와의 일치",
-      "definitionVersion": 1,
-      "instrument": "docs/tutorials",
+      "definitionVersion": 2,
+      "instrument": "tutorials",
       "baseline": null,
       "subjectRequired": false,
       "rule": "absolute",
@@ -780,6 +802,13 @@
           "from": "0.9 착수 전 (5명을 못 구하면 0.9 공개 프리뷰 외부 이슈로 대체)",
           "to": "0.9.0 착수 전 (5명을 못 구하면 0.9.0 공개 프리뷰 외부 이슈로 대체)",
           "reason": "마일스톤 ID를 출시 버전과 같은 SemVer로 바꿨다(Q333, #58). 가리키는 마일스톤과 뜻은 같다"
+        },
+        {
+          "date": "2026-12-18",
+          "field": "instrument",
+          "from": "docs/tutorials",
+          "to": "tutorials",
+          "reason": "튜토리얼의 글과 코드를 tutorials/<ID>/에 함께 두기로 했다(Q422, ADR 0007의 지역성)"
         }
       ]
     },
@@ -790,8 +819,8 @@
       "milestone": "0.9.0",
       "question": "처음 쓰는 사람이 첫 property를 통과시키기까지 걸리는 시간이 짧은가?",
       "definition": "ux.human-calibration 참가자의 `tut:first-property` 첫 green까지 시간 중앙값",
-      "definitionVersion": 1,
-      "instrument": "docs/tutorials",
+      "definitionVersion": 2,
+      "instrument": "tutorials",
       "baseline": null,
       "subjectRequired": false,
       "rule": "absolute",
@@ -809,6 +838,13 @@
           "from": "ux.human-calibration 참가자의 T1 첫 green까지 시간 중앙값",
           "to": "ux.human-calibration 참가자의 `tut:first-property` 첫 green까지 시간 중앙값",
           "reason": "튜토리얼 식별자를 순서(T1~T6)에서 slug로 이전. 의미는 같아 definitionVersion은 그대로(Q73)"
+        },
+        {
+          "date": "2026-12-18",
+          "field": "instrument",
+          "from": "docs/tutorials",
+          "to": "tutorials",
+          "reason": "튜토리얼의 글과 코드를 tutorials/<ID>/에 함께 두기로 했다(Q422, ADR 0007의 지역성)"
         }
       ]
     },
@@ -848,8 +884,8 @@
       "milestone": "0.9.0",
       "question": "오류 메시지가 다음에 할 일을 알려 주는가?",
       "definition": "튜토리얼과 페르소나 실행에서 만난 모든 오류 메시지의 처방 여부",
-      "definitionVersion": 1,
-      "instrument": "docs/tutorials",
+      "definitionVersion": 2,
+      "instrument": "tutorials",
       "baseline": null,
       "subjectRequired": false,
       "rule": "absolute",
@@ -860,7 +896,15 @@
       ],
       "reviewWhen": null,
       "cadence": "on_milestone",
-      "history": []
+      "history": [
+        {
+          "date": "2026-12-18",
+          "field": "instrument",
+          "from": "docs/tutorials",
+          "to": "tutorials",
+          "reason": "튜토리얼의 글과 코드를 tutorials/<ID>/에 함께 두기로 했다(Q422, ADR 0007의 지역성)"
+        }
+      ]
     },
     {
       "id": "pkg.aot",

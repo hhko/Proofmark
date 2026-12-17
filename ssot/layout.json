@@ -224,12 +224,12 @@
     {
       "path": "examples",
       "kind": "source",
-      "purpose": "적용 사례. order-service는 튜토리얼 코드의 원본(공개 학습용). 평가용 정답을 두지 않음"
+      "purpose": "통합 예제. 기능을 함께 쓰는 실제 프로젝트 모양의 앱(공개 학습용). 마일스톤마다 자란다. 평가용 정답을 두지 않음"
     },
     {
-      "path": "docs/tutorials",
+      "path": "tutorials",
       "kind": "source",
-      "purpose": "고객 튜토리얼. <slug>/에(순서는 roadmap.json의 마일스톤 순서를 따름) 본문과 walkthrough/(페르소나 시나리오). 코드는 examples에서 끌어옴"
+      "purpose": "튜토리얼. <ID>/에 글(README.md)과 그 코드를 함께 둔다. 마일스톤 튜토리얼(roadmap.json의 tut: ID)과 기능 튜토리얼(기능 표의 기능 ID) 두 단위. 마일스톤 튜토리얼 폴더의 walkthrough/는 페르소나 시나리오"
     },
     {
       "path": "docs/research",
