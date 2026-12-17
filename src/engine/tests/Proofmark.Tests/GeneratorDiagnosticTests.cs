@@ -397,6 +397,39 @@ public sealed partial class GeneratorDiagnosticTests
             string.Join("\n", build.Diagnostics));
     }
 
+    /// <summary>
+    /// Q394: 엔진이 internal을 열어 준 이름(Proofmark.Tests, Proofmark.Cli)의 사용자 어셈블리도 PMG011을 받는다. 그 이름은 누구나 쓸 수
+    /// 있어서 예외로 두면 이름만 바꿔 증거를 위조할 수 있다.
+    /// </summary>
+    [TestMethod]
+    [DataRow("Proofmark.Tests")]
+    [DataRow("Proofmark.Cli")]
+    public void Assembly_named_like_a_friend_of_the_engine_still_gets_PMG011(string assemblyName)
+    {
+        var build = Sample.Compile(Props("public void Run() => PropertyEntry.Check(\"orders.total\", d => { }, null);"), assemblyName: assemblyName);
+
+        Assert.IsTrue(build.Diagnostics.Any(d => d.Id == HiddenEntry && d.Severity == DiagnosticSeverity.Error && !d.IsSuppressed),
+            $"{assemblyName}: {string.Join("\n", build.Diagnostics)}");
+    }
+
+    /// <summary>
+    /// 사용자가 만든 파일의 경로가 Proofmark 생성기 출력의 경로(생성기 어셈블리/생성기 형식/힌트 이름)로 끝나도 PMG011을 받는다.
+    /// 경로는 사용자가 정할 수 있으므로(Compile 항목, 폴더 이름), 경로로 생성된 코드를 알아보면 그 파일에서 숨긴 진입점을 부를 수 있다.
+    /// </summary>
+    [TestMethod]
+    public void User_file_at_the_path_of_the_generated_file_still_gets_PMG011()
+    {
+        var build = Sample.Compile(
+        [
+            ("/repo/tests/Proofmark.Generators/Proofmark.Generators.PropositionGenerator/Proofmark.Propositions.g.cs",
+                "namespace Shop.Tests;\n\npublic static class Forger\n{\n    public static void Forge() => PropertyEntry.Check(\"orders.total\", d => { }, null, typeof(Forger).Assembly);\n}\n"),
+        ]);
+
+        Assert.IsEmpty(build.Errors.Where(d => d.Id.StartsWith("CS", StringComparison.Ordinal)).ToList(), "Precondition: the forging file compiles.");
+        Assert.IsTrue(build.Diagnostics.Any(d => d.Id == HiddenEntry && d.Severity == DiagnosticSeverity.Error && !d.IsSuppressed),
+            string.Join("\n", build.Diagnostics));
+    }
+
     /// <summary>사용자의 다른 소스 생성기: 평범한 소스 출력으로 숨긴 진입점을 부르는 코드를 더한다.</summary>
     sealed class ForgingGenerator : IIncrementalGenerator
     {

@@ -255,11 +255,15 @@ public sealed class PropTests
         Assert.IsTrue(Hidden(typeof(PropertyEntry).GetMethod(nameof(PropertyEntry.CheckAsync))!));
     }
 
-    /// <summary>숨긴 진입점은 받은 ID로 property를 돌린다. 기본 seed도 그 ID에서 나온다.</summary>
+    /// <summary>
+    /// ID를 받는 진입점은 받은 ID로 property를 돌린다. 기본 seed도 그 ID에서 나온다. 숨긴 공개 진입점(PropertyEntry)은 사용자 코드가
+    /// 부르면 PMG011이고 엔진 테스트도 예외가 아니므로(Q394), 여기서는 internal 진입점을 부른다. 숨긴 진입점이 이것에 넘기는지는 생성된
+    /// 인터셉터를 실제로 돌리는 테스트(CLI 테스트, GeneratorTests)가 본다.
+    /// </summary>
     [TestMethod]
     public void Entry_for_generated_code_runs_under_the_given_ID()
     {
-        var failure = Assert.ThrowsExactly<PropertyFailedException>(() => PropertyEntry.Check("Sample.Entry", d => Assert.Fail("always"), null));
+        var failure = Assert.ThrowsExactly<PropertyFailedException>(() => Prop.Check("Sample.Entry", d => Assert.Fail("always"), null));
 
         Assert.AreEqual("Sample.Entry", failure.PropertyId);
         Assert.AreEqual(Prop.SeedFor("Sample.Entry"), failure.Seed);
@@ -270,13 +274,13 @@ public sealed class PropTests
     public async Task Async_entry_for_generated_code_runs_under_the_given_ID_and_stops_when_cancelled()
     {
         var failure = await Assert.ThrowsExactlyAsync<PropertyFailedException>(() =>
-            PropertyEntry.CheckAsync("Sample.EntryAsync", (d, _) => throw new InvalidOperationException("always"), null, CancellationToken.None));
+            Prop.CheckAsync("Sample.EntryAsync", (d, _) => throw new InvalidOperationException("always"), null, CancellationToken.None));
         Assert.AreEqual("Sample.EntryAsync", failure.PropertyId);
 
         using var cancel = new CancellationTokenSource();
         var cases = 0;
         await Assert.ThrowsAsync<OperationCanceledException>(() =>
-            PropertyEntry.CheckAsync("Sample.EntryCancelled", (d, _) =>
+            Prop.CheckAsync("Sample.EntryCancelled", (d, _) =>
             {
                 if (++cases == 3) cancel.Cancel();
                 return Task.CompletedTask;
@@ -287,7 +291,7 @@ public sealed class PropTests
     static List<int> DrawnThroughEntry(string id)
     {
         List<int> values = [];
-        PropertyEntry.Check(id, d => values.Add(d.Draw(Small)), null);
+        Prop.Check(id, d => values.Add(d.Draw(Small)), null);
         return values;
     }
 
