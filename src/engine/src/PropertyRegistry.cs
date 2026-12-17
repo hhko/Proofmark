@@ -50,6 +50,27 @@ public static class PropertyRegistry
         }
     }
 
+    /// <summary>
+    /// 생성된 코드만 부른다. property ID 하나와 그 코드 해시, [Covers]가 표시한 요구사항 ID를 등록한다(#89). 엔진은 그 property의 결과 파일에
+    /// covers로 적는다. 요구사항 ID는 생성기가 컴파일할 때 읽으므로 실행할 때 특성을 리플렉션으로 읽지 않는다. 코드 해시를 정하지 못했으면 null이다.
+    /// </summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static void Register(Assembly owner, string propertyId, string? codeHash, string[] covers)
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+        ArgumentException.ThrowIfNullOrEmpty(propertyId);
+        ArgumentNullException.ThrowIfNull(covers);
+        if (codeHash is not null) ArgumentException.ThrowIfNullOrEmpty(codeHash);
+        lock (Gate)
+        {
+            AllIds.Add(propertyId);
+            var registered = Owners.GetValue(owner, static assembly => new PropertyOwner(assembly));
+            if (codeHash is null) registered.Add(propertyId);
+            else registered.Add(propertyId, codeHash);
+            registered.Cover(propertyId, covers);
+        }
+    }
+
     /// <summary>등록된 모든 property ID, 서수 순.</summary>
     internal static IReadOnlyCollection<string> Ids
     {
@@ -100,6 +121,26 @@ internal sealed class PropertyOwner(Assembly assembly)
     {
         ids.Add(propertyId);
         codeHashes[propertyId] = codeHash;
+    }
+
+    /// <summary>생성기가 등록한 요구사항 ID, property ID마다 서수 순이고 겹치지 않는다. <see cref="PropertyRegistry"/>의 잠금 아래에서만 바꾼다.</summary>
+    readonly Dictionary<string, SortedSet<string>> covers = [with(StringComparer.Ordinal)];
+
+    /// <summary>property 하나의 요구사항 ID를 더한다. null은 실을 문자열이 없으므로 건너뛴다.</summary>
+    public void Cover(string propertyId, IEnumerable<string?> requirements)
+    {
+        foreach (var requirement in requirements)
+        {
+            if (requirement is null) continue;
+            if (!covers.TryGetValue(propertyId, out var set)) covers[propertyId] = set = [with(StringComparer.Ordinal)];
+            set.Add(requirement);
+        }
+    }
+
+    /// <summary>property 하나의 요구사항 ID, 서수 순. 표시가 없으면 null.</summary>
+    public IReadOnlyList<string>? CoversOf(string propertyId)
+    {
+        lock (PropertyRegistry.Gate) return covers.TryGetValue(propertyId, out var set) && set.Count > 0 ? [.. set] : null;
     }
 
     /// <summary>property 하나의 코드 해시. 등록되지 않았으면 null.</summary>

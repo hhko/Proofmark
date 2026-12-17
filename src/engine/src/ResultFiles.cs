@@ -8,6 +8,7 @@ namespace Proofmark;
 /// property 실행 하나의 결과. 결과 파일에 쓰는 값이고, 모두 결정적이다(시각, 메시지, 스택, 경로가 없다).
 /// Outcome은 이번 실행에서 property에 일어난 일(passed, failed, rejected, cancelled)이고 결과 파일의 outcome에 적는다. 리포트의 verdict(증거의
 /// 판단)와 다른 층이다(Q409). CodeHash는 생성기가 계산한 property의 코드 해시(결과 파일의 codeHash), Assertion은 실패가 단언으로 반증된 것인지다(<see cref="Refutations"/>).
+/// Covers는 [Covers]가 표시한 요구사항 ID(결과 파일의 covers, 서수 순)이고 판정과 관계없이 싣는다.
 /// </summary>
 internal sealed record PropertyResult(
     string Id,
@@ -19,7 +20,8 @@ internal sealed record PropertyResult(
     bool Stale = false,
     ulong? Seed = null,
     string? CodeHash = null,
-    bool Assertion = false)
+    bool Assertion = false,
+    IReadOnlyList<string>? Covers = null)
 {
     public const string Passed = "passed";
     public const string Failed = "failed";
@@ -99,6 +101,13 @@ internal static class ResultFiles
         writer.WriteString("build", owner.Build.ToString("D"));
         writer.WriteString("run", owner.Run.ToString("D"));
         writer.WriteString("id", result.Id);
+        if (result.Covers is { Count: > 0 } covers)
+        {
+            writer.WriteStartArray("covers");
+            foreach (var requirement in covers) writer.WriteStringValue(requirement);
+            writer.WriteEndArray();
+        }
+
         writer.WriteString("outcome", result.Outcome);
         if (result.CodeHash is { } codeHash) writer.WriteString("codeHash", codeHash);
         if (result.Assertion) writer.WriteBoolean("assertion", true);

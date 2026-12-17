@@ -9,11 +9,12 @@ internal sealed record IdList(string File, string Assembly, Guid Build, Guid Run
 
 /// <summary>
 /// 엔진이 쓴 결과 파일 하나. Outcome은 이번 실행에서 일어난 일(passed, failed, rejected, cancelled)이고, 리포트의 verdict는 이것과 red 기록으로
-/// 내린 증거의 판단이다(Q409). CodeHash는 property의 코드 해시, Assertion은 실패가 단언으로 반증된 것인지다.
+/// 내린 증거의 판단이다(Q409). CodeHash는 property의 코드 해시, Assertion은 실패가 단언으로 반증된 것인지다. Covers는 [Covers]가 표시한
+/// 요구사항 ID이고(#89), 이 기능 전의 엔진이 쓴 파일에는 없다.
 /// </summary>
 internal sealed record PropertyOutcome(
     string Id, Guid Build, Guid Run, string Outcome, IReadOnlyList<string>? Counterexample, string? Exception, string? Replay, string? Signature, bool Stale, string? Seed,
-    string? CodeHash, bool Assertion);
+    string? CodeHash, bool Assertion, IReadOnlyList<string>? Covers);
 
 /// <summary>report 한 번의 설정. Project가 없으면 red 기록을 읽지도 쓰지도 않는다.</summary>
 internal sealed record ReportOptions(string Results, string? Project, bool Record, bool Retrofit, bool Gates);
@@ -182,13 +183,15 @@ internal static class Report
         if (happened is not ("passed" or "failed" or "rejected" or "cancelled")) throw new InvalidDataException($"unknown outcome '{happened}'");
         var seed = OptionalString(root, "seed");
         if (seed is not null && !ulong.TryParse(seed, NumberStyles.None, CultureInfo.InvariantCulture, out _)) throw new InvalidDataException($"seed '{seed}' is not a 64-bit number");
-        var counterexample = root.TryGetProperty("counterexample", out _)
-            ? Member(root, "counterexample", JsonValueKind.Array).EnumerateArray().Select(StringValue).ToList()
-            : null;
+        var counterexample = OptionalStrings(root, "counterexample");
         return new(NonEmptyString(Member(root, "id", JsonValueKind.String)), Build(root), RunId(root), happened, counterexample,
             OptionalString(root, "exception"), OptionalString(root, "replay"), OptionalString(root, "signature"), Flag(root, "stale"), seed,
-            OptionalString(root, "codeHash"), Flag(root, "assertion"));
+            OptionalString(root, "codeHash"), Flag(root, "assertion"), OptionalStrings(root, "covers"));
     }
+
+    /// <summary>있으면 문자열 배열이어야 하는 멤버. 없으면 null.</summary>
+    static List<string>? OptionalStrings(JsonElement root, string name) =>
+        root.TryGetProperty(name, out _) ? [.. Member(root, name, JsonValueKind.Array).EnumerateArray().Select(StringValue)] : null;
 
     static bool Flag(JsonElement root, string name) => root.TryGetProperty(name, out var flag) && (flag.ValueKind is JsonValueKind.True or JsonValueKind.False
         ? flag.GetBoolean()
@@ -223,7 +226,7 @@ internal static class Report
 
     /// <summary>
     /// 리포트의 바이트: 두 칸 들여쓰기, LF만, 줄바꿈 하나로 끝. 관문을 끄면 맨 위에 "gates": "off"를 둔다.
-    /// 항목의 필드 순서는 id, verdict, red, counterexample, exception, replay, signature, stale, seed.
+    /// 항목의 필드 순서는 id, covers, verdict, red, counterexample, exception, replay, signature, stale, seed. covers는 결과 파일의 것을 그대로 옮긴다.
     /// 문자열은 따옴표, 역슬래시, 제어 문자, 짝 없는 서로게이트만 이스케이프한다. ID의 '+'나 한글은 그대로 둔다.
     /// </summary>
     static string Json(List<Entry> entries, bool gates)
@@ -233,12 +236,14 @@ internal static class Report
         {
             var (id, outcome, verdict, red) = entries[i];
             json.Append(i == 0 ? "\n" : ",\n").Append("    {\n");
-            List<string> fields = [Field("id", Quote(id)), Field("verdict", Quote(verdict))];
+            List<string> fields = [Field("id", Quote(id))];
+            if (outcome?.Covers is { } covers) fields.Add(Field("covers", Strings(covers)));
+            fields.Add(Field("verdict", Quote(verdict)));
             if (red is not null) fields.Add(Field("red", Quote(red)));
             if (outcome is not null)
             {
                 if (outcome.Counterexample is { } values)
-                    fields.Add(Field("counterexample", values.Count == 0 ? "[]" : "[\n" + string.Join(",\n", values.Select(v => "        " + Quote(v))) + "\n      ]"));
+                    fields.Add(Field("counterexample", Strings(values)));
                 if (outcome.Exception is { } exception) fields.Add(Field("exception", Quote(exception)));
                 if (outcome.Replay is { } replay) fields.Add(Field("replay", Quote(replay)));
                 if (outcome.Signature is { } signature) fields.Add(Field("signature", Quote(signature)));
@@ -253,6 +258,10 @@ internal static class Report
     }
 
     static string Field(string name, string value) => "      " + Quote(name) + ": " + value;
+
+    /// <summary>항목 안의 문자열 배열: 원소마다 한 줄.</summary>
+    static string Strings(IReadOnlyList<string> values) =>
+        values.Count == 0 ? "[]" : "[\n" + string.Join(",\n", values.Select(v => "        " + Quote(v))) + "\n      ]";
 
     static string Quote(string text)
     {

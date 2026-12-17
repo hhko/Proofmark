@@ -192,6 +192,7 @@ internal sealed class PropertyRun
     readonly string? folder;
     readonly bool folderConfigured;
     readonly string? codeHash;
+    readonly IReadOnlyList<string>? covers;
     bool replayPending;
     bool stale;
     int attempts;
@@ -204,7 +205,8 @@ internal sealed class PropertyRun
     List<string> shown = [];
     CaseObservation? observed;
 
-    PropertyRun(string propertyId, ulong seed, int examples, ReplayToken? replay, bool explored, PropertyOwner? owner, (string Path, bool Configured)? folder, string? codeHash)
+    PropertyRun(string propertyId, ulong seed, int examples, ReplayToken? replay, bool explored, PropertyOwner? owner, (string Path, bool Configured)? folder, string? codeHash,
+        IReadOnlyList<string>? covers)
     {
         PropertyId = propertyId;
         Seed = seed;
@@ -217,6 +219,7 @@ internal sealed class PropertyRun
         this.folder = folder?.Path;
         folderConfigured = folder?.Configured ?? false;
         this.codeHash = codeHash;
+        this.covers = covers;
     }
 
     public string PropertyId { get; }
@@ -245,7 +248,7 @@ internal sealed class PropertyRun
         var replay = options.Replay is { } text ? FromOptions(propertyId, text) : FromEnvironment(propertyId);
         var explored = replay is null && options.Explore;
         var seed = replay?.Seed ?? options.Seed ?? (explored ? NewSeed() : Prop.SeedFor(propertyId));
-        return new(propertyId, seed, options.Examples, replay, explored, registered, folder, registered?.CodeHashOf(propertyId));
+        return new(propertyId, seed, options.Examples, replay, explored, registered, folder, registered?.CodeHashOf(propertyId), registered?.CoversOf(propertyId));
     }
 
     /// <summary>코드로 준 토큰. 읽지 못하거나 다른 property의 것이면 사례를 돌리기 전에 거부한다.</summary>
@@ -392,10 +395,11 @@ internal sealed class PropertyRun
     /// <summary>
     /// 결과 파일을 쓴다. PROOFMARK_RESULTS로 정한 폴더를 쓰지 못하면 테스트가 실패해 알 수 있게 예외를 그대로 던진다. 기본 폴더를 쓰지
     /// 못하면 넘긴다(Q390). 테스트 어셈블리 옆을 쓸 수 없는 환경에서도 property는 제 판정을 내고, 리포트에는 결과가 없어 남은 작업이다.
-    /// 같은 실행에서 이 ID가 이미 실패했으면 쓰지 않는다(Q397, <see cref="PropertyOwner.Record"/>).
+    /// 같은 실행에서 이 ID가 이미 실패했으면 쓰지 않는다(Q397, <see cref="PropertyOwner.Record"/>). [Covers]의 요구사항 ID는 판정과 관계없이 싣는다.
     /// </summary>
     void Record(PropertyResult result)
     {
+        result = result with { Covers = covers };
         owner?.Record(folder!, result.Id, result.Outcome is PropertyResult.Failed or PropertyResult.Rejected, () => WriteOrSkip(folderConfigured, () => ResultFiles.Write(folder!, owner, result)));
     }
 

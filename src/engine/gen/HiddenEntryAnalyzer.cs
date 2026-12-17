@@ -23,7 +23,8 @@ namespace Proofmark.Generators;
 /// 가로챈 본문을 그대로 돌리고 그 property의 ID로만 적으므로 위조가 아니다. 같은 호출을 Proofmark 생성기도 가로채므로, 사용자가 같은
 /// 모양을 따로 쓰면 컴파일러가 두 인터셉터를 거부한다.</item>
 /// <item>Register: 모듈 초기화 메서드가 자기 어셈블리와, 이 컴파일의 [Proposition] 메서드의 쓸 수 있는 ID를 상수로 넘긴다. 실제 ID를
-/// 등록할 뿐이다. 코드 해시를 함께 넘기면 그 property의 실제 코드 해시와 같은 상수여야 한다. 다른 값은 red 기록을 다른 본문에 묶는다.</item>
+/// 등록할 뿐이다. 코드 해시를 함께 넘기면 그 property의 실제 코드 해시와 같은 상수(또는 해시 없음인 null)여야 한다. 다른 값은 red 기록을
+/// 다른 본문에 묶는다. 요구사항 ID(covers)는 검사하지 않는다. 사용자가 [Covers]로 적을 수 있는 것 이상을 주지 않기 때문이다.</item>
 /// </list>
 /// 리플렉션은 막지 못한다. nameof는 메서드를 부르거나 잡는 연산이 아니므로 대상이 아니다.
 /// </summary>
@@ -75,7 +76,8 @@ public sealed class HiddenEntryAnalyzer : DiagnosticAnalyzer
         && Argument(call, 1)?.ConstantValue is { HasValue: true, Value: string id }
         && !PropertyIds.IsUnusable(id)
         && propositions.Value.Ids.Contains(id)
-        && (Argument(call, 2) is not { } codeHash || (codeHash.ConstantValue is { HasValue: true, Value: string hash } && propositions.Value.CodeHashes.TryGetValue(id, out var real) && hash == real));
+        && (Argument(call, 2) is not { } codeHash || codeHash.ConstantValue is { HasValue: true, Value: null }
+            || (codeHash.ConstantValue is { HasValue: true, Value: string hash } && propositions.Value.CodeHashes.TryGetValue(id, out var real) && hash == real));
 
     /// <summary>Proofmark 생성기가 쓰는 인터셉터 모양: 가로챈 호출의 property ID, 자기 매개변수, 자기 어셈블리를 넘기는 식 본문 하나.</summary>
     static bool IsInterceptor(IInvocationOperation call, IMethodSymbol method, Compilation compilation, Lazy<Propositions> propositions)
