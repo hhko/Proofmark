@@ -20,7 +20,8 @@ namespace Proofmark.Verdict.Tests;
 /// <item>단언이 아닌 예외(사용자가 일부러 던진 InvalidOperationException 포함)는 red가 아니다.</item>
 /// </list>
 /// 실제 xUnit, NUnit, TUnit 어셈블리 대신 같은 전체 이름의 형식을 샘플에 두어(Frameworks.cs) 네 프레임워크를 한 빌드에서 잰다.
-/// 형식 이름은 xunit.v3.assert 3.2, NUnit 4.0, TUnit.Assertions 1.90의 어셈블리에서 확인했다.
+/// 형식 이름은 xunit.v3.assert 3.2, NUnit 4.0, TUnit.Assertions 1.90의 어셈블리에서 확인했다. xunit.v3.assert 4.0.2의 Assert.Skip이 던지는
+/// SkipException은 XunitException을 상속하므로 단언 표식을 지닌다. 표식만 보면 건너뜀이 red가 된다.
 /// 환경 변수를 바꾸므로 병렬로 돌리지 않는다.
 /// </summary>
 [TestClass]
@@ -51,6 +52,19 @@ public sealed class RefutationTests
             public class ThrowsException : XunitException
             {
                 public ThrowsException(System.Exception actual) : base("Assert.Throws() Failure: Exception type was not an exact match", actual) { }
+            }
+            public class SkipException : XunitException
+            {
+                SkipException(string message) : base(message) { }
+                public static SkipException ForSkip(string reason) => new("$XunitDynamicSkip$" + reason);
+            }
+        }
+
+        namespace Xunit
+        {
+            public static class Assert
+            {
+                public static void Skip(string reason) => throw Xunit.Sdk.SkipException.ForSkip(reason);
             }
         }
 
@@ -166,6 +180,7 @@ public sealed class RefutationTests
         ("NUnit InconclusiveException", "throw new NUnit.Framework.InconclusiveException();", false),
         ("NUnit SuccessException", "throw new NUnit.Framework.SuccessException();", false),
         ("TUnit SkipTestException", "throw new TUnit.Core.Exceptions.SkipTestException();", false),
+        ("xUnit Assert.Skip", """Xunit.Assert.Skip("needs a database");""", false),
         ("TUnit InconclusiveTestException", "throw new TUnit.Core.Exceptions.InconclusiveTestException();", false),
         ("AssertionException in another namespace", "throw new MyCompany.Testing.AssertionException();", false),
         ("AssertFailedException in another namespace", "throw new MyCompany.Testing.AssertFailedException();", false),
@@ -231,5 +246,81 @@ public sealed class RefutationTests
         Assert.AreEqual(NotProven, run.Verdict(SumId), run.Stdout);
         Assert.AreEqual("missing", run.RedOf(SumId), run.Stdout);
         Assert.AreEqual(2, run.ExitCode);
+    });
+
+    /// <summary>
+    /// 사례의 실행 문맥 밖에서 돈 제품 코드가 던진 NotImplementedException. 테스트 서버(ASP.NET의 TestServer는 기본으로 실행 문맥을
+    /// 넘기지 않는다)나 property 앞에서 띄운 호스트의 작업 스레드가 stub의 예외를 삼키고 기본값(오류 응답)을 돌려주면, 단언이 반증한 것처럼
+    /// 보여도 구현이 없어서 생긴 실패다. red로 적으면 구현한 뒤의 통과가 증명됨을 받는다.
+    /// </summary>
+    [TestMethod]
+    [DataRow("server pipeline without the caller's execution context", """
+        public static void Start() { }
+            public static int Add(int a, int b)
+            {
+                var answer = 0;
+                System.Threading.Thread handler;
+                using (System.Threading.ExecutionContext.SuppressFlow())
+                {
+                    handler = new System.Threading.Thread(() =>
+                    {
+                        try { answer = Handle(a, b); }
+                        catch (Exception) { }
+                    });
+                    handler.Start();
+                }
+                handler.Join();
+                return answer;
+            }
+            static int Handle(int a, int b) => throw new NotImplementedException();
+        """)]
+    [DataRow("host worker started before the property", """
+        static System.Collections.Concurrent.BlockingCollection<(int A, int B, TaskCompletionSource<int> Done)>? jobs;
+            public static void Start()
+            {
+                if (jobs is not null) return;
+                var queue = jobs = new();
+                new System.Threading.Thread(() =>
+                {
+                    foreach (var job in queue.GetConsumingEnumerable())
+                    {
+                        try { job.Done.SetResult(Handle(job.A, job.B)); }
+                        catch (Exception error) { job.Done.SetException(error); }
+                    }
+                }) { IsBackground = true }.Start();
+            }
+            public static int Add(int a, int b)
+            {
+                var done = new TaskCompletionSource<int>();
+                jobs!.Add((a, b, done));
+                try { return done.Task.Result; }
+                catch (AggregateException) { return 0; }
+            }
+            static int Handle(int a, int b) => throw new NotImplementedException();
+        """)]
+    public void NotImplementedException_outside_the_case_execution_context_gives_no_red(string where, string stub) => WithRepository((results, project) =>
+    {
+        var members = $$"""
+                [Proposition(Id = "{{SumId}}")]
+                public static void P0()
+                {
+                    Product.Start();
+                    Prop.Check({{SumBody}});
+                }
+
+            """;
+        using (var red = Build.FromSource([(Sample.DefaultPath, Source(stub, members))], [SumId]))
+        {
+            var failure = red.RunInto(results.FullName)[SumId] as PropertyFailedException;
+            Assert.IsInstanceOfType<AssertFailedException>(failure?.InnerException, $"Precondition ({where}): the assertion saw the default answer of the stub.");
+            Assert.AreEqual(1, Report(results.FullName, project.FullName, Record).ExitCode);
+        }
+
+        Assert.IsEmpty(RecordFiles(project), $"{where}: a failure caused by NotImplementedException was recorded as red.");
+        using var green = Build.FromSource([(Sample.DefaultPath, Source("public static void Start() { }\n    " + Impl, members))], [SumId]);
+        var run = Green(green, results, project);
+
+        Assert.AreEqual(NotProven, run.Verdict(SumId), $"{where}:\n{run.Stdout}");
+        Assert.AreEqual(2, run.ExitCode, where);
     });
 }
