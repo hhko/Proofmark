@@ -1,6 +1,8 @@
 using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace Proofmark.Tests;
 
@@ -323,6 +325,130 @@ public sealed partial class GeneratorDiagnosticTests
 
         Assert.IsEmpty(build.Errors, $"{usage}:\n{string.Join("\n", build.Errors)}");
         Assert.IsEmpty(build.ProofmarkDiagnostics, $"{usage}:\n{string.Join("\n", build.ProofmarkDiagnostics)}");
+    }
+
+    /// <summary>
+    /// #84: Prop.Check나 Prop.CheckAsync로 쓴 호출이 컴파일 오류로 바인딩되지 않는다. 컴파일러 오류가 이미 그 호출을 설명하므로
+    /// "부르지 않는다"(PMG003)나 다른 PMG 진단을 덧붙이지 않는다. 덧붙이면 사람이나 에이전트가 맞는 property를 고치려 든다.
+    /// 호출 이름(Check, CheckAsync)이 의도의 근거다. 받는 쪽(Prop)이 풀리지 않거나 후보가 Proofmark의 진입점이면 그 호출로 본다.
+    /// </summary>
+    public static IEnumerable<object[]> UnboundCalls() =>
+    [
+        // 메서드 그룹의 서명에 모르는 형식(이슈의 예)
+        ["method group with an unknown parameter type, expression body", "CS0246",
+            (string[])[Props("[Proposition]\n    public void P() => Prop.Check(Body);\n\n    static void Body(Drawr d) { }")]],
+        ["method group with an unknown parameter type, block body", "CS0246",
+            (string[])[Props("[Proposition]\n    public void P()\n    {\n        var options = new PropertyOptions { Examples = 5 };\n        Prop.Check(Body, options);\n    }\n\n    static void Body(Drawr d) { }")]],
+        ["method group with an unknown parameter type in another file", "CS0246",
+            (string[])[Props("[Proposition]\n    public void P() => Prop.Check(Bodies.Body);"), "namespace Shop.Tests;\n\npublic static class Bodies\n{\n    public static void Body(Drawr d) { }\n}\n"]],
+        ["unknown name passed as the body", "CS0103", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(Body);")]],
+
+        // 람다
+        ["lambda with an unknown parameter type", "CS0246", (string[])[Props("[Proposition]\n    public void P() => Prop.Check((Drawr d) => { });")]],
+        ["lambda body calling an unknown method", "CS0103", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { Save(d); });")]],
+        ["lambda body returning a value", "CS8030", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { return 1; });")]],
+
+        // 인자의 개수, 형식, 이름
+        ["no arguments", "CS7036", (string[])[Props("[Proposition]\n    public void P() => Prop.Check();")]],
+        ["too many arguments", "CS1501", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { }, null, 3);")]],
+        ["argument of the wrong type", "CS1503", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(42);")]],
+        ["unknown named argument", "CS1739", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(bdy: d => { });")]],
+        ["type arguments on a method that is not generic", "CS0308", (string[])[Props("[Proposition]\n    public void P() => Prop.Check<int>(d => { });")]],
+        ["options of an unknown type", "CS0246", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { }, new PropertyOptons());")]],
+
+        // CheckAsync에 없는 겹지정
+        ["CheckAsync with a synchronous body", "CS1593", (string[])[Props("[Proposition]\n    public async Task P() => await Prop.CheckAsync(d => { });")]],
+        ["CheckAsync with a cancellation token of the wrong type", "CS1503",
+            (string[])[Props("[Proposition]\n    public async Task P() => await Prop.CheckAsync((d, _) => Task.CompletedTask, cancellationToken: \"now\");")]],
+        ["CheckAsync method group with an unknown type, returned", "CS0246",
+            (string[])[Props("[Proposition]\n    public Task P() => Prop.CheckAsync(Body);\n\n    static Task Body(Drawr d, System.Threading.CancellationToken cancellationToken) => Task.CompletedTask;")]],
+
+        // 받는 쪽이 풀리지 않음
+        ["Prop misspelled", "CS0103", (string[])[Props("[Proposition]\n    public void P() => Prp.Check(d => { });")]],
+        ["Prop ambiguous with a user type", "CS0104",
+            (string[])["using Shop.Extra;\n\nnamespace Shop.Tests;\n\npublic class OrderProperties\n{\n    [Proposition]\n    public void P() => Prop.Check(d => { });\n}\n", "namespace Shop.Extra;\n\npublic static class Prop { }\n"]],
+        ["Check through using static", "CS0246",
+            (string[])["using static Proofmark.Prop;\n\nnamespace Shop.Tests;\n\npublic class OrderProperties\n{\n    [Proposition]\n    public void P() => Check(Body);\n\n    static void Body(Drawr d) { }\n}\n"]],
+
+        // 다른 규칙이 볼 자리
+        ["unbound call inside an if", "CS0246", (string[])[Props("[Proposition]\n    public void P(bool run) { if (run) Prop.Check(Body); }\n\n    static void Body(Drawr d) { }")]],
+        ["unbound call inside a lambda", "CS0246", (string[])[Props("[Proposition]\n    public void P() { Action run = () => Prop.Check(Body); run(); }\n\n    static void Body(Drawr d) { }")]],
+        ["unbound call in the implementation of a partial method", "CS0246",
+            (string[])[Props("[Proposition]\n    public partial void P();", "public partial class OrderProperties"), Props("public partial void P() => Prop.Check(Body);\n\n    static void Body(Drawr d) { }", "public partial class OrderProperties")]],
+        ["unbound call outside a property", "CS0246", (string[])[Props("public void Run() => Prop.Check(Body);\n\n    static void Body(Drawr d) { }")]],
+    ];
+
+    [TestMethod]
+    [DynamicData(nameof(UnboundCalls))]
+    public void Unbound_call_reports_only_the_compiler_error(string shape, string compilerError, string[] sources) =>
+        AssertOnlyCompilerError(shape, compilerError, Build(sources));
+
+    /// <summary>#84: using Proofmark가 없어 Prop이 풀리지 않는다. 특성은 전체 이름으로 붙였다.</summary>
+    [TestMethod]
+    public void Call_without_the_Proofmark_using_reports_only_the_compiler_error()
+    {
+        const string source = "using System;\n\nnamespace Shop.Tests;\n\npublic class OrderProperties\n{\n    [Proofmark.Proposition]\n    public void P() => Prop.Check(d => { });\n}\n";
+        var compilation = Sample.Compilation([]).AddSyntaxTrees(CSharpSyntaxTree.ParseText(source, Sample.ParseOptions, Sample.DefaultPath, Encoding.UTF8));
+
+        AssertOnlyCompilerError("Prop without its using", "CS0103", Sample.Run(Sample.Driver(), compilation).Build);
+    }
+
+    static void AssertOnlyCompilerError(string shape, string compilerError, SampleBuild build)
+    {
+        Assert.IsTrue(build.Errors.Any(d => d.Id == compilerError), $"{shape}: expected {compilerError}, got:\n{string.Join("\n", build.Diagnostics)}");
+        Assert.IsEmpty(build.ProofmarkDiagnostics, $"{shape}:\n{string.Join("\n", build.ProofmarkDiagnostics)}");
+    }
+
+    /// <summary>#84: 바인딩되지 않은 호출이 PMG003만 끈다. 호출과 상관없는 property 자체의 잘못(async void, 공유 형식, 쓸 수 없는 ID)은 그대로 알린다.</summary>
+    public static IEnumerable<object[]> PropertyMistakesNextToUnboundCalls() =>
+    [
+        ["async void property", AsyncVoidProposition,
+            (string[])[Props("[Proposition]\n    public async void P() => await Prop.CheckAsync(Body);\n\n    static Task Body(Drawr d, System.Threading.CancellationToken cancellationToken) => Task.CompletedTask;")]],
+        ["abstract class", SharedType, (string[])[Props("[Proposition]\n    public void P() => Prop.Check(Body);\n\n    static void Body(Drawr d) { }", "public abstract class OrderProperties")]],
+        ["empty explicit ID", InvalidId, (string[])[Props("[Proposition(Id = \"\")]\n    public void P() => Prop.Check(Body);\n\n    static void Body(Drawr d) { }")]],
+    ];
+
+    [TestMethod]
+    [DynamicData(nameof(PropertyMistakesNextToUnboundCalls))]
+    public void Unbound_call_keeps_other_rules_of_the_property(string mistake, string rule, string[] sources)
+    {
+        var build = Build(sources);
+
+        Assert.IsTrue(build.Errors.Any(d => d.Id == "CS0246"), $"{mistake}: expected CS0246, got:\n{string.Join("\n", build.Diagnostics)}");
+        Assert.IsTrue(build.Diagnostics.Any(d => d.Id == rule), $"{mistake}: expected {rule}, got:\n{string.Join("\n", build.Diagnostics)}");
+        Assert.IsFalse(build.Diagnostics.Any(d => d.Id == NoCall), $"{mistake}:\n{string.Join("\n", build.Diagnostics)}");
+    }
+
+    /// <summary>
+    /// #84: 컴파일 오류가 있어도 Prop.Check로 쓴 호출이 없으면 PMG003은 그대로다. 오류가 다른 곳(다른 메서드, 다른 호출, 도우미,
+    /// 다른 property)에 있으면 빠진 호출을 설명하지 않는다. 철자가 틀린 Prop.Chek도 여기에 든다(테스트 에이전트의 판단):
+    /// Check로 쓴 호출이 없다는 PMG003의 말이 사실이고, 고칠 곳을 가리킨다. 이름이 Check인 사용자 메서드의 호출이 실패해도,
+    /// 후보가 Proofmark의 진입점이 아니므로 빠진 Prop.Check를 설명하지 않는다.
+    /// </summary>
+    public static IEnumerable<object[]> NoCallNextToErrors() =>
+    [
+        ["empty body next to an error elsewhere in the file", "CS0246", "Shop.Tests.OrderProperties.P",
+            (string[])[Props("[Proposition]\n    public void P() { }\n\n    static void Other(Drawr d) { }")]],
+        ["body with an error but no call", "CS0103", "Shop.Tests.OrderProperties.P", (string[])[Props("[Proposition]\n    public void P() { Save(); }")]],
+        ["Check misspelled", "CS0117", "Shop.Tests.OrderProperties.P", (string[])[Props("[Proposition]\n    public void P() => Prop.Chek(d => { });")]],
+        ["user method named Check called with a wrong argument", "CS1503", "Shop.Tests.OrderProperties.P",
+            (string[])[Props("[Proposition]\n    public void P() => Check(\"now\");\n\n    static void Check(int count) { }")]],
+        ["unbound call only in a helper", "CS0246", "Shop.Tests.OrderProperties.P",
+            (string[])[Props("[Proposition]\n    public void P() => Helper();\n\n    static void Helper() => Prop.Check(Body);\n\n    static void Body(Drawr d) { }")]],
+        ["unbound call in another property", "CS0246", "Shop.Tests.OrderProperties.Q",
+            (string[])[Props("[Proposition]\n    public void P() => Prop.Check(Body);\n\n    [Proposition]\n    public void Q() { }\n\n    static void Body(Drawr d) { }")]],
+    ];
+
+    [TestMethod]
+    [DynamicData(nameof(NoCallNextToErrors))]
+    public void Missing_call_still_gets_PMG003_next_to_a_compiler_error(string shape, string compilerError, string property, string[] sources)
+    {
+        var build = Build(sources);
+
+        Assert.IsTrue(build.Errors.Any(d => d.Id == compilerError), $"{shape}: expected {compilerError}, got:\n{string.Join("\n", build.Diagnostics)}");
+        var noCall = build.Diagnostics.Where(d => d.Id == NoCall).ToList();
+        Assert.HasCount(1, noCall, $"{shape}:\n{string.Join("\n", build.Diagnostics)}");
+        Assert.Contains(property, noCall[0].GetMessage(CultureInfo.InvariantCulture), shape);
     }
 
     /// <summary>규칙은 모두 오류이고 기본으로 켜져 있으며, 출시 전 목록(AnalyzerReleases.Unshipped.md)에 같은 순서로 있다. 옛 PMG001은 없다.</summary>
