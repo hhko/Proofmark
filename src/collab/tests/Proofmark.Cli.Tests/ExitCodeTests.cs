@@ -31,13 +31,18 @@ public sealed class ExitCodeTests
         }
     }
 
-    /// <summary>모두 통과하면 0(Q383). red 기록 없이 통과한 property를 2로 바꾸는 일은 #52가 한다.</summary>
+    /// <summary>
+    /// Q383(#52): 모두 통과해도 red 기록이 없으면 증명 아님이고 남은 작업(2)이다. #51은 이 경우를 0으로 두었다. 0은 모두 증명됨일 때만
+    /// 나온다(src/engine/tests/verdict).
+    /// </summary>
     [TestMethod]
-    public void All_passed_exits_0()
+    public void All_passed_without_red_records_exits_2()
     {
         var run = ReportOf(Passing, AlsoPassing);
 
-        Assert.AreEqual(0, run.ExitCode, run.Stderr);
+        Assert.AreEqual(2, run.ExitCode, run.Stderr);
+        Assert.AreEqual(NotProven, run.Verdict(Passing.Id), run.Stdout);
+        Assert.AreEqual(NotProven, run.Verdict(AlsoPassing.Id), run.Stdout);
     }
 
     [TestMethod]
@@ -171,12 +176,21 @@ public sealed class ExitCodeTests
         }
     }
 
-    /// <summary>report는 결과 폴더를 반드시 받는다(Q384). 없으면 사용법 오류다.</summary>
+    /// <summary>
+    /// report는 결과 폴더를 반드시 받는다(Q384). 없으면 사용법 오류다. --record는 --project와 함께만(Q401), --stub은 --record와 함께만
+    /// 쓴다(초안 밖 가정).
+    /// </summary>
     [TestMethod]
     [DataRow("frobnicate")]
     [DataRow("report")]
     [DataRow("report", "--frobnicate")]
     [DataRow("report", "--results")]
+    [DataRow("report", "--project", "folder")]
+    [DataRow("report", "--results", "folder", "--project")]
+    [DataRow("report", "--results", "folder", "--project", "a", "--project", "b")]
+    [DataRow("report", "--results", "folder", "--record")]
+    [DataRow("report", "--results", "folder", "--stub")]
+    [DataRow("report", "--results", "folder", "--project", "folder", "--stub")]
     public void Usage_error_exits_with_a_code_that_is_not_a_verdict(params string[] args)
     {
         var run = RunCli(args);
@@ -191,7 +205,7 @@ public sealed class ExitCodeTests
     [Timeout(300_000, CooperativeCancellation = true)]
     public void CLI_process_exits_with_the_verdict_code()
     {
-        foreach (var (properties, expected) in ((Spec[], int)[])[([Passing], 0), ([Passing, Failing], 1), ([], 2)])
+        foreach (var (properties, expected) in ((Spec[], int)[])[([Passing], 2), ([Passing, Failing], 1), ([], 2)])
         {
             var directory = NewDirectory();
             try

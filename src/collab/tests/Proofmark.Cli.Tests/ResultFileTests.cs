@@ -55,9 +55,9 @@ public sealed class ResultFileTests
 
             Assert.IsTrue(outcomes.All(o => o is null), string.Join("\n", outcomes.OfType<Exception>().Select(e => e.ToString()).Distinct()));
             var run = Report(directory.FullName);
-            Assert.AreEqual(0, run.ExitCode, run.Stderr);
+            Assert.AreEqual(2, run.ExitCode, run.Stderr);
             CollectionAssert.AreEqual((string[])["Sample.Files.Concurrent"], run.Ids);
-            Assert.AreEqual("passed", run.Verdict("Sample.Files.Concurrent"));
+            Assert.AreEqual(NotProven, run.Verdict("Sample.Files.Concurrent"));
         }
         finally
         {
@@ -97,7 +97,7 @@ public sealed class ResultFileTests
         try
         {
             build.RunInto(directory.FullName);
-            Assert.AreEqual("passed", Report(directory.FullName).Verdict(Id), "Precondition: the first run passes.");
+            Assert.AreEqual(NotProven, Report(directory.FullName).Verdict(Id), "Precondition: the first run passes.");
             using var rerun = build.Rerun();
             rerun.SetHook("Cases", 1);
             var outcome = rerun.RunInto(directory.FullName)[Id];
@@ -106,7 +106,7 @@ public sealed class ResultFileTests
             Assert.IsInstanceOfType<PropertyFailedException>(outcome, "Precondition: the second run fails.");
             var run = Report(directory.FullName);
             Assert.AreNotEqual(0, run.ExitCode, run.Stdout);
-            if (run.Stdout.Length > 0) Assert.AreNotEqual("passed", run.Verdict(Id), run.Stdout);
+            if (run.Stdout.Length > 0) Assert.IsFalse(run.Verdict(Id) is NotProven or Proven, run.Stdout);
         }
         finally
         {

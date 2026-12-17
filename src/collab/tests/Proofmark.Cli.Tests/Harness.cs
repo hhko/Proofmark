@@ -23,8 +23,15 @@ internal sealed record CliRun(int ExitCode, string Stdout, string Stderr)
     {
         get
         {
-            using var document = JsonDocument.Parse(Stdout);
-            return document.RootElement.Clone();
+            try
+            {
+                using var document = JsonDocument.Parse(Stdout);
+                return document.RootElement.Clone();
+            }
+            catch (JsonException error)
+            {
+                throw new AssertFailedException($"The standard output is not one JSON report ({error.Message}). Exit code {ExitCode}.\n{Stdout}\n{Stderr}", error);
+            }
         }
     }
 
@@ -54,24 +61,23 @@ internal sealed class Build : IDisposable
 {
     readonly LoadedSample loaded;
     readonly byte[] image;
-    readonly IReadOnlyList<Spec> specs;
     readonly Dictionary<string, MethodInfo> methods = [with(StringComparer.Ordinal)];
     readonly List<string> ids = [];
     readonly string name;
 
-    Build(byte[] image, IReadOnlyList<Spec> specs, string name)
+    /// <summary><paramref name="propertyIds"/>의 i번째 ID는 Built.Props의 메서드 P{i}의 것이다.</summary>
+    Build(byte[] image, IReadOnlyList<string> propertyIds, string name)
     {
         this.image = image;
-        this.specs = specs;
         this.name = name;
         var context = new System.Runtime.Loader.AssemblyLoadContext($"proofmark-sample-{name}", isCollectible: true);
         loaded = new LoadedSample(context, context.LoadFromStream(new MemoryStream(image)));
         loaded.Initialize();
         var props = loaded.Assembly.GetType("Built.Props")!;
-        for (var i = 0; i < specs.Count; i++)
+        for (var i = 0; i < propertyIds.Count; i++)
         {
-            methods[specs[i].Id] = props.GetMethod($"P{i}")!;
-            ids.Add(specs[i].Id);
+            methods[propertyIds[i]] = props.GetMethod($"P{i}", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!;
+            ids.Add(propertyIds[i]);
         }
     }
 
@@ -102,16 +108,26 @@ internal sealed class Build : IDisposable
         }
 
         source.AppendLine("}");
-        var compiled = Sample.Compile(source.ToString(), assemblyName: assemblyName);
+        return FromSource([(Sample.DefaultPath, source.ToString())], [.. specs.Select(s => s.Id)], assemblyName);
+    }
+
+    /// <summary>
+    /// 손으로 쓴 소스 파일들을 사용자 테스트 프로젝트처럼 컴파일한다. 소스는 정적 클래스 Built.Props에 [Proposition] 메서드 P0, P1, ...을
+    /// 두고, <paramref name="propertyIds"/>의 i번째가 P{i}의 property ID다. 본문의 모양(공백, 주석, 줄바꿈, 파일 경로)을 그대로 두어야 하는
+    /// 테스트가 쓴다.
+    /// </summary>
+    public static Build FromSource(IEnumerable<(string Path, string Source)> files, IReadOnlyList<string> propertyIds, string assemblyName = "Sample")
+    {
+        var compiled = Sample.Compile(files, assemblyName);
         Assert.IsEmpty(compiled.Errors, string.Join("\n", compiled.Errors));
         using var image = new MemoryStream();
         var emitted = compiled.Output.Emit(image);
         Assert.IsTrue(emitted.Success, string.Join("\n", emitted.Diagnostics));
-        return new(image.ToArray(), specs, assemblyName);
+        return new(image.ToArray(), propertyIds, assemblyName);
     }
 
     /// <summary>같은 빌드의 새 실행: 같은 바이트(같은 MVID)를 새 문맥에 불러온다. Hooks도 새로 시작한다.</summary>
-    public Build Rerun() => new(image, specs, name);
+    public Build Rerun() => new(image, ids, name);
 
     /// <summary>이 빌드의 MVID. 결과 파일이 빌드를 알아보는 값이다.</summary>
     public Guid Mvid => loaded.Assembly.ManifestModule.ModuleVersionId;
@@ -175,14 +191,26 @@ internal static class Harness
     public const string ResultsVariable = "PROOFMARK_RESULTS";
     public const string ReplayVariable = "PROOFMARK_REPLAY";
 
-    /// <summary>리포트 항목에 올 수 있는 필드: 결정적인 값만(`ADR draft-engine-entry`의 실패 메시지).</summary>
+    /// <summary>
+    /// 리포트 항목에 올 수 있는 필드: 결정적인 값만(`ADR draft-engine-entry`의 실패 메시지). "red"는 통과한 property의 red 기록 상태다
+    /// (#52, 초안 밖 가정: 증명됨이면 "recorded"나 "stub", 증명 아님이면 "missing"이나 "outdated").
+    /// </summary>
     public static readonly HashSet<string> AllowedFields =
     [
-        with(StringComparer.Ordinal), "id", "verdict", "counterexample", "exception", "replay", "signature", "stale", "seed",
+        with(StringComparer.Ordinal), "id", "verdict", "red", "counterexample", "exception", "replay", "signature", "stale", "seed",
     ];
 
     /// <summary>ID 목록에 있지만 이 빌드의 결과가 없는 property의 판정(남은 작업).</summary>
     public const string NotRun = "not-run";
+
+    /// <summary>이번 실행에서 통과했고, 지금의 본문에 묶인 유효한 red 기록이 있다(`ADR draft-evidence-record`). 종료 코드 0을 허락하는 유일한 판정이다.</summary>
+    public const string Proven = "proven";
+
+    /// <summary>이번 실행에서 통과했지만 유효한 red 기록이 없다(Q383). 남은 작업(2)이다.</summary>
+    public const string NotProven = "not-proven";
+
+    /// <summary>검사한 사례가 하나도 없다. 테스트는 실패하고 리포트는 1이다.</summary>
+    public const string Rejected = "rejected";
 
     public static DirectoryInfo NewDirectory() => Directory.CreateTempSubdirectory("proofmark-results-");
 
@@ -191,8 +219,14 @@ internal static class Harness
         if (directory.Exists) directory.Delete(recursive: true);
     }
 
-    /// <summary>CLI의 report를 프로세스 안에서 부른다.</summary>
+    /// <summary>CLI의 report를 프로세스 안에서 부른다. red 기록을 읽거나 쓸 테스트 프로젝트를 주지 않는다.</summary>
     public static CliRun Report(string directory) => RunCli("report", "--results", directory);
+
+    /// <summary>
+    /// 테스트 프로젝트 폴더(<paramref name="project"/>)를 주고 report를 부른다. CLI는 그 폴더의 .proofmark/red/에서 red 기록을 읽는다.
+    /// <paramref name="flags"/>에 --record가 있을 때만 이번 실행에서 단언으로 반증된 실패를 그곳에 red 기록으로 쓴다(Q401).
+    /// </summary>
+    public static CliRun Report(string directory, string project, params string[] flags) => RunCli(["report", "--results", directory, "--project", project, .. flags]);
 
     public static CliRun RunCli(params string[] args)
     {
@@ -306,23 +340,23 @@ internal static class Harness
     /// <summary>같은 결과 폴더에 쓰는 두 번째 테스트 어셈블리(MixedB).</summary>
     public static IReadOnlyList<Spec> MixedB { get; } = [new("Sample.Report.CASE", Throws)];
 
-    /// <summary>Mixed의 property마다 기대하는 판정.</summary>
+    /// <summary>Mixed의 property마다 기대하는 판정. red 기록 없이 돌리므로 통과한 property는 증명 아님이다(Q383).</summary>
     public static IReadOnlyDictionary<string, string> MixedVerdicts { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        ["Sample.Report.Passing"] = "passed",
+        ["Sample.Report.Passing"] = NotProven,
         ["Sample.Report.Failing"] = "failed",
         ["Sample.Report.Values"] = "failed",
-        ["Sample.Report.NothingChecked"] = "failed",
-        ["Sample.Report.주문+총액"] = "passed",
-        ["Sample.Report.case"] = "passed",
+        ["Sample.Report.NothingChecked"] = Rejected,
+        ["Sample.Report.주문+총액"] = NotProven,
+        ["Sample.Report.case"] = NotProven,
         ["Sample.Report.CASE"] = "failed",
-        ["Sample.Report.é"] = "passed",
+        ["Sample.Report.é"] = NotProven,
         ["Sample.Report.é"] = "failed",
-        ["CON"] = "passed",
+        ["CON"] = NotProven,
         ["Sample.Report/slash\\back:colon*star?q\"quote<lt>gt|pipe"] = "failed",
-        ["Sample.Report.ends with a dot."] = "passed",
+        ["Sample.Report.ends with a dot."] = NotProven,
         ["Sample.Report." + new string('x', 400)] = "failed",
-        ["Sample.Report.Outer+Inner.M`1(System.Int32,System.String[])"] = "passed",
+        ["Sample.Report.Outer+Inner.M`1(System.Int32,System.String[])"] = NotProven,
     };
 
     static readonly Lazy<(Build A, Build B)> MixedBuilds = new(() => (Build.Of(MixedA, "MixedA"), Build.Of(MixedB, "MixedB")));

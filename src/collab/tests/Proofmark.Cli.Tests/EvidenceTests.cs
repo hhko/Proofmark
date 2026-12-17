@@ -38,7 +38,7 @@ public sealed class EvidenceTests
             var run = Report(directory.FullName);
 
             Assert.AreEqual(2, run.ExitCode, run.Stdout);
-            Assert.AreEqual("passed", run.Verdict(P));
+            Assert.AreEqual(NotProven, run.Verdict(P));
             Assert.AreEqual(NotRun, run.Verdict(Q));
             CollectionAssert.AreEquivalent((string[])["id", "verdict"], run.Entry(Q).EnumerateObject().Select(p => p.Name).ToList());
         }
@@ -66,7 +66,7 @@ public sealed class EvidenceTests
 
             Assert.AreEqual(2, run.ExitCode, run.Stdout);
             Assert.AreEqual(NotRun, run.Verdict(P));
-            Assert.AreEqual("passed", run.Verdict(Q));
+            Assert.AreEqual(NotProven, run.Verdict(Q));
         }
         finally
         {
@@ -88,7 +88,7 @@ public sealed class EvidenceTests
             var run = Report(directory.FullName);
 
             Assert.AreEqual(2, run.ExitCode, run.Stdout);
-            Assert.AreEqual("passed", run.Verdict(P));
+            Assert.AreEqual(NotProven, run.Verdict(P));
             Assert.AreEqual(NotRun, run.Verdict(Q));
         }
         finally
@@ -142,9 +142,10 @@ public sealed class EvidenceTests
             var afterFull = Report(directory.FullName);
 
             Assert.AreEqual(2, afterFilter.ExitCode, afterFilter.Stdout);
-            Assert.AreEqual(0, afterFull.ExitCode, afterFull.Stdout);
-            Assert.AreEqual("passed", afterFull.Verdict(P));
-            Assert.AreEqual("passed", afterFull.Verdict(Q));
+            // Q383(#52): red 기록 없이 통과한 property는 증명 아님이라 0이 아니라 2다. 필터의 남은 작업(not-run)은 사라진다.
+            Assert.AreEqual(2, afterFull.ExitCode, afterFull.Stdout);
+            Assert.AreEqual(NotProven, afterFull.Verdict(P));
+            Assert.AreEqual(NotProven, afterFull.Verdict(Q));
         }
         finally
         {
@@ -198,7 +199,7 @@ public sealed class EvidenceTests
             var run = Report(directory.FullName);
 
             Assert.AreEqual(NotRun, run.Verdict(P), run.Stdout);
-            Assert.AreEqual("passed", run.Verdict(Q));
+            Assert.AreEqual(NotProven, run.Verdict(Q));
             Assert.AreEqual(2, run.ExitCode);
         }
         finally
@@ -227,7 +228,9 @@ public sealed class EvidenceTests
             var run = Report(directory.FullName);
 
             CollectionAssert.AreEqual((string[])[P], run.Ids, run.Stdout);
-            Assert.AreEqual(0, run.ExitCode);
+            // Q383(#52): 통과한 P는 red 기록이 없어 2다. 목록 밖의 실패가 섞이면 1이 된다.
+            Assert.AreEqual(2, run.ExitCode, run.Stdout);
+            Assert.AreEqual(NotProven, run.Verdict(P));
         }
         finally
         {
@@ -255,11 +258,14 @@ public sealed class EvidenceTests
             rebuilt.RunInto(directory.FullName, ["Sample.Evidence.New"]);
             var afterRebuild = Report(directory.FullName);
 
-            Assert.AreEqual(0, bothBuilt.ExitCode, bothBuilt.Stdout);
+            // Q383(#52): red 기록 없이 통과한 property만 있으므로 2다.
+            Assert.AreEqual(2, bothBuilt.ExitCode, bothBuilt.Stdout);
+            Assert.AreEqual(NotProven, bothBuilt.Verdict(P));
+            Assert.AreEqual(NotProven, bothBuilt.Verdict(Q));
             CollectionAssert.AreEqual((string[])[P, Q], bothBuilt.Ids);
             Assert.AreEqual(NotRun, afterRebuild.Verdict(P), afterRebuild.Stdout);
-            Assert.AreEqual("passed", afterRebuild.Verdict(Q), "A rebuild of FirstTests must not void the evidence of SecondTests.");
-            Assert.AreEqual("passed", afterRebuild.Verdict("Sample.Evidence.New"));
+            Assert.AreEqual(NotProven, afterRebuild.Verdict(Q), "A rebuild of FirstTests must not void the evidence of SecondTests.");
+            Assert.AreEqual(NotProven, afterRebuild.Verdict("Sample.Evidence.New"));
             Assert.AreEqual(2, afterRebuild.ExitCode);
         }
         finally
@@ -311,7 +317,7 @@ public sealed class EvidenceTests
 
             Assert.IsNull(outcome, $"{outcome}");
             Assert.AreEqual(2, run.ExitCode, run.Stdout + run.Stderr);
-            Assert.IsFalse(run.Stdout.Contains("\"passed\"", StringComparison.Ordinal), run.Stdout);
+            Assert.IsFalse(run.Stdout.Contains($"\"{NotProven}\"", StringComparison.Ordinal) || run.Stdout.Contains($"\"{Proven}\"", StringComparison.Ordinal), run.Stdout);
         }
         finally
         {
@@ -354,7 +360,7 @@ public sealed class EvidenceTests
             Assert.IsTrue(folder.Exists, folder.FullName);
             var run = Report(folder.FullName);
 
-            Assert.AreEqual("passed", run.Verdict(P), run.Stdout);
+            Assert.AreEqual(NotProven, run.Verdict(P), run.Stdout);
             Assert.AreEqual(NotRun, run.Verdict(Q), "The ID list must be written there too.");
         }
         finally
@@ -379,7 +385,9 @@ public sealed class EvidenceTests
         {
             before.RunInto(directory.FullName, [ShopBuild.Total, ShopBuild.Other]);
             var first = Report(directory.FullName);
-            Assert.AreEqual(0, first.ExitCode, "Precondition: the correct product passes.\n" + first.Stdout);
+            // Q383(#52): red 기록이 없으므로 맞는 제품의 통과도 0이 아니라 증명 아님(2)이다.
+            Assert.AreEqual(NotProven, first.Verdict(ShopBuild.Total), "Precondition: the correct product passes.\n" + first.Stdout);
+            Assert.AreEqual(2, first.ExitCode, first.Stdout);
             Assert.AreNotEqual(before.ProductMvid, after.ProductMvid, "Precondition: the product changed.");
             Assert.AreEqual(before.TestMvid, after.TestMvid,
                 "The test assembly got a new MVID when only a product method body changed, so this setup does not reproduce the false green; the scenario needs a different setup.");
@@ -390,7 +398,7 @@ public sealed class EvidenceTests
             var run = Report(directory.FullName);
 
             Assert.AreEqual(NotRun, run.Verdict(ShopBuild.Total), "The report counted the pass from before the product change.\n" + run.Stdout);
-            Assert.AreEqual("passed", run.Verdict(ShopBuild.Other));
+            Assert.AreEqual(NotProven, run.Verdict(ShopBuild.Other));
             Assert.AreEqual(2, run.ExitCode);
         }
         finally

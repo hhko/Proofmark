@@ -1,0 +1,23 @@
+<Project Sdk="MSTest.Sdk/4.5.3">
+  <!--
+    측정 장비 src/engine/tests/verdict(crit:flow.thin-verdict). 세 판정(red 없이 통과는 증명 아님, 검사 0회는 거부, red 다음 green은
+    증명됨)과 red 기록(ADR draft-evidence-record)을 사용자가 보는 길 그대로 잰다. 사용자 테스트 어셈블리를 소스 생성기와 함께 실제로
+    컴파일해 돌리고, CLI의 report가 쓰는 리포트, 종료 코드, 테스트 프로젝트의 .proofmark/red/를 본다. 판정은 리포트로만 보이므로
+    엔진 컴포넌트의 장비지만 CLI를 참조한다. 작업대는 엔진 테스트의 Sample.cs와 CLI 테스트의 Harness.cs를 링크해 함께 쓴다.
+  -->
+  <PropertyGroup>
+    <RootNamespace>Proofmark.Verdict.Tests</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <!-- 결과 폴더를 저장소 루트(TestResults/)가 아니라 프로젝트의 bin 아래에 둔다. -->
+    <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --results-directory $(MSBuildProjectDirectory)/bin/TestResults</TestingPlatformCommandLineArguments>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Proofmark.csproj" />
+    <ProjectReference Include="../../../collab/src/Proofmark.Cli.csproj" />
+    <!-- 작업대가 생성기 어셈블리를 불러와 샘플에 붙인다. 이 프로젝트 자신에는 분석기로 붙이지 않는다. -->
+    <ProjectReference Include="../../gen/Proofmark.Generators.csproj" ReferenceOutputAssembly="true" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
+    <Compile Include="../Proofmark.Tests/Sample.cs" Link="Sample.cs" />
+    <Compile Include="../../../collab/tests/Proofmark.Cli.Tests/Harness.cs" Link="Harness.cs" />
+  </ItemGroup>
+</Project>
