@@ -562,7 +562,8 @@ public sealed class ReplayTokenTests
             Assert.IsTrue(positions.All(p => p >= 0), $"{string.Join(", ", positions)}\n{message}");
             CollectionAssert.AreEqual(positions.Order().ToList(), positions.ToList(), message);
             Assert.IsFalse(message.Contains(drawn.Price.ToString(CultureInfo.CurrentCulture), StringComparison.Ordinal), message);
-            var replayLine = message.Split('\n')[^1];
+            // 재현 명령은 사람이 읽는 마지막 줄이다. 실행기가 안쪽 예외를 같은 줄에 잇지 않도록 메시지가 줄바꿈으로 끝나는 것은 허용한다.
+            var replayLine = message.TrimEnd('\n').Split('\n')[^1];
             StringAssert.Contains(replayLine, $"dotnet test -e {ReplayVariable}={token}");
             Assert.IsFalse(replayLine.TrimStart().StartsWith(ReplayVariable + "=", StringComparison.Ordinal), $"Not every shell accepts a leading assignment: {replayLine}");
         }
