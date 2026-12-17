@@ -155,6 +155,14 @@ _관련_: Vision, Release criterion
 
 _관련_: Identifier, ADR
 
+## Outcome
+
+`outcome` · engine
+
+한 실행에서 property 하나에 일어난 일. 통과, 실패, 검사 0회로 거부, 취소 가운데 하나이고 엔진이 결과 파일에 적는다. 증거로 믿을 만한지는 말하지 않는다.
+
+_관련_: Verdict, Property
+
 ## Property
 
 `property` · engine, collab
@@ -206,6 +214,14 @@ _관련_: Requirement, Definition version
 구현이 무엇이든 참이거나 아무것도 검사하지 않는 property. 전제 조건이 모든 입력을 걸러 검사가 한 번도 돌지 않는 property가 그 예다. 약속 2가 거부한다.
 
 _관련_: Property, False green
+
+## Verdict
+
+`verdict` · collab
+
+Outcome과 red 기록을 보고 내리는 판정. 통과가 red 뒤에 왔을 때만 '증명됨'이고, red가 없거나 낡았으면 '증명 아님'이다. 리포트와 종료 코드가 이것을 전한다.
+
+_관련_: Outcome, Red, False green
 
 ## Vision
 
