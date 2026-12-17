@@ -62,7 +62,7 @@ public sealed class PropositionGenerator : IIncrementalGenerator
 
     internal static string? CalledName(ExpressionSyntax expression) => expression switch
     {
-        IdentifierNameSyntax name => name.Identifier.ValueText,
+        SimpleNameSyntax name => name.Identifier.ValueText,
         MemberAccessExpressionSyntax access => access.Name.Identifier.ValueText,
         _ => null,
     };
@@ -120,13 +120,34 @@ public sealed class PropositionGenerator : IIncrementalGenerator
     static CallModel? DescribeCall(GeneratorSyntaxContext syntax, CancellationToken cancellationToken)
     {
         var call = (InvocationExpressionSyntax)syntax.Node;
-        if (syntax.SemanticModel.GetSymbolInfo(call, cancellationToken).Symbol is not IMethodSymbol entry || !IsPublicEntry(entry)) return null;
-
-        var owner = Owner(syntax.SemanticModel, call, cancellationToken);
+        var model = syntax.SemanticModel;
+        var info = model.GetSymbolInfo(call, cancellationToken);
+        var owner = Owner(model, call, cancellationToken);
         var ownerKey = owner is not null && IsProposition(owner) ? Key(owner) : null;
-        var misplaced = ownerKey is null ? null : CallPlacement.Misplacement(call, entry.Name == "CheckAsync", syntax.SemanticModel, cancellationToken);
-        var interceptable = syntax.SemanticModel.GetInterceptableLocation(call, cancellationToken);
-        return new(entry.Name, ownerKey, misplaced, interceptable?.Version ?? 0, interceptable?.Data, ValueLocation.Of(call.GetLocation()));
+        if (info.Symbol is not IMethodSymbol entry)
+        {
+            return IsUnboundEntry(call, info, model, cancellationToken)
+                ? new(CalledName(call.Expression)!, ownerKey, null, 0, null, ValueLocation.Of(call.GetLocation()), Unbound: true)
+                : null;
+        }
+
+        if (!IsPublicEntry(entry)) return null;
+        var misplaced = ownerKey is null ? null : CallPlacement.Misplacement(call, entry.Name == "CheckAsync", model, cancellationToken);
+        var interceptable = model.GetInterceptableLocation(call, cancellationToken);
+        return new(entry.Name, ownerKey, misplaced, interceptable?.Version ?? 0, interceptable?.Data, ValueLocation.Of(call.GetLocation()), Unbound: false);
+    }
+
+    /// <summary>
+    /// 컴파일 오류로 바인딩되지 않은 진입점 호출(#84): 후보에 공개 진입점이 있거나(인자, 본문, 형식 인자의 오류), 받는 쪽 이름이 풀리지
+    /// 않는다(Prop을 모르거나 모호하다). 컴파일러 오류가 이미 그 호출을 설명하므로 PMG 진단을 덧붙이지 않는다. 받는 쪽이 풀렸는데 후보가
+    /// Proofmark의 것이 아니면(사용자 Check) 진입점 호출로 보지 않는다.
+    /// </summary>
+    static bool IsUnboundEntry(InvocationExpressionSyntax call, SymbolInfo info, SemanticModel model, CancellationToken cancellationToken)
+    {
+        if (info.CandidateSymbols.OfType<IMethodSymbol>().Any(IsPublicEntry)) return true;
+        return call.Expression is MemberAccessExpressionSyntax { Expression: var receiver }
+            && model.GetSymbolInfo(receiver, cancellationToken).Symbol is null
+            && model.GetTypeInfo(receiver, cancellationToken).Type is null or { TypeKind: TypeKind.Error };
     }
 
     /// <summary>공개 진입점 Proofmark.Prop.Check와 CheckAsync. 엔진 테스트가 쓰는 internal 겹지정은 ID를 직접 받으므로 대상이 아니다.</summary>
@@ -158,6 +179,9 @@ public sealed class PropositionGenerator : IIncrementalGenerator
         if (propositions.IsEmpty && calls.IsEmpty) return;
 
         HashSet<string> derived = [with(StringComparer.Ordinal), .. baseTypes];
+        // 바인딩되지 않은 호출은 컴파일러 오류가 설명하므로 PMG001, PMG002, PMG008을 내지 않고, 그 property의 PMG003만 끈다(#84).
+        HashSet<string> unboundOwners = [with(StringComparer.Ordinal), .. calls.Where(c => c.Unbound && c.OwnerKey is not null).Select(c => c.OwnerKey!)];
+        calls = [.. calls.Where(c => !c.Unbound)];
         var callsByOwner = calls.Where(c => c.OwnerKey is not null).GroupBy(c => c.OwnerKey!, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.OrderBy(c => c.Where.Path, StringComparer.Ordinal).ThenBy(c => c.Where.Span.Start).ToList(), StringComparer.Ordinal);
 
@@ -194,7 +218,11 @@ public sealed class PropositionGenerator : IIncrementalGenerator
             }
 
             var own = callsByOwner.TryGetValue(proposition.Key, out var found) ? found : [];
-            if (own.Count == 0)
+            if (own.Count == 0 && unboundOwners.Contains(proposition.Key))
+            {
+                ok = false;
+            }
+            else if (own.Count == 0)
             {
                 output.ReportDiagnostic(Diagnostic.Create(Rules.NoCall, proposition.Where.ToLocation(), proposition.Id));
                 ok = false;
@@ -353,5 +381,6 @@ internal sealed record PropositionModel(
 /// <summary>
 /// 공개 진입점 호출 하나. OwnerKey는 호출을 담은 [Proposition] 메서드의 Key이고, [Proposition] 밖이면 null이다.
 /// Misplaced는 PMG008의 이유다. Version과 Data는 컴파일러가 정한 가로챌 위치이고 파일 내용의 체크섬을 담는다.
+/// Unbound는 컴파일 오류로 바인딩되지 않은 호출인지다. 그런 호출은 PMG003만 끄고 가로채지 않는다.
 /// </summary>
-internal sealed record CallModel(string Entry, string? OwnerKey, string? Misplaced, int Version, string? Data, ValueLocation Where);
+internal sealed record CallModel(string Entry, string? OwnerKey, string? Misplaced, int Version, string? Data, ValueLocation Where, bool Unbound);
