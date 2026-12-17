@@ -46,8 +46,10 @@ public sealed class PropositionGenerator : IIncrementalGenerator
             .Where(static key => key is not null)
             .Select(static (key, _) => key!);
 
-        var all = propositions.Collect().Combine(calls.Collect()).Combine(baseTypes.Collect());
-        context.RegisterSourceOutput(all, static (output, found) => Emit(output, found.Left.Left, found.Left.Right, found.Right));
+        // 본문 해시는 본문이 닿는 다른 파일의 코드도 덮으므로(Q406) 컴파일 전체에서 계산한다. 호출 하나의 구문 트리만 보면 다른 파일의 고침에
+        // 증분 캐시가 낡은 해시를 내준다.
+        var all = propositions.Collect().Combine(calls.Collect()).Combine(baseTypes.Collect()).Combine(context.CompilationProvider);
+        context.RegisterSourceOutput(all, static (output, found) => Emit(output, found.Left.Left.Left, found.Left.Left.Right, found.Left.Right, found.Right));
 
         // PMG009는 [Proposition] 밖(필드, 도우미, 다른 파일)의 본문도 Prop.Check로 넘어올 수 있어 컴파일 전체에서 본다(Q378).
         var unobservable = context.SyntaxProvider.CreateSyntaxProvider(
@@ -124,8 +126,7 @@ public sealed class PropositionGenerator : IIncrementalGenerator
         var ownerKey = owner is not null && IsProposition(owner) ? Key(owner) : null;
         var misplaced = ownerKey is null ? null : CallPlacement.Misplacement(call, entry.Name == "CheckAsync", syntax.SemanticModel, cancellationToken);
         var interceptable = syntax.SemanticModel.GetInterceptableLocation(call, cancellationToken);
-        var body = ownerKey is null ? null : BodyHashes.Of(call);
-        return new(entry.Name, ownerKey, misplaced, interceptable?.Version ?? 0, interceptable?.Data, body, ValueLocation.Of(call.GetLocation()));
+        return new(entry.Name, ownerKey, misplaced, interceptable?.Version ?? 0, interceptable?.Data, ValueLocation.Of(call.GetLocation()));
     }
 
     /// <summary>공개 진입점 Proofmark.Prop.Check와 CheckAsync. 엔진 테스트가 쓰는 internal 겹지정은 ID를 직접 받으므로 대상이 아니다.</summary>
@@ -152,7 +153,7 @@ public sealed class PropositionGenerator : IIncrementalGenerator
             ? Key(baseType)
             : null;
 
-    static void Emit(SourceProductionContext output, ImmutableArray<PropositionModel> propositions, ImmutableArray<CallModel> calls, ImmutableArray<string> baseTypes)
+    static void Emit(SourceProductionContext output, ImmutableArray<PropositionModel> propositions, ImmutableArray<CallModel> calls, ImmutableArray<string> baseTypes, Compilation compilation)
     {
         if (propositions.IsEmpty && calls.IsEmpty) return;
 
@@ -236,9 +237,23 @@ public sealed class PropositionGenerator : IIncrementalGenerator
             .ToList();
         var ids = valid.Values.Select(p => p.Id!).OrderBy(id => id, StringComparer.Ordinal).ToList();
         if (ids.Count == 0) return;
-        var bodies = valid.Values.ToDictionary(p => p.Id!, p => callsByOwner[p.Key][0].Body, StringComparer.Ordinal);
+        var bodies = valid.Values.ToDictionary(p => p.Id!, p => BodyOf(callsByOwner[p.Key][0], compilation, output.CancellationToken), StringComparer.Ordinal);
 
         output.AddSource(GeneratedHintName, Code(ids, bodies, intercepted));
+    }
+
+    /// <summary>호출 하나의 본문 해시(<see cref="BodyHashes"/>). 값으로 담아 둔 위치로 컴파일에서 그 호출을 다시 찾는다.</summary>
+    static string? BodyOf(CallModel call, Compilation compilation, CancellationToken cancellationToken)
+    {
+        foreach (var tree in compilation.SyntaxTrees.Where(t => t.FilePath == call.Where.Path))
+        {
+            if (call.Where.Span.End > tree.Length) continue;
+            var node = tree.GetRoot(cancellationToken).FindNode(call.Where.Span, getInnermostNodeForTie: true);
+            if (node.AncestorsAndSelf().OfType<InvocationExpressionSyntax>().FirstOrDefault(i => i.Span == call.Where.Span) is { } found)
+                return BodyHashes.Of(found, compilation, cancellationToken);
+        }
+
+        return null;
     }
 
     /// <summary>문서 주석 ID("T:Shop.Tests.OrderProperties")에서 진단에 보일 형식 이름.</summary>
@@ -338,6 +353,5 @@ internal sealed record PropositionModel(
 /// <summary>
 /// 공개 진입점 호출 하나. OwnerKey는 호출을 담은 [Proposition] 메서드의 Key이고, [Proposition] 밖이면 null이다.
 /// Misplaced는 PMG008의 이유다. Version과 Data는 컴파일러가 정한 가로챌 위치이고 파일 내용의 체크섬을 담는다.
-/// Body는 호출을 담은 메서드 본문의 해시다. 호출과 같은 구문 트리에서 얻으므로, 부분 메서드의 구현 쪽만 고쳐도 증분 캐시가 다시 계산한다.
 /// </summary>
-internal sealed record CallModel(string Entry, string? OwnerKey, string? Misplaced, int Version, string? Data, string? Body, ValueLocation Where);
+internal sealed record CallModel(string Entry, string? OwnerKey, string? Misplaced, int Version, string? Data, ValueLocation Where);

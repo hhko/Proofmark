@@ -7,9 +7,12 @@ namespace Proofmark.Cli;
 /// <summary>엔진이 쓴 ID 목록 파일 하나: 테스트 어셈블리 하나의 빌드, 마지막 실행, 그 빌드의 모든 property ID.</summary>
 internal sealed record IdList(string File, string Assembly, Guid Build, Guid Run, IReadOnlyList<string> Ids);
 
-/// <summary>엔진이 쓴 결과 파일 하나. Body는 property 본문 해시, Assertion은 실패가 단언으로 반증된 것인지다.</summary>
+/// <summary>
+/// 엔진이 쓴 결과 파일 하나. Outcome은 이번 실행에서 일어난 일(passed, failed, rejected, cancelled)이고, 리포트의 verdict는 이것과 red 기록으로
+/// 내린 증거의 판단이다(Q409). Body는 property 본문 해시, Assertion은 실패가 단언으로 반증된 것인지다.
+/// </summary>
 internal sealed record PropertyOutcome(
-    string Id, Guid Build, Guid Run, string Verdict, IReadOnlyList<string>? Counterexample, string? Exception, string? Replay, string? Signature, bool Stale, string? Seed,
+    string Id, Guid Build, Guid Run, string Outcome, IReadOnlyList<string>? Counterexample, string? Exception, string? Replay, string? Signature, bool Stale, string? Seed,
     string? Body, bool Assertion);
 
 /// <summary>report 한 번의 설정. Project가 없으면 red 기록을 읽지도 쓰지도 않는다.</summary>
@@ -128,7 +131,7 @@ internal static class Report
         var written = 0;
         foreach (var (id, outcome) in found)
         {
-            if (outcome is not { Verdict: "failed", Assertion: true, Body: { } body, Replay: { } replay }) continue;
+            if (outcome is not { Outcome: "failed", Assertion: true, Body: { } body, Replay: { } replay }) continue;
             if (records.Read(id) is { Valid: true } existing && existing.Body == body) continue;
             try
             {
@@ -149,7 +152,7 @@ internal static class Report
     static Entry Judge(string id, PropertyOutcome? outcome, bool gates, RedRecords? records, TextWriter stderr)
     {
         if (outcome is null) return new(id, null, NotRun, null);
-        if (outcome.Verdict != "passed") return new(id, outcome, outcome.Verdict, null);
+        if (outcome.Outcome != "passed") return new(id, outcome, outcome.Outcome, null);
         if (!gates) return new(id, outcome, NotProven, null);
 
         var record = records?.Read(id) ?? RedRecord.None;
@@ -172,14 +175,14 @@ internal static class Report
     static PropertyOutcome ReadOutcome(JsonElement root)
     {
         CheckFormat(root);
-        var verdict = String(root, "verdict");
-        if (verdict is not ("passed" or "failed" or "rejected" or "cancelled")) throw new InvalidDataException($"unknown verdict '{verdict}'");
+        var happened = String(root, "outcome");
+        if (happened is not ("passed" or "failed" or "rejected" or "cancelled")) throw new InvalidDataException($"unknown outcome '{happened}'");
         var seed = OptionalString(root, "seed");
         if (seed is not null && !ulong.TryParse(seed, NumberStyles.None, CultureInfo.InvariantCulture, out _)) throw new InvalidDataException($"seed '{seed}' is not a 64-bit number");
         var counterexample = root.TryGetProperty("counterexample", out _)
             ? Member(root, "counterexample", JsonValueKind.Array).EnumerateArray().Select(StringValue).ToList()
             : null;
-        return new(NonEmptyString(Member(root, "id", JsonValueKind.String)), Build(root), RunId(root), verdict, counterexample,
+        return new(NonEmptyString(Member(root, "id", JsonValueKind.String)), Build(root), RunId(root), happened, counterexample,
             OptionalString(root, "exception"), OptionalString(root, "replay"), OptionalString(root, "signature"), Flag(root, "stale"), seed,
             OptionalString(root, "body"), Flag(root, "assertion"));
     }

@@ -396,7 +396,7 @@ internal sealed class PropertyRun
     /// </summary>
     void Record(PropertyResult result)
     {
-        owner?.Record(folder!, result.Id, result.Verdict is PropertyResult.Failed or PropertyResult.Rejected, () => WriteOrSkip(folderConfigured, () => ResultFiles.Write(folder!, owner, result)));
+        owner?.Record(folder!, result.Id, result.Outcome is PropertyResult.Failed or PropertyResult.Rejected, () => WriteOrSkip(folderConfigured, () => ResultFiles.Write(folder!, owner, result)));
     }
 
     /// <summary>정한 폴더면 쓰기 오류를 던지고, 기본 폴더면 넘긴다.</summary>

@@ -6,11 +6,12 @@ namespace Proofmark;
 
 /// <summary>
 /// property 실행 하나의 결과. 결과 파일에 쓰는 값이고, 모두 결정적이다(시각, 메시지, 스택, 경로가 없다).
-/// Body는 생성기가 계산한 property 본문 해시, Assertion은 실패가 단언으로 반증된 것인지다(<see cref="Refutations"/>).
+/// Outcome은 이번 실행에서 property에 일어난 일(passed, failed, rejected, cancelled)이고 결과 파일의 outcome에 적는다. 리포트의 verdict(증거의
+/// 판단)와 다른 층이다(Q409). Body는 생성기가 계산한 property 본문 해시, Assertion은 실패가 단언으로 반증된 것인지다(<see cref="Refutations"/>).
 /// </summary>
 internal sealed record PropertyResult(
     string Id,
-    string Verdict,
+    string Outcome,
     IReadOnlyList<string>? Counterexample = null,
     string? Exception = null,
     string? Replay = null,
@@ -98,7 +99,7 @@ internal static class ResultFiles
         writer.WriteString("build", owner.Build.ToString("D"));
         writer.WriteString("run", owner.Run.ToString("D"));
         writer.WriteString("id", result.Id);
-        writer.WriteString("verdict", result.Verdict);
+        writer.WriteString("outcome", result.Outcome);
         if (result.Body is { } body) writer.WriteString("body", body);
         if (result.Assertion) writer.WriteBoolean("assertion", true);
         if (result.Counterexample is { } values)

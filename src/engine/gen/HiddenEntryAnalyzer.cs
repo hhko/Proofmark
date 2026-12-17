@@ -151,7 +151,7 @@ public sealed class HiddenEntryAnalyzer : DiagnosticAnalyzer
                         if (model.GetSymbolInfo(call, cancellationToken).Symbol is not IMethodSymbol entry || !PropositionGenerator.IsPublicEntry(entry)) continue;
                         if (PropositionGenerator.Owner(model, call, cancellationToken) is not { } owner || !PropositionGenerator.IsProposition(owner) || IdOf(owner) is not { } ownerId) continue;
                         if (model.GetInterceptableLocation(call, cancellationToken) is { } location) intercepted[(location.Version, location.Data)] = (entry.Name, ownerId);
-                        if (BodyHashes.Of(call) is { } body && !bodies.ContainsKey(ownerId)) bodies[ownerId] = body;
+                        if (!bodies.ContainsKey(ownerId) && BodyHashes.Of(call, compilation, cancellationToken) is { } body) bodies[ownerId] = body;
                     }
                 }
             }
