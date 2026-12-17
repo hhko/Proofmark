@@ -106,13 +106,13 @@ Replay: dotnet test -e PROOFMARK_REPLAY=pm1.… --filter Total_is_the_sum_of_pri
 
 반례가 "줄 하나, 가격 0.01, 수량 1"로 줄어든 것을 보세요. 처음 실패한 입력은 줄이 여럿이고 값도 컸을 수 있지만, 엔진이 같은 실패를 내는 가장 작은 입력을 찾아 보여 줍니다. 같은 property는 실행할 때마다 같은 입력을 받으므로, 다시 돌려도 같은 반례가 나옵니다.
 
-CLI로 결과를 모읍니다.
+CLI로 결과를 모읍니다. 명령은 `examples/order-service` 폴더에서 돌립니다. `--results`는 테스트가 결과 파일을 쓴 폴더(테스트 어셈블리 옆의 `proofmark/`), `--project`는 red 기록을 둘 테스트 프로젝트입니다.
 
 ```sh
-dotnet proofmark report
+dotnet proofmark report --results tests/OrderService.Tests/bin/Debug/net11.0/proofmark --project tests/OrderService.Tests --record
 ```
 
-CLI는 단언으로 반증된 이 실패를 red 기록으로 테스트 프로젝트의 `.proofmark/`에 남깁니다. red 기록에는 반증한 재현 토큰과 지금의 property 본문 해시가 들어 있습니다. 요구사항, property, stub, red 기록을 함께 커밋합니다. red 기록이 커밋되어 있어야 나중에 다른 사람과 CI도 "이 property는 구현 전에 실패했다"는 것을 확인할 수 있습니다.
+`--record`를 주면 CLI는 단언으로 반증된 이 실패를 red 기록으로 테스트 프로젝트의 `.proofmark/`에 남깁니다. `--record`가 없으면 기록을 읽기만 하고 쓰지 않습니다. CI는 `--record` 없이 부릅니다. red 기록에는 반증한 재현 토큰과 지금의 property 본문 해시가 들어 있습니다. 요구사항, property, stub, red 기록을 함께 커밋합니다. red 기록이 커밋되어 있어야 나중에 다른 사람과 CI도 "이 property는 구현 전에 실패했다"는 것을 확인할 수 있습니다.
 
 ## 4. 구현하고 green을 봅니다
 
@@ -123,7 +123,7 @@ public decimal Total => Lines.Sum(line => line.UnitPrice * line.Quantity);
 
 ```sh
 dotnet test
-dotnet proofmark report
+dotnet proofmark report --results tests/OrderService.Tests/bin/Debug/net11.0/proofmark --project tests/OrderService.Tests
 ```
 
 테스트가 통과하고, CLI가 JSON 리포트를 쓰고 종료 코드 0으로 끝납니다. 리포트에서 이 property의 판정은 "증명됨"이고, 증명한 요구사항이 `req~order-total~1`로 적혀 있습니다. 모양은 대략 이렇습니다.
