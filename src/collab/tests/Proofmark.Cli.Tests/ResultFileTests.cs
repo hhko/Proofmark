@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using static Proofmark.Cli.Tests.Harness;
 
 namespace Proofmark.Cli.Tests;
@@ -55,9 +56,9 @@ public sealed class ResultFileTests
 
             Assert.IsTrue(outcomes.All(o => o is null), string.Join("\n", outcomes.OfType<Exception>().Select(e => e.ToString()).Distinct()));
             var run = Report(directory.FullName);
-            Assert.AreEqual(0, run.ExitCode, run.Stderr);
+            Assert.AreEqual(2, run.ExitCode, run.Stderr);
             CollectionAssert.AreEqual((string[])["Sample.Files.Concurrent"], run.Ids);
-            Assert.AreEqual("passed", run.Verdict("Sample.Files.Concurrent"));
+            Assert.AreEqual(NotProven, run.Verdict("Sample.Files.Concurrent"));
         }
         finally
         {
@@ -97,7 +98,7 @@ public sealed class ResultFileTests
         try
         {
             build.RunInto(directory.FullName);
-            Assert.AreEqual("passed", Report(directory.FullName).Verdict(Id), "Precondition: the first run passes.");
+            Assert.AreEqual(NotProven, Report(directory.FullName).Verdict(Id), "Precondition: the first run passes.");
             using var rerun = build.Rerun();
             rerun.SetHook("Cases", 1);
             var outcome = rerun.RunInto(directory.FullName)[Id];
@@ -106,7 +107,7 @@ public sealed class ResultFileTests
             Assert.IsInstanceOfType<PropertyFailedException>(outcome, "Precondition: the second run fails.");
             var run = Report(directory.FullName);
             Assert.AreNotEqual(0, run.ExitCode, run.Stdout);
-            if (run.Stdout.Length > 0) Assert.AreNotEqual("passed", run.Verdict(Id), run.Stdout);
+            if (run.Stdout.Length > 0) Assert.IsFalse(run.Verdict(Id) is NotProven or Proven, run.Stdout);
         }
         finally
         {
@@ -124,6 +125,50 @@ public sealed class ResultFileTests
 
             if (!OperatingSystem.IsWindows())
                 File.SetUnixFileMode(directory.FullName, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    /// <summary>
+    /// 결과 파일은 이번 실행에서 property에 일어난 일을 outcome에 적는다(passed, failed, rejected, cancelled). verdict는 리포트가 증거를
+    /// 판단한 말(proven, not-proven 등)에만 쓰므로(Q409) 결과 파일에는 verdict 멤버가 없다. 같은 낱말이 두 층에서 다른 값을 가지면 사람과
+    /// 에이전트가 통과(passed)를 증명됨으로 읽는다.
+    /// </summary>
+    [TestMethod]
+    public void Result_files_record_the_outcome_and_the_code_hash()
+    {
+        const string Passing = "Sample.Files.Passing";
+        const string Failing = "Sample.Files.Failing";
+        const string Empty = "Sample.Files.Empty";
+        var directory = NewDirectory();
+        try
+        {
+            using (var build = Build.Of([
+                new(Passing, "d => d.Draw(Gen.Int(0, 9))"),
+                new(Failing, "d => { d.Draw(Gen.Int(0, 9)); throw new InvalidOperationException(); }"),
+                new(Empty, "d => d.Draw(Gen.Int(0, 9).Where(_ => false))"),
+            ]))
+                build.RunInto(directory.FullName);
+
+            Dictionary<string, string?> outcomes = [with(StringComparer.Ordinal)];
+            foreach (var file in directory.GetFiles("*.result.json"))
+            {
+                using var document = JsonDocument.Parse(File.ReadAllBytes(file.FullName));
+                var root = document.RootElement;
+                Assert.IsFalse(root.TryGetProperty("verdict", out _), $"{file.Name} has a verdict member: {root}");
+                Assert.IsFalse(root.TryGetProperty("body", out _), $"{file.Name} names its hash body, not codeHash (Q411): {root}");
+                outcomes[root.GetProperty("id").GetString()!] = root.TryGetProperty("outcome", out var outcome) ? outcome.GetString() : null;
+            }
+
+            Assert.AreEqual("passed", outcomes.GetValueOrDefault(Passing), Passing);
+            Assert.AreEqual("failed", outcomes.GetValueOrDefault(Failing), Failing);
+            Assert.AreEqual("rejected", outcomes.GetValueOrDefault(Empty), Empty);
+            using var passed = JsonDocument.Parse(File.ReadAllBytes(directory.GetFiles("*.result.json").Single(f => f.Name.StartsWith("Sample.Files.Passing.", StringComparison.Ordinal)).FullName));
+            Assert.IsTrue(passed.RootElement.TryGetProperty("codeHash", out var codeHash) && !string.IsNullOrWhiteSpace(codeHash.GetString()),
+                "A passed result carries the code hash of its property as codeHash (Q411): " + passed.RootElement);
+        }
+        finally
+        {
+            Delete(directory);
         }
     }
 }

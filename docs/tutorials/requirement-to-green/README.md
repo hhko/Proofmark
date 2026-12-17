@@ -1,6 +1,6 @@
 # 요구사항 하나를 끝까지
 
-주문 금액에 관한 요구사항 한 줄을 property로 잇고, 구현하기 전에 그 property가 실패하는 것(red)을 보고, 구현해서 통과시키고(green), 리포트에서 그 요구사항이 증명되었다는 판정을 받습니다. Proofmark가 "증명됨"이라고 말하는 데 무엇이 필요한지를 한 번 끝까지 걸어 보는 튜토리얼입니다.
+주문 금액에 관한 요구사항 한 줄을 property로 잇고, 구현하기 전에 그 property가 단언으로 실패하는 것(red)을 보고, 구현해서 통과시키고(green), 리포트에서 그 요구사항이 증명되었다는 판정을 받습니다. Proofmark가 "증명됨"이라고 말하는 데 무엇이 필요한지를 한 번 끝까지 걸어 보는 튜토리얼입니다.
 
 > 이 튜토리얼은 초안입니다. 엔진을 만들기 전에 써서 공개 API를 미리 검토하는 데 씁니다. 명령과 출력의 모양은 엔진이 완성되며 바뀔 수 있고, 그때 이 문서도 함께 고칩니다.
 
@@ -106,13 +106,13 @@ Replay: dotnet test -e PROOFMARK_REPLAY=pm1.… --filter Total_is_the_sum_of_pri
 
 반례가 "줄 하나, 가격 0.01, 수량 1"로 줄어든 것을 보세요. 처음 실패한 입력은 줄이 여럿이고 값도 컸을 수 있지만, 엔진이 같은 실패를 내는 가장 작은 입력을 찾아 보여 줍니다. 같은 property는 실행할 때마다 같은 입력을 받으므로, 다시 돌려도 같은 반례가 나옵니다.
 
-CLI로 결과를 모읍니다.
+CLI로 결과를 모읍니다. 명령은 `examples/order-service` 폴더에서 돌립니다. `--results`는 테스트가 결과 파일을 쓴 폴더(테스트 어셈블리 옆의 `proofmark/`), `--project`는 red 기록을 둘 테스트 프로젝트입니다.
 
 ```sh
-dotnet proofmark report
+dotnet proofmark report --results tests/OrderService.Tests/bin/Debug/net11.0/proofmark --project tests/OrderService.Tests --record
 ```
 
-CLI는 단언으로 반증된 이 실패를 red 기록으로 테스트 프로젝트의 `.proofmark/`에 남깁니다. red 기록에는 반증한 재현 토큰과 지금의 property 본문 해시가 들어 있습니다. 요구사항, property, stub, red 기록을 함께 커밋합니다. red 기록이 커밋되어 있어야 나중에 다른 사람과 CI도 "이 property는 구현 전에 실패했다"는 것을 확인할 수 있습니다.
+`--record`를 주면 CLI는 단언으로 반증된 이 실패를 red 기록으로 테스트 프로젝트의 `.proofmark/`에 남깁니다. `--record`가 없으면 기록을 읽기만 하고 쓰지 않습니다. CI는 `--record` 없이 부릅니다. red 기록에는 반증한 재현 토큰과 지금의 property 본문 해시가 들어 있습니다. 요구사항, property, stub, red 기록을 함께 커밋합니다. red 기록이 커밋되어 있어야 나중에 다른 사람과 CI도 "이 property는 구현 전에 실패했다"는 것을 확인할 수 있습니다.
 
 ## 4. 구현하고 green을 봅니다
 
@@ -123,7 +123,7 @@ public decimal Total => Lines.Sum(line => line.UnitPrice * line.Quantity);
 
 ```sh
 dotnet test
-dotnet proofmark report
+dotnet proofmark report --results tests/OrderService.Tests/bin/Debug/net11.0/proofmark --project tests/OrderService.Tests
 ```
 
 테스트가 통과하고, CLI가 JSON 리포트를 쓰고 종료 코드 0으로 끝납니다. 리포트에서 이 property의 판정은 "증명됨"이고, 증명한 요구사항이 `req~order-total~1`로 적혀 있습니다. 모양은 대략 이렇습니다.

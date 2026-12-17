@@ -90,3 +90,7 @@ jobs:
       # 결과 파일을 모아 JSON 리포트와 종료 코드를 내는 CLI의 테스트. 사용자 테스트 어셈블리를 컴파일해 따로 띄운다.
       - name: CLI 테스트
         run: dotnet test --project src/collab/tests/Proofmark.Cli.Tests
+
+      # 세 판정과 red 기록의 측정 장비(crit:flow.thin-verdict). 사용자 테스트 어셈블리를 컴파일해 돌리고 CLI로 판정한다.
+      - name: 판정 장비
+        run: dotnet test --project src/engine/tests/verdict

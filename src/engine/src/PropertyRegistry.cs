@@ -14,7 +14,7 @@ namespace Proofmark;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public static class PropertyRegistry
 {
-    static readonly Lock Gate = new();
+    internal static readonly Lock Gate = new();
     static readonly SortedSet<string> AllIds = [with(StringComparer.Ordinal)];
 
     /// <summary>어셈블리를 붙잡지 않는다. 수집 가능한 문맥에 불러온 테스트 어셈블리도 내릴 수 있다.</summary>
@@ -30,6 +30,23 @@ public static class PropertyRegistry
         {
             AllIds.Add(propertyId);
             Owners.GetValue(owner, static assembly => new PropertyOwner(assembly)).Add(propertyId);
+        }
+    }
+
+    /// <summary>
+    /// 생성된 코드만 부른다. property ID 하나와 그 코드 해시를 등록한다. 엔진은 그 property의 결과 파일에 코드 해시를 적고, CLI는 이것으로
+    /// red 기록이 지금의 본문의 것인지 본다(`ADR draft-evidence-record`). 해시는 생성기가 컴파일할 때 정한다.
+    /// </summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static void Register(Assembly owner, string propertyId, string codeHash)
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+        ArgumentException.ThrowIfNullOrEmpty(propertyId);
+        ArgumentException.ThrowIfNullOrEmpty(codeHash);
+        lock (Gate)
+        {
+            AllIds.Add(propertyId);
+            Owners.GetValue(owner, static assembly => new PropertyOwner(assembly)).Add(propertyId, codeHash);
         }
     }
 
@@ -74,7 +91,22 @@ internal sealed class PropertyOwner(Assembly assembly)
     /// </summary>
     public Guid Run { get; } = Guid.NewGuid();
 
+    /// <summary>생성기가 등록한 property 코드 해시, ID마다. <see cref="PropertyRegistry"/>의 잠금 아래에서만 바꾼다.</summary>
+    readonly Dictionary<string, string> codeHashes = [with(StringComparer.Ordinal)];
+
     public void Add(string propertyId) => ids.Add(propertyId);
+
+    public void Add(string propertyId, string codeHash)
+    {
+        ids.Add(propertyId);
+        codeHashes[propertyId] = codeHash;
+    }
+
+    /// <summary>property 하나의 코드 해시. 등록되지 않았으면 null.</summary>
+    public string? CodeHashOf(string propertyId)
+    {
+        lock (PropertyRegistry.Gate) return codeHashes.GetValueOrDefault(propertyId);
+    }
 
     public IReadOnlyList<string> Snapshot() => [.. ids];
 

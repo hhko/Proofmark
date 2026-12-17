@@ -7,24 +7,53 @@ namespace Proofmark.Cli;
 /// <summary>엔진이 쓴 ID 목록 파일 하나: 테스트 어셈블리 하나의 빌드, 마지막 실행, 그 빌드의 모든 property ID.</summary>
 internal sealed record IdList(string File, string Assembly, Guid Build, Guid Run, IReadOnlyList<string> Ids);
 
-/// <summary>엔진이 쓴 결과 파일 하나.</summary>
+/// <summary>
+/// 엔진이 쓴 결과 파일 하나. Outcome은 이번 실행에서 일어난 일(passed, failed, rejected, cancelled)이고, 리포트의 verdict는 이것과 red 기록으로
+/// 내린 증거의 판단이다(Q409). CodeHash는 property의 코드 해시, Assertion은 실패가 단언으로 반증된 것인지다.
+/// </summary>
 internal sealed record PropertyOutcome(
-    string Id, Guid Build, Guid Run, string Verdict, IReadOnlyList<string>? Counterexample, string? Exception, string? Replay, string? Signature, bool Stale, string? Seed);
+    string Id, Guid Build, Guid Run, string Outcome, IReadOnlyList<string>? Counterexample, string? Exception, string? Replay, string? Signature, bool Stale, string? Seed,
+    string? CodeHash, bool Assertion);
+
+/// <summary>report 한 번의 설정. Project가 없으면 red 기록을 읽지도 쓰지도 않는다.</summary>
+internal sealed record ReportOptions(string Results, string? Project, bool Record, bool Retrofit, bool Gates);
+
+/// <summary>리포트 항목 하나: 판정과, 통과한 property의 red 기록 상태(관문을 켰을 때만).</summary>
+internal sealed record Entry(string Id, PropertyOutcome? Outcome, string Verdict, string? Red);
 
 /// <summary>
 /// 결과 폴더를 리포트 하나로 모은다(Q384). ID 목록에 있는 property마다 항목 하나를 ID의 서수 순으로 싣는다.
 /// 그 목록과 같은 빌드(MVID), 같은 실행의 결과만 증거로 센다(Q387). 목록은 그 어셈블리의 마지막 실행이 쓴 것이다. 결과가 없거나 다른 빌드나
 /// 앞 실행의 것이면 "not-run"이다. 목록에 없는 ID의 결과는 싣지 않는다.
 /// 리포트에는 결정적인 값만 둔다. 빌드, 어셈블리 이름, 경로, 메시지, 시각은 두지 않는다.
-/// 종료 코드는 실패(1)가 남은 작업(2: 돌지 않음, 취소, 낡은 토큰, 결과 없음)보다 앞선다.
+/// 통과는 지금의 본문에 묶인 유효한 red 기록이 있을 때만 증명됨이다(`ADR draft-evidence-record`). 기록이 없거나(missing) 본문이 바뀌었으면(outdated)
+/// 증명 아님이다(Q383). 검사한 사례가 없는 property는 거부다.
+/// 종료 코드는 실패와 거부(1)가 남은 작업(2: 증명 아님, 돌지 않음, 취소, 낡은 토큰, 결과 없음)보다 앞서고, 0은 모두 증명됨일 때만이다.
+/// 관문을 끄면 증명됨을 내지 않으므로 실패가 없어도 2다.
 /// </summary>
 internal static class Report
 {
     const string NotRun = "not-run";
+    const string Proven = "proven";
+    const string NotProven = "not-proven";
+    const string Rejected = "rejected";
 
-    public static int Run(string folder, TextWriter stdout, TextWriter stderr)
+    public static int Run(ReportOptions options, TextWriter stdout, TextWriter stderr)
     {
-        var path = Path.GetFullPath(folder);
+        var path = Path.GetFullPath(options.Results);
+        RedRecords? records = null;
+        if (options.Project is { } project)
+        {
+            var projectPath = Path.GetFullPath(project);
+            if (!Directory.Exists(projectPath))
+            {
+                stderr.Write($"proofmark: the test project folder {projectPath} does not exist. Give the folder of the test project whose .proofmark/red/ holds the red records.\n");
+                return ExitCodes.NoProject;
+            }
+
+            records = new(Path.Combine([projectPath, .. ResultFormat.RedFolder]));
+        }
+
         List<IdList> lists = [];
         List<PropertyOutcome> outcomes = [];
         List<string> problems = [];
@@ -61,27 +90,82 @@ internal static class Report
         }
 
         var byId = outcomes.ToLookup(o => o.Id, StringComparer.Ordinal);
-        List<(string Id, PropertyOutcome? Outcome)> entries =
+        List<(string Id, PropertyOutcome? Outcome)> found =
         [
             .. lists.SelectMany(l => l.Ids.Select(id => (Id: id, Outcome: byId[id].FirstOrDefault(o => o.Build == l.Build && o.Run == l.Run))))
                 .DistinctBy(e => e.Id, StringComparer.Ordinal)
                 .OrderBy(e => e.Id, StringComparer.Ordinal),
         ];
 
-        stdout.Write(Json(entries));
+        if (options.Record && Record(records!, found, options.Retrofit, stderr) is { } unwritten)
+        {
+            stderr.Write($"proofmark: no report, because a red record cannot be written to {records!.Folder}: {unwritten}\n");
+            return ExitCodes.CannotRecord;
+        }
 
-        var failed = entries.Count(e => e.Outcome?.Verdict == "failed");
-        var notRun = entries.Count(e => e.Outcome is null);
-        var cancelled = entries.Count(e => e.Outcome?.Verdict == "cancelled");
+        List<Entry> entries = [.. found.Select(e => Judge(e.Id, e.Outcome, options.Gates, records, stderr))];
+        stdout.Write(Json(entries, options.Gates));
+
+        var count = (string verdict) => entries.Count(e => e.Verdict == verdict);
+        var (proven, notProven, failed, rejected, cancelled, notRun) = (count(Proven), count(NotProven), count("failed"), count(Rejected), count("cancelled"), count(NotRun));
         var stale = entries.Count(e => e.Outcome?.Stale == true);
+        if (!options.Gates) stderr.Write("proofmark: gates are off, so no property is proven.\n");
         if (entries.Count == 0) stderr.Write($"proofmark: no results in {path}. Run the tests first; without results there is no evidence.\n");
         else
             stderr.Write(string.Create(CultureInfo.InvariantCulture,
-                $"proofmark: {entries.Count} properties: {entries.Count - failed - notRun - cancelled} passed, {failed} failed, {cancelled} cancelled, {notRun} not run in the last run, {stale} with a stale replay token.\n"));
+                $"proofmark: {entries.Count} properties: {proven} proven, {notProven} not proven, {failed} failed, {rejected} rejected (no case checked), {cancelled} cancelled, {notRun} not run in the last run, {stale} with a stale replay token.\n"));
+        if (options.Gates && notProven > 0)
+            stderr.Write("proofmark: a pass is proven only after a red: run the tests before the implementation, let an assertion refute the property, and record it with report --project <test project folder> --record.\n");
+        // Q410: 기록이 없는 통과는 stub이 그 property를 어기지 않았을 수 있다(예: 기본값 0이 맞는 답). 낡은 기록만 있으면 알리지 않는다.
+        if (options.Gates && entries.Any(e => e.Red == "missing"))
+            stderr.Write("proofmark: if a property passed on the stub, write a stub that violates it (another wrong value), run the tests again and record the red with --record.\n");
 
-        return failed > 0 ? ExitCodes.Failed
-            : entries.Count == 0 || notRun > 0 || cancelled > 0 || stale > 0 ? ExitCodes.Remaining
+        return failed + rejected > 0 ? ExitCodes.Failed
+            : !options.Gates || entries.Count == 0 || entries.Count != proven || stale > 0 ? ExitCodes.Remaining
             : ExitCodes.Passed;
+    }
+
+    /// <summary>
+    /// 이번 실행에서 단언으로 반증된 실패마다 red 기록을 쓴다(Q401). 같은 본문의 유효한 기록이 이미 있으면 고치지 않는다(커밋에 잡음이 생기지 않게).
+    /// 기록이 없거나, 망가졌거나, 다른 본문의 것이면 바꾼다. 쓰지 못하면 그 까닭을 돌려준다.
+    /// </summary>
+    static string? Record(RedRecords records, List<(string Id, PropertyOutcome? Outcome)> found, bool retrofit, TextWriter stderr)
+    {
+        var written = 0;
+        foreach (var (id, outcome) in found)
+        {
+            if (outcome is not { Outcome: "failed", Assertion: true, CodeHash: { } codeHash, Replay: { } replay }) continue;
+            if (records.Read(id) is { Valid: true } existing && existing.CodeHash == codeHash) continue;
+            try
+            {
+                records.Write(id, codeHash, replay, retrofit);
+                written++;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                return error.Message;
+            }
+        }
+
+        if (written > 0) stderr.Write(string.Create(CultureInfo.InvariantCulture, $"proofmark: wrote {written} red record(s) to {records.Folder}. Commit them with the tests.\n"));
+        return null;
+    }
+
+    /// <summary>항목 하나의 판정. 통과는 관문을 켰을 때 red 기록으로 증명됨과 증명 아님을 가른다. 망가진 기록은 표준 오류에 알린다.</summary>
+    static Entry Judge(string id, PropertyOutcome? outcome, bool gates, RedRecords? records, TextWriter stderr)
+    {
+        if (outcome is null) return new(id, null, NotRun, null);
+        if (outcome.Outcome != "passed") return new(id, outcome, outcome.Outcome, null);
+        if (!gates) return new(id, outcome, NotProven, null);
+
+        var record = records?.Read(id) ?? RedRecord.None;
+        if (record.Problem is { } problem)
+            stderr.Write($"proofmark: the red record {Path.GetFileName(records!.FileOf(id))} of {id} cannot be trusted, so it proves nothing: {problem}. Record the red again with report --record.\n");
+        var red = !record.Valid ? "missing"
+            : record.CodeHash != outcome.CodeHash || outcome.CodeHash is null ? "outdated"
+            : record.Retrofit ? "retrofit"
+            : "recorded";
+        return new(id, outcome, red is "recorded" or "retrofit" ? Proven : NotProven, red);
     }
 
     static IdList ReadList(string file, JsonElement root)
@@ -94,19 +178,21 @@ internal static class Report
     static PropertyOutcome ReadOutcome(JsonElement root)
     {
         CheckFormat(root);
-        var verdict = String(root, "verdict");
-        if (verdict is not ("passed" or "failed" or "cancelled")) throw new InvalidDataException($"unknown verdict '{verdict}'");
+        var happened = String(root, "outcome");
+        if (happened is not ("passed" or "failed" or "rejected" or "cancelled")) throw new InvalidDataException($"unknown outcome '{happened}'");
         var seed = OptionalString(root, "seed");
         if (seed is not null && !ulong.TryParse(seed, NumberStyles.None, CultureInfo.InvariantCulture, out _)) throw new InvalidDataException($"seed '{seed}' is not a 64-bit number");
         var counterexample = root.TryGetProperty("counterexample", out _)
             ? Member(root, "counterexample", JsonValueKind.Array).EnumerateArray().Select(StringValue).ToList()
             : null;
-        var stale = root.TryGetProperty("stale", out var flag) && (flag.ValueKind is JsonValueKind.True or JsonValueKind.False
-            ? flag.GetBoolean()
-            : throw new InvalidDataException("stale is not true or false"));
-        return new(NonEmptyString(Member(root, "id", JsonValueKind.String)), Build(root), RunId(root), verdict, counterexample,
-            OptionalString(root, "exception"), OptionalString(root, "replay"), OptionalString(root, "signature"), stale, seed);
+        return new(NonEmptyString(Member(root, "id", JsonValueKind.String)), Build(root), RunId(root), happened, counterexample,
+            OptionalString(root, "exception"), OptionalString(root, "replay"), OptionalString(root, "signature"), Flag(root, "stale"), seed,
+            OptionalString(root, "codeHash"), Flag(root, "assertion"));
     }
+
+    static bool Flag(JsonElement root, string name) => root.TryGetProperty(name, out var flag) && (flag.ValueKind is JsonValueKind.True or JsonValueKind.False
+        ? flag.GetBoolean()
+        : throw new InvalidDataException($"{name} is not true or false"));
 
     static void CheckFormat(JsonElement root)
     {
@@ -136,17 +222,19 @@ internal static class Report
         StringValue(value) is { Length: > 0 } text ? text : throw new InvalidDataException("a property ID is empty");
 
     /// <summary>
-    /// 리포트의 바이트: 두 칸 들여쓰기, LF만, 줄바꿈 하나로 끝. 필드 순서는 id, verdict, counterexample, exception, replay, signature, stale, seed.
+    /// 리포트의 바이트: 두 칸 들여쓰기, LF만, 줄바꿈 하나로 끝. 관문을 끄면 맨 위에 "gates": "off"를 둔다.
+    /// 항목의 필드 순서는 id, verdict, red, counterexample, exception, replay, signature, stale, seed.
     /// 문자열은 따옴표, 역슬래시, 제어 문자, 짝 없는 서로게이트만 이스케이프한다. ID의 '+'나 한글은 그대로 둔다.
     /// </summary>
-    static string Json(List<(string Id, PropertyOutcome? Outcome)> entries)
+    static string Json(List<Entry> entries, bool gates)
     {
-        var json = new StringBuilder("{\n  \"properties\": [");
+        var json = new StringBuilder(gates ? "{\n" : "{\n  \"gates\": \"off\",\n").Append("  \"properties\": [");
         for (var i = 0; i < entries.Count; i++)
         {
-            var (id, outcome) = entries[i];
+            var (id, outcome, verdict, red) = entries[i];
             json.Append(i == 0 ? "\n" : ",\n").Append("    {\n");
-            List<string> fields = [Field("id", Quote(id)), Field("verdict", Quote(outcome?.Verdict ?? NotRun))];
+            List<string> fields = [Field("id", Quote(id)), Field("verdict", Quote(verdict))];
+            if (red is not null) fields.Add(Field("red", Quote(red)));
             if (outcome is not null)
             {
                 if (outcome.Counterexample is { } values)

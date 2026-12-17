@@ -43,7 +43,7 @@ public sealed class ReportTests
             var id = entry.GetProperty("id").GetString()!;
             List<string> fields = [.. entry.EnumerateObject().Select(p => p.Name)];
             CollectionAssert.IsSubsetOf(fields, AllowedFields.ToList(), $"{id}: {string.Join(", ", fields)}");
-            if (MixedVerdicts[id] == "passed") CollectionAssert.AreEquivalent((string[])["id", "verdict"], fields, id);
+            if (MixedVerdicts[id] == NotProven) CollectionAssert.AreEquivalent((string[])["id", "verdict", "red"], fields, id);
         }
     }
 
@@ -76,7 +76,7 @@ public sealed class ReportTests
     {
         var entry = MixedReport().Entry("Sample.Report.NothingChecked");
 
-        Assert.AreEqual("failed", entry.GetProperty("verdict").GetString());
+        Assert.AreEqual(Rejected, entry.GetProperty("verdict").GetString());
         Assert.IsFalse(entry.TryGetProperty("replay", out _));
         Assert.IsFalse(entry.TryGetProperty("counterexample", out _));
     }
@@ -261,7 +261,7 @@ public sealed class ReportTests
 
         Assert.IsNull(outcome, $"{change}: a stale token must not fail the property by itself: {outcome}");
         var entry = run.Entry("Sample.Report.Stale");
-        Assert.AreEqual("passed", entry.GetProperty("verdict").GetString(), change);
+        Assert.AreEqual(NotProven, entry.GetProperty("verdict").GetString(), change);
         Assert.IsTrue(entry.TryGetProperty("stale", out var stale) && stale.GetBoolean(), $"{change}:\n{run.Stdout}");
         Assert.AreEqual(2, run.ExitCode, change);
     }
@@ -313,7 +313,7 @@ public sealed class ReportTests
 
         Assert.IsNull(outcome, $"{outcome}");
         var entry = run.Entry(Id);
-        Assert.AreEqual("passed", entry.GetProperty("verdict").GetString(), run.Stdout);
+        Assert.AreEqual(NotProven, entry.GetProperty("verdict").GetString(), run.Stdout);
         if (explored) Assert.AreEqual(failure.Seed.ToString(CultureInfo.InvariantCulture), entry.TryGetProperty("seed", out var seed) ? seed.GetString() : null, run.Stdout);
         else Assert.IsFalse(entry.TryGetProperty("seed", out _), run.Stdout);
     }
@@ -328,7 +328,7 @@ public sealed class ReportTests
 
         Assert.IsNull(outcome);
         var entry = run.Entry("Sample.Report.Fixed");
-        Assert.AreEqual("passed", entry.GetProperty("verdict").GetString());
+        Assert.AreEqual(NotProven, entry.GetProperty("verdict").GetString());
         Assert.IsFalse(entry.TryGetProperty("stale", out var stale) && stale.GetBoolean());
     }
 

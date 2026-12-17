@@ -89,21 +89,28 @@ public static class Prop
     {
         ArgumentNullException.ThrowIfNull(body);
         var run = PropertyRun.Start(propertyId, options, owner);
-        while (run.TryNextCase(out var drawer))
+        try
         {
-            try
+            while (run.TryNextCase(out var drawer))
             {
-                body(drawer);
-                run.Passed();
+                try
+                {
+                    body(drawer);
+                    run.Passed();
+                }
+                catch (DiscardedCaseException discarded)
+                {
+                    run.Discarded(discarded.Reason);
+                }
+                catch (Exception cause)
+                {
+                    if (run.Failed(cause) is { } failure) throw failure;
+                }
             }
-            catch (DiscardedCaseException discarded)
-            {
-                run.Discarded(discarded.Reason);
-            }
-            catch (Exception cause)
-            {
-                if (run.Failed(cause) is { } failure) throw failure;
-            }
+        }
+        finally
+        {
+            Refutations.EndCase();
         }
 
         run.Finish();
@@ -143,6 +150,10 @@ public static class Prop
             run.Cancelled();
             throw;
         }
+        finally
+        {
+            Refutations.EndCase();
+        }
 
         run.Finish();
     }
@@ -180,6 +191,7 @@ internal sealed class PropertyRun
     readonly PropertyOwner? owner;
     readonly string? folder;
     readonly bool folderConfigured;
+    readonly string? codeHash;
     bool replayPending;
     bool stale;
     int attempts;
@@ -190,8 +202,9 @@ internal sealed class PropertyRun
     bool caseIsReplay;
     ChoiceSource? source;
     List<string> shown = [];
+    CaseObservation? observed;
 
-    PropertyRun(string propertyId, ulong seed, int examples, ReplayToken? replay, bool explored, PropertyOwner? owner, (string Path, bool Configured)? folder)
+    PropertyRun(string propertyId, ulong seed, int examples, ReplayToken? replay, bool explored, PropertyOwner? owner, (string Path, bool Configured)? folder, string? codeHash)
     {
         PropertyId = propertyId;
         Seed = seed;
@@ -203,6 +216,7 @@ internal sealed class PropertyRun
         this.owner = owner;
         this.folder = folder?.Path;
         folderConfigured = folder?.Configured ?? false;
+        this.codeHash = codeHash;
     }
 
     public string PropertyId { get; }
@@ -231,7 +245,7 @@ internal sealed class PropertyRun
         var replay = options.Replay is { } text ? FromOptions(propertyId, text) : FromEnvironment(propertyId);
         var explored = replay is null && options.Explore;
         var seed = replay?.Seed ?? options.Seed ?? (explored ? NewSeed() : Prop.SeedFor(propertyId));
-        return new(propertyId, seed, options.Examples, replay, explored, registered, folder);
+        return new(propertyId, seed, options.Examples, replay, explored, registered, folder, registered?.CodeHashOf(propertyId));
     }
 
     /// <summary>코드로 준 토큰. 읽지 못하거나 다른 property의 것이면 사례를 돌리기 전에 거부한다.</summary>
@@ -282,6 +296,7 @@ internal sealed class PropertyRun
         }
 
         shown = [];
+        observed = Refutations.BeginCase();
         drawer = new Drawer(source, ChoiceSource.MainLane, shown);
         return true;
     }
@@ -341,18 +356,19 @@ internal sealed class PropertyRun
             .Append(CultureInfo.InvariantCulture, $"Replay: dotnet test -e {ReplayTokens.Variable}={token}").Append('\n');
 
         var failure = new PropertyFailedException(PropertyId, Seed, caseIndex, message.ToString(), cause, token);
-        RecordQuietly(new(PropertyId, PropertyResult.Failed, [.. shown], cause.GetType().FullName, token, failure.Signature, stale, RecordedSeed));
+        RecordQuietly(new(PropertyId, PropertyResult.Failed, [.. shown], cause.GetType().FullName, token, failure.Signature, stale, RecordedSeed,
+            codeHash, Refutations.ByAssertion(cause, observed)));
         return failure;
     }
 
     /// <summary>
-    /// 사례를 다 돌았다. 검사한 사례가 있으면 통과를 적는다. 검사한 사례가 하나도 없으면 증거가 없으므로 실패로 둔다.
+    /// 사례를 다 돌았다. 검사한 사례가 있으면 통과를 적는다. 검사한 사례가 하나도 없으면 증거가 없으므로 테스트를 실패시키고, 결과에는 거부(rejected)로 적는다.
     /// </summary>
     public void Finish()
     {
         if (passed > 0)
         {
-            Record(new(PropertyId, PropertyResult.Passed, Stale: stale, Seed: RecordedSeed));
+            Record(new(PropertyId, PropertyResult.Passed, Stale: stale, Seed: RecordedSeed, CodeHash: codeHash));
             return;
         }
 
@@ -360,7 +376,7 @@ internal sealed class PropertyRun
         var failure = new PropertyFailedException(PropertyId, Seed, -1,
             string.Create(CultureInfo.InvariantCulture, $"Property {PropertyId} checked no case (seed {Seed}): all {attempts} cases were discarded ({reasons})."),
             null);
-        RecordQuietly(new(PropertyId, PropertyResult.Failed, Stale: stale, Seed: RecordedSeed));
+        RecordQuietly(new(PropertyId, PropertyResult.Rejected, Stale: stale, Seed: RecordedSeed));
         throw failure;
     }
 
@@ -380,7 +396,7 @@ internal sealed class PropertyRun
     /// </summary>
     void Record(PropertyResult result)
     {
-        owner?.Record(folder!, result.Id, result.Verdict == PropertyResult.Failed, () => WriteOrSkip(folderConfigured, () => ResultFiles.Write(folder!, owner, result)));
+        owner?.Record(folder!, result.Id, result.Outcome is PropertyResult.Failed or PropertyResult.Rejected, () => WriteOrSkip(folderConfigured, () => ResultFiles.Write(folder!, owner, result)));
     }
 
     /// <summary>정한 폴더면 쓰기 오류를 던지고, 기본 폴더면 넘긴다.</summary>
