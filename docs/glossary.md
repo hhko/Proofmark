@@ -91,6 +91,14 @@ _관련_: Requirement
 
 _관련_: Vacuous property, Red
 
+## Gate
+
+`gate` · collab
+
+CLI가 '증명됨'을 주기 전에 요구하는 조건. 지금은 Red record 하나다. 검사 0회로 거부된 property는 엔진의 실패이고 관문이 아니다.
+
+_관련_: Verdict, Red record
+
 ## Identifier
 
 `identifier` · repo
@@ -173,13 +181,29 @@ _쓰지 않는 말_: PBT test, 명제
 
 _관련_: Requirement, Engine
 
+## Property code
+
+`property-code` · engine, collab
+
+`[Proposition]` 본문과 거기서 닿는 테스트 프로젝트의 코드. 제품 코드는 들지 않는다.
+
+_관련_: Property, Red record
+
 ## Red
 
 `red` · engine, collab
 
-구현 전에 property가 단언으로 반증된 상태와 그 기록. 반증한 재현 토큰과 property 본문 해시를 테스트 프로젝트에 커밋해 남기고, 본문이 바뀌면 기록은 무효가 된다. 구현이 없어서 던진 예외(NotImplementedException)는 red가 아니다.
+구현하기 전에 property가 단언으로 실패한 상태. 구현이 없어서 던진 예외(NotImplementedException)는 red가 아니다.
 
-_관련_: Property, False green
+_관련_: Property, Red record, False green
+
+## Red record
+
+`red-record` · collab
+
+red를 보인 사실을 남기는 파일. 반증한 재현 토큰과 Property code의 해시를 담아 테스트 프로젝트에 커밋하고, Property code가 바뀌면 무효가 된다.
+
+_관련_: Red, Property code, Verdict
 
 ## Release criterion
 
