@@ -34,8 +34,8 @@ internal static class Report
             {
                 var name = Path.GetFileName(file);
                 // 엔진이 쓰는 두 종류만 읽는다. OS가 만드는 파일(.DS_Store, desktop.ini, Thumbs.db)과 쓰는 중인 임시 파일은 건너뛴다.
-                var isList = name.EndsWith(ResultFiles.ListSuffix, StringComparison.Ordinal);
-                if (!isList && !name.EndsWith(ResultFiles.ResultSuffix, StringComparison.Ordinal)) continue;
+                var isList = name.EndsWith(ResultFormat.ListSuffix, StringComparison.Ordinal);
+                if (!isList && !name.EndsWith(ResultFormat.ResultSuffix, StringComparison.Ordinal)) continue;
                 try
                 {
                     using var document = JsonDocument.Parse(File.ReadAllBytes(file));
@@ -111,8 +111,8 @@ internal static class Report
     static void CheckFormat(JsonElement root)
     {
         if (root.ValueKind != JsonValueKind.Object) throw new InvalidDataException("the file is not a JSON object");
-        if (!Member(root, "format", JsonValueKind.Number).TryGetInt32(out var format) || format != ResultFiles.Format)
-            throw new InvalidDataException($"it has an unknown format; this Proofmark reads format {ResultFiles.Format}");
+        if (!Member(root, "format", JsonValueKind.Number).TryGetInt32(out var format) || format != ResultFormat.Format)
+            throw new InvalidDataException($"it has an unknown format; this Proofmark reads format {ResultFormat.Format}");
     }
 
     static Guid Build(JsonElement root) => GuidOf(root, "build");

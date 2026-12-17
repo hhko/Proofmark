@@ -58,7 +58,7 @@ public sealed class PropositionGenerator : IIncrementalGenerator
         context.RegisterSourceOutput(unobservable, static (output, where) => output.ReportDiagnostic(Diagnostic.Create(Rules.AsyncBodyToCheck, where.ToLocation())));
     }
 
-    static string? CalledName(ExpressionSyntax expression) => expression switch
+    internal static string? CalledName(ExpressionSyntax expression) => expression switch
     {
         IdentifierNameSyntax name => name.Identifier.ValueText,
         MemberAccessExpressionSyntax access => access.Name.Identifier.ValueText,
@@ -128,17 +128,17 @@ public sealed class PropositionGenerator : IIncrementalGenerator
     }
 
     /// <summary>공개 진입점 Proofmark.Prop.Check와 CheckAsync. 엔진 테스트가 쓰는 internal 겹지정은 ID를 직접 받으므로 대상이 아니다.</summary>
-    static bool IsPublicEntry(IMethodSymbol method) =>
+    internal static bool IsPublicEntry(IMethodSymbol method) =>
         method is { Name: "Check" or "CheckAsync", DeclaredAccessibility: Accessibility.Public, ContainingType: { Name: "Prop", ContainingType: null } type }
         && IsProofmark(type.ContainingNamespace);
 
-    static bool IsProposition(IMethodSymbol method) =>
+    internal static bool IsProposition(IMethodSymbol method) =>
         (method.PartialDefinitionPart ?? method).GetAttributes().Any(a => a.AttributeClass is { Name: "PropositionAttribute", ContainingType: null } attribute && IsProofmark(attribute.ContainingNamespace));
 
-    static bool IsProofmark(INamespaceSymbol? ns) => ns is { Name: "Proofmark", ContainingNamespace.IsGlobalNamespace: true };
+    internal static bool IsProofmark(INamespaceSymbol? ns) => ns is { Name: "Proofmark", ContainingNamespace.IsGlobalNamespace: true };
 
     /// <summary>호출을 담은 멤버. 람다와 로컬 함수는 건너뛰고 그것을 담은 메서드나 접근자까지 올라간다. 메서드가 아니면 null.</summary>
-    static IMethodSymbol? Owner(SemanticModel model, InvocationExpressionSyntax call, CancellationToken cancellationToken)
+    internal static IMethodSymbol? Owner(SemanticModel model, InvocationExpressionSyntax call, CancellationToken cancellationToken)
     {
         var symbol = model.GetEnclosingSymbol(call.SpanStart, cancellationToken);
         while (symbol is IMethodSymbol { MethodKind: MethodKind.AnonymousFunction or MethodKind.LocalFunction }) symbol = symbol.ContainingSymbol;

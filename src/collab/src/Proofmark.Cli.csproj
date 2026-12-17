@@ -12,5 +12,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../../engine/src/Proofmark.csproj" />
+    <!-- 결과 폴더의 파일 형식(이름 꼬리, 형식 버전)은 엔진이 소유한다. 엔진은 internal을 열지 않으므로(Q394) 같은 소스를 링크해 읽는다. -->
+    <Compile Include="../../engine/src/ResultFormat.cs" Link="ResultFormat.cs" />
   </ItemGroup>
 </Project>

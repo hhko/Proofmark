@@ -37,12 +37,10 @@ internal sealed record PropertyResult(
 /// </summary>
 internal static class ResultFiles
 {
-    public const string Variable = "PROOFMARK_RESULTS";
-    public const string ResultSuffix = ".result.json";
-    public const string ListSuffix = ".ids.json";
-
-    /// <summary>파일 형식의 버전. 읽는 쪽은 아는 버전만 읽는다.</summary>
-    public const int Format = 1;
+    public const string Variable = ResultFormat.Variable;
+    public const string ResultSuffix = ResultFormat.ResultSuffix;
+    public const string ListSuffix = ResultFormat.ListSuffix;
+    public const int Format = ResultFormat.Format;
 
     /// <summary>파일 이름에서 사람이 읽을 부분의 최대 글자 수. 255바이트 이름 한도 안에 해시와 꼬리를 두려는 가설이다. 긴 ID가 많이 쓰이면 다시 본다.</summary>
     const int ReadableLength = 64;
