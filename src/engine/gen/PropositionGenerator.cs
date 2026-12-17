@@ -139,12 +139,13 @@ public sealed class PropositionGenerator : IIncrementalGenerator
 
     /// <summary>
     /// 컴파일 오류로 바인딩되지 않은 진입점 호출(#84): 후보에 공개 진입점이 있거나(인자, 본문, 형식 인자의 오류), 받는 쪽 이름이 풀리지
-    /// 않는다(Prop을 모르거나 모호하다). 컴파일러 오류가 이미 그 호출을 설명하므로 PMG 진단을 덧붙이지 않는다. 받는 쪽이 풀렸는데 후보가
-    /// Proofmark의 것이 아니면(사용자 Check) 진입점 호출로 보지 않는다.
+    /// 않는다(Prop을 모르거나 모호하다). 받는 쪽 없는 이름이 아무것도 찾지 못해도(using static이 없다, Q413) 같다. 컴파일러 오류가 이미
+    /// 그 호출을 설명하므로 PMG 진단을 덧붙이지 않는다. 이름이 찾은 후보가 Proofmark의 것이 아니면(사용자 Check) 진입점 호출로 보지 않는다.
     /// </summary>
     static bool IsUnboundEntry(InvocationExpressionSyntax call, SymbolInfo info, SemanticModel model, CancellationToken cancellationToken)
     {
         if (info.CandidateSymbols.OfType<IMethodSymbol>().Any(IsPublicEntry)) return true;
+        if (call.Expression is SimpleNameSyntax) return info.CandidateSymbols.IsEmpty;
         return call.Expression is MemberAccessExpressionSyntax { Expression: var receiver }
             && model.GetSymbolInfo(receiver, cancellationToken).Symbol is null
             && model.GetTypeInfo(receiver, cancellationToken).Type is null or { TypeKind: TypeKind.Error };
