@@ -116,6 +116,9 @@ internal static class Report
                 $"proofmark: {entries.Count} properties: {proven} proven, {notProven} not proven, {failed} failed, {rejected} rejected (no case checked), {cancelled} cancelled, {notRun} not run in the last run, {stale} with a stale replay token.\n"));
         if (options.Gates && notProven > 0)
             stderr.Write("proofmark: a pass is proven only after a red: run the tests before the implementation, let an assertion refute the property, and record it with report --project <test project folder> --record.\n");
+        // Q410: 기록이 없는 통과는 stub이 그 property를 어기지 않았을 수 있다(예: 기본값 0이 맞는 답). 낡은 기록만 있으면 알리지 않는다.
+        if (options.Gates && entries.Any(e => e.Red == "missing"))
+            stderr.Write("proofmark: if a property passed on the stub, write a stub that violates it (another wrong value), run the tests again and record the red with --record.\n");
 
         return failed + rejected > 0 ? ExitCodes.Failed
             : !options.Gates || entries.Count == 0 || entries.Count != proven || stale > 0 ? ExitCodes.Remaining
