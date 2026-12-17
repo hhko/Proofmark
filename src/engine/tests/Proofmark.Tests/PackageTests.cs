@@ -44,6 +44,19 @@ public sealed class PackageTests
             var entries = package.Entries.Select(e => e.FullName).ToHashSet(StringComparer.Ordinal);
             Assert.Contains("lib/net11.0/Proofmark.dll", entries);
             Assert.Contains("analyzers/dotnet/cs/Proofmark.Generators.dll", entries);
+
+            // Q394: 출시하는 엔진은 internal을 어느 어셈블리에도 열지 않는다. 이름만 보는 InternalsVisibleTo가 있으면 그 이름의 사용자
+            // 어셈블리가 ID를 직접 받는 internal 진입점을 불러 아무 ID에나 증거를 쓸 수 있다.
+            using (var dll = new MemoryStream())
+            {
+                using (var stream = package.GetEntry("lib/net11.0/Proofmark.dll")!.Open()) stream.CopyTo(dll);
+                dll.Position = 0;
+                using var pe = new System.Reflection.PortableExecutable.PEReader(dll);
+                var metadata = System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(pe);
+                List<string> attributes = [.. metadata.GetAssemblyDefinition().GetCustomAttributes().Select(h => AttributeType(metadata, metadata.GetCustomAttribute(h)))];
+                Assert.DoesNotContain("System.Runtime.CompilerServices.InternalsVisibleToAttribute", attributes, string.Join(", ", attributes));
+            }
+
             // 직접 참조한 프로젝트는 build/를, 다른 프로젝트를 거쳐 받은 프로젝트는 buildTransitive/를 불러온다(Q360).
             // 생성기는 전이 참조에도 붙으므로, 둘 다 인터셉터 네임스페이스를 켜야(직접 또는 build의 것을 가져와) CS9137이 나지 않는다.
             foreach (var path in (string[])["build/Proofmark.targets", "buildTransitive/Proofmark.targets"])
@@ -75,6 +88,16 @@ public sealed class PackageTests
         var values = targets.Descendants().Where(e => e.Name.LocalName == "InterceptorsNamespaces").Select(e => e.Value.Trim()).ToList();
 
         Assert.AreEqual("$(InterceptorsNamespaces);" + Sample.InterceptorsNamespace, values.Single());
+    }
+
+    /// <summary>어셈블리 특성의 형식 이름(네임스페이스 포함). 다른 어셈블리의 형식을 참조하는 특성만 이름을 읽고, 나머지는 빈 문자열이다.</summary>
+    static string AttributeType(System.Reflection.Metadata.MetadataReader metadata, System.Reflection.Metadata.CustomAttribute attribute)
+    {
+        if (attribute.Constructor.Kind != System.Reflection.Metadata.HandleKind.MemberReference) return string.Empty;
+        var parent = metadata.GetMemberReference((System.Reflection.Metadata.MemberReferenceHandle)attribute.Constructor).Parent;
+        if (parent.Kind != System.Reflection.Metadata.HandleKind.TypeReference) return string.Empty;
+        var type = metadata.GetTypeReference((System.Reflection.Metadata.TypeReferenceHandle)parent);
+        return metadata.GetString(type.Namespace) + "." + metadata.GetString(type.Name);
     }
 
     static (int ExitCode, string Log) Run(string fileName, string arguments)

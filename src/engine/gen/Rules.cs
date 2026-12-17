@@ -105,4 +105,13 @@ internal static class Rules
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
         customTags: NotConfigurable);
+
+    public static readonly DiagnosticDescriptor HiddenEntry = new(
+        "PMG011",
+        "User code uses an entry point that only generated code may call",
+        "{0} is called only by code that the Proofmark source generator writes, because it takes a property ID as given and records evidence under it. Call Prop.Check or Prop.CheckAsync in a [Proposition] method instead.",
+        Category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        customTags: NotConfigurable);
 }

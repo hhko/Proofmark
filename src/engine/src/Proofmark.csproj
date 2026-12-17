@@ -19,8 +19,12 @@
     <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);AddGeneratorToPackage</TargetsForTfmSpecificContentInPackage>
   </PropertyGroup>
 
-  <ItemGroup>
-    <!-- 선택 기록 같은 내부 형식을 엔진 테스트가 직접 검사한다. -->
+  <!--
+    선택 기록 같은 내부 형식을 엔진 테스트가 직접 검사한다. 출시하는 Release 빌드는 internal을 어느 어셈블리에도 열지 않는다(Q394).
+    InternalsVisibleTo는 이름만 보므로, 그 이름의 사용자 어셈블리가 ID를 직접 받는 internal 진입점으로 증거를 위조할 수 있다.
+    결과 폴더의 파일 형식(ResultFormat.cs)은 CLI가 링크한 소스로 함께 쓴다.
+  -->
+  <ItemGroup Condition="'$(Configuration)' != 'Release'">
     <InternalsVisibleTo Include="Proofmark.Tests" />
   </ItemGroup>
 

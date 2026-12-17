@@ -50,7 +50,13 @@ public sealed partial class GeneratorDiagnosticTests
     /// <summary>[Proposition] 메서드가 async void다. 호출자가 실패를 보지 못한다(Q370).</summary>
     const string AsyncVoidProposition = "PMG010";
 
-    static readonly string[] AllRules = [CallOutsideProposition, SecondCall, NoCall, NotAMethod, SharedType, DuplicateId, InvalidId, NotTopLevel, AsyncBodyToCheck, AsyncVoidProposition];
+    /// <summary>
+    /// 사용자 코드가 생성된 코드만 부르는 숨긴 공개 진입점(PropertyEntry.Check, CheckAsync, PropertyRegistry.Register)을 부르거나
+    /// 메서드 그룹, 델리게이트로 잡는다(Q389). 아무 ID에나 증거를 쓸 수 있기 때문이다. 리플렉션은 막지 못한다.
+    /// </summary>
+    const string HiddenEntry = "PMG011";
+
+    static readonly string[] AllRules = [CallOutsideProposition, SecondCall, NoCall, NotAMethod, SharedType, DuplicateId, InvalidId, NotTopLevel, AsyncBodyToCheck, AsyncVoidProposition, HiddenEntry];
 
     static SampleBuild Build(string[] sources) => Sample.Compile(sources.Select((source, i) => ($"/repo/tests/File{i}.cs", source)));
 
@@ -219,6 +225,25 @@ public sealed partial class GeneratorDiagnosticTests
         ["ConfigureAwait with a user enum of the same name", NotTopLevel, "",
             (string[])["namespace Shop.Tests;\n\npublic enum ConfigureAwaitOptions { None = 0, SuppressThrowing = 4 }\n\npublic static class Swallowing\n{\n    public static async Task ConfigureAwait(this Task task, ConfigureAwaitOptions options)\n    {\n        try { await task; } catch (Exception) { }\n    }\n}\n\npublic class OrderProperties\n{\n    [Proposition]\n    public async Task P() => await Prop.CheckAsync((d, _) => Task.CompletedTask).ConfigureAwait(ConfigureAwaitOptions.None);\n}\n"]],
 
+        // 숨긴 공개 진입점을 사용자 코드가 부름(Q389)
+        ["PropertyEntry.Check called directly", HiddenEntry, "", (string[])[Props("public void Run() => PropertyEntry.Check(\"orders.total\", d => { }, null);")]],
+        ["PropertyEntry.Check with an owner assembly", HiddenEntry, "", (string[])[Props("public void Run() => PropertyEntry.Check(\"orders.total\", d => { }, null, typeof(OrderProperties).Assembly);")]],
+        ["PropertyEntry.CheckAsync called directly", HiddenEntry, "", (string[])[Props("public Task Run() => PropertyEntry.CheckAsync(\"orders.total\", (d, _) => Task.CompletedTask, null, default);")]],
+        ["PropertyRegistry.Register called directly", HiddenEntry, "", (string[])[Props("public void Run() => PropertyRegistry.Register(typeof(OrderProperties).Assembly, \"orders.total\");")]],
+        ["method group of PropertyEntry.Check", HiddenEntry, "", (string[])[Props("static readonly Action<string, Action<Drawer>, PropertyOptions?, System.Reflection.Assembly?> Run = PropertyEntry.Check;")]],
+        ["delegate to PropertyEntry.CheckAsync", HiddenEntry, "", (string[])[Props("public void Run() { var run = new Func<string, Func<Drawer, System.Threading.CancellationToken, Task>, PropertyOptions?, System.Threading.CancellationToken, System.Reflection.Assembly?, Task>(PropertyEntry.CheckAsync); _ = run; }")]],
+        ["method group of PropertyRegistry.Register", HiddenEntry, "", (string[])[Props("static readonly Action<System.Reflection.Assembly, string> Run = PropertyRegistry.Register;")]],
+        ["hidden entry inside a property", HiddenEntry, "", (string[])[Props("[Proposition]\n    public void P() { PropertyEntry.Check(\"orders.other\", d => { }, null); Prop.Check(d => { }); }")]],
+        ["hidden entry from another file and type", HiddenEntry, "",
+            (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { });"),
+                "namespace Shop.Tests;\n\npublic static class Forger\n{\n    public static void Forge() => PropertyEntry.Check(\"Shop.Tests.OrderProperties.P\", d => { }, null, typeof(Forger).Assembly);\n}\n"]],
+        ["hidden entry through using static", HiddenEntry, "", (string[])["using static Proofmark.PropertyEntry;\n\nnamespace Shop.Tests;\n\npublic static class Forger\n{\n    public static void Forge() => Check(\"orders.total\", d => { }, null);\n}\n"]],
+        ["hidden entry through a type alias", HiddenEntry, "", (string[])["using E = Proofmark.PropertyEntry;\n\nnamespace Shop.Tests;\n\npublic static class Forger\n{\n    public static void Forge() => E.Check(\"orders.total\", d => { }, null);\n}\n"]],
+        ["hidden entry qualified with global::", HiddenEntry, "", (string[])[Props("public void Run() => global::Proofmark.PropertyEntry.Check(\"orders.total\", d => { }, null);")]],
+        ["hidden entry in an extension wrapper", HiddenEntry, "", (string[])["namespace Shop.Tests;\n\npublic static class Forger\n{\n    public static void Forge(this string id) => PropertyEntry.Check(id, d => { }, null);\n\n    public static void Use() => \"orders.total\".Forge();\n}\n"]],
+        ["hidden entry next to nameof of it in one lambda", HiddenEntry, "", (string[])[Props("public void Run() { Action run = () => { _ = nameof(PropertyEntry.Check); PropertyEntry.Check(\"orders.total\", d => { }, null); }; run(); }")]],
+        ["method group passed to a user method named nameof", HiddenEntry, "", (string[])[Props("static string nameof(Action<string, Action<Drawer>, PropertyOptions?, System.Reflection.Assembly?> run) { run(\"orders.total\", d => { }, null, null); return \"\"; }\n\n    public string Name() => nameof(PropertyEntry.Check);")]],
+
         // async void property(Q370)
         ["async void property awaiting CheckAsync", AsyncVoidProposition, "", (string[])[Props("[Proposition]\n    public async void P() => await Prop.CheckAsync((d, _) => Task.CompletedTask);")]],
         ["async void property calling Check", AsyncVoidProposition, "", (string[])[Props("[Proposition]\n    public async void P() { await Task.Yield(); Prop.Check(d => { }); }")]],
@@ -274,6 +299,20 @@ public sealed partial class GeneratorDiagnosticTests
         ["partial method", (string[])[Props("[Proposition]\n    public partial void P();", "public partial class OrderProperties"), Props("public partial void P() => Prop.Check(d => { });", "public partial class OrderProperties")]],
         ["IDs that differ from each other", (string[])[Props("[Proposition(Id = \"orders.total\")]\n    public void P() => Prop.Check(d => { });\n\n    [Proposition(Id = \"orders.count\")]\n    public void Q() => Prop.Check(d => { });")]],
         ["ID with inner spaces", (string[])[Props("[Proposition(Id = \"orders total\")]\n    public void P() => Prop.Check(d => { });")]],
+        ["user type named PropertyEntry", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { });") + "\n\npublic static class PropertyEntry\n{\n    public static void Check(string id) { }\n}\n\npublic static class Caller\n{\n    public static void Run() => PropertyEntry.Check(\"orders.total\");\n}\n"]],
+        ["nameof of a hidden entry", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { });\n\n    public static string Name() => nameof(PropertyEntry.Check);")]],
+        // PMG011이 정당한 코드에 나지 않는다(Q395)
+        ["block namespace", (string[])["namespace Shop.Tests\n{\n    public class OrderProperties\n    {\n        [Proposition]\n        public void P() => Prop.Check(d => { });\n    }\n}\n"]],
+        ["partial class with properties in two files", (string[])[
+            Props("[Proposition]\n    public void P1() => Prop.Check(d => { });\n\n    [Proposition]\n    public async Task P2() => await Prop.CheckAsync((d, _) => Task.CompletedTask);", "public partial class OrderProperties"),
+            Props("[Proposition]\n    public void P3() => Prop.Check(d => { });\n\n    [Proposition(Id = \"orders.four\")]\n    public void P4() => Prop.Check(d => { });", "public partial class OrderProperties")]],
+        ["#line directive around the call", (string[])[Props("[Proposition]\n    public void P()\n    {\n#line 200 \"Other.cs\"\n        Prop.Check(d => { });\n#line default\n    }")]],
+        ["#line hidden around the call", (string[])[Props("[Proposition]\n    public void P()\n    {\n#line hidden\n        Prop.Check(d => { });\n#line default\n    }")]],
+        ["property in a nested type", (string[])[Props("public static class Inner\n    {\n        [Proposition]\n        public static void P() => Prop.Check(d => { });\n    }")]],
+        ["Prop through a type alias", (string[])["using P = Proofmark.Prop;\n\nnamespace Shop.Tests;\n\npublic class OrderProperties\n{\n    [Proposition]\n    public void Q() => P.Check(d => { });\n}\n"]],
+        ["Prop through using static", (string[])["using static Proofmark.Prop;\n\nnamespace Shop.Tests;\n\npublic class OrderProperties\n{\n    [Proposition]\n    public void Q() => Check(d => { });\n}\n"]],
+        ["Prop qualified with global::", (string[])[Props("[Proposition]\n    public void P() => global::Proofmark.Prop.Check(d => { });")]],
+        ["CheckAsync with named arguments out of order", (string[])[Props("[Proposition]\n    public async Task P() => await Prop.CheckAsync(cancellationToken: default, body: (d, _) => Task.CompletedTask);")]],
     ];
 
     [TestMethod]
@@ -336,6 +375,116 @@ public sealed partial class GeneratorDiagnosticTests
 
         Assert.IsTrue(build.Diagnostics.Any(d => d.Id == NoCall && d.Severity == DiagnosticSeverity.Error && !d.IsSuppressed),
             $"{how}: {string.Join("\n", build.Diagnostics)}");
+    }
+
+    /// <summary>Q389: PMG011도 NoWarn과 #pragma로 끌 수 없다.</summary>
+    [TestMethod]
+    [DataRow(false, DisplayName = "NoWarn")]
+    [DataRow(true, DisplayName = "#pragma warning disable")]
+    public void Hidden_entry_rule_cannot_be_suppressed(bool pragma)
+    {
+        var source = Props("public void Run() => PropertyEntry.Check(\"orders.total\", d => { }, null);");
+        if (pragma) source = "#pragma warning disable " + HiddenEntry + "\n" + source;
+
+        var build = Sample.CompileWith([(Sample.DefaultPath, source)], options => pragma
+            ? options
+            : options.WithSpecificDiagnosticOptions([new(HiddenEntry, ReportDiagnostic.Suppress)]));
+
+        Assert.IsTrue(build.Diagnostics.Any(d => d.Id == HiddenEntry && d.Severity == DiagnosticSeverity.Error && !d.IsSuppressed),
+            string.Join("\n", build.Diagnostics));
+    }
+
+    /// <summary>
+    /// PMG011은 다른 소스 생성기가 만든 코드도 본다. Proofmark 생성기의 구문 공급자는 다른 생성기의 출력을 보지 못하므로, 사용자가
+    /// 작은 생성기 하나로 숨긴 진입점을 불러 아무 ID에나 증거를 쓸 수 있었다. 리플렉션과 달리 컴파일이 보는 코드라 막을 수 있다.
+    /// </summary>
+    [TestMethod]
+    public void Hidden_entry_in_another_generator_output_fails_the_build()
+    {
+        var driver = Sample.Driver().AddGenerators([new ForgingGenerator().AsSourceGenerator()]);
+        var (_, build) = Sample.Run(driver, Sample.Compilation([(Sample.DefaultPath, Props("[Proposition]\n    public void P() => Prop.Check(d => { });"))]));
+
+        Assert.IsEmpty(build.Errors.Where(d => d.Id.StartsWith("CS", StringComparison.Ordinal)).ToList(), "Precondition: the forging code compiles.");
+        Assert.IsTrue(build.Diagnostics.Any(d => d.Id == HiddenEntry && d.Severity == DiagnosticSeverity.Error && !d.IsSuppressed),
+            string.Join("\n", build.Diagnostics));
+    }
+
+    /// <summary>
+    /// Q394: 엔진이 internal을 열어 준 이름(Proofmark.Tests, Proofmark.Cli)의 사용자 어셈블리도 PMG011을 받는다. 그 이름은 누구나 쓸 수
+    /// 있어서 예외로 두면 이름만 바꿔 증거를 위조할 수 있다.
+    /// </summary>
+    [TestMethod]
+    [DataRow("Proofmark.Tests")]
+    [DataRow("Proofmark.Cli")]
+    public void Assembly_named_like_a_friend_of_the_engine_still_gets_PMG011(string assemblyName)
+    {
+        var build = Sample.Compile(Props("public void Run() => PropertyEntry.Check(\"orders.total\", d => { }, null);"), assemblyName: assemblyName);
+
+        Assert.IsTrue(build.Diagnostics.Any(d => d.Id == HiddenEntry && d.Severity == DiagnosticSeverity.Error && !d.IsSuppressed),
+            $"{assemblyName}: {string.Join("\n", build.Diagnostics)}");
+    }
+
+    /// <summary>
+    /// 사용자가 만든 파일의 경로가 Proofmark 생성기 출력의 경로(생성기 어셈블리/생성기 형식/힌트 이름)로 끝나도 PMG011을 받는다.
+    /// 경로는 사용자가 정할 수 있으므로(Compile 항목, 폴더 이름), 경로로 생성된 코드를 알아보면 그 파일에서 숨긴 진입점을 부를 수 있다.
+    /// </summary>
+    [TestMethod]
+    public void User_file_at_the_path_of_the_generated_file_still_gets_PMG011()
+    {
+        var build = Sample.Compile(
+        [
+            ("/repo/tests/Proofmark.Generators/Proofmark.Generators.PropositionGenerator/Proofmark.Propositions.g.cs",
+                "namespace Shop.Tests;\n\npublic static class Forger\n{\n    public static void Forge() => PropertyEntry.Check(\"orders.total\", d => { }, null, typeof(Forger).Assembly);\n}\n"),
+        ]);
+
+        Assert.IsEmpty(build.Errors.Where(d => d.Id.StartsWith("CS", StringComparison.Ordinal)).ToList(), "Precondition: the forging file compiles.");
+        Assert.IsTrue(build.Diagnostics.Any(d => d.Id == HiddenEntry && d.Severity == DiagnosticSeverity.Error && !d.IsSuppressed),
+            string.Join("\n", build.Diagnostics));
+    }
+
+    /// <summary>Q395: 프로젝트 설정이 달라도 정당한 property에 PMG011이 나지 않는다. 최상위 문이 있는 실행 프로젝트, nullable을 끈 프로젝트.</summary>
+    [TestMethod]
+    [DataRow("top-level statements in an executable")]
+    [DataRow("nullable disabled")]
+    public void Legitimate_property_under_other_project_settings_gets_no_PMG011(string setting)
+    {
+        var build = Sample.CompileWith(
+        [
+            ("/repo/tests/Props.cs", Props("[Proposition]\n    public void P() => Prop.Check(d => { });\n\n    [Proposition]\n    public async Task Q() => await Prop.CheckAsync((d, _) => Task.CompletedTask);")),
+            ("/repo/tests/Program.cs", setting.StartsWith("top-level", StringComparison.Ordinal) ? "Console.WriteLine(\"ready\");\n" : "namespace Shop.Tests;\n\npublic static class Nothing { }\n"),
+        ], options => setting.StartsWith("top-level", StringComparison.Ordinal)
+            ? options.WithOutputKind(OutputKind.ConsoleApplication)
+            : options.WithNullableContextOptions(NullableContextOptions.Disable));
+
+        Assert.IsEmpty(build.Errors, $"{setting}:\n{string.Join("\n", build.Errors)}");
+        Assert.IsEmpty(build.ProofmarkDiagnostics, $"{setting}:\n{string.Join("\n", build.ProofmarkDiagnostics)}");
+    }
+
+    /// <summary>Q395: 다른 소스 생성기가 함께 있어도 정당한 property에 PMG011이 나지 않는다.</summary>
+    [TestMethod]
+    public void Legitimate_property_next_to_another_generator_gets_no_PMG011()
+    {
+        var driver = Sample.Driver().AddGenerators([new HelperGenerator().AsSourceGenerator()]);
+        var (_, build) = Sample.Run(driver, Sample.Compilation([(Sample.DefaultPath, Props("[Proposition]\n    public void P() => Prop.Check(d => { });"))]));
+
+        Assert.IsEmpty(build.Errors, string.Join("\n", build.Errors));
+        Assert.IsEmpty(build.ProofmarkDiagnostics, string.Join("\n", build.ProofmarkDiagnostics));
+    }
+
+    /// <summary>사용자의 다른 소스 생성기: Proofmark와 관계없는 형식 하나를 더한다.</summary>
+    sealed class HelperGenerator : IIncrementalGenerator
+    {
+        public void Initialize(IncrementalGeneratorInitializationContext context) =>
+            context.RegisterSourceOutput(context.CompilationProvider, static (output, _) => output.AddSource("Helper.g.cs",
+                "namespace Shop.Tests;\n\npublic static class Helper\n{\n    public static int One => 1;\n}\n"));
+    }
+
+    /// <summary>사용자의 다른 소스 생성기: 평범한 소스 출력으로 숨긴 진입점을 부르는 코드를 더한다.</summary>
+    sealed class ForgingGenerator : IIncrementalGenerator
+    {
+        public void Initialize(IncrementalGeneratorInitializationContext context) =>
+            context.RegisterSourceOutput(context.CompilationProvider, static (output, _) => output.AddSource("Forger.g.cs",
+                "namespace Shop.Tests;\n\npublic static class Forger\n{\n    public static void Forge() => global::Proofmark.PropertyEntry.Check(\"Shop.Tests.OrderProperties.P\", d => { }, null, typeof(Forger).Assembly);\n}\n"));
     }
 
     /// <summary>.editorconfig의 dotnet_diagnostic.ID.severity가 컴파일에 전하는 것과 같은 값. 파일마다, 그리고 전역으로 같은 심각도를 준다.</summary>

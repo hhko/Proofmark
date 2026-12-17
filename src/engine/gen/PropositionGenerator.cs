@@ -14,8 +14,8 @@ namespace Proofmark.Generators;
 /// <summary>
 /// [Proposition] 메서드마다 property ID를 만들고(`ADR draft-product-identifiers`), 그 안의 Prop.Check와 Prop.CheckAsync 호출을
 /// 인터셉터로 가로채 컴파일할 때 정한 ID를 숨긴 진입점(PropertyEntry)에 넘긴다(`ADR draft-engine-entry`의 ID 전달).
-/// 실행할 때 호출 위치로 ID를 찾지 않는다. 모듈 초기화는 전체 ID 목록을 등록한다.
-/// 규칙(PMG001~PMG008)을 어긴 호출은 가로채지 않는다. 빌드가 오류로 멈추고, 분석기를 끄고 빌드해도 그 호출은 실행할 때 거부된다.
+/// 실행할 때 호출 위치로 ID를 찾지 않는다. 모듈 초기화는 전체 ID 목록을 자기 어셈블리와 함께 등록하고, 인터셉터도 자기 어셈블리를 넘긴다.
+/// 규칙(PMG001~PMG008)을 어긴 호출은 가로채지 않는다. 사용자 코드가 숨긴 진입점을 직접 쓰면 분석기(HiddenEntryAnalyzer)가 PMG011을 낸다. 빌드가 오류로 멈추고, 분석기를 끄고 빌드해도 그 호출은 실행할 때 거부된다.
 /// 파이프라인의 값은 모두 값으로 비교되는 레코드다. 기호, 구문, Location을 담으면 증분 캐시가 컴파일을 붙잡는다.
 /// </summary>
 [Generator(LanguageNames.CSharp)]
@@ -23,6 +23,9 @@ public sealed class PropositionGenerator : IIncrementalGenerator
 {
     const string AttributeName = "Proofmark.PropositionAttribute";
     const string GeneratedNamespace = "Proofmark.Generated";
+
+    /// <summary>생성기가 더하는 파일 하나의 이름. 분석기(PMG011)가 이 생성기의 출력을 알아보는 데 쓴다.</summary>
+    internal const string GeneratedHintName = "Proofmark.Propositions.g.cs";
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -55,7 +58,7 @@ public sealed class PropositionGenerator : IIncrementalGenerator
         context.RegisterSourceOutput(unobservable, static (output, where) => output.ReportDiagnostic(Diagnostic.Create(Rules.AsyncBodyToCheck, where.ToLocation())));
     }
 
-    static string? CalledName(ExpressionSyntax expression) => expression switch
+    internal static string? CalledName(ExpressionSyntax expression) => expression switch
     {
         IdentifierNameSyntax name => name.Identifier.ValueText,
         MemberAccessExpressionSyntax access => access.Name.Identifier.ValueText,
@@ -125,17 +128,17 @@ public sealed class PropositionGenerator : IIncrementalGenerator
     }
 
     /// <summary>공개 진입점 Proofmark.Prop.Check와 CheckAsync. 엔진 테스트가 쓰는 internal 겹지정은 ID를 직접 받으므로 대상이 아니다.</summary>
-    static bool IsPublicEntry(IMethodSymbol method) =>
+    internal static bool IsPublicEntry(IMethodSymbol method) =>
         method is { Name: "Check" or "CheckAsync", DeclaredAccessibility: Accessibility.Public, ContainingType: { Name: "Prop", ContainingType: null } type }
         && IsProofmark(type.ContainingNamespace);
 
-    static bool IsProposition(IMethodSymbol method) =>
+    internal static bool IsProposition(IMethodSymbol method) =>
         (method.PartialDefinitionPart ?? method).GetAttributes().Any(a => a.AttributeClass is { Name: "PropositionAttribute", ContainingType: null } attribute && IsProofmark(attribute.ContainingNamespace));
 
-    static bool IsProofmark(INamespaceSymbol? ns) => ns is { Name: "Proofmark", ContainingNamespace.IsGlobalNamespace: true };
+    internal static bool IsProofmark(INamespaceSymbol? ns) => ns is { Name: "Proofmark", ContainingNamespace.IsGlobalNamespace: true };
 
     /// <summary>호출을 담은 멤버. 람다와 로컬 함수는 건너뛰고 그것을 담은 메서드나 접근자까지 올라간다. 메서드가 아니면 null.</summary>
-    static IMethodSymbol? Owner(SemanticModel model, InvocationExpressionSyntax call, CancellationToken cancellationToken)
+    internal static IMethodSymbol? Owner(SemanticModel model, InvocationExpressionSyntax call, CancellationToken cancellationToken)
     {
         var symbol = model.GetEnclosingSymbol(call.SpanStart, cancellationToken);
         while (symbol is IMethodSymbol { MethodKind: MethodKind.AnonymousFunction or MethodKind.LocalFunction }) symbol = symbol.ContainingSymbol;
@@ -233,7 +236,7 @@ public sealed class PropositionGenerator : IIncrementalGenerator
         var ids = valid.Values.Select(p => p.Id!).OrderBy(id => id, StringComparer.Ordinal).ToList();
         if (ids.Count == 0) return;
 
-        output.AddSource("Proofmark.Propositions.g.cs", Code(ids, intercepted));
+        output.AddSource(GeneratedHintName, Code(ids, intercepted));
     }
 
     /// <summary>문서 주석 ID("T:Shop.Tests.OrderProperties")에서 진단에 보일 형식 이름.</summary>
@@ -254,7 +257,7 @@ public sealed class PropositionGenerator : IIncrementalGenerator
             .AppendLine("        internal static void Register()")
             .AppendLine("        {");
         foreach (var id in ids)
-            code.Append("            global::Proofmark.PropertyRegistry.Register(").Append(Literal(id)).AppendLine(");");
+            code.Append("            global::Proofmark.PropertyRegistry.Register(").Append(OwnAssembly).Append(", ").Append(Literal(id)).AppendLine(");");
         code.AppendLine("        }");
 
         for (var i = 0; i < intercepted.Count; i++)
@@ -266,13 +269,13 @@ public sealed class PropositionGenerator : IIncrementalGenerator
             {
                 code.Append("        internal static void Check").Append(i)
                     .AppendLine("(global::System.Action<global::Proofmark.Drawer> body, global::Proofmark.PropertyOptions? options) =>")
-                    .Append("            global::Proofmark.PropertyEntry.Check(").Append(Literal(id!)).AppendLine(", body, options);");
+                    .Append("            global::Proofmark.PropertyEntry.Check(").Append(Literal(id!)).Append(", body, options, ").Append(OwnAssembly).AppendLine(");");
             }
             else
             {
                 code.Append("        internal static global::System.Threading.Tasks.Task CheckAsync").Append(i)
                     .AppendLine("(global::System.Func<global::Proofmark.Drawer, global::System.Threading.CancellationToken, global::System.Threading.Tasks.Task> body, global::Proofmark.PropertyOptions? options, global::System.Threading.CancellationToken cancellationToken) =>")
-                    .Append("            global::Proofmark.PropertyEntry.CheckAsync(").Append(Literal(id!)).AppendLine(", body, options, cancellationToken);");
+                    .Append("            global::Proofmark.PropertyEntry.CheckAsync(").Append(Literal(id!)).Append(", body, options, cancellationToken, ").Append(OwnAssembly).AppendLine(");");
             }
         }
 
@@ -298,6 +301,12 @@ public sealed class PropositionGenerator : IIncrementalGenerator
     }
 
     static string Literal(string value) => SymbolDisplay.FormatLiteral(value, quote: true);
+
+    /// <summary>
+    /// 생성된 코드가 엔진에 넘기는 자기 어셈블리. 엔진은 이것으로 결과 파일에 빌드(MVID)를 적고 어셈블리마다 ID 목록을 쓴다.
+    /// 생성된 파일 전용 형식에서 얻으므로 사용자 코드의 이름에 가려지지 않는다.
+    /// </summary>
+    const string OwnAssembly = "typeof(Propositions).Assembly";
 }
 
 /// <summary>

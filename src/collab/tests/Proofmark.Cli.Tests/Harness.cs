@@ -1,0 +1,366 @@
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.Globalization;
+using System.Reflection;
+using System.Text;
+using System.Text.Json;
+using Microsoft.CodeAnalysis.CSharp;
+using Proofmark.Tests;
+
+namespace Proofmark.Cli.Tests;
+
+/// <summary>
+/// 빌드에 넣을 property 하나. <paramref name="Body"/>는 Prop.Check(또는 Async이면 Prop.CheckAsync)에 넘길 C# 람다,
+/// <paramref name="Options"/>는 PropertyOptions 식이다. Async이면 취소 토큰으로 Hooks.Cancel.Token을 넘긴다.
+/// </summary>
+internal sealed record Spec(string Id, string Body, string? Options = null, bool Async = false);
+
+/// <summary>CLI를 한 번 부른 결과.</summary>
+internal sealed record CliRun(int ExitCode, string Stdout, string Stderr)
+{
+    /// <summary>표준 출력 전체를 JSON 문서 하나로 읽는다. 문서 뒤에 다른 것이 있으면 실패한다.</summary>
+    public JsonElement Root
+    {
+        get
+        {
+            using var document = JsonDocument.Parse(Stdout);
+            return document.RootElement.Clone();
+        }
+    }
+
+    /// <summary>리포트의 property 항목, 리포트에 적힌 순서대로.</summary>
+    public List<JsonElement> Properties => [.. Root.GetProperty("properties").EnumerateArray()];
+
+    public List<string> Ids => [.. Properties.Select(p => p.GetProperty("id").GetString()!)];
+
+    public JsonElement Entry(string id)
+    {
+        var found = Properties.Where(p => p.GetProperty("id").GetString() == id).ToList();
+        Assert.HasCount(1, found, $"Expected one entry for [{id}] in:\n{Stdout}");
+        return found[0];
+    }
+
+    public string Verdict(string id) => Entry(id).GetProperty("verdict").GetString()!;
+}
+
+/// <summary>
+/// 사용자의 테스트 어셈블리 하나. 엔진 테스트의 작업대(Sample)로 [Proposition] 메서드를 실제로 컴파일하고(소스 생성기, 인터셉터),
+/// 수집 가능한 문맥에 불러와 모듈 초기화로 ID를 등록한다. 한 번 불러온 어셈블리는 한 빌드(MVID 하나)다. 같은 소스를 다시
+/// 컴파일하면 다른 빌드가 된다.
+/// 한 번 불러온 어셈블리가 테스트 실행 하나다(테스트 호스트 프로세스는 테스트 어셈블리를 한 번 불러온다). 같은 Build의 RunInto를
+/// 여러 번 부르면 한 실행 안에서 property를 나눠 돈 것이고, <see cref="Rerun"/>은 같은 빌드(같은 바이트, 같은 MVID)의 새 실행이다.
+/// </summary>
+internal sealed class Build : IDisposable
+{
+    readonly LoadedSample loaded;
+    readonly byte[] image;
+    readonly IReadOnlyList<Spec> specs;
+    readonly Dictionary<string, MethodInfo> methods = [with(StringComparer.Ordinal)];
+    readonly List<string> ids = [];
+    readonly string name;
+
+    Build(byte[] image, IReadOnlyList<Spec> specs, string name)
+    {
+        this.image = image;
+        this.specs = specs;
+        this.name = name;
+        var context = new System.Runtime.Loader.AssemblyLoadContext($"proofmark-sample-{name}", isCollectible: true);
+        loaded = new LoadedSample(context, context.LoadFromStream(new MemoryStream(image)));
+        loaded.Initialize();
+        var props = loaded.Assembly.GetType("Built.Props")!;
+        for (var i = 0; i < specs.Count; i++)
+        {
+            methods[specs[i].Id] = props.GetMethod($"P{i}")!;
+            ids.Add(specs[i].Id);
+        }
+    }
+
+    public static Build Of(IReadOnlyList<Spec> specs, string assemblyName = "Sample", string note = "")
+    {
+        var source = new StringBuilder()
+            .AppendLine("namespace Built;")
+            .Append("// ").AppendLine(note)
+            .AppendLine("public sealed record Line(decimal Price, int Quantity);")
+            .AppendLine("public static class Hooks")
+            .AppendLine("{")
+            .AppendLine("    public static ulong? Seed;")
+            .AppendLine("    public static int Cases;")
+            .AppendLine("    public static System.Threading.CancellationTokenSource Cancel = new();")
+            .AppendLine("    public static System.Collections.Generic.List<string> Drawn = new();")
+            .AppendLine("}")
+            .AppendLine("public static class Props")
+            .AppendLine("{");
+        for (var i = 0; i < specs.Count; i++)
+        {
+            var spec = specs[i];
+            var id = SymbolDisplay.FormatLiteral(spec.Id, quote: true);
+            var options = spec.Options ?? "null";
+            source.Append("    [Proposition(Id = ").Append(id).AppendLine(")]");
+            source.AppendLine(spec.Async
+                ? $"    public static async Task P{i}() => await Prop.CheckAsync({spec.Body}, {options}, Hooks.Cancel.Token);"
+                : $"    public static void P{i}() => Prop.Check({spec.Body}, {options});");
+        }
+
+        source.AppendLine("}");
+        var compiled = Sample.Compile(source.ToString(), assemblyName: assemblyName);
+        Assert.IsEmpty(compiled.Errors, string.Join("\n", compiled.Errors));
+        using var image = new MemoryStream();
+        var emitted = compiled.Output.Emit(image);
+        Assert.IsTrue(emitted.Success, string.Join("\n", emitted.Diagnostics));
+        return new(image.ToArray(), specs, assemblyName);
+    }
+
+    /// <summary>같은 빌드의 새 실행: 같은 바이트(같은 MVID)를 새 문맥에 불러온다. Hooks도 새로 시작한다.</summary>
+    public Build Rerun() => new(image, specs, name);
+
+    /// <summary>이 빌드의 MVID. 결과 파일이 빌드를 알아보는 값이다.</summary>
+    public Guid Mvid => loaded.Assembly.ManifestModule.ModuleVersionId;
+
+    public IReadOnlyList<string> Ids => ids;
+
+    public void Dispose() => loaded.Dispose();
+
+    /// <summary>property 하나를 돌린다. 통과하면 null, 아니면 던진 예외(실패, 취소).</summary>
+    public Exception? Run(string id)
+    {
+        try
+        {
+            if (methods[id].Invoke(null, null) is Task task) task.GetAwaiter().GetResult();
+            return null;
+        }
+        catch (TargetInvocationException wrapped) when (wrapped.InnerException is not null)
+        {
+            return wrapped.InnerException;
+        }
+        catch (Exception direct)
+        {
+            return direct;
+        }
+    }
+
+    public PropertyFailedException? Fail(string id) => Run(id) switch
+    {
+        null => null,
+        PropertyFailedException failure => failure,
+        var other => throw new AssertFailedException($"{id} threw {other}"),
+    };
+
+    /// <summary>결과 폴더를 정하고 고른 property들(없으면 전부)을 돌린다. 순서와 병렬 정도를 바꿀 수 있다.</summary>
+    public Dictionary<string, Exception?> RunInto(string directory, IEnumerable<string>? which = null, int parallelism = 1, bool reverse = false)
+    {
+        var chosen = (which ?? ids).ToList();
+        if (reverse) chosen.Reverse();
+        Dictionary<string, Exception?> outcomes = [with(StringComparer.Ordinal)];
+        var gate = new Lock();
+        Harness.WithVariable(Harness.ResultsVariable, directory, () =>
+            Parallel.ForEach(chosen, new ParallelOptions { MaxDegreeOfParallelism = parallelism }, id =>
+            {
+                var outcome = Run(id);
+                lock (gate) outcomes[id] = outcome;
+            }));
+        return outcomes;
+    }
+
+    public T Hook<T>(string name) => (T)loaded.Assembly.GetType("Built.Hooks")!.GetField(name)!.GetValue(null)!;
+
+    public void SetHook(string name, object? value) => loaded.Assembly.GetType("Built.Hooks")!.GetField(name)!.SetValue(null, value);
+}
+
+/// <summary>
+/// CLI 테스트의 작업대. 빌드의 property를 엔진으로 실제로 돌려 결과 파일을 만들고(환경 변수 PROOFMARK_RESULTS가 가리키는 폴더),
+/// CLI를 프로세스 안에서 부르거나 따로 띄운다.
+/// </summary>
+internal static class Harness
+{
+    public const string ResultsVariable = "PROOFMARK_RESULTS";
+    public const string ReplayVariable = "PROOFMARK_REPLAY";
+
+    /// <summary>리포트 항목에 올 수 있는 필드: 결정적인 값만(`ADR draft-engine-entry`의 실패 메시지).</summary>
+    public static readonly HashSet<string> AllowedFields =
+    [
+        with(StringComparer.Ordinal), "id", "verdict", "counterexample", "exception", "replay", "signature", "stale", "seed",
+    ];
+
+    /// <summary>ID 목록에 있지만 이 빌드의 결과가 없는 property의 판정(남은 작업).</summary>
+    public const string NotRun = "not-run";
+
+    public static DirectoryInfo NewDirectory() => Directory.CreateTempSubdirectory("proofmark-results-");
+
+    public static void Delete(DirectoryInfo directory)
+    {
+        if (directory.Exists) directory.Delete(recursive: true);
+    }
+
+    /// <summary>CLI의 report를 프로세스 안에서 부른다.</summary>
+    public static CliRun Report(string directory) => RunCli("report", "--results", directory);
+
+    public static CliRun RunCli(params string[] args)
+    {
+        using var stdout = new StringWriter(CultureInfo.InvariantCulture);
+        using var stderr = new StringWriter(CultureInfo.InvariantCulture);
+        var exitCode = Program.Run(args, stdout, stderr);
+        return new(exitCode, stdout.ToString(), stderr.ToString());
+    }
+
+    /// <summary>CLI를 따로 띄워 표준 출력의 바이트를 그대로 받는다.</summary>
+    public static (int ExitCode, byte[] Stdout, string Stderr) CliProcess(IEnumerable<string> args, IReadOnlyDictionary<string, string?>? environment = null)
+    {
+        var cli = Path.Combine(AppContext.BaseDirectory, "Proofmark.Cli.dll");
+        Assert.IsTrue(File.Exists(cli), cli);
+        return Process("dotnet", ["exec", cli, .. args], environment);
+    }
+
+    public static (int ExitCode, byte[] Stdout, string Stderr) Process(string fileName, IEnumerable<string> args, IReadOnlyDictionary<string, string?>? environment = null)
+    {
+        var start = new ProcessStartInfo(fileName)
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        foreach (var arg in args) start.ArgumentList.Add(arg);
+        foreach (var (name, value) in environment ?? ReadOnlyDictionary<string, string?>.Empty)
+        {
+            if (value is null) start.Environment.Remove(name);
+            else start.Environment[name] = value;
+        }
+
+        using var process = System.Diagnostics.Process.Start(start)!;
+        using var stdout = new MemoryStream();
+        var copy = process.StandardOutput.BaseStream.CopyToAsync(stdout);
+        var stderr = process.StandardError.ReadToEndAsync();
+        process.WaitForExit();
+        copy.GetAwaiter().GetResult();
+        return (process.ExitCode, stdout.ToArray(), stderr.GetAwaiter().GetResult());
+    }
+
+    public static void WithVariable(string name, string? value, Action action)
+    {
+        var saved = Environment.GetEnvironmentVariable(name);
+        Environment.SetEnvironmentVariable(name, value);
+        try
+        {
+            action();
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(name, saved);
+        }
+    }
+
+    /// <summary>현재 스레드와 새 스레드(Parallel의 작업 스레드)의 문화권을 함께 바꾼다. 빈 이름은 고정 문화권이다.</summary>
+    public static T WithCulture<T>(string name, Func<T> action)
+    {
+        var culture = name.Length == 0 ? CultureInfo.InvariantCulture : new CultureInfo(name);
+        var saved = (CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture, CultureInfo.DefaultThreadCurrentCulture, CultureInfo.DefaultThreadCurrentUICulture);
+        CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = CultureInfo.DefaultThreadCurrentCulture = CultureInfo.DefaultThreadCurrentUICulture = culture;
+        try
+        {
+            return action();
+        }
+        finally
+        {
+            (CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture, CultureInfo.DefaultThreadCurrentCulture, CultureInfo.DefaultThreadCurrentUICulture) = saved;
+        }
+    }
+
+    public const string Passes = "d => d.Draw(Gen.Int(0, 10))";
+    public const string Throws = """_ => throw new InvalidOperationException("MESSAGE-MARKER")""";
+
+    /// <summary>
+    /// 리포트의 결정성을 흔드는 property 묶음(어셈블리 MixedA). 실패 메시지는 문화권, 시각, 머신에 따라 달라지고, 반례에는 decimal,
+    /// double, 제어 문자가 든 문자열이 있다. ID에는 유니코드 정규화만 다른 것, 파일 이름에 쓸 수 없는 문자, Windows 예약 이름,
+    /// 점으로 끝나는 것, 아주 긴 것이 있다. 대소문자만 다른 ID는 한 어셈블리에 둘 수 없으므로(PMG006) MixedB에 둔다.
+    /// </summary>
+    public static IReadOnlyList<Spec> MixedA { get; } =
+    [
+        new("Sample.Report.Passing", "d => d.Draw(Gen.Int(0, 100))"),
+        new("Sample.Report.Failing", """
+            d =>
+            {
+                var x = d.Draw(Gen.Int(0, 1_000_000));
+                if (x > 500_000) throw new InvalidOperationException(string.Create(System.Globalization.CultureInfo.CurrentCulture, $"MESSAGE-MARKER {x / 100m:N2} at {DateTime.Now:F} on {Environment.MachineName}"));
+            }
+            """),
+        new("Sample.Report.Values", """
+            d =>
+            {
+                var line = d.Draw(Gen.Compose(e => new Line(e.Draw(Gen.Int(1, 99_999)) / 100m, e.Draw(Gen.Int(1, 9)))));
+                d.Draw(Gen.Int(1, 999).Select(i => i / 7.0));
+                d.Draw(Gen.Element("plain", "quote \" and \\ back", "line\r\nbreak", "tab\tand \u0000 nul", "주문"));
+                if (line.Quantity > 0) throw new ArgumentOutOfRangeException(nameof(d), line, "MESSAGE-MARKER");
+            }
+            """),
+        new("Sample.Report.NothingChecked", "d => d.Draw(Gen.Int(0, 10).Where(_ => false))"),
+        new("Sample.Report.주문+총액", Passes),
+        new("Sample.Report.case", Passes),
+        new("Sample.Report.é", Passes),
+        new("Sample.Report.é", Throws),
+        new("CON", Passes),
+        new("Sample.Report/slash\\back:colon*star?q\"quote<lt>gt|pipe", Throws),
+        new("Sample.Report.ends with a dot.", Passes),
+        new("Sample.Report." + new string('x', 400), Throws),
+        new("Sample.Report.Outer+Inner.M`1(System.Int32,System.String[])", Passes),
+    ];
+
+    /// <summary>같은 결과 폴더에 쓰는 두 번째 테스트 어셈블리(MixedB).</summary>
+    public static IReadOnlyList<Spec> MixedB { get; } = [new("Sample.Report.CASE", Throws)];
+
+    /// <summary>Mixed의 property마다 기대하는 판정.</summary>
+    public static IReadOnlyDictionary<string, string> MixedVerdicts { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["Sample.Report.Passing"] = "passed",
+        ["Sample.Report.Failing"] = "failed",
+        ["Sample.Report.Values"] = "failed",
+        ["Sample.Report.NothingChecked"] = "failed",
+        ["Sample.Report.주문+총액"] = "passed",
+        ["Sample.Report.case"] = "passed",
+        ["Sample.Report.CASE"] = "failed",
+        ["Sample.Report.é"] = "passed",
+        ["Sample.Report.é"] = "failed",
+        ["CON"] = "passed",
+        ["Sample.Report/slash\\back:colon*star?q\"quote<lt>gt|pipe"] = "failed",
+        ["Sample.Report.ends with a dot."] = "passed",
+        ["Sample.Report." + new string('x', 400)] = "failed",
+        ["Sample.Report.Outer+Inner.M`1(System.Int32,System.String[])"] = "passed",
+    };
+
+    static readonly Lazy<(Build A, Build B)> MixedBuilds = new(() => (Build.Of(MixedA, "MixedA"), Build.Of(MixedB, "MixedB")));
+
+    /// <summary>한 프로세스에서 한 번만 컴파일한 Mixed 빌드 둘.</summary>
+    public static (Build A, Build B) Mixed => MixedBuilds.Value;
+
+    /// <summary>Mixed의 두 어셈블리를 한 폴더에 돌린다.</summary>
+    public static void RunMixed(string directory, int parallelism = 1, bool reverse = false)
+    {
+        var (a, b) = Mixed;
+        if (reverse)
+        {
+            b.RunInto(directory, parallelism: parallelism, reverse: true);
+            a.RunInto(directory, parallelism: parallelism, reverse: true);
+        }
+        else
+        {
+            a.RunInto(directory, parallelism: parallelism);
+            b.RunInto(directory, parallelism: parallelism);
+        }
+    }
+
+    /// <summary>Mixed를 새 폴더에 돌리고 그 리포트를 받는다. 문화권은 property와 CLI 모두에 걸린다.</summary>
+    public static CliRun MixedReport(string culture = "en-US", int parallelism = 1, bool reverse = false)
+    {
+        var directory = NewDirectory();
+        try
+        {
+            return WithCulture(culture, () =>
+            {
+                RunMixed(directory.FullName, parallelism, reverse);
+                return Report(directory.FullName);
+            });
+        }
+        finally
+        {
+            Delete(directory);
+        }
+    }
+}

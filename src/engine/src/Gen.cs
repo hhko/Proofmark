@@ -65,12 +65,16 @@ public sealed class Drawer
 {
     readonly ChoiceSource source;
     readonly int lane;
+    readonly List<string>? shown;
+    int depth;
 
-    internal Drawer(ChoiceSource source, int lane)
+    /// <summary><paramref name="shown"/>을 주면 본문이 바로 뽑은 값(바깥 Draw)을 뽑은 순서대로 글자로 담는다. 실패 메시지와 리포트의 반례다.</summary>
+    internal Drawer(ChoiceSource source, int lane, List<string>? shown = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         this.source = source;
         this.lane = lane;
+        this.shown = shown;
     }
 
     /// <summary>생성기에서 값 하나를 뽑는다. 엔진이 뽑은 선택의 구간을 자동으로 기록한다.</summary>
@@ -78,8 +82,19 @@ public sealed class Drawer
     {
         ArgumentNullException.ThrowIfNull(gen);
         source.OpenRange(lane);
-        var value = gen.Generate(this);
+        depth++;
+        T value;
+        try
+        {
+            value = gen.Generate(this);
+        }
+        finally
+        {
+            depth--;
+        }
+
         source.CloseRange(lane);
+        if (depth == 0) shown?.Add(ValueText.Of(value));
         return value;
     }
 

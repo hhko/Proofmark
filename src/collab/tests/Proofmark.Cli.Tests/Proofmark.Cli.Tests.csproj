@@ -1,0 +1,20 @@
+<Project Sdk="MSTest.Sdk/4.5.3">
+  <!--
+    CLI의 테스트. 사용자 테스트 어셈블리를 엔진 테스트의 작업대(Sample.cs)로 실제로 컴파일하고 불러와 property를 돌린 뒤,
+    CLI가 그 결과 파일과 ID 목록을 리포트와 종료 코드로 모으는지 본다. 결과 파일은 빌드(MVID)에 묶이므로 진짜 어셈블리가 필요하다.
+  -->
+  <PropertyGroup>
+    <RootNamespace>Proofmark.Cli.Tests</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <!-- 결과 폴더를 저장소 루트(TestResults/)가 아니라 프로젝트의 bin 아래에 둔다. -->
+    <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --results-directory $(MSBuildProjectDirectory)/bin/TestResults</TestingPlatformCommandLineArguments>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Proofmark.Cli.csproj" />
+    <ProjectReference Include="../../../engine/src/Proofmark.csproj" />
+    <!-- 작업대가 생성기 어셈블리를 불러와 샘플에 붙인다. 이 프로젝트 자신에는 분석기로 붙이지 않는다. -->
+    <ProjectReference Include="../../../engine/gen/Proofmark.Generators.csproj" ReferenceOutputAssembly="true" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
+    <Compile Include="../../../engine/tests/Proofmark.Tests/Sample.cs" Link="Sample.cs" />
+  </ItemGroup>
+</Project>

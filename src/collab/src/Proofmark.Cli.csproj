@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    협업 계층의 첫 경로인 얇은 CLI(AGENTS.md의 결정, ADR 0001). 테스트 실행이 property마다 남긴 결과 파일을 JSON 리포트 하나로 모으고 종료 코드(0 통과, 1 실패, 2 남은 작업)를 낸다
+    (ADR draft-engine-entry의 판정 전달). ADR 0021은 이 CLI를 PackAsTool 패키지로 따로 낸다고 정했지만, 패키지 ID와 명령 이름은
+    아직 정하지 않았으므로 src/의 기본값(IsPackable=false)을 따른다.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Proofmark.Cli</RootNamespace>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../engine/src/Proofmark.csproj" />
+    <!-- 결과 폴더의 파일 형식(이름 꼬리, 형식 버전)은 엔진이 소유한다. 엔진은 internal을 열지 않으므로(Q394) 같은 소스를 링크해 읽는다. -->
+    <Compile Include="../../engine/src/ResultFormat.cs" Link="ResultFormat.cs" />
+  </ItemGroup>
+</Project>

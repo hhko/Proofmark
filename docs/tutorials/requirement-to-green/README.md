@@ -94,14 +94,14 @@ public decimal Total => 0m;
 dotnet test
 ```
 
-property가 실패하고, 실패 메시지는 property ID, 가장 작게 줄인 반례, 예외, 재현 토큰, 그대로 붙여 넣을 재현 방법 순서로 나옵니다. 모양은 대략 이렇습니다.
+property가 실패하고, 실패 메시지는 property ID, 가장 작게 줄인 반례, 예외, 재현 토큰, 그대로 붙여 넣을 재현 방법 순서로 나옵니다. 재현 방법은 `dotnet test -e`로 토큰을 넘기므로 sh, PowerShell, cmd 어디에 붙여 넣어도 돕니다. 모양은 대략 이렇습니다.
 
 ```text
 Property OrderService.Tests.OrderTotalProperties.Total_is_the_sum_of_price_times_quantity() failed.
 Minimal counterexample: count = 1, unitPrice = 0.01, quantity = 1
 Assert.AreEqual failed. Expected:<0.01>. Actual:<0>.
 Replay token: pm1.…
-Replay: PROOFMARK_REPLAY=pm1.… dotnet test --filter Total_is_the_sum_of_price_times_quantity
+Replay: dotnet test -e PROOFMARK_REPLAY=pm1.… --filter Total_is_the_sum_of_price_times_quantity
 ```
 
 반례가 "줄 하나, 가격 0.01, 수량 1"로 줄어든 것을 보세요. 처음 실패한 입력은 줄이 여럿이고 값도 컸을 수 있지만, 엔진이 같은 실패를 내는 가장 작은 입력을 찾아 보여 줍니다. 같은 property는 실행할 때마다 같은 입력을 받으므로, 다시 돌려도 같은 반례가 나옵니다.

@@ -1,10 +1,14 @@
+using System.Collections.Concurrent;
 using System.ComponentModel;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 
 namespace Proofmark;
 
 /// <summary>
 /// 소스 생성기가 만든 코드가 property ID를 등록하는 곳. 사용자가 부르지 않는다. 생성된 모듈 초기화가 그 어셈블리의 모든 ID를
 /// 등록하므로, 일부 property만 돌린 실행에서도 전체 목록이 있다(stale 판정, `ADR draft-product-identifiers`).
+/// 목록은 어셈블리마다 따로 두고, 엔진은 결과 폴더에 어셈블리마다 ID 목록 파일을 쓴다.
 /// 실행할 때 ID를 찾는 데에는 쓰지 않는다. ID는 인터셉터가 호출마다 넘긴다. 어셈블리 여럿이 동시에 등록할 수 있다.
 /// </summary>
 [EditorBrowsable(EditorBrowsableState.Never)]
@@ -13,12 +17,20 @@ public static class PropertyRegistry
     static readonly Lock Gate = new();
     static readonly SortedSet<string> AllIds = [with(StringComparer.Ordinal)];
 
-    /// <summary>생성된 코드만 부른다. property ID 하나를 전체 목록에 더한다. 같은 ID를 다시 더해도 하나로 남는다.</summary>
+    /// <summary>어셈블리를 붙잡지 않는다. 수집 가능한 문맥에 불러온 테스트 어셈블리도 내릴 수 있다.</summary>
+    static readonly ConditionalWeakTable<Assembly, PropertyOwner> Owners = [];
+
+    /// <summary>생성된 코드만 부른다. 어셈블리 하나의 property ID 하나를 목록에 더한다. 같은 ID를 다시 더해도 하나로 남는다.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public static void Register(string propertyId)
+    public static void Register(Assembly owner, string propertyId)
     {
+        ArgumentNullException.ThrowIfNull(owner);
         ArgumentException.ThrowIfNullOrEmpty(propertyId);
-        lock (Gate) AllIds.Add(propertyId);
+        lock (Gate)
+        {
+            AllIds.Add(propertyId);
+            Owners.GetValue(owner, static assembly => new PropertyOwner(assembly)).Add(propertyId);
+        }
     }
 
     /// <summary>등록된 모든 property ID, 서수 순.</summary>
@@ -27,6 +39,64 @@ public static class PropertyRegistry
         get
         {
             lock (Gate) return [.. AllIds];
+        }
+    }
+
+    /// <summary>ID를 등록한 어셈블리. 등록한 적이 없으면 null.</summary>
+    internal static PropertyOwner? Owner(Assembly assembly)
+    {
+        lock (Gate) return Owners.TryGetValue(assembly, out var owner) ? owner : null;
+    }
+
+    /// <summary>어셈블리 하나의 ID, 서수 순.</summary>
+    internal static IReadOnlyList<string> IdsOf(PropertyOwner owner)
+    {
+        lock (Gate) return owner.Snapshot();
+    }
+}
+
+/// <summary>
+/// property ID를 등록한 테스트 어셈블리: 이름, 빌드(MVID), 실행, ID 목록. 목록은 <see cref="PropertyRegistry"/>의 잠금 아래에서만 바꾼다.
+/// 불러온 어셈블리 하나에 하나씩 생긴다(등록이 어셈블리마다 처음 한 번 만든다).
+/// </summary>
+internal sealed class PropertyOwner(Assembly assembly)
+{
+    readonly SortedSet<string> ids = [with(StringComparer.Ordinal)];
+
+    public string Name { get; } = assembly.GetName().Name ?? string.Empty;
+
+    /// <summary>빌드마다 바뀌는 모듈 ID. 결과 파일이 어느 빌드의 것인지 이것으로 가른다.</summary>
+    public Guid Build { get; } = assembly.ManifestModule.ModuleVersionId;
+
+    /// <summary>
+    /// 이 실행의 ID: 테스트 어셈블리를 한 번 불러온 것이 실행 하나다(Q387). 같은 바이트를 다른 프로세스나 다른 문맥에 다시 불러오면 새 실행이다.
+    /// 같은 빌드의 두 실행을 가를 결정적인 값이 없으므로 무작위다. 결과 파일에만 쓰고 리포트에는 싣지 않는다.
+    /// </summary>
+    public Guid Run { get; } = Guid.NewGuid();
+
+    public void Add(string propertyId) => ids.Add(propertyId);
+
+    public IReadOnlyList<string> Snapshot() => [.. ids];
+
+    /// <summary>이 실행에서 결과 폴더마다 실패를 적은(적으려 한) property ID. 같은 실행 안에서 실패는 남는다(Q397).</summary>
+    readonly ConcurrentDictionary<(string Folder, string Id), bool> failed = [];
+
+    /// <summary>결과 폴더와 property ID마다 결과를 적는 순서를 세우는 잠금. 실패 여부를 보고 쓰는 일이 한 덩어리가 되게 한다.</summary>
+    readonly ConcurrentDictionary<(string Folder, string Id), Lock> recording = [];
+
+    /// <summary>
+    /// 이 실행에서 property 하나의 결과를 결과 폴더에 적는다. 같은 실행에서 그 ID가 그 폴더에 이미 실패했으면 아무것도 쓰지 않는다. 같은 ID가 여러 번 돌 때([DataRow]
+    /// 행마다) 뒤의 통과나 취소, 다른 실패가 처음 실패를 덮지 않는다(Q397). 실패는 쓰기 전에 표시하므로, 실패를 쓰지 못해도 뒤 통과가
+    /// 그 자리를 채우지 않고 리포트에는 남은 작업으로 보인다.
+    /// </summary>
+    public void Record(string folder, string propertyId, bool failure, Action write)
+    {
+        var key = (folder, propertyId);
+        lock (recording.GetOrAdd(key, static _ => new Lock()))
+        {
+            if (failed.ContainsKey(key)) return;
+            if (failure) failed[key] = true;
+            write();
         }
     }
 }
