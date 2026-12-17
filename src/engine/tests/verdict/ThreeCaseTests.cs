@@ -147,4 +147,100 @@ public sealed class ThreeCaseTests
             });
         }
     }
+
+    /// <summary>stub의 기본값 0에서도 통과하는 property: 합은 음수가 아니다. 0을 돌려주는 stub은 이것을 어기지 않으므로 red가 나지 않는다.</summary>
+    const string NonNegativeBody = """
+        d =>
+            {
+                var a = d.Draw(Gen.Int(0, 100));
+                var b = d.Draw(Gen.Int(0, 100));
+                Assert.IsTrue(Product.Add(a, b) >= 0);
+            }
+        """;
+
+    /// <summary>음수를 돌려주는 stub. <see cref="NonNegativeBody"/>를 어긴다.</summary>
+    const string NegativeStub = "public static int Add(int a, int b) => -1;";
+
+    /// <summary>
+    /// Q410: 통과했지만 red 기록이 없는(missing) property가 있으면 report는 표준 오류에 한 줄로 알린다. stub에서 통과했다면 그 property를 어기는
+    /// stub으로 다시 red를 얻어 --record로 적으라고. 낱말은 고정하지 않고, 어긴다(violate)나 깨뜨린다(break)는 말과 --record가 한 줄에 있는지 본다.
+    /// </summary>
+    static List<string> StubHints(CliRun run) =>
+        [.. run.Stderr.Split('\n').Where(line => line.Contains("--record", StringComparison.Ordinal)
+            && (line.Contains("violat", StringComparison.OrdinalIgnoreCase) || line.Contains("break", StringComparison.OrdinalIgnoreCase)))];
+
+    /// <summary>알림은 표준 오류에만 있다. 리포트(표준 출력)의 항목은 판정과 red 상태뿐이다.</summary>
+    static void AssertReportUntouched(CliRun run, string id, string red)
+    {
+        Assert.AreEqual(NotProven, run.Verdict(id), run.Stdout);
+        Assert.AreEqual(red, run.RedOf(id), run.Stdout);
+        CollectionAssert.AreEquivalent((string[])["id", "verdict", "red"], run.Entry(id).EnumerateObject().Select(p => p.Name).ToList(), run.Stdout);
+        Assert.IsFalse(run.Stdout.Contains("violat", StringComparison.OrdinalIgnoreCase) || run.Stdout.Contains("break", StringComparison.OrdinalIgnoreCase), run.Stdout);
+    }
+
+    /// <summary>
+    /// 메인 에이전트가 실제 프로젝트에서 확인한 흐름(Q410). stub 0에서 A(덧셈)는 red, B(음수 아님)는 통과해 missing이고 알림이 나온다.
+    /// 알림대로 B를 어기는 stub -1로 다시 돌려 --record하면 B도 red를 얻고, 구현한 뒤에는 둘 다 증명됨, 종료 코드 0이다. 판정과 종료 코드는
+    /// 알림 때문에 바뀌지 않는다.
+    /// </summary>
+    [TestMethod]
+    public void Pass_on_the_stub_hints_at_a_stub_that_violates_the_property() => WithRepository((results, project) =>
+    {
+        using (var zero = Of(Stub, (SumId, SumBody), (OtherId, NonNegativeBody)))
+        {
+            var outcomes = zero.RunInto(results.FullName);
+            Assert.IsInstanceOfType<PropertyFailedException>(outcomes[SumId], "Precondition: the stub 0 refutes the sum.");
+            Assert.IsNull(outcomes[OtherId], "Precondition: the stub 0 does not violate the non-negative property.");
+            var run = Report(results.FullName, project.FullName, Record);
+
+            Assert.AreEqual(1, run.ExitCode, run.Stderr);
+            AssertReportUntouched(run, OtherId, "missing");
+            Assert.HasCount(1, StubHints(run), "One line should hint at a stub that violates the property and --record.\n" + run.Stderr);
+        }
+
+        using (var negative = Of(NegativeStub, (SumId, SumBody), (OtherId, NonNegativeBody)))
+        {
+            var outcomes = negative.RunInto(results.FullName);
+            Assert.IsInstanceOfType<PropertyFailedException>(outcomes[OtherId], "Precondition: the stub -1 violates the non-negative property.");
+            var run = Report(results.FullName, project.FullName, Record);
+
+            Assert.AreEqual(1, run.ExitCode, run.Stderr);
+            Assert.IsEmpty(StubHints(run), "No entry is missing, so there is nothing to hint.\n" + run.Stderr);
+        }
+
+        using var green = Of(Impl, (SumId, SumBody), (OtherId, NonNegativeBody));
+        var proven = Green(green, results, project);
+
+        Assert.AreEqual(Proven, proven.Verdict(SumId), proven.Stdout);
+        Assert.AreEqual(Proven, proven.Verdict(OtherId), proven.Stdout);
+        Assert.AreEqual(0, proven.ExitCode, proven.Stderr);
+        Assert.IsEmpty(StubHints(proven), proven.Stderr);
+    });
+
+    /// <summary>red 없이 통과한 property를 CI처럼 읽기만 하는 report도 알린다. 판정은 증명 아님, 종료 코드 2 그대로다.</summary>
+    [TestMethod]
+    public void Read_only_report_with_a_missing_red_hints_once_and_still_exits_2() => WithRepository((results, project) =>
+    {
+        using var green = Of(Impl, (SumId, SumBody), (OtherId, NonNegativeBody));
+        var run = Green(green, results, project);
+
+        Assert.AreEqual(2, run.ExitCode, run.Stderr);
+        AssertReportUntouched(run, SumId, "missing");
+        AssertReportUntouched(run, OtherId, "missing");
+        Assert.HasCount(1, StubHints(run), "Two missing entries still give one hint line.\n" + run.Stderr);
+    });
+
+    /// <summary>본문을 바꿔 기록이 낡은(outdated) property만 있으면 missing이 아니므로 stub 알림을 내지 않는다.</summary>
+    [TestMethod]
+    public void Outdated_red_alone_gives_no_stub_hint() => WithRepository((results, project) =>
+    {
+        using (var red = Of(Stub, (SumId, SumBody)))
+            Red(red, results, project);
+        using var changed = Of(Impl, (SumId, SumBody.Replace("Gen.Int(1, 100)", "Gen.Int(1, 1)", StringComparison.Ordinal)));
+        var run = Green(changed, results, project);
+
+        Assert.AreEqual(2, run.ExitCode, run.Stderr);
+        AssertReportUntouched(run, SumId, "outdated");
+        Assert.IsEmpty(StubHints(run), run.Stderr);
+    });
 }
