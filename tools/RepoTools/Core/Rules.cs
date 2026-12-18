@@ -57,6 +57,15 @@ internal static class Rules
     public static readonly Rule CommitLanguage = new("commits check#language", "ADR 0011");
     public static readonly Rule CommitEvidenceRef = new("commits check#evidence-ref", "ADR 0011");
     public static readonly Rule CommitEvidence = new("commits check#evidence", "ADR 0011");
+    public static readonly Rule TutorialSnippet = new("tutorial check#snippet", "ADR 0007");
+    public static readonly Rule TutorialLocal = new("tutorial check#local", "ADR 0007");
+    public static readonly Rule TutorialMarker = new("tutorial check#marker", "ADR 0007");
+    public static readonly Rule TutorialReportArgs = new("tutorial check#report-args", "ADR 0006");
+    public static readonly Rule TutorialRed = new("tutorial run#red", "ADR 0006");
+    public static readonly Rule TutorialRecords = new("tutorial run#records", "ADR 0006");
+    public static readonly Rule TutorialGreen = new("tutorial run#green", "ADR 0006");
+    public static readonly Rule TutorialReadme = new("tutorial run#readme", "ADR 0006");
+    public static readonly Rule TutorialStubRefutes = new("tutorial run#stub-refutes", "ADR 0006");
 
     /// <summary>모든 규칙. 위 필드보다 뒤에 둔다(정적 필드는 선언 순서로 초기화된다).</summary>
     public static readonly Rule[] All =
@@ -104,6 +113,15 @@ internal static class Rules
         CommitLanguage,
         CommitEvidenceRef,
         CommitEvidence,
+        TutorialSnippet,
+        TutorialLocal,
+        TutorialMarker,
+        TutorialReportArgs,
+        TutorialRed,
+        TutorialRecords,
+        TutorialGreen,
+        TutorialReadme,
+        TutorialStubRefutes,
     ];
 
     /// <summary>규칙을 어긴 문제 메시지. 규칙 객체만 받으므로 등록하지 않은 규칙으로는 태그할 수 없다(컴파일 오류).</summary>

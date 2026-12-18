@@ -68,6 +68,7 @@ internal static class Hooks
         "dotnet tasks.cs -- doctor",
         "dotnet build Proofmark.slnx",
         "dotnet test --project tools/RepoTools.Tests",
+        "dotnet tasks.cs -- tutorial run",
     ];
 
     /// <summary>CI 워크플로 본문에서 빠진 관문(순수 함수). 주석 줄은 보지 않는다.</summary>

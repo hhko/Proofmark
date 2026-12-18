@@ -9,6 +9,7 @@ using RepoTools.Matrix;
 using RepoTools.Quality;
 using RepoTools.Reference;
 using RepoTools.Schemas;
+using RepoTools.Tutorials;
 
 namespace RepoTools.Tests;
 
@@ -129,6 +130,17 @@ internal static class RuleCases
 
     static List<string> MatrixGenerated(Func<string, string> readme) =>
         MatrixCommands.GeneratedProblems(readme(Text(MatrixDoc.ReadmePath)!), Text(MatrixDoc.DocPath), MatrixSource.Value, Roadmap.Value, Criteria.Value, Quality.Quality.LoadResults(), Sources.Load());
+
+    /// <summary>사례용 튜토리얼 README 한 편(tutorials/t/README.md)을 검사한다. files는 저장소 기준 경로와 내용.</summary>
+    static IEnumerable<string> Tutorial(string readme, params (string Path, string Text)[] files) =>
+        Tutorials.Tutorials.CheckReadme("tutorials/t/README.md", readme, p => files.FirstOrDefault(f => f.Path == p).Text, out _, out _);
+
+    const string OrderCs = "class Order\n{\n    #region total\n    public decimal Total => 0m;\n\n    public int Count => 0;\n    #endregion\n}\n";
+    static readonly (string, string) OrderFile = ("tutorials/t/src/Order.cs", OrderCs);
+
+    static IEnumerable<string> ReportLine(string line) => Tutorials.Tutorials.ReportArgProblems("README.md:1", Tutorials.Tutorials.CommandArgs(line)!);
+
+    const string ProvenReport = """{"properties":[{"id":"A.p","verdict":"proven","red":"recorded"}]}""";
 
     public static readonly RuleCase[] All =
     [
@@ -334,5 +346,54 @@ internal static class RuleCases
         Red(Rules.CommitEvidence, "run records found by path without trailer", () => EvidenceProblems("feat: add a thing\n\n본문.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>", Evidence.Diff(["experiments/red-check-value/results/runs.jsonl"], (_, before) => before ? null : "{}"))),
         Green(Rules.CommitEvidence, "run records with trailer", () => EvidenceProblems("feat: add a thing\n\n본문.\n\nExperiment: exp:red-check-value\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>", new([], [], ["red-check-value"]))), // refs-ignore: 꼬리말 사례
         Green(Rules.CommitEvidence, "no evidence change, no trailer", () => EvidenceProblems("feat: add a thing\n\n본문.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>", Evidence.Change.None)),
+        Red(Rules.TutorialSnippet, "block differs from the region", () => Tutorial("<!-- snippet: src/Order.cs#total -->\n```csharp\npublic decimal Total => 1m;\n\npublic int Count => 0;\n```", OrderFile)),
+        Red(Rules.TutorialSnippet, "block is longer than the region", () => Tutorial("<!-- snippet: src/Order.cs#total -->\n```csharp\npublic decimal Total => 0m;\n\npublic int Count => 0;\nextra\n```", OrderFile)),
+        Red(Rules.TutorialSnippet, "region missing", () => Tutorial("<!-- snippet: src/Order.cs#none -->\n```csharp\nx\n```", OrderFile)),
+        Red(Rules.TutorialSnippet, "source missing", () => Tutorial("<!-- snippet: src/Gone.cs -->\n```csharp\nx\n```", OrderFile)),
+        Red(Rules.TutorialSnippet, "marker not right before a block", () => Tutorial("<!-- snippet: src/Order.cs -->\n\n```text\nx\n```", OrderFile)),
+        Green(Rules.TutorialSnippet, "dedented region equals the block", () => Tutorial("<!-- snippet: src/Order.cs#total -->\n```csharp\npublic decimal Total => 0m;\n\npublic int Count => 0;\n```", OrderFile)),
+        Green(Rules.TutorialSnippet, "whole file equals the block", () => Tutorial("<!-- snippet: requirements/a.req.md -->\n```markdown\n# A\n\n<!-- note -->\n```", ("tutorials/t/requirements/a.req.md", "# A\r\n\r\n<!-- note -->\r\n"))),
+
+        Red(Rules.TutorialLocal, "path leaves the tutorial folder", () => Tutorial("<!-- snippet: ../other/src/Order.cs -->\n```csharp\nx\n```", ("tutorials/other/src/Order.cs", "x"))),
+        Red(Rules.TutorialLocal, "absolute path", () => Tutorial("<!-- snippet: /tutorials/t/src/Order.cs -->\n```csharp\nx\n```", OrderFile)),
+        Green(Rules.TutorialLocal, "path with .. that stays inside", () => Tutorial("<!-- snippet: src/../src/Order.cs#total -->\n```csharp\npublic decimal Total => 0m;\n\npublic int Count => 0;\n```", OrderFile)),
+
+        Red(Rules.TutorialMarker, "csharp block without a marker", () => Tutorial("text\n\n```csharp\nvar x = 1;\n```")),
+        Red(Rules.TutorialMarker, "cs block without a marker", () => Tutorial("```cs\nvar x = 1;\n```")),
+        Green(Rules.TutorialMarker, "shell and xml blocks need no marker", () => Tutorial("```sh\ndotnet test\n```\n\n```xml\n<A />\n```")),
+        Green(Rules.TutorialMarker, "csharp text inside another fence is not a block", () => Tutorial("````markdown\n```csharp\nvar x = 1;\n```\n````")),
+
+        Red(Rules.TutorialReportArgs, "unknown argument", () => ReportLine("dotnet proofmark report --results r --out x")),
+        Red(Rules.TutorialReportArgs, "valued argument without a value", () => ReportLine("dotnet proofmark report --results r --project")),
+        Red(Rules.TutorialReportArgs, "argument given twice", () => ReportLine("dotnet proofmark report --results r --record --record --project p")),
+        Red(Rules.TutorialReportArgs, "results missing", () => ReportLine("dotnet proofmark report --project p")),
+        Red(Rules.TutorialReportArgs, "not the report command", () => ReportLine("dotnet proofmark check --results r")),
+        Red(Rules.TutorialReportArgs, "unknown argument in a README", () => Tutorial("```sh\ndotnet test\ndotnet proofmark report --results r --verbose\n```")),
+        Green(Rules.TutorialReportArgs, "tutorial command line", () => ReportLine("dotnet proofmark report --results tests/A/bin/Debug/net11.0/proofmark --project tests/A --record")),
+        Green(Rules.TutorialReportArgs, "every accepted argument", () => ReportLine("dotnet proofmark report --results \"r s\" --project p --record --retrofit --no-gates")),
+
+        Red(Rules.TutorialRed, "failed without a replay command", () => Tutorials.Tutorials.RedProblems("p", "zero", 1, "error CS1002: ; expected", 2)),
+        Red(Rules.TutorialRed, "report ended with a usage error", () => Tutorials.Tutorials.RedProblems("p", "zero", 0, "", 64)),
+        Red(Rules.TutorialRed, "report could not write records", () => Tutorials.Tutorials.RedProblems("p", "zero", 0, "", 73)),
+        Green(Rules.TutorialRed, "refuted with a replay command", () => Tutorials.Tutorials.RedProblems("p", "negative", 2, "  Replay: dotnet test -e PROOFMARK_REPLAY=pm1.abc\n", 1)),
+        Green(Rules.TutorialRed, "stub that passes leaves work", () => Tutorials.Tutorials.RedProblems("p", "zero", 0, "passed", 2)),
+
+        Red(Rules.TutorialRecords, "committed record changed", () => Tutorials.Tutorials.RecordProblems("p", " M p/.proofmark/red/A.json\n")),
+        Red(Rules.TutorialRecords, "new record", () => Tutorials.Tutorials.RecordProblems("p", "?? p/.proofmark/red/B.json\n")),
+        Green(Rules.TutorialRecords, "records reproduced", () => Tutorials.Tutorials.RecordProblems("p", "")),
+
+        Red(Rules.TutorialGreen, "property not proven", () => Tutorials.Tutorials.GreenProblems("p", 0, 2, """{"properties":[{"id":"A.p","verdict":"not-proven","red":"missing"}]}""")),
+        Red(Rules.TutorialGreen, "tests fail on the implementation", () => Tutorials.Tutorials.GreenProblems("p", 2, 0, ProvenReport)),
+        Red(Rules.TutorialGreen, "report without properties", () => Tutorials.Tutorials.GreenProblems("p", 0, 0, """{"properties":[]}""")),
+        Red(Rules.TutorialGreen, "report is not JSON", () => Tutorials.Tutorials.GreenProblems("p", 0, 0, "")),
+        Green(Rules.TutorialGreen, "every property proven", () => Tutorials.Tutorials.GreenProblems("p", 0, 0, ProvenReport)),
+
+        Red(Rules.TutorialReadme, "usage error", () => One(Tutorials.Tutorials.ReadmeCommandProblem("README.md:3", 64))),
+        Green(Rules.TutorialReadme, "verdict exit", () => One(Tutorials.Tutorials.ReadmeCommandProblem("README.md:3", 2))),
+
+        Red(Rules.TutorialStubRefutes, "no stub refutes a proven property", () => Tutorials.Tutorials.RefutedProblems("p", [("zero", """{"properties":[{"id":"A.p","verdict":"not-proven"}]}""")], ProvenReport)),
+        Red(Rules.TutorialStubRefutes, "no stubs", () => Tutorials.Tutorials.RefutedProblems("p", [], ProvenReport)),
+        Red(Rules.TutorialStubRefutes, "stub report is not JSON", () => Tutorials.Tutorials.RefutedProblems("p", [("zero", "")], ProvenReport)),
+        Green(Rules.TutorialStubRefutes, "one stub passes, another refutes", () => Tutorials.Tutorials.RefutedProblems("p", [("zero", """{"properties":[{"id":"A.p","verdict":"not-proven"}]}"""), ("negative", """{"properties":[{"id":"A.p","verdict":"failed"}]}""")], ProvenReport)),
     ];
 }
