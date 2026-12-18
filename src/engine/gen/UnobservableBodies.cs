@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using Microsoft.CodeAnalysis;
@@ -9,7 +10,8 @@ namespace Proofmark.Generators;
 /// <summary>
 /// 동기 진입점 Prop.Check가 끝을 볼 수 없는 본문(PMG009, Q369, Q374, Q375, Q377~Q379). 컴파일 어디서든(필드, 속성, 도우미 메서드,
 /// 다른 파일) Action&lt;Drawer&gt;로 바뀌는 다음 본문이 해당한다: async 람다와 async 익명 메서드, 식이 awaitable인 식 람다,
-/// 문장 본문(안쪽 블록 포함, 안쪽 함수 제외)에서 awaitable 값을 식 문장이나 _ = 로 버리는 람다, async 메서드의 메서드 그룹.
+/// 문장 본문(안쪽 블록 포함, 안쪽 함수 제외)에서 awaitable 값을 식 문장이나 _ = 로 버리는 람다, 그 본문에 선언한 awaitable 지역 변수를
+/// 한 번도 읽지 않는 람다(Q427), async 메서드의 메서드 그룹.
 /// 그런 본문은 Prop.Check가 실패를 보기 전에 돌아오므로 property가 증거 없이 통과한다. 다른 대리자 형식으로 바뀌는 본문은 보지 않는다.
 /// 구문 필터는 람다와, 대리자로 바뀔 수 있는 자리의 이름(메서드 그룹 후보)만 고른다. 컴파일 전체를 편집마다 훑지 않는다.
 /// </summary>
@@ -55,27 +57,86 @@ internal static class UnobservableBodies
     static bool IsUnobservable(AnonymousFunctionExpressionSyntax function, SemanticModel model, CancellationToken cancellationToken) =>
         function.AsyncKeyword.IsKind(SyntaxKind.AsyncKeyword)
         || (function.ExpressionBody is { } expression && IsAwaitable(expression, model, cancellationToken))
-        || (function.Block is { } block && DropsAwaitable(block, model, cancellationToken));
+        || (function.Block is { } block && (DropsAwaitable(block, model, cancellationToken) || LeavesAwaitableUnread(block, model, cancellationToken)));
 
-    /// <summary>블록(안쪽 블록 포함, 안쪽 함수 제외)이 awaitable 값을 식 문장이나 _ = 로 버리는가.</summary>
+    /// <summary>
+    /// 블록(안쪽 블록 포함, 안쪽 함수 제외)이 awaitable 값을 식 문장이나 _ = 로 버리는가. 변수나 필드에 담는 대입은 버림이 아니다. 담은 지역 변수를
+    /// 읽지 않으면 <see cref="LeavesAwaitableUnread"/>가 본다.
+    /// </summary>
     static bool DropsAwaitable(BlockSyntax block, SemanticModel model, CancellationToken cancellationToken) =>
         block.DescendantNodes(n => n is not (AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax))
             .OfType<ExpressionStatementSyntax>()
             .Any(statement => statement.Expression switch
             {
-                AssignmentExpressionSyntax { Left: var left, Right: var right } discard when discard.IsKind(SyntaxKind.SimpleAssignmentExpression)
-                    && model.GetSymbolInfo(left, cancellationToken).Symbol is IDiscardSymbol => IsAwaitable(right, model, cancellationToken),
+                AssignmentExpressionSyntax { Left: var left, Right: var right } assignment => assignment.IsKind(SyntaxKind.SimpleAssignmentExpression)
+                    && model.GetSymbolInfo(left, cancellationToken).Symbol is IDiscardSymbol && IsAwaitable(right, model, cancellationToken),
                 var expression => IsAwaitable(expression, model, cancellationToken),
             });
+
+    /// <summary>
+    /// 블록(안쪽 블록 포함, 안쪽 함수 제외)에 선언한 awaitable 형식의 지역 변수 가운데 본문 어디서도(안쪽 함수 포함) 읽지 않는 것이 있는가(Q427).
+    /// 선언은 지역 변수 선언, using 문, for의 초기화, foreach 변수, out var, 패턴 변수, 분해가 든다. 대입, 분해 대입, out 인자는 쓰기이고,
+    /// nameof는 읽기가 아니며, _ = 로 버리는 것은 awaitable을 버리는 것과 같아 읽기가 아니다. 그 밖의 쓰임(인자, 멤버 접근, 필드에 담기, 캡처)은
+    /// 관찰했을 수 있으므로 읽기로 본다.
+    /// </summary>
+    static bool LeavesAwaitableUnread(BlockSyntax block, SemanticModel model, CancellationToken cancellationToken)
+    {
+        var locals = block.DescendantNodes(n => n is not (AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax))
+            .Where(n => n is VariableDeclaratorSyntax or SingleVariableDesignationSyntax or ForEachStatementSyntax)
+            .Select(n => (Node: n, Local: model.GetDeclaredSymbol(n, cancellationToken) as ILocalSymbol))
+            .Where(x => x.Local is not null && IsAwaitable(x.Local.Type, x.Node.SpanStart, model))
+            .Select(x => x.Local!)
+            .ToList();
+        if (locals.Count == 0) return false;
+
+        HashSet<ILocalSymbol> read = [with(SymbolEqualityComparer.Default)];
+        foreach (var name in block.DescendantNodes().OfType<IdentifierNameSyntax>())
+        {
+            if (!locals.Any(l => l.Name == name.Identifier.ValueText)) continue;
+            if (model.GetSymbolInfo(name, cancellationToken).Symbol is ILocalSymbol local && IsRead(name, model, cancellationToken)) read.Add(local);
+        }
+
+        return locals.Any(l => !read.Contains(l));
+    }
+
+    /// <summary>지역 변수를 가리키는 이름이 그 값을 읽는 자리인가. 쓰기(대입, 분해 대입, out 인자), _ = 의 오른쪽, nameof는 읽기가 아니다.</summary>
+    static bool IsRead(IdentifierNameSyntax name, SemanticModel model, CancellationToken cancellationToken)
+    {
+        ExpressionSyntax self = name;
+        while (self.Parent is ParenthesizedExpressionSyntax outer) self = outer;
+        var notRead = self.Parent switch
+        {
+            AssignmentExpressionSyntax { Left: var left, Right: var right } assignment when assignment.IsKind(SyntaxKind.SimpleAssignmentExpression) =>
+                left == self || (right == self && model.GetSymbolInfo(left, cancellationToken).Symbol is IDiscardSymbol),
+            ArgumentSyntax { RefKindKeyword.RawKind: (int)SyntaxKind.OutKeyword } => true,
+            ArgumentSyntax { Parent: TupleExpressionSyntax tuple } => IsDeconstructionTarget(tuple),
+            _ => false,
+        };
+        return !notRead && !name.Ancestors().OfType<InvocationExpressionSyntax>().Any(call =>
+            call.Expression is IdentifierNameSyntax { Identifier.ValueText: "nameof" } && model.GetSymbolInfo(call, cancellationToken).Symbol is null
+            && call.ArgumentList.Span.Contains(name.Span));
+    }
+
+    /// <summary>튜플이 분해 대입의 왼쪽(안쪽 튜플 포함)인가.</summary>
+    static bool IsDeconstructionTarget(TupleExpressionSyntax tuple)
+    {
+        ExpressionSyntax target = tuple;
+        while (target.Parent is ArgumentSyntax { Parent: TupleExpressionSyntax outer }) target = outer;
+        return target.Parent is AssignmentExpressionSyntax { Left: var left } assignment && assignment.IsKind(SyntaxKind.SimpleAssignmentExpression) && left == target;
+    }
 
     /// <summary>
     /// 식의 형식이 awaitable인가(Q379): 그 자리에서 보이는 인자 없는 GetAwaiter(인스턴스나 확장)가 있고, 그 결과에 IsCompleted 속성과
     /// GetResult 메서드가 있다. Task, ValueTask, 그 제네릭, ConfiguredTaskAwaitable, 사용자 awaitable이 해당한다.
     /// </summary>
-    static bool IsAwaitable(ExpressionSyntax expression, SemanticModel model, CancellationToken cancellationToken)
+    static bool IsAwaitable(ExpressionSyntax expression, SemanticModel model, CancellationToken cancellationToken) =>
+        model.GetTypeInfo(expression, cancellationToken).Type is { } type && IsAwaitable(type, expression.SpanStart, model);
+
+    /// <summary>형식이 <paramref name="position"/>에서 awaitable인가. 확장 GetAwaiter는 그 자리에서 보이는 것만 센다.</summary>
+    static bool IsAwaitable(ITypeSymbol type, int position, SemanticModel model)
     {
-        if (model.GetTypeInfo(expression, cancellationToken).Type is not { SpecialType: not SpecialType.System_Void } type || type.TypeKind == TypeKind.Dynamic) return false;
-        return model.LookupSymbols(expression.SpanStart, type, "GetAwaiter", includeReducedExtensionMethods: true)
+        if (type.SpecialType == SpecialType.System_Void || type.TypeKind is TypeKind.Dynamic or TypeKind.Error) return false;
+        return model.LookupSymbols(position, type, "GetAwaiter", includeReducedExtensionMethods: true)
             .OfType<IMethodSymbol>()
             .Any(getAwaiter => getAwaiter.Parameters.Length == 0 && getAwaiter.TypeParameters.Length == 0 && IsAwaiter(getAwaiter.ReturnType));
     }
@@ -84,7 +145,7 @@ internal static class UnobservableBodies
         Members(awaiter, "IsCompleted").Any(m => m is IPropertySymbol) && Members(awaiter, "GetResult").Any(m => m is IMethodSymbol { Parameters.Length: 0 });
 
     /// <summary>형식과 그 기반 형식의 이름이 name인 멤버.</summary>
-    static System.Collections.Generic.IEnumerable<ISymbol> Members(ITypeSymbol type, string name)
+    static IEnumerable<ISymbol> Members(ITypeSymbol type, string name)
     {
         for (ITypeSymbol? current = type; current is not null; current = current.BaseType)
             foreach (var member in current.GetMembers(name))
