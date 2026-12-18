@@ -1,4 +1,4 @@
-# CI: 로컬과 같은 검사를 Windows와 Linux에서 돌립니다. 모든 단계는 진입점 tasks.cs의 명령입니다.
+# CI: 로컬과 같은 검사를 Windows, Linux(x64, arm64), macOS에서 돌립니다. 모든 단계는 진입점 tasks.cs의 명령입니다.
 # 참조 소스는 git에 올리지 않으므로 ssot/references.json의 고정 커밋으로 다시 받은 뒤, 빼는 검사 없이 doctor 전체를 돌립니다.
 # 받은 참조 소스는 빌드하거나 실행하지 않습니다(AGENTS.md). doctor는 커밋, 라이선스 파일, 정책 표식만 봅니다.
 # 액션은 릴리스 커밋 SHA로 고정합니다(주석에 태그).
@@ -29,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, ubuntu-24.04]
+        os: [windows-2025, ubuntu-24.04, ubuntu-24.04-arm, macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -46,6 +46,17 @@ jobs:
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
+
+      # 결정성 장비가 같은 빌드를 GA(11.0.0)와 가장 새 11.0.x에서 돌립니다(Q431). 설치하지 못해도 잡을 멈추지 않고,
+      # 장비가 GA가 없다고 알리며 det.same-seed는 실패로 판정합니다.
+      - name: .NET 런타임 11.0.0과 11.0.x
+        continue-on-error: true
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          dotnet-runtime: |
+            11.0.0
+            11.0.x
 
       - name: NuGet 캐시
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -102,3 +113,47 @@ jobs:
 
       - name: 튜토리얼 실행
         run: dotnet tasks.cs -- tutorial run
+
+      # 결정성 측정 장비(crit:det.same-seed, det.replay-token, det.no-ambient). 고정 seed의 출력 파일을 런타임마다 쓰고, 커밋한 재현 토큰을
+      # 재생하고, 주변 상태를 바꿔 다시 돌립니다. 출력 파일은 마지막 잡이 OS끼리 바이트로 비교합니다(Q432).
+      - name: 결정성 장비
+        run: dotnet run --project src/engine/benchmarks/determinism -- runtimes --out-dir "${{ runner.temp }}/determinism" --label ${{ matrix.os }}
+
+      - name: 결정성 출력 올리기
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: determinism-${{ matrix.os }}
+          path: ${{ runner.temp }}/determinism/
+          if-no-files-found: ignore
+
+  # OS마다 올린 결정성 출력을 모아 바이트로 비교하고, 기준마다 결과 한 줄을 냅니다(Q432). 올리지 못한 OS가 있으면 세 기준 모두 실패입니다.
+  determinism:
+    name: determinism
+    needs: check
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: .NET SDK (global.json)
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # 받을 것이 없어도 다음 단계가 빠진 OS를 알리도록 멈추지 않습니다.
+      - name: 결정성 출력 받기
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: determinism-*
+          path: ${{ runner.temp }}/determinism
+          merge-multiple: true
+
+      - name: OS끼리 비교
+        run: dotnet run --project src/engine/benchmarks/determinism -- compare --dir "${{ runner.temp }}/determinism" --labels windows-2025,ubuntu-24.04,ubuntu-24.04-arm,macos-15

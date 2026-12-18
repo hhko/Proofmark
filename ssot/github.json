@@ -5,7 +5,9 @@
   "description": "Property-based testing for .NET that proves each approved requirement with deterministic evidence, so you can trust code you haven't read.",
   "requiredChecks": [
     "check (windows-2025)",
-    "check (ubuntu-24.04)"
+    "check (ubuntu-24.04)",
+    "check (ubuntu-24.04-arm)",
+    "check (macos-15)"
   ],
   "strict": true,
   "enforceAdmins": true,
