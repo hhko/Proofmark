@@ -555,6 +555,280 @@ public sealed class AsyncVoidBodyTests
         await Task.Delay(100);
     }
 
+    // ---- #77 공격과 Q435: 셈하는 문맥은 원래 문맥을 감싼다 ----
+
+    /// <summary>
+    /// async void가 아닌 콜백(Progress&lt;T&gt;의 처리기)이 던진 예외를 엔진이 조용히 삼키면 안 된다. 엔진 전에는 그 예외가 부른 쪽 문맥(xUnit 같은
+    /// 문맥은 테스트를 실패시킨다)으로 갔다. 원래 문맥으로 넘기거나(Q435) property를 실패시켜야 한다.
+    /// </summary>
+    [TestMethod]
+    public void Exception_from_a_posted_callback_is_not_swallowed()
+    {
+        var outer = new TrackingContext();
+        using var handled = new ManualResetEventSlim();
+        PropertyFailedException? failure = null;
+
+        Under(outer, () =>
+        {
+            try
+            {
+                Prop.Check("Sample.AsyncVoid.Progress", d =>
+                {
+                    IProgress<int> progress = new Progress<int>(_ =>
+                    {
+                        try
+                        {
+                            throw new InvalidOperationException("lost in a progress handler");
+                        }
+                        finally
+                        {
+                            handled.Set();
+                        }
+                    });
+                    progress.Report(d.Draw(Small));
+                    Assert.IsTrue(handled.Wait(Limit), "The progress handler ran.");
+                }, new PropertyOptions { Examples = 1 });
+            }
+            catch (PropertyFailedException error)
+            {
+                failure = error;
+            }
+
+            return 0;
+        });
+
+        SpinWait.SpinUntil(() => failure is not null || outer.Errors.Any(e => e.Message == "lost in a progress handler"), TimeSpan.FromSeconds(5));
+        Assert.IsTrue(failure is not null || outer.Errors.Any(e => e.Message == "lost in a progress handler"),
+            "The handler's exception reached neither the caller's context nor the property.");
+    }
+
+    /// <summary>Q435: 원래 문맥이 있으면 CheckAsync 본문이 기다린 뒤의 코드는 그 문맥(전용 스레드)에서 돈다. 스레드 풀로 보내지 않는다.</summary>
+    [TestMethod]
+    [DataRow("Task.Yield")]
+    [DataRow("Task.Delay")]
+    public async Task CheckAsync_continuation_runs_on_the_thread_of_the_original_context(string waited)
+    {
+        using var pump = new PumpContext();
+        ConcurrentQueue<int> threads = [];
+
+        var check = await pump.Invoke(() => Prop.CheckAsync("Sample.AsyncVoid.Affinity", async (d, _) =>
+        {
+            d.Draw(Small);
+            if (waited == "Task.Yield") await Task.Yield();
+            else await Task.Delay(1);
+            threads.Enqueue(Environment.CurrentManagedThreadId);
+        }, new PropertyOptions { Examples = 1 })).WaitAsync(Limit);
+        await check.WaitAsync(Limit);
+
+        CollectionAssert.AreEqual(new[] { pump.ThreadId }, threads.ToArray(), $"After {waited} the body left the thread of its context.");
+        Assert.IsGreaterThan(0, pump.Posts, "The continuation went through the original context's Post.");
+    }
+
+    /// <summary>Q435: 본문이 지금 문맥에 부르는 Post와 Send는 원래 문맥의 것이 받는다. Check가 돌아오면 원래 문맥이 다시 지금 문맥이다.</summary>
+    [TestMethod]
+    public async Task Check_forwards_Post_and_Send_to_the_original_context()
+    {
+        using var pump = new PumpContext();
+        var posted = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sentOn = 0;
+
+        var after = await pump.Invoke(() =>
+        {
+            Prop.Check("Sample.AsyncVoid.Forward", d =>
+            {
+                SynchronizationContext.Current!.Send(_ => sentOn = Environment.CurrentManagedThreadId, null);
+                SynchronizationContext.Current!.Post(_ => posted.TrySetResult(Environment.CurrentManagedThreadId), null);
+            }, new PropertyOptions { Examples = 1 });
+            return SynchronizationContext.Current;
+        }).WaitAsync(Limit);
+
+        Assert.AreSame(pump, after, "Check restores the original context.");
+        Assert.AreEqual(1, pump.Sends, "Send went through the original context.");
+        Assert.AreEqual(pump.ThreadId, sentOn);
+        Assert.AreEqual(pump.ThreadId, await posted.Task.WaitAsync(Limit), "The posted callback ran on the original context's thread.");
+        Assert.AreEqual(1, pump.Posts, "Post went through the original context.");
+    }
+
+    /// <summary>Q435: async void의 시작과 끝은 셈하는 문맥이 세고 원래 문맥에도 알린다. property는 그대로 실패한다.</summary>
+    [TestMethod]
+    public async Task Async_void_is_counted_and_forwarded_to_the_original_context()
+    {
+        using var pump = new PumpContext();
+
+        var failure = await pump.Invoke(() => Assert.ThrowsExactly<PropertyFailedException>(() =>
+            Prop.Check("Sample.AsyncVoid.Forwarded", d => Notify(), new PropertyOptions { Examples = 1 }))).WaitAsync(Limit);
+
+        AssertAsyncVoid(failure, "Sample.AsyncVoid.Forwarded", 0);
+        Assert.AreEqual(1, pump.Started, "OperationStarted reached the original context.");
+        Assert.IsTrue(SpinWait.SpinUntil(() => pump.Completed == 1, Limit), "OperationCompleted reached the original context.");
+    }
+
+    /// <summary>Q435: 원래 문맥으로 돌아간 이어서 할 일에서도 셈하는 문맥이 지금 문맥이다. await 뒤에 시작한 async void도 센다.</summary>
+    [TestMethod]
+    [DataRow("Task.Yield")]
+    [DataRow("Task.Delay")]
+    public async Task CheckAsync_counts_async_void_after_an_await_under_the_original_context(string waited)
+    {
+        using var pump = new PumpContext();
+
+        var check = await pump.Invoke(() => Prop.CheckAsync("Sample.AsyncVoid.AffinityCounted", async (d, _) =>
+        {
+            if (waited == "Task.Yield") await Task.Yield();
+            else await Task.Delay(1);
+            Notify();
+        }, new PropertyOptions { Examples = 1 })).WaitAsync(Limit);
+        var failure = await FailsWithinAsync(() => check);
+
+        AssertAsyncVoid(failure, "Sample.AsyncVoid.AffinityCounted", 0, waited);
+    }
+
+    /// <summary>Q435: CheckAsync가 동기 부분에서 돌아온 뒤와, 부른 쪽이 그것을 기다린 뒤 모두 원래 문맥이 지금 문맥이고 그 스레드다.</summary>
+    [TestMethod]
+    public async Task CheckAsync_restores_the_original_context_under_a_dedicated_thread()
+    {
+        using var pump = new PumpContext();
+
+        var (returned, awaited, thread) = await pump.Invoke(async () =>
+        {
+            var check = Prop.CheckAsync("Sample.AsyncVoid.AffinityRestore", async (d, _) => await Task.Yield(), new PropertyOptions { Examples = 2 });
+            var returned = SynchronizationContext.Current;
+            await check;
+            return (returned, SynchronizationContext.Current, Environment.CurrentManagedThreadId);
+        }).Unwrap().WaitAsync(Limit);
+
+        Assert.AreSame(pump, returned);
+        Assert.AreSame(pump, awaited);
+        Assert.AreEqual(pump.ThreadId, thread);
+    }
+
+    /// <summary>Q435: 원래 문맥의 스레드에서 도는 동기 본문이 문맥이 필요 없는 작업(ConfigureAwait(false))을 막고 기다려도 교착되지 않는다.</summary>
+    [TestMethod]
+    public async Task Sync_body_under_a_dedicated_thread_that_blocks_on_a_context_free_task_does_not_deadlock()
+    {
+        using var pump = new PumpContext();
+
+        await pump.Invoke(() =>
+        {
+            Prop.Check("Sample.AsyncVoid.AffinityBlocking", d =>
+            {
+                d.Draw(Small);
+                ContextFreeAsync().GetAwaiter().GetResult();
+            }, new PropertyOptions { Examples = 20 });
+            return 0;
+        }).WaitAsync(Limit);
+    }
+
+    static async Task ContextFreeAsync() => await Task.Delay(1).ConfigureAwait(false);
+
+    /// <summary>
+    /// UI 문맥처럼 전용 스레드 하나에서 일을 도는 문맥. Post, Send, async void의 시작과 끝을 세고, 돌린 일의 예외를 모아 둔다.
+    /// <see cref="Invoke{T}"/>는 세지 않고 그 스레드에 일을 넣는다.
+    /// </summary>
+    sealed class PumpContext : SynchronizationContext, IDisposable
+    {
+        readonly BlockingCollection<Action> queue = [];
+        readonly Thread thread;
+        int posts;
+        int sends;
+        int started;
+        int completed;
+
+        public PumpContext()
+        {
+            thread = new Thread(Pump) { IsBackground = true, Name = "proofmark-pump" };
+            thread.Start();
+        }
+
+        public int ThreadId => thread.ManagedThreadId;
+
+        public int Posts => Volatile.Read(ref posts);
+
+        public int Sends => Volatile.Read(ref sends);
+
+        public int Started => Volatile.Read(ref started);
+
+        public int Completed => Volatile.Read(ref completed);
+
+        public ConcurrentQueue<Exception> Errors { get; } = [];
+
+        public Task<T> Invoke<T>(Func<T> action)
+        {
+            var result = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+            queue.Add(() =>
+            {
+                try
+                {
+                    result.SetResult(action());
+                }
+                catch (Exception error)
+                {
+                    result.SetException(error);
+                }
+            });
+            return result.Task;
+        }
+
+        public override void Post(SendOrPostCallback d, object? state)
+        {
+            Interlocked.Increment(ref posts);
+            queue.Add(() => d(state));
+        }
+
+        public override void Send(SendOrPostCallback d, object? state)
+        {
+            Interlocked.Increment(ref sends);
+            if (Environment.CurrentManagedThreadId == ThreadId)
+            {
+                d(state);
+                return;
+            }
+
+            using var done = new ManualResetEventSlim();
+            Exception? thrown = null;
+            queue.Add(() =>
+            {
+                try
+                {
+                    d(state);
+                }
+                catch (Exception error)
+                {
+                    thrown = error;
+                }
+                finally
+                {
+                    done.Set();
+                }
+            });
+            done.Wait();
+            if (thrown is not null) throw thrown;
+        }
+
+        public override void OperationStarted() => Interlocked.Increment(ref started);
+
+        public override void OperationCompleted() => Interlocked.Increment(ref completed);
+
+        public override SynchronizationContext CreateCopy() => this;
+
+        public void Dispose() => queue.CompleteAdding();
+
+        void Pump()
+        {
+            SetSynchronizationContext(this);
+            foreach (var work in queue.GetConsumingEnumerable())
+            {
+                try
+                {
+                    work();
+                }
+                catch (Exception error)
+                {
+                    Errors.Enqueue(error);
+                }
+            }
+        }
+    }
+
     /// <summary>
     /// xUnit의 AsyncTestSyncContext를 흉내 낸 문맥: async void의 시작과 끝을 세고, 이어서 할 일을 스레드 풀에서 자기를 문맥으로 두고 돌리며,
     /// 그 예외를 잡아 둔다.

@@ -548,6 +548,36 @@ public sealed partial class GeneratorDiagnosticTests
             Body("d => { }", "\n\n    static readonly Action<int> One = n => { var pending = SaveAsync(null!); };\n\n    static readonly Action<Drawer, int> Two = (d, n) => { var pending = SaveAsync(d); };\n\n    static readonly Func<Drawer, int> Three = d => { var pending = SaveAsync(d); return 1; };\n\n    static readonly Func<Drawer, System.Threading.CancellationToken, Task> Four = (d, _) => { var pending = SaveAsync(d); return Task.CompletedTask; };")],
     ];
 
+    /// <summary>
+    /// #77 공격(테스트 에이전트): 본문의 지역 변수가 아닌 곳(필드, 속성, 배열 원소, property 메서드의 지역 변수)에 awaitable을 담는 대입 문장은
+    /// 버림이다. 사례마다 같은 자리를 덮어쓰므로 앞 사례들의 작업은 누구도 기다리지 못한다. Q377의 식 문장 규칙이 이것을 잡았는데, 구현이
+    /// 단순 대입을 버림에서 뺐다. 담은 지역 변수를 읽는 것(Q427)과 달리 여기에는 본문 안의 읽기가 없다.
+    /// 식 본문 람다가 선언하고 읽지 않은 awaitable 지역 변수(out var, 패턴 변수)도 Q427의 버림이다.
+    /// </summary>
+    public static IEnumerable<object[]> OverwrittenOrHiddenAwaitables() =>
+    [
+        ["awaitable assigned to a field", Body("d => { Kept = SaveAsync(d); }")],
+        ["awaitable assigned to a field with ??=", Body("d => { Kept ??= SaveAsync(d); }")],
+        ["awaitable assigned to a static property", Body("d => { Last = SaveAsync(d); }", "\n\n    static Task? Last { get; set; }")],
+        ["awaitable assigned to an array element", Body("d => { Slots[0] = SaveAsync(d); }", "\n\n    static readonly Task[] Slots = new Task[1];")],
+        ["awaitable assigned to a local of the property method",
+            (string[])[Props("[Proposition]\n    public void P()\n    {\n        Task last = Task.CompletedTask;\n        Prop.Check(d => { last = SaveAsync(d); });\n        last.Wait();\n    }" + AwaitableHelpers) + Awaitables]],
+        ["out variable in an expression body", Body("d => Start(d, out var pending)")],
+        ["pattern variable in an expression body", Body("d => Use(SaveAsync(d) is { } pending)", "\n\n    static void Use(bool seen) { }")],
+    ];
+
+    [TestMethod]
+    [DynamicData(nameof(OverwrittenOrHiddenAwaitables))]
+    public void Awaitable_dropped_outside_the_body_locals_fails_with_PMG009(string mistake, string[] sources)
+    {
+        var build = Build(sources);
+
+        Assert.IsEmpty(build.Errors.Where(d => d.Id.StartsWith("CS", StringComparison.Ordinal)).ToList(), $"{mistake}: precondition, the sample compiles.");
+        var found = build.Diagnostics.Where(d => d.Id == AsyncBodyToCheck).ToList();
+        Assert.IsNotEmpty(found, $"{mistake}: expected {AsyncBodyToCheck}, got:\n{string.Join("\n", build.Diagnostics)}");
+        Assert.IsTrue(found.All(d => d.Severity == DiagnosticSeverity.Error), mistake);
+    }
+
     [TestMethod]
     [DynamicData(nameof(Allowed))]
     public void Build_succeeds_with(string usage, string[] sources)
