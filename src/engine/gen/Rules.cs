@@ -106,6 +106,19 @@ internal static class Rules
         isEnabledByDefault: true,
         customTags: NotConfigurable);
 
+    /// <summary>
+    /// 매개변수가 있는 property(Q426). 매개변수 테스트는 행마다 같은 property ID로 돌아 회귀 기억과 red 기록이 행을 가르지 못한다.
+    /// 특성 이름으로 가리지 않는다. 프레임워크가 넣는 CancellationToken 하나만 허용한다. 서술자는 테스트 에이전트가 정했고(#77), 아직 내지 않는다.
+    /// </summary>
+    public static readonly DiagnosticDescriptor ParameterizedProposition = new(
+        "PMG012",
+        "A property has parameters",
+        "Property {0} has parameter {1}, so a data-driven test would run it once per row under one property ID. Draw the inputs in the Prop.Check body instead. A property may take only a single CancellationToken parameter.",
+        Category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        customTags: NotConfigurable);
+
     public static readonly DiagnosticDescriptor HiddenEntry = new(
         "PMG011",
         "User code uses an entry point that only generated code may call",

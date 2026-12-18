@@ -115,19 +115,13 @@ public sealed class GeneratorTests
     public static IEnumerable<object[]> GenericMethodParameters() =>
     [
         ["<T>", "", "P`1"],
-        ["<T>", "T x", "P`1(!!0)"],
-        ["<T>", "T x, System.Collections.Generic.List<T> y", "P`1(!!0,System.Collections.Generic.List`1[!!0])"],
-        ["<T, U>", "U x, T y", "P`2(!!1,!!0)"],
-        ["<T>", "ref T x", "P`1(!!0&)"],
-        ["<T>", "T[] xs", "P`1(!!0[])"],
-        ["<T>", "T? x", "P`1(!!0)"],
-        ["<T>", "Outer.Box<T> x", "P`1(Shop.Tests.Outer+Box`1[!!0])"],
-        ["<T>", "System.Collections.Generic.Dictionary<string, T[]> map", "P`1(System.Collections.Generic.Dictionary`2[System.String,!!0[]])"],
+        ["<T, U>", "", "P`2"],
+        ["<T>", "System.Threading.CancellationToken cancellationToken", "P`1(System.Threading.CancellationToken)"],
     ];
 
     /// <summary>
-    /// 제네릭 메서드는 형식과 같은 표기로 인자 수를 붙이고(백틱 하나), 매개변수 안의 메서드 형식 매개변수는 이름이 아니라
-    /// IL처럼 위치로 쓴다(Q362). 형식 매개변수의 이름을 바꿔도 ID는 그대로다.
+    /// 제네릭 메서드는 형식과 같은 표기로 인자 수를 붙인다(백틱 하나, Q362). 형식 매개변수의 이름을 바꿔도 ID는 그대로다.
+    /// 메서드 형식 매개변수를 매개변수 형식으로 쓰는 property는 Q426 뒤로 빌드 오류(PMG012)라 여기서 재지 않는다.
     /// </summary>
     [TestMethod]
     [DynamicData(nameof(GenericMethodParameters))]
@@ -139,37 +133,20 @@ public sealed class GeneratorTests
     [TestMethod]
     public void Parameters_join_the_ID_only_when_there_are_any()
     {
-        Assert.AreEqual("Shop.Tests.OrderProperties.P(System.Int32,System.String)", IdOf(WithParameters("int count, string name")));
+        Assert.AreEqual("Shop.Tests.OrderProperties.P(System.Threading.CancellationToken)", IdOf(WithParameters("System.Threading.CancellationToken cancellationToken")));
         Assert.AreEqual(BasicId, IdOf(WithParameters("")));
     }
 
     public static IEnumerable<object[]> ParameterTypes() =>
     [
-        ["int count, string name", "", "System.Int32,System.String"],
-        ["ref int x", "", "System.Int32&"],
-        ["out int x", "x = 0;", "System.Int32&"],
-        ["in int x", "", "System.Int32&"],
-        ["ref readonly int x", "", "System.Int32&"],
-        ["int[] xs", "", "System.Int32[]"],
-        ["params int[] xs", "", "System.Int32[]"],
-        ["int[,] grid", "", "System.Int32[,]"],
-        ["int[][] jagged", "", "System.Int32[][]"],
-        ["System.Collections.Generic.List<int> xs", "", "System.Collections.Generic.List`1[System.Int32]"],
-        ["ref System.Collections.Generic.List<int> xs", "", "System.Collections.Generic.List`1[System.Int32]&"],
-        ["System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<int>> map", "", "System.Collections.Generic.Dictionary`2[System.String,System.Collections.Generic.List`1[System.Int32]]"],
-        ["int? x", "", "System.Nullable`1[System.Int32]"],
-        ["Outer.Inner x", "", "Shop.Tests.Outer+Inner"],
-        ["Outer.Box<Outer.Inner> x", "", "Shop.Tests.Outer+Box`1[Shop.Tests.Outer+Inner]"],
-        ["(int Count, string Name) pair", "", "System.ValueTuple`2[System.Int32,System.String]"],
-        ["(int, int, int, int, int, int, int, int) wide", "", "System.ValueTuple`8[System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.Int32,System.ValueTuple`1[System.Int32]]"],
-        ["string? name", "", "System.String"],
-        ["dynamic x", "", "System.Object"],
-        ["nint x", "", "System.IntPtr"],
-        ["int x, int y = 3", "", "System.Int32,System.Int32"],
+        ["System.Threading.CancellationToken cancellationToken", "", "System.Threading.CancellationToken"],
+        ["System.Threading.CancellationToken cancellationToken = default", "", "System.Threading.CancellationToken"],
+        ["global::System.Threading.CancellationToken token", "", "System.Threading.CancellationToken"],
     ];
 
     /// <summary>
     /// 매개변수 형식은 리플렉션의 Type.ToString 표기를 쓴다(Q354). 표가 틀리지 않도록, 불러온 메서드의 리플렉션 표기와도 대조한다.
+    /// Q426 뒤로 property가 받을 수 있는 매개변수는 CancellationToken 하나뿐이다. 다른 매개변수는 빌드 오류(PMG012)다.
     /// </summary>
     [TestMethod]
     [DynamicData(nameof(ParameterTypes))]
@@ -283,7 +260,7 @@ public sealed class GeneratorTests
         ["file renamed and moved", Basic, Basic, "/elsewhere/Renamed.cs"],
         ["built from a Windows path", Basic, Basic, @"C:\repo\tests\Props.cs"],
         ["another method placed before it", Basic, Basic.Replace("    [Proposition]", "    public void Before() { }\n\n    [Proposition]"), Sample.DefaultPath],
-        ["overload added", Basic, Basic.Replace("public void P() =>", $"public void P(int x) => Prop.Check({Always});\n\n    [Proposition]\n    public void P() =>"), Sample.DefaultPath],
+        ["overload added", Basic, Basic.Replace("public void P() =>", $"public void P(System.Threading.CancellationToken cancellationToken) => Prop.Check({Always});\n\n    [Proposition]\n    public void P() =>"), Sample.DefaultPath],
         ["another attribute added", Basic, Basic.Replace("[Proposition]", "[System.ComponentModel.Description(\"total\")]\n    [Proposition]"), Sample.DefaultPath],
         ["attribute target written out", Basic, Basic.Replace("[Proposition]", "[method: Proposition()]"), Sample.DefaultPath],
         ["made async", Basic, Basic.Replace($"public void P() => Prop.Check({Always});", """public async Task P() => await Prop.CheckAsync((d, _) => throw new InvalidOperationException("always"));"""), Sample.DefaultPath],
@@ -291,13 +268,10 @@ public sealed class GeneratorTests
         ["block-scoped namespace", Basic, Basic.Replace("namespace Shop.Tests;\n", "namespace Shop.Tests\n{\n") + "\n}", Sample.DefaultPath],
         ["nested namespace blocks", Basic, Basic.Replace("namespace Shop.Tests;\n", "namespace Shop\n{\nnamespace Tests\n{\n") + "\n}\n}", Sample.DefaultPath],
         ["#line directive maps the lines elsewhere", Basic, LineDirective, Sample.DefaultPath],
-        ["nullable annotation added", WithParameters("string name"), WithParameters("string? name"), Sample.DefaultPath],
-        ["tuple element names changed", WithParameters("(int Count, string Name) pair"), WithParameters("(int, string) pair"), Sample.DefaultPath],
-        ["dynamic instead of object", WithParameters("object x"), WithParameters("dynamic x"), Sample.DefaultPath],
-        ["parameter renamed", WithParameters("int count"), WithParameters("int total"), Sample.DefaultPath],
-        ["default value added", WithParameters("int count"), WithParameters("int count = 3"), Sample.DefaultPath],
-        ["params added", WithParameters("int[] xs"), WithParameters("params int[] xs"), Sample.DefaultPath],
-        ["type parameter renamed", GenericWith("<T>", "T x, System.Collections.Generic.List<T> y"), GenericWith("<TItem>", "TItem x, System.Collections.Generic.List<TItem> y"), Sample.DefaultPath],
+        ["parameter renamed", WithParameters("System.Threading.CancellationToken cancellationToken"), WithParameters("System.Threading.CancellationToken token"), Sample.DefaultPath],
+        ["default value added", WithParameters("System.Threading.CancellationToken cancellationToken"), WithParameters("System.Threading.CancellationToken cancellationToken = default"), Sample.DefaultPath],
+        ["parameter type written through an alias", WithParameters("System.Threading.CancellationToken cancellationToken"), "using Token = System.Threading.CancellationToken;\n" + WithParameters("Token cancellationToken"), Sample.DefaultPath],
+        ["type parameter renamed", GenericWith("<T>", "System.Threading.CancellationToken cancellationToken"), GenericWith("<TItem>", "System.Threading.CancellationToken cancellationToken"), Sample.DefaultPath],
     ];
 
     [TestMethod]
@@ -314,14 +288,9 @@ public sealed class GeneratorTests
         ["namespace changed", Basic, Basic.Replace("namespace Shop.Tests;", "namespace Store.Tests;"), "P"],
         ["moved to the global namespace", Basic, Basic.Replace("namespace Shop.Tests;\n", ""), "P"],
         ["moved into a nested class", Basic, Basic.Replace($"    [Proposition]\n    public void P() => Prop.Check({Always});", $"    public class Inner\n    {{\n        [Proposition]\n        public void P() => Prop.Check({Always});\n    }}"), "P"],
-        ["parameters added", Basic, Basic.Replace("void P()", "void P(int x)"), "P"],
+        ["cancellation token added", Basic, Basic.Replace("void P()", "void P(System.Threading.CancellationToken cancellationToken)"), "P"],
         ["made generic", Basic, Basic.Replace("void P()", "void P<T>()"), "P"],
-        ["parameter type changed", WithParameters("int x"), WithParameters("long x"), "P"],
-        ["ref added", WithParameters("int x"), WithParameters("ref int x"), "P"],
-        ["array rank changed", WithParameters("int[] xs"), WithParameters("int[,] xs"), "P"],
-        ["type parameters swapped in the parameters", GenericWith("<T, U>", "T x, U y"), GenericWith("<T, U>", "U x, T y"), "P"],
-        ["type parameter added", GenericWith("<T>", "T x"), GenericWith("<T, U>", "T x"), "P"],
-        ["generic argument changed", WithParameters("System.Collections.Generic.List<int> xs"), WithParameters("System.Collections.Generic.List<long> xs"), "P"],
+        ["type parameter added", GenericWith("<T>", ""), GenericWith("<T, U>", ""), "P"],
     ];
 
     [TestMethod]
@@ -538,7 +507,7 @@ public sealed class GeneratorTests
                 public static void Second() => Prop.Check({{Always}});
 
                 [Proposition]
-                public void Third(int count) => Prop.Check({{Always}});
+                public void Third(System.Threading.CancellationToken cancellationToken) => Prop.Check({{Always}});
 
                 public void Helper() { }
             }
@@ -550,7 +519,7 @@ public sealed class GeneratorTests
 
         Assert.Contains("Registry.Sample.Properties.First", ids);
         Assert.Contains("registry.sample.second", ids);
-        Assert.Contains("Registry.Sample.Properties.Third(System.Int32)", ids);
+        Assert.Contains("Registry.Sample.Properties.Third(System.Threading.CancellationToken)", ids);
         Assert.DoesNotContain("Registry.Sample.Properties.Second", ids);
         Assert.DoesNotContain("Registry.Sample.Properties.Helper", ids);
     }
