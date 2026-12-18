@@ -6,15 +6,11 @@ public sealed class Order(IReadOnlyList<OrderLine> lines)
 {
     public IReadOnlyList<OrderLine> Lines { get; } = lines;
 
-#if TUTORIAL_RED
-    #region total-stub
-    // 구현 전의 stub: 기본값을 돌려준다.
-    // NotImplementedException은 단언이 반증한 것이 아니므로 red로 세지 않는다.
+#if RED_STUB_ZERO
     public decimal Total => 0m;
-    #endregion
+#elif RED_STUB_NEGATIVE
+    public decimal Total => -1m;
 #else
-    #region total
     public decimal Total => Lines.Sum(line => line.UnitPrice * line.Quantity);
-    #endregion
 #endif
 }

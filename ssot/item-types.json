@@ -100,7 +100,7 @@
       "prose": "`tut:<slug>`",
       "layout": [
         "ssot/roadmap.json",
-        "docs/tutorials"
+        "tutorials"
       ]
     },
     {
