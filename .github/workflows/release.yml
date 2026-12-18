@@ -76,7 +76,7 @@ jobs:
       # 만든 패키지 목록이 ADR 0021의 목록(expected)과 정확히 같아야 합니다. 측정 장비 같은 프로젝트가 섞이면 게시 전에 멈춥니다.
       - name: 패키지
         env:
-          EXPECTED_PACKAGES: Proofmark
+          EXPECTED_PACKAGES: Proofmark Proofmark.Cli
         run: |
           v="${{ steps.version.outputs.version }}"
           mapfile -t projects < <(git ls-files 'src/*.csproj')
