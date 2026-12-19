@@ -83,7 +83,10 @@ public sealed class Drawer
         this.shown = shown;
     }
 
-    /// <summary>생성기에서 값 하나를 뽑는다. 엔진이 뽑은 선택의 구간을 자동으로 기록한다.</summary>
+    /// <summary>
+    /// 생성기에서 값 하나를 뽑는다. 엔진이 뽑은 선택의 구간을 자동으로 기록한다. 생성기가 던져도 구간을 닫는다(#115). 그 구간은 낸 값이
+    /// 없으므로 형식을 적지 않는다.
+    /// </summary>
     [StackTraceHidden]
     public T Draw<T>(Gen<T> gen)
     {
@@ -91,9 +94,11 @@ public sealed class Drawer
         source.OpenRange(lane);
         depth++;
         T value;
+        Type? kind = null;
         try
         {
             value = gen.Generate(this);
+            kind = typeof(T);
         }
         catch (Exception error) when (Escaping(error))
         {
@@ -103,9 +108,9 @@ public sealed class Drawer
         finally
         {
             depth--;
+            source.CloseRange(lane, kind);
         }
 
-        source.CloseRange(lane, typeof(T));
         if (depth == 0) shown?.Add(ValueText.Of(value));
         return value;
     }
