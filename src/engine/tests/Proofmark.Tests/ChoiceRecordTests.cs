@@ -124,6 +124,103 @@ public sealed class ChoiceRecordTests
         CollectionAssert.AreEquivalent(new[] { new DrawRange(0, 2, 0), new DrawRange(0, 1, 1), new DrawRange(1, 2, 1) }, spans.ToList());
     }
 
+    /// <summary>선택 하나를 뽑은 뒤 <paramref name="fails"/>이면 예외를 던지는 생성기. 던지든 아니든 같은 선택을 쓴다.</summary>
+    static Gen<int> DrawsThenMaybeThrows(bool fails) => Gen.Compose(d =>
+    {
+        var value = d.Draw(Gen.Int(0, 9));
+        if (fails) throw new InvalidOperationException("generator failed");
+        return value;
+    });
+
+    static readonly Gen<(int, int)> Pair = Gen.Compose(d => (d.Draw(Gen.Int(0, 9)), d.Draw(Gen.Int(0, 9))));
+
+    /// <summary>생성기가 예외를 던져도 그 Draw의 구간이 닫힌다(#115). 예외가 지나간 바깥 Draw들도 안쪽부터 닫힌다.</summary>
+    [TestMethod]
+    public void A_draw_whose_generator_throws_still_closes_its_range()
+    {
+        var outer = Gen.Compose(d => (d.Draw(Gen.Int(0, 9)), d.Draw(DrawsThenMaybeThrows(fails: true))));
+        var source = ChoiceSource.Random(6);
+
+        Assert.ThrowsExactly<InvalidOperationException>(() => new Drawer(source, ChoiceSource.MainLane).Draw(outer));
+
+        // 닫힌 순서: 바깥의 Int, 던진 생성기 안의 Int, 던진 생성기, 바깥.
+        var spans = source.Record.Ranges(ChoiceSource.MainLane);
+        CollectionAssert.AreEqual(
+            new[] { new DrawRange(0, 1, 1), new DrawRange(1, 2, 2), new DrawRange(1, 2, 1), new DrawRange(0, 2, 0) },
+            spans.ToList());
+    }
+
+    /// <summary>Select의 변환이 던져도 그 Draw의 구간이 닫힌다. 변환은 Select 생성기의 Draw 안에서 돈다.</summary>
+    [TestMethod]
+    public void A_draw_whose_selector_throws_still_closes_its_range()
+    {
+        var gen = Gen.Int(0, 9).Select<int>(_ => throw new InvalidOperationException("selector failed"));
+        var source = ChoiceSource.Random(6);
+
+        Assert.ThrowsExactly<InvalidOperationException>(() => new Drawer(source, ChoiceSource.MainLane).Draw(gen));
+
+        var spans = source.Record.Ranges(ChoiceSource.MainLane);
+        CollectionAssert.AreEqual(new[] { new DrawRange(0, 1, 1), new DrawRange(0, 1, 0) }, spans.ToList());
+    }
+
+    /// <summary>
+    /// 본문이 생성기 예외를 잡고 계속 뽑으면, 뒤의 Draw는 예외가 없던 사례와 같은 깊이로 기록된다(#115).
+    /// 두 사례는 같은 선택을 쓰므로 뒤의 구간은 시작과 끝까지 같아야 한다.
+    /// </summary>
+    [TestMethod]
+    public void A_body_that_catches_a_generator_exception_records_later_draws_at_the_same_depth()
+    {
+        static List<DrawRange> LaterRanges(bool fails)
+        {
+            var source = ChoiceSource.Random(4);
+            var drawer = new Drawer(source, ChoiceSource.MainLane);
+            try
+            {
+                drawer.Draw(DrawsThenMaybeThrows(fails));
+            }
+            catch (InvalidOperationException)
+            {
+            }
+
+            drawer.Draw(Gen.Int(0, 9));
+            drawer.Draw(Pair);
+            return [.. source.Record.Ranges(ChoiceSource.MainLane).Where(r => r.Start >= 1)];
+        }
+
+        var clean = LaterRanges(fails: false);
+        CollectionAssert.AreEqual(new[] { new DrawRange(1, 2, 0), new DrawRange(2, 3, 1), new DrawRange(3, 4, 1), new DrawRange(2, 4, 0) }, clean);
+        CollectionAssert.AreEqual(clean, LaterRanges(fails: true));
+    }
+
+    /// <summary>Compose의 본문이 안쪽 생성기의 예외를 잡고 계속 뽑아도 같다. 뒤의 Draw는 바깥 Draw 바로 안쪽(깊이 1)에 남는다.</summary>
+    [TestMethod]
+    public void A_composed_generator_that_catches_an_inner_exception_records_later_draws_at_the_same_depth()
+    {
+        static List<DrawRange> LaterRanges(bool fails)
+        {
+            var outer = Gen.Compose(d =>
+            {
+                try
+                {
+                    d.Draw(DrawsThenMaybeThrows(fails));
+                }
+                catch (InvalidOperationException)
+                {
+                }
+
+                return d.Draw(Pair);
+            });
+            var source = ChoiceSource.Random(4);
+            new Drawer(source, ChoiceSource.MainLane).Draw(outer);
+            // 던진(또는 던지지 않은) Draw와 그 안쪽은 첫 선택만 읽는다. 그 뒤로 끝나는 구간(뒤의 Draw와 바깥 Draw)만 본다.
+            return [.. source.Record.Ranges(ChoiceSource.MainLane).Where(r => r.End > 1)];
+        }
+
+        var clean = LaterRanges(fails: false);
+        CollectionAssert.AreEqual(new[] { new DrawRange(1, 2, 2), new DrawRange(2, 3, 2), new DrawRange(1, 3, 1), new DrawRange(0, 3, 0) }, clean);
+        CollectionAssert.AreEqual(clean, LaterRanges(fails: true));
+    }
+
     [TestMethod]
     public void Same_seed_records_the_same_choices()
     {
