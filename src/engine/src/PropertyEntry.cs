@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Reflection;
 
 namespace Proofmark;
@@ -12,7 +11,6 @@ namespace Proofmark;
 /// 어셈블리를 넘기지 않은 호출은 결과 파일을 남기지 않는다. 어느 빌드의 증거인지 알 수 없기 때문이다.
 /// </summary>
 [EditorBrowsable(EditorBrowsableState.Never)]
-[StackTraceHidden]
 public static class PropertyEntry
 {
     /// <summary>생성된 코드만 부른다. 주어진 property ID로 동기 본문을 검사한다.</summary>

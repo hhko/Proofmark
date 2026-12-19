@@ -1,7 +1,6 @@
 // idea: reference/copyleft/hypothesis
 // 생성기가 선택 기록에서 값을 만드는 방식(0이 가장 단순한 값, 리스트는 원소마다 "더 넣을까")은
 // ADR 0003과 그 실험의 설계 노트만 보고 썼다. 원본 소스는 열지 않았다. 원본과의 비교는 Gen.similarity.md에 있다.
-using System.Diagnostics;
 using Proofmark.Choices;
 
 namespace Proofmark;
@@ -19,26 +18,25 @@ public sealed class Gen<T>
 
     internal Gen(Func<Drawer, T> generate) => this.generate = generate;
 
-    [StackTraceHidden]
     internal T Generate(Drawer drawer) => generate(drawer);
 
     public Gen<TResult> Select<TResult>(Func<T, TResult> selector)
     {
         ArgumentNullException.ThrowIfNull(selector);
-        return new([StackTraceHidden] (d) => selector(d.Draw(this)));
+        return new(d => selector(d.Draw(this)));
     }
 
     public Gen<TResult> SelectMany<TResult>(Func<T, Gen<TResult>> selector)
     {
         ArgumentNullException.ThrowIfNull(selector);
-        return new([StackTraceHidden] (d) => d.Draw(selector(d.Draw(this))));
+        return new(d => d.Draw(selector(d.Draw(this))));
     }
 
     public Gen<TResult> SelectMany<TNext, TResult>(Func<T, Gen<TNext>> selector, Func<T, TNext, TResult> resultSelector)
     {
         ArgumentNullException.ThrowIfNull(selector);
         ArgumentNullException.ThrowIfNull(resultSelector);
-        return new([StackTraceHidden] (d) =>
+        return new(d =>
         {
             var first = d.Draw(this);
             return resultSelector(first, d.Draw(selector(first)));
@@ -49,7 +47,7 @@ public sealed class Gen<T>
     public Gen<T> Where(Func<T, bool> predicate)
     {
         ArgumentNullException.ThrowIfNull(predicate);
-        return new([StackTraceHidden] (d) =>
+        return new(d =>
         {
             for (var attempt = 0; attempt < WhereAttempts; attempt++)
             {
@@ -80,7 +78,6 @@ public sealed class Drawer
     }
 
     /// <summary>생성기에서 값 하나를 뽑는다. 엔진이 뽑은 선택의 구간을 자동으로 기록한다.</summary>
-    [StackTraceHidden]
     public T Draw<T>(Gen<T> gen)
     {
         ArgumentNullException.ThrowIfNull(gen);
@@ -169,7 +166,7 @@ public static class Gen
         ArgumentNullException.ThrowIfNull(gens);
         if (gens.Length == 0) throw new ArgumentException("Give at least one generator.", nameof(gens));
         Gen<T>[] copy = [.. gens];
-        return new([StackTraceHidden] (d) => d.Draw(copy[(int)d.Choose((ulong)(copy.Length - 1))]));
+        return new(d => d.Draw(copy[(int)d.Choose((ulong)(copy.Length - 1))]));
     }
 
     /// <summary>
@@ -182,10 +179,10 @@ public static class Gen
         ArgumentOutOfRangeException.ThrowIfNegative(minCount);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(minCount, maxCount);
 
-        var optional = new Gen<(bool More, T Item)>([StackTraceHidden] (d) =>
+        var optional = new Gen<(bool More, T Item)>(d =>
             d.Choose(1, random => random.UpTo(99) < ContinuePercent ? 1UL : 0UL) == 1 ? (true, d.Draw(item)) : (false, default!));
 
-        return new([StackTraceHidden] (d) =>
+        return new(d =>
         {
             List<T> list = [];
             while (list.Count < minCount) list.Add(d.Draw(item));
