@@ -1,6 +1,7 @@
 // idea: reference/copyleft/hypothesis
 // 생성기가 선택 기록에서 값을 만드는 방식(0이 가장 단순한 값, 리스트는 원소마다 "더 넣을까")은
 // ADR 0003과 그 실험의 설계 노트만 보고 썼다. 원본 소스는 열지 않았다. 원본과의 비교는 Gen.similarity.md에 있다.
+using System.Diagnostics;
 using Proofmark.Choices;
 
 namespace Proofmark;
@@ -18,25 +19,29 @@ public sealed class Gen<T>
 
     internal Gen(Func<Drawer, T> generate) => this.generate = generate;
 
+    [StackTraceHidden]
     internal T Generate(Drawer drawer) => generate(drawer);
 
+    [StackTraceHidden]
     public Gen<TResult> Select<TResult>(Func<T, TResult> selector)
     {
         ArgumentNullException.ThrowIfNull(selector);
-        return new(d => selector(d.Draw(this)));
+        return new([StackTraceHidden] (d) => selector(d.Draw(this)));
     }
 
+    [StackTraceHidden]
     public Gen<TResult> SelectMany<TResult>(Func<T, Gen<TResult>> selector)
     {
         ArgumentNullException.ThrowIfNull(selector);
-        return new(d => d.Draw(selector(d.Draw(this))));
+        return new([StackTraceHidden] (d) => d.Draw(selector(d.Draw(this))));
     }
 
+    [StackTraceHidden]
     public Gen<TResult> SelectMany<TNext, TResult>(Func<T, Gen<TNext>> selector, Func<T, TNext, TResult> resultSelector)
     {
         ArgumentNullException.ThrowIfNull(selector);
         ArgumentNullException.ThrowIfNull(resultSelector);
-        return new(d =>
+        return new([StackTraceHidden] (d) =>
         {
             var first = d.Draw(this);
             return resultSelector(first, d.Draw(selector(first)));
@@ -44,10 +49,11 @@ public sealed class Gen<T>
     }
 
     /// <summary>조건을 만족하는 값만 낸다. 다시 뽑아도 찾지 못하면 그 사례를 버린다(실패가 아니다).</summary>
+    [StackTraceHidden]
     public Gen<T> Where(Func<T, bool> predicate)
     {
         ArgumentNullException.ThrowIfNull(predicate);
-        return new(d =>
+        return new([StackTraceHidden] (d) =>
         {
             for (var attempt = 0; attempt < WhereAttempts; attempt++)
             {
@@ -81,6 +87,7 @@ public sealed class Drawer
     /// 생성기에서 값 하나를 뽑는다. 엔진이 뽑은 선택의 구간을 자동으로 기록한다. 생성기가 던져도 구간을 닫는다(#115). 그 구간은 낸 값이
     /// 없으므로 형식을 적지 않는다.
     /// </summary>
+    [StackTraceHidden]
     public T Draw<T>(Gen<T> gen)
     {
         ArgumentNullException.ThrowIfNull(gen);
@@ -130,6 +137,7 @@ public static class Gen
     const ulong ContinuePercent = 80;
 
     /// <summary>본문에서 <see cref="Drawer.Draw{T}"/>로 값을 뽑아 만드는 생성기. 조건문과 반복문을 그대로 쓴다.</summary>
+    [StackTraceHidden]
     public static Gen<T> Compose<T>(Func<Drawer, T> body)
     {
         ArgumentNullException.ThrowIfNull(body);
@@ -143,6 +151,7 @@ public static class Gen
     public static Gen<bool> Bool() => new(d => d.Choose(1) == 1);
 
     /// <summary>min부터 max까지(양 끝 포함)의 정수. 0에 가까울수록 단순한 값이다.</summary>
+    [StackTraceHidden]
     public static Gen<int> Int(int min, int max)
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThan(min, max);
@@ -150,6 +159,7 @@ public static class Gen
     }
 
     /// <summary>min부터 max까지(양 끝 포함)의 정수. 0에 가까울수록 단순한 값이다.</summary>
+    [StackTraceHidden]
     public static Gen<long> Long(long min, long max)
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThan(min, max);
@@ -157,6 +167,7 @@ public static class Gen
     }
 
     /// <summary>주어진 값 가운데 하나. 앞에 있을수록 단순한 값이다.</summary>
+    [StackTraceHidden]
     public static Gen<T> Element<T>(params T[] values)
     {
         ArgumentNullException.ThrowIfNull(values);
@@ -166,28 +177,30 @@ public static class Gen
     }
 
     /// <summary>주어진 생성기 가운데 하나로 뽑는다. 앞에 있을수록 단순한 쪽이다.</summary>
+    [StackTraceHidden]
     public static Gen<T> OneOf<T>(params Gen<T>[] gens)
     {
         ArgumentNullException.ThrowIfNull(gens);
         if (gens.Length == 0) throw new ArgumentException("Give at least one generator.", nameof(gens));
         Gen<T>[] copy = [.. gens];
-        return new(d => d.Draw(copy[(int)d.Choose((ulong)(copy.Length - 1))]));
+        return new([StackTraceHidden] (d) => d.Draw(copy[(int)d.Choose((ulong)(copy.Length - 1))]));
     }
 
     /// <summary>
     /// 원소 수가 minCount부터 maxCount까지인 리스트. 최소 개수를 채운 뒤에는 원소마다 "더 넣을까"를 묻고,
     /// 그 물음과 원소가 한 구간이 되어 축소가 원소 하나를 통째로 지울 수 있다. 빈 리스트(최소 개수)가 가장 단순하다.
     /// </summary>
+    [StackTraceHidden]
     public static Gen<List<T>> List<T>(Gen<T> item, int minCount = 0, int maxCount = 32)
     {
         ArgumentNullException.ThrowIfNull(item);
         ArgumentOutOfRangeException.ThrowIfNegative(minCount);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(minCount, maxCount);
 
-        var optional = new Gen<(bool More, T Item)>(d =>
+        var optional = new Gen<(bool More, T Item)>([StackTraceHidden] (d) =>
             d.Choose(1, random => random.UpTo(99) < ContinuePercent ? 1UL : 0UL) == 1 ? (true, d.Draw(item)) : (false, default!));
 
-        return new(d =>
+        return new([StackTraceHidden] (d) =>
         {
             List<T> list = [];
             while (list.Count < minCount) list.Add(d.Draw(item));
