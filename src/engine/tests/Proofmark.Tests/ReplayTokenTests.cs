@@ -8,7 +8,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace Proofmark.Tests;
 
 /// <summary>
-/// 재현 토큰: 실패 하나를 한 줄로 담고, 그 토큰으로 다시 돌리면 같은 반례가 나온다(`crit:det.replay-token`, `ADR draft-product-identifiers`).
+/// 재현 토큰: 실패 하나를 한 줄로 담고, 그 토큰으로 다시 돌리면 같은 반례가 나온다(`crit:det.replay-token`, `ADR 0022`).
 /// 토큰은 셸, 환경 변수, 특성 인자에 그대로 붙여 넣을 수 있는 문자만 쓴다. 망가진 토큰과 다른 property의 토큰은 사례를 돌리기 전에 거부하고,
 /// 생성기가 바뀌어 맞지 않는 토큰은 실패로 멈추지 않고 seed로 다시 찾는다.
 /// 환경 변수를 바꾸는 테스트가 있으므로 병렬로 돌리지 않는다.

@@ -10,7 +10,7 @@ namespace Proofmark.Verdict.Tests;
 /// red 기록은 covers를 담지 않는다. 이유: red는 이 property 본문이 단언으로 반증될 수 있음을 보이는 증거이고, [Covers]는 본문의 뜻을 바꾸지
 /// 않는다. 이미 증명된 property에 요구사항을 나중에 이어도 다시 red를 얻을 수 없다(구현이 이미 있다). 요구사항 리비전이 오른 연결을 다시
 /// 검토하게 하는 일은 0.4.0의 analyzer(outdated)와, 본문은 그대로이고 연결 리비전만 바뀐 변경을 따로 보이는 추적 리포트가 맡는다
-/// (`ADR draft-product-identifiers`). 그 리포트가 그 변경을 가려내려면 본문 해시가 연결과 따로 움직여야 한다.
+/// (`ADR 0022`). 그 리포트가 그 변경을 가려내려면 본문 해시가 연결과 따로 움직여야 한다.
 /// 환경 변수를 바꾸므로 병렬로 돌리지 않는다.
 /// </summary>
 [TestClass]
