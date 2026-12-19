@@ -107,11 +107,9 @@ public static class Prop
                 finally
                 {
                     watch.Exit();
-                    watch.Close();
+                    watch.Detach();
                 }
 
-                // 본문이 보낸 스레드 풀 콜백이 끝나기를 기다린다. async void를 시작했으면 이미 실패이므로 기다리지 않는다.
-                if (!watch.Started) watch.Drained.GetAwaiter().GetResult();
                 if (run.Settle(error, watch) is { } failure) throw failure;
             }
         }
@@ -155,6 +153,7 @@ public static class Prop
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
+                    watch.Detach();
                     throw;
                 }
                 catch (Exception cause)
@@ -162,8 +161,8 @@ public static class Prop
                     error = cause;
                 }
 
-                watch.Close();
-                if (!watch.Started) await watch.Drained.ConfigureAwait(false);
+                // 사례가 끝났다. 세는 문맥은 떨어지고, 본문이 보낸 콜백은 기다리지 않는다(Q437).
+                watch.Detach();
                 if (run.Settle(error, watch) is { } failure) throw failure;
             }
         }
@@ -331,13 +330,11 @@ internal sealed class PropertyRun
 
     /// <summary>
     /// 사례 하나의 끝. 던질 예외를 돌려준다. async void를 시작한 사례는 본문이 통과했든, 버려졌든, 단언으로 실패했든 단언이 아닌 실패다(Q428).
-    /// 그 async void의 끝과 실패를 property가 보지 못하므로, 통과도 red도 증거가 아니다. 본문이 통과했어도 문맥에 보낸 콜백이 사례 동안
-    /// 던졌고 그것을 다룰 원래 문맥이 없었으면 단언이 아닌 실패다.
+    /// 그 async void의 끝과 실패를 property가 보지 못하므로, 통과도 red도 증거가 아니다.
     /// </summary>
     public PropertyFailedException? Settle(Exception? error, AsyncVoidWatch watch)
     {
         if (watch.Started) return Failed(AsyncVoidWatch.Failure(error));
-        if (error is null && watch.Escaped is { } escaped) return Failed(AsyncVoidWatch.CallbackFailure(escaped));
         switch (error)
         {
             case null:
