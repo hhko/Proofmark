@@ -24,6 +24,9 @@ public sealed class LlmsTxtTests
     /// <summary>XML 요소(see, paramref, c 등) 자리. 요소를 어떤 글자로 옮기는지는 생성기가 정하므로, 그 사이의 글만 비교한다.</summary>
     const char ElementMark = '\u0001';
 
+    /// <summary>라틴 문자 블록(기본, 보충, 확장 A와 B) 밖의 글자. naïve 같은 영어 낱말은 걸리지 않는다.</summary>
+    static readonly Regex NonLatinLetter = new(@"[\p{L}-[\u0000-\u024F]]");
+
     static readonly string EngineSource = Path.Combine(PackageTests.RepositoryRoot(), "src", "engine", "src");
 
     static readonly string LlmsTxt = Path.Combine(EngineSource, "llms.txt");
@@ -98,6 +101,23 @@ public sealed class LlmsTxtTests
         Assert.IsEmpty(problems, string.Join(Environment.NewLine, problems));
     }
 
+    /// <summary>
+    /// Q458: 패키지에 싣는 요약은 영어다. 라틴 문자가 아닌 글자(한글, 한자, 가나, 키릴 등)가 든 요약 줄을 모두 알려 준다. 코드 표기 안의
+    /// 글자도 본다. 라틴 문자로 쓴 다른 언어와 로마자로 적은 한국어, 틀린 영어는 잡지 못한다. 그것은 리뷰가 본다.
+    /// llms.txt에 오지 않는 요약의 둘째 문장부터도 보지 않는다.
+    /// </summary>
+    [TestMethod]
+    public void Committed_llms_txt_summaries_have_no_letters_outside_the_latin_script()
+    {
+        var lines = File.ReadAllLines(LlmsTxt);
+        var summaries = Enumerable.Range(0, lines.Length).Where(i => lines[i].StartsWith("  ", StringComparison.Ordinal)).ToList();
+        Assert.IsGreaterThan(10, summaries.Count, "The scan found too few summary lines; the scan itself is broken.");
+
+        var problems = summaries.Where(i => NonLatinLetter.IsMatch(lines[i])).Select(i => $"llms.txt({i + 1}): {lines[i].Trim()}").ToList();
+
+        Assert.IsEmpty(problems, "Summaries in llms.txt must be in English. Rewrite the XML summary in the source and regenerate the file:" + Environment.NewLine + string.Join(Environment.NewLine, problems));
+    }
+
     /// <summary>Q430: 공개 형식을 하나 더하고 llms.txt를 그대로 두면 엔진 빌드가 오류로 멈추고, 오류가 다시 생성하는 명령을 알려 준다.</summary>
     [TestMethod]
     [Timeout(300_000, CooperativeCancellation = true)]
@@ -125,7 +145,7 @@ public sealed class LlmsTxtTests
     [Timeout(300_000, CooperativeCancellation = true)]
     public void Build_fails_naming_the_regeneration_command_when_a_first_summary_sentence_changes()
     {
-        var covers = CopyWithSummaryChange("first", "표시한 요구사항 ID. 받은 글자 그대로다.", "표시한 요구사항의 ID. 받은 글자 그대로다.");
+        var covers = CopyWithSummaryChange("first", summary => "Drift probe. " + summary);
 
         var (exitCode, log) = BuildEngine(Targets(include: [covers], remove: ["CoversAttribute.cs"]));
 
@@ -155,7 +175,7 @@ public sealed class LlmsTxtTests
                 public static int Zero() => 0;
             }
             """);
-        var covers = CopyWithSummaryChange("later", "표시한 요구사항 ID. 받은 글자 그대로다.", "표시한 요구사항 ID. 받은 글자를 바꾸지 않는다.");
+        var covers = CopyWithSummaryChange("later", summary => summary + " Drift probe.");
 
         var (exitCode, log) = BuildEngine(Targets(include: [hidden, covers], remove: ["CoversAttribute.cs"]));
 
@@ -207,13 +227,20 @@ public sealed class LlmsTxtTests
         return path;
     }
 
-    static string CopyWithSummaryChange(string name, string from, string to)
+    /// <summary>CoversAttribute.Requirement의 요약만 바꾼 사본. 요약의 글(언어, 문장 수)에 기대지 않고 자리로 찾는다.</summary>
+    static string CopyWithSummaryChange(string name, Func<string, string> change)
     {
         var original = File.ReadAllText(Path.Combine(EngineSource, "CoversAttribute.cs"));
-        Assert.Contains(from, original, "The probe relies on this summary of CoversAttribute.Requirement; update the test if it changed.");
+        var declaration = original.IndexOf("public string Requirement", StringComparison.Ordinal);
+        Assert.IsGreaterThan(0, declaration, "The probe changes the summary of CoversAttribute.Requirement; update the test if it moved.");
+        const string open = "<summary>", close = "</summary>";
+        var start = original.LastIndexOf(open, declaration, StringComparison.Ordinal) + open.Length;
+        var end = original.IndexOf(close, start, StringComparison.Ordinal);
+        var summary = original[start..end];
+        Assert.EndsWith(".", summary, "The probe adds a sentence after this one-line summary, so the summary must end with a period.");
         var directory = Directory.CreateDirectory(Path.Combine(Work(), "covers-" + name));
         var path = Path.Combine(directory.FullName, "CoversAttribute.cs");
-        File.WriteAllText(path, original.Replace(from, to, StringComparison.Ordinal));
+        File.WriteAllText(path, original[..start] + change(summary) + original[end..]);
         return path;
     }
 
