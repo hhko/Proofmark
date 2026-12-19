@@ -29,7 +29,7 @@ internal sealed class DiscardedCaseException(DiscardReason reason) : Exception($
 
 /// <summary>
 /// 선택 기록: 갈래(lane)마다 선택의 순서와 Draw의 구간을 담는다. 한 줄짜리 순서만 가정하지 않으므로,
-/// 병렬 테스트의 스케줄 결정 같은 다른 종류의 선택이 같은 기록의 다른 갈래에 들어갈 수 있다(ADR draft-generator-api).
+/// 병렬 테스트의 스케줄 결정 같은 다른 종류의 선택이 같은 기록의 다른 갈래에 들어갈 수 있다(ADR 0024).
 /// </summary>
 internal sealed class ChoiceRecord(IReadOnlyDictionary<int, IReadOnlyList<Choice>> lanes, IReadOnlyDictionary<int, IReadOnlyList<DrawRange>> ranges)
 {

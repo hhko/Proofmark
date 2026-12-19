@@ -3,7 +3,7 @@ using Proofmark.Choices;
 namespace Proofmark.Tests;
 
 /// <summary>
-/// 생성기: Gen 값 하나에 명령형 Draw와 LINQ, 내장 생성기(ADR draft-generator-api).
+/// 생성기: Gen 값 하나에 명령형 Draw와 LINQ, 내장 생성기(ADR 0024).
 /// 같은 seed는 같은 값을 만들고(`crit:det.same-seed`), 선택 기록을 재생하면 같은 값이 나온다(ADR 0003).
 /// </summary>
 [TestClass]

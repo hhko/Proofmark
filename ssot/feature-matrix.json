@@ -162,7 +162,7 @@
         "ux.tutorial-runs",
         "pkg.llms-txt"
       ],
-      "note": "명령형 draw와 LINQ 조합(`ADR draft-generator-api`)",
+      "note": "명령형 draw와 LINQ 조합(`ADR 0024`)",
       "cells": {
         "CsCheck": "●(LINQ)",
         "fscheck": "●(Arb+Gen)",
@@ -196,7 +196,7 @@
         "generators"
       ],
       "design": "core-contract",
-      "note": "소스 생성기로 만든다. AOT 원칙 때문에 리플렉션은 쓰지 않는다(`ADR draft-generator-api`). .NET 동등성 규칙에 따라 1.0.0에 넣는다(`ADR 0014`)",
+      "note": "소스 생성기로 만든다. AOT 원칙 때문에 리플렉션은 쓰지 않는다(`ADR 0024`). .NET 동등성 규칙에 따라 1.0.0에 넣는다(`ADR 0014`)",
       "cells": {
         "CsCheck": "○",
         "fscheck": "●(리플렉션)",

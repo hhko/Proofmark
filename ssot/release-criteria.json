@@ -1266,7 +1266,7 @@
       "threshold": "어긋남 0건, 패키지에 포함",
       "status": "evidenced",
       "sources": [
-        "ADR draft-generator-api"
+        "ADR 0024"
       ],
       "reviewWhen": null,
       "cadence": "on_commit",
@@ -1295,7 +1295,7 @@
       "threshold": "미정",
       "status": "proposed",
       "sources": [
-        "ADR draft-generator-api",
+        "ADR 0024",
         "ADR 0014"
       ],
       "reviewWhen": "그 마일스톤을 시작하기 전에 정의와 문턱을 정한다",
@@ -1412,7 +1412,7 @@
       "threshold": "미정",
       "status": "proposed",
       "sources": [
-        "ADR draft-generator-api"
+        "ADR 0024"
       ],
       "reviewWhen": "그 마일스톤을 시작하기 전에 정의와 문턱을 정한다",
       "cadence": "on_commit",
