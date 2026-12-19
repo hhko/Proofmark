@@ -3,49 +3,49 @@
   "entries": [
     {
       "property": "NoValueAbove900",
-      "token": "pm1.7p6nmrqaaaaaaaaaaaaacaab34dw6z2oi4",
+      "token": "pm1.cbnhhyyaaaaaaaaaaaaacaab34d3u7neyi",
       "counterexample": [
         "991"
       ]
     },
     {
       "property": "NoValueAbove900",
-      "token": "pm1.7p6nmrqbaaaaaaaaaaaacaabzmdxd66z7u",
+      "token": "pm1.cbnhhyybaaaaaaaaaaaacaabzmd6el7ea4",
       "counterexample": [
         "971"
       ]
     },
     {
       "property": "ListSumBelow60",
-      "token": "pm1.fbewoaiaaaaaaaaaaaaacaaraeiqcbabauareaimaeiqcbabamaoxtxofu",
+      "token": "pm1.6jiky2yaaaaaaaaaaaaacaaraeiqcbabauareaimaeiqcbabamaczakvtq",
       "counterexample": [
         "[17, 4, 5, 18, 12, 17, 4, 3]"
       ]
     },
     {
       "property": "ListSumBelow60",
-      "token": "pm1.fbewoaibaaaaaaaaaaaacaataecacaabcmarcaibaejaceybamaq4abm6nvjk",
+      "token": "pm1.6jiky2ybaaaaaaaaaaaacaataecacaabcmarcaibaejaceybamaq4aftikdn6",
       "counterexample": [
         "[4, 0, 19, 17, 1, 18, 19, 3, 14]"
       ]
     },
     {
       "property": "DependentPairDiffers",
-      "token": "pm1.o46dj3yaaaaaaaaaaaaacaacauc4wlqugq",
+      "token": "pm1.x3yk2fyaaaaaaaaaaaaacaacauc6uljthi",
       "counterexample": [
         "(5, 5)"
       ]
     },
     {
       "property": "DependentPairDiffers",
-      "token": "pm1.o46dj3ybaaaaaaaaaaaacaaca4d66cl4hu",
+      "token": "pm1.x3yk2fybaaaaaaaaaaaacaaca4d5adkap4",
       "counterexample": [
         "(7, 7)"
       ]
     },
     {
       "property": "LabelAndOffsetFitAsync",
-      "token": "pm1.pqpgeoqaaaaaaaaaaaaacaadaeadbzfh5xga",
+      "token": "pm1.uuzipdaaaaaaaaaaaaaacaadaeadb2ffagta",
       "counterexample": [
         "beta",
         "48"
@@ -53,7 +53,7 @@
     },
     {
       "property": "LabelAndOffsetFitAsync",
-      "token": "pm1.pqpgeoqbaaaaaaaaaaaacaadaiaddzf6ufxq",
+      "token": "pm1.uuzipdabaaaaaaaaaaaacaadaiadcca34dma",
       "counterexample": [
         "gamma",
         "49"
