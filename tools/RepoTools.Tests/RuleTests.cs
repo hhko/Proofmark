@@ -1,4 +1,5 @@
 using RepoTools.Core;
+using RepoTools.Matrix;
 using RepoTools.Quality;
 
 namespace RepoTools.Tests;
@@ -52,5 +53,17 @@ public sealed class RuleTests
         Assert.AreEqual(2, QualityCommands.Verdict(due, [.. All("pass").Skip(1)]).Code);
         // 같은 기준의 마지막 기록이 판정이다: fail 뒤 pass면 통과.
         Assert.AreEqual(0, QualityCommands.Verdict(due, [new Result(due[0].Id, "fail", "1196fa1", "2026-12-08"), .. All("pass")]).Code);
+    }
+
+    /// <summary>reference outdated는 그 패키지의 출시 태그만 견준다. 다른 이름이 붙은 태그와 사전 출시 태그는 최신 버전이 아니다.</summary>
+    [TestMethod]
+    public void LatestReleaseTagSkipsOtherNamesAndPreReleases()
+    {
+        // 어기는 사례: SmallCheck 저장소의 exhaustive-v2는 숫자 2를 담지만 1.2.1을 이기면 안 된다.
+        Assert.AreEqual("1.2.1", MatrixCommands.LatestReleaseTag(["v1.1.5", "1.2.1", "exhaustive-v2", "testframework-v0.2"], "smallcheck"));
+        Assert.AreEqual("", MatrixCommands.LatestReleaseTag(["exhaustive-v1", "exhaustive-v2"], "smallcheck"));
+        Assert.AreEqual("v1.1.3", MatrixCommands.LatestReleaseTag(["test.check-1.1.0", "v1.1.3", "test.check-1.2.0-alpha1"], "test.check"));
+        Assert.AreEqual("1.14.3", MatrixCommands.LatestReleaseTag(["1.14.3", "1.15.0-RC1", "1.0-1"], "scalacheck"));
+        Assert.AreEqual("v1.3.0", MatrixCommands.LatestReleaseTag(["v0.9.0", "v1.3.0", "v1.2.0"], "rapid"));
     }
 }

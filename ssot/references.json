@@ -55,7 +55,7 @@
       "dir": "fast-check",
       "category": "permissive",
       "repo": "dubzzz/fast-check",
-      "commit": "469f5bfd7d12302eb43864ee918d3e201b07c1e5",
+      "commit": "7d3b9ca02463f9c9ff610f03a39f878ee229f653",
       "license": "MIT",
       "licenseFile": "LICENSE"
     },
@@ -121,7 +121,7 @@
       "dir": "hypothesis",
       "category": "copyleft",
       "repo": "hypothesisworks/hypothesis",
-      "commit": "46ae1a2f1120ee3da33953e6a55c119bf274a366",
+      "commit": "29d9e1d8226a72a41db70cf5950b17f2626d9bf2",
       "license": "MPL-2.0",
       "licenseFile": "LICENSE.txt"
     },
