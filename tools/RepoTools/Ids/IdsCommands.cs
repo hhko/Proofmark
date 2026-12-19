@@ -367,6 +367,8 @@ internal static partial class IdsCommands
 
     static void CheckFrozen(List<Adr> adrs, List<string> problems)
     {
+        // 수락한 초안의 옛 이름(ADR draft-<slug>) → 지금 이름(ADR <번호>). adr accept가 동결된 ADR의 참조를 이 이름으로 바꾼다.
+        var renamed = adrs.Where(x => !x.IsDraft).ToDictionary(x => "ADR draft-" + x.Slug, x => x.Ref, StringComparer.Ordinal);
         foreach (var adr in adrs.Where(x => !x.IsDraft))
         {
             // 수락 커밋: 번호 있는 파일이 처음 생긴 커밋. 아직 커밋되지 않은 수락은 동결 전이다.
@@ -375,13 +377,25 @@ internal static partial class IdsCommands
             if (accepted is null) continue;
             if (Proc.Capture("git", ["-C", Repo.Root, "merge-base", "--is-ancestor", accepted, FreezeStart]).Item1 == 0) accepted = FreezeStart;
             var baseText = Proc.Capture("git", ["-C", Repo.Root, "show", $"{accepted}:{adr.Path}"]).Item2;
-            if (FrozenProblem(adr.Path, accepted, baseText, File.ReadAllText(Repo.P(adr.Path))) is { } problem) problems.Add(problem);
+            if (FrozenProblem(adr.Path, accepted, baseText, File.ReadAllText(Repo.P(adr.Path)), renamed) is { } problem) problems.Add(problem);
         }
     }
 
-    /// <summary>동결 뒤 ADR 본문이 바뀌었으면 문제 메시지(순수 함수).</summary>
-    internal static string? FrozenProblem(string adrPath, string frozen, string baseText, string current) =>
-        FrozenChanged(baseText, current) ? Rules.Tag(Rules.AdrFrozen, Msg.T("adr.frozenChanged", ("adrPath", adrPath), ("frozen", frozen), ("errataPrefix", Ids.ErrataPrefix))) : null;
+    /// <summary>
+    /// 동결 뒤 ADR 본문이 바뀌었으면 문제 메시지(순수 함수). <paramref name="renamed"/>는 수락한 초안의 옛 이름과 지금 이름이다. 동결 판의 옛
+    /// 이름을 지금 이름으로 맞춘 뒤 비교하므로, adr accept가 참조를 새 번호로 바꾼 것은 변경이 아니다. 같은 결정을 가리키는 이름표만 바뀌었다.
+    /// </summary>
+    internal static string? FrozenProblem(string adrPath, string frozen, string baseText, string current, IReadOnlyDictionary<string, string>? renamed = null) =>
+        FrozenChanged(Renamed(baseText, renamed), current) ? Rules.Tag(Rules.AdrFrozen, Msg.T("adr.frozenChanged", ("adrPath", adrPath), ("frozen", frozen), ("errataPrefix", Ids.ErrataPrefix))) : null;
+
+    static string Renamed(string text, IReadOnlyDictionary<string, string>? renamed)
+    {
+        if (renamed is null) return text;
+        // 긴 이름부터 바꿔 draft-a가 draft-ab의 앞부분을 바꾸지 않게 한다. 이름 뒤가 slug 문자면 다른 slug다.
+        foreach (var (from, to) in renamed.OrderByDescending(kv => kv.Key.Length))
+            text = Regex.Replace(text, Regex.Escape(from) + @"(?![a-z0-9-])", to.Replace("$", "$$", StringComparison.Ordinal));
+        return text;
+    }
 
     /// <summary>동결된 ADR의 두 판을 비교한다. 도구가 쓰는 표시 구역과 정정 줄은 빼고 본다(순수 함수).</summary>
     internal static bool FrozenChanged(string baseText, string current)
