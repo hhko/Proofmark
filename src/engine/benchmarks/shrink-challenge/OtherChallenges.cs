@@ -43,9 +43,9 @@ public sealed class DifferenceNotZero : Difference
     protected override bool Fails(long difference) => difference == 0;
 
     [Proposition]
-    public static void Check(Probe<(int First, int Second)> probe) => Prop.Check(d => probe.Check(d.Draw(Values)), probe.Options);
+    public static void Check() => Prop.Check(d => Probe<(int First, int Second)>.Current.Check(d.Draw(Values)), Probe<(int First, int Second)>.Current.Options);
 
-    protected override void Property(Probe<(int First, int Second)> probe) => Check(probe);
+    protected override void Property(Probe<(int First, int Second)> probe) => Probe<(int First, int Second)>.Using(probe, Check);
 }
 
 /// <summary>difference-2: 차가 1~4면 실패. 알려진 최소: [10, 6](시험 2). 첫 수 ≥ 10에서 합이 가장 작으려면 둘째 수가 첫 수 - 4다.</summary>
@@ -58,9 +58,9 @@ public sealed class DifferenceNotSmall : Difference
     protected override bool Fails(long difference) => difference is >= 1 and <= 4;
 
     [Proposition]
-    public static void Check(Probe<(int First, int Second)> probe) => Prop.Check(d => probe.Check(d.Draw(Values)), probe.Options);
+    public static void Check() => Prop.Check(d => Probe<(int First, int Second)>.Current.Check(d.Draw(Values)), Probe<(int First, int Second)>.Current.Options);
 
-    protected override void Property(Probe<(int First, int Second)> probe) => Check(probe);
+    protected override void Property(Probe<(int First, int Second)> probe) => Probe<(int First, int Second)>.Using(probe, Check);
 }
 
 /// <summary>difference-3: 차가 정확히 1이면 실패. 알려진 최소: [10, 9](시험 3). 첫 수 ≥ 10에서 합이 가장 작으려면 둘째 수가 첫 수 - 1이다.</summary>
@@ -73,9 +73,9 @@ public sealed class DifferenceNotOne : Difference
     protected override bool Fails(long difference) => difference == 1;
 
     [Proposition]
-    public static void Check(Probe<(int First, int Second)> probe) => Prop.Check(d => probe.Check(d.Draw(Values)), probe.Options);
+    public static void Check() => Prop.Check(d => Probe<(int First, int Second)>.Current.Check(d.Draw(Values)), Probe<(int First, int Second)>.Current.Options);
 
-    protected override void Property(Probe<(int First, int Second)> probe) => Check(probe);
+    protected override void Property(Probe<(int First, int Second)> probe) => Probe<(int First, int Second)>.Using(probe, Check);
 }
 
 /// <summary>calculator의 식: 정수, 덧셈, 나눗셈.</summary>
@@ -123,9 +123,9 @@ public sealed class Calculator : Challenge<Expr>
     public override IReadOnlyList<long> Minimal => [5, 0];
 
     [Proposition]
-    public static void Check(Probe<Expr> probe) => Prop.Check(d => probe.Check(d.Draw(Expressions[0])), probe.Options);
+    public static void Check() => Prop.Check(d => Probe<Expr>.Current.Check(d.Draw(Expressions[0])), Probe<Expr>.Current.Options);
 
-    protected override void Property(Probe<Expr> probe) => Check(probe);
+    protected override void Property(Probe<Expr> probe) => Probe<Expr>.Using(probe, Check);
 
     protected override CsCheck.Gen<Expr> CsCheckGen
     {
@@ -236,9 +236,9 @@ public sealed class BinHeap : Challenge<Heap>
     public override IReadOnlyList<long> Minimal => [3, 1];
 
     [Proposition]
-    public static void Check(Probe<Heap> probe) => Prop.Check(d => probe.Check(d.Draw(Values)), probe.Options);
+    public static void Check() => Prop.Check(d => Probe<Heap>.Current.Check(d.Draw(Values)), Probe<Heap>.Current.Options);
 
-    protected override void Property(Probe<Heap> probe) => Check(probe);
+    protected override void Property(Probe<Heap> probe) => Probe<Heap>.Using(probe, Check);
 
     /// <summary>CsCheck 생성기(실험과 같다). 빈 트리를 버려 뿌리가 있는 트리만 남긴다.</summary>
     protected override CsCheck.Gen<Heap> CsCheckGen => CsCheckHeap(0, 0).Where(h => h is not null).Select(h => h!);

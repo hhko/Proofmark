@@ -19,9 +19,9 @@ public sealed class Reverse : Challenge<List<int>>
     public override IReadOnlyList<long> Minimal => [2, 1];
 
     [Proposition]
-    public static void Check(Probe<List<int>> probe) => Prop.Check(d => probe.Check(d.Draw(Values)), probe.Options);
+    public static void Check() => Prop.Check(d => Probe<List<int>>.Current.Check(d.Draw(Values)), Probe<List<int>>.Current.Options);
 
-    protected override void Property(Probe<List<int>> probe) => Check(probe);
+    protected override void Property(Probe<List<int>> probe) => Probe<List<int>>.Using(probe, Check);
 
     protected override CsCheck.Gen<List<int>> CsCheckGen => CsCheck.Gen.Int.List;
 
@@ -46,9 +46,9 @@ public sealed class Deletion : Challenge<(List<int> Items, int Removed)>
     public override IReadOnlyList<long> Minimal => [2, 0, 0];
 
     [Proposition]
-    public static void Check(Probe<(List<int> Items, int Removed)> probe) => Prop.Check(d => probe.Check(d.Draw(Values)), probe.Options);
+    public static void Check() => Prop.Check(d => Probe<(List<int> Items, int Removed)>.Current.Check(d.Draw(Values)), Probe<(List<int> Items, int Removed)>.Current.Options);
 
-    protected override void Property(Probe<(List<int> Items, int Removed)> probe) => Check(probe);
+    protected override void Property(Probe<(List<int> Items, int Removed)> probe) => Probe<(List<int> Items, int Removed)>.Using(probe, Check);
 
     protected override CsCheck.Gen<(List<int> Items, int Removed)> CsCheckGen =>
         CsCheck.Gen.Int.List[1, 64].SelectMany(items => CsCheck.Gen.Int[0, items.Count - 1].Select(index => (items, items[index])));
@@ -80,9 +80,9 @@ public sealed class Distinct : Challenge<List<int>>
     protected override bool MinimalIsExact => false;
 
     [Proposition]
-    public static void Check(Probe<List<int>> probe) => Prop.Check(d => probe.Check(d.Draw(Values)), probe.Options);
+    public static void Check() => Prop.Check(d => Probe<List<int>>.Current.Check(d.Draw(Values)), Probe<List<int>>.Current.Options);
 
-    protected override void Property(Probe<List<int>> probe) => Check(probe);
+    protected override void Property(Probe<List<int>> probe) => Probe<List<int>>.Using(probe, Check);
 
     protected override CsCheck.Gen<List<int>> CsCheckGen => CsCheck.Gen.Int.List;
 
@@ -107,9 +107,9 @@ public sealed class Coupling : Challenge<List<int>>
     public override IReadOnlyList<long> Minimal => [2, 1];
 
     [Proposition]
-    public static void Check(Probe<List<int>> probe) => Prop.Check(d => probe.Check(d.Draw(Values)), probe.Options);
+    public static void Check() => Prop.Check(d => Probe<List<int>>.Current.Check(d.Draw(Values)), Probe<List<int>>.Current.Options);
 
-    protected override void Property(Probe<List<int>> probe) => Check(probe);
+    protected override void Property(Probe<List<int>> probe) => Probe<List<int>>.Using(probe, Check);
 
     protected override CsCheck.Gen<List<int>> CsCheckGen => CsCheck.Gen.Int[0, 10].List.Select(Wrap);
 
@@ -144,9 +144,9 @@ public sealed class NestedLists : Challenge<List<List<int>>>
     public override IReadOnlyList<long> Minimal => [11, 1, 0];
 
     [Proposition]
-    public static void Check(Probe<List<List<int>>> probe) => Prop.Check(d => probe.Check(d.Draw(Values)), probe.Options);
+    public static void Check() => Prop.Check(d => Probe<List<List<int>>>.Current.Check(d.Draw(Values)), Probe<List<List<int>>>.Current.Options);
 
-    protected override void Property(Probe<List<List<int>>> probe) => Check(probe);
+    protected override void Property(Probe<List<List<int>>> probe) => Probe<List<List<int>>>.Using(probe, Check);
 
     protected override CsCheck.Gen<List<List<int>>> CsCheckGen => CsCheck.Gen.Int.List.List;
 
@@ -171,9 +171,9 @@ public sealed class LargeUnionList : Challenge<List<List<int>>>
     public override IReadOnlyList<long> Minimal => [1, 5];
 
     [Proposition]
-    public static void Check(Probe<List<List<int>>> probe) => Prop.Check(d => probe.Check(d.Draw(Values)), probe.Options);
+    public static void Check() => Prop.Check(d => Probe<List<List<int>>>.Current.Check(d.Draw(Values)), Probe<List<List<int>>>.Current.Options);
 
-    protected override void Property(Probe<List<List<int>>> probe) => Check(probe);
+    protected override void Property(Probe<List<List<int>>> probe) => Probe<List<List<int>>>.Using(probe, Check);
 
     protected override CsCheck.Gen<List<List<int>>> CsCheckGen => CsCheck.Gen.Int.List.List;
 
@@ -197,9 +197,9 @@ public sealed class LengthList : Challenge<List<int>>
     public override IReadOnlyList<long> Minimal => [1, 900];
 
     [Proposition]
-    public static void Check(Probe<List<int>> probe) => Prop.Check(d => probe.Check(d.Draw(Values)), probe.Options);
+    public static void Check() => Prop.Check(d => Probe<List<int>>.Current.Check(d.Draw(Values)), Probe<List<int>>.Current.Options);
 
-    protected override void Property(Probe<List<int>> probe) => Check(probe);
+    protected override void Property(Probe<List<int>> probe) => Probe<List<int>>.Using(probe, Check);
 
     protected override CsCheck.Gen<List<int>> CsCheckGen => CsCheck.Gen.Int[1, 100].SelectMany(length => CsCheck.Gen.Int[0, 1000].List[length]);
 
@@ -225,10 +225,10 @@ public sealed class Bound5 : Challenge<List<short>[]>
     public override IReadOnlyList<long> Minimal => [2, 32769];
 
     [Proposition]
-    public static void Check(Probe<List<short>[]> probe) =>
-        Prop.Check(d => probe.Check([d.Draw(Part), d.Draw(Part), d.Draw(Part), d.Draw(Part), d.Draw(Part)]), probe.Options);
+    public static void Check() =>
+        Prop.Check(d => Probe<List<short>[]>.Current.Check([d.Draw(Part), d.Draw(Part), d.Draw(Part), d.Draw(Part), d.Draw(Part)]), Probe<List<short>[]>.Current.Options);
 
-    protected override void Property(Probe<List<short>[]> probe) => Check(probe);
+    protected override void Property(Probe<List<short>[]> probe) => Probe<List<short>[]>.Using(probe, Check);
 
     protected override CsCheck.Gen<List<short>[]> CsCheckGen => CsCheck.Gen.Short.List.Array[5];
 

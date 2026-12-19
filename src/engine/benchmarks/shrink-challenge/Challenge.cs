@@ -99,7 +99,30 @@ public abstract class Challenge<T> : IChallenge
 /// </summary>
 public sealed class Probe<T>(Challenge<T> challenge, PropertyOptions options)
 {
+    static readonly AsyncLocal<Probe<T>?> current = new();
+
     public PropertyOptions Options { get; } = options;
+
+    /// <summary>
+    /// 지금 도는 과제의 탐침. [Proposition] 메서드는 매개변수를 받지 못하므로(PMG012) 과제가 <see cref="Using"/>로 흐름에 실어 넘긴다.
+    /// </summary>
+    public static Probe<T> Current => current.Value ?? throw new InvalidOperationException("No probe is set; run the challenge through Runs.");
+
+    /// <summary><paramref name="probe"/>를 지금 탐침으로 두고 <paramref name="run"/>을 돌린다.</summary>
+    public static void Using(Probe<T> probe, Action run)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        var saved = current.Value;
+        current.Value = probe;
+        try
+        {
+            run();
+        }
+        finally
+        {
+            current.Value = saved;
+        }
+    }
 
     public long Calls { get; private set; }
 
