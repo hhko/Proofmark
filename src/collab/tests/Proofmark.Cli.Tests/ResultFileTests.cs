@@ -84,8 +84,10 @@ public sealed class ResultFileTests
                 d.Draw(Gen.Int(0, 10));
                 if (Hooks.Cases == 0) return;
                 var folder = Environment.GetEnvironmentVariable("PROOFMARK_RESULTS")!;
+                // 축소(#54)가 실패한 본문을 다시 돌리므로 잠금은 한 번만 연다. 다시 열면 앞 잠금이 풀리지 않고 남는다.
                 if (OperatingSystem.IsWindows())
                 {
+                    if (AppContext.GetData("proofmark-test-locks") is not null) throw new InvalidOperationException("MESSAGE-MARKER");
                     var locks = new System.Collections.Generic.List<IDisposable>();
                     foreach (var file in System.IO.Directory.GetFiles(folder, "*.result.json"))
                         locks.Add(new System.IO.FileStream(file, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.Read));
