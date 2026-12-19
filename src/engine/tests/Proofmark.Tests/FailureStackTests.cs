@@ -63,6 +63,18 @@ public sealed class FailureStackTests
                 });
 
             static decimal Price(int cents) => cents >= 0 ? throw new ArgumentOutOfRangeException(nameof(cents), "no price") : cents;
+
+            [TestMethod, Proposition]
+            public void Reversed_range() =>
+                Prop.Check(d => d.Draw(Gen.Int(5, 1)));
+
+            [TestMethod, Proposition]
+            public void Missing_selector() =>
+                Prop.Check(d => d.Draw(Gen.Int(0, 9).Select<int>(null!)));
+
+            [TestMethod, Proposition]
+            public void No_values() =>
+                Prop.Check(d => d.Draw(Gen.Element<int>()));
         }
         """;
 
@@ -135,6 +147,23 @@ public sealed class FailureStackTests
         AssertOnlyBodyCaller(shown, $"{Type}.Price_from_cents(", async: false);
         UserFrame(shown.Inner, $"{Type}.Price(", "user function");
         UserFrame(shown.Inner, "<Price_from_cents>b__", "user body");
+    }
+
+    /// <summary>
+    /// 본문이 생성기를 잘못 만들면(범위가 뒤집힘, 선택 함수가 null, 값이 없음) 엔진의 인자 검사가 던진다. 잘못은 그것을 부른 사용자 줄에 있으므로
+    /// 스택은 그 줄에서 시작하고, 인자를 검사한 Gen 프레임은 보이지 않는다(Q451: 본문을 부른 프레임 밖의 Gen 프레임은 없다).
+    /// </summary>
+    [TestMethod]
+    [DataRow("Reversed_range")]
+    [DataRow("Missing_selector")]
+    [DataRow("No_values")]
+    public void Argument_error_from_a_generator_starts_at_the_users_call(string member)
+    {
+        var shown = Fail(member);
+
+        Assert.IsInstanceOfType<ArgumentException>(shown.Failure.InnerException);
+        AssertOnlyBodyCaller(shown, $"{Type}.{member}(", async: false);
+        UserFrame(shown.Inner, $"<{member}>b__", "user body");
     }
 
     static LoadedSample Load() => Sample.Compile(Tutorial).Load(symbols: true);
