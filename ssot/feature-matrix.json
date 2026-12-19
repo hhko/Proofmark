@@ -4,7 +4,8 @@
   "assessment": {
     "date": "2026-12-08",
     "source": "src/engine/docs/research/pbt-feature-catalog.md",
-    "method": "다른 패키지 칸은 조사 문서 3절과 5절의 정성 판단이다. 근거 경로는 그 문서에 있고, 평가한 소스는 ssot/references.json의 고정 커밋이다. 버전은 고정 커밋의 매니페스트나 태그에서 읽었고, 읽을 수 없으면 비워 둔다. 고유 기능 세 줄(공허한 property 거부, 요구사항 추적, red 증명)의 CsCheck 칸은 2026-12-13에 다시 판단했다(조사 문서의 정정 줄)."
+    "method": "다른 패키지 칸은 조사 문서 3절과 5절의 정성 판단이다. 근거 경로는 그 문서에 있고, 평가한 소스는 ssot/references.json의 고정 커밋이다. 버전은 고정 커밋의 매니페스트나 태그에서 읽었고, 읽을 수 없으면 비워 둔다. 고유 기능 세 줄(공허한 property 거부, 요구사항 추적, red 증명)의 CsCheck 칸은 2026-12-13에 다시 판단했다(조사 문서의 정정 줄). Hypothesis와 fast-check는 2026-12-19에 상류 변경 기록으로 비교 버전까지 다시 판단하고 고정 커밋을 그 버전 태그로 옮겼다(src/engine/docs/research/comparison-version-recheck.md).",
+    "checkedFor": "0.1.0"
   },
   "packages": [
     {
@@ -40,7 +41,7 @@
       "language": "Python",
       "dotnet": false,
       "registry": "pypi:hypothesis",
-      "version": "6.170.33",
+      "version": "6.177.1",
       "summary": true
     },
     {
@@ -74,7 +75,7 @@
       "language": "TypeScript",
       "dotnet": false,
       "registry": "npm:fast-check",
-      "version": "4.11.0",
+      "version": "5.0.1",
       "summary": false
     },
     {
@@ -648,7 +649,7 @@
         "CsCheck": "◐(Tyche JSONL)",
         "fscheck": "○",
         "fsharp-hedgehog": "○",
-        "hypothesis": "◐(observability, 실험적)",
+        "hypothesis": "◐(observability)",
         "rapid": "○",
         "chaos_theory": "○",
         "ephyra": "●(report JSON)",
