@@ -202,6 +202,9 @@ internal static class RuleCases
         Red(Rules.CriteriaChange, "threshold changed without history", () => Quality.Quality.Lint(Roadmap.Value, WithFirst(c => c with { Threshold = "다른 문턱" }), Criteria.Value)),
         Red(Rules.CriteriaChange, "definition changed without version", () => Quality.Quality.Lint(Roadmap.Value, WithFirst(c => c with { Definition = "다른 정의" }), Criteria.Value)),
         Green(Rules.CriteriaChange, "no change", () => Quality.Quality.Lint(Roadmap.Value, Criteria.Value, Criteria.Value)),
+        Green(Rules.CriteriaChange, "definition's draft reference renamed when that draft was accepted", () => Quality.Quality.Lint(Roadmap.Value, WithFirst(c => c with { Definition = "`ADR 0012` 정의" }), WithFirst(c => c with { Definition = "`ADR draft-csharp15-enforcement` 정의" }))), // refs-ignore: 사례용 ADR 이름
+        Red(Rules.CriteriaChange, "definition's draft reference renamed to another number", () => Quality.Quality.Lint(Roadmap.Value, WithFirst(c => c with { Definition = "`ADR 0013` 정의" }), WithFirst(c => c with { Definition = "`ADR draft-csharp15-enforcement` 정의" }))), // refs-ignore: 사례용 ADR 이름
+        Red(Rules.CriteriaChange, "longer draft name in a definition is not the accepted one", () => Quality.Quality.Lint(Roadmap.Value, WithFirst(c => c with { Definition = "`ADR 0012-two` 정의" }), WithFirst(c => c with { Definition = "`ADR draft-csharp15-enforcement-two` 정의" }))), // refs-ignore: 사례용 ADR 이름
 
         Red(Rules.RoadmapGenerated, "hand edit in generated region", () => One(QualityCommands.RoadmapProblem(RoadmapDoc().Replace("<!-- generated:customers -->\n", "<!-- generated:customers -->\n손으로 넣은 줄\n"), Roadmap.Value, Criteria.Value, MatrixSource.Value))),
         Green(Rules.RoadmapGenerated, "repository roadmap", () => One(QualityCommands.RoadmapProblem(RoadmapDoc(), Roadmap.Value, Criteria.Value, MatrixSource.Value))),
@@ -366,14 +369,25 @@ internal static class RuleCases
         Green(Rules.TutorialMarker, "shell and xml blocks need no marker", () => Tutorial("```sh\ndotnet test\n```\n\n```xml\n<A />\n```")),
         Green(Rules.TutorialMarker, "csharp text inside another fence is not a block", () => Tutorial("````markdown\n```csharp\nvar x = 1;\n```\n````")),
 
-        Red(Rules.TutorialReportArgs, "unknown argument", () => ReportLine("dotnet proofmark report --results r --out x")),
-        Red(Rules.TutorialReportArgs, "valued argument without a value", () => ReportLine("dotnet proofmark report --results r --project")),
-        Red(Rules.TutorialReportArgs, "argument given twice", () => ReportLine("dotnet proofmark report --results r --record --record --project p")),
-        Red(Rules.TutorialReportArgs, "results missing", () => ReportLine("dotnet proofmark report --project p")),
-        Red(Rules.TutorialReportArgs, "not the report command", () => ReportLine("dotnet proofmark check --results r")),
-        Red(Rules.TutorialReportArgs, "unknown argument in a README", () => Tutorial("```sh\ndotnet test\ndotnet proofmark report --results r --verbose\n```")),
-        Green(Rules.TutorialReportArgs, "tutorial command line", () => ReportLine("dotnet proofmark report --results tests/A/bin/Debug/net11.0/proofmark --project tests/A --record")),
-        Green(Rules.TutorialReportArgs, "every accepted argument", () => ReportLine("dotnet proofmark report --results \"r s\" --project p --record --retrofit --no-gates")),
+        Red(Rules.TutorialReportArgs, "unknown argument", () => ReportLine("dotnet proofmark report --results r --session s --out x")),
+        Red(Rules.TutorialReportArgs, "valued argument without a value", () => ReportLine("dotnet proofmark report --results r --session s --project")),
+        Red(Rules.TutorialReportArgs, "argument given twice", () => ReportLine("dotnet proofmark report --results r --session s --record --record --project p")),
+        Red(Rules.TutorialReportArgs, "results missing", () => ReportLine("dotnet proofmark report --project p --session s")),
+        Red(Rules.TutorialReportArgs, "neither report nor test", () => ReportLine("dotnet proofmark check --results r")),
+        Red(Rules.TutorialReportArgs, "unknown argument in a README", () => Tutorial("```sh\ndotnet test\ndotnet proofmark report --results r --session s --verbose\n```")),
+        // Q444: 세션 없는 report는 판정하지 않는다(64). README가 쓰는 명령은 proofmark test이고, report는 --session과 함께만 쓴다.
+        Red(Rules.TutorialReportArgs, "report without a session", () => ReportLine("dotnet proofmark report --results r --project p")),
+        Red(Rules.TutorialReportArgs, "record through report without a session", () => ReportLine("dotnet proofmark report --results tests/A/bin/Debug/net11.0/proofmark --project tests/A --record")),
+        Red(Rules.TutorialReportArgs, "test with an unknown argument before --", () => ReportLine("dotnet proofmark test --project tests/A")),
+        Red(Rules.TutorialReportArgs, "test with a session", () => ReportLine("dotnet proofmark test --session s")),
+        Red(Rules.TutorialReportArgs, "test argument given twice", () => ReportLine("dotnet proofmark test --record --record")),
+        Red(Rules.TutorialReportArgs, "test results without a value", () => ReportLine("dotnet proofmark test --results -- --project tests/A")),
+        Green(Rules.TutorialReportArgs, "tutorial red line", () => ReportLine("dotnet proofmark test --record -- --project tests/A -p:RedStub=zero")),
+        Green(Rules.TutorialReportArgs, "tutorial green line", () => ReportLine("dotnet proofmark test -- --project tests/A")),
+        Green(Rules.TutorialReportArgs, "test alone", () => ReportLine("dotnet proofmark test")),
+        Green(Rules.TutorialReportArgs, "dotnet test arguments after -- are not checked", () => ReportLine("dotnet proofmark test --results \"r s\" -- --results x --frobnicate --record --record")),
+        Green(Rules.TutorialReportArgs, "every accepted report argument", () => ReportLine("dotnet proofmark report --results \"r s\" --session s --project p --record --retrofit --no-gates")),
+        Green(Rules.TutorialReportArgs, "test in a README", () => Tutorial("```sh\ndotnet proofmark test --record -- --project tests/A -p:RedStub=zero\ndotnet proofmark test -- --project tests/A\n```")),
 
         Red(Rules.TutorialRed, "failed without a replay command", () => Tutorials.Tutorials.RedProblems("p", "zero", 1, "error CS1002: ; expected", 2)),
         Red(Rules.TutorialRed, "report ended with a usage error", () => Tutorials.Tutorials.RedProblems("p", "zero", 0, "", 64)),

@@ -4,6 +4,8 @@
 
 코드는 모두 이 폴더에 있고, 명령은 이 폴더에서 돌립니다. 이 폴더의 코드는 `-p:RedStub=<이름>`으로 빌드하면 구현 대신 그 이름의 stub이 됩니다.
 
+`dotnet proofmark test`는 테스트를 돌리고 그 실행의 결과만 판정합니다. 부를 때마다 새 세션을 열므로, 지난 실행의 통과가 이번 판정에 섞이지 않습니다. `--` 뒤의 인자는 `dotnet test`에 그대로 넘어가고, `--record`는 `--project`가 가리키는 테스트 프로젝트에 red 기록을 씁니다.
+
 ## 1. property
 
 주문 금액은 음수가 아니라는 property입니다.
@@ -34,8 +36,7 @@ public decimal Total => 0m;
 ```
 
 ```sh
-dotnet test -p:RedStub=zero
-dotnet proofmark report --results tests/OrderService.Tests/bin/Debug/net11.0/proofmark --project tests/OrderService.Tests --record
+dotnet proofmark test --record -- --project tests/OrderService.Tests -p:RedStub=zero
 ```
 
 테스트는 통과하고, 반증된 실패가 없으므로 red 기록은 생기지 않습니다. 리포트의 판정은 "증명 아님", red는 `missing`이고 종료 코드는 2입니다. CLI가 다음에 할 일을 알려 줍니다.
@@ -57,8 +58,7 @@ public decimal Total => -1m;
 ```
 
 ```sh
-dotnet test -p:RedStub=negative
-dotnet proofmark report --results tests/OrderService.Tests/bin/Debug/net11.0/proofmark --project tests/OrderService.Tests --record
+dotnet proofmark test --record -- --project tests/OrderService.Tests -p:RedStub=negative
 ```
 
 이번에는 property가 단언으로 실패하고, CLI가 red 기록을 `tests/OrderService.Tests/.proofmark/red/`에 씁니다. 이 기록을 property와 함께 커밋합니다.
@@ -73,12 +73,12 @@ public decimal Total => Lines.Sum(line => line.UnitPrice * line.Quantity);
 ```
 
 ```sh
-dotnet test
-dotnet proofmark report --results tests/OrderService.Tests/bin/Debug/net11.0/proofmark --project tests/OrderService.Tests
+dotnet proofmark test -- --project tests/OrderService.Tests
 ```
 
 ```json
 {
+  "session": "5b0e2f1c9d7a4c3e8f6b2a1d0c9e8f7a",
   "properties": [
     {
       "id": "OrderService.Tests.OrderTotalProperties.Total_is_never_negative",
@@ -89,4 +89,4 @@ dotnet proofmark report --results tests/OrderService.Tests/bin/Debug/net11.0/pro
 }
 ```
 
-종료 코드는 0입니다. red 기록은 property마다 따로 쌓이므로, property마다 그것을 어기는 stub으로 한 번씩 red를 얻으면 됩니다.
+종료 코드는 0입니다. `session`은 이번 실행의 세션이고 부를 때마다 바뀝니다. red 기록은 property마다 따로 쌓이므로, property마다 그것을 어기는 stub으로 한 번씩 red를 얻으면 됩니다.

@@ -51,6 +51,20 @@ internal static class Sample
 
     public static GeneratorDriver Driver() => CSharpGeneratorDriver.Create(Generators(), parseOptions: ParseOptions);
 
+    /// <summary>
+    /// 빌드 속성을 생성기에 넘기는 드라이버. MSBuild는 CompilerVisibleProperty로 고른 속성을 생성된 .editorconfig의 전역 옵션
+    /// <c>build_property.&lt;이름&gt; = &lt;값&gt;</c>으로 넘기고, 고른 속성이 정의되지 않았으면 빈 값으로 넘긴다. 키는 대소문자를 가리지 않는다.
+    /// </summary>
+    public static GeneratorDriver Driver(IReadOnlyDictionary<string, string> buildProperties) =>
+        CSharpGeneratorDriver.Create(Generators(), parseOptions: ParseOptions, optionsProvider: new BuildProperties(buildProperties));
+
+    /// <summary>
+    /// 빌드 속성이 Proofmark의 분석기를 끄는가. MSBuild(Microsoft.Managed.Core.targets)는 RunAnalyzers나, 명령줄 빌드에서
+    /// RunAnalyzersDuringBuild가 'false'면(MSBuild 비교라 대소문자를 가리지 않는다) 컴파일러에 분석기를 넘기지 않는다. 생성기는 그래도 돈다.
+    /// </summary>
+    public static bool AnalyzersOff(IReadOnlyDictionary<string, string>? buildProperties) =>
+        buildProperties is not null && buildProperties.Any(p => p.Key is "RunAnalyzers" or "RunAnalyzersDuringBuild" && string.Equals(p.Value, "false", StringComparison.OrdinalIgnoreCase));
+
     public static SampleBuild Compile(string source, string path = DefaultPath, string assemblyName = "Sample") =>
         Compile([(path, source)], assemblyName);
 
@@ -61,12 +75,15 @@ internal static class Sample
     public static SampleBuild Compile(IEnumerable<(string Path, string Source)> files, string assemblyName = "Sample", IEnumerable<MetadataReference>? references = null) =>
         Run(Driver(), Compilation(files, assemblyName, references)).Build;
 
-    /// <summary>드라이버로 생성기를 돌리고 분석기를 붙인다. 증분 테스트는 돌려받은 드라이버를 다음 실행에 다시 쓴다.</summary>
-    public static (GeneratorDriver Driver, SampleBuild Build) Run(GeneratorDriver driver, Compilation compilation)
+    /// <summary>
+    /// 드라이버로 생성기를 돌리고 분석기를 붙인다. 증분 테스트는 돌려받은 드라이버를 다음 실행에 다시 쓴다.
+    /// <paramref name="analyzers"/>가 false면 RunAnalyzers=false인 빌드처럼 분석기를 붙이지 않는다. 생성기는 그래도 돈다.
+    /// </summary>
+    public static (GeneratorDriver Driver, SampleBuild Build) Run(GeneratorDriver driver, Compilation compilation, bool analyzers)
     {
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var generatorDiagnostics);
-        var analyzers = Analyzers();
-        ImmutableArray<Diagnostic> analyzerDiagnostics = analyzers.IsEmpty ? [] : output.WithAnalyzers(analyzers).GetAnalyzerDiagnosticsAsync().GetAwaiter().GetResult();
+        var attached = analyzers ? Analyzers() : [];
+        ImmutableArray<Diagnostic> analyzerDiagnostics = attached.IsEmpty ? [] : output.WithAnalyzers(attached).GetAnalyzerDiagnosticsAsync().GetAwaiter().GetResult();
         List<GeneratedFile> generated =
         [
             .. driver.GetRunResult().Results
@@ -77,6 +94,17 @@ internal static class Sample
         ];
         return (driver, new SampleBuild(compilation, output, [.. generatorDiagnostics, .. output.GetDiagnostics(), .. analyzerDiagnostics], generated));
     }
+
+    /// <summary>
+    /// 빌드 속성(<see cref="Driver(IReadOnlyDictionary{string, string})"/>)을 준 사용자 프로젝트처럼 컴파일한다. 속성이 분석기를 끄면
+    /// (<see cref="AnalyzersOff"/>) 분석기를 붙이지 않는다.
+    /// </summary>
+    public static SampleBuild CompileWithBuildProperties(IEnumerable<(string Path, string Source)> files, IReadOnlyDictionary<string, string> buildProperties,
+        string assemblyName = "Sample", IEnumerable<MetadataReference>? references = null) =>
+        Run(Driver(buildProperties), Compilation(files, assemblyName, references), analyzers: !AnalyzersOff(buildProperties)).Build;
+
+    /// <summary>드라이버로 생성기를 돌리고 분석기를 붙인다. 증분 테스트는 돌려받은 드라이버를 다음 실행에 다시 쓴다.</summary>
+    public static (GeneratorDriver Driver, SampleBuild Build) Run(GeneratorDriver driver, Compilation compilation) => Run(driver, compilation, analyzers: true);
 
     /// <summary>생성기 어셈블리가 내보내는 모든 진단 규칙. 필드와 속성에 둔 서술자를 모두 모은다.</summary>
     public static IReadOnlyList<DiagnosticDescriptor> Descriptors()
@@ -242,4 +270,25 @@ internal sealed class LoadedSample(AssemblyLoadContext context, Assembly assembl
         thrown as PropertyFailedException ?? throw new AssertFailedException($"Expected {nameof(PropertyFailedException)}, got {thrown}");
 
     static object? DefaultOf(Type type) => type.IsValueType ? Activator.CreateInstance(type) : null;
+}
+
+/// <summary>MSBuild가 생성한 .editorconfig의 전역 옵션처럼 빌드 속성을 <c>build_property.&lt;이름&gt;</c> 키로 내준다. 파일마다의 옵션은 없다.</summary>
+internal sealed class BuildProperties(IReadOnlyDictionary<string, string> properties) : AnalyzerConfigOptionsProvider
+{
+    readonly Options global = new(properties.ToDictionary(p => "build_property." + p.Key, p => p.Value, StringComparer.OrdinalIgnoreCase));
+
+    public override AnalyzerConfigOptions GlobalOptions => global;
+
+    public override AnalyzerConfigOptions GetOptions(SyntaxTree tree) => Options.Empty;
+
+    public override AnalyzerConfigOptions GetOptions(AdditionalText textFile) => Options.Empty;
+
+    sealed class Options(Dictionary<string, string> values) : AnalyzerConfigOptions
+    {
+        public static readonly Options Empty = new([]);
+
+        public override bool TryGetValue(string key, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? value) => values.TryGetValue(key, out value);
+
+        public override IEnumerable<string> Keys => values.Keys;
+    }
 }

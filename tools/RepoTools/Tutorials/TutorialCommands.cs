@@ -10,9 +10,11 @@ internal static class TutorialCommands
 {
     const string CliProject = "src/collab/src/Proofmark.Cli.csproj";
     const string CliDll = "src/collab/src/bin/Debug/net11.0/Proofmark.Cli.dll";
-    const string ResultsDir = "bin/Debug/net11.0/proofmark";
     const string RecordsDir = ".proofmark";
     const int TailLines = 40;
+
+    /// <summary>proofmark test가 실패(테스트의 실패, 빌드 실패 포함)를 알리는 종료 코드.</summary>
+    const int FailedExit = 1;
 
     /// <summary>tutorials/*/README.md마다 코드 조각, 지역성, 표식 없는 C# 블록, CLI 명령 인자를 검사한다.</summary>
     public static int Check(Args a)
@@ -45,8 +47,9 @@ internal static class TutorialCommands
     static string? ReadRepoFile(string rel) => File.Exists(Repo.P(rel)) ? File.ReadAllText(Repo.P(rel)) : null;
 
     /// <summary>
-    /// tutorials/*/tests/와 examples/*/tests/의 테스트 프로젝트마다: stub별 테스트와 report --record, red 기록이 커밋한 것과 같은지,
-    /// 구현의 테스트와 report가 모두 proven인지, README의 CLI 명령이 사용법 오류 없이 도는지. 모두 통과하면 0, 아니면 1.
+    /// tutorials/*/tests/와 examples/*/tests/의 테스트 프로젝트마다: stub별 proofmark test --record, red 기록이 커밋한 것과 같은지,
+    /// 구현의 proofmark test가 0이고 모두 proven인지, README의 CLI 명령이 사용법 오류 없이 도는지. 모두 통과하면 0, 아니면 1.
+    /// proofmark test는 호출마다 새 세션과 빈 결과 폴더로 돌고 그 세션만 판정하므로(Q444), 앞 단계의 결과가 다음 단계의 증거가 되지 않는다.
     /// </summary>
     public static int Run(Args a)
     {
@@ -97,28 +100,24 @@ internal static class TutorialCommands
         var csproj = Directory.GetFiles(Repo.P(project), "*.Tests.csproj").Single();
         var stubs = Tutorials.RedStubs(File.ReadAllText(csproj));
         if (stubs.Count == 0) problems.Add(Rules.Tag(Rules.TutorialRed, Msg.T("tutorial.noStubs", ("project", project))));
-        var results = project + "/" + ResultsDir;
-
-        // 1) stub마다: 테스트(통과도 실패도 괜찮다)와 report --record.
+        // 1) stub마다: proofmark test --record(통과도 실패도 괜찮다). 종료 코드 1만 테스트의 실패이고, 2는 반증하지 못한 property가 남은 것이다.
         List<(string Stub, string ReportJson)> stubRuns = [];
         foreach (var stub in stubs)
         {
-            var test = Step("dotnet", ["test", "--project", project, "-p:RedStub=" + stub]);
-            var report = Step("dotnet", [dll, "report", "--results", results, "--project", project, "--record"]);
-            problems.AddRange(Show(Tutorials.RedProblems(project, stub, test.Code, test.Output, report.Code), test.Output + report.Output));
-            stubRuns.Add((stub, report.Out));
+            var red = Step("dotnet", [dll, .. Tutorials.TestArgs(project, stub)]);
+            problems.AddRange(Show(Tutorials.RedProblems(project, stub, red.Code == FailedExit ? red.Code : 0, red.Output, red.Code), red.Output));
+            stubRuns.Add((stub, red.Out));
         }
 
         // 2) 커밋한 red 기록이 바이트 그대로 다시 만들어지고, 새 기록이 없다.
         problems.AddRange(Show(Tutorials.RecordProblems(project, Porcelain(project)), ""));
 
-        // 3) 구현: 테스트가 통과하고 모든 property가 proven.
-        var green = Step("dotnet", ["test", "--project", project]);
-        var greenReport = Step("dotnet", [dll, "report", "--results", results, "--project", project]);
-        problems.AddRange(Show(Tutorials.GreenProblems(project, green.Code, greenReport.Code, greenReport.Out), green.Output + greenReport.Output));
+        // 3) 구현: proofmark test가 0이고 모든 property가 proven. 테스트의 실패는 1로 끝나므로 같은 종료 코드를 두 자리에 넘긴다.
+        var green = Step("dotnet", [dll, .. Tutorials.TestArgs(project, null)]);
+        problems.AddRange(Show(Tutorials.GreenProblems(project, green.Code == FailedExit ? green.Code : 0, green.Code, green.Out), green.Output));
 
         // 3a) 구현이 보고한 property마다 어느 stub이 반증했다. 같은 codeHash의 기록은 다시 쓰지 않으므로 기록 폴더만으로는 알 수 없다.
-        problems.AddRange(Show(Tutorials.RefutedProblems(project, stubRuns, greenReport.Out), ""));
+        problems.AddRange(Show(Tutorials.RefutedProblems(project, stubRuns, green.Out), ""));
 
         // 4) README의 CLI 명령을 튜토리얼 폴더에서 돌린다. 사용법 오류(64)가 아니면 된다.
         var folder = string.Join('/', project.Split('/').Take(2));

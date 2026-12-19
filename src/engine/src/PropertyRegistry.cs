@@ -71,6 +71,25 @@ public static class PropertyRegistry
         }
     }
 
+    /// <summary>
+    /// 생성된 코드만 부른다. 이 어셈블리를 분석기를 끈 빌드(<paramref name="buildProperty"/>가 false)로 컴파일했다고 표시한다(Q442). 그 빌드에서는
+    /// 분석기(PMG011)가 돌지 않아 숨긴 진입점을 직접 부른 코드를 막지 못하므로, 엔진은 ID 목록에 표시를 적고 세션 리포트는 그 결과를 증거로 세지 않는다.
+    /// 표시는 증거를 줄이기만 하므로 생성된 코드 밖에서 불러도 위조가 되지 않는다.
+    /// </summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static void MarkAnalyzersOff(Assembly owner, string buildProperty)
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+        ArgumentException.ThrowIfNullOrEmpty(buildProperty);
+        lock (Gate) Owners.GetValue(owner, static assembly => new PropertyOwner(assembly)).AnalyzersOff.Add(buildProperty);
+    }
+
+    /// <summary>어셈블리 하나를 분석기 없이 빌드하게 한 속성 이름, 서수 순. 표시가 없으면 빈 목록.</summary>
+    internal static IReadOnlyList<string> AnalyzersOffOf(PropertyOwner owner)
+    {
+        lock (Gate) return [.. owner.AnalyzersOff];
+    }
+
     /// <summary>등록된 모든 property ID, 서수 순.</summary>
     internal static IReadOnlyCollection<string> Ids
     {
@@ -120,6 +139,9 @@ internal sealed class PropertyOwner(Assembly assembly)
 
     /// <summary>생성기가 등록한 property 코드 해시, ID마다. <see cref="PropertyRegistry"/>의 잠금 아래에서만 바꾼다.</summary>
     readonly Dictionary<string, string> codeHashes = [with(StringComparer.Ordinal)];
+
+    /// <summary>생성기가 표시한, 분석기를 끈 빌드 속성 이름(Q442). <see cref="PropertyRegistry"/>의 잠금 아래에서만 읽고 바꾼다.</summary>
+    public SortedSet<string> AnalyzersOff { get; } = [with(StringComparer.Ordinal)];
 
     public void Add(string propertyId) => ids.Add(propertyId);
 

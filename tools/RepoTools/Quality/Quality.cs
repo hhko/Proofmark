@@ -181,13 +181,14 @@ internal static partial class Quality
                 yield return Msg.T("criteria.deleted", ("oldId", old.Id));
                 continue;
             }
-            var meaningChanged = old.Definition != c.Definition || old.Instrument != c.Instrument || old.Baseline != c.Baseline;
+            // adr accept가 초안 참조를 번호로 바꾼 것은 의미의 변경이 아니다. 옛 판의 참조를 지금 이름으로 맞춘 뒤 비교한다.
+            string? Same(string? text) => text is null ? null : AcceptedRefs(text);
+            var meaningChanged = Same(old.Definition) != c.Definition || Same(old.Instrument) != c.Instrument || Same(old.Baseline) != c.Baseline;
             if (meaningChanged && c.DefinitionVersion <= old.DefinitionVersion)
                 yield return Msg.T("criteria.definitionVersion", ("cId", c.Id), ("definitionVersion", old.DefinitionVersion));
             foreach (var (field, from, to) in new[] { ("threshold", old.Threshold, c.Threshold), ("status", old.Status, c.Status), ("baseline", old.Baseline ?? "", c.Baseline ?? "") })
                 if (from != to && !c.History.Skip(old.History.Count).Any(h => h.Field == field && h.From == from && h.To == to))
                     yield return Msg.T("criteria.historyMissing", ("cId", c.Id), ("field", field), ("from", from), ("to", to));
-            // adr accept가 초안 참조를 번호로 바꾼 것은 의미의 변경이 아니다. 두 판의 참조를 같은 이름으로 맞춘 뒤 비교한다.
             HistoryEntry Canon(HistoryEntry h) => h with { Reason = AcceptedRefs(h.Reason) };
             if (c.History.Count < old.History.Count || !c.History.Take(old.History.Count).Select(Canon).SequenceEqual(old.History.Select(Canon)))
                 yield return Msg.T("criteria.historyAppendOnly", ("cId", c.Id));

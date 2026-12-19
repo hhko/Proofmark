@@ -39,7 +39,8 @@ internal sealed record PropertyResult(
 /// <item>결과 파일 <c>&lt;이름&gt;.result.json</c>: property마다 하나. 같은 property를 다시 돌리면 마지막 결과로 바꾼다.</item>
 /// <item>ID 목록 <c>&lt;이름&gt;.ids.json</c>: 테스트 어셈블리 이름마다 하나. 다시 빌드한 어셈블리가 돌면 그 빌드의 목록으로 바꾼다.</item>
 /// </list>
-/// 두 파일 모두 빌드(MVID)와 실행(<see cref="PropertyOwner.Run"/>)을 적는다. 목록은 property가 사례를 돌기 전에 이 실행의 것으로 바꾼다.
+/// 두 파일 모두 빌드(MVID)와 실행(<see cref="PropertyOwner.Run"/>)을 적고, 세션(<see cref="ResultFormat.SessionVariable"/>, Q439)이 있으면 "run" 뒤에 "session"을 적는다.
+/// 세션은 쓸 때마다 환경 변수에서 읽는다. ID 목록은 생성기가 분석기를 끈 빌드라고 표시한 어셈블리면 "analyzersOff"에 끈 빌드 속성 이름을 적는다(Q442). 목록은 property가 사례를 돌기 전에 이 실행의 것으로 바꾼다.
 /// 파일 이름은 사람이 읽을 부분과 원래 키(ID, 어셈블리 이름)의 해시다. 해시가 유일성을 맡으므로
 /// 대소문자나 유니코드 정규화를 무시하는 파일 시스템, 쓸 수 없는 문자, Windows 예약 이름에서도 겹치지 않는다. 파일 안의 키가 원본이다.
 /// 쓰기는 임시 파일에 쓴 뒤 바꿔 넣으므로, 읽는 쪽은 쓰다 만 파일을 보지 않는다.
@@ -71,25 +72,41 @@ internal static class ResultFiles
     /// 테스트 어셈블리의 ID 목록을 이 실행의 것으로 쓴다. 폴더가 없으면 만든다. property가 사례를 돌기 전에 부르므로, 그 뒤 결과를 적지
     /// 못해도 앞 실행의 결과는 이 실행의 목록과 맞지 않아 증거가 되지 않는다.
     /// </summary>
-    public static void WriteList(string folder, PropertyOwner owner)
+    public static void WriteList(string folder, PropertyOwner owner) => WriteList(folder, owner, Session());
+
+    static void WriteList(string folder, PropertyOwner owner, string? session)
     {
         Directory.CreateDirectory(folder);
-        Replace(Path.Combine(folder, ListName(owner.Name)), ListBytes(owner), skipIfSame: true);
+        Replace(Path.Combine(folder, ListName(owner.Name)), ListBytes(owner, session), skipIfSame: true);
     }
 
     /// <summary>테스트 어셈블리의 ID 목록과 property 하나의 결과를 쓴다. 폴더가 없으면 만든다.</summary>
     public static void Write(string folder, PropertyOwner owner, PropertyResult result)
     {
-        WriteList(folder, owner);
-        Replace(Path.Combine(folder, ResultName(result.Id)), ResultBytes(owner, result), skipIfSame: false);
+        var session = Session();
+        WriteList(folder, owner, session);
+        Replace(Path.Combine(folder, ResultName(result.Id)), ResultBytes(owner, result, session), skipIfSame: false);
     }
 
-    static byte[] ListBytes(PropertyOwner owner) => Json(writer =>
+    /// <summary>지금의 세션. 변수가 없거나 비었거나 공백뿐이면 null이고, 그 밖의 값은 다듬지 않는다.</summary>
+    static string? Session() =>
+        Environment.GetEnvironmentVariable(ResultFormat.SessionVariable) is { } session && !string.IsNullOrWhiteSpace(session) ? session : null;
+
+    static byte[] ListBytes(PropertyOwner owner, string? session) => Json(writer =>
     {
         writer.WriteNumber("format", Format);
         writer.WriteString("assembly", owner.Name);
         writer.WriteString("build", owner.Build.ToString("D"));
         writer.WriteString("run", owner.Run.ToString("D"));
+        if (session is not null) writer.WriteString("session", session);
+        // Q442: 분석기(PMG011)가 돌지 않은 빌드. 세션 리포트는 이 어셈블리의 결과를 증거로 세지 않는다. 표시가 없으면 멤버도 없다.
+        if (PropertyRegistry.AnalyzersOffOf(owner) is { Count: > 0 } off)
+        {
+            writer.WriteStartArray("analyzersOff");
+            foreach (var property in off) writer.WriteStringValue(property);
+            writer.WriteEndArray();
+        }
+
         writer.WriteStartArray("ids");
         foreach (var id in PropertyRegistry.IdsOf(owner)) writer.WriteStringValue(id);
         writer.WriteEndArray();
@@ -107,11 +124,12 @@ internal static class ResultFiles
         writer.WriteEndObject();
     });
 
-    static byte[] ResultBytes(PropertyOwner owner, PropertyResult result) => Json(writer =>
+    static byte[] ResultBytes(PropertyOwner owner, PropertyResult result, string? session) => Json(writer =>
     {
         writer.WriteNumber("format", Format);
         writer.WriteString("build", owner.Build.ToString("D"));
         writer.WriteString("run", owner.Run.ToString("D"));
+        if (session is not null) writer.WriteString("session", session);
         writer.WriteString("id", result.Id);
         if (result.Covers is { Count: > 0 } covers)
         {
