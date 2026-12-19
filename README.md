@@ -84,7 +84,7 @@ Proofmark는 .NET 11 / C# 15용 property-based testing 패키지입니다. 요�
 <!-- generated:features 원본: ssot/feature-matrix.json, results/ → dotnet tasks.cs -- matrix render. 직접 편집하지 마세요. -->
 지금 마일스톤: `0.1.0` 걸어 다니는 골격.
 
-| 기능 | Proofmark 지금 | Proofmark 1.0.0 목표 | CsCheck 5.0.2 | FsCheck 3.6.0 | Hedgehog (F#) 2.0.4 | Hypothesis 6.170.33 | ephyra 0.0.1 |
+| 기능 | Proofmark 지금 | Proofmark 1.0.0 목표 | CsCheck 5.0.2 | FsCheck 3.6.0 | Hedgehog (F#) 2.0.4 | Hypothesis 6.177.1 | ephyra 0.0.1 |
 |---|---|---|---|---|---|---|---|
 | 생성기 (F1) | ○ 0/2 | 0.1.0 | ●(LINQ) | ●(Arb+Gen) | ●(CE/LINQ) | ●(strategy+draw) | ●(Gen trait) |
 | 자동 도출 (F2) | ○ 0/1 | 0.2.0 | ○ | ●(리플렉션) | ●(TypeShape) | ●(from_type) | ●(derive) |
@@ -99,7 +99,7 @@ Proofmark는 .NET 11 / C# 15용 property-based testing 패키지입니다. 요�
 | 유도 생성 (F10) | ○ | 1.0.0 이후 | ○ | ○ | ○ | ●(target, fuzz) | ●(target, coverage, 위치추정) |
 | 러너 (F11) | ○ 0/1 | 0.1.0 | ◐(무관, 예외) | ●(xUnit2/3, NUnit) | ●(xUnit3, NUnit, MSTest) | ●(pytest) | ●(#[test]) |
 | env 설정 (F12) | ○ 0/1 | 0.1.0 | ●(CsCheck_*) | ○ | ○ | ●(profile, CI 자동) | ●(EPHYRA_*, json) |
-| JSON 리포트 (F13) | ○ 0/3 | 0.1.0 | ◐(Tyche JSONL) | ○ | ○ | ◐(observability, 실험적) | ●(report JSON) |
+| JSON 리포트 (F13) | ○ 0/3 | 0.1.0 | ◐(Tyche JSONL) | ○ | ○ | ◐(observability) | ●(report JSON) |
 | explain (F13') | ○ 0/1 | 0.3.0 | ○ | ○ | ○ | ●(무관 인자, 실패 전용 라인) | ◐(signature) |
 | 헬스 체크 (F14) | ○ 0/1 | 0.5.0 | ◐(Where 100) | ◐(무한 재시도 위험) | ◐(무한 재시도 위험) | ●(다수) | ●(행동 지침형) |
 | async (F15) | ○ 0/1 | 0.2.0 | ● | ◐(동기 대기) | ◐(블로킹 혼재) | ○ | ○ |

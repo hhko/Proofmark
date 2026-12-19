@@ -58,7 +58,64 @@ public sealed partial class GeneratorDiagnosticTests
     /// </summary>
     const string HiddenEntry = "PMG011";
 
-    static readonly string[] AllRules = [CallOutsideProposition, SecondCall, NoCall, NotAMethod, SharedType, DuplicateId, InvalidId, NotTopLevel, AsyncBodyToCheck, AsyncVoidProposition, HiddenEntry];
+    /// <summary>
+    /// [Proposition] 메서드에 매개변수가 있다(Q426). 매개변수 테스트는 행마다 같은 property ID로 돌아 회귀 기억과 red 기록이 행을 가르지 못한다.
+    /// 특성 이름으로 가리지 않고, 프레임워크가 넣는 System.Threading.CancellationToken 하나(값으로 받음, 기본값 있어도 됨)만 허용한다.
+    /// 번호와 메시지는 테스트 에이전트가 정했다(#77).
+    /// </summary>
+    const string ParameterizedProposition = "PMG012";
+
+    static readonly string[] AllRules = [CallOutsideProposition, SecondCall, NoCall, NotAMethod, SharedType, DuplicateId, InvalidId, NotTopLevel, AsyncBodyToCheck, AsyncVoidProposition, HiddenEntry, ParameterizedProposition];
+
+    /// <summary>
+    /// 샘플에 없는 테스트 프레임워크(xUnit, NUnit, TUnit)의 데이터 특성. 실제 어셈블리의 전체 이름을 따른다. MSTest는 테스트 프로세스가 불러온
+    /// 실제 어셈블리를 쓴다. PMG012는 특성 이름을 보지 않으므로 같은 이름의 형식이면 충분하다.
+    /// </summary>
+    const string TestFrameworks = """
+        namespace Xunit
+        {
+            [System.AttributeUsage(System.AttributeTargets.Method)]
+            public sealed class TheoryAttribute : System.Attribute { }
+
+            [System.AttributeUsage(System.AttributeTargets.Method, AllowMultiple = true)]
+            public sealed class InlineDataAttribute : System.Attribute
+            {
+                public InlineDataAttribute(params object?[] data) { }
+            }
+        }
+
+        namespace NUnit.Framework
+        {
+            [System.AttributeUsage(System.AttributeTargets.Method, AllowMultiple = true)]
+            public sealed class TestCaseAttribute : System.Attribute
+            {
+                public TestCaseAttribute(params object?[] arguments) { }
+            }
+        }
+
+        namespace TUnit.Core
+        {
+            [System.AttributeUsage(System.AttributeTargets.Method)]
+            public sealed class TestAttribute : System.Attribute { }
+
+            [System.AttributeUsage(System.AttributeTargets.Method, AllowMultiple = true)]
+            public sealed class ArgumentsAttribute : System.Attribute
+            {
+                public ArgumentsAttribute(params object?[] values) { }
+            }
+        }
+        """;
+
+    /// <summary>System.Threading 밖의 같은 이름 형식(이름 충돌).</summary>
+    const string FakeToken = "namespace Shop.Fake;\n\npublic readonly struct CancellationToken { }\n";
+
+    /// <summary>Q427 샘플이 쓰는 awaitable 도우미: Task, Task&lt;int&gt;, ValueTask, ValueTask&lt;int&gt;, 사용자 awaitable(인스턴스와 확장 GetAwaiter).</summary>
+    const string AwaitableHelpers = "\n\n    static Task SaveAsync(Drawer d) => Task.FromException(new InvalidOperationException(\"lost\"));\n\n    static Task<int> CountAsync(Drawer d) => Task.FromResult(0);\n\n    static ValueTask SaveValueAsync(Drawer d) => ValueTask.CompletedTask;\n\n    static ValueTask<int> CountValueAsync(Drawer d) => ValueTask.FromResult(0);\n\n    static Later Wait(Drawer d) => new();\n\n    static Ticket Issue(Drawer d) => new();\n\n    static void Start(Drawer d, out Task pending) => pending = Task.CompletedTask;\n\n    static void Observe(Task task) => task.Wait();\n\n    static int Count(Drawer d) => 0;\n\n    static Task? Kept;\n\n    static readonly System.Collections.Generic.List<Task> Started = [];";
+
+    const string Awaitables = "\npublic readonly struct Later\n{\n    public LaterAwaiter GetAwaiter() => new();\n}\n\npublic readonly struct Ticket { }\n\npublic static class TicketAwaiting\n{\n    public static LaterAwaiter GetAwaiter(this Ticket ticket) => new();\n}\n\npublic readonly struct LaterAwaiter : System.Runtime.CompilerServices.INotifyCompletion\n{\n    public bool IsCompleted => true;\n\n    public void GetResult() { }\n\n    public void OnCompleted(Action continuation) => continuation();\n}\n";
+
+    /// <summary>Q427 샘플 하나: 본문 <paramref name="body"/>를 Prop.Check에 넘기는 property와 awaitable 도우미.</summary>
+    static string[] Body(string body, string members = "") => [Props("[Proposition]\n    public void P() => Prop.Check(" + body + ");" + members + AwaitableHelpers) + Awaitables];
 
     static SampleBuild Build(string[] sources) => Sample.Compile(sources.Select((source, i) => ($"/repo/tests/File{i}.cs", source)));
 
@@ -149,11 +206,11 @@ public sealed partial class GeneratorDiagnosticTests
         ["inside an async lambda", NotTopLevel, "", (string[])[Props("[Proposition]\n    public async Task P() => await Task.Run(async () => await Prop.CheckAsync((d, _) => Task.CompletedTask));")]],
         ["inside a local function", NotTopLevel, "", (string[])[Props("[Proposition]\n    public void P() { Run(); void Run() => Prop.Check(d => { }); }")]],
         ["inside the body of another check", NotTopLevel, "", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => Prop.Check(e => { }));")]],
-        ["inside an if", NotTopLevel, "", (string[])[Props("[Proposition]\n    public void P(bool run) { if (run) Prop.Check(d => { }); }")]],
-        ["one call in each branch", NotTopLevel, "", (string[])[Props("[Proposition]\n    public void P(bool fast) { if (fast) Prop.Check(d => { }); else Prop.Check(d => { }, new PropertyOptions { Examples = 5 }); }")]],
-        ["inside a switch statement", NotTopLevel, "", (string[])[Props("[Proposition]\n    public void P(int mode) { switch (mode) { case 0: Prop.Check(d => { }); break; } }")]],
-        ["inside a switch expression", NotTopLevel, "", (string[])[Props("[Proposition]\n    public Task P(int mode) => mode switch { 0 => Prop.CheckAsync((d, _) => Task.CompletedTask), _ => Task.CompletedTask };")]],
-        ["inside a conditional expression", NotTopLevel, "", (string[])[Props("[Proposition]\n    public Task P(bool run) => run ? Prop.CheckAsync((d, _) => Task.CompletedTask) : Task.CompletedTask;")]],
+        ["inside an if", NotTopLevel, "", (string[])[Props("[Proposition]\n    public void P() { var run = Environment.TickCount > 0; if (run) Prop.Check(d => { }); }")]],
+        ["one call in each branch", NotTopLevel, "", (string[])[Props("[Proposition]\n    public void P() { var fast = Environment.TickCount > 0; if (fast) Prop.Check(d => { }); else Prop.Check(d => { }, new PropertyOptions { Examples = 5 }); }")]],
+        ["inside a switch statement", NotTopLevel, "", (string[])[Props("[Proposition]\n    public void P() { var mode = Environment.TickCount; switch (mode) { case 0: Prop.Check(d => { }); break; } }")]],
+        ["inside a switch expression", NotTopLevel, "", (string[])[Props("[Proposition]\n    public Task P() => Environment.TickCount switch { 0 => Prop.CheckAsync((d, _) => Task.CompletedTask), _ => Task.CompletedTask };")]],
+        ["inside a conditional expression", NotTopLevel, "", (string[])[Props("[Proposition]\n    public Task P() => Environment.TickCount > 0 ? Prop.CheckAsync((d, _) => Task.CompletedTask) : Task.CompletedTask;")]],
         ["inside a null-coalescing expression", NotTopLevel, "", (string[])[Props("[Proposition]\n    public Task P() => Prop.CheckAsync((d, _) => Task.CompletedTask) ?? Task.CompletedTask;")]],
         ["inside a for loop", NotTopLevel, "", (string[])[Props("[Proposition]\n    public void P() { for (var i = 0; i < 2; i++) Prop.Check(d => { }); }")]],
         ["inside a foreach loop", NotTopLevel, "", (string[])[Props("[Proposition]\n    public void P() { foreach (var examples in (int[])[5]) Prop.Check(d => { }, new PropertyOptions { Examples = examples }); }")]],
@@ -171,10 +228,10 @@ public sealed partial class GeneratorDiagnosticTests
         ["CheckAsync waited synchronously with SuppressThrowing", NotTopLevel, "", (string[])[Props("[Proposition]\n    public void P() { Prop.CheckAsync((d, _) => Task.CompletedTask).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing).GetAwaiter().GetResult(); }")]],
 
         // 호출을 건너뛸 수 있는 앞선 점프(Q367). 무조건 return은 컴파일러가 경고(CS0162)만 하므로 따로 고정한다(초안 밖 가정).
-        ["conditional return before the call", NotTopLevel, "", (string[])[Props("[Proposition]\n    public void P(bool skip) { if (skip) return; Prop.Check(d => { }); }")]],
-        ["conditional return before an awaited call", NotTopLevel, "", (string[])[Props("[Proposition]\n    public async Task P(bool skip) { if (skip) return; await Prop.CheckAsync((d, _) => Task.CompletedTask); }")]],
+        ["conditional return before the call", NotTopLevel, "", (string[])[Props("[Proposition]\n    public void P() { var skip = Environment.TickCount > 0; if (skip) return; Prop.Check(d => { }); }")]],
+        ["conditional return before an awaited call", NotTopLevel, "", (string[])[Props("[Proposition]\n    public async Task P() { var skip = Environment.TickCount > 0; if (skip) return; await Prop.CheckAsync((d, _) => Task.CompletedTask); }")]],
         ["unconditional return before the call", NotTopLevel, "", (string[])[Props("[Proposition]\n    public void P() { return; Prop.Check(d => { }); }")]],
-        ["conditional goto past the call", NotTopLevel, "", (string[])[Props("[Proposition]\n    public void P(bool skip) { if (skip) goto done; Prop.Check(d => { }); done: return; }")]],
+        ["conditional goto past the call", NotTopLevel, "", (string[])[Props("[Proposition]\n    public void P() { var skip = Environment.TickCount > 0; if (skip) goto done; Prop.Check(d => { }); done: return; }")]],
         ["yield before the call", NotTopLevel, "", (string[])[Props("[Proposition]\n    public System.Collections.Generic.IEnumerable<int> P() { yield return 1; Prop.Check(d => { }); }")]],
 
         // 정리 블록 안에서 기다리지 않고 돌려준 작업: 정리가 property보다 먼저 돈다(Q371). using 선언도 같은 정리 범위로 본다(초안 밖 가정).
@@ -199,7 +256,7 @@ public sealed partial class GeneratorDiagnosticTests
 
         // 어디서든 Action<Drawer>로 바뀌는 async 본문(Q375)
         ["async lambda through a cast", AsyncBodyToCheck, "CheckAsync", (string[])[Props("[Proposition]\n    public void P() => Prop.Check((Action<Drawer>)(async d => await Task.Yield()));")]],
-        ["async lambda in a conditional", AsyncBodyToCheck, "CheckAsync", (string[])[Props("[Proposition]\n    public void P(bool slow)\n    {\n        Action<Drawer> body = slow ? async d => await Task.Yield() : d => { };\n        Prop.Check(body);\n    }")]],
+        ["async lambda in a conditional", AsyncBodyToCheck, "CheckAsync", (string[])[Props("[Proposition]\n    public void P()\n    {\n        var slow = Environment.TickCount > 0;\n        Action<Drawer> body = slow ? async d => await Task.Yield() : d => { };\n        Prop.Check(body);\n    }")]],
         ["Task-returning expression lambda through a local", AsyncBodyToCheck, "CheckAsync", (string[])[Props("[Proposition]\n    public void P()\n    {\n        Action<Drawer> body = d => SaveAsync(d);\n        Prop.Check(body);\n    }\n\n    static Task SaveAsync(Drawer d) => Task.CompletedTask;")]],
 
         // 문장 본문이 Task를 버리는 람다(Q377). 식 문장, 일부러 버리기, 안쪽 블록
@@ -250,6 +307,91 @@ public sealed partial class GeneratorDiagnosticTests
         // async void property(Q370)
         ["async void property awaiting CheckAsync", AsyncVoidProposition, "", (string[])[Props("[Proposition]\n    public async void P() => await Prop.CheckAsync((d, _) => Task.CompletedTask);")]],
         ["async void property calling Check", AsyncVoidProposition, "", (string[])[Props("[Proposition]\n    public async void P() { await Task.Yield(); Prop.Check(d => { }); }")]],
+
+        // 매개변수가 있는 property(Q426). 특성 이름으로 가리지 않는다: 네 프레임워크의 데이터 특성과 특성 없는 매개변수 모두
+        ["xUnit theory with inline data", ParameterizedProposition, "CancellationToken",
+            (string[])[Props("[Xunit.Theory]\n    [Xunit.InlineData(1)]\n    [Proposition]\n    public void P(int count) => Prop.Check(d => { });"), TestFrameworks]],
+        ["xUnit async theory awaiting CheckAsync", ParameterizedProposition, "CancellationToken",
+            (string[])[Props("[Xunit.Theory]\n    [Xunit.InlineData(1)]\n    [Proposition]\n    public async Task P(int count) => await Prop.CheckAsync((d, _) => Task.CompletedTask);"), TestFrameworks]],
+        ["MSTest data row", ParameterizedProposition, "CancellationToken",
+            (string[])[Props("[Microsoft.VisualStudio.TestTools.UnitTesting.TestMethod]\n    [Microsoft.VisualStudio.TestTools.UnitTesting.DataRow(1)]\n    [Proposition]\n    public void P(int count) => Prop.Check(d => { });")]],
+        ["MSTest dynamic data", ParameterizedProposition, "CancellationToken",
+            (string[])[Props("public static System.Collections.Generic.IEnumerable<object[]> Rows => [new object[] { 1 }];\n\n    [Microsoft.VisualStudio.TestTools.UnitTesting.TestMethod]\n    [Microsoft.VisualStudio.TestTools.UnitTesting.DynamicData(nameof(Rows))]\n    [Proposition]\n    public void P(int count) => Prop.Check(d => { });")]],
+        ["NUnit test case", ParameterizedProposition, "CancellationToken",
+            (string[])[Props("[NUnit.Framework.TestCase(1)]\n    [Proposition]\n    public void P(int count) => Prop.Check(d => { });"), TestFrameworks]],
+        ["TUnit arguments", ParameterizedProposition, "CancellationToken",
+            (string[])[Props("[TUnit.Core.Test]\n    [TUnit.Core.Arguments(1)]\n    [Proposition]\n    public void P(int count) => Prop.Check(d => { });"), TestFrameworks]],
+        ["parameter without a data attribute", ParameterizedProposition, "CancellationToken", (string[])[Props("[Proposition]\n    public void P(int count) => Prop.Check(d => { });")]],
+        ["static property with a parameter", ParameterizedProposition, "CancellationToken", (string[])[Props("[Proposition]\n    public static void P(string name) => Prop.Check(d => { });")]],
+        ["parameter named like a token", ParameterizedProposition, "CancellationToken", (string[])[Props("[Proposition]\n    public void P(int cancellationToken) => Prop.Check(d => { });")]],
+        ["params array", ParameterizedProposition, "CancellationToken", (string[])[Props("[Proposition]\n    public void P(params int[] counts) => Prop.Check(d => { });")]],
+        ["optional parameter", ParameterizedProposition, "CancellationToken", (string[])[Props("[Proposition]\n    public void P(int count = 3) => Prop.Check(d => { });")]],
+        ["caller-info parameter", ParameterizedProposition, "CancellationToken", (string[])[Props("[Proposition]\n    public void P([System.Runtime.CompilerServices.CallerMemberName] string name = \"\") => Prop.Check(d => { });")]],
+        ["ref parameter", ParameterizedProposition, "CancellationToken", (string[])[Props("[Proposition]\n    public void P(ref int count) => Prop.Check(d => { });")]],
+        ["out parameter", ParameterizedProposition, "CancellationToken", (string[])[Props("[Proposition]\n    public void P(out int count) { count = 0; Prop.Check(d => { }); }")]],
+        ["in parameter", ParameterizedProposition, "CancellationToken", (string[])[Props("[Proposition]\n    public void P(in int count) => Prop.Check(d => { });")]],
+        ["ref readonly parameter", ParameterizedProposition, "CancellationToken", (string[])[Props("[Proposition]\n    public void P(ref readonly int count) => Prop.Check(d => { });")]],
+        ["extension method", ParameterizedProposition, "CancellationToken",
+            (string[])[Props("[Proposition]\n    public static void P(this string name) => Prop.Check(d => { });", "public static class OrderProperties")]],
+        ["variable arguments", ParameterizedProposition, "CancellationToken", (string[])[Props("[Proposition]\n    public void P(__arglist) => Prop.Check(d => { });")]],
+        ["partial method with a parameter", ParameterizedProposition, "CancellationToken",
+            (string[])[Props("[Proposition]\n    public partial void P(int count);", "public partial class OrderProperties"), Props("public partial void P(int count) => Prop.Check(d => { });", "public partial class OrderProperties")]],
+        ["generic method with a parameter of its type parameter", ParameterizedProposition, "CancellationToken",
+            (string[])[Props("[Proposition]\n    public void P<T>(T value) => Prop.Check(d => { });")]],
+        ["generic method whose type parameter could be a token", ParameterizedProposition, "CancellationToken",
+            (string[])[Props("[Proposition]\n    public void P<T>(T cancellationToken) where T : struct => Prop.Check(d => { });")]],
+
+        // CancellationToken은 하나만, 값으로, System.Threading의 것만(Q426, 초안 밖 가정)
+        ["two cancellation tokens", ParameterizedProposition, "CancellationToken",
+            (string[])[Props("[Proposition]\n    public async Task P(System.Threading.CancellationToken first, System.Threading.CancellationToken second) => await Prop.CheckAsync((d, _) => Task.CompletedTask, cancellationToken: first);")]],
+        ["cancellation token before another parameter", ParameterizedProposition, "CancellationToken",
+            (string[])[Props("[Proposition]\n    public void P(System.Threading.CancellationToken cancellationToken, int count) => Prop.Check(d => { });")]],
+        ["cancellation token after another parameter", ParameterizedProposition, "CancellationToken",
+            (string[])[Props("[Proposition]\n    public void P(int count, System.Threading.CancellationToken cancellationToken) => Prop.Check(d => { });")]],
+        ["nullable cancellation token", ParameterizedProposition, "CancellationToken",
+            (string[])[Props("[Proposition]\n    public void P(System.Threading.CancellationToken? cancellationToken) => Prop.Check(d => { });")]],
+        ["cancellation token by ref", ParameterizedProposition, "CancellationToken",
+            (string[])[Props("[Proposition]\n    public void P(ref System.Threading.CancellationToken cancellationToken) => Prop.Check(d => { });")]],
+        ["cancellation token by in", ParameterizedProposition, "CancellationToken",
+            (string[])[Props("[Proposition]\n    public void P(in System.Threading.CancellationToken cancellationToken) => Prop.Check(d => { });")]],
+        ["cancellation token by out", ParameterizedProposition, "CancellationToken",
+            (string[])[Props("[Proposition]\n    public void P(out System.Threading.CancellationToken cancellationToken) { cancellationToken = default; Prop.Check(d => { }); }")]],
+        ["params array of cancellation tokens", ParameterizedProposition, "CancellationToken",
+            (string[])[Props("[Proposition]\n    public void P(params System.Threading.CancellationToken[] tokens) => Prop.Check(d => { });")]],
+        ["user type named CancellationToken", ParameterizedProposition, "CancellationToken",
+            (string[])[Props("[Proposition]\n    public void P(Shop.Fake.CancellationToken cancellationToken) => Prop.Check(d => { });"), FakeToken]],
+        ["alias named CancellationToken for a user type", ParameterizedProposition, "CancellationToken",
+            (string[])["using CancellationToken = Shop.Fake.CancellationToken;\n\nnamespace Shop.Tests;\n\npublic class OrderProperties\n{\n    [Proposition]\n    public void P(CancellationToken cancellationToken) => Prop.Check(d => { });\n}\n", FakeToken]],
+        ["user namespace System.Threading that hides the real one", ParameterizedProposition, "CancellationToken",
+            (string[])[Props("[Proposition]\n    public void P(System.Threading.CancellationToken cancellationToken) => Prop.Check(d => { });"), "namespace Shop.Tests.System.Threading;\n\npublic readonly struct CancellationToken { }\n"]],
+
+        // awaitable을 담고 본문에서 한 번도 읽지 않은 지역 변수는 버린 것이다(Q427)
+        ["awaitable in a var local never read", AsyncBodyToCheck, "CheckAsync", Body("d => { var pending = SaveAsync(d); }")],
+        ["awaitable assigned to a local declared before", AsyncBodyToCheck, "CheckAsync", Body("d => { Task pending; pending = SaveAsync(d); }")],
+        ["awaitable assigned twice and never read", AsyncBodyToCheck, "CheckAsync", Body("d => { var pending = SaveAsync(d); pending = SaveAsync(d); }")],
+        ["two declarators, neither read", AsyncBodyToCheck, "CheckAsync", Body("d => { Task first = SaveAsync(d), second = SaveAsync(d); }")],
+        ["two declarators, only the first read", AsyncBodyToCheck, "CheckAsync", Body("d => { Task first = SaveAsync(d), second = SaveAsync(d); first.Wait(); }")],
+        ["deconstruction into new locals", AsyncBodyToCheck, "CheckAsync", Body("d => { var (pending, count) = (SaveAsync(d), 1); _ = count; }")],
+        ["deconstruction into typed locals", AsyncBodyToCheck, "CheckAsync", Body("d => { (Task pending, int count) = (SaveAsync(d), 1); _ = count; }")],
+        ["deconstruction into existing locals", AsyncBodyToCheck, "CheckAsync", Body("d => { Task pending; int count; (pending, count) = (SaveAsync(d), 1); _ = count; }")],
+        ["using declaration of a task", AsyncBodyToCheck, "CheckAsync", Body("d => { using var pending = SaveAsync(d); }")],
+        ["using statement of a task", AsyncBodyToCheck, "CheckAsync", Body("d => { using (var pending = SaveAsync(d)) { } }")],
+        ["local in an inner block", AsyncBodyToCheck, "CheckAsync", Body("d => { if (d.Draw(Gen.Int(0, 1)) == 1) { var pending = SaveAsync(d); } }")],
+        ["local in a loop body", AsyncBodyToCheck, "CheckAsync", Body("d => { for (var i = 0; i < 2; i++) { var pending = SaveAsync(d); } }")],
+        ["out variable", AsyncBodyToCheck, "CheckAsync", Body("d => { Start(d, out var pending); }")],
+        ["pattern variable", AsyncBodyToCheck, "CheckAsync", Body("d => { if (SaveAsync(d) is { } pending) { } }")],
+        ["local named only in nameof", AsyncBodyToCheck, "CheckAsync", Body("d => { var pending = SaveAsync(d); _ = nameof(pending); }")],
+        // _ = 로 지역 변수를 버리는 것은 awaitable을 버리는 것과 같다(테스트 에이전트의 결정): 읽기가 아니라 버림이다
+        ["local discarded with _ =", AsyncBodyToCheck, "CheckAsync", Body("d => { var pending = SaveAsync(d); _ = pending; }")],
+        ["ValueTask local", AsyncBodyToCheck, "CheckAsync", Body("d => { var pending = SaveValueAsync(d); }")],
+        ["ValueTask<int> local", AsyncBodyToCheck, "CheckAsync", Body("d => { var pending = CountValueAsync(d); }")],
+        ["Task<int> local", AsyncBodyToCheck, "CheckAsync", Body("d => { var pending = CountAsync(d); }")],
+        ["configured task local", AsyncBodyToCheck, "CheckAsync", Body("d => { var pending = SaveAsync(d).ConfigureAwait(false); }")],
+        ["user awaitable local", AsyncBodyToCheck, "CheckAsync", Body("d => { var later = Wait(d); }")],
+        ["user awaitable through an extension GetAwaiter in a local", AsyncBodyToCheck, "CheckAsync", Body("d => { var ticket = Issue(d); }")],
+        ["local in an anonymous method", AsyncBodyToCheck, "CheckAsync", Body("delegate (Drawer d) { var pending = SaveAsync(d); }")],
+        ["local in a body kept in a field", AsyncBodyToCheck, "CheckAsync", Body("Shared", "\n\n    static readonly Action<Drawer> Shared = d => { var pending = SaveAsync(d); };")],
+        ["local in a nested body that converts to Action<Drawer>", AsyncBodyToCheck, "CheckAsync", Body("d => { Action<Drawer> inner = e => { var pending = SaveAsync(e); }; inner(d); }")],
     ];
 
     [TestMethod]
@@ -263,6 +405,48 @@ public sealed partial class GeneratorDiagnosticTests
         Assert.IsTrue(found.All(d => d.Severity == DiagnosticSeverity.Error), $"{mistake}: {string.Join("\n", found)}");
         if (mentions.Length > 0)
             Assert.IsTrue(found.Any(d => d.GetMessage(CultureInfo.InvariantCulture).Contains(mentions, StringComparison.Ordinal)), $"{mistake}: no {rule} names {mentions}:\n{string.Join("\n", found)}");
+    }
+
+    /// <summary>
+    /// Q426: 매개변수가 있는 property는 PMG012 하나를 메서드 이름 자리에 받고, 메시지는 허용되지 않은 매개변수의 이름을 댄다(초안 밖 가정).
+    /// 부분 메서드도 두 부분이 아니라 property 하나로 하나만 받는다. 매개변수 테스트의 데이터 행이 여럿이어도 하나다.
+    /// </summary>
+    public static IEnumerable<object[]> OneParameterError() =>
+    [
+        ["plain method", "count", (string[])[Props("[Proposition]\n    public void P(int count) => Prop.Check(d => { });")]],
+        ["token next to another parameter", "count", (string[])[Props("[Proposition]\n    public void P(System.Threading.CancellationToken cancellationToken, int count) => Prop.Check(d => { });")]],
+        ["second cancellation token", "second", (string[])[Props("[Proposition]\n    public void P(System.Threading.CancellationToken first, System.Threading.CancellationToken second) => Prop.Check(d => { });")]],
+        ["partial method", "count",
+            (string[])[Props("[Proposition]\n    public partial void P(int count);", "public partial class OrderProperties"), Props("public partial void P(int count) => Prop.Check(d => { });", "public partial class OrderProperties")]],
+        ["theory with three rows", "count",
+            (string[])[Props("[Xunit.Theory]\n    [Xunit.InlineData(1)]\n    [Xunit.InlineData(2)]\n    [Xunit.InlineData(3)]\n    [Proposition]\n    public void P(int count) => Prop.Check(d => { });"), TestFrameworks]],
+    ];
+
+    [TestMethod]
+    [DynamicData(nameof(OneParameterError))]
+    public void Parameterized_property_gets_one_PMG012_on_its_name(string shape, string parameter, string[] sources)
+    {
+        var build = Build(sources);
+
+        var found = build.Diagnostics.Where(d => d.Id == ParameterizedProposition).ToList();
+        Assert.HasCount(1, found, $"{shape}:\n{string.Join("\n", build.Diagnostics)}");
+        var where = found[0].Location;
+        Assert.IsTrue(where.IsInSource, shape);
+        Assert.AreEqual("P", where.SourceTree!.GetText().ToString(where.SourceSpan), shape);
+        var message = found[0].GetMessage(CultureInfo.InvariantCulture);
+        Assert.Contains(parameter, message, shape);
+        Assert.Contains("CancellationToken", message, shape);
+    }
+
+    /// <summary>Q426: 매개변수가 있는 property는 가로채지 않고 ID 목록에도 등록하지 않는다. 빌드는 오류로 멈추지만, 생성된 코드가 그 ID로 증거를 남길 길을 두지 않는다.</summary>
+    [TestMethod]
+    public void Parameterized_property_is_neither_intercepted_nor_registered()
+    {
+        var build = Build([Props("[Proposition]\n    public void P() => Prop.Check(d => { });\n\n    [Proposition]\n    public void Q(int count) => Prop.Check(d => { });")]);
+
+        Assert.IsTrue(build.Diagnostics.Any(d => d.Id == ParameterizedProposition), string.Join("\n", build.Diagnostics));
+        Assert.Contains("Shop.Tests.OrderProperties.P", build.GeneratedText);
+        Assert.DoesNotContain("Shop.Tests.OrderProperties.Q", build.GeneratedText);
     }
 
     public static IEnumerable<object[]> Allowed() =>
@@ -281,7 +465,7 @@ public sealed partial class GeneratorDiagnosticTests
         ["inside a lock", (string[])[Props("static readonly object Gate = new();\n\n    [Proposition]\n    public void P() { lock (Gate) { Prop.Check(d => { }); } }")]],
         ["inside a plain block", (string[])[Props("[Proposition]\n    public void P() { { Prop.Check(d => { }); } }")]],
         ["awaited with ConfigureAwaitOptions that keep failures", (string[])[Props("[Proposition]\n    public async Task P() => await Prop.CheckAsync((d, _) => Task.CompletedTask).ConfigureAwait(ConfigureAwaitOptions.ForceYielding);")]],
-        ["throw before the call", (string[])[Props("[Proposition]\n    public void P(bool broken) { if (broken) throw new InvalidOperationException(\"broken setup\"); Prop.Check(d => { }); }")]],
+        ["throw before the call", (string[])[Props("[Proposition]\n    public void P() { var broken = Environment.TickCount < 0; if (broken) throw new InvalidOperationException(\"broken setup\"); Prop.Check(d => { }); }")]],
         ["return after the call", (string[])[Props("[Proposition]\n    public void P() { Prop.Check(d => { }); return; }")]],
         ["break that only leaves a setup loop", (string[])[Props("[Proposition]\n    public void P() { var n = 0; foreach (var x in (int[])[1, 2, 3]) { if (x == 2) break; n += x; } Prop.Check(d => { }, new PropertyOptions { Examples = n + 1 }); }")]],
         ["return inside a setup lambda", (string[])[Props("[Proposition]\n    public void P() { Func<int, int> clamp = x => { if (x < 1) return 1; return x; }; Prop.Check(d => { }, new PropertyOptions { Examples = clamp(0) }); }")]],
@@ -295,7 +479,7 @@ public sealed partial class GeneratorDiagnosticTests
         ["shared synchronous body in a field", (string[])[Props("static readonly Action<Drawer> Shared = d => { };\n\n    [Proposition]\n    public void P() => Prop.Check(Shared);")]],
         ["expression lambda returning a value that is not awaitable", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => Count(d));\n\n    static int Count(Drawer d) => 0;")]],
         ["CheckAsync waited synchronously", (string[])[Props("[Proposition]\n    public void P() { Prop.CheckAsync((d, _) => Task.CompletedTask).GetAwaiter().GetResult(); }")]],
-        ["overloads with their own IDs", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { });\n\n    [Proposition]\n    public void P(int x) => Prop.Check(d => { });")]],
+        ["overloads with their own IDs", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { });\n\n    [Proposition]\n    public void P(System.Threading.CancellationToken cancellationToken) => Prop.Check(d => { });")]],
         ["struct", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { });", "public struct OrderProperties")]],
         ["static class", (string[])[Props("[Proposition]\n    public static void P() => Prop.Check(d => { });", "public static class OrderProperties")]],
         ["sealed class derived from another", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { });", "public sealed class OrderProperties : Base") + "\n\npublic class Base { }\n"]],
@@ -316,7 +500,98 @@ public sealed partial class GeneratorDiagnosticTests
         ["Prop through using static", (string[])["using static Proofmark.Prop;\n\nnamespace Shop.Tests;\n\npublic class OrderProperties\n{\n    [Proposition]\n    public void Q() => Check(d => { });\n}\n"]],
         ["Prop qualified with global::", (string[])[Props("[Proposition]\n    public void P() => global::Proofmark.Prop.Check(d => { });")]],
         ["CheckAsync with named arguments out of order", (string[])[Props("[Proposition]\n    public async Task P() => await Prop.CheckAsync(cancellationToken: default, body: (d, _) => Task.CompletedTask);")]],
+
+        // 프레임워크가 넣는 CancellationToken 하나는 허용한다(Q426)
+        ["single cancellation token", (string[])[Props("[Proposition]\n    public void P(System.Threading.CancellationToken cancellationToken) => Prop.Check(d => { });")]],
+        ["cancellation token passed to CheckAsync", (string[])[Props("[Proposition]\n    public async Task P(System.Threading.CancellationToken cancellationToken) => await Prop.CheckAsync((d, _) => Task.CompletedTask, cancellationToken: cancellationToken);")]],
+        ["optional cancellation token", (string[])[Props("[Proposition]\n    public async Task P(System.Threading.CancellationToken cancellationToken = default) => await Prop.CheckAsync((d, _) => Task.CompletedTask, cancellationToken: cancellationToken);")]],
+        ["cancellation token through using System.Threading", (string[])["using System.Threading;\n\nnamespace Shop.Tests;\n\npublic class OrderProperties\n{\n    [Proposition]\n    public void P(CancellationToken cancellationToken) => Prop.Check(d => { });\n}\n"]],
+        ["cancellation token through a type alias", (string[])["using Token = System.Threading.CancellationToken;\n\nnamespace Shop.Tests;\n\npublic class OrderProperties\n{\n    [Proposition]\n    public void P(Token token) => Prop.Check(d => { });\n}\n"]],
+        ["cancellation token qualified with global::", (string[])[Props("[Proposition]\n    public void P(global::System.Threading.CancellationToken cancellationToken) => Prop.Check(d => { });")]],
+        ["TUnit test with an injected cancellation token",
+            (string[])[Props("[TUnit.Core.Test]\n    [Proposition]\n    public async Task P(System.Threading.CancellationToken cancellationToken) => await Prop.CheckAsync((d, _) => Task.CompletedTask, cancellationToken: cancellationToken);"), TestFrameworks]],
+        ["generic method with only a cancellation token", (string[])[Props("[Proposition]\n    public void P<T>(System.Threading.CancellationToken cancellationToken) => Prop.Check(d => { });")]],
+        ["data attribute on a property without parameters", (string[])[Props("[Xunit.Theory]\n    [Proposition]\n    public void P() => Prop.Check(d => { });"), TestFrameworks]],
+        ["MSTest test method without data", (string[])[Props("[Microsoft.VisualStudio.TestTools.UnitTesting.TestMethod]\n    [Proposition]\n    public void P() => Prop.Check(d => { });")]],
+        ["helper with parameters next to a property", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => Helper(d, 1));\n\n    static void Helper(Drawer d, int count) { }")]],
+        ["user type named CancellationToken next to a real token property",
+            (string[])[Props("[Proposition]\n    public void P(System.Threading.CancellationToken cancellationToken) => Prop.Check(d => { });\n\n    static void Helper(Shop.Fake.CancellationToken token) { }"), FakeToken]],
+
+        // 읽은 awaitable 지역 변수는 관찰했을 수 있으므로 진단하지 않는다(Q427). 어디서든 한 번 읽으면 된다
+        ["local waited with Wait", Body("d => { var pending = SaveAsync(d); pending.Wait(); }")],
+        ["local read through Result", Body("d => { var pending = CountAsync(d); _ = pending.Result; }")],
+        ["local waited with GetAwaiter().GetResult()", Body("d => { var pending = SaveAsync(d); pending.GetAwaiter().GetResult(); }")],
+        ["local passed as an argument", Body("d => { var pending = SaveAsync(d); Observe(pending); }")],
+        ["local returned from a nested lambda", Body("d => { var pending = SaveAsync(d); Func<Task> later = () => pending; later().Wait(); }")],
+        ["local returned from a local function", Body("d => { var pending = SaveAsync(d); Task Keep() => pending; Keep().Wait(); }")],
+        ["local captured by a nested lambda", Body("d => { var pending = SaveAsync(d); Action wait = () => pending.Wait(); wait(); }")],
+        ["local passed to Task.WaitAll", Body("d => { var pending = SaveAsync(d); Task.WaitAll(pending); }")],
+        ["local stored in a field", Body("d => { var pending = SaveAsync(d); Kept = pending; }")],
+        // 대입문 자체는 버림이 아니다: 대상 지역 변수를 나중에 읽으면 관찰했을 수 있다
+        ["local assigned and then read", Body("d => { Task pending; pending = SaveAsync(d); pending.Wait(); }")],
+        ["local assigned in an inner block and read after it", Body("d => { Task pending = Task.CompletedTask; if (d.Draw(Gen.Int(0, 1)) == 1) { pending = SaveAsync(d); } pending.Wait(); }")],
+        ["existing locals deconstructed into and read", Body("d => { Task pending; int count; (pending, count) = (SaveAsync(d), 1); pending.Wait(); _ = count; }")],
+        ["local added to a list", Body("d => { var pending = SaveAsync(d); Started.Add(pending); }")],
+        ["local read in one branch only", Body("d => { var pending = SaveAsync(d); if (d.Draw(Gen.Int(0, 1)) == 1) pending.Wait(); }")],
+        ["local continued with ContinueWith", Body("d => { var pending = SaveAsync(d); pending.ContinueWith(t => { }).Wait(); }")],
+        ["deconstructed local that is read", Body("d => { var (pending, count) = (SaveAsync(d), 1); pending.Wait(); _ = count; }")],
+        ["using declaration of a task that is read", Body("d => { using var pending = SaveAsync(d); pending.Wait(); }")],
+        ["ValueTask local that is read", Body("d => { var pending = SaveValueAsync(d); pending.AsTask().Wait(); }")],
+        ["user awaitable local that is read", Body("d => { var later = Wait(d); later.GetAwaiter().GetResult(); }")],
+        ["out variable that is read", Body("d => { Start(d, out var pending); pending.Wait(); }")],
+        ["local that is not awaitable", Body("d => { var count = Count(d); }")],
+        // 안쪽 함수의 지역 변수는 바깥 본문의 것이 아니다. 안쪽 함수가 Action<Drawer>가 아니면 보지 않는다
+        ["unread local in an inner local function", Body("d => { void Inner() { var pending = SaveAsync(d); } Inner(); }")],
+        ["unread local in an inner lambda of another type", Body("d => { Action inner = () => { var pending = SaveAsync(d); }; inner(); }")],
+        // Action<Drawer>로 바뀌지 않는 람다는 보지 않는다
+        ["unread awaitable local in lambdas of other delegate types",
+            Body("d => { }", "\n\n    static readonly Action<int> One = n => { var pending = SaveAsync(null!); };\n\n    static readonly Action<Drawer, int> Two = (d, n) => { var pending = SaveAsync(d); };\n\n    static readonly Func<Drawer, int> Three = d => { var pending = SaveAsync(d); return 1; };\n\n    static readonly Func<Drawer, System.Threading.CancellationToken, Task> Four = (d, _) => { var pending = SaveAsync(d); return Task.CompletedTask; };")],
     ];
+
+    /// <summary>
+    /// #77 공격(테스트 에이전트): 본문의 지역 변수가 아닌 곳(필드, 속성, 배열 원소, property 메서드의 지역 변수)에 awaitable을 담는 대입 문장은
+    /// 버림이다. 사례마다 같은 자리를 덮어쓰므로 앞 사례들의 작업은 누구도 기다리지 못한다. Q377의 식 문장 규칙이 이것을 잡았는데, 구현이
+    /// 단순 대입을 버림에서 뺐다. 담은 지역 변수를 읽는 것(Q427)과 달리 여기에는 본문 안의 읽기가 없다.
+    /// 식 본문 람다가 선언하고 읽지 않은 awaitable 지역 변수(out var, 패턴 변수)도 Q427의 버림이다.
+    /// </summary>
+    public static IEnumerable<object[]> OverwrittenOrHiddenAwaitables() =>
+    [
+        ["awaitable assigned to a field", Body("d => { Kept = SaveAsync(d); }")],
+        ["awaitable assigned to a field with ??=", Body("d => { Kept ??= SaveAsync(d); }")],
+        ["awaitable assigned to a static property", Body("d => { Last = SaveAsync(d); }", "\n\n    static Task? Last { get; set; }")],
+        ["awaitable assigned to an array element", Body("d => { Slots[0] = SaveAsync(d); }", "\n\n    static readonly Task[] Slots = new Task[1];")],
+        ["awaitable assigned to a local of the property method",
+            (string[])[Props("[Proposition]\n    public void P()\n    {\n        Task last = Task.CompletedTask;\n        Prop.Check(d => { last = SaveAsync(d); });\n        last.Wait();\n    }" + AwaitableHelpers) + Awaitables]],
+        ["out variable in an expression body", Body("d => Start(d, out var pending)")],
+        ["pattern variable in an expression body", Body("d => Use(SaveAsync(d) is { } pending)", "\n\n    static void Use(bool seen) { }")],
+    ];
+
+    /// <summary>
+    /// #77 둘째 공격(테스트 에이전트): 대입 문장은 오른쪽 식의 형식으로 판정한다(object 필드에 담은 Task도 버림). 왼쪽이 본문 지역 변수라
+    /// 그 변수의 읽기로 넘기는데, 지역 변수의 형식이 awaitable이 아니면 읽지 않은 awaitable 판정에 들지 않아 아무도 보지 않는다.
+    /// </summary>
+    public static IEnumerable<object[]> AwaitablesInLocalsOfOtherTypes() =>
+    [
+        ["awaitable assigned to an object local never read", Body("d => { object box; box = SaveAsync(d); }")],
+        ["awaitable assigned to an object local twice, never read", Body("d => { object box = 0; box = SaveAsync(d); }")],
+    ];
+
+    [TestMethod]
+    [DynamicData(nameof(AwaitablesInLocalsOfOtherTypes))]
+    public void Awaitable_assigned_to_an_unread_local_of_another_type_fails_with_PMG009(string mistake, string[] sources) =>
+        Awaitable_dropped_outside_the_body_locals_fails_with_PMG009(mistake, sources);
+
+    [TestMethod]
+    [DynamicData(nameof(OverwrittenOrHiddenAwaitables))]
+    public void Awaitable_dropped_outside_the_body_locals_fails_with_PMG009(string mistake, string[] sources)
+    {
+        var build = Build(sources);
+
+        Assert.IsEmpty(build.Errors.Where(d => d.Id.StartsWith("CS", StringComparison.Ordinal)).ToList(), $"{mistake}: precondition, the sample compiles.");
+        var found = build.Diagnostics.Where(d => d.Id == AsyncBodyToCheck).ToList();
+        Assert.IsNotEmpty(found, $"{mistake}: expected {AsyncBodyToCheck}, got:\n{string.Join("\n", build.Diagnostics)}");
+        Assert.IsTrue(found.All(d => d.Severity == DiagnosticSeverity.Error), mistake);
+    }
 
     [TestMethod]
     [DynamicData(nameof(Allowed))]
@@ -378,7 +653,7 @@ public sealed partial class GeneratorDiagnosticTests
         ["bare CheckAsync without using static", "CS0103", (string[])[Props("[Proposition]\n    public async Task P() => await CheckAsync((d, _) => Task.CompletedTask);")]],
 
         // 다른 규칙이 볼 자리
-        ["unbound call inside an if", "CS0246", (string[])[Props("[Proposition]\n    public void P(bool run) { if (run) Prop.Check(Body); }\n\n    static void Body(Drawr d) { }")]],
+        ["unbound call inside an if", "CS0246", (string[])[Props("[Proposition]\n    public void P() { var run = Environment.TickCount > 0; if (run) Prop.Check(Body); }\n\n    static void Body(Drawr d) { }")]],
         ["unbound call inside a lambda", "CS0246", (string[])[Props("[Proposition]\n    public void P() { Action run = () => Prop.Check(Body); run(); }\n\n    static void Body(Drawr d) { }")]],
         ["unbound call in the implementation of a partial method", "CS0246",
             (string[])[Props("[Proposition]\n    public partial void P();", "public partial class OrderProperties"), Props("public partial void P() => Prop.Check(Body);\n\n    static void Body(Drawr d) { }", "public partial class OrderProperties")]],
@@ -413,6 +688,7 @@ public sealed partial class GeneratorDiagnosticTests
             (string[])[Props("[Proposition]\n    public async void P() => await Prop.CheckAsync(Body);\n\n    static Task Body(Drawr d, System.Threading.CancellationToken cancellationToken) => Task.CompletedTask;")]],
         ["abstract class", SharedType, (string[])[Props("[Proposition]\n    public void P() => Prop.Check(Body);\n\n    static void Body(Drawr d) { }", "public abstract class OrderProperties")]],
         ["empty explicit ID", InvalidId, (string[])[Props("[Proposition(Id = \"\")]\n    public void P() => Prop.Check(Body);\n\n    static void Body(Drawr d) { }")]],
+        ["parameters", ParameterizedProposition, (string[])[Props("[Proposition]\n    public void P(int count) => Prop.Check(Body);\n\n    static void Body(Drawr d) { }")]],
     ];
 
     [TestMethod]

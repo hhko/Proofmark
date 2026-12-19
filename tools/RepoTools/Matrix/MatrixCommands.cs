@@ -113,12 +113,30 @@ internal static partial class MatrixCommands
         Console.WriteLine("> " + Proc.Format("git", args));
         var (code, output, _) = Proc.Capture("git", args);
         if (code != 0) return null;
-        var tags = output.Split('\n', StringSplitOptions.RemoveEmptyEntries)
-            .Select(l => l[(l.LastIndexOf('/') + 1)..].Trim())
-            .Where(t => ParseTag(t) is not null)
-            .ToList();
-        return tags.Count == 0 ? "" : tags.MaxBy(ParseTag);
+        var tags = output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l[(l.LastIndexOf('/') + 1)..].Trim());
+        return LatestReleaseTag(tags, repo[(repo.LastIndexOf('/') + 1)..]);
     }
+
+    /// <summary>
+    /// 저장소 태그 가운데 이 패키지의 출시 태그에서 가장 높은 것. 없으면 "".
+    /// 출시 태그는 버전 숫자뿐이거나(v 접두 허용) 저장소 이름 뒤에 붙은 버전이다(1.2.1, v1.1.3, test.check-1.1.0).
+    /// 다른 이름이 붙은 태그(exhaustive-v2)와 사전 출시 꼬리(1.15.0-RC1)는 이 패키지의 출시가 아니다.
+    /// </summary>
+    internal static string LatestReleaseTag(IEnumerable<string> tags, string package)
+    {
+        var releases = tags.Where(t => ReleaseTagVersion(t, package) is not null).ToList();
+        return releases.Count == 0 ? "" : releases.MaxBy(t => ReleaseTagVersion(t, package))!;
+    }
+
+    static Version? ReleaseTagVersion(string tag, string package)
+    {
+        var prefix = package + "-";
+        var rest = tag.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ? tag[prefix.Length..] : tag;
+        return ReleaseVersion().IsMatch(rest) ? ParseTag(rest) : null;
+    }
+
+    [GeneratedRegex(@"^v?\d+(\.\d+)*$")]
+    private static partial Regex ReleaseVersion();
 
     /// <summary>
     /// 비교 버전을 상류의 최신 버전과 대조한다. 패키지 저장소가 있으면 거기서, 없으면 git 태그에서 찾는다.

@@ -15,7 +15,7 @@ namespace Proofmark.Generators;
 /// [Proposition] 메서드마다 property ID를 만들고(`ADR draft-product-identifiers`), 그 안의 Prop.Check와 Prop.CheckAsync 호출을
 /// 인터셉터로 가로채 컴파일할 때 정한 ID를 숨긴 진입점(PropertyEntry)에 넘긴다(`ADR draft-engine-entry`의 ID 전달).
 /// 실행할 때 호출 위치로 ID를 찾지 않는다. 모듈 초기화는 전체 ID 목록을 자기 어셈블리와 함께 등록하고, 인터셉터도 자기 어셈블리를 넘긴다.
-/// 규칙(PMG001~PMG008)을 어긴 호출은 가로채지 않는다. 사용자 코드가 숨긴 진입점을 직접 쓰면 분석기(HiddenEntryAnalyzer)가 PMG011을 낸다. 빌드가 오류로 멈추고, 분석기를 끄고 빌드해도 그 호출은 실행할 때 거부된다.
+/// 규칙(PMG001~PMG008, PMG010, PMG012)을 어긴 property는 가로채지 않는다. 사용자 코드가 숨긴 진입점을 직접 쓰면 분석기(HiddenEntryAnalyzer)가 PMG011을 낸다. 빌드가 오류로 멈추고, 분석기를 끄고 빌드해도 그 호출은 실행할 때 거부된다.
 /// 파이프라인의 값은 모두 값으로 비교되는 레코드다. 기호, 구문, Location을 담으면 증분 캐시가 컴파일을 붙잡는다.
 /// </summary>
 [Generator(LanguageNames.CSharp)]
@@ -82,18 +82,38 @@ public sealed class PropositionGenerator : IIncrementalGenerator
     {
         var where = ValueLocation.Of(target.TargetSymbol.Locations.FirstOrDefault(l => l.IsInSource) ?? target.TargetNode.GetLocation());
         if (target.TargetSymbol is not IMethodSymbol symbol)
-            return new(where.ToString(), target.TargetSymbol.ToDisplayString(), null, null, "not a method", null, null, false, where, Requirements.None);
+            return new(where.ToString(), target.TargetSymbol.ToDisplayString(), null, null, "not a method", null, null, false, null, where, Requirements.None);
 
         var method = symbol.PartialDefinitionPart ?? symbol;
         var display = method.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat);
-        if (NotAMethod(method) is { } kind) return new(Key(method) ?? where.ToString(), display, null, null, kind, null, null, false, where, Requirements.None);
+        if (NotAMethod(method) is { } kind) return new(Key(method) ?? where.ToString(), display, null, null, kind, null, null, false, null, where, Requirements.None);
 
         var explicitId = target.Attributes[0].NamedArguments.FirstOrDefault(a => a.Key == "Id").Value.Value as string;
         var id = explicitId ?? PropertyIds.Generated(method);
         var invalidId = explicitId is not null && PropertyIds.IsUnusable(explicitId) ? SymbolDisplay.FormatLiteral(explicitId, quote: true) : null;
-        return new(Key(method)!, display, id, Key(method.ContainingType), null, SharedBy(method.ContainingType), invalidId, method.IsAsync && method.ReturnsVoid, where,
-            CoversOf(method));
+        return new(Key(method)!, display, id, Key(method.ContainingType), null, SharedBy(method.ContainingType), invalidId, method.IsAsync && method.ReturnsVoid,
+            DisallowedParameter(method), where, CoversOf(method));
     }
+
+    /// <summary>
+    /// property가 받을 수 없는 첫 매개변수의 이름, 없으면 null(Q426). 받을 수 있는 것은 System.Threading.CancellationToken을 값으로 받는
+    /// 매개변수 하나뿐이다(기본값은 있어도 된다). 둘째 토큰, ref, in, out, nullable, params 배열, 같은 이름의 다른 형식은 받을 수 없다.
+    /// 가변 인자(__arglist)는 기호의 매개변수에 없으므로 그 키워드를 이름으로 댄다.
+    /// </summary>
+    static string? DisallowedParameter(IMethodSymbol method)
+    {
+        var tokens = 0;
+        foreach (var parameter in method.Parameters)
+        {
+            if (parameter is { RefKind: RefKind.None, IsParams: false } && IsCancellationToken(parameter.Type) && tokens++ == 0) continue;
+            return parameter.Name;
+        }
+
+        return method.IsVararg ? "__arglist" : null;
+    }
+
+    static bool IsCancellationToken(ITypeSymbol type) =>
+        type is INamedTypeSymbol { Name: "CancellationToken", Arity: 0, ContainingType: null, ContainingNamespace: { Name: "Threading", ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } } };
 
     /// <summary>
     /// [Covers]가 표시한 요구사항 ID(#89): 부분 메서드는 두 부분을 모으고, 서수 순으로 정렬해 겹친 것을 줄인다. 특성의 순서와 적은 모양에는
@@ -248,6 +268,12 @@ public sealed class PropositionGenerator : IIncrementalGenerator
                 ok = false;
             }
 
+            if (proposition.DisallowedParameter is { } parameter)
+            {
+                output.ReportDiagnostic(Diagnostic.Create(Rules.ParameterizedProposition, InSource(proposition.Where, compilation), proposition.Id, parameter));
+                ok = false;
+            }
+
             var own = callsByOwner.TryGetValue(proposition.Key, out var found) ? found : [];
             if (own.Count == 0 && unboundOwners.Contains(proposition.Key))
             {
@@ -315,6 +341,12 @@ public sealed class PropositionGenerator : IIncrementalGenerator
 
         return null;
     }
+
+    /// <summary>값으로 담아 둔 위치를 컴파일의 구문 트리 위치로 되돌린다. 그 트리를 찾지 못하면 경로와 줄만 담은 위치다.</summary>
+    static Location InSource(ValueLocation where, Compilation compilation) =>
+        compilation.SyntaxTrees.FirstOrDefault(t => t.FilePath == where.Path && where.Span.End <= t.Length) is { } tree
+            ? Location.Create(tree, where.Span)
+            : where.ToLocation();
 
     /// <summary>문서 주석 ID("T:Shop.Tests.OrderProperties")에서 진단에 보일 형식 이름.</summary>
     static string TypeOf(string key) => key.Substring(key.IndexOf(':') + 1);
@@ -420,11 +452,11 @@ internal sealed record ValueLocation(string Path, TextSpan Span, LinePositionSpa
 /// <summary>
 /// [Proposition]이 붙은 대상 하나. Key는 호출과 잇는 값이다. 일반 메서드가 아니면 NotAMethod에 무엇인지 담고 Id는 null이다.
 /// SharedBy는 형식 자체로 알 수 있는 공유 이유, InvalidId는 쓸 수 없는 명시적 ID의 C# 리터럴, AsyncVoid는 async void 메서드인지다.
-/// Covers는 [Covers]가 표시한 요구사항 ID다.
+/// DisallowedParameter는 property가 받을 수 없는 첫 매개변수의 이름이다(PMG012). Covers는 [Covers]가 표시한 요구사항 ID다.
 /// </summary>
 internal sealed record PropositionModel(
-    string Key, string Display, string? Id, string? TypeKey, string? NotAMethod, string? SharedBy, string? InvalidId, bool AsyncVoid, ValueLocation Where,
-    Requirements Covers);
+    string Key, string Display, string? Id, string? TypeKey, string? NotAMethod, string? SharedBy, string? InvalidId, bool AsyncVoid, string? DisallowedParameter,
+    ValueLocation Where, Requirements Covers);
 
 /// <summary>[Covers]가 표시한 요구사항 ID, 서수 순이고 겹치지 않는다. 파이프라인 값이므로 원소로 비교한다.</summary>
 internal sealed class Requirements(ImmutableArray<string> items) : IEquatable<Requirements>

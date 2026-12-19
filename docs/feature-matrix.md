@@ -5,18 +5,18 @@
 
 ## 비교 버전
 
-평가 방법: 다른 패키지 칸은 조사 문서 3절과 5절의 정성 판단이다. 근거 경로는 그 문서에 있고, 평가한 소스는 ssot/references.json의 고정 커밋이다. 버전은 고정 커밋의 매니페스트나 태그에서 읽었고, 읽을 수 없으면 비워 둔다. 고유 기능 세 줄(공허한 property 거부, 요구사항 추적, red 증명)의 CsCheck 칸은 2026-12-13에 다시 판단했다(조사 문서의 정정 줄).
+평가 방법: 다른 패키지 칸은 조사 문서 3절과 5절의 정성 판단이다. 근거 경로는 그 문서에 있고, 평가한 소스는 ssot/references.json의 고정 커밋이다. 버전은 고정 커밋의 매니페스트나 태그에서 읽었고, 읽을 수 없으면 비워 둔다. 고유 기능 세 줄(공허한 property 거부, 요구사항 추적, red 증명)의 CsCheck 칸은 2026-12-13에 다시 판단했다(조사 문서의 정정 줄). Hypothesis와 fast-check는 2026-12-19에 상류 변경 기록으로 비교 버전까지 다시 판단하고 고정 커밋을 그 버전 태그로 옮겼다(src/engine/docs/research/comparison-version-recheck.md).
 
 | 패키지 | 언어 | 버전 | 고정 커밋 | 참조 폴더 |
 |---|---|---|---|---|
 | CsCheck | C# | 5.0.2 | e520928 | `CsCheck` |
 | FsCheck | F#/C# | 3.6.0 | 1ef52cf | `fscheck` |
 | Hedgehog (F#) | F#/C# | 2.0.4 | 21f554f | `fsharp-hedgehog` |
-| Hypothesis | Python | 6.170.33 | 46ae1a2 | `hypothesis` |
+| Hypothesis | Python | 6.177.1 | 29d9e1d | `hypothesis` |
 | rapid | Go | 기록 없음 | 6706a6f | `rapid` |
 | chaos_theory | Rust | 0.5.2 | 08a96e1 | `chaos_theory` |
 | ephyra | Rust | 0.0.1 | d39a4cf | `ephyra` |
-| fast-check | TypeScript | 4.11.0 | 469f5bf | `fast-check` |
+| fast-check | TypeScript | 5.0.1 | 7d3b9ca | `fast-check` |
 | proptest | Rust | 1.12.0 | 70cf37d | `proptest` |
 | rapidcheck | C++ | 기록 없음 | 2c3c436 | `rapidcheck` |
 | QuickCheck | Haskell | 2.19.0.0 | 3d8fe86 | `quickcheck` |
@@ -31,7 +31,7 @@
 
 ## 기능
 
-| 기능 | Proofmark 지금 | Proofmark 1.0.0 목표 | CsCheck 5.0.2 | FsCheck 3.6.0 | Hedgehog (F#) 2.0.4 | Hypothesis 6.170.33 | rapid @6706a6f | chaos_theory 0.5.2 | ephyra 0.0.1 | fast-check 4.11.0 | proptest 1.12.0 | rapidcheck @2c3c436 | QuickCheck 2.19.0.0 | Hedgehog (Haskell) 1.7 | SmallCheck 1.2.2 | QCheck @77ef95f | PropEr @9b0da87 | test.check @5ba3a25 | ScalaCheck @32d482c | 기준 | 메모 |
+| 기능 | Proofmark 지금 | Proofmark 1.0.0 목표 | CsCheck 5.0.2 | FsCheck 3.6.0 | Hedgehog (F#) 2.0.4 | Hypothesis 6.177.1 | rapid @6706a6f | chaos_theory 0.5.2 | ephyra 0.0.1 | fast-check 5.0.1 | proptest 1.12.0 | rapidcheck @2c3c436 | QuickCheck 2.19.0.0 | Hedgehog (Haskell) 1.7 | SmallCheck 1.2.2 | QCheck @77ef95f | PropEr @9b0da87 | test.check @5ba3a25 | ScalaCheck @32d482c | 기준 | 메모 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 생성기 (F1) | ○ 0/2 | 0.1.0 | ●(LINQ) | ●(Arb+Gen) | ●(CE/LINQ) | ●(strategy+draw) | ●(draw) | ●(immediate) | ●(Gen trait) | ●(arb+`gen`) | ●(Strategy) | ●(Gen+`*gen`) | ●(Arb) | ●(Gen) | ●(Serial) | ●(Gen) | ●(type) | ●(gen) | ●(Gen+Arb) | `crit:ux.tutorial-runs`, `crit:pkg.llms-txt` | 명령형 draw와 LINQ 조합(`ADR draft-generator-api`) |
 | 자동 도출 (F2) | ○ 0/1 | 0.2.0 | ○ | ●(리플렉션) | ●(TypeShape) | ●(from_type) | ◐(Make) | ●(derive) | ●(derive) | ○ | ●(derive) | ◐ | ◐(Generic shrink) | ○ | ●(Generic) | ●(ppx) | ●(spec) | ○ | ○ | `crit:gen.derivation` | 소스 생성기로 만든다. AOT 원칙 때문에 리플렉션은 쓰지 않는다(`ADR draft-generator-api`). .NET 동등성 규칙에 따라 1.0.0에 넣는다(`ADR 0014`) |
@@ -46,7 +46,7 @@
 | 유도 생성 (F10) | ○ | 1.0.0 이후 | ○ | ○ | ○ | ●(target, fuzz) | ◐(MakeFuzz) | ●(mutation, libFuzzer) | ●(target, coverage, 위치추정) | ◐(bias) | ○ | ○ | ○ | ○ | ○ | ○ | ●(targeted SA) | ○ | ○ |  | 판정의 신뢰보다 탐색력을 높인다. coverage-guided는 실행 중 계측이 필요하다. choice-sequence 위에 나중에 얹어도 생성기 API는 그대로다(`ADR 0014`) |
 | 러너 (F11) | ○ 0/1 | 0.1.0 | ◐(무관, 예외) | ●(xUnit2/3, NUnit) | ●(xUnit3, NUnit, MSTest) | ●(pytest) | ●(go test) | ●(#[test]) | ●(#[test]) | ●(vitest/jest) | ● | ●(gtest 등) | ● | ● | ◐ | ● | ● | ● | ● | `crit:runner.frameworks` | 프레임워크 무관, 실패는 예외(`ADR draft-engine-entry`). 동등성 규칙상 FsCheck, Hedgehog 수준(프레임워크 고유 특성, 재현 특성)이 필요한지 0.9.0 전에 판단한다 |
 | env 설정 (F12) | ○ 0/1 | 0.1.0 | ●(CsCheck_*) | ○ | ○ | ●(profile, CI 자동) | ●(RAPID_*) | ●(17종) | ●(EPHYRA_*, json) | ◐(global) | ●(PROPTEST_*) | ●(RC_PARAMS) | ◐ | ●(HEDGEHOG_*) | ○ | ◐ | ◐ | ◐ | ●(CLI) | `crit:det.no-ambient` | 무작위 탐색은 명시적 스위치로만 켠다 |
-| JSON 리포트 (F13) | ○ 0/3 | 0.1.0 | ◐(Tyche JSONL) | ○ | ○ | ◐(observability, 실험적) | ○ | ○ | ●(report JSON) | ○(객체) | ○ | ○ | ◐(Result) | ○ | ◐(ADT) | ○ | ◐(term) | ●(data map) | ○ | `crit:contract.schema`, `crit:contract.tokens`, `crit:det.same-seed` | 실행이 끝나면 얇은 CLI(report, verify, 종료 코드 0/1/2)가 property마다 남긴 결과 파일을 하나의 리포트로 모은다. 테스트 프레임워크는 통과와 실패만 안다 |
+| JSON 리포트 (F13) | ○ 0/3 | 0.1.0 | ◐(Tyche JSONL) | ○ | ○ | ◐(observability) | ○ | ○ | ●(report JSON) | ○(객체) | ○ | ○ | ◐(Result) | ○ | ◐(ADT) | ○ | ◐(term) | ●(data map) | ○ | `crit:contract.schema`, `crit:contract.tokens`, `crit:det.same-seed` | 실행이 끝나면 얇은 CLI(report, verify, 종료 코드 0/1/2)가 property마다 남긴 결과 파일을 하나의 리포트로 모은다. 테스트 프레임워크는 통과와 실패만 안다 |
 | explain (F13') | ○ 0/1 | 0.3.0 | ○ | ○ | ○ | ●(무관 인자, 실패 전용 라인) | ◐(draw 로그) | ◐(label 로그) | ◐(signature) | ◐(hint) | ○ | ○ | ◐(labelledExamples) | ●(소스 인라인, diff) | ○ | ○ | ○ | ○ | ○ | `crit:contract.tokens` | 처방형 실패 안내의 일부 |
 | 헬스 체크 (F14) | ○ 0/1 | 0.5.0 | ◐(Where 100) | ◐(무한 재시도 위험) | ◐(무한 재시도 위험) | ●(다수) | ◐ | ●(+결정성) | ●(행동 지침형) | ◐(hint) | ◐(설정 안내) | ◐ | ◐ | ◐ | ○ | ◐ | ◐ | ◐ | ◐ | `crit:gate.health` |  |
 | async (F15) | ○ 0/1 | 0.2.0 | ● | ◐(동기 대기) | ◐(블로킹 혼재) | ○ | ○ | ○ | ○ | ● | ○ | ○ | ◐ | ◐ | ○ | ○ | – | – | ◐ | `crit:runner.async` | Task, ValueTask property. 진입점 API와 함께 정한다 |

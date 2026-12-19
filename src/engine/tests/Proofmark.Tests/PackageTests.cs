@@ -8,7 +8,7 @@ namespace Proofmark.Tests;
 /// <summary>
 /// 패키지 구성: 라이브러리 패키지는 Proofmark 하나이고, 엔진과 소스 생성기를 함께 담는다.
 /// 엔진은 AOT와 트리밍 호환으로 빌드한다(`crit:pkg.aot-analyzers`). 패키지의 build/와 buildTransitive/의
-/// Proofmark.targets가 생성된 인터셉터의 네임스페이스를 켠다(Q351, Q360).
+/// Proofmark.targets가 생성된 인터셉터의 네임스페이스를 켠다(Q351, Q360). 공개 API 요약 llms.txt도 담는다(`crit:pkg.llms-txt`).
 /// </summary>
 [TestClass]
 public sealed class PackageTests
@@ -44,6 +44,14 @@ public sealed class PackageTests
             var entries = package.Entries.Select(e => e.FullName).ToHashSet(StringComparer.Ordinal);
             Assert.Contains("lib/net11.0/Proofmark.dll", entries);
             Assert.Contains("analyzers/dotnet/cs/Proofmark.Generators.dll", entries);
+
+            // `crit:pkg.llms-txt`: 공개 API 요약 llms.txt는 패키지 루트에 들어가고, 저장소에 커밋한 파일과 같다(줄 끝 제외).
+            Assert.Contains("llms.txt", entries);
+            using (var reader = new StreamReader(package.GetEntry("llms.txt")!.Open()))
+            {
+                var committed = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "engine", "src", "llms.txt"));
+                Assert.AreEqual(committed.ReplaceLineEndings("\n"), reader.ReadToEnd().ReplaceLineEndings("\n"));
+            }
 
             // Q394: 출시하는 엔진은 internal을 어느 어셈블리에도 열지 않는다. 이름만 보는 InternalsVisibleTo가 있으면 그 이름의 사용자
             // 어셈블리가 ID를 직접 받는 internal 진입점을 불러 아무 ID에나 증거를 쓸 수 있다.
