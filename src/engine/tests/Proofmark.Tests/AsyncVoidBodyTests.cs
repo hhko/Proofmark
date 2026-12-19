@@ -746,28 +746,204 @@ public sealed class AsyncVoidBodyTests
     }
 
     /// <summary>
-    /// #77 둘째 공격: 원래 문맥이 없을 때 본문이 보낸 콜백의 예외는 그 콜백이 사례 안에 던졌는지에 따라 실패가 되거나 버려진다. 콜백이 본문보다
-    /// 늦게 끝나면 같은 property가 실행마다 다른 판정을 받는다(결정성). 본문이 기다리지 않고 보낸 콜백도 property가 끝나기 전에 그 결과를
-    /// 판정에 넣어야 한다.
+    /// Q437(둘째 공격의 (b)를 바꿈): 엔진은 본문이 보낸 콜백을 기다리지 않는다. 원래 문맥이 없을 때 본문보다 늦게 끝나는 콜백이 있어도 property는
+    /// 본문이 돌아오면 판정하고 끝난다. 사용자 코드의 백그라운드 타이밍은 결정성 약속 밖이다. 콜백이 던지는 경우는 Proofmark 없을 때처럼 프로세스의
+    /// 처리되지 않은 예외라 여기서 재지 않는다.
     /// </summary>
     [TestMethod]
-    public void Callback_that_throws_after_the_body_returns_still_fails_the_property()
+    public void Callback_that_ends_after_the_body_returns_is_not_waited_for()
     {
-        for (var attempt = 0; attempt < 5; attempt++)
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ended = 0;
+        try
         {
-            var failure = FailsWithin(() => Prop.Check("Sample.AsyncVoid.LateCallback", d =>
+            var run = Task.Run(() => Prop.Check("Sample.AsyncVoid.LateCallback", d =>
             {
                 IProgress<int> progress = new Progress<int>(_ =>
                 {
-                    Thread.Sleep(50);
-                    throw new InvalidOperationException("thrown after the body returned");
+                    release.Task.Wait(Limit);
+                    Interlocked.Exchange(ref ended, 1);
                 });
                 progress.Report(d.Draw(Small));
             }, new PropertyOptions { Examples = 1 }));
 
-            Assert.IsNotNull(failure.InnerException, $"attempt {attempt}");
-            Assert.IsFalse(Refutations.ByAssertion(failure.InnerException, null), $"attempt {attempt}");
+            Assert.IsTrue(run.Wait(Short), "Check waited for a callback that the body posted.");
+            run.GetAwaiter().GetResult();
+            Assert.AreEqual(0, Volatile.Read(ref ended), "The property ended only after the callback.");
         }
+        finally
+        {
+            release.TrySetResult();
+        }
+    }
+
+    // ---- Q437: 사례 동안만 세고 떨어진다 ----
+
+    /// <summary>테스트 안에서 끝나야 하는 짧은 한도. 끝나지 않는 백그라운드 작업을 기다리는 엔진을 잡는다. 값은 가설이다.</summary>
+    static readonly TimeSpan Short = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// 끝나지 않는 백그라운드 작업. "blocking consumer"는 한 번 기다린 뒤 그 이어서 할 일 안에서 막고 도는 소비자, "periodic refresh"는
+    /// ConfigureAwait(false) 없이 주기적으로 기다리는 갱신이다. 테스트가 끝나면 <paramref name="stop"/>으로 멈춘다.
+    /// </summary>
+    static void StartForever(string loop, CancellationToken stop) =>
+        _ = loop == "blocking consumer" ? ConsumeForever(stop) : RefreshForever(stop);
+
+    static async Task ConsumeForever(CancellationToken stop)
+    {
+        await Task.Yield();
+        while (!stop.IsCancellationRequested) Thread.Sleep(5);
+    }
+
+    static async Task RefreshForever(CancellationToken stop)
+    {
+        while (!stop.IsCancellationRequested) await Task.Delay(5);
+    }
+
+    /// <summary>
+    /// Q437: 본문이 끝나지 않는 백그라운드 작업(주기 갱신 캐시, 메시지 소비자)을 띄워도 property는 끝나고 통과한다. 엔진은 본문이 보낸 콜백을
+    /// 기다리지 않는다. 원래 문맥이 있든 없든, 동기든 async든 같다.
+    /// </summary>
+    [TestMethod]
+    [DataRow("blocking consumer", false, false)]
+    [DataRow("blocking consumer", true, false)]
+    [DataRow("blocking consumer", false, true)]
+    [DataRow("blocking consumer", true, true)]
+    [DataRow("periodic refresh", false, false)]
+    [DataRow("periodic refresh", true, false)]
+    [DataRow("periodic refresh", false, true)]
+    [DataRow("periodic refresh", true, true)]
+    public void Property_that_starts_a_never_ending_background_loop_ends_and_passes(string loop, bool tracked, bool async)
+    {
+        var stop = new CancellationTokenSource();
+        try
+        {
+            var run = Task.Run(() => Under(tracked ? new TrackingContext() : null, () =>
+            {
+                if (async)
+                {
+                    Prop.CheckAsync("Sample.AsyncVoid.ForeverAsync", (d, _) =>
+                    {
+                        d.Draw(Small);
+                        StartForever(loop, stop.Token);
+                        return Task.CompletedTask;
+                    }, new PropertyOptions { Examples = 3 }).GetAwaiter().GetResult();
+                }
+                else
+                {
+                    Prop.Check("Sample.AsyncVoid.Forever", d =>
+                    {
+                        d.Draw(Small);
+                        StartForever(loop, stop.Token);
+                    }, new PropertyOptions { Examples = 3 });
+                }
+
+                return 0;
+            }));
+
+            Assert.IsTrue(run.Wait(Short), $"{loop}: the property did not end while the background loop ran.");
+            Assert.AreEqual(0, run.Result, loop);
+        }
+        finally
+        {
+            stop.Cancel();
+        }
+    }
+
+    static void ObserveLater(Task gate, TaskCompletionSource<SynchronizationContext?> seen) => _ = Observe(gate, seen);
+
+    static async Task Observe(Task gate, TaskCompletionSource<SynchronizationContext?> seen)
+    {
+        await gate;
+        seen.TrySetResult(SynchronizationContext.Current);
+    }
+
+    /// <summary>
+    /// Q437: 세는 문맥은 사례가 끝나면 떨어진다. 사례 동안 잡힌 await의 이어서 할 일이 사례가 끝난 뒤에 돌면, 그때 지금 문맥은 세는 문맥이 아니라
+    /// 원래 문맥(없으면 없음)이다.
+    /// </summary>
+    [TestMethod]
+    [DataRow(false, false)]
+    [DataRow(true, false)]
+    [DataRow(false, true)]
+    [DataRow(true, true)]
+    public async Task Continuation_after_the_case_does_not_see_the_counting_context(bool tracked, bool async)
+    {
+        SynchronizationContext? original = tracked ? new TrackingContext() : null;
+        var gate = new TaskCompletionSource();
+        var seen = new TaskCompletionSource<SynchronizationContext?>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        Under(original, () =>
+        {
+            if (async)
+            {
+                Prop.CheckAsync("Sample.AsyncVoid.DetachedAsync", (d, _) =>
+                {
+                    ObserveLater(gate.Task, seen);
+                    return Task.CompletedTask;
+                }, new PropertyOptions { Examples = 1 }).GetAwaiter().GetResult();
+            }
+            else
+            {
+                Prop.Check("Sample.AsyncVoid.Detached", d => ObserveLater(gate.Task, seen), new PropertyOptions { Examples = 1 });
+            }
+
+            return 0;
+        });
+        gate.SetResult();
+        var current = await seen.Task.WaitAsync(Limit);
+
+        Assert.AreSame(original, current, $"After the case the continuation ran under {current?.GetType().FullName ?? "no context"}.");
+    }
+
+    static void NotifyLater(Task gate, TaskCompletionSource notified) => _ = NotifyAfter(gate, notified);
+
+    static async Task NotifyAfter(Task gate, TaskCompletionSource notified)
+    {
+        await gate;
+        Notify();
+        notified.TrySetResult();
+    }
+
+    /// <summary>
+    /// Q437: 사례가 끝난 뒤 시작한 async void는 셈에 들지 않는다. 앞 사례가 띄운 작업이 다음 사례 도중에 async void를 시작해도 다음 사례는
+    /// 실패하지 않고, 앞 property가 띄운 작업이 다음 property 도중에 시작해도 다음 property는 실패하지 않는다.
+    /// </summary>
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void Async_void_started_after_the_case_ends_is_not_counted(bool tracked)
+    {
+        var run = Task.Run(() => Under(tracked ? new TrackingContext() : null, () =>
+        {
+            var nextCase = new TaskCompletionSource();
+            var startedInNextCase = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var calls = 0;
+            Prop.Check("Sample.AsyncVoid.LateStartCase", d =>
+            {
+                d.Draw(Small);
+                if (++calls == 1) NotifyLater(nextCase.Task, startedInNextCase);
+                else if (calls == 2)
+                {
+                    nextCase.SetResult();
+                    Assert.IsTrue(startedInNextCase.Task.Wait(Limit), "The late async void started.");
+                }
+            }, new PropertyOptions { Examples = 3 });
+
+            var nextProperty = new TaskCompletionSource();
+            var startedInNextProperty = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            Prop.Check("Sample.AsyncVoid.LateStartFirst", d => NotifyLater(nextProperty.Task, startedInNextProperty), new PropertyOptions { Examples = 1 });
+            Prop.Check("Sample.AsyncVoid.LateStartSecond", d =>
+            {
+                d.Draw(Small);
+                nextProperty.TrySetResult();
+                Assert.IsTrue(startedInNextProperty.Task.Wait(Limit), "The late async void started.");
+            }, new PropertyOptions { Examples = 1 });
+            return 0;
+        }));
+
+        Assert.IsTrue(run.Wait(Limit), "The properties did not end in time.");
+        Assert.AreEqual(0, run.Result);
     }
 
     /// <summary>
