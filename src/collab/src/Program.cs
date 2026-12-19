@@ -11,7 +11,8 @@ namespace Proofmark.Cli;
 /// 세션(PROOFMARK_SESSION)이 적힌 파일만 증거로 센다(Q439). 세션 없는 report는 판정하지 않고 사용법 오류다(Q444).
 /// <c>--project &lt;테스트 프로젝트&gt;</c>를 주면 그 폴더의 red 기록(.proofmark/red/)으로 통과가 증명됨인지 가른다. 기록은 읽기만 한다.
 /// <c>--record</c>를 더하면 이번 실행에서 단언으로 반증된 실패를 red 기록으로 쓰고(Q401), <c>--retrofit</c>을 더하면 그 기록에 "retrofit": true(이미 있던 구현에 stub을 바꿔 넣어 얻은 red)를 표시한다.
-/// <c>--no-gates</c>는 관문을 끈다: 증명됨을 내지 않고, 실패가 없으면 2다(Q403). report는 환경 변수를 읽지 않는다.
+/// <c>--no-gates</c>는 관문을 끈다: 증명됨을 내지 않고, 실패가 없으면 2다(Q403). 관문을 끈 실행은 증거를 만들지 않으므로 <c>--record</c>와 함께 주면
+/// 판정하지 않고 사용법 오류다(#113). report는 환경 변수를 읽지 않는다.
 /// 판정이 아닌 끝은 다른 코드다: 사용법 오류 64, 결과 폴더를 믿을 수 없음(읽지 못하는 파일, 두 어셈블리의 같은 ID) 65,
 /// 없는 테스트 프로젝트 폴더 66, red 기록을 쓰지 못함 73.
 /// </summary>
@@ -80,6 +81,7 @@ public static class Program
         }
 
         if (record && project is null) return Usage(stderr, "--record needs --project <test project folder>, where the red records live");
+        if (record && noGates) return Usage(stderr, "--no-gates and --record cannot be given together: a run with the gates off is no evidence, so it writes no red record");
         if (retrofit && !record) return Usage(stderr, "--retrofit marks the red records that --record writes, so it needs --record");
         return Report.Run(new(results, project, record, retrofit, Gates: !noGates, Session: session), stdout, stderr);
     }
