@@ -107,8 +107,11 @@ public static class Prop
                 finally
                 {
                     watch.Exit();
+                    watch.Close();
                 }
 
+                // 본문이 보낸 스레드 풀 콜백이 끝나기를 기다린다. async void를 시작했으면 이미 실패이므로 기다리지 않는다.
+                if (!watch.Started) watch.Drained.GetAwaiter().GetResult();
                 if (run.Settle(error, watch) is { } failure) throw failure;
             }
         }
@@ -124,6 +127,9 @@ public static class Prop
     {
         ArgumentNullException.ThrowIfNull(body);
         var run = PropertyRun.Start(propertyId, options, owner);
+        // 본문의 await가 돌아갈 부른 쪽 문맥(Q435). 엔진 자신은 사례 사이에 그 문맥으로 돌아오지 않는다. 부른 쪽이 단일 스레드 문맥에서
+        // 이 작업을 막고 기다려도 엔진이 교착을 더하지 않는다.
+        var original = AsyncVoidWatch.OriginalOf(SynchronizationContext.Current);
         try
         {
             while (true)
@@ -131,11 +137,10 @@ public static class Prop
                 cancellationToken.ThrowIfCancellationRequested();
                 if (!run.TryNextCase(out var drawer)) break;
                 Exception? error = null;
-                var watch = AsyncVoidWatch.Enter();
+                var watch = AsyncVoidWatch.Enter(original);
                 try
                 {
-                    // 본문의 동기 부분만 이 문맥에서 돈다. 본문이 기다린 뒤의 이어서 할 일은 잡아 둔 이 문맥으로 돌아온다. 엔진은 부른 쪽의
-                    // 문맥으로 돌아와 다음 사례를 돈다(Q435). 스레드에 묶인 문맥이면 다음 사례의 본문도 그 스레드에서 돈다.
+                    // 본문의 동기 부분만 이 문맥에서 돈다. 본문이 기다린 뒤의 이어서 할 일은 잡아 둔 이 문맥으로 돌아온다.
                     Task pending;
                     try
                     {
@@ -146,7 +151,7 @@ public static class Prop
                         watch.Exit();
                     }
 
-                    await pending.ConfigureAwait(true);
+                    await pending.ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
@@ -157,6 +162,8 @@ public static class Prop
                     error = cause;
                 }
 
+                watch.Close();
+                if (!watch.Started) await watch.Drained.ConfigureAwait(false);
                 if (run.Settle(error, watch) is { } failure) throw failure;
             }
         }

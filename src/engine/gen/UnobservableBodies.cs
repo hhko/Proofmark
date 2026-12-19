@@ -101,14 +101,28 @@ internal static class UnobservableBodies
 
     /// <summary>
     /// 본문(블록이나 식, 안쪽 블록 포함, 안쪽 함수 제외)에 선언한 awaitable 형식의 지역 변수 가운데 본문 어디서도(안쪽 함수 포함) 읽지 않는 것이
-    /// 있는가(Q427). 선언은 <see cref="DeclaredLocals"/>다. 대입, 분해 대입, out 인자는 쓰기이고,
+    /// 있는가(Q427). 선언은 <see cref="DeclaredLocals"/>다. 선언 형식이 awaitable이 아니면 초기값이나 대입(=, ??=)한 값의 형식으로 본다. 대입, 분해 대입, out 인자는 쓰기이고,
     /// nameof는 읽기가 아니며, _ = 로 버리는 것은 awaitable을 버리는 것과 같아 읽기가 아니다. 그 밖의 쓰임(인자, 멤버 접근, 필드에 담기, 캡처)은
     /// 관찰했을 수 있으므로 읽기로 본다.
     /// </summary>
     static bool LeavesAwaitableUnread(SyntaxNode body, SemanticModel model, CancellationToken cancellationToken)
     {
-        var locals = DeclaredLocals(body, model, cancellationToken)
-            .Where(x => IsAwaitable(x.Local.Type, x.Node.SpanStart, model))
+        var declared = DeclaredLocals(body, model, cancellationToken).ToList();
+        if (declared.Count == 0) return false;
+
+        // 선언 형식이 awaitable이 아니면(object 등) 담은 값의 형식으로 본다: 초기값이나 =, ??= 의 오른쪽이 awaitable이다.
+        HashSet<ILocalSymbol> holding = [with(SymbolEqualityComparer.Default)];
+        foreach (var assignment in body.DescendantNodes().OfType<AssignmentExpressionSyntax>())
+        {
+            if (assignment.Kind() is not (SyntaxKind.SimpleAssignmentExpression or SyntaxKind.CoalesceAssignmentExpression)) continue;
+            if (Unparenthesized(assignment.Left) is IdentifierNameSyntax && model.GetSymbolInfo(assignment.Left, cancellationToken).Symbol is ILocalSymbol target
+                && IsAwaitable(assignment.Right, model, cancellationToken))
+                holding.Add(target);
+        }
+
+        var locals = declared
+            .Where(x => IsAwaitable(x.Local.Type, x.Node.SpanStart, model) || holding.Contains(x.Local)
+                || (x.Node is VariableDeclaratorSyntax { Initializer.Value: var value } && IsAwaitable(value, model, cancellationToken)))
             .Select(x => x.Local)
             .ToList();
         if (locals.Count == 0) return false;
