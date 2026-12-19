@@ -239,7 +239,7 @@
       "name": "실행과 증거의 계약: 진입점, 생성기, 식별자, 재현 토큰, 리포트",
       "adrs": [
         "ADR draft-engine-entry",
-        "ADR draft-generator-api",
+        "ADR 0024",
         "ADR 0022",
         "ADR 0023"
       ]

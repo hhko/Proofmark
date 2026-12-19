@@ -36,7 +36,7 @@
 | └ #57 | Generate llms.txt and fail the build on drift | 하위 일 | #52 |
 | #37 | Pass doctor and every test on supported OSes | `crit:repo.doctor` | #53, #56, #57 |
 | #38 | Accept the engine entry decision | `ADR draft-engine-entry` | #49, #53 |
-| #39 | Accept the generator API decision | `ADR draft-generator-api` | #48, #53 |
+| #39 | Accept the generator API decision | `ADR 0024` | #48, #53 |
 | #40 | Accept the product identifiers decision | `ADR 0022` | #50 |
 | #41 | Accept the evidence record decision | `ADR 0023` | #52 |
 | #42 | Accept the release publishing decision | `ADR 0021` | #47 |
