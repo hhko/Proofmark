@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
 using System.Security.Cryptography;
@@ -86,6 +87,11 @@ public static class Prop
     }
 
     /// <summary><paramref name="owner"/>는 property를 담은 테스트 어셈블리다. 주면 결과 폴더에 그 빌드의 결과와 ID 목록을 쓴다.</summary>
+    /// <remarks>
+    /// 실패의 스택은 사용자 코드 줄만 남긴다(`ADR draft-engine-entry`). 실패 경로의 엔진 메서드는 [StackTraceHidden]이다. 런타임은 예외를 잡은
+    /// 프레임(그 스택의 마지막 줄)만은 숨기지 않으므로, 사용자에게 보이는 예외는 엔진 프레임에서 잡지 않는다(<see cref="Invoke"/>).
+    /// </remarks>
+    [StackTraceHidden]
     internal static void Check(string propertyId, Action<Drawer> body, PropertyOptions? options = null, Assembly? owner = null)
     {
         ArgumentNullException.ThrowIfNull(body);
@@ -95,14 +101,10 @@ public static class Prop
             while (run.TryNextCase(out var drawer))
             {
                 var watch = AsyncVoidWatch.Enter();
-                Exception? error = null;
+                Exception? error;
                 try
                 {
-                    body(drawer);
-                }
-                catch (Exception cause)
-                {
-                    error = cause;
+                    error = Invoke(body, drawer);
                 }
                 finally
                 {
@@ -118,10 +120,39 @@ public static class Prop
             Refutations.EndCase();
         }
 
-        run.Finish();
+        if (run.Finish() is { } concluded) throw concluded;
     }
 
-    internal static async Task CheckAsync(string propertyId, Func<Drawer, CancellationToken, Task> body, PropertyOptions? options = null, CancellationToken cancellationToken = default, Assembly? owner = null)
+    /// <summary>
+    /// 동기 본문을 사례 하나만큼 돌리고 던진 예외를 돌려준다. 본문은 지금 스레드에서 바로 도는 작업(Task) 안에서 돌아, 예외를 잡는 프레임이
+    /// 엔진이 아니라 런타임의 것이 된다. 실행 문맥은 넘기지 않으므로 작업이 그것을 바꿔 끼우지 않고, 본문이 바꾼 AsyncLocal 값은 그대로 남는다.
+    /// </summary>
+    static Exception? Invoke(Action<Drawer> body, Drawer drawer)
+    {
+        Task once;
+        if (ExecutionContext.IsFlowSuppressed()) once = Once(body, drawer);
+        else
+            using (ExecutionContext.SuppressFlow())
+                once = Once(body, drawer);
+
+        once.RunSynchronously(TaskScheduler.Default);
+        return once.Exception?.InnerException;
+
+        static Task Once(Action<Drawer> body, Drawer drawer) =>
+            new([StackTraceHidden] () => body(drawer), TaskCreationOptions.DenyChildAttach);
+    }
+
+    /// <summary>
+    /// 실패는 던지지 않고 작업의 결과로 넘긴다. async 메서드 안에서 던진 예외는 그 메서드가 잡아 작업에 담으므로 그 프레임이 스택에 남는다.
+    /// 던진 적 없는 실패를 담은 작업은 부른 쪽이 기다릴 때 처음 던져져, 스택이 사용자 코드에서 시작한다.
+    /// </summary>
+    [StackTraceHidden]
+    internal static Task CheckAsync(string propertyId, Func<Drawer, CancellationToken, Task> body, PropertyOptions? options = null, CancellationToken cancellationToken = default, Assembly? owner = null) =>
+        RunAsync(propertyId, body, options, cancellationToken, owner).ContinueWith(
+            static run => run.IsCompletedSuccessfully && run.Result is { } failure ? Task.FromException(failure) : run,
+            CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default).Unwrap();
+
+    static async Task<PropertyFailedException?> RunAsync(string propertyId, Func<Drawer, CancellationToken, Task> body, PropertyOptions? options, CancellationToken cancellationToken, Assembly? owner)
     {
         ArgumentNullException.ThrowIfNull(body);
         var run = PropertyRun.Start(propertyId, options, owner);
@@ -149,7 +180,10 @@ public static class Prop
                         watch.Exit();
                     }
 
-                    await pending.ConfigureAwait(false);
+                    // 본문의 실패를 다시 던지지 않고 꺼낸다. 다시 던지면 이 메서드의 프레임이 그 스택에 붙는다. 취소는 예전처럼 던져 아래에서 가른다.
+                    await pending.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                    if (pending.IsFaulted) error = pending.Exception.InnerException;
+                    else pending.GetAwaiter().GetResult();
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
@@ -163,13 +197,13 @@ public static class Prop
 
                 // 사례가 끝났다. 세는 문맥은 떨어지고, 본문이 보낸 콜백은 기다리지 않는다(Q437).
                 watch.Detach();
-                if (run.Settle(error, watch) is { } failure) throw failure;
+                if (run.Settle(error, watch) is { } failure) return failure;
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             // 찾은 실패를 줄이던 중이면 다음 후보를 돌리지 않고 그때까지 줄인 실패로 끝난다. 찾은 실패는 취소로 잃지 않는다.
-            if (run.Shrinking) throw run.Conclude();
+            if (run.Shrinking) return run.Conclude();
             run.Cancelled();
             throw;
         }
@@ -178,7 +212,7 @@ public static class Prop
             Refutations.EndCase();
         }
 
-        run.Finish();
+        return run.Finish();
     }
 
     /// <summary>property ID의 기본 seed: ID의 UTF-8 바이트를 SHA-256으로 해시한 앞 8바이트(리틀 엔디언). 머신과 프로세스에 관계없이 같다.</summary>
@@ -515,15 +549,15 @@ internal sealed class PropertyRun
 
     /// <summary>
     /// 사례를 다 돌았다. 실패를 찾아 줄였으면 그 실패를 던진다. 검사한 사례가 있으면 통과를 적는다. 검사한 사례가 하나도 없으면 증거가 없으므로
-    /// 테스트를 실패시키고, 결과에는 거부(rejected)로 적는다.
+    /// 테스트를 실패시키고, 결과에는 거부(rejected)로 적는다. 실패는 던지지 않고 돌려준다. 부른 쪽이 던질 자리를 정한다.
     /// </summary>
-    public void Finish()
+    public PropertyFailedException? Finish()
     {
-        if (shrinker is not null) throw Conclude();
+        if (shrinker is not null) return Conclude();
         if (passed > 0)
         {
             Record(new(PropertyId, PropertyResult.Passed, Stale: stale, Seed: RecordedSeed, CodeHash: codeHash));
-            return;
+            return null;
         }
 
         var reasons = string.Join(", ", discards.Select(d => string.Create(CultureInfo.InvariantCulture, $"{d.Key} {d.Value}")));
@@ -531,7 +565,7 @@ internal sealed class PropertyRun
             string.Create(CultureInfo.InvariantCulture, $"Property {PropertyId} checked no case (seed {Seed}): all {attempts} cases were discarded ({reasons})."),
             null);
         RecordQuietly(new(PropertyId, PropertyResult.Rejected, Stale: stale, Seed: RecordedSeed));
-        throw failure;
+        return failure;
     }
 
     /// <summary>취소되어 끝내지 못했다. 통과도 실패도 아닌 남은 작업이다.</summary>
