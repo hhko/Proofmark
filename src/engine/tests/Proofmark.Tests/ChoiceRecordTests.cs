@@ -5,7 +5,7 @@ namespace Proofmark.Tests;
 /// <summary>
 /// 선택 기록: 생성 중 내린 선택의 기록이고, 재생하면 같은 값이 나온다(ADR 0003).
 /// 기록은 한 줄짜리 순서만 가정하지 않는다. 갈래(lane)마다 따로 순서를 두어, 병렬 테스트의 스케줄 결정이
-/// 같은 기록의 다른 갈래에 들어갈 수 있다(ADR draft-generator-api, ADR draft-parallel-determinism).
+/// 같은 기록의 다른 갈래에 들어갈 수 있다(ADR 0024, ADR draft-parallel-determinism).
 /// </summary>
 [TestClass]
 public sealed class ChoiceRecordTests
@@ -111,7 +111,7 @@ public sealed class ChoiceRecordTests
         CollectionAssert.AreEqual(original, again);
     }
 
-    /// <summary>Draw 한 번마다 엔진이 구간을 열고 닫는다(ADR draft-generator-api의 "구간은 자동"). 축소가 이 구간을 단위로 지운다.</summary>
+    /// <summary>Draw 한 번마다 엔진이 구간을 열고 닫는다(ADR 0024의 "구간은 자동"). 축소가 이 구간을 단위로 지운다.</summary>
     [TestMethod]
     public void Each_draw_records_a_span_and_nested_draws_nest()
     {

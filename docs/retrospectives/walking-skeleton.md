@@ -36,7 +36,7 @@
 | └ #57 | Generate llms.txt and fail the build on drift | 하위 일 | #52 |
 | #37 | Pass doctor and every test on supported OSes | `crit:repo.doctor` | #53, #56, #57 |
 | #38 | Accept the engine entry decision | `ADR draft-engine-entry` | #49, #53 |
-| #39 | Accept the generator API decision | `ADR draft-generator-api` | #48, #53 |
+| #39 | Accept the generator API decision | `ADR 0024` | #48, #53 |
 | #40 | Accept the product identifiers decision | `ADR 0022` | #50 |
 | #41 | Accept the evidence record decision | `ADR 0023` | #52 |
 | #42 | Accept the release publishing decision | `ADR 0021` | #47 |
@@ -104,6 +104,7 @@
 | 2026-12-20 | #113 | 메인테이너가 관문을 끈 실행의 red 기록 거부가 문제인지 물었다. 확인해 보니 red 기록은 관문과 관계없이 같은 바이트라, #113은 거짓 증거를 막은 것이 아니라 결정 문장을 글자대로 지킨 변경이었다. PR #114의 배경은 위험을 과장했다 | 동작은 둔다(관문을 끄면 어떤 증거도 없다는 한 줄 규칙, 비용은 다시 한 번 돌리기). 결정 문장에 red 기록을 명시했다 |
 | 2026-12-20 | #116 | 실제 튜토리얼의 스택에서 엔진 프레임을 세니 0이었다. 이 머신의 .NET은 스택 줄을 `at`이 아니라 `위치`로 시작해, 스택을 하나도 보지 못한 0이었다. 메인테이너도 같은 점을 짚었다 | 출력 전체를 받아 다시 세니 조건대로 하나였고, 그 실행만 근거로 썼다. 무엇이 없다고 셀 때는 셀 대상이 출력에 있는지 먼저 본다 |
 | 2026-12-20 | #41 | 수락한 뒤 옛 이름을 저장소 전체에서 찾다가, `adr accept`와 `refs check`가 MSBuild 파일을 보지 않아 죽은 참조가 검사를 통과한 것을 찾았다 | 제품 쪽 두 곳을 손으로 고치고 holdout 52번에 적었다. 남은 수락(#38, #39)도 명령 뒤에 저장소 전체를 찾아 확인한다 |
+| 2026-12-20 | #39 | 초안을 구현과만 대조하고 수락 커밋까지 만든 뒤, 완료 조건을 체크하려다 초안이 "확정할 때 항목마다 고칠지 정한다"고 남긴 튜토리얼 기록 넷이 정해지지 않은 것을 찾았다. 그대로 동결하면 빈 약속이 남을 뻔했다 | push 전이라 수락을 되돌리고 넷을 정했다(Q452~Q455). 목록의 모양은 두 방식을 돌려 보고 정했다. 수락 전 대조에는 초안이 스스로 건 확정 조건도 넣는다 |
 
 ## 닫을 때 계산할 것
 
