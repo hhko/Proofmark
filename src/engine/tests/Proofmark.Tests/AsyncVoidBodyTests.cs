@@ -946,6 +946,135 @@ public sealed class AsyncVoidBodyTests
         Assert.AreEqual(0, run.Result);
     }
 
+    // ---- Q443: 셈하는 문맥은 자신이 센 async void의 예외만 잡는다 ----
+
+    /// <summary>센 async void. 던지기 직전에 <paramref name="throwing"/>을 알리고 <paramref name="own"/>을 던진다.</summary>
+    static async void ThrowsOwn(Exception own, TaskCompletionSource throwing, bool later)
+    {
+        if (later) await Task.Delay(20);
+        throwing.TrySetResult();
+        throw own;
+    }
+
+    static void StartOwn(Exception own, TaskCompletionSource throwing, bool later) => ThrowsOwn(own, throwing, later);
+
+    /// <summary>
+    /// 지금 문맥을 잡아 async void가 아닌 콜백을 보낸다. 콜백은 돌 때 <paramref name="unrelated"/>를 던진다. <paramref name="afterCase"/>면
+    /// 사례가 끝난 뒤에 보낸다.
+    /// </summary>
+    static void PostUnrelated(Exception unrelated, bool afterCase)
+    {
+        var context = SynchronizationContext.Current!;
+        if (!afterCase) context.Post(static e => throw (Exception)e!, unrelated);
+        else _ = Task.Delay(200).ContinueWith(_ => context.Post(static e => throw (Exception)e!, unrelated), TaskScheduler.Default);
+    }
+
+    public static IEnumerable<object[]> OwnAndUnrelated() =>
+    [
+        ["async void throws at once, callback posted during the case", false, false],
+        ["async void throws later, callback posted during the case", true, false],
+        ["async void throws at once, callback posted after the case", false, true],
+        ["async void throws later, callback posted after the case", true, true],
+    ];
+
+    /// <summary>
+    /// Q443: 한 사례가 던지는 async void를 시작하고, 잡은 문맥으로 따로 던지는 콜백도 보낸다. async void의 예외는 원래 문맥에 가지 않고, 다른
+    /// 콜백의 예외는 그 인스턴스 그대로 원래 문맥에 간다. 같은 사례가 async void를 시작했어도 다른 콜백의 예외를 숨기지 않는다.
+    /// </summary>
+    [TestMethod]
+    [DynamicData(nameof(OwnAndUnrelated))]
+    public void Only_the_counted_async_void_exception_is_kept_from_the_original_context(string shape, bool later, bool afterCase)
+    {
+        var outer = new TrackingContext();
+        var own = new InvalidOperationException("thrown by the counted async void");
+        var unrelated = new InvalidOperationException("thrown by an unrelated callback");
+        var throwing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var failure = FailsWithin(() => Under(outer, () =>
+        {
+            Prop.Check("Sample.AsyncVoid.OwnAndUnrelated", d =>
+            {
+                d.Draw(Small);
+                StartOwn(own, throwing, later);
+                PostUnrelated(unrelated, afterCase);
+            }, new PropertyOptions { Examples = 1 });
+            return 0;
+        }));
+
+        AssertAsyncVoid(failure, "Sample.AsyncVoid.OwnAndUnrelated", 0, shape);
+        Assert.IsTrue(SpinWait.SpinUntil(() => outer.Errors.Contains(unrelated), Limit),
+            $"{shape}: the unrelated callback's exception did not reach the original context. Got: {string.Join(", ", outer.Errors.Select(e => e.Message))}");
+        Assert.IsTrue(throwing.Task.Wait(Limit), $"{shape}: the async void threw.");
+        Thread.Sleep(500);
+        Assert.DoesNotContain(own, outer.Errors, $"{shape}: the counted async void's exception was forwarded to the original context.");
+        Assert.AreEqual(1, outer.Errors.Count(e => ReferenceEquals(e, unrelated)), $"{shape}: the unrelated exception reached the original context once.");
+    }
+
+    public static IEnumerable<object[]> Originals() =>
+    [
+        ["with an original context", true],
+        ["without an original context", false],
+    ];
+
+    /// <summary>
+    /// Q443, 셈하는 문맥 자체에서: 센 async void의 예외는 사례가 끝난 뒤(Detach 뒤)에 던져도 그 문맥이 잡아 남긴다(<see cref="AsyncVoidWatch.Swallowed"/>).
+    /// 같은 사례에 Send로 보낸 다른 콜백의 예외는 남기지 않고 Proofmark가 없을 때처럼 지나간다. 원래 문맥이 있으면 그 문맥이 받고, 없으면
+    /// Send를 부른 코드가 받는다. 원래 문맥이 없을 때 Post로 보낸 콜백의 예외는 스레드 풀에서 프로세스를 죽이므로 Send로만 본다.
+    /// </summary>
+    [TestMethod]
+    [DynamicData(nameof(Originals))]
+    public void Counting_context_records_only_its_async_void_exception(string shape, bool withOriginal)
+    {
+        var outer = withOriginal ? new TrackingContext() : null;
+        var own = new InvalidOperationException("thrown by the counted async void");
+        var unrelated = new InvalidOperationException("thrown by an unrelated callback");
+        var throwing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Exception? sent = null;
+
+        var run = Task.Run(() =>
+        {
+            var watch = AsyncVoidWatch.Enter(outer);
+            try
+            {
+                StartOwn(own, throwing, later: true);
+                try
+                {
+                    watch.Send(static e => throw (Exception)e!, unrelated);
+                }
+                catch (Exception error)
+                {
+                    sent = error;
+                }
+            }
+            finally
+            {
+                watch.Exit();
+                watch.Detach();
+            }
+
+            return watch;
+        });
+        Assert.IsTrue(run.Wait(Limit), $"{shape}: the case ended.");
+        var watch = run.Result;
+
+        Assert.IsTrue(watch.Started, $"{shape}: the async void start was counted.");
+        if (outer is null) Assert.AreSame(unrelated, sent, $"{shape}: Send must let the unrelated callback's exception reach its caller.");
+        else
+        {
+            Assert.IsNull(sent, $"{shape}: the original context handles what Send forwards.");
+            Assert.Contains(unrelated, outer.Errors, $"{shape}: the unrelated callback's exception did not reach the original context.");
+        }
+
+        Assert.IsTrue(throwing.Task.Wait(Limit), $"{shape}: the async void threw.");
+        Assert.IsTrue(SpinWait.SpinUntil(() => watch.Swallowed is not null, Limit), $"{shape}: the async void's exception was not recorded.");
+        Assert.AreSame(own, watch.Swallowed, $"{shape}: the record must be the async void's own exception, not the unrelated one.");
+        if (outer is not null)
+        {
+            Thread.Sleep(500);
+            Assert.DoesNotContain(own, outer.Errors, $"{shape}: the counted async void's exception was forwarded to the original context.");
+        }
+    }
+
     /// <summary>
     /// UI 문맥처럼 전용 스레드 하나에서 일을 도는 문맥. Post, Send, async void의 시작과 끝을 세고, 돌린 일의 예외를 모아 둔다.
     /// <see cref="Invoke{T}"/>는 세지 않고 그 스레드에 일을 넣는다.
