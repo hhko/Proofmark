@@ -70,6 +70,7 @@ public static class Prop
     /// property 하나를 검사한다. 본문은 <see cref="Drawer.Draw{T}"/>로 입력을 뽑고, 실패하면 예외를 던진다.
     /// [Proposition] 메서드 본문에서 부르면 소스 생성기가 이 호출을 가로채 그 메서드의 property ID와 함께 엔진에 넘긴다.
     /// 가로채지 않은 호출(리플렉션, 델리게이트, 메서드 그룹)은 ID가 없으므로 멈춘다.
+    /// 사례를 도는 동안 본문이 async void 메서드를 시작하면 그 끝과 실패를 볼 수 없으므로, 그 사례에서 단언이 아닌 실패로 끝난다(CheckAsync도 같다).
     /// </summary>
     public static void Check(Action<Drawer> body, PropertyOptions? options = null)
     {
@@ -93,19 +94,23 @@ public static class Prop
         {
             while (run.TryNextCase(out var drawer))
             {
+                var watch = AsyncVoidWatch.Enter();
+                Exception? error = null;
                 try
                 {
                     body(drawer);
-                    run.Passed();
-                }
-                catch (DiscardedCaseException discarded)
-                {
-                    run.Discarded(discarded.Reason);
                 }
                 catch (Exception cause)
                 {
-                    if (run.Failed(cause) is { } failure) throw failure;
+                    error = cause;
                 }
+                finally
+                {
+                    watch.Exit();
+                    watch.Detach();
+                }
+
+                if (run.Settle(error, watch) is { } failure) throw failure;
             }
         }
         finally
@@ -120,29 +125,45 @@ public static class Prop
     {
         ArgumentNullException.ThrowIfNull(body);
         var run = PropertyRun.Start(propertyId, options, owner);
+        // 본문의 await가 돌아갈 부른 쪽 문맥(Q435). 엔진 자신은 사례 사이에 그 문맥으로 돌아오지 않는다. 부른 쪽이 단일 스레드 문맥에서
+        // 이 작업을 막고 기다려도 엔진이 교착을 더하지 않는다.
+        var original = AsyncVoidWatch.OriginalOf(SynchronizationContext.Current);
         try
         {
             while (true)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (!run.TryNextCase(out var drawer)) break;
+                Exception? error = null;
+                var watch = AsyncVoidWatch.Enter(original);
                 try
                 {
-                    await body(drawer, cancellationToken).ConfigureAwait(false);
-                    run.Passed();
-                }
-                catch (DiscardedCaseException discarded)
-                {
-                    run.Discarded(discarded.Reason);
+                    // 본문의 동기 부분만 이 문맥에서 돈다. 본문이 기다린 뒤의 이어서 할 일은 잡아 둔 이 문맥으로 돌아온다.
+                    Task pending;
+                    try
+                    {
+                        pending = body(drawer, cancellationToken);
+                    }
+                    finally
+                    {
+                        watch.Exit();
+                    }
+
+                    await pending.ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
+                    watch.Detach();
                     throw;
                 }
                 catch (Exception cause)
                 {
-                    if (run.Failed(cause) is { } failure) throw failure;
+                    error = cause;
                 }
+
+                // 사례가 끝났다. 세는 문맥은 떨어지고, 본문이 보낸 콜백은 기다리지 않는다(Q437).
+                watch.Detach();
+                if (run.Settle(error, watch) is { } failure) throw failure;
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -306,6 +327,26 @@ internal sealed class PropertyRun
 
     /// <summary>재생한 사례가 토큰의 기록을 그대로 썼는가. 재생한 사례가 아니면 true.</summary>
     bool Fits => !caseIsReplay || replay!.Fits(source!.Record);
+
+    /// <summary>
+    /// 사례 하나의 끝. 던질 예외를 돌려준다. async void를 시작한 사례는 본문이 통과했든, 버려졌든, 단언으로 실패했든 단언이 아닌 실패다(Q428).
+    /// 그 async void의 끝과 실패를 property가 보지 못하므로, 통과도 red도 증거가 아니다.
+    /// </summary>
+    public PropertyFailedException? Settle(Exception? error, AsyncVoidWatch watch)
+    {
+        if (watch.Started) return Failed(AsyncVoidWatch.Failure(error));
+        switch (error)
+        {
+            case null:
+                Passed();
+                return null;
+            case DiscardedCaseException discarded:
+                Discarded(discarded.Reason);
+                return null;
+            default:
+                return Failed(error);
+        }
+    }
 
     public void Passed()
     {
