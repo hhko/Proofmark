@@ -3,11 +3,16 @@ using System.Text;
 namespace Proofmark.Cli;
 
 /// <summary>
-/// CLI 진입점. <c>report --results &lt;폴더&gt;</c>는 그 폴더의 ID 목록과 같은 빌드의 결과 파일을 모아 JSON 리포트 하나를
+/// CLI 진입점. 명령은 둘이다.
+/// <c>test [--record] [--results &lt;폴더&gt;] [-- &lt;dotnet test 인자&gt;]</c>는 이번 실행을 연다(Q444): 새 세션으로 dotnet test를 돌리고, 그 세션만
+/// <c>report --session</c>과 똑같이 판정한다(<see cref="TestCommand"/>).
+/// <c>report --results &lt;폴더&gt; --session &lt;값&gt;</c>은 그 폴더의 ID 목록과 같은 빌드, 같은 세션의 결과 파일을 모아 JSON 리포트 하나를
 /// 표준 출력에 쓰고, 종료 코드로 판정을 알린다: 0 모두 증명됨, 1 실패(거부 포함), 2 남은 작업. 진단은 표준 오류에 쓴다.
-/// <c>--project &lt;테스트 프로젝트&gt;</c>를 주면 그 폴더의 red 기록(.proofmark/red/)으로 통과가 증명됨인지 가른다. 기록은 읽기만 한다(CI가 이렇게 부른다).
+/// 세션(PROOFMARK_SESSION)이 적힌 파일만 증거로 센다(Q439). 세션 없는 report는 판정하지 않고 사용법 오류다(Q444).
+/// <c>--project &lt;테스트 프로젝트&gt;</c>를 주면 그 폴더의 red 기록(.proofmark/red/)으로 통과가 증명됨인지 가른다. 기록은 읽기만 한다.
 /// <c>--record</c>를 더하면 이번 실행에서 단언으로 반증된 실패를 red 기록으로 쓰고(Q401), <c>--retrofit</c>을 더하면 그 기록에 "retrofit": true(이미 있던 구현에 stub을 바꿔 넣어 얻은 red)를 표시한다.
-/// <c>--no-gates</c>는 관문을 끈다: 증명됨을 내지 않고, 실패가 없으면 2다(Q403). 환경 변수는 동작을 바꾸지 않는다.
+/// <c>--no-gates</c>는 관문을 끈다: 증명됨을 내지 않고, 실패가 없으면 2다(Q403). 관문을 끈 실행은 증거를 만들지 않으므로 <c>--record</c>와 함께 주면
+/// 판정하지 않고 사용법 오류다(#113). report는 환경 변수를 읽지 않는다.
 /// 판정이 아닌 끝은 다른 코드다: 사용법 오류 64, 결과 폴더를 믿을 수 없음(읽지 못하는 파일, 두 어셈블리의 같은 ID) 65,
 /// 없는 테스트 프로젝트 폴더 66, red 기록을 쓰지 못함 73.
 /// </summary>
@@ -28,9 +33,11 @@ public static class Program
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(stdout);
         ArgumentNullException.ThrowIfNull(stderr);
-        if (args.Count == 0 || args[0] != "report") return Usage(stderr, args.Count == 0 ? "no command given" : $"unknown command '{args[0]}'");
+        if (args.Count == 0) return Usage(stderr, "no command given");
+        if (args[0] == "test") return Test(args, stdout, stderr);
+        if (args[0] != "report") return Usage(stderr, $"unknown command '{args[0]}'");
 
-        string? results = null, project = null;
+        string? results = null, project = null, session = null;
         bool record = false, retrofit = false, noGates = false;
         for (var i = 1; i < args.Count; i++)
         {
@@ -43,6 +50,9 @@ public static class Program
                 case "--project" when project is null && hasValue:
                     project = args[++i];
                     break;
+                case "--session" when session is null && hasValue:
+                    session = args[++i];
+                    break;
                 case "--record" when !record:
                     record = true;
                     break;
@@ -54,6 +64,8 @@ public static class Program
                     break;
                 case "--results" or "--project":
                     return Usage(stderr, $"{args[i]} needs one folder, given once");
+                case "--session":
+                    return Usage(stderr, "--session needs one non-empty value, given once");
                 case "--record" or "--retrofit" or "--no-gates":
                     return Usage(stderr, $"{args[i]} is given twice");
                 default:
@@ -62,14 +74,55 @@ public static class Program
         }
 
         if (results is null) return Usage(stderr, "report needs --results <folder>");
+        if (session is null)
+        {
+            return Usage(stderr, "report judges only the results of one session, so it needs --session <id>. "
+                + "To run the tests and judge them, use proofmark test: it opens a new session and judges only that session");
+        }
+
         if (record && project is null) return Usage(stderr, "--record needs --project <test project folder>, where the red records live");
+        if (record && noGates) return Usage(stderr, "--no-gates and --record cannot be given together: a run with the gates off is no evidence, so it writes no red record");
         if (retrofit && !record) return Usage(stderr, "--retrofit marks the red records that --record writes, so it needs --record");
-        return Report.Run(new(results, project, record, retrofit, Gates: !noGates), stdout, stderr);
+        return Report.Run(new(results, project, record, retrofit, Gates: !noGates, Session: session), stdout, stderr);
+    }
+
+    /// <summary>
+    /// test의 인자: <c>--</c> 앞에서 --record와 --results만 받는다. <c>--</c> 뒤는 dotnet test에 그대로 넘긴다. 사용법 오류면 dotnet test를 돌리지 않는다.
+    /// </summary>
+    static int Test(IReadOnlyList<string> args, TextWriter stdout, TextWriter stderr)
+    {
+        string? results = null;
+        var record = false;
+        var i = 1;
+        for (; i < args.Count && args[i] != "--"; i++)
+        {
+            var hasValue = i + 1 < args.Count && args[i + 1].Length > 0 && args[i + 1] != "--";
+            switch (args[i])
+            {
+                case "--results" when results is null && hasValue:
+                    results = args[++i];
+                    break;
+                case "--record" when !record:
+                    record = true;
+                    break;
+                case "--results":
+                    return Usage(stderr, "--results needs one folder, given once");
+                case "--record":
+                    return Usage(stderr, "--record is given twice");
+                default:
+                    return Usage(stderr, $"proofmark test takes only --record and --results before --, not '{args[i]}'. Give dotnet test arguments after --");
+            }
+        }
+
+        List<string> testArgs = [.. args.Skip(i + 1)];
+        return TestCommand.Run(new(results, record, testArgs), stdout, stderr);
     }
 
     static int Usage(TextWriter stderr, string problem)
     {
-        stderr.Write($"proofmark: {problem}.\nUsage: proofmark report --results <folder> [--project <test project folder> [--record [--retrofit]]] [--no-gates]\n");
+        stderr.Write($"proofmark: {problem}.\n"
+            + "Usage: proofmark report --results <folder> --session <id> [--project <test project folder> [--record [--retrofit]]] [--no-gates]\n"
+            + "       proofmark test [--record] [--results <folder>] [-- <dotnet test arguments>]\n");
         return ExitCodes.Usage;
     }
 }

@@ -141,7 +141,7 @@ public sealed class ThreeCaseTests
                 using var build = Of(product, (SumId, body));
                 build.RunInto(results.FullName);
 
-                var (exitCode, stdout, stderr) = CliProcess(["report", "--results", results.FullName, "--project", project.FullName]);
+                var (exitCode, stdout, stderr) = CliProcess(["report", "--results", results.FullName, "--project", project.FullName, "--session", Session]);
 
                 Assert.AreEqual(expected, exitCode, $"{name}: {System.Text.Encoding.UTF8.GetString(stdout)}\n{stderr}");
             });

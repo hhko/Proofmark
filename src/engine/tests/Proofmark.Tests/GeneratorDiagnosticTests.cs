@@ -808,6 +808,33 @@ public sealed partial class GeneratorDiagnosticTests
     }
 
     /// <summary>
+    /// Q442(#80): 분석기를 끈 빌드(RunAnalyzers=false, RunAnalyzersDuringBuild=false)에서는 분석기의 PMG011만 빠지고, 생성기가 내는 규칙(여기서는
+    /// PMG003, PMG009)은 그대로 오류다. 생성기는 분석기를 끈 빌드에서도 돌기 때문이다. 분석기 없이 빠지는 PMG011은 리포트가 그 빌드의 결과를
+    /// 증거로 세지 않아 막는다(판정 장비의 CleanRunTests).
+    /// </summary>
+    [TestMethod]
+    [DataRow("RunAnalyzers")]
+    [DataRow("RunAnalyzersDuringBuild")]
+    public void Generator_rules_still_fail_a_build_without_analyzers(string property)
+    {
+        var source = Props("""
+            [Proposition]
+                public void P() => Prop.Check(async d => { await Task.Yield(); });
+
+                [Proposition]
+                public void Q() { }
+
+                public void Run() => PropertyEntry.Check("orders.total", d => { }, null);
+            """);
+
+        var build = Sample.CompileWithBuildProperties([(Sample.DefaultPath, source)], new Dictionary<string, string> { [property] = "false" });
+
+        Assert.IsFalse(build.Diagnostics.Any(d => d.Id == HiddenEntry), "Precondition: the analyzer did not run.\n" + string.Join("\n", build.Diagnostics));
+        foreach (var id in (string[])[AsyncBodyToCheck, NoCall])
+            Assert.IsTrue(build.Diagnostics.Any(d => d.Id == id && d.Severity == DiagnosticSeverity.Error && !d.IsSuppressed), $"{id}: {string.Join("\n", build.Diagnostics)}");
+    }
+
+    /// <summary>
     /// PMG011은 다른 소스 생성기가 만든 코드도 본다. Proofmark 생성기의 구문 공급자는 다른 생성기의 출력을 보지 못하므로, 사용자가
     /// 작은 생성기 하나로 숨긴 진입점을 불러 아무 ID에나 증거를 쓸 수 있었다. 리플렉션과 달리 컴파일이 보는 코드라 막을 수 있다.
     /// </summary>

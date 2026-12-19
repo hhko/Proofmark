@@ -213,7 +213,7 @@
       "milestone": "0.1.0",
       "question": "튜토리얼의 코드가 지금도 동작하는가?",
       "definition": "tutorials의 모든 코드 조각이 같은 튜토리얼 폴더의 코드에서 오고, 튜토리얼과 examples의 코드가 CI에서 빌드, 실행된다",
-      "definitionVersion": 3,
+      "definitionVersion": 4,
       "instrument": ".github/workflows/ci.yml",
       "baseline": null,
       "subjectRequired": false,
@@ -239,6 +239,13 @@
           "from": "docs/tutorials의 모든 코드 조각이 examples에서 끌어온 것이고, CI에서 빌드, 실행된다",
           "to": "tutorials의 모든 코드 조각이 같은 튜토리얼 폴더의 코드에서 오고, 튜토리얼과 examples의 코드가 CI에서 빌드, 실행된다",
           "reason": "튜토리얼의 글과 코드를 tutorials/<ID>/에 함께 두기로 했다(Q422, ADR 0007의 지역성). 통합 예제 examples도 CI에서 돈다"
+        },
+        {
+          "date": "2026-12-19",
+          "field": "definitionVersion",
+          "from": "3",
+          "to": "4",
+          "reason": "tutorial run이 dotnet test와 report 대신 proofmark test로 돈다. 단계마다 새 세션과 빈 결과 폴더에서 그 실행의 결과만 판정하므로, 앞 단계의 통과가 다음 단계의 증거가 되지 않는다(Q444)"
         }
       ]
     },

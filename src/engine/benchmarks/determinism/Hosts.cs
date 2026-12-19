@@ -133,7 +133,9 @@ public static class Hosts
                 "test", "--project", project, "--no-build", .. Property(variation.Output), "--results-directory", Path.Combine(folder, host + "-test-results"),
                 .. variation.Arguments,
             ]);
+            // 리포트는 세션의 결과만 판정하므로(Q444) 측정의 고정 세션으로 돈다. 바깥 환경의 세션은 넘기지 않는다.
             info.Environment.Remove("PROOFMARK_REPLAY");
+            info.Environment[Measurement.SessionVariable] = Measurement.Session;
             info.Environment[Measurement.ResultsVariable] = results;
             var (code, stdout, stderr) = Program.Execute(info);
             if (code != TestsFailed)
@@ -198,7 +200,7 @@ public static class Hosts
         order = string.Join(",", resultFiles.OrderBy(f => f.LastWriteTimeUtc).ThenBy(f => f.Name, StringComparer.Ordinal).Select(f => f.Name));
 
         using var report = new StringWriter(CultureInfo.InvariantCulture);
-        var reportCode = Cli.Program.Run(["report", "--results", results, "--no-gates"], report, TextWriter.Null);
+        var reportCode = Cli.Program.Run(["report", "--results", results, "--no-gates", "--session", Measurement.Session], report, TextWriter.Null);
         snapshot["(report JSON)"] = Utf8.GetBytes(report.ToString());
         snapshot["(exit codes)"] = Utf8.GetBytes(string.Create(CultureInfo.InvariantCulture, $"dotnet test {testCode}\nreport {reportCode}\n"));
         return snapshot;

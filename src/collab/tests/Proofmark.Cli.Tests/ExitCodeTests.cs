@@ -178,19 +178,19 @@ public sealed class ExitCodeTests
 
     /// <summary>
     /// report는 결과 폴더를 반드시 받는다(Q384). 없으면 사용법 오류다. --record는 --project와 함께만(Q401), --retrofit은 --record와 함께만
-    /// 쓴다(초안 밖 가정).
+    /// 쓴다(초안 밖 가정). 세션 없는 report도 사용법 오류이므로(Q444), 다른 까닭을 보는 줄은 --session을 준다.
     /// </summary>
     [TestMethod]
     [DataRow("frobnicate")]
     [DataRow("report")]
     [DataRow("report", "--frobnicate")]
     [DataRow("report", "--results")]
-    [DataRow("report", "--project", "folder")]
+    [DataRow("report", "--project", "folder", "--session", "s")]
     [DataRow("report", "--results", "folder", "--project")]
-    [DataRow("report", "--results", "folder", "--project", "a", "--project", "b")]
-    [DataRow("report", "--results", "folder", "--record")]
-    [DataRow("report", "--results", "folder", "--retrofit")]
-    [DataRow("report", "--results", "folder", "--project", "folder", "--retrofit")]
+    [DataRow("report", "--results", "folder", "--project", "a", "--project", "b", "--session", "s")]
+    [DataRow("report", "--results", "folder", "--record", "--session", "s")]
+    [DataRow("report", "--results", "folder", "--retrofit", "--session", "s")]
+    [DataRow("report", "--results", "folder", "--project", "folder", "--retrofit", "--session", "s")]
     public void Usage_error_exits_with_a_code_that_is_not_a_verdict(params string[] args)
     {
         var run = RunCli(args);
@@ -205,8 +205,8 @@ public sealed class ExitCodeTests
     /// --stub을 보이지 않는다.
     /// </summary>
     [TestMethod]
-    [DataRow("report", "--results", "folder", "--project", "folder", "--record", "--stub")]
-    [DataRow("report", "--results", "folder", "--stub")]
+    [DataRow("report", "--results", "folder", "--project", "folder", "--record", "--stub", "--session", "s")]
+    [DataRow("report", "--results", "folder", "--stub", "--session", "s")]
     public void Old_stub_switch_is_an_unknown_argument_and_exits_64(params string[] args)
     {
         var run = RunCli(args);
@@ -236,7 +236,7 @@ public sealed class ExitCodeTests
                     build.RunInto(directory.FullName);
                 }
 
-                var (exitCode, _, stderr) = CliProcess(["report", "--results", directory.FullName]);
+                var (exitCode, _, stderr) = CliProcess(["report", "--results", directory.FullName, "--session", Session]);
 
                 Assert.AreEqual(expected, exitCode, stderr);
             }

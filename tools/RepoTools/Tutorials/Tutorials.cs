@@ -30,9 +30,26 @@ internal static partial class Tutorials
         new("--record", TakesValue: false, Required: false),
         new("--retrofit", TakesValue: false, Required: false),
         new("--no-gates", TakesValue: false, Required: false),
+        new("--session", TakesValue: true, Required: true),
     ];
 
     internal sealed record ReportOption(string Name, bool TakesValue, bool Required);
+
+    /// <summary>
+    /// `proofmark test`가 `--` 앞에서 받는 인자(Q444, src/collab/src/Program.cs). `--` 뒤는 dotnet test의 인자라 보지 않는다.
+    /// </summary>
+    internal static readonly ReportOption[] TestOptions =
+    [
+        new("--record", TakesValue: false, Required: false),
+        new("--results", TakesValue: true, Required: false),
+    ];
+
+    /// <summary>
+    /// tutorial run이 테스트 프로젝트 하나에 돌리는 CLI 인자(dotnet &lt;CLI&gt; 뒤, Q444). stub이 있으면 그 stub으로 빌드해 red를 기록하고(-p:RedStub=&lt;stub&gt;),
+    /// 없으면 구현으로 판정한다. 결과 폴더는 CLI가 호출마다 만드는 빈 폴더다.
+    /// </summary>
+    internal static List<string> TestArgs(string project, string? stub) =>
+        stub is null ? ["test", "--", "--project", project] : ["test", "--record", "--", "--project", project, "-p:RedStub=" + stub];
 
     /// <summary>표식이 있어야 하는 펜스 언어. 튜토리얼의 C# 코드는 모두 폴더의 코드에서 와야 한다.</summary>
     static readonly string[] CodeLanguages = ["csharp", "cs"];
@@ -261,27 +278,37 @@ internal static partial class Tutorials
         return tokens;
     }
 
-    /// <summary>CLI 인자(dotnet proofmark 뒤)가 report 명령이 받는 것뿐인가(순수 함수). 명령의 실제 동작은 tutorial run이 본다.</summary>
+    /// <summary>
+    /// CLI 인자(dotnet proofmark 뒤)가 test나 report 명령이 받는 것뿐인가(순수 함수). test는 `--` 앞만 보고, 그 뒤는 dotnet test의 인자라 보지 않는다(Q444).
+    /// 명령의 실제 동작은 tutorial run이 본다.
+    /// </summary>
     internal static List<string> ReportArgProblems(string where, IReadOnlyList<string> args)
     {
         List<string> problems = [];
         string P(string key, params (string, object?)[] values) => Rules.Tag(Rules.TutorialReportArgs, Msg.T(key, [("where", where), .. values]));
-        if (args.Count == 0 || args[0] != "report")
+        if (args.Count == 0 || args[0] is not ("report" or "test"))
         {
             problems.Add(P("tutorial.reportCommand", ("found", args.Count == 0 ? "" : args[0])));
             return problems;
         }
+        var test = args[0] == "test";
+        var options = test ? TestOptions : ReportOptions;
+        var end = test && args.Skip(1).ToList().IndexOf("--") is var separator and >= 0 ? separator + 1 : args.Count;
         HashSet<string> seen = [];
-        for (var i = 1; i < args.Count; i++)
+        for (var i = 1; i < end; i++)
         {
-            var option = ReportOptions.FirstOrDefault(o => o.Name == args[i]);
-            if (option is null) { problems.Add(P("tutorial.reportUnknown", ("arg", args[i]), ("accepted", string.Join(", ", ReportOptions.Select(o => o.Name))))); continue; }
+            var option = options.FirstOrDefault(o => o.Name == args[i]);
+            if (option is null)
+            {
+                problems.Add(P(test ? "tutorial.testUnknown" : "tutorial.reportUnknown", ("arg", args[i]), ("accepted", string.Join(", ", options.Select(o => o.Name)))));
+                continue;
+            }
             if (!seen.Add(option.Name)) problems.Add(P("tutorial.reportTwice", ("arg", option.Name)));
             if (!option.TakesValue) continue;
-            if (i + 1 >= args.Count || args[i + 1].StartsWith("--", StringComparison.Ordinal) || args[i + 1].Length == 0) problems.Add(P("tutorial.reportValue", ("arg", option.Name)));
+            if (i + 1 >= end || args[i + 1].StartsWith("--", StringComparison.Ordinal) || args[i + 1].Length == 0) problems.Add(P("tutorial.reportValue", ("arg", option.Name)));
             else i++;
         }
-        foreach (var o in ReportOptions.Where(o => o.Required && !seen.Contains(o.Name)))
+        foreach (var o in options.Where(o => o.Required && !seen.Contains(o.Name)))
             problems.Add(P("tutorial.reportRequired", ("arg", o.Name)));
         return problems;
     }
@@ -295,7 +322,9 @@ internal static partial class Tutorials
             ? [.. m.Groups["v"].Value.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)]
             : [];
 
-    /// <summary>stub 하나로 돌린 결과(순수 함수): 실패했다면 재현 명령이 출력에 있고, report --record가 사용법이나 신뢰 오류로 끝나지 않았다.</summary>
+    /// <summary>
+    /// stub 하나로 돌린 결과(순수 함수): 실패했다면 재현 명령이 출력에 있고, 판정(test --record, 예전에는 report --record)이 사용법이나 신뢰 오류로 끝나지 않았다.
+    /// </summary>
     internal static List<string> RedProblems(string project, string stub, int testExit, string testOutput, int reportExit)
     {
         List<string> problems = [];

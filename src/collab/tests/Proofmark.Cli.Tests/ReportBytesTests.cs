@@ -67,7 +67,7 @@ public sealed class ReportBytesTests
             ];
             foreach (var environment in environments)
             {
-                var (exitCode, stdout, stderr) = CliProcess(["report", "--results", directory], environment);
+                var (exitCode, stdout, stderr) = CliProcess(["report", "--results", directory, "--session", Session], environment);
                 var described = string.Join(", ", environment.Select(e => $"{e.Key}={e.Value}"));
 
                 Assert.AreEqual(1, exitCode, $"{described}: {stderr}");

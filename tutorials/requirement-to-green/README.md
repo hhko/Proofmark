@@ -92,12 +92,10 @@ public void Total_is_the_sum_of_price_times_quantity() =>
 public decimal Total => 0m;
 ```
 
-이 폴더의 코드로 따라 할 때는 구현을 지우는 대신 `-p:RedStub=zero`를 주어 stub으로 빌드합니다(`dotnet test -p:RedStub=zero`).
-
-테스트를 돌립니다.
+테스트를 돌리고 결과를 판정합니다. 명령은 이 튜토리얼 폴더에서 돌립니다. `dotnet proofmark test`는 새 세션을 열어 `dotnet test`를 돌리고, 그 실행의 결과만 판정합니다. 지난 실행의 통과는 이번 판정에 섞이지 않습니다. `--` 뒤의 인자는 `dotnet test`에 그대로 넘어가고, `--project`는 red 기록을 둘 테스트 프로젝트이기도 합니다. 이 폴더의 코드로 따라 할 때는 구현을 지우는 대신 `-p:RedStub=zero`를 주어 stub으로 빌드합니다.
 
 ```sh
-dotnet test
+dotnet proofmark test --record -- --project tests/OrderService.Tests -p:RedStub=zero
 ```
 
 property가 실패합니다. 실패 메시지는 property ID와 seed, 반례(그 사례에서 뽑은 값), 예외, 재현 토큰, 그대로 붙여 넣을 재현 명령 순서로 나옵니다. 재현 명령은 `dotnet test -e`로 토큰을 넘기므로 sh, PowerShell, cmd 어디에 붙여 넣어도 돕니다. 모양은 이렇습니다(예외 메시지와 토큰은 줄였습니다).
@@ -115,11 +113,7 @@ Replay: dotnet test -e PROOFMARK_REPLAY=pm1.…
 
 반례는 `d.Draw`가 뽑은 값을 뽑은 순서대로 보여 줍니다. 첫 값 1은 줄 수이고, 그 뒤로 줄마다 단가(센트)와 수량이 이어집니다. 엔진은 처음 찾은 실패를 그대로 보이지 않고, 여전히 실패하는 가장 작은 입력으로 줄여서 보입니다. 여기서는 단가 1센트, 수량 1인 줄 하나입니다. 재현 토큰도 줄인 반례의 것입니다. 같은 property는 실행할 때마다 같은 seed로 같은 입력을 받고 같은 방식으로 줄이므로, 다시 돌려도 같은 반례가 나옵니다.
 
-CLI로 결과를 모읍니다. 명령은 이 튜토리얼 폴더에서 돌립니다. `--results`는 테스트가 결과 파일을 쓴 폴더(테스트 어셈블리 옆의 `proofmark/`), `--project`는 red 기록을 둘 테스트 프로젝트입니다.
-
-```sh
-dotnet proofmark report --results tests/OrderService.Tests/bin/Debug/net11.0/proofmark --project tests/OrderService.Tests --record
-```
+테스트의 출력은 표준 오류에, JSON 리포트는 표준 출력에 나옵니다. 이 property의 판정은 `failed`이고 종료 코드는 1입니다.
 
 `--record`를 주면 CLI는 단언으로 반증된 이 실패를 red 기록으로 테스트 프로젝트의 `.proofmark/`에 남깁니다. `--record`가 없으면 기록을 읽기만 하고 쓰지 않습니다. CI는 `--record` 없이 부릅니다. red 기록에는 반증한 재현 토큰과, property 본문과 거기서 닿는 테스트 코드의 해시(`codeHash`)가 들어 있습니다. 요구사항, property, stub, red 기록을 함께 커밋합니다. red 기록이 커밋되어 있어야 나중에 다른 사람과 CI도 "이 property는 구현 전에 실패했다"는 것을 확인할 수 있습니다.
 
@@ -131,14 +125,14 @@ public decimal Total => Lines.Sum(line => line.UnitPrice * line.Quantity);
 ```
 
 ```sh
-dotnet test
-dotnet proofmark report --results tests/OrderService.Tests/bin/Debug/net11.0/proofmark --project tests/OrderService.Tests
+dotnet proofmark test -- --project tests/OrderService.Tests
 ```
 
 테스트가 통과하고, CLI가 JSON 리포트를 쓰고 종료 코드 0으로 끝납니다. 리포트에서 이 property의 판정은 "증명됨"이고, 증명한 요구사항이 `req~order-total~1`로 적혀 있습니다. 모양은 이렇습니다.
 
 ```json
 {
+  "session": "5b0e2f1c9d7a4c3e8f6b2a1d0c9e8f7a",
   "properties": [
     {
       "id": "OrderService.Tests.OrderTotalProperties.Total_is_the_sum_of_price_times_quantity",
@@ -152,7 +146,7 @@ dotnet proofmark report --results tests/OrderService.Tests/bin/Debug/net11.0/pro
 }
 ```
 
-같은 코드와 같은 seed라면 리포트는 어느 머신에서나 바이트 단위로 같습니다. 시각이나 머신의 경로를 담지 않기 때문입니다.
+`session`은 이번 실행의 세션이고 부를 때마다 바뀝니다. 세션을 빼면, 같은 코드와 같은 seed의 리포트는 어느 머신에서나 바이트 단위로 같습니다. 시각이나 머신의 경로를 담지 않기 때문입니다.
 
 ## 5. 증명이 되지 않는 경우
 
