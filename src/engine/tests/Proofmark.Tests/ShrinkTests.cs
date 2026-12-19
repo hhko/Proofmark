@@ -579,6 +579,37 @@ public sealed class ShrinkTests
         Assert.DoesNotContain("First failure", failure.Message, failure.Message);
     }
 
+    /// <summary>
+    /// Q450: 처음 실패와 줄인 실패의 메시지는 첫 줄만 견준다(줄 끝을 맞춘 뒤 '\n'으로 나눈 첫 줄). 첫 줄 뒤에 그 사례의 값을 싣는 메시지
+    /// (MSTest 4의 Assert.AreEqual처럼)는 같은 버그이므로 처음 실패의 줄을 더하지 않는다. 둘째 줄의 줄 끝이 값에 따라 "\r\n"과 "\n"으로
+    /// 갈려도 마찬가지다.
+    /// </summary>
+    [TestMethod]
+    [DataRow("\n", DisplayName = "LF")]
+    [DataRow("\r\n", DisplayName = "CRLF")]
+    [DataRow("mixed", DisplayName = "CRLF on even values, LF on odd")]
+    public void Failure_whose_message_differs_after_the_first_line_shows_no_first_failure(string newline)
+    {
+        foreach (var seed in Seeds)
+        {
+            List<string> messages = [];
+            var failure = Fail("Sample.Shrink.SecondLine", d =>
+            {
+                var x = d.Draw(Gen.Int(0, 1_000_000));
+                if (x < 1000) return;
+                var end = newline == "mixed" ? (x % 2 == 0 ? "\r\n" : "\n") : newline;
+                var message = string.Create(CultureInfo.InvariantCulture, $"too big{end}value {x}");
+                messages.Add(message);
+                throw new InvalidOperationException(message);
+            }, new PropertyOptions { Seed = seed });
+            var where = $"seed {seed}\n{failure.Message}";
+
+            CollectionAssert.AreEqual((string[])["1000"], FailureText.Counterexample(failure), where);
+            Assert.AreNotEqual(messages[0], failure.InnerException!.Message, $"Precondition: the first and the shrunk messages differ. {where}");
+            Assert.DoesNotContain("First failure", failure.Message, where);
+        }
+    }
+
     // ---- 취소 ----
 
     /// <summary>
@@ -637,6 +668,15 @@ public sealed class ShrinkTests
         Assert.IsNotEmpty(shown, "The tutorial README shows no failure message of the property.");
         Assert.AreEqual(failure.Message.Split('\n')[0], shown[0], "The README's first line differs from the engine's.");
         CollectionAssert.AreEqual(FailureText.Counterexample(failure), FailureText.Counterexample(string.Join('\n', shown)), "The README shows another counterexample.");
+
+        // Q450: 단언 메시지의 값은 사례마다 다르지만 첫 줄이 같으므로 처음 실패의 줄이 없다. README의 예외 줄은 "…" 앞까지가 엔진의 예외 줄과 같다.
+        var block = shown.TakeWhile(line => line.Length > 0 && !line.StartsWith("```", StringComparison.Ordinal)).ToList();
+        Assert.IsFalse(block.Any(line => line.StartsWith("First failure", StringComparison.Ordinal)), "The README shows first-failure lines the engine does not print.");
+        var typeName = typeof(AssertFailedException).FullName + ": ";
+        var readmeLine = block.Single(line => line.StartsWith(typeName, StringComparison.Ordinal)).TrimEnd('…').TrimEnd();
+        var engineLine = failure.Message.Split('\n').Single(line => line.StartsWith(typeName, StringComparison.Ordinal));
+        StringAssert.StartsWith(engineLine, readmeLine, $"The README's exception line does not match the engine's.\n{failure.Message}");
+        Assert.DoesNotContain("First failure", failure.Message, failure.Message);
     }
 
     /// <summary>
