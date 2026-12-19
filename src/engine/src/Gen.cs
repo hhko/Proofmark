@@ -6,10 +6,11 @@ using Proofmark.Choices;
 
 namespace Proofmark;
 
-/// <summary>
+/// <summary>A generator of <typeparamref name="T"/> values, used through <see cref="Drawer.Draw{T}"/> or a LINQ query.</summary>
+/// <remarks>
 /// T 값을 만드는 생성기. 안에서는 선택 기록에서 값을 뽑는 함수 하나다.
 /// 명령형 <see cref="Drawer.Draw{T}"/>와 LINQ(<see cref="Select{TResult}"/>, SelectMany, <see cref="Where"/>)가 같은 생성기를 쓴다.
-/// </summary>
+/// </remarks>
 public sealed class Gen<T>
 {
     /// <summary>Where가 조건을 만족하는 값을 찾으려고 다시 뽑는 횟수. 넘으면 사례를 버린다. 값은 가설이다.</summary>
@@ -48,7 +49,8 @@ public sealed class Gen<T>
         });
     }
 
-    /// <summary>조건을 만족하는 값만 낸다. 다시 뽑아도 찾지 못하면 그 사례를 버린다(실패가 아니다).</summary>
+    /// <summary>Creates a generator that yields only values satisfying <paramref name="predicate"/>, and discards the case without failing it if repeated draws find none.</summary>
+    /// <remarks>조건을 만족하는 값만 낸다. 다시 뽑아도 찾지 못하면 그 사례를 버린다(실패가 아니다).</remarks>
     [StackTraceHidden]
     public Gen<T> Where(Func<T, bool> predicate)
     {
@@ -66,7 +68,8 @@ public sealed class Gen<T>
     }
 }
 
-/// <summary>생성기에서 값을 하나씩 뽑는다. property의 본문과 <see cref="Gen.Compose{T}"/>의 본문이 받는다.</summary>
+/// <summary>Draws values from generators, one at a time, inside the body of a property or of <see cref="Gen.Compose{T}"/>.</summary>
+/// <remarks>생성기에서 값을 하나씩 뽑는다. property의 본문과 <see cref="Gen.Compose{T}"/>의 본문이 받는다.</remarks>
 public sealed class Drawer
 {
     readonly ChoiceSource source;
@@ -83,10 +86,11 @@ public sealed class Drawer
         this.shown = shown;
     }
 
-    /// <summary>
+    /// <summary>Draws one value from <paramref name="gen"/>.</summary>
+    /// <remarks>
     /// 생성기에서 값 하나를 뽑는다. 엔진이 뽑은 선택의 구간을 자동으로 기록한다. 생성기가 던져도 구간을 닫는다(#115). 그 구간은 낸 값이
     /// 없으므로 형식을 적지 않는다.
-    /// </summary>
+    /// </remarks>
     [StackTraceHidden]
     public T Draw<T>(Gen<T> gen)
     {
@@ -130,13 +134,15 @@ public sealed class Drawer
     }
 }
 
-/// <summary>내장 생성기와 명령형 생성기.</summary>
+/// <summary>Built-in generators, and <see cref="Compose{T}"/> for writing a generator as ordinary code.</summary>
+/// <remarks>내장 생성기와 명령형 생성기.</remarks>
 public static class Gen
 {
     /// <summary>리스트가 원소를 하나 더 넣을 확률(백분율). 값은 가설이다.</summary>
     const ulong ContinuePercent = 80;
 
-    /// <summary>본문에서 <see cref="Drawer.Draw{T}"/>로 값을 뽑아 만드는 생성기. 조건문과 반복문을 그대로 쓴다.</summary>
+    /// <summary>Creates a generator from a body that draws values with <see cref="Drawer.Draw{T}"/> and can use ordinary conditions and loops.</summary>
+    /// <remarks>본문에서 <see cref="Drawer.Draw{T}"/>로 값을 뽑아 만드는 생성기. 조건문과 반복문을 그대로 쓴다.</remarks>
     [StackTraceHidden]
     public static Gen<T> Compose<T>(Func<Drawer, T> body)
     {
@@ -144,13 +150,16 @@ public static class Gen
         return new(body);
     }
 
-    /// <summary>언제나 같은 값. 선택을 쓰지 않는다.</summary>
+    /// <summary>Creates a generator that always returns the given value.</summary>
+    /// <remarks>언제나 같은 값. 선택을 쓰지 않는다.</remarks>
     public static Gen<T> Const<T>(T value) => new(_ => value);
 
-    /// <summary>false가 더 단순한 값이다.</summary>
+    /// <summary>Creates a generator of <see langword="true"/> and <see langword="false"/> that shrinks toward <see langword="false"/>.</summary>
+    /// <remarks>false가 더 단순한 값이다.</remarks>
     public static Gen<bool> Bool() => new(d => d.Choose(1) == 1);
 
-    /// <summary>min부터 max까지(양 끝 포함)의 정수. 0에 가까울수록 단순한 값이다.</summary>
+    /// <summary>Creates a generator of integers from <paramref name="min"/> to <paramref name="max"/>, both inclusive, that shrinks toward the value closest to 0.</summary>
+    /// <remarks>min부터 max까지(양 끝 포함)의 정수. 0에 가까울수록 단순한 값이다.</remarks>
     [StackTraceHidden]
     public static Gen<int> Int(int min, int max)
     {
@@ -158,7 +167,8 @@ public static class Gen
         return new(d => (int)Integer(d, min, max));
     }
 
-    /// <summary>min부터 max까지(양 끝 포함)의 정수. 0에 가까울수록 단순한 값이다.</summary>
+    /// <summary>Creates a generator of integers from <paramref name="min"/> to <paramref name="max"/>, both inclusive, that shrinks toward the value closest to 0.</summary>
+    /// <remarks>min부터 max까지(양 끝 포함)의 정수. 0에 가까울수록 단순한 값이다.</remarks>
     [StackTraceHidden]
     public static Gen<long> Long(long min, long max)
     {
@@ -166,7 +176,8 @@ public static class Gen
         return new(d => Integer(d, min, max));
     }
 
-    /// <summary>주어진 값 가운데 하나. 앞에 있을수록 단순한 값이다.</summary>
+    /// <summary>Creates a generator that picks one of the given values and shrinks toward the ones listed first.</summary>
+    /// <remarks>주어진 값 가운데 하나. 앞에 있을수록 단순한 값이다.</remarks>
     [StackTraceHidden]
     public static Gen<T> Element<T>(params T[] values)
     {
@@ -176,7 +187,8 @@ public static class Gen
         return new(d => copy[(int)d.Choose((ulong)(copy.Length - 1))]);
     }
 
-    /// <summary>주어진 생성기 가운데 하나로 뽑는다. 앞에 있을수록 단순한 쪽이다.</summary>
+    /// <summary>Creates a generator that draws from one of the given generators and shrinks toward the ones listed first.</summary>
+    /// <remarks>주어진 생성기 가운데 하나로 뽑는다. 앞에 있을수록 단순한 쪽이다.</remarks>
     [StackTraceHidden]
     public static Gen<T> OneOf<T>(params Gen<T>[] gens)
     {
@@ -186,10 +198,11 @@ public static class Gen
         return new([StackTraceHidden] (d) => d.Draw(copy[(int)d.Choose((ulong)(copy.Length - 1))]));
     }
 
-    /// <summary>
+    /// <summary>Creates a generator of lists with <paramref name="minCount"/> to <paramref name="maxCount"/> elements, both inclusive, that shrinks toward shorter lists.</summary>
+    /// <remarks>
     /// 원소 수가 minCount부터 maxCount까지인 리스트. 최소 개수를 채운 뒤에는 원소마다 "더 넣을까"를 묻고,
     /// 그 물음과 원소가 한 구간이 되어 축소가 원소 하나를 통째로 지울 수 있다. 빈 리스트(최소 개수)가 가장 단순하다.
-    /// </summary>
+    /// </remarks>
     [StackTraceHidden]
     public static Gen<List<T>> List<T>(Gen<T> item, int minCount = 0, int maxCount = 32)
     {
