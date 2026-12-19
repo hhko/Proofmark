@@ -39,7 +39,7 @@
     {
       "path": ".github",
       "kind": "source",
-      "purpose": "GitHub Actions 워크플로. 참조 소스를 고정 커밋으로 받은 뒤 doctor 전체, 솔루션 빌드, 도구 테스트를 Windows와 Linux에서 돌림. release.yml은 v<버전> 태그에서 NuGet과 GitHub 릴리스로 냄(단계는 모두 tasks.cs 명령)"
+      "purpose": "GitHub Actions 워크플로. 참조 소스를 고정 커밋으로 받은 뒤 doctor 전체, 솔루션 빌드, 도구 테스트, 결정성 장비를 Windows, Linux(x64, arm64), macOS에서 돌리고 결정성 출력을 OS끼리 비교함. release.yml은 v<버전> 태그에서 NuGet과 GitHub 릴리스로 냄(단계는 모두 tasks.cs 명령)"
     },
     {
       "path": ".gitattributes",

@@ -9,6 +9,9 @@
     <Project Path="src/collab/tests/Proofmark.Cli.Tests/Proofmark.Cli.Tests.csproj" />
   </Folder>
   <Folder Name="/src/engine/">
+    <Project Path="src/engine/benchmarks/determinism/Proofmark.Benchmarks.Determinism.csproj" />
+    <Project Path="src/engine/benchmarks/determinism/hosts/mstest/Proofmark.Benchmarks.Determinism.MSTest.csproj" />
+    <Project Path="src/engine/benchmarks/determinism/hosts/xunit/Proofmark.Benchmarks.Determinism.Xunit.csproj" />
     <Project Path="src/engine/src/Proofmark.csproj" />
     <Project Path="src/engine/gen/Proofmark.Generators.csproj" />
     <Project Path="src/engine/tests/Proofmark.Tests/Proofmark.Tests.csproj" />
