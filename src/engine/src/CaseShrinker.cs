@@ -65,7 +65,6 @@ internal sealed class CaseShrinker
     /// <summary>돌려 본 기록의 결과. 열쇠는 기록의 해시라서 기록이 길어도 후보마다 고정 크기만 남는다(<see cref="KeyOf"/>).</summary>
     readonly Dictionary<UInt128, TrialOutcome> tried = [];
     readonly IEnumerator<ulong[]> plan;
-    readonly int limit;
     ulong[]? pending;
     int improvements;
 
@@ -79,7 +78,7 @@ internal sealed class CaseShrinker
         ArgumentNullException.ThrowIfNull(start);
         ArgumentOutOfRangeException.ThrowIfNegative(limit);
         Best = start;
-        this.limit = limit;
+        Cap = limit;
         tried[KeyOf(start.Values)] = TrialOutcome.Kept;
         plan = Plan().GetEnumerator();
     }
@@ -93,16 +92,25 @@ internal sealed class CaseShrinker
     /// <summary>다음 후보. 없거나 <see cref="Limit"/>에 닿았으면 false다. 후보를 받았으면 돌린 뒤 <see cref="Offer"/>로 알린다.</summary>
     public bool TryNext([NotNullWhen(true)] out ulong[]? candidate)
     {
-        if (Runs < limit && plan.MoveNext())
+        candidate = null;
+        if (Runs >= Cap)
         {
-            candidate = pending = plan.Current;
-            Runs++;
-            return true;
+            // 상한에서 멈춘 것인지, 마침 거기서 끝난 것인지: 낼 후보가 더 있었으면 멈춘 것이다. 후보를 만들 뿐 돌리지 않는다.
+            Capped = Capped || plan.MoveNext();
+            return false;
         }
 
-        candidate = null;
-        return false;
+        if (!plan.MoveNext()) return false;
+        candidate = pending = plan.Current;
+        Runs++;
+        return true;
     }
+
+    /// <summary>낼 후보가 남았는데 <see cref="Limit"/>에 닿아 멈췄다. 보인 반례가 가장 작지 않을 수 있다.</summary>
+    public bool Capped { get; private set; }
+
+    /// <summary>이 축소기의 후보 상한.</summary>
+    public int Cap { get; }
 
     /// <summary>
     /// 마지막 후보를 돌린 결과. 같은 실패이고 실제로 읽은 기록이 지금보다 작으면 받아들이고 true를 돌려준다. 읽은 기록이 후보보다 짧거나

@@ -235,7 +235,10 @@ internal sealed class PropertyRun
     CaseShrinker? shrinker;
     int failedCase;
     Type? failureType;
+    bool failureFromGenerator;
+    Failure first;
     Failure best;
+    Drawer? drawer;
 
     /// <summary>받아들인 실패 사례 하나: 쓴 선택, 보인 값, 예외, 그 사례에서 본 것.</summary>
     readonly record struct Failure(ChoiceRecord Record, List<string> Shown, Exception Cause, CaseObservation? Observed);
@@ -352,7 +355,7 @@ internal sealed class PropertyRun
 
         shown = [];
         observed = Refutations.BeginCase();
-        drawer = new Drawer(source, ChoiceSource.MainLane, shown);
+        drawer = this.drawer = new Drawer(source, ChoiceSource.MainLane, shown);
         return true;
     }
 
@@ -395,7 +398,8 @@ internal sealed class PropertyRun
         if (caseIsReplay) return Failed(cause);
         failedCase = caseIndex;
         failureType = cause.GetType();
-        best = new(source!.Record, shown, cause, observed);
+        failureFromGenerator = FromGenerator(cause);
+        first = best = new(source!.Record, shown, cause, observed);
         shrinker = new CaseShrinker(source.Trial(ChoiceSource.MainLane));
         return null;
     }
@@ -410,7 +414,7 @@ internal sealed class PropertyRun
         {
             DiscardedCaseException { Reason: DiscardReason.Exhausted } => TrialOutcome.RanOut,
             DiscardedCaseException or null => TrialOutcome.Lost,
-            _ when error.GetType() == failureType => TrialOutcome.Kept,
+            _ when error.GetType() == failureType && FromGenerator(error) == failureFromGenerator => TrialOutcome.Kept,
             _ => TrialOutcome.Lost,
         };
         if (shrinker!.Offer(outcome, source!.Trial(ChoiceSource.MainLane))) best = new(source.Record, shown, error!, observed);
@@ -420,8 +424,14 @@ internal sealed class PropertyRun
     public PropertyFailedException Conclude()
     {
         if (shrinker is null) throw new InvalidOperationException("No failure was found to conclude.");
-        return Report(failedCase, best);
+        return Report(failedCase, best, shrinker.Capped ? shrinker.Cap : null, best.Cause.Message != first.Cause.Message ? first : null);
     }
+
+    /// <summary>
+    /// 실패가 생성기(Draw 안)에서 빠져나온 것인가(Q446). 같은 실패는 형식이 같고 처음 실패와 같은 쪽(본문이나 생성기)에서 던진 것이다. 던진 곳(스택)은
+    /// 보지 않는다. Release의 계층 JIT가 실행 중에 인라인을 바꿔 같은 실패의 맨 위 프레임이 달라지므로, 그것을 보면 축소가 타이밍에 따라 달라진다.
+    /// </summary>
+    bool FromGenerator(Exception error) => ReferenceEquals(error, drawer?.Escaped);
 
     public void Passed()
     {
@@ -463,7 +473,11 @@ internal sealed class PropertyRun
     }
 
     /// <summary>사례 하나의 실패를 메시지와 예외로 만들고 결과에 적는다. 메시지의 모양은 <see cref="Failed"/>에 적었다.</summary>
-    PropertyFailedException Report(int caseNumber, Failure failed)
+    /// <remarks>
+    /// 줄인 실패라면 두 가지를 더한다. 후보 상한에 닿아 멈췄으면 <paramref name="cap"/>으로 그것을 알리고(Q447), 줄인 실패의 예외 메시지가 처음
+    /// 실패와 다르면 <paramref name="original"/>의 예외 줄과 그 재현 토큰을 보인다(Q449). 그 토큰은 처음 실패를 그대로 다시 만든다.
+    /// </remarks>
+    PropertyFailedException Report(int caseNumber, Failure failed, int? cap = null, Failure? original = null)
     {
         var token = ReplayTokens.Encode(PropertyId, Seed, failed.Record);
         var message = new StringBuilder()
@@ -476,6 +490,13 @@ internal sealed class PropertyRun
         }
 
         message.Append(failed.Cause.GetType().FullName).Append(": ").Append(failed.Cause.Message).Append('\n');
+        if (cap is { } limit) message.Append(CultureInfo.InvariantCulture, $"Shrinking stopped after {limit} candidates, so this counterexample may not be minimal.\n");
+        if (original is { } firstFailure)
+        {
+            message.Append("First failure: ").Append(firstFailure.Cause.GetType().FullName).Append(": ").Append(firstFailure.Cause.Message).Append('\n')
+                .Append("First failure token: ").Append(ReplayTokens.Encode(PropertyId, Seed, firstFailure.Record)).Append('\n');
+        }
+
         if (stale) message.Append(CultureInfo.InvariantCulture, $"The given replay token no longer fits the generators, so this failure was found again from its seed {Seed}.\n");
         message.Append("Replay token: ").Append(token).Append('\n')
             .Append(CultureInfo.InvariantCulture, $"Replay: dotnet test -e {ReplayTokens.Variable}={token}").Append('\n');

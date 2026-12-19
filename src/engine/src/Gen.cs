@@ -88,6 +88,11 @@ public sealed class Drawer
         {
             value = gen.Generate(this);
         }
+        catch (Exception error) when (Escaping(error))
+        {
+            // 걸리지 않는다. 거르개가 늘 false라 예외는 그대로 지나가고, 지나간 것만 적는다.
+            throw;
+        }
         finally
         {
             depth--;
@@ -99,6 +104,18 @@ public sealed class Drawer
     }
 
     internal ulong Choose(ulong max, Func<SplitMix64, ulong>? sample = null) => source.Choose(lane, max, sample);
+
+    /// <summary>
+    /// 마지막으로 생성기(Draw 안: 생성기, Select, Where의 조건, Compose)에서 빠져나간 예외. 버리는 사례의 신호는 적지 않는다. 본문이 그 예외를
+    /// 잡아 그대로 다시 던져도 같은 객체이므로 생성기의 실패로 알아본다(Q446). 던진 곳(스택)은 보지 않는다.
+    /// </summary>
+    internal Exception? Escaped { get; private set; }
+
+    bool Escaping(Exception error)
+    {
+        if (error is not DiscardedCaseException) Escaped = error;
+        return false;
+    }
 }
 
 /// <summary>내장 생성기와 명령형 생성기.</summary>
