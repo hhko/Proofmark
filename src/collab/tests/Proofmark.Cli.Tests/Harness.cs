@@ -130,12 +130,17 @@ internal sealed class Build : IDisposable
     /// 두고, <paramref name="propertyIds"/>의 i번째가 P{i}의 property ID다. 본문의 모양(공백, 주석, 줄바꿈, 파일 경로)을 그대로 두어야 하는
     /// 테스트가 쓴다. <paramref name="product"/>를 주면 그 파일들은 따로 컴파일한 제품 어셈블리(<see cref="ProductAssembly"/>)가 되고
     /// 테스트 어셈블리가 그것을 참조한다. 사용자의 제품 코드가 테스트 프로젝트 밖의 어셈블리에 있는 것과 같다.
+    /// <paramref name="buildProperties"/>를 주면 테스트 프로젝트의 MSBuild 속성(RunAnalyzers 등)을 생성기에 넘기고, 그 속성이 분석기를 끄면
+    /// 분석기 없이 컴파일한다(<see cref="Sample.CompileWithBuildProperties"/>).
     /// </summary>
     public static Build FromSource(IEnumerable<(string Path, string Source)> files, IReadOnlyList<string> propertyIds, string assemblyName = "Sample",
-        IEnumerable<(string Path, string Source)>? product = null)
+        IEnumerable<(string Path, string Source)>? product = null, IReadOnlyDictionary<string, string>? buildProperties = null)
     {
         var productImage = product is null ? null : Emit(Sample.Compile(product, ProductAssembly));
-        var compiled = Sample.Compile(files, assemblyName, productImage is null ? null : [MetadataReference.CreateFromImage(productImage)]);
+        IEnumerable<MetadataReference>? references = productImage is null ? null : [MetadataReference.CreateFromImage(productImage)];
+        var compiled = buildProperties is null
+            ? Sample.Compile(files, assemblyName, references)
+            : Sample.CompileWithBuildProperties(files, buildProperties, assemblyName, references);
         return new(Emit(compiled), propertyIds, assemblyName, productImage);
     }
 
@@ -212,6 +217,12 @@ internal static class Harness
 {
     public const string ResultsVariable = "PROOFMARK_RESULTS";
     public const string ReplayVariable = "PROOFMARK_REPLAY";
+
+    /// <summary>
+    /// 이번 실행의 세션(Q439). 있으면 엔진이 그 값을 ID 목록과 결과 파일에 적고, report --session &lt;값&gt;은 그 값이 적힌 파일만 증거로 센다.
+    /// 초안 밖 가정(#80): 엔진은 PROOFMARK_RESULTS처럼 파일을 쓸 때 읽는다. 비었거나 공백뿐이면 없는 것으로 본다.
+    /// </summary>
+    public const string SessionVariable = "PROOFMARK_SESSION";
 
     /// <summary>
     /// 리포트 항목에 올 수 있는 필드: 결정적인 값만(`ADR draft-engine-entry`의 실패 메시지). "red"는 통과한 property의 red 기록 상태다

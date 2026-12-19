@@ -63,7 +63,10 @@ public sealed class CoversTests
 
     static string Show(string[]? covers) => covers is null ? "(no covers)" : "[" + string.Join(", ", covers.Select(c => "\"" + c + "\"")) + "]";
 
-    /// <summary>리포트의 바이트를 그대로 못 박는다: covers는 id 바로 뒤, 서수 순, 겹침 없음, 원소마다 한 줄, 한글은 이스케이프 없이.</summary>
+    /// <summary>
+    /// 리포트의 바이트를 그대로 못 박는다: covers는 id 바로 뒤, 서수 순, 겹침 없음, 원소마다 한 줄, 한글은 이스케이프 없이.
+    /// Q440(#80): --session 없는 리포트는 로컬 보기라 맨 앞에 "session": null을 싣는다.
+    /// </summary>
     [TestMethod]
     public void Report_lists_covers_after_the_ID_sorted_without_duplicates()
     {
@@ -74,6 +77,7 @@ public sealed class CoversTests
         Assert.AreEqual(2, run.ExitCode, run.Stderr);
         Assert.AreEqual("""
             {
+              "session": null,
               "properties": [
                 {
                   "id": "Sample.Covers.Many",
@@ -467,6 +471,7 @@ public sealed class CoversTests
     {
         const string Expected = """
             {
+              "session": null,
               "properties": [
                 {
                   "id": "Sample.Covers.Many",
