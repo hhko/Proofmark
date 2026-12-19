@@ -202,6 +202,9 @@ internal static class RuleCases
         Red(Rules.CriteriaChange, "threshold changed without history", () => Quality.Quality.Lint(Roadmap.Value, WithFirst(c => c with { Threshold = "다른 문턱" }), Criteria.Value)),
         Red(Rules.CriteriaChange, "definition changed without version", () => Quality.Quality.Lint(Roadmap.Value, WithFirst(c => c with { Definition = "다른 정의" }), Criteria.Value)),
         Green(Rules.CriteriaChange, "no change", () => Quality.Quality.Lint(Roadmap.Value, Criteria.Value, Criteria.Value)),
+        Green(Rules.CriteriaChange, "definition's draft reference renamed when that draft was accepted", () => Quality.Quality.Lint(Roadmap.Value, WithFirst(c => c with { Definition = "`ADR 0012` 정의" }), WithFirst(c => c with { Definition = "`ADR draft-csharp15-enforcement` 정의" }))), // refs-ignore: 사례용 ADR 이름
+        Red(Rules.CriteriaChange, "definition's draft reference renamed to another number", () => Quality.Quality.Lint(Roadmap.Value, WithFirst(c => c with { Definition = "`ADR 0013` 정의" }), WithFirst(c => c with { Definition = "`ADR draft-csharp15-enforcement` 정의" }))), // refs-ignore: 사례용 ADR 이름
+        Red(Rules.CriteriaChange, "longer draft name in a definition is not the accepted one", () => Quality.Quality.Lint(Roadmap.Value, WithFirst(c => c with { Definition = "`ADR 0012-two` 정의" }), WithFirst(c => c with { Definition = "`ADR draft-csharp15-enforcement-two` 정의" }))), // refs-ignore: 사례용 ADR 이름
 
         Red(Rules.RoadmapGenerated, "hand edit in generated region", () => One(QualityCommands.RoadmapProblem(RoadmapDoc().Replace("<!-- generated:customers -->\n", "<!-- generated:customers -->\n손으로 넣은 줄\n"), Roadmap.Value, Criteria.Value, MatrixSource.Value))),
         Green(Rules.RoadmapGenerated, "repository roadmap", () => One(QualityCommands.RoadmapProblem(RoadmapDoc(), Roadmap.Value, Criteria.Value, MatrixSource.Value))),
