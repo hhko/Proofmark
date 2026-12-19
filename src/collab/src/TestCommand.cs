@@ -1,0 +1,107 @@
+using System.Diagnostics;
+using System.Globalization;
+
+namespace Proofmark.Cli;
+
+/// <summary>test 한 번의 설정. Results가 없으면 이번 호출만의 빈 임시 폴더를 쓴다. TestArgs는 dotnet test에 그대로 넘긴다.</summary>
+internal sealed record TestOptions(string? Results, bool Record, IReadOnlyList<string> TestArgs);
+
+/// <summary>
+/// <c>proofmark test</c>(Q444): 이번 실행을 연다. 호출마다 새 세션 값을 만들어 PROOFMARK_SESSION으로 정하고(환경에 이미 있던 값은 쓰지 않는다),
+/// 결과 폴더를 PROOFMARK_RESULTS로 정한 채 <c>dotnet test</c>를 돌린 뒤, 그 세션만 <c>report --session</c>과 똑같이 판정한다. 그래서 지난 실행의 통과,
+/// 이번에 돌지 않은 테스트 어셈블리, 다른 조각의 결과는 증거가 되지 않는다(Q439, Q441).
+/// <list type="bullet">
+/// <item>결과 폴더: --results가 있으면 그 폴더, 없으면 이번 호출만의 빈 임시 폴더를 만들고 판정한 뒤 지운다. 한 폴더라서 솔루션의 테스트 어셈블리 여럿도 함께 판정한다.</item>
+/// <item>red 기록의 테스트 프로젝트: dotnet test 인자의 <c>--project &lt;폴더 또는 프로젝트 파일&gt;</c>, 없으면 현재 폴더. --record는 그 폴더의 .proofmark/red/에 쓴다.</item>
+/// <item>출력: dotnet test의 출력(표준 출력과 오류)은 모두 표준 오류로 보낸다. 표준 출력은 리포트 JSON 하나뿐이다.</item>
+/// <item>종료 코드: 리포트의 것이다. 다만 dotnet test가 실패로 끝났는데(빌드 실패, property가 아닌 테스트의 실패) 리포트가 실패를 보지 못했으면 1이다.
+/// 테스트가 하나도 돌지 않은 끝(Microsoft.Testing.Platform의 8)은 실패로 보지 않는다. 돌지 않은 property는 리포트에서 not-run이다.</item>
+/// </list>
+/// </summary>
+internal static class TestCommand
+{
+    /// <summary>Microsoft.Testing.Platform이 테스트를 하나도 돌리지 않았을 때의 종료 코드. 필터가 한 어셈블리의 테스트를 모두 거른 경우다.</summary>
+    const int ZeroTests = 8;
+
+    public static int Run(TestOptions options, TextWriter stdout, TextWriter stderr)
+    {
+        var session = Guid.NewGuid().ToString("N");
+        var temporary = options.Results is null;
+        var results = temporary ? Path.Combine(Path.GetTempPath(), "proofmark-" + session) : Path.GetFullPath(options.Results!);
+        var project = ProjectFolder(options.TestArgs);
+        try
+        {
+            stderr.Write($"proofmark: session {session}; results in {results}.\n");
+            var testExit = DotnetTest(options.TestArgs, session, results, stderr);
+            var reportExit = Report.Run(new(results, project, options.Record, Retrofit: false, Gates: true, Session: session), stdout, stderr);
+            if (testExit is 0 or ZeroTests || reportExit is not (ExitCodes.Passed or ExitCodes.Remaining)) return reportExit;
+            stderr.Write(string.Create(CultureInfo.InvariantCulture, $"proofmark: dotnet test exited with {testExit}, so this run failed. See its output above.\n"));
+            return ExitCodes.Failed;
+        }
+        finally
+        {
+            if (temporary) TryDelete(results);
+        }
+    }
+
+    /// <summary>dotnet test 인자의 --project가 가리키는 폴더(프로젝트 파일이면 그 폴더). 없으면 현재 폴더.</summary>
+    static string ProjectFolder(IReadOnlyList<string> testArgs)
+    {
+        string? given = null;
+        for (var i = 0; i < testArgs.Count; i++)
+        {
+            if (testArgs[i] == "--project" && i + 1 < testArgs.Count) given = testArgs[i + 1];
+            else if (testArgs[i].StartsWith("--project=", StringComparison.Ordinal)) given = testArgs[i]["--project=".Length..];
+        }
+
+        if (string.IsNullOrEmpty(given)) return Directory.GetCurrentDirectory();
+        var path = Path.GetFullPath(given);
+        return File.Exists(path) ? Path.GetDirectoryName(path)! : path;
+    }
+
+    /// <summary>세션과 결과 폴더를 정하고 dotnet test를 돌린다. 출력은 줄마다 표준 오류로 보낸다.</summary>
+    static int DotnetTest(IReadOnlyList<string> testArgs, string session, string results, TextWriter stderr)
+    {
+        var info = new ProcessStartInfo(Dotnet())
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        info.ArgumentList.Add("test");
+        foreach (var arg in testArgs) info.ArgumentList.Add(arg);
+        info.Environment[ResultFormat.SessionVariable] = session;
+        info.Environment[ResultFormat.Variable] = results;
+
+        var gate = new Lock();
+        void Forward(object sender, DataReceivedEventArgs line)
+        {
+            if (line.Data is null) return;
+            lock (gate) stderr.Write(line.Data + "\n");
+        }
+
+        using var process = new Process { StartInfo = info };
+        process.OutputDataReceived += Forward;
+        process.ErrorDataReceived += Forward;
+        process.Start();
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+        process.WaitForExit();
+        return process.ExitCode;
+    }
+
+    /// <summary>이 CLI를 띄운 dotnet 호스트(dotnet tool과 SDK가 DOTNET_HOST_PATH로 알린다). 없으면 PATH의 dotnet.</summary>
+    static string Dotnet() =>
+        Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") is { Length: > 0 } host && File.Exists(host) ? host : "dotnet";
+
+    static void TryDelete(string folder)
+    {
+        try
+        {
+            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+}

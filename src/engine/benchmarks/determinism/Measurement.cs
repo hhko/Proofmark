@@ -30,6 +30,15 @@ public static class Measurement
     /// <summary>엔진이 결과 파일을 쓰는 폴더의 환경 변수(엔진의 ResultFormat.Variable).</summary>
     public const string ResultsVariable = "PROOFMARK_RESULTS";
 
+    /// <summary>엔진이 결과 파일에 적는 세션의 환경 변수(엔진의 ResultFormat.SessionVariable).</summary>
+    public const string SessionVariable = "PROOFMARK_SESSION";
+
+    /// <summary>
+    /// 측정이 쓰는 세션. 리포트는 세션의 결과만 판정하므로(Q444) 측정도 세션 하나로 돈다. 값이 고정이라 결과 파일과 리포트의 바이트는 실행, 런타임,
+    /// OS마다 같다. 바깥 환경의 세션은 쓰지 않는다.
+    /// </summary>
+    public const string Session = "determinism";
+
     /// <summary>
     /// 모음 전체를 돈다. 결과 폴더는 환경 변수로 정하므로 프로세스 전체에 걸린다. 그래서 seed마다 폴더를 바꾸고, 병렬은 한 seed 안의 property끼리만이다.
     /// <paramref name="scratch"/> 아래에 일정 이름의 폴더를 만들어 쓴다.
@@ -44,6 +53,7 @@ public static class Measurement
         var replays = new (bool Matched, string Text)[fixture.Count];
         var random = schedule.Shuffle is { } shuffle ? new Random(shuffle) : null;
         var root = Path.Combine(scratch, schedule.Name);
+        Environment.SetEnvironmentVariable(SessionVariable, Session);
         try
         {
             foreach (var s in Order(Seeds.Count, random))
@@ -60,6 +70,7 @@ public static class Measurement
         finally
         {
             Environment.SetEnvironmentVariable(ResultsVariable, null);
+            Environment.SetEnvironmentVariable(SessionVariable, null);
         }
 
         var text = new StringBuilder("proofmark-determinism 1\n")
@@ -218,11 +229,11 @@ public static class Measurement
         return text.ToString();
     }
 
-    /// <summary>그 seed의 결과 폴더로 CLI 리포트를 만든다. 관문을 끄므로 red 기록이 필요 없다. 표준 오류는 경로를 담으므로 버린다.</summary>
+    /// <summary>그 seed의 결과 폴더로 측정 세션의 CLI 리포트를 만든다. 관문을 끄므로 red 기록이 필요 없다. 표준 오류는 경로를 담으므로 버린다.</summary>
     static string Report(string folder, ulong seed)
     {
         using var stdout = new StringWriter(CultureInfo.InvariantCulture);
-        var code = Cli.Program.Run(["report", "--results", folder, "--no-gates"], stdout, TextWriter.Null);
+        var code = Cli.Program.Run(["report", "--results", folder, "--no-gates", "--session", Session], stdout, TextWriter.Null);
         var text = new StringBuilder().Append(CultureInfo.InvariantCulture, $"report seed {seed} exit {code}\n");
         foreach (var line in stdout.ToString().TrimEnd('\n').Split('\n')) text.Append("  | ").Append(line).Append('\n');
         return text.ToString();

@@ -7,20 +7,24 @@ namespace Proofmark.Cli;
 /// <summary>
 /// 엔진이 쓴 ID 목록 파일 하나: 테스트 어셈블리 하나의 빌드, 마지막 실행, 그 빌드의 모든 property ID, [Covers]가 있는 property마다 요구사항 ID(Q425).
 /// 리포트 항목의 covers는 이것을 따른다. 돌지 않은 항목도 가진 하나뿐인 원본이기 때문이다. 이 기능 전의 엔진이 쓴 목록에는 covers가 없다.
+/// Session은 엔진이 적은 세션(Q439)이고 없으면 null이다. AnalyzersOff는 생성기가 분석기를 끈 빌드라고 표시한 속성 이름이다(Q442).
 /// </summary>
-internal sealed record IdList(string File, string Assembly, Guid Build, Guid Run, IReadOnlyList<string> Ids, IReadOnlyDictionary<string, List<string>> Covers);
+internal sealed record IdList(string File, string Assembly, Guid Build, Guid Run, IReadOnlyList<string> Ids, IReadOnlyDictionary<string, List<string>> Covers, string? Session,
+    IReadOnlyList<string> AnalyzersOff);
 
 /// <summary>
 /// 엔진이 쓴 결과 파일 하나. Outcome은 이번 실행에서 일어난 일(passed, failed, rejected, cancelled)이고, 리포트의 verdict는 이것과 red 기록으로
 /// 내린 증거의 판단이다(Q409). CodeHash는 property의 코드 해시, Assertion은 실패가 단언으로 반증된 것인지다. Covers는 [Covers]가 표시한
-/// 요구사항 ID이고(#89), 이 기능 전의 엔진이 쓴 파일에는 없다.
+/// 요구사항 ID이고(#89), 이 기능 전의 엔진이 쓴 파일에는 없다. Session은 엔진이 적은 세션(Q439)이고 없으면 null이다.
 /// </summary>
 internal sealed record PropertyOutcome(
     string Id, Guid Build, Guid Run, string Outcome, IReadOnlyList<string>? Counterexample, string? Exception, string? Replay, string? Signature, bool Stale, string? Seed,
-    string? CodeHash, bool Assertion, IReadOnlyList<string>? Covers);
+    string? CodeHash, bool Assertion, IReadOnlyList<string>? Covers, string? Session);
 
-/// <summary>report 한 번의 설정. Project가 없으면 red 기록을 읽지도 쓰지도 않는다.</summary>
-internal sealed record ReportOptions(string Results, string? Project, bool Record, bool Retrofit, bool Gates);
+/// <summary>
+/// report 한 번의 설정. Project가 없으면 red 기록을 읽지도 쓰지도 않는다. Session의 파일만 증거로 센다(Q439). 세션 없는 판정은 없다(Q444).
+/// </summary>
+internal sealed record ReportOptions(string Results, string? Project, bool Record, bool Retrofit, bool Gates, string Session);
 
 /// <summary>리포트 항목 하나: 판정과, 통과한 property의 red 기록 상태(관문을 켰을 때만).</summary>
 internal sealed record Entry(string Id, PropertyOutcome? Outcome, string Verdict, string? Red);
@@ -34,6 +38,8 @@ internal sealed record Entry(string Id, PropertyOutcome? Outcome, string Verdict
 /// 증명 아님이다(Q383). 검사한 사례가 없는 property는 거부다.
 /// 종료 코드는 실패와 거부(1)가 남은 작업(2: 증명 아님, 돌지 않음, 취소, 낡은 토큰, 결과 없음)보다 앞서고, 0은 모두 증명됨일 때만이다.
 /// 관문을 끄면 증명됨을 내지 않으므로 실패가 없어도 2다.
+/// 주어진 세션(Q439)이 서수로 같은 ID 목록과 결과만 센다. 목록이 다른 세션의 것이거나 세션이 없거나, 분석기를 끈 빌드의 것이면(Q442)
+/// 그 어셈블리의 property는 모두 not-run이다. 결과가 다른 세션의 것이거나 세션이 없어도 not-run이다. 폴더 하나만 판정하고 조각을 합치지 않는다(Q441).
 /// </summary>
 internal static class Report
 {
@@ -82,7 +88,10 @@ internal static class Report
             }
         }
 
-        foreach (var (id, owners) in lists.SelectMany(l => l.Ids.Distinct(StringComparer.Ordinal).Select(id => (Id: id, l.Assembly)))
+        // Q448: 같은 ID를 두 어셈블리가 적었는지는 이번 세션의 목록끼리만 본다. 다른 세션의 목록(이름을 바꾸기 전의 어셈블리 등)은 증거가 아니므로
+        // 이번 세션의 판정을 막지 않는다(Q439, Q441).
+        var session = options.Session;
+        foreach (var (id, owners) in lists.Where(l => l.Session == session).SelectMany(l => l.Ids.Distinct(StringComparer.Ordinal).Select(id => (Id: id, l.Assembly)))
                      .GroupBy(x => x.Id, StringComparer.Ordinal).Where(g => g.Count() > 1).Select(g => (g.Key, g.Select(x => x.Assembly).Order(StringComparer.Ordinal))))
             problems.Add($"property ID {id} is listed by more than one test assembly ({string.Join(", ", owners)}), so the report cannot tell whose evidence it is. Give one of them another ID with [Proposition(Id = ...)]");
 
@@ -93,10 +102,19 @@ internal static class Report
             return ExitCodes.BadResults;
         }
 
+        foreach (var list in lists.Where(l => l.AnalyzersOff.Count > 0 && l.Session == session).OrderBy(l => l.Assembly, StringComparer.Ordinal))
+            stderr.Write($"proofmark: {list.Assembly} was built with {string.Join(" and ", list.AnalyzersOff.Select(p => p + "=false"))}, so the Proofmark analyzer did not run and its results are not evidence. Build it with the analyzers on.\n");
+
+        // 증거가 될 수 있는 목록: 같은 세션이고 분석기가 돈 빌드.
+        bool Counts(IdList list) => list.Session == session && list.AnalyzersOff.Count == 0;
+        // 같은 ID가 이번 세션의 목록과 다른 세션의 목록에 함께 있으면 이번 세션의 것을 쓴다(Q448). 다른 세션의 목록에만 있는 ID는 not-run이다.
+        lists = [.. lists.OrderBy(l => Counts(l) ? 0 : 1)];
         var byId = outcomes.ToLookup(o => o.Id, StringComparer.Ordinal);
         List<(string Id, PropertyOutcome? Outcome)> found =
         [
-            .. lists.SelectMany(l => l.Ids.Select(id => (Id: id, Outcome: byId[id].FirstOrDefault(o => o.Build == l.Build && o.Run == l.Run))))
+            .. lists.SelectMany(l => l.Ids.Select(id => (Id: id, Outcome: Counts(l)
+                    ? byId[id].FirstOrDefault(o => o.Build == l.Build && o.Run == l.Run && o.Session == session)
+                    : null)))
                 .DistinctBy(e => e.Id, StringComparer.Ordinal)
                 .OrderBy(e => e.Id, StringComparer.Ordinal),
         ];
@@ -110,7 +128,7 @@ internal static class Report
         List<Entry> entries = [.. found.Select(e => Judge(e.Id, e.Outcome, options.Gates, records, stderr))];
         Dictionary<string, List<string>> covers = [with(StringComparer.Ordinal)];
         foreach (var (id, requirements) in lists.SelectMany(l => l.Covers)) covers.TryAdd(id, requirements);
-        stdout.Write(Json(entries, options.Gates, covers));
+        stdout.Write(Json(entries, options.Gates, covers, session));
 
         var count = (string verdict) => entries.Count(e => e.Verdict == verdict);
         var (proven, notProven, failed, rejected, cancelled, notRun) = (count(Proven), count(NotProven), count("failed"), count(Rejected), count("cancelled"), count(NotRun));
@@ -119,9 +137,9 @@ internal static class Report
         if (entries.Count == 0) stderr.Write($"proofmark: no results in {path}. Run the tests first; without results there is no evidence.\n");
         else
             stderr.Write(string.Create(CultureInfo.InvariantCulture,
-                $"proofmark: {entries.Count} properties: {proven} proven, {notProven} not proven, {failed} failed, {rejected} rejected (no case checked), {cancelled} cancelled, {notRun} not run in the last run, {stale} with a stale replay token.\n"));
+                $"proofmark: {entries.Count} properties: {proven} proven, {notProven} not proven, {failed} failed, {rejected} rejected (no case checked), {cancelled} cancelled, {notRun} not run in session {session}, {stale} with a stale replay token.\n"));
         if (options.Gates && notProven > 0)
-            stderr.Write("proofmark: a pass is proven only after a red: run the tests before the implementation, let an assertion refute the property, and record it with report --project <test project folder> --record.\n");
+            stderr.Write("proofmark: a pass is proven only after a red: run the tests before the implementation, let an assertion refute the property, and record it with proofmark test --record.\n");
         // Q410: 기록이 없는 통과는 stub이 그 property를 어기지 않았을 수 있다(예: 기본값 0이 맞는 답). 낡은 기록만 있으면 알리지 않는다.
         if (options.Gates && entries.Any(e => e.Red == "missing"))
             stderr.Write("proofmark: if a property passed on the stub, write a stub that violates it (another wrong value), run the tests again and record the red with --record.\n");
@@ -166,7 +184,7 @@ internal static class Report
 
         var record = records?.Read(id) ?? RedRecord.None;
         if (record.Problem is { } problem)
-            stderr.Write($"proofmark: the red record {Path.GetFileName(records!.FileOf(id))} of {id} cannot be trusted, so it proves nothing: {problem}. Record the red again with report --record.\n");
+            stderr.Write($"proofmark: the red record {Path.GetFileName(records!.FileOf(id))} of {id} cannot be trusted, so it proves nothing: {problem}. Record the red again with proofmark test --record.\n");
         var red = !record.Valid ? "missing"
             : record.CodeHash != outcome.CodeHash || outcome.CodeHash is null ? "outdated"
             : record.Retrofit ? "retrofit"
@@ -191,7 +209,8 @@ internal static class Report
             }
         }
 
-        return new(file, String(root, "assembly"), Build(root), RunId(root), ids, covers);
+        List<string> analyzersOff = root.TryGetProperty("analyzersOff", out _) ? OptionalStrings(root, "analyzersOff")! : [];
+        return new(file, String(root, "assembly"), Build(root), RunId(root), ids, covers, OptionalString(root, "session"), analyzersOff);
     }
 
     static PropertyOutcome ReadOutcome(JsonElement root)
@@ -204,7 +223,7 @@ internal static class Report
         var counterexample = OptionalStrings(root, "counterexample");
         return new(NonEmptyString(Member(root, "id", JsonValueKind.String)), Build(root), RunId(root), happened, counterexample,
             OptionalString(root, "exception"), OptionalString(root, "replay"), OptionalString(root, "signature"), Flag(root, "stale"), seed,
-            OptionalString(root, "codeHash"), Flag(root, "assertion"), OptionalStrings(root, "covers"));
+            OptionalString(root, "codeHash"), Flag(root, "assertion"), OptionalStrings(root, "covers"), OptionalString(root, "session"));
     }
 
     /// <summary>있으면 문자열 배열이어야 하는 멤버. 없으면 null.</summary>
@@ -243,14 +262,17 @@ internal static class Report
         StringValue(value) is { Length: > 0 } text ? text : throw new InvalidDataException("a property ID is empty");
 
     /// <summary>
-    /// 리포트의 바이트: 두 칸 들여쓰기, LF만, 줄바꿈 하나로 끝. 관문을 끄면 맨 위에 "gates": "off"를 둔다.
+    /// 리포트의 바이트: 두 칸 들여쓰기, LF만, 줄바꿈 하나로 끝. 맨 앞 멤버는 "session"(판정한 세션)이고, 관문을 끄면 그 뒤에
+    /// "gates": "off"를 둔다.
     /// 항목의 필드 순서는 id, covers, verdict, red, counterexample, exception, replay, signature, stale, seed. covers는 ID 목록의 것을 그대로 옮기고
     /// 판정과 관계없이 싣는다(Q425). 결과 파일의 covers는 모양만 검사하고 쓰지 않는다.
     /// 문자열은 따옴표, 역슬래시, 제어 문자, 짝 없는 서로게이트만 이스케이프한다. ID의 '+'나 한글은 그대로 둔다.
     /// </summary>
-    static string Json(List<Entry> entries, bool gates, Dictionary<string, List<string>> covers)
+    static string Json(List<Entry> entries, bool gates, Dictionary<string, List<string>> covers, string session)
     {
-        var json = new StringBuilder(gates ? "{\n" : "{\n  \"gates\": \"off\",\n").Append("  \"properties\": [");
+        var json = new StringBuilder("{\n  \"session\": ").Append(Quote(session)).Append(",\n");
+        if (!gates) json.Append("  \"gates\": \"off\",\n");
+        json.Append("  \"properties\": [");
         for (var i = 0; i < entries.Count; i++)
         {
             var (id, outcome, verdict, red) = entries[i];
