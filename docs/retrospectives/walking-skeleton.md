@@ -37,7 +37,7 @@
 | #37 | Pass doctor and every test on supported OSes | `crit:repo.doctor` | #53, #56, #57 |
 | #38 | Accept the engine entry decision | `ADR draft-engine-entry` | #49, #53 |
 | #39 | Accept the generator API decision | `ADR draft-generator-api` | #48, #53 |
-| #40 | Accept the product identifiers decision | `ADR draft-product-identifiers` | #50 |
+| #40 | Accept the product identifiers decision | `ADR 0022` | #50 |
 | #41 | Accept the evidence record decision | `ADR draft-evidence-record` | #52 |
 | #42 | Accept the release publishing decision | `ADR 0021` | #47 |
 | #43 | Recheck the comparison versions | 닫기 의무: 비교 버전 재확인(`release check#close`) | 없음 |

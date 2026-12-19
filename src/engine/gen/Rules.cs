@@ -4,7 +4,7 @@ namespace Proofmark.Generators;
 
 /// <summary>
 /// 생성기가 내는 빌드 오류. property ID가 메서드 하나, 호출 하나, 구체 형식 하나에 묶여야 회귀 기억과 red 기록이 다른 property를
-/// 가리키지 않는다(`ADR draft-engine-entry`, `ADR draft-product-identifiers`). 바꾸면 AnalyzerReleases.Unshipped.md도 고친다.
+/// 가리키지 않는다(`ADR draft-engine-entry`, `ADR 0022`). 바꾸면 AnalyzerReleases.Unshipped.md도 고친다.
 /// </summary>
 internal static class Rules
 {

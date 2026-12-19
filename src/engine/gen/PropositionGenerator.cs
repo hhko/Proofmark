@@ -12,7 +12,7 @@ using Microsoft.CodeAnalysis.Text;
 namespace Proofmark.Generators;
 
 /// <summary>
-/// [Proposition] 메서드마다 property ID를 만들고(`ADR draft-product-identifiers`), 그 안의 Prop.Check와 Prop.CheckAsync 호출을
+/// [Proposition] 메서드마다 property ID를 만들고(`ADR 0022`), 그 안의 Prop.Check와 Prop.CheckAsync 호출을
 /// 인터셉터로 가로채 컴파일할 때 정한 ID를 숨긴 진입점(PropertyEntry)에 넘긴다(`ADR draft-engine-entry`의 ID 전달).
 /// 실행할 때 호출 위치로 ID를 찾지 않는다. 모듈 초기화는 전체 ID 목록을 자기 어셈블리와 함께 등록하고, 인터셉터도 자기 어셈블리를 넘긴다.
 /// 규칙(PMG001~PMG008, PMG010, PMG012)을 어긴 property는 가로채지 않는다. 사용자 코드가 숨긴 진입점을 직접 쓰면 분석기(HiddenEntryAnalyzer)가 PMG011을 낸다. 빌드가 오류로 멈추고, 분석기를 끄고 빌드해도 그 호출은 실행할 때 거부된다.

@@ -3,7 +3,7 @@ using System.Reflection;
 namespace Proofmark.Tests;
 
 /// <summary>
-/// [Covers("req~이름~N")]은 property가 증명하는 요구사항을 표시한다(#89, `ADR 0004`, `ADR draft-product-identifiers`). 결과 파일과 리포트의
+/// [Covers("req~이름~N")]은 property가 증명하는 요구사항을 표시한다(#89, `ADR 0004`, `ADR 0022`). 결과 파일과 리포트의
 /// covers는 CLI 테스트(CoversTests)가 본다. 여기서는 특성 자체와, 특성이 property ID와 진단을 바꾸지 않는 것을 본다.
 /// 초안 밖 가정: 생성자 인자 이름은 requirement, 속성은 Requirement다. 메서드에만, 여러 번 붙이고, 상속하지 않는다([Proposition]과 같다).
 /// 0.1.0은 ID를 검사하지 않으므로 빈 문자열이나 형식이 틀린 문자열도 받은 그대로다.

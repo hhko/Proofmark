@@ -7,7 +7,7 @@ scope: product
 
 ## 배경
 
-첫 마일스톤인 골격(`ssot/roadmap.md`의 마일스톤 표)에는 property 실행 진입점(러너), 기본 고정 seed(env 설정), 실패 메시지와 JSON 리포트가 있다. property ID는 소스 생성기가 잡기로 했고(`ADR draft-product-identifiers`), 생성기 API는 `ADR draft-generator-api`가 정했다. 엔진은 테스트 프레임워크와 무관하고 실패하면 예외를 던진다(AGENTS.md의 결정). 결정성은 세 가지 약속의 하나다(`ADR 0005`). 네 프레임워크와 Microsoft.Testing.Platform의 확장 방식은 `src/engine/docs/research/test-framework-integration.md`에 조사했다. 아무 예외나 실패로 처리되는 것은 넷 모두 같지만, 건너뜀과 판정 보류는 프레임워크마다 자기 예외 형식으로만 알릴 수 있고, 성공한 테스트의 콘솔 출력은 보이지 않는다고 봐야 한다. 같은 조사에서 `PropertyAttribute`가 NUnit과 TUnit(그 네임스페이스를 기본으로 전역 using한다)에 있어 같은 이름을 쓰면 컴파일 모호성 오류가 나고, FsCheck와 Hedgehog에서는 그 자체가 테스트 특성이라는 것을 확인했다. `Proposition`은 네 프레임워크, .NET 기본 라이브러리, 비교 라이브러리 어디에도 같은 이름의 형식이 없다(2026-12-10 GitHub 코드 검색, 같은 검색이 NUnit과 TUnit의 `PropertyAttribute`는 찾았다).
+첫 마일스톤인 골격(`ssot/roadmap.md`의 마일스톤 표)에는 property 실행 진입점(러너), 기본 고정 seed(env 설정), 실패 메시지와 JSON 리포트가 있다. property ID는 소스 생성기가 잡기로 했고(`ADR 0022`), 생성기 API는 `ADR draft-generator-api`가 정했다. 엔진은 테스트 프레임워크와 무관하고 실패하면 예외를 던진다(AGENTS.md의 결정). 결정성은 세 가지 약속의 하나다(`ADR 0005`). 네 프레임워크와 Microsoft.Testing.Platform의 확장 방식은 `src/engine/docs/research/test-framework-integration.md`에 조사했다. 아무 예외나 실패로 처리되는 것은 넷 모두 같지만, 건너뜀과 판정 보류는 프레임워크마다 자기 예외 형식으로만 알릴 수 있고, 성공한 테스트의 콘솔 출력은 보이지 않는다고 봐야 한다. 같은 조사에서 `PropertyAttribute`가 NUnit과 TUnit(그 네임스페이스를 기본으로 전역 using한다)에 있어 같은 이름을 쓰면 컴파일 모호성 오류가 나고, FsCheck와 Hedgehog에서는 그 자체가 테스트 특성이라는 것을 확인했다. `Proposition`은 네 프레임워크, .NET 기본 라이브러리, 비교 라이브러리 어디에도 같은 이름의 형식이 없다(2026-12-10 GitHub 코드 검색, 같은 검색이 NUnit과 TUnit의 `PropertyAttribute`는 찾았다).
 
 ## 결정
 

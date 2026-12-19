@@ -240,7 +240,7 @@
       "adrs": [
         "ADR draft-engine-entry",
         "ADR draft-generator-api",
-        "ADR draft-product-identifiers",
+        "ADR 0022",
         "ADR draft-evidence-record"
       ]
     },

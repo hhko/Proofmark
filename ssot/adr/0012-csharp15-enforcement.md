@@ -11,7 +11,7 @@ scope: repo
 
 같은 저자의 cscheck-book 저장소(커밋 879eca6)는 이 문제를 세 겹으로 풀어 두었다. 언어 버전 고정, `.editorconfig`의 IDE 규칙을 빌드 오류로, 분석기가 없는 C# 14·15 규칙을 구문 트리로 검사하는 도구다.
 
-한편 제품은 소스 생성기(property ID, `ADR draft-product-identifiers`)와 0.3 analyzer(`ADR 0004`)를 쓴다. Roslyn은 컴파일러가 불러오는 어셈블리가 netstandard2.0이기를 요구한다(Visual Studio가 아직 .NET Framework 위에서 돈다). "net11.0만"은 처음부터 지킬 수 없는 결정이었다.
+한편 제품은 소스 생성기(property ID, `ADR 0022`)와 0.3 analyzer(`ADR 0004`)를 쓴다. Roslyn은 컴파일러가 불러오는 어셈블리가 netstandard2.0이기를 요구한다(Visual Studio가 아직 .NET Framework 위에서 돈다). "net11.0만"은 처음부터 지킬 수 없는 결정이었다.
 
 `ADR 0010`은 0.1까지 새 거버넌스 도구를 만들지 않기로 했다.
 

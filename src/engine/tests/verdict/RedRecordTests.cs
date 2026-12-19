@@ -9,7 +9,7 @@ namespace Proofmark.Verdict.Tests;
 /// <summary>
 /// red 기록을 쓰는 일(`ADR draft-evidence-record`). 개발자나 에이전트의 report --record(Q401)가 이번 실행에서 단언으로 반증된 실패를 테스트 프로젝트의
 /// .proofmark/red/에 property마다 하나씩 쓰고, 그 기록은 커밋된다. 그래서 기록의 바이트는 머신, 문화권, 시각, 폴더에 관계없이 같아야 하고,
-/// 같은 본문을 다시 red로 돌려도 바뀌지 않아야 한다(커밋에 잡음이 생기지 않는다). 운영 규칙은 회귀 기억과 같다(`ADR draft-product-identifiers`).
+/// 같은 본문을 다시 red로 돌려도 바뀌지 않아야 한다(커밋에 잡음이 생기지 않는다). 운영 규칙은 회귀 기억과 같다(`ADR 0022`).
 /// 환경 변수를 바꾸므로 병렬로 돌리지 않는다.
 /// </summary>
 [TestClass]
