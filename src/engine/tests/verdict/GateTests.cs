@@ -5,7 +5,7 @@ using static Proofmark.Verdict.Tests.Bench;
 namespace Proofmark.Verdict.Tests;
 
 /// <summary>
-/// 관문 끄기(`ADR draft-evidence-record`): 사용자에게 열린 스위치이고, 사례 연구 하니스가 2층(`ADR 0018`)을 잴 때 쓴다. 관문을 끈 실행은
+/// 관문 끄기(`ADR 0023`): 사용자에게 열린 스위치이고, 사례 연구 하니스가 2층(`ADR 0018`)을 잴 때 쓴다. 관문을 끈 실행은
 /// 리포트에 '관문 꺼짐'을 남기고, 어떤 property도 증명됨으로 판정하지 않으며, 종료 코드 2로 끝난다.
 /// 초안 밖 가정(#52): 스위치는 report의 --no-gates이고, 리포트의 맨 위 필드 "gates": "off"로 남는다.
 /// Q403: 관문을 끈 실행에 실패(거부 포함)가 있으면 1, 없으면 2다.

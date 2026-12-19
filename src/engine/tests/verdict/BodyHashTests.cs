@@ -6,7 +6,7 @@ using static Proofmark.Verdict.Tests.Bench;
 namespace Proofmark.Verdict.Tests;
 
 /// <summary>
-/// red 기록은 property 본문에 묶인다(`ADR draft-evidence-record`). 본문의 뜻이 바뀌면(생성기 범위, 옵션, 단언, 리터럴) 기록은 무효이고
+/// red 기록은 property 본문에 묶인다(`ADR 0023`). 본문의 뜻이 바뀌면(생성기 범위, 옵션, 단언, 리터럴) 기록은 무효이고
 /// 판정은 증명 아님으로 돌아간다. 뜻이 같은 고침(들여쓰기, 줄바꿈, 주석, #region, CRLF, 파일 경로, 옆 멤버, 빌드하는 머신의 문화권)은
 /// 기록을 무효로 만들지 않는다. 앞쪽이 새면 red를 얻은 뒤 property를 약하게 고쳐도 증명됨이 남고(거짓 green), 뒤쪽이 새면 Windows의
 /// CRLF 체크아웃이나 서식 도구 한 번에 모든 증명이 사라진다.

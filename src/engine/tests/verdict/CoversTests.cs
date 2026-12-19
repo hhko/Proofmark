@@ -6,7 +6,7 @@ using static Proofmark.Verdict.Tests.Bench;
 namespace Proofmark.Verdict.Tests;
 
 /// <summary>
-/// [Covers]와 red 기록(#89, `ADR draft-evidence-record`). 결정: [Covers]는 red 기록을 무효로 만들지 않는다. codeHash는 [Covers]를 덮지 않고,
+/// [Covers]와 red 기록(#89, `ADR 0023`). 결정: [Covers]는 red 기록을 무효로 만들지 않는다. codeHash는 [Covers]를 덮지 않고,
 /// red 기록은 covers를 담지 않는다. 이유: red는 이 property 본문이 단언으로 반증될 수 있음을 보이는 증거이고, [Covers]는 본문의 뜻을 바꾸지
 /// 않는다. 이미 증명된 property에 요구사항을 나중에 이어도 다시 red를 얻을 수 없다(구현이 이미 있다). 요구사항 리비전이 오른 연결을 다시
 /// 검토하게 하는 일은 0.4.0의 analyzer(outdated)와, 본문은 그대로이고 연결 리비전만 바뀐 변경을 따로 보이는 추적 리포트가 맡는다

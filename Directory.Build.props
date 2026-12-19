@@ -2,7 +2,7 @@
   <!--
     모든 프로젝트 공통 설정. tasks.cs(파일 기반 앱)에도 적용된다.
     기준: 런타임 코드는 .NET 11(net11.0) + C# 15. 컴파일러가 불러오는 구성 요소(소스 생성기, 분석기)만
-    IsRoslynComponent=true로 표시하고 netstandard2.0을 쓴다. 이유는 ADR draft-csharp15-enforcement.
+    IsRoslynComponent=true로 표시하고 netstandard2.0을 쓴다. 이유는 ADR 0012.
     최신 문법 강제는 세 겹이다: 아래 MSBuild 검사(PMB), .editorconfig의 IDE 규칙, tools/StyleAnalyzers(PMS).
   -->
   <PropertyGroup>

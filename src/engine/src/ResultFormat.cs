@@ -28,7 +28,7 @@ internal static class ResultFormat
     public const int Format = 1;
 
     /// <summary>
-    /// red 기록의 폴더: 테스트 프로젝트 폴더 아래의 상대 경로(`ADR draft-evidence-record`). 기록은 커밋한다. CLI의 report --record만 쓰고,
+    /// red 기록의 폴더: 테스트 프로젝트 폴더 아래의 상대 경로(`ADR 0023`). 기록은 커밋한다. CLI의 report --record만 쓰고,
     /// 그 밖의 report는 읽기만 한다.
     /// </summary>
     public static readonly string[] RedFolder = [".proofmark", "red"];

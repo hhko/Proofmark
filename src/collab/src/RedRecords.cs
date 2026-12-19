@@ -12,7 +12,7 @@ internal sealed record RedRecord(bool Absent, string? Problem, string? CodeHash,
 }
 
 /// <summary>
-/// 테스트 프로젝트의 red 기록(`ADR draft-evidence-record`, 형식은 <see cref="ResultFormat"/>). property마다 파일 하나이고, 열쇠는 property ID다.
+/// 테스트 프로젝트의 red 기록(`ADR 0023`, 형식은 <see cref="ResultFormat"/>). property마다 파일 하나이고, 열쇠는 property ID다.
 /// 파일 이름은 ID에서 정하므로 다른 파일은 읽지 않는다. 기록은 format, 파일 이름의 ID와 같은 id, 비지 않은 codeHash와 replay가 있어야 믿는다.
 /// 망가진 기록(잘림, 빔, 병합 충돌, 모르는 형식, 필드 빠짐, 다른 ID)은 아무것도 증명하지 않고, 읽는 쪽이 그 파일 이름을 알린다.
 /// 쓰기는 임시 파일에 쓴 뒤 바꿔 넣으므로, 동시에 쓰는 report가 여럿이어도 읽을 수 있는 기록 하나가 남는다.
