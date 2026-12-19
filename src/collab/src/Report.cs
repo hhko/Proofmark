@@ -22,9 +22,9 @@ internal sealed record PropertyOutcome(
     string? CodeHash, bool Assertion, IReadOnlyList<string>? Covers, string? Session);
 
 /// <summary>
-/// report 한 번의 설정. Project가 없으면 red 기록을 읽지도 쓰지도 않는다. Session이 있으면 그 세션의 파일만 증거로 센다(Q439). 없으면 로컬 보기다(Q440).
+/// report 한 번의 설정. Project가 없으면 red 기록을 읽지도 쓰지도 않는다. Session의 파일만 증거로 센다(Q439). 세션 없는 판정은 없다(Q444).
 /// </summary>
-internal sealed record ReportOptions(string Results, string? Project, bool Record, bool Retrofit, bool Gates, string? Session = null);
+internal sealed record ReportOptions(string Results, string? Project, bool Record, bool Retrofit, bool Gates, string Session);
 
 /// <summary>리포트 항목 하나: 판정과, 통과한 property의 red 기록 상태(관문을 켰을 때만).</summary>
 internal sealed record Entry(string Id, PropertyOutcome? Outcome, string Verdict, string? Red);
@@ -38,7 +38,7 @@ internal sealed record Entry(string Id, PropertyOutcome? Outcome, string Verdict
 /// 증명 아님이다(Q383). 검사한 사례가 없는 property는 거부다.
 /// 종료 코드는 실패와 거부(1)가 남은 작업(2: 증명 아님, 돌지 않음, 취소, 낡은 토큰, 결과 없음)보다 앞서고, 0은 모두 증명됨일 때만이다.
 /// 관문을 끄면 증명됨을 내지 않으므로 실패가 없어도 2다.
-/// 세션을 주면(Q439) 그 세션이 서수로 같은 ID 목록과 결과만 센다. 목록이 다른 세션의 것이거나 세션이 없거나, 분석기를 끈 빌드의 것이면(Q442)
+/// 주어진 세션(Q439)이 서수로 같은 ID 목록과 결과만 센다. 목록이 다른 세션의 것이거나 세션이 없거나, 분석기를 끈 빌드의 것이면(Q442)
 /// 그 어셈블리의 property는 모두 not-run이다. 결과가 다른 세션의 것이거나 세션이 없어도 not-run이다. 폴더 하나만 판정하고 조각을 합치지 않는다(Q441).
 /// </summary>
 internal static class Report
@@ -100,19 +100,16 @@ internal static class Report
         }
 
         var session = options.Session;
-        if (session is not null)
-        {
-            foreach (var list in lists.Where(l => l.AnalyzersOff.Count > 0 && l.Session == session).OrderBy(l => l.Assembly, StringComparer.Ordinal))
-                stderr.Write($"proofmark: {list.Assembly} was built with {string.Join(" and ", list.AnalyzersOff.Select(p => p + "=false"))}, so the Proofmark analyzer did not run and its results are not evidence. Build it with the analyzers on.\n");
-        }
+        foreach (var list in lists.Where(l => l.AnalyzersOff.Count > 0 && l.Session == session).OrderBy(l => l.Assembly, StringComparer.Ordinal))
+            stderr.Write($"proofmark: {list.Assembly} was built with {string.Join(" and ", list.AnalyzersOff.Select(p => p + "=false"))}, so the Proofmark analyzer did not run and its results are not evidence. Build it with the analyzers on.\n");
 
-        // 세션 리포트에서 증거가 될 수 있는 목록: 같은 세션이고 분석기가 돈 빌드. 로컬 보기는 모든 목록이다.
-        bool Counts(IdList list) => session is null || (list.Session == session && list.AnalyzersOff.Count == 0);
+        // 증거가 될 수 있는 목록: 같은 세션이고 분석기가 돈 빌드.
+        bool Counts(IdList list) => list.Session == session && list.AnalyzersOff.Count == 0;
         var byId = outcomes.ToLookup(o => o.Id, StringComparer.Ordinal);
         List<(string Id, PropertyOutcome? Outcome)> found =
         [
             .. lists.SelectMany(l => l.Ids.Select(id => (Id: id, Outcome: Counts(l)
-                    ? byId[id].FirstOrDefault(o => o.Build == l.Build && o.Run == l.Run && (session is null || o.Session == session))
+                    ? byId[id].FirstOrDefault(o => o.Build == l.Build && o.Run == l.Run && o.Session == session)
                     : null)))
                 .DistinctBy(e => e.Id, StringComparer.Ordinal)
                 .OrderBy(e => e.Id, StringComparer.Ordinal),
@@ -136,9 +133,9 @@ internal static class Report
         if (entries.Count == 0) stderr.Write($"proofmark: no results in {path}. Run the tests first; without results there is no evidence.\n");
         else
             stderr.Write(string.Create(CultureInfo.InvariantCulture,
-                $"proofmark: {entries.Count} properties: {proven} proven, {notProven} not proven, {failed} failed, {rejected} rejected (no case checked), {cancelled} cancelled, {notRun} not run {(session is null ? "in the last run" : "in session " + session)}, {stale} with a stale replay token.\n"));
+                $"proofmark: {entries.Count} properties: {proven} proven, {notProven} not proven, {failed} failed, {rejected} rejected (no case checked), {cancelled} cancelled, {notRun} not run in session {session}, {stale} with a stale replay token.\n"));
         if (options.Gates && notProven > 0)
-            stderr.Write("proofmark: a pass is proven only after a red: run the tests before the implementation, let an assertion refute the property, and record it with report --project <test project folder> --record.\n");
+            stderr.Write("proofmark: a pass is proven only after a red: run the tests before the implementation, let an assertion refute the property, and record it with proofmark test --record.\n");
         // Q410: 기록이 없는 통과는 stub이 그 property를 어기지 않았을 수 있다(예: 기본값 0이 맞는 답). 낡은 기록만 있으면 알리지 않는다.
         if (options.Gates && entries.Any(e => e.Red == "missing"))
             stderr.Write("proofmark: if a property passed on the stub, write a stub that violates it (another wrong value), run the tests again and record the red with --record.\n");
@@ -261,15 +258,15 @@ internal static class Report
         StringValue(value) is { Length: > 0 } text ? text : throw new InvalidDataException("a property ID is empty");
 
     /// <summary>
-    /// 리포트의 바이트: 두 칸 들여쓰기, LF만, 줄바꿈 하나로 끝. 맨 앞 멤버는 "session"(받은 세션, 로컬 보기면 null, Q440)이고, 관문을 끄면 그 뒤에
+    /// 리포트의 바이트: 두 칸 들여쓰기, LF만, 줄바꿈 하나로 끝. 맨 앞 멤버는 "session"(판정한 세션)이고, 관문을 끄면 그 뒤에
     /// "gates": "off"를 둔다.
     /// 항목의 필드 순서는 id, covers, verdict, red, counterexample, exception, replay, signature, stale, seed. covers는 ID 목록의 것을 그대로 옮기고
     /// 판정과 관계없이 싣는다(Q425). 결과 파일의 covers는 모양만 검사하고 쓰지 않는다.
     /// 문자열은 따옴표, 역슬래시, 제어 문자, 짝 없는 서로게이트만 이스케이프한다. ID의 '+'나 한글은 그대로 둔다.
     /// </summary>
-    static string Json(List<Entry> entries, bool gates, Dictionary<string, List<string>> covers, string? session)
+    static string Json(List<Entry> entries, bool gates, Dictionary<string, List<string>> covers, string session)
     {
-        var json = new StringBuilder("{\n  \"session\": ").Append(session is null ? "null" : Quote(session)).Append(",\n");
+        var json = new StringBuilder("{\n  \"session\": ").Append(Quote(session)).Append(",\n");
         if (!gates) json.Append("  \"gates\": \"off\",\n");
         json.Append("  \"properties\": [");
         for (var i = 0; i < entries.Count; i++)

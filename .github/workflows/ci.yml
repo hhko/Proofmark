@@ -109,16 +109,10 @@ jobs:
       - name: 튜토리얼 실행
         run: dotnet tasks.cs -- tutorial run
 
-      # 깨끗한 실행의 증거(Q439, Q441). 실행마다 새 세션으로 예제를 빈 결과 폴더에서 돌리고, 그 세션만 판정한 리포트의 0만 받습니다.
-      # 세션은 이 단계에만 겁니다. 잡 전체에 걸면 결과 파일에 멤버가 더해져, 세션 없는 바이트를 고정한 테스트와 결정성 장비가 달라집니다.
+      # 깨끗한 실행의 증거(Q439, Q441, Q444). proofmark test가 새 세션과 빈 결과 폴더로 예제를 돌리고 그 세션만 판정합니다. 0만 받습니다.
+      # 세션은 이 명령이 자식 dotnet test에만 겁니다. 잡의 다른 단계(세션 없는 바이트를 고정한 테스트, 결정성 장비)는 영향을 받지 않습니다.
       - name: 세션 증거 (예제)
-        env:
-          PROOFMARK_SESSION: ${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.os }}
-          PROOFMARK_RESULTS: ${{ runner.temp }}/session-results
-        run: |
-          rm -rf "$PROOFMARK_RESULTS"
-          dotnet test --project examples/order-service/tests/OrderService.Tests
-          dotnet run --project src/collab/src/Proofmark.Cli.csproj --no-build -- report --results "$PROOFMARK_RESULTS" --project examples/order-service/tests/OrderService.Tests --session "$PROOFMARK_SESSION"
+        run: dotnet run --project src/collab/src/Proofmark.Cli.csproj --no-build -- test -- --project examples/order-service/tests/OrderService.Tests
 
       # 결정성 측정 장비(crit:det.same-seed, det.replay-token, det.no-ambient). 고정 seed의 출력 파일을 런타임마다 쓰고, 커밋한 재현 토큰을
       # 재생하고, 주변 상태를 바꿔 다시 돌립니다. 실제 호스트(hosts/의 xUnit v3와 MSTest 프로젝트)를 dotnet test로 병렬과 순서를 바꿔 돌려
