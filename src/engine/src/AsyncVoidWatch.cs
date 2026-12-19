@@ -1,3 +1,5 @@
+using System.Runtime.ExceptionServices;
+
 namespace Proofmark;
 
 /// <summary>
@@ -7,8 +9,9 @@ namespace Proofmark;
 /// 콜백을 스레드 풀에서 돌린다. 사례 동안 넘긴 콜백이 도는 동안에는 이 문맥이 지금 문맥이라 await 뒤에 시작한 async void도 센다.
 /// 사례가 끝나면 떨어진다(Q437, <see cref="Detach"/>). 그 뒤로는 세지 않고, 늦게 도는 콜백도 이 문맥을 지금 문맥으로 두지 않아 원래 문맥(없으면
 /// 없음)을 본다. 엔진은 본문이 보낸 콜백을 기다리지 않는다.
-/// 콜백의 예외는 Proofmark가 없을 때처럼 원래 문맥이나 스레드 풀로 간다. 다만 이 문맥이 async void의 시작을 센 적이 있으면, 이 문맥을 거친
-/// 콜백의 예외는 사례가 끝난 뒤라도 잡아 남기고 호스트를 죽이지 않는다(Q438). 그 property는 이미 async void로 실패했으므로 숨기는 것이 없다.
+/// 이 문맥이 시작을 센 async void가 던진 예외만 잡아 남기고(<see cref="Swallowed"/>) 넘기지 않는다(Q443). 사례가 끝난 뒤에 던져도 같다. 그
+/// property는 이미 async void로 실패했으므로 숨기는 것이 없고, 원래 문맥이 없을 때 스레드 풀에서 호스트를 죽이지 않는다. 그 밖의 콜백 예외는
+/// 같은 사례가 async void를 시작했어도 Proofmark가 없을 때처럼 원래 문맥, 스레드 풀, Send를 부른 코드로 그대로 간다.
 /// 사례마다 새로 만들므로 동시에 도는 property의 셈과 섞이지 않는다. 안쪽 property의 문맥은 바깥 문맥이 아니라 바깥이 감싼 원래 문맥을
 /// 감싸므로, 안쪽 사례의 async void는 안쪽 property만 센다.
 /// </summary>
@@ -33,7 +36,7 @@ internal sealed class AsyncVoidWatch : SynchronizationContext
     /// <summary>이 사례 동안 async void가 하나라도 시작했는가.</summary>
     public bool Started => Volatile.Read(ref started) > 0;
 
-    /// <summary>async void를 센 뒤 이 문맥을 거친 콜백이 던져 잡아 둔 첫 예외(Q438). 판정에는 쓰지 않는다.</summary>
+    /// <summary>이 문맥이 시작을 센 async void가 던져 잡아 둔 첫 예외(Q443). 판정에는 쓰지 않는다.</summary>
     public Exception? Swallowed => Volatile.Read(ref swallowed);
 
     /// <summary>넘길 원래 문맥: <paramref name="current"/>가 바깥 property의 이 문맥이면 그것이 감싼 문맥이고, 아니면 그대로다.</summary>
@@ -72,6 +75,15 @@ internal sealed class AsyncVoidWatch : SynchronizationContext
 
     public override void Post(SendOrPostCallback d, object? state)
     {
+        // 런타임의 AsyncMethodBuilderCore.ThrowAsync는 async void의 예외를 그 메서드가 시작할 때 잡은 문맥에 ExceptionDispatchInfo를 상태로
+        // Post한다. 그것으로 센 async void의 예외를 알아본다. 런타임이 이 모양을 바꾸면 그 예외는 숨지 않고 원래 문맥이나 스레드 풀로 드러나게
+        // 지나간다(원래 문맥이 없으면 호스트가 끝난다). 셈이 없는 문맥이면 이 문맥으로 시작한 async void가 없으므로 그대로 넘긴다.
+        if (state is ExceptionDispatchInfo thrown && Started)
+        {
+            Interlocked.CompareExchange(ref swallowed, thrown.SourceException, null);
+            return;
+        }
+
         if (original is null) ThreadPool.QueueUserWorkItem(static s => Forwarded(s), new Work(this, d, state), preferLocal: false);
         else original.Post(static s => Forwarded(s!), new Work(this, d, state));
     }
@@ -91,33 +103,26 @@ internal sealed class AsyncVoidWatch : SynchronizationContext
     }
 
     /// <summary>
-    /// 콜백을 돌린다. 사례 동안이면 이 문맥을 지금 문맥으로 두고, 떨어진 뒤면 지금 문맥을 건드리지 않는다. 예외는 부른 쪽(원래 문맥, 스레드 풀,
-    /// Send를 부른 코드)으로 가되, async void를 센 문맥이면 잡아 남긴다(Q438).
+    /// 콜백을 돌린다. 사례 동안이면 이 문맥을 지금 문맥으로 두고, 떨어진 뒤면 지금 문맥을 건드리지 않는다. 예외는 잡지 않고 부른 쪽(원래 문맥,
+    /// 스레드 풀, Send를 부른 코드)으로 간다.
     /// </summary>
     void Run(SendOrPostCallback callback, object? state)
     {
+        if (detached)
+        {
+            callback(state);
+            return;
+        }
+
+        var saved = Current;
+        SetSynchronizationContext(this);
         try
         {
-            if (detached)
-            {
-                callback(state);
-                return;
-            }
-
-            var saved = Current;
-            SetSynchronizationContext(this);
-            try
-            {
-                callback(state);
-            }
-            finally
-            {
-                SetSynchronizationContext(saved);
-            }
+            callback(state);
         }
-        catch (Exception error) when (Started)
+        finally
         {
-            Interlocked.CompareExchange(ref swallowed, error, null);
+            SetSynchronizationContext(saved);
         }
     }
 
