@@ -5,7 +5,7 @@ using Microsoft.CodeAnalysis;
 namespace Proofmark.Generators;
 
 /// <summary>
-/// property ID의 문법(`ADR draft-product-identifiers`). 기본 ID는 네임스페이스를 포함한 형식 이름, 메서드 이름, 제네릭 인자 수,
+/// property ID의 문법(`ADR 0022`). 기본 ID는 네임스페이스를 포함한 형식 이름, 메서드 이름, 제네릭 인자 수,
 /// 매개변수가 있으면 그 형식들이다. 형식은 리플렉션의 Type.ToString 표기를 따른다: 중첩은 +, 제네릭 형식은 `N과 [인자],
 /// 참조 매개변수는 &amp;. 메서드의 형식 매개변수는 이름이 아니라 위치로 !!0처럼 쓴다. nullable 주석, 튜플 요소 이름, dynamic,
 /// 매개변수 이름, 기본값, params는 ID를 바꾸지 않는다. 파일 경로, 줄, 언어 설정은 쓰지 않는다.

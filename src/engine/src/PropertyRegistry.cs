@@ -7,7 +7,7 @@ namespace Proofmark;
 
 /// <summary>
 /// 소스 생성기가 만든 코드가 property ID를 등록하는 곳. 사용자가 부르지 않는다. 생성된 모듈 초기화가 그 어셈블리의 모든 ID를
-/// 등록하므로, 일부 property만 돌린 실행에서도 전체 목록이 있다(stale 판정, `ADR draft-product-identifiers`).
+/// 등록하므로, 일부 property만 돌린 실행에서도 전체 목록이 있다(stale 판정, `ADR 0022`).
 /// 목록은 어셈블리마다 따로 두고, 엔진은 결과 폴더에 어셈블리마다 ID 목록 파일을 쓴다.
 /// 실행할 때 ID를 찾는 데에는 쓰지 않는다. ID는 인터셉터가 호출마다 넘긴다. 어셈블리 여럿이 동시에 등록할 수 있다.
 /// </summary>

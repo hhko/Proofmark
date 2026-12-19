@@ -3,7 +3,7 @@ using System.Reflection;
 namespace Proofmark.Tests;
 
 /// <summary>
-/// 소스 생성기가 [Proposition] 메서드마다 property ID를 만들고(`ADR draft-product-identifiers`), 그 안의 Prop.Check 호출을
+/// 소스 생성기가 [Proposition] 메서드마다 property ID를 만들고(`ADR 0022`), 그 안의 Prop.Check 호출을
 /// 인터셉터로 가로채 컴파일할 때 정한 ID를 엔진에 넘긴다(Q351). ID는 네임스페이스를 포함한 형식 이름과 메서드 이름이고,
 /// 매개변수가 있으면 리플렉션 표기의 형식 이름을 더한다(Q354). 이름이 바뀌면 바뀌고, 본문, 위치, 파일 경로가 바뀌어도 그대로다.
 /// 테스트는 샘플을 실제로 컴파일하고 불러와 property를 돌린 뒤, 실패 예외의 PropertyId로 ID를 읽는다.

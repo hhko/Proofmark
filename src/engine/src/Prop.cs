@@ -56,7 +56,7 @@ public sealed class PropertyFailedException : Exception
     /// </summary>
     public string? ReplayToken { get; }
 
-    /// <summary>property ID와 재현 토큰에서 계산한 실패 서명. 리포트가 실패 하나를 이 이름으로 부른다(`ADR draft-product-identifiers`).</summary>
+    /// <summary>property ID와 재현 토큰에서 계산한 실패 서명. 리포트가 실패 하나를 이 이름으로 부른다(`ADR 0022`).</summary>
     public string? Signature { get; }
 }
 

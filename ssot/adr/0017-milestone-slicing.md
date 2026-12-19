@@ -65,4 +65,4 @@ scope: repo
 - `ssot/roadmap.md`의 마일스톤 표에 새 기능과 크기(기능 수, 기준 수, 새 설계 묶음 수)가 생성되고, 설계 묶음 표가 생긴다.
 - 이전 ADR에 적힌 마일스톤 번호는 재계산 결과로 바뀐다. `ADR 0014`의 기능별 배정(async, explain, 명시 예제, 통계 등)과 `ADR 0006`의 자기 적용 시작이 그렇다. 지금 배정은 `ssot/roadmap.md`가 생성한다.
 - `ADR 0001`이 뒤로 미룬 병렬 테스트가 정식 출시 전 계획에 들어온다(`ADR draft-parallel-determinism`).
-- 첫 마일스톤이 가장 많은 설계를 연다. 핵심 계약 묶음 하나에 초안 ADR 셋(`ADR draft-engine-entry`, `ADR draft-generator-api`, `ADR draft-product-identifiers`)이 들어 있고, 모두 첫 마일스톤을 닫기 전에 수락해야 한다.
+- 첫 마일스톤이 가장 많은 설계를 연다. 핵심 계약 묶음 하나에 초안 ADR 셋(`ADR draft-engine-entry`, `ADR draft-generator-api`, `ADR 0022`)이 들어 있고, 모두 첫 마일스톤을 닫기 전에 수락해야 한다.

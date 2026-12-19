@@ -3,7 +3,7 @@ scope: product
 ---
 
 <!-- 생성: refs render. 직접 고치지 마세요 -->
-> 초안 `ADR draft-product-identifiers`이 이 결정을 바꾸려 합니다(수락 전).
+> `ADR 0022`이 이 결정의 일부를 바꿨습니다.
 <!-- /생성 -->
 
 # 요구사항 형식: Markdown + EARS 한 문장 + 이름 기반 ID와 revision + hash 잠금
