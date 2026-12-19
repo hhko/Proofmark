@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    측정 장비 src/engine/benchmarks/determinism의 실제 호스트(crit:det.no-ambient, Q436). 제품 코드가 아니다.
+    xUnit v3(Microsoft.Testing.Platform)로 ../Properties.cs의 property 모음을 돈다. 장비가 dotnet test에 seed, 병렬 방식, 스레드 수를
+    바꿔 주고 결과 폴더를 바이트로 비교한다. xUnit v3 4.x는 테스트 순서(컬렉션, 클래스 안 메서드)를 seed가 아니라 테스트 어셈블리의
+    경로에서 정하므로, 장비는 같은 빌드를 HostOutput으로 다른 폴더에 두어 순서도 바꾼다. 튜토리얼처럼 엔진을 프로젝트로 참조하고 생성기를 분석기로 붙이며,
+    프로젝트 참조에는 Proofmark.targets가 오지 않으므로 InterceptorsNamespaces를 직접 넣는다.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Proofmark.Benchmarks.Determinism.Hosts</RootNamespace>
+    <InterceptorsNamespaces>$(InterceptorsNamespaces);Proofmark.Generated</InterceptorsNamespaces>
+    <OutputPath Condition="'$(HostOutput)' != ''">$(HostOutput)</OutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" Version="4.0.2" />
+    <ProjectReference Include="../../../../src/Proofmark.csproj" />
+    <ProjectReference Include="../../../../gen/Proofmark.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <Compile Include="../Properties.cs" Link="Properties.cs" />
+  </ItemGroup>
+</Project>

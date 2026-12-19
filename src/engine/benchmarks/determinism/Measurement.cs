@@ -24,7 +24,7 @@ public static class Measurement
     /// <summary>고정한 seed. property 10개 × seed 10개 = 실행 100회(`crit:det.same-seed`의 정의).</summary>
     public static IReadOnlyList<ulong> Seeds { get; } = [0, 1, 2, 42, 431, 432, 433, 434, 0x9E3779B97F4A7C15, ulong.MaxValue];
 
-    /// <summary>병렬로 돌릴 때 동시에 도는 property의 수. 테스트 프레임워크의 병렬 실행을 흉내 낸다(Q434).</summary>
+    /// <summary>병렬로 돌릴 때 동시에 도는 property의 수. 장비 안의 흉내이고, 실제 테스트 프레임워크의 병렬 실행은 Hosts가 잰다(Q436).</summary>
     const int ParallelWorkers = 8;
 
     /// <summary>엔진이 결과 파일을 쓰는 폴더의 환경 변수(엔진의 ResultFormat.Variable).</summary>

@@ -5,6 +5,8 @@
     커밋한 토큰(replay-fixture.json)을 다시 돌리고, 주변 상태를 바꿔 같은 출력이 나오는지 센다. 판정은 장비가 문턱과 비교해 낸다.
     튜토리얼처럼 엔진을 프로젝트로 참조하고 생성기를 분석기로 붙인다. 프로젝트 참조에는 Proofmark.targets가 오지 않으므로
     InterceptorsNamespaces를 직접 넣는다. 리포트는 CLI의 Program.Run을 프로세스 안에서 부른다.
+    det.no-ambient는 흉내만으로 판정하지 않는다(Q436). hosts/의 xUnit v3와 MSTest 프로젝트를 dotnet test로 병렬과 순서를 바꿔 돌려
+    결과 폴더와 리포트를 바이트로 비교한다(Hosts.cs).
   -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -16,5 +18,8 @@
     <ProjectReference Include="../../gen/Proofmark.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../../collab/src/Proofmark.Cli.csproj" />
     <None Include="replay-fixture.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- hosts/는 장비가 dotnet test로 돌리는 실제 테스트 프로젝트다. 이 프로젝트에 컴파일하지 않는다. -->
+    <Compile Remove="hosts/**" />
+    <None Remove="hosts/**" />
   </ItemGroup>
 </Project>

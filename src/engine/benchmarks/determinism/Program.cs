@@ -10,11 +10,13 @@ namespace Proofmark.Benchmarks.Determinism;
 /// <summary>
 /// 결정성 측정 장비의 진입점. 명령은 다섯이다.
 /// <list type="bullet">
-/// <item><c>run [--out &lt;파일&gt;] [--summary &lt;파일&gt;] [--commit &lt;sha&gt;]</c>: 이 프로세스의 런타임에서 모음을 돌려 정규화 출력을 파일로 쓰고 SHA-256을
-/// 보인다. 새 프로세스로 같은 seed를 다시 돌려 비교하고(det.same-seed), 고정 토큰을 재생하고(det.replay-token), 주변 상태를 바꿔 다시 돌려
-/// 다른 블록을 센다(det.no-ambient). 기준마다 결과 한 줄을 표준 출력에 쓴다.</item>
+/// <item><c>run [--out &lt;파일&gt;] [--summary &lt;파일&gt;] [--commit &lt;sha&gt;] [--hosts on|off]</c>: 이 프로세스의 런타임에서 모음을 돌려 정규화 출력을
+/// 파일로 쓰고 SHA-256을 보인다. 새 프로세스로 같은 seed를 다시 돌려 비교하고(det.same-seed), 고정 토큰을 재생하고(det.replay-token), 주변 상태를
+/// 바꿔 다시 돌려 다른 블록을 세고, 실제 호스트(xUnit v3, MSTest)를 병렬과 순서를 바꿔 dotnet test로 돌려 다른 항목을 센다(det.no-ambient, Q436).
+/// 기준마다 결과 한 줄을 표준 출력에 쓴다. <c>--hosts off</c>면 실제 호스트를 돌지 않고 det.no-ambient 줄도 쓰지 않는다(흉내만으로는 판정하지 않는다).</item>
 /// <item><c>runtimes --out-dir &lt;폴더&gt; --label &lt;이름&gt; [--commit &lt;sha&gt;]</c>: 설치된 런타임 11.0.0(GA)과 가장 새 11.0.x에서 같은 빌드를
-/// <c>dotnet exec --fx-version</c>으로 돌리고(Q431), 출력과 요약을 폴더에 모아 이 머신의 결과 줄을 쓴다. GA가 없으면 알리고 det.same-seed는 실패다.</item>
+/// <c>dotnet exec --fx-version</c>으로 돌리고(Q431), 실제 호스트 단계를 한 번 돈 뒤, 출력과 요약을 폴더에 모아 이 머신의 결과 줄을 쓴다.
+/// GA가 없으면 알리고 det.same-seed는 실패다.</item>
 /// <item><c>compare --dir &lt;폴더&gt; --labels &lt;a,b,...&gt; [--commit &lt;sha&gt;]</c>: OS마다 모은 출력을 바이트로 비교하고(Q432) 세 결과 줄을 쓴다.</item>
 /// <item><c>fixture --write &lt;파일&gt;</c>: 고정 토큰 파일을 다시 만든다(Q433). 커밋한 파일을 다른 OS가 재생한다.</item>
 /// <item><c>child --out &lt;파일&gt; [--culture &lt;이름&gt;]</c>: run이 띄우는 자식 프로세스. 모음을 한 번 돌려 출력만 쓴다.</item>
@@ -36,7 +38,7 @@ public static class Program
         {
             return args switch
             {
-                ["run", .. var rest] => RunCommand(Options(rest, "--out", "--summary", "--commit")),
+                ["run", .. var rest] => RunCommand(Options(rest, "--out", "--summary", "--commit", "--hosts")),
                 ["runtimes", .. var rest] => RuntimesCommand(Options(rest, "--out-dir", "--label", "--commit")),
                 ["compare", .. var rest] => CompareCommand(Options(rest, "--dir", "--labels", "--commit")),
                 ["fixture", .. var rest] => FixtureCommand(Options(rest, "--write")),
@@ -61,6 +63,12 @@ public static class Program
         }
 
         var commit = Verdicts.Commit(options.GetValueOrDefault("--commit"), root);
+        var measureHosts = options.GetValueOrDefault("--hosts", "on") switch
+        {
+            "on" => true,
+            "off" => false,
+            var other => throw new UsageException($"--hosts takes on or off, not '{other}'"),
+        };
         Environment.SetEnvironmentVariable("PROOFMARK_REPLAY", null);
         var fixture = Measurement.ReadFixture(Path.Combine(AppContext.BaseDirectory, "replay-fixture.json"));
         var scratch = Scratch();
@@ -76,7 +84,7 @@ public static class Program
             // 같은 seed를 새 프로세스에서 다시 돈다. 같은 런타임, 같은 환경이다.
             var sameSeed = Measurement.Differences(baseline.Text, Child("process", scratch, [], []));
 
-            // 주변 상태를 바꾼 실행. 병렬과 순서 섞기는 테스트 프레임워크의 것을 장비 안에서 흉내 낸다(Q434).
+            // 주변 상태를 바꾼 실행. 병렬과 순서 섞기는 장비 안에서 흉내 내고, 아래 실제 호스트 단계가 테스트 프레임워크의 것으로 다시 잰다(Q436).
             List<(string Name, int Differences)> variants =
             [
                 ("parallel", Measurement.Differences(baseline.Text, Measurement.Run(new("parallel", Parallel: true), fixture, scratch).Text)),
@@ -88,6 +96,7 @@ public static class Program
                 ("time-zone-process", Measurement.Differences(baseline.Text, Child("time-zone", scratch, ["--culture", "th-TH"], [("TZ", "Pacific/Chatham")]))),
             ];
             var ambient = variants.Sum(v => v.Differences);
+            IReadOnlyList<HostOutcome>? hosts = measureHosts ? Hosts.Measure(root, scratch) : null;
 
             Console.Error.WriteLine($"determinism: .NET {Host.Framework} on {RuntimeInformation.RuntimeIdentifier}, {Environment.ProcessorCount} processors");
             Console.Error.WriteLine($"determinism: same seeds in a new process: {sameSeed} different blocks");
@@ -95,14 +104,15 @@ public static class Program
             foreach (var (name, differences) in variants) Console.Error.WriteLine($"determinism: {name}: {differences} different blocks");
 
             if (options.GetValueOrDefault("--summary") is { } summary)
-                File.WriteAllBytes(summary, Summary(sha, sameSeed, baseline, variants));
+                File.WriteAllBytes(summary, Summary(sha, sameSeed, baseline, variants, hosts));
 
-            var lines = new[]
-            {
+            List<(string, bool)> lines =
+            [
                 (Verdicts.SameSeed, sameSeed == 0),
                 (Verdicts.ReplayToken, baseline.ReplayTotal > 0 && baseline.ReplayMatched == baseline.ReplayTotal),
-                (Verdicts.NoAmbient, ambient == 0),
-            };
+            ];
+            if (hosts is not null) lines.Add((Verdicts.NoAmbient, ambient == 0 && hosts.All(h => h.Pass)));
+            else Console.Error.WriteLine("determinism: no det.no-ambient line, because the real-host step was skipped (--hosts off)");
             Console.WriteLine($"sha256 {sha} {output}");
             foreach (var (criterion, pass) in lines) Console.WriteLine(Verdicts.Line(criterion, pass, commit));
             return lines.All(l => l.Item2) ? 0 : 1;
@@ -173,10 +183,22 @@ public static class Program
             var (code, output, error) = Execute(Host.Exec(version,
             [
                 "run", "--out", Path.Combine(folder, $"{label}.{version}.txt"), "--summary", Path.Combine(folder, $"{label}.{version}.json"), "--commit", commit,
+                "--hosts", "off",
             ]));
             Console.Error.Write(error);
             Console.Error.Write(output);
             Console.Error.WriteLine($"determinism: .NET {version} exited with {code}");
+        }
+
+        // 실제 호스트는 dotnet test가 띄우므로 장비의 런타임과 관계없다. 머신마다 한 번 돈다.
+        var scratch = Scratch();
+        try
+        {
+            File.WriteAllBytes(Path.Combine(folder, label + ".hosts.json"), Hosts.Json(label, Hosts.Measure(Verdicts.Root(), scratch)));
+        }
+        finally
+        {
+            Delete(scratch);
         }
 
         using (var stream = File.Create(Path.Combine(folder, label + ".runtimes.json")))
@@ -210,9 +232,22 @@ public static class Program
         List<string> problems = [];
         List<(string Name, byte[] Bytes)> outputs = [];
         List<(string Name, JsonElement Summary)> summaries = [];
+        List<string> hostProblems = [];
+        List<(string Label, HostOutcome Outcome)> hosts = [];
         var gaMissing = false;
         foreach (var label in labels)
         {
+            var hostFile = Path.Combine(folder, label + ".hosts.json");
+            if (File.Exists(hostFile))
+            {
+                using var parsed = JsonDocument.Parse(File.ReadAllBytes(hostFile));
+                hosts.AddRange(Hosts.Read(parsed.RootElement.GetProperty("hosts")).Select(h => (label, h)));
+            }
+            else
+            {
+                hostProblems.Add($"no real-host results from {label}");
+            }
+
             var manifest = Path.Combine(folder, label + ".runtimes.json");
             if (!File.Exists(manifest))
             {
@@ -243,13 +278,15 @@ public static class Program
             }
         }
 
-        foreach (var problem in problems) Warn(problem);
+        foreach (var problem in problems.Concat(hostProblems)) Warn(problem);
         var hashes = outputs.Select(o => (o.Name, Hash: Convert.ToHexStringLower(SHA256.HashData(o.Bytes)))).ToList();
         foreach (var (name, summary) in summaries)
         {
             Console.Error.WriteLine(string.Create(CultureInfo.InvariantCulture,
                 $"determinism: {name}: sha256 {hashes.First(h => h.Name == name).Hash}, new process {summary.GetProperty("sameSeedDifferences").GetInt32()}, replay {summary.GetProperty("replayMatched").GetInt32()}/{summary.GetProperty("replayTotal").GetInt32()}, ambient {summary.GetProperty("ambientDifferences").GetInt32()}"));
         }
+
+        foreach (var (label, host) in hosts) PrintHost(label + ": ", host);
 
         var identical = outputs.Count > 0 && outputs.All(o => o.Bytes.AsSpan().SequenceEqual(outputs[0].Bytes));
         if (!identical && outputs.Count > 0)
@@ -262,7 +299,8 @@ public static class Program
         var sameSeedMeasured = complete && identical && summaries.All(s => s.Summary.GetProperty("sameSeedDifferences").GetInt32() == 0);
         var sameSeed = sameSeedMeasured && !gaMissing;
         var replay = complete && summaries.All(s => s.Summary.GetProperty("replayTotal").GetInt32() is var total and > 0 && s.Summary.GetProperty("replayMatched").GetInt32() == total);
-        var ambient = complete && summaries.All(s => s.Summary.GetProperty("ambientDifferences").GetInt32() == 0);
+        var ambient = complete && summaries.All(s => s.Summary.GetProperty("ambientDifferences").GetInt32() == 0)
+            && hostProblems.Count == 0 && hosts.Count > 0 && hosts.All(h => h.Outcome.Pass);
         Console.Error.WriteLine($"determinism: {outputs.Count} outputs from {labels.Count} machine(s) are {(identical ? "byte for byte the same" : "not the same")}");
 
         Console.WriteLine(Verdicts.Line(Verdicts.SameSeed, sameSeed, commit));
@@ -271,7 +309,11 @@ public static class Program
         return (requireGa ? sameSeed : sameSeedMeasured) && replay && ambient ? 0 : 1;
     }
 
-    static byte[] Summary(string sha, int sameSeed, SuiteOutput baseline, List<(string Name, int Differences)> variants)
+    /// <summary>실제 호스트 하나의 결과 줄.</summary>
+    static void PrintHost(string prefix, HostOutcome host) => Console.Error.WriteLine(string.Create(CultureInfo.InvariantCulture,
+        $"determinism: {prefix}real host {host.Host}: {host.Variations} variations, {host.Differences} differences{(host.Problems.Count > 0 ? $", {host.Problems.Count} problems" : "")}"));
+
+    static byte[] Summary(string sha, int sameSeed, SuiteOutput baseline, List<(string Name, int Differences)> variants, IReadOnlyList<HostOutcome>? hosts)
     {
         using var stream = new MemoryStream();
         using (var writer = new Utf8JsonWriter(stream, new() { Indented = true, NewLine = "\n" }))
@@ -288,6 +330,13 @@ public static class Program
             writer.WriteStartObject("variants");
             foreach (var (name, differences) in variants) writer.WriteNumber(name, differences);
             writer.WriteEndObject();
+            if (hosts is not null)
+            {
+                writer.WriteStartArray("hosts");
+                foreach (var host in hosts) Hosts.Write(writer, host);
+                writer.WriteEndArray();
+            }
+
             writer.WriteEndObject();
         }
 
@@ -371,7 +420,7 @@ public static class Program
         ];
     }
 
-    static (int Code, string Output, string Error) Execute(ProcessStartInfo info)
+    internal static (int Code, string Output, string Error) Execute(ProcessStartInfo info)
     {
         using var process = Process.Start(info) ?? throw new InvalidOperationException($"Cannot start {info.FileName}.");
         var output = process.StandardOutput.ReadToEndAsync();
@@ -448,7 +497,7 @@ public static class Program
     sealed class UsageException(string message) : Exception(message);
 
     /// <summary>같은 빌드를 정한 런타임으로 띄우는 방법.</summary>
-    static class Host
+    internal static class Host
     {
         /// <summary>이 프로세스의 런타임 버전: System.Private.CoreLib이 있는 공유 프레임워크 폴더의 이름.</summary>
         public static string Framework { get; } = Path.GetFileName(Path.GetDirectoryName(typeof(object).Assembly.Location)) is { Length: > 0 } folder

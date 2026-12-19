@@ -42,20 +42,15 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: .NET SDK (global.json)
+      # 결정성 장비가 같은 빌드를 GA(11.0.0)와 가장 새 11.0.x에서 돌립니다(Q431). 이 액션에는 런타임만 받는 입력이 없으므로
+      # 런타임 11.0.0을 담은 SDK 11.0.100과 가장 새 11.0.x SDK를 함께 받습니다. global.json의 rollForward(latestFeature)가
+      # 빌드에 가장 새 SDK를 고릅니다. 설치가 실패하면 잡이 멈춥니다.
+      - name: .NET SDK (global.json, 11.0.100, 11.0.x)
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-
-      # 결정성 장비가 같은 빌드를 GA(11.0.0)와 가장 새 11.0.x에서 돌립니다(Q431). 설치하지 못해도 잡을 멈추지 않고,
-      # 장비가 GA가 없다고 알리며 det.same-seed는 실패로 판정합니다.
-      - name: .NET 런타임 11.0.0과 11.0.x
-        continue-on-error: true
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          global-json-file: global.json
-          dotnet-runtime: |
-            11.0.0
+          dotnet-version: |
+            11.0.100
             11.0.x
 
       - name: NuGet 캐시
@@ -115,7 +110,8 @@ jobs:
         run: dotnet tasks.cs -- tutorial run
 
       # 결정성 측정 장비(crit:det.same-seed, det.replay-token, det.no-ambient). 고정 seed의 출력 파일을 런타임마다 쓰고, 커밋한 재현 토큰을
-      # 재생하고, 주변 상태를 바꿔 다시 돌립니다. 출력 파일은 마지막 잡이 OS끼리 바이트로 비교합니다(Q432).
+      # 재생하고, 주변 상태를 바꿔 다시 돌립니다. 실제 호스트(hosts/의 xUnit v3와 MSTest 프로젝트)를 dotnet test로 병렬과 순서를 바꿔 돌려
+      # 결과 폴더와 리포트를 바이트로 비교합니다(Q436). 출력 파일은 마지막 잡이 OS끼리 바이트로 비교합니다(Q432).
       - name: 결정성 장비
         run: dotnet run --project src/engine/benchmarks/determinism -- runtimes --out-dir "${{ runner.temp }}/determinism" --label ${{ matrix.os }}
 
