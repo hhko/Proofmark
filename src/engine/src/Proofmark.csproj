@@ -8,13 +8,8 @@
     <IsAotCompatible>true</IsAotCompatible>
     <IsPackable>true</IsPackable>
     <PackageId>Proofmark</PackageId>
-    <Authors>hhko</Authors>
-    <Copyright>Copyright (c) 2026 The Proofmark Authors</Copyright>
-    <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <!-- 원본은 ssot/github.json의 description이다. 저장소 About과 같은 문장을 쓴다. -->
     <Description>Property-based testing for .NET that proves each approved requirement with deterministic evidence, so you can trust code you haven&apos;t read.</Description>
-    <PackageProjectUrl>https://github.com/hhko/Proofmark</PackageProjectUrl>
-    <RepositoryUrl>https://github.com/hhko/Proofmark</RepositoryUrl>
     <PackageTags>property-based-testing;testing;tdd</PackageTags>
     <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);AddGeneratorToPackage</TargetsForTfmSpecificContentInPackage>
   </PropertyGroup>

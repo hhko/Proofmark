@@ -32,6 +32,12 @@
          측정 장비나 실험 프로젝트가 설정을 빠뜨려도 nuget.org에 올라가지 않는다(올린 버전은 지울 수 없다). -->
     <IsPackable>false</IsPackable>
     <MinVerTagPrefix>v</MinVerTagPrefix>
+    <!-- 내는 패키지(Proofmark, Proofmark.Cli)가 함께 쓰는 메타데이터. 설명, ID, 태그는 프로젝트마다 적는다. -->
+    <Authors>hhko</Authors>
+    <Copyright>Copyright (c) 2026 The Proofmark Authors</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/hhko/Proofmark</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/hhko/Proofmark</RepositoryUrl>
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <PackageReleaseNotes Condition="'$(ProofmarkReleaseNotesFile)' != ''">$([System.IO.File]::ReadAllText('$(ProofmarkReleaseNotesFile)'))</PackageReleaseNotes>
