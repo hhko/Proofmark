@@ -8,11 +8,16 @@ namespace Proofmark.Tests;
 /// 여기의 기대값은 선택 기록의 shortlex 순서(짧은 쪽, 같으면 앞에서 처음 다른 값이 작은 쪽)로 가장 작은 실패이고, 사례마다 그 근거를 적는다.
 /// 초안 밖 가정(테스트 에이전트, #54):
 /// <list type="bullet">
-/// <item>"같은 실패"는 처음 찾은 실패와 예외의 형식(런타임 형식)이 같은 실패다. 형식이 다른 실패, 통과, 버려진 사례는 받아들이지 않는다.</item>
+/// <item>"같은 실패"는 처음 찾은 실패와 예외의 형식(런타임 형식)이 같고, 생성기 밖(본문)에서 던진 실패다(Q446). Draw 안, 곧 생성기나 조합자
+/// (Select, Where, Compose)에서 던진 실패, 형식이 다른 실패, 통과, 버려진 사례는 받아들이지 않는다. 던진 곳(스택)은 비교하지 않는다. JIT 인라인에 따라
+/// 달라져 결정성을 깨기 때문이다. 그래서 본문 안의 다른 곳에서 같은 형식을 던지는 후보(빈 리스트의 Max 등)는 받아들일 수 있다.</item>
 /// <item>실패 메시지의 "failed on case N"은 처음 실패한 탐색 사례의 번호 그대로다. 축소한 사례에 번호를 새로 매기지 않는다.</item>
 /// <item>재현 토큰이 기록과 맞고 실패하면 그 사례 하나만 돌고 끝난다(다시 줄이지 않는다). 토큰의 사례는 이미 줄인 것이다.</item>
 /// <item>CheckAsync가 취소되면 다음 축소 후보를 돌리지 않는다. 이미 찾은 실패는 잃지 않고 그때까지 줄인 반례로 보인다.</item>
-/// <item>축소 시도의 상한은 ADR이 정하지 않았으므로 수를 두지 않는다. 끝나는지만 본다.</item>
+/// <item>축소 후보의 상한(<see cref="Proofmark.Choices.CaseShrinker.Limit"/>, 가설)은 구현이 정했다. 상한에 닿아 멈추면 실패 메시지가 그렇게 알린다(Q447).
+/// 글자는 이 테스트가 고정한다.</item>
+/// <item>줄인 실패의 예외 메시지가 처음 실패와 다르면(Q446의 미끄러짐) 메시지가 처음 실패의 예외 줄과 그 재현 토큰을 함께 보인다(Q449).
+/// 줄의 글자와 자리는 이 테스트가 고정한다. 메시지가 같으면 아무것도 더하지 않는다.</item>
 /// </list>
 /// </summary>
 [TestClass]
@@ -371,6 +376,207 @@ public sealed class ShrinkTests
         Assert.AreEqual(typeof(InvalidOperationException), first, "Precondition: the first failure found is the big one.");
         CollectionAssert.AreEqual((string[])["1000"], FailureText.Counterexample(failure), failure.Message);
         Assert.IsInstanceOfType<InvalidOperationException>(failure.InnerException);
+    }
+
+    public static IEnumerable<object[]> ThrowingGenerators() =>
+    [
+        ["Select", Gen.Int(0, 1000).Select(v => v < 10 ? throw new InvalidOperationException("generator") : v)],
+        ["Where predicate", Gen.Int(0, 1000).Where(v => v < 10 ? throw new InvalidOperationException("generator") : true)],
+        ["Compose", Gen.Compose(d =>
+        {
+            var v = d.Draw(Gen.Int(0, 1000));
+            return v < 10 ? throw new InvalidOperationException("generator") : v;
+        })],
+    ];
+
+    /// <summary>
+    /// Q446: 생성기(Draw 안)가 작은 값에서 같은 형식을 던져도 본문의 실패로 받아들이지 않는다. 받아들이면 Draw가 끝나지 않아 반례가
+    /// "nothing drawn"으로 보이고, 예외는 property가 아니라 생성기의 것이 된다. 본문에서 시작한 실패는 본문의 실패로 줄인다: 500.
+    /// </summary>
+    [TestMethod]
+    [DynamicData(nameof(ThrowingGenerators))]
+    public void Failure_thrown_by_a_generator_is_not_adopted_for_a_failure_of_the_body(string shape, Gen<int> gen)
+    {
+        var bodyFirst = 0;
+        foreach (var seed in Seeds)
+        {
+            string? first = null;
+            var failure = Fail("Sample.Shrink.GeneratorThrows", d =>
+            {
+                try
+                {
+                    if (d.Draw(gen) >= 500) throw new InvalidOperationException("body");
+                }
+                catch (InvalidOperationException error)
+                {
+                    first ??= error.Message;
+                    throw;
+                }
+            }, new PropertyOptions { Seed = seed });
+
+            if (first != "body") continue;
+            bodyFirst++;
+            CollectionAssert.AreEqual((string[])["500"], FailureText.Counterexample(failure), $"{shape}, seed {seed}\n{failure.Message}");
+            Assert.AreEqual("body", failure.InnerException!.Message, $"{shape}, seed {seed}");
+        }
+
+        Assert.IsGreaterThan(0, bodyFirst, $"{shape}: Precondition: some seed first fails in the body.");
+    }
+
+    // ---- 상한에 닿은 축소(Q447) ----
+
+    /// <summary>상한에 닿아 멈췄을 때 실패 메시지가 보이는 줄.</summary>
+    static string StoppedAtLimit => string.Create(CultureInfo.InvariantCulture,
+        $"Shrinking stopped after {Proofmark.Choices.CaseShrinker.Limit} candidates, so this counterexample may not be minimal.");
+
+    /// <summary>
+    /// Q447: 후보 상한에 닿아 멈추면 메시지가 반례가 최소가 아닐 수 있다고 알린다. 그 줄은 줄인 예외 줄 뒤, 처음 실패의 줄(Q449) 앞에 오고, 재현
+    /// 토큰과 재현 명령(마지막 줄)이 뒤따른다. 앞의 가변 리스트를 지울 수 있고 예외 메시지에 그 개수를 넣어 처음 실패와 줄인 실패의 메시지가 달라지므로 처음 실패의 줄도 보인다.
+    /// 늘 실패하는 고정 길이 210의 리스트는 원소를 지울 때마다 기록이 모자라 앞의 선택을 하나씩 낮춰 보므로 후보가 길이의 제곱으로 늘어 상한에
+    /// 닿는다(측정: 약 2~3초. 엔진 진입점에 상한을 바꿀 길이 없어 실제 상한을 쓴다).
+    /// </summary>
+    [TestMethod]
+    public void Shrinking_that_hits_the_candidate_limit_says_so()
+    {
+        var calls = 0;
+        string? firstMessage = null;
+        var failure = Fail("Sample.Shrink.Limit", d =>
+        {
+            calls++;
+            var tags = d.Draw(Gen.List(Gen.Int(0, 9)));
+            d.Draw(Gen.List(Gen.Int(0, 1_000_000), 210, 210));
+            var message = string.Create(CultureInfo.InvariantCulture, $"{tags.Count} tags");
+            firstMessage ??= message;
+            throw new InvalidOperationException(message);
+        }, new PropertyOptions { Seed = 0 }); // seed 0의 첫 사례는 태그 8개를 뽑는다(전제는 아래에서 본다).
+
+        Assert.AreEqual(Proofmark.Choices.CaseShrinker.Limit + 1, calls, "Precondition: shrinking ran every candidate the limit allows.");
+        Assert.AreNotEqual(firstMessage, failure.InnerException!.Message, "Precondition: the shrunk failure has another message than the first.");
+        var lines = Lines(failure);
+        var shrunk = Array.IndexOf(lines, ExceptionLine(failure.InnerException));
+        var stopped = Array.IndexOf(lines, StoppedAtLimit);
+        var first = Array.IndexOf(lines, FirstFailurePrefix + typeof(InvalidOperationException).FullName + ": " + firstMessage);
+        var firstToken = IndexOfPrefix(lines, FirstTokenPrefix);
+        var replay = IndexOfPrefix(lines, "Replay token: ");
+        int[] order = [IndexOfPrefix(lines, "Counterexample:"), shrunk, stopped, first, firstToken, replay];
+        Assert.IsTrue(order.All(i => i >= 0), $"{string.Join(", ", order)}\n{failure.Message}");
+        CollectionAssert.AreEqual(order.Order().ToList(), order.ToList(), failure.Message);
+        Assert.AreEqual(first + 1, firstToken, failure.Message);
+        StringAssert.StartsWith(lines[^1], "Replay: dotnet test -e ", failure.Message);
+    }
+
+    /// <summary>상한에 닿지 않고 끝난 축소는 그 줄을 보이지 않는다.</summary>
+    [TestMethod]
+    public void Shrinking_that_finishes_does_not_warn()
+    {
+        var failure = Fail("Sample.Shrink.Finished", d =>
+        {
+            if (d.Draw(Gen.Int(0, 1_000_000)) >= 1000) throw new InvalidOperationException("too big");
+        });
+
+        Assert.DoesNotContain("may not be minimal", failure.Message, failure.Message);
+    }
+
+    // ---- 줄인 실패의 메시지가 다르면 처음 실패도 보인다(Q449) ----
+
+    /// <summary>처음 실패의 예외 줄: 이 머리 뒤에 "형식: 메시지".</summary>
+    const string FirstFailurePrefix = "First failure: ";
+
+    /// <summary>처음 실패의 재현 토큰 줄: 이 머리 뒤에 토큰. 처음 실패의 예외 줄 바로 다음 줄이다.</summary>
+    const string FirstTokenPrefix = "First failure token: ";
+
+    static string[] Lines(PropertyFailedException failure) => failure.Message.TrimEnd('\n').Split('\n');
+
+    static int IndexOfPrefix(string[] lines, string prefix) => Array.FindIndex(lines, line => line.StartsWith(prefix, StringComparison.Ordinal));
+
+    static string ExceptionLine(Exception error) => error.GetType().FullName + ": " + error.Message;
+
+    /// <summary>
+    /// 최댓값이 50을 넘으면 "too big"으로 실패한다. 빈 리스트에서는 Max가 같은 형식(InvalidOperationException)을 본문에서 던지므로, Q446에 따라 축소가
+    /// 빈 리스트로 미끄러질 수 있다. 실패한 사례마다 메시지와 그 리스트를 <paramref name="failures"/>에 남긴다. 첫 항목이 처음 실패다.
+    /// </summary>
+    static Action<Drawer> MaxAbove50(List<(string Message, string Shown)> failures) => d =>
+    {
+        var xs = d.Draw(Gen.List(Gen.Int(0, 100)));
+        try
+        {
+            if (xs.Max() > 50) throw new InvalidOperationException("too big");
+        }
+        catch (InvalidOperationException error)
+        {
+            failures.Add((error.Message, ValueText.Of(xs)));
+            throw;
+        }
+    };
+
+    /// <summary>
+    /// Q449: 줄인 실패의 예외 메시지가 처음 실패와 다르면 메시지가 처음 실패도 보인다. 줄인 예외 줄 바로 뒤에 "First failure: 형식: 메시지",
+    /// 그 다음 줄에 "First failure token: 토큰"이 오고, 그 뒤에 줄인 반례의 재현 토큰과 재현 명령(마지막 줄)이 온다. 처음 실패의 토큰은 줄인 반례의
+    /// 토큰과 다르고, 그 토큰으로 다시 돌리면 그 사례 하나만 돌아 처음 실패를 같은 값과 같은 메시지로 다시 만든다.
+    /// </summary>
+    [TestMethod]
+    public void Slipped_failure_also_shows_the_first_failure_and_its_token()
+    {
+        const string Id = "Sample.Shrink.FirstFailure";
+        var slipped = 0;
+        foreach (var seed in Seeds)
+        {
+            List<(string Message, string Shown)> failures = [];
+            var failure = Fail(Id, MaxAbove50(failures), new PropertyOptions { Seed = seed });
+            if (failures[0].Message != "too big" || failure.InnerException!.Message == "too big") continue;
+            slipped++;
+            var where = $"seed {seed}\n{failure.Message}";
+
+            var lines = Lines(failure);
+            var shrunk = Array.IndexOf(lines, ExceptionLine(failure.InnerException));
+            var first = Array.IndexOf(lines, FirstFailurePrefix + typeof(InvalidOperationException).FullName + ": too big");
+            var tokenLine = IndexOfPrefix(lines, FirstTokenPrefix);
+            var replay = IndexOfPrefix(lines, "Replay token: ");
+            Assert.IsGreaterThan(IndexOfPrefix(lines, "Counterexample:"), shrunk, where);
+            Assert.AreEqual(shrunk + 1, first, where);
+            Assert.AreEqual(first + 1, tokenLine, where);
+            Assert.IsGreaterThan(tokenLine, replay, where);
+            StringAssert.StartsWith(lines[^1], "Replay: dotnet test -e ", where);
+
+            var firstToken = lines[tokenLine][FirstTokenPrefix.Length..];
+            Assert.AreNotEqual(failure.ReplayToken, firstToken, where);
+            List<(string Message, string Shown)> replayed = [];
+            var again = Fail(Id, MaxAbove50(replayed), new PropertyOptions { Replay = firstToken });
+
+            Assert.HasCount(1, replayed, $"Replaying the first-failure token runs that case alone. {where}");
+            Assert.AreEqual("too big", again.InnerException!.Message, where);
+            CollectionAssert.AreEqual((string[])[failures[0].Shown], FailureText.Counterexample(again), where);
+            Assert.AreEqual(firstToken, again.ReplayToken, where);
+            Assert.DoesNotContain(FirstFailurePrefix, again.Message, where);
+        }
+
+        Assert.IsGreaterThan(0, slipped, "Precondition: some seed first fails with \"too big\" and shrinks to another message.");
+    }
+
+    /// <summary>같은 seed면 처음 실패의 줄과 토큰을 포함해 메시지 전체가 같다.</summary>
+    [TestMethod]
+    public void First_failure_lines_are_the_same_every_run()
+    {
+        foreach (var seed in Seeds)
+        {
+            var options = new PropertyOptions { Seed = seed };
+            var once = Fail("Sample.Shrink.FirstFailureTwice", MaxAbove50([]), options);
+            var twice = Fail("Sample.Shrink.FirstFailureTwice", MaxAbove50([]), options);
+            Assert.AreEqual(once.Message, twice.Message, $"seed {seed}");
+        }
+    }
+
+    /// <summary>줄인 실패의 메시지가 처음 실패와 같으면 처음 실패의 줄을 더하지 않는다.</summary>
+    [TestMethod]
+    public void Failure_whose_message_did_not_change_shows_no_first_failure()
+    {
+        var failure = Fail("Sample.Shrink.SameMessage", d =>
+        {
+            if (d.Draw(Gen.Int(0, 1_000_000)) >= 1000) throw new InvalidOperationException("too big");
+        });
+
+        CollectionAssert.AreEqual((string[])["1000"], FailureText.Counterexample(failure), failure.Message);
+        Assert.DoesNotContain("First failure", failure.Message, failure.Message);
     }
 
     // ---- 취소 ----
