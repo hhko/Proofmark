@@ -116,8 +116,8 @@ sequenceDiagram
 | 커밋 | pre-commit | 스테이징한 내용으로 doctor, [`tools/`](../tools/)가 바뀌면 도구 테스트 | `hooks pre-commit` |
 | 커밋 | commit-msg | Conventional Commits, 제목 영어, 본문 한국어, 증거 꼬리말 | `commits check` |
 | push | pre-push | main으로 바로 가는 push 거부 | `hooks pre-push` |
-| PR | CI | Windows와 Linux에서 참조 소스를 받은 뒤 doctor 전체, 모든 프로젝트 빌드([`Proofmark.slnx`](../Proofmark.slnx)), 도구 테스트. 워크플로가 이 단계를 다 담는지는 doctor가 봅니다 | [`.github/workflows/ci.yml`](../.github/workflows/ci.yml), `hooks check` |
-| 병합 | GitHub 브랜치 보호 | 필수 검사 두 개가 main의 최신 커밋 위에서 통과, 병합 커밋만 허용, 메인테이너도 예외 없음 | [`ssot/github.json`](../ssot/github.json), `github check` |
+| PR | CI | Windows, Linux(x64, arm64), macOS에서 참조 소스를 받은 뒤 doctor 전체, 모든 프로젝트 빌드([`Proofmark.slnx`](../Proofmark.slnx)), 도구 테스트, 결정성 장비. 마지막 잡이 OS별 결정성 출력을 바이트로 비교합니다. 워크플로가 이 단계를 다 담는지는 doctor가 봅니다 | [`.github/workflows/ci.yml`](../.github/workflows/ci.yml), `hooks check` |
+| 병합 | GitHub 브랜치 보호 | 필수 검사 네 개(OS마다 `check`)가 main의 최신 커밋 위에서 통과, 병합 커밋만 허용, 메인테이너도 예외 없음 | [`ssot/github.json`](../ssot/github.json), `github check` |
 | 언제든 | doctor | 아래 목록 전체와 이 머신의 hook 설치 | `dotnet tasks.cs -- doctor` |
 
 **doctor가 보는 것:** 폴더 배치와 원본 지도, 모든 프로젝트가 솔루션에 있는가, 스키마, 용어, 출시 기준, 로드맵, 비교표와 마일스톤 배치, 실험, 식별자와 ADR(동결 포함), 문서의 링크와 마일스톤 번호, 참조 소스, 도구 문장, 커밋 기록, hook 설치. 마지막 줄 `doctor: 통과` 또는 `doctor: 실패(…)`가 전체 판정입니다.
