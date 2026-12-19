@@ -7,90 +7,90 @@ Public API of the Proofmark package. Each public type and member is listed with 
 ## Proofmark.CoversAttribute
 
 - `public sealed class CoversAttribute(string requirement) : Attribute`
-  이 property가 증명하는 요구사항의 ID(`ADR 0004`의 `req~이름~리비전`).
+  Names a requirement that a `[Proposition]` method proves, by its requirement ID in the form `req~name~revision`.
 - `public string Requirement { get; }`
-  표시한 요구사항 ID.
+  The requirement ID, exactly as written in the attribute.
 
 ## Proofmark.Drawer
 
 - `public sealed class Drawer`
-  생성기에서 값을 하나씩 뽑는다.
+  Draws values from generators, one at a time, inside the body of a property or of `Gen.Compose<T>`.
 - `public T Draw<T>(Gen<T> gen)`
-  생성기에서 값 하나를 뽑는다.
+  Draws one value from `gen`.
 
 ## Proofmark.Gen
 
 - `public static class Gen`
-  내장 생성기와 명령형 생성기.
+  Built-in generators, and `Compose<T>` for writing a generator as ordinary code.
 - `public static Gen<T> Compose<T>(Func<Drawer, T> body)`
-  본문에서 `Drawer.Draw<T>`로 값을 뽑아 만드는 생성기.
+  Creates a generator from a body that draws values with `Drawer.Draw<T>` and can use ordinary conditions and loops.
 - `public static Gen<T> Const<T>(T value)`
-  언제나 같은 값.
+  Creates a generator that always returns the given value.
 - `public static Gen<bool> Bool()`
-  false가 더 단순한 값이다.
+  Creates a generator of `true` and `false` that shrinks toward `false`.
 - `public static Gen<int> Int(int min, int max)`
-  min부터 max까지(양 끝 포함)의 정수.
+  Creates a generator of integers from `min` to `max`, both inclusive, that shrinks toward the value closest to 0.
 - `public static Gen<long> Long(long min, long max)`
-  min부터 max까지(양 끝 포함)의 정수.
+  Creates a generator of integers from `min` to `max`, both inclusive, that shrinks toward the value closest to 0.
 - `public static Gen<T> Element<T>(params T[] values)`
-  주어진 값 가운데 하나.
+  Creates a generator that picks one of the given values and shrinks toward the ones listed first.
 - `public static Gen<T> OneOf<T>(params Gen<T>[] gens)`
-  주어진 생성기 가운데 하나로 뽑는다.
+  Creates a generator that draws from one of the given generators and shrinks toward the ones listed first.
 - `public static Gen<List<T>> List<T>(Gen<T> item, int minCount = 0, int maxCount = 32)`
-  원소 수가 minCount부터 maxCount까지인 리스트.
+  Creates a generator of lists with `minCount` to `maxCount` elements, both inclusive, that shrinks toward shorter lists.
 
 ## Proofmark.Gen<T>
 
 - `public sealed class Gen<T>`
-  T 값을 만드는 생성기.
+  A generator of `T` values, used through `Drawer.Draw<T>` or a LINQ query.
 - `public Gen<TResult> Select<TResult>(Func<T, TResult> selector)`
 - `public Gen<TResult> SelectMany<TResult>(Func<T, Gen<TResult>> selector)`
 - `public Gen<TResult> SelectMany<TNext, TResult>(Func<T, Gen<TNext>> selector, Func<T, TNext, TResult> resultSelector)`
 - `public Gen<T> Where(Func<T, bool> predicate)`
-  조건을 만족하는 값만 낸다.
+  Creates a generator that yields only values satisfying `predicate`, and discards the case without failing it if repeated draws find none.
 
 ## Proofmark.Prop
 
 - `public static class Prop`
-  property 실행 진입점.
+  Runs properties: call its methods directly in the body of a method marked `[Proposition]`.
 - `public static void Check(Action<Drawer> body, PropertyOptions? options = null)`
-  property 하나를 검사한다.
+  Checks one property by running `body` on generated inputs, and throws `PropertyFailedException` if the body throws for a case or every case is discarded.
 - `public static Task CheckAsync(Func<Drawer, CancellationToken, Task> body, PropertyOptions? options = null, CancellationToken cancellationToken = default)`
-  async 본문의 property 하나를 검사한다.
+  Checks one property with an async body under the same rules as `Check`, and stops before the next case once `cancellationToken` is cancelled.
 
 ## Proofmark.PropertyFailedException
 
 - `public sealed class PropertyFailedException : Exception`
-  property가 실패했다.
+  Thrown when a property fails, because a case failed or because no case was checked.
 - `public string PropertyId { get; }`
-  실패한 property의 ID.
+  The ID of the property that failed.
 - `public ulong Seed { get; }`
-  이 실행이 쓴 seed.
+  The seed this run used, or the seed in the replay token if the run replayed one.
 - `public int Case { get; }`
-  실패한 사례의 번호(0부터).
+  The zero-based number of the failing case, or -1 if no case was checked.
 - `public string? ReplayToken { get; }`
-  이 실패의 재현 토큰.
+  The replay token that reproduces this counterexample through `PropertyOptions.Replay` or the environment variable `PROOFMARK_REPLAY`, or `null` if no case was checked.
 - `public string? Signature { get; }`
-  property ID와 재현 토큰에서 계산한 실패 서명.
+  A signature that identifies this failure, computed from the property ID and the replay token, or `null` if there is no replay token.
 
 ## Proofmark.PropertyOptions
 
 - `public sealed record PropertyOptions`
-  property 실행의 설정.
+  Settings for one run of a property.
 - `public const int DefaultExamples = 100`
-  검사할 사례의 기본 수.
+  The default number of cases to check.
 - `public int Examples { get; init; }`
-  검사할 사례의 수.
+  The number of cases to check.
 - `public ulong? Seed { get; init; }`
-  property ID에서 정하는 기본 seed 대신 쓸 seed.
+  The seed to use instead of the default one, which is derived from the property ID.
 - `public bool Explore { get; init; }`
-  실행마다 새 seed로 무작위 탐색한다.
+  Whether each run generates its cases from a new random seed; off by default.
 - `public string? Replay { get; init; }`
-  다시 돌릴 실패의 재현 토큰(`PropertyFailedException.ReplayToken`).
+  The replay token of a failure to reproduce, taken from `PropertyFailedException.ReplayToken`; it cannot be combined with `Seed` or `Explore`.
 
 ## Proofmark.PropositionAttribute
 
 - `public sealed class PropositionAttribute : Attribute`
-  이 메서드가 property임을 표시한다.
+  Marks a method as a property; its body must call `Prop.Check` or `Prop.CheckAsync` exactly once.
 - `public string? Id { get; init; }`
-  생성기가 만드는 ID(네임스페이스를 포함한 형식 이름과 메서드 이름) 대신 쓸 ID.
+  An explicit property ID to use instead of the generated one, which is built from the namespace, type and method names and so changes when they do.
