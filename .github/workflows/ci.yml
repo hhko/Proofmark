@@ -109,6 +109,26 @@ jobs:
       - name: 튜토리얼 실행
         run: dotnet tasks.cs -- tutorial run
 
+      # 사용자가 튜토리얼의 red 단계에서 보는 실패 메시지를 실제 dotnet test로 띄워 로그에 보이고, 그 반례가 README의 줄인 반례와
+      # 같은지 봅니다(Q417). 단위 테스트(ShrinkTests)는 같은 비교를 엔진 안에서 하지만 테스트 러너가 더하는 것을 보지 못합니다.
+      - name: 튜토리얼 줄인 반례
+        shell: bash
+        env:
+          PROOFMARK_RESULTS: ${{ runner.temp }}/tutorial-shrink
+        run: |
+          set +e
+          out=$(dotnet test --project tutorials/requirement-to-green/tests/OrderService.Tests -p:RedStub=zero 2>&1)
+          code=$?
+          set -e
+          printf '%s\n' "$out" | sed -n '/Property .* failed/,/^ *Replay:/p'
+          if [ "$code" -eq 0 ]; then echo "The red stub passed; expected the property to fail."; exit 1; fi
+          block() { sed -n '/Counterexample:/,/Exception/p' | sed '1d;$d' | sed 's/^[[:space:]]*//'; }
+          shown=$(printf '%s\n' "$out" | block)
+          readme=$(block < tutorials/requirement-to-green/README.md)
+          if [ -z "$shown" ] || [ "$shown" != "$readme" ]; then
+            echo "The counterexample differs from the README's."; echo "run: [$shown]"; echo "README: [$readme]"; exit 1
+          fi
+          dotnet build -v q tutorials/requirement-to-green/tests/OrderService.Tests
       # 깨끗한 실행의 증거(Q439, Q441, Q444). proofmark test가 새 세션과 빈 결과 폴더로 예제를 돌리고 그 세션만 판정합니다. 0만 받습니다.
       # 세션은 이 명령이 자식 dotnet test에만 겁니다. 잡의 다른 단계(세션 없는 바이트를 고정한 테스트, 결정성 장비)는 영향을 받지 않습니다.
       - name: 세션 증거 (예제)

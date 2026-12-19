@@ -168,6 +168,8 @@ public static class Prop
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
+            // 찾은 실패를 줄이던 중이면 다음 후보를 돌리지 않고 그때까지 줄인 실패로 끝난다. 찾은 실패는 취소로 잃지 않는다.
+            if (run.Shrinking) throw run.Conclude();
             run.Cancelled();
             throw;
         }
@@ -198,6 +200,9 @@ public static class Prop
 /// property 실행 하나의 문맥: ID, seed, 사례 예산, 지금까지의 결과. 실행마다 새로 만들고 공유하지 않는다.
 /// 재현 토큰이 있으면 그 기록의 사례를 먼저 돌린다. 기록이 맞고 실패하면 그 실패로 끝나고, 맞고 통과하면 토큰의 seed로 평소의 사례를 이어 돈다.
 /// 기록이 맞지 않으면(생성기가 바뀌어 선택이 모자람, 남음, 지금의 상한을 넘음) 그 사례의 결과를 버리고 토큰의 seed로 다시 찾으며, 낡았다고 적는다.
+/// 찾은 실패는 줄인다(`ADR 0003`, <see cref="CaseShrinker"/>). 그 뒤의 사례는 축소 후보이고, 처음 실패와 예외 형식이 같은 실패만 받아들인다.
+/// 보이는 반례, 예외, 재현 토큰, red 판정은 모두 받아들인 가장 작은 사례의 것이고, 사례 번호는 처음 실패한 사례의 것이다. 맞는 토큰의 실패는
+/// 이미 줄인 사례이므로 다시 줄이지 않는다.
 /// </summary>
 internal sealed class PropertyRun
 {
@@ -225,6 +230,21 @@ internal sealed class PropertyRun
     ChoiceSource? source;
     List<string> shown = [];
     CaseObservation? observed;
+
+    // 찾은 실패와 그 축소. shrinker가 null이면 아직 실패가 없다.
+    CaseShrinker? shrinker;
+    int failedCase;
+    Type? failureType;
+    bool failureFromGenerator;
+    Failure first;
+    Failure best;
+    Drawer? drawer;
+
+    /// <summary>받아들인 실패 사례 하나: 쓴 선택, 보인 값, 예외, 그 사례에서 본 것.</summary>
+    readonly record struct Failure(ChoiceRecord Record, List<string> Shown, Exception Cause, CaseObservation? Observed);
+
+    /// <summary>실패를 찾아 줄이는 중이다. 이때 취소되면 줄인 데까지의 실패로 끝난다(<see cref="Conclude"/>).</summary>
+    public bool Shrinking => shrinker is not null;
 
     PropertyRun(string propertyId, ulong seed, int examples, ReplayToken? replay, bool explored, PropertyOwner? owner, (string Path, bool Configured)? folder, string? codeHash,
         IReadOnlyList<string>? covers)
@@ -298,7 +318,21 @@ internal sealed class PropertyRun
     /// <summary>다음 사례. 사례마다 실행 seed와 사례 번호에서 따로 선택 흐름을 만든다. 재현 토큰이 있으면 그 기록이 첫 사례다.</summary>
     public bool TryNextCase(out Drawer drawer)
     {
-        if (replayPending)
+        if (shrinker is not null)
+        {
+            if (!shrinker.TryNext(out var candidate))
+            {
+                drawer = null!;
+                return false;
+            }
+
+            // 후보는 주 갈래만 바꾼다. 다른 갈래는 받아들인 사례의 것을 그대로 재생한다.
+            var lanes = best.Record.Lanes.ToDictionary(lane => lane, best.Record.Lane);
+            lanes[ChoiceSource.MainLane] = [.. candidate.Select(value => new Choice(value, ulong.MaxValue))];
+            caseIsReplay = false;
+            source = ChoiceSource.Replay(new ChoiceRecord(lanes));
+        }
+        else if (replayPending)
         {
             replayPending = false;
             caseIsReplay = true;
@@ -321,7 +355,7 @@ internal sealed class PropertyRun
 
         shown = [];
         observed = Refutations.BeginCase();
-        drawer = new Drawer(source, ChoiceSource.MainLane, shown);
+        drawer = this.drawer = new Drawer(source, ChoiceSource.MainLane, shown);
         return true;
     }
 
@@ -330,11 +364,18 @@ internal sealed class PropertyRun
 
     /// <summary>
     /// 사례 하나의 끝. 던질 예외를 돌려준다. async void를 시작한 사례는 본문이 통과했든, 버려졌든, 단언으로 실패했든 단언이 아닌 실패다(Q428).
-    /// 그 async void의 끝과 실패를 property가 보지 못하므로, 통과도 red도 증거가 아니다.
+    /// 그 async void의 끝과 실패를 property가 보지 못하므로, 통과도 red도 증거가 아니다. 축소 후보가 async void를 시작해도 같다. 축소를 이어 가지
+    /// 않고 그 후보에서 끝난다.
     /// </summary>
     public PropertyFailedException? Settle(Exception? error, AsyncVoidWatch watch)
     {
         if (watch.Started) return Failed(AsyncVoidWatch.Failure(error));
+        if (shrinker is not null)
+        {
+            Weigh(error);
+            return null;
+        }
+
         switch (error)
         {
             case null:
@@ -344,9 +385,59 @@ internal sealed class PropertyRun
                 Discarded(discarded.Reason);
                 return null;
             default:
-                return Failed(error);
+                return Found(error);
         }
     }
+
+    /// <summary>
+    /// 탐색이나 재생에서 찾은 실패. 맞는 토큰의 사례면 그 실패로 끝난다(이미 줄인 사례다). 탐색한 사례면 줄이기 시작하고 null을 돌려준다.
+    /// 토큰의 기록과 맞지 않은 재생이면 그 실패는 토큰의 반례가 아니므로 버리고 seed로 다시 찾는다.
+    /// </summary>
+    PropertyFailedException? Found(Exception cause)
+    {
+        if (caseIsReplay) return Failed(cause);
+        failedCase = caseIndex;
+        failureType = cause.GetType();
+        failureFromGenerator = FromGenerator(cause);
+        first = best = new(source!.Record, shown, cause, observed);
+        shrinker = new CaseShrinker(source.Trial(ChoiceSource.MainLane));
+        return null;
+    }
+
+    /// <summary>
+    /// 축소 후보 하나의 결과를 축소기에 알린다. 처음 실패와 예외의 런타임 형식이 같으면 같은 실패다. 통과, 다른 형식의 실패, 버려진 사례는
+    /// 받아들이지 않는다. 받아들이면 그 사례의 값, 예외, 관찰을 보일 실패로 둔다.
+    /// </summary>
+    void Weigh(Exception? error)
+    {
+        var outcome = error switch
+        {
+            DiscardedCaseException { Reason: DiscardReason.Exhausted } => TrialOutcome.RanOut,
+            DiscardedCaseException or null => TrialOutcome.Lost,
+            _ when error.GetType() == failureType && FromGenerator(error) == failureFromGenerator => TrialOutcome.Kept,
+            _ => TrialOutcome.Lost,
+        };
+        if (shrinker!.Offer(outcome, source!.Trial(ChoiceSource.MainLane))) best = new(source.Record, shown, error!, observed);
+    }
+
+    /// <summary>축소를 마쳤거나 멈췄다. 받아들인 가장 작은 실패를 처음 실패한 사례의 번호로 보이고 결과에 적는다.</summary>
+    public PropertyFailedException Conclude()
+    {
+        if (shrinker is null) throw new InvalidOperationException("No failure was found to conclude.");
+        return Report(failedCase, best, shrinker.Capped ? shrinker.Cap : null, FirstLine(best.Cause.Message) != FirstLine(first.Cause.Message) ? first : null);
+    }
+
+    /// <summary>
+    /// 예외 메시지의 첫 줄(줄 끝을 맞춘 뒤). 처음 실패와 줄인 실패는 이것만 견준다(Q450). 단언 라이브러리(MSTest 4의 Assert.AreEqual 등)는 첫 줄에
+    /// 무엇이 틀렸는지, 다음 줄부터 그 사례의 값을 싣는다. 전체를 견주면 같은 버그도 거의 늘 다른 실패로 보인다.
+    /// </summary>
+    static string FirstLine(string message) => message.ReplaceLineEndings("\n").Split('\n')[0];
+
+    /// <summary>
+    /// 실패가 생성기(Draw 안)에서 빠져나온 것인가(Q446). 같은 실패는 형식이 같고 처음 실패와 같은 쪽(본문이나 생성기)에서 던진 것이다. 던진 곳(스택)은
+    /// 보지 않는다. Release의 계층 JIT가 실행 중에 인라인을 바꿔 같은 실패의 맨 위 프레임이 달라지므로, 그것을 보면 축소가 타이밍에 따라 달라진다.
+    /// </summary>
+    bool FromGenerator(Exception error) => ReferenceEquals(error, drawer?.Escaped);
 
     public void Passed()
     {
@@ -384,32 +475,51 @@ internal sealed class PropertyRun
             return null;
         }
 
-        var token = ReplayTokens.Encode(PropertyId, Seed, source!.Record);
+        return Report(caseIndex, new(source!.Record, shown, cause, observed));
+    }
+
+    /// <summary>사례 하나의 실패를 메시지와 예외로 만들고 결과에 적는다. 메시지의 모양은 <see cref="Failed"/>에 적었다.</summary>
+    /// <remarks>
+    /// 줄인 실패라면 두 가지를 더한다. 후보 상한에 닿아 멈췄으면 <paramref name="cap"/>으로 그것을 알리고(Q447), 줄인 실패의 예외 메시지가 처음
+    /// 실패와 다르면 <paramref name="original"/>의 예외 줄과 그 재현 토큰을 보인다(Q449). 그 토큰은 처음 실패를 그대로 다시 만든다.
+    /// </remarks>
+    PropertyFailedException Report(int caseNumber, Failure failed, int? cap = null, Failure? original = null)
+    {
+        var token = ReplayTokens.Encode(PropertyId, Seed, failed.Record);
         var message = new StringBuilder()
-            .Append(CultureInfo.InvariantCulture, $"Property {PropertyId} failed on case {caseIndex} (seed {Seed}).\n");
-        if (shown.Count == 0) message.Append("Counterexample: nothing drawn\n");
+            .Append(CultureInfo.InvariantCulture, $"Property {PropertyId} failed on case {caseNumber} (seed {Seed}).\n");
+        if (failed.Shown.Count == 0) message.Append("Counterexample: nothing drawn\n");
         else
         {
             message.Append("Counterexample:\n");
-            foreach (var value in shown) message.Append("  ").Append(value).Append('\n');
+            foreach (var value in failed.Shown) message.Append("  ").Append(value).Append('\n');
         }
 
-        message.Append(cause.GetType().FullName).Append(": ").Append(cause.Message).Append('\n');
+        message.Append(failed.Cause.GetType().FullName).Append(": ").Append(failed.Cause.Message).Append('\n');
+        if (cap is { } limit) message.Append(CultureInfo.InvariantCulture, $"Shrinking stopped after {limit} candidates, so this counterexample may not be minimal.\n");
+        if (original is { } firstFailure)
+        {
+            message.Append("First failure: ").Append(firstFailure.Cause.GetType().FullName).Append(": ").Append(firstFailure.Cause.Message).Append('\n')
+                .Append("First failure token: ").Append(ReplayTokens.Encode(PropertyId, Seed, firstFailure.Record)).Append('\n');
+        }
+
         if (stale) message.Append(CultureInfo.InvariantCulture, $"The given replay token no longer fits the generators, so this failure was found again from its seed {Seed}.\n");
         message.Append("Replay token: ").Append(token).Append('\n')
             .Append(CultureInfo.InvariantCulture, $"Replay: dotnet test -e {ReplayTokens.Variable}={token}").Append('\n');
 
-        var failure = new PropertyFailedException(PropertyId, Seed, caseIndex, message.ToString(), cause, token);
-        RecordQuietly(new(PropertyId, PropertyResult.Failed, [.. shown], cause.GetType().FullName, token, failure.Signature, stale, RecordedSeed,
-            codeHash, Refutations.ByAssertion(cause, observed)));
+        var failure = new PropertyFailedException(PropertyId, Seed, caseNumber, message.ToString(), failed.Cause, token);
+        RecordQuietly(new(PropertyId, PropertyResult.Failed, [.. failed.Shown], failed.Cause.GetType().FullName, token, failure.Signature, stale, RecordedSeed,
+            codeHash, Refutations.ByAssertion(failed.Cause, failed.Observed)));
         return failure;
     }
 
     /// <summary>
-    /// 사례를 다 돌았다. 검사한 사례가 있으면 통과를 적는다. 검사한 사례가 하나도 없으면 증거가 없으므로 테스트를 실패시키고, 결과에는 거부(rejected)로 적는다.
+    /// 사례를 다 돌았다. 실패를 찾아 줄였으면 그 실패를 던진다. 검사한 사례가 있으면 통과를 적는다. 검사한 사례가 하나도 없으면 증거가 없으므로
+    /// 테스트를 실패시키고, 결과에는 거부(rejected)로 적는다.
     /// </summary>
     public void Finish()
     {
+        if (shrinker is not null) throw Conclude();
         if (passed > 0)
         {
             Record(new(PropertyId, PropertyResult.Passed, Stale: stale, Seed: RecordedSeed, CodeHash: codeHash));

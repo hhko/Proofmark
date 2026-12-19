@@ -22,7 +22,10 @@ public sealed class ReplayTokenTests
     /// <summary>토큰의 문자: 영문자, 숫자, 점, 밑줄, 하이픈. 셸(sh, PowerShell, cmd)이 따옴표 없이 그대로 넘기고, C# 문자열에서 이스케이프가 필요 없다.</summary>
     static readonly Regex SafeToken = new("^[A-Za-z0-9._-]+$", RegexOptions.CultureInvariant);
 
-    /// <summary>사례마다 뽑은 값. 실패한 사례는 마지막 항목이다.</summary>
+    /// <summary>
+    /// 사례마다 뽑은 값을 실패 메시지의 반례와 같은 글자로 담는다. 축소(#54)가 실패한 뒤에도 후보를 돌리므로 마지막 사례가 반례라는 보장은 없다.
+    /// 반례는 실패 메시지에서 읽는다(<see cref="FailureText.Counterexample(PropertyFailedException)"/>).
+    /// </summary>
     sealed class Cases
     {
         public List<List<string>> All { get; } = [];
@@ -46,7 +49,7 @@ public sealed class ReplayTokenTests
         var values = cases.Start();
         var count = d.Draw(Gen.Int(0, 5));
         values.Add(count.ToString(CultureInfo.InvariantCulture));
-        foreach (var item in d.Draw(Gen.List(Gen.Long(long.MinValue, long.MaxValue), 0, 4))) values.Add(item.ToString(CultureInfo.InvariantCulture));
+        values.Add(ValueText.Of(d.Draw(Gen.List(Gen.Long(long.MinValue, long.MaxValue), 0, 4))));
         var flag = d.Draw(Gen.Bool());
         values.Add(flag ? "true" : "false");
         if (count == 5 && flag) throw new InvalidOperationException("count 5 with the flag");
@@ -64,14 +67,14 @@ public sealed class ReplayTokenTests
     static PropertyFailedException Fail(string id, Action<Drawer> body, PropertyOptions? options = null) =>
         Assert.ThrowsExactly<PropertyFailedException>(() => Prop.Check(id, body, options));
 
-    /// <summary>실패를 하나 만들어 그 토큰과 실패한 사례의 값을 돌려준다.</summary>
+    /// <summary>실패를 하나 만들어 그 토큰과 보인 반례를 돌려준다.</summary>
     static (string Token, List<string> Values, PropertyFailedException Failure) Original(string id, PropertyOptions? options = null)
     {
         var cases = new Cases();
         var failure = Fail(id, Several(cases), options);
         var token = failure.ReplayToken;
         Assert.IsNotNull(token);
-        return (token, cases.Last, failure);
+        return (token, FailureText.Counterexample(failure), failure);
     }
 
     static void WithVariable(string name, string? value, Action action)
@@ -102,8 +105,10 @@ public sealed class ReplayTokenTests
         var again = new Cases();
         var replayed = Fail("Sample.Replay.Several", Several(again), new PropertyOptions { Replay = token });
 
-        CollectionAssert.AreEqual(cases.Last, again.All[0], "The replay must draw the failing case first.");
-        CollectionAssert.AreEqual(cases.Last, again.Last, "The replay must fail on the same values.");
+        var counterexample = FailureText.Counterexample(original);
+        Assert.IsTrue(cases.All.Any(values => values.SequenceEqual(counterexample)), "Precondition: the counterexample is a case the run drew.");
+        CollectionAssert.AreEqual(counterexample, again.All[0], "The replay must draw the failing case first.");
+        CollectionAssert.AreEqual(counterexample, again.Last, "The replay must fail on the same values.");
         Assert.AreEqual(original.InnerException!.GetType(), replayed.InnerException!.GetType());
         Assert.AreEqual(token, replayed.ReplayToken);
         Assert.AreEqual(original.Signature, replayed.Signature);
@@ -148,13 +153,14 @@ public sealed class ReplayTokenTests
     public void Token_of_an_explored_failure_replays_without_exploring()
     {
         var cases = new Cases();
-        var token = Fail("Sample.Replay.Explored", Several(cases), new PropertyOptions { Explore = true, Examples = 1000 }).ReplayToken;
+        var failure = Fail("Sample.Replay.Explored", Several(cases), new PropertyOptions { Explore = true, Examples = 1000 });
+        var token = failure.ReplayToken;
         Assert.IsNotNull(token);
 
         var again = new Cases();
         Fail("Sample.Replay.Explored", Several(again), new PropertyOptions { Replay = token });
 
-        CollectionAssert.AreEqual(cases.Last, again.All[0]);
+        CollectionAssert.AreEqual(FailureText.Counterexample(failure), again.All[0]);
     }
 
     [TestMethod]
@@ -163,13 +169,14 @@ public sealed class ReplayTokenTests
         foreach (var seed in (ulong[])[0, 1, ulong.MaxValue, 0x8000_0000_0000_0000])
         {
             var cases = new Cases();
-            var token = Fail("Sample.Replay.Seeded", Several(cases), new PropertyOptions { Seed = seed, Examples = 1000 }).ReplayToken;
+            var failure = Fail("Sample.Replay.Seeded", Several(cases), new PropertyOptions { Seed = seed, Examples = 1000 });
+            var token = failure.ReplayToken;
             Assert.IsNotNull(token, $"seed {seed}");
 
             var again = new Cases();
             Fail("Sample.Replay.Seeded", Several(again), new PropertyOptions { Replay = token });
 
-            CollectionAssert.AreEqual(cases.Last, again.All[0], $"seed {seed}");
+            CollectionAssert.AreEqual(FailureText.Counterexample(failure), again.All[0], $"seed {seed}");
         }
     }
 
@@ -274,7 +281,8 @@ public sealed class ReplayTokenTests
             var values = cases.Start();
             var x = d.Draw(Gen.Int(0, 9));
             var y = d.Draw(Gen.Int(0, 9));
-            values.Add(string.Create(CultureInfo.InvariantCulture, $"{x},{y}"));
+            values.Add(x.ToString(CultureInfo.InvariantCulture));
+            values.Add(y.ToString(CultureInfo.InvariantCulture));
             if (x >= 5) throw new InvalidOperationException("too big");
         };
 
@@ -286,7 +294,7 @@ public sealed class ReplayTokenTests
         Assert.AreNotEqual(staleToken, fresh);
         var again = new Cases();
         Fail("Sample.Replay.Stale", TwoDraws(again), new PropertyOptions { Replay = fresh });
-        CollectionAssert.AreEqual(searched.Last, again.All[0]);
+        CollectionAssert.AreEqual(FailureText.Counterexample(failure), again.All[0]);
     }
 
     // ---- 토큰의 글자 ----
@@ -537,10 +545,12 @@ public sealed class ReplayTokenTests
         try
         {
             CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = new CultureInfo("de-DE");
-            var drawn = (Big: 0, Price: 0m);
+            // 늘 실패하므로 축소(#54)는 두 값을 가장 작은 값(1000000, 1.5)까지 줄인다. 메시지는 그 사례를 보인다.
+            var drawn = (Big: 1_000_000, Price: 1.5m);
             var failure = Fail("Sample.Replay.Message", d =>
             {
-                drawn = (d.Draw(Gen.Int(1_000_000, 1_999_999)), d.Draw(Gen.Int(1, 99).Select(c => c + 0.5m)));
+                d.Draw(Gen.Int(1_000_000, 1_999_999));
+                d.Draw(Gen.Int(1, 99).Select(c => c + 0.5m));
                 throw new InvalidOperationException("message marker");
             });
             var message = failure.Message;

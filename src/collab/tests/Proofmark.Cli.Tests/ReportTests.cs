@@ -132,7 +132,7 @@ public sealed class ReportTests
 
     /// <summary>
     /// 최소 반례는 property 본문이 바로 뽑은 값마다 하나씩, 뽑은 순서대로다. 값은 문화권과 관계없이 같은 글자로 쓰고,
-    /// 리스트는 형식 이름이 아니라 원소로 보인다.
+    /// 리스트는 형식 이름이 아니라 원소로 보인다. 늘 실패하므로 축소(#54)가 값마다 가장 작은 값으로 줄인다. 결과 파일의 반례도 줄인 사례다.
     /// </summary>
     [TestMethod]
     public void Counterexample_lists_each_top_level_draw_in_invariant_form()
@@ -141,11 +141,8 @@ public sealed class ReportTests
         using var build = Build.Of([new("Sample.Report.Counterexample", """
             d =>
             {
-                var big = d.Draw(Gen.Int(1_000_000, 1_999_999));
-                var price = d.Draw(Gen.Int(1, 99).Select(c => c + 0.5m));
-                Hooks.Drawn.Clear();
-                Hooks.Drawn.Add(big.ToString(System.Globalization.CultureInfo.InvariantCulture));
-                Hooks.Drawn.Add(price.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                d.Draw(Gen.Int(1_000_000, 1_999_999));
+                d.Draw(Gen.Int(1, 99).Select(c => c + 0.5m));
                 d.Draw(Gen.List(Gen.Int(0, 9), 3, 3));
                 throw new InvalidOperationException("always");
             }
@@ -159,12 +156,8 @@ public sealed class ReportTests
             });
 
             List<string> counterexample = [.. report.Entry("Sample.Report.Counterexample").GetProperty("counterexample").EnumerateArray().Select(v => v.GetString()!)];
-            var drawn = build.Hook<List<string>>("Drawn");
 
-            Assert.HasCount(3, counterexample, report.Stdout);
-            Assert.AreEqual(drawn[0], counterexample[0]);
-            Assert.AreEqual(drawn[1], counterexample[1]);
-            Assert.IsFalse(counterexample[2].Contains("System.Collections", StringComparison.Ordinal), counterexample[2]);
+            CollectionAssert.AreEqual((string[])["1000000", "1.5", "[0, 0, 0]"], counterexample, report.Stdout);
         }
         finally
         {
