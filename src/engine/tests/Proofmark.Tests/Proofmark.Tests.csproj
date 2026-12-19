@@ -16,5 +16,9 @@
     <!-- 사용자 프로젝트처럼 소스 생성기를 붙이고, 생성기 테스트가 생성기 형식을 직접 쓰도록 어셈블리도 참조한다. -->
     <ProjectReference Include="../../gen/Proofmark.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="true" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
+    <!-- NUnit 샘플(NUnitSample.cs)이 쓸 어셈블리. 이 프로젝트의 참조로 넣지 않고 내려받아 출력의 nunit/ 아래에 복사만 한다. -->
+    <PackageDownload Include="NUnit" Version="[4.6.1];[3.14.0]" />
+    <None Include="$(NuGetPackageRoot)nunit/4.6.1/lib/net8.0/nunit.framework.dll" Link="nunit/4.6.1/nunit.framework.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <None Include="$(NuGetPackageRoot)nunit/3.14.0/lib/netstandard2.0/nunit.framework.dll" Link="nunit/3.14.0/nunit.framework.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
 </Project>

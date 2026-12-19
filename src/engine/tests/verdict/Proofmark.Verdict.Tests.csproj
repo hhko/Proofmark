@@ -19,5 +19,9 @@
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
     <Compile Include="../Proofmark.Tests/Sample.cs" Link="Sample.cs" />
     <Compile Include="../../../collab/tests/Proofmark.Cli.Tests/Harness.cs" Link="Harness.cs" />
+    <!-- NUnit 샘플(NUnitSample.cs)이 쓸 어셈블리. 이 프로젝트의 참조로 넣지 않고 내려받아 출력의 nunit/ 아래에 복사만 한다. -->
+    <PackageDownload Include="NUnit" Version="[4.6.1]" />
+    <None Include="$(NuGetPackageRoot)nunit/4.6.1/lib/net8.0/nunit.framework.dll" Link="nunit/4.6.1/nunit.framework.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <Compile Include="../Proofmark.Tests/NUnitSample.cs" Link="NUnitSample.cs" />
   </ItemGroup>
 </Project>
