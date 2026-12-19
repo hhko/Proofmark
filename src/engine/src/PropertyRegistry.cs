@@ -35,7 +35,7 @@ public static class PropertyRegistry
 
     /// <summary>
     /// 생성된 코드만 부른다. property ID 하나와 그 코드 해시를 등록한다. 엔진은 그 property의 결과 파일에 코드 해시를 적고, CLI는 이것으로
-    /// red 기록이 지금의 본문의 것인지 본다(`ADR draft-evidence-record`). 해시는 생성기가 컴파일할 때 정한다.
+    /// red 기록이 지금의 본문의 것인지 본다(`ADR 0023`). 해시는 생성기가 컴파일할 때 정한다.
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static void Register(Assembly owner, string propertyId, string codeHash)

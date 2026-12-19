@@ -38,7 +38,7 @@
 | #38 | Accept the engine entry decision | `ADR draft-engine-entry` | #49, #53 |
 | #39 | Accept the generator API decision | `ADR draft-generator-api` | #48, #53 |
 | #40 | Accept the product identifiers decision | `ADR 0022` | #50 |
-| #41 | Accept the evidence record decision | `ADR draft-evidence-record` | #52 |
+| #41 | Accept the evidence record decision | `ADR 0023` | #52 |
 | #42 | Accept the release publishing decision | `ADR 0021` | #47 |
 | #43 | Recheck the comparison versions | 닫기 의무: 비교 버전 재확인(`release check#close`) | 없음 |
 | #44 | Release v0.1 | 닫기 의무: 출시 태그(`release check#close`) | #29, #30, #31, #32, #33, #34, #35, #36, #37, #38, #39, #40, #41, #42, #43, #58 |
@@ -99,6 +99,7 @@
 | 2026-12-19 | #54 | 공격 라운드가 축소의 미끄러짐(같은 형식의 다른 버그로 줄어듦)을 찾았다. 테스트 에이전트의 "던진 곳이 같아야 같은 실패"는 Release의 계층 JIT가 인라인을 바꿔 같은 실패의 맨 위 프레임이 38% 바뀐다는 측정으로 버렸다(Q446). 메인 에이전트는 남는 미끄러짐을 "받아들인 결과"로만 적고 알리지 않았고, 메인테이너가 짚었다(일곱 번째) | 줄인 실패의 메시지가 처음 실패와 다르면 처음 실패의 예외와 재현 토큰을 함께 보인다(Q449). 상한에 닿으면 덜 줄였을 수 있다고 알린다(Q447) |
 | 2026-12-19 | #54 | 실제 튜토리얼을 돌리자 Q449의 처음 실패 줄이 같은 버그에도 붙었다. MSTest 4는 단언 메시지의 값을 둘째 줄부터 싣는데, 메인 에이전트는 "값이 든 메시지도 붙는 것은 받아들인다"고만 하고 얼마나 자주인지 재지 않았다. 같은 실제 실행이 튜토리얼 README의 예외 줄이 엔진 출력과 다른 것도 찾았다 | 메시지의 첫 줄만 비교한다(Q450). README 예외 줄을 엔진 출력에 맞추고, 둘이 같은지 테스트가 본다 |
 | 2026-12-19 | #54 | 완료 조건 "CI의 튜토리얼 실행이 최소 반례를 보인다"(Q417)를 체크하려고 CI 로그를 보니 `tutorial run`은 red 기록만 맞춰 보고 반례를 내지 않았다. README와 엔진 출력을 견주는 단위 테스트는 사용자가 보는 것의 대리물이다 | CI에 튜토리얼 red stub을 실제 `dotnet test`로 돌려 실패 메시지를 보이고 반례가 README와 같은지 보는 단계를 더했다. `tools/`는 바꾸지 않았다 |
+| 2026-12-20 | #113 | 메인테이너가 관문을 끈 실행의 red 기록 거부가 문제인지 물었다. 확인해 보니 red 기록은 관문과 관계없이 같은 바이트라, #113은 거짓 증거를 막은 것이 아니라 결정 문장을 글자대로 지킨 변경이었다. PR #114의 배경은 위험을 과장했다 | 동작은 둔다(관문을 끄면 어떤 증거도 없다는 한 줄 규칙, 비용은 다시 한 번 돌리기). 결정 문장에 red 기록을 명시했다 |
 
 ## 닫을 때 계산할 것
 

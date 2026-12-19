@@ -31,7 +31,7 @@ internal static class Bench
     /// <summary>구현.</summary>
     public const string Impl = "public static int Add(int a, int b) => a + b;";
 
-    /// <summary>NotImplementedException을 던지는 stub. 단언이 반증한 것이 아니므로 red가 아니다(`ADR draft-evidence-record`).</summary>
+    /// <summary>NotImplementedException을 던지는 stub. 단언이 반증한 것이 아니므로 red가 아니다(`ADR 0023`).</summary>
     public const string Missing = "public static int Add(int a, int b) => throw new NotImplementedException();";
 
     /// <summary>

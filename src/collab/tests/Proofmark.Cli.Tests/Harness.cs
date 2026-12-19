@@ -237,7 +237,7 @@ internal static class Harness
     /// <summary>ID 목록에 있지만 이 빌드의 결과가 없는 property의 판정(남은 작업).</summary>
     public const string NotRun = "not-run";
 
-    /// <summary>이번 실행에서 통과했고, 지금의 본문에 묶인 유효한 red 기록이 있다(`ADR draft-evidence-record`). 종료 코드 0을 허락하는 유일한 판정이다.</summary>
+    /// <summary>이번 실행에서 통과했고, 지금의 본문에 묶인 유효한 red 기록이 있다(`ADR 0023`). 종료 코드 0을 허락하는 유일한 판정이다.</summary>
     public const string Proven = "proven";
 
     /// <summary>이번 실행에서 통과했지만 유효한 red 기록이 없다(Q383). 남은 작업(2)이다.</summary>

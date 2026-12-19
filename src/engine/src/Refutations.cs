@@ -19,7 +19,7 @@ internal sealed class CaseObservation
 }
 
 /// <summary>
-/// 실패가 단언으로 반증된 것인가(`ADR draft-evidence-record`: red는 단언으로 반증된 실패만 센다). 엔진은 테스트 프레임워크와 무관하므로
+/// 실패가 단언으로 반증된 것인가(`ADR 0023`: red는 단언으로 반증된 실패만 센다). 엔진은 테스트 프레임워크와 무관하므로
 /// 단언 예외를 형식의 전체 이름으로 알아본다. 던진 예외의 형식이나 그 기반 형식이 아래 이름 중 하나이거나, xUnit의 표식 인터페이스
 /// Xunit.Sdk.IAssertionException을 구현하면 단언이다. 건너뜀, 판정 보류, 성공을 알리는 프레임워크 예외는 이 목록에 없다. xUnit v3의 건너뜀
 /// (Xunit.Sdk.SkipException, 메시지가 $XunitDynamicSkip$로 시작)은 표식을 지니지만 단언이 아니다.

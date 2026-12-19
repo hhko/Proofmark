@@ -7,7 +7,7 @@ namespace Proofmark.Verdict.Tests;
 
 /// <summary>
 /// 깨끗한 실행만 증거로 받는다(#80). CI는 실행마다 새 세션(PROOFMARK_SESSION)으로 테스트를 돌리고 report --session으로 그 세션의 결과만 판정하며,
-/// 종료 코드 0만 받는다(Q439). red 기록은 개발자가 로컬에서 쓰고 커밋한다(`ADR draft-evidence-record`). Q444: 로컬의 red도 세션 하나(proofmark test
+/// 종료 코드 0만 받는다(Q439). red 기록은 개발자가 로컬에서 쓰고 커밋한다(`ADR 0023`). Q444: 로컬의 red도 세션 하나(proofmark test
 /// --record가 여는 세션, 여기서는 작업대의 세션)로 얻고, 세션 없는 report는 판정하지 않는다(64).
 /// Q442: Proofmark의 분석기(PMG011)가 돌 수 없는 빌드(RunAnalyzers=false, RunAnalyzersDuringBuild=false)의 결과는 증거가 아니다. report --session은
 /// 그 결과를 세지 않는다.

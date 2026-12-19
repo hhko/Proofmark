@@ -6,7 +6,7 @@ using static Proofmark.Verdict.Tests.Bench;
 namespace Proofmark.Verdict.Tests;
 
 /// <summary>
-/// red는 단언으로 반증된 실패만 센다(`ADR draft-evidence-record`). 구현이 없어서 던진 예외(NotImplementedException)는 세지 않는다.
+/// red는 단언으로 반증된 실패만 센다(`ADR 0023`). 구현이 없어서 던진 예외(NotImplementedException)는 세지 않는다.
 /// 엔진은 테스트 프레임워크와 무관하므로 네 프레임워크(MSTest, xUnit, NUnit, TUnit)의 단언 예외를 모두 알아봐야 한다.
 /// 초안 밖 가정(#52):
 /// <list type="bullet">

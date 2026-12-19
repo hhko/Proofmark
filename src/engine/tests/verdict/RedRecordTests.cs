@@ -7,7 +7,7 @@ using static Proofmark.Verdict.Tests.Bench;
 namespace Proofmark.Verdict.Tests;
 
 /// <summary>
-/// red 기록을 쓰는 일(`ADR draft-evidence-record`). 개발자나 에이전트의 report --record(Q401)가 이번 실행에서 단언으로 반증된 실패를 테스트 프로젝트의
+/// red 기록을 쓰는 일(`ADR 0023`). 개발자나 에이전트의 report --record(Q401)가 이번 실행에서 단언으로 반증된 실패를 테스트 프로젝트의
 /// .proofmark/red/에 property마다 하나씩 쓰고, 그 기록은 커밋된다. 그래서 기록의 바이트는 머신, 문화권, 시각, 폴더에 관계없이 같아야 하고,
 /// 같은 본문을 다시 red로 돌려도 바뀌지 않아야 한다(커밋에 잡음이 생기지 않는다). 운영 규칙은 회귀 기억과 같다(`ADR 0022`).
 /// 환경 변수를 바꾸므로 병렬로 돌리지 않는다.
@@ -195,7 +195,7 @@ public sealed class RedRecordTests
     });
 
     /// <summary>
-    /// 이미 있는 코드의 red(`ADR draft-evidence-record`): 구현이 이미 있던 코드에 stub을 바꿔 넣은 실행을 --retrofit으로 알리면(Q411), 그때 쓴
+    /// 이미 있는 코드의 red(`ADR 0023`): 구현이 이미 있던 코드에 stub을 바꿔 넣은 실행을 --retrofit으로 알리면(Q411), 그때 쓴
     /// 기록에 "retrofit": true를 표시한다. 그 red 다음의 green도 증명됨이고, 리포트의 red 값은 retrofit이다.
     /// </summary>
     [TestMethod]
