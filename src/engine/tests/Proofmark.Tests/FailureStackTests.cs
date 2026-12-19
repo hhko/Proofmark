@@ -4,14 +4,16 @@ using System.Text.RegularExpressions;
 namespace Proofmark.Tests;
 
 /// <summary>
-/// 실패 메시지의 스택은 사용자 코드 줄만 남긴다(`ADR draft-engine-entry`, #116). 테스트 프레임워크가 보이는 텍스트(예외의 ToString과
-/// StackTrace, 안쪽 예외의 StackTrace)에 Proofmark 네임스페이스의 프레임(엔진과 생성된 Proofmark.Generated)이 없고, 사용자 본문과 테스트
-/// 메서드의 프레임은 파일과 줄과 함께 남는다. 샘플은 튜토리얼처럼 사용자 네임스페이스(Shop.Tests)에 두고 생성기와 함께 컴파일해 PDB와 함께 불러온다.
-/// 샘플은 Debug로 컴파일되어 JIT가 사용자 프레임을 인라인하지 않는다. 엔진 프레임은 계층 JIT의 인라인으로 사라질 수 있으므로 없음만 보고,
-/// 프레임 수는 세지 않는다.
+/// 실패 메시지의 스택은 사용자 코드에서 시작한다(`ADR draft-engine-entry`, #116, Q451). 테스트 프레임워크가 보이는 텍스트(예외의 ToString과
+/// StackTrace, 안쪽 예외의 StackTrace)에 남는 Proofmark 프레임은 본문을 부른 엔진 프레임 하나뿐이다. 본문은 같은 스레드에서 직접 부르므로
+/// 런타임은 예외를 잡은 그 프레임을 남긴다(Q451이 받아들임). 동기 본문은 안쪽 스택의 맨 끝에 하나, async 본문은 안쪽 스택의 맨 끝과 바깥 스택의
+/// 테스트 메서드 바로 앞에 같은 메서드가 하나씩이다. 그 밖의 엔진 프레임(PropertyRun, PropertyEntry, Gen, Drawer)과 생성된
+/// Proofmark.Generated 프레임은 없다. 사용자 본문과 테스트 메서드의 프레임은 파일과 줄과 함께 남는다.
+/// 샘플은 튜토리얼처럼 사용자 네임스페이스(Shop.Tests)에 두고 생성기와 함께 컴파일해 PDB와 함께 불러온다. 샘플은 Debug로 컴파일되어 JIT가
+/// 사용자 프레임을 인라인하지 않는다. 엔진 프레임은 계층 JIT의 인라인으로 사라질 수 있으므로 상한(하나)과 자리만 보고, 있어야 한다고 하지 않는다.
 /// 초안 밖 가정: Proofmark 프레임은 메서드 이름이 "Proofmark."로 시작하는 프레임이다. 이 작업대(Proofmark.Tests)가 await한 작업을 다시
 /// 던질 때 붙는 프레임은 사용자 프로젝트에서는 테스트 프레임워크의 자리이므로 뺀다. System과 테스트 프레임워크의 프레임은 보지 않는다(이슈의
-/// 범위 밖). 사용자 함수가 생성기 안(Select)에서 던진 실패도 엔진 프레임이 사용자 프레임 사이에 보이지 않는다.
+/// 범위 밖). 본문을 부른 프레임은 이름이 아니라 자리(본문 프레임 바로 뒤, 스택의 끝)로 알아본다.
 /// </summary>
 [TestClass]
 public sealed class FailureStackTests
@@ -67,9 +69,9 @@ public sealed class FailureStackTests
     static readonly Regex FramePattern = new(@"^\s*at (?<method>.+?)(?: in (?<file>.+):line (?<line>\d+))?\s*$", RegexOptions.CultureInvariant);
 
     [TestMethod]
-    public void Tutorial_red_failure_shows_no_Proofmark_frame()
+    public void Tutorial_red_failure_shows_only_the_engine_frame_that_ran_the_body()
     {
-        AssertNoProofmarkFrame(Fail("Total_is_at_least_five"));
+        AssertOnlyBodyCaller(Fail("Total_is_at_least_five"), $"{Type}.Total_is_at_least_five(", async: false);
     }
 
     [TestMethod]
@@ -87,29 +89,29 @@ public sealed class FailureStackTests
     }
 
     [TestMethod]
-    public void Async_red_failure_shows_no_Proofmark_frame_and_keeps_the_user_frames()
+    public void Async_red_failure_shows_only_the_engine_frame_that_ran_the_body()
     {
         var shown = Fail("Total_is_at_least_five_async");
 
-        AssertNoProofmarkFrame(shown);
+        AssertOnlyBodyCaller(shown, $"{Type}.Total_is_at_least_five_async(", async: true);
         UserFrame(shown.Inner, "<Total_is_at_least_five_async>b__", "user body");
         UserFrame(shown.Outer, $"{Type}.Total_is_at_least_five_async(", "test method");
     }
 
-    /// <summary>검사한 사례가 없어 실패하면 안쪽 예외가 없다. 바깥 예외에도 엔진 프레임이 없고 테스트 메서드의 프레임은 남는다.</summary>
+    /// <summary>검사한 사례가 없어 실패하면 안쪽 예외가 없다. 본문이 던진 것이 아니므로 바깥 스택에 엔진 프레임이 없다.</summary>
     [TestMethod]
     public void Failure_with_no_case_checked_shows_no_Proofmark_frame()
     {
         var shown = Fail("Nothing_checked");
 
         Assert.IsNull(shown.Failure.InnerException);
-        AssertNoProofmarkFrame(shown);
+        AssertOnlyBodyCaller(shown, $"{Type}.Nothing_checked(", async: false);
         UserFrame(shown.Outer, $"{Type}.Nothing_checked(", "test method");
     }
 
-    /// <summary>재현 토큰으로 다시 만든 실패는 축소를 거치지 않고 그 사례에서 바로 던진다. 그 길에도 엔진 프레임이 없다.</summary>
+    /// <summary>재현 토큰으로 다시 만든 실패는 축소를 거치지 않고 그 사례에서 바로 던진다. 그 길에도 본문을 부른 프레임만 남는다.</summary>
     [TestMethod]
-    public void Replayed_failure_shows_no_Proofmark_frame()
+    public void Replayed_failure_shows_only_the_engine_frame_that_ran_the_body()
     {
         using var sample = Load();
         var token = sample.Failure("Total_is_at_least_five").ReplayToken;
@@ -118,19 +120,19 @@ public sealed class FailureStackTests
         var shown = Show(sample.Failure("Total_is_at_least_five"));
 
         Assert.AreEqual(token, shown.Failure.ReplayToken);
-        AssertNoProofmarkFrame(shown);
+        AssertOnlyBodyCaller(shown, $"{Type}.Total_is_at_least_five(", async: false);
         UserFrame(shown.Inner, "<Total_is_at_least_five>b__", "user body");
         UserFrame(shown.Outer, $"{Type}.Total_is_at_least_five(", "test method");
     }
 
-    /// <summary>사용자 함수가 생성기 안(Select)에서 던지면 엔진의 Draw와 Select가 사용자 프레임 사이에 있다. 그것도 보이지 않는다.</summary>
+    /// <summary>사용자 함수가 생성기 안(Select)에서 던지면 엔진의 Draw와 Select가 사용자 프레임 사이에 있다. 그것은 보이지 않는다.</summary>
     [TestMethod]
-    public void Failure_inside_a_generator_shows_no_Proofmark_frame_between_user_frames()
+    public void Failure_inside_a_generator_shows_no_engine_frame_between_user_frames()
     {
         var shown = Fail("Price_from_cents");
 
         Assert.IsInstanceOfType<ArgumentOutOfRangeException>(shown.Failure.InnerException);
-        AssertNoProofmarkFrame(shown);
+        AssertOnlyBodyCaller(shown, $"{Type}.Price_from_cents(", async: false);
         UserFrame(shown.Inner, $"{Type}.Price(", "user function");
         UserFrame(shown.Inner, "<Price_from_cents>b__", "user body");
     }
@@ -159,15 +161,55 @@ public sealed class FailureStackTests
         }
     }
 
-    /// <summary>테스트 프레임워크가 보일 수 있는 텍스트 셋 모두: 예외 전체(안쪽 예외 포함), 바깥 예외의 스택, 안쪽 예외의 스택.</summary>
-    static void AssertNoProofmarkFrame(Shown shown)
+    /// <summary>
+    /// Q451의 기대를 테스트 프레임워크가 보일 수 있는 텍스트 셋 모두에서 본다.
+    /// 안쪽 스택: 엔진 프레임은 많아야 하나이고, 있으면 마지막 프레임이며 바로 앞이 사용자 프레임(본문)이다. 곧 본문을 부른 프레임이고, 사용자
+    /// 프레임은 모두 그 앞에 있다.
+    /// 바깥 스택: 동기 본문이면 엔진 프레임이 없다. async 본문이면 많아야 하나이고, 있으면 맨 위에서 테스트 메서드 프레임 바로 앞이며 안쪽 스택에
+    /// 엔진 프레임이 있으면 그것과 같은 메서드다(본문을 부른 async 메서드가 다시 던진 자리).
+    /// ToString(): 보이는 엔진 프레임은 안쪽 스택의 것과 바깥 스택의 것뿐이다.
+    /// </summary>
+    static void AssertOnlyBodyCaller(Shown shown, string testMethod, bool async)
     {
-        foreach (var (what, text) in new[] { ("ToString()", shown.All), ("StackTrace", shown.Outer), ("InnerException.StackTrace", shown.Inner) })
+        var inner = Frames(shown.Inner);
+        var outer = Frames(shown.Outer);
+        var innerEngine = inner.Where(IsEngine).ToList();
+        var outerEngine = outer.Where(IsEngine).ToList();
+        var context = $"\n\nInner stack:\n{shown.Inner}\n\nOuter stack:\n{shown.Outer}";
+
+        Assert.IsLessThanOrEqualTo(1, innerEngine.Count, $"The inner stack shows more than the engine frame that ran the body:\n{string.Join("\n", innerEngine)}{context}");
+        if (innerEngine.Count == 1)
         {
-            List<Frame> engine = [.. Frames(text).Where(f => f.Method.StartsWith("Proofmark.", StringComparison.Ordinal) && !f.Method.StartsWith("Proofmark.Tests.", StringComparison.Ordinal))];
-            Assert.IsEmpty(engine, $"{what} shows Proofmark frames:\n{string.Join("\n", engine)}\n\nFull text:\n{text}");
+            var at = inner.IndexOf(innerEngine[0]);
+            Assert.AreEqual(inner.Count - 1, at, $"The engine frame is not the last frame of the inner stack: {innerEngine[0]}{context}");
+            Assert.IsTrue(at > 0 && IsUser(inner[at - 1]), $"The engine frame does not directly follow the user's body frame: {innerEngine[0]}{context}");
         }
+
+        if (!async)
+        {
+            Assert.IsEmpty(outerEngine, $"The outer stack of a synchronous body shows engine frames:\n{string.Join("\n", outerEngine)}{context}");
+        }
+        else
+        {
+            Assert.IsLessThanOrEqualTo(1, outerEngine.Count, $"The outer stack shows more than the async engine frame that ran the body:\n{string.Join("\n", outerEngine)}{context}");
+            if (outerEngine.Count == 1)
+            {
+                Assert.AreEqual(0, outer.IndexOf(outerEngine[0]), $"The engine frame is not the top of the outer stack: {outerEngine[0]}{context}");
+                Assert.IsTrue(outer.Count > 1 && outer[1].Method.StartsWith(testMethod, StringComparison.Ordinal), $"The engine frame is not directly above the test method frame: {outerEngine[0]}{context}");
+                if (innerEngine.Count == 1) Assert.AreEqual(innerEngine[0].Method, outerEngine[0].Method, $"The inner and outer engine frames are different methods.{context}");
+            }
+        }
+
+        CollectionAssert.AreEqual(
+            (string[])[.. innerEngine.Concat(outerEngine).Select(f => f.Method)],
+            (string[])[.. Frames(shown.All).Where(IsEngine).Select(f => f.Method)],
+            $"ToString() shows other engine frames than the two stacks.\n\nFull text:\n{shown.All}");
     }
+
+    /// <summary>엔진과 생성된 코드의 프레임. 이 작업대(Proofmark.Tests)가 다시 던질 때 붙는 프레임은 사용자 프로젝트에서는 테스트 프레임워크의 자리다.</summary>
+    static bool IsEngine(Frame frame) => frame.Method.StartsWith("Proofmark.", StringComparison.Ordinal) && !frame.Method.StartsWith("Proofmark.Tests.", StringComparison.Ordinal);
+
+    static bool IsUser(Frame frame) => frame.Method.StartsWith("Shop.Tests.", StringComparison.Ordinal);
 
     /// <summary>이름에 <paramref name="method"/>가 든 첫 프레임. 샘플의 파일과 줄이 있어야 한다.</summary>
     static Frame UserFrame(string text, string method, string what)
