@@ -108,16 +108,17 @@ internal sealed class NUnitSample : IDisposable
 
 /// <summary>
 /// NUnit이 테스트 하나에 남긴 결과. <paramref name="Message"/>와 <paramref name="Stack"/>은 실행기와 IDE가 보이는 텍스트이고,
-/// <paramref name="Assertions"/>는 NUnit이 그 테스트에 따로 적은 단언 기록(실패, 오류, 경고)의 메시지다.
+/// <paramref name="Assertions"/>는 NUnit이 그 테스트에 따로 적은 단언 기록(실패, 오류, 경고)의 메시지다. <paramref name="Output"/>은 테스트가 쓴 출력이다.
 /// </summary>
-internal sealed partial record NUnitResult(string Name, string Outcome, string Message, string Stack, IReadOnlyList<string> Assertions)
+internal sealed partial record NUnitResult(string Name, string Outcome, string Message, string Stack, IReadOnlyList<string> Assertions, string Output = "")
 {
     public static NUnitResult Read(XElement test) => new(
         (string)test.Attribute("methodname")!,
         (string)test.Attribute("result")!,
         Text((test.Element("failure") ?? test.Element("reason"))?.Element("message")),
         Text(test.Element("failure")?.Element("stack-trace")),
-        [.. test.Elements("assertions").Elements("assertion").Select(a => Text(a.Element("message")))]);
+        [.. test.Elements("assertions").Elements("assertion").Select(a => Text(a.Element("message")))],
+        Text(test.Element("output")));
 
     /// <summary>
     /// 처음 실패를 보이는 부분(Q449)을 뺀 메시지. 줄인 실패의 메시지가 처음 실패와 다르면 엔진은 처음 실패의 예외 줄을 그 재현 토큰과 함께 따로

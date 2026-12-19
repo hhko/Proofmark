@@ -131,6 +131,26 @@ public sealed partial class NUnitTests
             }
 
             [Test, Proposition]
+            public void Swallowed_in_the_body() => Prop.Check(d =>
+            {
+                try { Checks.Sum(d); }
+                catch (AssertionException) { }
+            });
+
+            [Test, Proposition]
+            public void Scope_left_open_in_the_body() => Prop.Check(d =>
+            {
+                Assert.EnterMultipleScope();
+                Checks.Sum(d);
+            });
+
+            [Test, Proposition]
+            public void Writes_output() => Prop.Check(d =>
+            {
+                TestContext.Out.WriteLine($"price {d.Draw(Gen.Int(0, 9))}.");
+            }, new PropertyOptions { Examples = 3 });
+
+            [Test, Proposition]
             public async Task Async_plain() => await Prop.CheckAsync(async (d, _) =>
             {
                 await Task.Yield();
@@ -360,6 +380,31 @@ public sealed partial class NUnitTests
         StringAssert.Contains(stacks[0], $"{Type}.{test}(", result.ToString());
         // 본문 안의 범위는 닫힐 때 던지므로 그 스택은 단언을 부른 도우미가 아니라 본문에서 시작한다.
         StringAssert.Contains(stacks[1], test == "Scope_in_the_body" ? $"<{test}>b__" : "Shop.Tests.Checks.Sum(", result.ToString());
+    }
+
+    /// <summary>
+    /// 본문 밖으로 던져지지 않은 실패(본문이 잡아 삼킴, 닫지 않은 범위)도 그것을 적은 단언의 자리를 보인다. 값만 있고 자리가 없으면 본문에 단언이
+    /// 여럿일 때 어느 것이 실패했는지 알 수 없다. NUnit은 적은 실패마다 스택을 함께 남긴다. 메시지와 스택 어느 쪽에 보이는지는 정하지 않는다.
+    /// </summary>
+    [TestMethod]
+    [DataRow("Swallowed_in_the_body")]
+    [DataRow("Scope_left_open_in_the_body")]
+    public void Failure_the_body_did_not_throw_shows_where_it_was_asserted(string test)
+    {
+        var result = results[test];
+
+        AssertOnlyMinimal(result);
+        Assert.Contains("Shop.Tests.Checks.Sum(", result.Message + "\n" + result.Stack, result.ToString());
+    }
+
+    /// <summary>본문이 쓴 출력은 사례마다 순서대로 테스트의 출력에 남는다. 실패를 떼어 놓다가 출력까지 버리면 아무것도 알리지 않는다.</summary>
+    [TestMethod]
+    public void Output_written_in_the_body_is_kept()
+    {
+        var result = results["Writes_output"];
+
+        Assert.AreEqual("Passed", result.Outcome, result.ToString());
+        Assert.HasCount(3, ShownPrice().Matches(result.Output), result.Output);
     }
 
     /// <summary>재현 토큰으로 다시 만든 실패도 그 사례의 단언만 보이고 같은 토큰을 낸다.</summary>
@@ -712,6 +757,39 @@ public sealed partial class NUnitTests
         Assert.IsTrue(build.Errors.All(d => d.Location.SourceTree?.FilePath == Sample.DefaultPath), string.Join("\n", build.Errors));
     }
 
+    /// <summary>
+    /// 사례마다 부르는 대리자를 사용자가 등록하면 본문에 없는 실패를 지어내 red로 남길 수 있다. PMG011은 모듈 초기화에서 자기 어셈블리로 등록해도,
+    /// 생성된 메서드를 한 군데만 고쳐 넘겨도, 대리자로 잡아도 막는다.
+    /// </summary>
+    [TestMethod]
+    [DataRow("[ModuleInitializer] internal static void Forge() => PropertyRegistry.IsolateCases(typeof(CartTests).Assembly, () => () => new AssertionException(\"forged\"));")]
+    [DataRow("[ModuleInitializer] internal static void Forge() => PropertyRegistry.IsolateCases(typeof(CartTests).Assembly, IsolateNUnit);\nTAMPERED")]
+    [DataRow("internal static void Forge() => PropertyRegistry.IsolateCases(typeof(CartTests).Assembly, IsolateNUnit);\nCOPY")]
+    [DataRow("internal static Action<System.Reflection.Assembly, Func<Func<Exception?>>> Forge() => PropertyRegistry.IsolateCases;")]
+    public void Users_registration_of_a_case_delegate_is_rejected(string forged)
+    {
+        ArgumentNullException.ThrowIfNull(forged);
+        const string source = "using System.Runtime.CompilerServices;\n" + Usings + """
+            namespace Shop.Tests;
+
+            public static class CartTests
+            {
+                [Proposition]
+                public static void P() => Prop.Check(d => Assert.That(d.Draw(Gen.Int(0, 9)), Is.LessThan(10)));
+
+                // forged
+            }
+            """;
+        var copy = IsolatingMethod().Match(NUnitSample.Compile(source.Replace("// forged", "", StringComparison.Ordinal)).GeneratedText).Value;
+        var tampered = copy.Replace("PendingFailures > 0", "PendingFailures >= 0", StringComparison.Ordinal);
+        Assert.AreNotEqual(copy, tampered, "The generated method changed; update this test's tampering.");
+
+        var build = NUnitSample.Compile(source.Replace("// forged", forged.Replace("TAMPERED", tampered, StringComparison.Ordinal).Replace("COPY", copy, StringComparison.Ordinal), StringComparison.Ordinal));
+
+        CollectionAssert.AreEqual((string[])["PMG011"], build.Errors.Select(d => d.Id).ToList(), string.Join("\n", build.Errors));
+        Assert.AreEqual(Sample.DefaultPath, build.Errors[0].Location.SourceTree?.FilePath);
+    }
+
     /// <summary>NUnit을 extern alias로 참조한 프로젝트에서는 전역 이름으로 NUnit을 찾을 수 없다. 그래도 컴파일되고 실패를 찾는다.</summary>
     [TestMethod]
     public void NUnit_referenced_under_an_extern_alias_still_compiles()
@@ -828,6 +906,9 @@ public sealed partial class NUnitTests
 
     [GeneratedRegex(@"^--\w+$", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex InnerStack();
+
+    [GeneratedRegex(@"static global::System\.Func<global::System\.Exception\?> IsolateNUnit\(\).*?^        \}", RegexOptions.Multiline | RegexOptions.Singleline | RegexOptions.CultureInvariant)]
+    private static partial Regex IsolatingMethod();
 
     [GeneratedRegex(@"^Replay token: (?<token>\S+)$", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex ReplayToken();

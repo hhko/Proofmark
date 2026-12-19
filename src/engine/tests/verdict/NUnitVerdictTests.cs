@@ -69,6 +69,28 @@ public sealed class NUnitVerdictTests
             }
 
             [Test, Proposition]
+            public void Swallowed_in_the_body() => Prop.Check(d =>
+            {
+                try { Adds(d); }
+                catch (AssertionException) { }
+            });
+
+            [Test, Proposition]
+            public async Task Async_swallowed_in_the_body() => await Prop.CheckAsync(async (d, _) =>
+            {
+                await Task.Yield();
+                try { Adds(d); }
+                catch (AssertionException) { }
+            });
+
+            [Test, Proposition]
+            public void Scope_left_open_in_the_body() => Prop.Check(d =>
+            {
+                Assert.EnterMultipleScope();
+                Adds(d);
+            });
+
+            [Test, Proposition]
             public async Task Async_scope_around()
             {
                 using var scope = Assert.EnterMultipleScope();
@@ -99,12 +121,13 @@ public sealed class NUnitVerdictTests
     static readonly string[] Members =
     [
         "No_scope", "Scope_around", "Scope_in_the_body", "Scope_around_and_in_the_body", "Async_scope_around", "Async_scope_around_on_another_thread",
-        "Failure_before_in_the_scope",
+        "Failure_before_in_the_scope", "Swallowed_in_the_body", "Async_swallowed_in_the_body", "Scope_left_open_in_the_body",
     ];
 
     /// <summary>
     /// red에서 green까지: stub에서는 범위가 어디에 있든 최소 반례로 실패하고 red가 남으며, 구현에서는 모두 증명된다. 범위가 property 앞에서
-    /// 이미 실패를 적은 테스트는 구현에서도 테스트로는 실패지만, property 자신은 통과했으므로 판정은 증명됨이다.
+    /// 이미 실패를 적은 테스트는 구현에서도 테스트로는 실패지만, property 자신은 통과했으므로 판정은 증명됨이다. 본문이 잡아 삼키거나 닫지 않은
+    /// 범위에 남긴 실패도 실패다. NUnit이 그런 테스트를 실패로 보므로, 기록을 떼어 놓다가 버리면 거짓 초록이 된다.
     /// </summary>
     [TestMethod]
     public void Bug_is_failed_and_recorded_wherever_the_scope_is_and_the_fix_is_proven() => WithRepository((results, project) =>
