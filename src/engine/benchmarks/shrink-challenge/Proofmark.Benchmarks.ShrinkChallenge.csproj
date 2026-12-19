@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    측정 장비 src/engine/benchmarks/shrink-challenge(crit:shrink.minimal). 제품 코드가 아니다.
+    `exp:choice-sequence-shrink`가 쓴 13과제(jlink/shrinking-challenge@54c577b를 인용만 하고 우리 말로 다시 씀)를 Proofmark property와
+    CsCheck property로 쓰고, 과제마다 seed 100개로 돌려 알려진 최소 반례에 도달한 seed를 센다. 판정은 장비가 문턱과 비교해 낸다.
+    CsCheck는 기준선(CsCheck 5.0.2, iter 1e5)이라 NuGet 패키지로만 받는다. reference/의 소스는 빌드하지도 열지도 않는다.
+    결정성 장비처럼 엔진을 프로젝트로 참조하고 생성기를 분석기로 붙이며, InterceptorsNamespaces를 직접 넣는다.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Proofmark.Benchmarks.ShrinkChallenge</RootNamespace>
+    <InterceptorsNamespaces>$(InterceptorsNamespaces);Proofmark.Generated</InterceptorsNamespaces>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Proofmark.csproj" />
+    <ProjectReference Include="../../gen/Proofmark.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <!-- 기준선. 판정 기준의 baseline과 같은 버전이어야 하고, 장비가 실행할 때 어셈블리 버전을 다시 확인한다(CsCheckRun). -->
+    <PackageReference Include="CsCheck" Version="5.0.2" />
+  </ItemGroup>
+</Project>

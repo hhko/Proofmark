@@ -1,0 +1,96 @@
+# Proofmark
+
+> Property-based testing for .NET that proves each approved requirement with deterministic evidence, so you can trust code you haven't read.
+
+Public API of the Proofmark package. Each public type and member is listed with its declaration as written in the source and the first sentence of its summary. Entry points hidden from IntelliSense are left out.
+
+## Proofmark.CoversAttribute
+
+- `public sealed class CoversAttribute(string requirement) : Attribute`
+  이 property가 증명하는 요구사항의 ID(`ADR 0004`의 `req~이름~리비전`).
+- `public string Requirement { get; }`
+  표시한 요구사항 ID.
+
+## Proofmark.Drawer
+
+- `public sealed class Drawer`
+  생성기에서 값을 하나씩 뽑는다.
+- `public T Draw<T>(Gen<T> gen)`
+  생성기에서 값 하나를 뽑는다.
+
+## Proofmark.Gen
+
+- `public static class Gen`
+  내장 생성기와 명령형 생성기.
+- `public static Gen<T> Compose<T>(Func<Drawer, T> body)`
+  본문에서 `Drawer.Draw<T>`로 값을 뽑아 만드는 생성기.
+- `public static Gen<T> Const<T>(T value)`
+  언제나 같은 값.
+- `public static Gen<bool> Bool()`
+  false가 더 단순한 값이다.
+- `public static Gen<int> Int(int min, int max)`
+  min부터 max까지(양 끝 포함)의 정수.
+- `public static Gen<long> Long(long min, long max)`
+  min부터 max까지(양 끝 포함)의 정수.
+- `public static Gen<T> Element<T>(params T[] values)`
+  주어진 값 가운데 하나.
+- `public static Gen<T> OneOf<T>(params Gen<T>[] gens)`
+  주어진 생성기 가운데 하나로 뽑는다.
+- `public static Gen<List<T>> List<T>(Gen<T> item, int minCount = 0, int maxCount = 32)`
+  원소 수가 minCount부터 maxCount까지인 리스트.
+
+## Proofmark.Gen<T>
+
+- `public sealed class Gen<T>`
+  T 값을 만드는 생성기.
+- `public Gen<TResult> Select<TResult>(Func<T, TResult> selector)`
+- `public Gen<TResult> SelectMany<TResult>(Func<T, Gen<TResult>> selector)`
+- `public Gen<TResult> SelectMany<TNext, TResult>(Func<T, Gen<TNext>> selector, Func<T, TNext, TResult> resultSelector)`
+- `public Gen<T> Where(Func<T, bool> predicate)`
+  조건을 만족하는 값만 낸다.
+
+## Proofmark.Prop
+
+- `public static class Prop`
+  property 실행 진입점.
+- `public static void Check(Action<Drawer> body, PropertyOptions? options = null)`
+  property 하나를 검사한다.
+- `public static Task CheckAsync(Func<Drawer, CancellationToken, Task> body, PropertyOptions? options = null, CancellationToken cancellationToken = default)`
+  async 본문의 property 하나를 검사한다.
+
+## Proofmark.PropertyFailedException
+
+- `public sealed class PropertyFailedException : Exception`
+  property가 실패했다.
+- `public string PropertyId { get; }`
+  실패한 property의 ID.
+- `public ulong Seed { get; }`
+  이 실행이 쓴 seed.
+- `public int Case { get; }`
+  실패한 사례의 번호(0부터).
+- `public string? ReplayToken { get; }`
+  이 실패의 재현 토큰.
+- `public string? Signature { get; }`
+  property ID와 재현 토큰에서 계산한 실패 서명.
+
+## Proofmark.PropertyOptions
+
+- `public sealed record PropertyOptions`
+  property 실행의 설정.
+- `public const int DefaultExamples = 100`
+  검사할 사례의 기본 수.
+- `public int Examples { get; init; }`
+  검사할 사례의 수.
+- `public ulong? Seed { get; init; }`
+  property ID에서 정하는 기본 seed 대신 쓸 seed.
+- `public bool Explore { get; init; }`
+  실행마다 새 seed로 무작위 탐색한다.
+- `public string? Replay { get; init; }`
+  다시 돌릴 실패의 재현 토큰(`PropertyFailedException.ReplayToken`).
+
+## Proofmark.PropositionAttribute
+
+- `public sealed class PropositionAttribute : Attribute`
+  이 메서드가 property임을 표시한다.
+- `public string? Id { get; init; }`
+  생성기가 만드는 ID(네임스페이스를 포함한 형식 이름과 메서드 이름) 대신 쓸 ID.
