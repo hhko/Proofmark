@@ -100,21 +100,20 @@ public decimal Total => 0m;
 dotnet test
 ```
 
-property가 실패합니다. 실패 메시지는 property ID와 seed, 반례(그 사례에서 뽑은 값), 예외, 재현 토큰, 그대로 붙여 넣을 재현 명령 순서로 나옵니다. 재현 명령은 `dotnet test -e`로 토큰을 넘기므로 sh, PowerShell, cmd 어디에 붙여 넣어도 돕니다. 모양은 이렇습니다(값은 줄였습니다).
+property가 실패합니다. 실패 메시지는 property ID와 seed, 반례(그 사례에서 뽑은 값), 예외, 재현 토큰, 그대로 붙여 넣을 재현 명령 순서로 나옵니다. 재현 명령은 `dotnet test -e`로 토큰을 넘기므로 sh, PowerShell, cmd 어디에 붙여 넣어도 돕니다. 모양은 이렇습니다(예외 메시지와 토큰은 줄였습니다).
 
 ```text
 Property OrderService.Tests.OrderTotalProperties.Total_is_the_sum_of_price_times_quantity failed on case 0 (seed 1003474370873655628).
 Counterexample:
-  9
-  487833
-  94
-  …
+  1
+  1
+  1
 Microsoft.VisualStudio.TestTools.UnitTesting.AssertFailedException: Assert.AreEqual failed. …
 Replay token: pm1.…
 Replay: dotnet test -e PROOFMARK_REPLAY=pm1.…
 ```
 
-반례는 `d.Draw`가 뽑은 값을 뽑은 순서대로 보여 줍니다. 첫 값 9는 줄 수이고, 그 뒤로 줄마다 단가(센트)와 수량이 이어집니다. 같은 property는 실행할 때마다 같은 seed로 같은 입력을 받으므로, 다시 돌려도 같은 반례가 나옵니다. 반례를 가장 작은 입력으로 줄이는 축소는 다음 단계에서 엔진에 들어옵니다.
+반례는 `d.Draw`가 뽑은 값을 뽑은 순서대로 보여 줍니다. 첫 값 1은 줄 수이고, 그 뒤로 줄마다 단가(센트)와 수량이 이어집니다. 엔진은 처음 찾은 실패를 그대로 보이지 않고, 여전히 실패하는 가장 작은 입력으로 줄여서 보입니다. 여기서는 단가 1센트, 수량 1인 줄 하나입니다. 재현 토큰도 줄인 반례의 것입니다. 같은 property는 실행할 때마다 같은 seed로 같은 입력을 받고 같은 방식으로 줄이므로, 다시 돌려도 같은 반례가 나옵니다.
 
 CLI로 결과를 모읍니다. 명령은 이 튜토리얼 폴더에서 돌립니다. `--results`는 테스트가 결과 파일을 쓴 폴더(테스트 어셈블리 옆의 `proofmark/`), `--project`는 red 기록을 둘 테스트 프로젝트입니다.
 
