@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
 using System.Security.Cryptography;
@@ -86,6 +87,7 @@ public static class Prop
     }
 
     /// <summary><paramref name="owner"/>는 property를 담은 테스트 어셈블리다. 주면 결과 폴더에 그 빌드의 결과와 ID 목록을 쓴다.</summary>
+    [StackTraceHidden]
     internal static void Check(string propertyId, Action<Drawer> body, PropertyOptions? options = null, Assembly? owner = null)
     {
         ArgumentNullException.ThrowIfNull(body);
@@ -95,14 +97,10 @@ public static class Prop
             while (run.TryNextCase(out var drawer))
             {
                 var watch = AsyncVoidWatch.Enter();
-                Exception? error = null;
+                Exception? error;
                 try
                 {
-                    body(drawer);
-                }
-                catch (Exception cause)
-                {
-                    error = cause;
+                    error = Invoke(body, drawer);
                 }
                 finally
                 {
@@ -121,6 +119,7 @@ public static class Prop
         run.Finish();
     }
 
+    [StackTraceHidden]
     internal static async Task CheckAsync(string propertyId, Func<Drawer, CancellationToken, Task> body, PropertyOptions? options = null, CancellationToken cancellationToken = default, Assembly? owner = null)
     {
         ArgumentNullException.ThrowIfNull(body);
@@ -179,6 +178,24 @@ public static class Prop
         }
 
         run.Finish();
+    }
+
+    /// <summary>
+    /// 동기 본문을 사례 하나만큼 같은 스레드에서 직접 부르고 던진 예외를 돌려준다. 실패 경로의 엔진 프레임은 [StackTraceHidden]이지만, 런타임은
+    /// 예외를 잡은 프레임은 숨기지 않으므로 본문 예외의 스택 끝에 이 프레임 하나가 남는다(Q451이 받아들임).
+    /// </summary>
+    [StackTraceHidden]
+    static Exception? Invoke(Action<Drawer> body, Drawer drawer)
+    {
+        try
+        {
+            body(drawer);
+            return null;
+        }
+        catch (Exception cause)
+        {
+            return cause;
+        }
     }
 
     /// <summary>property ID의 기본 seed: ID의 UTF-8 바이트를 SHA-256으로 해시한 앞 8바이트(리틀 엔디언). 머신과 프로세스에 관계없이 같다.</summary>
@@ -517,6 +534,7 @@ internal sealed class PropertyRun
     /// 사례를 다 돌았다. 실패를 찾아 줄였으면 그 실패를 던진다. 검사한 사례가 있으면 통과를 적는다. 검사한 사례가 하나도 없으면 증거가 없으므로
     /// 테스트를 실패시키고, 결과에는 거부(rejected)로 적는다.
     /// </summary>
+    [StackTraceHidden]
     public void Finish()
     {
         if (shrinker is not null) throw Conclude();

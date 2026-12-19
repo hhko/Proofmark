@@ -360,6 +360,7 @@ public sealed class PropositionGenerator : IIncrementalGenerator
             .AppendLine()
             .Append("namespace ").AppendLine(GeneratedNamespace)
             .AppendLine("{")
+            .AppendLine("    [global::System.Diagnostics.StackTraceHidden]")
             .AppendLine("    file static class Propositions")
             .AppendLine("    {")
             .AppendLine("        /// <summary>이 어셈블리의 모든 property ID와 코드 해시, [Covers]의 요구사항 ID. ID는 일부만 돌린 실행에서도 stale 판정에, 코드 해시는 red 기록을 맞춰 보는 데 쓴다.</summary>")
