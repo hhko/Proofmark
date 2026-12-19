@@ -566,6 +566,21 @@ public sealed partial class GeneratorDiagnosticTests
         ["pattern variable in an expression body", Body("d => Use(SaveAsync(d) is { } pending)", "\n\n    static void Use(bool seen) { }")],
     ];
 
+    /// <summary>
+    /// #77 둘째 공격(테스트 에이전트): 대입 문장은 오른쪽 식의 형식으로 판정한다(object 필드에 담은 Task도 버림). 왼쪽이 본문 지역 변수라
+    /// 그 변수의 읽기로 넘기는데, 지역 변수의 형식이 awaitable이 아니면 읽지 않은 awaitable 판정에 들지 않아 아무도 보지 않는다.
+    /// </summary>
+    public static IEnumerable<object[]> AwaitablesInLocalsOfOtherTypes() =>
+    [
+        ["awaitable assigned to an object local never read", Body("d => { object box; box = SaveAsync(d); }")],
+        ["awaitable assigned to an object local twice, never read", Body("d => { object box = 0; box = SaveAsync(d); }")],
+    ];
+
+    [TestMethod]
+    [DynamicData(nameof(AwaitablesInLocalsOfOtherTypes))]
+    public void Awaitable_assigned_to_an_unread_local_of_another_type_fails_with_PMG009(string mistake, string[] sources) =>
+        Awaitable_dropped_outside_the_body_locals_fails_with_PMG009(mistake, sources);
+
     [TestMethod]
     [DynamicData(nameof(OverwrittenOrHiddenAwaitables))]
     public void Awaitable_dropped_outside_the_body_locals_fails_with_PMG009(string mistake, string[] sources)

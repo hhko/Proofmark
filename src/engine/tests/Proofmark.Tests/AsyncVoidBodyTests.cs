@@ -721,6 +721,56 @@ public sealed class AsyncVoidBodyTests
     static async Task ContextFreeAsync() => await Task.Delay(1).ConfigureAwait(false);
 
     /// <summary>
+    /// #77 둘째 공격(테스트 에이전트): 동기 테스트가 단일 스레드 문맥(xUnit의 maxParallelThreads 1, STA 테스트) 위에서 CheckAsync를
+    /// GetAwaiter().GetResult()로 막고 기다린다(PMG 규칙이 허용하는 모양). 본문이 문맥을 쓰지 않으면(ConfigureAwait(false), await 없음)
+    /// 엔진도 그 문맥으로 돌아오려 하지 않아야 교착되지 않는다. 엔진이 ConfigureAwait(true)로 기다리면 막힌 스레드로 돌아오려다 멈춘다.
+    /// </summary>
+    [TestMethod]
+    [DataRow("ConfigureAwait(false) in the body")]
+    [DataRow("no await in the body")]
+    public async Task Blocking_on_CheckAsync_under_a_dedicated_thread_does_not_deadlock_when_the_body_needs_no_context(string body)
+    {
+        using var pump = new PumpContext();
+        Func<Drawer, CancellationToken, Task> check = body.StartsWith("ConfigureAwait", StringComparison.Ordinal)
+            ? async (d, _) => await Task.Delay(1).ConfigureAwait(false)
+            : (d, _) => Task.Run(() => d.Draw(Small));
+
+        var run = pump.Invoke(() =>
+        {
+            Prop.CheckAsync("Sample.AsyncVoid.BlockedCaller", check, new PropertyOptions { Examples = 3 }).GetAwaiter().GetResult();
+            return 0;
+        });
+
+        Assert.AreSame(run, await Task.WhenAny(run, Task.Delay(Limit)), $"{body}: blocking on CheckAsync on the context's own thread deadlocked.");
+        await run;
+    }
+
+    /// <summary>
+    /// #77 둘째 공격: 원래 문맥이 없을 때 본문이 보낸 콜백의 예외는 그 콜백이 사례 안에 던졌는지에 따라 실패가 되거나 버려진다. 콜백이 본문보다
+    /// 늦게 끝나면 같은 property가 실행마다 다른 판정을 받는다(결정성). 본문이 기다리지 않고 보낸 콜백도 property가 끝나기 전에 그 결과를
+    /// 판정에 넣어야 한다.
+    /// </summary>
+    [TestMethod]
+    public void Callback_that_throws_after_the_body_returns_still_fails_the_property()
+    {
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            var failure = FailsWithin(() => Prop.Check("Sample.AsyncVoid.LateCallback", d =>
+            {
+                IProgress<int> progress = new Progress<int>(_ =>
+                {
+                    Thread.Sleep(50);
+                    throw new InvalidOperationException("thrown after the body returned");
+                });
+                progress.Report(d.Draw(Small));
+            }, new PropertyOptions { Examples = 1 }));
+
+            Assert.IsNotNull(failure.InnerException, $"attempt {attempt}");
+            Assert.IsFalse(Refutations.ByAssertion(failure.InnerException, null), $"attempt {attempt}");
+        }
+    }
+
+    /// <summary>
     /// UI 문맥처럼 전용 스레드 하나에서 일을 도는 문맥. Post, Send, async void의 시작과 끝을 세고, 돌린 일의 예외를 모아 둔다.
     /// <see cref="Invoke{T}"/>는 세지 않고 그 스레드에 일을 넣는다.
     /// </summary>
