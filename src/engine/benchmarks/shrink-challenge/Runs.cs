@@ -6,12 +6,15 @@ namespace Proofmark.Benchmarks.ShrinkChallenge;
 /// <summary>
 /// 과제 하나를 Proofmark로 한 seed에 돈다. 엔진이 알린 반례는 실패의 재현 토큰으로 한 번 더 돌려 얻는다. 엔진이 축소하든 않든 토큰이 가리키는 것이
 /// 엔진이 보고한 반례이고, 그 재생의 첫 사례가 토큰의 기록이다. 호출 수는 첫 실행의 것만 센다(재생은 측정이 아니다).
+/// 사례 수를 주지 않으면 seed 말고는 제품 기본 설정이다(Q445).
 /// </summary>
 internal static class ProofmarkRun
 {
-    public static Outcome Run<T>(Challenge<T> challenge, Action<Probe<T>> property, ulong seed, int examples)
+    public static Outcome Run<T>(Challenge<T> challenge, Action<Probe<T>> property, ulong seed, int? examples)
     {
-        var probe = new Probe<T>(challenge, new() { Seed = seed, Examples = examples });
+        PropertyOptions options = new() { Seed = seed };
+        if (examples is { } count) options = options with { Examples = count };
+        var probe = new Probe<T>(challenge, options);
         string token;
         try
         {

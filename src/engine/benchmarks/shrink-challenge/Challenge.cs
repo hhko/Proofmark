@@ -29,7 +29,8 @@ public interface IChallenge
     /// <summary>알려진 최소의 크기. 반례 크기의 앞 Minimal.Length개가 사전식으로 이 값 이하면 도달이다.</summary>
     IReadOnlyList<long> Minimal { get; }
 
-    Outcome RunProofmark(ulong seed, int examples);
+    /// <summary>Proofmark로 돈다. <paramref name="examples"/>가 null이면 제품 기본값(사용자가 받는 설정) 그대로다.</summary>
+    Outcome RunProofmark(ulong seed, int? examples);
 
     Outcome RunCsCheck(ulong seed, long iter);
 }
@@ -58,7 +59,7 @@ public abstract class Challenge<T> : IChallenge
     /// <summary>CsCheck 생성기(공개 API만).</summary>
     protected abstract CsCheck.Gen<T> CsCheckGen { get; }
 
-    public Outcome RunProofmark(ulong seed, int examples) => ProofmarkRun.Run(this, Property, seed, examples);
+    public Outcome RunProofmark(ulong seed, int? examples) => ProofmarkRun.Run(this, Property, seed, examples);
 
     public Outcome RunCsCheck(ulong seed, long iter) => CsCheckRun.Run(this, CsCheckGen, seed, iter);
 
