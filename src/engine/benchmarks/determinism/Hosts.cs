@@ -133,7 +133,9 @@ public static class Hosts
                 "test", "--project", project, "--no-build", .. Property(variation.Output), "--results-directory", Path.Combine(folder, host + "-test-results"),
                 .. variation.Arguments,
             ]);
+            // 세션(PROOFMARK_SESSION)은 결과 파일에 멤버를 더한다. 측정은 세션 없는 바이트를 비교하므로 바깥 환경의 세션을 넘기지 않는다.
             info.Environment.Remove("PROOFMARK_REPLAY");
+            info.Environment.Remove("PROOFMARK_SESSION");
             info.Environment[Measurement.ResultsVariable] = results;
             var (code, stdout, stderr) = Program.Execute(info);
             if (code != TestsFailed)

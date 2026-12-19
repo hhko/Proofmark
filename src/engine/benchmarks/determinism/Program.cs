@@ -70,6 +70,7 @@ public static class Program
             var other => throw new UsageException($"--hosts takes on or off, not '{other}'"),
         };
         Environment.SetEnvironmentVariable("PROOFMARK_REPLAY", null);
+        Environment.SetEnvironmentVariable("PROOFMARK_SESSION", null);
         var fixture = Measurement.ReadFixture(Path.Combine(AppContext.BaseDirectory, "replay-fixture.json"));
         var scratch = Scratch();
         try
@@ -153,6 +154,7 @@ public static class Program
         try
         {
             Environment.SetEnvironmentVariable("PROOFMARK_REPLAY", null);
+            Environment.SetEnvironmentVariable("PROOFMARK_SESSION", null);
             var entries = Measurement.Record(scratch);
             File.WriteAllBytes(path, Measurement.FixtureBytes(entries, RuntimeInformation.RuntimeIdentifier));
             Console.WriteLine($"wrote {entries.Count} replay tokens to {path}");
@@ -367,8 +369,8 @@ public static class Program
     }
 
     /// <summary>
-    /// 관계없는 환경 변수를 더해 돈다. 엔진이 읽을 법해 보이지만 읽지 않는 이름(seed, 예산, 탐색)도 넣는다. 엔진이 읽는 두 변수(PROOFMARK_RESULTS,
-    /// PROOFMARK_REPLAY)는 넣지 않는다.
+    /// 관계없는 환경 변수를 더해 돈다. 엔진이 읽을 법해 보이지만 읽지 않는 이름(seed, 예산, 탐색)도 넣는다. 엔진이 읽는 세 변수(PROOFMARK_RESULTS,
+    /// PROOFMARK_REPLAY, PROOFMARK_SESSION)는 넣지 않는다.
     /// </summary>
     static string WithEnvironment(Func<string> body)
     {
@@ -395,6 +397,7 @@ public static class Program
         var output = Path.Combine(scratch, name + ".txt");
         var info = Host.Exec(Host.Framework, ["child", "--out", output, .. args]);
         info.Environment.Remove("PROOFMARK_REPLAY");
+        info.Environment.Remove("PROOFMARK_SESSION");
         info.Environment.Remove(Measurement.ResultsVariable);
         foreach (var (key, value) in environment) info.Environment[key] = value;
         var (code, _, error) = Execute(info);
