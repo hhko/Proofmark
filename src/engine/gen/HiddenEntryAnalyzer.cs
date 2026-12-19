@@ -13,7 +13,7 @@ namespace Proofmark.Generators;
 
 /// <summary>
 /// 생성된 코드만 부르는 숨긴 공개 진입점(PMG011, Q389): Proofmark.PropertyEntry의 Check와 CheckAsync, Proofmark.PropertyRegistry의
-/// Register. 사용자 코드가 이것을 부르거나 메서드 그룹, 대리자로 잡으면 아무 ID에나 결과를 쓰고 목록을 바꿀 수 있다.
+/// Register와 IsolateCases. 사용자 코드가 이것을 부르거나 메서드 그룹, 대리자로 잡으면 아무 ID에나 결과를 쓰고 목록을 바꿀 수 있다.
 /// 생성기의 구문 공급자는 다른 소스 생성기의 출력을 보지 못하므로 분석기로 본다. 분석기 하나가 사용자 소스와 모든 생성기의 출력을
 /// 함께 보므로 같은 코드를 두 번 알리지 않는다. 어셈블리 이름(Q394)과 파일 경로는 사용자가 정할 수 있어서 예외의 근거로 쓰지 않는다.
 /// 예외는 Proofmark 생성기가 쓰는 모양 그대로인 호출뿐이고, 그 모양은 증거를 위조할 수 없다.
@@ -25,6 +25,8 @@ namespace Proofmark.Generators;
 /// <item>Register: 모듈 초기화 메서드가 자기 어셈블리와, 이 컴파일의 [Proposition] 메서드의 쓸 수 있는 ID를 상수로 넘긴다. 실제 ID를
 /// 등록할 뿐이다. 코드 해시를 함께 넘기면 그 property의 실제 코드 해시와 같은 상수(또는 해시 없음인 null)여야 한다. 다른 값은 red 기록을
 /// 다른 본문에 묶는다. 요구사항 ID(covers)는 검사하지 않는다. 사용자가 [Covers]로 적을 수 있는 것 이상을 주지 않기 때문이다.</item>
+/// <item>IsolateCases: 모듈 초기화 메서드가 자기 어셈블리와, 생성기가 쓴 글자 그대로인 떼어 놓는 메서드(<see cref="NUnitIsolation"/>)를 넘기고, 이
+/// 컴파일이 생성기가 그것을 쓰는 컴파일이다. 다른 메서드나 람다는 본문에 없는 실패를 지어낼 수 있으므로 받아들이지 않는다.</item>
 /// </list>
 /// 리플렉션은 막지 못한다. nameof는 메서드를 부르거나 잡는 연산이 아니므로 대상이 아니다.
 /// </summary>
@@ -60,14 +62,23 @@ public sealed class HiddenEntryAnalyzer : DiagnosticAnalyzer
 
     static bool IsHidden(IMethodSymbol method) => method.ContainingType is { ContainingType: null } type
         && PropositionGenerator.IsProofmark(type.ContainingNamespace)
-        && (type.Name, method.Name) is ("PropertyEntry", "Check" or "CheckAsync") or ("PropertyRegistry", "Register");
+        && (type.Name, method.Name) is ("PropertyEntry", "Check" or "CheckAsync") or ("PropertyRegistry", "Register" or "IsolateCases");
 
     static bool IsGeneratedShape(IInvocationOperation call, ISymbol container, Compilation compilation, Lazy<Propositions> propositions)
     {
         if (container is not IMethodSymbol { MethodKind: MethodKind.Ordinary } method) return false;
         if (call.TargetMethod.Name == "Register") return IsRegistration(call, method, compilation, propositions);
+        if (call.TargetMethod.Name == "IsolateCases") return IsIsolation(call, method, compilation);
         return IsInterceptor(call, method, compilation, propositions);
     }
+
+    /// <summary>모듈 초기화가 자기 어셈블리에 생성기가 쓴 떼어 놓는 메서드를 그대로 등록한다.</summary>
+    static bool IsIsolation(IInvocationOperation call, IMethodSymbol method, Compilation compilation) =>
+        method.GetAttributes().Any(a => IsCompilerServices(a.AttributeClass, "ModuleInitializerAttribute"))
+        && IsOwnAssembly(Argument(call, 0), compilation)
+        && Unwrap(Argument(call, 1)) is IDelegateCreationOperation { Target: IMethodReferenceOperation { Method: { MethodKind: MethodKind.Ordinary, DeclaringSyntaxReferences: { Length: 1 } declarations } } }
+        && NUnitIsolation.IsGenerated(declarations[0].GetSyntax())
+        && NUnitIsolation.IsUsable(compilation);
 
     /// <summary>모듈 초기화가 자기 어셈블리와 실제 property의 ID를 등록한다.</summary>
     static bool IsRegistration(IInvocationOperation call, IMethodSymbol method, Compilation compilation, Lazy<Propositions> propositions) =>

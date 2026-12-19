@@ -84,6 +84,19 @@ public static class PropertyRegistry
         lock (Gate) Owners.GetValue(owner, static assembly => new PropertyOwner(assembly)).AnalyzersOff.Add(buildProperty);
     }
 
+    /// <summary>
+    /// 생성된 코드만 부른다. 단언이 예외 말고 다른 곳에도 실패를 적는 테스트 프레임워크(NUnit)를 쓰는 어셈블리가, 사례마다 그 기록을 떼어 놓는
+    /// 대리자를 등록한다(#130). 엔진은 사례 앞에서 <paramref name="isolate"/>를 부르고, 돌려받은 대리자를 사례 뒤에 부른다. 뒤의 것은 적혔지만
+    /// 던져지지 않은 실패를 돌려주고, 없으면 null이다. 프레임워크를 아는 코드는 사용자 어셈블리에만 있고 엔진은 대리자만 안다(Q456).
+    /// </summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static void IsolateCases(Assembly owner, Func<Func<Exception?>> isolate)
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+        ArgumentNullException.ThrowIfNull(isolate);
+        lock (Gate) Owners.GetValue(owner, static assembly => new PropertyOwner(assembly)).Isolate = isolate;
+    }
+
     /// <summary>어셈블리 하나를 분석기 없이 빌드하게 한 속성 이름, 서수 순. 표시가 없으면 빈 목록.</summary>
     internal static IReadOnlyList<string> AnalyzersOffOf(PropertyOwner owner)
     {
@@ -142,6 +155,9 @@ internal sealed class PropertyOwner(Assembly assembly)
 
     /// <summary>생성기가 표시한, 분석기를 끈 빌드 속성 이름(Q442). <see cref="PropertyRegistry"/>의 잠금 아래에서만 읽고 바꾼다.</summary>
     public SortedSet<string> AnalyzersOff { get; } = [with(StringComparer.Ordinal)];
+
+    /// <summary>생성기가 등록한, 사례마다 테스트 프레임워크의 기록을 떼어 놓는 대리자(<see cref="PropertyRegistry.IsolateCases"/>). 등록하지 않았으면 null.</summary>
+    public Func<Func<Exception?>>? Isolate { get; set; }
 
     public void Add(string propertyId) => ids.Add(propertyId);
 

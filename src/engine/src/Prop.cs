@@ -96,6 +96,7 @@ public static class Prop
         {
             while (run.TryNextCase(out var drawer))
             {
+                var rejoin = run.Isolate();
                 var watch = AsyncVoidWatch.Enter();
                 Exception? error;
                 try
@@ -108,7 +109,8 @@ public static class Prop
                     watch.Detach();
                 }
 
-                if (run.Settle(error, watch) is { } failure) throw failure;
+                var unthrown = rejoin?.Invoke();
+                if (run.Settle(error ?? unthrown, watch) is { } failure) throw failure;
             }
         }
         finally
@@ -134,6 +136,8 @@ public static class Prop
                 cancellationToken.ThrowIfCancellationRequested();
                 if (!run.TryNextCase(out var drawer)) break;
                 Exception? error = null;
+                // 이 흐름의 AsyncLocal에 연 문맥은 본문과 그 뒤의 이어서 할 일로 흐르고, 부른 쪽으로는 나가지 않는다.
+                var rejoin = run.Isolate();
                 var watch = AsyncVoidWatch.Enter(original);
                 try
                 {
@@ -153,6 +157,7 @@ public static class Prop
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
                     watch.Detach();
+                    rejoin?.Invoke();
                     throw;
                 }
                 catch (Exception cause)
@@ -162,7 +167,8 @@ public static class Prop
 
                 // 사례가 끝났다. 세는 문맥은 떨어지고, 본문이 보낸 콜백은 기다리지 않는다(Q437).
                 watch.Detach();
-                if (run.Settle(error, watch) is { } failure) throw failure;
+                var unthrown = rejoin?.Invoke();
+                if (run.Settle(error ?? unthrown, watch) is { } failure) throw failure;
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -375,6 +381,12 @@ internal sealed class PropertyRun
         drawer = this.drawer = new Drawer(source, ChoiceSource.MainLane, shown);
         return true;
     }
+
+    /// <summary>
+    /// 사례 하나 동안 테스트 프레임워크의 기록을 떼어 놓는다(<see cref="PropertyRegistry.IsolateCases"/>). 돌려준 대리자를 사례 뒤에 반드시 부른다.
+    /// 그것은 본문이 예외 없이 끝났어도 적힌 실패를 돌려주고, 그러면 그 사례는 그 실패로 실패한다. 등록한 것이 없으면 null이다.
+    /// </summary>
+    public Func<Exception?>? Isolate() => owner?.Isolate?.Invoke();
 
     /// <summary>재생한 사례가 토큰의 기록을 그대로 썼는가. 재생한 사례가 아니면 true.</summary>
     bool Fits => !caseIsReplay || replay!.Fits(source!.Record);
