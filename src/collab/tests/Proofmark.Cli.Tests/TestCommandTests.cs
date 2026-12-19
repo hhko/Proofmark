@@ -62,6 +62,7 @@ public sealed class TestCommandTests
             var greenSession = SessionOf(green);
             Assert.AreNotEqual(redSession, greenSession, "Every invocation opens a new session.");
             Assert.AreNotEqual(Harness.Session, greenSession, "proofmark test makes its own session instead of the one in the environment.");
+            Assert.IsTrue(Directory.Exists(results) && Directory.GetFiles(results).Length > 0, "proofmark test keeps the folder given with --results.");
 
             CliRun filtered = null!;
             WithVariable(SessionVariable, greenSession, () =>
@@ -72,17 +73,94 @@ public sealed class TestCommandTests
             Assert.AreEqual(2, filtered.ExitCode, filtered.Stderr);
             Assert.AreNotEqual(greenSession, SessionOf(filtered));
 
-            var (exitCode, stdout, stderr) = CliProcess(["test", "--", "--project", tests], new Dictionary<string, string?> { [SessionVariable] = null, [ResultsVariable] = null });
-            var process = new CliRun(exitCode, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetString(stdout), stderr);
+            var process = Alone(["test", "--", "--project", Path.Combine(tests, "Shop.Tests.csproj")], new() { ["DOTNET_HOST_PATH"] = Path.Combine(root.FullName, "no-dotnet", "dotnet") });
 
             Assert.AreEqual(0, process.ExitCode, process.Stdout + process.Stderr);
-            Assert.AreEqual(Proven, process.Verdict(Sum), process.Stdout);
+            Assert.AreEqual(Proven, process.Verdict(Sum), "--project may name the project file; the red records live in its folder.\n" + process.Stdout);
             Assert.AreEqual(Proven, process.Verdict(Zero), process.Stdout);
+            AssertNoFolderLeft(process);
         }
         finally
         {
             Delete(root);
         }
+    }
+
+    /// <summary>
+    /// 공격(#80, Q444): 이번 실행이 증거를 내지 못하는 끝. 단계마다 dotnet test가 한 번 돈다(4는 두 번 함께).
+    /// 1) 필터가 아무 테스트도 고르지 않은 <c>test</c>: 0이 아니고(돌지 않은 property는 증거가 아니다) 2다. 결과 폴더를 남기지 않는다.
+    /// 2) 같은 프로젝트에서 두 <c>test</c>를 함께 돌린다(빌드는 1에서 끝났다): 세션과 결과 폴더가 서로 달라 각자 제 결과만 판정한다. 둘 다 돌린 property가
+    ///    not-run이 아니고(red 기록이 없어 증명 아님) 2다.
+    /// 3) 테스트 프로젝트가 빌드되지 않는 <c>test --results</c>: 1이다. 주어진 폴더와 그 안의 파일은 그대로 둔다.
+    /// 4) 같은 빌드 실패에서 --results 없는 <c>test</c>: 1이고, 결과 폴더를 남기지 않는다.
+    /// </summary>
+    [TestMethod]
+    [Timeout(900_000, CooperativeCancellation = true)]
+    public void Test_without_evidence_does_not_pass_and_leaves_no_temporary_folder()
+    {
+        var root = Directory.CreateTempSubdirectory("proofmark-test-command-");
+        try
+        {
+            var tests = Repository.Create(root.FullName);
+
+            var nothing = Alone(["test", "--", "--project", tests, "--filter", "FullyQualifiedName~No_such_test"]);
+
+            Assert.AreEqual(2, nothing.ExitCode, nothing.Stdout + nothing.Stderr);
+            Assert.IsFalse(nothing.Stdout.Contains("\"" + Proven + "\"", StringComparison.Ordinal), nothing.Stdout);
+            AssertNoFolderLeft(nothing);
+
+            var together = Task.WhenAll(
+                Task.Run(() => Alone(["test", "--", "--project", tests, "--no-build"])),
+                Task.Run(() => Alone(["test", "--", "--project", tests, "--no-build"]))).GetAwaiter().GetResult();
+
+            foreach (var run in together)
+            {
+                Assert.AreEqual(NotProven, run.Verdict(Sum), "Each concurrent run judges its own results.\n" + run.Stdout + run.Stderr);
+                Assert.AreEqual(NotProven, run.Verdict(Zero), run.Stdout);
+                Assert.AreEqual(2, run.ExitCode, run.Stderr);
+                AssertNoFolderLeft(run);
+            }
+
+            Assert.AreNotEqual(SessionOf(together[0]), SessionOf(together[1]));
+
+            File.WriteAllText(Path.Combine(tests, "Broken.cs"), "namespace Shop.Tests; this does not compile\n");
+            var kept = Path.Combine(root.FullName, "kept");
+            Directory.CreateDirectory(kept);
+            var sentinel = Path.Combine(kept, "mine.txt");
+            File.WriteAllText(sentinel, "not Proofmark's");
+
+            var given = Alone(["test", "--results", kept, "--", "--project", tests]);
+
+            Assert.AreEqual(1, given.ExitCode, "A test project that does not build fails the run.\n" + given.Stdout + given.Stderr);
+            Assert.IsTrue(File.Exists(sentinel), "proofmark test leaves the folder given with --results and its files alone.");
+
+            var unbuilt = Alone(["test", "--", "--project", tests]);
+
+            Assert.AreEqual(1, unbuilt.ExitCode, unbuilt.Stdout + unbuilt.Stderr);
+            AssertNoFolderLeft(unbuilt);
+        }
+        finally
+        {
+            Delete(root);
+        }
+    }
+
+    /// <summary>
+    /// 따로 띄운 CLI. 작업대가 환경에 둔 세션과 결과 폴더를 지운다. <paramref name="environment"/>의 값을 더 정한다. 표준 출력은 바이트 그대로 UTF-8로 읽는다.
+    /// </summary>
+    static CliRun Alone(string[] args, Dictionary<string, string?>? environment = null)
+    {
+        Dictionary<string, string?> variables = new(environment ?? []) { [SessionVariable] = null, [ResultsVariable] = null };
+        var (exitCode, stdout, stderr) = CliProcess(args, variables);
+        return new CliRun(exitCode, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetString(stdout), stderr);
+    }
+
+    /// <summary>--results 없이 돈 test는 제 세션의 결과 폴더를 남기지 않는다(임시 폴더에 그 세션 값이 든 폴더가 없다).</summary>
+    static void AssertNoFolderLeft(CliRun run)
+    {
+        var session = SessionOf(run);
+        var left = Directory.GetDirectories(Path.GetTempPath(), "*" + session + "*");
+        Assert.IsEmpty(left, "proofmark test without --results leaves no results folder behind: " + string.Join(", ", left));
     }
 
     static string SessionOf(CliRun run)

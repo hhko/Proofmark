@@ -123,6 +123,46 @@ public sealed class CleanRunTests
         Assert.AreEqual(string.Empty, run.Stdout);
     });
 
+    /// <summary>
+    /// 공격(#80): --record는 판정하는 세션의 실패에서만 red를 쓴다. 같은 빌드, 같은 실행이라도 지난 세션의 실패 결과가 폴더에 남아 있으면, 이번 세션에
+    /// 돌지 않은 그 property의 red는 생기지 않는다. 그 실패는 이번 실행의 증거가 아니기 때문이다.
+    /// </summary>
+    [TestMethod]
+    public void Record_writes_reds_only_from_the_session_it_judges() => WithRepository((results, project) =>
+    {
+        using var stub = Of(Stub, (SumId, SumBody), (OtherId, PassingBody));
+        WithVariable(SessionVariable, EarlierSession, () =>
+            Assert.IsInstanceOfType<PropertyFailedException>(stub.RunInto(results.FullName)[SumId], "Precondition: the stub fails the sum property."));
+        WithVariable(SessionVariable, Session, () => stub.RunInto(results.FullName, [OtherId]));
+
+        var run = Report(results.FullName, project.FullName, Record, SessionFlag, Session);
+
+        Assert.AreEqual(NotRun, run.Verdict(SumId), run.Stdout + run.Stderr);
+        Assert.AreEqual(2, run.ExitCode, run.Stderr);
+        Assert.HasCount(0, RecordFiles(project), "A failure of an earlier session is not a red of this one: " + string.Join(", ", RecordFiles(project).Select(f => f.Name)));
+    });
+
+    /// <summary>
+    /// 공격(#80, Q444): 믿을 수 없는 red 기록을 알리는 안내는 다시 기록하는 명령으로 proofmark test --record를 든다. 세션 없는 report --record는 이제
+    /// 판정하지 않으므로(64) 그 명령을 안내하면 막다른 길이다.
+    /// </summary>
+    [TestMethod]
+    public void Untrusted_red_record_points_to_proofmark_test_record() => WithRepository((results, project) =>
+    {
+        using (var red = Of(Stub, (SumId, SumBody)))
+            LocalRed(red, project);
+        File.WriteAllText(RecordOf(project, SumId).File.FullName, "{");
+        using var green = Of(Impl, (SumId, SumBody));
+        GreenIn(Session, green, results);
+
+        var run = Report(results.FullName, project.FullName, SessionFlag, Session);
+
+        var line = run.Stderr.Split('\n').SingleOrDefault(l => l.Contains("cannot be trusted", StringComparison.Ordinal));
+        Assert.IsNotNull(line, "Precondition: the broken record is reported.\n" + run.Stderr);
+        StringAssert.Contains(line, "proofmark test --record");
+        Assert.IsFalse(line.Contains("report --record", StringComparison.Ordinal), line);
+    });
+
     // ---- Q442: 분석기를 끈 빌드 ----
 
     /// <summary>테스트 어셈블리만 빌드 속성으로 컴파일한다. 제품 어셈블리는 평소대로다.</summary>

@@ -237,6 +237,26 @@ public sealed class SessionTests
     });
 
     /// <summary>
+    /// 공격(#80): 다른 세션의 ID 목록은 증거가 아니므로 같은 ID를 쓴 이번 세션의 어셈블리를 막지 않는다. 테스트 어셈블리의 이름을 바꾸고 --results 폴더를
+    /// 다시 쓰면 옛 이름의 목록이 남는다. 그 목록 때문에 판정하지 못하면(65) 이번 세션의 결과가 남의 파일에 묶인다. 리포트의 그 ID는 이번 세션 목록의
+    /// 것이다(옛 목록이 파일 이름 순으로 앞서도). 같은 세션의 두 어셈블리가 같은 ID를 쓰면 여전히 오류다(EvidenceTests).
+    /// </summary>
+    [TestMethod]
+    public void Stale_list_of_another_session_does_not_block_the_same_ID_in_this_session() => InFolder(directory =>
+    {
+        using var renamedAway = Build.Of([PassingP], "FirstTests");
+        using var current = Build.Of([PassingP], "SecondTests");
+        RunIn(Other, renamedAway, directory);
+        RunIn(This, current, directory);
+
+        var run = ReportIn(directory, This);
+
+        Assert.AreEqual(2, run.ExitCode, run.Stderr);
+        Assert.IsFalse(run.Stderr.Contains("more than one test assembly", StringComparison.Ordinal), run.Stderr);
+        Assert.AreEqual(NotProven, run.Verdict(P), "P passed in this session; the stale list of FirstTests must not hide it.\n" + run.Stdout);
+    });
+
+    /// <summary>
     /// Q439: ID 목록이 이번 세션의 것이어도 결과가 다른 세션의 것이거나 세션이 없으면 not-run이다. 같은 실행(run) 안에서 세션이 바뀐 경우다.
     /// 목록이 다른 세션의 것이면 그 어셈블리의 property는 모두 not-run이다.
     /// </summary>
