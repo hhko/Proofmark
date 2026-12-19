@@ -1,0 +1,55 @@
+<Project>
+  <!--
+    엔진 프로젝트(Proofmark.csproj)가 가져오는 llms.txt 단계(`crit:pkg.llms-txt`). 공개 API는 컴파일러가 실제로 컴파일하는 소스,
+    곧 Compile 항목이다. 생성기(Proofmark.LlmsTxt)가 그 소스에서 llms.txt를 만들어 커밋한 파일과 비교하고, 다르면 빌드가 오류로
+    멈추며 다시 만드는 명령을 알린다(Q430). 그 명령은 같은 빌드에 UpdateLlmsTxt=true를 주어 커밋한 파일을 다시 쓴다.
+    입력(컴파일 항목 목록, 소스, llms.txt, 생성기)이 바뀌지 않으면 건너뛴다. 디자인 타임 빌드에서는 돌지 않는다.
+  -->
+  <PropertyGroup>
+    <ProofmarkLlmsTxtFile>$([System.IO.Path]::Combine('$(MSBuildProjectDirectory)', 'llms.txt'))</ProofmarkLlmsTxtFile>
+    <ProofmarkLlmsTxtGenerator>$(MSBuildThisFileDirectory)Proofmark.LlmsTxt.csproj</ProofmarkLlmsTxtGenerator>
+    <ProofmarkLlmsTxtCommand>dotnet build src/engine/src/Proofmark.csproj -p:UpdateLlmsTxt=true</ProofmarkLlmsTxtCommand>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 생성기를 먼저 빌드하게 하되 엔진의 참조로 넣지는 않는다. -->
+    <ProjectReference Include="$(ProofmarkLlmsTxtGenerator)" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <None Update="llms.txt" Pack="true" PackagePath="llms.txt" />
+  </ItemGroup>
+
+  <Target Name="ProofmarkLlmsTxtInputs">
+    <MSBuild Projects="$(ProofmarkLlmsTxtGenerator)" Targets="GetTargetPath">
+      <Output TaskParameter="TargetOutputs" PropertyName="ProofmarkLlmsTxtGeneratorPath" />
+    </MSBuild>
+    <PropertyGroup>
+      <ProofmarkLlmsTxtSources>$(IntermediateOutputPath)llms.sources.txt</ProofmarkLlmsTxtSources>
+      <ProofmarkLlmsTxtStamp>$(IntermediateOutputPath)llms.checked</ProofmarkLlmsTxtStamp>
+      <ProofmarkLlmsTxtDotnet>$(DOTNET_HOST_PATH)</ProofmarkLlmsTxtDotnet>
+      <ProofmarkLlmsTxtDotnet Condition="'$(ProofmarkLlmsTxtDotnet)' == ''">dotnet</ProofmarkLlmsTxtDotnet>
+      <ProofmarkLlmsTxtMode>check</ProofmarkLlmsTxtMode>
+      <ProofmarkLlmsTxtMode Condition="'$(UpdateLlmsTxt)' == 'true'">update</ProofmarkLlmsTxtMode>
+    </PropertyGroup>
+    <!-- 첫 줄은 패키지 설명이고, 나머지는 컴파일 항목이다. 항목이 빠지거나 바뀌면 이 파일이 바뀌어 단계가 다시 돈다. -->
+    <WriteLinesToFile File="$(ProofmarkLlmsTxtSources)" Lines="$([MSBuild]::Escape($(Description)));@(Compile->'%(FullPath)')" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <FileWrites Include="$(ProofmarkLlmsTxtSources);$(ProofmarkLlmsTxtStamp)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="ProofmarkLlmsTxt"
+          AfterTargets="CoreCompile"
+          DependsOnTargets="ProofmarkLlmsTxtInputs"
+          Condition="'$(DesignTimeBuild)' != 'true'"
+          Inputs="$(ProofmarkLlmsTxtSources);@(Compile);$(ProofmarkLlmsTxtFile);$(ProofmarkLlmsTxtGeneratorPath)"
+          Outputs="$(ProofmarkLlmsTxtStamp)">
+    <Exec Command="&quot;$(ProofmarkLlmsTxtDotnet)&quot; &quot;$(ProofmarkLlmsTxtGeneratorPath)&quot; $(ProofmarkLlmsTxtMode) &quot;$(ProofmarkLlmsTxtSources)&quot; &quot;$(ProofmarkLlmsTxtFile)&quot;"
+          IgnoreExitCode="true"
+          IgnoreStandardErrorWarningFormat="true"
+          EchoOff="true">
+      <Output TaskParameter="ExitCode" PropertyName="ProofmarkLlmsTxtExit" />
+    </Exec>
+    <Error Condition="'$(ProofmarkLlmsTxtExit)' == '1'" Code="PML001" File="$(ProofmarkLlmsTxtFile)" Text="llms.txt does not match the public API of $(MSBuildProjectName). Regenerate it from the repository root: $(ProofmarkLlmsTxtCommand)" />
+    <Error Condition="'$(ProofmarkLlmsTxtExit)' != '0' and '$(ProofmarkLlmsTxtExit)' != '1'" Code="PML002" Text="The llms.txt generator failed with exit code $(ProofmarkLlmsTxtExit). See the messages above." />
+    <Touch Files="$(ProofmarkLlmsTxtStamp)" AlwaysCreate="true" />
+  </Target>
+</Project>

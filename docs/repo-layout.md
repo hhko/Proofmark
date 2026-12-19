@@ -38,9 +38,10 @@ git으로 추적합니다. 사람이 편집하고 리뷰합니다.
 | `ssot/schemas` | 원본 JSON의 스키마(ssot validate) |  |
 | `docs` | 저장소 전체의 설명 문서(원본 아님). 두 컴포넌트 이상에 걸치는 것만 |  |
 | `src` | 제품 컴포넌트 |  |
-| `src/*` | 컴포넌트 하나: 프로젝트, 테스트, 벤치마크, docs/를 함께 둠(지역성). 프로젝트는 역할별 폴더(src, gen, tests)에 둠(dotnet/runtime의 src/libraries/<Lib> 방식) |  |
+| `src/*` | 컴포넌트 하나: 프로젝트, 테스트, 벤치마크, docs/를 함께 둠(지역성). 프로젝트는 역할별 폴더(src, gen, build, tests)에 둠(dotnet/runtime의 src/libraries/<Lib> 방식) |  |
 | `src/*/src` | 컴포넌트의 런타임 프로젝트(net11.0). 프로젝트가 하나면 이 폴더에 바로 둠 |  |
 | `src/*/gen` | 컴파일러가 불러오는 소스 생성기와 분석기(netstandard2.0, IsRoslynComponent). 따로 패키지를 내지 않고 런타임 프로젝트의 패키지에 들어감 |  |
+| `src/*/build` | 컴포넌트 빌드가 부르는 빌드 시간 프로그램과 그 MSBuild 단계(net11.0). 패키지에 들어가지 않음 |  |
 | `src/*/tests` | 컴포넌트의 테스트 프로젝트와 측정 장비. 테스트 프로젝트마다 하위 폴더 하나(예: Proofmark.Tests, 프레임워크별 프로젝트) |  |
 | `src/*/docs/research` | 컴포넌트 조사 노트. 라이브러리별 노트는 libraries/<references.json의 dir>.md. 날짜 있는 스냅숏(머리에 기준 커밋), 규칙의 원천이 아님 |  |
 | `src/*/benchmarks` | 그 컴포넌트를 재는 측정 장비(하니스, 말뭉치, 에이전트 과제). 측정 대상과 함께 바뀜 |  |
@@ -62,6 +63,7 @@ git으로 추적하지만 직접 편집하지 않습니다. 원본에서 다시 
 | `docs/feature-matrix.md` | 기능 비교표 전체: 비교 버전, 고정 커밋, 기준 연결, 측정값 | `ssot/feature-matrix.json, ssot/roadmap.json, ssot/references.json, results/` · `dotnet tasks.cs -- matrix render` |
 | `docs/repo-layout.md` | 이 폴더 정책의 사람용 문서 | `ssot/layout.json` · `dotnet tasks.cs -- layout render` |
 | `docs/glossary.md` | 용어집의 사람용 문서 | `ssot/glossary.json` · `dotnet tasks.cs -- glossary render` |
+| `src/engine/src/llms.txt` | 패키지에 담는 공개 API 요약(시그니처와 요약 첫 문장, 숨긴 진입점 제외). 어긋나면 엔진 빌드가 오류로 멈춤 | `src/engine/src의 Compile 항목(공개 API)` · `dotnet build src/engine/src/Proofmark.csproj -p:UpdateLlmsTxt=true` |
 | `docs/experiments.md` | 모든 실험의 색인 | `experiments/**/experiment.json, src/*/experiments/**/experiment.json (archive 포함)` · `dotnet tasks.cs -- experiments render` |
 | `docs/decisions.md` | ADR 목록과 관계, 계산한 상태: refs render | `ssot/adr/*.md` · `dotnet tasks.cs -- refs render` |
 
