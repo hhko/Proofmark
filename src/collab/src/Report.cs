@@ -88,7 +88,10 @@ internal static class Report
             }
         }
 
-        foreach (var (id, owners) in lists.SelectMany(l => l.Ids.Distinct(StringComparer.Ordinal).Select(id => (Id: id, l.Assembly)))
+        // Q448: 같은 ID를 두 어셈블리가 적었는지는 이번 세션의 목록끼리만 본다. 다른 세션의 목록(이름을 바꾸기 전의 어셈블리 등)은 증거가 아니므로
+        // 이번 세션의 판정을 막지 않는다(Q439, Q441).
+        var session = options.Session;
+        foreach (var (id, owners) in lists.Where(l => l.Session == session).SelectMany(l => l.Ids.Distinct(StringComparer.Ordinal).Select(id => (Id: id, l.Assembly)))
                      .GroupBy(x => x.Id, StringComparer.Ordinal).Where(g => g.Count() > 1).Select(g => (g.Key, g.Select(x => x.Assembly).Order(StringComparer.Ordinal))))
             problems.Add($"property ID {id} is listed by more than one test assembly ({string.Join(", ", owners)}), so the report cannot tell whose evidence it is. Give one of them another ID with [Proposition(Id = ...)]");
 
@@ -99,12 +102,13 @@ internal static class Report
             return ExitCodes.BadResults;
         }
 
-        var session = options.Session;
         foreach (var list in lists.Where(l => l.AnalyzersOff.Count > 0 && l.Session == session).OrderBy(l => l.Assembly, StringComparer.Ordinal))
             stderr.Write($"proofmark: {list.Assembly} was built with {string.Join(" and ", list.AnalyzersOff.Select(p => p + "=false"))}, so the Proofmark analyzer did not run and its results are not evidence. Build it with the analyzers on.\n");
 
         // 증거가 될 수 있는 목록: 같은 세션이고 분석기가 돈 빌드.
         bool Counts(IdList list) => list.Session == session && list.AnalyzersOff.Count == 0;
+        // 같은 ID가 이번 세션의 목록과 다른 세션의 목록에 함께 있으면 이번 세션의 것을 쓴다(Q448). 다른 세션의 목록에만 있는 ID는 not-run이다.
+        lists = [.. lists.OrderBy(l => Counts(l) ? 0 : 1)];
         var byId = outcomes.ToLookup(o => o.Id, StringComparer.Ordinal);
         List<(string Id, PropertyOutcome? Outcome)> found =
         [
@@ -180,7 +184,7 @@ internal static class Report
 
         var record = records?.Read(id) ?? RedRecord.None;
         if (record.Problem is { } problem)
-            stderr.Write($"proofmark: the red record {Path.GetFileName(records!.FileOf(id))} of {id} cannot be trusted, so it proves nothing: {problem}. Record the red again with report --record.\n");
+            stderr.Write($"proofmark: the red record {Path.GetFileName(records!.FileOf(id))} of {id} cannot be trusted, so it proves nothing: {problem}. Record the red again with proofmark test --record.\n");
         var red = !record.Valid ? "missing"
             : record.CodeHash != outcome.CodeHash || outcome.CodeHash is null ? "outdated"
             : record.Retrofit ? "retrofit"
