@@ -63,5 +63,6 @@
 | 46 | 2026-12-19 | #56에서 CI를 네 OS(`windows-2025`, `ubuntu-24.04`, `ubuntu-24.04-arm`, `macos-15`)로 넓혔다. `hooks check#ci`는 OS를 `ssot/github.json`에서 읽지만, 규칙 설명(`tools/RepoTools/Messages/*.json`의 `rule.hooks check#ci`)은 아직 `windows-2025`와 `ubuntu-24.04`만 적는다. 동결 중이라 고치지 않았다 | 이 줄을 더한 커밋 | 열림 |
 | 47 | 2026-12-19 | `github check`는 `gh`가 PATH에 없으면 `github.lookupFailed` 메시지 대신 처리되지 않은 `Win32Exception`으로 끝난다(`GithubCommands.Fetch`). 판정은 1로 같아 제품 커밋을 막지 않는다. 동결이 풀리면 프로세스 시작 실패도 조회 실패로 보고한다 | 이 줄을 더한 커밋 | 열림 |
 | 48 | 2026-12-19 | CI의 `reference fetch`가 github.com 클론 하나에서 SSL 연결 시간 초과를 만나면 다시 시도하지 않고 잡 전체를 실패시킨다. 하루에 세 번(PR #100, #104, #105, 주로 `ubuntu-24.04-arm`) 같은 원인으로 실패해 손으로 다시 돌렸다. 동결이 풀리면 받기에 재시도를 두거나 참조 소스를 캐시한다 | 이 줄을 더한 커밋 | 열림 |
+| 50 | 2026-12-19 | pre-commit hook은 `tools/`가 바뀌면 도구 테스트를 모두 돌려, red인 도구 테스트만 먼저 커밋할 수 없다. #80의 Q444에서 테스트 에이전트가 쓴 도구 테스트를 red 커밋에 넣지 못하고 구현 커밋에 함께 실었다. 제품 코드의 "테스트를 먼저 red로 커밋" 절차가 측정 장비에는 지켜지지 않는다 | 이 줄을 더한 커밋 | 열림 |
 
 보류 집합 밖이지만 함께 적어 둡니다. 도구 프로젝트 `tools/RepoTools/RepoTools.csproj`는 저장소를 처음 만든 커밋(4c55079)부터 8번과 같은 이유로 열리지 않았고, 2462e29에서 지웠습니다.

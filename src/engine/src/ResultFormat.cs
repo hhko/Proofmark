@@ -12,6 +12,12 @@ internal static class ResultFormat
     /// <summary>결과 폴더를 가리키는 환경 변수.</summary>
     public const string Variable = "PROOFMARK_RESULTS";
 
+    /// <summary>
+    /// 이번 실행의 세션을 담는 환경 변수(Q439). 엔진은 값이 있으면 ID 목록과 결과 파일의 "session"에 받은 글자 그대로 적고, CLI의 report --session은
+    /// 그 값이 서수로 같은 파일만 증거로 센다. 비었거나 공백뿐이면 세션이 없고 멤버도 없다. CLI는 이 변수를 읽지 않는다.
+    /// </summary>
+    public const string SessionVariable = "PROOFMARK_SESSION";
+
     /// <summary>property 하나의 결과 파일 이름 꼬리.</summary>
     public const string ResultSuffix = ".result.json";
 

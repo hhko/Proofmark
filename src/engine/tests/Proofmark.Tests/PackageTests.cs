@@ -98,6 +98,24 @@ public sealed class PackageTests
         Assert.AreEqual("$(InterceptorsNamespaces);" + Sample.InterceptorsNamespace, values.Single());
     }
 
+    /// <summary>
+    /// Q442(#80): 분석기를 끈 빌드의 결과는 증거가 아니다. 그 빌드에서도 도는 생성기가 알아볼 수 있게, targets가 RunAnalyzers와
+    /// RunAnalyzersDuringBuild를 CompilerVisibleProperty로 넘긴다(생성기는 build_property.&lt;이름&gt;으로 읽는다). 초안 밖 가정: 이 경로로 알린다.
+    /// </summary>
+    [TestMethod]
+    public void Package_targets_show_the_analyzer_switches_to_the_generator()
+    {
+        var targets = XDocument.Load(Path.Combine(RepositoryRoot(), "src", "engine", "src", "build", "Proofmark.targets"));
+
+        List<string> visible =
+        [
+            .. targets.Descendants().Where(e => e.Name.LocalName == "CompilerVisibleProperty")
+                .SelectMany(e => ((string?)e.Attribute("Include") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)),
+        ];
+
+        CollectionAssert.IsSubsetOf((string[])["RunAnalyzers", "RunAnalyzersDuringBuild"], visible, string.Join(", ", visible));
+    }
+
     /// <summary>어셈블리 특성의 형식 이름(네임스페이스 포함). 다른 어셈블리의 형식을 참조하는 특성만 이름을 읽고, 나머지는 빈 문자열이다.</summary>
     static string AttributeType(System.Reflection.Metadata.MetadataReader metadata, System.Reflection.Metadata.CustomAttribute attribute)
     {
