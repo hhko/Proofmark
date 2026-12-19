@@ -93,7 +93,7 @@ public sealed class Drawer
             depth--;
         }
 
-        source.CloseRange(lane);
+        source.CloseRange(lane, typeof(T));
         if (depth == 0) shown?.Add(ValueText.Of(value));
         return value;
     }
