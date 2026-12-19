@@ -10,8 +10,8 @@ namespace Proofmark.Generators;
 /// <summary>
 /// 동기 진입점 Prop.Check가 끝을 볼 수 없는 본문(PMG009, Q369, Q374, Q375, Q377~Q379). 컴파일 어디서든(필드, 속성, 도우미 메서드,
 /// 다른 파일) Action&lt;Drawer&gt;로 바뀌는 다음 본문이 해당한다: async 람다와 async 익명 메서드, 식이 awaitable인 식 람다,
-/// 문장 본문(안쪽 블록 포함, 안쪽 함수 제외)에서 awaitable 값을 식 문장이나 _ = 로 버리는 람다, 그 본문에 선언한 awaitable 지역 변수를
-/// 한 번도 읽지 않는 람다(Q427), async 메서드의 메서드 그룹.
+/// 문장 본문(안쪽 블록 포함, 안쪽 함수 제외)에서 awaitable 값을 식 문장, _ = , 본문 밖의 자리(필드, 속성, 배열 원소, 바깥 지역 변수)에 담는
+/// 대입으로 버리는 람다, 본문(블록이나 식)에 선언한 awaitable 지역 변수를 한 번도 읽지 않는 람다(Q427), async 메서드의 메서드 그룹.
 /// 그런 본문은 Prop.Check가 실패를 보기 전에 돌아오므로 property가 증거 없이 통과한다. 다른 대리자 형식으로 바뀌는 본문은 보지 않는다.
 /// 구문 필터는 람다와, 대리자로 바뀔 수 있는 자리의 이름(메서드 그룹 후보)만 고른다. 컴파일 전체를 편집마다 훑지 않는다.
 /// </summary>
@@ -57,40 +57,64 @@ internal static class UnobservableBodies
     static bool IsUnobservable(AnonymousFunctionExpressionSyntax function, SemanticModel model, CancellationToken cancellationToken) =>
         function.AsyncKeyword.IsKind(SyntaxKind.AsyncKeyword)
         || (function.ExpressionBody is { } expression && IsAwaitable(expression, model, cancellationToken))
-        || (function.Block is { } block && (DropsAwaitable(block, model, cancellationToken) || LeavesAwaitableUnread(block, model, cancellationToken)));
+        || (function.Body is { } body && (DropsAwaitable(body, model, cancellationToken) || LeavesAwaitableUnread(body, model, cancellationToken)));
+
+    /// <summary>본문(블록이나 식)의 노드. 안쪽 블록은 들고 안쪽 함수(람다, 익명 메서드, 로컬 함수)의 안은 뺀다.</summary>
+    static IEnumerable<SyntaxNode> OwnNodes(SyntaxNode body) =>
+        body.DescendantNodes(n => n is not (AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax));
+
+    /// <summary>본문(안쪽 함수 제외)에 선언한 지역 변수와 그 선언 노드: 지역 변수 선언, using, for 초기화, foreach 변수, out var, 패턴 변수, 분해.</summary>
+    static IEnumerable<(SyntaxNode Node, ILocalSymbol Local)> DeclaredLocals(SyntaxNode body, SemanticModel model, CancellationToken cancellationToken) =>
+        OwnNodes(body)
+            .Where(n => n is VariableDeclaratorSyntax or SingleVariableDesignationSyntax or ForEachStatementSyntax)
+            .Select(n => (Node: n, Local: model.GetDeclaredSymbol(n, cancellationToken) as ILocalSymbol))
+            .Where(x => x.Local is not null)
+            .Select(x => (x.Node, x.Local!));
 
     /// <summary>
-    /// 블록(안쪽 블록 포함, 안쪽 함수 제외)이 awaitable 값을 식 문장이나 _ = 로 버리는가. 변수나 필드에 담는 대입은 버림이 아니다. 담은 지역 변수를
-    /// 읽지 않으면 <see cref="LeavesAwaitableUnread"/>가 본다.
+    /// 본문(안쪽 블록 포함, 안쪽 함수 제외)이 awaitable 값을 식 문장으로 버리는가. 대입 문장(=, ??=, 복합 대입)은 오른쪽이 awaitable이면 버림이다.
+    /// 필드, 속성, 배열 원소, 바깥(property 메서드)의 지역 변수는 사례마다 덮어써 앞 사례의 작업을 누구도 기다리지 못한다. 다만 본문에 선언한
+    /// 지역 변수에 담거나 그것을 옮겨 담는 대입은 그 지역 변수를 읽는지로 본다(<see cref="LeavesAwaitableUnread"/>). _ = 는 무엇이든 버림이다.
     /// </summary>
-    static bool DropsAwaitable(BlockSyntax block, SemanticModel model, CancellationToken cancellationToken) =>
-        block.DescendantNodes(n => n is not (AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax))
-            .OfType<ExpressionStatementSyntax>()
-            .Any(statement => statement.Expression switch
-            {
-                AssignmentExpressionSyntax { Left: var left, Right: var right } assignment => assignment.IsKind(SyntaxKind.SimpleAssignmentExpression)
-                    && model.GetSymbolInfo(left, cancellationToken).Symbol is IDiscardSymbol && IsAwaitable(right, model, cancellationToken),
-                var expression => IsAwaitable(expression, model, cancellationToken),
-            });
+    static bool DropsAwaitable(SyntaxNode body, SemanticModel model, CancellationToken cancellationToken)
+    {
+        var statements = OwnNodes(body).OfType<ExpressionStatementSyntax>().ToList();
+        if (statements.Count == 0) return false;
+
+        HashSet<ILocalSymbol> own = [with(SymbolEqualityComparer.Default), .. DeclaredLocals(body, model, cancellationToken).Select(x => x.Local)];
+        bool IsOwn(ExpressionSyntax expression) =>
+            Unparenthesized(expression) is IdentifierNameSyntax && model.GetSymbolInfo(expression, cancellationToken).Symbol is ILocalSymbol local && own.Contains(local);
+
+        return statements.Any(statement => statement.Expression switch
+        {
+            AssignmentExpressionSyntax { Left: var left, Right: var right } assignment => IsAwaitable(right, model, cancellationToken)
+                && ((assignment.IsKind(SyntaxKind.SimpleAssignmentExpression) && model.GetSymbolInfo(left, cancellationToken).Symbol is IDiscardSymbol) || !(IsOwn(left) || IsOwn(right))),
+            var expression => IsAwaitable(expression, model, cancellationToken),
+        });
+    }
+
+    static ExpressionSyntax Unparenthesized(ExpressionSyntax expression)
+    {
+        while (expression is ParenthesizedExpressionSyntax { Expression: var inner }) expression = inner;
+        return expression;
+    }
 
     /// <summary>
-    /// 블록(안쪽 블록 포함, 안쪽 함수 제외)에 선언한 awaitable 형식의 지역 변수 가운데 본문 어디서도(안쪽 함수 포함) 읽지 않는 것이 있는가(Q427).
-    /// 선언은 지역 변수 선언, using 문, for의 초기화, foreach 변수, out var, 패턴 변수, 분해가 든다. 대입, 분해 대입, out 인자는 쓰기이고,
+    /// 본문(블록이나 식, 안쪽 블록 포함, 안쪽 함수 제외)에 선언한 awaitable 형식의 지역 변수 가운데 본문 어디서도(안쪽 함수 포함) 읽지 않는 것이
+    /// 있는가(Q427). 선언은 <see cref="DeclaredLocals"/>다. 대입, 분해 대입, out 인자는 쓰기이고,
     /// nameof는 읽기가 아니며, _ = 로 버리는 것은 awaitable을 버리는 것과 같아 읽기가 아니다. 그 밖의 쓰임(인자, 멤버 접근, 필드에 담기, 캡처)은
     /// 관찰했을 수 있으므로 읽기로 본다.
     /// </summary>
-    static bool LeavesAwaitableUnread(BlockSyntax block, SemanticModel model, CancellationToken cancellationToken)
+    static bool LeavesAwaitableUnread(SyntaxNode body, SemanticModel model, CancellationToken cancellationToken)
     {
-        var locals = block.DescendantNodes(n => n is not (AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax))
-            .Where(n => n is VariableDeclaratorSyntax or SingleVariableDesignationSyntax or ForEachStatementSyntax)
-            .Select(n => (Node: n, Local: model.GetDeclaredSymbol(n, cancellationToken) as ILocalSymbol))
-            .Where(x => x.Local is not null && IsAwaitable(x.Local.Type, x.Node.SpanStart, model))
-            .Select(x => x.Local!)
+        var locals = DeclaredLocals(body, model, cancellationToken)
+            .Where(x => IsAwaitable(x.Local.Type, x.Node.SpanStart, model))
+            .Select(x => x.Local)
             .ToList();
         if (locals.Count == 0) return false;
 
         HashSet<ILocalSymbol> read = [with(SymbolEqualityComparer.Default)];
-        foreach (var name in block.DescendantNodes().OfType<IdentifierNameSyntax>())
+        foreach (var name in body.DescendantNodes().OfType<IdentifierNameSyntax>())
         {
             if (!locals.Any(l => l.Name == name.Identifier.ValueText)) continue;
             if (model.GetSymbolInfo(name, cancellationToken).Symbol is ILocalSymbol local && IsRead(name, model, cancellationToken)) read.Add(local);

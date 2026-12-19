@@ -109,7 +109,7 @@ public static class Prop
                     watch.Exit();
                 }
 
-                if (run.Settle(error, watch.Started) is { } failure) throw failure;
+                if (run.Settle(error, watch) is { } failure) throw failure;
             }
         }
         finally
@@ -134,7 +134,8 @@ public static class Prop
                 var watch = AsyncVoidWatch.Enter();
                 try
                 {
-                    // 본문의 동기 부분만 이 문맥에서 돈다. 본문이 기다린 뒤의 이어서 할 일은 잡아 둔 이 문맥으로 돌아온다.
+                    // 본문의 동기 부분만 이 문맥에서 돈다. 본문이 기다린 뒤의 이어서 할 일은 잡아 둔 이 문맥으로 돌아온다. 엔진은 부른 쪽의
+                    // 문맥으로 돌아와 다음 사례를 돈다(Q435). 스레드에 묶인 문맥이면 다음 사례의 본문도 그 스레드에서 돈다.
                     Task pending;
                     try
                     {
@@ -145,7 +146,7 @@ public static class Prop
                         watch.Exit();
                     }
 
-                    await pending.ConfigureAwait(false);
+                    await pending.ConfigureAwait(true);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
@@ -156,7 +157,7 @@ public static class Prop
                     error = cause;
                 }
 
-                if (run.Settle(error, watch.Started) is { } failure) throw failure;
+                if (run.Settle(error, watch) is { } failure) throw failure;
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -323,11 +324,13 @@ internal sealed class PropertyRun
 
     /// <summary>
     /// 사례 하나의 끝. 던질 예외를 돌려준다. async void를 시작한 사례는 본문이 통과했든, 버려졌든, 단언으로 실패했든 단언이 아닌 실패다(Q428).
-    /// 그 async void의 끝과 실패를 property가 보지 못하므로, 통과도 red도 증거가 아니다.
+    /// 그 async void의 끝과 실패를 property가 보지 못하므로, 통과도 red도 증거가 아니다. 본문이 통과했어도 문맥에 보낸 콜백이 사례 동안
+    /// 던졌고 그것을 다룰 원래 문맥이 없었으면 단언이 아닌 실패다.
     /// </summary>
-    public PropertyFailedException? Settle(Exception? error, bool startedAsyncVoid)
+    public PropertyFailedException? Settle(Exception? error, AsyncVoidWatch watch)
     {
-        if (startedAsyncVoid) return Failed(AsyncVoidWatch.Failure(error));
+        if (watch.Started) return Failed(AsyncVoidWatch.Failure(error));
+        if (error is null && watch.Escaped is { } escaped) return Failed(AsyncVoidWatch.CallbackFailure(escaped));
         switch (error)
         {
             case null:
