@@ -2,7 +2,7 @@ namespace Proofmark;
 
 /// <summary>
 /// 이 메서드가 property임을 표시한다. 안에서 <see cref="Prop.Check"/>를 한 번 부른다.
-/// 소스 생성기가 이 표시에서 property ID를 만든다(`ADR draft-engine-entry`, `ADR 0022`).
+/// 소스 생성기가 이 표시에서 property ID를 만든다(`ADR 0025`, `ADR 0022`).
 /// </summary>
 [AttributeUsage(AttributeTargets.Method, AllowMultiple = false, Inherited = false)]
 public sealed class PropositionAttribute : Attribute

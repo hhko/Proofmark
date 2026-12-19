@@ -238,7 +238,7 @@
       "id": "core-contract",
       "name": "실행과 증거의 계약: 진입점, 생성기, 식별자, 재현 토큰, 리포트",
       "adrs": [
-        "ADR draft-engine-entry",
+        "ADR 0025",
         "ADR 0024",
         "ADR 0022",
         "ADR 0023"

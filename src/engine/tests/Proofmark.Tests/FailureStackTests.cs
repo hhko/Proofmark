@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace Proofmark.Tests;
 
 /// <summary>
-/// 실패 메시지의 스택은 사용자 코드에서 시작한다(`ADR draft-engine-entry`, #116, Q451). 테스트 프레임워크가 보이는 텍스트(예외의 ToString과
+/// 실패 메시지의 스택은 사용자 코드에서 시작한다(`ADR 0025`, #116, Q451). 테스트 프레임워크가 보이는 텍스트(예외의 ToString과
 /// StackTrace, 안쪽 예외의 StackTrace)에 남는 Proofmark 프레임은 본문을 부른 엔진 프레임 하나뿐이다. 본문은 같은 스레드에서 직접 부르므로
 /// 런타임은 예외를 잡은 그 프레임을 남긴다(Q451이 받아들임). 동기 본문은 안쪽 스택의 맨 끝에 하나, async 본문은 안쪽 스택의 맨 끝과 바깥 스택의
 /// 테스트 메서드 바로 앞에 같은 메서드가 하나씩이다. 그 밖의 엔진 프레임(PropertyRun, PropertyEntry, Gen, Drawer)과 생성된

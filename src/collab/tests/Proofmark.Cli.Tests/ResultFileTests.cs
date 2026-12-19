@@ -5,7 +5,7 @@ using static Proofmark.Cli.Tests.Harness;
 namespace Proofmark.Cli.Tests;
 
 /// <summary>
-/// 결과 파일: 엔진이 property마다 하나를 결과 폴더에 남기고, CLI가 모은다(`ADR draft-engine-entry`의 판정 전달).
+/// 결과 파일: 엔진이 property마다 하나를 결과 폴더에 남기고, CLI가 모은다(`ADR 0025`의 판정 전달).
 /// 파일 이름은 ID에서 오지만 ID를 그대로 쓰지 않는다. 대소문자를 무시하는 파일 시스템(Windows, macOS), 유니코드 정규화를 무시하는
 /// 파일 시스템(macOS), 파일 이름에 쓸 수 없는 문자, Windows 예약 이름, 255바이트 이름 한도에서도 property마다 따로 남아야 한다
 /// (판정이 섞이지 않는지는 ReportTests가 본다).
