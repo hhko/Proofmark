@@ -174,7 +174,7 @@
     {
       "path": "src/*",
       "kind": "source",
-      "purpose": "컴포넌트 하나: 프로젝트, 테스트, 벤치마크, docs/를 함께 둠(지역성). 프로젝트는 역할별 폴더(src, gen, tests)에 둠(dotnet/runtime의 src/libraries/<Lib> 방식)"
+      "purpose": "컴포넌트 하나: 프로젝트, 테스트, 벤치마크, docs/를 함께 둠(지역성). 프로젝트는 역할별 폴더(src, gen, build, tests)에 둠(dotnet/runtime의 src/libraries/<Lib> 방식)"
     },
     {
       "path": "src/*/src",
@@ -185,6 +185,18 @@
       "path": "src/*/gen",
       "kind": "source",
       "purpose": "컴파일러가 불러오는 소스 생성기와 분석기(netstandard2.0, IsRoslynComponent). 따로 패키지를 내지 않고 런타임 프로젝트의 패키지에 들어감"
+    },
+    {
+      "path": "src/*/build",
+      "kind": "source",
+      "purpose": "컴포넌트 빌드가 부르는 빌드 시간 프로그램과 그 MSBuild 단계(net11.0). 패키지에 들어가지 않음"
+    },
+    {
+      "path": "src/engine/src/llms.txt",
+      "kind": "generated",
+      "purpose": "패키지에 담는 공개 API 요약(시그니처와 요약 첫 문장, 숨긴 진입점 제외). 어긋나면 엔진 빌드가 오류로 멈춤",
+      "origin": "src/engine/src의 Compile 항목(공개 API)",
+      "regenerate": "dotnet build src/engine/src/Proofmark.csproj -p:UpdateLlmsTxt=true"
     },
     {
       "path": "src/*/tests",

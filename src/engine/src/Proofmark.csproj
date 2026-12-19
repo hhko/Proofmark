@@ -37,6 +37,12 @@
     <ProjectReference Include="../gen/Proofmark.Generators.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
   </ItemGroup>
 
+  <!--
+    공개 API 요약 llms.txt(`crit:pkg.llms-txt`). 커밋한 이 폴더의 llms.txt가 공개 API와 어긋나면 빌드가 오류로 멈추고 다시 만드는
+    명령을 알린다(Q430). 패키지 루트에 들어간다.
+  -->
+  <Import Project="../build/LlmsTxt.targets" />
+
   <Target Name="AddGeneratorToPackage">
     <MSBuild Projects="../gen/Proofmark.Generators.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
       <Output TaskParameter="TargetOutputs" ItemName="_ProofmarkGenerator" />
