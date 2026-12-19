@@ -218,6 +218,33 @@ public sealed class AsyncVoidBodyTests
         Assert.AreEqual(3, calls);
     }
 
+    /// <summary>
+    /// 축소(#54)가 돌린 후보도 사례다. 후보가 async void를 시작하면 그 property의 판정을 믿을 수 없으므로, 축소를 이어 가지 않고 그 후보에서
+    /// async void 때문에 끝난다(단언이 아닌 실패). 여기서는 1000 미만의 모든 사례가 async void를 시작하므로, 1000 이상에서 실패한 뒤 더 작은
+    /// 후보를 하나라도 돌리면 거기서 끝난다.
+    /// 초안 밖 가정(테스트 에이전트, #54): 메시지 머리 줄의 사례 번호는 축소 후보에 대해 정하지 않으므로 보지 않는다.
+    /// </summary>
+    [TestMethod]
+    public void Shrink_candidate_that_starts_an_async_void_method_ends_the_property()
+    {
+        List<int> drawn = [];
+
+        var failure = FailsWithin(() => Prop.Check("Sample.AsyncVoid.WhileShrinking", d =>
+        {
+            var x = d.Draw(Small);
+            drawn.Add(x);
+            if (x < 1000) Notify();
+            else throw new InvalidOperationException("too big");
+        }));
+
+        Assert.IsGreaterThanOrEqualTo(1000, drawn[0], "Precondition: the first case fails in the body before any case starts an async void method.");
+        Assert.IsGreaterThan(1, drawn.Count, "Shrinking ran no candidate after the failure.");
+        Assert.IsLessThan(1000, drawn[^1], $"The run did not end at the candidate that started an async void method: {string.Join(", ", drawn)}");
+        Assert.Contains("async void", failure.Message, failure.Message);
+        Assert.IsNotNull(failure.InnerException);
+        Assert.IsFalse(Refutations.ByAssertion(failure.InnerException, null), $"An async void failure must not count as red: {failure.InnerException}");
+    }
+
     /// <summary>단언이 실패한 사례도 async void를 시작했으면 red가 아니다. 단언의 반증이 async void의 실패를 가리지 않는다.</summary>
     [TestMethod]
     public void Assertion_in_the_same_case_does_not_make_it_red()

@@ -98,6 +98,7 @@ internal sealed class ChoiceSource
         public SplitMix64 Random { get; } = random;
         public List<Choice> Choices { get; } = [];
         public List<DrawRange> Ranges { get; } = [];
+        public List<Type?> Kinds { get; } = [];
         public Stack<int> Open { get; } = [];
     }
 
@@ -162,12 +163,30 @@ internal sealed class ChoiceSource
         state.Open.Push(state.Choices.Count);
     }
 
-    /// <summary>가장 안쪽의 열린 구간을 닫는다. 깊이는 닫은 뒤 남은 열린 구간의 수다.</summary>
-    public void CloseRange(int lane)
+    /// <summary>
+    /// 가장 안쪽의 열린 구간을 닫는다. 깊이는 닫은 뒤 남은 열린 구간의 수다. <paramref name="kind"/>는 그 Draw가 낸 값의 형식이고, 축소가 구간을
+    /// 같은 형식의 안쪽 구간으로 바꾸거나 형제끼리 정렬할 때 본다.
+    /// </summary>
+    public void CloseRange(int lane, Type? kind = null)
     {
         var state = State(lane);
         var start = state.Open.Pop();
         state.Ranges.Add(new(start, state.Choices.Count, state.Open.Count));
+        state.Kinds.Add(kind);
+    }
+
+    /// <summary>한 갈래에서 지금까지 실제로 쓴 선택의 값과 닫힌 구간(닫힌 순서). 축소가 후보를 만드는 재료다.</summary>
+    public Trial Trial(int lane)
+    {
+        if (!lanes.TryGetValue(lane, out var state)) return new([], []);
+        var regions = new Region[state.Ranges.Count];
+        for (var i = 0; i < regions.Length; i++)
+        {
+            var range = state.Ranges[i];
+            regions[i] = new(range.Start, range.End, range.Depth, state.Kinds[i]);
+        }
+
+        return new([.. state.Choices.Select(c => c.Value)], regions);
     }
 
     LaneState State(int lane)
