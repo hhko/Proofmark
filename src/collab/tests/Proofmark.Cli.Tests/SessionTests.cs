@@ -7,7 +7,7 @@ namespace Proofmark.Cli.Tests;
 /// <summary>
 /// 깨끗한 실행의 증거(#80). Q439: 환경 변수 PROOFMARK_SESSION이 있으면 엔진은 그 값을 ID 목록과 결과 파일에 적고, report --session &lt;값&gt;은 그 값이
 /// 적힌 파일만 증거로 센다. ID 목록이나 결과가 다른 세션의 것이거나 세션이 없으면 그 property는 not-run이다. 이번에 돌지 않은 어셈블리와, 쓸 수 없게
-/// 된 폴더에 남은 지난 결과가 그렇다. Q440: --session 없는 report는 로컬 보기다. 리포트 JSON에 "session": null을 싣고, 판정은 지금과 같다.
+/// 된 폴더에 남은 지난 결과가 그렇다. Q444(Q440을 대체): --session 없는 report는 판정하지 않고 사용법 오류(64)로 proofmark test나 --session을 알린다.
 /// Q441: report는 폴더 하나만 판정하고 조각을 합치지 않는다. 같은 어셈블리의 두 프로세스가 한 폴더에 쓰면 ID 목록의 run과 다른 결과는 not-run이다.
 /// 초안 밖 가정(#80): 파일의 멤버 이름은 리포트와 같은 "session"이고, 값은 받은 글자 그대로이며 서수로 비교한다. 리포트 JSON의 "session"은 맨 앞
 /// 멤버이고 "gates"보다 앞선다. 환경 변수가 없거나 비었거나 공백뿐이면 파일에 세션 멤버가 없고, 바이트는 이 기능 전과 같다(결정성 장비가 결과 파일을
@@ -217,7 +217,7 @@ public sealed class SessionTests
 
     /// <summary>
     /// Q439: 이번 세션에 돌지 않은 어셈블리의 지난 결과는 증거가 아니다. 두 어셈블리가 한 폴더에 쓰고, 이번 세션에는 하나만 돌았다. 돌지 않은 어셈블리의
-    /// property는 not-run이고 리포트는 2다. 로컬 보기(Q440)는 지금처럼 그 지난 결과로 판정한다.
+    /// property는 not-run이고 리포트는 2다.
     /// </summary>
     [TestMethod]
     public void Assembly_that_did_not_run_in_this_session_is_not_run() => InFolder(directory =>
@@ -230,12 +230,10 @@ public sealed class SessionTests
         RunIn(This, firstAgain, directory);
 
         var session = ReportIn(directory, This);
-        var local = Report(directory);
 
         Assert.AreEqual(NotProven, session.Verdict(P), session.Stdout + session.Stderr);
         Assert.AreEqual(NotRun, session.Verdict(Q), "SecondTests did not run in this session.\n" + session.Stdout);
         Assert.AreEqual(2, session.ExitCode);
-        Assert.AreEqual(NotProven, local.Verdict(Q), "The local view keeps judging as before (Q440).\n" + local.Stdout);
     });
 
     /// <summary>
@@ -397,21 +395,40 @@ public sealed class SessionTests
     // ---- 리포트의 모양 ----
 
     /// <summary>
-    /// Q440: --session 없는 report는 로컬 보기다. 리포트 맨 앞에 "session": null을 싣고, 판정과 종료 코드는 지금과 같다. 세션이 적힌 파일도 세션 없는
-    /// 파일처럼 판정한다.
+    /// Q444(Q440을 대체): 세션 없는 report는 판정하지 않는다. 결과 폴더에 지난 실행의 통과가 있어도 리포트를 쓰지 않고 사용법 오류(64)로 끝나며,
+    /// 표준 오류는 테스트를 돌려 판정하는 proofmark test와 세션을 주는 --session을 알린다. 변수 PROOFMARK_SESSION이 있어도 report는 읽지 않는다.
+    /// --record도 세션이 있어야 한다(red 기록은 보통 proofmark test --record가 쓴다).
     /// </summary>
     [TestMethod]
-    public void Local_view_carries_a_null_session_and_judges_as_before() => InFolder(directory =>
+    [DataRow("plain", DisplayName = "report --results")]
+    [DataRow("--no-gates", DisplayName = "report --results --no-gates")]
+    [DataRow("--record", DisplayName = "report --results --project --record")]
+    public void Report_without_a_session_does_not_judge(string variant) => InFolder(directory =>
     {
         using var build = Build.Of([PassingP, FailingQ]);
         RunIn(This, build, directory);
+        var project = NewDirectory();
+        try
+        {
+            string[] args = variant switch
+            {
+                "plain" => ["report", "--results", directory],
+                "--no-gates" => ["report", "--results", directory, "--no-gates"],
+                _ => ["report", "--results", directory, "--project", project.FullName, "--record"],
+            };
+            CliRun run = null!;
+            WithVariable(SessionVariable, This, () => run = RunCli(args));
 
-        var run = Report(directory);
-
-        Assert.AreEqual(JsonValueKind.Null, run.Root.TryGetProperty("session", out var session) ? session.ValueKind : JsonValueKind.Undefined, run.Stdout);
-        Assert.AreEqual(NotProven, run.Verdict(P));
-        Assert.AreEqual("failed", run.Verdict(Q));
-        Assert.AreEqual(1, run.ExitCode);
+            Assert.AreEqual(64, run.ExitCode, run.Stdout + run.Stderr);
+            Assert.AreEqual(string.Empty, run.Stdout);
+            StringAssert.Contains(run.Stderr, "proofmark test");
+            StringAssert.Contains(run.Stderr, "--session");
+            Assert.IsFalse(Directory.Exists(Path.Combine(project.FullName, ".proofmark")), "A report that does not judge must not write red records.");
+        }
+        finally
+        {
+            Delete(project);
+        }
     });
 
     /// <summary>리포트의 바이트: "session"은 맨 앞이고 "gates"보다 앞선다. 값은 다른 문자열처럼 따옴표, 역슬래시만 이스케이프하고 한글은 그대로 둔다.</summary>
@@ -443,10 +460,8 @@ public sealed class SessionTests
             """;
 
         Assert.AreEqual("{\n  \"session\": \"run 42/attempt \\\"1\\\" \\\\ 주문 é\",\n" + Entry.ReplaceLineEndings("\n"), ReportIn(directory, Awkward).Stdout);
-        Assert.AreEqual("{\n  \"session\": null,\n" + Entry.ReplaceLineEndings("\n"), Report(directory).Stdout);
         Assert.AreEqual("{\n  \"session\": \"run 42/attempt \\\"1\\\" \\\\ 주문 é\",\n  \"gates\": \"off\",\n" + GatesOffEntry.ReplaceLineEndings("\n"),
             ReportIn(directory, Awkward, "--no-gates").Stdout);
-        Assert.AreEqual("{\n  \"session\": null,\n  \"gates\": \"off\",\n" + GatesOffEntry.ReplaceLineEndings("\n"), RunCli("report", "--results", directory, "--no-gates").Stdout);
     });
 
     /// <summary>

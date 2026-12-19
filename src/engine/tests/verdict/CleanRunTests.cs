@@ -7,8 +7,8 @@ namespace Proofmark.Verdict.Tests;
 
 /// <summary>
 /// 깨끗한 실행만 증거로 받는다(#80). CI는 실행마다 새 세션(PROOFMARK_SESSION)으로 테스트를 돌리고 report --session으로 그 세션의 결과만 판정하며,
-/// 종료 코드 0만 받는다(Q439). red 기록은 개발자가 로컬에서 쓰고 커밋한다(`ADR draft-evidence-record`). 그래서 red 단계는 세션 없이, green 단계는
-/// CI처럼 세션으로 돈다.
+/// 종료 코드 0만 받는다(Q439). red 기록은 개발자가 로컬에서 쓰고 커밋한다(`ADR draft-evidence-record`). Q444: 로컬의 red도 세션 하나(proofmark test
+/// --record가 여는 세션, 여기서는 작업대의 세션)로 얻고, 세션 없는 report는 판정하지 않는다(64).
 /// Q442: Proofmark의 분석기(PMG011)가 돌 수 없는 빌드(RunAnalyzers=false, RunAnalyzersDuringBuild=false)의 결과는 증거가 아니다. report --session은
 /// 그 결과를 세지 않는다.
 /// 초안 밖 가정(#80): 분석기를 끈 빌드는 생성기가 빌드 속성(MSBuild의 CompilerVisibleProperty가 넘기는 build_property.RunAnalyzers,
@@ -33,13 +33,13 @@ public sealed class CleanRunTests
                 Assert.IsNull(outcome, $"Precondition: {id} passes after the implementation: {outcome}");
         });
 
-    /// <summary>red는 로컬에서 세션 없이 얻고 기록한다. 결과 폴더는 로컬의 것이고, CI의 green은 빈 결과 폴더에서 시작한다.</summary>
+    /// <summary>red는 로컬에서 작업대의 세션으로 얻고 기록한다. 결과 폴더는 로컬의 것이고, CI의 green은 빈 결과 폴더에서 시작한다.</summary>
     static void LocalRed(Build build, DirectoryInfo project)
     {
         var local = NewDirectory();
         try
         {
-            WithVariable(SessionVariable, null, () => Red(build, local, project));
+            WithVariable(SessionVariable, Harness.Session, () => Red(build, local, project));
         }
         finally
         {
@@ -84,7 +84,7 @@ public sealed class CleanRunTests
     });
 
     /// <summary>
-    /// CI는 따로 띄운 CLI의 종료 코드로 막는다. 세션이 맞을 때만 0이다. 로컬 보기(세션 없음)는 증거가 아니지만 판정은 지금과 같다(Q440).
+    /// CI는 따로 띄운 CLI의 종료 코드로 막는다. 세션이 맞을 때만 0이다. 세션 없는 report는 판정하지 않고 64다(Q444).
     /// </summary>
     [TestMethod]
     [Timeout(300_000, CooperativeCancellation = true)]
@@ -99,7 +99,7 @@ public sealed class CleanRunTests
                  [
                      ("this session", [SessionFlag, Session], 0),
                      ("another session", [SessionFlag, EarlierSession], 2),
-                     ("local view", [], 0),
+                     ("no session", [], 64),
                  ])
         {
             var (exitCode, stdout, stderr) = CliProcess(["report", "--results", results.FullName, "--project", project.FullName, .. flags],
@@ -109,7 +109,7 @@ public sealed class CleanRunTests
         }
     });
 
-    /// <summary>report는 PROOFMARK_SESSION을 읽지 않는다. 증거로 받을 세션은 인자로만 준다. 변수만 있고 --session이 없으면 로컬 보기다.</summary>
+    /// <summary>report는 PROOFMARK_SESSION을 읽지 않는다. 증거로 받을 세션은 인자로만 준다. 변수만 있고 --session이 없으면 판정하지 않는다(Q444).</summary>
     [TestMethod]
     public void Report_reads_the_session_only_from_its_argument() => WithRepository((results, project) =>
     {
@@ -117,9 +117,10 @@ public sealed class CleanRunTests
         GreenIn(Session, green, results);
 
         CliRun run = null!;
-        WithVariable(SessionVariable, Session, () => run = Report(results.FullName, project.FullName));
+        WithVariable(SessionVariable, Session, () => run = RunCli("report", "--results", results.FullName, "--project", project.FullName));
 
-        Assert.AreEqual(System.Text.Json.JsonValueKind.Null, run.Root.GetProperty("session").ValueKind, run.Stdout);
+        Assert.AreEqual(64, run.ExitCode, run.Stdout + run.Stderr);
+        Assert.AreEqual(string.Empty, run.Stdout);
     });
 
     // ---- Q442: 분석기를 끈 빌드 ----

@@ -253,14 +253,23 @@ internal static class Harness
         if (directory.Exists) directory.Delete(recursive: true);
     }
 
-    /// <summary>CLI의 report를 프로세스 안에서 부른다. red 기록을 읽거나 쓸 테스트 프로젝트를 주지 않는다.</summary>
-    public static CliRun Report(string directory) => RunCli("report", "--results", directory);
+    /// <summary>
+    /// 작업대의 세션. 테스트 프로세스는 시작할 때 PROOFMARK_SESSION을 이 값으로 정하고(<see cref="HarnessSession"/>), 작업대의 report는
+    /// --session으로 이 값을 준다. Q444: 세션 없는 report는 판정하지 않으므로(64), 작업대가 돌린 것은 모두 이 세션의 것이다. 테스트 프로세스
+    /// 하나가 proofmark test 한 번에 해당한다. 세션을 다루는 테스트는 변수를 직접 바꾸고 --session을 직접 준다.
+    /// </summary>
+    public const string Session = "harness-session";
+
+    /// <summary>CLI의 report를 프로세스 안에서 부른다. 작업대의 세션으로 판정한다. red 기록을 읽거나 쓸 테스트 프로젝트를 주지 않는다.</summary>
+    public static CliRun Report(string directory) => RunCli("report", "--results", directory, "--session", Session);
 
     /// <summary>
     /// 테스트 프로젝트 폴더(<paramref name="project"/>)를 주고 report를 부른다. CLI는 그 폴더의 .proofmark/red/에서 red 기록을 읽는다.
     /// <paramref name="flags"/>에 --record가 있을 때만 이번 실행에서 단언으로 반증된 실패를 그곳에 red 기록으로 쓴다(Q401).
+    /// <paramref name="flags"/>에 --session이 없으면 작업대의 세션(<see cref="Session"/>)을 준다.
     /// </summary>
-    public static CliRun Report(string directory, string project, params string[] flags) => RunCli(["report", "--results", directory, "--project", project, .. flags]);
+    public static CliRun Report(string directory, string project, params string[] flags) =>
+        RunCli(["report", "--results", directory, "--project", project, .. flags, .. flags.Contains("--session") ? (string[])[] : ["--session", Session]]);
 
     public static CliRun RunCli(params string[] args)
     {
@@ -440,5 +449,20 @@ internal static class Harness
         {
             Delete(directory);
         }
+    }
+}
+
+/// <summary>
+/// 테스트 프로세스를 작업대의 세션 하나로 연다(Q444). 엔진은 파일을 쓸 때 PROOFMARK_SESSION을 읽으므로, 이 값이 테스트가 돌린 모든 property의
+/// 결과에 적힌다. 따로 띄운 자식 프로세스는 이 환경을 물려받는다.
+/// </summary>
+[TestClass]
+public sealed class HarnessSession
+{
+    [AssemblyInitialize]
+    public static void Open(TestContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        Environment.SetEnvironmentVariable(Harness.SessionVariable, Harness.Session);
     }
 }
