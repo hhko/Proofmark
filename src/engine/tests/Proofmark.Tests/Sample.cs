@@ -7,6 +7,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
+using Microsoft.CodeAnalysis.Emit;
 
 namespace Proofmark.Tests;
 
@@ -200,17 +201,24 @@ internal sealed record SampleBuild(Compilation Input, Compilation Output, IReadO
         return passed[0] is string { Length: > 0 } id ? id : throw new AssertFailedException($"The interceptor of {where} passes no constant property ID.");
     }
 
-    /// <summary>오류 없이 컴파일되었는지 보고, 메모리에 내보내 수집 가능한 문맥에 불러온다. Proofmark는 기본 문맥의 것을 함께 쓴다.</summary>
-    public LoadedSample Load()
+    /// <summary>
+    /// 오류 없이 컴파일되었는지 보고, 메모리에 내보내 수집 가능한 문맥에 불러온다. Proofmark는 기본 문맥의 것을 함께 쓴다.
+    /// <paramref name="symbols"/>면 portable PDB를 함께 내보내고 불러온다. 빌드가 PDB를 내는 사용자 프로젝트처럼 스택에 샘플의 파일과 줄이 보인다.
+    /// </summary>
+    public LoadedSample Load(bool symbols = false)
     {
         var errors = Errors;
         Assert.IsEmpty(errors, string.Join("\n", errors));
         using var image = new MemoryStream();
-        var emitted = Output.Emit(image);
+        using var pdb = symbols ? new MemoryStream() : null;
+        var emitted = pdb is null
+            ? Output.Emit(image)
+            : Output.Emit(image, pdb, options: new EmitOptions(debugInformationFormat: DebugInformationFormat.PortablePdb));
         Assert.IsTrue(emitted.Success, string.Join("\n", emitted.Diagnostics));
         image.Position = 0;
+        pdb?.Position = 0;
         var context = new AssemblyLoadContext($"proofmark-sample-{Output.AssemblyName}", isCollectible: true);
-        return new(context, context.LoadFromStream(image));
+        return new(context, context.LoadFromStream(image, pdb));
     }
 }
 
@@ -243,7 +251,10 @@ internal sealed class LoadedSample(AssemblyLoadContext context, Assembly assembl
     }
 
     /// <summary>[Proposition] 메서드를 돌려, 실패 예외가 알리는 property ID를 돌려준다. 샘플의 property는 늘 실패한다.</summary>
-    public string FailingId(string member = "P", string? type = null) => Fail(Proposition(member, type)).PropertyId;
+    public string FailingId(string member = "P", string? type = null) => Failure(member, type).PropertyId;
+
+    /// <summary>[Proposition] 메서드를 돌려 그 실패 예외를 돌려준다. 샘플의 property는 늘 실패한다.</summary>
+    public PropertyFailedException Failure(string member = "P", string? type = null) => Fail(Proposition(member, type));
 
     static PropertyFailedException Fail(MethodInfo method)
     {
