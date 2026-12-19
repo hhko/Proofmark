@@ -1,0 +1,10 @@
+# 변경을 채점하는 파일의 주인. main 보호의 "Require review from Code Owners"와 함께, 이 파일들을 바꾼 PR은 주인이 승인해야 병합됩니다.
+# GitHub는 PR의 기준 브랜치(main)에 있는 이 파일로 판정하므로, PR 안에서 이 파일을 고쳐도 그 PR의 승인 요구는 사라지지 않습니다.
+# 계기와 한계는 docs/governance-holdout.md 53번에 있습니다.
+
+# 검사와 측정 장비, 그리고 그 진입점
+/tools/ @hhko
+/tasks.cs @hhko
+
+# CI 워크플로와 이 파일
+/.github/ @hhko
