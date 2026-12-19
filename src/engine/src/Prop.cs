@@ -424,8 +424,14 @@ internal sealed class PropertyRun
     public PropertyFailedException Conclude()
     {
         if (shrinker is null) throw new InvalidOperationException("No failure was found to conclude.");
-        return Report(failedCase, best, shrinker.Capped ? shrinker.Cap : null, best.Cause.Message != first.Cause.Message ? first : null);
+        return Report(failedCase, best, shrinker.Capped ? shrinker.Cap : null, FirstLine(best.Cause.Message) != FirstLine(first.Cause.Message) ? first : null);
     }
+
+    /// <summary>
+    /// 예외 메시지의 첫 줄(줄 끝을 맞춘 뒤). 처음 실패와 줄인 실패는 이것만 견준다(Q450). 단언 라이브러리(MSTest 4의 Assert.AreEqual 등)는 첫 줄에
+    /// 무엇이 틀렸는지, 다음 줄부터 그 사례의 값을 싣는다. 전체를 견주면 같은 버그도 거의 늘 다른 실패로 보인다.
+    /// </summary>
+    static string FirstLine(string message) => message.ReplaceLineEndings("\n").Split('\n')[0];
 
     /// <summary>
     /// 실패가 생성기(Draw 안)에서 빠져나온 것인가(Q446). 같은 실패는 형식이 같고 처음 실패와 같은 쪽(본문이나 생성기)에서 던진 것이다. 던진 곳(스택)은
