@@ -1,0 +1,63 @@
+{
+  "recordedOn": "win-x64",
+  "entries": [
+    {
+      "property": "NoValueAbove900",
+      "token": "pm1.7p6nmrqaaaaaaaaaaaaacaab34dw6z2oi4",
+      "counterexample": [
+        "991"
+      ]
+    },
+    {
+      "property": "NoValueAbove900",
+      "token": "pm1.7p6nmrqbaaaaaaaaaaaacaabzmdxd66z7u",
+      "counterexample": [
+        "971"
+      ]
+    },
+    {
+      "property": "ListSumBelow60",
+      "token": "pm1.fbewoaiaaaaaaaaaaaaacaaraeiqcbabauareaimaeiqcbabamaoxtxofu",
+      "counterexample": [
+        "[17, 4, 5, 18, 12, 17, 4, 3]"
+      ]
+    },
+    {
+      "property": "ListSumBelow60",
+      "token": "pm1.fbewoaibaaaaaaaaaaaacaataecacaabcmarcaibaejaceybamaq4abm6nvjk",
+      "counterexample": [
+        "[4, 0, 19, 17, 1, 18, 19, 3, 14]"
+      ]
+    },
+    {
+      "property": "DependentPairDiffers",
+      "token": "pm1.o46dj3yaaaaaaaaaaaaacaacauc4wlqugq",
+      "counterexample": [
+        "(5, 5)"
+      ]
+    },
+    {
+      "property": "DependentPairDiffers",
+      "token": "pm1.o46dj3ybaaaaaaaaaaaacaaca4d66cl4hu",
+      "counterexample": [
+        "(7, 7)"
+      ]
+    },
+    {
+      "property": "LabelAndOffsetFitAsync",
+      "token": "pm1.pqpgeoqaaaaaaaaaaaaacaadaeadbzfh5xga",
+      "counterexample": [
+        "beta",
+        "48"
+      ]
+    },
+    {
+      "property": "LabelAndOffsetFitAsync",
+      "token": "pm1.pqpgeoqbaaaaaaaaaaaacaadaiaddzf6ufxq",
+      "counterexample": [
+        "gamma",
+        "49"
+      ]
+    }
+  ]
+}

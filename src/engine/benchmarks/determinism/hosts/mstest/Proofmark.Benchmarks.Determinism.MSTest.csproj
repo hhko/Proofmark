@@ -1,0 +1,17 @@
+<Project Sdk="MSTest.Sdk/4.5.3">
+  <!--
+    측정 장비 src/engine/benchmarks/determinism의 실제 호스트(crit:det.no-ambient, Q436). 제품 코드가 아니다.
+    MSTest(Microsoft.Testing.Platform)로 ../Properties.cs의 property 모음을 돈다. 장비가 dotnet test에 runsettings로 메서드 단위
+    병렬 실행과 병렬 끄기를 바꿔 주고 결과 폴더를 바이트로 비교한다. 어셈블리에 병렬 특성을 두지 않으므로 runsettings가 정한다.
+    튜토리얼처럼 엔진을 프로젝트로 참조하고 생성기를 분석기로 붙이며, InterceptorsNamespaces를 직접 넣는다.
+  -->
+  <PropertyGroup>
+    <RootNamespace>Proofmark.Benchmarks.Determinism.Hosts</RootNamespace>
+    <InterceptorsNamespaces>$(InterceptorsNamespaces);Proofmark.Generated</InterceptorsNamespaces>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../../src/Proofmark.csproj" />
+    <ProjectReference Include="../../../../gen/Proofmark.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <Compile Include="../Properties.cs" Link="Properties.cs" />
+  </ItemGroup>
+</Project>
