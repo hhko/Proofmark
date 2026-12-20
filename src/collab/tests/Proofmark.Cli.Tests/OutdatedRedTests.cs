@@ -64,7 +64,7 @@ public sealed class OutdatedRedTests
         RedAdvice.AssertNone(proven);
     });
 
-    /// <summary>무효인 property가 여럿이어도 안내는 한 번이다(Q410의 안내와 같다).</summary>
+    /// <summary>무효인 property가 여럿이어도 안내는 한 번이다(Q410의 안내와 같다). 어느 property인지는 리포트의 red가 알린다.</summary>
     [TestMethod]
     public void Several_outdated_reds_give_one_piece_of_advice() => InRepository((results, project) =>
     {
@@ -324,48 +324,64 @@ public sealed class OutdatedRedTests
 }
 
 /// <summary>
-/// 표준 오류에서 red 기록의 안내를 찾는다. CLI의 줄(proofmark: 로 시작)만 본다. <c>proofmark test</c>에서는 dotnet test의 출력이 섞이기 때문이다.
-/// 초안 밖 가정(#143): 무효의 안내는 한 줄이고, 리포트의 값과 같은 낱말 outdated가 있어 사용자가 <c>"red": "outdated"</c>인 property와 잇는다.
-/// 기록 없음의 안내는 --record를 말하고 outdated를 말하지 않는 줄이다.
+/// 표준 오류에서 red 기록의 안내를 찾는다. 안내 하나는 proofmark:로 시작하는 머리 줄과, 바로 이어지는 두 칸 들여 쓴 줄들이다. <c>proofmark test</c>에서는
+/// dotnet test의 출력이 섞이지만 안내보다 먼저 끝난다.
+/// 무효의 안내는 머리 줄에 리포트의 값과 같은 낱말 outdated가 있고, 할 일 네 단계가 그 아래에 한 줄씩 있다(Q475, #143). 기록 없음의 안내는 머리 줄에서
+/// --record를 말하고 outdated를 말하지 않는다. 들여 쓴 줄이 없다.
 /// </summary>
 internal static class RedAdvice
 {
     /// <summary>무효인 기록을 다시 얻는 명령(Q475). 두 스위치의 순서는 안내가 정한다.</summary>
     public const string Command = "proofmark test --record --retrofit";
 
-    public static List<string> Outdated(CliRun run) => [.. Lines(run).Where(IsOutdated)];
+    /// <summary>무효의 안내. 안내마다 줄의 목록이고 첫 줄이 머리 줄이다.</summary>
+    public static List<List<string>> Outdated(CliRun run) => [.. Blocks(run).Where(b => IsOutdated(b[0]))];
 
-    public static List<string> Missing(CliRun run) => [.. Lines(run).Where(line => !IsOutdated(line) && line.Contains("--record", StringComparison.Ordinal))];
+    public static List<List<string>> Missing(CliRun run) => [.. Blocks(run).Where(b => !IsOutdated(b[0]) && b[0].Contains("--record", StringComparison.Ordinal))];
 
     /// <summary>
-    /// 무효의 안내 한 줄에 있어야 하는 것(Q475): 왜 무효인가(테스트 프로젝트 안의 property 코드가 red를 기록한 코드와 다르다, 빌드 설정 때문일 수도 있다),
-    /// 어느 property인가, 구현을 어디로 옮기나, 어떻게 다시 red를 얻나(stub, 단언의 반증, <see cref="Command"/>), 왜 retrofit인가.
-    /// 문구는 고정하지 않는다. 한 낱말이 다른 뜻으로 통과하지 않게, 함께 있어야 뜻이 되는 낱말은 한 문장 안에서 본다.
+    /// 무효의 안내(Q475). 머리 줄은 왜 무효인지(테스트 프로젝트 안의 property 코드가 red를 기록한 코드와 다르다)와 어느 property인지, 그 아래 네 단계는 할 일을
+    /// 따라 할 순서대로 한 줄에 하나씩 말한다: 구현을 옮긴다, 단언이 반증할 stub을 둔다, <see cref="Command"/>로 기록한다(이유와 함께), 구현하고 다시 판정한다.
+    /// 빌드 설정만 다른 경우는 단계가 아닌 줄(머리 줄이나 단계의 앞뒤)에 있다. 문구는 고정하지 않고 뜻을 그 자리에서 본다. 다른 줄의 같은 낱말로 통과하지
+    /// 않게 하려는 것이다. 줄의 길이는 재지 않는다.
     /// </summary>
     public static void AssertOutdated(CliRun run)
     {
-        var lines = Outdated(run);
-        Assert.HasCount(1, lines, "One line should say that a red record is outdated.\n" + run.Stderr);
-        var advice = lines[0];
+        var blocks = Outdated(run);
+        Assert.HasCount(1, blocks, "One piece of advice should say that a red record is outdated, however many properties are.\n" + run.Stderr);
+        var lines = blocks[0];
+        var text = string.Join("\n", lines);
+        var head = lines[0];
 
         // 사실: 같은 소스를 다른 빌드 설정으로 빌드해도 해시가 다르므로, 코드를 고쳤다고 단정하면 틀린 말이 된다.
-        HasSentence(advice, "that the code is not the code the red was recorded on", @"differs? from|different from|not the same|no longer match|does(n't| not) match", @"\bcode\b", @"\brecord");
-        Has(advice, @"\bproperty\b", "that the property is part of that code");
-        Has(advice, @"build (configuration|setting|option)|Debug\b.*\bRelease", "that another build configuration can be the cause");
-        foreach (var sentence in Sentences(advice).Where(x => Matches(x, @"\bchanged\b")))
+        HasSentence(head, "that the code is not the code the red was recorded on", @"differs? from|different from|not the same|no longer match|does(n't| not) match", @"\bcode\b", @"\brecord");
+        Has(head, @"\bproperty\b", "that the property is part of that code");
+        Has(head, "test project", "that only the code inside the test project counts");
+        foreach (var sentence in Sentences(text).Where(x => Matches(x, @"\bchanged\b")))
             Assert.IsTrue(Matches(sentence, @"\b(if|may|might|could|can|whether|either|or)\b"), $"The same sources in another build configuration also outdate a record, so the advice must not state that something changed:\n{sentence}");
+        Assert.Contains("\"red\": \"outdated\"", head, "The advice should say how to find the properties in the report.");
 
-        Assert.Contains("\"red\": \"outdated\"", advice, "The advice should say how to find the properties in the report.");
+        var numbers = lines.Select(line => Regex.Match(line, @"^  (\d)\. \S") is { Success: true } step ? step.Groups[1].Value : "").ToList();
+        var first = numbers.IndexOf("1");
+        Assert.AreEqual("1234", string.Concat(numbers), "The advice should have four numbered steps in order, one line each, indented by two spaces.\n" + run.Stderr);
+        CollectionAssert.AreEqual((string[])["1", "2", "3", "4"], numbers.GetRange(first, 4), "Nothing comes between the steps.\n" + run.Stderr);
+        var (move, stub, record, implement) = (lines[first], lines[first + 1], lines[first + 2], lines[first + 3]);
 
-        HasSentence(advice, "to move the implementation out of the test project", @"\bif\b", @"implementation|product code|code under test", "test project",
+        HasSentence(move, "to move the implementation out of the test project if it is there", @"\bif\b", @"implementation|product code|code under test", "test project",
             @"(another|separate|different|own|other) (\w+ )?project|outside (of )?(the|your) test project|out of (the|your) test project");
 
-        HasSentence(advice, "that an assertion must refute the property; a stub that throws gives no red", @"\bassertion", "refut|fail");
-        Has(advice, @"\bstub", "to run the tests on a stub");
-        Assert.HasCount(Regex.Count(advice, "--record"), Regex.Matches(advice, "--record --retrofit|--retrofit --record"), "Every --record in the advice comes with --retrofit:\n" + advice);
-        Has(advice, "proofmark test (--record --retrofit|--retrofit --record)", "to record the red again with " + Command);
-        HasSentence(advice, "why the red is a retrofit: the implementation exists already", "retrofit",
+        Has(stub, @"\bstub", "to put a stub in place of the implementation");
+        HasSentence(stub, "that an assertion must refute the property; a stub that throws gives no red", @"\bassertion", "refut|fail");
+
+        Has(record, "proofmark test (--record --retrofit|--retrofit --record)", "to record the red again with " + Command);
+        HasSentence(record, "why the red is a retrofit: the implementation exists already",
             @"implementation\b.*\b(already|exists|existed|came (first|before|earlier))\b|\balready\b.*\bimplement");
+
+        HasSentence(implement, "to implement again and run the tests", "implement", "proofmark test");
+
+        Assert.HasCount(1, lines.Where(line => line.Contains("--record", StringComparison.Ordinal)), "Only the third step records.\n" + text);
+        HasSentence(string.Join("\n", lines.Where((_, i) => numbers[i].Length == 0)), "outside the steps, what to do when only the build configuration differs",
+            "build (configuration|setting|option)", @"\brun\b|\bbuild\b.*\bin\b", @"\brecorded\b");
         Assert.DoesNotContain("--retrofit", run.Stdout, "The advice belongs on the standard error.");
     }
 
@@ -374,7 +390,9 @@ internal static class RedAdvice
     /// </summary>
     public static void AssertMissing(CliRun run)
     {
-        var lines = string.Join("\n", Missing(run));
+        var blocks = Missing(run);
+        foreach (var block in blocks) Assert.HasCount(1, block, "The steps belong to the outdated advice, not to this one.\n" + run.Stderr);
+        var lines = string.Join("\n", blocks.Select(block => block[0]));
         Has(lines, "before the implementation", "to get the red before the implementation");
         Has(lines, "violat|break", "to write a stub that violates the property (Q410)");
         Assert.DoesNotContain("--retrofit", lines, "The implementation may not exist yet, so a first red is no retrofit.");
@@ -388,8 +406,25 @@ internal static class RedAdvice
 
     static bool IsOutdated(string line) => line.Contains("outdated", StringComparison.OrdinalIgnoreCase);
 
-    static IEnumerable<string> Lines(CliRun run) =>
-        run.Stderr.Split('\n').Select(line => line.TrimEnd('\r')).Where(line => line.StartsWith("proofmark:", StringComparison.Ordinal));
+    static List<List<string>> Blocks(CliRun run)
+    {
+        List<List<string>> blocks = [];
+        var open = false;
+        foreach (var line in run.Stderr.Split('\n').Select(line => line.TrimEnd('\r')))
+        {
+            if (line.StartsWith("proofmark:", StringComparison.Ordinal)) blocks.Add([line]);
+            else if (open && line.StartsWith("  ", StringComparison.Ordinal)) blocks[^1].Add(line);
+            else
+            {
+                open = false;
+                continue;
+            }
+
+            open = true;
+        }
+
+        return blocks;
+    }
 
     static string[] Sentences(string text) => Regex.Split(text, @"(?<=[.;])\s+");
 
