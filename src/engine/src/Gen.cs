@@ -245,7 +245,7 @@ public static class Gen
 
     static ulong Offset(Drawer d, ulong bound) => d.Choose(bound, random => Magnitude(random, bound));
 
-    /// <summary>새로 뽑을 때 경계값을 고르는 비율(백분율). 값은 가설이고 축소 벤치마크로 다시 본다.</summary>
+    /// <summary>새로 뽑을 때 경계값을 고르는 비율(백분율). 값은 가설이다. 축소 벤치마크에서 0, 5, 20, 40과 견주고 그대로 두었다(Q482). 한 벤치마크에 맞추지 않도록 #163에서 다시 정한다.</summary>
     const ulong BoundaryPercent = 10;
 
     /// <summary>새로 뽑을 때 가장 단순한 값 가까이의 작은 값을 고르는 비율(백분율)과 그 범위. 값은 가설이다.</summary>

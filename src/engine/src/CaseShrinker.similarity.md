@@ -50,3 +50,30 @@
 - 이름 `Shrinker`(`CaseShrinker`), `Shortlex`, `Region`: `Shrinker`와 shortlex는 PBT와 순서론의 일반 용어이고, 원본은 shortlex를 docstring에서만 쓴다(`shrinker.py:305`, `333`). `Region`은 원본에서 지역 변수 `regions_to_delete`와 `Ordering`의 메서드 이름 `sort_regions`에만 나오고 구간 형식의 이름은 `Span`이다. 필드 `Start`/`End`/`Depth`는 `Choices.similarity.md`에서 본 대로 구간의 정의에서 나온다. `Kind`는 원본의 `label`과 이름이 다르다.
 
 권고(의무 아님): `LowerTogether`의 출처를 설계 노트나 커밋 본문에 적는다. 그 밖에는 없다.
+
+## 재검토(2026-12-20)
+
+리뷰어: 별도 에이전트(Claude Opus 5.5). 이 코드를 쓰지 않았고 고치지도 않았다
+비교한 우리 코드: 커밋 3dba26565eab2f4d62ddfff2d73df7c726496489
+원본: reference/copyleft/hypothesis 커밋 29d9e1d8226a72a41db70cf5950b17f2626d9bf2 (첫 검토와 같다. `git rev-parse HEAD`로 확인)
+
+**바뀐 것:** `git diff 064b800 HEAD -- src/engine/src/CaseShrinker.cs`. 코드를 바꾼 커밋은 5599091 하나다. 후보 상한을 속성 `Cap`으로 두고, 상한에 닿았을 때 낼 후보가 더 있었는지를 `Capped`에 적는다 (`CaseShrinker.cs:93-113`). 패스, 순서, 상수는 그대로다.
+
+**비교한 것:** 바뀐 곳만이 아니라 `CaseShrinker.cs` 전체를 원본 `shrinker.py` 전체, `shrinking/common.py`, `shrinking/integer.py`, `shrinking/ordering.py`, `junkdrawer.py`의 `find_integer`, `engine.py`의 멈춤 처리와 처음부터 다시 견주었다. 두 쪽의 식별자를 낱말로 뽑아 겹침도 보았다. 겹치는 이름은 일반 낱말(`improvements`, `replacement`, `shorter` 등)과 아래의 shortlex뿐이다.
+
+| 곳 | 우리 코드 | 원본 | 판정 |
+|---|---|---|---|
+| 상한에서 멈춤(새 코드) | 돌린 후보의 수를 센다. 상한에서 반복자를 한 번 더 넘겨 보아 남은 후보가 있었을 때만 `Capped` (`CaseShrinker.cs:93-113`) | 성공한 축소 500번, 300초, 마지막 개선 뒤 호출 수로 멈추고 예외(`StopShrinking`, `RunIsComplete`)로 빠져나간다. 남은 일이 있었는지 보지 않는다 (`shrinker.py:489`, `542-544`, `engine.py:809-826`) | 닮지 않음 |
+| 둘 함께 낮추기 | `LowerTogether`: 모든 짝에서 작은 쪽 값을 공통 양으로 잡고, 차를 지킨 채 그 양을 0 쪽으로 줄인다 (`CaseShrinker.cs:329-352`) | 첫 검토가 견준 `lower_integers_together`(`shrinker.py:1735-1767`) 말고 `lower_common_node_offset`(`shrinker.py:1251-1329`)도 같은 일을 한다. 값이 바뀐 노드들의 최소 거리를 공통 양으로 잡아 함께 줄인다 | 아이디어만 같음 (아래) |
+| 성공하면 같은 자리 | `RemoveRuns`의 안쪽 반복: 지워 보고 안 되면 자리를 하나 옮긴다 (`CaseShrinker.cs:187-197`) | `Shrinker` docstring의 설명용 예제가 선택 하나를 지우는 같은 꼴의 반복문이다 (`shrinker.py:377-383`). 실제 지우기 패스(`_node_program`)는 다른 구조다 | 아이디어만 같음 (아래) |
+
+**첫 검토에서 바로잡을 것** (앞 절은 고치지 않고 여기에 적는다):
+
+- 첫 검토는 `lower_common_node_offset`을 다루지 않았다. 공통 양을 "두 값 가운데 작은 쪽"으로 잡고 나머지를 지킨 채 줄이는 계산이 `LowerTogether`와 같아서, `lower_integers_together`보다 이쪽이 더 가깝다. 그 계산은 차를 지키면서 둘을 0까지 낮추려면 하나로 정해진다. 표현은 다르다. 원본은 값 축소가 성공한 뒤 그동안 바뀐 노드를 추적해 개수 제한 없이 한꺼번에 낮추고, `Integer.shrink`를 양과 음 두 방향으로 부른다. 우리는 추적 없이 모든 짝을 거리 순으로 돌고, 한 칸을 먼저 본 뒤 이분 탐색하며, 다른 후보가 자리를 바꿨는지 `Lowered`가 검사한다. 우리 쪽 출처는 실험의 구현 일지 1번(difference-2가 차를 유지하며 4씩만 줄던 실행)에 있다.
+- 첫 검토는 원본이 shortlex를 docstring에서만 쓴다고 적었으나, `engine.py:123`에 `shortlex` 함수가 있다. 길이와 값의 짝을 돌려주는 한 줄이고 우리는 `Compare` 메서드를 가진 형식이다. shortlex는 순서론의 일반 용어이므로 판정은 그대로다.
+
+반복문의 꼴은 탐욕적으로 하나씩 지우는 축소에서 흔한 관용구다. 우리 쪽은 지우는 길이가 8, 4, 2, 1이고, 한 자리에서 후보를 여럿 낼 수 있고(`Remove`), 본문을 부르지 않고 후보만 내므로 예제를 옮긴 것으로 보지 않는다.
+
+**결론:** 표현이 닮아 다시 써야 할 곳은 없다. 가장 가까운 곳은 `LowerTogether`와 `lower_common_node_offset`, `ClearRanges`와 `try_trivial_spans`(첫 검토의 판정과 같다)이고, 둘 다 아이디어만 같다.
+
+**확인하지 못한 것:** 설계 노트가 출처로 든 ECOOP 2020 논문은 열지 않았다. 머리말의 "원본 소스는 열지 않았다"는 코드만 보고 확인할 수 없다.

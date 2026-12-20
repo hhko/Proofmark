@@ -738,9 +738,16 @@ public sealed partial class GeneratorDiagnosticTests
         Assert.Contains(property, noCall[0].GetMessage(CultureInfo.InvariantCulture), shape);
     }
 
-    /// <summary>규칙은 모두 오류이고 기본으로 켜져 있으며, 출시 전 목록(AnalyzerReleases.Unshipped.md)에 같은 순서로 있다. 옛 PMG001은 없다.</summary>
+    /// <summary>0.1.0이 사용자에게 처음 낸 규칙. 출시한 버전의 기록이므로 나중에 규칙을 더하거나 없애도 고치지 않는다.</summary>
+    static readonly string[] RulesShippedIn010 = ["PMG001", "PMG002", "PMG003", "PMG004", "PMG005", "PMG006", "PMG007", "PMG008", "PMG009", "PMG010", "PMG011", "PMG012"];
+
+    /// <summary>
+    /// 규칙은 모두 오류이고 기본으로 켜져 있으며, 출시 목록에 같은 순서로 있다. 0.1.0의 규칙은 AnalyzerReleases.Shipped.md의 그 버전 제목
+    /// 아래에 있다. 두 파일의 새 규칙을 이어 붙이고 없앤 규칙을 빼면 서술자와 같다. 그래서 출시한 규칙이 Unshipped에 남으면 실패하고,
+    /// 다음 버전의 새 규칙은 Unshipped에 있어도 된다. 옛 PMG001은 없다.
+    /// </summary>
     [TestMethod]
-    public void Rules_are_errors_listed_as_unshipped()
+    public void Rules_are_errors_listed_by_release()
     {
         var descriptors = Sample.Descriptors().Where(d => d.Id.StartsWith("PMG", StringComparison.Ordinal)).ToList();
         CollectionAssert.AreEqual(AllRules, descriptors.Select(d => d.Id).ToList());
@@ -750,10 +757,37 @@ public sealed partial class GeneratorDiagnosticTests
             Assert.IsTrue(descriptor.IsEnabledByDefault, descriptor.Id);
         }
 
-        var unshipped = File.ReadAllLines(Path.Combine(PackageTests.RepositoryRoot(), "src", "engine", "gen", "AnalyzerReleases.Unshipped.md"));
-        List<string> listed = [.. unshipped.Select(l => ReleaseRow().Match(l)).Where(m => m.Success).Select(m => m.Groups["id"].Value)];
-        CollectionAssert.AreEqual(AllRules, listed);
-        Assert.IsFalse(unshipped.Any(l => l.Contains("줄 범위", StringComparison.Ordinal)), "The old PMG001 (overlapping line ranges) is gone.");
+        var shipped = ReleaseLines("AnalyzerReleases.Shipped.md");
+        var unshipped = ReleaseLines("AnalyzerReleases.Unshipped.md");
+        var shippedRows = ReleaseRows(shipped);
+        CollectionAssert.AreEqual(RulesShippedIn010, shippedRows.Where(r => r is { Release: "0.1.0", Section: "New Rules" }).Select(r => r.Id).ToList(),
+            "AnalyzerReleases.Shipped.md must list the rules of 0.1.0 under '## Release 0.1.0' and '### New Rules'");
+
+        List<(string? Release, string? Section, string Id)> rows = [.. shippedRows, .. ReleaseRows(unshipped)];
+        var removed = rows.Where(r => r.Section == "Removed Rules").Select(r => r.Id).ToHashSet();
+        CollectionAssert.AreEqual(AllRules, rows.Where(r => r.Section == "New Rules" && !removed.Contains(r.Id)).Select(r => r.Id).ToList(),
+            "The shipped rules followed by the unshipped ones must be the rules in code, each listed once");
+        Assert.IsFalse(shipped.Concat(unshipped).Any(l => l.Contains("줄 범위", StringComparison.Ordinal)), "The old PMG001 (overlapping line ranges) is gone.");
+    }
+
+    static string[] ReleaseLines(string file) => File.ReadAllLines(Path.Combine(PackageTests.RepositoryRoot(), "src", "engine", "gen", file));
+
+    /// <summary>출시 목록의 규칙 줄과 그 줄이 속한 버전("## Release" 제목)과 절("###" 제목).</summary>
+    static List<(string? Release, string? Section, string Id)> ReleaseRows(string[] lines)
+    {
+        const string release = "## Release ";
+        const string section = "### ";
+        List<(string? Release, string? Section, string Id)> rows = [];
+        string? currentRelease = null;
+        string? currentSection = null;
+        foreach (var line in lines)
+        {
+            if (line.StartsWith(release, StringComparison.Ordinal)) (currentRelease, currentSection) = (line[release.Length..].Trim(), null);
+            else if (line.StartsWith(section, StringComparison.Ordinal)) currentSection = line[section.Length..].Trim();
+            else if (ReleaseRow().Match(line) is { Success: true } row) rows.Add((currentRelease, currentSection, row.Groups["id"].Value));
+        }
+
+        return rows;
     }
 
     /// <summary>
