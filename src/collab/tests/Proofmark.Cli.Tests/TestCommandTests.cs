@@ -4,7 +4,7 @@ using static Proofmark.Cli.Tests.Harness;
 namespace Proofmark.Cli.Tests;
 
 /// <summary>
-/// Q444: 이번 실행은 proofmark test가 연다. <c>proofmark test [--record] [--results &lt;폴더&gt;] [-- &lt;dotnet test 인자&gt;]</c>는 새 세션 값을 만들어
+/// Q444: 이번 실행은 proofmark test가 연다. <c>proofmark test [--record [--retrofit]] [--results &lt;폴더&gt;] [-- &lt;dotnet test 인자&gt;]</c>는 새 세션 값을 만들어
 /// PROOFMARK_SESSION으로 정한 채 <c>dotnet test</c>를 돌리고, <c>report --session &lt;그 값&gt;</c>과 똑같이 판정한다. 같은 JSON(맨 앞 "session"이 그 값)을
 /// 표준 출력에 쓰고 같은 종료 코드(0, 1, 2)를 낸다. 세션 없는 report는 판정하지 않는다(SessionTests). 에이전트가 로컬에서 돌리는 고리가 지난 실행의
 /// 통과를 보지 않게 하려는 것이다.
@@ -14,7 +14,7 @@ namespace Proofmark.Cli.Tests;
 /// <item>--results가 있으면 PROOFMARK_RESULTS로 그 폴더를 정하고 그 폴더를 판정한다. 없을 때의 폴더는 구현이 정한다.</item>
 /// <item>세션 값은 호출마다 새것이고 비지 않는다. 환경에 PROOFMARK_SESSION이 이미 있어도 쓰지 않는다.</item>
 /// <item>dotnet test의 출력은 표준 오류로 보낸다. 표준 출력은 리포트 JSON 하나뿐이다. 실패의 재현 명령 줄도 표준 오류에 보인다.</item>
-/// <item>test가 받는 인자는 --record와 --results뿐이다. 그 밖의 인자(--session, --project 포함)를 <c>--</c> 앞에 주거나, 값 없는 --results, 두 번 준
+/// <item>test가 받는 인자는 --record, --retrofit(--record와 함께만, Q475), --results뿐이다. 그 밖의 인자(--session, --project 포함)를 <c>--</c> 앞에 주거나, 값 없는 --results, 두 번 준
 /// 인자는 dotnet test를 돌리지 않고 64다.</item>
 /// </list>
 /// 실제 작은 저장소(제품 프로젝트와 MSTest 테스트 프로젝트)를 임시 폴더에 만들어 진짜 dotnet test로 돌린다. 저장소의 엔진과 생성기를 프로젝트로 참조하고,
@@ -205,7 +205,50 @@ public sealed class TestCommandTests
         return session.GetString()!;
     }
 
-    /// <summary>test의 사용법 오류. dotnet test를 돌리기 전에 64로 끝나고 리포트를 쓰지 않는다.</summary>
+    /// <summary>
+    /// Q475: 이미 구현한 뒤 stub으로 되돌려 얻은 red를 test도 retrofit으로 기록한다. report와 같이 스위치의 순서는 상관없다. 기록에는 "retrofit": true가,
+    /// 구현한 뒤의 리포트에는 "red": "retrofit"이 나온다. dotnet test가 두 번 돈다.
+    /// </summary>
+    [TestMethod]
+    [Timeout(900_000, CooperativeCancellation = true)]
+    public void Test_records_a_retrofit_red()
+    {
+        var root = Directory.CreateTempSubdirectory("proofmark-test-command-");
+        try
+        {
+            var tests = Repository.Create(root.FullName);
+
+            var red = RunCli("test", "--retrofit", "--record", "--", "--project", tests, "-p:Stub=true");
+
+            Assert.AreEqual(1, red.ExitCode, red.Stderr);
+            var records = Directory.GetFiles(Path.Combine(tests, ".proofmark", "red"));
+            Assert.HasCount(2, records, red.Stderr);
+            foreach (var file in records)
+            {
+                using var record = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(file));
+                Assert.IsTrue(record.RootElement.TryGetProperty("retrofit", out var mark) && mark.ValueKind == System.Text.Json.JsonValueKind.True, File.ReadAllText(file));
+            }
+
+            var green = RunCli("test", "--", "--project", tests);
+
+            foreach (var id in (string[])[Sum, Zero])
+            {
+                Assert.AreEqual(Proven, green.Verdict(id), green.Stdout + green.Stderr);
+                Assert.AreEqual("retrofit", green.Entry(id).GetProperty("red").GetString(), green.Stdout);
+            }
+
+            Assert.AreEqual(0, green.ExitCode, green.Stderr);
+        }
+        finally
+        {
+            Delete(root);
+        }
+    }
+
+    /// <summary>
+    /// test의 사용법 오류. dotnet test를 돌리기 전에 64로 끝나고 리포트를 쓰지 않는다. --retrofit은 report처럼 --record와 함께만, 한 번만 쓴다(Q475).
+    /// <c>--</c> 뒤의 --record는 dotnet test의 것이므로 세지 않는다.
+    /// </summary>
     [TestMethod]
     [DataRow("test", "--results")]
     [DataRow("test", "--results", "")]
@@ -215,6 +258,10 @@ public sealed class TestCommandTests
     [DataRow("test", "--session", "s")]
     [DataRow("test", "--project", "tests/Shop.Tests")]
     [DataRow("test", "--results", "--", "--project", "p")]
+    [DataRow("test", "--retrofit")]
+    [DataRow("test", "--retrofit", "--results", "a")]
+    [DataRow("test", "--record", "--retrofit", "--retrofit")]
+    [DataRow("test", "--retrofit", "--", "--record")]
     public void Test_usage_errors_exit_64(params string[] args)
     {
         var run = RunCli(args);
@@ -222,16 +269,20 @@ public sealed class TestCommandTests
         Assert.AreEqual(64, run.ExitCode, run.Stderr);
         Assert.AreEqual(string.Empty, run.Stdout);
         Assert.IsFalse(string.IsNullOrWhiteSpace(run.Stderr));
+        Assert.DoesNotContain("proofmark: session", run.Stderr, "A usage error ends before a session opens and dotnet test runs.");
     }
 
-    /// <summary>사용법 줄은 두 명령을 모두 보인다.</summary>
+    /// <summary>사용법 줄은 두 명령을 모두 보인다. test의 줄도 --retrofit을 보인다(Q475).</summary>
     [TestMethod]
     public void Usage_shows_the_test_command()
     {
         var run = RunCli("frobnicate");
 
         Assert.AreEqual(64, run.ExitCode);
-        StringAssert.Contains(run.Stderr, "proofmark test");
+        var usage = run.Stderr.Split('\n').Where(line => line.Contains("proofmark test", StringComparison.Ordinal)).ToList();
+        Assert.HasCount(1, usage, run.Stderr);
+        StringAssert.Contains(usage[0], "--record");
+        StringAssert.Contains(usage[0], "--retrofit", "proofmark test takes --retrofit with --record.\n" + run.Stderr);
     }
 
     /// <summary>

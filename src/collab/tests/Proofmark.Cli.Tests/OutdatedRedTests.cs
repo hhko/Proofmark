@@ -25,9 +25,9 @@ public sealed class OutdatedRedTests
     const string ZeroBody = "d => { var a = d.Draw(Gen.Int(1, 100)); Assert.AreEqual(a, Order.Add(a, 0)); }";
 
     /// <summary>
-    /// 이슈의 사례. 구현이 테스트 프로젝트 안에 있어, stub에서 red를 기록하고 구현하면 기록이 무효가 된다. 안내는 무엇이 바뀌었는지와 할 일을 알리고,
+    /// 이슈의 사례. 구현이 테스트 프로젝트 안에 있어, stub에서 red를 기록하고 구현하면 기록이 무효가 된다. 안내는 왜 무효인지와 할 일을 알리고,
     /// 이미 한 일(구현 전에 red를 기록하라)은 알리지 않는다. 통과한 실행에 --record를 주어도 쓸 red가 없으므로 같은 안내가 나온다.
-    /// 안내대로 구현을 다른 프로젝트로 옮겨 stub에서 다시 red를 기록하면, 구현한 뒤 증명됨(0)이고 안내가 사라진다.
+    /// 안내대로 구현을 다른 프로젝트로 옮겨 stub에서 다시 red를 기록하면(<see cref="RedAdvice.Command"/>), 구현한 뒤 증명됨(0)이고 안내가 사라진다.
     /// </summary>
     [TestMethod]
     [DataRow(false, DisplayName = "report")]
@@ -56,7 +56,7 @@ public sealed class OutdatedRedTests
 
             """.ReplaceLineEndings("\n"), run.Stdout, "Only the advice on the standard error changes.");
 
-        RecordRed(OutsideTestProject(Stub, (Sum, SumBody)), results, project);
+        RecordRed(OutsideTestProject(Stub, (Sum, SumBody)), results, project, "--retrofit");
         var proven = Judge(OutsideTestProject(Impl, (Sum, SumBody)), results, project, flags);
 
         Assert.AreEqual(Proven, proven.Verdict(Sum), "Following the advice must lead to proven.\n" + proven.Stdout);
@@ -197,35 +197,33 @@ public sealed class OutdatedRedTests
         RecordRed(InTestProject(Stub, (Sum, SumBody)), results, project);
         var first = Judge(InTestProject(Impl, (Sum, SumBody)), results, project);
 
-        var throwing = Judge(OutsideTestProject("throw new NotImplementedException()", (Sum, SumBody)), results, project, "--record");
+        var throwing = Judge(OutsideTestProject("throw new NotImplementedException()", (Sum, SumBody)), results, project, "--record", "--retrofit");
         var again = Judge(OutsideTestProject(Impl, (Sum, SumBody)), results, project);
 
         Assert.AreEqual("failed", throwing.Verdict(Sum), "Precondition: the property fails on the stub, as the advice asks.\n" + throwing.Stdout);
         Assert.AreEqual("outdated", RedOf(again, Sum), "Precondition: a thrown NotImplementedException is no red, so the old record stays.\n" + again.Stdout);
         RedAdvice.AssertOutdated(first);
-        StringAssert.Matches(RedAdvice.Outdated(first).Single(), new Regex("assert|refut|wrong value", RegexOptions.IgnoreCase),
-            "Following the advice with a stub that throws leads back to the same advice. It should say that an assertion must refute the property.");
     });
 
     /// <summary>
-    /// 공격(#143, 안내를 그대로 따라 하기): 이미 있던 구현에서 얻은 red(retrofit)가 무효가 된 뒤, 안내대로 다시 기록해도 retrofit 표시가 남는다.
-    /// 구현은 여전히 red보다 먼저 있었으므로, 표시가 사라지면 리뷰어는 구현 전에 얻은 red로 읽는다(`ADR 0023`). 안내가 --retrofit을 알리거나, 기록이 앞의 표시를
-    /// 이어받거나 어느 쪽이어도 된다. 안내가 --retrofit을 말하면 이 테스트도 그대로 준다.
+    /// Q475: 무효 안내는 property가 통과할 때만 나오므로 구현이 이미 있다. 그 뒤 stub으로 되돌려 얻은 red는 retrofit이다(`ADR 0023`). 앞의 기록이 구현 전의
+    /// red였든 retrofit이었든 안내는 같고, 따라 하면 리포트에 retrofit으로 남는다. 표시가 없으면 리뷰어는 구현 전에 얻은 red로 읽는다.
     /// </summary>
     [TestMethod]
-    public void Following_the_advice_keeps_the_retrofit_mark() => InRepository((results, project) =>
+    [DataRow(false, DisplayName = "the old record came before the implementation")]
+    [DataRow(true, DisplayName = "the old record was a retrofit")]
+    public void Following_the_advice_marks_the_new_red_as_a_retrofit(bool wasRetrofit) => InRepository((results, project) =>
     {
-        RecordRed(InTestProject(Stub, (Sum, SumBody)), results, project, "--retrofit");
+        RecordRed(InTestProject(Stub, (Sum, SumBody)), results, project, wasRetrofit ? ["--retrofit"] : []);
         var run = Judge(InTestProject(Impl, (Sum, SumBody)), results, project);
         Assert.AreEqual("outdated", RedOf(run, Sum), run.Stdout);
-        RedAdvice.AssertOutdated(run);
-        string[] advised = RedAdvice.Outdated(run).Single().Contains("--retrofit", StringComparison.Ordinal) ? ["--retrofit"] : [];
 
-        RecordRed(OutsideTestProject(Stub, (Sum, SumBody)), results, project, advised);
+        RecordRed(OutsideTestProject(Stub, (Sum, SumBody)), results, project, "--retrofit");
         var proven = Judge(OutsideTestProject(Impl, (Sum, SumBody)), results, project);
 
         Assert.AreEqual(0, proven.ExitCode, proven.Stderr);
-        Assert.AreEqual("retrofit", RedOf(proven, Sum), "The implementation still came before the red, but the report no longer says so.\n" + proven.Stdout);
+        Assert.AreEqual("retrofit", RedOf(proven, Sum), proven.Stdout);
+        RedAdvice.AssertOutdated(run);
     });
 
     /// <summary>
@@ -332,35 +330,54 @@ public sealed class OutdatedRedTests
 /// </summary>
 internal static class RedAdvice
 {
+    /// <summary>무효인 기록을 다시 얻는 명령(Q475). 두 스위치의 순서는 안내가 정한다.</summary>
+    public const string Command = "proofmark test --record --retrofit";
+
     public static List<string> Outdated(CliRun run) => [.. Lines(run).Where(IsOutdated)];
 
     public static List<string> Missing(CliRun run) => [.. Lines(run).Where(line => !IsOutdated(line) && line.Contains("--record", StringComparison.Ordinal))];
 
     /// <summary>
-    /// 무효의 안내 한 줄에 있어야 하는 것: 무엇이 바뀌었나(테스트 프로젝트 안의 property 코드), 구현을 어디로 옮기나, 무엇으로 다시 red를 얻나.
-    /// 구현이 통과하는 채로 --record를 주면 기록할 red가 없으므로, stub에서(또는 실패하는 채로) 돌리라는 말까지 있어야 안내를 따라 해 증명됨에 닿는다.
+    /// 무효의 안내 한 줄에 있어야 하는 것(Q475): 왜 무효인가(테스트 프로젝트 안의 property 코드가 red를 기록한 코드와 다르다, 빌드 설정 때문일 수도 있다),
+    /// 어느 property인가, 구현을 어디로 옮기나, 어떻게 다시 red를 얻나(stub, 단언의 반증, <see cref="Command"/>), 왜 retrofit인가.
+    /// 문구는 고정하지 않는다. 한 낱말이 다른 뜻으로 통과하지 않게, 함께 있어야 뜻이 되는 낱말은 한 문장 안에서 본다.
     /// </summary>
     public static void AssertOutdated(CliRun run)
     {
         var lines = Outdated(run);
         Assert.HasCount(1, lines, "One line should say that a red record is outdated.\n" + run.Stderr);
         var advice = lines[0];
-        Has(advice, "chang|differ", "that code changed");
-        Has(advice, "propert", "that the property and the code it reaches are what the record is bound to");
-        Has(advice, "test project", "that only the code inside the test project counts");
-        Has(advice, @"implementation|product code|code under test", "what to move");
-        Has(advice, @"(another|separate|different|own|other) (\w+ )?project|outside (of )?(the|your) test project|out of (the|your) test project", "to keep the implementation in another project");
-        Has(advice, "--record", "how to record the red again");
-        Has(advice, @"stub|fail|refut|before (the|you) implement|without the implementation", "that a red needs a failing run, not the finished implementation");
-        Assert.DoesNotContain("chang", run.Stdout, "The advice belongs on the standard error.");
+
+        // 사실: 같은 소스를 다른 빌드 설정으로 빌드해도 해시가 다르므로, 코드를 고쳤다고 단정하면 틀린 말이 된다.
+        HasSentence(advice, "that the code is not the code the red was recorded on", @"differs? from|different from|not the same|no longer match|does(n't| not) match", @"\bcode\b", @"\brecord");
+        Has(advice, @"\bproperty\b", "that the property is part of that code");
+        Has(advice, @"build (configuration|setting|option)|Debug\b.*\bRelease", "that another build configuration can be the cause");
+        foreach (var sentence in Sentences(advice).Where(x => Matches(x, @"\bchanged\b")))
+            Assert.IsTrue(Matches(sentence, @"\b(if|may|might|could|can|whether|either|or)\b"), $"The same sources in another build configuration also outdate a record, so the advice must not state that something changed:\n{sentence}");
+
+        Assert.Contains("\"red\": \"outdated\"", advice, "The advice should say how to find the properties in the report.");
+
+        HasSentence(advice, "to move the implementation out of the test project", @"\bif\b", @"implementation|product code|code under test", "test project",
+            @"(another|separate|different|own|other) (\w+ )?project|outside (of )?(the|your) test project|out of (the|your) test project");
+
+        HasSentence(advice, "that an assertion must refute the property; a stub that throws gives no red", @"\bassertion", "refut|fail");
+        Has(advice, @"\bstub", "to run the tests on a stub");
+        Assert.HasCount(Regex.Count(advice, "--record"), Regex.Matches(advice, "--record --retrofit|--retrofit --record"), "Every --record in the advice comes with --retrofit:\n" + advice);
+        Has(advice, "proofmark test (--record --retrofit|--retrofit --record)", "to record the red again with " + Command);
+        HasSentence(advice, "why the red is a retrofit: the implementation exists already", "retrofit",
+            @"implementation\b.*\b(already|exists|existed|came (first|before|earlier))\b|\balready\b.*\bimplement");
+        Assert.DoesNotContain("--retrofit", run.Stdout, "The advice belongs on the standard error.");
     }
 
-    /// <summary>기록 없음의 안내: 구현 전에 red를 얻으라는 말과, 어기는 stub을 쓰라는 말(Q410).</summary>
+    /// <summary>
+    /// 기록 없음의 안내: 구현 전에 red를 얻으라는 말과, 어기는 stub을 쓰라는 말(Q410). 아직 구현 전일 수 있으므로 retrofit으로 기록하라고 하지 않는다(Q475).
+    /// </summary>
     public static void AssertMissing(CliRun run)
     {
         var lines = string.Join("\n", Missing(run));
         Has(lines, "before the implementation", "to get the red before the implementation");
         Has(lines, "violat|break", "to write a stub that violates the property (Q410)");
+        Assert.DoesNotContain("--retrofit", lines, "The implementation may not exist yet, so a first red is no retrofit.");
     }
 
     public static void AssertNone(CliRun run)
@@ -374,6 +391,14 @@ internal static class RedAdvice
     static IEnumerable<string> Lines(CliRun run) =>
         run.Stderr.Split('\n').Select(line => line.TrimEnd('\r')).Where(line => line.StartsWith("proofmark:", StringComparison.Ordinal));
 
+    static string[] Sentences(string text) => Regex.Split(text, @"(?<=[.;])\s+");
+
+    static bool Matches(string text, string pattern) => Regex.IsMatch(text, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
     static void Has(string text, string pattern, string what) =>
-        Assert.IsTrue(Regex.IsMatch(text, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant), $"The advice should say {what} (/{pattern}/), but it is:\n{text}");
+        Assert.IsTrue(Matches(text, pattern), $"The advice should say {what} (/{pattern}/), but it is:\n{text}");
+
+    /// <summary>모든 모양이 한 문장(마침표나 쌍반점까지) 안에 있다.</summary>
+    static void HasSentence(string text, string what, params string[] patterns) =>
+        Assert.IsTrue(Sentences(text).Any(sentence => patterns.All(p => Matches(sentence, p))), $"The advice should say {what} (one sentence with /{string.Join("/ and /", patterns)}/), but it is:\n{text}");
 }
