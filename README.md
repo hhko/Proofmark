@@ -1,6 +1,7 @@
 # Proofmark
 
 [![CI](https://github.com/hhko/Proofmark/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/hhko/Proofmark/actions/workflows/ci.yml)
+[![Line coverage](https://hhko.github.io/Proofmark/coverage/badge.svg)](https://hhko.github.io/Proofmark/coverage/)
 
 > 요구사항이 증명되기 전에는 끝난 것이 아니다.
 

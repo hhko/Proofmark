@@ -344,6 +344,8 @@
 - [Q499](repository.md#q499) 마일스톤을 닫기 전의 코드 리뷰
 - [Q500](repository.md#q500) 공격과 고침의 되풀이를 끝내기
 - [Q501](docs.md#q501) 함께 싣는 한국어는 전체를 1:1로
+- [Q502](repository.md#q502) CI에서 커버리지를 재고 합격선은 두지 않는다
+- [Q503](repository.md#q503) README에 커버리지 뱃지를 둔다
 
 바뀌거나 거둔 결정:
 

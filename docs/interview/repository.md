@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 저장소 운영
 
-결정 137개입니다. [색인으로](README.md)
+결정 139개입니다. [색인으로](README.md)
 
 <a name="q4"></a>
 ## Q4. AI 사용을 거부한 jqwik 소스 삭제
@@ -3326,5 +3326,56 @@
 - 참고한 결정: [Q344](#q344), [Q414](#q414), [Q415](#q415), [Q499](#q499)
 - 이슈와 PR: [#199](https://github.com/hhko/Proofmark/issues/199), [#86](https://github.com/hhko/Proofmark/issues/86), [#198](https://github.com/hhko/Proofmark/issues/198)
 - 인용한 파일: [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q502"></a>
+## Q502. CI에서 커버리지를 재고 합격선은 두지 않는다
+
+`지금 유효` · 2026-12-20 · 0.1.0 · 메인테이너가 정함(CI에서 재는 것은 메인테이너가, 합격선을 두지 않는 것은 에이전트가 정했다.)
+
+**질문:** 제품 코드의 커버리지를 CI에서 잴까?
+
+**결정:** CI에서 엔진, 생성기, CLI의 줄과 분기 커버리지를 재어 보이고, 합격선은 두지 않는다.
+
+**이유:** 잰 적이 없어 기준으로 삼을 값이 없고, 줄을 지나갔다는 사실이 코드가 맞다는 증거는 아니다.
+
+**배경:** 커버리지를 잰 적이 없어, 테스트가 지나가지 않는 줄이 어디인지 알 방법이 없었다. 메인테이너가 CI에 더하자고 했다.
+
+**검토한 안**
+
+- **택함:** 재어 보이기만 하고 합격선은 두지 않는다.
+- **버림:** 합격선을 두고 낮으면 CI를 실패시킨다.
+  - 이유: 잰 적이 없는 값에 문턱을 지어내게 되고, 숫자를 올리려는 빈 테스트를 부른다.
+
+**관계**
+
+- 이슈와 PR: [#201](https://github.com/hhko/Proofmark/issues/201)
+- 인용한 파일: [`.github/workflows/coverage.yml`](../../.github/workflows/coverage.yml), [`src/engine/benchmarks/coverage/Program.cs`](../../src/engine/benchmarks/coverage/Program.cs), [`src/engine/benchmarks/coverage/Proofmark.Benchmarks.Coverage.csproj`](../../src/engine/benchmarks/coverage/Proofmark.Benchmarks.Coverage.csproj)
+
+[색인으로](README.md)
+
+<a name="q503"></a>
+## Q503. README에 커버리지 뱃지를 둔다
+
+`지금 유효` · 2026-12-20 · 0.1.0 · 메인테이너가 정함
+
+**질문:** 커버리지 값을 어디에 보일까?
+
+**결정:** 저장소 README에 main에서 잰 값의 뱃지를 두고, 누르면 자세한 결과로 간다.
+
+**배경:** 메인테이너가 값을 뱃지로 보이면 좋겠다고 했다.
+
+**검토한 안**
+
+- **택함:** 측정 장비가 그린 뱃지를 GitHub Pages에 올린다.
+  - 이유: main에 커밋하지 않고 값이 바뀌고, 외부 서비스에 기대지 않는다.
+- **버림:** 뱃지 파일을 저장소에 커밋한다.
+  - 이유: main에는 PR로만 들어갈 수 있어 병합할 때마다 PR이 하나 더 생긴다.
+
+**관계**
+
+- 이슈와 PR: [#201](https://github.com/hhko/Proofmark/issues/201)
+- 인용한 파일: [`.github/workflows/coverage.yml`](../../.github/workflows/coverage.yml), [`src/engine/benchmarks/coverage/Pages.cs`](../../src/engine/benchmarks/coverage/Pages.cs), [`src/engine/benchmarks/coverage/Proofmark.Benchmarks.Coverage.csproj`](../../src/engine/benchmarks/coverage/Proofmark.Benchmarks.Coverage.csproj)
 
 [색인으로](README.md)
