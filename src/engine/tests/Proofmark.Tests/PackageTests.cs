@@ -8,7 +8,8 @@ namespace Proofmark.Tests;
 /// <summary>
 /// 패키지 구성: 라이브러리 패키지는 Proofmark 하나이고, 엔진과 소스 생성기를 함께 담는다.
 /// 엔진은 AOT와 트리밍 호환으로 빌드한다(`crit:pkg.aot-analyzers`). 패키지의 build/와 buildTransitive/의
-/// Proofmark.targets가 생성된 인터셉터의 네임스페이스를 켠다(Q351, Q360). 공개 API 요약 llms.txt도 담는다(`crit:pkg.llms-txt`).
+/// Proofmark.targets가 생성된 인터셉터의 네임스페이스를 켠다(Q351, Q360). 공개 API 요약 llms.txt(`crit:pkg.llms-txt`)와
+/// nuget.org가 보여 주는 README(#146)도 담는다. README의 내용은 CLI의 PackageReadmeTests가 본다.
 /// </summary>
 [TestClass]
 public sealed class PackageTests
@@ -52,6 +53,17 @@ public sealed class PackageTests
                 var committed = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "engine", "src", "llms.txt"));
                 Assert.AreEqual(committed.ReplaceLineEndings("\n"), reader.ReadToEnd().ReplaceLineEndings("\n"));
             }
+
+            // #146: README.md도 루트에 들어가고 커밋한 파일과 같으며, nuspec의 readme가 그것을 가리킨다. 없으면 nuget.org에 README가 보이지 않는다.
+            Assert.Contains("README.md", entries);
+            using (var reader = new StreamReader(package.GetEntry("README.md")!.Open()))
+            {
+                var committed = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "engine", "src", "README.md"));
+                Assert.AreEqual(committed.ReplaceLineEndings("\n"), reader.ReadToEnd().ReplaceLineEndings("\n"));
+            }
+
+            using (var nuspec = package.GetEntry("Proofmark.nuspec")!.Open())
+                Assert.AreEqual("README.md", XDocument.Load(nuspec).Descendants().SingleOrDefault(e => e.Name.LocalName == "readme")?.Value, "The nuspec must name the README.");
 
             // Q394: 출시하는 엔진은 internal을 어느 어셈블리에도 열지 않는다. 이름만 보는 InternalsVisibleTo가 있으면 그 이름의 사용자
             // 어셈블리가 ID를 직접 받는 internal 진입점을 불러 아무 ID에나 증거를 쓸 수 있다.
