@@ -117,7 +117,7 @@ sequenceDiagram
 | 커밋 | commit-msg | Conventional Commits, 제목 영어, 본문 한국어, 증거 꼬리말 | `commits check` |
 | push | pre-push | main으로 바로 가는 push 거부 | `hooks pre-push` |
 | PR | CI | Windows, Linux(x64, arm64), macOS에서 참조 소스를 받은 뒤 doctor 전체, 모든 프로젝트 빌드([`Proofmark.slnx`](../Proofmark.slnx)), 도구 테스트, 결정성 장비. 마지막 잡이 OS별 결정성 출력을 바이트로 비교합니다. 워크플로가 이 단계를 다 담는지는 doctor가 봅니다 | [`.github/workflows/ci.yml`](../.github/workflows/ci.yml), `hooks check` |
-| 병합 | GitHub 브랜치 보호 | 필수 검사 네 개(OS마다 `check`)가 main의 최신 커밋 위에서 통과, 병합 커밋만 허용, 메인테이너도 예외 없음 | [`ssot/github.json`](../ssot/github.json), `github check` |
+| 병합 | GitHub 브랜치 보호 | 필수 검사(OS마다 `check`, 그리고 `determinism`)가 main의 최신 커밋 위에서 통과, 주인이 있는 파일은 메인테이너의 승인, 병합 커밋만 허용, 메인테이너도 예외 없음 | [`ssot/github.json`](../ssot/github.json), `github check` |
 | 병합 | Code Owner 승인 | [`tools/`](../tools/), [`tasks.cs`](../tasks.cs), [`.github/`](../.github/)를 바꾼 PR은 메인테이너가 승인해야 병합. 변경을 채점하는 파일을 채점받는 쪽이 혼자 바꾸지 못하게 합니다 | [`.github/CODEOWNERS`](../.github/CODEOWNERS), main 보호 설정 |
 | 언제든 | doctor | 아래 목록 전체와 이 머신의 hook 설치 | `dotnet tasks.cs -- doctor` |
 
@@ -130,6 +130,10 @@ sequenceDiagram
 **병합 커밋으로 병합하는 이유:** rebase와 squash 병합은 커밋을 새로 써서 해시를 바꾸는데, 이 저장소는 커밋 해시를 기록으로 씁니다(연구 스냅숏, 측정값, 규칙의 이유, 실험 보존 태그). 병합 커밋은 브랜치의 커밋을 해시 그대로 main에 들입니다. 병합 커밋의 메시지는 GitHub가 만들므로 커밋 메시지 검사는 병합 커밋을 건너뜁니다.
 
 **PR을 여럿 올려도 모두 main을 기준으로 여는 이유:** 앞 PR의 브랜치를 기준으로 삼으면 PR마다 자기 주제의 diff만 보이지만, 앞 PR을 병합하며 그 브랜치를 지우면 뒤 PR이 기준을 잃습니다. 실제로 그런 일이 있었습니다. 2026-12-14에 사슬로 연 PR 여섯 개(#10~#15)를 `gh pr merge --delete-branch`로 차례로 병합하자, GitHub는 뒤 PR의 기준을 main으로 옮기지 않고 #11, #13, #15를 닫았습니다. 그 사이 #12와 #14는 아직 남아 있던 앞 브랜치에 병합되어, 명령은 성공했는데 main에는 들어가지 않았습니다. 모두 main을 기준으로 열면 어느 브랜치를 지워도 닫히는 PR이 없고, 앞 PR이 병합될 때마다 뒤 PR의 diff가 자기 주제로 줄어듭니다. 사슬이 꼭 필요하면 앞 PR을 병합하기 전에 뒤 PR의 기준을 main으로 바꿉니다(`gh pr edit <번호> --base main`).
+
+**다음 차례의 PR 하나만 main에 맞추는 이유:** 병합은 main의 최신 커밋 위에서 검사한 PR만 됩니다. 따로 통과한 두 PR을 합치자 빌드가 깨진 일이 있어서(9b0b2df) 이 조건은 둡니다. 하지만 하나를 병합할 때마다 열린 PR을 모두 맞추면 CI가 헛돕니다. 2026-12-20까지 PR의 CI 118번 중 31번이 그랬습니다. 그래서 다음에 병합할 PR 하나만, 필요한 승인을 받은 뒤 병합 직전에 맞추고, 나머지는 뒤처진 채로 둡니다(Q471). 이 일을 대신하는 GitHub의 병합 대기열은 조직의 저장소에만 있습니다.
+
+**주인을 둔 파일:** [`.github/CODEOWNERS`](../.github/CODEOWNERS)의 파일을 바꾸는 PR은 메인테이너가 승인해야 병합됩니다. 검사와 측정 장비, 출시 기준과 측정 결과, 빌드가 막는 범위, 되돌릴 수 없이 공개되는 출시 노트와 라이선스입니다. 채점받는 쪽이 채점 기준을 바꾸지 못하게 하는 장치이므로, 제품 코드와 일반 테스트에는 주인을 두지 않습니다(Q470).
 
 **모든 프로젝트를 CI에서 빌드하는 이유:** 어떤 관문도 빌드하지 않는 프로젝트 파일은 깨져도 검사가 green을 냅니다. 실제로 그런 일이 있었습니다. 도구 프로젝트 두 개가 XML 주석 속 `--` 때문에 열리지 않았지만, CI는 테스트 프로젝트만 빌드해서 아무도 몰랐습니다. 그래서 추적되는 프로젝트는 모두 [`Proofmark.slnx`](../Proofmark.slnx)에 넣고 CI가 그 솔루션을 빌드합니다. 솔루션에 빠진 프로젝트는 `layout check#projects-built`가 막습니다. 커밋 hook은 전체 빌드를 돌리지 않습니다. 느리고, 병합 전에 PR의 CI가 막기 때문입니다.
 
