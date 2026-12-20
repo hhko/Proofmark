@@ -32,7 +32,7 @@ internal sealed record PropertyResult(
 }
 
 /// <summary>
-/// 결과 폴더의 파일(`ADR draft-engine-entry`의 판정 전달). 엔진이 쓰고 CLI가 읽는다.
+/// 결과 폴더의 파일(`ADR 0025`의 판정 전달). 엔진이 쓰고 CLI가 읽는다.
 /// 폴더는 환경 변수 PROOFMARK_RESULTS가 가리키고, 없으면 테스트 어셈블리 옆(AppContext.BaseDirectory)의 proofmark/다.
 /// 파일은 폴더 바로 아래에 둔다.
 /// <list type="bullet">

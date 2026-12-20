@@ -225,7 +225,7 @@ internal static class Harness
     public const string SessionVariable = "PROOFMARK_SESSION";
 
     /// <summary>
-    /// 리포트 항목에 올 수 있는 필드: 결정적인 값만(`ADR draft-engine-entry`의 실패 메시지). "red"는 통과한 property의 red 기록 상태다
+    /// 리포트 항목에 올 수 있는 필드: 결정적인 값만(`ADR 0025`의 실패 메시지). "red"는 통과한 property의 red 기록 상태다
     /// (#52, 초안 밖 가정: 증명됨이면 "recorded"나 "retrofit", 증명 아님이면 "missing"이나 "outdated"). "covers"는 [Covers]가 표시한
     /// 요구사항 ID다(#89). 컴파일할 때 정해지므로 결정적이다.
     /// </summary>
