@@ -3204,6 +3204,7 @@
 
 **관계**
 
+- 이 결정을 참고한 것: [Q503](#q503)
 - 이슈와 PR: [#144](https://github.com/hhko/Proofmark/issues/144), [#194](https://github.com/hhko/Proofmark/issues/194)
 
 [색인으로](README.md)
@@ -3362,19 +3363,24 @@
 
 **질문:** 커버리지 값을 어디에 보일까?
 
-**결정:** 저장소 README에 main에서 잰 값의 뱃지를 두고, 누르면 자세한 결과로 간다.
+**결정:** 저장소 README에 main에서 잰 값의 뱃지를 두고, 누르면 자세한 결과로 간다. 뱃지와 결과는 GitHub Pages에 올린다.
 
-**배경:** 메인테이너가 값을 뱃지로 보이면 좋겠다고 했다.
+**배경:** 메인테이너가 값을 뱃지로 보이면 좋겠다고 했다. 뱃지는 그림 주소 하나라서, 병합할 때마다 바뀌는 그림을 둘 곳이 필요하다.
 
 **검토한 안**
 
-- **택함:** 측정 장비가 그린 뱃지를 GitHub Pages에 올린다.
-  - 이유: main에 커밋하지 않고 값이 바뀌고, 외부 서비스에 기대지 않는다.
-- **버림:** 뱃지 파일을 저장소에 커밋한다.
+- **택함:** 측정 장비가 그린 뱃지와 자세한 결과를 GitHub Pages에 올린다.
+  - 이유: 뱃지를 누르면 결과를 웹으로 볼 수 있고, 워크플로에 쓰기 권한을 주지 않는다. 인터뷰 페이지([Q474](#q474))도 Pages를 쓴다.
+- **버림:** 따로 둔 브랜치에 그림을 둔다.
+  - 이유: 설정이 필요 없지만 워크플로에 저장소 쓰기 권한을 줘야 하고, 자세한 결과를 웹으로 볼 수 없다.
+- **버림:** 그림을 main에 커밋한다.
   - 이유: main에는 PR로만 들어갈 수 있어 병합할 때마다 PR이 하나 더 생긴다.
+- **버림:** 외부 서비스(Codecov 등)를 쓴다.
+  - 이유: 가입과 연결이 필요하고 다른 회사의 서비스에 기댄다.
 
 **관계**
 
+- 참고한 결정: [Q474](#q474)
 - 이슈와 PR: [#201](https://github.com/hhko/Proofmark/issues/201)
 - 인용한 파일: [`.github/workflows/coverage.yml`](../../.github/workflows/coverage.yml), [`src/engine/benchmarks/coverage/Pages.cs`](../../src/engine/benchmarks/coverage/Pages.cs), [`src/engine/benchmarks/coverage/Proofmark.Benchmarks.Coverage.csproj`](../../src/engine/benchmarks/coverage/Proofmark.Benchmarks.Coverage.csproj)
 
