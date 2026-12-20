@@ -11,6 +11,7 @@
     <!-- 원본은 ssot/github.json의 description이다. 저장소 About과 같은 문장을 쓴다. -->
     <Description>Property-based testing for .NET that proves each approved requirement with deterministic evidence, so you can trust code you haven&apos;t read.</Description>
     <PackageTags>property-based-testing;testing;tdd</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
     <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);AddGeneratorToPackage</TargetsForTfmSpecificContentInPackage>
   </PropertyGroup>
 
@@ -57,4 +58,8 @@
       <TfmSpecificPackageFile Include="@(_ProofmarkGenerator)" PackagePath="analyzers/dotnet/cs" />
     </ItemGroup>
   </Target>
+  <ItemGroup>
+    <!-- nuget.org의 패키지 페이지에 보이는 글. 게시한 버전의 글은 고칠 수 없다(#146). -->
+    <None Update="README.md" Pack="true" PackagePath="README.md" />
+  </ItemGroup>
 </Project>
