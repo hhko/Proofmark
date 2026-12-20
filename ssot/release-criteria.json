@@ -1208,7 +1208,7 @@
       "threshold": "판정 일치, 취소 사례 모두 멈춤",
       "status": "evidenced",
       "sources": [
-        "ADR draft-engine-entry"
+        "ADR 0025"
       ],
       "reviewWhen": null,
       "cadence": "on_commit",
@@ -1403,7 +1403,7 @@
       "promise": null,
       "milestone": "0.3.0",
       "question": "없는 API 이름을 쓰면 실제 이름으로 안내하는가?",
-      "definition": "공개 API에 없는 이름을 쓴 코드에 분석기가 가장 가까운 실제 이름을 진단으로 낸다. 첫 사례는 다른 PBT 라이브러리에서 익숙한 `[Property]`를 쓴 코드에 `[Proposition]`을 안내하는 것이다(`ADR draft-engine-entry`)",
+      "definition": "공개 API에 없는 이름을 쓴 코드에 분석기가 가장 가까운 실제 이름을 진단으로 낸다. 첫 사례는 다른 PBT 라이브러리에서 익숙한 `[Property]`를 쓴 코드에 `[Proposition]`을 안내하는 것이다(`ADR 0025`)",
       "definitionVersion": 1,
       "instrument": "src/engine/analyzers",
       "baseline": null,

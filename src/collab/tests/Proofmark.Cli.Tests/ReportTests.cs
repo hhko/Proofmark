@@ -7,7 +7,7 @@ namespace Proofmark.Cli.Tests;
 
 /// <summary>
 /// JSON 리포트: 실행 결과는 JSON 문서 하나이고, 결정적인 값(property ID, 판정, 최소 반례, 예외 형식 이름, 재현 토큰, 실패 서명)만 담는다.
-/// 예외 메시지, 스택, 시각, 머신의 경로, 빌드의 MVID는 담지 않는다(`ADR draft-engine-entry`, `ADR 0022`).
+/// 예외 메시지, 스택, 시각, 머신의 경로, 빌드의 MVID는 담지 않는다(`ADR 0025`, `ADR 0022`).
 /// 환경 변수를 바꾸므로 병렬로 돌리지 않는다.
 /// </summary>
 [TestClass]

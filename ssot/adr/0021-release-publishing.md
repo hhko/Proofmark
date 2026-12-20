@@ -19,7 +19,7 @@ evidence: `feature:platform`
 - **버전은 태그에서 계산한다(MinVer).** 라이브러리와 CLI 도구가 같은 태그에서 같은 버전을 받는다. 태그 없는 빌드는 출시판이 아님이 버전에 드러난다. 워크플로는 전체 이력을 받고, 만든 패키지의 버전이 태그와 다르면 멈춘다.
 - **0.x 마일스톤도 하이픈 없는 정식 번호로 낸다.** 마일스톤 ID `<major>.<minor>.<patch>`, 태그 `v<마일스톤>`, 같은 NuGet 버전이 한 번호를 쓴다. 마일스톤 하나가 출시 하나이므로 번호를 바꿔 짝지을 규칙이 없다. 패치도 출시 하나라서 마일스톤 하나다. 출시 뒤 패치가 필요해지면 그 패치 버전을 ID로 하는 마일스톤(`0.1.1`)을 그때 로드맵에 더한다. GitHub 릴리스도 prerelease로 표시하지 않는다. 0.x가 API 변경을 허용한다는 것은 SemVer와 README가 이미 말한다.
 - **릴리스 노트는 버전마다 두 파일이다.** `releases/<버전>.md`(영문, 기본)와 `releases/<버전>.ko.md`(한국어). 두 파일은 서로를 태그 고정 절대 링크로 가리킨다. 두 파일은 마일스톤을 닫는 PR에서 쓰므로, 태그가 가리키는 커밋에 이미 들어 있다.
-- **라이브러리 패키지는 `Proofmark` 하나다.** 엔진(`lib/net11.0`)과 소스 생성기·분석기(`analyzers/dotnet/cs`)를 한 패키지에 담고, 생성기 프로젝트와 테스트 프로젝트는 `IsPackable=false`로 따로 내지 않는다. 엔진과 생성기가 같은 버전으로만 함께 설치되므로, 생성기가 만든 property ID와 엔진이 서로 다른 버전에서 어긋날 수 없다. CLI는 `PackAsTool`로 따로 낸다(`ADR draft-engine-entry`의 패키지).
+- **라이브러리 패키지는 `Proofmark` 하나다.** 엔진(`lib/net11.0`)과 소스 생성기·분석기(`analyzers/dotnet/cs`)를 한 패키지에 담고, 생성기 프로젝트와 테스트 프로젝트는 `IsPackable=false`로 따로 내지 않는다. 엔진과 생성기가 같은 버전으로만 함께 설치되므로, 생성기가 만든 property ID와 엔진이 서로 다른 버전에서 어긋날 수 없다. CLI는 `PackAsTool`로 따로 낸다(`ADR 0025`의 패키지).
 - **세 곳이 같은 영문 파일을 쓴다.** GitHub 릴리스 본문과 NuGet의 `PackageReleaseNotes`에 영문 파일을 그대로 넣는다. 그래서 노트는 일반 텍스트로 읽혀도 되는 형식(제목, 목록, 절대 URL)만 쓰고, 표, 이미지, 상대 링크는 쓰지 않는다. GitHub 릴리스에는 `.nupkg`와 `.snupkg`를 붙이고, 초안으로 만든 뒤 NuGet 게시가 끝나면 공개한다.
 
 명세(워크플로 단계, 노트 형식 검사, MSBuild 속성)는 `.github/workflows/release.yml`, `Directory.Build.props`, `docs/how-we-work.md`가 소유한다.

@@ -534,7 +534,7 @@ public sealed class ReplayTokenTests
     // ---- 실패 메시지 ----
 
     /// <summary>
-    /// 실패 메시지는 property ID, 최소 반례, 예외, 재현 토큰, 그대로 붙여 넣을 재현 방법 한 줄 순서다(`ADR draft-engine-entry`).
+    /// 실패 메시지는 property ID, 최소 반례, 예외, 재현 토큰, 그대로 붙여 넣을 재현 방법 한 줄 순서다(`ADR 0025`).
     /// 반례의 값은 문화권과 관계없이 같은 글자로 쓴다. 재현 방법은 마지막 줄의 `dotnet test -e PROOFMARK_REPLAY=<토큰>`이다(Q386). `VAR=값 명령` 형태는 sh에서만 돌고,
     /// `-e`는 어느 셸에서나 같다.
     /// </summary>
