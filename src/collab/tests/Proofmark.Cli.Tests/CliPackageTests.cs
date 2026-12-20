@@ -21,8 +21,12 @@ public sealed class CliPackageTests
 
     static string Artifacts => Path.Combine(root.FullName, "artifacts");
 
+    /// <summary>
+    /// 임시 폴더를 링크가 풀린 경로로 쓴다. macOS의 임시 폴더는 링크인 /var 아래라, 그대로 쓰면 한 빌드에서 같은 프로젝트가 두 경로(/var/…, /private/var/…)로
+    /// 보여 거쳐 온 참조(App에서 Shop을 거친 엔진)를 잃는다.
+    /// </summary>
     [ClassInitialize]
-    public static void CreateRoot(TestContext context) => root = Directory.CreateTempSubdirectory("proofmark-cli-package-");
+    public static void CreateRoot(TestContext context) => root = new(RealPath(Directory.CreateTempSubdirectory("proofmark-cli-package-").FullName));
 
     [ClassCleanup]
     public static void DeleteRoot() => Delete(root);
@@ -123,6 +127,14 @@ public sealed class CliPackageTests
     {
         var (exitCode, stdout, stderr) = Process("dotnet", [command, project, "--artifacts-path", Artifacts, "--disable-build-servers", "-nodeReuse:false", .. args]);
         Assert.AreEqual(0, exitCode, $"dotnet {command} {project}\n{Encoding.UTF8.GetString(stdout)}\n{stderr}");
+    }
+
+    /// <summary>경로의 모든 폴더에서 링크(심볼릭 링크, junction)를 푼다. 링크가 가리키는 경로에도 링크가 있을 수 있어 그 경로부터 다시 푼다.</summary>
+    static string RealPath(string path)
+    {
+        if (Path.GetDirectoryName(path) is not { } parent) return path;
+        var real = Path.Combine(RealPath(parent), Path.GetFileName(path));
+        return Directory.ResolveLinkTarget(real, returnFinalTarget: true) is { } target ? RealPath(target.FullName) : real;
     }
 
     static void Write(string relative, string text)
