@@ -345,6 +345,37 @@ internal static class Harness
         return Process("dotnet", ["exec", cli, .. args], environment, workingDirectory);
     }
 
+    /// <summary>
+    /// 자식 프로세스 하나를 기다리는 한도. [Timeout]은 협조적 취소라 멈춘 자식을 끝내지 못하므로, 한도가 없으면 멈추거나 굶은 dotnet 하나가 테스트 실행을
+    /// 몇 시간씩 붙잡는다(#187에서 5시간). 근거는 한가한 머신의 실측이다: CLI 테스트 전체가 9~10분, 자식 프로세스를 띄우는 가장 긴 테스트가 46초,
+    /// 테스트 밖(클래스 준비 등)이 모두 합쳐 84초였다. 15분은 가장 긴 테스트의 약 20배이고 전체 실행보다 길다. 부하가 큰 머신에서 테스트가 2~3배 느려진
+    /// 것도 넉넉히 덮는다.
+    /// </summary>
+    public static readonly TimeSpan ChildLimit = TimeSpan.FromMinutes(15);
+
+    /// <summary>클래스 준비(빌드와 red 기록)에 주는 한도. 위 실측에서 CLI 테스트 전체(9~10분)의 세 배다. <see cref="Deadline"/>으로 건다.</summary>
+    public static readonly TimeSpan SetupLimit = TimeSpan.FromMinutes(30);
+
+    static readonly AsyncLocal<DateTime?> Due = new();
+
+    /// <summary>돌려준 값을 버릴 때까지, 그 안의 자식 프로세스는 모두 합쳐 <paramref name="limit"/> 안에 끝나야 한다. 이미 더 이른 한도가 있으면 그것을 쓴다.</summary>
+    public static IDisposable Deadline(TimeSpan limit)
+    {
+        var saved = Due.Value;
+        var at = DateTime.UtcNow + limit;
+        Due.Value = saved is { } earlier && earlier < at ? earlier : at;
+        return new Restore(() => Due.Value = saved);
+    }
+
+    sealed class Restore(Action restore) : IDisposable
+    {
+        public void Dispose() => restore();
+    }
+
+    /// <summary>
+    /// 자식 프로세스를 돌리고 표준 출력의 바이트와 표준 오류를 받는다. <see cref="ChildLimit"/>(<see cref="Deadline"/>이 더 이르면 그것) 안에 끝나지 않으면,
+    /// 그 자식과 손자를 모두 끝내고 그때까지 받은 출력과 함께 실패한다.
+    /// </summary>
     public static (int ExitCode, byte[] Stdout, string Stderr) Process(string fileName, IEnumerable<string> args, IReadOnlyDictionary<string, string?>? environment = null, string? workingDirectory = null)
     {
         var start = new ProcessStartInfo(fileName)
@@ -361,13 +392,55 @@ internal static class Harness
             else start.Environment[name] = value;
         }
 
+        var limit = Due.Value is { } due && due - DateTime.UtcNow < ChildLimit ? due - DateTime.UtcNow : ChildLimit;
+        if (limit < TimeSpan.Zero) limit = TimeSpan.Zero;
+        var clock = Stopwatch.StartNew();
         using var process = System.Diagnostics.Process.Start(start)!;
-        using var stdout = new MemoryStream();
-        var copy = process.StandardOutput.BaseStream.CopyToAsync(stdout);
-        var stderr = process.StandardError.ReadToEndAsync();
-        process.WaitForExit();
-        copy.GetAwaiter().GetResult();
-        return (process.ExitCode, stdout.ToArray(), stderr.GetAwaiter().GetResult());
+        var stdout = new MemoryStream();
+        var stderr = new StringBuilder();
+        var reading = Task.WhenAll(
+            Task.Run(() =>
+            {
+                var buffer = new byte[8192];
+                int read;
+                while ((read = process.StandardOutput.BaseStream.Read(buffer)) > 0)
+                    lock (stdout) stdout.Write(buffer, 0, read);
+            }),
+            Task.Run(() =>
+            {
+                var buffer = new char[4096];
+                int read;
+                while ((read = process.StandardError.Read(buffer)) > 0)
+                    lock (stderr) stderr.Append(buffer, 0, read);
+            }));
+
+        // 끝난 뒤에도 출력을 물려받은 손자(빌드 서버 등)가 살아 있으면 파이프가 닫히지 않는다. 그것도 같은 한도 안에서 기다린다.
+        if (process.WaitForExit(limit) && reading.Wait(Remaining())) return (process.ExitCode, Snapshot(), Errors());
+
+        try
+        {
+            process.Kill(entireProcessTree: true);
+        }
+        catch (InvalidOperationException)
+        {
+            // 이미 끝났다. 파이프를 붙잡은 손자는 남을 수 있다.
+        }
+
+        reading.Wait(TimeSpan.FromSeconds(10));
+        throw new AssertFailedException(string.Create(CultureInfo.InvariantCulture,
+            $"{fileName} {string.Join(' ', start.ArgumentList)} did not end within {limit} (in {workingDirectory ?? Environment.CurrentDirectory}), so it was stopped with its child processes. Output so far:\n{Encoding.UTF8.GetString(Snapshot())}\n{Errors()}"));
+
+        TimeSpan Remaining() => limit - clock.Elapsed is var left && left > TimeSpan.Zero ? left : TimeSpan.Zero;
+
+        byte[] Snapshot()
+        {
+            lock (stdout) return stdout.ToArray();
+        }
+
+        string Errors()
+        {
+            lock (stderr) return stderr.ToString();
+        }
     }
 
     public static void WithVariable(string name, string? value, Action action)

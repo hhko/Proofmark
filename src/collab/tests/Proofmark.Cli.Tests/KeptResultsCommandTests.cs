@@ -62,6 +62,7 @@ public sealed class KeptResultsCommandTests
     public static void Build_the_solution_and_record_the_reds(TestContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        using var limit = Deadline(SetupLimit);
         root = Directory.CreateTempSubdirectory("proofmark-kept-");
         Create(root.FullName);
         var stub = new Dictionary<string, string?> { [StubVariable] = "1" };
