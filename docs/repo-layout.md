@@ -64,6 +64,7 @@ git으로 추적하지만 직접 편집하지 않습니다. 원본에서 다시 
 | `docs/repo-layout.md` | 이 폴더 정책의 사람용 문서 | `ssot/layout.json` · `dotnet tasks.cs -- layout render` |
 | `docs/glossary.md` | 용어집의 사람용 문서 | `ssot/glossary.json` · `dotnet tasks.cs -- glossary render` |
 | `src/engine/src/llms.txt` | 패키지에 담는 공개 API 요약(시그니처와 요약 첫 문장, 숨긴 진입점 제외). 어긋나면 엔진 빌드가 오류로 멈춤 | `src/engine/src의 Compile 항목(공개 API)` · `dotnet build src/engine/src/Proofmark.csproj -p:UpdateLlmsTxt=true` |
+| `src/engine/src/public-api.txt` | 엔진의 공개 API 전체(숨긴 진입점 포함). 태그끼리 비교해 API 변화를 본다. 패키지에 들어가지 않고, 어긋나면 엔진 빌드가 오류로 멈춤 | `컴파일한 Proofmark.dll` · `dotnet build src/engine/src/Proofmark.csproj -p:UpdateLlmsTxt=true` |
 | `docs/experiments.md` | 모든 실험의 색인 | `experiments/**/experiment.json, src/*/experiments/**/experiment.json (archive 포함)` · `dotnet tasks.cs -- experiments render` |
 | `docs/decisions.md` | ADR 목록과 관계, 계산한 상태: refs render | `ssot/adr/*.md` · `dotnet tasks.cs -- refs render` |
 

@@ -199,6 +199,13 @@
       "regenerate": "dotnet build src/engine/src/Proofmark.csproj -p:UpdateLlmsTxt=true"
     },
     {
+      "path": "src/engine/src/public-api.txt",
+      "kind": "generated",
+      "purpose": "엔진의 공개 API 전체(숨긴 진입점 포함). 태그끼리 비교해 API 변화를 본다. 패키지에 들어가지 않고, 어긋나면 엔진 빌드가 오류로 멈춤",
+      "origin": "컴파일한 Proofmark.dll",
+      "regenerate": "dotnet build src/engine/src/Proofmark.csproj -p:UpdateLlmsTxt=true"
+    },
+    {
       "path": "src/*/tests",
       "kind": "source",
       "purpose": "컴포넌트의 테스트 프로젝트와 측정 장비. 테스트 프로젝트마다 하위 폴더 하나(예: Proofmark.Tests, 프레임워크별 프로젝트)"

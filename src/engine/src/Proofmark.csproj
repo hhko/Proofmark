@@ -43,6 +43,12 @@
   -->
   <Import Project="../build/LlmsTxt.targets" />
 
+  <!--
+    공개 API 전체 목록 public-api.txt(Q467). 숨긴 진입점까지 실어 태그 사이의 API 변화를 git으로 본다. 컴파일한 어셈블리와 어긋나면
+    빌드가 오류로 멈추고, llms.txt와 같은 명령이 다시 만든다. 패키지에는 넣지 않는다.
+  -->
+  <Import Project="../build/PublicApi.targets" />
+
   <Target Name="AddGeneratorToPackage">
     <MSBuild Projects="../gen/Proofmark.Generators.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
       <Output TaskParameter="TargetOutputs" ItemName="_ProofmarkGenerator" />
