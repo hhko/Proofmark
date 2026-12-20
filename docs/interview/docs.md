@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 문서와 튜토리얼
 
-결정 25개입니다. [색인으로](README.md)
+결정 26개입니다. [색인으로](README.md)
 
 <a name="q28"></a>
 ## Q28. 이어지는 예제의 도메인은 주문 서비스
@@ -644,5 +644,23 @@
 - 참고한 결정: [Q429](#q429), [Q430](diagnostics.md#q430)
 - 이슈와 PR: [#131](https://github.com/hhko/Proofmark/issues/131), [PR #132](https://github.com/hhko/Proofmark/pull/132)
 - 인용한 파일: [`src/engine/tests/Proofmark.Tests/LlmsTxtTests.cs`](../../src/engine/tests/Proofmark.Tests/LlmsTxtTests.cs)
+
+[색인으로](README.md)
+
+<a name="q501"></a>
+## Q501. 함께 싣는 한국어는 전체를 1:1로
+
+`지금 유효` · 2026-12-20 · 0.1.0 · 메인테이너가 정함
+
+**질문:** 영어 글에 함께 싣는 한국어를 어떻게 쓸까?
+
+**결정:** 요약하지 않고 영어와 같은 구성으로 전체를 1:1로 옮긴다. ID와 코드는 그대로 둔다.
+
+**배경:** 예제의 요구사항 파일에서 한국어 주석이 문장과 필드 일부만 요약해 두 군데에 나뉘어 있었다. 메인테이너가 앞으로도 같은 구성으로 옮겨 달라고 했다.
+
+**관계**
+
+- 이슈와 PR: [#200](https://github.com/hhko/Proofmark/issues/200)
+- 인용한 파일: [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
 [색인으로](README.md)

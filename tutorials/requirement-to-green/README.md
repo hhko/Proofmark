@@ -38,17 +38,28 @@ dotnet tool install Proofmark.Cli
 
 WHEN an order is created from its lines, THE SYSTEM SHALL set the order total to the sum of unit price times quantity over all lines.
 
-<!-- 한국어: 주문을 주문 줄로 만들면, 시스템은 주문 금액을 모든 줄의 단가 × 수량의 합으로 정해야 한다. -->
-
 Domain: 0 to 20 lines; unit price 0.00 to 10,000.00 in steps of 0.01; quantity 1 to 100.
 Examples: no lines gives 0.00; one line of 2.50 × 4 gives 10.00; lines 1.00 × 1 and 3.00 × 2 give 7.00.
 Status: approved
 Needs: property
 
-<!-- 한국어: 줄 0~20개, 단가 0.00~10,000.00(0.01 단위), 수량 1~100. 예: 줄이 없으면 0.00, 2.50 × 4 한 줄이면 10.00, 1.00 × 1과 3.00 × 2 두 줄이면 7.00 -->
+<!-- 한국어
+
+# 주문 금액
+
+## req~order-total~1
+
+주문 줄들로 주문을 만들면, 시스템은 주문 금액을 모든 줄의 단가 × 수량을 더한 값으로 정해야 한다.
+
+입력 범위: 줄 0~20개, 단가 0.00~10,000.00(0.01 단위), 수량 1~100.
+예: 줄이 없으면 0.00, 2.50 × 4 한 줄이면 10.00, 1.00 × 1과 3.00 × 2 두 줄이면 7.00.
+상태: 승인됨
+필요한 증거: property
+
+-->
 ```
 
-EARS 문장과 필드는 영어로 쓰고, 팀의 언어로 옮긴 글은 이 예처럼 마크다운 주석(`<!-- -->`)으로 붙입니다. 도구는 주석을 읽지 않으므로, 옮긴 글을 고쳐도 요구사항이 바뀐 것으로 보지 않습니다.
+EARS 문장과 필드는 영어로 쓰고, 팀의 언어로 옮긴 글은 이 예처럼 끝에 마크다운 주석(`<!-- -->`) 하나로 붙입니다. 제목부터 마지막 필드까지 영어와 같은 구성으로 모두 옮깁니다. ID는 이름표라 그대로 둡니다. 도구는 주석을 읽지 않으므로, 옮긴 글을 고쳐도 요구사항이 바뀐 것으로 보지 않습니다.
 
 요구사항은 PR로 병합되어 main에 들어왔을 때 승인된 것으로 봅니다.
 
