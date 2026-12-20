@@ -1,0 +1,28 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 319,
+  "date": "2026-12-15",
+  "milestone": "0.1.0",
+  "title": "결정성 측정의 OS를 필수 검사로",
+  "question": "결정성 측정을 CI에서 어떻게 요구할까?",
+  "decision": "네 환경의 측정을 필수 검사로 둔다.",
+  "by": "maintainer",
+  "topic": "실험과 측정",
+  "round": 318,
+  "background": "같은 seed가 같은 판정을 낸다는 출시 기준은 네 런타임(win-x64, linux-x64, linux-arm64, osx-arm64)을 요구한다. 당시 CI는 Windows와 Ubuntu 두 가지만 돌렸다.",
+  "options": [
+    {
+      "text": "결정성 측정 장비를 병합할 때 ubuntu-24.04-arm과 macos-15를 CI의 필수 검사에 더한다.",
+      "chosen": true,
+      "why": "CI의 OS 목록은 원본 한 곳만 고치면 되고, 공개 저장소에서는 두 러너가 무료다."
+    },
+    {
+      "text": "필수 검사로 두지 않고 따로 측정한다.",
+      "chosen": false,
+      "why": "결정성이 깨진 커밋도 병합될 수 있다."
+    }
+  ],
+  "recommended": "결정성 측정 장비를 만드는 하위 이슈에서 두 OS를 필수 검사로 더한다.",
+  "followed": true,
+  "reason": "결정성이 깨진 커밋이 병합되는 것을 막는다."
+}

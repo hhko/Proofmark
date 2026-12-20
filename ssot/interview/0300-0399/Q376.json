@@ -1,0 +1,23 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 376,
+  "date": "2026-12-16",
+  "milestone": "0.1.0",
+  "title": "우선순위가 낮은 진단 빈틈의 처리",
+  "question": "우선순위가 낮은 빈틈 넷을 어떻게 처리할까?",
+  "decision": "ConfigureAwaitOptions는 형식까지 확인하게 고치고, 드문 오탐은 그대로 둔다.",
+  "by": "maintainer",
+  "topic": "빌드 진단",
+  "round": 374,
+  "background": "두 번째 빈틈 점검에서 우선순위가 낮은 항목 넷이 나왔다. 이름만 보는 `ConfigureAwaitOptions` 판정, `if (false) return;`의 오탐, 호출 뒤에서 앞으로 가는 `goto`의 오탐, 메타데이터의 async void 메서드 그룹이다.",
+  "options": [
+    {
+      "text": "`ConfigureAwaitOptions`는 형식까지 확인하게 고치고, 오탐 둘은 그대로 두며, 메타데이터의 async void 메서드 그룹은 기록만 한다.",
+      "chosen": true,
+      "why": "첫 항목은 고치는 비용이 적고, 오탐을 없애려면 흐름 분석을 들여야 해 비용이 더 크다."
+    }
+  ],
+  "recommended": "첫 항목만 이번에 고치고, 나머지는 두거나 기록한다.",
+  "followed": true,
+  "reason": "고치는 비용이 적은 것만 지금 고치고, 오탐을 없애려고 흐름 분석을 들이지 않는다."
+}

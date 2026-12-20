@@ -1,0 +1,18 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 494,
+  "date": "2026-12-20",
+  "milestone": "0.1.0",
+  "title": "red 기록이 덮는 범위",
+  "question": "red 기록이 property가 기대는 준비 코드와 비교 코드까지 덮어야 할까?",
+  "decision": "덮는다.",
+  "by": "maintainer",
+  "topic": "증거와 판정",
+  "background": "red 뒤에 준비 코드나 비교 코드를 느슨하게 고친 26건을 지금은 하나도 알아채지 못했고, 시제품은 25건을 알아챘다.",
+  "recommended": "v0.1.0에 넣는다.",
+  "followed": true,
+  "reason": "나중에 넓히면 이미 커밋된 기록이 모두 무효가 된다.",
+  "issues": [
+    189
+  ]
+}

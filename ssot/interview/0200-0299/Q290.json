@@ -1,0 +1,26 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 290,
+  "date": "2026-12-14",
+  "milestone": "0.1.0",
+  "title": "세 ADR 초안의 증거 항목 지정",
+  "question": "이미 있는 세 초안의 증거 항목을 무엇으로 할까?",
+  "decision": "사례 연구 정책은 casestudy.bugs, 비전은 vision.measure-review, 출시 게시는 platform으로 한다.",
+  "by": "maintainer",
+  "topic": "저장소 운영",
+  "round": 287,
+  "background": "제품 ADR 초안에 증거 항목을 적기로 하면서, 관계없는 설계 묶음에 들어 있던 초안 셋이 각각 무엇으로 확인되는지 정해야 했다.",
+  "options": [
+    {
+      "text": "사례 연구 정책은 기준 casestudy.bugs(0.2), 비전은 기준 vision.measure-review(0.2), 출시 게시는 기능 platform(0.1)을 가리키게 하고, evidence-record는 core-contract에 남긴다.",
+      "chosen": true,
+      "why": "core-contract에 관련된 초안 넷만 남아 묶음 이름이 내용과 맞게 된다."
+    }
+  ],
+  "recommended": "세 초안을 casestudy.bugs, vision.measure-review, platform에 하나씩 잇는다.",
+  "followed": true,
+  "reason": "초안마다 현실에서 처음 확인되는 때에 수락하고, 묶음의 이름과 내용을 맞춘다.",
+  "pulls": [
+    27
+  ]
+}

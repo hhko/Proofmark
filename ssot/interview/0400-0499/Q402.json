@@ -1,0 +1,26 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 402,
+  "date": "2026-12-17",
+  "milestone": "0.1.0",
+  "title": "튜토리얼의 명령을 실제 CLI에 맞추기",
+  "question": "튜토리얼의 명령과 실제 CLI가 다르면 어느 쪽에 맞출까?",
+  "decision": "튜토리얼을 실제 CLI에 맞춘다.",
+  "by": "maintainer",
+  "topic": "문서와 튜토리얼",
+  "round": 401,
+  "background": "튜토리얼은 인자 없는 `dotnet proofmark report`를 썼지만, 실제 CLI는 `--results`, `--project`, `--record` 같은 인자를 쓴다.",
+  "options": [
+    {
+      "text": "#52의 PR에서 튜토리얼의 명령을 실제 CLI에 맞춘다.",
+      "chosen": true,
+      "why": "red 기록을 쓰는 명령의 모양을 정하는 이슈가 #52다."
+    }
+  ],
+  "recommended": "이 PR에서 맞추고, 튜토리얼을 CI에서 돌리는 일은 #53, 인자의 기본값은 #78이 맡는다.",
+  "followed": true,
+  "reason": "명령의 모양을 정하는 이슈에서 문서도 함께 고친다.",
+  "commits": [
+    "da603c7"
+  ]
+}

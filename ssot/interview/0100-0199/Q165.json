@@ -1,0 +1,27 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 165,
+  "date": "2026-12-10",
+  "milestone": "pre-0.1.0",
+  "title": "보관 태그가 push에 따라 올라가게",
+  "question": "보관용 태그를 어떻게 올릴까?",
+  "decision": "주석 태그로 만들고 push.followTags를 켠다.",
+  "by": "maintainer",
+  "topic": "저장소 운영",
+  "background": "첫 push 뒤 CI가 Windows와 Linux에서 모두 실패했다. 브랜치만 올리는 명령을 써서 doctor가 찾는 실험 보관 태그가 GitHub에 없었고, 주석 없는 태그라 push.followTags를 켜도 함께 올라가지 않는 상태였다.",
+  "options": [
+    {
+      "text": "보관 태그를 주석 달린 태그로 만들게 하고 doctor가 검사하며, hooks install이 push.followTags를 켠다.",
+      "chosen": true,
+      "why": "git push만 해도 태그가 따라 올라가 사람의 기억에 기대지 않는다."
+    },
+    {
+      "text": "지금처럼 두고 CI가 빠진 태그를 잡게 한다.",
+      "chosen": false,
+      "why": "그때마다 실패를 보고 태그를 따로 올려야 한다."
+    }
+  ],
+  "recommended": "주석 달린 태그와 followTags를 쓰고, 이미 올린 태그를 바꾸는 일은 실행 전에 따로 확인받는다.",
+  "followed": true,
+  "reason": "태그를 빠뜨리지 않는 일이 사람의 기억에 기대지 않게 된다."
+}

@@ -11,7 +11,7 @@
 | `feature-matrix.json` | 기능마다 다른 PBT 패키지와의 비교, 처음 생기는 마일스톤, 계획 연결(목표, 먼저 있어야 하는 기능, 설계 묶음, 위험 실험), 측정값, 버전을 다시 확인한 마일스톤(checkedFor, reference outdated가 기록). README.md의 비교 구역도 여기서 생성 | `docs/feature-matrix.md` |
 | `github.json` | GitHub 저장소 설정의 원본(필수 검사, 병합 방식, 관리자 적용, 브랜치 자동 삭제). github check가 실제 설정과 비교하고 일치를 확인한 마일스톤(checkedFor)을 기록. CI 워크플로가 돌 OS도 여기서 온다 |  |
 | `glossary.json` | 용어집 원본. glossary check가 사용 금지어를 검사 | `docs/glossary.md` |
-| `interview` | 인터뷰에서 정한 것(질문, 결정, 정한 사람, 이유). 결정마다 Q<번호>.json 하나, 새 번호는 interview add | `docs/interview` |
+| `interview` | 인터뷰에서 정한 것(질문, 결정, 정한 사람, 이유). 번호 100개마다 폴더 하나, 결정마다 Q<번호>.json 하나, 새 번호는 interview add | `docs/interview` |
 | `item-types.json` | 항목 유형 등록부: 부류, 식별자 규칙, 산문 표기, 원본 위치(이 파일의 항목을 가리킴), 용어(`ADR 0008`). ADR 동결 시점은 git에서 계산하므로 여기 적지 않음 |  |
 | `layout.json` | 폴더 정책: 위치마다 분류와 목적. ssot/ 바로 아래 항목은 저마다 여기 항목이 있어야 함(layout check) | `ssot/README.md`, `docs/repo-layout.md` |
 | `references.json` | 참조 저장소: 고정 커밋, 라이선스, 분류, 제외 경로, 고정한 날짜(snapshot) | `docs/feature-matrix.md`, `reference` |

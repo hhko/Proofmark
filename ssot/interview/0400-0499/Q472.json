@@ -1,0 +1,13 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 472,
+  "date": "2026-12-20",
+  "milestone": "0.1.0",
+  "question": "구현이 테스트 프로젝트 안에 있어 red 기록이 계속 무효가 되는 사용자를 어떻게 할까?",
+  "decision": "무효로 보는 범위는 그대로 두고, 무효가 된 이유와 할 일을 알린다.",
+  "by": "delegated",
+  "topic": "증거와 판정",
+  "issues": [
+    143
+  ]
+}

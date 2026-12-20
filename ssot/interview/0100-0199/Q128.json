@@ -1,0 +1,23 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 128,
+  "date": "2026-12-09",
+  "milestone": "pre-0.1.0",
+  "title": "doctor가 커밋 이력 전체를 검사",
+  "question": "이미 있는 커밋도 검사할까?",
+  "decision": "doctor가 이력 전체를 다시 검사한다.",
+  "by": "maintainer",
+  "topic": "저장소 운영",
+  "round": 126,
+  "background": "hook은 머신마다 따로 설치하므로 hooks install을 하지 않은 클론에서는 커밋 메시지 검사를 건너뛴다.",
+  "options": [
+    {
+      "text": "commits check를 doctor에도 넣어 저장소 전체 이력을 검사한다.",
+      "chosen": true,
+      "why": "hook이 없는 클론에서 만든 커밋도 걸리고, 이력을 다시 쓰면 기준 커밋 같은 예외가 필요 없다."
+    }
+  ],
+  "recommended": "doctor에서도 이력 전체를 검사한다.",
+  "followed": true,
+  "reason": "hook을 설치하지 않은 클론에서는 검사가 빠지기 때문이다."
+}

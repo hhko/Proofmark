@@ -1,0 +1,26 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 295,
+  "date": "2026-12-14",
+  "milestone": "0.1.0",
+  "title": "실험 축소기를 새로 쓰기",
+  "question": "실험에서 쓴 축소기 코드를 제품으로 옮길까?",
+  "decision": "옮기지 않고 새로 쓰며, 유사성 검사도 다시 한다.",
+  "by": "maintainer",
+  "topic": "생성기와 축소",
+  "round": 294,
+  "background": "실험 태그에 축소기 코드가 있었다. MPL 라이선스인 Hypothesis의 소스를 열지 않고 썼고 유사성 검사도 통과했다. 하지만 API가 확정 초안과 다르고 async와 병렬 문맥을 다루지 않았다.",
+  "options": [
+    {
+      "text": "실험 코드는 참고만 하고 ADR 0003과 실험 README를 설계 노트로 삼아 새로 쓰며, 별도 에이전트가 유사성 검사를 다시 한다.",
+      "chosen": true,
+      "why": "실험의 API가 확정 초안의 Gen<T>와 Draw와 다르고 async와 병렬 문맥이 빠져 있다."
+    }
+  ],
+  "recommended": "축소기를 새로 쓰고 유사성 검사를 다시 하며, 실험의 과제 13개는 shrink.minimal 측정의 출발점으로 다시 쓴다.",
+  "followed": true,
+  "reason": "실험 코드의 API와 지원 범위가 엔진의 설계와 맞지 않는다.",
+  "pulls": [
+    65
+  ]
+}

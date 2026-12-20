@@ -1,0 +1,27 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 10,
+  "date": "2026-12-08",
+  "title": "협업 계층은 CLI부터 제공",
+  "question": "협업 계층을 어떤 경로로 먼저 낼까?",
+  "decision": "dotnet tool CLI와 짧은 에이전트 문서를 먼저 내고, MCP 서버는 나중에 같은 계약을 감싼다.",
+  "by": "maintainer",
+  "topic": "CLI와 리포트",
+  "round": 9,
+  "background": "협업 계층을 코딩 에이전트와 CI에 어떤 경로로 먼저 제공할지 정해야 했다. 에이전트마다 지원하는 연결 방식이 달라 공통으로 쓸 수 있는 경로가 필요했다.",
+  "options": [
+    {
+      "text": "종료 코드와 JSON 리포트를 내는 dotnet tool CLI와 짧은 에이전트 문서를 먼저 낸다.",
+      "chosen": true,
+      "why": "CLI와 종료 코드는 여러 에이전트와 CI가 모두 쓸 수 있다."
+    },
+    {
+      "text": "MCP 서버도 처음부터 함께 낸다.",
+      "chosen": false,
+      "why": "CLI 계약이 안정된 뒤 같은 계약을 감싸는 형태로 추가하면 된다."
+    }
+  ],
+  "recommended": "dotnet tool CLI와 짧은 에이전트 문서를 1차로 내고 MCP 서버는 뒤로 미룬다.",
+  "followed": true,
+  "reason": "CLI는 여러 에이전트와 CI의 공통분모다. 문서를 짧게 두는 것은 큰 스킬 파일이 비용만 늘린다는 연구 결과를 따른 것이다."
+}

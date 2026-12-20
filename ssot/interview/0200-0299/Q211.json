@@ -1,0 +1,23 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 211,
+  "date": "2026-12-10",
+  "milestone": "0.1.0",
+  "title": "CI가 필수 검사를 모두 부르는지 확인",
+  "question": "CI가 필요한 검사를 정말 부르는지 어떻게 알까?",
+  "decision": "doctor가 워크플로에 필수 명령이 있는지 검사한다.",
+  "by": "maintainer",
+  "topic": "GitHub와 협업",
+  "round": 210,
+  "background": "GitHub는 PR 브랜치에 있는 워크플로와 도구로 CI를 돌리므로, PR이 검사를 약하게 고치고도 green을 받을 수 있다. 워크플로가 필요한 검사를 다 부르는지는 아무것도 보지 않았다.",
+  "options": [
+    {
+      "text": "doctor가 CI 워크플로에 doctor, 도구 테스트, 두 OS가 있는지 검사한다",
+      "chosen": true,
+      "why": "워크플로에서 필수 명령이 빠지면 드러난다"
+    }
+  ],
+  "recommended": "CI가 반드시 돌릴 명령을 doctor가 검사한다",
+  "followed": true,
+  "reason": "PR이 스스로 고친 검사로 자신을 통과시키지 못하게 하려는 것이다."
+}

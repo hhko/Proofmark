@@ -8,13 +8,14 @@ using RepoTools.Core;
 namespace RepoTools.Interview;
 
 /// <summary>
-/// 인터뷰에서 정한 것 하나(ssot/interview/Q&lt;번호&gt;.json). 결정마다 파일이 하나라서 브랜치끼리 부딪히지 않고, 주인은 새 결정만 본다.
+/// 인터뷰에서 정한 것 하나(ssot/interview/&lt;폴더&gt;/Q&lt;번호&gt;.json). 결정마다 파일이 하나라서 브랜치끼리 부딪히지 않고, 주인은 새 결정만 본다.
 /// 관계(Replaces, Amends, Related)는 새 결정 쪽에만 적고 반대 방향과 상태는 계산한다. 값의 뜻은 ssot/schemas/interview.schema.json에 있다.
 /// </summary>
 internal sealed record InterviewItem(
     [property: JsonPropertyName("$schema")] string Schema,
     int Id,
     string Date,
+    string? Milestone,
     string? Title,
     string Question,
     string Decision,
@@ -47,7 +48,7 @@ internal static partial class Interview
 {
     public const string SourceDir = "ssot/interview";
     public const string DocDir = "docs/interview";
-    public const string SchemaRef = "../schemas/interview.schema.json";
+    public const string SchemaRef = "../../schemas/interview.schema.json";
 
     /// <summary>정한 사람(by)과, 이어받은 번호 없이 끝난 결정(ended)의 값. 스키마의 enum과 같다.</summary>
     public const string Maintainer = "maintainer";
@@ -74,12 +75,13 @@ internal static partial class Interview
 
     public static string Write(InterviewItem item) => JsonSerializer.Serialize(item, Writer.InterviewItem) + "\n";
 
-    public static string PathOf(int id) => $"{SourceDir}/Q{id.ToString(CultureInfo.InvariantCulture)}.json";
+    /// <summary>번호 100개마다 폴더 하나(0400-0499). 번호만 알면 경로를 안다. 폴더 이름에 Q를 붙이면 인용한 번호로 읽히고, 네 자리로 맞춰야 이름순이 번호순이다(Q498).</summary>
+    public static string PathOf(int id) => string.Create(CultureInfo.InvariantCulture, $"{SourceDir}/{Math.Max(1, id / 100 * 100):D4}-{id / 100 * 100 + 99:D4}/Q{id}.json");
 
-    /// <summary>원본 폴더의 모든 파일(이름과 내용). 이름 규칙을 어긴 파일도 돌려줘 Parse가 알린다.</summary>
+    /// <summary>원본 폴더의 모든 파일(원본 폴더에서 본 경로와 내용). 이름 규칙을 어긴 파일도 돌려줘 Parse가 알린다.</summary>
     public static List<(string Name, string Text)> ReadSource() =>
         Directory.Exists(Repo.P(SourceDir))
-            ? [.. Directory.GetFiles(Repo.P(SourceDir)).Order(StringComparer.Ordinal).Select(f => (Path.GetFileName(f), File.ReadAllText(f)))]
+            ? [.. Directory.GetFiles(Repo.P(SourceDir), "*", SearchOption.AllDirectories).Select(f => (Name: Repo.Rel(f)[(SourceDir.Length + 1)..], Text: File.ReadAllText(f))).OrderBy(f => f.Name, StringComparer.Ordinal)]
             : [];
 
     [GeneratedRegex("^(<{7}|={7}|>{7}|\\|{7})( |\r?$)", RegexOptions.Multiline)]
@@ -88,8 +90,8 @@ internal static partial class Interview
     /// <summary>git이 남긴 충돌 표식이 있는가. JSON의 줄은 이렇게 시작하지 않는다.</summary>
     public static bool Conflicted(string text) => ConflictMark().IsMatch(text);
 
-    /// <summary>원본을 읽어 번호 순으로 돌려준다(순수 함수). 이름, 남은 병합 충돌, 형식, 번호, 주제의 문제를 problems에 더한다.</summary>
-    public static List<InterviewItem> Parse(IEnumerable<(string Name, string Text)> files, IEnumerable<string> topics, List<string> problems)
+    /// <summary>원본을 읽어 번호 순으로 돌려준다(순수 함수). 이름, 폴더, 남은 병합 충돌, 형식, 번호, 주제, 마일스톤의 문제를 problems에 더한다.</summary>
+    public static List<InterviewItem> Parse(IEnumerable<(string Name, string Text)> files, IEnumerable<string> topics, IReadOnlySet<string> milestones, List<string> problems)
     {
         void Add(string key, params (string, object?)[] args) => problems.Add(Rules.Tag(Rules.InterviewFile, Msg.T(key, args)));
         var known = topics.ToList();
@@ -97,7 +99,8 @@ internal static partial class Interview
         foreach (var (name, text) in files)
         {
             var path = $"{SourceDir}/{name}";
-            var match = FileName().Match(name);
+            var file = name[(name.LastIndexOf('/') + 1)..];
+            var match = FileName().Match(file);
             if (!match.Success)
             {
                 Add("interview.badName", ("path", path));
@@ -117,12 +120,17 @@ internal static partial class Interview
                 Add("interview.badFormat", ("path", path), ("message", message));
                 continue;
             }
-            if (PathOf(item.Id) != path) Add("interview.idMismatch", ("path", path), ("id", item.Id), ("name", name));
+            if (match.Groups["n"].Value != item.Id.ToString(CultureInfo.InvariantCulture)) Add("interview.idMismatch", ("path", path), ("id", item.Id), ("name", file));
+            else if (PathOf(item.Id) != path) Add("interview.wrongFolder", ("path", path), ("expected", PathOf(item.Id)));
+            if (item.Milestone is not null && !milestones.Contains(item.Milestone)) Add("interview.milestone", ("path", path), ("milestone", item.Milestone), ("milestones", string.Join(", ", milestones)));
             if (!known.Contains(item.Topic, StringComparer.Ordinal)) Add("interview.topic", ("path", path), ("topic", item.Topic), ("topics", string.Join(", ", known)));
             items.Add((path, item));
         }
         foreach (var g in items.GroupBy(x => x.Item.Id).Where(g => g.Count() > 1))
             Add("interview.duplicateId", ("id", g.Key), ("paths", string.Join(", ", g.Select(x => x.Path))));
+        // 로드맵이 생기기 전의 결정에만 마일스톤이 없다. 한 번 적기 시작하면 그 뒤의 번호는 모두 적는다.
+        foreach (var (path, _) in items.OrderBy(x => x.Item.Id).SkipWhile(x => x.Item.Milestone is null).Where(x => x.Item.Milestone is null))
+            Add("interview.milestoneMissing", ("path", path));
         return [.. items.Select(x => x.Item).OrderBy(i => i.Id)];
     }
 

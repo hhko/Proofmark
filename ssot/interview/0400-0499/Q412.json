@@ -1,0 +1,26 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 412,
+  "date": "2026-12-17",
+  "milestone": "0.1.0",
+  "title": "나머지 용어 정리는 이슈 하나로 모으기",
+  "question": "나머지 용어는 언제 정리할까?",
+  "decision": "이슈 하나(#82)로 모아 0.2.0 때 정한다.",
+  "by": "maintainer",
+  "topic": "용어",
+  "round": 411,
+  "background": "용어 조사에서 #51 이전에 생긴 문제도 나왔다. stale과 outdated가 여러 뜻으로 섞이고, 생성할 사례 수인 `Examples`가 요구사항의 손으로 쓴 예와 이름이 겹치는 것 등이다.",
+  "options": [
+    {
+      "text": "새 이슈 하나로 묶어 마일스톤 없이 두고, v0.2.0의 이슈를 정할 때 함께 정한다.",
+      "chosen": true,
+      "why": "#52의 범위를 넓히지 않고, v0.1.0의 기준에 댈 목표 항목도 없다."
+    }
+  ],
+  "recommended": "이슈 하나로 모으고, 공개 API와 JSON 이름이 바뀌므로 v0.2.0의 첫 이슈로 한다.",
+  "followed": true,
+  "reason": "#52의 범위를 넓히지 않으며, 댈 목표 항목이 없으면 마일스톤 없는 이슈로 둔다는 규칙을 따른다.",
+  "issues": [
+    82
+  ]
+}

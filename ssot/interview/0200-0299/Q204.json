@@ -1,0 +1,23 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 204,
+  "date": "2026-12-10",
+  "milestone": "0.1.0",
+  "title": "병합하거나 닫은 브랜치는 바로 삭제",
+  "question": "병합한 브랜치를 남길까?",
+  "decision": "병합하거나 닫으면 지우고 오래 사는 브랜치는 두지 않는다.",
+  "by": "maintainer",
+  "topic": "GitHub와 협업",
+  "round": 201,
+  "background": "브랜치가 계속 생길 텐데 언제 끝나는지 정한 것이 없었다. 병합 뒤에 남았거나 병합되지 않은 브랜치는 검사 밖에 있는 일이 된다.",
+  "options": [
+    {
+      "text": "만들기, push, PR 열기, 병합하거나 닫은 뒤 삭제로 생명주기를 정하고, GitHub의 자동 삭제를 켜며 오래 사는 브랜치는 두지 않는다",
+      "chosen": true,
+      "why": "검사 밖에 남는 일이 쌓이지 않는다"
+    }
+  ],
+  "recommended": "브랜치는 병합하거나 닫을 때 지우고, 출시는 main의 태그로 표시한다",
+  "followed": true,
+  "reason": "브랜치가 끝나야 남은 일이 모두 검사가 볼 수 있는 곳에 있게 된다."
+}

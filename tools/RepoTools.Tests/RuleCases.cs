@@ -150,13 +150,13 @@ internal static class RuleCases
 
     /// <summary>사례용 인터뷰 결정. 주제는 "주제" 하나뿐이다.</summary>
     internal static InterviewItem Question(int id, int[]? replaces = null, int[]? amends = null, int[]? related = null, string topic = "주제") =>
-        new(Interview.Interview.SchemaRef, id, "2026-12-20", null, $"질문 {id}", $"결정 {id}", Interview.Interview.Maintainer, null, null, topic,
+        new(Interview.Interview.SchemaRef, id, "2026-12-20", null, null, $"질문 {id}", $"결정 {id}", Interview.Interview.Maintainer, null, null, topic,
             Replaces: replaces is null ? null : [.. replaces], Amends: amends is null ? null : [.. amends], Related: related is null ? null : [.. related]);
 
     static IEnumerable<string> ParseQuestions(params (string Name, string Text)[] files)
     {
         List<string> problems = [];
-        Interview.Interview.Parse(files, ["주제"], problems);
+        Interview.Interview.Parse(files, ["주제"], (HashSet<string>)["0.1.0"], problems);
         return problems;
     }
 
@@ -276,14 +276,19 @@ internal static class RuleCases
         Green(Rules.PathLink, "linked path and missing path in backticks", () => Links.Problems("README.md", ["see [`docs/x.md`](docs/x.md) and `results/`", "```", "`docs/x.md`", "```"], Links.Expand(["docs/x.md", "README.md"]), out _)),
         Green(Rules.PathLink, "backticks outside guides stay as they are", () => Links.Problems("docs/y.md", ["see `docs/x.md` and [up](../README.md)"], Links.Expand(["docs/x.md", "docs/y.md", "README.md"]), out _)),
 
-        Red(Rules.InterviewFile, "two branches took the same number and the conflict was committed", () => ParseQuestions(("Q1.json", "<<<<<<< HEAD\n" + Interview.Interview.Write(Question(1)) + "=======\n{}\n>>>>>>> other\n"))), // refs-ignore: 사례용 번호
-        Red(Rules.InterviewFile, "file name is not the id", () => ParseQuestions(("Q2.json", Interview.Interview.Write(Question(1))))), // refs-ignore: 사례용 번호
-        Red(Rules.InterviewFile, "one number in two files", () => ParseQuestions(("Q1.json", Interview.Interview.Write(Question(1))), ("Q2.json", Interview.Interview.Write(Question(1))))), // refs-ignore: 사례용 번호
-        Red(Rules.InterviewFile, "file name with a leading zero", () => ParseQuestions(("Q01.json", Interview.Interview.Write(Question(1))))),
-        Red(Rules.InterviewFile, "copy that git leaves beside the conflict", () => ParseQuestions(("Q1.json~other", Interview.Interview.Write(Question(1))))), // refs-ignore: 사례용 번호
-        Red(Rules.InterviewFile, "unknown topic", () => ParseQuestions(("Q1.json", Interview.Interview.Write(Question(1, topic: "없는 주제"))))), // refs-ignore: 사례용 번호
-        Red(Rules.InterviewFile, "broken JSON", () => ParseQuestions(("Q1.json", "{"))), // refs-ignore: 사례용 번호
-        Green(Rules.InterviewFile, "one decision per file", () => ParseQuestions(("Q1.json", Interview.Interview.Write(Question(1))), ("Q2.json", Interview.Interview.Write(Question(2))))), // refs-ignore: 사례용 번호
+        Red(Rules.InterviewFile, "two branches took the same number and the conflict was committed", () => ParseQuestions(("0001-0099/Q1.json", "<<<<<<< HEAD\n" + Interview.Interview.Write(Question(1)) + "=======\n{}\n>>>>>>> other\n"))), // refs-ignore: 사례용 번호
+        Red(Rules.InterviewFile, "file name is not the id", () => ParseQuestions(("0001-0099/Q2.json", Interview.Interview.Write(Question(1))))), // refs-ignore: 사례용 번호
+        Red(Rules.InterviewFile, "one number in two files", () => ParseQuestions(("0001-0099/Q1.json", Interview.Interview.Write(Question(1))), ("0001-0099/Q2.json", Interview.Interview.Write(Question(1))))), // refs-ignore: 사례용 번호
+        Red(Rules.InterviewFile, "file name with a leading zero", () => ParseQuestions(("0001-0099/Q01.json", Interview.Interview.Write(Question(1))))),
+        Red(Rules.InterviewFile, "copy that git leaves beside the conflict", () => ParseQuestions(("0001-0099/Q1.json~other", Interview.Interview.Write(Question(1))))), // refs-ignore: 사례용 번호
+        Red(Rules.InterviewFile, "unknown topic", () => ParseQuestions(("0001-0099/Q1.json", Interview.Interview.Write(Question(1, topic: "없는 주제"))))), // refs-ignore: 사례용 번호
+        Red(Rules.InterviewFile, "broken JSON", () => ParseQuestions(("0001-0099/Q1.json", "{"))), // refs-ignore: 사례용 번호
+        Red(Rules.InterviewFile, "file in the folder of other numbers", () => ParseQuestions(("0100-0199/Q1.json", Interview.Interview.Write(Question(1))))), // refs-ignore: 사례용 번호
+        Red(Rules.InterviewFile, "file outside the number folders", () => ParseQuestions(("Q1.json", Interview.Interview.Write(Question(1))))), // refs-ignore: 사례용 번호
+        Red(Rules.InterviewFile, "unknown milestone", () => ParseQuestions(("0001-0099/Q1.json", Interview.Interview.Write(Question(1) with { Milestone = "9.9.9" })))), // refs-ignore: 사례용 번호
+        Red(Rules.InterviewFile, "milestone left out of a later decision", () => ParseQuestions(("0001-0099/Q1.json", Interview.Interview.Write(Question(1) with { Milestone = "0.1.0" })), ("0001-0099/Q2.json", Interview.Interview.Write(Question(2))))), // refs-ignore: 사례용 번호
+        Green(Rules.InterviewFile, "decisions from before the roadmap have no milestone", () => ParseQuestions(("0001-0099/Q99.json", Interview.Interview.Write(Question(99))), ("0100-0199/Q100.json", Interview.Interview.Write(Question(100) with { Milestone = "0.1.0" })), ("1000-1099/Q1000.json", Interview.Interview.Write(Question(1000) with { Milestone = "0.1.0" })))), // refs-ignore: 사례용 번호
+        Green(Rules.InterviewFile, "one decision per file", () => ParseQuestions(("0001-0099/Q1.json", Interview.Interview.Write(Question(1))), ("0001-0099/Q2.json", Interview.Interview.Write(Question(2))))), // refs-ignore: 사례용 번호
 
         Red(Rules.InterviewRelation, "replaces a number that does not exist", () => Interview.Interview.RelationProblems([Question(2, replaces: [1])])),
         Red(Rules.InterviewRelation, "relation written on the older decision", () => Interview.Interview.RelationProblems([Question(1, related: [2]), Question(2)])),

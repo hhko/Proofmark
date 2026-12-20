@@ -1,0 +1,23 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 371,
+  "date": "2026-12-16",
+  "milestone": "0.1.0",
+  "title": "정리 블록 안의 CheckAsync에 await 요구",
+  "question": "정리 블록 안의 return Prop.CheckAsync를 허용할까?",
+  "decision": "정리 코드가 먼저 돌지 않도록 await를 요구한다.",
+  "by": "maintainer",
+  "topic": "빌드 진단",
+  "round": 367,
+  "background": "async가 아닌 메서드가 `using`이나 `try`/`finally` 안에서 `return Prop.CheckAsync(...)`를 쓰면, property가 끝나기 전에 정리 코드가 먼저 돈다. 구현의 빈틈을 찾는 점검에서 이 경우가 드러났다.",
+  "options": [
+    {
+      "text": "정리 블록 안에서는 `await`를 요구하고(PMG008), 정리 블록 밖의 `return Prop.CheckAsync(...)`는 계속 허용한다.",
+      "chosen": true,
+      "why": "property가 끝난 뒤에 정리 코드가 돌게 한다."
+    }
+  ],
+  "recommended": "정리 블록 안에서는 `await`를 요구한다.",
+  "followed": true,
+  "reason": "기다리지 않으면 property가 도는 도중에 정리 코드가 먼저 돈다."
+}

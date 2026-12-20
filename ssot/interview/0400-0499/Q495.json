@@ -1,0 +1,18 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 495,
+  "date": "2026-12-20",
+  "milestone": "0.1.0",
+  "title": "적게 검사한 통과",
+  "question": "요청한 수보다 적게 검사했거나 단언에 닿지 않은 통과를 증명으로 볼까?",
+  "decision": "증명이 아니다.",
+  "by": "maintainer",
+  "topic": "증거와 판정",
+  "round": 494,
+  "background": "100개를 검사하기로 한 property가 걸러져 3개만 검사해도 \"증명됨\"이 나왔다. 거짓 판정 24건 가운데 8건은 단언에 한 번도 닿지 않았다.",
+  "recommended": "v0.1.0에 넣는다.",
+  "followed": true,
+  "issues": [
+    157
+  ]
+}

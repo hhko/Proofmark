@@ -1,0 +1,23 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 395,
+  "date": "2026-12-17",
+  "milestone": "0.1.0",
+  "title": "#51의 빈틈 점검을 한 번 더 하고 종료",
+  "question": "#51의 빈틈 공격을 더 할까?",
+  "decision": "범위를 정해 한 번만 더 한다.",
+  "by": "maintainer",
+  "topic": "저장소 운영",
+  "related": [
+    380
+  ],
+  "background": "재현과 리포트를 만드는 #51에서 구현 뒤의 빈틈 점검을 네 번 했고 매번 실제 결함이 나왔다. #50 때처럼 범위를 정해 어디서 멈출지 정해야 했다.",
+  "options": [
+    {
+      "text": "새로 바꾼 분석기의 예외 조건과 `InternalsVisibleTo` 제거로 범위를 정해 한 번만 더 점검한다.",
+      "chosen": true
+    }
+  ],
+  "recommended": "한 번만 더 점검하되 증거를 위조하거나 잘못 세는 결함만 테스트로 고정하고, 나머지는 PR의 '남은 것'이나 새 이슈로 넘긴다.",
+  "followed": true
+}

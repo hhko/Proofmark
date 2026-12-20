@@ -116,7 +116,7 @@
     {
       "id": "interview",
       "class": "lifecycle",
-      "identifier": "라운드가 바뀌어도 이어서 매기는 질문 번호. 파일 이름은 Q<번호>.json",
+      "identifier": "라운드가 바뀌어도 이어서 매기는 질문 번호. 번호 100개마다 폴더 하나이고(0400-0499), 파일 이름은 Q<번호>.json",
       "prose": "Q<번호>",
       "layout": [
         "ssot/interview"

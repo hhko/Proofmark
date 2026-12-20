@@ -84,7 +84,7 @@
     {
       "path": "ssot/interview",
       "kind": "source",
-      "purpose": "인터뷰에서 정한 것(질문, 결정, 정한 사람, 이유). 결정마다 Q<번호>.json 하나, 새 번호는 interview add"
+      "purpose": "인터뷰에서 정한 것(질문, 결정, 정한 사람, 이유). 번호 100개마다 폴더 하나, 결정마다 Q<번호>.json 하나, 새 번호는 interview add"
     },
     {
       "path": "ssot/roadmap.md",
@@ -270,8 +270,8 @@
     {
       "path": "docs/interview",
       "kind": "generated",
-      "purpose": "인터뷰에서 정한 것의 사람용 문서: 색인, 주제마다 한 파일, 위임으로 정한 것의 목록",
-      "origin": "ssot/interview/*.json",
+      "purpose": "인터뷰에서 정한 것의 사람용 문서: 색인, 주제마다 한 파일, 위임으로 정한 것의 목록, 마일스톤마다 정한 것의 목록",
+      "origin": "ssot/interview/",
       "regenerate": "dotnet tasks.cs -- interview render"
     },
     {

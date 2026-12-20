@@ -1,0 +1,48 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 39,
+  "date": "2026-12-08",
+  "title": "실험 폴더 이름과 관리 규칙",
+  "question": "실험 폴더의 이름과 관리 규칙을 어떻게 할까(39a~39c)?",
+  "decision": "이름을 experiments로 하고 생애주기 규칙을 두며, 번호를 쓰던 실험 이름은 뒤에 Q55가 slug로 바꿨다.",
+  "by": "maintainer",
+  "topic": "실험과 측정",
+  "replaces": [
+    36
+  ],
+  "background": "엔진 실험의 설계를 물으면서 폴더를 spikes로 제안했다. 메인테이너는 비슷한 사전 검증이 계속 생길 텐데 이 이름이 대표할 수 있는지 묻고, 설계보다 폴더 관리 전략을 먼저 정하자고 했다.",
+  "options": [
+    {
+      "text": "이름을 experiments로 하고 실험 ID는 저장소 전체의 순번, 폴더는 번호와 slug로 쓴다(39a).",
+      "chosen": true,
+      "why": "가설과 판정의 구조를 나타내고 기술 가설과 가치 가설을 모두 담는다."
+    },
+    {
+      "text": "spikes로 한다.",
+      "chosen": false,
+      "why": "모르는 사람이 많은 용어이고 가치 가설까지 담기에는 좁다."
+    },
+    {
+      "text": "poc로 한다.",
+      "chosen": false,
+      "why": "되는 것을 보여 준다는 뜻이라 반증하려는 목적과 맞지 않는다."
+    },
+    {
+      "text": "prototypes로 한다.",
+      "chosen": false,
+      "why": "제품의 초기판이라는 뜻이 섞인다."
+    },
+    {
+      "text": "실험마다 experiment.json에 가설, 반증 조건, 기한, 판정을 두고 생애주기 규칙을 도구로 검사한다(39b).",
+      "chosen": true,
+      "why": "끝나지 않는 실험을 막고 결론이 남게 한다."
+    },
+    {
+      "text": "이미 쓴 spikes 폴더 규칙, 마일스톤, ADR 표현을 새 이름으로 고친다(39c).",
+      "chosen": true
+    }
+  ],
+  "recommended": "이름을 experiments로 하고 생애주기 규칙을 두며 기존 spikes 표현을 정리한다.",
+  "followed": true,
+  "reason": "이 활동은 가설을 세우고 반증 조건을 정해 판정하는 일이므로 실험이라는 이름이 맞다. 반복될 활동이라 이름만이 아니라 관리 규칙까지 함께 정했다."
+}

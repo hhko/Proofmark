@@ -1,0 +1,26 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 360,
+  "date": "2026-12-16",
+  "milestone": "0.1.0",
+  "title": "간접 참조 프로젝트에도 빌드 설정 전달",
+  "question": "패키지를 간접 참조하는 프로젝트에도 빌드 설정을 전할까?",
+  "decision": "buildTransitive/에도 targets를 넣어 전한다.",
+  "by": "maintainer",
+  "topic": "출시와 패키지",
+  "round": 358,
+  "background": "다른 패키지를 거쳐 Proofmark를 받는 프로젝트에는 소스 생성기는 붙지만 `build/`의 targets는 붙지 않는다. 그러면 interceptor 설정이 빠져 CS9137 오류로 빌드가 실패한다.",
+  "options": [
+    {
+      "text": "targets를 `build/`와 `buildTransitive/` 양쪽에 둔다.",
+      "chosen": true,
+      "why": "간접 참조 프로젝트도 설정을 받아 빌드가 깨지지 않으며, 구성 바인더 패키지도 같은 방식을 쓴다."
+    }
+  ],
+  "recommended": "두 폴더에 모두 둔다.",
+  "followed": true,
+  "reason": "생성기는 전이 참조에도 붙으므로, 설정이 함께 전달되지 않으면 사용자 빌드가 깨진다.",
+  "pulls": [
+    72
+  ]
+}

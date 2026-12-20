@@ -1,7 +1,7 @@
-<!-- 생성됨: ssot/interview/*.json → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
+<!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 증거와 판정
 
-결정 36개입니다. [색인으로](README.md)
+결정 43개입니다. [색인으로](README.md)
 
 <a name="q8"></a>
 ## Q8. 요구사항은 EARS 문장과 이름 기반 ID
@@ -246,7 +246,7 @@
 <a name="q233"></a>
 ## Q233. 첫 마일스톤에 얇은 증명 판정 기준 추가
 
-`지금 유효` · 2026-12-10 · 메인테이너가 정함
+`지금 유효` · 2026-12-10 · 0.1.0 · 메인테이너가 정함
 
 **질문:** 첫 마일스톤에서 증명 판정을 어떻게 잴까?
 
@@ -266,7 +266,7 @@
 <a name="q239"></a>
 ## Q239. "증명 아님"은 통과, 검사 0회는 실패
 
-`지금 유효` · 2026-12-10 · 메인테이너가 정함
+`지금 유효` · 2026-12-10 · 0.1.0 · 메인테이너가 정함
 
 **질문:** red 기록 없이 통과한 property를 테스트에서 어떻게 보일까?
 
@@ -288,7 +288,7 @@
 <a name="q265"></a>
 ## Q265. red 증거를 커밋하는 기록으로
 
-`지금 유효` · 2026-12-14 · 메인테이너가 정함
+`지금 유효` · 2026-12-14 · 0.1.0 · 메인테이너가 정함
 
 **질문:** red 증거를 어떻게 남길까?
 
@@ -316,7 +316,7 @@
 <a name="q266"></a>
 ## Q266. 단언으로 반증된 실패만 red로
 
-`지금 유효` · 2026-12-14 · 메인테이너가 정함
+`지금 유효` · 2026-12-14 · 0.1.0 · 메인테이너가 정함
 
 **질문:** 어떤 실패를 red로 셀까?
 
@@ -342,7 +342,7 @@
 <a name="q269"></a>
 ## Q269. 병합된 요구사항을 승인으로
 
-`지금 유효` · 2026-12-14 · 메인테이너가 정함
+`지금 유효` · 2026-12-14 · 0.1.0 · 메인테이너가 정함
 
 **질문:** 0.1에서 승인한 요구사항이란 무엇인가?
 
@@ -369,7 +369,7 @@
 <a name="q276"></a>
 ## Q276. 관문을 끄는 스위치를 공개할지
 
-`지금 유효` · 2026-12-14 · 메인테이너가 정함
+`지금 유효` · 2026-12-14 · 0.1.0 · 메인테이너가 정함
 
 **질문:** 판정 관문을 끄는 스위치를 공개할까?
 
@@ -394,7 +394,7 @@
 <a name="q384"></a>
 ## Q384. 결과 파일의 기본 위치와 지난 결과 판정
 
-`일부 바뀜` · 2026-12-17 · 메인테이너가 정함
+`일부 바뀜` · 2026-12-17 · 0.1.0 · 메인테이너가 정함
 
 > **일부를 바꾼 결정:** [Q387](#q387) 이번 실행의 결과만 증거로 세기
 
@@ -421,7 +421,7 @@
 <a name="q387"></a>
 ## Q387. 이번 실행의 결과만 증거로 세기
 
-`지금 유효` · 2026-12-17 · 메인테이너가 정함
+`지금 유효` · 2026-12-17 · 0.1.0 · 메인테이너가 정함
 
 **질문:** 지난 실행의 결과를 증거로 셀까?
 
@@ -449,7 +449,7 @@
 <a name="q388"></a>
 ## Q388. 돌지 않은 어셈블리의 결과는 #52에서
 
-`지금 유효` · 2026-12-17 · 메인테이너가 정함
+`지금 유효` · 2026-12-17 · 0.1.0 · 메인테이너가 정함
 
 **질문:** 이번에 돌지 않은 어셈블리의 지난 결과를 지금 막을까?
 
@@ -475,7 +475,7 @@
 <a name="q390"></a>
 ## Q390. 결과 폴더에 쓸 수 없을 때의 처리
 
-`지금 유효` · 2026-12-17 · 메인테이너가 정함
+`지금 유효` · 2026-12-17 · 0.1.0 · 메인테이너가 정함
 
 **질문:** 결과 폴더에 쓸 수 없으면 어떻게 할까?
 
@@ -501,7 +501,7 @@
 <a name="q392"></a>
 ## Q392. 쓸 수 없게 된 폴더의 지난 증거
 
-`지금 유효` · 2026-12-17 · 메인테이너가 정함
+`지금 유효` · 2026-12-17 · 0.1.0 · 메인테이너가 정함
 
 **질문:** 쓸 수 없게 된 결과 폴더에 남은 지난 증거를 어떻게 할까?
 
@@ -528,7 +528,7 @@
 <a name="q394"></a>
 ## Q394. 출시용 엔진에서 InternalsVisibleTo 제거
 
-`지금 유효` · 2026-12-17 · 메인테이너가 정함
+`지금 유효` · 2026-12-17 · 0.1.0 · 메인테이너가 정함
 
 **질문:** 출시하는 엔진이 다른 어셈블리에 내부를 열어 둘까?
 
@@ -555,7 +555,7 @@
 <a name="q396"></a>
 ## Q396. 빌드 검사가 막는 범위는 실수까지
 
-`지금 유효` · 2026-12-17 · 메인테이너가 정함
+`지금 유효` · 2026-12-17 · 0.1.0 · 메인테이너가 정함
 
 **질문:** 빌드 검사가 막을 범위를 어디까지로 할까?
 
@@ -581,7 +581,7 @@
 <a name="q397"></a>
 ## Q397. 한 실행에서 한 번 실패하면 실패로 유지
 
-`지금 유효` · 2026-12-17 · 메인테이너가 정함
+`지금 유효` · 2026-12-17 · 0.1.0 · 메인테이너가 정함
 
 **질문:** 한 실행에서 같은 ID가 실패한 뒤 통과하면 어떻게 판정할까?
 
@@ -607,7 +607,7 @@
 <a name="q406"></a>
 ## Q406. 본문 해시가 덮는 코드의 범위
 
-`지금 유효` · 2026-12-17 · 메인테이너가 정함
+`지금 유효` · 2026-12-17 · 0.1.0 · 메인테이너가 정함
 
 **질문:** property 본문의 해시가 어디까지 덮을까?
 
@@ -633,7 +633,7 @@
 <a name="q407"></a>
 ## Q407. 뜻이 같은 수정도 red 기록을 무효로
 
-`지금 유효` · 2026-12-17 · 메인테이너가 정함
+`지금 유효` · 2026-12-17 · 0.1.0 · 메인테이너가 정함
 
 **질문:** 뜻이 같은 수정도 red 기록을 무효로 만드는 문제를 어떻게 할까?
 
@@ -662,7 +662,7 @@
 <a name="q416"></a>
 ## Q416. 0.1.0에 [Covers]의 최소 연결 포함
 
-`지금 유효` · 2026-12-18 · 메인테이너가 정함
+`지금 유효` · 2026-12-18 · 0.1.0 · 메인테이너가 정함
 
 **질문:** 요구사항과 property를 잇는 [Covers]를 0.1.0에 넣을까?
 
@@ -689,7 +689,7 @@
 <a name="q439"></a>
 ## Q439. 이번 세션의 결과만 증거로 세기
 
-`지금 유효` · 2026-12-19 · 위임받아 에이전트가 정함
+`지금 유효` · 2026-12-19 · 0.1.0 · 위임받아 에이전트가 정함
 
 **질문:** 어떤 결과를 이번 실행의 증거로 셀까?
 
@@ -715,7 +715,7 @@
 <a name="q440"></a>
 ## Q440. 세션 없는 리포트는 로컬 보기
 
-`바뀜` · 2026-12-19 · 위임받아 에이전트가 정함
+`바뀜` · 2026-12-19 · 0.1.0 · 위임받아 에이전트가 정함
 
 > **이 결정을 바꾼 결정:** [Q444](#q444) proofmark test가 이번 실행을 연다
 
@@ -739,7 +739,7 @@
 <a name="q441"></a>
 ## Q441. 나눠 돌린 실행의 판정 단위
 
-`지금 유효` · 2026-12-19 · 위임받아 에이전트가 정함
+`지금 유효` · 2026-12-19 · 0.1.0 · 위임받아 에이전트가 정함
 
 **질문:** 여러 조각으로 나눈 실행(CI 매트릭스)을 어떻게 판정할까?
 
@@ -763,7 +763,7 @@
 <a name="q442"></a>
 ## Q442. 분석기를 끈 빌드의 결과 거부
 
-`지금 유효` · 2026-12-19 · 위임받아 에이전트가 정함
+`지금 유효` · 2026-12-19 · 0.1.0 · 위임받아 에이전트가 정함
 
 **질문:** 분석기를 끈 빌드의 결과를 증거로 받을까?
 
@@ -788,7 +788,7 @@
 <a name="q444"></a>
 ## Q444. proofmark test가 이번 실행을 연다
 
-`지금 유효` · 2026-12-19 · 위임받아 에이전트가 정함
+`지금 유효` · 2026-12-19 · 0.1.0 · 위임받아 에이전트가 정함
 
 **질문:** 이번 실행의 경계를 누가 정할까?
 
@@ -819,7 +819,7 @@
 <a name="q448"></a>
 ## Q448. 중복 ID 검사는 이번 세션만
 
-`지금 유효` · 2026-12-19 · 위임받아 에이전트가 정함
+`지금 유효` · 2026-12-19 · 0.1.0 · 위임받아 에이전트가 정함
 
 **질문:** 중복 ID 검사가 다른 세션의 오래된 ID 목록까지 볼까?
 
@@ -847,7 +847,7 @@
 <a name="q472"></a>
 ## Q472. 구현이 테스트 프로젝트 안에 있어 red 기록이 계속 무효가 되는 사용자를 어떻게 할까?
 
-`지금 유효` · 2026-12-20 · 위임받아 에이전트가 정함
+`지금 유효` · 2026-12-20 · 0.1.0 · 위임받아 에이전트가 정함
 
 **결정:** 무효로 보는 범위는 그대로 두고, 무효가 된 이유와 할 일을 알린다.
 
@@ -859,11 +859,17 @@
 [색인으로](README.md)
 
 <a name="q475"></a>
-## Q475. 무효가 된 뒤 stub으로 되돌려 다시 얻은 red를 무엇으로 기록할까?
+## Q475. 구현 뒤에 다시 얻은 red의 표시
 
-`지금 유효` · 2026-12-20 · 위임받아 에이전트가 정함
+`지금 유효` · 2026-12-20 · 0.1.0 · 위임받아 에이전트가 정함
+
+**질문:** 무효가 된 뒤 stub으로 되돌려 다시 얻은 red를 무엇으로 기록할까?
 
 **결정:** 구현이 이미 있으므로 retrofit을 표시하게 안내하고, `proofmark test --record`도 `--retrofit`을 받는다.
+
+**이유:** 리뷰어가 증거를 잘못 읽지 않게 언제 얻은 실패인지 사실대로 남긴다. 판정은 같다.
+
+**배경:** 무효가 된 기록의 안내를 그대로 따르면, 구현한 뒤 stub으로 되돌려 얻은 실패가 구현 전에 얻은 것처럼 기록되었다.
 
 **관계**
 
@@ -876,15 +882,138 @@
 <a name="q484"></a>
 ## Q484. 운으로 실패한 것을 red로 세지 않기
 
-`지금 유효` · 2026-12-20 · 위임받아 에이전트가 정함
+`지금 유효` · 2026-12-20 · 0.1.0 · 위임받아 에이전트가 정함
 
 **질문:** 뽑지 않은 것(시계, 난수, 공유 상태) 때문에 운으로 실패한 것을 red로 셀까?
 
 **결정:** 보일 반례를 같은 값으로 한 번 더 돌려 같은 방식으로 다시 실패할 때만 red로 센다. 다시 실패하지 않아도 테스트는 실패하고, 메시지와 리포트가 그것을 알린다.
 
+**배경:** 시계나 난수처럼 뽑지 않은 값 때문에 우연히 한 번 실패한 것도 red로 기록되었다. 실제 프로젝트에서 틀린 구현을 그대로 두고 12번 되풀이하자 5번 "증명됨"이 나왔다.
+
 **관계**
 
 - 이슈와 PR: [#177](https://github.com/hhko/Proofmark/issues/177), [PR #185](https://github.com/hhko/Proofmark/pull/185)
-- 인용한 파일: [`src/collab/src/Program.cs`](../../src/collab/src/Program.cs), [`src/collab/src/Report.cs`](../../src/collab/src/Report.cs), [`src/collab/tests/Proofmark.Cli.Tests/Harness.cs`](../../src/collab/tests/Proofmark.Cli.Tests/Harness.cs), [`src/collab/tests/Proofmark.Cli.Tests/ReproducedTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ReproducedTests.cs), [`src/engine/src/Gen.cs`](../../src/engine/src/Gen.cs), [`src/engine/src/Prop.cs`](../../src/engine/src/Prop.cs), [`src/engine/src/Refutations.cs`](../../src/engine/src/Refutations.cs), [`src/engine/src/ResultFiles.cs`](../../src/engine/src/ResultFiles.cs), [`src/engine/tests/Proofmark.Tests/NUnitTests.cs`](../../src/engine/tests/Proofmark.Tests/NUnitTests.cs), [`src/engine/tests/Proofmark.Tests/RepeatedFailureTests.cs`](../../src/engine/tests/Proofmark.Tests/RepeatedFailureTests.cs), [`src/engine/tests/Proofmark.Tests/ShrinkTests.cs`](../../src/engine/tests/Proofmark.Tests/ShrinkTests.cs), [`src/engine/tests/verdict/NUnitVerdictTests.cs`](../../src/engine/tests/verdict/NUnitVerdictTests.cs), [`src/engine/tests/verdict/RepeatedFailureTests.cs`](../../src/engine/tests/verdict/RepeatedFailureTests.cs)
+- 인용한 파일: [`src/collab/src/Program.cs`](../../src/collab/src/Program.cs), [`src/collab/src/Report.cs`](../../src/collab/src/Report.cs), [`src/collab/tests/Proofmark.Cli.Tests/Harness.cs`](../../src/collab/tests/Proofmark.Cli.Tests/Harness.cs), [`src/collab/tests/Proofmark.Cli.Tests/ReproducedTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ReproducedTests.cs), [`src/engine/src/Gen.cs`](../../src/engine/src/Gen.cs), [`src/engine/src/Prop.cs`](../../src/engine/src/Prop.cs), [`src/engine/src/Refutations.cs`](../../src/engine/src/Refutations.cs), [`src/engine/src/ResultFiles.cs`](../../src/engine/src/ResultFiles.cs), [`src/engine/tests/Proofmark.Tests/NUnitTests.cs`](../../src/engine/tests/Proofmark.Tests/NUnitTests.cs), [`src/engine/tests/Proofmark.Tests/RepeatedFailureTests.cs`](../../src/engine/tests/Proofmark.Tests/RepeatedFailureTests.cs), [`src/engine/tests/Proofmark.Tests/ShrinkTests.cs`](../../src/engine/tests/Proofmark.Tests/ShrinkTests.cs), [`src/engine/tests/verdict/NUnitVerdictTests.cs`](../../src/engine/tests/verdict/NUnitVerdictTests.cs), [`src/engine/tests/verdict/RepeatedFailureTests.cs`](../../src/engine/tests/verdict/RepeatedFailureTests.cs), [`ssot/schemas/interview.schema.json`](../../ssot/schemas/interview.schema.json), [`tools/RepoTools.Tests/InterviewTests.cs`](../../tools/RepoTools.Tests/InterviewTests.cs)
+
+[색인으로](README.md)
+
+<a name="q485"></a>
+## Q485. 보이지 않는 단언 도우미
+
+`지금 유효` · 2026-12-20 · 0.1.0 · 위임받아 에이전트가 정함
+
+**질문:** 단언을 담은 도우미가 다른 프로젝트에 있어 red 기록이 보지 못하면 어떻게 할까?
+
+**결정:** 그 도우미에 기댄 property는 증명하지 않는다.
+
+**배경:** 다른 프로젝트의 도우미에서 단언을 지우자 틀린 구현이 "증명됨"을 받는 것을 실제 프로젝트에서 확인했다.
+
+**관계**
+
+- 이슈와 PR: [#178](https://github.com/hhko/Proofmark/issues/178), [#164](https://github.com/hhko/Proofmark/issues/164)
+
+[색인으로](README.md)
+
+<a name="q489"></a>
+## Q489. 한 세션의 실패는 남는다
+
+`지금 유효` · 2026-12-20 · 0.1.0 · 위임받아 에이전트가 정함
+
+**질문:** 한 세션에서 실패한 property가 다시 돌아 통과하면 무엇으로 판정할까?
+
+**결정:** 한 세션에서 한 번 실패한 property는 실패로 남는다.
+
+**배경:** `--retry-failed-tests`는 새 프로세스를 띄운다. 처음에 실패한 결과를 다시 돌린 결과가 덮어써 "증명됨"이 나왔다.
+
+**관계**
+
+- 이슈와 PR: [#187](https://github.com/hhko/Proofmark/issues/187)
+
+[색인으로](README.md)
+
+<a name="q491"></a>
+## Q491. 결과가 여럿이면 가장 나쁜 것
+
+`지금 유효` · 2026-12-20 · 0.1.0 · 위임받아 에이전트가 정함
+
+**질문:** 이름이 같은 두 빌드처럼 한 세션에 같은 ID의 결과가 여럿이면 어느 것을 쓸까?
+
+**결정:** 가장 나쁜 것을 쓴다. 나쁜 순서는 실패, 거부, 취소, 실행 안 됨, 통과다.
+
+**배경:** 이름이 같은 두 테스트 프로젝트나 두 프레임워크의 빌드가 같은 파일에 써서, 나중에 쓴 쪽의 결과만 남았다.
+
+**관계**
+
+- 이슈와 PR: [#187](https://github.com/hhko/Proofmark/issues/187)
+
+[색인으로](README.md)
+
+<a name="q494"></a>
+## Q494. red 기록이 덮는 범위
+
+`지금 유효` · 2026-12-20 · 0.1.0 · 메인테이너가 정함
+
+**질문:** red 기록이 property가 기대는 준비 코드와 비교 코드까지 덮어야 할까?
+
+**결정:** 덮는다.
+
+**이유:** 나중에 넓히면 이미 커밋된 기록이 모두 무효가 된다.
+
+**배경:** red 뒤에 준비 코드나 비교 코드를 느슨하게 고친 26건을 지금은 하나도 알아채지 못했고, 시제품은 25건을 알아챘다.
+
+**관계**
+
+- 이슈와 PR: [#189](https://github.com/hhko/Proofmark/issues/189)
+
+[색인으로](README.md)
+
+<a name="q495"></a>
+## Q495. 적게 검사한 통과
+
+`지금 유효` · 2026-12-20 · 0.1.0 · 메인테이너가 정함
+
+**질문:** 요청한 수보다 적게 검사했거나 단언에 닿지 않은 통과를 증명으로 볼까?
+
+**결정:** 증명이 아니다.
+
+**배경:** 100개를 검사하기로 한 property가 걸러져 3개만 검사해도 "증명됨"이 나왔다. 거짓 판정 24건 가운데 8건은 단언에 한 번도 닿지 않았다.
+
+**관계**
+
+- 이슈와 PR: [#157](https://github.com/hhko/Proofmark/issues/157)
+
+[색인으로](README.md)
+
+<a name="q496"></a>
+## Q496. 기록한 반례의 재확인
+
+`지금 유효` · 2026-12-20 · 0.1.0 · 메인테이너가 정함
+
+**질문:** 통과한 실행에서 red 기록의 반례를 다시 검사할까?
+
+**결정:** 다시 검사하고, 그 반례가 지금도 실패하면 증명이 아니다.
+
+**배경:** 재현 토큰으로 red를 기록한 뒤 평소처럼 돌리면 기본 입력에 그 반례가 없어, 여전히 실패하는 구현이 "증명됨"이 되었다.
+
+**관계**
+
+- 이슈와 PR: [#190](https://github.com/hhko/Proofmark/issues/190)
+
+[색인으로](README.md)
+
+<a name="q497"></a>
+## Q497. 그대로인 제품 코드
+
+`지금 유효` · 2026-12-20 · 0.1.0 · 메인테이너가 정함
+
+**질문:** red 뒤에 제품 코드가 그대로인 통과를 증명으로 볼까?
+
+**결정:** 증명이 아니다. 일정이 밀리면 네 가지 가운데 가장 먼저 뺀다.
+
+**배경:** red가 준비 코드의 오타나 없는 파일 때문에 났는데, 제품 코드를 고치지 않고 "증명됨"이 되었다.
+
+**관계**
+
+- 이슈와 PR: [#191](https://github.com/hhko/Proofmark/issues/191)
 
 [색인으로](README.md)

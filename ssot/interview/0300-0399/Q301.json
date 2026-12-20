@@ -1,0 +1,34 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 301,
+  "date": "2026-12-14",
+  "milestone": "0.1.0",
+  "title": "PR에 마일스톤 달고 진척은 도구로",
+  "question": "PR과 마일스톤의 진척을 어떻게 이을까?",
+  "decision": "PR에 current 마일스톤을 달고 진척은 release check로 본다. 진척을 읽는 곳은 Q316이 고쳤다.",
+  "by": "maintainer",
+  "topic": "GitHub와 협업",
+  "round": 298,
+  "background": "병합한 PR에 마일스톤을 달면 무엇이 그 출시에 들어갔는지 GitHub에 남는다. 하지만 병합한 PR만 쌓이면 GitHub의 진행률이 늘 100%에 가까워 진척으로 읽을 수 없다.",
+  "options": [
+    {
+      "text": "병합할 때의 current 마일스톤을 PR에 달고, 진척의 원본은 release check로 두며 그 사실을 마일스톤 설명에 적는다.",
+      "chosen": true,
+      "why": "출시에 들어간 변경이 남고 진척을 잘못 읽지 않는다."
+    },
+    {
+      "text": "기능과 기준마다 이슈를 만들어 GitHub 진행률을 의미 있게 만든다.",
+      "chosen": false,
+      "why": "같은 사실을 JSON과 이슈 두 곳에 두게 되고, 이슈를 닫는 시점을 다시 계산해야 한다."
+    }
+  ],
+  "recommended": "PR에 마일스톤을 달고 진척은 release check로 읽는다.",
+  "followed": true,
+  "reason": "같은 사실을 두 곳에 두지 않으면서 출시에 들어간 변경을 GitHub에 남긴다.",
+  "pulls": [
+    28
+  ],
+  "files": [
+    "docs/how-we-work.md"
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 299,
+  "date": "2026-12-14",
+  "milestone": "0.1.0",
+  "title": "계획의 원본은 저장소 JSON",
+  "question": "계획의 원본을 ssot/와 GitHub 가운데 어디에 둘까?",
+  "decision": "원본은 ssot/에 두고 GitHub은 그것을 보는 화면으로 쓴다.",
+  "by": "maintainer",
+  "topic": "GitHub와 협업",
+  "round": 298,
+  "background": "GitHub 마일스톤과 Project를 쓰면 같은 계획이 저장소의 ssot/*.json과 GitHub 두 곳에 놓인다. GitHub에는 저장소 파일과 맞추는 기능이 없으므로 어느 쪽이 원본인지 정해야 했다.",
+  "options": [
+    {
+      "text": "ssot/*.json을 원본으로 두고 GitHub은 그것을 비추는 뷰로 쓰며, 다르면 원본에 맞춰 되돌린다.",
+      "chosen": true,
+      "why": "PR 리뷰를 거친 이력이 남고 검사가 네트워크 없이 돈다."
+    },
+    {
+      "text": "GitHub을 계획의 원본으로 삼는다.",
+      "chosen": false,
+      "why": "PR 리뷰를 거친 이력이 사라지고 doctor와 release check가 네트워크 없이 돌지 못한다."
+    }
+  ],
+  "recommended": "저장소 JSON을 원본으로 두고 GitHub은 뷰로 쓴다.",
+  "followed": true,
+  "reason": "리뷰 이력과 네트워크 없는 검사를 지키고, ssot/github.json이 기대값을 갖는 기존 방식을 넓힌다.",
+  "pulls": [
+    28
+  ],
+  "files": [
+    "docs/how-we-work.md"
+  ]
+}

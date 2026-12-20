@@ -1,0 +1,24 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 434,
+  "date": "2026-12-19",
+  "milestone": "0.1.0",
+  "title": "병렬과 순서 섞기를 장비 안에서 흉내",
+  "question": "테스트 프레임워크의 병렬 실행과 순서 섞기를 어떻게 잴까?",
+  "decision": "측정 장비 안에서 병렬과 순서를 흉내 낸다.",
+  "by": "delegated",
+  "topic": "실험과 측정",
+  "background": "출시 기준 `det.no-ambient`는 시계, 환경 변수, 스레드 수, 테스트 프레임워크의 병렬 실행과 순서 섞기를 바꿔도 결과가 같은지 묻는다. 결정성 장비를 만들면서 프레임워크의 병렬과 순서를 어떻게 바꿔 볼지 정해야 했다.",
+  "options": [
+    {
+      "text": "측정 장비 안에서 같은 property 묶음을 순차, 병렬, seed로 섞은 순서로 돌려 흉내 낸다.",
+      "chosen": true
+    }
+  ],
+  "issues": [
+    56
+  ],
+  "pulls": [
+    100
+  ]
+}

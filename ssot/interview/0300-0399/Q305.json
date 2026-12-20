@@ -1,0 +1,27 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 305,
+  "date": "2026-12-14",
+  "milestone": "0.1.0",
+  "title": "PR 마일스톤은 열 때 손으로 달기",
+  "question": "PR에 마일스톤을 누가 언제 달까?",
+  "decision": "PR을 열 때 손으로 단다.",
+  "by": "maintainer",
+  "topic": "GitHub와 협업",
+  "background": "PR에 current 마일스톤을 달기로 했지만, 자동으로 다는 도구를 만드는 일은 0.1을 닫을 때까지 걸린 거버넌스 동결의 대상이었다. 그동안 누가 어떻게 달지 정해야 했다.",
+  "options": [
+    {
+      "text": "동결 동안에는 PR을 열 때 gh pr create --milestone으로 손으로 달고, 규칙을 AGENTS.md에 리뷰로 지키는 항목으로 적는다.",
+      "chosen": true,
+      "why": "자동으로 달고 검사하는 일은 0.1 뒤에 다룬다."
+    }
+  ],
+  "recommended": "PR을 열 때 손으로 달고, 자동화는 holdout에 적어 0.1 뒤로 미룬다.",
+  "followed": true,
+  "pulls": [
+    28
+  ],
+  "files": [
+    "docs/how-we-work.md"
+  ]
+}

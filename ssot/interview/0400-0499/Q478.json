@@ -1,0 +1,16 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 478,
+  "date": "2026-12-20",
+  "milestone": "0.1.0",
+  "title": "인터뷰 기록의 형식",
+  "question": "인터뷰 기록을 어떤 형식으로 보일까?",
+  "decision": "표 대신 번호마다 제목을 두고 이슈, PR, 파일, 다른 번호를 링크로 잇는다.",
+  "by": "maintainer",
+  "topic": "저장소 운영",
+  "background": "메인테이너가 표 대신 제목을 쓰고 외부 오픈소스의 형식을 참고해 고쳐 달라고 했다.",
+  "reason": "MADR, adr-tools, PEP, KEP처럼 주소가 고정되고 바꾼 쪽과 바뀐 쪽을 서로 찾아갈 수 있다.",
+  "issues": [
+    144
+  ]
+}

@@ -367,7 +367,7 @@ internal static partial class IdsCommands
     /// <summary>설계 묶음에 든 ADR(문서 표기).</summary>
     static IReadOnlySet<string> BundledAdrs() => (QualityData.LoadRoadmap().Designs ?? []).SelectMany(d => d.Adrs).ToHashSet(StringComparer.Ordinal);
 
-    static IReadOnlySet<string> MilestoneIds() => QualityData.LoadRoadmap().Milestones.Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
+    internal static IReadOnlySet<string> MilestoneIds() => QualityData.LoadRoadmap().Milestones.Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
 
     static void CheckFrozen(List<Adr> adrs, List<string> problems)
     {

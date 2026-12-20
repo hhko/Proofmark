@@ -9,7 +9,7 @@ namespace RepoTools.Tests;
 [TestClass]
 public sealed partial class InterviewTests
 {
-    static readonly Interview.Interview.RenderContext Context = new([new ItemTopic("one", "주제"), new ItemTopic("two", "다른 주제")], "o/r",
+    static readonly Interview.Interview.RenderContext Context = new([new ItemTopic("one", "주제"), new ItemTopic("two", "다른 주제")], [new("0.1.0", "처음", "", [], []), new("0.2.0", "다음", "", [], [])], "o/r",
         new Dictionary<string, string> { ["0008"] = "ssot/adr/0008-x.md" }, Links.Expand(["docs/x.md", "src/X.cs"]), new[] { (Id: 7, Path: "src/X.cs"), (Id: 7, Path: "docs/x.md") }.ToLookup(x => x.Id, x => x.Path)); // refs-ignore: 사례용 ADR 경로
 
     static InterviewItem Question(int id, int[]? replaces = null, int[]? amends = null, int[]? related = null, string topic = "주제") => RuleCases.Question(id, replaces, amends, related, topic);
@@ -25,7 +25,7 @@ public sealed partial class InterviewTests
     {
         List<string> problems = [];
         var topics = Ids.Ids.LoadItemTypes().Types.Single(t => t.Id == "interview").Topics!;
-        var items = Interview.Interview.Parse(Interview.Interview.ReadSource(), topics.Select(t => t.Title), problems);
+        var items = Interview.Interview.Parse(Interview.Interview.ReadSource(), topics.Select(t => t.Title), IdsCommands.MilestoneIds(), problems);
         Assert.IsEmpty(problems);
         var docs = InterviewCommands.Render(items, InterviewCommands.CitingFiles());
         var broken = docs.SelectMany(d => InnerLink().Matches(d.Value).Where(m =>
@@ -90,6 +90,29 @@ public sealed partial class InterviewTests
         Assert.DoesNotContain("[Q2]", text); // refs-ignore: 사례용 번호
     }
 
+    /// <summary>마일스톤마다 그때 정한 것을 로드맵 순서로 모은다. 결정이 없는 마일스톤은 빼고, 마일스톤이 없는 결정은 끝에 둔다.</summary>
+    [TestMethod]
+    public void DecisionsAreGroupedByMilestone()
+    {
+        var docs = Render(Question(1), Question(2, replaces: [1]) with { Milestone = "0.1.0" }, Question(3, topic: "다른 주제") with { Milestone = "0.1.0" });
+        var text = docs["docs/interview/milestones.md"];
+        StringAssert.Contains(text, "\n## 0.1.0 처음\n\n- [Q2](one.md#q2) 질문 2\n- [Q3](two.md#q3) 질문 3\n\n## 마일스톤이 없을 때\n"); // refs-ignore: 사례용 번호
+        StringAssert.Contains(text, "- [Q1](one.md#q1) 질문 1 (바뀜, 지금은 [Q2](one.md#q2))\n"); // refs-ignore: 사례용 번호
+        Assert.DoesNotContain("0.2.0", text);
+        StringAssert.Contains(docs["docs/interview/one.md"], "`지금 유효` · 2026-12-20 · 0.1.0 · 메인테이너가 정함\n");
+        StringAssert.Contains(docs["docs/interview/README.md"], "](milestones.md)");
+    }
+
+    /// <summary>번호 100개마다 폴더 하나. 번호만 알면 경로를 안다.</summary>
+    [TestMethod]
+    [DataRow(1, "0001-0099/Q1.json")] // refs-ignore: 사례용 번호
+    [DataRow(99, "0001-0099/Q99.json")]
+    [DataRow(100, "0100-0199/Q100.json")]
+    [DataRow(484, "0400-0499/Q484.json")]
+    [DataRow(1000, "1000-1099/Q1000.json")] // refs-ignore: 사례용 번호
+    [DataRow(12345, "12300-12399/Q12345.json")]
+    public void FolderFollowsFromTheNumber(int id, string path) => Assert.AreEqual("ssot/interview/" + path, Interview.Interview.PathOf(id));
+
     /// <summary>interview add가 쓰는 글: 한글을 그대로 두고 줄 끝은 LF다. 다시 읽으면 같다. 건너뛴 번호는 쓰지 않는다.</summary>
     [TestMethod]
     public void WrittenSourceIsReadableAndStable()
@@ -99,7 +122,7 @@ public sealed partial class InterviewTests
         StringAssert.Contains(text, "\\\"증명됨\\\" <T>");
         Assert.DoesNotContain("\r", text);
         Assert.EndsWith("}\n", text);
-        Assert.AreEqual(text, Interview.Interview.Write(Interview.Interview.Parse([("Q477.json", text)], ["주제"], []).Single())); // refs-ignore: 사례용 번호
+        Assert.AreEqual(text, Interview.Interview.Write(Interview.Interview.Parse([("0400-0499/Q477.json", text)], ["주제"], (HashSet<string>)[], []).Single())); // refs-ignore: 사례용 번호
         Assert.AreEqual(487, Interview.Interview.NextId([1, 486, 477]));
     }
 }

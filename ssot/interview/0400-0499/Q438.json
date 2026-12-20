@@ -1,0 +1,27 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 438,
+  "date": "2026-12-19",
+  "milestone": "0.1.0",
+  "title": "async void를 본 사례의 콜백 예외 삼키기",
+  "question": "async void를 본 사례에서 콜백이 던진 예외를 어떻게 할까?",
+  "decision": "그 사례의 문맥을 거친 콜백 예외를 모두 기록하고 삼킨다.",
+  "by": "delegated",
+  "topic": "엔진",
+  "related": [
+    428,
+    437
+  ],
+  "background": "세는 문맥이 콜백 예외를 삼키지 않는다는 결정(Q437)이, async void의 예외가 테스트 프로세스를 죽이지 않기를 기대하는 기존 테스트 셋(Q428)과 부딪쳤다. 둘을 함께 만족시킬 규칙이 필요했다.",
+  "options": [
+    {
+      "text": "async void를 본 사례의 문맥을 거친 콜백 예외는 모두 기록하고 삼키며, 보지 않은 사례의 예외는 그대로 흘린다.",
+      "chosen": true,
+      "why": "그 property는 이미 async void 때문에 실패했으므로 삼켜도 숨는 것이 없다고 보았다."
+    }
+  ],
+  "reason": "async void를 본 property는 이미 실패로 끝나므로, 뒤의 예외를 삼켜도 숨는 것이 없다고 보았다.",
+  "issues": [
+    77
+  ]
+}

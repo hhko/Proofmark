@@ -1,0 +1,33 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 416,
+  "date": "2026-12-18",
+  "milestone": "0.1.0",
+  "title": "0.1.0에 [Covers]의 최소 연결 포함",
+  "question": "요구사항과 property를 잇는 [Covers]를 0.1.0에 넣을까?",
+  "decision": "최소한의 연결만 넣고 검증은 0.4.0에서 한다.",
+  "by": "maintainer",
+  "topic": "증거와 판정",
+  "background": "튜토리얼은 요구사항과 property를 잇는 `[Covers]`와 리포트의 `covers`를 보여 주지만, 엔진에는 둘 다 없었다. 기능 표는 0.1.0에 이 연결이 있다고 적었는데 만들 이슈도 없었다.",
+  "options": [
+    {
+      "text": "`[Covers]` 특성의 문자열을 결과 파일과 리포트의 `covers`에 싣는 최소 연결만 넣고, 검증과 `[Derived]`는 0.4.0에서 한다.",
+      "chosen": true,
+      "why": "튜토리얼이 약속하는 '요구사항이 증명되었다'가 이 연결이 있어야 참이 된다."
+    },
+    {
+      "text": "연결을 빼고 튜토리얼에서도 지운다.",
+      "chosen": false,
+      "why": "0.1.0의 판정이 요구사항이 아니라 property만 증명하게 된다."
+    }
+  ],
+  "recommended": "새 이슈를 만들어 최소한의 연결만 0.1.0에 넣는다.",
+  "followed": true,
+  "reason": "첫 마일스톤은 얇게라도 미션 전체를 거쳐야 한다.",
+  "issues": [
+    89
+  ],
+  "pulls": [
+    95
+  ]
+}

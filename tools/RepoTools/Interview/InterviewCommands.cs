@@ -43,7 +43,7 @@ internal static class InterviewCommands
     /// <summary>interview add: 다음 번호의 파일을 쓰고 문서를 다시 만든다. 문제가 있으면 아무것도 쓰지 않는다.</summary>
     public static int Add(Args a)
     {
-        a.Only("topic", "question", "decision", "by", "by-note", "title", "date", "round", "background", "recommended", "reason",
+        a.Only("topic", "question", "decision", "by", "by-note", "title", "date", "milestone", "round", "background", "recommended", "reason",
             "replaces", "amends", "related", "issues", "pulls", "files", "commits", "adrs", "dry-run");
         var items = Load(out var problems);
         if (problems.Count > 0) throw new ToolException(Msg.T("interview.fixSourceFirst") + Environment.NewLine + string.Join(Environment.NewLine, problems));
@@ -55,20 +55,24 @@ internal static class InterviewCommands
 
         var item = new InterviewItem(Interview.SchemaRef, Interview.NextId(items.Select(i => i.Id)),
             a.Get("date") ?? DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-            a.Get("title"), Required("question"), Required("decision"), Required("by"), a.Get("by-note"), null, Required("topic"),
+            a.Get("milestone") ?? Quality.Quality.LoadRoadmap().Current, a.Get("title"), Required("question"), Required("decision"), Required("by"), a.Get("by-note"), null, Required("topic"),
             a.Get("round") is { } round ? Number("round", round) : null,
             Numbers("replaces"), Numbers("amends"), Numbers("related"), a.Get("background"), null, a.Get("recommended"), null, a.Get("reason"),
             Numbers("issues"), Numbers("pulls"), Texts("files"), Texts("commits"), Texts("adrs"));
         var path = Interview.PathOf(item.Id);
         var text = Interview.Write(item);
         SchemaCommands.CheckText(path, text, problems);
-        Interview.Parse([(Path.GetFileName(path), text)], Topics().Select(t => t.Title), problems);
+        Interview.Parse([(path[(Interview.SourceDir.Length + 1)..], text)], Topics().Select(t => t.Title), IdsCommands.MilestoneIds(), problems);
         items.Add(item);
         problems.AddRange(Interview.RelationProblems(items));
         problems.AddRange(Interview.LinkProblems([item], Links.Tracked, AdrPaths().Keys.ToHashSet(StringComparer.Ordinal), IdsCommands.CommitExists));
         if (problems.Count > 0) throw new ToolException(Msg.T("interview.addRejected") + Environment.NewLine + string.Join(Environment.NewLine, problems));
         Console.WriteLine("> write " + path);
-        if (!a.Has("dry-run")) File.WriteAllText(Repo.P(path), text);
+        if (!a.Has("dry-run"))
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Repo.P(path))!);
+            File.WriteAllText(Repo.P(path), text);
+        }
         WriteDocs(items, a.Has("dry-run"));
         Console.WriteLine(Msg.T("interview.added", ("id", item.Id), ("path", path)));
         return 0;
@@ -79,7 +83,7 @@ internal static class InterviewCommands
     {
         problems = [];
         var files = Interview.ReadSource();
-        var items = Interview.Parse(files, Topics().Select(t => t.Title), problems);
+        var items = Interview.Parse(files, Topics().Select(t => t.Title), IdsCommands.MilestoneIds(), problems);
         foreach (var (name, text) in files.Where(f => !Interview.Conflicted(f.Text))) SchemaCommands.CheckText($"{Interview.SourceDir}/{name}", text, problems);
         if (problems.Count == 0) problems.AddRange(Interview.RelationProblems(items));
         return items;
@@ -92,7 +96,7 @@ internal static class InterviewCommands
     static Dictionary<string, string> AdrPaths() => Ids.Ids.LoadAdrs([]).Where(x => !x.IsDraft).GroupBy(x => x.Number).ToDictionary(g => g.Key, g => g.First().Path, StringComparer.Ordinal);
 
     internal static SortedDictionary<string, string> Render(IReadOnlyList<InterviewItem> items, IEnumerable<(string Path, string Text)> files) =>
-        Interview.Render(items, new(Topics(), GithubCommands.Load().Repo, AdrPaths(), Links.Tracked, CitedIn(files)));
+        Interview.Render(items, new(Topics(), Quality.Quality.LoadRoadmap().Milestones, GithubCommands.Load().Repo, AdrPaths(), Links.Tracked, CitedIn(files)));
 
     /// <summary>번호마다 그 번호를 인용한 파일. 원본끼리의 관계는 원본이 적으므로 뺀다.</summary>
     static ILookup<int, string> CitedIn(IEnumerable<(string Path, string Text)> files) =>

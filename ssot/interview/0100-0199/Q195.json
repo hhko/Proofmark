@@ -1,0 +1,26 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 195,
+  "date": "2026-12-10",
+  "milestone": "0.1.0",
+  "title": "copyleft 비교의 증거와 리뷰어 기록",
+  "question": "copyleft 비교의 증거를 어떻게 남길까?",
+  "decision": "비교한 결과와 비교한 이를 코드 옆의 파일로 남긴다.",
+  "by": "maintainer",
+  "topic": "저장소 운영",
+  "round": 188,
+  "replaces": [
+    185
+  ],
+  "background": "리뷰로만 지키는 규칙은 누가 무엇을 확인했는지 남지 않았고, 같은 에이전트가 자기 작업을 리뷰할 수도 있었다. 독립 판정은 규칙 전체의 분류와 copyleft부터 시작하자는 반박이 일부씩 옳다고 보았다.",
+  "options": [
+    {
+      "text": "copyleft 비교 결과 파일을 코드 옆에 두고 리뷰어와 비교한 원본 커밋을 적게 하며, 나머지 14개는 다음 라운드에서 하나씩 분류한다",
+      "chosen": true,
+      "why": "증거가 있는지는 기계가 검사하고, 누가 무엇과 비교했는지가 남는다"
+    }
+  ],
+  "recommended": "copyleft 비교 규칙부터 증거 파일과 리뷰어 기록을 갖춘다",
+  "followed": true,
+  "reason": "관문이 보는 행위자가 잘못된 문제, 곧 같은 에이전트가 하는 리뷰를 드러내기 위해서다."
+}

@@ -6,8 +6,9 @@
   "additionalProperties": false,
   "properties": {
     "$schema": { "type": "string" },
-    "id": { "type": "integer", "minimum": 1, "description": "질문 번호. 파일 이름은 Q<번호>.json이고, 라운드가 바뀌어도 이어서 매긴다" },
+    "id": { "type": "integer", "minimum": 1, "description": "질문 번호. 파일은 번호 100개마다 나눈 폴더의 Q<번호>.json이고(0400-0499/Q484.json), 라운드가 바뀌어도 이어서 매긴다" },
     "date": { "type": "string", "format": "date", "description": "정한 날" },
+    "milestone": { "type": "string", "description": "정한 때 진행하던 마일스톤(roadmap.json의 current). 적용할 마일스톤이 아니다. 로드맵이 생기기 전의 결정에는 없다" },
     "title": { "type": "string", "description": "없으면 문서의 제목에 질문을 쓴다" },
     "question": { "type": "string", "pattern": "\\S" },
     "decision": { "type": "string", "pattern": "\\S" },

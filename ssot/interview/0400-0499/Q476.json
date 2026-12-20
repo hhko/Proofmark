@@ -1,0 +1,17 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 476,
+  "date": "2026-12-20",
+  "milestone": "0.1.0",
+  "title": "패키지의 소개글",
+  "question": "두 패키지에 nuget.org에서 보일 README를 넣을까?",
+  "decision": "패키지마다 짧은 영어 README를 넣고, 본문 전체를 보인 뒤 승인을 받는다.",
+  "by": "maintainer",
+  "topic": "출시와 패키지",
+  "background": "nuget.org의 패키지 페이지는 README를 본문으로 보여 주는데 두 패키지에는 없었다. 게시한 버전은 고칠 수 없어 게시하기 전에만 넣을 수 있다.",
+  "recommended": "무엇인지, 설치 방법, 가장 짧은 예제 하나, 튜토리얼 링크만 담아 넣는다.",
+  "followed": true,
+  "issues": [
+    146
+  ]
+}

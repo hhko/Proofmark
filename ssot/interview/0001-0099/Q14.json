@@ -1,0 +1,26 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 14,
+  "date": "2026-12-08",
+  "title": "에이전트 규칙의 원본은 AGENTS.md",
+  "question": "CLAUDE.md와 AGENTS.md 가운데 어느 쪽을 원본으로 할까?",
+  "decision": "AGENTS.md를 원본으로 하고 CLAUDE.md는 그것을 가져온다.",
+  "by": "maintainer",
+  "topic": "저장소 운영",
+  "background": "저장소의 에이전트 규칙은 CLAUDE.md에 있었고, 메인테이너가 어느 파일이 맞는지 물었다. Claude Code는 CLAUDE.md를 읽고 다른 여러 에이전트는 AGENTS.md를 읽어, 파일을 나누면 내용이 어긋날 수 있었다.",
+  "options": [
+    {
+      "text": "AGENTS.md를 원본으로 두고 CLAUDE.md는 그것을 가져오는 짧은 파일로 둔다.",
+      "chosen": true,
+      "why": "어떤 에이전트를 쓰든 같은 규칙을 읽고 원본은 하나로 남는다."
+    },
+    {
+      "text": "CLAUDE.md 하나만 둔다.",
+      "chosen": false,
+      "why": "Claude Code로만 작업하면 충분하지만, 제품이 특정 에이전트에 묶이지 않아야 한다."
+    }
+  ],
+  "recommended": "AGENTS.md를 원본으로 하고 CLAUDE.md는 그것을 가져온다.",
+  "followed": true,
+  "reason": "에이전트 협업 도구를 만드는 저장소이므로 특정 도구에 묶이지 않는 방식을 스스로 쓴다. 원본이 하나라 두 파일이 어긋나지 않는다."
+}

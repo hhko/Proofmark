@@ -1,0 +1,18 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 497,
+  "date": "2026-12-20",
+  "milestone": "0.1.0",
+  "title": "그대로인 제품 코드",
+  "question": "red 뒤에 제품 코드가 그대로인 통과를 증명으로 볼까?",
+  "decision": "증명이 아니다. 일정이 밀리면 네 가지 가운데 가장 먼저 뺀다.",
+  "by": "maintainer",
+  "topic": "증거와 판정",
+  "round": 494,
+  "background": "red가 준비 코드의 오타나 없는 파일 때문에 났는데, 제품 코드를 고치지 않고 \"증명됨\"이 되었다.",
+  "recommended": "v0.1.0에 넣되 가장 먼저 뺄 것으로 둔다.",
+  "followed": true,
+  "issues": [
+    191
+  ]
+}

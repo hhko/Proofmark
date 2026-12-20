@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using RepoTools.Core;
 using RepoTools.Ids;
+using RepoTools.Quality;
 
 namespace RepoTools.Interview;
 
@@ -10,11 +11,12 @@ internal static partial class Interview
 {
     const string IndexName = "README.md";
     const string DelegatedName = "delegated.md";
-    const string Generated = "<!-- 생성됨: ssot/interview/*.json → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->\n";
+    const string MilestonesName = "milestones.md";
+    const string Generated = "<!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->\n";
     const string ToIndex = $"[색인으로]({IndexName})";
 
-    /// <summary>문서 밖에서 오는 값: 주제(item-types.json), GitHub 저장소 이름(github.json), ADR 번호마다의 파일 경로, 추적하는 경로, 번호마다 그 번호를 인용한 파일.</summary>
-    internal sealed record RenderContext(IReadOnlyList<ItemTopic> Topics, string GithubRepo, IReadOnlyDictionary<string, string> AdrPaths, HashSet<string> Tracked, ILookup<int, string> CitedIn);
+    /// <summary>문서 밖에서 오는 값: 주제(item-types.json), 마일스톤(roadmap.json의 순서), GitHub 저장소 이름(github.json), ADR 번호마다의 파일 경로, 추적하는 경로, 번호마다 그 번호를 인용한 파일.</summary>
+    internal sealed record RenderContext(IReadOnlyList<ItemTopic> Topics, IReadOnlyList<Milestone> Milestones, string GithubRepo, IReadOnlyDictionary<string, string> AdrPaths, HashSet<string> Tracked, ILookup<int, string> CitedIn);
 
     /// <summary>docs/interview/의 모든 문서(저장소 경로 → 내용). 원본이 같으면 결과가 같다(순수 함수). Parse와 RelationProblems를 통과한 원본만 받는다.</summary>
     public static SortedDictionary<string, string> Render(IReadOnlyList<InterviewItem> items, RenderContext context) => new Book(items, context).Render();
@@ -36,6 +38,7 @@ internal static partial class Interview
             void Add(string name, string text) => docs[$"{DocDir}/{name}"] = Generated + text.TrimEnd('\n') + "\n";
             foreach (var t in context.Topics) Add(_files[t.Title], Topic(t));
             Add(DelegatedName, DelegatedList());
+            Add(MilestonesName, MilestoneList());
             Add(IndexName, Index());
             return docs;
         }
@@ -86,7 +89,7 @@ internal static partial class Interview
 
         void Entry(StringBuilder sb, InterviewItem i, string here)
         {
-            sb.Append($"\n<a name=\"q{i.Id}\"></a>\n## Q{i.Id}. {Title(i)}\n\n`{State(i)}` · {i.Date} · {Who(i)}\n");
+            sb.Append($"\n<a name=\"q{i.Id}\"></a>\n## Q{i.Id}. {Title(i)}\n\n`{State(i)}` · {i.Date} · {(i.Milestone is null ? "" : i.Milestone + " · ")}{Who(i)}\n");
             foreach (var r in _replacedBy[i.Id].Order()) sb.Append($"\n> **이 결정을 바꾼 결정:** {Q(r, here)} {Title(_byId[r])}\n");
             foreach (var r in _amendedBy[i.Id].Order()) sb.Append($"\n> **일부를 바꾼 결정:** {Q(r, here)} {Title(_byId[r])}\n");
             if (i.Title is not null) sb.Append($"\n**질문:** {Linked(i.Question, here)}\n");
@@ -139,11 +142,11 @@ internal static partial class Interview
         {
             var sb = new StringBuilder("# 인터뷰에서 정한 것\n\n");
             sb.Append("이슈, PR, 커밋, 코드가 `Qn`으로 적은 번호의 질문과 결정입니다. 번호는 에이전트와 메인테이너가 나눈 인터뷰의 질문 번호이고, 라운드가 바뀌어도 이어서 매깁니다.\n\n");
-            sb.Append($"결정 {items.Count}개를 주제로 나누었습니다. 지금 유효한 것을 먼저, 바뀌거나 거둔 것을 뒤에 둡니다. 에이전트가 위임으로 정한 것만 모은 목록은 [따로](" + DelegatedName + ") 있습니다.\n\n");
+            sb.Append($"결정 {items.Count}개를 주제로 나누었습니다. 지금 유효한 것을 먼저, 바뀌거나 거둔 것을 뒤에 둡니다. 에이전트가 위임으로 정한 것만 모은 목록은 [따로](" + DelegatedName + ") 있고, 정한 때의 마일스톤으로 모은 [목록](" + MilestonesName + ")도 있습니다.\n\n");
             sb.Append("- **원문이 아닙니다:** 질문과 결정을 짧게 줄였습니다. Q471까지는 2026-12-20에 대화 기록에서 되살렸고, 대화 기록은 공개하지 않습니다. 되살리지 못한 배경이나 이유는 지어내지 않고 뺐습니다.\n");
             sb.Append("- **정한 사람:** 메인테이너가 정한 것은 질문에 직접 답한 것이고, 위임은 메인테이너가 맡긴 범위에서 에이전트가 정한 것입니다. 위임한 번호의 질문은 물은 말이 아니라 무엇을 정했는지를 적은 것입니다.\n");
             sb.Append("- **효력:** 결정의 경위입니다. 지금의 규칙은 ADR, `AGENTS.md`, `ssot/`에 있고, 서로 다르면 그쪽이 맞습니다.\n");
-            sb.Append("- **더하기:** 새 번호로 결정하면 그 결정을 담은 PR에서 `dotnet tasks.cs -- interview add`로 더합니다. 원본은 `ssot/interview/`의 번호마다 한 파일이고, 이 폴더는 거기서 `interview render`로 생성합니다. 파일에서 번호를 새로 인용해도 다시 생성합니다(인용한 파일의 목록이 바뀝니다).\n\n");
+            sb.Append("- **더하기:** 새 번호로 결정하면 그 결정을 담은 PR에서 `dotnet tasks.cs -- interview add`로 더합니다. 원본은 `ssot/interview/`의 번호마다 한 파일이고(번호 100개마다 폴더 하나), 이 폴더는 거기서 `interview render`로 생성합니다. 파일에서 번호를 새로 인용해도 다시 생성합니다(인용한 파일의 목록이 바뀝니다).\n\n");
             sb.Append("| 주제 | 결정 |\n|---|---|\n");
             foreach (var t in context.Topics) sb.Append($"| [{t.Title}]({_files[t.Title]}) | {items.Count(i => i.Topic == t.Title)} |\n");
             foreach (var t in context.Topics)
@@ -160,6 +163,19 @@ internal static partial class Interview
             var mine = items.Where(i => i.By == Delegated || i.ByNote is not null).Reverse().ToList();
             var sb = new StringBuilder($"# 위임으로 정한 것\n\n메인테이너가 맡긴 범위에서 에이전트가 정한 결정 {mine.Count}개입니다. 정한 사람에 덧붙인 말이 있는 결정(일부만 위임 등)도 싣습니다. 최근 것부터 둡니다. {ToIndex}\n");
             Sections(sb, mine, i => $"{Line(i, DelegatedName)}  - {Linked(i.Decision, DelegatedName)}{(i.ByNote is null ? "" : $" ({Who(i)})")}\n");
+            return sb.ToString();
+        }
+
+        /// <summary>정한 때의 마일스톤마다 모은 목록. 적용할 곳이 아니라 정한 때다. 로드맵의 순서로 둔다.</summary>
+        string MilestoneList()
+        {
+            var sb = new StringBuilder($"# 마일스톤마다 정한 것\n\n결정을 정한 때의 마일스톤으로 모았습니다. 그때 정한 것이 다른 마일스톤의 일일 수도 있습니다. {ToIndex}\n");
+            foreach (var (title, id) in context.Milestones.Select(m => ($"{m.Id} {m.Name}", (string?)m.Id)).Append(("마일스톤이 없을 때", null)))
+                if (items.Where(i => i.Milestone == id).ToList() is { Count: > 0 } mine)
+                {
+                    sb.Append($"\n## {title}\n");
+                    Sections(sb, mine, i => Line(i, MilestonesName));
+                }
             return sb.ToString();
         }
 

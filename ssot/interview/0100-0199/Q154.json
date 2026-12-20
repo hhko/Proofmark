@@ -1,0 +1,21 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 154,
+  "date": "2026-12-09",
+  "milestone": "pre-0.1.0",
+  "title": "자율성과 명세 충분성 기준 추가 시점",
+  "question": "자율성과 명세 충분성의 기준, 미션 문구를 언제 다룰까?",
+  "decision": "실험 결과를 본 뒤에 다룬다.",
+  "by": "maintainer",
+  "topic": "미션과 범위",
+  "round": 152,
+  "background": "미션 쪽 측정 기준은 crit:agent.false-green 하나뿐이었다. 에이전트가 사람 없이 끝내는 정도와 테스트만으로 업무가 전달되는 정도를 재는 기준이 없었다.",
+  "options": [
+    {
+      "text": "실험 결과를 본 뒤 agent.autonomy와 spec.sufficiency를 가설 상태로 더하고 미션 문장을 넓힐지도 다루는 ADR 초안을 쓴다.",
+      "chosen": true
+    }
+  ],
+  "recommended": "지금은 방향만 정하고 초안은 결과를 본 뒤에 쓴다.",
+  "followed": true
+}
