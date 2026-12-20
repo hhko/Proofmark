@@ -55,7 +55,7 @@ jobs:
       - name: 요약 보이기
         run: cat "${{ runner.temp }}/coverage/summary.md" >> "$GITHUB_STEP_SUMMARY"
 
-      # 지나가지 않은 줄의 목록(site/index.html, summary.md)과 합친 원자료.
+      # 지나가지 않은 줄의 목록(site/index.html, summary.md)과 테스트 프로젝트마다의 원자료(raw/).
       - name: 결과 올리기
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -63,7 +63,7 @@ jobs:
           path: |
             ${{ runner.temp }}/coverage/site/
             ${{ runner.temp }}/coverage/summary.md
-            ${{ runner.temp }}/coverage/coverage.cobertura.xml
+            ${{ runner.temp }}/coverage/raw/*.cobertura.xml
 
       - name: 게시할 페이지 만들기
         if: ${{ github.event_name == 'push' }}

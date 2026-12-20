@@ -6,18 +6,21 @@ namespace Proofmark.Benchmarks.Coverage;
 /// <summary>
 /// 커버리지 측정 장비의 진입점. 명령은 둘이다.
 /// <list type="bullet">
-/// <item><c>run [--out-dir &lt;폴더&gt;] [--commit &lt;sha&gt;]</c>: 테스트 프로젝트 셋을 커버리지를 켜고 차례로 돌리고, 결과를 하나로 합쳐 아래 파일을 쓴다.
+/// <item><c>run [--out-dir &lt;폴더&gt;] [--commit &lt;sha&gt;]</c>: 테스트 프로젝트 셋을 커버리지를 켜고 차례로 돌리고, 결과를 합쳐 아래 파일을 쓴다.
 /// 폴더를 주지 않으면 git이 무시하는 artifacts/coverage다.</item>
-/// <item><c>report --cobertura &lt;파일&gt; --out-dir &lt;폴더&gt; [--commit &lt;sha&gt;]</c>: 이미 합친 결과에서 파일만 다시 쓴다.</item>
+/// <item><c>report [--out-dir &lt;폴더&gt;] [--commit &lt;sha&gt;]</c>: 테스트를 돌리지 않고, 그 폴더의 raw/에 있는 결과에서 파일만 다시 쓴다.</item>
 /// </list>
-/// 쓰는 파일: site/index.html(요약과 지나가지 않은 줄), site/badge.svg, summary.md, coverage.cobertura.xml.
-/// 숫자가 낮다고 실패하지 않는다(Q502). 재지 못하면 실패한다: 테스트 실패, 빠진 어셈블리, 세지 못한 자식 프로세스.
+/// 쓰는 파일: site/index.html(요약과 지나가지 않은 줄), site/badge.svg, summary.md. raw/에는 테스트 프로젝트마다 cobertura 파일이 남는다.
+/// 숫자가 낮다고 실패하지 않는다(Q502). 재지 못하면 실패한다: 테스트 실패, 빠진 어셈블리, 빠진 분기, 세지 못한 자식 프로세스.
 /// 종료 코드: 0 쟀음, 1 재지 못함, 64 사용법 오류.
 /// </summary>
 public static class Program
 {
-    /// <summary>테스트 결과를 합치는 도구. 실행할 때 NuGet에서 받는다.</summary>
-    const string MergeTool = "dotnet-coverage@18.12.0";
+    /// <summary>
+    /// 바이너리 형식(.coverage)으로 받아 dotnet-coverage로 합치지 않는다. 18.12.0으로 합친 cobertura에는 분기가 없고,
+    /// 일부만 지나간 줄이 지나가지 않은 줄로 나온다.
+    /// </summary>
+    const string Extension = ".cobertura.xml";
 
     static readonly string[] Suites =
     [
@@ -34,7 +37,7 @@ public static class Program
             return args switch
             {
                 ["run", .. var rest] => Run(Options(rest, "--out-dir", "--commit")),
-                ["report", .. var rest] => ReportOnly(Options(rest, "--cobertura", "--out-dir", "--commit")),
+                ["report", .. var rest] => Write(Root(), Options(rest, "--out-dir", "--commit")),
                 _ => throw new UsageException("give one of the commands run, report"),
             };
         }
@@ -53,37 +56,31 @@ public static class Program
     static int Run(Dictionary<string, string> options)
     {
         var root = Root();
-        var output = Path.GetFullPath(options.GetValueOrDefault("--out-dir") ?? Path.Combine(root, "artifacts", "coverage"));
-        var raw = Directory.CreateDirectory(Path.Combine(output, "raw")).FullName;
+        var raw = Directory.CreateDirectory(Path.Combine(Output(root, options), "raw")).FullName;
         var settings = Path.Combine(raw, "settings.xml");
         File.WriteAllText(settings, Settings());
 
-        List<string> parts = [];
         foreach (var suite in Suites)
         {
-            var part = Path.Combine(raw, Path.GetFileName(suite) + ".coverage");
+            var part = Raw(raw, suite);
             File.Delete(part);
             Console.Error.WriteLine($"coverage: running {suite}");
-            Dotnet(root, "test", "--project", suite, "--coverage", "--coverage-output-format", "coverage", "--coverage-output", part, "--coverage-settings", settings);
-            if (!File.Exists(part)) throw new NotMeasuredException($"{suite} wrote no coverage file.");
-            parts.Add(part);
+            Dotnet(root, "test", "--project", suite, "--coverage", "--coverage-output-format", "cobertura", "--coverage-output", part, "--coverage-settings", settings);
         }
 
-        var merged = Path.Combine(output, "coverage.cobertura.xml");
-        Dotnet(root, ["tool", "exec", MergeTool, "--yes", "--", "merge", "--output", merged, "--output-format", "cobertura", .. parts]);
-        return Write(root, merged, output, options);
+        return Write(root, options);
     }
 
-    static int ReportOnly(Dictionary<string, string> options)
-    {
-        if (!options.TryGetValue("--cobertura", out var merged) || !options.TryGetValue("--out-dir", out var output))
-            throw new UsageException("report needs --cobertura and --out-dir");
-        return Write(Root(), Path.GetFullPath(merged), Path.GetFullPath(output), options);
-    }
+    static string Output(string root, Dictionary<string, string> options) => Path.GetFullPath(options.GetValueOrDefault("--out-dir") ?? Path.Combine(root, "artifacts", "coverage"));
 
-    static int Write(string root, string merged, string output, Dictionary<string, string> options)
+    static string Raw(string folder, string suite) => Path.Combine(folder, Path.GetFileName(suite) + Extension);
+
+    static int Write(string root, Dictionary<string, string> options)
     {
-        var measured = Measurement.Read(merged, root);
+        var output = Output(root, options);
+        string[] parts = [.. Suites.Select(s => Raw(Path.Combine(output, "raw"), s))];
+        if (parts.FirstOrDefault(p => !File.Exists(p)) is { } missing) throw new NotMeasuredException($"there is no {missing}.");
+        var measured = Measurement.Read(parts, root);
         var pages = new Pages(measured, options.GetValueOrDefault("--commit"), root);
         var site = Directory.CreateDirectory(Path.Combine(output, "site")).FullName;
         File.WriteAllText(Path.Combine(site, "index.html"), pages.Html());

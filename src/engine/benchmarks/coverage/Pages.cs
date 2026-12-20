@@ -9,6 +9,8 @@ internal sealed class Pages(Measurement measured, string? commit, string root)
     const string Meaning = "The share of product lines and branches that the engine, CLI and verdict tests run. It shows where tests are missing. "
         + "It does not show that the covered code is right, and there is no pass mark.";
 
+    const string Notes = "Code that runs in child processes is counted. The branch share can be lower than the real one: when two test projects take different sides of a branch, only the better count is used.";
+
     IEnumerable<Measured> Rows => [.. measured.Parts, measured.All];
 
     static string Lf(StringBuilder text) => text.Replace("\r\n", "\n").ToString();
@@ -17,7 +19,7 @@ internal sealed class Pages(Measurement measured, string? commit, string root)
     {
         var text = new StringBuilder("## Code coverage\n\n| Assembly | Lines | Branches |\n|---|---|---|\n");
         foreach (var row in Rows) text.Append($"| {row.Name} | {row.Lines} | {row.Branches} |\n");
-        text.Append($"\n{Meaning} Code that runs in child processes is counted.\n\n<details><summary>Lines no test ran</summary>\n\n");
+        text.Append($"\n{Meaning} {Notes}\n\n<details><summary>Lines no test ran</summary>\n\n");
         foreach (var (file, missed) in Missed()) text.Append($"- `{file.Path}`: {string.Join(", ", Ranges(missed).Select(r => r.From == r.To ? $"{r.From}" : $"{r.From}-{r.To}"))}\n");
         return Lf(text.Append("\n</details>\n"));
     }
@@ -45,7 +47,7 @@ internal sealed class Pages(Measurement measured, string? commit, string root)
             <h1>Proofmark code coverage</h1>
 
             """);
-        text.Append($"<p>{Meaning}</p>\n");
+        text.Append($"<p>{Meaning}</p>\n<p>{Notes}</p>\n");
         if (commit is not null) text.Append($"<p>Measured at commit <a href=\"https://github.com/hhko/Proofmark/commit/{E(commit)}\"><code>{E(commit[..Math.Min(7, commit.Length)])}</code></a>.</p>\n");
         text.Append("<table>\n<tr><th>Assembly</th><th>Lines</th><th>Branches</th></tr>\n");
         foreach (var row in Rows) text.Append($"<tr><td>{row.Name}</td><td>{row.Lines}</td><td>{row.Branches}</td></tr>\n");

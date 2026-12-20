@@ -6,7 +6,10 @@ namespace Proofmark.Benchmarks.Coverage;
 /// <summary>소스 한 줄. Branches가 0이면 갈림이 없는 줄이다.</summary>
 internal sealed record Line(int Number, bool Hit, int BranchesHit, int Branches)
 {
-    /// <summary>람다나 제네릭 때문에 한 줄이 여러 클래스에 나온다. 어느 하나라도 지나갔으면 지나간 줄이고, 갈림은 가장 많이 센 것을 쓴다.</summary>
+    /// <summary>
+    /// 한 줄이 여러 테스트 프로젝트와 여러 클래스(람다, 제네릭)에 나온다. 어느 하나라도 지나갔으면 지나간 줄이다. 갈림은 어느 쪽으로 갔는지가
+    /// 파일에 없으므로 합치지 않고 가장 많이 센 것을 쓴다. 그래서 분기 값은 실제보다 낮을 수 있고 높지는 않다.
+    /// </summary>
     public Line With(Line other) =>
         (other.Branches, other.BranchesHit).CompareTo((Branches, BranchesHit)) > 0 ? other with { Hit = Hit || other.Hit } : this with { Hit = Hit || other.Hit };
 }
@@ -30,21 +33,23 @@ internal sealed record Measured(string Name, IReadOnlyList<SourceFile> Files)
     public Count Branches => new(Files.Sum(f => f.Lines.Sum(l => l.BranchesHit)), Files.Sum(f => f.Lines.Sum(l => l.Branches)));
 }
 
-/// <summary>합친 cobertura 파일을 읽은 것. 셋 중 하나라도 빠졌거나 자식 프로세스를 세지 못했으면 읽지 않는다.</summary>
+/// <summary>테스트 프로젝트마다 나온 cobertura 파일을 읽어 합친 것. 어셈블리 셋 중 하나라도 줄이나 분기가 빠졌거나 자식 프로세스를 세지 못했으면 읽지 않는다.</summary>
 internal sealed record Measurement(IReadOnlyList<Measured> Parts, Measured All)
 {
     public static readonly IReadOnlyList<(string Name, string Shown)> Assemblies =
         [("Proofmark", "Engine"), ("Proofmark.Generators", "Source generator"), ("Proofmark.Cli", "CLI")];
 
-    public static Measurement Read(string cobertura, string root)
+    public static Measurement Read(IEnumerable<string> cobertura, string root)
     {
-        var packages = XDocument.Load(cobertura).Descendants("package").ToLookup(p => (string?)p.Attribute("name"), StringComparer.Ordinal);
+        var packages = cobertura.SelectMany(file => XDocument.Load(file).Descendants("package")).ToLookup(p => (string?)p.Attribute("name"), StringComparer.Ordinal);
         List<Measured> parts = [];
         foreach (var (name, shown) in Assemblies)
         {
             var files = Files(packages[name].Descendants("class"), root);
             if (!files.Any(f => f.Lines.Any(l => l.Hit))) throw new NotMeasuredException($"no line of {name}.dll ran under coverage.");
-            parts.Add(new(shown, files));
+            Measured part = new(shown, files);
+            if (part.Branches.Total == 0) throw new NotMeasuredException($"no branch of {name}.dll was counted.");
+            parts.Add(part);
         }
 
         // CLI의 Main은 테스트가 띄운 자식 프로세스에서만 돈다. 테스트 프로세스 안에서는 Program.Run을 부른다.
