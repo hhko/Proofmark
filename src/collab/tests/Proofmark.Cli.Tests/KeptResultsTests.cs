@@ -847,6 +847,29 @@ public sealed class KeptResultsTests
         }
     });
 
+    /// <summary>
+    /// 이번 세션이 불러오지도 참조하지도 않은 어셈블리의 목록이 망가졌다. 무엇이 돌지 않았는지 알 수 없으므로 조용히 빼지 않고, 파일을 이르며 2로 끝난다.
+    /// 이번 세션의 판정은 그대로 보인다. 같은 자리의 온전한 목록도 2다(SessionTests.Assembly_that_did_not_run_in_this_session_is_not_run).
+    /// </summary>
+    [TestMethod]
+    public void Damaged_list_of_an_assembly_that_did_not_run_is_named_and_leaves_work() => InProject((results, project) =>
+    {
+        using (var gone = Build.Of([Controlled("Sample.Kept.Gone")], "Gone.Tests"))
+        using (var process = Load(gone, results, Earlier))
+        {
+            Go(process, results, "passes", "Sample.Kept.Gone", Earlier);
+        }
+
+        var list = Directory.GetFiles(results, "*.ids.json").Single();
+        File.WriteAllBytes(list, File.ReadAllBytes(list)[..40]);
+        RunThisSession(results);
+
+        var run = Judge(results, project);
+
+        foreach (var id in Net.Ids) AssertVerdict(run, id, (Proven, 2), id);
+        Assert.Contains(Path.GetFileName(list), run.Stderr);
+    });
+
     /// <summary>이번 세션의 파일이 망가졌으면 여전히 판정하지 않는다(65). 다른 세션의 망가진 파일을 넘기려다 이것까지 넘기면 잃은 결과를 아무도 모른다.</summary>
     [TestMethod]
     public void Damaged_file_of_this_session_is_still_an_input_error() => InProject((results, project) =>

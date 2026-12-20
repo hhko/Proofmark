@@ -288,8 +288,8 @@ public sealed class SessionTests
 
     /// <summary>
     /// Q439: 결과 폴더가 쓸 수 없게 되면 엔진은 지난 실행의 파일을 바꾸지 못한다. 기본 폴더(PROOFMARK_RESULTS 없음)는 쓰지 못해도 property를 통과시키므로
-    /// (Q390), 지난 세션의 결과가 그대로 남는다. 이번 세션의 리포트는 그것을 세지 않는다. Windows는 파일을 지우지 못하게 열어 두고, 그 밖의 OS는 폴더의
-    /// 쓰기 권한을 뺀다. 그래도 쓸 수 있으면(root) 이 조건을 만들 수 없으므로 판정을 보류한다.
+    /// (Q390), 지난 세션의 결과가 그대로 남는다. 이번 세션의 리포트는 그것을 세지 않는다. Windows는 파일을 지우지 못하게 열어 두고 폴더에 파일을 만들지
+    /// 못하게 하는 거부 항목을 더한다(엔진은 세션마다 새 이름의 파일을 만든다). 그 밖의 OS는 폴더의 쓰기 권한을 뺀다. 그래도 쓸 수 있으면(root) 이 조건을 만들 수 없으므로 판정을 보류한다.
     /// </summary>
     [TestMethod]
     public void Old_files_in_a_folder_that_became_unwritable_are_not_evidence()
@@ -345,10 +345,37 @@ public sealed class SessionTests
         if (OperatingSystem.IsWindows())
         {
             List<FileStream> held = [.. Directory.GetFiles(directory).Select(f => new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.Read))];
-            return new Undo(() => held.ForEach(h => h.Dispose()));
+            var denied = DenyCreatingFiles(directory);
+            return new Undo(() =>
+            {
+                denied.Dispose();
+                held.ForEach(h => h.Dispose());
+            });
         }
 
         return UnwritableOnUnix(directory);
+    }
+
+    /// <summary>이 사용자가 폴더에 파일을 만들거나 쓰지 못하게 하는 거부 항목을 더한다. 돌려준 값을 버리면 그 항목을 뺀다.</summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    static Undo DenyCreatingFiles(string directory)
+    {
+        var folder = new DirectoryInfo(directory);
+        var user = System.Security.Principal.WindowsIdentity.GetCurrent().User!;
+        var rule = new System.Security.AccessControl.FileSystemAccessRule(user,
+            System.Security.AccessControl.FileSystemRights.CreateFiles | System.Security.AccessControl.FileSystemRights.CreateDirectories
+            | System.Security.AccessControl.FileSystemRights.WriteData | System.Security.AccessControl.FileSystemRights.AppendData
+            | System.Security.AccessControl.FileSystemRights.DeleteSubdirectoriesAndFiles,
+            System.Security.AccessControl.AccessControlType.Deny);
+        var security = folder.GetAccessControl();
+        security.AddAccessRule(rule);
+        folder.SetAccessControl(security);
+        return new Undo(() =>
+        {
+            var restored = folder.GetAccessControl();
+            restored.RemoveAccessRule(rule);
+            folder.SetAccessControl(restored);
+        });
     }
 
     [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]

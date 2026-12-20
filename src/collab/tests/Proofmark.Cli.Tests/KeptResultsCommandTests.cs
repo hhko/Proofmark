@@ -31,6 +31,7 @@ public sealed class KeptResultsCommandTests
     const string Far = "Shop.Far.Total";
     const string Bare = "Shop.Bare.Total";
     const string Desk = "Shop.Desk.Total";
+    const string Tax = "Shop.Rates.Tax";
     const string Steady = "Shop.Retry.Steady";
     const string Shaky = "Shop.Retry.Shaky";
     const string Both = "Shop.Multi.Both";
@@ -180,6 +181,121 @@ public sealed class KeptResultsCommandTests
         Assert.AreEqual(Proven, run.Verdict(Desk), run.Stdout + run.Stderr);
         Assert.AreEqual(NotRun, run.Verdict(Contract), run.Stdout + run.Stderr);
         Assert.AreEqual(2, run.ExitCode, run.Stderr);
+    }
+
+    /// <summary>
+    /// 이름과 소스가 같은 두 계약 라이브러리가 서로 다른 제품을 참조한다(v1과 v2가 나란히 있고, 계약 테스트의 소스를 링크로 함께 쓴다). v1의 테스트가 제
+    /// 라이브러리를 돌려 통과했고, v2의 테스트는 참조만 한다. v2의 세금은 틀렸다. 아무도 v2의 빌드를 돌리지 않았으므로 not-run이고 2다.
+    /// 두 빌드는 property가 닿는 테스트 코드가 같으므로, 그것만으로는 가를 수 없다.
+    /// </summary>
+    [TestMethod]
+    [Timeout(300_000, CooperativeCancellation = true)]
+    public void Library_of_the_same_name_and_source_for_another_product_is_not_run()
+    {
+        CreateRates();
+        string[] both = ["--", "--solution", Path.Combine(root.FullName, "rates", "Rates.slnx")];
+        var red = Test(new() { [StubVariable] = "1" }, ["--record", .. both]);
+        Assert.AreEqual("failed", red.Verdict(Tax), "Precondition: the red is recorded.\n" + red.Stdout + red.Stderr);
+
+        var run = Test([], [.. both, "--no-build"]);
+
+        CollectionAssert.AreEqual((string[])[Tax, "Shop.v1.Total", "Shop.v2.Total"], run.Ids, run.Stdout + run.Stderr);
+        Assert.AreEqual(Proven, run.Verdict("Shop.v1.Total"), run.Stdout + run.Stderr);
+        Assert.AreEqual(Proven, run.Verdict("Shop.v2.Total"), run.Stdout + run.Stderr);
+        Assert.AreEqual(NotRun, run.Verdict(Tax), "Nobody ran the contract against v2.\n" + run.Stdout + run.Stderr);
+        Assert.AreEqual(2, run.ExitCode, run.Stderr);
+    }
+
+    /// <summary>rates/v1과 rates/v2: 저마다 제품(Pricing), 그것을 참조하는 계약 라이브러리(Contract, 소스는 rates/Shared), 테스트(Tests)가 있다.</summary>
+    static void CreateRates()
+    {
+        var repo = RepositoryRoot();
+        var engine = $"""
+            <ProjectReference Include="{Path.Combine(repo, "src", "engine", "src", "Proofmark.csproj")}" />
+                <ProjectReference Include="{Path.Combine(repo, "src", "engine", "gen", "Proofmark.Generators.csproj")}" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+            """;
+        Write(root.FullName, "rates/Rates.slnx", """
+            <Solution>
+              <Project Path="v1/Tests/Rates.v1.Tests.csproj" />
+              <Project Path="v2/Tests/Rates.v2.Tests.csproj" />
+            </Solution>
+            """);
+        Write(root.FullName, "rates/Shared/TaxContract.cs", $$"""
+            using Microsoft.VisualStudio.TestTools.UnitTesting;
+            using Proofmark;
+
+            namespace Shop.Rates;
+
+            [TestClass]
+            public class TaxContract
+            {
+                [TestMethod, Proposition(Id = "{{Tax}}")]
+                public void Adds_ten_percent() => Prop.Check(d =>
+                {
+                    var net = d.Draw(Gen.Int(1, 100));
+                    Assert.AreEqual(net * 1.1m, Environment.GetEnvironmentVariable("{{StubVariable}}") is null ? Price.WithTax(net) : 0m);
+                });
+            }
+            """);
+        foreach (var (version, rate) in ((string, string)[])[("v1", "1.1m"), ("v2", "1.2m")])
+        {
+            Write(root.FullName, $"rates/{version}/Pricing/Shop.Pricing.csproj", """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net11.0</TargetFramework>
+                  </PropertyGroup>
+                </Project>
+                """);
+            Write(root.FullName, $"rates/{version}/Pricing/Price.cs", $$"""
+                namespace Shop;
+
+                public static class Price
+                {
+                    public static decimal WithTax(decimal net) => net * {{rate}};
+                }
+                """);
+            Write(root.FullName, $"rates/{version}/Contract/Shop.Rates.csproj", $"""
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net11.0</TargetFramework>
+                  </PropertyGroup>
+                  <ItemGroup>
+                    {engine}
+                    <PackageReference Include="MSTest.TestFramework" Version="4.5.3" />
+                    <ProjectReference Include="../Pricing/Shop.Pricing.csproj" />
+                    <Compile Include="../../Shared/TaxContract.cs" />
+                  </ItemGroup>
+                </Project>
+                """);
+            Write(root.FullName, $"rates/{version}/Tests/Rates.{version}.Tests.csproj", $"""
+                <Project Sdk="MSTest.Sdk/4.5.3">
+                  <PropertyGroup>
+                    <TargetFramework>net11.0</TargetFramework>
+                  </PropertyGroup>
+                  <ItemGroup>
+                    {engine}
+                    <ProjectReference Include="../Contract/Shop.Rates.csproj" />
+                  </ItemGroup>
+                </Project>
+                """);
+            Write(root.FullName, $"rates/{version}/Tests/Properties.cs", $$"""
+                using Proofmark;
+
+                namespace Shop.{{version}};
+
+                [TestClass]
+                public sealed class TotalTests
+                {
+                    [TestMethod, Proposition(Id = "Shop.{{version}}.Total")]
+                    public void Total() => Prop.Check(d =>
+                    {
+                        var a = d.Draw(Gen.Int(1, 100));
+                        Assert.AreEqual(a, Environment.GetEnvironmentVariable("{{StubVariable}}") is null ? a : 0);
+                    });
+                }
+                {{(version == "v1" ? "\n[TestClass]\npublic sealed class TaxTests : Shop.Rates.TaxContract;" : "")}}
+                """);
+        }
     }
 
     /// <summary>막지 말아야 할 이웃: property가 없는 라이브러리(엔진을 쓰고 생성기도 돈다)를 참조해도 리포트는 그대로다.</summary>

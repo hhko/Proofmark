@@ -53,7 +53,7 @@ public sealed class EvidenceTests
 
     /// <summary>
     /// (c) 같은 빌드의 이전 실행 결과는 세지 않는다(Q387, Q384 (c)를 뒤집음). P와 Q를 두 실행에서 따로 필터해 돌리면, 마지막 실행에서
-    /// 돌지 않은 P는 남은 작업이다.
+    /// 돌지 않은 P는 남은 작업이다. 앞 실행은 앞 세션이다. 한 세션의 실행들은 모두 센다(Q504, SessionTests).
     /// </summary>
     [TestMethod]
     public void Same_build_result_from_an_earlier_filtered_run_does_not_count()
@@ -63,7 +63,7 @@ public sealed class EvidenceTests
         using var rerun = build.Rerun();
         try
         {
-            build.RunInto(directory.FullName, [P]);
+            WithVariable(SessionVariable, EarlierSession, () => build.RunInto(directory.FullName, [P]));
             rerun.RunInto(directory.FullName, [Q]);
             var run = Report(directory.FullName);
 
@@ -77,7 +77,7 @@ public sealed class EvidenceTests
         }
     }
 
-    /// <summary>Q387: 전체를 돈 뒤 같은 빌드를 필터해 다시 돌리면, 건너뛴 property는 앞 실행의 통과가 있어도 남은 작업(2)이다.</summary>
+    /// <summary>Q387: 전체를 돈 뒤 같은 빌드를 필터해 다시 돌리면, 건너뛴 property는 앞 실행(앞 세션)의 통과가 있어도 남은 작업(2)이다.</summary>
     [TestMethod]
     public void Filtered_rerun_leaves_the_skipped_property_remaining()
     {
@@ -86,7 +86,7 @@ public sealed class EvidenceTests
         using var rerun = build.Rerun();
         try
         {
-            build.RunInto(directory.FullName);
+            WithVariable(SessionVariable, EarlierSession, () => build.RunInto(directory.FullName));
             rerun.RunInto(directory.FullName, [P]);
             var run = Report(directory.FullName);
 
