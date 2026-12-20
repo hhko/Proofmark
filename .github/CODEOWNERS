@@ -27,5 +27,6 @@
 /src/engine/benchmarks/ @hhko
 /src/engine/tests/verdict/ @hhko
 
-# 인터뷰에서 정한 것(Q486). 에이전트가 위임으로 정한 결정도 메인테이너가 병합 전에 봅니다(#183)
-/docs/interview-decisions.md @hhko
+# 인터뷰에서 정한 것의 원본(Q486). 에이전트가 위임으로 정한 결정도 메인테이너가 병합 전에 봅니다(#183)
+# 여기서 생성하는 docs/interview/에는 주인을 두지 않습니다. interview check가 원본과 같은지 봅니다
+/ssot/interview/ @hhko

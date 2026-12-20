@@ -1,0 +1,31 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 99,
+  "date": "2026-12-09",
+  "title": "문서에서 명령형 draw를 앞세우기",
+  "question": "문서에서는 어느 방법을 앞세울까?",
+  "decision": "튜토리얼과 에이전트 문서는 명령형을 앞세운다.",
+  "by": "maintainer",
+  "topic": "문서와 튜토리얼",
+  "round": 98,
+  "background": "생성기를 명령형과 LINQ 두 방식으로 제공하면 튜토리얼과 에이전트 문서가 어느 쪽을 먼저 보여 줄지 정해야 했다. LINQ는 C# 관용구이고 CsCheck와 FsCheck 사용자에게 익숙하며, 명령형은 조건문과 반복문을 그대로 쓸 수 있다.",
+  "options": [
+    {
+      "text": "둘 다 제공하고 튜토리얼과 에이전트 문서는 명령형을 앞세우며, LINQ는 참조 문서에서 재사용과 조합용으로 소개한다.",
+      "chosen": true,
+      "why": "에이전트가 일반 코드처럼 쓸 수 있고, 앞세우는 방식이 하나면 API를 지어낼 위험이 준다."
+    },
+    {
+      "text": "둘 다 제공하고 LINQ를 앞세운다.",
+      "chosen": false
+    },
+    {
+      "text": "명령형만 둔다.",
+      "chosen": false,
+      "why": "로드맵 범위를 바꿔야 한다."
+    }
+  ],
+  "recommended": "둘 다 제공하되 명령형 draw를 앞세운다.",
+  "followed": true,
+  "reason": "실험의 13개 과제를 명령형으로 무리 없이 썼고, 에이전트가 쿼리 문법을 잘못 쓸 여지가 적다."
+}

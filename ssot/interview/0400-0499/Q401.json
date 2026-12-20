@@ -1,0 +1,30 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 401,
+  "date": "2026-12-17",
+  "milestone": "0.1.0",
+  "title": "red 기록은 --record를 줄 때만 쓰기",
+  "question": "red 기록을 언제 쓸까?",
+  "decision": "--record를 명시했을 때만 쓴다.",
+  "by": "maintainer",
+  "topic": "CLI와 리포트",
+  "background": "처음 쓴 테스트에서는 `report --project`가 red 기록을 읽는 동시에 이번 실행의 단언 실패를 기록에 썼다. 그런데 증거 기록 초안은 CI가 기록을 읽기만 한다고 정했다.",
+  "options": [
+    {
+      "text": "`report --project`는 읽기만 하고, `--record`를 붙였을 때만 red 기록을 쓴다.",
+      "chosen": true,
+      "why": "명령만 보고 무엇을 하는지 알 수 있다."
+    },
+    {
+      "text": "환경 변수 `CI`가 참이면 쓰지 않는다.",
+      "chosen": false,
+      "why": "환경 변수로 동작을 바꾸면 결정성 기준이 막으려는 숨은 입력이 된다."
+    }
+  ],
+  "recommended": "`--record` 플래그로 나눈다.",
+  "followed": true,
+  "reason": "숨은 입력인 환경 변수 대신 명시한 플래그로 동작이 드러나게 한다.",
+  "adrs": [
+    "0023"
+  ]
+}

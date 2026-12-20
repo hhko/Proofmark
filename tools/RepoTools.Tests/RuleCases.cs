@@ -4,6 +4,7 @@ using RepoTools.Core;
 using RepoTools.Experiments;
 using RepoTools.Github;
 using RepoTools.Ids;
+using RepoTools.Interview;
 using RepoTools.Layout;
 using RepoTools.Matrix;
 using RepoTools.Quality;
@@ -147,6 +148,23 @@ internal static class RuleCases
 
     static IEnumerable<string> ReportLine(string line) => Tutorials.Tutorials.ReportArgProblems("README.md:1", Tutorials.Tutorials.CommandArgs(line)!);
 
+    /// <summary>사례용 인터뷰 결정. 주제는 "주제" 하나뿐이다.</summary>
+    internal static InterviewItem Question(int id, int[]? replaces = null, int[]? amends = null, int[]? related = null, string topic = "주제") =>
+        new(Interview.Interview.SchemaRef, id, "2026-12-20", null, null, $"질문 {id}", $"결정 {id}", Interview.Interview.Maintainer, null, null, topic,
+            Replaces: replaces is null ? null : [.. replaces], Amends: amends is null ? null : [.. amends], Related: related is null ? null : [.. related]);
+
+    static IEnumerable<string> ParseQuestions(params (string Name, string Text)[] files)
+    {
+        List<string> problems = [];
+        Interview.Interview.Parse(files, ["주제"], (HashSet<string>)["0.1.0"], problems);
+        return problems;
+    }
+
+    static IEnumerable<string> Cited(string path, string text) => Interview.Interview.CitedProblems([(path, text)], (HashSet<int>)[1, 2]);
+
+    static IEnumerable<string> QuestionLinks(InterviewItem item) =>
+        Interview.Interview.LinkProblems([item], Links.Expand(["docs/x.md"]), (HashSet<string>)["0008"], h => h == "1196fa1");
+
     const string ProvenReport = """{"properties":[{"id":"A.p","verdict":"proven","red":"recorded"}]}""";
 
     public static readonly RuleCase[] All =
@@ -257,6 +275,44 @@ internal static class RuleCases
         Red(Rules.PathLink, "existing path in a guide without a link", () => Links.Problems("README.md", ["see `docs/x.md`"], Links.Expand(["docs/x.md", "README.md"]), out _)),
         Green(Rules.PathLink, "linked path and missing path in backticks", () => Links.Problems("README.md", ["see [`docs/x.md`](docs/x.md) and `results/`", "```", "`docs/x.md`", "```"], Links.Expand(["docs/x.md", "README.md"]), out _)),
         Green(Rules.PathLink, "backticks outside guides stay as they are", () => Links.Problems("docs/y.md", ["see `docs/x.md` and [up](../README.md)"], Links.Expand(["docs/x.md", "docs/y.md", "README.md"]), out _)),
+
+        Red(Rules.InterviewFile, "two branches took the same number and the conflict was committed", () => ParseQuestions(("0001-0099/Q1.json", "<<<<<<< HEAD\n" + Interview.Interview.Write(Question(1)) + "=======\n{}\n>>>>>>> other\n"))), // refs-ignore: 사례용 번호
+        Red(Rules.InterviewFile, "file name is not the id", () => ParseQuestions(("0001-0099/Q2.json", Interview.Interview.Write(Question(1))))), // refs-ignore: 사례용 번호
+        Red(Rules.InterviewFile, "one number in two files", () => ParseQuestions(("0001-0099/Q1.json", Interview.Interview.Write(Question(1))), ("0001-0099/Q2.json", Interview.Interview.Write(Question(1))))), // refs-ignore: 사례용 번호
+        Red(Rules.InterviewFile, "file name with a leading zero", () => ParseQuestions(("0001-0099/Q01.json", Interview.Interview.Write(Question(1))))),
+        Red(Rules.InterviewFile, "copy that git leaves beside the conflict", () => ParseQuestions(("0001-0099/Q1.json~other", Interview.Interview.Write(Question(1))))), // refs-ignore: 사례용 번호
+        Red(Rules.InterviewFile, "unknown topic", () => ParseQuestions(("0001-0099/Q1.json", Interview.Interview.Write(Question(1, topic: "없는 주제"))))), // refs-ignore: 사례용 번호
+        Red(Rules.InterviewFile, "broken JSON", () => ParseQuestions(("0001-0099/Q1.json", "{"))), // refs-ignore: 사례용 번호
+        Red(Rules.InterviewFile, "file in the folder of other numbers", () => ParseQuestions(("0100-0199/Q1.json", Interview.Interview.Write(Question(1))))), // refs-ignore: 사례용 번호
+        Red(Rules.InterviewFile, "file outside the number folders", () => ParseQuestions(("Q1.json", Interview.Interview.Write(Question(1))))), // refs-ignore: 사례용 번호
+        Red(Rules.InterviewFile, "unknown milestone", () => ParseQuestions(("0001-0099/Q1.json", Interview.Interview.Write(Question(1) with { Milestone = "9.9.9" })))), // refs-ignore: 사례용 번호
+        Red(Rules.InterviewFile, "milestone left out of a later decision", () => ParseQuestions(("0001-0099/Q1.json", Interview.Interview.Write(Question(1) with { Milestone = "0.1.0" })), ("0001-0099/Q2.json", Interview.Interview.Write(Question(2))))), // refs-ignore: 사례용 번호
+        Green(Rules.InterviewFile, "decisions from before the roadmap have no milestone", () => ParseQuestions(("0001-0099/Q99.json", Interview.Interview.Write(Question(99))), ("0100-0199/Q100.json", Interview.Interview.Write(Question(100) with { Milestone = "0.1.0" })), ("1000-1099/Q1000.json", Interview.Interview.Write(Question(1000) with { Milestone = "0.1.0" })))), // refs-ignore: 사례용 번호
+        Green(Rules.InterviewFile, "one decision per file", () => ParseQuestions(("0001-0099/Q1.json", Interview.Interview.Write(Question(1))), ("0001-0099/Q2.json", Interview.Interview.Write(Question(2))))), // refs-ignore: 사례용 번호
+
+        Red(Rules.InterviewRelation, "replaces a number that does not exist", () => Interview.Interview.RelationProblems([Question(2, replaces: [1])])),
+        Red(Rules.InterviewRelation, "relation written on the older decision", () => Interview.Interview.RelationProblems([Question(1, related: [2]), Question(2)])),
+        Red(Rules.InterviewRelation, "two decisions replace each other", () => Interview.Interview.RelationProblems([Question(1, replaces: [2]), Question(2, replaces: [1])])),
+        Red(Rules.InterviewRelation, "decision replaces itself", () => Interview.Interview.RelationProblems([Question(1, replaces: [1])])),
+        Red(Rules.InterviewRelation, "one target in two relations", () => Interview.Interview.RelationProblems([Question(1), Question(2, amends: [1], related: [1])])),
+        Red(Rules.InterviewRelation, "round names a later number", () => Interview.Interview.RelationProblems([Question(1) with { Round = 2 }, Question(2)])),
+        Red(Rules.InterviewRelation, "hand-written state beside a computed one", () => Interview.Interview.RelationProblems([Question(1) with { Ended = Interview.Interview.Replaced }, Question(2, replaces: [1])])),
+        Green(Rules.InterviewRelation, "newer decision names older ones", () => Interview.Interview.RelationProblems([Question(1), Question(2, amends: [1]), Question(3, replaces: [2], related: [1]) with { Round = 1 }])),
+
+        Red(Rules.InterviewLink, "file git does not track", () => QuestionLinks(Question(1) with { Files = ["docs/gone.md"] })),
+        Red(Rules.InterviewLink, "unknown ADR", () => QuestionLinks(Question(1) with { Adrs = ["9999"] })),
+        Red(Rules.InterviewLink, "commit outside the history", () => QuestionLinks(Question(1) with { Commits = ["abcdef1"] })),
+        Green(Rules.InterviewLink, "tracked file and folder, ADR and commit", () => QuestionLinks(Question(1) with { Files = ["docs/x.md", "docs"], Adrs = ["0008"], Commits = ["1196fa1"] })),
+
+        Red(Rules.InterviewCited, "cited number without a decision", () => Cited("src/X.cs", "// 세션만 센다(Q3)")), // refs-ignore: 위반 사례
+        Red(Rules.InterviewCited, "Korean particle right after the number", () => Cited("docs/x.md", "Q3이 바꿨다")), // refs-ignore: 위반 사례
+        Red(Rules.InterviewCited, "end of a range", () => Cited("docs/x.md", "Q1~Q3")), // refs-ignore: 위반 사례
+        Green(Rules.InterviewCited, "known numbers, other identifiers and a marked line", () => Cited("docs/x.md", "Q1, Q2에서\nIQ3 Q3_x Q30000\nQ3 refs-ignore")), // refs-ignore: 사례용 번호
+
+        Red(Rules.InterviewGenerated, "generated document edited by hand", () => Interview.Interview.GeneratedProblems(new Dictionary<string, string> { ["a"] = "x" }, new Dictionary<string, string> { ["a"] = "y" })),
+        Red(Rules.InterviewGenerated, "generated document missing", () => Interview.Interview.GeneratedProblems(new Dictionary<string, string> { ["a"] = "x" }, new Dictionary<string, string>())),
+        Red(Rules.InterviewGenerated, "document nobody generates", () => Interview.Interview.GeneratedProblems(new Dictionary<string, string>(), new Dictionary<string, string> { ["b"] = "x" })),
+        Green(Rules.InterviewGenerated, "documents equal", () => Interview.Interview.GeneratedProblems(new Dictionary<string, string> { ["a"] = "x" }, new Dictionary<string, string> { ["a"] = "x" })),
 
         Red(Rules.LocalSetup, "pre-push hook missing", () => Hooks.SetupProblems([("pre-commit", "# RepoTools hook\nexec dotnet tasks.cs -- hooks pre-commit"), ("pre-push", null)], "true")),
         Red(Rules.LocalSetup, "push.followTags off", () => Hooks.SetupProblems([("pre-commit", "# RepoTools hook\nexec dotnet tasks.cs -- hooks pre-commit")], "")),

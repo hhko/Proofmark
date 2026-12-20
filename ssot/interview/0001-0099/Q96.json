@@ -1,0 +1,20 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 96,
+  "date": "2026-12-09",
+  "title": "suspect 진단의 정의",
+  "question": "의심스러운 연결(suspect)을 무엇으로 정의할까?",
+  "decision": "본문은 바뀌었는데 리비전이 그대로인 요구사항으로 한다.",
+  "by": "maintainer",
+  "topic": "증거와 판정",
+  "round": 92,
+  "background": "요구사항 추적 분석기의 출시 기준에 suspect라는 진단이 들어 있었지만, 전수 조사 결과 어느 문서에도 정의가 없었다.",
+  "options": [
+    {
+      "text": "suspect를 hash lock 위반, 곧 본문은 바뀌었는데 리비전이 그대로인 요구사항으로 정의한다.",
+      "chosen": true
+    }
+  ],
+  "recommended": "본문은 바뀌었는데 리비전이 그대로인 요구사항으로 정의한다.",
+  "followed": true
+}

@@ -1,0 +1,23 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 297,
+  "date": "2026-12-14",
+  "milestone": "0.1.0",
+  "title": "엔진 테스트는 MSTest 하나로",
+  "question": "엔진의 테스트에 어떤 프레임워크를 쓸까?",
+  "decision": "MSTest(MSTest.Sdk)를 쓰고, 네 프레임워크의 스모크 테스트는 뒤로 미룬다.",
+  "by": "maintainer",
+  "topic": "엔진",
+  "round": 294,
+  "background": "엔진의 단위 테스트와 측정 장비를 쓸 테스트 프레임워크를 정해야 했다. 제품은 네 프레임워크에서 어댑터 없이 돈다고 주장하지만, 0.1 기준 9개 가운데 그 주장을 재는 것은 없었다.",
+  "options": [
+    {
+      "text": "도구 테스트와 같은 MSTest.Sdk와 Microsoft.Testing.Platform을 쓰고, xUnit v3, NUnit, MSTest, TUnit 스모크 테스트는 뒤로 미룬다.",
+      "chosen": true,
+      "why": "네 프레임워크의 증거는 러너 기능의 동등성 기준이 정하는 마일스톤의 일이다."
+    }
+  ],
+  "recommended": "0.1은 MSTest 하나로 하고 네 프레임워크 스모크 테스트는 뒤로 미룬다.",
+  "followed": true,
+  "reason": "0.1의 기준이 네 프레임워크 지원을 재지 않는다."
+}

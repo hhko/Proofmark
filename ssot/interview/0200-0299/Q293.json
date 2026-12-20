@@ -1,0 +1,26 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 293,
+  "date": "2026-12-14",
+  "milestone": "0.1.0",
+  "title": "열린 PR #22~#26의 병합 순서",
+  "question": "열려 있는 PR #22~#26을 어떻게 처리할까?",
+  "decision": "순서대로 병합하고, 고칠 것은 새 PR로 한다.",
+  "by": "maintainer",
+  "topic": "GitHub와 협업",
+  "round": 287,
+  "background": "앞 PR의 커밋 위에 차례로 쌓은 PR 다섯 개(#22~#26)가 열려 있었고, 그 안에는 잘못된 설계 묶음에 넣은 ADR 초안이 들어 있었다. 고친 뒤 병합할지, 먼저 병합할지 정해야 했다.",
+  "options": [
+    {
+      "text": "#22부터 순서대로 그대로 병합하고, 수락 규칙의 수정은 그 뒤 main 기준의 새 PR로 한다.",
+      "chosen": true,
+      "why": "초안이 잘못된 묶음으로 main에 있어도 0.1을 닫기 전까지는 피해가 없다."
+    }
+  ],
+  "recommended": "#22부터 순서대로 병합하고 수정은 새 PR로 한다.",
+  "followed": true,
+  "reason": "0.1을 닫기 전에만 고치면 되므로 이미 연 PR을 멈출 필요가 없다.",
+  "pulls": [
+    27
+  ]
+}

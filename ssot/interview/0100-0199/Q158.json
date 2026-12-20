@@ -1,0 +1,31 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 158,
+  "date": "2026-12-09",
+  "milestone": "pre-0.1.0",
+  "title": "다음 실험을 외부 연구의 조건으로",
+  "question": "다음 실험을 어떤 조건으로 할까?",
+  "decision": "외부 자료가 말한 조건으로 하기로 했다가 Q161에서 실험을 멈췄다.",
+  "by": "maintainer",
+  "topic": "실험과 측정",
+  "round": 156,
+  "replaces": [
+    150
+  ],
+  "background": "외부 자료가 PBT의 필요성을 보고한 곳은 규모가 크거나 기존 코드가 있거나 모델이 약한 조건이었다. 지금까지의 실험은 한 파일 과제와 강한 모델만 써서 그 반대쪽을 쟀다.",
+  "options": [
+    {
+      "text": "약한 모델인 Haiku로 같은 9과제의 E 대 P를 18회 바로 돌리고, 실제 저장소 규모의 C# 과제는 설계안을 먼저 보고 승인받아 진행한다.",
+      "chosen": true,
+      "why": "Haiku 실행이 가장 싸고, 저장소 규모 과제는 만드는 비용이 크다."
+    },
+    {
+      "text": "엔진이 나온 뒤 CsCheck와 Proofmark API의 LLM 친화성을 비교한다.",
+      "chosen": false,
+      "why": "0.1 엔진이 있어야 잴 수 있어 그 뒤 순서로 두었다."
+    }
+  ],
+  "recommended": "실행 환경을 고친 뒤 Haiku 실험을 바로 하고 저장소 규모 과제는 설계부터 승인받는다.",
+  "followed": true,
+  "reason": "외부 연구가 PBT의 필요성을 보고한 조건에서 다시 재기 위해서다."
+}

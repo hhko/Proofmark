@@ -26,6 +26,9 @@
 #:include tools/RepoTools/Ids/Ids.cs
 #:include tools/RepoTools/Ids/IdsCommands.cs
 #:include tools/RepoTools/Ids/ReviewChecks.cs
+#:include tools/RepoTools/Interview/Interview.cs
+#:include tools/RepoTools/Interview/InterviewCommands.cs
+#:include tools/RepoTools/Interview/InterviewDoc.cs
 #:include tools/RepoTools/Layout/Layout.cs
 #:include tools/RepoTools/Layout/LayoutCommands.cs
 #:include tools/RepoTools/Layout/LayoutDoc.cs

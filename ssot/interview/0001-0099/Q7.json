@@ -1,0 +1,45 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 7,
+  "date": "2026-12-08",
+  "title": "패키지와 저장소 이름은 Proofmark",
+  "question": "패키지 이름을 무엇으로 할까?",
+  "decision": "권고한 이름 대신 Proofmark로 한다.",
+  "by": "maintainer",
+  "topic": "출시와 패키지",
+  "background": "미션의 핵심 강점이 정해진 뒤 그에 맞는 이름을 골랐다. 첫 후보는 채택되지 않아 다시 추천했고, 이후 사용 현황을 확인하니 npm과 PyPI에서 이웃한 LLM 출력 품질 분야의 도구가 proofmark를 쓰고 있었다.",
+  "options": [
+    {
+      "text": "Proofmark로 한다.",
+      "chosen": true,
+      "why": "시험(proof)을 통과한 것에만 추적 가능한 증거(mark)를 남긴다는 미션을 담고 NuGet에서 비어 있다."
+    },
+    {
+      "text": "Proofstamp로 한다.",
+      "chosen": false,
+      "why": "확인한 레지스트리에서 모두 비어 있지만 어감과 기억하기 쉬운 정도가 Proofmark보다 못하다고 보았다."
+    },
+    {
+      "text": "Warrant, Proofline, Holds 가운데 하나로 한다.",
+      "chosen": false,
+      "why": "첫 추천이었으나 메인테이너가 다른 이름을 요청했다."
+    },
+    {
+      "text": "Plumbline으로 한다.",
+      "chosen": false,
+      "why": "결정성은 나타내지만 요구사항과 증거의 뜻이 약하다."
+    },
+    {
+      "text": "Attestor로 한다.",
+      "chosen": false,
+      "why": "공급망 보안 분야의 attestation과 어감이 겹친다."
+    },
+    {
+      "text": "Groundtruth로 한다.",
+      "chosen": false
+    }
+  ],
+  "recommended": "처음에는 Proofmark를 추천했고, 사용 현황을 확인한 뒤에는 혼동 위험이 없는 Proofstamp를 약간 더 권했다.",
+  "followed": false,
+  "reason": "결정적인 시험을 통과한 것에만 증거를 남긴다는 미션의 구조가 이름에 드러난다. 다른 생태계의 같은 이름과 혼동될 위험은 확인한 상태에서 골랐다."
+}

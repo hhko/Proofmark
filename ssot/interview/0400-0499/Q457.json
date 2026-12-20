@@ -1,0 +1,26 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 457,
+  "date": "2026-12-20",
+  "milestone": "0.1.0",
+  "title": "본문 안 NUnit 경고는 표시하지 않기",
+  "question": "본문 안 Assert.Warn의 경고가 표시되지 않아도 되는가?",
+  "decision": "표시되지 않아도 되며 문서에 적는다.",
+  "by": "delegated",
+  "topic": "엔진",
+  "background": "축소하며 시도한 실패가 쌓이지 않도록 사례마다 NUnit의 기록을 떼어 놓기로 했다. 그러면 본문 안에서 `Assert.Warn`으로 남긴 경고도 테스트 결과에 나타나지 않는다.",
+  "options": [
+    {
+      "text": "경고가 표시되지 않는 것을 받아들이고 문서에 적는다.",
+      "chosen": true,
+      "why": "경고도 사례마다 쌓이는 기록이다."
+    }
+  ],
+  "reason": "본문의 경고는 사례마다 쌓이는 기록이기 때문이다.",
+  "issues": [
+    130
+  ],
+  "pulls": [
+    133
+  ]
+}

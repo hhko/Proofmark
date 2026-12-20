@@ -1,0 +1,39 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 281,
+  "date": "2026-12-14",
+  "milestone": "0.1.0",
+  "title": "0.x도 하이픈 없는 정식 번호로",
+  "question": "0.x 출시에 사전 출시 표시를 붙일까?",
+  "decision": "붙이지 않고 하이픈 없는 정식 번호를 쓴다.",
+  "by": "maintainer",
+  "topic": "출시와 패키지",
+  "round": 278,
+  "background": "1.0 전의 마일스톤을 NuGet과 GitHub에 배포하면서 사전 출시 표시를 붙일지 정해야 했다. NuGet은 하이픈이 없는 버전을 정식으로 취급하고, GitHub에서 prerelease로 표시한 릴리스는 \"최신\" 표시를 받을 수 없다.",
+  "options": [
+    {
+      "text": "0.1.0처럼 하이픈 없는 번호로 내고 NuGet과 GitHub 모두 정식 릴리스로 둔다.",
+      "chosen": true,
+      "why": "태그, NuGet 버전, 마일스톤 번호가 하나로 이어진다."
+    },
+    {
+      "text": "0.1.0-preview처럼 접미사를 붙인다.",
+      "chosen": false,
+      "why": "버전 번호가 마일스톤 태그와 달라진다."
+    },
+    {
+      "text": "NuGet은 정식으로 내고 GitHub만 prerelease로 표시한다.",
+      "chosen": false,
+      "why": "1.0 전까지 최신 릴리스가 없게 된다."
+    }
+  ],
+  "recommended": "하이픈 없는 정식 번호로 내고 GitHub에서도 prerelease로 표시하지 않는다.",
+  "followed": true,
+  "reason": "SemVer에서 0.x는 이미 API가 바뀔 수 있음을 뜻한다. 정식 번호를 쓰면 태그와 패키지와 마일스톤의 번호가 일치한다.",
+  "pulls": [
+    26
+  ],
+  "adrs": [
+    "0021"
+  ]
+}

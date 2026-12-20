@@ -1,0 +1,303 @@
+<!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
+# CLI와 리포트
+
+결정 12개입니다. [색인으로](README.md)
+
+<a name="q10"></a>
+## Q10. 협업 계층은 CLI부터 제공
+
+`지금 유효` · 2026-12-08 · 메인테이너가 정함
+
+**질문:** 협업 계층을 어떤 경로로 먼저 낼까?
+
+**결정:** dotnet tool CLI와 짧은 에이전트 문서를 먼저 내고, MCP 서버는 나중에 같은 계약을 감싼다.
+
+**이유:** CLI는 여러 에이전트와 CI의 공통분모다. 문서를 짧게 두는 것은 큰 스킬 파일이 비용만 늘린다는 연구 결과를 따른 것이다.
+
+**배경:** 협업 계층을 코딩 에이전트와 CI에 어떤 경로로 먼저 제공할지 정해야 했다. 에이전트마다 지원하는 연결 방식이 달라 공통으로 쓸 수 있는 경로가 필요했다.
+
+**검토한 안**
+
+- **택함:** 종료 코드와 JSON 리포트를 내는 dotnet tool CLI와 짧은 에이전트 문서를 먼저 낸다.
+  - 이유: CLI와 종료 코드는 여러 에이전트와 CI가 모두 쓸 수 있다.
+- **버림:** MCP 서버도 처음부터 함께 낸다.
+  - 이유: CLI 계약이 안정된 뒤 같은 계약을 감싸는 형태로 추가하면 된다.
+
+[색인으로](README.md)
+
+<a name="q93"></a>
+## Q93. 실행 ID 없이 실패 서명으로 부르기
+
+`지금 유효` · 2026-12-09 · 메인테이너가 정함
+
+**질문:** 리포트에서 실행과 실패를 무엇으로 부를까?
+
+**결정:** 실행 ID를 두지 않고, 실패는 property ID와 재현 토큰에서 계산한 값으로 부른다.
+
+**이유:** 결정성 약속을 리포트에서도 검사할 수 있기 때문이다.
+
+**배경:** 리포트에서 실행이나 실패를 무엇으로 가리킬지 정해야 했다. 실행마다 무작위나 시각으로 ID를 붙이면 같은 코드와 같은 seed로 돌려도 리포트가 달라진다.
+
+**검토한 안**
+
+- **버림:** 실행마다 무작위 ID나 시각 ID를 붙인다.
+- **택함:** 실행 ID를 두지 않고 실패를 property ID와 재현 토큰의 해시로 부르며, 시각은 필드에만 둔다.
+  - 이유: 같은 코드와 같은 seed라면 리포트 내용이 바이트 단위로 같아진다.
+
+**관계**
+
+- 이 결정을 참고한 것: [Q97](evidence.md#q97)
+
+[색인으로](README.md)
+
+<a name="q110"></a>
+## Q110. 실패 메시지의 순서와 내용
+
+`지금 유효` · 2026-12-09 · 메인테이너가 정함
+
+**질문:** 실패 메시지에 무엇을 어떤 순서로 보일까?
+
+**결정:** property ID, 최소 반례, 예외, 재현 토큰과 재현 방법 한 줄의 순서로 보인다. 값의 길이 상한은 뒤에 없앴고 스택은 [Q451](engine.md#q451)이 다시 정했다.
+
+**이유:** JSON 리포트는 같은 내용을 구조화한 것이므로 문구가 달라도 필드는 같게 맞춘다. 길이 상한의 수치는 근거가 없어 가설로 둔다.
+
+**배경:** 0.1에서 사람이 읽는 실패 메시지에 무엇을 어떤 순서로 보일지 정해야 했다. 0.2에서는 같은 내용을 JSON 리포트로도 낼 계획이었다.
+
+**검토한 안**
+
+- **택함:** property ID, 최소 반례, 예외, 재현 토큰과 붙여 넣을 재현 방법 한 줄의 순서로 보이고, 값 길이에 상한을 두며 스택은 사용자 코드만 남긴다.
+
+**관계**
+
+- 참고한 결정: [Q109](engine.md#q109)
+- ADR: [`ADR 0025`](../../ssot/adr/0025-engine-entry.md)
+- 커밋: [`1894719`](https://github.com/hhko/Proofmark/commit/1894719)
+
+[색인으로](README.md)
+
+<a name="q232"></a>
+## Q232. 증명 판정과 리포트는 얇은 CLI가 담당
+
+`지금 유효` · 2026-12-10 · 0.1.0 · 메인테이너가 정함
+
+**질문:** 증명 판정을 테스트 프레임워크에 알릴까?
+
+**결정:** 프레임워크에는 통과와 실패만 알리고 판정은 얇은 CLI가 낸다.
+
+**이유:** 예외만으로는 네 판정을 구분해 전할 수 없다.
+
+**배경:** 판정은 통과, 실패, 남은 작업, 증명 아님의 넷인데, 테스트 프레임워크에는 예외로 실패만 전할 수 있다. 병렬로 도는 property들의 결과를 실행이 끝날 때 하나로 모을 자리도 없었다.
+
+**검토한 안**
+
+- **택함:** property마다 결과 파일을 남기고, 0.1에 report와 verify를 하는 얇은 CLI를 둔다
+  - 이유: CLI가 먼저라는 기존 결정과 맞고 어떤 러너에서든 같게 돈다
+- **버림:** Microsoft.Testing.Platform 확장 하나로 결과를 모은다
+  - 이유: 이 플랫폼을 쓰지 않는 VSTest 사용자가 빠지므로, 0.3에서 IDE 표시를 개선하는 일로 둔다
+
+[색인으로](README.md)
+
+<a name="q267"></a>
+## Q267. JSON 리포트에는 결정적인 값만
+
+`지금 유효` · 2026-12-14 · 0.1.0 · 메인테이너가 정함
+
+**질문:** JSON 리포트에 무엇을 담을까?
+
+**결정:** 결정적인 값만 담는다.
+
+**이유:** 기준을 그대로 지키면서 에이전트가 읽는 계약을 가장 작게 유지한다. 시각은 git과 CI 기록에 이미 남는다.
+
+**배경:** 0.1 기준은 seed가 같으면 OS가 달라도 JSON 리포트가 바이트 단위로 같아야 한다고 정했다. 그런데 설계 초안은 실행과 머신마다 달라지는 시각, 스택, 예외 메시지를 리포트에 담고 있었다.
+
+**검토한 안**
+
+- **택함:** JSON 리포트에는 결정적인 값만 두고, 시각과 스택과 예외 메시지는 테스트 프레임워크 출력에만 둔다.
+  - 이유: 기준을 바꾸지 않아도 되고 에이전트가 읽는 계약이 가장 작다.
+- **버림:** 리포트를 결정적인 본문과 메타 정보로 나누고 바이트 동일성은 본문에만 요구한다.
+  - 이유: 기준의 정의를 바꿔야 한다.
+- **버림:** 경로와 문화권을 맞추는 규칙으로 스택과 메시지를 정규화한다.
+
+**관계**
+
+- 이슈와 PR: [PR #22](https://github.com/hhko/Proofmark/pull/22)
+
+[색인으로](README.md)
+
+<a name="q383"></a>
+## Q383. red 기록이 생기기 전의 종료 코드 0
+
+`지금 유효` · 2026-12-17 · 0.1.0 · 메인테이너가 정함
+
+**질문:** red 기록이 생기기 전에는 통과를 어떤 종료 코드로 낼까?
+
+**결정:** #51에서는 0으로 내고, red 기록이 생기는 #52에서 2로 바꾼다.
+
+**이유:** #51에서 종료 코드 셋을 모두 시험할 수 있고, 나중에 바뀌는 지점이 이슈에 남는다.
+
+**배경:** 진입점 초안은 구현 전 실패 기록(red 기록) 없이 통과한 property를 '증명 아님'(종료 코드 2)으로 본다. 그런데 red 기록은 #52에서 만들 예정이라, 리포트를 만드는 #51에서는 0이 나올 수 없었다.
+
+**검토한 안**
+
+- **택함:** #51에서는 통과를 0으로 내고, #52가 red 기록이 없는 통과를 2로 바꾼다.
+  - 이유: #51의 테스트가 0, 1, 2를 모두 확인할 수 있고, 바뀌는 지점이 #52의 완료 조건에 드러난다.
+
+**관계**
+
+- 이 결정을 참고한 것: [Q400](github.md#q400)
+- 이슈와 PR: [PR #79](https://github.com/hhko/Proofmark/pull/79)
+- 인용한 파일: [`src/collab/src/Report.cs`](../../src/collab/src/Report.cs), [`src/collab/tests/Proofmark.Cli.Tests/EvidenceTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/EvidenceTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/ExitCodeTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ExitCodeTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/Harness.cs`](../../src/collab/tests/Proofmark.Cli.Tests/Harness.cs)
+
+[색인으로](README.md)
+
+<a name="q391"></a>
+## Q391. 기본과 다른 seed를 결과에 표시
+
+`지금 유효` · 2026-12-17 · 0.1.0 · 메인테이너가 정함
+
+**질문:** 기본과 다른 seed로 통과한 실행을 표시할까?
+
+**결정:** 쓴 seed를 결과에 적는다.
+
+**이유:** 같은 리포트를 다시 만들려면 그 seed가 필요하다.
+
+**배경:** 탐색으로 찾은 토큰을 재생해 통과하면 seed가 없는 평범한 통과로 기록되었다. 그래서 그 통과가 기본 seed가 아닌 탐색 seed에서 나왔다는 사실이 사라졌다.
+
+**검토한 안**
+
+- **택함:** 기본 seed와 다르면 결과와 리포트에 쓴 seed를 적는다.
+  - 이유: 같은 리포트를 다시 만들려면 그 seed가 필요하다.
+
+**관계**
+
+- 이슈와 PR: [PR #79](https://github.com/hhko/Proofmark/pull/79)
+- 인용한 파일: [`src/collab/tests/Proofmark.Cli.Tests/ReportTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ReportTests.cs), [`src/engine/src/Prop.cs`](../../src/engine/src/Prop.cs)
+
+[색인으로](README.md)
+
+<a name="q393"></a>
+## Q393. 열거하지 않은 시퀀스의 형식 이름 제외
+
+`지금 유효` · 2026-12-17 · 0.1.0 · 메인테이너가 정함
+
+**질문:** 열거하지 않은 시퀀스 값을 실패 메시지에 어떻게 적을까?
+
+**결정:** 형식 이름을 보이지 않고 열거하지 않았다고 적는다.
+
+**이유:** 리포트의 바이트가 런타임 버전에 따라 달라지면 안 된다.
+
+**배경:** 반례에 열거하지 않은 시퀀스를 적을 때 런타임 내부 반복기의 형식 이름을 함께 썼다. .NET 버전이 바뀌면 이 이름도 바뀌어, 같은 seed와 코드라도 리포트의 바이트가 달라질 수 있었다.
+
+**검토한 안**
+
+- **택함:** 형식 이름을 빼고 `<sequence, not enumerated>`로만 적는다.
+  - 이유: 리포트의 바이트가 런타임 버전에 기대지 않게 하고, 내부 이름은 사용자에게도 쓸모가 없다.
+
+**관계**
+
+- 이슈와 PR: [PR #79](https://github.com/hhko/Proofmark/pull/79)
+- 인용한 파일: [`src/engine/src/ValueText.cs`](../../src/engine/src/ValueText.cs), [`src/engine/tests/Proofmark.Tests/ReplayTokenTests.cs`](../../src/engine/tests/Proofmark.Tests/ReplayTokenTests.cs)
+
+[색인으로](README.md)
+
+<a name="q401"></a>
+## Q401. red 기록은 --record를 줄 때만 쓰기
+
+`지금 유효` · 2026-12-17 · 0.1.0 · 메인테이너가 정함
+
+**질문:** red 기록을 언제 쓸까?
+
+**결정:** --record를 명시했을 때만 쓴다.
+
+**이유:** 숨은 입력인 환경 변수 대신 명시한 플래그로 동작이 드러나게 한다.
+
+**배경:** 처음 쓴 테스트에서는 `report --project`가 red 기록을 읽는 동시에 이번 실행의 단언 실패를 기록에 썼다. 그런데 증거 기록 초안은 CI가 기록을 읽기만 한다고 정했다.
+
+**검토한 안**
+
+- **택함:** `report --project`는 읽기만 하고, `--record`를 붙였을 때만 red 기록을 쓴다.
+  - 이유: 명령만 보고 무엇을 하는지 알 수 있다.
+- **버림:** 환경 변수 `CI`가 참이면 쓰지 않는다.
+  - 이유: 환경 변수로 동작을 바꾸면 결정성 기준이 막으려는 숨은 입력이 된다.
+
+**관계**
+
+- ADR: [`ADR 0023`](../../ssot/adr/0023-evidence-record.md)
+- 인용한 파일: [`src/collab/src/Program.cs`](../../src/collab/src/Program.cs), [`src/collab/src/Report.cs`](../../src/collab/src/Report.cs), [`src/collab/tests/Proofmark.Cli.Tests/ExitCodeTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ExitCodeTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/Harness.cs`](../../src/collab/tests/Proofmark.Cli.Tests/Harness.cs), [`src/engine/tests/verdict/Bench.cs`](../../src/engine/tests/verdict/Bench.cs), [`src/engine/tests/verdict/RedRecordTests.cs`](../../src/engine/tests/verdict/RedRecordTests.cs)
+
+[색인으로](README.md)
+
+<a name="q403"></a>
+## Q403. 관문을 끈 실행에 실패가 있으면 1
+
+`지금 유효` · 2026-12-17 · 0.1.0 · 메인테이너가 정함
+
+**질문:** 관문을 끈 실행의 종료 코드를 무엇으로 할까?
+
+**결정:** 실패가 있으면 1, 없으면 2로 한다.
+
+**이유:** 초안의 2는 '증명됨'이 없다는 뜻이었고, 실패는 남은 작업보다 앞선다.
+
+**배경:** 증거 기록 초안은 '증명됨'의 조건을 확인하는 관문을 끈 실행이 종료 코드 2로 끝난다고 했다. 그 실행에 실패한 property가 있을 때의 종료 코드는 분명하지 않았다.
+
+**검토한 안**
+
+- **택함:** 실패가 있으면 1, 없으면 2로 하고 초안의 문장도 그렇게 다듬는다.
+  - 이유: 실패는 언제나 남은 작업보다 앞선다는 #51의 규칙과 맞다.
+
+**관계**
+
+- 인용한 파일: [`src/collab/src/Program.cs`](../../src/collab/src/Program.cs), [`src/engine/tests/verdict/GateTests.cs`](../../src/engine/tests/verdict/GateTests.cs)
+
+[색인으로](README.md)
+
+<a name="q410"></a>
+## Q410. red가 없는 property의 다음 할 일 안내
+
+`지금 유효` · 2026-12-17 · 0.1.0 · 메인테이너가 정함
+
+**질문:** red가 없는 property에 무엇을 안내할까?
+
+**결정:** report가 다음 할 일을 알려 주고 튜토리얼에 예를 싣는다.
+
+**이유:** '증명 아님'은 정직한 판정이고, 빠져 있던 것은 사용자가 다음에 무엇을 할지 아는 길이다.
+
+**배경:** 기본값을 돌려주는 stub에서 우연히 통과하는 property는 red를 얻지 못해, 구현한 뒤에도 '증명 아님'과 종료 코드 2로 남는다고 메인테이너가 지적했다. 그 property를 어기는 stub으로 바꾸면 red를 얻을 수 있지만, 이 방법을 안내하는 곳이 없었다.
+
+**검토한 안**
+
+- **택함:** 판정은 그대로 두고, `report`가 다음 할 일을 한 줄로 알리며 튜토리얼에 두 번째 stub의 예를 싣는다.
+  - 이유: 판정을 받은 사람이 다음에 할 일을 알게 된다.
+- **버림:** 이런 property를 '증명됨'으로 바꾼다.
+  - 이유: stub과 올바른 구현을 가려내지 못한 property라 잘못된 통과가 된다.
+
+**관계**
+
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/src/Report.cs`](../../src/collab/src/Report.cs), [`src/collab/tests/Proofmark.Cli.Tests/OutdatedRedTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/OutdatedRedTests.cs), [`src/engine/tests/verdict/ThreeCaseTests.cs`](../../src/engine/tests/verdict/ThreeCaseTests.cs)
+
+[색인으로](README.md)
+
+<a name="q425"></a>
+## Q425. 돌지 않은 property에도 covers 표시
+
+`지금 유효` · 2026-12-18 · 0.1.0 · 메인테이너가 정함
+
+**질문:** 돌지 않은 property에도 covers를 실을까?
+
+**결정:** 싣는다.
+
+**이유:** 연결이 빠지면 0.4.0의 추적 리포트가 증명이 빈 곳을 셀 수 없고, 이 일은 #89의 완료 조건 안에 든다.
+
+**배경:** 일부 테스트만 돌리면 돌지 않은 property가 리포트에 `not-run`으로 나오는데, 여기에는 `covers`가 없었다. 그래서 어느 요구사항의 property가 돌지 않았는지 리포트만으로는 알 수 없었다.
+
+**검토한 안**
+
+- **택함:** ID 목록 파일에도 `covers`를 실어 `not-run` 항목에 `covers`가 나오게 한다.
+  - 이유: 요구사항의 증명이 빈 곳을 리포트에서 볼 수 있다.
+
+**관계**
+
+- 이슈와 PR: [PR #95](https://github.com/hhko/Proofmark/pull/95)
+- 인용한 파일: [`src/collab/src/Report.cs`](../../src/collab/src/Report.cs), [`src/collab/tests/Proofmark.Cli.Tests/CoversTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/CoversTests.cs), [`src/engine/src/ResultFiles.cs`](../../src/engine/src/ResultFiles.cs)
+
+[색인으로](README.md)

@@ -1,0 +1,28 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 167,
+  "date": "2026-12-10",
+  "milestone": "pre-0.1.0",
+  "title": "끝난 red 검사 실험의 보관",
+  "question": "끝난 실험을 보관할까?",
+  "decision": "보관 폴더로 옮긴다.",
+  "by": "maintainer",
+  "topic": "실험과 측정",
+  "round": 166,
+  "background": "red-check-value 실험은 결론이 났는데 하니스, 과제 29개, 오라클, 실행 기록이 폴더에 그대로 있었다. 결론이 난 실험은 보관하는 것이 저장소 규칙이었다.",
+  "options": [
+    {
+      "text": "마지막 커밋에 주석 달린 태그를 달고 experiments/archive/로 옮겨 README와 experiment.json만 남긴다.",
+      "chosen": true,
+      "why": "나머지는 태그에서 언제든 되살릴 수 있다."
+    },
+    {
+      "text": "사례 연구 하니스를 만들 때까지 그대로 둔다.",
+      "chosen": false,
+      "why": "하니스가 빌드와 검색에 섞이고, 사례 연구는 대상이 실제 라이브러리라 구조도 꽤 다를 것이다."
+    }
+  ],
+  "recommended": "지금 보관하고, 다시 쓸 부분은 사례 연구를 시작할 때 태그에서 꺼낸다.",
+  "followed": true,
+  "reason": "결론 난 실험을 남겨 두면 규칙과 어긋나고, 필요한 부분은 태그에서 되살릴 수 있다."
+}

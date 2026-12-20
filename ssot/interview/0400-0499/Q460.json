@@ -1,0 +1,26 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 460,
+  "date": "2026-12-20",
+  "milestone": "0.1.0",
+  "title": "본문 안 NUnit 첨부 파일은 버리기",
+  "question": "본문 안에서 더한 NUnit 첨부 파일이 남지 않아도 되는가?",
+  "decision": "남지 않아도 되며 문서에 적는다.",
+  "by": "delegated",
+  "topic": "엔진",
+  "background": "사례마다 NUnit의 기록을 떼어 놓도록 구현하자, 본문 안에서 더한 첨부 파일도 테스트 결과에 남지 않았다. 이를 받아들일지 정해야 했다.",
+  "options": [
+    {
+      "text": "첨부 파일이 남지 않는 것을 받아들이고 문서에 적는다.",
+      "chosen": true,
+      "why": "첨부 파일도 사례마다 쌓이는 기록이다."
+    }
+  ],
+  "reason": "본문의 첨부 파일은 사례마다 쌓이는 기록이기 때문이다.",
+  "issues": [
+    130
+  ],
+  "pulls": [
+    133
+  ]
+}

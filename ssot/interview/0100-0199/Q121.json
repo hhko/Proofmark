@@ -1,0 +1,21 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 121,
+  "date": "2026-12-09",
+  "title": "독립 PBT의 최소 기능 규칙",
+  "question": "1.0에서 어떤 기능까지 다른 .NET 패키지와 맞출까?",
+  "decision": ".NET 패키지 셋 가운데 둘 이상이 충실한 기능은 1.0에서 갖춘다.",
+  "by": "maintainer",
+  "topic": "미션과 범위",
+  "round": 119,
+  "background": "README는 Proofmark가 독립 PBT 라이브러리로도 제값을 한다고 약속했지만, 그 말에 정량 정의가 없었다. 어떤 기능까지 갖춰야 하는지 판단할 규칙이 필요했다.",
+  "options": [
+    {
+      "text": ".NET 패키지 셋 가운데 둘 이상이 충실한 기능은 1.0에서 Proofmark도 충실하게 갖추고 matrix check가 검사한다. 이에 따라 자동 도출을 소스 생성기 방식으로 0.6에 넣는다.",
+      "chosen": true
+    }
+  ],
+  "recommended": "이 규칙을 두고, 1.0 이후 후보였던 자동 도출을 1.0 범위로 들인다.",
+  "followed": true,
+  "reason": "독립 PBT로서 제값을 한다는 약속에 정량 정의가 없었기 때문이다."
+}

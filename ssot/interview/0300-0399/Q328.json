@@ -1,0 +1,39 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 328,
+  "date": "2026-12-15",
+  "milestone": "0.1.0",
+  "title": "컴포넌트 폴더를 src, gen, tests로",
+  "question": "컴포넌트 안의 폴더를 어떻게 나눌까?",
+  "decision": "dotnet/runtime처럼 src, gen, tests로 나눈다.",
+  "by": "maintainer",
+  "topic": "저장소 운영",
+  "amends": [
+    13
+  ],
+  "related": [
+    11
+  ],
+  "background": "엔진 프로젝트를 프로젝트 이름 폴더로 만들었는데, 메인테이너가 Microsoft 저장소처럼 src와 tests로 나누기로 하지 않았는지 물었다. 기록은 프로젝트 이름 폴더가 마지막 결정이었지만, 출시 기준의 측정 장비 경로는 tests 폴더를 가정하고 있었다.",
+  "options": [
+    {
+      "text": "dotnet/runtime처럼 src/engine 아래를 src, gen, tests로 나눈다.",
+      "chosen": true,
+      "why": "측정 장비의 경로와 맞고, 앞으로 여럿 생길 테스트 프로젝트를 tests로 묶을 수 있다."
+    },
+    {
+      "text": "프로젝트 이름 폴더를 유지하고 측정 장비의 경로를 고친다.",
+      "chosen": false,
+      "why": "장비 경로를 바꾸면 그 기준의 정의 버전도 올려야 한다."
+    }
+  ],
+  "recommended": "dotnet/runtime 방식으로 바꾸고, 다음 엔진 이슈를 시작하기 전에 PR 하나로 옮긴다.",
+  "followed": true,
+  "reason": "출시 기준이 이미 테스트 프로젝트 여럿을 요구하므로 역할별 폴더가 오래 맞는다.",
+  "issues": [
+    66
+  ],
+  "pulls": [
+    67
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 389,
+  "date": "2026-12-17",
+  "milestone": "0.1.0",
+  "title": "생성 코드 밖의 숨긴 진입점 호출 금지",
+  "question": "숨긴 진입점을 사용자 코드가 부르면 어떻게 할까?",
+  "decision": "생성 코드 밖의 호출을 PMG011로 막는다.",
+  "by": "maintainer",
+  "topic": "빌드 진단",
+  "background": "`PropertyEntry.Check`와 `PropertyRegistry.Register`는 생성 코드가 부르도록 공개되어 있다. 사용자 코드가 직접 부르면 아무 ID에나 통과 증거를 쓸 수 있었다.",
+  "options": [
+    {
+      "text": "생성 코드 밖에서 이 둘을 부르면 빌드 오류 PMG011을 낸다.",
+      "chosen": true,
+      "why": "생성기가 이미 모든 호출을 보고 있어 같은 자리에서 잡을 수 있다."
+    }
+  ],
+  "recommended": "PMG011로 막고, 리플렉션 호출은 막지 못한다는 한계를 진입점 초안에 적는다.",
+  "followed": true,
+  "reason": "생성기가 이미 보는 호출에서 함께 잡을 수 있다.",
+  "pulls": [
+    79
+  ]
+}

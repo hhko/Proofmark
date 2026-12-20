@@ -1,0 +1,22 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 69,
+  "date": "2026-12-08",
+  "title": "ADR 본문의 최소 형식",
+  "question": "ADR 본문의 최소 형식을 정할까?",
+  "decision": "단편적인 개선이라며 본질부터 다시 보자고 해서 Q71에서 정했다.",
+  "by": "maintainer",
+  "topic": "저장소 운영",
+  "round": 65,
+  "background": "초기 ADR은 결정 문단과 기각한 안만 있는데 ADR 0008에는 절이 여섯 개였다. 형식이 없으면 ADR이 수십 개 쌓였을 때 결과나 한계 같은 정보를 저마다 다른 자리에서 찾아야 한다.",
+  "options": [
+    {
+      "text": "결정을 담은 제목, 결정 문단, Considered Options 절만 필수로 하고 refs check가 이 셋을 검사한다.",
+      "chosen": false,
+      "why": "메인테이너가 이 라운드 전체를 단편적인 개선으로 보고 근본 질문부터 다시 하자고 했다."
+    }
+  ],
+  "recommended": "필수 항목을 셋으로 정하고 결과와 한계 절은 권장으로만 둔다.",
+  "followed": false,
+  "reason": "개별 문제를 하나씩 고치지 말고 번호 체계의 배경과 관계, 장기 운영 자료부터 다시 확인하기로 했다."
+}

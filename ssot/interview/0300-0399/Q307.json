@@ -1,0 +1,29 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 307,
+  "date": "2026-12-14",
+  "milestone": "0.1.0",
+  "title": "이슈 라벨을 넷으로 줄이기",
+  "question": "이슈 라벨을 몇 개 둘까?",
+  "decision": "bug, enhancement, question, documentation 넷만 둔다. 목표 라벨은 뒤에 Q323이 더했다.",
+  "by": "maintainer",
+  "topic": "GitHub와 협업",
+  "round": 305,
+  "related": [
+    299
+  ],
+  "background": "저장소에는 GitHub 기본 라벨 10개가 그대로 있었고, 그 가운데 여럿은 이 저장소에서 쓸 일이 없었다.",
+  "options": [
+    {
+      "text": "bug, enhancement, question, documentation만 남기고 여섯을 지우며, 목록의 원본은 ssot/github.json에 둔다.",
+      "chosen": true,
+      "why": "지우는 라벨은 이슈를 닫는 이유가 대신하거나, 외부 기여를 받는 구조가 없어 쓰지 않거나, 해당하는 일이 없다."
+    }
+  ],
+  "recommended": "라벨 넷만 남기고, 스키마만 넓혀 목록을 저장소에 두며 검사는 0.1 뒤로 미룬다.",
+  "followed": true,
+  "reason": "쓰지 않는 라벨을 없애고, 저장소가 원본이라는 원칙을 라벨에도 적용한다.",
+  "pulls": [
+    28
+  ]
+}

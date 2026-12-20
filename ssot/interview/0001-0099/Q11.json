@@ -1,0 +1,27 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 11,
+  "date": "2026-12-08",
+  "title": "최상위 폴더를 컴포넌트 단위로 분리",
+  "question": "최상위 폴더를 컴포넌트 단위로 나눌까?",
+  "decision": "컴포넌트(engine, collab)마다 src, tests, benchmarks, docs를 함께 두고 루트에는 공통 파일만 둔다.",
+  "by": "maintainer",
+  "topic": "저장소 운영",
+  "round": 8,
+  "background": "메인테이너가 관련 자료를 가까이 두는 지역성을 폴더 원칙으로 제시했다. 당시 조사 문서는 루트의 docs/research에 있어 그것을 쓰는 컴포넌트와 떨어져 있었다.",
+  "options": [
+    {
+      "text": "engine/과 collab/에 각각 src, tests, benchmarks, docs를 두고 루트 docs/에는 두 컴포넌트 이상에 걸치는 문서만 둔다.",
+      "chosen": true,
+      "why": "함께 바뀌는 파일이 가까이 모인다."
+    },
+    {
+      "text": ".NET 관례대로 최상위를 src/, tests/, docs/로 나눈다.",
+      "chosen": false,
+      "why": "익숙하지만 조사 노트와 ADR이 코드에서 멀어진다."
+    }
+  ],
+  "recommended": "최상위를 컴포넌트 단위로 나눈다.",
+  "followed": true,
+  "reason": "함께 바뀌는 것은 가까이 두고 가로지르는 것만 위로 올린다는 원칙을 따른다. dotnet/runtime의 라이브러리별 구조도 근거로 들었다."
+}

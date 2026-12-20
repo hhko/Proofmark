@@ -1,0 +1,18 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 496,
+  "date": "2026-12-20",
+  "milestone": "0.1.0",
+  "title": "기록한 반례의 재확인",
+  "question": "통과한 실행에서 red 기록의 반례를 다시 검사할까?",
+  "decision": "다시 검사하고, 그 반례가 지금도 실패하면 증명이 아니다.",
+  "by": "maintainer",
+  "topic": "증거와 판정",
+  "round": 494,
+  "background": "재현 토큰으로 red를 기록한 뒤 평소처럼 돌리면 기본 입력에 그 반례가 없어, 여전히 실패하는 구현이 \"증명됨\"이 되었다.",
+  "recommended": "v0.1.0에 넣는다.",
+  "followed": true,
+  "issues": [
+    190
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 5,
+  "date": "2026-12-08",
+  "title": "패키지 라이선스로 Apache-2.0 선택",
+  "question": "패키지 라이선스를 무엇으로 할까?",
+  "decision": "Apache-2.0으로 정했고, 뒤에 메인테이너의 번호 없는 지시로 MIT로 바뀌었다.",
+  "by": "maintainer",
+  "ended": "replaced",
+  "topic": "출시와 패키지",
+  "round": 1,
+  "background": "공개할 패키지의 라이선스를 정해야 했다. 코드를 옮겨 올 후보인 CsCheck와 fsharp-hedgehog는 Apache-2.0이었고, 메인테이너는 MIT와 BSD의 차이도 확인한 뒤 답했다.",
+  "options": [
+    {
+      "text": "Apache-2.0으로 한다.",
+      "chosen": true,
+      "why": "특허 사용권이 있고 옮겨 올 Apache-2.0 코드와 조건이 같다."
+    },
+    {
+      "text": "MIT로 한다.",
+      "chosen": false,
+      "why": ".NET 생태계에 익숙하지만 특허 사용권이 없고, 옮겨 온 Apache-2.0 파일은 원래 조건으로 남아 라이선스가 섞인다."
+    },
+    {
+      "text": "BSD로 한다.",
+      "chosen": false,
+      "why": "MIT와 실질적인 차이가 거의 없으면서 .NET에서 덜 쓰인다."
+    }
+  ],
+  "recommended": "Apache-2.0으로 한다.",
+  "followed": true,
+  "reason": "특허 사용권이 포함되고, 옮겨 올 코드의 라이선스와 NOTICE 체계가 그대로 맞는다."
+}

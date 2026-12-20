@@ -1,0 +1,22 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 210,
+  "date": "2026-12-10",
+  "milestone": "0.1.0",
+  "title": "남은 브랜치를 남은 일로 계산",
+  "question": "지우지 않은 브랜치를 어떻게 다룰까?",
+  "decision": "경고로 알리고 남은 일로 보인다.",
+  "by": "maintainer",
+  "topic": "GitHub와 협업",
+  "background": "메인테이너가 PR 운영 방식과 개선할 점을 물어 점검한 결과다. GitHub의 자동 삭제는 병합한 PR의 원격 브랜치에만 적용되어, 병합하지 않고 닫은 PR의 브랜치와 각 PC의 로컬 브랜치는 남았다.",
+  "options": [
+    {
+      "text": "이미 main에 들어갔거나 원격에서 사라진 로컬 브랜치와 열린 PR이 없는 원격 브랜치를 doctor가 경고하고 release check가 남은 일로 센다",
+      "chosen": true,
+      "why": "자동 삭제가 놓치는 브랜치도 드러난다"
+    }
+  ],
+  "recommended": "지워지지 않은 브랜치를 doctor의 경고와 release check의 남은 일로 보인다",
+  "followed": true,
+  "reason": "끝난 브랜치가 남으면 검사 밖에 일이 쌓인다."
+}

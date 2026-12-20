@@ -1,0 +1,28 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 250,
+  "date": "2026-12-14",
+  "milestone": "0.1.0",
+  "title": "PR 본문 끝에 Co-Authored-By 두기",
+  "question": "에이전트가 쓴 PR 본문 끝에 Co-Authored-By 꼬리말을 둘까?",
+  "decision": "둔다.",
+  "by": "maintainer",
+  "topic": "GitHub와 협업",
+  "background": "PR 본문이 병합 커밋 메시지가 된 뒤, 브랜치 커밋에 있는 Co-Authored-By 꼬리말이 병합 커밋에는 없는 것이 드러났다. 생성 도구를 알리는 문구를 본문에서 빼면서 성격이 다른 꼬리말까지 넣지 않았기 때문이다. 에이전트가 쓴 병합 메시지가 메인테이너 혼자 쓴 글로 기록되고 있었다.",
+  "options": [
+    {
+      "text": "에이전트가 쓴 PR 본문의 마지막에 빈 줄을 두고 Co-Authored-By 꼬리말을 쓴다.",
+      "chosen": true,
+      "why": "병합 커밋에도 공동 작성 기록이 git이 읽는 형식으로 남는다."
+    }
+  ],
+  "recommended": "커밋 메시지와 같은 형식의 꼬리말을 PR 본문 끝에 두고 AGENTS.md와 how-we-work에 적는다.",
+  "followed": true,
+  "reason": "병합 커밋의 본문도 에이전트가 쓴 글이므로 커밋과 같은 꼬리말 규칙을 따라야 기록이 정확하다. 홍보 문구와 달리 이 꼬리말은 git과 GitHub가 작성자 정보로 읽는다.",
+  "pulls": [
+    9
+  ],
+  "files": [
+    "AGENTS.md"
+  ]
+}

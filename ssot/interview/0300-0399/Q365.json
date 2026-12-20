@@ -1,0 +1,30 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 365,
+  "date": "2026-12-16",
+  "milestone": "0.1.0",
+  "title": "정리 코드로 감싼 Prop.Check 허용",
+  "question": "Prop.Check를 감싸는 블록 가운데 무엇을 막을까?",
+  "decision": "실패를 삼킬 수 있는 catch 자리만 막고 finally, using, lock은 허용한다.",
+  "by": "maintainer",
+  "topic": "빌드 진단",
+  "related": [
+    361
+  ],
+  "background": "승인된 범위는 반복문, 조건문, 람다, 로컬 함수 안의 호출을 막는 것이었는데, 에이전트의 지시와 초안에 try/catch와 using 블록까지 들어갔다. 그러면 사용자가 `try`/`finally`나 `using` 블록으로 정리하는 테스트를 쓸 수 없다고 메인테이너가 지적했다.",
+  "options": [
+    {
+      "text": "승인 범위에 더해 `catch`가 있는 `try`의 본문과 `catch` 블록만 막고, `try`/`finally`, `using` 블록, `lock`, 맨 블록은 허용한다.",
+      "chosen": true,
+      "why": "허용한 블록 안에서는 호출이 한 번만 돌고 실패가 그대로 전파된다."
+    },
+    {
+      "text": "try/catch, `using` 블록, `lock`, 맨 블록, `try`/`finally`를 모두 막는다.",
+      "chosen": false,
+      "why": "승인한 범위를 넘고, 한 번 돌며 실패를 전파하는 정리 코드까지 막을 이유가 없다."
+    }
+  ],
+  "recommended": "`catch`와 관련된 위치만 더 막고, 정리 코드로 감싸는 형태는 허용한다.",
+  "followed": true,
+  "reason": "실패가 그대로 전파되는지와 한 번만 도는지로 나누면, 감싸는 블록 가운데 문제가 생기는 자리는 `catch` 쪽뿐이다."
+}

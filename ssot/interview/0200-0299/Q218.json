@@ -1,0 +1,27 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 218,
+  "date": "2026-12-10",
+  "milestone": "0.1.0",
+  "title": "추적하는 모든 프로젝트를 CI에서 빌드",
+  "question": "솔루션 파일에 어떤 프로젝트를 넣을까?",
+  "decision": "추적하는 프로젝트를 모두 넣고 CI가 빌드한다.",
+  "by": "maintainer",
+  "topic": "저장소 운영",
+  "background": "도구 프로젝트 파일 둘이 주석 속의 -- 때문에 XML 오류로 열리지 않았는데도 테스트, doctor, CI는 모두 green이었다. CI가 테스트 프로젝트만 빌드해서 나머지 빌드 정의는 아무도 확인하지 않았다.",
+  "options": [
+    {
+      "text": "추적하는 프로젝트를 모두 Proofmark.slnx에 넣어 CI가 빌드하고, 빠진 프로젝트가 있으면 검사가 커밋을 막는다",
+      "chosen": true,
+      "why": "깨진 프로젝트가 green으로 남지 않는다"
+    },
+    {
+      "text": "커밋 hook에서도 전체 빌드를 돌린다",
+      "chosen": false,
+      "why": "느리고, 막는 일은 PR의 CI가 한다"
+    }
+  ],
+  "recommended": "솔루션 파일에 모든 프로젝트를 넣고 CI가 빌드하게 한다",
+  "followed": true,
+  "reason": "메인테이너가 오류를 넘기지 말고 배경부터 확인하자고 했고, 빌드하지 않는 빌드 정의를 아무것도 보지 않는 것이 근본 원인으로 드러났다."
+}

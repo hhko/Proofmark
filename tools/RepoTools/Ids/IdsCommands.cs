@@ -262,7 +262,7 @@ internal static partial class IdsCommands
 
     static readonly Dictionary<string, bool> Commits = [with(StringComparer.Ordinal)];
 
-    static bool CommitExists(string hash)
+    internal static bool CommitExists(string hash)
     {
         if (!Commits.TryGetValue(hash, out var ok))
             // 이 머신에 있는 것으로는 부족하다. 브랜치를 지우면 사라지는 커밋을 가리키지 않도록, HEAD의 역사에서 닿아야 한다(ADR 0019).
@@ -367,7 +367,7 @@ internal static partial class IdsCommands
     /// <summary>설계 묶음에 든 ADR(문서 표기).</summary>
     static IReadOnlySet<string> BundledAdrs() => (QualityData.LoadRoadmap().Designs ?? []).SelectMany(d => d.Adrs).ToHashSet(StringComparer.Ordinal);
 
-    static IReadOnlySet<string> MilestoneIds() => QualityData.LoadRoadmap().Milestones.Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
+    internal static IReadOnlySet<string> MilestoneIds() => QualityData.LoadRoadmap().Milestones.Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
 
     static void CheckFrozen(List<Adr> adrs, List<string> problems)
     {

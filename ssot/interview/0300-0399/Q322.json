@@ -1,0 +1,22 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 322,
+  "date": "2026-12-15",
+  "milestone": "0.1.0",
+  "title": "이슈 완료 조건을 체크리스트로",
+  "question": "이슈의 완료 조건을 어떤 형식으로 쓸까?",
+  "decision": "체크리스트로 쓴다.",
+  "by": "maintainer",
+  "topic": "GitHub와 협업",
+  "background": "이슈의 완료 조건이 장비, 기준선, 문턱값, 기록, 판정을 한 문장에 담고 있어 무엇이 끝났는지 알기 어려웠다. 메인테이너가 체크리스트 방식에 대한 의견을 물었다.",
+  "options": [
+    {
+      "text": "이슈 31개의 완료 조건을 체크리스트로 바꾸고, 부모는 판정과 기록만, 하위는 산출물과 먼저 쓴 red 테스트를 적으며, 마지막 항목은 판정의 원본으로 둔다.",
+      "chosen": true,
+      "why": "조건을 하나씩 확인할 수 있고 GitHub이 진행 수를 보여 준다."
+    }
+  ],
+  "recommended": "완료 조건을 체크리스트로 바꾸고 형식을 how-we-work 문서에 적는다.",
+  "followed": true,
+  "reason": "체크는 사람이 하는 표시라 사실과 어긋날 수 있으므로, 부모 이슈의 마지막 항목에서 release check로 확인한다."
+}

@@ -1,0 +1,28 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 266,
+  "date": "2026-12-14",
+  "milestone": "0.1.0",
+  "title": "단언으로 반증된 실패만 red로",
+  "question": "어떤 실패를 red로 셀까?",
+  "decision": "단언으로 반증된 실패만 red로 센다.",
+  "by": "maintainer",
+  "topic": "증거와 판정",
+  "round": 265,
+  "background": "stub이 NotImplementedException을 던지기만 해도 property는 실패한다. 이런 실패까지 구현 전 실패(red)로 세면 모든 property가 저절로 red를 얻어, 먼저 실패한 것만 증거로 삼는다는 약속 3이 아무것도 거르지 못한다.",
+  "options": [
+    {
+      "text": "property의 단언이 실패한 경우만 red로 세고 NotImplementedException은 세지 않는다.",
+      "chosen": true,
+      "why": "실제로 요구사항이 반증된 실패만 증거가 된다."
+    },
+    {
+      "text": "실패라면 모두 red로 센다.",
+      "chosen": false,
+      "why": "모든 property가 저절로 red를 얻는다."
+    }
+  ],
+  "recommended": "단언으로 반증된 실패만 red로 세고, TDD의 stub은 기본값을 돌려주는 형태로 쓰도록 튜토리얼에서 보여 준다.",
+  "followed": true,
+  "reason": "예외만 던지는 stub의 실패까지 세면 약속 3이 아무것도 거르지 못한다."
+}

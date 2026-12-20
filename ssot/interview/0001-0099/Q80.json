@@ -1,0 +1,23 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 80,
+  "date": "2026-12-08",
+  "title": "ADR 초안 이름과 번호 부여 명령",
+  "question": "ADR 초안의 이름과 번호를 어떻게 줄까?",
+  "decision": "초안은 draft-<slug>로 두고 adr accept가 번호를 준다.",
+  "by": "maintainer",
+  "topic": "저장소 운영",
+  "round": 76,
+  "replaces": [
+    68
+  ],
+  "background": "ADR 번호는 병합 직전에 받기로 했지만 그 전에 쓸 이름과 번호를 주는 방법이 없었다. 초안을 부르던 참조도 번호를 받은 뒤 함께 고쳐야 했다.",
+  "options": [
+    {
+      "text": "초안은 draft-<slug>.md로 두고, adr accept 명령이 번호 부여, 참조 고치기, 상태 변경을 한 번에 한다. 남은 초안은 doctor가 경고만 한다.",
+      "chosen": true
+    }
+  ],
+  "recommended": "draft 이름과 adr accept 명령을 도입한다.",
+  "followed": true
+}

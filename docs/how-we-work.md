@@ -121,7 +121,7 @@ sequenceDiagram
 | 병합 | Code Owner 승인 | [`tools/`](../tools/), [`tasks.cs`](../tasks.cs), [`.github/`](../.github/)를 바꾼 PR은 메인테이너가 승인해야 병합. 변경을 채점하는 파일을 채점받는 쪽이 혼자 바꾸지 못하게 합니다 | [`.github/CODEOWNERS`](../.github/CODEOWNERS), main 보호 설정 |
 | 언제든 | doctor | 아래 목록 전체와 이 머신의 hook 설치 | `dotnet tasks.cs -- doctor` |
 
-**doctor가 보는 것:** 폴더 배치와 원본 지도, 모든 프로젝트가 솔루션에 있는가, 스키마, 용어, 출시 기준, 로드맵, 비교표와 마일스톤 배치, 실험, 식별자와 ADR(동결 포함), 문서의 링크와 마일스톤 번호, 참조 소스, 도구 문장, 커밋 기록, hook 설치. 마지막 줄 `doctor: 통과` 또는 `doctor: 실패(…)`가 전체 판정입니다.
+**doctor가 보는 것:** 폴더 배치와 원본 지도, 모든 프로젝트가 솔루션에 있는가, 스키마, 용어, 출시 기준, 로드맵, 비교표와 마일스톤 배치, 실험, 식별자와 ADR(동결 포함), 인터뷰에서 정한 것과 인용한 번호, 문서의 링크와 마일스톤 번호, 참조 소스, 도구 문장, 커밋 기록, hook 설치. 마지막 줄 `doctor: 통과` 또는 `doctor: 실패(…)`가 전체 판정입니다.
 
 **pre-commit이 스테이징한 내용을 보는 이유:** 당신의 작업 트리에는 아직 스테이징하지 않은 고침이 있을 수 있습니다. hook이 작업 트리를 검사하면, 커밋에 들지 않은 그 고침 덕분에 깨진 커밋이 통과합니다. 그래서 hook은 인덱스를 임시 작업 트리로 꺼내 그곳에서 doctor를 돌립니다.
 
@@ -133,7 +133,7 @@ sequenceDiagram
 
 **다음 차례의 PR 하나만 main에 맞추는 이유:** 병합은 main의 최신 커밋 위에서 검사한 PR만 됩니다. 따로 통과한 두 PR을 합치자 빌드가 깨진 일이 있어서(9b0b2df) 이 조건은 둡니다. 하지만 하나를 병합할 때마다 열린 PR을 모두 맞추면 CI가 헛돕니다. 2026-12-20까지 PR의 CI 118번 중 31번이 그랬습니다. 그래서 다음에 병합할 PR 하나만, 필요한 승인을 받은 뒤 병합 직전에 맞추고, 나머지는 뒤처진 채로 둡니다(Q471). 이 일을 대신하는 GitHub의 병합 대기열은 조직의 저장소에만 있습니다.
 
-**주인을 둔 파일:** [`.github/CODEOWNERS`](../.github/CODEOWNERS)의 파일을 바꾸는 PR은 메인테이너가 승인해야 병합됩니다. 검사와 측정 장비, 출시 기준과 측정 결과, 빌드가 막는 범위, 되돌릴 수 없이 공개되는 출시 노트와 라이선스입니다. 채점받는 쪽이 채점 기준을 바꾸지 못하게 하는 장치이므로, 제품 코드와 일반 테스트에는 주인을 두지 않습니다(Q470). 결정 목록([`docs/interview-decisions.md`](interview-decisions.md))에도 주인을 둡니다(Q486). 에이전트가 위임으로 정한 결정을 메인테이너가 병합 전에 봅니다. 목록에 적지 않은 결정은 이 장치가 막지 못하므로, PR을 검토할 때 적지 않은 결정이 있는지 봅니다.
+**주인을 둔 파일:** [`.github/CODEOWNERS`](../.github/CODEOWNERS)의 파일을 바꾸는 PR은 메인테이너가 승인해야 병합됩니다. 검사와 측정 장비, 출시 기준과 측정 결과, 빌드가 막는 범위, 되돌릴 수 없이 공개되는 출시 노트와 라이선스입니다. 채점받는 쪽이 채점 기준을 바꾸지 못하게 하는 장치이므로, 제품 코드와 일반 테스트에는 주인을 두지 않습니다(Q470). 인터뷰에서 정한 것의 원본([`ssot/interview/`](../ssot/interview/))에도 주인을 둡니다(Q486). 에이전트가 위임으로 정한 결정을 메인테이너가 병합 전에 봅니다. 결정마다 파일이 하나라서 새 결정만 보면 됩니다. 원본에 적지 않은 결정은 이 장치가 막지 못하므로, PR을 검토할 때 적지 않은 결정이 있는지 봅니다.
 
 **모든 프로젝트를 CI에서 빌드하는 이유:** 어떤 관문도 빌드하지 않는 프로젝트 파일은 깨져도 검사가 green을 냅니다. 실제로 그런 일이 있었습니다. 도구 프로젝트 두 개가 XML 주석 속 `--` 때문에 열리지 않았지만, CI는 테스트 프로젝트만 빌드해서 아무도 몰랐습니다. 그래서 추적되는 프로젝트는 모두 [`Proofmark.slnx`](../Proofmark.slnx)에 넣고 CI가 그 솔루션을 빌드합니다. 솔루션에 빠진 프로젝트는 `layout check#projects-built`가 막습니다. 커밋 hook은 전체 빌드를 돌리지 않습니다. 느리고, 병합 전에 PR의 CI가 막기 때문입니다.
 
@@ -151,7 +151,7 @@ sequenceDiagram
   - 제목은 커밋처럼 영어, 본문은 한국어입니다. 제목에 마일스톤, 순서, 상태를 넣지 않습니다. 그것은 마일스톤과 Project의 필드가 담습니다.
   - 작업 이슈는 폼 없이 `gh issue create`로 만듭니다. 폼은 바깥 사람도 보므로 버그와 제안만 둡니다.
 - **도중에 생긴 일은 목표 항목을 댈 수 있을 때만 그 마일스톤의 이슈가 됩니다.** 댈 수 없는 운영 문제는 holdout에 한 줄 적고, 제품 아이디어는 마일스톤 없는 이슈로 둡니다. 목표 항목을 늘리거나 바꾸는 것은 범위 변경이라 원본을 고치는 PR로만 하고 메인테이너가 승인합니다.
-- **인터뷰 번호(`Qn`)를 인용하면 그 질문과 결정이 [`docs/interview-decisions.md`](interview-decisions.md)에 있어야 합니다.** 새 번호로 결정하면 그 결정을 담은 PR에서 한 줄을 더합니다. 대화 기록은 공개하지 않으므로, 번호만 적으면 다른 사람은 근거를 확인할 수 없습니다(Q468).
+- **인터뷰 번호(`Qn`)를 인용하면 그 질문과 결정이 [`ssot/interview/`](../ssot/interview/)에 있어야 합니다.** 새 번호로 결정하면 그 결정을 담은 PR에서 `dotnet tasks.cs -- interview add`로 더합니다. 다음 번호를 주고 [`docs/interview/README.md`](interview/README.md)를 다시 만듭니다. 앞 결정을 바꿨으면 `--replaces`나 `--amends`에 그 번호를 적습니다. 두 브랜치가 같은 번호를 받으면 병합할 때 그 파일이 충돌하므로, 나중 브랜치의 결정을 다음 번호로 옮깁니다. 문서에는 번호를 인용한 파일도 실리므로, 이미 있는 번호를 새로 인용했을 때도 `interview render`를 돌립니다. 대화 기록은 공개하지 않으므로, 번호만 적으면 다른 사람은 근거를 확인할 수 없습니다(Q468). 에이전트가 위임으로 정한 것은 그것을 구현하는 PR에 더합니다. 코드가 없는 PR에 미리 모으면 메인테이너가 근거를 보지 못한 채 승인하게 됩니다. 승인을 부탁할 때는 그 PR에 든 위임한 결정을 모두 적습니다.
 - **PR 하나는 이슈 하나를 닫습니다**(`Closes #<번호>`). 동결 예외인 검사 버그 수정도 그 버그가 막는 목표 항목의 하위 이슈로 만듭니다.
 - **이슈는 바깥에서 들어오는 입력도 받습니다.** 버그 신고, 제안, 질문은 마일스톤 없이 받고, 받아들이면 원본을 고치는 PR이나 목표 항목의 하위 이슈로 옮깁니다. 폼은 [버그](../.github/ISSUE_TEMPLATE/bug.yml)와 [제안](../.github/ISSUE_TEMPLATE/proposal.yml) 둘이고, 질문과 그 밖의 것은 빈 이슈로 받습니다. Discussions는 켜지 않습니다.
 - **라벨은 종류와 목표 둘입니다.** 종류는 `bug`, `enhancement`, `question`, `documentation`이고, 목표는 `mission`, 세 약속(`determinism`, `no-vacuous-pass`, `red-first`), `parity`이고, 이름은 원본의 목표 이름 그대로입니다. 목록의 원본은 [`ssot/github.json`](../ssot/github.json)의 `labels`입니다. 목표 라벨은 고르지 않고 원본에서 계산합니다. 목표 항목이 기준이면 그 기준의 `promise`와 그 기준을 가진 기능의 `serves`를, 결정이면 그 설계 묶음이나 증거 항목의 기능의 `serves`를 모으고, 하위 이슈는 부모를 따릅니다. 목표 라벨이 없는 이슈는 제품 목표가 아닌 저장소 운영 일입니다. 중복, 무효, 하지 않음은 라벨이 아니라 이슈를 닫는 이유(`duplicate`, `not_planned`)로 남깁니다.
@@ -272,7 +272,7 @@ flowchart LR
 ```
 
 - 생성 구역은 `<!-- generated:… -->` 표시로 둘러쌉니다. 구역 안을 손으로 고치면 그 영역의 check가 실패합니다. 문장을 바꾸려면 원본이나 생성기를 고치세요.
-- 생성 명령은 영역마다 있습니다: `matrix render`, `roadmap render`, `refs render`, `layout render`, `glossary render`, `experiments render`, `reference render`.
+- 생성 명령은 영역마다 있습니다: `matrix render`, `roadmap render`, `refs render`, `interview render`, `layout render`, `glossary render`, `experiments render`, `reference render`.
 - 엔진의 공개 API에서 만드는 파일은 둘이고, 어긋나면 엔진 빌드가 멈춥니다. [`llms.txt`](../src/engine/src/llms.txt)는 패키지에 담는 에이전트용 요약이고, [`public-api.txt`](../src/engine/src/public-api.txt)는 숨긴 진입점까지 실은 전체 목록으로 저장소에만 둡니다. 둘 다 `dotnet build src/engine/src/Proofmark.csproj -p:UpdateLlmsTxt=true`로 다시 만듭니다. 메인테이너는 두 태그의 `public-api.txt`를 `git diff`로 비교해 그 사이의 API 변화를 봅니다.
 - 원본 지도([`ssot/README.md`](../ssot/README.md))도 생성합니다. [`ssot/`](../ssot/) 바로 아래에 파일을 더하면 [`ssot/layout.json`](../ssot/layout.json)에 항목을 더해야 `layout check`가 통과합니다. 그래서 지도에서 원본이 빠질 수 없습니다.
 - 원본 JSON은 모두 [`ssot/schemas/`](../ssot/schemas/)의 스키마를 지킵니다(`ssot validate`).

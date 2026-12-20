@@ -1,0 +1,29 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 310,
+  "date": "2026-12-14",
+  "milestone": "0.1.0",
+  "title": "GitHub Project 하나와 내장 자동화",
+  "question": "GitHub Project를 쓸까?",
+  "decision": "하나를 두고 내장 자동화만 쓰며, CI에 개인 토큰을 두지 않는다.",
+  "by": "maintainer",
+  "topic": "GitHub와 협업",
+  "round": 305,
+  "background": "GitHub Project를 마일스톤, PR과 함께 쓰기로 하면서 구성을 정해야 했다. 사용자 소유 Project를 CI에서 다루려면 저장소 전체 권한을 가진 classic PAT가 필요했다.",
+  "options": [
+    {
+      "text": "사용자 소유 Project 하나를 저장소에 잇고, 내장 자동화와 보기 둘만 쓰며, 사용자 정의 필드와 CI용 classic PAT는 두지 않는다.",
+      "chosen": true,
+      "why": "저장소 전체 권한을 가진 비밀 값을 CI에 두는 위험이 Project 화면의 가치보다 크다."
+    }
+  ],
+  "recommended": "Project 하나를 만들어 내장 자동화만 쓰고 CI에 PAT를 두지 않는다.",
+  "followed": true,
+  "reason": "화면의 편의보다 CI 비밀 값의 위험을 줄이는 것을 우선한다.",
+  "pulls": [
+    28
+  ],
+  "files": [
+    "docs/how-we-work.md"
+  ]
+}

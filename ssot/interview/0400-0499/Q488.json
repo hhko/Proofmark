@@ -1,0 +1,33 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 488,
+  "date": "2026-12-20",
+  "milestone": "0.1.0",
+  "title": "출시 파일을 버전마다 폴더에 두기",
+  "question": "한 버전의 출시 파일을 어디에 둘까?",
+  "decision": "버전마다 `releases/<버전>/` 폴더를 둔다. 바뀔 수 있고 노트를 쓸 때 모르는 출시일은 이름에 넣지 않는다. 참조 검사를 고치는 것은 `tools/` 동결의 예외다.",
+  "by": "maintainer",
+  "topic": "출시와 패키지",
+  "background": "출시 파일이 `releases/` 바로 아래에 버전 이름으로 놓여, 버전이 늘면 섞이고 파일을 더할 자리가 없었다. 메인테이너가 날짜와 버전을 함께 적은 폴더를 제안했다.",
+  "options": [
+    {
+      "text": "버전만 적은 폴더",
+      "chosen": true,
+      "why": "워크플로가 태그의 버전만으로 파일을 찾는다"
+    },
+    {
+      "text": "날짜와 버전을 적은 폴더",
+      "chosen": false,
+      "why": "노트를 쓸 때 출시일을 모르고 바뀔 수 있다"
+    }
+  ],
+  "recommended": "버전만 적은 폴더를 둔다.",
+  "followed": true,
+  "issues": [
+    186
+  ],
+  "adrs": [
+    "0008",
+    "0021"
+  ]
+}
