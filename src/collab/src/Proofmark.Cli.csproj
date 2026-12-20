@@ -14,11 +14,16 @@
     <ToolCommandName>proofmark</ToolCommandName>
     <Description>Command-line tool for Proofmark: collects the results of a test run into one JSON report, records reds, and exits 0 when every property is proven.</Description>
     <PackageTags>property-based-testing;testing;tdd;dotnet-tool</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="../../engine/src/Proofmark.csproj" />
     <!-- 결과 폴더의 파일 형식(이름 꼬리, 형식 버전)은 엔진이 소유한다. 엔진은 internal을 열지 않으므로(Q394) 같은 소스를 링크해 읽는다. -->
     <Compile Include="../../engine/src/ResultFormat.cs" Link="ResultFormat.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- nuget.org의 패키지 페이지에 보이는 글. 게시한 버전의 글은 고칠 수 없다(#146). -->
+    <None Update="README.md" Pack="true" PackagePath="README.md" />
   </ItemGroup>
 </Project>

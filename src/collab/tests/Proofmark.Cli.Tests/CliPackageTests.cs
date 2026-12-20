@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text;
+using System.Xml.Linq;
 using static Proofmark.Cli.Tests.Harness;
 
 namespace Proofmark.Cli.Tests;
@@ -32,7 +33,7 @@ public sealed class CliPackageTests
     public static void DeleteRoot() => Delete(root);
 
     /// <summary>
-    /// CLI 패키지에는 CLI와 엔진의 파일, dotnet tool의 설정, NuGet의 머리 파일만 있다. 심볼 패키지에는 그 둘의 PDB만 있다. release.yml처럼 Release로 낸다.
+    /// CLI 패키지에는 README(#146), CLI와 엔진의 파일, dotnet tool의 설정, NuGet의 머리 파일만 있다. README는 저장소에 커밋한 것이고 nuspec이 가리킨다. 심볼 패키지에는 그 둘의 PDB만 있다. release.yml처럼 Release로 낸다.
     /// </summary>
     [TestMethod]
     [Timeout(600_000, CooperativeCancellation = true)]
@@ -47,6 +48,7 @@ public sealed class CliPackageTests
         AssertFiles(
             [
                 "Proofmark.Cli.nuspec",
+                "README.md",
                 Tools + "DotnetToolSettings.xml",
                 Tools + "Proofmark.Cli.deps.json",
                 Tools + "Proofmark.Cli.dll",
@@ -56,6 +58,14 @@ public sealed class CliPackageTests
                 Tools + "Proofmark.pdb",
             ],
             PackageFiles(package), "The CLI package");
+        using (var archive = ZipFile.OpenRead(package))
+        {
+            using var nuspec = archive.GetEntry("Proofmark.Cli.nuspec")!.Open();
+            Assert.AreEqual("README.md", XDocument.Load(nuspec).Descendants().SingleOrDefault(e => e.Name.LocalName == "readme")?.Value, "The nuspec must name the README.");
+            using var readme = new StreamReader(archive.GetEntry("README.md")!.Open());
+            Assert.AreEqual(File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "collab", "src", "README.md")).ReplaceLineEndings("\n"), readme.ReadToEnd().ReplaceLineEndings("\n"));
+        }
+
         AssertFiles(["Proofmark.Cli.nuspec", Tools + "Proofmark.Cli.pdb", Tools + "Proofmark.pdb"],
             PackageFiles(Directory.GetFiles(output, "*.snupkg").Single()), "The symbol package");
     }
