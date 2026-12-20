@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # CLI와 리포트
 
-결정 14개입니다. [색인으로](README.md)
+결정 12개입니다. [색인으로](README.md)
 
 <a name="q10"></a>
 ## Q10. 협업 계층은 CLI부터 제공
@@ -299,39 +299,5 @@
 
 - 이슈와 PR: [PR #95](https://github.com/hhko/Proofmark/pull/95)
 - 인용한 파일: [`src/collab/src/Report.cs`](../../src/collab/src/Report.cs), [`src/collab/tests/Proofmark.Cli.Tests/CoversTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/CoversTests.cs), [`src/engine/src/ResultFiles.cs`](../../src/engine/src/ResultFiles.cs)
-
-[색인으로](README.md)
-
-<a name="q490"></a>
-## Q490. 돌지 않은 property도 리포트에
-
-`지금 유효` · 2026-12-20 · 0.1.0 · 위임받아 에이전트가 정함
-
-**질문:** 테스트 실행이 읽었지만 property가 하나도 돌지 않은 테스트 어셈블리를 어떻게 할까? 그 어셈블리가 참조하는 라이브러리는?
-
-**결정:** 읽은 테스트 어셈블리와 그것이 참조하는(직접이든 건너서든) 라이브러리의 property는 돌지 않아도 리포트에 나온다.
-
-**배경:** property가 모두 걸러지거나 무시된 테스트 프로젝트가 리포트에서 통째로 사라지고 성공으로 끝났다.
-
-**관계**
-
-- 이슈와 PR: [#187](https://github.com/hhko/Proofmark/issues/187)
-
-[색인으로](README.md)
-
-<a name="q492"></a>
-## Q492. 판정을 흐리는 인자
-
-`지금 유효` · 2026-12-20 · 0.1.0 · 위임받아 에이전트가 정함
-
-**질문:** `proofmark test`에 옛 빌드를 쓰거나 실패를 숨기는 인자를 주면 어떻게 할까?
-
-**결정:** 지금 빌드하지 않거나 실패를 숨기는 인자를 거부한다.
-
-**배경:** `--no-build`로 옛 빌드를 판정하거나 종료 코드를 무시하게 해 실패를 숨겨도 "증명됨"이 나왔다.
-
-**관계**
-
-- 이슈와 PR: [#188](https://github.com/hhko/Proofmark/issues/188)
 
 [색인으로](README.md)
