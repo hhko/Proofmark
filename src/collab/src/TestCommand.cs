@@ -4,7 +4,7 @@ using System.Globalization;
 namespace Proofmark.Cli;
 
 /// <summary>test 한 번의 설정. Results가 없으면 이번 호출만의 빈 임시 폴더를 쓴다. TestArgs는 dotnet test에 그대로 넘긴다.</summary>
-internal sealed record TestOptions(string? Results, bool Record, IReadOnlyList<string> TestArgs);
+internal sealed record TestOptions(string? Results, bool Record, bool Retrofit, IReadOnlyList<string> TestArgs);
 
 /// <summary>
 /// <c>proofmark test</c>(Q444): 이번 실행을 연다. 호출마다 새 세션 값을 만들어 PROOFMARK_SESSION으로 정하고(환경에 이미 있던 값은 쓰지 않는다),
@@ -12,7 +12,7 @@ internal sealed record TestOptions(string? Results, bool Record, IReadOnlyList<s
 /// 이번에 돌지 않은 테스트 어셈블리, 다른 조각의 결과는 증거가 되지 않는다(Q439, Q441).
 /// <list type="bullet">
 /// <item>결과 폴더: --results가 있으면 그 폴더, 없으면 이번 호출만의 빈 임시 폴더를 만들고 판정한 뒤 지운다. 한 폴더라서 솔루션의 테스트 어셈블리 여럿도 함께 판정한다.</item>
-/// <item>red 기록의 테스트 프로젝트: dotnet test 인자의 <c>--project &lt;폴더 또는 프로젝트 파일&gt;</c>, 없으면 현재 폴더. --record는 그 폴더의 .proofmark/red/에 쓴다.</item>
+/// <item>red 기록의 테스트 프로젝트: dotnet test 인자의 <c>--project &lt;폴더 또는 프로젝트 파일&gt;</c>, 없으면 현재 폴더. --record는 그 폴더의 .proofmark/red/에 쓰고, --retrofit은 그 기록에 표시한다(Q475).</item>
 /// <item>출력: dotnet test의 출력(표준 출력과 오류)은 모두 표준 오류로 보낸다. 표준 출력은 리포트 JSON 하나뿐이다.</item>
 /// <item>종료 코드: 리포트의 것이다. 다만 dotnet test가 실패로 끝났는데(빌드 실패, property가 아닌 테스트의 실패) 리포트가 실패를 보지 못했으면 1이다.
 /// 테스트가 하나도 돌지 않은 끝(Microsoft.Testing.Platform의 8)은 실패로 보지 않는다. 돌지 않은 property는 리포트에서 not-run이다.</item>
@@ -33,7 +33,7 @@ internal static class TestCommand
         {
             stderr.Write($"proofmark: session {session}; results in {results}.\n");
             var testExit = DotnetTest(options.TestArgs, session, results, stderr);
-            var reportExit = Report.Run(new(results, project, options.Record, Retrofit: false, Gates: true, Session: session), stdout, stderr);
+            var reportExit = Report.Run(new(results, project, options.Record, options.Retrofit, Gates: true, Session: session), stdout, stderr);
             if (testExit is 0 or ZeroTests || reportExit is not (ExitCodes.Passed or ExitCodes.Remaining)) return reportExit;
             stderr.Write(string.Create(CultureInfo.InvariantCulture, $"proofmark: dotnet test exited with {testExit}, so this run failed. See its output above.\n"));
             return ExitCodes.Failed;
