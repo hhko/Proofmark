@@ -117,6 +117,7 @@ sequenceDiagram
 | 커밋 | commit-msg | Conventional Commits, 제목 영어, 본문 한국어, 증거 꼬리말 | `commits check` |
 | push | pre-push | main으로 바로 가는 push 거부 | `hooks pre-push` |
 | PR | CI | Windows, Linux(x64, arm64), macOS에서 참조 소스를 받은 뒤 doctor 전체, 모든 프로젝트 빌드([`Proofmark.slnx`](../Proofmark.slnx)), 도구 테스트, 결정성 장비. 마지막 잡이 OS별 결정성 출력을 바이트로 비교합니다. 워크플로가 이 단계를 다 담는지는 doctor가 봅니다 | [`.github/workflows/ci.yml`](../.github/workflows/ci.yml), `hooks check` |
+| PR, main 병합 | 커버리지(관문 아님) | 엔진, CLI, 판정 장비의 테스트가 지나간 제품 코드의 줄과 분기. 합격선은 없고, 재지 못할 때만 실패합니다. main의 값은 README의 뱃지와 [자세한 페이지](https://hhko.github.io/Proofmark/coverage/)에 보입니다. 내 컴퓨터에서는 `dotnet run --project src/engine/benchmarks/coverage -- run`. 뱃지는 Linux에서 잰 값이고, Windows에서 재면 운영체제마다 도는 코드와 측정 도구의 줄 세기가 달라 1% 안쪽으로 다릅니다 | [`.github/workflows/coverage.yml`](../.github/workflows/coverage.yml), [`src/engine/benchmarks/coverage/`](../src/engine/benchmarks/coverage/) |
 | 병합 | GitHub 브랜치 보호 | 필수 검사(OS마다 `check`, 그리고 `determinism`)가 main의 최신 커밋 위에서 통과, 주인이 있는 파일은 메인테이너의 승인, 병합 커밋만 허용, 메인테이너도 예외 없음 | [`ssot/github.json`](../ssot/github.json), `github check` |
 | 병합 | Code Owner 승인 | [`tools/`](../tools/), [`tasks.cs`](../tasks.cs), [`.github/`](../.github/)를 바꾼 PR은 메인테이너가 승인해야 병합. 변경을 채점하는 파일을 채점받는 쪽이 혼자 바꾸지 못하게 합니다 | [`.github/CODEOWNERS`](../.github/CODEOWNERS), main 보호 설정 |
 | 언제든 | doctor | 아래 목록 전체와 이 머신의 hook 설치 | `dotnet tasks.cs -- doctor` |

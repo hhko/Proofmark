@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    측정 장비 src/engine/benchmarks/coverage(Q502, Q503). 제품 코드가 아니다. 엔진, CLI, 판정 장비의 테스트를 커버리지를 켜고 돌려
+    제품 어셈블리 셋(엔진, 생성기, CLI)의 줄과 분기를 세고, 요약과 지나가지 않은 줄의 목록과 뱃지를 쓴다. 합격선은 없다.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Proofmark.Benchmarks.Coverage</RootNamespace>
+  </PropertyGroup>
+</Project>
