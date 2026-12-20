@@ -7,7 +7,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace Proofmark.Generators;
 
 /// <summary>
-/// [Proposition] 메서드 안의 진입점 호출이 한 번 돌고 실패를 그대로 전하는 자리에 있는지 본다(PMG008, `ADR draft-engine-entry`의 ID 전달).
+/// [Proposition] 메서드 안의 진입점 호출이 한 번 돌고 실패를 그대로 전하는 자리에 있는지 본다(PMG008, `ADR 0025`의 ID 전달).
 /// 호출에서 메서드 본문까지 올라가며 지나는 문법을 허용 목록과 대조한다. 허용: 문장으로 쓴 호출, 식 본문, 맨 블록, using, lock,
 /// checked, unsafe, fixed, catch 없는 try의 본문, finally 블록. CheckAsync는 await, .GetAwaiter().GetResult(), 또는 async가 아닌
 /// 메서드에서 정리 범위 밖에서 그 Task를 돌려줄 때만 허용한다. ConfigureAwait는 bool이나 SuppressThrowing이 없는 상수 옵션만 받는다.

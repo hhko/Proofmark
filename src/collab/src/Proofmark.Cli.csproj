@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
     협업 계층의 첫 경로인 얇은 CLI(AGENTS.md의 결정, ADR 0001). 테스트 실행이 property마다 남긴 결과 파일을 JSON 리포트 하나로 모으고 종료 코드(0 통과, 1 실패, 2 남은 작업)를 낸다
-    (ADR draft-engine-entry의 판정 전달). ADR 0021에 따라 엔진과 따로 dotnet tool 패키지 Proofmark.Cli로 내고, 명령은 proofmark다
+    (ADR 0025의 판정 전달). ADR 0021에 따라 엔진과 따로 dotnet tool 패키지 Proofmark.Cli로 내고, 명령은 proofmark다
     (dotnet proofmark report ...). 엔진과 같은 태그, 같은 버전으로 나간다.
   -->
   <PropertyGroup>

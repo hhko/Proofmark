@@ -3,7 +3,7 @@ using static Proofmark.Cli.Tests.Harness;
 namespace Proofmark.Cli.Tests;
 
 /// <summary>
-/// 종료 코드: 0 통과, 1 실패, 2 남은 작업(`ADR draft-engine-entry`의 판정 전달). CI는 이 코드로 막는다.
+/// 종료 코드: 0 통과, 1 실패, 2 남은 작업(`ADR 0025`의 판정 전달). CI는 이 코드로 막는다.
 /// 실패가 하나라도 있으면 1이고, 실패는 없지만 끝내지 못한 일(돌지 않은 property, 낡은 토큰, 취소, 결과 없음)이 있으면 2다.
 /// 사용법 오류는 셋 중 어느 것도 아니다. 그 셋으로 알리면 CI와 에이전트가 property의 판정으로 읽는다.
 /// 환경 변수를 바꾸므로 병렬로 돌리지 않는다.

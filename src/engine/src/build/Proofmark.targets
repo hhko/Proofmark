@@ -1,6 +1,6 @@
 <Project>
   <!--
-    Proofmark의 소스 생성기는 [Proposition] 메서드 안의 Prop.Check 호출을 인터셉터로 가로채 property ID를 넘긴다(ADR draft-engine-entry의 ID 전달).
+    Proofmark의 소스 생성기는 [Proposition] 메서드 안의 Prop.Check 호출을 인터셉터로 가로채 property ID를 넘긴다(ADR 0025의 ID 전달).
     컴파일러는 허용한 네임스페이스의 인터셉터만 받으므로 생성된 네임스페이스를 켠다. 사용자가 켠 다른 네임스페이스는 남긴다.
   -->
   <PropertyGroup>
