@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 저장소 운영
 
-결정 138개입니다. [색인으로](README.md)
+결정 137개입니다. [색인으로](README.md)
 
 <a name="q4"></a>
 ## Q4. AI 사용을 거부한 jqwik 소스 삭제
@@ -3224,23 +3224,6 @@
 **관계**
 
 - 이슈와 PR: [#144](https://github.com/hhko/Proofmark/issues/144)
-
-[색인으로](README.md)
-
-<a name="q483"></a>
-## Q483. 알려진 한계를 잊지 않기
-
-`지금 유효` · 2026-12-20 · 0.1.0 · 메인테이너가 정함(그대로 둘 5개는 위임)
-
-**질문:** 출시 노트의 알려진 한계를 어떻게 잊지 않을까?
-
-**결정:** 없애거나 줄일 한계는 마일스톤이 있는 이슈로 만들고, 그대로 둘 한계는 이유를 댄다. 0.1.0의 17개는 12개가 이슈로, 5개가 그대로 두는 것으로 나뉜다.
-
-**배경:** 메인테이너가 알려진 한계가 모두 마일스톤에 있는지 물었고, 이슈가 없는 한계가 있었다.
-
-**관계**
-
-- 이슈와 PR: [#155](https://github.com/hhko/Proofmark/issues/155), [#172](https://github.com/hhko/Proofmark/issues/172), [#173](https://github.com/hhko/Proofmark/issues/173), [#174](https://github.com/hhko/Proofmark/issues/174), [#175](https://github.com/hhko/Proofmark/issues/175), [#176](https://github.com/hhko/Proofmark/issues/176)
 
 [색인으로](README.md)
 

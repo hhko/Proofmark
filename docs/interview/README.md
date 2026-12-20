@@ -3,7 +3,7 @@
 
 이슈, PR, 커밋, 코드가 `Qn`으로 적은 번호의 질문과 결정입니다. 번호는 에이전트와 메인테이너가 나눈 인터뷰의 질문 번호이고, 라운드가 바뀌어도 이어서 매깁니다.
 
-결정 500개를 주제로 나누었습니다. 지금 유효한 것을 먼저, 바뀌거나 거둔 것을 뒤에 둡니다. 에이전트가 위임으로 정한 것만 모은 목록은 [따로](delegated.md) 있고, 정한 때의 마일스톤으로 모은 [목록](milestones.md)도 있습니다.
+결정 491개를 주제로 나누었습니다. 지금 유효한 것을 먼저, 바뀌거나 거둔 것을 뒤에 둡니다. 에이전트가 위임으로 정한 것만 모은 목록은 [따로](delegated.md) 있고, 정한 때의 마일스톤으로 모은 [목록](milestones.md)도 있습니다.
 
 - **원문이 아닙니다:** 질문과 결정을 짧게 줄였습니다. Q471까지는 2026-12-20에 대화 기록에서 되살렸고, 대화 기록은 공개하지 않습니다. 되살리지 못한 배경이나 이유는 지어내지 않고 뺐습니다.
 - **정한 사람:** 메인테이너가 정한 것은 질문에 직접 답한 것이고, 위임은 메인테이너가 맡긴 범위에서 에이전트가 정한 것입니다. 위임한 번호의 질문은 물은 말이 아니라 무엇을 정했는지를 적은 것입니다.
@@ -13,17 +13,17 @@
 | 주제 | 결정 |
 |---|---|
 | [미션과 범위](mission.md) | 32 |
-| [저장소 운영](repository.md) | 138 |
-| [출시와 패키지](release.md) | 33 |
-| [증거와 판정](evidence.md) | 43 |
+| [저장소 운영](repository.md) | 137 |
+| [출시와 패키지](release.md) | 32 |
+| [증거와 판정](evidence.md) | 40 |
 | [생성기와 축소](generators.md) | 13 |
-| [CLI와 리포트](cli.md) | 14 |
+| [CLI와 리포트](cli.md) | 12 |
 | [용어](terms.md) | 9 |
 | [엔진](engine.md) | 35 |
 | [GitHub와 협업](github.md) | 64 |
-| [실험과 측정](measurement.md) | 62 |
+| [실험과 측정](measurement.md) | 61 |
 | [문서와 튜토리얼](docs.md) | 25 |
-| [빌드 진단](diagnostics.md) | 32 |
+| [빌드 진단](diagnostics.md) | 31 |
 
 ## 미션과 범위
 
@@ -168,7 +168,6 @@
 - [Q473](repository.md#q473) 인터뷰 기록의 자동화를 하는 때 (일부 바뀜: [Q487](repository.md#q487))
 - [Q474](repository.md#q474) 인터뷰 기록의 웹 페이지를 두는 곳
 - [Q478](repository.md#q478) 인터뷰 기록의 형식
-- [Q483](repository.md#q483) 알려진 한계를 잊지 않기
 - [Q487](repository.md#q487) 인터뷰 기록의 원본을 출시 전에 만들기
 - [Q498](repository.md#q498) 인터뷰 파일의 폴더
 - [Q499](repository.md#q499) 마일스톤을 닫기 전의 코드 리뷰
@@ -235,7 +234,6 @@
 - [Q467](release.md#q467) 공개 API 전체를 git으로 추적
 - [Q469](release.md#q469) 출시 노트 병합에 승인 요구
 - [Q476](release.md#q476) 패키지의 소개글
-- [Q479](release.md#q479) 출시 노트 자동화의 때
 - [Q481](release.md#q481) "증명됨"이 검사한 입력에서만 성립한다는 것을 어디에 적을까?
 - [Q488](release.md#q488) 출시 파일을 버전마다 폴더에 두기
 
@@ -282,9 +280,6 @@
 - [Q472](evidence.md#q472) 구현이 테스트 프로젝트 안에 있어 red 기록이 계속 무효가 되는 사용자를 어떻게 할까?
 - [Q475](evidence.md#q475) 구현 뒤에 다시 얻은 red의 표시
 - [Q484](evidence.md#q484) 운으로 실패한 것을 red로 세지 않기
-- [Q485](evidence.md#q485) 보이지 않는 단언 도우미
-- [Q489](evidence.md#q489) 한 세션의 실패는 남는다
-- [Q491](evidence.md#q491) 결과가 여럿이면 가장 나쁜 것
 - [Q494](evidence.md#q494) red 기록이 덮는 범위
 - [Q495](evidence.md#q495) 적게 검사한 통과
 - [Q496](evidence.md#q496) 기록한 반례의 재확인
@@ -325,8 +320,6 @@
 - [Q403](cli.md#q403) 관문을 끈 실행에 실패가 있으면 1
 - [Q410](cli.md#q410) red가 없는 property의 다음 할 일 안내
 - [Q425](cli.md#q425) 돌지 않은 property에도 covers 표시
-- [Q490](cli.md#q490) 돌지 않은 property도 리포트에
-- [Q492](cli.md#q492) 판정을 흐리는 인자
 
 ## 용어
 
@@ -500,7 +493,6 @@
 - [Q433](measurement.md#q433) 다른 OS의 재현을 고정 토큰으로 확인
 - [Q436](measurement.md#q436) 실제 xUnit과 MSTest로 결정성 재기
 - [Q445](measurement.md#q445) 축소 과제를 제품 기본값으로 재기
-- [Q480](measurement.md#q480) 최소 반례 기준의 문턱
 
 바뀌거나 거둔 결정:
 
@@ -585,7 +577,6 @@
 - [Q426](diagnostics.md#q426) 매개변수가 있는 [Proposition] 막기
 - [Q427](diagnostics.md#q427) 읽지 않은 awaitable 지역 변수 진단
 - [Q430](diagnostics.md#q430) llms.txt의 어긋남을 빌드 오류로
-- [Q493](diagnostics.md#q493) 숨긴 규칙 위반
 
 바뀌거나 거둔 결정:
 
