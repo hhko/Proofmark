@@ -201,7 +201,7 @@
 - 이 결정을 참고한 것: [Q449](#q449)
 - 이슈와 PR: [PR #110](https://github.com/hhko/Proofmark/pull/110)
 - ADR: [`ADR 0024`](../../ssot/adr/0024-generator-api.md)
-- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/engine/src/Gen.cs`](../../src/engine/src/Gen.cs), [`src/engine/src/Prop.cs`](../../src/engine/src/Prop.cs), [`src/engine/tests/Proofmark.Tests/ShrinkTests.cs`](../../src/engine/tests/Proofmark.Tests/ShrinkTests.cs), [`ssot/adr/0024-generator-api.md`](../../ssot/adr/0024-generator-api.md)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/engine/src/Gen.cs`](../../src/engine/src/Gen.cs), [`src/engine/src/Prop.cs`](../../src/engine/src/Prop.cs), [`src/engine/tests/Proofmark.Tests/RepeatedFailureTests.cs`](../../src/engine/tests/Proofmark.Tests/RepeatedFailureTests.cs), [`src/engine/tests/Proofmark.Tests/ShrinkTests.cs`](../../src/engine/tests/Proofmark.Tests/ShrinkTests.cs), [`ssot/adr/0024-generator-api.md`](../../ssot/adr/0024-generator-api.md)
 
 [색인으로](README.md)
 

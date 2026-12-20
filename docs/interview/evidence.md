@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/*.json → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 증거와 판정
 
-결정 35개입니다. [색인으로](README.md)
+결정 36개입니다. [색인으로](README.md)
 
 <a name="q8"></a>
 ## Q8. 요구사항은 EARS 문장과 이름 기반 ID
@@ -870,5 +870,21 @@
 - 이슈와 PR: [#143](https://github.com/hhko/Proofmark/issues/143)
 - ADR: [`ADR 0023`](../../ssot/adr/0023-evidence-record.md)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/src/Program.cs`](../../src/collab/src/Program.cs), [`src/collab/src/Report.cs`](../../src/collab/src/Report.cs), [`src/collab/src/TestCommand.cs`](../../src/collab/src/TestCommand.cs), [`src/collab/tests/Proofmark.Cli.Tests/OutdatedRedTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/OutdatedRedTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/TestCommandTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/TestCommandTests.cs)
+
+[색인으로](README.md)
+
+<a name="q484"></a>
+## Q484. 운으로 실패한 것을 red로 세지 않기
+
+`지금 유효` · 2026-12-20 · 위임받아 에이전트가 정함
+
+**질문:** 뽑지 않은 것(시계, 난수, 공유 상태) 때문에 운으로 실패한 것을 red로 셀까?
+
+**결정:** 보일 반례를 같은 값으로 한 번 더 돌려 같은 방식으로 다시 실패할 때만 red로 센다. 다시 실패하지 않아도 테스트는 실패하고, 메시지와 리포트가 그것을 알린다.
+
+**관계**
+
+- 이슈와 PR: [#177](https://github.com/hhko/Proofmark/issues/177), [PR #185](https://github.com/hhko/Proofmark/pull/185)
+- 인용한 파일: [`src/collab/src/Program.cs`](../../src/collab/src/Program.cs), [`src/collab/src/Report.cs`](../../src/collab/src/Report.cs), [`src/collab/tests/Proofmark.Cli.Tests/Harness.cs`](../../src/collab/tests/Proofmark.Cli.Tests/Harness.cs), [`src/collab/tests/Proofmark.Cli.Tests/ReproducedTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ReproducedTests.cs), [`src/engine/src/Gen.cs`](../../src/engine/src/Gen.cs), [`src/engine/src/Prop.cs`](../../src/engine/src/Prop.cs), [`src/engine/src/Refutations.cs`](../../src/engine/src/Refutations.cs), [`src/engine/src/ResultFiles.cs`](../../src/engine/src/ResultFiles.cs), [`src/engine/tests/Proofmark.Tests/NUnitTests.cs`](../../src/engine/tests/Proofmark.Tests/NUnitTests.cs), [`src/engine/tests/Proofmark.Tests/RepeatedFailureTests.cs`](../../src/engine/tests/Proofmark.Tests/RepeatedFailureTests.cs), [`src/engine/tests/Proofmark.Tests/ShrinkTests.cs`](../../src/engine/tests/Proofmark.Tests/ShrinkTests.cs), [`src/engine/tests/verdict/NUnitVerdictTests.cs`](../../src/engine/tests/verdict/NUnitVerdictTests.cs), [`src/engine/tests/verdict/RepeatedFailureTests.cs`](../../src/engine/tests/verdict/RepeatedFailureTests.cs)
 
 [색인으로](README.md)

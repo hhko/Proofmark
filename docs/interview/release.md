@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/*.json → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 출시와 패키지
 
-결정 31개입니다. [색인으로](README.md)
+결정 32개입니다. [색인으로](README.md)
 
 <a name="q5"></a>
 ## Q5. 패키지 라이선스로 Apache-2.0 선택
@@ -777,5 +777,22 @@
 
 - 이슈와 PR: [#155](https://github.com/hhko/Proofmark/issues/155), [#146](https://github.com/hhko/Proofmark/issues/146)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q488"></a>
+## Q488. 출시 파일을 버전마다 폴더에 두기
+
+`지금 유효` · 2026-12-20 · 메인테이너가 정함
+
+**질문:** 한 버전의 출시 파일을 어디에 둘까?
+
+**결정:** 버전마다 `releases/<버전>/` 폴더를 둔다. 바뀔 수 있고 노트를 쓸 때 모르는 출시일은 이름에 넣지 않는다. 참조 검사를 고치는 것은 `tools/` 동결의 예외다.
+
+**관계**
+
+- 이슈와 PR: [#186](https://github.com/hhko/Proofmark/issues/186)
+- ADR: [`ADR 0008`](../../ssot/adr/0008-item-identifiers.md), [`ADR 0021`](../../ssot/adr/0021-release-publishing.md)
+- 인용한 파일: [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`ssot/adr/0021-release-publishing.md`](../../ssot/adr/0021-release-publishing.md), [`tools/RepoTools.Tests/RuleTests.cs`](../../tools/RepoTools.Tests/RuleTests.cs)
 
 [색인으로](README.md)

@@ -206,7 +206,7 @@ internal static class RuleCases
         Green(Rules.RootRegistered, "registered and .git", () => LayoutCommands.UnregisteredRoots((HashSet<string>)["src"], ["src", ".git"])),
 
         Red(Rules.RecordAppendOnly, "record modified", () => LayoutCommands.RecordChanges("M\tresults/0.1.json")),
-        Red(Rules.RecordAppendOnly, "record deleted", () => LayoutCommands.RecordChanges("D\treleases/0.1.0.json")),
+        Red(Rules.RecordAppendOnly, "record deleted", () => LayoutCommands.RecordChanges("D\treleases/0.1.0/metrics.json")),
         Green(Rules.RecordAppendOnly, "record added", () => LayoutCommands.RecordChanges("A\tresults/0.2.json")),
 
         Red(Rules.ProductExperiment, "product references experiment", () => One(LayoutCommands.ProductReferencesExperiment("src/engine/P.csproj", """<ProjectReference Include="experiments/x/x.csproj" />"""))),

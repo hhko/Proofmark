@@ -201,7 +201,7 @@ public sealed class ReplayTokenTests
             throw new InvalidOperationException("always");
         }, new PropertyOptions { Replay = token });
 
-        Assert.AreEqual(1, runs, "Replaying a failing token runs the recorded case and stops there.");
+        Assert.AreEqual(2, runs, "Replaying a failing token runs the recorded case and its repeat, and stops there.");
         Assert.AreEqual(token, replayed.ReplayToken);
     }
 

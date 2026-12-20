@@ -119,7 +119,7 @@ public sealed partial class PackageReadmeTests
     /// nuget.org는 상대 링크를 풀지 않으므로 링크는 모두 https 전체 주소이고, 이미지는 없다. 저장소의 파일을 가리키는 주소는 main의 것이고, 작업 트리에 그
     /// 파일(blob)이나 폴더(tree)가 대소문자까지 같은 이름으로 있다.
     /// 예외는 releases/ 폴더 하나다. 첫 출시의 PR에서 생기므로 아직 없을 수 있다. 그래도 끊긴 채 나가지 않는다: release.yml이 pack하기 전에
-    /// releases/&lt;버전&gt;.md가 있는지 본다. 폴더만 예외이고 그 안의 파일을 가리키는 링크는 예외가 아니다.
+    /// releases/&lt;버전&gt;/notes.md가 있는지 본다. 폴더만 예외이고 그 안의 파일을 가리키는 링크는 예외가 아니다.
     /// </summary>
     [TestMethod]
     [DataRow(Engine)]

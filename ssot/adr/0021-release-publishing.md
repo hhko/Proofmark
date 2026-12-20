@@ -43,3 +43,5 @@ evidence: `feature:platform`
 - 첫 버전을 OIDC로 올릴 수 있는지는 확인하지 못했다. 첫 게시가 거부되면 그 한 번만 짧은 수명의 API 키로 올린다.
 - `release check`는 동결 중이라 노트를 보지 않는다. 노트 검사는 릴리스 워크플로가 맡는다.
 - 열린 원격 브랜치가 있으면 `release check`가 남은 일로 보이므로, 릴리스는 열린 PR이 없을 때 한다.
+
+> 정정(2026-12-20): 한 버전의 노트와 지표 스냅숏은 `releases/<버전>/` 폴더에 `notes.md`, `notes.ko.md`, `metrics.json`으로 둔다(Q488). 위치의 명세는 `docs/how-we-work.md`가 소유한다.

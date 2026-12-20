@@ -201,7 +201,7 @@ _관련_: Property, Red record
 
 `red` · engine, collab
 
-구현하기 전에 property가 단언으로 실패한 상태. 구현이 없어서 던진 예외(NotImplementedException)는 red가 아니다.
+구현하기 전에 property가 단언으로 실패한 상태. 구현이 없어서 던진 예외(NotImplementedException)와 같은 값으로 다시 돌렸을 때 다시 실패하지 않은 실패는 red가 아니다.
 
 _관련_: Property, Red record, False green
 

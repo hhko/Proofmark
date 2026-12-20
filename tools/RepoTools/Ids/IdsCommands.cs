@@ -244,7 +244,7 @@ internal static partial class IdsCommands
             roadmap.Customers.Select(c => c.Id).ToHashSet(StringComparer.Ordinal),
             roadmap.Promises.Select(p => p.Id).ToHashSet(StringComparer.Ordinal),
             roadmap.Milestones.Where(m => m.Tutorial is not null).Select(m => m.Tutorial!.Id).ToHashSet(StringComparer.Ordinal),
-            Directory.Exists(Repo.P("releases")) ? Directory.GetFiles(Repo.P("releases"), "*.json").Select(f => Path.GetFileNameWithoutExtension(f)).ToHashSet(StringComparer.Ordinal) : [],
+            ReleaseVersions(Directory.Exists(Repo.P("releases")) ? Directory.EnumerateFiles(Repo.P("releases"), "*.json", SearchOption.AllDirectories).Select(Repo.Rel) : []),
             CommitExists);
 
         // 약속: 문장은 README가 소유하고 식별자는 roadmap.json이 소유한다. 이름과 순서가 같아야 한다.
@@ -255,6 +255,10 @@ internal static partial class IdsCommands
             problems.Add(Msg.T("refs.promiseMismatch", ("p", string.Join(" / ", readme)), ("p2", string.Join(" / ", names))));
         return adrs;
     }
+
+    /// <summary>출시한 버전(순수 함수): releases/&lt;버전&gt;/metrics.json이 있는 폴더의 이름. 노트만 있는 폴더는 아직 출시가 아니다.</summary>
+    internal static HashSet<string> ReleaseVersions(IEnumerable<string> files) =>
+        files.Select(f => f.Split('/')).Where(p => p is ["releases", _, "metrics.json"]).Select(p => p[1]).ToHashSet(StringComparer.Ordinal);
 
     static readonly Dictionary<string, bool> Commits = [with(StringComparer.Ordinal)];
 

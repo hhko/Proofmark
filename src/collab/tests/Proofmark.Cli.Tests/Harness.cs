@@ -227,7 +227,8 @@ internal static class Harness
     /// <summary>
     /// 리포트 항목에 올 수 있는 필드: 결정적인 값만(`ADR 0025`의 실패 메시지). "red"는 통과한 property의 red 기록 상태다
     /// (#52, 초안 밖 가정: 증명됨이면 "recorded"나 "retrofit", 증명 아님이면 "missing"이나 "outdated"). "covers"는 [Covers]가 표시한
-    /// 요구사항 ID다(#89). 컴파일할 때 정해지므로 결정적이다.
+    /// 요구사항 ID다(#89). 컴파일할 때 정해지므로 결정적이다. 다시 실패하지 않은 실패에만 붙는 "reproduced"(Q484)는 여기 없다. 이 목록으로
+    /// 검사하는 Mixed에는 그런 실패가 없어, 있으면 잘못이다. 그 필드는 ReproducedTests가 본다.
     /// </summary>
     public static readonly HashSet<string> AllowedFields =
     [

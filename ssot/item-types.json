@@ -111,7 +111,7 @@
       "layout": [
         "releases"
       ],
-      "note": "출시 커밋에서 추가만 한다"
+      "note": "출시 커밋에서 추가만 한다. 버전마다 폴더 하나이고, metrics.json이 있는 폴더가 출시다"
     },
     {
       "id": "interview",

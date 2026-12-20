@@ -541,7 +541,7 @@
 
 - 이 결정을 참고한 것: [Q435](#q435), [Q438](#q438), [Q443](#q443)
 - 이슈와 PR: [#77](https://github.com/hhko/Proofmark/issues/77), [PR #101](https://github.com/hhko/Proofmark/pull/101)
-- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/engine/src/AsyncVoidWatch.cs`](../../src/engine/src/AsyncVoidWatch.cs), [`src/engine/src/Prop.cs`](../../src/engine/src/Prop.cs), [`src/engine/tests/Proofmark.Tests/AsyncVoidBodyTests.cs`](../../src/engine/tests/Proofmark.Tests/AsyncVoidBodyTests.cs), [`src/engine/tests/verdict/AsyncVoidTests.cs`](../../src/engine/tests/verdict/AsyncVoidTests.cs)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/engine/src/AsyncVoidWatch.cs`](../../src/engine/src/AsyncVoidWatch.cs), [`src/engine/src/Prop.cs`](../../src/engine/src/Prop.cs), [`src/engine/tests/Proofmark.Tests/AsyncVoidBodyTests.cs`](../../src/engine/tests/Proofmark.Tests/AsyncVoidBodyTests.cs), [`src/engine/tests/Proofmark.Tests/RepeatedFailureTests.cs`](../../src/engine/tests/Proofmark.Tests/RepeatedFailureTests.cs), [`src/engine/tests/verdict/AsyncVoidTests.cs`](../../src/engine/tests/verdict/AsyncVoidTests.cs)
 
 [색인으로](README.md)
 
