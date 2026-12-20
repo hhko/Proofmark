@@ -5,7 +5,7 @@ namespace Proofmark.Tests;
 
 /// <summary>
 /// property 실행 진입점: 실패하면 예외를 던지고, 기본 seed는 property ID에서 정해 고정이며, 무작위 탐색은 켤 때만 한다.
-/// 실행 문맥은 스레드 정적 상태가 아니라 실행 하나에 묶인 값이고, 동기와 async가 같은 문맥을 쓴다(`ADR draft-engine-entry`).
+/// 실행 문맥은 스레드 정적 상태가 아니라 실행 하나에 묶인 값이고, 동기와 async가 같은 문맥을 쓴다(`ADR 0025`).
 /// </summary>
 [TestClass]
 public sealed class PropTests
@@ -170,7 +170,7 @@ public sealed class PropTests
 
     /// <summary>
     /// 문화권 같은 실행 환경은 입력, 실패한 사례, 엔진이 쓰는 메시지의 머리 줄을 바꾸지 않는다(`crit:det.no-ambient`).
-    /// 사용자 코드가 던진 예외의 메시지는 문화권에 따라 다를 수 있어 비교하지 않는다. 그래서 리포트에도 두지 않는다(`ADR draft-engine-entry`).
+    /// 사용자 코드가 던진 예외의 메시지는 문화권에 따라 다를 수 있어 비교하지 않는다. 그래서 리포트에도 두지 않는다(`ADR 0025`).
     /// </summary>
     [TestMethod]
     public void Culture_does_not_change_inputs_or_the_failure_message()
