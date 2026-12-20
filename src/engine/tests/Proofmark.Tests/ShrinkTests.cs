@@ -12,7 +12,7 @@ namespace Proofmark.Tests;
 /// (Select, Where, Compose)에서 던진 실패, 형식이 다른 실패, 통과, 버려진 사례는 받아들이지 않는다. 던진 곳(스택)은 비교하지 않는다. JIT 인라인에 따라
 /// 달라져 결정성을 깨기 때문이다. 그래서 본문 안의 다른 곳에서 같은 형식을 던지는 후보(빈 리스트의 Max 등)는 받아들일 수 있다.</item>
 /// <item>실패 메시지의 "failed on case N"은 처음 실패한 탐색 사례의 번호 그대로다. 축소한 사례에 번호를 새로 매기지 않는다.</item>
-/// <item>재현 토큰이 기록과 맞고 실패하면 그 사례 하나만 돌고 끝난다(다시 줄이지 않는다). 토큰의 사례는 이미 줄인 것이다.</item>
+/// <item>재현 토큰이 기록과 맞고 실패하면 그 사례만 돌고(다시 실패하는지 보려고 한 번 더, Q484) 끝난다. 다시 줄이지 않는다. 토큰의 사례는 이미 줄인 것이다.</item>
 /// <item>CheckAsync가 취소되면 다음 축소 후보를 돌리지 않는다. 이미 찾은 실패는 잃지 않고 그때까지 줄인 반례로 보인다.</item>
 /// <item>축소 후보의 상한(<see cref="Proofmark.Choices.CaseShrinker.Limit"/>, 가설)은 구현이 정했다. 상한에 닿아 멈추면 실패 메시지가 그렇게 알린다(Q447).
 /// 글자는 이 테스트가 고정한다.</item>
@@ -147,7 +147,7 @@ public sealed class ShrinkTests
 
     /// <summary>
     /// 실패 메시지의 반례와 예외, PropertyFailedException.InnerException, 재현 토큰이 모두 줄인 사례의 것이다. 토큰으로 다시 돌리면 그 사례
-    /// 하나만 돌고 같은 반례, 같은 토큰으로 실패한다.
+    /// 하나만 돌고(같은 값으로 두 번, Q484) 같은 반례, 같은 토큰으로 실패한다.
     /// </summary>
     [TestMethod]
     public void Message_exception_and_token_describe_the_shrunk_case()
@@ -170,7 +170,7 @@ public sealed class ShrinkTests
         drawn.Clear();
         var replayed = Fail(Id, body, new PropertyOptions { Replay = failure.ReplayToken });
 
-        CollectionAssert.AreEqual((int[])[1000], drawn, "Replaying the token runs the shrunk case alone.");
+        CollectionAssert.AreEqual((int[])[1000, 1000], drawn, "Replaying the token runs the shrunk case and its repeat alone.");
         Assert.AreEqual(failure.ReplayToken, replayed.ReplayToken);
         CollectionAssert.AreEqual(FailureText.Counterexample(failure), FailureText.Counterexample(replayed));
         Assert.AreEqual("x=1000", replayed.InnerException!.Message);
@@ -203,7 +203,7 @@ public sealed class ShrinkTests
             Environment.SetEnvironmentVariable(ReplayTokens.Variable, saved);
         }
 
-        CollectionAssert.AreEqual((int[])[1000], drawn);
+        CollectionAssert.AreEqual((int[])[1000, 1000], drawn);
     }
 
     /// <summary>생성기가 바뀌어 토큰이 낡으면 seed로 다시 찾는다. 다시 찾은 실패도 줄인다. x ≥ 5면 실패하고 y는 판정에 쓰이지 않는다.</summary>
@@ -450,7 +450,7 @@ public sealed class ShrinkTests
             throw new InvalidOperationException(message);
         }, new PropertyOptions { Seed = 0 }); // seed 0의 첫 사례는 태그 8개를 뽑는다(전제는 아래에서 본다).
 
-        Assert.AreEqual(Proofmark.Choices.CaseShrinker.Limit + 1, calls, "Precondition: shrinking ran every candidate the limit allows.");
+        Assert.AreEqual(Proofmark.Choices.CaseShrinker.Limit + 2, calls, "Precondition: the first failure, every candidate the limit allows, and the repeat of the shown case ran.");
         Assert.AreNotEqual(firstMessage, failure.InnerException!.Message, "Precondition: the shrunk failure has another message than the first.");
         var lines = Lines(failure);
         var shrunk = Array.IndexOf(lines, ExceptionLine(failure.InnerException));
@@ -512,7 +512,7 @@ public sealed class ShrinkTests
     /// <summary>
     /// Q449: 줄인 실패의 예외 메시지가 처음 실패와 다르면 메시지가 처음 실패도 보인다. 줄인 예외 줄 바로 뒤에 "First failure: 형식: 메시지",
     /// 그 다음 줄에 "First failure token: 토큰"이 오고, 그 뒤에 줄인 반례의 재현 토큰과 재현 명령(마지막 줄)이 온다. 처음 실패의 토큰은 줄인 반례의
-    /// 토큰과 다르고, 그 토큰으로 다시 돌리면 그 사례 하나만 돌아 처음 실패를 같은 값과 같은 메시지로 다시 만든다.
+    /// 토큰과 다르고, 그 토큰으로 다시 돌리면 그 사례 하나만(같은 값으로 두 번, Q484) 돌아 처음 실패를 같은 값과 같은 메시지로 다시 만든다.
     /// </summary>
     [TestMethod]
     public void Slipped_failure_also_shows_the_first_failure_and_its_token()
@@ -543,7 +543,8 @@ public sealed class ShrinkTests
             List<(string Message, string Shown)> replayed = [];
             var again = Fail(Id, MaxAbove50(replayed), new PropertyOptions { Replay = firstToken });
 
-            Assert.HasCount(1, replayed, $"Replaying the first-failure token runs that case alone. {where}");
+            Assert.HasCount(2, replayed, $"Replaying the first-failure token runs that case and its repeat alone. {where}");
+            Assert.AreEqual(replayed[0], replayed[1], where);
             Assert.AreEqual("too big", again.InnerException!.Message, where);
             CollectionAssert.AreEqual((string[])[failures[0].Shown], FailureText.Counterexample(again), where);
             Assert.AreEqual(firstToken, again.ReplayToken, where);

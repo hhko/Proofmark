@@ -161,6 +161,7 @@ dotnet proofmark test -- --project tests/OrderService.Tests
 - **red 없이 통과한 property:** 구현을 먼저 쓰고 property를 나중에 붙이면 테스트는 통과하지만, red 기록이 없으므로 판정은 "증명 아님"이고 CLI는 종료 코드 2(남은 작업)로 끝납니다. 테스트 프레임워크에서는 통과로 보이므로 평소 개발은 막히지 않고, CI는 CLI의 종료 코드로 막습니다.
 - **stub에서도 통과한 property:** 기본값 stub이 우연히 property를 만족하면 red를 얻지 못합니다. 그 property를 어기는 stub으로 red를 얻는 방법은 기능 튜토리얼 [red 증명](../red-proof/README.md)에 있습니다.
 - **red 뒤에 property를 고친 경우:** red 기록은 property 본문과 거기서 닿는 테스트 코드에 묶여 있습니다. 그 코드를 고치면 기록이 무효가 되고 판정은 "증명 아님"으로 돌아갑니다. 고친 property가 구현 전에 실패하는지 다시 보여야 합니다.
+- **다시 실패하지 않은 실패:** 엔진은 실패를 보이기 전에 그 반례를 같은 값으로 한 번 더 돌립니다. 다시 실패하지 않으면 결과가 property가 뽑지 않은 것(시계, 난수, 공유 상태)에 달렸다는 뜻입니다. 테스트는 그대로 실패하고 메시지가 그것을 알려 주지만, `--record`를 주어도 red 기록은 생기지 않습니다. 그 입력을 property에서 뽑거나 넘겨받게 고친 뒤 red를 다시 얻습니다.
 
 검사가 한 번도 돌지 않은 property는 증거가 전혀 없으므로 테스트가 실패합니다.
 

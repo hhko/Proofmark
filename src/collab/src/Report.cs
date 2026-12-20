@@ -14,12 +14,13 @@ internal sealed record IdList(string File, string Assembly, Guid Build, Guid Run
 
 /// <summary>
 /// 엔진이 쓴 결과 파일 하나. Outcome은 이번 실행에서 일어난 일(passed, failed, rejected, cancelled)이고, 리포트의 verdict는 이것과 red 기록으로
-/// 내린 증거의 판단이다(Q409). CodeHash는 property의 코드 해시, Assertion은 실패가 단언으로 반증된 것인지다. Covers는 [Covers]가 표시한
+/// 내린 증거의 판단이다(Q409). CodeHash는 property의 코드 해시, Assertion은 실패가 단언으로 반증된 것인지다. NotReproduced는 엔진이 같은 값으로
+/// 한 번 더 돌렸을 때 다시 실패하지 않은 실패다(결과 파일의 "reproduced": false, Q484). Covers는 [Covers]가 표시한
 /// 요구사항 ID이고(#89), 이 기능 전의 엔진이 쓴 파일에는 없다. Session은 엔진이 적은 세션(Q439)이고 없으면 null이다.
 /// </summary>
 internal sealed record PropertyOutcome(
     string Id, Guid Build, Guid Run, string Outcome, IReadOnlyList<string>? Counterexample, string? Exception, string? Replay, string? Signature, bool Stale, string? Seed,
-    string? CodeHash, bool Assertion, IReadOnlyList<string>? Covers, string? Session);
+    string? CodeHash, bool Assertion, bool NotReproduced, IReadOnlyList<string>? Covers, string? Session);
 
 /// <summary>
 /// report 한 번의 설정. Project가 없으면 red 기록을 읽지도 쓰지도 않는다. Session의 파일만 증거로 센다(Q439). 세션 없는 판정은 없다(Q444).
@@ -167,12 +168,15 @@ internal static class Report
     /// <summary>
     /// 이번 실행에서 단언으로 반증된 실패마다 red 기록을 쓴다(Q401). 같은 본문의 유효한 기록이 이미 있으면 고치지 않는다(커밋에 잡음이 생기지 않게).
     /// 기록이 없거나, 망가졌거나, 다른 본문의 것이면 바꾼다. 쓰지 못하면 그 까닭을 돌려준다.
+    /// 다시 실패하지 않은 실패는 red가 아니므로 쓰지 않고, 기록이 없는 까닭을 property마다 알린다(Q484).
     /// </summary>
     static string? Record(RedRecords records, List<(string Id, PropertyOutcome? Outcome)> found, bool retrofit, TextWriter stderr)
     {
         var written = 0;
         foreach (var (id, outcome) in found)
         {
+            if (outcome is { NotReproduced: true })
+                stderr.Write($"proofmark: {id} was not recorded as red, because the same values did not fail again: the result depends on something the property did not draw, for example the clock, a random source or shared state. Draw that input in the property or pass it in, then record the red again.\n");
             if (outcome is not { Outcome: "failed", Assertion: true, CodeHash: { } codeHash, Replay: { } replay }) continue;
             if (records.Read(id) is { Valid: true } existing && existing.CodeHash == codeHash) continue;
             try
@@ -238,7 +242,7 @@ internal static class Report
         var counterexample = OptionalStrings(root, "counterexample");
         return new(NonEmptyString(Member(root, "id", JsonValueKind.String)), Build(root), RunId(root), happened, counterexample,
             OptionalString(root, "exception"), OptionalString(root, "replay"), OptionalString(root, "signature"), Flag(root, "stale"), seed,
-            OptionalString(root, "codeHash"), Flag(root, "assertion"), OptionalStrings(root, "covers"), OptionalString(root, "session"));
+            OptionalString(root, "codeHash"), Flag(root, "assertion"), root.TryGetProperty("reproduced", out _) && !Flag(root, "reproduced"), OptionalStrings(root, "covers"), OptionalString(root, "session"));
     }
 
     /// <summary>있으면 문자열 배열이어야 하는 멤버. 없으면 null.</summary>
@@ -279,7 +283,7 @@ internal static class Report
     /// <summary>
     /// 리포트의 바이트: 두 칸 들여쓰기, LF만, 줄바꿈 하나로 끝. 맨 앞 멤버는 "session"(판정한 세션)이고, 관문을 끄면 그 뒤에
     /// "gates": "off"를 둔다.
-    /// 항목의 필드 순서는 id, covers, verdict, red, counterexample, exception, replay, signature, stale, seed. covers는 ID 목록의 것을 그대로 옮기고
+    /// 항목의 필드 순서는 id, covers, verdict, red, reproduced, counterexample, exception, replay, signature, stale, seed. covers는 ID 목록의 것을 그대로 옮기고
     /// 판정과 관계없이 싣는다(Q425). 결과 파일의 covers는 모양만 검사하고 쓰지 않는다.
     /// 문자열은 따옴표, 역슬래시, 제어 문자, 짝 없는 서로게이트만 이스케이프한다. ID의 '+'나 한글은 그대로 둔다.
     /// </summary>
@@ -298,6 +302,7 @@ internal static class Report
             if (red is not null) fields.Add(Field("red", Quote(red)));
             if (outcome is not null)
             {
+                if (outcome.NotReproduced) fields.Add(Field("reproduced", "false"));
                 if (outcome.Counterexample is { } values)
                     fields.Add(Field("counterexample", Strings(values)));
                 if (outcome.Exception is { } exception) fields.Add(Field("exception", Quote(exception)));

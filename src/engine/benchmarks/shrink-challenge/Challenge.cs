@@ -6,7 +6,7 @@ namespace Proofmark.Benchmarks.ShrinkChallenge;
 /// <param name="Size">반례의 크기(사전식으로 비교하는 수 배열).</param>
 /// <param name="Shown">반례를 과제의 형식으로 쓴 글자.</param>
 /// <param name="FirstFailure">처음 실패한 property 호출의 번호(1부터). 찾지 못했으면 0.</param>
-/// <param name="Calls">이 실행이 부른 property의 총 횟수(탐색과 축소 모두).</param>
+/// <param name="Calls">이 실행이 부른 property의 총 횟수(탐색, 축소, 보일 반례의 반복 모두).</param>
 /// <param name="Reached">반례가 알려진 최소에 도달했다.</param>
 /// <param name="BelowMinimal">반례가 알려진 최소보다 작다. 알려진 최소가 틀렸다는 뜻이므로 장비가 멈춘다.</param>
 public sealed record Outcome(long[]? Size, string? Shown, long FirstFailure, long Calls, bool Reached, bool BelowMinimal)
