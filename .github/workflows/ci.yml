@@ -140,6 +140,12 @@ jobs:
       - name: 결정성 장비
         run: dotnet run --project src/engine/benchmarks/determinism -- runtimes --out-dir "${{ runner.temp }}/determinism" --label ${{ matrix.os }}
 
+      # 축소 과제 장비(crit:shrink.minimal). 13과제를 Proofmark와 CsCheck로 돌려 결과 한 줄을 냅니다. 출력은 OS와 무관하게 같으므로
+      # 한 OS에서만 돌립니다(#127).
+      - name: 축소 과제 장비
+        if: ${{ matrix.os == 'ubuntu-24.04' }}
+        run: dotnet run -c Release --project src/engine/benchmarks/shrink-challenge -- run --commit ${{ github.sha }}
+
       - name: 결정성 출력 올리기
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
