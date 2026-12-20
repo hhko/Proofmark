@@ -160,6 +160,84 @@ public sealed class NUnitVerdictTests
     });
 
     /// <summary>
+    /// 다시 실패하지 않은 NUnit 단언(Q484)은 범위가 어디에 있든 실패로 남지만 red가 아니다. 범위가 감싸면 NUnit은 던지지 않고 적기만 하므로, 반복이
+    /// 적힌 실패까지 보아야 늘 실패하는 property(<see cref="Bug_is_failed_and_recorded_wherever_the_scope_is_and_the_fix_is_proven"/>)와 갈린다.
+    /// </summary>
+    [TestMethod]
+    public void Failure_that_does_not_repeat_is_failed_but_not_recorded_wherever_the_scope_is() => WithRepository((results, project) =>
+    {
+        string[] members = ["No_scope", "Scope_around", "Scope_in_the_body", "Swallowed_in_the_body", "Async_scope_around"];
+        using var sample = NUnitSample.Load(Usings + """
+            public sealed class CartTests
+            {
+                [Test, Proposition]
+                public void No_scope()
+                {
+                    var calls = 0;
+                    Prop.Check(d => Assert.That(++calls, Is.GreaterThan(1)));
+                }
+
+                [Test, Proposition]
+                public void Scope_around()
+                {
+                    var calls = 0;
+                    using var scope = Assert.EnterMultipleScope();
+                    Prop.Check(d => Assert.That(++calls, Is.GreaterThan(1)));
+                }
+
+                [Test, Proposition]
+                public void Scope_in_the_body()
+                {
+                    var calls = 0;
+                    Prop.Check(d =>
+                    {
+                        using var scope = Assert.EnterMultipleScope();
+                        Assert.That(++calls, Is.GreaterThan(1));
+                    });
+                }
+
+                [Test, Proposition]
+                public void Swallowed_in_the_body()
+                {
+                    var calls = 0;
+                    Prop.Check(d =>
+                    {
+                        try { Assert.That(++calls, Is.GreaterThan(1)); }
+                        catch (AssertionException) { }
+                    });
+                }
+
+                [Test, Proposition]
+                public async Task Async_scope_around()
+                {
+                    var calls = 0;
+                    using var scope = Assert.EnterMultipleScope();
+                    await Prop.CheckAsync(async (d, _) =>
+                    {
+                        await Task.Yield();
+                        Assert.That(++calls, Is.GreaterThan(1));
+                    });
+                }
+            }
+            """);
+
+        var outcomes = RunInto(sample, results);
+        var run = Report(results.FullName, project.FullName, Record);
+
+        Assert.AreEqual(1, run.ExitCode, run.Stdout);
+        List<string> wrong = [];
+        foreach (var member in members)
+        {
+            if (outcomes[member].Outcome != "Failed") wrong.Add($"{member}: the test is {outcomes[member].Outcome}");
+            if (run.Verdict(Id(member)) != "failed") wrong.Add($"{member}: verdict {run.Verdict(Id(member))}");
+            if (!run.Entry(Id(member)).TryGetProperty("reproduced", out var reproduced) || reproduced.GetBoolean()) wrong.Add($"{member}: not marked \"reproduced\": false");
+        }
+
+        wrong.AddRange(Records(project).Keys.Select(id => $"{id}: recorded as red"));
+        Assert.IsEmpty(wrong, $"{string.Join("\n", wrong)}\n{run.Stdout}");
+    });
+
+    /// <summary>
     /// 한 테스트가 property 둘을 한 범위 안에서 동시에 돌린다. 둘은 NUnit의 테스트 문맥 하나를 함께 쓰지만, 버그가 있는 property만 실패다.
     /// 사례마다 쉬어 두 실행이 실제로 겹치게 한다.
     /// </summary>
