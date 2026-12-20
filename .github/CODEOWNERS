@@ -26,3 +26,6 @@
 # 출시 기준을 재는 장비(Q470)
 /src/engine/benchmarks/ @hhko
 /src/engine/tests/verdict/ @hhko
+
+# 인터뷰에서 정한 것(Q486). 에이전트가 위임으로 정한 결정도 메인테이너가 병합 전에 봅니다(#183)
+/docs/interview-decisions.md @hhko
