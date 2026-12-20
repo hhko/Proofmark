@@ -342,6 +342,7 @@
 - [Q497](evidence.md#q497) 그대로인 제품 코드
 - [Q498](repository.md#q498) 인터뷰 파일의 폴더
 - [Q499](repository.md#q499) 마일스톤을 닫기 전의 코드 리뷰
+- [Q500](repository.md#q500) 공격과 고침의 되풀이를 끝내기
 
 바뀌거나 거둔 결정:
 

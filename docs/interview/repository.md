@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 저장소 운영
 
-결정 136개입니다. [색인으로](README.md)
+결정 137개입니다. [색인으로](README.md)
 
 <a name="q4"></a>
 ## Q4. AI 사용을 거부한 jqwik 소스 삭제
@@ -2853,7 +2853,7 @@
 
 **관계**
 
-- 이 결정을 참고한 것: [Q345](github.md#q345), [Q346](#q346), [Q350](#q350)
+- 이 결정을 참고한 것: [Q345](github.md#q345), [Q346](#q346), [Q350](#q350), [Q500](#q500)
 - 이슈와 PR: [#73](https://github.com/hhko/Proofmark/issues/73), [PR #74](https://github.com/hhko/Proofmark/pull/74)
 
 [색인으로](README.md)
@@ -3080,6 +3080,7 @@
 
 **관계**
 
+- 이 결정을 참고한 것: [Q500](#q500)
 - 이슈와 PR: [#85](https://github.com/hhko/Proofmark/issues/85), [#86](https://github.com/hhko/Proofmark/issues/86)
 
 [색인으로](README.md)
@@ -3104,6 +3105,7 @@
 
 **관계**
 
+- 이 결정을 참고한 것: [Q500](#q500)
 - 이슈와 PR: [#86](https://github.com/hhko/Proofmark/issues/86)
 
 [색인으로](README.md)
@@ -3292,7 +3294,37 @@
 
 **관계**
 
+- 이 결정을 참고한 것: [Q500](#q500)
 - 이슈와 PR: [#198](https://github.com/hhko/Proofmark/issues/198)
-- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+- 인용한 파일: [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q500"></a>
+## Q500. 공격과 고침의 되풀이를 끝내기
+
+`지금 유효` · 2026-12-20 · 0.1.0 · 메인테이너가 정함
+
+**질문:** 테스트와 구현, 리뷰의 되풀이를 어떻게 끝낼까?
+
+**결정:** 끝나는 기준과 멈추는 조건을 지금 절차 한 곳에 적는다. v0.1.0을 닫을 때 횟수를 세어 확인하고, 맞는 규칙만 v0.2.0에서 역할 파일과 hook으로 옮긴다.
+
+**이유:** 두 바퀴 뒤에 묻는다는 규칙은 재지 않은 가설이라, 써 보기 전에 굳히지 않는다.
+
+**배경:** 테스트 에이전트의 공격과 구현의 고침이 끝나는 기준 없이 되풀이되었다. 메인테이너가 코드 리뷰에서도 같은 일이 생길 수 있고 이미 계획한 에이전트 운영과 함께 정리해야 한다고 짚었다.
+
+**검토한 안**
+
+- **택함:** 절차에 먼저 적고 회고 뒤에 굳힌다
+- **버림:** 리뷰 이슈의 조건으로만 둔다
+  - 이유: 규칙이 세 곳으로 흩어지고 계획한 역할 파일과 이어지지 않는다
+- **버림:** 역할 파일과 hook을 지금 만든다
+  - 이유: 동결 중이고 규칙이 맞는지 아직 모른다
+
+**관계**
+
+- 참고한 결정: [Q344](#q344), [Q414](#q414), [Q415](#q415), [Q499](#q499)
+- 이슈와 PR: [#199](https://github.com/hhko/Proofmark/issues/199), [#86](https://github.com/hhko/Proofmark/issues/86), [#198](https://github.com/hhko/Proofmark/issues/198)
+- 인용한 파일: [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
 [색인으로](README.md)
