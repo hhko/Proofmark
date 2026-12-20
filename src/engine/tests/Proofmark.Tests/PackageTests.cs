@@ -53,6 +53,9 @@ public sealed class PackageTests
                 Assert.AreEqual(committed.ReplaceLineEndings("\n"), reader.ReadToEnd().ReplaceLineEndings("\n"));
             }
 
+            // Q467: 공개 API 전체 목록(public-api.txt)은 변화를 추적하는 저장소의 파일이고, 패키지에는 넣지 않는다.
+            Assert.IsEmpty(entries.Where(e => e.Contains("public-api", StringComparison.OrdinalIgnoreCase)).ToList(), "public-api.txt must not be packed.");
+
             // Q394: 출시하는 엔진은 internal을 어느 어셈블리에도 열지 않는다. 이름만 보는 InternalsVisibleTo가 있으면 그 이름의 사용자
             // 어셈블리가 ID를 직접 받는 internal 진입점을 불러 아무 ID에나 증거를 쓸 수 있다.
             using (var dll = new MemoryStream())

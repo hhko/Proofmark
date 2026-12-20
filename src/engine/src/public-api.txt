@@ -1,0 +1,80 @@
+// Full public API of Proofmark.dll, including entry points hidden from IntelliSense.
+// Generated from the compiled assembly. Do not edit. Regenerate from the repository root:
+// dotnet build src/engine/src/Proofmark.csproj -p:UpdateLlmsTxt=true
+
+[assembly: System.Reflection.AssemblyMetadata("IsAotCompatible", "True")]
+[assembly: System.Reflection.AssemblyMetadata("IsTrimmable", "True")]
+
+[System.AttributeUsage(System.AttributeTargets.Method, AllowMultiple = true, Inherited = false)]
+public sealed class Proofmark.CoversAttribute : System.Attribute
+    public CoversAttribute(string requirement)
+    public string Requirement { get; }
+
+public sealed class Proofmark.Drawer
+    public T Draw<T>(Proofmark.Gen<T> gen)
+
+public static class Proofmark.Gen
+    public static Proofmark.Gen<bool> Bool()
+    public static Proofmark.Gen<T> Compose<T>(System.Func<Proofmark.Drawer, T> body)
+    public static Proofmark.Gen<T> Const<T>(T value)
+    public static Proofmark.Gen<T> Element<T>(params T[] values)
+    public static Proofmark.Gen<int> Int(int min, int max)
+    public static Proofmark.Gen<System.Collections.Generic.List<T>> List<T>(Proofmark.Gen<T> item, int minCount = 0, int maxCount = 32)
+    public static Proofmark.Gen<long> Long(long min, long max)
+    public static Proofmark.Gen<T> OneOf<T>(params Proofmark.Gen<T>[] gens)
+
+public sealed class Proofmark.Gen<T>
+    public Proofmark.Gen<TResult> Select<TResult>(System.Func<T, TResult> selector)
+    public Proofmark.Gen<TResult> SelectMany<TNext, TResult>(System.Func<T, Proofmark.Gen<TNext>> selector, System.Func<T, TNext, TResult> resultSelector)
+    public Proofmark.Gen<TResult> SelectMany<TResult>(System.Func<T, Proofmark.Gen<TResult>> selector)
+    public Proofmark.Gen<T> Where(System.Func<T, bool> predicate)
+
+public static class Proofmark.Prop
+    public static void Check(System.Action<Proofmark.Drawer> body, Proofmark.PropertyOptions? options = null)
+    public static System.Threading.Tasks.Task CheckAsync(System.Func<Proofmark.Drawer, System.Threading.CancellationToken, System.Threading.Tasks.Task> body, Proofmark.PropertyOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken))
+
+[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+public static class Proofmark.PropertyEntry
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    public static void Check(string propertyId, System.Action<Proofmark.Drawer> body, Proofmark.PropertyOptions? options, System.Reflection.Assembly? owner = null)
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    public static System.Threading.Tasks.Task CheckAsync(string propertyId, System.Func<Proofmark.Drawer, System.Threading.CancellationToken, System.Threading.Tasks.Task> body, Proofmark.PropertyOptions? options, System.Threading.CancellationToken cancellationToken, System.Reflection.Assembly? owner = null)
+
+public sealed class Proofmark.PropertyFailedException : System.Exception
+    public int Case { get; }
+    public string PropertyId { get; }
+    public string? ReplayToken { get; }
+    public ulong Seed { get; }
+    public string? Signature { get; }
+
+public sealed record Proofmark.PropertyOptions : System.IEquatable<Proofmark.PropertyOptions>
+    public const int DefaultExamples = 100
+    public PropertyOptions()
+    public int Examples { get; init; }
+    public bool Explore { get; init; }
+    public string? Replay { get; init; }
+    public ulong? Seed { get; init; }
+    public bool Equals(Proofmark.PropertyOptions? other)
+    public override bool Equals(object? obj)
+    public override int GetHashCode()
+    public override string ToString()
+    public static bool operator ==(Proofmark.PropertyOptions? left, Proofmark.PropertyOptions? right)
+    public static bool operator !=(Proofmark.PropertyOptions? left, Proofmark.PropertyOptions? right)
+
+[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+public static class Proofmark.PropertyRegistry
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    public static void IsolateCases(System.Reflection.Assembly owner, System.Func<System.Func<System.Exception?>> isolate)
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    public static void MarkAnalyzersOff(System.Reflection.Assembly owner, string buildProperty)
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    public static void Register(System.Reflection.Assembly owner, string propertyId)
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    public static void Register(System.Reflection.Assembly owner, string propertyId, string codeHash)
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    public static void Register(System.Reflection.Assembly owner, string propertyId, string? codeHash, string[] covers)
+
+[System.AttributeUsage(System.AttributeTargets.Method, AllowMultiple = false, Inherited = false)]
+public sealed class Proofmark.PropositionAttribute : System.Attribute
+    public PropositionAttribute()
+    public string? Id { get; init; }

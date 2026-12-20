@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    엔진 빌드가 부르는 llms.txt 생성기(`crit:pkg.llms-txt`, Q429, Q430). 엔진 프로젝트가 LlmsTxt.targets를 가져와 이 프로그램에
-    컴파일 항목을 넘긴다. 빌드 시간에만 돌고 패키지에 들어가지 않는다. Roslyn은 엔진 테스트와 같은 버전이다.
+    엔진 빌드가 부르는 llms.txt(`crit:pkg.llms-txt`, Q429, Q430)와 public-api.txt(Q467) 생성기. 엔진 프로젝트가 LlmsTxt.targets와
+    PublicApi.targets를 가져와 이 프로그램에 컴파일 항목과 컴파일한 어셈블리를 넘긴다. 빌드 시간에만 돌고 패키지에 들어가지 않는다. Roslyn은 엔진 테스트와 같은 버전이다.
   -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>

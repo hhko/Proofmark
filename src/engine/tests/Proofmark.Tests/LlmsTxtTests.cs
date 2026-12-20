@@ -154,30 +154,17 @@ public sealed class LlmsTxtTests
     }
 
     /// <summary>
-    /// Q429: llms.txt는 숨긴 진입점과 요약의 둘째 문장부터를 싣지 않으므로, 그것만 바뀐 빌드는 어긋남이 아니다.
+    /// Q429: llms.txt는 요약의 둘째 문장부터를 싣지 않으므로, 그것만 바뀐 빌드는 어긋남이 아니다.
     /// 첫 두 테스트가 오류의 원인을 llms.txt로 좁히는 기준선이기도 하다.
+    /// 숨긴 진입점에도 반응하지 않는지는 <see cref="PublicApiTests"/>가 본다. 숨긴 것도 공개 API라 빌드는 PML003으로 멈추기 때문이다(#137).
     /// </summary>
     [TestMethod]
     [Timeout(300_000, CooperativeCancellation = true)]
-    public void Build_passes_when_only_hidden_members_or_later_summary_sentences_change()
+    public void Build_passes_when_only_later_summary_sentences_change()
     {
-        var hidden = WriteProbe("hidden", """
-            using System.ComponentModel;
-
-            namespace Proofmark;
-
-            /// <summary>Hidden probe for the llms.txt test.</summary>
-            [EditorBrowsable(EditorBrowsableState.Never)]
-            public static class LlmsHiddenProbe
-            {
-                /// <summary>Returns zero.</summary>
-                [EditorBrowsable(EditorBrowsableState.Never)]
-                public static int Zero() => 0;
-            }
-            """);
         var covers = CopyWithSummaryChange("later", summary => summary + " Drift probe.");
 
-        var (exitCode, log) = BuildEngine(Targets(include: [hidden, covers], remove: ["CoversAttribute.cs"]));
+        var (exitCode, log) = BuildEngine(Targets(include: [covers], remove: ["CoversAttribute.cs"]));
 
         Assert.AreEqual(0, exitCode, log);
     }

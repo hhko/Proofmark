@@ -273,6 +273,7 @@ flowchart LR
 
 - 생성 구역은 `<!-- generated:… -->` 표시로 둘러쌉니다. 구역 안을 손으로 고치면 그 영역의 check가 실패합니다. 문장을 바꾸려면 원본이나 생성기를 고치세요.
 - 생성 명령은 영역마다 있습니다: `matrix render`, `roadmap render`, `refs render`, `layout render`, `glossary render`, `experiments render`, `reference render`.
+- 엔진의 공개 API에서 만드는 파일은 둘이고, 어긋나면 엔진 빌드가 멈춥니다. [`llms.txt`](../src/engine/src/llms.txt)는 패키지에 담는 에이전트용 요약이고, [`public-api.txt`](../src/engine/src/public-api.txt)는 숨긴 진입점까지 실은 전체 목록으로 저장소에만 둡니다. 둘 다 `dotnet build src/engine/src/Proofmark.csproj -p:UpdateLlmsTxt=true`로 다시 만듭니다. 메인테이너는 두 태그의 `public-api.txt`를 `git diff`로 비교해 그 사이의 API 변화를 봅니다.
 - 원본 지도([`ssot/README.md`](../ssot/README.md))도 생성합니다. [`ssot/`](../ssot/) 바로 아래에 파일을 더하면 [`ssot/layout.json`](../ssot/layout.json)에 항목을 더해야 `layout check`가 통과합니다. 그래서 지도에서 원본이 빠질 수 없습니다.
 - 원본 JSON은 모두 [`ssot/schemas/`](../ssot/schemas/)의 스키마를 지킵니다(`ssot validate`).
 
