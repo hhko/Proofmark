@@ -282,7 +282,7 @@ public sealed class KeptResultsTests
         Assert.AreEqual(Proven, run.Verdict(Q), run.Stdout);
     });
 
-    /// <summary>남는 것은 나쁜 쪽이다. 앞에서 통과, 취소되었거나 끝나지 않았어도 뒤의 실패는 실패다.</summary>
+    /// <summary>남는 것은 나쁜 쪽이다. 앞에서 통과, 취소, 거부되었거나 끝나지 않았어도 뒤의 실패는 실패다.</summary>
     [TestMethod]
     [DataRow("passes", SameProcess)]
     [DataRow("passes", AnotherProcess)]
@@ -292,6 +292,8 @@ public sealed class KeptResultsTests
     [DataRow("cancels", AnotherBuild)]
     [DataRow("never ends", AnotherProcess)]
     [DataRow("never ends", AnotherBuild)]
+    [DataRow("rejects", AnotherProcess)]
+    [DataRow("rejects", AnotherBuild)]
     public void Failure_after_anything_else_is_a_failure(string how, string where) => InProject((results, project) =>
     {
         using var first = Start(Net, results, how);
@@ -299,6 +301,40 @@ public sealed class KeptResultsTests
 
         AssertVerdict(Judge(results, project), P, ("failed", 1), $"P {how}, then fails in {where}.");
     });
+
+    /// <summary>
+    /// 앞 프로세스가 남긴 실패를 리포트가 실패로 싣고 요약에도 실패로 센다. 뒤의 프로세스는 Q만 돌렸다. 앞의 것이 옛 빌드였어도 같다. 다만 --record는
+    /// 옛 본문의 실패를 지금 본문의 red로 적지 않는다. 그러면 그 사이에 약하게 고친 본문이 다음 세션에서 증명됨이 된다.
+    /// RedRecordTests.Failure_outside_this_run_is_not_recorded는 앞 세션의 실패를 보고, 여기서는 같은 세션의 실패를 본다.
+    /// </summary>
+    [TestMethod]
+    [DataRow(true, DisplayName = "earlier process of the same build")]
+    [DataRow(false, DisplayName = "earlier process of an older build")]
+    public void Failure_of_an_earlier_process_is_reported_and_proves_no_other_body(bool sameBuild)
+    {
+        const string Next = "ci-1235-1";
+        using var onlyQ = Build.Of([Controlled(Q)], "Kept.Tests", "records the red of Q");
+        using var other = Build.Of([Controlled(P, 5), Controlled(Q)], "Kept.Tests", "another body of P");
+        InProject((results, project) =>
+        {
+            var now = sameBuild ? Net : other;
+            using var earlier = Start(Net, results, "fails");
+            using var later = Load(now, results);
+            Go(later, results, "passes", Q);
+
+            var run = Judge(results, project, "--record");
+
+            AssertVerdict(run, P, ("failed", 1), "P failed in the earlier process; the later one ran only Q.");
+            Assert.AreEqual(Proven, run.Verdict(Q), run.Stdout);
+            Assert.Contains(" 1 failed,", run.Stderr);
+            if (sameBuild) return;
+
+            using var green = Load(other, results, Next);
+            foreach (var id in other.Ids) Go(green, results, "passes", id, Next);
+            var next = RunCli("report", "--results", results, "--session", Next, "--project", project);
+            AssertVerdict(next, P, (NotProven, 2), "The body that passes now was never refuted.");
+        }, onlyQ);
+    }
 
     // ---- 4. 시작하고 끝나지 않은 실행 ----
 
@@ -458,7 +494,7 @@ public sealed class KeptResultsTests
     // ---- 3. 이름이 같은 두 빌드(Q491) ----
 
     /// <summary>
-    /// 이름이 같은 어셈블리의 두 빌드에서 P의 결과가 갈린다. 어느 빌드가 먼저 돌았든, 어느 빌드가 나빴든 가장 나쁜 것이 판정이고 리포트의 바이트가 같다.
+    /// 이름이 같은 어셈블리의 두 빌드에서 P의 결과가 갈린다. 나쁜 순서는 failed, rejected, cancelled, not-run, passed다. 어느 빌드가 먼저 돌았든, 어느 빌드가 나빴든 가장 나쁜 것이 판정이고 리포트의 바이트가 같다.
     /// </summary>
     [TestMethod]
     [DataRow("passes", "fails", "failed", 1)]
@@ -469,9 +505,13 @@ public sealed class KeptResultsTests
     [DataRow("cancels", "fails", "failed", 1)]
     [DataRow("loaded only", "fails", "failed", 1)]
     [DataRow("never ends", "fails", "failed", 1)]
-    [DataRow("fails", "rejects", null, 1)]
-    [DataRow("cancels", "loaded only", null, 2)]
-    public void Worst_result_of_two_builds_counts_in_any_order(string one, string two, string? verdict, int exitCode) => InProject((results, project) =>
+    [DataRow("rejects", "fails", "failed", 1)]
+    [DataRow("cancels", "rejects", Rejected, 1)]
+    [DataRow("never ends", "rejects", Rejected, 1)]
+    [DataRow("loaded only", "rejects", Rejected, 1)]
+    [DataRow("never ends", "cancels", "cancelled", 2)]
+    [DataRow("loaded only", "cancels", "cancelled", 2)]
+    public void Worst_result_of_two_builds_counts_in_any_order(string one, string two, string verdict, int exitCode) => InProject((results, project) =>
     {
         List<(string Order, CliRun Run)> runs = [];
         foreach (var (first, how, second, then) in ((Build, string, Build, string)[])
@@ -485,7 +525,7 @@ public sealed class KeptResultsTests
 
         foreach (var (order, run) in runs)
         {
-            AssertVerdict(run, P, (verdict ?? runs[0].Run.Verdict(P), exitCode), order);
+            AssertVerdict(run, P, (verdict, exitCode), order);
             Assert.AreEqual(runs[0].Run.Stdout, run.Stdout, $"{runs[0].Order} / {order}");
         }
     });
@@ -626,21 +666,23 @@ public sealed class KeptResultsTests
         foreach (var id in Net.Ids) AssertVerdict(run, id, (Proven, 0), $"{id} passed in both processes.");
     });
 
-    /// <summary>이름이 다른 두 어셈블리의 같은 ID는 여전히 판정하지 않는다(65). 한쪽이 불러오기만 했어도 0이 아니다.</summary>
+    /// <summary>이름이 다른 두 어셈블리의 같은 ID는 입력의 잘못이므로 판정하지 않는다(65). 한쪽이 불러오기만 했어도, 어느 쪽이 먼저였어도 같다.</summary>
     [TestMethod]
-    [DataRow("passes")]
-    [DataRow("loaded only")]
-    public void Same_ID_in_an_assembly_of_another_name_never_passes(string how) => InProject((results, project) =>
+    [DataRow("passes", true)]
+    [DataRow("loaded only", true)]
+    [DataRow("loaded only", false)]
+    public void Same_ID_in_an_assembly_of_another_name_is_an_input_error(string how, bool otherLast) => InProject((results, project) =>
     {
         using var other = Build.Of([Controlled(P)], "Other.Tests");
+        using var before = otherLast ? null : Start(other, results, how);
         using var tests = Load(Net, results);
         foreach (var id in Net.Ids) Go(tests, results, "passes", id);
-        using var second = Start(other, results, how);
+        using var after = otherLast ? Start(other, results, how) : null;
 
         var run = Judge(results, project);
 
-        Assert.AreNotEqual(0, run.ExitCode, run.Stdout);
-        if (how == "passes") Assert.AreEqual(65, run.ExitCode, run.Stdout + run.Stderr);
+        Assert.AreEqual(65, run.ExitCode, run.Stdout + run.Stderr);
+        Assert.Contains(P, run.Stderr, "The message names the ID.");
     });
 
     // ---- 5. 다른 세션 ----

@@ -10,7 +10,12 @@ namespace Proofmark.Cli.Tests;
 /// <item>tests/Api와 tests/Web: 어셈블리 이름이 같은(Shop.Tests) 두 MSTest 프로젝트.</item>
 /// <item>tests/Contract: 계약 테스트의 기반 클래스를 둔 라이브러리. Web의 두 픽스처가 이어받으므로 한 프로세스에서 같은 property가 두 번 돈다.</item>
 /// <item>tests/Multi: 대상 프레임워크가 net11.0과 net11.0-windows인 프로젝트. net11.0-windows는 Windows에서만 돌므로 다른 OS에서는 하나다.</item>
+/// <item>tests/Plain: 엔진을 쓰지만 property가 없는 라이브러리. tests/Lone이 참조한다.</item>
+/// <item>tests/Far: property가 없는 tests/Middle을 거쳐 Contract를 참조한다. tests/Bare는 Contract를 프로젝트 참조로만 두고 그 타입을 하나도 쓰지 않는다.</item>
+/// <item>shared/Shared.slnx는 Web과 Far, pair/Pair.slnx는 Web과 Lone이다. Shop.slnx는 Api, Web, Multi다.</item>
 /// </list>
+/// 참조한 라이브러리(직접이든 건너서든)의 property도 리포트에 있다. 그 안의 코드가 하나도 돌지 않으면 그 라이브러리의 모듈 초기화는 돌지 않으므로(실측)
+/// 라이브러리 자신은 알릴 수 없다.
 /// 재시도는 MSTest SDK의 확장(EnableMicrosoftTestingExtensionsRetry)이다. 환경 변수를 바꾸므로 병렬로 돌리지 않는다.
 /// </summary>
 [TestClass]
@@ -20,6 +25,9 @@ public sealed class KeptResultsCommandTests
     const string Api = "Shop.Api.Total";
     const string Web = "Shop.Web.Total";
     const string Contract = "Shop.Contract.Total";
+    const string Lone = "Shop.Lone.Total";
+    const string Far = "Shop.Far.Total";
+    const string Bare = "Shop.Bare.Total";
     const string Both = "Shop.Multi.Both";
     const string OnlyNet = "Shop.Multi.OnlyNet";
     const string OnlyWindows = "Shop.Multi.OnlyWindows";
@@ -51,14 +59,15 @@ public sealed class KeptResultsCommandTests
         var stub = new Dictionary<string, string?> { [StubVariable] = "1" };
 
         // 프로젝트마다 따로 돌려 기록을 모은다. 솔루션을 한 번에 돌리면 이름이 같은 어셈블리의 결과가 서로를 덮는 것까지 함께 보게 된다.
-        foreach (var project in (string[])["Api", "Web", "Multi"])
+        foreach (var project in (string[])["Api", "Web", "Multi", "Lone", "Far", "Bare"])
         {
             var red = Test(stub, "--record", "--", "--project", Project(project));
             Assert.AreEqual(1, red.ExitCode, red.Stdout + red.Stderr);
             var records = Path.Combine(Project(project), ".proofmark", "red");
             Assert.IsTrue(Directory.Exists(records), "Precondition: the reds are recorded.\n" + red.Stdout + red.Stderr);
             Directory.CreateDirectory(Path.Combine(root.FullName, ".proofmark", "red"));
-            foreach (var record in Directory.GetFiles(records)) File.Copy(record, Path.Combine(root.FullName, ".proofmark", "red", Path.GetFileName(record)));
+            foreach (var record in Directory.GetFiles(records))
+                File.Copy(record, Path.Combine(root.FullName, ".proofmark", "red", Path.GetFileName(record)));
         }
     }
 
@@ -94,8 +103,8 @@ public sealed class KeptResultsCommandTests
     }
 
     /// <summary>
-    /// 필터가 Web과 Multi의 테스트를 모두 거른다. 불러온 어셈블리이므로 그 property는 not-run이고 2다. Api는 증명됨이다. 계약 라이브러리는 그 안의 코드가
-    /// 하나도 돌지 않아 모듈 초기화도 돌지 않는다(실측). 그래서 그 property는 리포트에 없어도 되지만, 있으면 not-run이다.
+    /// 필터가 Web과 Multi의 테스트를 모두 거른다. 불러온 어셈블리이므로 그 property는 not-run이고 2다. Web이 참조하는 계약 라이브러리의
+    /// property도 그렇다. Api는 증명됨이다.
     /// </summary>
     [TestMethod]
     [Timeout(300_000, CooperativeCancellation = true)]
@@ -103,9 +112,106 @@ public sealed class KeptResultsCommandTests
     {
         var run = Test([], "--", "--no-build", "--filter", "FullyQualifiedName~ApiProperties");
 
-        CollectionAssert.AreEqual(((string[])[Api, Web, .. MultiIds]).Order(StringComparer.Ordinal).ToList(), run.Ids.Where(id => id != Contract).ToList(), run.Stdout + run.Stderr);
+        CollectionAssert.AreEqual(((string[])[Api, Web, Contract, .. MultiIds]).Order(StringComparer.Ordinal).ToList(), run.Ids, run.Stdout + run.Stderr);
         foreach (var id in run.Ids) Assert.AreEqual(id == Api ? Proven : NotRun, run.Verdict(id), run.Stdout + run.Stderr);
         Assert.AreEqual(2, run.ExitCode, run.Stderr);
+    }
+
+    /// <summary>Web의 property는 돌았지만 Web이 참조하는 계약 라이브러리의 property는 아무도 돌리지 않았다(두 픽스처를 필터가 거름). not-run이고 2다.</summary>
+    [TestMethod]
+    [Timeout(300_000, CooperativeCancellation = true)]
+    public void Library_nobody_executes_is_not_run() =>
+        AssertLibraryIsNotRun(Web, Test([], "--", "--project", Project("Web"), "--no-build", "--filter", "FullyQualifiedName~WebProperties"));
+
+    /// <summary>
+    /// 건너서 참조한 라이브러리(Far), 참조만 두고 타입을 하나도 쓰지 않는 라이브러리(Bare)도 같다. 뒤의 것은 파생 픽스처를 지운 프로젝트다. 컴파일러는 쓰지
+    /// 않는 참조를 어셈블리에 적지 않으므로, 어셈블리의 참조 목록만 보면 놓친다.
+    /// </summary>
+    [TestMethod]
+    [Timeout(300_000, CooperativeCancellation = true)]
+    [DataRow("Far", Far, DisplayName = "referenced through a library without properties")]
+    [DataRow("Bare", Bare, DisplayName = "referenced but no type of it is used")]
+    public void Library_referenced_out_of_sight_is_not_run(string project, string own) =>
+        AssertLibraryIsNotRun(own, Test([], "--", "--project", Project(project), "--no-build"));
+
+    static void AssertLibraryIsNotRun(string own, CliRun run)
+    {
+        CollectionAssert.AreEqual(((string[])[own, Contract]).Order(StringComparer.Ordinal).ToList(), run.Ids, run.Stdout + run.Stderr);
+        Assert.AreEqual(Proven, run.Verdict(own), run.Stdout + run.Stderr);
+        Assert.AreEqual(NotRun, run.Verdict(Contract), run.Stdout + run.Stderr);
+        Assert.AreEqual(2, run.ExitCode, run.Stderr);
+    }
+
+    /// <summary>막지 말아야 할 이웃: 한 테스트 프로젝트(Web)가 돌려 통과한 라이브러리를, 참조만 하는 다른 테스트 프로젝트(Far)가 붙잡지 않는다.</summary>
+    [TestMethod]
+    [Timeout(300_000, CooperativeCancellation = true)]
+    public void Library_that_passed_in_one_test_project_is_proven_although_another_only_references_it()
+    {
+        var run = Test([], "--", "--solution", Path.Combine(root.FullName, "shared", "Shared.slnx"), "--no-build");
+
+        CollectionAssert.AreEqual((string[])[Contract, Far, Web], run.Ids, run.Stdout + run.Stderr);
+        foreach (var id in run.Ids) Assert.AreEqual(Proven, run.Verdict(id), run.Stdout + run.Stderr);
+        Assert.AreEqual(0, run.ExitCode, run.Stderr);
+    }
+
+    /// <summary>막지 말아야 할 이웃: property가 없는 라이브러리(엔진을 쓰고 생성기도 돈다)를 참조해도 리포트는 그대로다.</summary>
+    [TestMethod]
+    [Timeout(300_000, CooperativeCancellation = true)]
+    public void Referenced_library_without_properties_changes_nothing()
+    {
+        var run = Test([], "--", "--project", Project("Lone"), "--no-build");
+
+        CollectionAssert.AreEqual((string[])[Lone], run.Ids, run.Stdout + run.Stderr);
+        Assert.AreEqual(Proven, run.Verdict(Lone), run.Stdout + run.Stderr);
+        Assert.AreEqual(0, run.ExitCode, run.Stderr);
+    }
+
+    /// <summary>
+    /// 결과 폴더를 만들 수 없다(그 자리에 파일이 있다). property가 돌든 보통 테스트만 돌든 0으로 끝나지 않고, 처음에 세션을 알리는 줄 말고도 그 폴더를
+    /// 이르는 줄이 있다. 어떻게 알리는지는 정하지 않는다.
+    /// </summary>
+    [TestMethod]
+    [Timeout(300_000, CooperativeCancellation = true)]
+    [DataRow("WebProperties", DisplayName = "a property runs")]
+    [DataRow("WebProperties.Plain", DisplayName = "only a plain test runs")]
+    public void Results_folder_that_cannot_be_written_never_ends_with_0(string filter)
+    {
+        var folder = Path.Combine(root.FullName, "results-" + Guid.NewGuid().ToString("N"));
+        File.WriteAllText(folder, "not a folder");
+
+        var run = Test([], "--results", folder, "--", "--project", Project("Web"), "--no-build", "--filter", "FullyQualifiedName~" + filter);
+
+        Assert.AreNotEqual(0, run.ExitCode, run.Stdout + run.Stderr);
+        Assert.IsTrue(run.Stderr.Split('\n').Any(line => line.Contains(folder, StringComparison.Ordinal) && !line.StartsWith("proofmark: session ", StringComparison.Ordinal)), run.Stderr);
+        Assert.AreEqual("not a folder", File.ReadAllText(folder));
+    }
+
+    /// <summary>
+    /// 두고 쓰는 결과 폴더에서 Web(과 Web이 참조하는 라이브러리)의 파일만 쓸 수 없다(그 이름의 폴더가 있다). Lone은 통과한다. Web의 테스트는 필터가 모두
+    /// 걸러 property가 시작하지 않으므로, 어셈블리를 불러올 때 목록을 쓰지 못한 것을 삼키면 Web이 리포트에서 조용히 빠져 0이 된다. 파일 이름이 달라
+    /// 부딪히지 않으면 Web은 not-run이다. 어느 쪽이든 0이 아니다.
+    /// </summary>
+    [TestMethod]
+    [Timeout(300_000, CooperativeCancellation = true)]
+    public void Assembly_that_cannot_write_its_list_when_loaded_never_ends_with_0()
+    {
+        var results = Directory.CreateDirectory(Path.Combine(root.FullName, "kept-" + Guid.NewGuid().ToString("N")));
+        string[] pair = ["--results", results.FullName, "--", "--solution", Path.Combine(root.FullName, "pair", "Pair.slnx"), "--no-build"];
+        var whole = Test([], pair);
+        Assert.AreEqual(0, whole.ExitCode, "Precondition: both projects are proven.\n" + whole.Stdout + whole.Stderr);
+        var blocked = results.GetFiles("*", SearchOption.AllDirectories).Where(f => File.ReadAllText(f.FullName) is var text
+            && (text.Contains("\"Shop.Tests\"", StringComparison.Ordinal) || text.Contains("\"Shop.Contract\"", StringComparison.Ordinal))).ToList();
+        Assert.IsNotEmpty(blocked, "Precondition: the lists of Web and its library are in the folder.");
+        foreach (var file in blocked)
+        {
+            file.Delete();
+            Directory.CreateDirectory(file.FullName);
+        }
+
+        var run = Test([], [.. pair, "--filter", "FullyQualifiedName~LoneProperties"]);
+
+        Assert.AreNotEqual(0, run.ExitCode, run.Stdout + run.Stderr);
+        Assert.Contains(results.FullName, run.Stderr);
     }
 
     /// <summary>대상 프레임워크 둘을 함께 돌린다. 공용 property와 한쪽에만 있는 property가 모두 리포트에 있고 증명됨이다.</summary>
@@ -179,6 +285,16 @@ public sealed class KeptResultsCommandTests
               <Project Path="tests/Contract/Contract.csproj" />
             </Solution>
             """);
+        foreach (var (solution, other) in ((string, string)[])[("shared/Shared.slnx", "Far"), ("pair/Pair.slnx", "Lone")])
+        {
+            Write(root, solution, $"""
+                <Solution>
+                  <Project Path="../tests/Web/Web.csproj" />
+                  <Project Path="../tests/{other}/{other}.csproj" />
+                </Solution>
+                """);
+        }
+
         Write(root, "Directory.Build.props", """
             <Project>
               <PropertyGroup>
@@ -303,6 +419,74 @@ public sealed class KeptResultsCommandTests
             [TestClass]
             public sealed class WholesaleOrders : Shop.Contract.OrderContract;
             """);
+        Write(root, "tests/Plain/Plain.csproj", $"""
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>net11.0</TargetFramework>
+                <AssemblyName>Shop.Plain</AssemblyName>
+              </PropertyGroup>
+              <ItemGroup>
+                {engine}
+              </ItemGroup>
+            </Project>
+            """);
+        Write(root, "tests/Plain/Amounts.cs", """
+            using Proofmark;
+
+            namespace Shop.Plain;
+
+            public static class Amounts
+            {
+                public static Gen<int> Small => Gen.Int(1, 100);
+            }
+            """);
+        Write(root, "tests/Middle/Middle.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>net11.0</TargetFramework>
+                <AssemblyName>Shop.Middle</AssemblyName>
+              </PropertyGroup>
+              <ItemGroup>
+                <ProjectReference Include="../Contract/Contract.csproj" />
+              </ItemGroup>
+            </Project>
+            """);
+        Write(root, "tests/Middle/Contracts.cs", """
+            namespace Shop.Middle;
+
+            public static class Contracts
+            {
+                public static Type Order => typeof(Shop.Contract.OrderContract);
+            }
+            """);
+        OneProperty("Lone", Lone, "../Plain/Plain.csproj", "Shop.Plain.Amounts.Small");
+        OneProperty("Far", Far, "../Middle/Middle.csproj", "Shop.Middle.Contracts.Order");
+        OneProperty("Bare", Bare, "../Contract/Contract.csproj", "null");
+
+        // 참조한 라이브러리의 것은 아무도 부르지 않는 멤버에서만 쓴다. 그래서 그 라이브러리의 코드는 돌지 않는다.
+        void OneProperty(string project, string id, string reference, string used)
+        {
+            Write(root, $"tests/{project}/{project}.csproj", TestProject("<TargetFramework>net11.0</TargetFramework>", $"Shop.{project}.Tests", $"""<ProjectReference Include="{reference}" />"""));
+            Write(root, $"tests/{project}/{project}Properties.cs", $$"""
+                using Proofmark;
+
+                namespace Shop.{{project}};
+
+                [TestClass]
+                public sealed class {{project}}Properties
+                {
+                    public static object? NeverCalled => {{used}};
+
+                    [TestMethod, Proposition(Id = "{{id}}")]
+                    public void Total() => Prop.Check(d =>
+                    {
+                        var a = d.Draw(Gen.Int(1, 100));
+                        Assert.AreEqual(a + 1, Order.Add(a, 1));
+                    });
+                }
+                """);
+        }
+
         Write(root, "tests/Multi/Multi.csproj", TestProject(
             OperatingSystem.IsWindows() ? "<TargetFrameworks>net11.0;net11.0-windows</TargetFrameworks>" : "<TargetFrameworks>net11.0</TargetFrameworks>", "Shop.Multi.Tests"));
         Write(root, "tests/Multi/MultiProperties.cs", $$"""
