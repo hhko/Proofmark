@@ -132,11 +132,12 @@ internal sealed class Build : IDisposable
     /// 테스트 어셈블리가 그것을 참조한다. 사용자의 제품 코드가 테스트 프로젝트 밖의 어셈블리에 있는 것과 같다.
     /// <paramref name="buildProperties"/>를 주면 테스트 프로젝트의 MSBuild 속성(RunAnalyzers 등)을 생성기에 넘기고, 그 속성이 분석기를 끄면
     /// 분석기 없이 컴파일한다(<see cref="Sample.CompileWithBuildProperties"/>).
+    /// <paramref name="sharing"/>을 주면 제품 어셈블리를 새로 컴파일하지 않고 그 빌드의 것을 쓴다. 두 테스트 프로젝트가 한 라이브러리의 같은 빌드를 참조하는 것과 같다.
     /// </summary>
     public static Build FromSource(IEnumerable<(string Path, string Source)> files, IReadOnlyList<string> propertyIds, string assemblyName = "Sample",
-        IEnumerable<(string Path, string Source)>? product = null, IReadOnlyDictionary<string, string>? buildProperties = null)
+        IEnumerable<(string Path, string Source)>? product = null, IReadOnlyDictionary<string, string>? buildProperties = null, Build? sharing = null)
     {
-        var productImage = product is null ? null : Emit(Sample.Compile(product, ProductAssembly));
+        var productImage = sharing is not null ? sharing.productImage : product is null ? null : Emit(Sample.Compile(product, ProductAssembly));
         IEnumerable<MetadataReference>? references = productImage is null ? null : [MetadataReference.CreateFromImage(productImage)];
         var compiled = buildProperties is null
             ? Sample.Compile(files, assemblyName, references)

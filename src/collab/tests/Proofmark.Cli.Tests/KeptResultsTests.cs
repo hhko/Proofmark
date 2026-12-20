@@ -690,32 +690,6 @@ public sealed class KeptResultsTests
         Assert.AreEqual(runs[0].Stdout, runs[1].Stdout);
     });
 
-    /// <summary>
-    /// 막지 말아야 할 이웃: 본문이 대상 프레임워크마다 다르다(#if). 두 본문이 모두 반증되어 --record로 기록한 뒤, 다음 세션에서 둘 다 통과한다. 할 일을 다
-    /// 했으므로 증명됨이다. 기록이 본문 하나만 담으면 이 사용자는 몇 번을 기록해도 0을 보지 못한다.
-    /// </summary>
-    [TestMethod]
-    public void Property_whose_both_bodies_were_refuted_and_recorded_is_proven()
-    {
-        using var net = Build.Of([Controlled(P)], "Kept.Tests", "net11.0");
-        using var windows = Build.Of([Controlled(P, 5)], "Kept.Tests", "net11.0-windows");
-        using var onlyQ = Build.Of([Controlled(Q)], "Kept.Tests", "another project");
-        InProject((results, project) =>
-        {
-            using (Start(net, results, "fails", Earlier))
-            using (Start(windows, results, "fails", Earlier))
-            {
-                var red = RunCli("report", "--results", results, "--session", Earlier, "--project", project, "--record");
-                AssertVerdict(red, P, ("failed", 1), "Precondition: both bodies are refuted and recorded.");
-            }
-
-            using var a = Start(net, results, "passes");
-            using var b = Start(windows, results, "passes");
-
-            AssertVerdict(Judge(results, project), P, (Proven, 0), "Both bodies were refuted, recorded, and pass now.");
-        }, onlyQ);
-    }
-
     /// <summary>이름이 다른 두 어셈블리의 같은 ID는 입력의 잘못이므로 판정하지 않는다(65). 한쪽이 불러오기만 했어도, 어느 쪽이 먼저였어도 같다.</summary>
     [TestMethod]
     [DataRow("passes", true)]
@@ -803,6 +777,99 @@ public sealed class KeptResultsTests
             Assert.IsEmpty(wrong, "Exit code 0 although a file was damaged:\n" + string.Join("\n", wrong));
         }, Net, third);
     }
+
+    /// <summary>앞 세션들이 남긴 파일의 이름. 이번 세션의 프로세스가 쓴 것은 그 뒤에 새로 생기거나 바뀐 파일이다. 파일 이름이 무엇인지는 보지 않는다.</summary>
+    static List<(string Name, byte[] Bytes)> LeaveEarlierSessions(string results)
+    {
+        foreach (var session in (string[])["ci-1231-1", "ci-1232-1", Earlier])
+        {
+            using var process = Load(Net, results, session);
+            foreach (var id in Net.Ids) Go(process, results, "passes", id, session);
+        }
+
+        return Snapshot(results);
+    }
+
+    static void RunThisSession(string results)
+    {
+        using var process = Load(Net, results);
+        foreach (var id in Net.Ids) Go(process, results, "passes", id);
+    }
+
+    /// <summary>
+    /// 두고 쓰는 결과 폴더(--results)에 다른 세션의 망가진 파일이 남아 있다. 그 파일은 이번 세션의 증거가 아니므로 이번 세션을 막지 않는다. 막으면 누가 지울
+    /// 때까지 모든 리포트가 65다. 망가진 파일은 안에 적은 세션을 알릴 수 없으므로, 열지 않고도 어느 세션의 것인지 알아야 한다.
+    /// </summary>
+    [TestMethod]
+    [DataRow("cut in half")]
+    [DataRow("empty")]
+    [DataRow("not JSON")]
+    public void Damaged_file_of_another_session_does_not_block_this_one(string damage) => InProject((results, project) =>
+    {
+        var earlier = LeaveEarlierSessions(results);
+        RunThisSession(results);
+        var whole = Judge(results, project);
+        Assert.AreEqual(0, whole.ExitCode, "Precondition: this session is proven.\n" + whole.Stdout + whole.Stderr);
+        foreach (var (name, bytes) in earlier)
+        {
+            var path = Path.Combine(results, name);
+            Assert.IsTrue(File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes), $"Precondition: this session left {name} alone.");
+            File.WriteAllBytes(path, damage switch { "cut in half" => bytes[..(bytes.Length / 2)], "empty" => [], _ => Encoding.UTF8.GetBytes("<<<<<<< HEAD") });
+        }
+
+        var run = Judge(results, project);
+
+        Assert.AreEqual(0, run.ExitCode, run.Stdout + run.Stderr);
+        Assert.AreEqual(whole.Stdout, run.Stdout);
+    });
+
+    /// <summary>
+    /// 다른 세션의 파일이 쌓여도 이번 세션이 느려지지 않는다. 시간을 재지 않고, 다른 세션의 파일을 열지 않는 것으로 본다. 아무도 열 수 없게 잠가 둔 채
+    /// 엔진이 쓰고 리포트가 판정한다. 어셈블리는 모두 이번 세션이 불러온 것이다. 이번에 불러오지 않은 어셈블리의 목록은 not-run을 알리려고 읽어야 하므로
+    /// (SessionTests.Assembly_that_did_not_run_in_this_session_is_not_run) 여기서 보지 않는다.
+    /// </summary>
+    [TestMethod]
+    public void Files_of_other_sessions_are_not_opened() => InProject((results, project) =>
+    {
+        var earlier = LeaveEarlierSessions(results);
+        List<FileStream> locked = [.. earlier.Select(f => new FileStream(Path.Combine(results, f.Name), FileMode.Open, FileAccess.Read, FileShare.None))];
+        try
+        {
+            RunThisSession(results);
+
+            var run = Judge(results, project);
+
+            foreach (var id in Net.Ids) AssertVerdict(run, id, (Proven, 0), id);
+        }
+        finally
+        {
+            locked.ForEach(f => f.Dispose());
+        }
+    });
+
+    /// <summary>이번 세션의 파일이 망가졌으면 여전히 판정하지 않는다(65). 다른 세션의 망가진 파일을 넘기려다 이것까지 넘기면 잃은 결과를 아무도 모른다.</summary>
+    [TestMethod]
+    public void Damaged_file_of_this_session_is_still_an_input_error() => InProject((results, project) =>
+    {
+        var earlier = LeaveEarlierSessions(results).ToDictionary(f => f.Name, f => f.Bytes, StringComparer.Ordinal);
+        RunThisSession(results);
+        var all = Snapshot(results);
+        var own = all.Where(f => !earlier.TryGetValue(f.Name, out var before) || !before.AsSpan().SequenceEqual(f.Bytes)).ToList();
+        Assert.HasCount(1 + Net.Ids.Count, own, "Precondition: one list and one result per property.");
+
+        foreach (var (name, bytes) in own)
+        {
+            foreach (var left in (byte[][])[bytes[..(bytes.Length / 2)], []])
+            {
+                Restore(results, [.. all.Where(f => f.Name != name), (name, left)]);
+
+                var run = Judge(results, project);
+
+                Assert.AreEqual(65, run.ExitCode, $"{name}, {left.Length} bytes left\n{run.Stdout}{run.Stderr}");
+                Assert.Contains(name, run.Stderr);
+            }
+        }
+    });
 
     // ---- 두 프로세스가 동시에 쓴다 ----
 

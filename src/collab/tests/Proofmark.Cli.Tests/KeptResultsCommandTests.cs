@@ -13,7 +13,8 @@ namespace Proofmark.Cli.Tests;
 /// <item>tests/Plain: 엔진을 쓰지만 property가 없는 라이브러리. tests/Lone이 참조한다.</item>
 /// <item>tests/Far: property가 없는 tests/Middle을 거쳐 Contract를 참조한다. tests/Bare는 Contract를 프로젝트 참조로만 두고 그 타입을 하나도 쓰지 않는다.</item>
 /// <item>tests/Retry: 두 클래스에 property가 하나씩 있다. 하나(Shaky)는 준비나 단언이 한 번 실패하게 할 수 있다. 솔루션에는 넣지 않는다.</item>
-/// <item>shared/Shared.slnx는 Web과 Far, pair/Pair.slnx는 Web과 Lone이다. Shop.slnx는 Api, Web, Multi다.</item>
+/// <item>tests/Desk: 대상이 net11.0-windows 하나이고 Contract를 참조만 한다. Windows에서만 Contract도 두 프레임워크로 빌드한다(Web은 net11.0의 것을 쓴다).</item>
+/// <item>shared/Shared.slnx는 Web과 Far, pair/Pair.slnx는 Web과 Lone, desk/Desk.slnx는 Web과 Desk다. Shop.slnx는 Api, Web, Multi다.</item>
 /// </list>
 /// 참조한 라이브러리(직접이든 건너서든)의 property도 리포트에 있다. 그 안의 코드가 하나도 돌지 않으면 그 라이브러리의 모듈 초기화는 돌지 않으므로(실측)
 /// 라이브러리 자신은 알릴 수 없다.
@@ -29,6 +30,7 @@ public sealed class KeptResultsCommandTests
     const string Lone = "Shop.Lone.Total";
     const string Far = "Shop.Far.Total";
     const string Bare = "Shop.Bare.Total";
+    const string Desk = "Shop.Desk.Total";
     const string Steady = "Shop.Retry.Steady";
     const string Shaky = "Shop.Retry.Shaky";
     const string Both = "Shop.Multi.Both";
@@ -65,7 +67,7 @@ public sealed class KeptResultsCommandTests
         var stub = new Dictionary<string, string?> { [StubVariable] = "1" };
 
         // 프로젝트마다 따로 돌려 기록을 모은다. 솔루션을 한 번에 돌리면 이름이 같은 어셈블리의 결과가 서로를 덮는 것까지 함께 보게 된다.
-        foreach (var project in (string[])["Api", "Web", "Multi", "Lone", "Far", "Bare", "Retry"])
+        foreach (var project in (string[])["Api", "Web", "Multi", "Lone", "Far", "Bare", "Retry", .. OperatingSystem.IsWindows() ? (string[])["Desk"] : []])
         {
             var red = Test(stub, "--record", "--", "--project", Project(project));
             Assert.AreEqual(1, red.ExitCode, red.Stdout + red.Stderr);
@@ -158,6 +160,25 @@ public sealed class KeptResultsCommandTests
         CollectionAssert.AreEqual((string[])[Contract, Far, Web], run.Ids, run.Stdout + run.Stderr);
         foreach (var id in run.Ids) Assert.AreEqual(Proven, run.Verdict(id), run.Stdout + run.Stderr);
         Assert.AreEqual(0, run.ExitCode, run.Stderr);
+    }
+
+    /// <summary>
+    /// 두 프레임워크로 빌드한 라이브러리. Web이 net11.0 빌드를 돌려 통과했고, Desk는 net11.0-windows 빌드를 참조만 한다. 그 빌드의 property는 아무도 돌리지
+    /// 않았으므로 not-run이고 2다. 프레임워크가 다르면 그 안의 코드(#if)도, 부르는 API의 동작도 다를 수 있다. 테스트 프로젝트의 두 빌드 가운데 하나만 돈 것도
+    /// not-run이다(Q491). 여기서만 증명됨이라 하면 돌지 않은 빌드를 아무도 모른다. Library_that_passed_in_one_test_project는 같은 빌드를 함께 쓰는 경우다.
+    /// </summary>
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [Timeout(300_000, CooperativeCancellation = true)]
+    public void Library_build_that_nobody_ran_is_not_run_although_its_other_framework_passed()
+    {
+        var run = Test([], "--", "--solution", Path.Combine(root.FullName, "desk", "Desk.slnx"), "--no-build");
+
+        CollectionAssert.AreEqual((string[])[Contract, Desk, Web], run.Ids, run.Stdout + run.Stderr);
+        Assert.AreEqual(Proven, run.Verdict(Web), run.Stdout + run.Stderr);
+        Assert.AreEqual(Proven, run.Verdict(Desk), run.Stdout + run.Stderr);
+        Assert.AreEqual(NotRun, run.Verdict(Contract), run.Stdout + run.Stderr);
+        Assert.AreEqual(2, run.ExitCode, run.Stderr);
     }
 
     /// <summary>막지 말아야 할 이웃: property가 없는 라이브러리(엔진을 쓰고 생성기도 돈다)를 참조해도 리포트는 그대로다.</summary>
@@ -311,7 +332,7 @@ public sealed class KeptResultsCommandTests
               <Project Path="tests/Contract/Contract.csproj" />
             </Solution>
             """);
-        foreach (var (solution, other) in ((string, string)[])[("shared/Shared.slnx", "Far"), ("pair/Pair.slnx", "Lone")])
+        foreach (var (solution, other) in ((string, string)[])[("shared/Shared.slnx", "Far"), ("pair/Pair.slnx", "Lone"), ("desk/Desk.slnx", "Desk")])
         {
             Write(root, solution, $"""
                 <Solution>
@@ -376,10 +397,11 @@ public sealed class KeptResultsCommandTests
                 });
             }
             """);
+        var both = OperatingSystem.IsWindows() ? "<TargetFrameworks>net11.0;net11.0-windows</TargetFrameworks>" : "<TargetFrameworks>net11.0</TargetFrameworks>";
         Write(root, "tests/Contract/Contract.csproj", $"""
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup>
-                <TargetFramework>net11.0</TargetFramework>
+                {both}
                 <AssemblyName>Shop.Contract</AssemblyName>
               </PropertyGroup>
               <ItemGroup>
@@ -531,11 +553,12 @@ public sealed class KeptResultsCommandTests
         OneProperty("Lone", Lone, "../Plain/Plain.csproj", "Shop.Plain.Amounts.Small");
         OneProperty("Far", Far, "../Middle/Middle.csproj", "Shop.Middle.Contracts.Order");
         OneProperty("Bare", Bare, "../Contract/Contract.csproj", "null");
+        OneProperty("Desk", Desk, "../Contract/Contract.csproj", "null", "net11.0-windows");
 
         // 참조한 라이브러리의 것은 아무도 부르지 않는 멤버에서만 쓴다. 그래서 그 라이브러리의 코드는 돌지 않는다.
-        void OneProperty(string project, string id, string reference, string used)
+        void OneProperty(string project, string id, string reference, string used, string framework = "net11.0")
         {
-            Write(root, $"tests/{project}/{project}.csproj", TestProject("<TargetFramework>net11.0</TargetFramework>", $"Shop.{project}.Tests", $"""<ProjectReference Include="{reference}" />"""));
+            Write(root, $"tests/{project}/{project}.csproj", TestProject($"<TargetFramework>{framework}</TargetFramework>", $"Shop.{project}.Tests", $"""<ProjectReference Include="{reference}" />"""));
             Write(root, $"tests/{project}/{project}Properties.cs", $$"""
                 using Proofmark;
 
@@ -556,8 +579,7 @@ public sealed class KeptResultsCommandTests
                 """);
         }
 
-        Write(root, "tests/Multi/Multi.csproj", TestProject(
-            OperatingSystem.IsWindows() ? "<TargetFrameworks>net11.0;net11.0-windows</TargetFrameworks>" : "<TargetFrameworks>net11.0</TargetFrameworks>", "Shop.Multi.Tests"));
+        Write(root, "tests/Multi/Multi.csproj", TestProject(both, "Shop.Multi.Tests"));
         Write(root, "tests/Multi/MultiProperties.cs", $$"""
             using Proofmark;
 
