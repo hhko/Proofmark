@@ -1,0 +1,294 @@
+using System.Text.RegularExpressions;
+using static Proofmark.Cli.Tests.Harness;
+
+namespace Proofmark.Cli.Tests;
+
+/// <summary>
+/// #143: red 기록이 무효(outdated)인 property를 본 사용자가 다음에 할 일을 안다. 구현을 테스트 프로젝트 안에 두면, 구현을 고칠 때마다 property가
+/// 닿는 코드가 바뀌어 기록이 무효가 된다(Q406). 이미 red를 기록한 사용자에게 "먼저 red를 기록하라"만 알리면 같은 일을 되풀이해도 증명됨에 닿지 못한다.
+/// 무효로 보는 범위, 리포트의 JSON, 판정, 종료 코드는 그대로이고 표준 오류의 안내만 바뀐다(Q472).
+/// 안내의 문구는 고정하지 않고, 할 일을 아는 데 필요한 것만 본다(<see cref="RedAdvice"/>). 환경 변수를 바꾸므로 병렬로 돌리지 않는다.
+/// </summary>
+[TestClass]
+[DoNotParallelize]
+public sealed class OutdatedRedTests
+{
+    /// <summary>구현(Order.Add)에 닿는 property 둘과 닿지 않는 property 하나. ID는 망가진 기록의 알림에도 나오므로 안내를 찾는 낱말 outdated를 넣지 않는다.</summary>
+    const string Sum = "Sample.Advice.Sum";
+    const string Zero = "Sample.Advice.Zero";
+    const string Steady = "Sample.Advice.Steady";
+
+    const string Stub = "0";
+    const string Impl = "a + b";
+
+    const string SumBody = "d => { var a = d.Draw(Gen.Int(1, 100)); var b = d.Draw(Gen.Int(1, 100)); Assert.AreEqual(a + b, Order.Add(a, b)); }";
+    const string ZeroBody = "d => { var a = d.Draw(Gen.Int(1, 100)); Assert.AreEqual(a, Order.Add(a, 0)); }";
+
+    /// <summary>
+    /// 이슈의 사례. 구현이 테스트 프로젝트 안에 있어, stub에서 red를 기록하고 구현하면 기록이 무효가 된다. 안내는 무엇이 바뀌었는지와 할 일을 알리고,
+    /// 이미 한 일(구현 전에 red를 기록하라)은 알리지 않는다. 통과한 실행에 --record를 주어도 쓸 red가 없으므로 같은 안내가 나온다.
+    /// 안내대로 구현을 다른 프로젝트로 옮겨 stub에서 다시 red를 기록하면, 구현한 뒤 증명됨(0)이고 안내가 사라진다.
+    /// </summary>
+    [TestMethod]
+    [DataRow(false, DisplayName = "report")]
+    [DataRow(true, DisplayName = "report --record")]
+    public void Outdated_red_says_what_changed_and_what_to_do(bool record) => InRepository((results, project) =>
+    {
+        string[] flags = record ? ["--record"] : [];
+        RecordRed(InTestProject(Stub, (Sum, SumBody)), results, project);
+
+        var run = Judge(InTestProject(Impl, (Sum, SumBody)), results, project, flags);
+
+        RedAdvice.AssertOutdated(run);
+        Assert.IsEmpty(RedAdvice.Missing(run), "The red is recorded already, so asking for a first red sends the user around the same loop.\n" + run.Stderr);
+        Assert.AreEqual(2, run.ExitCode, run.Stderr);
+        Assert.AreEqual($$"""
+            {
+              "session": "{{Session}}",
+              "properties": [
+                {
+                  "id": "{{Sum}}",
+                  "verdict": "not-proven",
+                  "red": "outdated"
+                }
+              ]
+            }
+
+            """.ReplaceLineEndings("\n"), run.Stdout, "Only the advice on the standard error changes.");
+
+        RecordRed(OutsideTestProject(Stub, (Sum, SumBody)), results, project);
+        var proven = Judge(OutsideTestProject(Impl, (Sum, SumBody)), results, project, flags);
+
+        Assert.AreEqual(Proven, proven.Verdict(Sum), "Following the advice must lead to proven.\n" + proven.Stdout);
+        Assert.AreEqual(0, proven.ExitCode, proven.Stderr);
+        RedAdvice.AssertNone(proven);
+    });
+
+    /// <summary>무효인 property가 여럿이어도 안내는 한 번이다(Q410의 안내와 같다).</summary>
+    [TestMethod]
+    public void Several_outdated_reds_give_one_piece_of_advice() => InRepository((results, project) =>
+    {
+        RecordRed(InTestProject(Stub, (Sum, SumBody), (Zero, ZeroBody)), results, project);
+
+        var run = Judge(InTestProject(Impl, (Sum, SumBody), (Zero, ZeroBody)), results, project);
+
+        Assert.AreEqual("outdated", RedOf(run, Sum), run.Stdout);
+        Assert.AreEqual("outdated", RedOf(run, Zero), run.Stdout);
+        RedAdvice.AssertOutdated(run);
+        Assert.IsEmpty(RedAdvice.Missing(run), run.Stderr);
+        Assert.AreEqual(2, run.ExitCode, run.Stderr);
+    });
+
+    /// <summary>
+    /// 무효와 기록 없음이 섞이면 둘 다 알린다. 하나만 알리면 나머지 property는 안내를 따라 해도 증명됨이 되지 않는다. 리포트의 순서(ID의 서수 순)에서
+    /// 어느 쪽이 먼저 와도 같다.
+    /// </summary>
+    [TestMethod]
+    [DataRow("Sample.Advice.A", DisplayName = "the missing one is first in the report")]
+    [DataRow("Sample.Advice.Z", DisplayName = "the missing one is last in the report")]
+    public void Outdated_and_missing_reds_together_give_both(string unrecorded) => InRepository((results, project) =>
+    {
+        RecordRed(InTestProject(Stub, (Sum, SumBody)), results, project);
+
+        var run = Judge(InTestProject(Impl, (Sum, SumBody), (unrecorded, Passes)), results, project);
+
+        Assert.AreEqual("outdated", RedOf(run, Sum), run.Stdout);
+        Assert.AreEqual("missing", RedOf(run, unrecorded), run.Stdout);
+        RedAdvice.AssertOutdated(run);
+        RedAdvice.AssertMissing(run);
+        Assert.AreEqual(2, run.ExitCode, run.Stderr);
+    });
+
+    /// <summary>
+    /// 구현이 이미 다른 프로젝트에 있어도 property를 고치면 기록은 무효가 된다. 그때도 안내가 맞아야 한다: 바뀐 것은 구현이 아니라 property의 코드이고,
+    /// 할 일은 다시 red를 기록하는 것이다. 안내가 구현이 바뀌었다고만 하면 이 사용자는 원인을 찾지 못한다.
+    /// </summary>
+    [TestMethod]
+    public void Changed_property_with_the_implementation_outside_gets_advice_that_fits() => InRepository((results, project) =>
+    {
+        RecordRed(OutsideTestProject(Stub, (Sum, SumBody)), results, project);
+
+        var run = Judge(OutsideTestProject(Impl, (Sum, SumBody.Replace("Gen.Int(1, 100)", "Gen.Int(1, 50)", StringComparison.Ordinal))), results, project);
+
+        Assert.AreEqual("outdated", RedOf(run, Sum), run.Stdout);
+        RedAdvice.AssertOutdated(run);
+        Assert.IsEmpty(RedAdvice.Missing(run), run.Stderr);
+    });
+
+    /// <summary>다른 property가 실패한 실행(1)에서도 무효인 기록을 알린다. 실패만 고치고 다시 돌리는 헛걸음을 줄인다.</summary>
+    [TestMethod]
+    public void Outdated_red_next_to_a_failure_is_still_explained() => InRepository((results, project) =>
+    {
+        RecordRed(InTestProject(Stub, (Sum, SumBody)), results, project);
+
+        var run = Judge(InTestProject(Impl, (Sum, SumBody), (Steady, Throws)), results, project);
+
+        Assert.AreEqual("outdated", RedOf(run, Sum), run.Stdout);
+        Assert.AreEqual("failed", run.Verdict(Steady), run.Stdout);
+        RedAdvice.AssertOutdated(run);
+        Assert.IsEmpty(RedAdvice.Missing(run), run.Stderr);
+        Assert.AreEqual(1, run.ExitCode, run.Stderr);
+    });
+
+    /// <summary>기록이 한 번도 없었으면 무효가 아니다. 지금의 안내(구현 전에 red를 기록하라, 어기는 stub을 써라)가 나오고, 구현을 옮기라고 하지 않는다.</summary>
+    [TestMethod]
+    public void Missing_red_alone_is_not_called_outdated() => InRepository((results, project) =>
+    {
+        var run = Judge(InTestProject(Impl, (Sum, SumBody)), results, project);
+
+        Assert.AreEqual("missing", RedOf(run, Sum), run.Stdout);
+        RedAdvice.AssertMissing(run);
+        Assert.IsEmpty(RedAdvice.Outdated(run), run.Stderr);
+        Assert.AreEqual(2, run.ExitCode, run.Stderr);
+    });
+
+    /// <summary>망가진 기록은 코드가 바뀐 것이 아니므로 무효라고 알리지 않는다. 리포트에서도 missing이다.</summary>
+    [TestMethod]
+    public void Damaged_record_is_not_called_outdated() => InRepository((results, project) =>
+    {
+        RecordRed(InTestProject(Stub, (Sum, SumBody)), results, project);
+        var file = Directory.GetFiles(Path.Combine(project, ".proofmark", "red")).Single();
+        File.WriteAllText(file, File.ReadAllText(file)[..20]);
+
+        var run = Judge(InTestProject(Impl, (Sum, SumBody)), results, project);
+
+        Assert.AreEqual("missing", RedOf(run, Sum), run.Stdout);
+        Assert.IsEmpty(RedAdvice.Outdated(run), run.Stderr);
+        StringAssert.Contains(run.Stderr, Path.GetFileName(file));
+    });
+
+    /// <summary>
+    /// 실패한 property는 낡은 기록이 있어도 안내하지 않는다. 지금 할 일은 실패를 고치거나, 그 실패를 red로 기록하는 것이다. 리포트에도 red 필드가 없다.
+    /// </summary>
+    [TestMethod]
+    public void Failing_property_with_an_old_record_gets_no_advice() => InRepository((results, project) =>
+    {
+        RecordRed(InTestProject(Stub, (Sum, SumBody)), results, project);
+
+        var run = Judge(InTestProject("a - b", (Sum, SumBody)), results, project);
+
+        Assert.AreEqual("failed", run.Verdict(Sum), run.Stdout);
+        Assert.IsNull(RedOf(run, Sum), run.Stdout);
+        RedAdvice.AssertNone(run);
+        Assert.AreEqual(1, run.ExitCode, run.Stderr);
+    });
+
+    /// <summary>관문을 끈 실행은 red 기록을 보지 않으므로 무효도 기록 없음도 알리지 않는다. 관문이 꺼졌다는 줄만 남는다.</summary>
+    [TestMethod]
+    public void Gates_off_gives_no_red_advice() => InRepository((results, project) =>
+    {
+        RecordRed(InTestProject(Stub, (Sum, SumBody)), results, project);
+
+        var run = Judge(InTestProject(Impl, (Sum, SumBody), (Steady, Passes)), results, project, "--no-gates");
+
+        Assert.IsNull(RedOf(run, Sum), run.Stdout);
+        RedAdvice.AssertNone(run);
+        StringAssert.Contains(run.Stderr, "gates are off");
+        Assert.AreEqual(2, run.ExitCode, run.Stderr);
+    });
+
+    static string? RedOf(CliRun run, string id) => run.Entry(id).TryGetProperty("red", out var red) ? red.GetString() : null;
+
+    /// <summary>stub 빌드를 돌려 모두 실패하는지 확인하고 red를 기록한다.</summary>
+    static void RecordRed(Build stub, string results, string project)
+    {
+        using (stub)
+        {
+            foreach (var (id, outcome) in stub.RunInto(results))
+                Assert.IsInstanceOfType<PropertyFailedException>(outcome, $"Precondition: the stub fails {id}.");
+            var run = Report(results, project, "--record");
+            Assert.AreEqual(1, run.ExitCode, run.Stderr);
+            StringAssert.Contains(run.Stderr, "wrote ", "Precondition: the red is recorded.");
+        }
+    }
+
+    /// <summary>빌드를 돌리고 판정한다.</summary>
+    static CliRun Judge(Build build, string results, string project, params string[] flags)
+    {
+        using (build)
+        {
+            build.RunInto(results);
+            return Report(results, project, flags);
+        }
+    }
+
+    static Build InTestProject(string add, params (string Id, string Body)[] properties) =>
+        Build.FromSource([Tests(properties), ("/repo/tests/Order.cs", Order(add))], [.. properties.Select(p => p.Id)]);
+
+    static Build OutsideTestProject(string add, params (string Id, string Body)[] properties) =>
+        Build.FromSource([Tests(properties)], [.. properties.Select(p => p.Id)], product: [("/repo/src/Order.cs", Order(add))]);
+
+    static string Order(string add) => $"namespace Built;\n\npublic static class Order\n{{\n    public static int Add(int a, int b) => {add};\n}}\n";
+
+    static (string Path, string Source) Tests((string Id, string Body)[] properties) =>
+        ("/repo/tests/Props.cs", "using Microsoft.VisualStudio.TestTools.UnitTesting;\n\nnamespace Built;\n\npublic static class Props\n{\n"
+            + string.Concat(properties.Select((p, i) => $"    [Proposition(Id = \"{p.Id}\")]\n    public static void P{i}() => Prop.Check({p.Body});\n\n")) + "}\n");
+
+    static void InRepository(Action<string, string> action)
+    {
+        var results = NewDirectory();
+        var project = Directory.CreateTempSubdirectory("proofmark-project-");
+        try
+        {
+            action(results.FullName, project.FullName);
+        }
+        finally
+        {
+            Delete(results);
+            Delete(project);
+        }
+    }
+}
+
+/// <summary>
+/// 표준 오류에서 red 기록의 안내를 찾는다. CLI의 줄(proofmark: 로 시작)만 본다. <c>proofmark test</c>에서는 dotnet test의 출력이 섞이기 때문이다.
+/// 초안 밖 가정(#143): 무효의 안내는 한 줄이고, 리포트의 값과 같은 낱말 outdated가 있어 사용자가 <c>"red": "outdated"</c>인 property와 잇는다.
+/// 기록 없음의 안내는 --record를 말하고 outdated를 말하지 않는 줄이다.
+/// </summary>
+internal static class RedAdvice
+{
+    public static List<string> Outdated(CliRun run) => [.. Lines(run).Where(IsOutdated)];
+
+    public static List<string> Missing(CliRun run) => [.. Lines(run).Where(line => !IsOutdated(line) && line.Contains("--record", StringComparison.Ordinal))];
+
+    /// <summary>
+    /// 무효의 안내 한 줄에 있어야 하는 것: 무엇이 바뀌었나(테스트 프로젝트 안의 property 코드), 구현을 어디로 옮기나, 무엇으로 다시 red를 얻나.
+    /// 구현이 통과하는 채로 --record를 주면 기록할 red가 없으므로, stub에서(또는 실패하는 채로) 돌리라는 말까지 있어야 안내를 따라 해 증명됨에 닿는다.
+    /// </summary>
+    public static void AssertOutdated(CliRun run)
+    {
+        var lines = Outdated(run);
+        Assert.HasCount(1, lines, "One line should say that a red record is outdated.\n" + run.Stderr);
+        var advice = lines[0];
+        Has(advice, "chang|differ", "that code changed");
+        Has(advice, "propert", "that the property and the code it reaches are what the record is bound to");
+        Has(advice, "test project", "that only the code inside the test project counts");
+        Has(advice, @"implementation|product code|code under test", "what to move");
+        Has(advice, @"(another|separate|different|own|other) (\w+ )?project|outside (of )?(the|your) test project|out of (the|your) test project", "to keep the implementation in another project");
+        Has(advice, "--record", "how to record the red again");
+        Has(advice, @"stub|fail|refut|before (the|you) implement|without the implementation", "that a red needs a failing run, not the finished implementation");
+        Assert.DoesNotContain("chang", run.Stdout, "The advice belongs on the standard error.");
+    }
+
+    /// <summary>기록 없음의 안내: 구현 전에 red를 얻으라는 말과, 어기는 stub을 쓰라는 말(Q410).</summary>
+    public static void AssertMissing(CliRun run)
+    {
+        var lines = string.Join("\n", Missing(run));
+        Has(lines, "before the implementation", "to get the red before the implementation");
+        Has(lines, "violat|break", "to write a stub that violates the property (Q410)");
+    }
+
+    public static void AssertNone(CliRun run)
+    {
+        Assert.IsEmpty(Outdated(run), run.Stderr);
+        Assert.IsEmpty(Missing(run), run.Stderr);
+    }
+
+    static bool IsOutdated(string line) => line.Contains("outdated", StringComparison.OrdinalIgnoreCase);
+
+    static IEnumerable<string> Lines(CliRun run) =>
+        run.Stderr.Split('\n').Select(line => line.TrimEnd('\r')).Where(line => line.StartsWith("proofmark:", StringComparison.Ordinal));
+
+    static void Has(string text, string pattern, string what) =>
+        Assert.IsTrue(Regex.IsMatch(text, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant), $"The advice should say {what} (/{pattern}/), but it is:\n{text}");
+}

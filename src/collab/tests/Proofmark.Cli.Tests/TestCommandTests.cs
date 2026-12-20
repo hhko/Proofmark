@@ -146,6 +146,40 @@ public sealed class TestCommandTests
     }
 
     /// <summary>
+    /// #143: 구현을 테스트 프로젝트 안에 둔 사용자. 빈 프로젝트에 설치해 처음 써 보는 구성이다. stub으로 <c>test --record</c>한 뒤 구현하면 기록이 무효가
+    /// 되고, <c>test</c>도 report와 같은 안내를 한다. dotnet test의 출력이 섞여도 안내는 한 번이고, 표준 출력은 JSON 하나 그대로다. dotnet test가 두 번 돈다.
+    /// </summary>
+    [TestMethod]
+    [Timeout(900_000, CooperativeCancellation = true)]
+    public void Test_explains_an_outdated_red_when_the_implementation_is_in_the_test_project()
+    {
+        var root = Directory.CreateTempSubdirectory("proofmark-test-command-");
+        try
+        {
+            var tests = Repository.Create(root.FullName, implementationInTests: true);
+            var red = RunCli("test", "--record", "--", "--project", tests, "-p:Stub=true");
+            Assert.AreEqual(1, red.ExitCode, red.Stderr);
+            Assert.HasCount(2, Directory.GetFiles(Path.Combine(tests, ".proofmark", "red")), red.Stderr);
+
+            var run = RunCli("test", "--", "--project", tests);
+
+            foreach (var id in (string[])[Sum, Zero])
+            {
+                Assert.AreEqual(NotProven, run.Verdict(id), run.Stdout + run.Stderr);
+                Assert.AreEqual("outdated", run.Entry(id).GetProperty("red").GetString(), run.Stdout);
+            }
+
+            RedAdvice.AssertOutdated(run);
+            Assert.IsEmpty(RedAdvice.Missing(run), run.Stderr);
+            Assert.AreEqual(2, run.ExitCode, run.Stderr);
+        }
+        finally
+        {
+            Delete(root);
+        }
+    }
+
+    /// <summary>
     /// 따로 띄운 CLI. 작업대가 환경에 둔 세션과 결과 폴더를 지운다. <paramref name="environment"/>의 값을 더 정한다. 표준 출력은 바이트 그대로 UTF-8로 읽는다.
     /// </summary>
     static CliRun Alone(string[] args, Dictionary<string, string?>? environment = null)
@@ -206,12 +240,14 @@ public sealed class TestCommandTests
     /// </summary>
     static class Repository
     {
-        /// <summary>저장소를 만들고 테스트 프로젝트 폴더를 돌려준다.</summary>
-        public static string Create(string root)
+        /// <summary>
+        /// 저장소를 만들고 테스트 프로젝트 폴더를 돌려준다. <paramref name="implementationInTests"/>면 제품 프로젝트 없이 Order.cs를 테스트 프로젝트에 둔다(#143).
+        /// </summary>
+        public static string Create(string root, bool implementationInTests = false)
         {
             var repo = RepositoryRoot();
             File.Copy(Path.Combine(repo, "global.json"), Path.Combine(root, "global.json"));
-            Write(root, "src/Shop/Shop.csproj", """
+            if (!implementationInTests) Write(root, "src/Shop/Shop.csproj", """
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup>
                     <TargetFramework>net11.0</TargetFramework>
@@ -222,7 +258,7 @@ public sealed class TestCommandTests
                   </PropertyGroup>
                 </Project>
                 """);
-            Write(root, "src/Shop/Order.cs", """
+            Write(root, implementationInTests ? "tests/Shop.Tests/Order.cs" : "src/Shop/Order.cs", """
                 namespace Shop;
 
                 public static class Order
@@ -241,8 +277,11 @@ public sealed class TestCommandTests
                     <Nullable>enable</Nullable>
                     <InterceptorsNamespaces>$(InterceptorsNamespaces);Proofmark.Generated</InterceptorsNamespaces>
                   </PropertyGroup>
+                  <PropertyGroup Condition="'$(Stub)' == 'true'">
+                    <DefineConstants>$(DefineConstants);STUB</DefineConstants>
+                  </PropertyGroup>
                   <ItemGroup>
-                    <ProjectReference Include="../../src/Shop/Shop.csproj" />
+                    <ProjectReference Include="../../src/Shop/Shop.csproj" Condition="Exists('../../src/Shop/Shop.csproj')" />
                     <ProjectReference Include="{{Path.Combine(repo, "src", "engine", "src", "Proofmark.csproj")}}" />
                     <ProjectReference Include="{{Path.Combine(repo, "src", "engine", "gen", "Proofmark.Generators.csproj")}}" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
                   </ItemGroup>
