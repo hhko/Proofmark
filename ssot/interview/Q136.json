@@ -1,0 +1,27 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 136,
+  "date": "2026-12-09",
+  "title": "테스트 통과를 메시지에 적지 않기",
+  "question": "테스트 통과 같은 결과를 커밋에 손으로 적을까?",
+  "decision": "적지 않는다.",
+  "by": "maintainer",
+  "topic": "저장소 운영",
+  "round": 134,
+  "background": "커밋 메시지에 검증 정보를 담자는 제안을 다듬으면서, 테스트가 모두 통과했다는 문구도 꼬리말로 둘지 정해야 했다.",
+  "options": [
+    {
+      "text": "테스트 통과 같은 결과는 손으로 적지 않고, 메시지에는 검증할 수 있는 고리만 둔다.",
+      "chosen": true,
+      "why": "통과 여부는 pre-commit hook이 이미 보장한다."
+    },
+    {
+      "text": "통과한 테스트 수를 꼬리말로 적는다.",
+      "chosen": false,
+      "why": "사람이나 에이전트가 쓰는 주장이라 검증할 수 없다."
+    }
+  ],
+  "recommended": "테스트 결과를 손으로 쓰지 않는다.",
+  "followed": true,
+  "reason": "손으로 쓴 결과는 검증할 수 없고, 통과는 pre-commit hook이 막는 시점에 이미 보장된다."
+}

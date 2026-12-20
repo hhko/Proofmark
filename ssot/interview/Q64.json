@@ -1,0 +1,20 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 64,
+  "date": "2026-12-08",
+  "title": "장기 운영 점검을 마일스톤마다",
+  "question": "규칙이 오래 지켜지는지 어떻게 볼까?",
+  "decision": "마일스톤마다 장기 운영을 점검하는 기준을 두며, 잴 시점과 방법은 뒤에 Q229가 바꿨다.",
+  "by": "maintainer",
+  "topic": "저장소 운영",
+  "round": 54,
+  "background": "식별자 규칙이 장기 운영에서 무너지는 지점은 메인테이너가 따로 물은 뒤에야 점검했다. 같은 점검을 한 번으로 끝낼지, 되풀이하는 절차로 만들지 정해야 했다.",
+  "options": [
+    {
+      "text": "3년 뒤 규모를 가정한 점검을 마일스톤마다 한 번 하고, repo.longevity-review라는 기준으로 등록한다.",
+      "chosen": true
+    }
+  ],
+  "recommended": "마일스톤마다 하는 기준으로 등록한다.",
+  "followed": true
+}

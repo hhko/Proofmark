@@ -1,0 +1,36 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 283,
+  "date": "2026-12-14",
+  "title": "NuGet 노트에는 영문 파일을 그대로",
+  "question": "NuGet 패키지의 출시 노트에 무엇을 넣을까?",
+  "decision": "영어 파일을 그대로 넣고, 일반 텍스트로도 읽히는 형식으로 쓴다.",
+  "by": "maintainer",
+  "topic": "출시와 패키지",
+  "round": 278,
+  "background": "메인테이너는 NuGet 패키지에도 같은 출시 노트를 넣기를 원했다. 그런데 nuget.org는 출시 노트의 Markdown을 렌더링하지 않고, 줄바꿈과 URL 링크만 살린 일반 텍스트로 보여 준다.",
+  "options": [
+    {
+      "text": "영문 파일 전체를 그대로 넣고, 노트에는 제목, 목록, 절대 URL만 쓴다.",
+      "chosen": true,
+      "why": "같은 노트가 NuGet에도 들어가고 변환 도구가 필요 없다."
+    },
+    {
+      "text": "요약 한 줄과 두 언어 파일의 링크만 넣는다.",
+      "chosen": false
+    },
+    {
+      "text": "Markdown을 일반 텍스트로 바꾸는 단계를 둔다.",
+      "chosen": false
+    }
+  ],
+  "recommended": "영문 파일을 그대로 넣고, 표와 이미지와 상대 링크를 쓰지 않아 일반 텍스트로도 읽히게 한다.",
+  "followed": true,
+  "reason": "같은 노트를 변환 없이 NuGet에 넣을 수 있다. 표, 이미지, 상대 링크만 피하면 GitHub와 NuGet 양쪽에서 읽힌다.",
+  "pulls": [
+    26
+  ],
+  "adrs": [
+    "0021"
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 357,
+  "date": "2026-12-16",
+  "title": "역할 분리 규칙 PR #74 먼저 병합",
+  "question": "PR #74와 #72 가운데 무엇을 먼저 병합할까?",
+  "decision": "#74를 먼저 병합한다.",
+  "by": "maintainer",
+  "topic": "GitHub와 협업",
+  "round": 351,
+  "related": [
+    356
+  ],
+  "background": "테스트와 구현을 나누는 규칙을 담은 PR #74가 CI를 통과했고 완료 조건의 검수도 끝났다. 이 규칙에 따라 다시 만들 PR #72보다 먼저 병합할지 물었다.",
+  "options": [
+    {
+      "text": "PR #74를 병합해 규칙을 main에 넣은 뒤 PR #72를 다시 만든다.",
+      "chosen": true,
+      "why": "새 절차가 main의 규칙이 된 뒤에 적용하게 된다."
+    }
+  ],
+  "recommended": "PR #74를 병합한다.",
+  "followed": true,
+  "reason": "새 절차를 main의 규칙으로 만든 뒤 #72에 적용한다.",
+  "pulls": [
+    74,
+    72
+  ]
+}

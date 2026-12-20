@@ -1,0 +1,26 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 364,
+  "date": "2026-12-16",
+  "title": "진단 번호와 생성 이름공간 등 가정 수용",
+  "question": "테스트 에이전트가 초안 밖에서 세운 가정을 받아들일까?",
+  "decision": "진단 번호(PMG001~007)와 생성 이름공간 등을 받아들인다.",
+  "by": "maintainer",
+  "topic": "빌드 진단",
+  "round": 358,
+  "related": [
+    361
+  ],
+  "background": "테스트 에이전트가 초안에 없는 세부를 스스로 정해 테스트를 썼다. 생성 이름공간 `Proofmark.Generated`, 진단 번호 PMG001~007, 줄바꿈으로 볼 문자, `Id = null`의 뜻이 그것이다.",
+  "options": [
+    {
+      "text": "네 가지 가정을 그대로 받아들인다.",
+      "chosen": true
+    }
+  ],
+  "recommended": "그대로 받아들이고, 호출 위치 규칙에 쓸 번호는 테스트 에이전트가 정해 커밋 본문에 적는다.",
+  "followed": true,
+  "pulls": [
+    72
+  ]
+}

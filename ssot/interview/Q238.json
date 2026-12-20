@@ -1,0 +1,49 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 238,
+  "date": "2026-12-10",
+  "title": "특성 이름을 [Proposition]으로",
+  "question": "property를 표시하는 특성의 이름을 무엇으로 할까?",
+  "decision": "여러 안을 되물은 끝에 [Proposition]으로 한다.",
+  "by": "maintainer",
+  "topic": "엔진",
+  "replaces": [
+    231
+  ],
+  "background": "property를 표시하는 특성의 초안 이름은 [Property]였다. 테스트 프레임워크를 조사해 보니 NUnit과 TUnit에 같은 이름의 특성이 이미 있어 컴파일 오류가 났다. 에이전트는 [Proof], [Claim], [Proposition], [Holds]를 차례로 권했고, 메인테이너는 후보를 종합해 추천 순서로 보여 달라고 했다.",
+  "options": [
+    {
+      "text": "[Proposition]으로 한다.",
+      "chosen": true,
+      "why": "증명의 대상을 부르는 말이라 \"증명됨\" 판정과 부딪히지 않고, 한국어 화자에게도 익숙하다."
+    },
+    {
+      "text": "[Holds]로 한다.",
+      "chosen": false,
+      "why": "이 뜻의 hold는 영어 원어민이 아닌 개발자가 바로 알아보기 어렵다."
+    },
+    {
+      "text": "[Prove]로 한다.",
+      "chosen": false,
+      "why": "특성 이름에 명령형 동사를 쓰는 관례가 .NET에 드물다."
+    },
+    {
+      "text": "[Proof]로 한다.",
+      "chosen": false,
+      "why": "증명이 끝난 결과물을 부르는 말이라, 구현 전 실패를 거치지 않은 property에는 맞지 않는다."
+    },
+    {
+      "text": "[Claim]으로 한다.",
+      "chosen": false,
+      "why": ".NET에 System.Security.Claims.Claim이 있어 인증의 claim이 먼저 떠오른다."
+    },
+    {
+      "text": "[Property]를 그대로 쓴다.",
+      "chosen": false,
+      "why": "NUnit, TUnit의 특성과 컴파일 충돌이 난다."
+    }
+  ],
+  "recommended": "[Proposition]으로 하고, 네 테스트 프레임워크와 .NET 기본 라이브러리에 같은 이름이 있는지 확인한 뒤 ADR 초안에 반영한다.",
+  "followed": true,
+  "reason": "첫 고객이 한국어로 일하는 개발자와 에이전트이므로 처음 보고 알아보는 이름을 우선했다. 아직 증명되지 않은 주장을 뜻해 판정 이름과도 겹치지 않는다."
+}

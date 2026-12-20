@@ -1,0 +1,32 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 271,
+  "date": "2026-12-14",
+  "title": "\"커밋해 줘\"가 허락하는 범위",
+  "question": "\"커밋해 줘\"는 어디까지를 뜻하는가?",
+  "decision": "push와 PR 열기까지이며, 출시 태그와 current 이동은 따로 지시한다.",
+  "by": "maintainer",
+  "topic": "GitHub와 협업",
+  "round": 265,
+  "background": "AGENTS.md는 커밋과 병합만 지시받을 때 한다고 정했고 push, PR, 태그, 마일스톤 이동은 정하지 않았다. push할 때 주석 태그가 함께 올라가는 설정이 켜져 있어, 태그를 만들면 의도하지 않게 공개될 수 있었다.",
+  "options": [
+    {
+      "text": "커밋 요청에는 브랜치 push와 PR 열기까지 포함하고, 출시 태그와 roadmap의 current 이동은 따로 지시받는다.",
+      "chosen": true,
+      "why": "실제로 일하는 방식과 같고, 되돌리기 어려운 것만 따로 묶는다."
+    },
+    {
+      "text": "커밋, push, PR, 태그, current 이동을 하나하나 따로 지시받는다.",
+      "chosen": false
+    }
+  ],
+  "recommended": "커밋 요청에 push와 PR을 포함하고, 태그와 current 이동은 병합처럼 따로 지시받는다.",
+  "followed": true,
+  "reason": "지금 일하는 방식과 같으면서 되돌리기 어려운 행동만 따로 지시받게 한다.",
+  "pulls": [
+    24
+  ],
+  "files": [
+    "AGENTS.md"
+  ]
+}

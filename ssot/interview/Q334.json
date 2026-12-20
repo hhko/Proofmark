@@ -1,0 +1,26 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 334,
+  "date": "2026-12-15",
+  "title": "닫힌 사전 마일스톤에 새 태그 더하기",
+  "question": "닫힌 사전 마일스톤의 ID를 바꾼 뒤 새 이름의 태그를 더 달까?",
+  "decision": "같은 커밋에 vpre-0.1.0 태그를 더 단다.",
+  "by": "maintainer",
+  "topic": "출시와 패키지",
+  "background": "닫힌 마일스톤 pre-0.1의 ID를 pre-0.1.0으로 바꾸면서, 이미 push한 태그 vpre-0.1과 이름이 어긋났다. 그대로 두면 그 마일스톤의 release check가 태그가 없다고 나온다.",
+  "options": [
+    {
+      "text": "기존 태그가 가리키는 커밋에 주석 태그 vpre-0.1.0을 더 달고, 기존 태그는 push한 기록이므로 남긴다.",
+      "chosen": true,
+      "why": "두 태그가 같은 커밋을 가리키고 검사도 통과한다."
+    },
+    {
+      "text": "새 태그 없이 닫힌 마일스톤은 옛 이름의 태그를 가진다고 holdout에 적는다.",
+      "chosen": false,
+      "why": "그 마일스톤의 release check가 계속 태그가 없다고 나온다."
+    }
+  ],
+  "recommended": "PR #68을 병합한 뒤 같은 커밋에 새 태그를 단다.",
+  "followed": true,
+  "reason": "push한 기록을 지우지 않으면서 바뀐 ID로도 검사가 통과하게 한다."
+}

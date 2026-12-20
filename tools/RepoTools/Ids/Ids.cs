@@ -21,10 +21,14 @@ internal sealed record ItemType(
     List<string> Layout,
     string? Versioning = null,
     string? Note = null,
-    List<AdrScope>? Scopes = null);
+    List<AdrScope>? Scopes = null,
+    List<ItemTopic>? Topics = null);
 
 /// <summary>ADR 범주 하나(item-types.json의 adr.scopes). Accept는 문장이 아니라 코드가 판정하는 수락 사건의 키다(Ids.AcceptEvents).</summary>
 internal sealed record AdrScope(string Id, string Title, string Meaning, string Accept);
+
+/// <summary>인터뷰 결정의 주제 하나(item-types.json의 interview.topics). Id는 생성 문서의 파일 이름이고, 결정은 Title로 주제를 적는다.</summary>
+internal sealed record ItemTopic(string Id, string Title);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, ReadCommentHandling = JsonCommentHandling.Skip)]
 [JsonSerializable(typeof(ItemTypesFile))]

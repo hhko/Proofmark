@@ -1,0 +1,28 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 78,
+  "date": "2026-12-08",
+  "title": "ADR 폴더를 하나로 합치기",
+  "question": "ADR 폴더를 컴포넌트마다 둘까?",
+  "decision": "ssot/adr/ 하나로 합친다.",
+  "by": "maintainer",
+  "topic": "저장소 운영",
+  "round": 76,
+  "replaces": [
+    70
+  ],
+  "related": [
+    71
+  ],
+  "background": "ADR 8개 가운데 ADR 0003만 엔진 폴더에 있고 나머지는 공용 폴더에 있었다. 번호는 저장소 전체에서 하나의 순서인데 폴더가 둘이라, 검사도 두 곳을 봐야 하고 사람은 어디서 찾을지 헷갈렸다.",
+  "options": [
+    {
+      "text": "ADR 0003을 ssot/adr로 옮기고 컴포넌트 아래의 ADR 폴더 규칙을 없앤다.",
+      "chosen": true,
+      "why": "결정의 이유는 여러 컴포넌트에 걸치는 일이 많아 컴포넌트 가까이에 두는 이득이 작다."
+    }
+  ],
+  "recommended": "ssot/adr 하나로 합친다.",
+  "followed": true,
+  "reason": "번호가 이미 하나의 순서이고, 동결 전이라 지금 옮길 수 있다."
+}

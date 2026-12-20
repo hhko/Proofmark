@@ -1,0 +1,22 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 68,
+  "date": "2026-12-08",
+  "title": "작성 중인 ADR의 이름과 번호",
+  "question": "작성 중인 ADR의 이름과 번호를 어떻게 할까?",
+  "decision": "단편적인 개선이라며 본질부터 다시 보자고 해서 Q80에서 정했다.",
+  "by": "maintainer",
+  "topic": "저장소 운영",
+  "round": 65,
+  "background": "ADR 번호는 병합 직전에 받기로 했지만 그 전에 쓸 파일 이름이 없었다. 검사가 번호 없는 이름을 오류로 보므로 작성 중인 브랜치는 doctor를 통과하지 못했다. 결국 번호를 미리 받게 되어 병렬 작업에서 충돌이 날 수 있었다.",
+  "options": [
+    {
+      "text": "작성 중에는 draft-<slug>.md와 proposed 상태로 두고, 병합 직전에 refs number 명령으로 번호를 받는다.",
+      "chosen": false,
+      "why": "메인테이너가 이 라운드 전체를 단편적인 개선으로 보고 근본 질문부터 다시 하자고 했다."
+    }
+  ],
+  "recommended": "draft 이름으로 쓰고 병합 직전에 도구로 번호를 받는다.",
+  "followed": false,
+  "reason": "개별 문제를 하나씩 고치지 말고 번호 체계의 배경과 관계, 장기 운영 자료부터 다시 확인하기로 했다."
+}

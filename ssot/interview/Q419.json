@@ -1,0 +1,22 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 419,
+  "date": "2026-12-18",
+  "title": "stub에서 통과하는 property의 예 추가",
+  "question": "stub에서 통과하는 property의 예를 튜토리얼에 넣을까?",
+  "decision": "넣기로 했다가 Q421에서 별도 문서로 옮겼다.",
+  "by": "maintainer",
+  "topic": "문서와 튜토리얼",
+  "round": 416,
+  "background": "기본 stub에서 통과하는 property는 red를 얻지 못하므로, 그것을 어기는 다른 stub이 필요하다. #52의 실제 실행에서 확인한 이 흐름을 튜토리얼 예제에 어떻게 담을지 정해야 했다.",
+  "options": [
+    {
+      "text": "예제에 '주문 금액은 음수가 아니다' property를 더하고, 빌드 속성으로 stub 두 개(`0m`, `-1m`) 가운데 하나를 고르게 한다.",
+      "chosen": true,
+      "why": "독자가 실제로 처음 부딪히는 경우이고, 이미 실제 실행으로 확인한 흐름이다."
+    }
+  ],
+  "recommended": "두 번째 property와 그것을 어기는 stub을 예제에 더한다.",
+  "followed": true,
+  "reason": "실제 실행에서 확인한 흐름이며, 숨긴 평가 정답이 아니므로 공개 학습 자료의 규칙에도 맞다."
+}

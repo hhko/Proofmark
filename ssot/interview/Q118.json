@@ -1,0 +1,37 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 118,
+  "date": "2026-12-09",
+  "title": "현재 마일스톤의 위치와 닫기 절차",
+  "question": "진행 중인 마일스톤을 어디에 적고 어떻게 닫을까?",
+  "decision": "roadmap.json의 current에 적고, 정해진 절차로 닫는다.",
+  "by": "maintainer",
+  "topic": "저장소 운영",
+  "round": 113,
+  "related": [
+    112,
+    116
+  ],
+  "background": "일을 마일스톤 단위로 끊어 진행하자는 의견이 있었다. 지금 상태를 적는 파일을 로드맵과 따로 두면 같은 사실을 두 곳에 적게 되고, 초안 ADR을 언제 동결할지도 정해야 했다.",
+  "options": [
+    {
+      "text": "roadmap.json에 current 필드를 두고 상태 문서는 생성하며, 닫기는 release check 통과, 초안 ADR 수락, 태그, 비교표 재평가, current 이동 순서로 한다.",
+      "chosen": true,
+      "why": "사실이 한 곳에만 있고, 초안 ADR은 마일스톤 안에서 고치다가 닫을 때 한꺼번에 번호를 받는다."
+    },
+    {
+      "text": "status.md를 손으로 쓰는 파일로 따로 둔다.",
+      "chosen": false,
+      "why": "roadmap.json과 같은 사실을 두 곳에 적게 된다."
+    }
+  ],
+  "recommended": "current 필드와 정해진 닫기 절차를 쓰고, ADR 동결은 첫 원격 push와 v0.1.0 중 먼저 오는 때로 유지한다.",
+  "followed": true,
+  "reason": "같은 사실을 두 곳에 적지 않고, 마일스톤을 닫는 순간을 초안 ADR을 확정하는 시점으로 쓰기 위해서다.",
+  "files": [
+    "ssot/roadmap.json"
+  ],
+  "commits": [
+    "1894719"
+  ]
+}

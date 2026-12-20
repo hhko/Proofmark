@@ -1,0 +1,30 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 79,
+  "date": "2026-12-08",
+  "title": "ADR 머리말의 주제와 날짜 제거",
+  "question": "ADR 머리말의 주제와 날짜 필드를 남길까?",
+  "decision": "둘 다 없앤다.",
+  "by": "maintainer",
+  "topic": "저장소 운영",
+  "round": 76,
+  "replaces": [
+    56,
+    66,
+    67
+  ],
+  "related": [
+    71
+  ],
+  "background": "topics는 주제별 현재 결정 색인을 만들려고 넣었는데, 현재 규칙을 AGENTS.md와 ssot가 갖기로 하면서 쓸모가 없어졌다. date는 git이 이미 아는 정보라서 손으로 쓰면 서로 어긋날 수 있었다.",
+  "options": [
+    {
+      "text": "두 필드를 없애고 머리말에 status, supersedes, amends만 남기며, 병합 날짜는 git에서 계산해 색인에 보여 준다.",
+      "chosen": true,
+      "why": "ADR에서 주제별 규칙을 찾는 경로는 혼선을 만든다."
+    }
+  ],
+  "recommended": "topics와 date를 모두 없앤다.",
+  "followed": true,
+  "reason": "날짜는 git이 알고, 현재 규칙을 찾는 곳은 ADR이 아니기 때문이다."
+}

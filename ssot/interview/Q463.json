@@ -1,0 +1,25 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 463,
+  "date": "2026-12-20",
+  "title": "버린 사례에서 삼킨 실패도 버리기",
+  "question": "버린 사례에서 본문이 삼킨 실패를 어떻게 할까?",
+  "decision": "사례와 함께 버린다.",
+  "by": "delegated",
+  "topic": "엔진",
+  "background": "본문이 `catch`로 삼킨 NUnit 단언의 실패도 property의 실패로 세기로 했다. 조건에 맞지 않아 버린 사례에서 그런 실패가 있었다면 이것도 셀지 정해야 했다.",
+  "options": [
+    {
+      "text": "사례를 버리면 그 사례에서 삼킨 실패도 함께 버린다.",
+      "chosen": true,
+      "why": "버린 사례는 요구사항의 범위 밖이다."
+    }
+  ],
+  "reason": "버린 사례는 요구사항의 범위 밖이기 때문이다.",
+  "issues": [
+    130
+  ],
+  "pulls": [
+    133
+  ]
+}

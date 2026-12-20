@@ -1,0 +1,25 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 353,
+  "date": "2026-12-16",
+  "title": "겹치거나 빈 ID를 빌드 오류로",
+  "question": "ID가 겹치거나 비었거나 줄바꿈이 들면 어떻게 할까?",
+  "decision": "빌드 오류로 막는다.",
+  "by": "maintainer",
+  "topic": "빌드 진단",
+  "round": 351,
+  "background": "검토에서 생성된 ID끼리, 또는 직접 적은 Id와 겹칠 수 있고 빈 Id도 허용된다는 빈틈이 나왔다. ID는 한 줄짜리 리포트와 재현 토큰에 들어간다.",
+  "options": [
+    {
+      "text": "한 컴파일 안에서 ID가 겹치거나, 직접 적은 Id가 비었거나 공백뿐이거나 줄바꿈이 들면 빌드 오류로 한다.",
+      "chosen": true,
+      "why": "ID가 한 줄짜리 리포트와 재현 토큰에 들어가므로 줄바꿈이 있으면 안 된다."
+    }
+  ],
+  "recommended": "세 경우를 모두 빌드 오류로 막는다.",
+  "followed": true,
+  "reason": "리포트와 재현 토큰에서 ID가 깨지지 않게 한다.",
+  "pulls": [
+    72
+  ]
+}

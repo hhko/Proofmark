@@ -1,0 +1,22 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 198,
+  "date": "2026-12-10",
+  "title": "브랜치와 PR로 올리는 첫 제안 철회",
+  "question": "지금 변경을 브랜치로 올릴까?",
+  "decision": "메인테이너가 브랜치 정책부터 되물어 질문을 철회하고 Q201~Q204로 나눠 다시 물었다.",
+  "by": "maintainer",
+  "topic": "GitHub와 협업",
+  "round": 197,
+  "background": "pre-push hook이 main 직접 push를 막게 되어 변경을 브랜치로 올려야 했다. 에이전트가 audit/deterministic-workflow라는 브랜치 이름을 제안하자, 메인테이너가 이름 정책과 브랜치 생명주기가 있는지부터 물었다.",
+  "options": [
+    {
+      "text": "에이전트가 브랜치를 올리고 메인테이너가 GitHub에서 PR을 열고 브랜치 보호를 켜며, 병합은 rebase만 허용한다",
+      "chosen": false,
+      "why": "이름, 생명주기, 병합 방식을 설계하지 않은 안이었고, rebase 병합은 기록한 커밋 해시를 바꾼다"
+    }
+  ],
+  "recommended": "이번 변경부터 브랜치와 PR로 올리고 rebase 병합만 허용한다",
+  "followed": false,
+  "reason": "메인테이너가 브랜치 정책을 본질적인 질문부터 다루자고 해서, 질문을 철회하고 원칙, 이름, 병합, 생명주기로 나눠 다시 물었다."
+}

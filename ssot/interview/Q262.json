@@ -1,0 +1,25 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 262,
+  "date": "2026-12-14",
+  "title": "Spec을 설계의 비교 기준으로",
+  "question": "공허함, 승인, 상태 테스트를 설계할 때 CsCheck Spec을 어떻게 쓸까?",
+  "decision": "비교 기준으로 쓰고, 상태 테스트 기준(stateful.model)에 같은 관문을 더한다.",
+  "by": "maintainer",
+  "topic": "엔진",
+  "round": 256,
+  "background": "CsCheck Spec과 비교하면서, 두 제품이 직접 겹치는 0.7 상태 테스트의 기준에 Proofmark만의 차이가 적혀 있지 않다는 것을 찾았다. Spec을 참고 후보로 적어 두었지만 언제 어느 설계에서 볼지는 정하지 않았다.",
+  "options": [
+    {
+      "text": "공허성 측정, 승인, 명령 모델을 설계할 때 Spec과 비교하고, stateful.model 기준에 상태 property도 같은 관문을 거친다는 조건을 더한다.",
+      "chosen": true,
+      "why": "Spec이 같은 문제를 .NET에서 푼 가장 가까운 사례이고, 기준에 적으면 차이를 실제로 잴 수 있다."
+    }
+  ],
+  "recommended": "세 설계를 시작할 때 Spec과 비교하고, 조사 문서는 첫 설계를 시작할 때 새로 쓰며, 상태 테스트 기준에 같은 관문을 더한다.",
+  "followed": true,
+  "reason": "조사 문서를 지금 쓰면 0.5 전에 낡는다. 상태 property에도 관문을 걸어야 0.7에서 Spec과 다른 점이 계획에 남는다.",
+  "pulls": [
+    17
+  ]
+}

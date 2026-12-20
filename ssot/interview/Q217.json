@@ -1,0 +1,27 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 217,
+  "date": "2026-12-10",
+  "title": "GitHub 설정을 원본으로 두고 대조",
+  "question": "GitHub 저장소 설정의 원본을 어디에 둘까?",
+  "decision": "ssot/github.json에 두고 github check로 대조한다.",
+  "by": "maintainer",
+  "topic": "GitHub와 협업",
+  "round": 214,
+  "background": "브랜치 보호와 병합 방식이 GitHub에만 있고 저장소의 어떤 검사도 읽지 않았다. 누가 설정을 꺼도 알 수 없었다.",
+  "options": [
+    {
+      "text": "기대하는 설정을 ssot/github.json에 두고, github check가 실제 설정과 비교해 기록을 남기며, release check가 그 기록을 마일스톤마다 요구한다",
+      "chosen": true,
+      "why": "설정이 바뀌면 마일스톤을 닫을 때 드러난다"
+    },
+    {
+      "text": "이 검사를 doctor에 넣는다",
+      "chosen": false,
+      "why": "네트워크와 인증이 필요해 같은 저장소 상태에서 같은 판정을 낸다는 원칙을 깬다"
+    }
+  ],
+  "recommended": "설정을 저장소에 선언하고 마일스톤을 닫을 때 대조한다",
+  "followed": true,
+  "reason": "관문을 지키는 설정이 저장소 밖에만 있으면 꺼져도 아무 검사도 알리지 않는다."
+}

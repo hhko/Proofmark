@@ -1,0 +1,33 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 111,
+  "date": "2026-12-09",
+  "title": "NuGet 패키지는 하나로",
+  "question": "패키지를 어떻게 나눌까?",
+  "decision": "Proofmark 패키지 하나에 런타임과 생성기, 분석기를 함께 넣는다.",
+  "by": "maintainer",
+  "topic": "출시와 패키지",
+  "round": 107,
+  "background": "런타임 라이브러리는 net11.0, 소스 생성기와 분석기는 netstandard2.0으로 나뉘게 되어 NuGet 패키지를 몇 개로 낼지 정해야 했다.",
+  "options": [
+    {
+      "text": "Proofmark 패키지 하나에 런타임과 소스 생성기, 분석기를 함께 넣는다.",
+      "chosen": true,
+      "why": "패키지 하나만 참조하면 property ID 생성이 따라온다."
+    },
+    {
+      "text": "런타임과 생성기를 패키지 둘로 나눈다.",
+      "chosen": false,
+      "why": "사용자가 생성기를 빠뜨리는 실수가 생긴다."
+    }
+  ],
+  "recommended": "패키지를 하나로 한다.",
+  "followed": true,
+  "reason": "나누면 생성기를 빠뜨리는 실수가 생기기 때문이다.",
+  "commits": [
+    "1894719"
+  ],
+  "adrs": [
+    "0025"
+  ]
+}

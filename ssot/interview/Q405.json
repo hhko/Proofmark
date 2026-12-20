@@ -1,0 +1,38 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 405,
+  "date": "2026-12-17",
+  "title": "본문을 간결하게 쓰는 규칙 추가",
+  "question": "이슈와 PR의 본문을 간결하게 쓰는 규칙을 어디에 둘까?",
+  "decision": "AGENTS.md에 두고 커밋 본문에도 적용하며, holdout에 계기를 적는다.",
+  "by": "maintainer",
+  "topic": "GitHub와 협업",
+  "round": 404,
+  "background": "이슈와 PR의 본문에 결정 경위와 구현 세부가 섞여 길어졌다. 메인테이너가 전체 이슈의 개선과 함께 재발을 막을 조치를 요청했다.",
+  "options": [
+    {
+      "text": "목표에 직접 닿는 간결한 문장으로 쓰고 경위와 세부는 커밋 본문에 둔다는 규칙을 `AGENTS.md`에 더하고, holdout에 계기를 남긴다.",
+      "chosen": true,
+      "why": "거버넌스 동결 중에도 규칙 문장은 고칠 수 있다."
+    },
+    {
+      "text": "커밋 메시지도 같은 기준으로 간결하게 쓴다.",
+      "chosen": true,
+      "why": "커밋 메시지도 장황해 같은 문제라고 메인테이너가 덧붙였다."
+    },
+    {
+      "text": "본문의 길이를 검사하는 도구를 지금 만든다.",
+      "chosen": false,
+      "why": "도구 변경은 동결 중이고, 문턱값을 근거 없이 정하지 않는다는 규칙도 있어 회고에서 정한다."
+    }
+  ],
+  "recommended": "`AGENTS.md`에 규칙 문장을 더하고 holdout에 계기를 남긴다.",
+  "followed": true,
+  "reason": "같은 문제가 다시 생기지 않게 한다.",
+  "files": [
+    "AGENTS.md"
+  ],
+  "commits": [
+    "3409f51"
+  ]
+}

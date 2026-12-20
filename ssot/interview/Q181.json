@@ -1,0 +1,21 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 181,
+  "date": "2026-12-10",
+  "title": "README에 저장소가 일하는 방식 소개",
+  "question": "README에 저장소가 일하는 방식을 적을까?",
+  "decision": "짧은 절 하나로 적는다.",
+  "by": "maintainer",
+  "topic": "문서와 튜토리얼",
+  "background": "메인테이너가 패키지뿐 아니라 개발 업무도 결정적 체계로 돌아간다는 점을 처음 온 사람에게 그림과 함께 README 후반부에서 소개하자고 했다. README의 첫 독자는 패키지를 쓸 사람이라 분량과 과장이 걱정되었다.",
+  "options": [
+    {
+      "text": "README 후반부에 미션에서 태그까지의 사슬을 그린 Mermaid 그림 하나와 서너 문장을 두고, 자세한 내용은 별도 문서로 연결한다",
+      "chosen": true,
+      "why": "패키지를 쓸 독자를 방해하지 않으면서 패키지의 철학을 실제 작업 방식으로 보여 준다"
+    }
+  ],
+  "recommended": "짧은 절 하나를 더하고 자세한 내용은 docs/how-we-work.md로 보낸다",
+  "followed": true,
+  "reason": "에이전트와 함께 개발하는 저장소가 자신의 주장대로 일한다는 증거가 되고, 기여자는 커밋이 왜 막히는지 미리 알 수 있다."
+}

@@ -1,0 +1,27 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 113,
+  "date": "2026-12-09",
+  "title": "비교표는 원본 JSON에서 생성",
+  "question": "다른 패키지와의 비교표 원본을 어디에 둘까?",
+  "decision": "원본은 ssot/feature-matrix.json에 두고 README의 표는 생성한다.",
+  "by": "maintainer",
+  "topic": "문서와 튜토리얼",
+  "background": "다른 PBT 패키지 17개와 기능을 비교하는 표를 README에 두려는 참이었다. 손으로 쓴 표는 금방 낡고, 조사 문서의 충실·부분·없음 표시는 조사 당시의 판단일 뿐 측정값이 아니었다.",
+  "options": [
+    {
+      "text": "ssot/feature-matrix.json에 기능, 비교 패키지와 버전, 칸마다 수준과 근거를 두고 README 표는 생성하며 doctor가 대조한다. 근거 없는 칸은 허용하지 않는다.",
+      "chosen": true,
+      "why": "손으로 쓴 표와 달리 원본과 어긋나면 검사가 알려 주고, 기존 roadmap render 방식을 그대로 쓸 수 있다."
+    }
+  ],
+  "recommended": "ADR 0010 도구 상한의 두 번째 예외까지 포함해 원본 JSON과 생성 방식을 쓴다.",
+  "followed": true,
+  "reason": "손으로 쓴 표는 금방 낡아 오래 유지되지 않는다.",
+  "files": [
+    "ssot/feature-matrix.json"
+  ],
+  "commits": [
+    "1894719"
+  ]
+}

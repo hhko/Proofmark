@@ -1,0 +1,22 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 206,
+  "date": "2026-12-10",
+  "title": "ADR로 남길 결정의 세 조건",
+  "question": "어떤 결정을 ADR로 쓸까?",
+  "decision": "되돌리기 어렵고, 맥락 없이 보면 놀랍고, 다른 안과 맞바꾼 결정만 쓴다.",
+  "by": "maintainer",
+  "topic": "저장소 운영",
+  "round": 205,
+  "background": "사흘 동안 ADR이 23개 생겼다. 무엇을 ADR로 쓸지 기준이 없어 링크 규칙 같은 작은 조정까지 ADR이 되었다.",
+  "options": [
+    {
+      "text": "되돌리기 어렵고, 맥락을 모르면 놀랍고, 실제로 다른 안과 맞바꾼 결정만 ADR로 쓰고, 하나라도 빠지면 이유를 커밋 본문에 둔다",
+      "chosen": true,
+      "why": "일하는 방식의 작은 조정이 ADR로 늘어나는 것을 막는다"
+    }
+  ],
+  "recommended": "세 조건을 모두 만족할 때만 ADR을 쓰고 이 기준은 리뷰로 지킨다",
+  "followed": true,
+  "reason": "ADR감인지 가르는 기준이 없던 것이 ADR이 빠르게 늘어난 이유라고 보았다."
+}

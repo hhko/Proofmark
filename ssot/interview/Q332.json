@@ -1,0 +1,42 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 332,
+  "date": "2026-12-15",
+  "title": "release check를 SemVer 태그에 맞추기",
+  "question": "release check가 어떤 태그를 마일스톤의 출시로 볼까?",
+  "decision": "v0.1.`<patch>` 형식의 태그로 본다.",
+  "by": "maintainer",
+  "topic": "출시와 패키지",
+  "related": [
+    329,
+    330,
+    331
+  ],
+  "background": "release check는 마일스톤 0.1의 태그를 v0.1로 찾고, 출시 워크플로는 v0.1.0 형식을 요구했다. 어느 태그를 달아도 한쪽이 실패해 0.1을 닫을 수 없었다.",
+  "options": [
+    {
+      "text": "release check가 v0.1.<patch> 형식의 태그 가운데 main에 있는 것을 찾게 고친다.",
+      "chosen": true,
+      "why": "출시 ADR 초안의 태그 규칙과 맞고, 패치 출시도 같은 마일스톤으로 센다."
+    },
+    {
+      "text": "v0.1과 v0.1.0 두 태그를 함께 단다.",
+      "chosen": false,
+      "why": "워크플로가 한 번 실패하고 같은 커밋에 이름이 둘이 된다."
+    },
+    {
+      "text": "워크플로와 버전을 v0.1에 맞춘다.",
+      "chosen": false,
+      "why": "MinVer는 SemVer 태그만 읽으므로 버전의 원본이 둘이 되고, ADR 초안이 이미 기각한 방식이다."
+    }
+  ],
+  "recommended": "동결 예외로 release check를 SemVer 태그에 맞춘다.",
+  "followed": true,
+  "reason": "이미 정한 출시 결정을 그대로 두고, 그 결정을 따르지 못한 검사를 고친다.",
+  "issues": [
+    58
+  ],
+  "pulls": [
+    68
+  ]
+}

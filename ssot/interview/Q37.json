@@ -1,0 +1,36 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 37,
+  "date": "2026-12-08",
+  "title": "로드맵 원본은 JSON, 표는 생성",
+  "question": "로드맵의 원본을 어디에 둘까?",
+  "decision": "ssot/roadmap.json을 원본으로 하고 roadmap.md의 표는 생성한다.",
+  "by": "maintainer",
+  "topic": "저장소 운영",
+  "round": 31,
+  "related": [
+    25,
+    31
+  ],
+  "background": "당시 ssot/roadmap.md는 손으로 쓴 원본이었다. 메인테이너가 로드맵도 구조화된 원본에서 문서를 결정적으로 생성하자고 제안하고, 이미 그런 상태인지 물었다.",
+  "options": [
+    {
+      "text": "roadmap.json과 release-criteria.json을 원본으로 두고 roadmap.md는 사람이 쓴 문장과 생성한 표로 구성한다.",
+      "chosen": true,
+      "why": "데이터는 도구로 검사하고 문장은 사람이 편하게 쓰고 리뷰한다."
+    },
+    {
+      "text": "문장까지 모두 JSON에 넣는다.",
+      "chosen": false,
+      "why": "쓰기와 리뷰가 불편해진다."
+    },
+    {
+      "text": "앞서 정한 대로 0.1에 착수할 때 전환한다.",
+      "chosen": false,
+      "why": "실험 결과를 이 형식으로 기록해야 하므로 실험보다 먼저 바꾸는 편이 맞다."
+    }
+  ],
+  "recommended": "JSON 두 개를 원본으로 두고 roadmap.md는 부분 생성하며, 실험보다 먼저 전환한다.",
+  "followed": true,
+  "reason": "사실 하나를 파일 하나에만 두고 문서의 표가 원본과 일치하는지 도구로 검사할 수 있다."
+}

@@ -1,0 +1,26 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 410,
+  "date": "2026-12-17",
+  "title": "red가 없는 property의 다음 할 일 안내",
+  "question": "red가 없는 property에 무엇을 안내할까?",
+  "decision": "report가 다음 할 일을 알려 주고 튜토리얼에 예를 싣는다.",
+  "by": "maintainer",
+  "topic": "CLI와 리포트",
+  "background": "기본값을 돌려주는 stub에서 우연히 통과하는 property는 red를 얻지 못해, 구현한 뒤에도 '증명 아님'과 종료 코드 2로 남는다고 메인테이너가 지적했다. 그 property를 어기는 stub으로 바꾸면 red를 얻을 수 있지만, 이 방법을 안내하는 곳이 없었다.",
+  "options": [
+    {
+      "text": "판정은 그대로 두고, `report`가 다음 할 일을 한 줄로 알리며 튜토리얼에 두 번째 stub의 예를 싣는다.",
+      "chosen": true,
+      "why": "판정을 받은 사람이 다음에 할 일을 알게 된다."
+    },
+    {
+      "text": "이런 property를 '증명됨'으로 바꾼다.",
+      "chosen": false,
+      "why": "stub과 올바른 구현을 가려내지 못한 property라 잘못된 통과가 된다."
+    }
+  ],
+  "recommended": "안내 줄은 #52에서, 튜토리얼의 절은 #53에서 넣는다.",
+  "followed": true,
+  "reason": "'증명 아님'은 정직한 판정이고, 빠져 있던 것은 사용자가 다음에 무엇을 할지 아는 길이다."
+}

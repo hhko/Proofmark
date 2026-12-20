@@ -1,0 +1,30 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 382,
+  "date": "2026-12-16",
+  "title": "남은 진단 빈틈을 #38의 하위 이슈로",
+  "question": "남은 빈틈을 어떤 이슈로 넘길까?",
+  "decision": "#38의 하위 이슈 하나(#77)로 넘긴다.",
+  "by": "maintainer",
+  "topic": "GitHub와 협업",
+  "round": 381,
+  "related": [
+    373,
+    378
+  ],
+  "background": "#50의 마지막 빈틈 점검이 끝난 뒤에도 막지 못한 변형이 남았다. 매개변수 테스트에 붙인 `[Proposition]`의 진단, 기다리지 않은 지역 변수, 실행할 때의 안전 장치 등이었다.",
+  "options": [
+    {
+      "text": "남은 항목을 #38의 하위 이슈 하나로 만들고, 우선순위가 높음과 중간인 것만 완료 조건으로 둔다.",
+      "chosen": true
+    }
+  ],
+  "recommended": "이슈 하나로 만들어 #38을 수락하기 전에 진행하고, 우선순위가 낮은 항목과 기록할 항목은 범위 밖에 적는다.",
+  "followed": true,
+  "issues": [
+    77
+  ],
+  "pulls": [
+    72
+  ]
+}

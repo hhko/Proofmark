@@ -1,0 +1,32 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 422,
+  "date": "2026-12-18",
+  "title": "튜토리얼과 예제의 배치와 역할",
+  "question": "튜토리얼과 예제를 어디에 어떻게 나눠 둘까?",
+  "decision": "tutorials/`<ID>`/에 글과 코드를 함께 두고 마일스톤 튜토리얼과 기능 튜토리얼로 나누며, examples/는 통합 예제로 쓴다.",
+  "by": "maintainer",
+  "topic": "문서와 튜토리얼",
+  "amends": [
+    420
+  ],
+  "background": "튜토리얼의 글은 `docs/tutorials/`에, 코드는 `examples/`에 있어 하나를 고치면 다른 폴더까지 고쳐야 했다. 메인테이너가 예제는 전체 기능의 활용, 튜토리얼은 기능 단위 학습으로 구분하고 함께 바뀌는 파일을 가까이 두자고 제안했다.",
+  "options": [
+    {
+      "text": "`tutorials/<ID>/`에 글과 코드를 함께 두고 마일스톤 튜토리얼과 기능 튜토리얼로 나누며, `examples/<앱>/`은 기능을 모두 쓰는 통합 예제로 둔다.",
+      "chosen": true,
+      "why": "함께 바뀌는 것을 함께 두는 원칙에 맞고, 독자가 폴더 하나에서 글과 실행되는 코드를 본다."
+    },
+    {
+      "text": "기능별 가이드를 `docs/guides/`에 따로 둔다.",
+      "chosen": false,
+      "why": "가이드가 기능 튜토리얼이 되므로 그 폴더를 만들지 않는다."
+    }
+  ],
+  "recommended": "메인테이너의 제안대로 나누고, 용어집에 Tutorial과 Example을 이 뜻으로 정의한다.",
+  "followed": true,
+  "reason": "파일의 위치는 무엇과 함께 바뀌는지로 정한다는 ADR 0007과 맞다.",
+  "issues": [
+    90
+  ]
+}

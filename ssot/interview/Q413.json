@@ -1,0 +1,24 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 413,
+  "date": "2026-12-18",
+  "title": "컴파일러 오류가 있으면 PMG003은 생략",
+  "question": "컴파일러 오류가 이미 원인을 설명할 때도 PMG003을 낼까?",
+  "decision": "내지 않는다.",
+  "by": "maintainer",
+  "topic": "빌드 진단",
+  "background": "`Prop.Check(...)`에서 `using Proofmark;`가 빠지면 호출이 없다는 진단 PMG003이 나오지 않는다. 그런데 `using static Proofmark.Prop;`가 빠진 `Check(...)`에는 컴파일러 오류 CS0103과 PMG003이 함께 나와 두 경우의 동작이 달랐다.",
+  "options": [
+    {
+      "text": "컴파일러 오류가 호출이 없는 이유를 이미 설명하면 PMG003을 내지 않는다.",
+      "chosen": true,
+      "why": "PMG003이 함께 나오면 에이전트가 `Prop.Check`를 하나 더 써 넣을 수 있다."
+    }
+  ],
+  "recommended": "이 경우에도 PMG003을 내지 않는다.",
+  "followed": true,
+  "reason": "원인은 컴파일러 오류가 이미 설명하고, 빌드가 실패한 상태라 잘못된 통과가 날 일도 없다.",
+  "pulls": [
+    88
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 66,
+  "date": "2026-12-08",
+  "title": "ADR 주제 목록을 등록할지",
+  "question": "ADR의 주제 목록을 등록해 관리할까?",
+  "decision": "단편적인 개선이라며 본질부터 다시 보자고 했고, Q79에서 주제 필드를 없앴다.",
+  "by": "maintainer",
+  "topic": "저장소 운영",
+  "round": 65,
+  "background": "ADR 머리말의 topics가 자유 문자열이라 identifiers와 identifier, engine과 shrinking처럼 표기와 층위가 갈라졌다. 주제별 현재 결정 색인이 이 값에 기대므로 표기가 흩어지면 색인도 망가진다.",
+  "options": [
+    {
+      "text": "쓸 수 있는 주제를 ssot/item-types.json에 등록하고, 등록하지 않은 주제는 refs check가 거부한다.",
+      "chosen": false,
+      "why": "메인테이너가 이 라운드 전체를 단편적인 개선으로 보고 근본 질문부터 다시 하자고 했다."
+    }
+  ],
+  "recommended": "지금 쓰는 주제 11개를 정리해 목록으로 등록한다.",
+  "followed": false,
+  "reason": "개별 문제를 하나씩 고치지 말고 번호 체계의 배경과 관계, 장기 운영 자료부터 다시 확인하기로 했다."
+}

@@ -1,0 +1,22 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 233,
+  "date": "2026-12-10",
+  "title": "첫 마일스톤에 얇은 증명 판정 기준 추가",
+  "question": "첫 마일스톤에서 증명 판정을 어떻게 잴까?",
+  "decision": "얇은 증명 판정을 재는 기준 crit:flow.thin-verdict를 더한다.",
+  "by": "maintainer",
+  "topic": "증거와 판정",
+  "round": 231,
+  "background": "0.1의 목표는 red에서 green을 거쳐 리포트로 증명하는 것인데, 0.1의 출시 기준 가운데 red 기록이나 증명됨 판정을 보는 것이 하나도 없었다.",
+  "options": [
+    {
+      "text": "red 없이 통과하면 증명 아님, 검사를 한 번도 하지 않으면 거부, red 다음에 green이면 증명됨이라는 세 사례로 판정하는 기준을 둔다",
+      "chosen": true,
+      "why": "0.1의 목표가 처음부터 끝까지 이어졌는지를 직접 확인한다"
+    }
+  ],
+  "recommended": "얇은 증명 판정 기준을 0.1에 새로 두고, 깊은 공허성 검사와 red 증명은 뒤 마일스톤에 둔다",
+  "followed": true,
+  "reason": "목표를 재는 기준이 없으면 목표를 이루지 못해도 마일스톤이 닫힐 수 있다."
+}

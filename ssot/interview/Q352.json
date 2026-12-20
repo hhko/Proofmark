@@ -1,0 +1,30 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 352,
+  "date": "2026-12-16",
+  "title": "상속되는 자리의 [Proposition] 금지",
+  "question": "파생 클래스 여럿이 실행할 수 있는 자리의 [Proposition]을 막을까?",
+  "decision": "빌드 오류로 막는다.",
+  "by": "maintainer",
+  "topic": "빌드 진단",
+  "round": 351,
+  "background": "추상 base 클래스에 둔 [Proposition]을 파생 클래스 여럿이 실행하면 ID, seed, 회귀 기억을 함께 쓰게 된다는 빈틈이 검토에서 나왔다.",
+  "options": [
+    {
+      "text": "abstract 클래스, 제네릭 클래스, 같은 컴파일 안에 파생 클래스가 있는 클래스의 [Proposition]을 빌드 오류로 막고, 다른 어셈블리의 파생은 문서에 적는다.",
+      "chosen": true,
+      "why": "생성기가 볼 수 있는 범위에서 ID를 함께 쓰는 일을 막는다."
+    },
+    {
+      "text": "파생 클래스마다 다른 ID를 준다.",
+      "chosen": false,
+      "why": "호출 지점이 하나라서 실행할 때 형식을 섞어야 한다."
+    }
+  ],
+  "recommended": "파생 클래스 여럿이 실행할 수 있는 자리를 빌드 오류로 막는다.",
+  "followed": true,
+  "reason": "서로 다른 실행이 같은 ID와 seed, 회귀 기억을 쓰는 것을 막는다.",
+  "pulls": [
+    72
+  ]
+}

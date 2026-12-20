@@ -1,0 +1,27 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 77,
+  "date": "2026-12-08",
+  "title": "대체·보완 관계는 새 ADR에만",
+  "question": "ADR 사이의 대체와 보완 관계를 어디에 적을까?",
+  "decision": "새 ADR에만 적고 옛 ADR의 표시는 도구가 만든다.",
+  "by": "maintainer",
+  "topic": "저장소 운영",
+  "round": 76,
+  "background": "ADR 사이의 대체와 보완 관계를 옛 ADR의 머리말에 적고 있었다. 이 방식은 ADR을 동결한 뒤에도 옛 파일을 고쳐야 한다는 모순이 있었다.",
+  "options": [
+    {
+      "text": "새 ADR에 supersedes와 amends를 적고, 옛 ADR의 상태와 배너는 도구가 생성한다.",
+      "chosen": true,
+      "why": "IETF 방식과 같고, 사람이 동결된 파일을 고치지 않아도 된다."
+    },
+    {
+      "text": "지금처럼 옛 ADR에 superseded-by와 amended-by를 적는다.",
+      "chosen": false,
+      "why": "동결된 파일을 고쳐야 한다."
+    }
+  ],
+  "recommended": "관계는 새 ADR에만 쓰고 옛 ADR의 표시는 생성한다.",
+  "followed": true,
+  "reason": "옛 ADR을 동결하려면 관계를 새 기록 쪽에만 적어야 한다."
+}

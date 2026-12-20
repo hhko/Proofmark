@@ -1,0 +1,32 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 190,
+  "date": "2026-12-10",
+  "title": "pre-commit과 CI를 바른 대상에 세우기",
+  "question": "관문을 어디에 세울까?",
+  "decision": "pre-commit은 스테이징한 내용을 검사하고, main에 바로 push하지 않고 PR로 올린다.",
+  "by": "maintainer",
+  "topic": "GitHub와 협업",
+  "round": 188,
+  "background": "pre-commit이 스테이징한 내용이 아니라 작업 트리를 검사해서, 일부만 스테이징한 커밋은 깨져 있어도 통과했다. CI는 main에 push한 뒤에 돌아 아무것도 막지 못했고, 이 저장소에는 병합이 한 번도 없었다.",
+  "options": [
+    {
+      "text": "pre-commit은 인덱스를 임시 폴더로 꺼내 스테이징한 내용을 검사한다",
+      "chosen": true,
+      "why": "커밋될 내용 자체를 검사해야 깨진 커밋을 막는다"
+    },
+    {
+      "text": "main에 바로 push하지 않고 브랜치에서 PR을 열며 CI 통과를 필수 조건으로 건다",
+      "chosen": true,
+      "why": "병합이라는 사건이 실제로 생기고 CI가 진짜 관문이 된다"
+    },
+    {
+      "text": "main 직접 push를 유지하고 doctor가 마지막 CI의 실패를 알려 준다",
+      "chosen": false,
+      "why": "막지는 못하고 사후에 알 뿐이다"
+    }
+  ],
+  "recommended": "pre-commit은 인덱스로 바꾸고, push는 PR과 필수 CI를 거치게 한다",
+  "followed": true,
+  "reason": "관문이 엉뚱한 대상을 보거나 일이 끝난 뒤에 돌면 아무것도 막지 못한다."
+}

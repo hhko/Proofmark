@@ -1,0 +1,22 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 200,
+  "date": "2026-12-10",
+  "title": "거버넌스 상한의 예외로 이번 작업을 인정",
+  "question": "이번 변경을 운영 체계 상한의 예외로 둘까?",
+  "decision": "예외로 두고 이유를 ADR 0019에 적는다.",
+  "by": "maintainer",
+  "topic": "저장소 운영",
+  "round": 197,
+  "background": "ADR 0010은 첫 마일스톤까지 새 거버넌스 도구를 만들지 않는다고 정했는데, 업무 체계의 허점을 막은 이번 작업이 그 상한을 넘었다. 에이전트는 이를 ADR 0019에 예외로 적고 받아들일지 물었다.",
+  "options": [
+    {
+      "text": "이번 결정을 ADR 0010의 예외로 받아들이고 이유를 ADR 0019에 남긴다",
+      "chosen": true,
+      "why": "업무 체계의 거짓 green을 미루면 그 위에 쌓이는 판정이 모두 흔들린다"
+    }
+  ],
+  "recommended": "예외를 받아들인다",
+  "followed": true,
+  "reason": "업무 체계 안의 거짓 green은 제품 측정의 거짓 green과 같은 종류의 문제라고 보았다."
+}

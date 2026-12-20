@@ -1,0 +1,25 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 459,
+  "date": "2026-12-20",
+  "title": "본문의 단언은 NUnit 횟수에서 제외",
+  "question": "본문 안의 단언이 NUnit의 단언 횟수에 들지 않아도 되는가?",
+  "decision": "들지 않아도 된다. 축소 시도까지 센 수는 뜻이 없다.",
+  "by": "delegated",
+  "topic": "엔진",
+  "background": "사례마다 NUnit의 기록을 떼어 놓으면, 본문 안의 단언이 NUnit이 결과에 보이는 단언 횟수(`asserts`)에 들지 않는다. 이를 받아들일지 정해야 했다.",
+  "options": [
+    {
+      "text": "본문 안의 단언이 횟수에 들지 않는 것을 받아들인다.",
+      "chosen": true,
+      "why": "축소하며 시도한 단언까지 센 수는 뜻이 없다."
+    }
+  ],
+  "reason": "축소하며 시도한 것까지 센 횟수는 뜻이 없기 때문이다.",
+  "issues": [
+    130
+  ],
+  "pulls": [
+    133
+  ]
+}

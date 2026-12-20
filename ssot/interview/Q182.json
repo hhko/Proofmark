@@ -1,0 +1,22 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 182,
+  "date": "2026-12-10",
+  "title": "일하는 방식을 설명하는 문서 신설",
+  "question": "일하는 방식을 설명하는 문서를 따로 둘까?",
+  "decision": "docs/how-we-work.md를 새로 쓴다.",
+  "by": "maintainer",
+  "topic": "문서와 튜토리얼",
+  "round": 181,
+  "background": "README에는 일하는 방식을 짧게만 적기로 제안했으므로 자세한 흐름을 담을 곳이 필요했다. 처음 온 사람은 커밋이 왜 막혔는지, 생성된 표를 왜 직접 고치면 안 되는지를 먼저 겪는다.",
+  "options": [
+    {
+      "text": "docs/how-we-work.md를 새로 써서 받기, 일하기, 결정하기, 마일스톤 닫기 순서로 설명하고 결정적인 것과 아닌 것을 표로 둔다",
+      "chosen": true,
+      "why": "처음 온 사람이 겪는 순서로 답을 미리 줄 수 있다"
+    }
+  ],
+  "recommended": "docs/how-we-work.md를 새로 쓴다",
+  "followed": true,
+  "reason": "README를 짧게 유지하면서 기여자에게 필요한 설명을 주고, 검사와 판정만 결정적이라는 경계를 분명히 적기 위해서다."
+}

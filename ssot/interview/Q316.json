@@ -1,0 +1,31 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 316,
+  "date": "2026-12-14",
+  "title": "진척은 이슈 보기에서 읽기",
+  "question": "마일스톤의 진척을 어디서 읽을까?",
+  "decision": "진척은 GitHub의 이슈 보기에서 읽고, 닫을 수 있는지는 release check로 판정한다.",
+  "by": "maintainer",
+  "topic": "GitHub와 협업",
+  "round": 313,
+  "amends": [
+    301
+  ],
+  "background": "마일스톤에 병합한 PR만 쌓일 때는 GitHub의 완료 비율이 의미가 없어 진척을 release check로 읽기로 했었다. 이슈를 목표 항목에서 만들기로 하자 닫힌 이슈의 비율이 의미를 갖게 되었다.",
+  "options": [
+    {
+      "text": "진척은 Project의 이슈 보기에서 읽고, 판정의 원본은 release check로 두며, 이슈를 닫았는데 항목이 남아 있으면 다시 연다.",
+      "chosen": true,
+      "why": "이슈가 목표 항목에서 나오므로 닫힌 이슈의 비율이 목표의 진척을 나타낸다."
+    }
+  ],
+  "recommended": "진척은 PR을 뺀 이슈 보기에서 읽고, 판정은 release check에 맡긴다.",
+  "followed": true,
+  "reason": "보기 쉬운 진척과 도구의 판정을 나누고, 둘이 어긋나면 판정을 따른다.",
+  "pulls": [
+    28
+  ],
+  "files": [
+    "docs/how-we-work.md"
+  ]
+}

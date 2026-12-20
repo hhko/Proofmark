@@ -1,0 +1,27 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 103,
+  "date": "2026-12-09",
+  "title": "옛 문법 검사를 만들 곳",
+  "question": "옛 문법을 찾는 검사를 도구 명령으로 만들까?",
+  "decision": "그렇게 하기로 했다가 Q106에서 Roslyn 분석기로 바꿨다.",
+  "by": "maintainer",
+  "topic": "빌드 진단",
+  "round": 102,
+  "background": "C# 14와 15의 새 문법 가운데 일부는 기존 분석기가 없어 구문 트리를 읽는 자체 규칙이 필요했다. 이 규칙을 Roslyn 분석기로 만들지 저장소 도구의 명령으로 만들지 정해야 했고, 분석기는 netstandard2.0을 대상으로 해야 해서 net11.0만 쓴다는 결정과 충돌했다.",
+  "options": [
+    {
+      "text": "Roslyn 분석기 프로젝트로 만든다.",
+      "chosen": false,
+      "why": "IDE와 컴파일에서 바로 보이지만 netstandard2.0 예외가 필요하고 만드는 비용이 크다."
+    },
+    {
+      "text": "저장소 도구에 csharp check 명령을 두고 doctor와 커밋 hook에 넣으며, 오탐이 있거나 엔진 설계를 미리 정하는 규칙 둘은 뒤로 미룬다.",
+      "chosen": true,
+      "why": "net11.0 원칙을 지키고 기존 검사 체계를 그대로 쓴다."
+    }
+  ],
+  "recommended": "저장소 도구의 명령으로 만든다.",
+  "followed": true,
+  "reason": "대상 프레임워크 원칙을 지키면서 규칙마다 위반과 통과 사례를 두는 기존 방식을 쓸 수 있다. 메인테이너는 동의하면서 netstandard2.0과 net11.0을 함께 쓰는 안의 의견도 물었다."
+}

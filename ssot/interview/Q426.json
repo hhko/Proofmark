@@ -1,0 +1,29 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 426,
+  "date": "2026-12-19",
+  "title": "매개변수가 있는 [Proposition] 막기",
+  "question": "매개변수가 있는 테스트 메서드의 [Proposition]을 무엇으로 가려 막을까?",
+  "decision": "특성 이름이 아니라 매개변수로 가려 빌드 오류로 막고, CancellationToken만 허용한다.",
+  "by": "delegated",
+  "topic": "빌드 진단",
+  "background": "Proofmark는 테스트 메서드에 `[Proposition]`을 붙이고 그 안에서 `Prop.Check`를 불러 property 하나를 검사한다. `[Theory]`나 `[TestCase]` 같은 매개변수 테스트에 이 특성을 붙이면 행마다 같은 property ID로 돌아, 남은 증거가 어느 행의 것인지 가르지 못한다.",
+  "options": [
+    {
+      "text": "메서드에 매개변수가 있으면 빌드 오류로 막고, 프레임워크가 넣는 `CancellationToken`만 허용한다.",
+      "chosen": true,
+      "why": "행마다 같은 ID로 돌면 증거가 행을 가르지 못한다."
+    },
+    {
+      "text": "`[Theory]`, `[DataRow]`, `[TestCase]` 같은 특성 이름으로 가린다.",
+      "chosen": false
+    }
+  ],
+  "reason": "매개변수 테스트는 모든 행이 같은 ID로 돌아 증거가 행을 가르지 못하기 때문이다.",
+  "issues": [
+    77
+  ],
+  "pulls": [
+    101
+  ]
+}

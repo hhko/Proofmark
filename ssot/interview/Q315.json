@@ -1,0 +1,26 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 315,
+  "date": "2026-12-14",
+  "title": "PR 하나에 이슈 하나",
+  "question": "이슈와 PR을 어떻게 짝지을까?",
+  "decision": "PR 하나가 이슈 하나를 닫는다.",
+  "by": "maintainer",
+  "topic": "GitHub와 협업",
+  "round": 313,
+  "background": "마일스톤의 일을 이슈로 미리 정의하기로 하면서 PR과 이슈를 어떻게 짝지을지 정해야 했다.",
+  "options": [
+    {
+      "text": "PR 하나가 이슈나 하위 이슈 하나를 닫고 이슈 없는 PR은 두지 않으며, 동결 예외도 그 버그가 막는 목표 항목의 하위 이슈로 만든다.",
+      "chosen": true
+    }
+  ],
+  "recommended": "PR 하나가 이슈 하나를 닫게 한다.",
+  "followed": true,
+  "pulls": [
+    28
+  ],
+  "files": [
+    "AGENTS.md"
+  ]
+}

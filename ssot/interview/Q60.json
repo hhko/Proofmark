@@ -1,0 +1,21 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 60,
+  "date": "2026-12-08",
+  "title": "제품 식별자는 별도 ADR로 먼저",
+  "question": "제품이 쓰는 식별자도 같은 결정에 넣을까?",
+  "decision": "별도 ADR로 나누고 엔진 API보다 먼저 정한다.",
+  "by": "maintainer",
+  "topic": "증거와 판정",
+  "round": 54,
+  "background": "식별자 논의가 ADR, 실험 같은 저장소 운영 항목에 머물러 있었는데, 독립 반박에서 사용자에게 보이는 제품 식별자가 빠졌다는 지적이 나왔다. 재현 토큰과 회귀 기억은 0.1 출시 기준에 이미 들어 있었다.",
+  "options": [
+    {
+      "text": "property ID, 회귀 기억 키, 재현 토큰, 리포트 ID, [Covers] 문자열을 다루는 ADR을 0.1 엔진 API 전에 별도 라운드로 정하고 같은 원칙을 적용한다.",
+      "chosen": true
+    }
+  ],
+  "recommended": "0.1 엔진 API 전에 별도 라운드로 정한다.",
+  "followed": true,
+  "reason": "재현 토큰과 회귀 기억이 0.1 기준이므로 엔진 API보다 먼저 정해야 한다."
+}

@@ -1,0 +1,15 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 475,
+  "date": "2026-12-20",
+  "question": "무효가 된 뒤 stub으로 되돌려 다시 얻은 red를 무엇으로 기록할까?",
+  "decision": "구현이 이미 있으므로 retrofit을 표시하게 안내하고, `proofmark test --record`도 `--retrofit`을 받는다.",
+  "by": "delegated",
+  "topic": "증거와 판정",
+  "issues": [
+    143
+  ],
+  "adrs": [
+    "0023"
+  ]
+}

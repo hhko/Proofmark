@@ -1,0 +1,28 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 114,
+  "date": "2026-12-09",
+  "title": "비교표의 우리 열은 기준 결과로 계산",
+  "question": "비교표의 \"Proofmark 지금\" 열을 어떻게 채울까?",
+  "decision": "손으로 쓰지 않고 출시 기준의 결과에서 계산한다.",
+  "by": "maintainer",
+  "topic": "문서와 튜토리얼",
+  "round": 113,
+  "background": "비교표에는 Proofmark가 지금 어디까지 왔는지 보이는 열이 필요했다. 당시 제품 코드는 한 줄도 없었고, 손으로 적으면 측정이 아니라 판단이 된다.",
+  "options": [
+    {
+      "text": "기능마다 출시 기준을 연결하고 results/에 통과로 기록된 정도로 수준을 계산하며, 1.0 목표 열은 roadmap.json의 마일스톤에서 가져온다.",
+      "chosen": true,
+      "why": "우리 칸이 판단이 아니라 측정에서 나온다."
+    }
+  ],
+  "recommended": "우리 열을 손으로 쓰지 않고 출시 기준의 결과에서 계산한다.",
+  "followed": true,
+  "reason": "우리 칸이 판단이 아니라 측정에서 나오게 하려는 것이다.",
+  "commits": [
+    "1894719"
+  ],
+  "adrs": [
+    "0013"
+  ]
+}

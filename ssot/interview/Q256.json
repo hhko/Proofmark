@@ -1,0 +1,25 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 256,
+  "date": "2026-12-14",
+  "title": "\"명제\"를 property의 이름으로만 쓸지",
+  "question": "\"명제\"를 property를 부르는 말로만 쓸까?",
+  "decision": "권고에 답하면서 이름 자체를 되물어 바로 반영하지 않고 Q264에서 낱말을 다시 나눴다.",
+  "by": "maintainer",
+  "topic": "용어",
+  "background": "특성 이름이 [Proposition]이 된 뒤, 외부 피드백은 property 위에 승인 단위인 Proposition 층을 따로 두자고 제안했다. 한 단어가 property와 그 위의 층을 함께 가리키면 무엇을 승인했는지 흐려질 수 있었다.",
+  "options": [
+    {
+      "text": "\"명제\"는 [Proposition]이 붙는 property를 부르는 이름으로만 쓰고, 승인 단위의 역할은 요구사항이 맡는다.",
+      "chosen": false,
+      "why": "메인테이너가 property와 다른 낱말을 쓰면 혼란이 커지지 않는지 되물어, 이름 문제와 묶어 다시 묻기로 했다."
+    },
+    {
+      "text": "특성 이름을 [Property]로 하고 이름이 겹치면 네임스페이스로 푼다.",
+      "chosen": false,
+      "why": "메인테이너가 물은 안이며, 이 답에서는 정하지 않고 다음 질문으로 넘겼다."
+    }
+  ],
+  "recommended": "\"명제\"를 property의 이름으로만 쓰고 별도의 Proposition 층은 만들지 않는다.",
+  "followed": false
+}

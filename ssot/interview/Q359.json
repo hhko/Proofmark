@@ -1,0 +1,30 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 359,
+  "date": "2026-12-16",
+  "title": "interceptor가 부를 엔진 진입점의 공개 방식",
+  "question": "interceptor가 부르는 진입점을 어떻게 공개할까?",
+  "decision": "공개로 두되 편집기 제안에서 숨긴다.",
+  "by": "maintainer",
+  "topic": "엔진",
+  "round": 358,
+  "background": "interceptor 코드는 사용자 어셈블리 안에 생성되므로 엔진의 internal `Check`를 부를 수 없다. 생성 코드가 부를 수 있는 진입점을 어떤 방식으로 둘지 정해야 했다.",
+  "options": [
+    {
+      "text": "`[EditorBrowsable(Never)]`를 붙인 공개 진입점을 두고, 생성 코드만 부른다고 문서에 적는다.",
+      "chosen": true,
+      "why": "`PropertyRegistry`가 이미 같은 방식이고, 계약이 공개 API 목록에 드러난다."
+    },
+    {
+      "text": "`UnsafeAccessor`로 internal 메서드를 부른다.",
+      "chosen": false,
+      "why": "접근 제한을 우회하므로 엔진의 내부 이름이 사실상 계약이 된다."
+    }
+  ],
+  "recommended": "편집기 제안에서 숨긴 공개 진입점을 둔다.",
+  "followed": true,
+  "reason": "기존 `PropertyRegistry`와 방식이 같고, 계약이 공개 API 목록에 보인다.",
+  "pulls": [
+    72
+  ]
+}

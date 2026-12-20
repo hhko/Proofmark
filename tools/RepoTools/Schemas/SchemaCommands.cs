@@ -6,7 +6,7 @@ using RepoTools.Core;
 namespace RepoTools.Schemas;
 
 /// <summary>
-/// ssot validate: 원본 JSON(ssot/*.json, experiment.json)을 각자의 "$schema"가 가리키는 스키마로 검증한다.
+/// ssot validate: 원본 JSON(ssot/*.json, experiment.json, 그리고 interview check가 넘기는 결정)을 각자의 "$schema"가 가리키는 스키마로 검증한다.
 /// 외부 패키지 없이 우리 스키마가 실제로 쓰는 키워드만 구현한다. 모르는 키워드를 만나면 조용히 넘기지 않고 오류로 보고한다
 /// (스키마에 새 키워드를 쓰면 여기를 먼저 넓혀야 한다).
 /// </summary>
@@ -28,31 +28,37 @@ internal static class SchemaCommands
             .ToList();
         foreach (var rel in instances)
         {
-            using var doc = Parse(rel, problems);
-            if (doc is null) continue;
-            if (doc.RootElement.ValueKind != JsonValueKind.Object || !doc.RootElement.TryGetProperty("$schema", out var s) || s.ValueKind != JsonValueKind.String)
-            {
-                problems.Add(Msg.T("schema.missingSchema", ("rel", rel)));
-                continue;
-            }
-            var schemaPath = Repo.Rel(Path.GetFullPath(Path.Combine(Path.GetDirectoryName(Repo.P(rel))!, s.GetString()!)));
-            if (!schemaPath.StartsWith("ssot/schemas/", StringComparison.Ordinal) || !File.Exists(Repo.P(schemaPath)))
-            {
-                problems.Add(Msg.T("schema.badSchemaPath", ("rel", rel), ("p", s.GetString())));
-                continue;
-            }
-            using var schema = Parse(schemaPath, problems);
-            if (schema is null) continue;
-            Check(schema.RootElement, doc.RootElement, "$", rel, schemaPath, problems);
+            CheckText(rel, File.ReadAllText(Repo.P(rel)), problems);
         }
         foreach (var p in problems) Console.WriteLine("✗ " + p);
         Console.WriteLine(problems.Count == 0 ? Msg.T("schema.ok", ("instancesCount", instances.Count)) : Msg.T("schema.problems", ("problemsCount", problems.Count)));
         return problems.Count == 0 ? 0 : 1;
     }
 
-    static JsonDocument? Parse(string rel, List<string> problems)
+    /// <summary>원본 하나(저장소 경로와 내용)를 자기 $schema로 검증한다. 인터뷰 결정(ssot/interview/)은 interview check가 이것으로 본다.</summary>
+    internal static void CheckText(string rel, string text, List<string> problems)
     {
-        try { return JsonDocument.Parse(File.ReadAllText(Repo.P(rel)), new() { CommentHandling = JsonCommentHandling.Skip }); }
+        using var doc = Parse(rel, text, problems);
+        if (doc is null) return;
+        if (doc.RootElement.ValueKind != JsonValueKind.Object || !doc.RootElement.TryGetProperty("$schema", out var s) || s.ValueKind != JsonValueKind.String)
+        {
+            problems.Add(Msg.T("schema.missingSchema", ("rel", rel)));
+            return;
+        }
+        var schemaPath = Repo.Rel(Path.GetFullPath(Path.Combine(Path.GetDirectoryName(Repo.P(rel))!, s.GetString()!)));
+        if (!schemaPath.StartsWith("ssot/schemas/", StringComparison.Ordinal) || !File.Exists(Repo.P(schemaPath)))
+        {
+            problems.Add(Msg.T("schema.badSchemaPath", ("rel", rel), ("p", s.GetString())));
+            return;
+        }
+        using var schema = Parse(schemaPath, File.ReadAllText(Repo.P(schemaPath)), problems);
+        if (schema is null) return;
+        Check(schema.RootElement, doc.RootElement, "$", rel, schemaPath, problems);
+    }
+
+    static JsonDocument? Parse(string rel, string text, List<string> problems)
+    {
+        try { return JsonDocument.Parse(text, new() { CommentHandling = JsonCommentHandling.Skip }); }
         catch (JsonException e) { problems.Add(Msg.T("schema.badJson", ("rel", rel), ("message", e.Message))); return null; }
     }
 

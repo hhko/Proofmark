@@ -1,0 +1,21 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 126,
+  "date": "2026-12-09",
+  "title": "커밋 메시지 형식을 hook으로 검사",
+  "question": "커밋 메시지 형식을 커밋할 때 막을까?",
+  "decision": "commit-msg hook과 commits check로 검사한다.",
+  "by": "maintainer",
+  "topic": "저장소 운영",
+  "background": "커밋 제목은 영어, 본문은 한국어로 쓰고 옛 커밋에도 적용하라는 요청과, 규칙을 결정적으로 지키게 하자는 의견이 있었다. 당시에는 pre-commit hook만 있어 커밋 메시지는 리뷰로만 지켰고, 점검해 보니 26개 중 25개의 본문이 영어였다.",
+  "options": [
+    {
+      "text": "hooks install이 commit-msg hook도 설치하고, commits check가 제목 형식, 본문 줄바꿈, 본문 언어를 검사한다. 명령형인지와 무엇과 왜를 썼는지는 리뷰로 남긴다.",
+      "chosen": true,
+      "why": "기계로 판정할 수 있는 규칙은 도구로 옮길 수 있다."
+    }
+  ],
+  "recommended": "commit-msg hook과 commits check 명령을 만들고 규칙 원본은 도구가 갖는다.",
+  "followed": true,
+  "reason": "리뷰로만 지키던 규칙 가운데 기계로 판정할 수 있는 것을 결정적으로 막기 위해서다."
+}

@@ -1,0 +1,28 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 377,
+  "date": "2026-12-16",
+  "title": "문장 람다 안에서 버린 Task도 금지",
+  "question": "문장 람다 안에서 버린 Task도 막을까?",
+  "decision": "\"_ =\"로 버린 것까지 PMG009로 막는다.",
+  "by": "maintainer",
+  "topic": "빌드 진단",
+  "related": [
+    374
+  ],
+  "background": "`Prop.Check(d => { SaveAsync(d); })`처럼 문장 본문 안에서 Task를 버려도 검사 없이 통과한다. 앞선 규칙은 식 람다만 다뤘고, 컴파일러 경고 CS4014도 async 문맥에서만 나온다.",
+  "options": [
+    {
+      "text": "`[Proposition]` 안의 람다 본문에서 Task나 ValueTask를 버리면 `_ =`로 버린 것까지 PMG009로 막는다.",
+      "chosen": true,
+      "why": "기다리지 않은 Task는 실패를 볼 수 없어 증거가 되지 못하며, 정당한 쓰임은 `Prop.CheckAsync`로 옮기면 된다."
+    },
+    {
+      "text": "지금은 막지 않고 PR의 '남은 것'에 기록한다.",
+      "chosen": false
+    }
+  ],
+  "recommended": "`_ =`로 일부러 버리는 것까지 PMG009로 막는다.",
+  "followed": true,
+  "reason": "본문에서 기다리지 않은 Task는 실패를 볼 수 없으니 증거가 되지 못한다."
+}

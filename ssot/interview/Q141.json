@@ -1,0 +1,25 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 141,
+  "date": "2026-12-09",
+  "title": "hook이 찍는 검증 도장은 뒤로 미룸",
+  "question": "실제로 돈 검사의 이름을 hook이 커밋 꼬리말로 붙이게 할까?",
+  "decision": "지금은 하지 않고 0.1의 협업 계층 작업으로 미룬다.",
+  "by": "maintainer",
+  "topic": "저장소 운영",
+  "round": 138,
+  "related": [
+    136
+  ],
+  "background": "메인테이너가 준 글은 커밋에 어떻게 검증했는지 적는 방식을 소개했다. 손으로 쓴 주장은 꼬리말로 받지 않기로 한 뒤라, hook이 스스로 붙이는 도장이라면 받을 수 있는지 검토했다.",
+  "options": [
+    {
+      "text": "prepare-commit-msg hook이 실제로 돈 검사를 Verified-By: 꼬리말로 붙이되, 0.1 협업 계층 작업으로 미룬다.",
+      "chosen": true,
+      "why": "hook이 찍는 도장은 검증할 수 있지만 우선순위가 낮다."
+    }
+  ],
+  "recommended": "우선순위가 낮으니 0.1 협업 계층 작업으로 미룬다.",
+  "followed": true,
+  "reason": "우선순위가 낮은 일이었다."
+}

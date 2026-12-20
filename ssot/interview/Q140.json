@@ -1,0 +1,22 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 140,
+  "date": "2026-12-09",
+  "title": "에이전트가 쓴 테스트 종류의 기록",
+  "question": "에이전트가 쓴 테스트의 종류를 기록할까?",
+  "decision": "예시와 property를 나눠 기록한다.",
+  "by": "maintainer",
+  "topic": "실험과 측정",
+  "round": 138,
+  "background": "시험 실행에서 에이전트가 요구받지 않았는데도 스스로 property 테스트를 쓴 일이 있었다. 조건 사이의 차이를 해석하려면 실제로 어떤 테스트를 썼는지 알아야 했다.",
+  "options": [
+    {
+      "text": "실행마다 property 테스트가 있는지와 숨은 변이를 잡은 비율을 공변량으로 기록한다.",
+      "chosen": true,
+      "why": "red 검사가 없는 조건에서도 property 테스트를 썼는지 구분할 수 있다."
+    }
+  ],
+  "recommended": "테스트 종류와 변이를 잡은 비율을 함께 기록한다.",
+  "followed": true,
+  "reason": "기준 조건에서도 에이전트가 스스로 property 테스트를 썼는지 알아야 결과를 해석할 수 있다."
+}

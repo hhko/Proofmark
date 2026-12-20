@@ -1,0 +1,34 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 155,
+  "date": "2026-12-09",
+  "title": "방법 비교 실험을 세 조건으로",
+  "question": "방법 비교 실험을 어떤 조건으로 할까?",
+  "decision": "예시 테스트, PBT, Proofmark 방법의 세 조건으로 약 두 시간 범위에서 한다.",
+  "by": "maintainer",
+  "topic": "실험과 측정",
+  "replaces": [
+    152
+  ],
+  "background": "예시 테스트만 쓰는 조건과 Proofmark 방법만 비교하면, 차이가 나도 PBT 자체의 효과인지 Proofmark가 더한 것의 효과인지 가를 수 없다는 지적이 조사에서 나왔다.",
+  "options": [
+    {
+      "text": "예시만(E), CsCheck property만(PBT), Proofmark 방법(P)의 세 조건으로 하고, 과제는 발견 단계의 9개로 줄여 54회 약 2시간에 돌린다.",
+      "chosen": true,
+      "why": "E와 PBT의 차이는 PBT의 몫, PBT와 P의 차이는 Proofmark의 몫으로 나눌 수 있다."
+    },
+    {
+      "text": "과제 19개를 모두 세 조건으로 114회 약 4시간 돌린다.",
+      "chosen": false,
+      "why": "메인테이너가 약 2시간 범위를 골랐다."
+    },
+    {
+      "text": "E와 P 두 조건만 비교한다.",
+      "chosen": false,
+      "why": "효과가 PBT 덕분인지 Proofmark 덕분인지 구분되지 않는다."
+    }
+  ],
+  "recommended": "세 조건으로 하고, 부담이 크면 과제를 9개로 줄여 약 2시간에 맞춘다.",
+  "followed": true,
+  "reason": "다른 도구가 줄 수 없는 강점이라는 주장을 시험하려면 PBT만 쓰는 조건이 꼭 필요했다."
+}

@@ -1,0 +1,23 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 81,
+  "date": "2026-12-08",
+  "title": "ADR 없는 결정에도 이유 표시",
+  "question": "ADR 없이 정한 결정에도 이유를 적게 할까?",
+  "decision": "AGENTS.md의 결정 줄마다 이유 표시를 반드시 단다.",
+  "by": "maintainer",
+  "topic": "저장소 운영",
+  "round": 76,
+  "related": [
+    71
+  ],
+  "background": "패키지 이름, 라이선스, CLI 우선처럼 ADR 없이 내린 결정은 AGENTS.md나 로드맵, 커밋 본문에 흩어져 있었다. 이런 결정에 이유가 있는 곳을 가리키는 방법이 정해져 있지 않았다.",
+  "options": [
+    {
+      "text": "결정 줄에는 ADR이나 커밋을 가리키는 이유 표시를 의무로, 규칙 줄에는 선택으로 달고, 적힌 표시의 대상이 있는지 refs check가 확인한다.",
+      "chosen": true
+    }
+  ],
+  "recommended": "결정 줄은 의무, 규칙 줄은 선택으로 하고 적힌 표시는 항상 검사한다.",
+  "followed": true
+}

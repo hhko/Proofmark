@@ -1,0 +1,37 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 277,
+  "date": "2026-12-14",
+  "title": "약속 2의 문구 바로잡기",
+  "question": "세 약속의 문구를 고칠까?",
+  "decision": "약속 2만 무엇이든 참이거나 아무것도 검사하지 않는 property를 거부한다고 고치고, 약속 1은 그대로 둔다.",
+  "by": "maintainer",
+  "topic": "미션과 범위",
+  "round": 265,
+  "background": "용어집은 property를 모든 생성 입력에 대해 참이어야 하는 주장으로 정의했다. 그런데 README의 약속 2는 어떤 입력에도 참인 property를 거부한다고 적어 글자 그대로 모순이었다. 어느 머신에서든 같은 결과라는 약속 1에는 사용자 코드의 부동소수 연산이라는 예외가 있었다.",
+  "options": [
+    {
+      "text": "약속 2만 \"구현이 무엇이든 참이거나 아무것도 검사하지 않는 property는 거부합니다\"로 고치고, 약속 1의 예외는 튜토리얼과 FAQ에 적는다.",
+      "chosen": true,
+      "why": "모순은 공개 첫 화면에 있고, 고쳐도 뜻이 바뀌지 않는다."
+    },
+    {
+      "text": "약속 1과 약속 2를 모두 고친다.",
+      "chosen": false,
+      "why": "첫 화면의 약속은 짧아야 하므로 약속 1은 그대로 둔다."
+    },
+    {
+      "text": "둘 다 그대로 두고 용어집에 공허한 property만 정의한다.",
+      "chosen": false
+    }
+  ],
+  "recommended": "약속 2만 고치고 약속 1은 그대로 둔다.",
+  "followed": true,
+  "reason": "약속 2는 용어집의 정의와 모순되지만, 약속 1의 예외는 Proofmark가 약속을 깨는 경우가 아니다.",
+  "pulls": [
+    22
+  ],
+  "files": [
+    "README.md"
+  ]
+}

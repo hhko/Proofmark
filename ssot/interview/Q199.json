@@ -1,0 +1,20 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 199,
+  "date": "2026-12-10",
+  "title": "남은 리뷰 규칙 열넷을 하나씩 분류",
+  "question": "리뷰로만 지키는 규칙을 나눠 검사로 옮길까?",
+  "decision": "옮기기로 했고 Q215에서 범위를 다시 정했다.",
+  "by": "maintainer",
+  "topic": "저장소 운영",
+  "round": 197,
+  "background": "copyleft 비교 규칙은 증거 파일을 검사하도록 옮겼지만, 리뷰로만 지키는 나머지 열네 규칙은 분류하지 않은 채 남아 있었다.",
+  "options": [
+    {
+      "text": "나머지 열넷을 다음 라운드에 표로 정리해 기계 검사로 옮김, 증거만 검사, 원칙으로 낮춤 가운데 하나를 규칙마다 정한다",
+      "chosen": true
+    }
+  ],
+  "recommended": "다음 라운드에 규칙마다 권고를 붙인 표로 분류한다",
+  "followed": true
+}

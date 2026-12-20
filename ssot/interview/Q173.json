@@ -1,0 +1,25 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 173,
+  "date": "2026-12-10",
+  "title": "Coyote를 참조 소스에 추가",
+  "question": "Coyote를 참조 소스에 넣을까?",
+  "decision": "넣는다.",
+  "by": "maintainer",
+  "topic": "엔진",
+  "round": 171,
+  "related": [
+    169
+  ],
+  "background": "약속한 대로 같은 입력에 같은 판정을 내면서 병렬 테스트를 하려면 결정적 스케줄러가 필요했다. 메인테이너는 이 역할을 하는 Microsoft Coyote의 소스도 reference로 관리해야 하지 않느냐고 물었다.",
+  "options": [
+    {
+      "text": "microsoft/coyote를 v1.7.11 커밋으로 reference/permissive/coyote에 고정해 읽기만 하고, IL을 다시 쓰는 방식이 AOT 원칙과 맞는지와 스케줄러의 최소 구성을 연구 노트에 정리한다.",
+      "chosen": true,
+      "why": "라이선스가 MIT이고, 의존성으로 쓸지 아이디어만 공부할지 판단하려면 소스가 필요하다."
+    }
+  ],
+  "recommended": "Coyote를 permissive 분류로 더하고 빌드나 실행은 하지 않는다.",
+  "followed": true,
+  "reason": "공부하는 외부 코드는 라이선스 분류로 고정하는 것이 저장소 규칙이고, 스케줄러를 직접 만들지 판단하려면 소스를 봐야 한다."
+}

@@ -27,6 +27,7 @@ git으로 추적합니다. 사람이 편집하고 리뷰합니다.
 | `tasks.cs` | 저장소 작업의 단일 진입점 |  |
 | `ssot` | 저장소 전체의 원본: 결정, 참조 목록, 폴더 정책, 스키마 |  |
 | `ssot/adr` | 모든 결정(ADR, 결정의 이유만). 한 폴더, 번호는 저장소 전체에서 하나의 순번. 초안은 draft-<slug>.md |  |
+| `ssot/interview` | 인터뷰에서 정한 것(질문, 결정, 정한 사람, 이유). 결정마다 Q<번호>.json 하나, 새 번호는 interview add |  |
 | `ssot/glossary.json` | 용어집 원본. glossary check가 사용 금지어를 검사 |  |
 | `ssot/roadmap.json` | 약속 식별자(문장은 README.md), 고객, 마일스톤(늘리는 증거, 튜토리얼, 순서가 곧 진행 순서), 목표 지표의 연결, 설계 묶음 |  |
 | `ssot/release-criteria.json` | 출시 기준의 단일 원천: 무엇을 왜 재고 어디까지를 통과로 보나. criteria lint가 변경 규칙을 검사 |  |
@@ -66,6 +67,7 @@ git으로 추적하지만 직접 편집하지 않습니다. 원본에서 다시 
 | `src/engine/src/llms.txt` | 패키지에 담는 공개 API 요약(시그니처와 요약 첫 문장, 숨긴 진입점 제외). 어긋나면 엔진 빌드가 오류로 멈춤 | `src/engine/src의 Compile 항목(공개 API)` · `dotnet build src/engine/src/Proofmark.csproj -p:UpdateLlmsTxt=true` |
 | `src/engine/src/public-api.txt` | 엔진의 공개 API 전체(숨긴 진입점 포함). 태그끼리 비교해 API 변화를 본다. 패키지에 들어가지 않고, 어긋나면 엔진 빌드가 오류로 멈춤 | `컴파일한 Proofmark.dll` · `dotnet build src/engine/src/Proofmark.csproj -p:UpdateLlmsTxt=true` |
 | `docs/experiments.md` | 모든 실험의 색인 | `experiments/**/experiment.json, src/*/experiments/**/experiment.json (archive 포함)` · `dotnet tasks.cs -- experiments render` |
+| `docs/interview` | 인터뷰에서 정한 것의 사람용 문서: 색인, 주제마다 한 파일, 위임으로 정한 것의 목록 | `ssot/interview/*.json` · `dotnet tasks.cs -- interview render` |
 | `docs/decisions.md` | ADR 목록과 관계, 계산한 상태: refs render | `ssot/adr/*.md` · `dotnet tasks.cs -- refs render` |
 
 ## 실험 (`experiment`)

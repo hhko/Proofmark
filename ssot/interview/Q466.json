@@ -1,0 +1,19 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 466,
+  "date": "2026-12-20",
+  "title": "#128과 #135를 에이전트가 병합할지",
+  "question": "#128과 #135를 에이전트가 병합할까?",
+  "decision": "메인테이너가 두 PR을 직접 병합해 답이 필요 없어졌다.",
+  "by": "unknown",
+  "ended": "withdrawn",
+  "topic": "GitHub와 협업",
+  "round": 465,
+  "background": "#128과 #135에 새 `main`을 합치자, `tools/`를 바꾼 커밋이 들어왔으니 메인테이너가 확인할 때까지 병합하지 말라고 hook이 알렸다. 그 변경은 이미 #129로 병합된 커밋이었지만, 에이전트는 스스로 넘기지 않고 확인을 요청했다.",
+  "options": [
+    {
+      "text": "메인테이너가 `tools/` 변경이 #129의 것임을 확인하면, CI가 통과하는 대로 에이전트가 두 PR을 차례로 병합한다.",
+      "chosen": false
+    }
+  ]
+}

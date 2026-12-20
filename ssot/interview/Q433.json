@@ -1,0 +1,23 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 433,
+  "date": "2026-12-19",
+  "title": "다른 OS의 재현을 고정 토큰으로 확인",
+  "question": "다른 OS에서의 재현을 어떤 토큰으로 확인할까?",
+  "decision": "커밋한 고정 토큰을 OS마다 재생한다.",
+  "by": "delegated",
+  "topic": "실험과 측정",
+  "background": "실패 리포트에는 같은 반례를 다시 얻는 재현 토큰이 들어 있다. 출시 기준 `det.replay-token`은 이 토큰을 다른 OS에서 돌려도 같은 최소 반례가 나오는지 묻는데, 어떤 토큰으로 확인할지 정해야 했다.",
+  "options": [
+    {
+      "text": "한 OS에서 만든 토큰 목록을 커밋해 두고, OS마다 재생해 커밋한 반례와 같은지 본다.",
+      "chosen": true
+    }
+  ],
+  "issues": [
+    56
+  ],
+  "pulls": [
+    100
+  ]
+}

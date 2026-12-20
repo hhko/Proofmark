@@ -1,0 +1,25 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 95,
+  "date": "2026-12-09",
+  "title": "property ID의 충돌 방지와 stale 판정",
+  "question": "property ID에 무엇까지 넣어야 겹치지 않을까?",
+  "decision": "네임스페이스, 제네릭 인자 수, 오버로드의 매개변수까지 넣고, 없어진 ID는 전체 목록과 비교해 찾는다.",
+  "by": "maintainer",
+  "topic": "증거와 판정",
+  "round": 92,
+  "related": [
+    90
+  ],
+  "background": "property ID를 컴파일할 때 잡은 이름으로 하기로 했지만 어디까지 넣을지는 구체적이지 않았다. 제네릭이나 오버로드가 있으면 ID가 겹칠 수 있고, 테스트를 일부만 돌리면 나머지 기억 파일을 주인 없는 것으로 잘못 볼 수 있었다.",
+  "options": [
+    {
+      "text": "네임스페이스를 포함한 전체 이름에 제네릭 인자 수와 오버로드의 매개변수 형식을 더하고, 소스 생성기가 만든 전체 ID 목록과 비교해 stale을 판정한다.",
+      "chosen": true,
+      "why": "테스트를 일부만 돌려도 나머지를 stale로 오판하지 않는다."
+    }
+  ],
+  "recommended": "전체 이름에 구분 정보를 더하고 컴파일할 때 만든 목록으로 stale을 판정한다.",
+  "followed": true,
+  "reason": "일부 테스트만 돌린 실행에서 나머지를 stale로 오판하지 않으려면 전체 목록과 비교해야 한다."
+}

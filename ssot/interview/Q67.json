@@ -1,0 +1,22 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 67,
+  "date": "2026-12-08",
+  "title": "ADR 날짜 필드의 뜻",
+  "question": "ADR의 날짜 필드가 무엇을 뜻하게 할까?",
+  "decision": "단편적인 개선이라며 본질부터 다시 보자고 했고, Q79에서 날짜 필드를 없앴다.",
+  "by": "maintainer",
+  "topic": "저장소 운영",
+  "round": 65,
+  "background": "ADR 머리말의 date가 만든 날인지, 승인한 날인지, 마지막으로 고친 날인지 정해져 있지 않았다. 실험의 날짜를 검토할 때 지적된 것과 같은 모호함이었다.",
+  "options": [
+    {
+      "text": "date를 accepted가 된 날로 정의하고, 제안 상태에서는 비워 둔다.",
+      "chosen": false,
+      "why": "메인테이너가 이 라운드 전체를 단편적인 개선으로 보고 근본 질문부터 다시 하자고 했다."
+    }
+  ],
+  "recommended": "date를 accepted가 된 날로 정의한다.",
+  "followed": false,
+  "reason": "개별 문제를 하나씩 고치지 말고 번호 체계의 배경과 관계, 장기 운영 자료부터 다시 확인하기로 했다."
+}

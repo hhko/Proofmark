@@ -82,6 +82,11 @@
       "purpose": "모든 결정(ADR, 결정의 이유만). 한 폴더, 번호는 저장소 전체에서 하나의 순번. 초안은 draft-<slug>.md"
     },
     {
+      "path": "ssot/interview",
+      "kind": "source",
+      "purpose": "인터뷰에서 정한 것(질문, 결정, 정한 사람, 이유). 결정마다 Q<번호>.json 하나, 새 번호는 interview add"
+    },
+    {
       "path": "ssot/roadmap.md",
       "kind": "generated",
       "purpose": "로드맵 문서. 원칙 문장은 사람이 쓰고(마일스톤 번호 없이) 표시된 구역의 표만 생성(부분 생성)",
@@ -261,6 +266,13 @@
       "origin": "experiments/**/experiment.json, src/*/experiments/**/experiment.json (archive 포함)",
       "regenerate": "dotnet tasks.cs -- experiments render",
       "purpose": "모든 실험의 색인"
+    },
+    {
+      "path": "docs/interview",
+      "kind": "generated",
+      "purpose": "인터뷰에서 정한 것의 사람용 문서: 색인, 주제마다 한 파일, 위임으로 정한 것의 목록",
+      "origin": "ssot/interview/*.json",
+      "regenerate": "dotnet tasks.cs -- interview render"
     },
     {
       "path": "docs/decisions.md",

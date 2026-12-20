@@ -1,0 +1,29 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 97,
+  "date": "2026-12-09",
+  "title": "제품 식별자 결정을 초안 하나에",
+  "question": "제품 식별자 결정을 어디에 적을까?",
+  "decision": "ADR 초안 하나에 모아 적고 ADR 0004와 0008을 보완한다.",
+  "by": "maintainer",
+  "topic": "증거와 판정",
+  "round": 92,
+  "related": [
+    92,
+    93,
+    94,
+    95,
+    96
+  ],
+  "background": "회귀 기억, [Covers], property ID, suspect에 관한 결정을 어디에 기록할지 정해야 했다. ADR 0008이 0.1 엔진 API 전에 제품 식별자를 별도 ADR로 정하라고 예고했고, 요구사항만 식별자에 리비전을 넣는 이유는 문서에 없었다.",
+  "options": [
+    {
+      "text": "쓰고 있는 제품 식별자 ADR 초안 하나에 함께 적고, ADR 0004와 0008을 보완한다고 표시하며 요구사항만 예외인 이유를 적는다.",
+      "chosen": true,
+      "why": "이 초안이 ADR 0008이 예고한 별도 ADR이다."
+    }
+  ],
+  "recommended": "초안 하나에 모아 적고 예외의 이유를 한 줄 더한다.",
+  "followed": true,
+  "reason": "요구사항의 리비전은 일부러 링크를 무효로 만들어 재검토를 강제하는 장치이므로 예외로 둔다는 설명이 필요했다."
+}

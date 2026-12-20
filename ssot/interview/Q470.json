@@ -1,0 +1,26 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 470,
+  "date": "2026-12-20",
+  "title": "승인이 필요한 파일의 범위",
+  "question": "출시 기준, 측정 결과, 측정 장비 등 아홉 곳을 바꾸는 PR에도 메인테이너의 승인을 요구하고, `determinism` 검사도 통과해야만 병합되게 할까?",
+  "decision": "그렇게 한다.",
+  "by": "maintainer",
+  "topic": "GitHub와 협업",
+  "related": [
+    469
+  ],
+  "background": "메인테이너가 승인 대상 목록에 빠진 파일이 없는지 물었다. 조사하니 출시 기준, 측정 결과, 측정 장비처럼 판정에 쓰는 아홉 곳이 빠져 있었고, determinism 검사는 실패해도 병합을 막지 않았다.",
+  "options": [
+    {
+      "text": "아홉 곳을 바꾸는 PR에도 승인을 요구하고 determinism을 필수 검사로 한다",
+      "chosen": true
+    }
+  ],
+  "recommended": "둘 다 요구한다.",
+  "followed": true,
+  "reason": "기준이나 결과를 바꿔 스스로 통과하는 길을 막는다.",
+  "issues": [
+    138
+  ]
+}

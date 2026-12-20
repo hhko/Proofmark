@@ -46,7 +46,7 @@ internal static partial class Links
     public static string Link(string path, string doc, HashSet<string> tracked) =>
         Exists(path, tracked) ? $"[`{path}`]({Up(doc)}{path})" : $"`{path}`";
 
-    static bool Exists(string path, HashSet<string> tracked) =>
+    internal static bool Exists(string path, HashSet<string> tracked) =>
         tracked.Contains(path) || (!path.EndsWith('/') && tracked.Contains(path + "/"));
 
     /// <summary>백틱 안의 글자가 저장소 경로로 보이고(폴더를 포함하거나 .md) 실재하는가.</summary>

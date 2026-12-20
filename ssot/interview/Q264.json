@@ -1,0 +1,32 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 264,
+  "date": "2026-12-14",
+  "title": "[Proposition], property, 특성의 구분",
+  "question": "[Proposition], property, 속성 같은 낱말을 어떻게 나눠 쓸까?",
+  "decision": "코드 표시는 [Proposition]을 유지하고, 개념은 property, C# attribute는 특성이라고 쓴다.",
+  "by": "maintainer",
+  "topic": "용어",
+  "replaces": [
+    256
+  ],
+  "background": "메인테이너는 [Proposition]과 \"명제\"가 혼란을 키우니, 이름이 겹치면 네임스페이스로 풀고 [Property]를 쓰면 되지 않는지 물었다. 살펴보니 혼란은 한국어 문서에서 왔다. \"속성\"이 PBT의 property, C# attribute, JSON의 속성이라는 세 뜻으로 쓰이고 있었다.",
+  "options": [
+    {
+      "text": "코드 표시는 [Proposition]을 유지하고, 문서에서 개념은 property, C# attribute는 특성이라고 쓰며 \"명제\"와 \"속성\"은 용어로 쓰지 않는다.",
+      "chosen": true,
+      "why": "혼란의 원인이 한국어 낱말이므로 낱말 하나에 뜻 하나만 두면 풀린다."
+    },
+    {
+      "text": "[Property]를 쓰고 이름 충돌은 네임스페이스로 푼다.",
+      "chosen": false,
+      "why": "NUnit과 TUnit은 Proofmark가 그 안에서 도는 프레임워크라 뺄 수 없고, 사용자가 첫 컴파일에서 오류를 만난다."
+    }
+  ],
+  "recommended": "[Proposition]을 유지하고 문서의 낱말을 property와 특성으로 나눠 정리한다.",
+  "followed": true,
+  "reason": "[Property]로 바꾸면 지원하는 테스트 프레임워크 넷 중 둘에서 첫 컴파일이 막힌다. 혼란의 원인은 코드 이름이 아니라 한국어 문서의 낱말이었다.",
+  "pulls": [
+    19
+  ]
+}

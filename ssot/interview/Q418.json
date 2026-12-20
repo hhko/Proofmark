@@ -1,0 +1,27 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 418,
+  "date": "2026-12-18",
+  "title": "튜토리얼 검사와 실행을 도구 명령으로",
+  "question": "튜토리얼을 검사하고 실행하는 장치를 어디에 둘까?",
+  "decision": "tutorial check와 tutorial run을 도구 명령으로 만들고 CI가 부른다.",
+  "by": "maintainer",
+  "topic": "문서와 튜토리얼",
+  "round": 416,
+  "background": "#53은 튜토리얼이 실제로 도는지 CI에서 확인해야 한다. 문서의 코드 조각이 예제 코드와 같은지 보고, stub의 실패부터 '증명됨'까지 돌릴 장치가 필요했다.",
+  "options": [
+    {
+      "text": "`tutorial check`와 `tutorial run`을 `tasks.cs` 명령으로 만들고 CI가 부른다.",
+      "chosen": true,
+      "why": "Linux와 Windows에서 똑같이 도는 C# 명령이고, 동결 중에도 허용되는 출시 기준의 측정 장비다."
+    },
+    {
+      "text": "CI에 인라인 스크립트로 쓴다.",
+      "chosen": false,
+      "why": "OS마다 스크립트가 갈라진다."
+    }
+  ],
+  "recommended": "도구 명령 둘로 만든다.",
+  "followed": true,
+  "reason": "저장소는 셸 스크립트를 두지 않으며, 이 장비는 `crit:ux.tutorial-runs`를 재므로 동결의 허용 범위에 든다."
+}

@@ -1,0 +1,30 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 452,
+  "date": "2026-12-20",
+  "title": "뽑은 값의 이름 API는 미루기",
+  "question": "뽑은 값에 이름을 붙이는 API를 지금 넣을까?",
+  "decision": "넣지 않고 실패 리포트를 잴 때(`crit:contract.tokens`) 다시 본다.",
+  "by": "delegated",
+  "topic": "생성기와 축소",
+  "background": "튜토리얼을 첫 엔진으로 써 보니 반례가 뽑은 값을 이름 없이 순서대로만 보여, 값의 뜻은 property 코드를 봐야 알 수 있었다. 생성기 API 결정의 초안이 이런 어색한 점을 확정할 때 항목마다 정하기로 해 두었다.",
+  "options": [
+    {
+      "text": "지금은 넣지 않고, 실패 리포트의 길이와 충분함을 잴 때(`crit:contract.tokens`) 다시 본다.",
+      "chosen": true,
+      "why": "이름을 받는 `Draw`는 나중에 더해도 기존 코드를 깨지 않는다."
+    },
+    {
+      "text": "이름을 받는 `Draw`를 첫 엔진에 넣는다.",
+      "chosen": false,
+      "why": "나중에 더해도 되므로 지금 넣을 필요가 없다."
+    }
+  ],
+  "reason": "나중에 더해도 기존 코드를 깨지 않으므로 첫 엔진에서는 미뤘다.",
+  "pulls": [
+    121
+  ],
+  "adrs": [
+    "0024"
+  ]
+}

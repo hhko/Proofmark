@@ -1,0 +1,30 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 386,
+  "date": "2026-12-17",
+  "title": "셸에 상관없는 재현 명령",
+  "question": "실패 메시지의 재현 줄을 어떤 명령으로 쓸까?",
+  "decision": "dotnet test -e PROOFMARK_REPLAY=`<토큰>`으로 쓰고 튜토리얼도 맞춘다.",
+  "by": "maintainer",
+  "topic": "문서와 튜토리얼",
+  "round": 383,
+  "background": "튜토리얼의 `PROOFMARK_REPLAY=... dotnet test` 형태는 sh에서만 동작한다. 테스트 에이전트는 실패 메시지의 마지막 줄을 어느 셸에나 붙여 넣을 수 있는 형태로 정했고, 튜토리얼과 달라졌다.",
+  "options": [
+    {
+      "text": "재현 줄을 `dotnet test -e PROOFMARK_REPLAY=<토큰>`으로 하고 튜토리얼도 #51에서 함께 고친다.",
+      "chosen": true,
+      "why": "셸에 상관없이 붙여 넣을 수 있다."
+    },
+    {
+      "text": "`PROOFMARK_REPLAY=... dotnet test` 형태를 그대로 쓴다.",
+      "chosen": false,
+      "why": "sh에서만 동작한다."
+    }
+  ],
+  "recommended": "튜토리얼의 그 줄을 #51에서 함께 고친다.",
+  "followed": true,
+  "reason": "재현 방법의 문법을 정하는 이슈가 #51이므로 문서도 같은 PR에서 맞춘다.",
+  "pulls": [
+    79
+  ]
+}

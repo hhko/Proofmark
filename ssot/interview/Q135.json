@@ -1,0 +1,22 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 135,
+  "date": "2026-12-09",
+  "title": "증거 꼬리말을 반드시 요구할 경로",
+  "question": "증거 꼬리말을 언제 반드시 달게 할까?",
+  "decision": "측정 결과나 실험 판정을 바꾼 커밋에는 반드시 단다.",
+  "by": "maintainer",
+  "topic": "저장소 운영",
+  "round": 134,
+  "background": "증거 꼬리말이 믿을 만하려면 꼬리말과 실제 변경을 양쪽에서 맞춰 봐야 한다. 기록을 추가하고도 꼬리말을 빠뜨리거나, 기록 없이 꼬리말만 다는 경우를 막을 범위를 정해야 했다.",
+  "options": [
+    {
+      "text": "results/에 판정 기록을 추가한 커밋은 기준마다 Criterion:을, 실험의 결론을 바꾼 커밋은 Experiment:를 반드시 달고, 기록 없이 Criterion: 꼬리말만 있어도 실패시킨다.",
+      "chosen": true,
+      "why": "저장소 안에 데이터가 있는 두 곳이라 커밋에 들어갈 변경만으로 판정할 수 있다."
+    }
+  ],
+  "recommended": "저장소 안에 데이터가 있는 두 경로부터 꼬리말을 의무로 둔다.",
+  "followed": true,
+  "reason": "commit-msg hook이 스테이징된 변경을 볼 수 있어 두 방향 모두 결정적으로 판정할 수 있다."
+}

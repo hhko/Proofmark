@@ -1,0 +1,32 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 351,
+  "date": "2026-12-16",
+  "title": "property ID를 interceptor로 넘기기",
+  "question": "property ID를 실행기에 어떻게 넘길까?",
+  "decision": "생성기가 interceptor로 Prop.Check 호출에 ID를 직접 넘긴다.",
+  "by": "maintainer",
+  "topic": "엔진",
+  "background": "실행할 때 파일 이름과 줄로 property ID를 찾는 방식은 같은 이름의 파일이 있으면 다른 property의 ID를 붙일 수 있었다. 구현을 보지 않은 에이전트의 검토에서 이 방식 때문에 생기는 빈틈이 여럿 나왔다.",
+  "options": [
+    {
+      "text": "소스 생성기가 interceptor로 각 Prop.Check 호출을 가로채, 컴파일할 때 정한 ID를 직접 넘긴다.",
+      "chosen": true,
+      "why": "파일 이름과 줄로 찾는 일이 없어져 빈틈 여럿과 어셈블리 사이의 겹침이 함께 사라진다."
+    },
+    {
+      "text": "지금 방식을 유지하고 빈틈마다 진단과 실행 검사를 더한다.",
+      "chosen": false,
+      "why": "빈틈이 생기는 원인이 그대로 남는다."
+    }
+  ],
+  "recommended": "interceptor로 바꾸고, 패키지의 targets 파일이 필요한 설정을 켜게 한다.",
+  "followed": true,
+  "reason": "빈틈을 하나씩 막지 않고 원인을 없앤다. interceptor는 확인 결과 .NET 9.0.2xx SDK부터 정식 기능이다.",
+  "pulls": [
+    72
+  ],
+  "adrs": [
+    "0022"
+  ]
+}

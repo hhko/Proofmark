@@ -1,0 +1,33 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 309,
+  "date": "2026-12-14",
+  "title": "바깥 사람이 읽는 글의 언어",
+  "question": "바깥에 보이는 창구의 글을 어떤 언어로 쓸까?",
+  "decision": "영어를 먼저 쓰고 한국어를 병기하며, 마일스톤은 제목을 영어로, 본문을 한국어로 쓴다.",
+  "by": "maintainer",
+  "topic": "GitHub와 협업",
+  "round": 305,
+  "background": "README는 한국어이고 릴리스 노트는 영어와 한국어를 함께 쓰기로 되어 있었다. 이슈 폼, SECURITY.md, GitHub 마일스톤처럼 바깥 사람이 보는 글의 언어는 정하지 않았다.",
+  "options": [
+    {
+      "text": "이슈 폼, SECURITY.md, 마일스톤 설명을 영어 먼저, 한국어 병기로 쓰고 신고는 두 언어 모두 받는다.",
+      "chosen": true,
+      "why": "릴리스 노트와 같은 방식이다. 마일스톤에는 아래의 다른 안을 적용했다."
+    },
+    {
+      "text": "마일스톤은 커밋처럼 제목만 영어로 쓰고 본문은 한국어로 둔다.",
+      "chosen": true,
+      "why": "메인테이너가 커밋 메시지와 같은 방식으로 하자고 냈다."
+    }
+  ],
+  "recommended": "바깥 창구의 글은 영어를 먼저 쓰고 한국어를 함께 쓴다.",
+  "followed": true,
+  "reason": "이슈 폼과 SECURITY.md는 릴리스 노트의 방식을, 마일스톤은 커밋의 방식을 따른다.",
+  "pulls": [
+    28
+  ],
+  "files": [
+    "docs/how-we-work.md"
+  ]
+}

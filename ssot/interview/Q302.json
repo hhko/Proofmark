@@ -1,0 +1,38 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 302,
+  "date": "2026-12-14",
+  "title": "GitHub 이슈를 입력 창구로 쓰기",
+  "question": "GitHub 이슈를 무엇에 쓸까?",
+  "decision": "바깥에서 들어오는 의견의 창구로만 쓴다.",
+  "by": "maintainer",
+  "topic": "GitHub와 협업",
+  "round": 298,
+  "background": "0.1부터 NuGet에 공개하므로 사용자가 신고할 곳이 필요했다. 할 일 목록은 이미 release check와 holdout 문서가 계산하고 있어, 이슈를 작업 단위로도 쓸지 정해야 했다.",
+  "options": [
+    {
+      "text": "이슈를 버그 신고, 제안, 질문을 받는 바깥의 입력 창구로만 쓰고, 받아들인 것은 ssot/를 고치는 PR로 옮긴다.",
+      "chosen": true,
+      "why": "할 일은 도구가 계산하고 있어 이슈에 따로 둘 필요가 없다."
+    },
+    {
+      "text": "입력 창구에 더해 이슈 하나를 에이전트 작업 하나의 명세로도 쓴다.",
+      "chosen": false,
+      "why": "계획이 JSON과 이슈 두 곳에 생긴다."
+    },
+    {
+      "text": "이슈를 끈다.",
+      "chosen": false,
+      "why": "공개 패키지의 사용자가 신고할 곳이 없어진다."
+    }
+  ],
+  "recommended": "이슈를 바깥 입력 창구로만 쓰고, 세션 사이에 작업 맥락을 잃는 문제가 실제로 생기면 다시 본다.",
+  "followed": true,
+  "reason": "계획을 한 곳에 두면서 사용자의 신고를 받는다.",
+  "pulls": [
+    28
+  ],
+  "files": [
+    "docs/how-we-work.md"
+  ]
+}

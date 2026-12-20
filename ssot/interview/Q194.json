@@ -1,0 +1,25 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 194,
+  "date": "2026-12-10",
+  "title": "LLM 실행 장치를 공용 도구로 분리",
+  "question": "LLM을 부르는 실험의 실행 장치를 어디에 둘까?",
+  "decision": "tools/의 공용 장치로 옮기고 구독이 아니면 실행을 거부한다.",
+  "by": "maintainer",
+  "topic": "실험과 측정",
+  "round": 188,
+  "replaces": [
+    187
+  ],
+  "background": "구독 로그인만 쓰고 API 키를 지우는 실행 장치가 실험 하나의 폴더 안에 있어서, 그 실험을 보존 처리하자 함께 사라졌다. 남은 규칙은 저장소 밖의 메모에만 있었다.",
+  "options": [
+    {
+      "text": "구독 확인과 API 키 변수 지우기를 하는 공용 실행 장치를 tools/에 두고, LLM을 쓰는 실험이 이 장치를 쓰는지 검사한다",
+      "chosen": true,
+      "why": "실험을 보존해도 장치가 남고, 구독 로그인이 아니면 실행을 거부하므로 --bare를 따로 금지할 필요가 없다"
+    }
+  ],
+  "recommended": "실행 장치를 실험에서 꺼내 tools/에 두고 subjects outdated도 그리로 옮긴다",
+  "followed": true,
+  "reason": "문제는 규칙이 적힌 위치가 아니라 장치가 실험과 함께 사라진 것이었다."
+}

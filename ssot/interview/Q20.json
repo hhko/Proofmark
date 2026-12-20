@@ -1,0 +1,26 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 20,
+  "date": "2026-12-08",
+  "title": "저작권자는 The Proofmark Authors",
+  "question": "저작권자를 누구로 적을까?",
+  "decision": "The Proofmark Authors로 적는다.",
+  "by": "maintainer",
+  "topic": "출시와 패키지",
+  "round": 19,
+  "background": "LICENSE와 NOTICE에 적을 저작권자를 정해야 했다.",
+  "options": [
+    {
+      "text": "The Proofmark Authors로 적는다.",
+      "chosen": true,
+      "why": "오픈소스에서 쓰는 관례이고 기여자는 git 기록에 남는다."
+    },
+    {
+      "text": "개인 이름으로 적는다.",
+      "chosen": false
+    }
+  ],
+  "recommended": "The Proofmark Authors로 적는다.",
+  "followed": true,
+  "reason": "기여자 목록을 따로 관리하지 않아도 git 기록에 남는 관례를 따른다."
+}

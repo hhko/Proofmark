@@ -1,0 +1,21 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 86,
+  "date": "2026-12-09",
+  "title": "기준의 근거 수준과 측정 결과 분리",
+  "question": "마일스톤의 측정 판정을 어디에 남길까?",
+  "decision": "results/에 덧붙이기만 하는 기록으로 남긴다.",
+  "by": "maintainer",
+  "topic": "증거와 판정",
+  "round": 83,
+  "background": "출시 기준의 status는 문턱값의 근거가 어느 수준인지 나타내는데, 실제로 측정한 결과를 적을 자리는 없었다. 근거가 있다고 표시한 기준도 적어 둔 측정 장비의 경로가 거의 존재하지 않았다.",
+  "options": [
+    {
+      "text": "status는 근거 수준으로 두고 측정 결과는 추가만 하는 results/<milestone>.json에 적으며, release check는 실패 기록이 있으면 1, 측정이 없으면 2, 모두 통과면 0을 낸다.",
+      "chosen": true
+    }
+  ],
+  "recommended": "근거 수준과 측정 결과를 나누고 결과는 추가 전용 기록에 둔다.",
+  "followed": true,
+  "reason": "측정 결과를 적을 자리가 없는 것이 독립 검증에서 찾은 원인 가운데 하나였다."
+}

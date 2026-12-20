@@ -1,0 +1,30 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 193,
+  "date": "2026-12-10",
+  "title": "마일스톤 닫기 의무를 release check에 넣기",
+  "question": "마일스톤을 닫을 때의 의무를 어디서 볼까?",
+  "decision": "release check가 계산해 보인다.",
+  "by": "maintainer",
+  "topic": "저장소 운영",
+  "round": 188,
+  "replaces": [
+    186
+  ],
+  "background": "마일스톤을 닫는 절차가 AGENTS.md의 문장으로만 있었고 두 단계는 할 일이 없어도 통과했다. release check는 옵션 없이 돌리면 현재 마일스톤이 아니라 1.0을 판정했다.",
+  "options": [
+    {
+      "text": "release check의 기본값을 현재 마일스톤으로 바꾸고, 설계 ADR 수락, 태그, 비교표 재평가를 판정 항목으로 넣는다",
+      "chosen": true,
+      "why": "이미 있는 명령 하나가 남은 닫기 의무를 모두 계산한다"
+    },
+    {
+      "text": "새 status 명령을 만든다",
+      "chosen": false,
+      "why": "release check와 하는 일이 겹친다"
+    }
+  ],
+  "recommended": "닫기 의무를 release check에 넣고 새 명령은 만들지 않는다",
+  "followed": true,
+  "reason": "사건이 일으키는 의무를 산문에 두지 않고 도구가 git과 원본에서 계산하게 하려는 것이다."
+}

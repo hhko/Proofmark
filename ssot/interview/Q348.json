@@ -1,0 +1,27 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 348,
+  "date": "2026-12-16",
+  "title": "PR #72 빈틈 검토의 입력",
+  "question": "PR #72를 검토할 에이전트에게 무엇을 줄까?",
+  "decision": "테스트, ADR 초안, red 커밋의 본문, main의 공개 API만 준다.",
+  "by": "maintainer",
+  "topic": "저장소 운영",
+  "round": 344,
+  "background": "PR #72의 테스트를 구현을 보지 않은 에이전트에게 검토시키기로 했다. 구현을 읽으면 같은 가정을 물려받을 수 있어 무엇을 줄지 정해야 했다.",
+  "options": [
+    {
+      "text": "테스트 파일 두 개, ID 초안, red 커밋 본문 두 개, main의 API만 주고 브랜치의 구현과 회고는 읽지 않게 한다.",
+      "chosen": true,
+      "why": "초안과의 대조뿐 아니라 ID를 찾는 방법이 전제하는 것까지 비교하게 한다."
+    }
+  ],
+  "recommended": "제시한 입력만 주고, 빈틈이 나오면 red부터 같은 PR에 더한 뒤 병합을 요청한다.",
+  "followed": true,
+  "issues": [
+    73
+  ],
+  "pulls": [
+    72
+  ]
+}

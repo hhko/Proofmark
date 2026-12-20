@@ -1,0 +1,25 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 189,
+  "date": "2026-12-10",
+  "title": "사건의 의무와 ADR 동결을 git에서 계산",
+  "question": "사건이 일으키는 의무를 어떻게 지킬까?",
+  "decision": "손으로 적지 않고 git에서 계산하며, ADR의 동결 시점도 그렇게 정한다.",
+  "by": "maintainer",
+  "topic": "저장소 운영",
+  "round": 188,
+  "replaces": [
+    76
+  ],
+  "background": "ADR 0009는 첫 원격 push 때 동결 시점을 frozenAt에 적으라고 했지만 아무도 적지 않았고, 검사는 그 값이 있을 때만 돌았다. 수락된 ADR이 바뀌지 않는다는 보장이 없는데도 있다고 믿고 있었다.",
+  "options": [
+    {
+      "text": "동결 시점을 origin/main에 처음 올라간 커밋에서 계산하고, 없으면 v0.1.0 태그를 쓰며, 동결 검사를 그 시점부터 켠다",
+      "chosen": true,
+      "why": "손으로 적는 값을 잊어도 의무가 사라지지 않는다"
+    }
+  ],
+  "recommended": "사건이 일으키는 의무를 손으로 쓰는 필드가 아니라 git에서 계산한다",
+  "followed": true,
+  "reason": "의무를 산문이나 손으로 쓰는 필드에 둔 것이 동결, 초안 수락, 마일스톤 닫기에서 생긴 허점의 공통 원인이었다."
+}

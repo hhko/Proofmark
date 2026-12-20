@@ -1,0 +1,26 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 41,
+  "date": "2026-12-08",
+  "title": "축소 실험 먼저, red 검사 실험은 준비",
+  "question": "두 실험을 어떤 순서로 할까?",
+  "decision": "축소 실험을 먼저 하고 red 검사 실험은 준비만 한다.",
+  "by": "maintainer",
+  "topic": "실험과 측정",
+  "round": 38,
+  "related": [
+    22,
+    40
+  ],
+  "background": "계획한 실험 두 개 가운데 축소 실험은 LLM 비용이 들지 않고 red 검사 실험은 비용이 든다. 어느 것을 먼저 진행할지 정해야 했다.",
+  "options": [
+    {
+      "text": "축소 실험을 바로 시작하고, 그동안 red 검사 실험은 과제와 하니스만 준비한다.",
+      "chosen": true,
+      "why": "축소 실험은 LLM 비용이 없어 예산 결정을 기다리지 않아도 된다."
+    }
+  ],
+  "recommended": "축소 실험을 먼저 하고 red 검사 실험은 준비만 해 둔다.",
+  "followed": true,
+  "reason": "비용 없는 실험을 먼저 진행할 수 있다. 미뤄 둔 생성기 작성 방식도 축소 실험의 코드를 써 본 뒤 정할 수 있다."
+}

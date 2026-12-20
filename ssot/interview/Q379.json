@@ -1,0 +1,25 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 379,
+  "date": "2026-12-16",
+  "title": "버리면 안 되는 값을 awaitable 전체로 확대",
+  "question": "Task가 아닌 기다릴 수 있는 값을 버리는 경우도 막을까?",
+  "decision": "기다릴 수 있는 모든 값으로 넓힌다.",
+  "by": "maintainer",
+  "topic": "빌드 진단",
+  "round": 378,
+  "related": [
+    374
+  ],
+  "background": "`d => SaveAsync(d).ConfigureAwait(false)`는 Task가 아니라 `ConfiguredTaskAwaitable`을 버린다. 기존 규칙은 이 경우를 놓친다.",
+  "options": [
+    {
+      "text": "`GetAwaiter()`가 있는 모든 형식을 버리면 안 되는 값으로 본다.",
+      "chosen": true,
+      "why": "Task를 버리는 것과 위험이 같고, 판정 기준이 하나로 단순해진다."
+    }
+  ],
+  "recommended": "기다릴 수 있는 모든 형식으로 넓힌다.",
+  "followed": true,
+  "reason": "판정이 '기다릴 수 있는 값을 버렸나' 하나로 단순해진다."
+}

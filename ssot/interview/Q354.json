@@ -1,0 +1,30 @@
+{
+  "$schema": "../schemas/interview.schema.json",
+  "id": 354,
+  "date": "2026-12-16",
+  "title": "ID의 매개변수 형식 표기법",
+  "question": "ID에 들어가는 매개변수 형식을 어떻게 적을까?",
+  "decision": "리플렉션의 형식 이름 규칙으로 적는다.",
+  "by": "maintainer",
+  "topic": "엔진",
+  "round": 351,
+  "background": "ID에 들어가는 매개변수 형식의 표기가 정해지지 않아, P(int)와 P(ref int)의 ID가 겹치거나 nullable 표시처럼 오버로드를 가르지 않는 표기가 ID를 바꿀 수 있었다.",
+  "options": [
+    {
+      "text": "리플렉션의 형식 이름 규칙을 따르고, 오버로드를 가르지 않는 nullable 참조 표시, 튜플 요소 이름, dynamic과 object의 차이는 뺀다.",
+      "chosen": true,
+      "why": "이미 정한 중첩 형식과 제네릭 표기도 이 규칙에서 왔다."
+    },
+    {
+      "text": "C# 문서 주석 ID 형식을 쓴다.",
+      "chosen": false,
+      "why": "중첩 형식을 점으로 이어 이미 고정한 + 표기와 다르다."
+    }
+  ],
+  "recommended": "리플렉션의 형식 이름 규칙을 따른다.",
+  "followed": true,
+  "reason": ".NET 개발자가 스택 추적에서 보는 표기라 처음 보는 사람도 읽을 수 있다.",
+  "pulls": [
+    72
+  ]
+}
