@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 증거와 판정
 
-결정 43개입니다. [색인으로](README.md)
+결정 40개입니다. [색인으로](README.md)
 
 <a name="q8"></a>
 ## Q8. 요구사항은 EARS 문장과 이름 기반 ID
@@ -894,57 +894,6 @@
 
 - 이슈와 PR: [#177](https://github.com/hhko/Proofmark/issues/177), [PR #185](https://github.com/hhko/Proofmark/pull/185)
 - 인용한 파일: [`src/collab/src/Program.cs`](../../src/collab/src/Program.cs), [`src/collab/src/Report.cs`](../../src/collab/src/Report.cs), [`src/collab/tests/Proofmark.Cli.Tests/Harness.cs`](../../src/collab/tests/Proofmark.Cli.Tests/Harness.cs), [`src/collab/tests/Proofmark.Cli.Tests/ReproducedTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ReproducedTests.cs), [`src/engine/src/Gen.cs`](../../src/engine/src/Gen.cs), [`src/engine/src/Prop.cs`](../../src/engine/src/Prop.cs), [`src/engine/src/Refutations.cs`](../../src/engine/src/Refutations.cs), [`src/engine/src/ResultFiles.cs`](../../src/engine/src/ResultFiles.cs), [`src/engine/tests/Proofmark.Tests/NUnitTests.cs`](../../src/engine/tests/Proofmark.Tests/NUnitTests.cs), [`src/engine/tests/Proofmark.Tests/RepeatedFailureTests.cs`](../../src/engine/tests/Proofmark.Tests/RepeatedFailureTests.cs), [`src/engine/tests/Proofmark.Tests/ShrinkTests.cs`](../../src/engine/tests/Proofmark.Tests/ShrinkTests.cs), [`src/engine/tests/verdict/NUnitVerdictTests.cs`](../../src/engine/tests/verdict/NUnitVerdictTests.cs), [`src/engine/tests/verdict/RepeatedFailureTests.cs`](../../src/engine/tests/verdict/RepeatedFailureTests.cs), [`ssot/schemas/interview.schema.json`](../../ssot/schemas/interview.schema.json), [`tools/RepoTools.Tests/InterviewTests.cs`](../../tools/RepoTools.Tests/InterviewTests.cs)
-
-[색인으로](README.md)
-
-<a name="q485"></a>
-## Q485. 보이지 않는 단언 도우미
-
-`지금 유효` · 2026-12-20 · 0.1.0 · 위임받아 에이전트가 정함
-
-**질문:** 단언을 담은 도우미가 다른 프로젝트에 있어 red 기록이 보지 못하면 어떻게 할까?
-
-**결정:** 그 도우미에 기댄 property는 증명하지 않는다.
-
-**배경:** 다른 프로젝트의 도우미에서 단언을 지우자 틀린 구현이 "증명됨"을 받는 것을 실제 프로젝트에서 확인했다.
-
-**관계**
-
-- 이슈와 PR: [#178](https://github.com/hhko/Proofmark/issues/178), [#164](https://github.com/hhko/Proofmark/issues/164)
-
-[색인으로](README.md)
-
-<a name="q489"></a>
-## Q489. 한 세션의 실패는 남는다
-
-`지금 유효` · 2026-12-20 · 0.1.0 · 위임받아 에이전트가 정함
-
-**질문:** 한 세션에서 실패한 property가 다시 돌아 통과하면 무엇으로 판정할까?
-
-**결정:** 한 세션에서 한 번 실패한 property는 실패로 남는다.
-
-**배경:** `--retry-failed-tests`는 새 프로세스를 띄운다. 처음에 실패한 결과를 다시 돌린 결과가 덮어써 "증명됨"이 나왔다.
-
-**관계**
-
-- 이슈와 PR: [#187](https://github.com/hhko/Proofmark/issues/187)
-
-[색인으로](README.md)
-
-<a name="q491"></a>
-## Q491. 결과가 여럿이면 가장 나쁜 것
-
-`지금 유효` · 2026-12-20 · 0.1.0 · 위임받아 에이전트가 정함
-
-**질문:** 이름이 같은 두 빌드처럼 한 세션에 같은 ID의 결과가 여럿이면 어느 것을 쓸까?
-
-**결정:** 가장 나쁜 것을 쓴다. 나쁜 순서는 실패, 거부, 취소, 실행 안 됨, 통과다.
-
-**배경:** 이름이 같은 두 테스트 프로젝트나 두 프레임워크의 빌드가 같은 파일에 써서, 나중에 쓴 쪽의 결과만 남았다.
-
-**관계**
-
-- 이슈와 PR: [#187](https://github.com/hhko/Proofmark/issues/187)
 
 [색인으로](README.md)
 

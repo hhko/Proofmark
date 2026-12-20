@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 실험과 측정
 
-결정 62개입니다. [색인으로](README.md)
+결정 61개입니다. [색인으로](README.md)
 
 <a name="q27"></a>
 ## Q27. 출시 기준 수치는 더 조사한 뒤 결정
@@ -1489,22 +1489,5 @@
 
 - 이슈와 PR: [#55](https://github.com/hhko/Proofmark/issues/55), [PR #105](https://github.com/hhko/Proofmark/pull/105)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/engine/benchmarks/shrink-challenge/Program.cs`](../../src/engine/benchmarks/shrink-challenge/Program.cs), [`src/engine/benchmarks/shrink-challenge/Runs.cs`](../../src/engine/benchmarks/shrink-challenge/Runs.cs)
-
-[색인으로](README.md)
-
-<a name="q480"></a>
-## Q480. 최소 반례 기준의 문턱
-
-`지금 유효` · 2026-12-20 · 0.1.0 · 위임받아 에이전트가 정함
-
-**질문:** `crit:shrink.minimal`의 문턱을 최소 반례를 확정한 뒤에도 그대로 둘까?
-
-**결정:** 그대로 둔다. 상태를 evidenced로 바꾼다.
-
-**이유:** 95%를 어떤 비율로 바꿔도 CsCheck와 견준 결론이 같다.
-
-**관계**
-
-- 이슈와 PR: [#35](https://github.com/hhko/Proofmark/issues/35), [#55](https://github.com/hhko/Proofmark/issues/55)
 
 [색인으로](README.md)

@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 빌드 진단
 
-결정 32개입니다. [색인으로](README.md)
+결정 31개입니다. [색인으로](README.md)
 
 <a name="q102"></a>
 ## Q102. C# 15 빌드 설정을 지금 도입
@@ -795,22 +795,5 @@
 - 이 결정을 참고한 것: [Q458](docs.md#q458)
 - 이슈와 PR: [#57](https://github.com/hhko/Proofmark/issues/57), [PR #104](https://github.com/hhko/Proofmark/pull/104)
 - 인용한 파일: [`src/engine/build/LlmsTxt.targets`](../../src/engine/build/LlmsTxt.targets), [`src/engine/build/Proofmark.LlmsTxt.csproj`](../../src/engine/build/Proofmark.LlmsTxt.csproj), [`src/engine/src/Proofmark.csproj`](../../src/engine/src/Proofmark.csproj), [`src/engine/tests/Proofmark.Tests/LlmsTxtTests.cs`](../../src/engine/tests/Proofmark.Tests/LlmsTxtTests.cs)
-
-[색인으로](README.md)
-
-<a name="q493"></a>
-## Q493. 숨긴 규칙 위반
-
-`지금 유효` · 2026-12-20 · 0.1.0 · 위임받아 에이전트가 정함
-
-**질문:** 억제한 규칙 위반이 있는 빌드를 어떻게 할까?
-
-**결정:** 규칙 위반은 숨겨도 컴파일 오류로 남는다.
-
-**배경:** 어셈블리에 건 억제로 빌드가 멈추면 옛 테스트 어셈블리가 남아 그대로 판정되었다.
-
-**관계**
-
-- 이슈와 PR: [#188](https://github.com/hhko/Proofmark/issues/188)
 
 [색인으로](README.md)
