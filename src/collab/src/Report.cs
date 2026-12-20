@@ -47,6 +47,8 @@ internal static class Report
     const string Proven = "proven";
     const string NotProven = "not-proven";
     const string Rejected = "rejected";
+    const string Missing = "missing";
+    const string Outdated = "outdated";
 
     public static int Run(ReportOptions options, TextWriter stdout, TextWriter stderr)
     {
@@ -138,11 +140,17 @@ internal static class Report
         else
             stderr.Write(string.Create(CultureInfo.InvariantCulture,
                 $"proofmark: {entries.Count} properties: {proven} proven, {notProven} not proven, {failed} failed, {rejected} rejected (no case checked), {cancelled} cancelled, {notRun} not run in session {session}, {stale} with a stale replay token.\n"));
-        if (options.Gates && notProven > 0)
+        // Q472: 무효인 기록만 있으면 red는 이미 기록했으므로, 구현 전에 기록하라고 되풀이하지 않는다. 섞이면 둘 다 알린다.
+        if (entries.Any(e => e.Red == Outdated))
+            stderr.Write("proofmark: a red record is outdated: the property, or code it reaches in the test project, changed after the red was recorded. "
+                + "If the implementation is in the test project, move it to another project, or every change to it outdates the record again. "
+                + "Then make the property fail on a stub, record that red with proofmark test --record, and implement again.\n");
+        // Q410: 기록이 없는 통과는 stub이 그 property를 어기지 않았을 수 있다(예: 기본값 0이 맞는 답).
+        if (entries.Any(e => e.Red == Missing))
+        {
             stderr.Write("proofmark: a pass is proven only after a red: run the tests before the implementation, let an assertion refute the property, and record it with proofmark test --record.\n");
-        // Q410: 기록이 없는 통과는 stub이 그 property를 어기지 않았을 수 있다(예: 기본값 0이 맞는 답). 낡은 기록만 있으면 알리지 않는다.
-        if (options.Gates && entries.Any(e => e.Red == "missing"))
             stderr.Write("proofmark: if a property passed on the stub, write a stub that violates it (another wrong value), run the tests again and record the red with --record.\n");
+        }
 
         return failed + rejected > 0 ? ExitCodes.Failed
             : !options.Gates || entries.Count == 0 || entries.Count != proven || stale > 0 ? ExitCodes.Remaining
@@ -185,8 +193,8 @@ internal static class Report
         var record = records?.Read(id) ?? RedRecord.None;
         if (record.Problem is { } problem)
             stderr.Write($"proofmark: the red record {Path.GetFileName(records!.FileOf(id))} of {id} cannot be trusted, so it proves nothing: {problem}. Record the red again with proofmark test --record.\n");
-        var red = !record.Valid ? "missing"
-            : record.CodeHash != outcome.CodeHash || outcome.CodeHash is null ? "outdated"
+        var red = !record.Valid ? Missing
+            : record.CodeHash != outcome.CodeHash || outcome.CodeHash is null ? Outdated
             : record.Retrofit ? "retrofit"
             : "recorded";
         return new(id, outcome, red is "recorded" or "retrofit" ? Proven : NotProven, red);

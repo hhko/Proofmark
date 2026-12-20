@@ -8,6 +8,7 @@
 
 - .NET SDK 11
 - 테스트 프로젝트 하나(이 튜토리얼은 MSTest를 씁니다. xUnit, NUnit, TUnit에서도 코드는 같고 테스트 특성만 다릅니다)
+- 구현을 둘 다른 프로젝트 하나. 테스트 프로젝트가 이 프로젝트를 참조합니다
 
 테스트 프로젝트에 라이브러리를, 저장소에 CLI를 더합니다.
 
@@ -94,6 +95,8 @@ public void Total_is_the_sum_of_price_times_quantity() =>
 // NotImplementedException은 단언이 반증한 것이 아니므로 red로 세지 않는다.
 public decimal Total => 0m;
 ```
+
+stub과 구현은 테스트 프로젝트(`tests/OrderService.Tests`)가 아닌 다른 프로젝트(`src/OrderService`)에 둡니다. red 기록은 property와 거기서 닿는 테스트 프로젝트의 코드가 바뀌면 무효가 됩니다. 구현을 테스트 프로젝트 안에 두면 stub을 구현으로 바꾸는 순간 기록이 무효가 되어 "증명됨"을 받지 못합니다.
 
 테스트를 돌리고 결과를 판정합니다. 명령은 이 튜토리얼 폴더에서 돌립니다. `dotnet proofmark test`는 새 세션을 열어 `dotnet test`를 돌리고, 그 실행의 결과만 판정합니다. 지난 실행의 통과는 이번 판정에 섞이지 않습니다. `--` 뒤의 인자는 `dotnet test`에 그대로 넘어가고, `--project`는 red 기록을 둘 테스트 프로젝트이기도 합니다. 이 폴더의 코드로 따라 할 때는 구현을 지우는 대신 `-p:RedStub=zero`를 주어 stub으로 빌드합니다.
 
