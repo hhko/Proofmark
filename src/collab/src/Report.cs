@@ -143,20 +143,15 @@ internal static class Report
         // Q472: 무효인 기록만 있으면 red는 이미 기록했으므로, 구현 전에 기록하라고 되풀이하지 않는다. 섞이면 둘 다 알린다.
         // Q475: 통과한 property에만 나오므로 구현이 이미 있고, 다시 얻는 red는 retrofit이다. 빌드 설정만 달라도 무효라서 고쳤다고 단정하지 않는다.
         if (entries.Any(e => e.Red == Outdated))
-            stderr.Write("proofmark: a red record is outdated. "
-                + "The property, or code it reaches in the test project, differs from the code the red was recorded on. "
-                + "It may have been edited, or built in another build configuration (Debug or Release). "
-                + "The report marks each such property with \"red\": \"outdated\". "
-                + "If only the build configuration differs, run the tests in the one the red was recorded in. "
-                + "Otherwise, record the red again. "
-                + "If the implementation is in the test project, first move it to another project. "
-                + "There, editing it does not outdate the record. "
-                + "Next, put a stub in place of the implementation. "
-                + "The stub must return a wrong value, so that an assertion refutes the property. "
-                + "A stub that throws gives no red. "
-                + "Run proofmark test --record --retrofit. "
-                + "Use --retrofit because the implementation already existed before this red. "
-                + "Then put the implementation back and run proofmark test.\n");
+            stderr.Write("""
+                proofmark: a red record is outdated: the property, or code it reaches in the test project, differs from the code the red was recorded on. The report marks each such property with "red": "outdated".
+                  If only the build configuration differs (code under #if DEBUG, for example), run the tests in the configuration the red was recorded in. Otherwise, prove the property again:
+                  1. If the implementation is in the test project, move it to another project. There, editing it does not outdate the record.
+                  2. Put a stub in place of the implementation: one that runs but does the wrong thing (a wrong value, or no change), so that an assertion refutes the property. A stub that throws gives no red.
+                  3. Run proofmark test --record --retrofit with the same arguments after --. The mark says that the implementation already existed before this red.
+                  4. Replace the stub with the implementation and run proofmark test again.
+
+                """);
         // Q410: 기록이 없는 통과는 stub이 그 property를 어기지 않았을 수 있다(예: 기본값 0이 맞는 답).
         if (entries.Any(e => e.Red == Missing))
         {
