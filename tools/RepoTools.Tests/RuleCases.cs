@@ -122,6 +122,13 @@ internal static class RuleCases
         return Matrix.Plan.Lint(changed, (roadmap ?? (r => r))(Roadmap.Value), Criteria.Value, experiments ?? Concluded);
     }
 
+    /// <summary>
+    /// 설계 묶음(ids)의 결정을 adr 하나로 바꾼 로드맵. 저장소의 묶음은 마일스톤을 진행하며 초안에서 수락으로 바뀌므로, 묶음의 상태에 기대는
+    /// 사례는 그 상태를 여기서 만든다.
+    /// </summary>
+    static RoadmapFile Decided(RoadmapFile r, string adr, params string[] ids) =>
+        r with { Designs = [.. (r.Designs ?? []).Select(d => ids.Contains(d.Id) ? d with { Adrs = [adr] } : d)] };
+
     static List<string> LintMatrix(Func<Feature, Feature> change)
     {
         var m = MatrixSource.Value;
@@ -236,10 +243,11 @@ internal static class RuleCases
         Red(Rules.MilestonePlan, "unknown design", () => LintPlan("generators", f => f with { Design = "no-such" })),
         Red(Rules.MilestonePlan, "risk still open when its milestone is current", () => LintPlan("stateful", f => f, r => r with { Current = "0.7.0" }, new() { ["deterministic-scheduler"] = "proposed" })),
         Red(Rules.MilestonePlan, "feature serves nothing", () => LintPlan("generators", f => f with { Serves = null })),
-        Red(Rules.MilestonePlan, "two new designs in one milestone", () => LintPlan("statistics", f => f with { Milestone = "0.1.0" })),
+        Red(Rules.MilestonePlan, "two new designs in one milestone", () => LintPlan("statistics", f => f with { Milestone = "0.1.0" }, r => Decided(r, "ADR draft-x", "core-contract", "vacuity-measures"))), // refs-ignore: 사례용 ADR 이름
         Red(Rules.MilestonePlan, "first milestone misses a promise", () => LintPlan("red-proof", f => f with { Milestone = "0.2.0" })),
         Red(Rules.MilestonePlan, "milestone adds features without a tutorial", () => LintPlan("generators", f => f, r => r with { Milestones = [.. r.Milestones.Select(x => x.Id == "0.2.0" ? x with { Tutorial = null } : x)] })),
-        Red(Rules.MilestonePlan, "release with a design still in draft", () => Matrix.Plan.OpenDesigns(MatrixSource.Value, Roadmap.Value, "0.1.0")),
+        Red(Rules.MilestonePlan, "release with a design still in draft", () => Matrix.Plan.OpenDesigns(MatrixSource.Value, Decided(Roadmap.Value, "ADR draft-x", "core-contract"), "0.1.0")), // refs-ignore: 사례용 ADR 이름
+        Green(Rules.MilestonePlan, "release with every design accepted", () => Matrix.Plan.OpenDesigns(MatrixSource.Value, Decided(Roadmap.Value, "ADR 0001", "engine-core", "core-contract", "requirements"), "0.1.0")),
         Green(Rules.MilestonePlan, "repository plan", () => Matrix.Plan.Lint(MatrixSource.Value, Roadmap.Value, Criteria.Value, MatrixCommands.ExperimentStatus())),
         Green(Rules.MilestonePlan, "release before any design starts", () => Matrix.Plan.OpenDesigns(MatrixSource.Value, Roadmap.Value, "pre-0.1.0")),
         Red(Rules.MilestonePlan, "release while a decision's evidence item is due", () => Matrix.Plan.OpenEvidence([EvidenceDraft.Value], MatrixSource.Value, Criteria.Value, Roadmap.Value, EvidenceDue.Value)),
