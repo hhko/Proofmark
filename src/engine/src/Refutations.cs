@@ -27,6 +27,7 @@ internal sealed class CaseObservation
 /// 있거나, 그 사례를 도는 동안 그 실행 문맥에서 NotImplementedException이 던져졌으면(단언이 잡아 메시지로만 남긴 경우) red가 아니다.
 /// 사례는 AsyncLocal로 가른다. 동시에 도는 다른 property의 예외는 그 property의 사례에만 남는다. 어느 사례에도 속하지 않는 예외(실행 문맥을
 /// 넘기지 않는 테스트 서버, 사례 전에 띄운 작업 스레드, 끝난 사례의 문맥)는 그때 도는 모든 사례에 남긴다. red를 덜 세는 쪽이 안전하다.
+/// 여기서는 실패 하나의 모양만 본다. 같은 값으로 다시 실패했는지(Q484)는 <see cref="PropertyRun"/>이 보고, 둘 다 맞아야 red다.
 /// </summary>
 internal static class Refutations
 {

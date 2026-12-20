@@ -86,6 +86,7 @@ public static class Prop
     /// [Proposition] 메서드 본문에서 부르면 소스 생성기가 이 호출을 가로채 그 메서드의 property ID와 함께 엔진에 넘긴다.
     /// 가로채지 않은 호출(리플렉션, 델리게이트, 메서드 그룹)은 ID가 없으므로 멈춘다.
     /// 사례를 도는 동안 본문이 async void 메서드를 시작하면 그 끝과 실패를 볼 수 없으므로, 그 사례에서 단언이 아닌 실패로 끝난다(CheckAsync도 같다).
+    /// 찾은 실패는 줄인 뒤 보이기 전에 같은 값으로 한 번 더 돌린다. 다시 실패하지 않아도 테스트는 실패하고, 메시지가 그것을 알린다(Q484, CheckAsync도 같다).
     /// </remarks>
     public static void Check(Action<Drawer> body, PropertyOptions? options = null)
     {
@@ -125,7 +126,7 @@ public static class Prop
                 }
 
                 var unthrown = rejoin?.Invoke();
-                if (run.Settle(error ?? unthrown, watch) is { } failure) throw failure;
+                if (run.Settle(error ?? unthrown, watch, cancelled: false) is { } failure) throw failure;
             }
         }
         finally
@@ -183,13 +184,14 @@ public static class Prop
                 // 사례가 끝났다. 세는 문맥은 떨어지고, 본문이 보낸 콜백은 기다리지 않는다(Q437).
                 watch.Detach();
                 var unthrown = rejoin?.Invoke();
-                if (run.Settle(error ?? unthrown, watch) is { } failure) throw failure;
+                if (run.Settle(error ?? unthrown, watch, cancellationToken.IsCancellationRequested) is { } failure) throw failure;
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            // 찾은 실패를 줄이던 중이면 다음 후보를 돌리지 않고 그때까지 줄인 실패로 끝난다. 찾은 실패는 취소로 잃지 않는다.
-            if (run.Shrinking) throw run.Conclude();
+            // 실패를 찾은 뒤면 다음 후보나 반복을 돌리지 않고 그때까지 줄인 실패로 끝난다. 찾은 실패는 취소로 잃지 않는다.
+            // 다시 실패하는지는 확인하지 못했으므로 red로 세지 않는다(Q484).
+            if (run.HasFailure) throw run.Conclude(reproduced: null);
             run.Cancelled();
             throw;
         }
@@ -241,6 +243,8 @@ public static class Prop
 /// 찾은 실패는 줄인다(`ADR 0003`, <see cref="CaseShrinker"/>). 그 뒤의 사례는 축소 후보이고, 처음 실패와 예외 형식이 같은 실패만 받아들인다.
 /// 보이는 반례, 예외, 재현 토큰, red 판정은 모두 받아들인 가장 작은 사례의 것이고, 사례 번호는 처음 실패한 사례의 것이다. 맞는 토큰의 실패는
 /// 이미 줄인 사례이므로 다시 줄이지 않는다.
+/// 보일 실패는 마지막에 같은 값으로 한 번 더 돌린다(Q484). 다시 실패하지 않으면 결과가 뽑지 않은 것에 달렸다는 뜻이다. 테스트는 그대로 실패하지만
+/// 메시지와 결과에 그렇게 적고 red로 세지 않는다. 반복도 <see cref="TryNextCase"/>가 내는 사례이므로 동기와 async가 다른 사례와 똑같이 돌린다.
 /// </summary>
 internal sealed class PropertyRun
 {
@@ -269,8 +273,9 @@ internal sealed class PropertyRun
     List<string> shown = [];
     CaseObservation? observed;
 
-    // 찾은 실패와 그 축소. shrinker가 null이면 아직 실패가 없다.
+    // 찾은 실패와 그 축소. failureType이 null이면 아직 실패가 없다. shrinker는 탐색한 실패에만 있다. repeating이면 지금 사례가 반복이다.
     CaseShrinker? shrinker;
+    bool repeating;
     int failedCase;
     Type? failureType;
     bool failureFromGenerator;
@@ -278,11 +283,14 @@ internal sealed class PropertyRun
     Failure best;
     Drawer? drawer;
 
-    /// <summary>받아들인 실패 사례 하나: 쓴 선택, 보인 값, 예외, 그 사례에서 본 것.</summary>
-    readonly record struct Failure(ChoiceRecord Record, List<string> Shown, Exception Cause, CaseObservation? Observed);
+    /// <summary>받아들인 실패 사례 하나: 쓴 선택, 기록보다 더 뽑으려 했는지, 보인 값, 예외, 그 사례에서 본 것.</summary>
+    readonly record struct Failure(ChoiceRecord Record, bool Overdrew, List<string> Shown, Exception Cause, CaseObservation? Observed);
 
-    /// <summary>실패를 찾아 줄이는 중이다. 이때 취소되면 줄인 데까지의 실패로 끝난다(<see cref="Conclude"/>).</summary>
-    public bool Shrinking => shrinker is not null;
+    /// <summary>지금 사례의 실패.</summary>
+    Failure Current(Exception cause) => new(source!.Record, drawer!.Overdrew, shown, cause, observed);
+
+    /// <summary>실패를 찾았다. 줄이거나 다시 돌리는 중에 취소되면 줄인 데까지의 실패로 끝난다(<see cref="Conclude"/>).</summary>
+    public bool HasFailure => failureType is not null;
 
     PropertyRun(string propertyId, ulong seed, int examples, ReplayToken? replay, bool explored, PropertyOwner? owner, (string Path, bool Configured)? folder, string? codeHash,
         IReadOnlyList<string>? covers)
@@ -353,22 +361,27 @@ internal sealed class PropertyRun
         return token.BelongsTo(propertyId) ? token : null;
     }
 
-    /// <summary>다음 사례. 사례마다 실행 seed와 사례 번호에서 따로 선택 흐름을 만든다. 재현 토큰이 있으면 그 기록이 첫 사례다.</summary>
+    /// <summary>
+    /// 다음 사례. 사례마다 실행 seed와 사례 번호에서 따로 선택 흐름을 만든다. 재현 토큰이 있으면 그 기록이 첫 사례다. 실패를 찾은 뒤에는 축소 후보를
+    /// 차례로 내고, 더 낼 후보가 없으면 보일 실패의 기록을 한 번 더 낸다(반복, Q484). 반복의 끝은 늘 <see cref="Settle"/>이 실패로 맺는다.
+    /// </summary>
     public bool TryNextCase(out Drawer drawer)
     {
-        if (shrinker is not null)
+        if (HasFailure)
         {
-            if (!shrinker.TryNext(out var candidate))
-            {
-                drawer = null!;
-                return false;
-            }
-
-            // 후보는 주 갈래만 바꾼다. 다른 갈래는 받아들인 사례의 것을 그대로 재생한다.
-            var lanes = best.Record.Lanes.ToDictionary(lane => lane, best.Record.Lane);
-            lanes[ChoiceSource.MainLane] = [.. candidate.Select(value => new Choice(value, ulong.MaxValue))];
             caseIsReplay = false;
-            source = ChoiceSource.Replay(new ChoiceRecord(lanes));
+            if (shrinker is not null && shrinker.TryNext(out var candidate))
+            {
+                // 후보는 주 갈래만 바꾼다. 다른 갈래는 받아들인 사례의 것을 그대로 재생한다.
+                var lanes = best.Record.Lanes.ToDictionary(lane => lane, best.Record.Lane);
+                lanes[ChoiceSource.MainLane] = [.. candidate.Select(value => new Choice(value, ulong.MaxValue))];
+                source = ChoiceSource.Replay(new ChoiceRecord(lanes));
+            }
+            else
+            {
+                repeating = true;
+                source = ChoiceSource.Replay(best.Record);
+            }
         }
         else if (replayPending)
         {
@@ -408,13 +421,15 @@ internal sealed class PropertyRun
 
     /// <summary>
     /// 사례 하나의 끝. 던질 예외를 돌려준다. async void를 시작한 사례는 본문이 통과했든, 버려졌든, 단언으로 실패했든 단언이 아닌 실패다(Q428).
-    /// 그 async void의 끝과 실패를 property가 보지 못하므로, 통과도 red도 증거가 아니다. 축소 후보가 async void를 시작해도 같다. 축소를 이어 가지
-    /// 않고 그 후보에서 끝난다.
+    /// 그 async void의 끝과 실패를 property가 보지 못하므로, 통과도 red도 증거가 아니다. 축소 후보나 반복이 async void를 시작해도 같다. 축소를 이어 가지
+    /// 않고 그 사례에서 끝난다. <paramref name="cancelled"/>는 사례가 끝났을 때 실행이 취소되어 있었는지다.
     /// </summary>
-    public PropertyFailedException? Settle(Exception? error, AsyncVoidWatch watch)
+    public PropertyFailedException? Settle(Exception? error, AsyncVoidWatch watch, bool cancelled)
     {
         if (watch.Started) return Failed(AsyncVoidWatch.Failure(error));
-        if (shrinker is not null)
+        // 취소된 반복이 다른 방식으로 끝났으면 취소 때문일 수 있으므로, 다시 실패하지 않았다고 말하지 않는다.
+        if (repeating) return Conclude(FailedAgain(error) ? true : cancelled ? null : false);
+        if (HasFailure)
         {
             Weigh(error);
             return null;
@@ -429,23 +444,28 @@ internal sealed class PropertyRun
                 Discarded(discarded.Reason);
                 return null;
             default:
-                return Found(error);
+                Found(error);
+                return null;
         }
     }
 
     /// <summary>
-    /// 탐색이나 재생에서 찾은 실패. 맞는 토큰의 사례면 그 실패로 끝난다(이미 줄인 사례다). 탐색한 사례면 줄이기 시작하고 null을 돌려준다.
+    /// 탐색이나 재생에서 찾은 실패. 탐색한 사례면 줄이기 시작한다. 맞는 토큰의 사례면 이미 줄인 사례이므로 줄이지 않고 반복만 남는다.
     /// 토큰의 기록과 맞지 않은 재생이면 그 실패는 토큰의 반례가 아니므로 버리고 seed로 다시 찾는다.
     /// </summary>
-    PropertyFailedException? Found(Exception cause)
+    void Found(Exception cause)
     {
-        if (caseIsReplay) return Failed(cause);
+        if (!Fits)
+        {
+            stale = true;
+            return;
+        }
+
         failedCase = caseIndex;
         failureType = cause.GetType();
         failureFromGenerator = FromGenerator(cause);
-        first = best = new(source!.Record, shown, cause, observed);
-        shrinker = new CaseShrinker(source.Trial(ChoiceSource.MainLane));
-        return null;
+        first = best = Current(cause);
+        if (!caseIsReplay) shrinker = new CaseShrinker(source!.Trial(ChoiceSource.MainLane));
     }
 
     /// <summary>
@@ -458,17 +478,30 @@ internal sealed class PropertyRun
         {
             DiscardedCaseException { Reason: DiscardReason.Exhausted } => TrialOutcome.RanOut,
             DiscardedCaseException or null => TrialOutcome.Lost,
-            _ when error.GetType() == failureType && FromGenerator(error) == failureFromGenerator => TrialOutcome.Kept,
+            _ when SameFailure(error) => TrialOutcome.Kept,
             _ => TrialOutcome.Lost,
         };
-        if (shrinker!.Offer(outcome, source!.Trial(ChoiceSource.MainLane))) best = new(source.Record, shown, error!, observed);
+        if (shrinker!.Offer(outcome, source!.Trial(ChoiceSource.MainLane))) best = Current(error!);
     }
 
-    /// <summary>축소를 마쳤거나 멈췄다. 받아들인 가장 작은 실패를 처음 실패한 사례의 번호로 보이고 결과에 적는다.</summary>
-    public PropertyFailedException Conclude()
+    /// <summary>처음 찾은 실패와 같은 실패인가(Q446): 예외의 런타임 형식이 같고, 본문과 생성기 중 던진 쪽이 같다. 축소와 반복이 함께 쓴다.</summary>
+    bool SameFailure(Exception error) => error.GetType() == failureType && FromGenerator(error) == failureFromGenerator;
+
+    /// <summary>
+    /// 반복이 보일 실패를 다시 보였는가(Q484): 같은 실패이고, 그 사례의 기록을 그대로 썼다. 더 뽑았거나 덜 뽑았으면 같은 입력이 아니다. 기록이 모자라
+    /// 막힌 Draw의 신호를 본문이 잡고 다른 예외로 실패했어도 더 뽑으려 한 것이다.
+    /// </summary>
+    bool FailedAgain(Exception? error) =>
+        error is not null && SameFailure(error) && drawer!.Overdrew == best.Overdrew && ReplayTokens.SameValues(source!.Record, best.Record);
+
+    /// <summary>
+    /// 축소와 반복을 마쳤거나 취소로 멈췄다. 받아들인 가장 작은 실패를 처음 실패한 사례의 번호로 보이고 결과에 적는다. 보이는 값, 예외, 토큰은
+    /// 받아들인 사례의 것이고 반복의 것이 아니다. <paramref name="reproduced"/>는 <see cref="Report"/>에 적었다.
+    /// </summary>
+    public PropertyFailedException Conclude(bool? reproduced)
     {
-        if (shrinker is null) throw new InvalidOperationException("No failure was found to conclude.");
-        return Report(failedCase, best, shrinker.Capped ? shrinker.Cap : null, FirstLine(best.Cause.Message) != FirstLine(first.Cause.Message) ? first : null);
+        if (!HasFailure) throw new InvalidOperationException("No failure was found to conclude.");
+        return Report(failedCase, best, reproduced, shrinker is { Capped: true } ? shrinker.Cap : null, FirstLine(best.Cause.Message) != FirstLine(first.Cause.Message) ? first : null);
     }
 
     /// <summary>
@@ -506,12 +539,10 @@ internal sealed class PropertyRun
     }
 
     /// <summary>
-    /// 사례 하나의 실패. 던질 예외를 돌려준다. 재생한 사례가 기록과 맞지 않았으면 그 실패는 토큰의 반례가 아니므로 null을 돌려주고 seed로 다시 찾는다.
-    /// 메시지는 property ID, 반례, 예외, 재현 토큰, 재현 방법 한 줄 순서다. 첫 줄은 엔진이 쓰고 문화권과 머신에 관계없이 같다.
-    /// 예외 줄은 사용자 코드가 던진 예외라 그 메시지는 문화권에 따라 다를 수 있다. 메시지는 줄바꿈으로 끝난다. 실행기가 안쪽 예외를
-    /// " ---> "로 같은 줄에 이어도 재현 명령 줄은 명령으로 끝나 그대로 붙여 넣을 수 있다.
+    /// 줄이지도 다시 돌리지도 않고 그 자리에서 끝나는 사례(async void)의 실패. 던질 예외를 돌려준다. 재생한 사례가 기록과 맞지 않았으면 그 실패는
+    /// 토큰의 반례가 아니므로 null을 돌려주고 seed로 다시 찾는다.
     /// </summary>
-    public PropertyFailedException? Failed(Exception cause)
+    PropertyFailedException? Failed(Exception cause)
     {
         if (!Fits)
         {
@@ -519,15 +550,22 @@ internal sealed class PropertyRun
             return null;
         }
 
-        return Report(caseIndex, new(source!.Record, shown, cause, observed));
+        return Report(caseIndex, Current(cause), reproduced: null);
     }
 
-    /// <summary>사례 하나의 실패를 메시지와 예외로 만들고 결과에 적는다. 메시지의 모양은 <see cref="Failed"/>에 적었다.</summary>
+    /// <summary>
+    /// 사례 하나의 실패를 메시지와 예외로 만들고 결과에 적는다.
+    /// 메시지는 property ID, 반례, 예외, 재현 토큰, 재현 방법 한 줄 순서다. 첫 줄은 엔진이 쓰고 문화권과 머신에 관계없이 같다.
+    /// 예외 줄은 사용자 코드가 던진 예외라 그 메시지는 문화권에 따라 다를 수 있다. 메시지는 줄바꿈으로 끝난다. 실행기가 안쪽 예외를
+    /// " ---> "로 같은 줄에 이어도 재현 명령 줄은 명령으로 끝나 그대로 붙여 넣을 수 있다.
+    /// </summary>
     /// <remarks>
+    /// <paramref name="reproduced"/>는 반복이 보인 것이다(Q484). true면 다시 실패했고, 그때만 단언으로 반증된 실패로 적는다. false면 다시 실패하지
+    /// 않았고, 예외 줄 뒤에 그것을 한 줄로 알리고 결과에 적는다. null이면 반복을 끝내지 못해 어느 쪽인지 모르므로 red로 세지도, 알리지도 않는다.
     /// 줄인 실패라면 두 가지를 더한다. 후보 상한에 닿아 멈췄으면 <paramref name="cap"/>으로 그것을 알리고(Q447), 줄인 실패의 예외 메시지가 처음
     /// 실패와 다르면 <paramref name="original"/>의 예외 줄과 그 재현 토큰을 보인다(Q449). 그 토큰은 처음 실패를 그대로 다시 만든다.
     /// </remarks>
-    PropertyFailedException Report(int caseNumber, Failure failed, int? cap = null, Failure? original = null)
+    PropertyFailedException Report(int caseNumber, Failure failed, bool? reproduced, int? cap = null, Failure? original = null)
     {
         var token = ReplayTokens.Encode(PropertyId, Seed, failed.Record);
         var message = new StringBuilder()
@@ -540,6 +578,8 @@ internal sealed class PropertyRun
         }
 
         message.Append(failed.Cause.GetType().FullName).Append(": ").Append(failed.Cause.Message).Append('\n');
+        if (reproduced is false)
+            message.Append("The same values did not fail again, so the result depends on something the property did not draw, for example the clock, a random source or shared state. Draw that input in the property or pass it in.\n");
         if (cap is { } limit) message.Append(CultureInfo.InvariantCulture, $"Shrinking stopped after {limit} candidates, so this counterexample may not be minimal.\n");
         if (original is { } firstFailure)
         {
@@ -553,18 +593,17 @@ internal sealed class PropertyRun
 
         var failure = new PropertyFailedException(PropertyId, Seed, caseNumber, message.ToString(), failed.Cause, token);
         RecordQuietly(new(PropertyId, PropertyResult.Failed, [.. failed.Shown], failed.Cause.GetType().FullName, token, failure.Signature, stale, RecordedSeed,
-            codeHash, Refutations.ByAssertion(failed.Cause, failed.Observed)));
+            codeHash, reproduced is true && Refutations.ByAssertion(failed.Cause, failed.Observed), NotReproduced: reproduced is false));
         return failure;
     }
 
     /// <summary>
-    /// 사례를 다 돌았다. 실패를 찾아 줄였으면 그 실패를 던진다. 검사한 사례가 있으면 통과를 적는다. 검사한 사례가 하나도 없으면 증거가 없으므로
-    /// 테스트를 실패시키고, 결과에는 거부(rejected)로 적는다.
+    /// 실패 없이 사례를 다 돌았다(찾은 실패는 <see cref="Settle"/>이 맺는다). 검사한 사례가 있으면 통과를 적는다. 검사한 사례가 하나도 없으면 증거가
+    /// 없으므로 테스트를 실패시키고, 결과에는 거부(rejected)로 적는다.
     /// </summary>
     [StackTraceHidden]
     public void Finish()
     {
-        if (shrinker is not null) throw Conclude();
         if (passed > 0)
         {
             Record(new(PropertyId, PropertyResult.Passed, Stale: stale, Seed: RecordedSeed, CodeHash: codeHash));

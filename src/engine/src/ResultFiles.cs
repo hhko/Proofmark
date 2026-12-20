@@ -8,6 +8,7 @@ namespace Proofmark;
 /// property 실행 하나의 결과. 결과 파일에 쓰는 값이고, 모두 결정적이다(시각, 메시지, 스택, 경로가 없다).
 /// Outcome은 이번 실행에서 property에 일어난 일(passed, failed, rejected, cancelled)이고 결과 파일의 outcome에 적는다. 리포트의 verdict(증거의
 /// 판단)와 다른 층이다(Q409). CodeHash는 생성기가 계산한 property의 코드 해시(결과 파일의 codeHash), Assertion은 실패가 단언으로 반증된 것인지다(<see cref="Refutations"/>).
+/// 같은 값으로 한 번 더 돌려 다시 실패한 것만 그렇게 적는다. NotReproduced는 다시 실패하지 않은 실패다(Q484). 그때만 결과 파일에 "reproduced": false를 적는다.
 /// Covers는 [Covers]가 표시한 요구사항 ID(결과 파일의 covers, 서수 순)이고 판정과 관계없이 싣는다.
 /// </summary>
 internal sealed record PropertyResult(
@@ -21,7 +22,8 @@ internal sealed record PropertyResult(
     ulong? Seed = null,
     string? CodeHash = null,
     bool Assertion = false,
-    IReadOnlyList<string>? Covers = null)
+    IReadOnlyList<string>? Covers = null,
+    bool NotReproduced = false)
 {
     public const string Passed = "passed";
     public const string Failed = "failed";
@@ -141,6 +143,7 @@ internal static class ResultFiles
         writer.WriteString("outcome", result.Outcome);
         if (result.CodeHash is { } codeHash) writer.WriteString("codeHash", codeHash);
         if (result.Assertion) writer.WriteBoolean("assertion", true);
+        if (result.NotReproduced) writer.WriteBoolean("reproduced", false);
         if (result.Counterexample is { } values)
         {
             writer.WriteStartArray("counterexample");

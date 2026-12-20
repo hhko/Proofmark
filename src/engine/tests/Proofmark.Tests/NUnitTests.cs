@@ -597,6 +597,96 @@ public sealed partial class NUnitTests
         Assert.AreEqual(first, second);
     }
 
+    /// <summary>
+    /// 보일 반례를 한 번 더 돌리는 실행(Q484)이 남긴 단언과 경고는 테스트의 결과에 쌓이지 않는다. 다시 실패하지 않았든, 다시 실패했든, 반복이
+    /// 경고만 하거나 다른 실패를 적고 삼켰든, 보이는 것은 처음 실패의 단언 하나다.
+    /// </summary>
+    [TestMethod]
+    [DataRow("Passes_the_second_time", true)]
+    [DataRow("Passes_the_second_time_in_a_scope", true)]
+    [DataRow("Warns_the_second_time", true)]
+    [DataRow("Async_warns_the_second_time_in_a_scope", true)]
+    [DataRow("Swallows_another_failure_the_second_time", true)]
+    [DataRow("Fails_again_in_a_scope", false)]
+    [DataRow("Async_fails_again_in_a_scope", false)]
+    public void Repeat_of_the_shown_case_leaves_nothing_in_the_result(string test, bool notReproduced)
+    {
+        using var sample = NUnitSample.Load(Usings + """
+            namespace Shop.Tests;
+
+            public sealed class CartTests
+            {
+                public static readonly Dictionary<string, int> Calls = new();
+
+                static int Call() => Calls[TestContext.CurrentContext.Test.MethodName!] = Calls.GetValueOrDefault(TestContext.CurrentContext.Test.MethodName!) + 1;
+
+                [Test, Proposition]
+                public void Passes_the_second_time() => Prop.Check(d => Assert.That(Call(), Is.GreaterThan(1), "attempt one."));
+
+                [Test, Proposition]
+                public void Passes_the_second_time_in_a_scope()
+                {
+                    using var scope = Assert.EnterMultipleScope();
+                    Prop.Check(d => Assert.That(Call(), Is.GreaterThan(1), "attempt one."));
+                }
+
+                [Test, Proposition]
+                public void Warns_the_second_time() => Prop.Check(d =>
+                {
+                    if (Call() > 1) Assert.Warn("attempt two.");
+                    else Assert.Fail("attempt one.");
+                });
+
+                [Test, Proposition]
+                public async Task Async_warns_the_second_time_in_a_scope()
+                {
+                    using var scope = Assert.EnterMultipleScope();
+                    await Prop.CheckAsync(async (d, _) =>
+                    {
+                        await Task.Yield();
+                        if (Call() > 1) Assert.Warn("attempt two.");
+                        else Assert.Fail("attempt one.");
+                    });
+                }
+
+                [Test, Proposition]
+                public void Swallows_another_failure_the_second_time() => Prop.Check(d =>
+                {
+                    if (Call() == 1) throw new InvalidOperationException("attempt one.");
+                    try { Assert.Fail("attempt two."); }
+                    catch (AssertionException) { }
+                });
+
+                [Test, Proposition]
+                public void Fails_again_in_a_scope()
+                {
+                    using var scope = Assert.EnterMultipleScope();
+                    Prop.Check(d => Assert.Fail(Call() == 1 ? "attempt one." : "attempt two."));
+                }
+
+                [Test, Proposition]
+                public async Task Async_fails_again_in_a_scope()
+                {
+                    using var scope = Assert.EnterMultipleScope();
+                    await Prop.CheckAsync(async (d, _) =>
+                    {
+                        await Task.Yield();
+                        Assert.Fail(Call() == 1 ? "attempt one." : "attempt two.");
+                    });
+                }
+            }
+            """);
+
+        var result = sample.Run()[test];
+
+        Assert.AreEqual(2, sample.Field<Dictionary<string, int>>(Type, "Calls")[test], "The failing case runs once more.");
+        AssertPropertyFailure(result);
+        Assert.AreEqual(1, Count(result.EnginePart, "attempt one."), result.ToString());
+        Assert.DoesNotContain("attempt two.", result.ToString(), result.ToString());
+        if (notReproduced) RepeatText.AssertLine(result.EnginePart);
+        else RepeatText.AssertAbsent(result.Message);
+    }
+
     /// <summary>EnterMultipleScope가 없는 NUnit 3의 프로젝트도 같다.</summary>
     [TestMethod]
     public void Older_NUnit_shows_only_the_minimal_assertion()

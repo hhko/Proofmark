@@ -17,7 +17,7 @@ Skip `dotnet new tool-manifest` if your repository has a tool manifest.
 
 Run both commands in the folder of your test project.
 
-1. Run this on a stub, before you implement the code. The tool records each property that an assertion refuted:
+1. Run this on a stub, before you implement the code. The tool records each property that an assertion refuted, if the same values fail again when it repeats them:
 
    ```
    dotnet proofmark test --record

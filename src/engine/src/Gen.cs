@@ -127,9 +127,13 @@ public sealed class Drawer
     /// </summary>
     internal Exception? Escaped { get; private set; }
 
+    /// <summary>재생할 기록이나 선택 예산보다 더 뽑으려다 막혔는가. 본문이 그 신호를 잡아 삼켜도 남는다. 쓴 선택의 기록에는 보이지 않는다(Q484).</summary>
+    internal bool Overdrew { get; private set; }
+
     bool Escaping(Exception error)
     {
-        if (error is not DiscardedCaseException) Escaped = error;
+        if (error is not DiscardedCaseException discarded) Escaped = error;
+        else if (discarded.Reason == DiscardReason.Exhausted) Overdrew = true;
         return false;
     }
 }
