@@ -151,6 +151,7 @@ sequenceDiagram
   - 제목은 커밋처럼 영어, 본문은 한국어입니다. 제목에 마일스톤, 순서, 상태를 넣지 않습니다. 그것은 마일스톤과 Project의 필드가 담습니다.
   - 작업 이슈는 폼 없이 `gh issue create`로 만듭니다. 폼은 바깥 사람도 보므로 버그와 제안만 둡니다.
 - **도중에 생긴 일은 목표 항목을 댈 수 있을 때만 그 마일스톤의 이슈가 됩니다.** 댈 수 없는 운영 문제는 holdout에 한 줄 적고, 제품 아이디어는 마일스톤 없는 이슈로 둡니다. 목표 항목을 늘리거나 바꾸는 것은 범위 변경이라 원본을 고치는 PR로만 하고 메인테이너가 승인합니다.
+- **인터뷰 번호(`Qn`)를 인용하면 그 질문과 결정이 [`docs/interview-decisions.md`](interview-decisions.md)에 있어야 합니다.** 새 번호로 결정하면 그 결정을 담은 PR에서 한 줄을 더합니다. 대화 기록은 공개하지 않으므로, 번호만 적으면 다른 사람은 근거를 확인할 수 없습니다(Q468).
 - **PR 하나는 이슈 하나를 닫습니다**(`Closes #<번호>`). 동결 예외인 검사 버그 수정도 그 버그가 막는 목표 항목의 하위 이슈로 만듭니다.
 - **이슈는 바깥에서 들어오는 입력도 받습니다.** 버그 신고, 제안, 질문은 마일스톤 없이 받고, 받아들이면 원본을 고치는 PR이나 목표 항목의 하위 이슈로 옮깁니다. 폼은 [버그](../.github/ISSUE_TEMPLATE/bug.yml)와 [제안](../.github/ISSUE_TEMPLATE/proposal.yml) 둘이고, 질문과 그 밖의 것은 빈 이슈로 받습니다. Discussions는 켜지 않습니다.
 - **라벨은 종류와 목표 둘입니다.** 종류는 `bug`, `enhancement`, `question`, `documentation`이고, 목표는 `mission`, 세 약속(`determinism`, `no-vacuous-pass`, `red-first`), `parity`이고, 이름은 원본의 목표 이름 그대로입니다. 목록의 원본은 [`ssot/github.json`](../ssot/github.json)의 `labels`입니다. 목표 라벨은 고르지 않고 원본에서 계산합니다. 목표 항목이 기준이면 그 기준의 `promise`와 그 기준을 가진 기능의 `serves`를, 결정이면 그 설계 묶음이나 증거 항목의 기능의 `serves`를 모으고, 하위 이슈는 부모를 따릅니다. 목표 라벨이 없는 이슈는 제품 목표가 아닌 저장소 운영 일입니다. 중복, 무효, 하지 않음은 라벨이 아니라 이슈를 닫는 이유(`duplicate`, `not_planned`)로 남깁니다.
@@ -444,7 +445,7 @@ flowchart TB
 - **릴리스 노트는 닫는 PR에서 씁니다.** `releases/<버전>.md`(영문, 기본)와 `releases/<버전>.ko.md`(한국어)를 함께 더합니다. 각 파일의 첫 줄은 상대 언어 파일을 태그 고정 링크(`https://github.com/hhko/Proofmark/blob/v<버전>/releases/<파일>`)로 가리킵니다. 영문 파일은 GitHub 릴리스 본문과 NuGet의 릴리스 노트에 그대로 들어가는데, nuget.org는 Markdown을 그리지 않으므로 제목, 목록, 절대 URL만 쓰고 표, 이미지, 상대 링크는 쓰지 않습니다.
 - **릴리스 노트의 승인은 본문 전체를 보이고 받습니다.** 노트는 NuGet에 올린 뒤에는 고칠 수 없습니다. 승인을 물을 때 두 언어의 본문을 그대로 보이고, 다른 승인과 묶어 묻지 않습니다. [`.github/CODEOWNERS`](../.github/CODEOWNERS)가 `releases/`의 주인을 메인테이너로 두므로, 승인이 없으면 서버가 병합을 막습니다(Q469).
 - **[`src/`](../src/)의 프로젝트는 기본으로 패키지를 만들지 않습니다.** 내는 프로젝트만 `IsPackable=true`를 적고, 릴리스 워크플로의 `EXPECTED_PACKAGES`에 이름을 더합니다. 워크플로는 만든 패키지 목록이 그 목록과 정확히 같지 않으면 게시 전에 멈춥니다. 측정 장비와 실험 프로젝트는 아무것도 적지 않으면 됩니다.
-- **태그를 push하면 [`release.yml`](../.github/workflows/release.yml)이 냅니다.** 태그가 main에 있는지, 그 마일스톤의 `release check`가 0인지, 노트 두 파일과 링크와 형식, 패키지 버전(MinVer가 태그에서 계산)을 확인한 뒤, environment `release`에서 메인테이너가 승인하면 GitHub 릴리스 초안을 만들고 NuGet에 신뢰 게시로 올린 뒤 릴리스를 공개합니다. nuget.org에 올린 버전은 지울 수 없으므로 승인 단계가 마지막 확인입니다(`ADR 0021`).
+- **태그를 push하면 [`release.yml`](../.github/workflows/release.yml)이 냅니다.** environment `release`의 필수 검토자가 메인테이너인지, 태그가 main에 있는지, 그 마일스톤의 `release check`가 0인지, 노트 두 파일과 링크와 형식, 패키지 버전(MinVer가 태그에서 계산)을 확인한 뒤, environment `release`에서 메인테이너가 승인하면 GitHub 릴리스 초안을 만들고 NuGet에 신뢰 게시로 올린 뒤 릴리스를 공개합니다. nuget.org에 올린 버전은 지울 수 없으므로 승인 단계가 마지막 확인입니다(`ADR 0021`).
 - 출시 태그는 병합한 뒤 main에서 겁니다. 브랜치에서 건 태그가 main의 역사에 없으면 남은 일로 나옵니다. 출시는 main의 태그라는 정의를 검사가 지킵니다.
 - 각 항목의 근거는 도구가 남긴 기록과 git 태그입니다. 손으로 적는 날짜에 기대지 않으므로, 누가 돌려도 같은 남은 일이 나옵니다. 원격 브랜치는 마지막 `git fetch` 기준이므로 닫기 전에 `git fetch --prune`을 돌립니다.
 - **마일스톤마다 회고 기록을 남깁니다.** [`docs/retrospectives/`](retrospectives/walking-skeleton.md)에 마일스톤 이름의 slug로 파일 하나를 둡니다. 이슈 목록을 승인할 때 시작할 때의 계획을 적고, 진행 중에는 계획과 달라진 일(이슈를 더하거나 나누거나 다시 엶, 막힘, 범위 변경, holdout 추가, 동결 예외)을 그 일을 담은 PR에서 한 줄씩 덧붙입니다. 기억에 기대면 닫을 때 남는 것은 마지막 며칠뿐입니다.
