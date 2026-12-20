@@ -160,11 +160,11 @@
       "subjectRequired": false,
       "rule": "relative",
       "threshold": "minimal_tasks >= baseline",
-      "status": "hypothesis",
+      "status": "evidenced",
       "sources": [
         "docs/research/release-criteria-research.md"
       ],
-      "reviewWhen": "과제별 최소 반례 정의 확정 후",
+      "reviewWhen": null,
       "cadence": "on_commit",
       "history": [
         {
@@ -173,6 +173,13 @@
           "from": "CsCheck@TBD",
           "to": "CsCheck 5.0.2 @ e520928 (ssot/references.json 고정 커밋), iter 1e5",
           "reason": "shrink.vs-cscheck와 같은 장비와 기준선. 실험이 결과를 보기 전에 정한 하니스 기본값이다. 측정 전 변경. 정의의 '95% 이상'은 실험의 reached(90% 이상)보다 엄격하며 그대로 둔다"
+        },
+        {
+          "date": "2026-12-20",
+          "field": "status",
+          "from": "hypothesis",
+          "to": "evidenced",
+          "reason": "#55에서 과제별 최소 반례를 확정해 재검토했다(Q480). 근거가 약한 '95% 이상'을 1%부터 100%까지 바꿔도 커밋 d40197c의 측정에서 Proofmark의 과제 수가 CsCheck보다 적은 비율이 없다(80%: 7 대 4, 95%: 6 대 2, 100%: 6 대 1). 결론이 이 값에 달려 있지 않으므로 정의와 문턱은 그대로 둔다. 측정 값을 본 뒤의 재검토다"
         }
       ]
     },

@@ -60,7 +60,7 @@ Proofmark는 .NET 11 / C# 15용 property-based testing 패키지입니다. 요�
 | 약속 1 | `crit:det.no-ambient` | 기본 설정에서 시계, 환경, 스레드 순서가 결과를 바꾸는가? | 0.1.0 | 변화 0건 | 근거 있음 | 측정 안 함 |
 | 약속 1 | `crit:det.parallel-replay` | 병렬 property의 실패를 seed 하나로 한 번에 재현하는가? | 0.8.0 | 100% 동일 | 근거 있음 | 측정 안 함 |
 | 약속 1 | `crit:shrink.vs-cscheck` | shrinking-challenge에서 CsCheck보다 덜 줄이는 과제가 있는가? | 0.2.0 | worse_tasks == 0 | 가설 | 측정 안 함 |
-| 약속 1 | `crit:shrink.minimal` | 알려진 최소 반례에 도달하는 과제가 기준 라이브러리 이상인가? | 0.1.0 | minimal_tasks >= baseline | 가설 | 측정 안 함 |
+| 약속 1 | `crit:shrink.minimal` | 알려진 최소 반례에 도달하는 과제가 기준 라이브러리 이상인가? | 0.1.0 | minimal_tasks >= baseline | 근거 있음 | 측정 안 함 |
 | 약속 1 | `crit:shrink.cost` | 축소 호출 수가 기준 라이브러리에 비해 감당할 만한가? | 0.2.0 | <= 3.0 | 가설 | 측정 안 함 |
 | 약속 2 | `crit:gate.vacuity-recall` | 공허한 property를 놓치지 않는가? | 0.5.0 | 100% | 근거 있음 | 측정 안 함 |
 | 약속 2 | `crit:gate.vacuity-false-positive` | 정상 property를 잘못 거부하지 않는가? | 0.5.0 | <= 2% | 가설 | 측정 안 함 |
