@@ -13,8 +13,11 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- 생성기를 먼저 빌드하게 하되 엔진의 참조로 넣지는 않는다. -->
-    <ProjectReference Include="$(ProofmarkLlmsTxtGenerator)" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <!--
+      생성기를 먼저 빌드하게 하되 엔진의 참조로 넣지는 않는다. Private="false"가 없으면 생성기의 실행 파일과 설정 파일이
+      엔진을 프로젝트로 참조하는 빌드의 출력과 CLI 패키지로 흘러간다(#142).
+    -->
+    <ProjectReference Include="$(ProofmarkLlmsTxtGenerator)" ReferenceOutputAssembly="false" Private="false" PrivateAssets="all" />
     <None Update="llms.txt" Pack="true" PackagePath="llms.txt" />
   </ItemGroup>
 
