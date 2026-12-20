@@ -13,7 +13,7 @@ namespace Proofmark;
 public sealed record PropertyOptions
 {
     /// <summary>The default number of cases to check.</summary>
-    /// <remarks>검사할 사례의 기본 수. 값은 가설이고 축소 벤치마크로 다시 본다.</remarks>
+    /// <remarks>검사할 사례의 기본 수. 값은 가설이다. 축소 벤치마크에서 200, 500, 1000과 견주고 그대로 두었다(Q482). 축소 비용과 함께 다시 정한다(#156).</remarks>
     public const int DefaultExamples = 100;
 
     /// <summary>The number of cases to check.</summary>

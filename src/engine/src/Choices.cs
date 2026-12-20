@@ -89,7 +89,7 @@ internal sealed class ChoiceSource
 {
     public const int MainLane = 0;
 
-    /// <summary>갈래 하나에서 사례 하나가 쓸 수 있는 선택의 수. 끝없이 뽑는 생성기를 멈춘다. 값은 측정 근거가 없는 가설이고 축소 벤치마크로 다시 본다.
+    /// <summary>갈래 하나에서 사례 하나가 쓸 수 있는 선택의 수. 끝없이 뽑는 생성기를 멈춘다. 값은 가설이다. 축소 벤치마크에서는 1024와 65536도 결과가 같아 정할 근거가 되지 않았다(Q482). 다시 정할 때는 #156에서 본다.
     /// 단위는 다르지만(우리는 선택 개수) Hypothesis의 버퍼 크기와 같은 값이라는 것을 비교 기록이 짚었다. 다시 정할 때 함께 본다.</summary>
     public const int DefaultBudget = 8192;
 
