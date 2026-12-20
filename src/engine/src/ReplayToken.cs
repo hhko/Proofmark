@@ -26,12 +26,7 @@ internal sealed class ReplayToken(uint owner, ulong seed, IReadOnlyList<(int Lan
     public bool BelongsTo(string propertyId) => Owner == ReplayTokens.OwnerOf(propertyId);
 
     /// <summary>재생한 사례가 기록을 그대로 썼는가: 갈래마다 같은 수의 선택을 같은 값으로. 모자라거나 남거나 상한에 잘렸으면 아니다.</summary>
-    public bool Fits(ChoiceRecord used)
-    {
-        var actual = ReplayTokens.LanesOf(used);
-        return actual.Count == Lanes.Count
-            && actual.Zip(Lanes).All(pair => pair.First.Lane == pair.Second.Lane && pair.First.Values.AsSpan().SequenceEqual(pair.Second.Values));
-    }
+    public bool Fits(ChoiceRecord used) => ReplayTokens.SameValues(ReplayTokens.LanesOf(used), Lanes);
 }
 
 /// <summary>
@@ -66,6 +61,12 @@ internal static class ReplayTokens
     /// <summary>선택이 있는 갈래, 번호 순.</summary>
     internal static List<(int Lane, ulong[] Values)> LanesOf(ChoiceRecord record) =>
         [.. record.Lanes.Select(lane => (lane, record.Lane(lane).Select(c => c.Value).ToArray())).Where(l => l.Item2.Length > 0)];
+
+    /// <summary>두 사례가 쓴 선택이 같은가: 갈래마다 같은 수의 선택이 같은 값이다. 상한은 보지 않는다.</summary>
+    internal static bool SameValues(ChoiceRecord a, ChoiceRecord b) => SameValues(LanesOf(a), LanesOf(b));
+
+    internal static bool SameValues(IReadOnlyList<(int Lane, ulong[] Values)> a, IReadOnlyList<(int Lane, ulong[] Values)> b) =>
+        a.Count == b.Count && a.Zip(b).All(pair => pair.First.Lane == pair.Second.Lane && pair.First.Values.AsSpan().SequenceEqual(pair.Second.Values));
 
     static string Encode(uint owner, ulong seed, IReadOnlyList<(int Lane, ulong[] Values)> lanes)
     {
