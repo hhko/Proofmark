@@ -1,4 +1,5 @@
 using RepoTools.Core;
+using RepoTools.Ids;
 using RepoTools.Matrix;
 using RepoTools.Quality;
 
@@ -53,6 +54,14 @@ public sealed class RuleTests
         Assert.AreEqual(2, QualityCommands.Verdict(due, [.. All("pass").Skip(1)]).Code);
         // 같은 기준의 마지막 기록이 판정이다: fail 뒤 pass면 통과.
         Assert.AreEqual(0, QualityCommands.Verdict(due, [new Result(due[0].Id, "fail", "1196fa1", "2026-12-08"), .. All("pass")]).Code);
+    }
+
+    /// <summary>출시는 버전 폴더의 측정값 파일로 안다. 폴더 밖의 파일, 노트만 있는 폴더, 더 깊은 폴더는 출시가 아니다(Q488).</summary>
+    [TestMethod]
+    public void ReleaseIsTheFolderThatHoldsItsMetrics()
+    {
+        string[] files = ["releases/0.1.0/metrics.json", "releases/0.1.0/notes.md", "releases/0.2.0/notes.md", "releases/0.3.0.json", "releases/0.4.0/old/metrics.json", "results/0.5.0/metrics.json"];
+        CollectionAssert.AreEquivalent((string[])["0.1.0"], IdsCommands.ReleaseVersions(files).ToArray());
     }
 
     /// <summary>reference outdated는 그 패키지의 출시 태그만 견준다. 다른 이름이 붙은 태그와 사전 출시 태그는 최신 버전이 아니다.</summary>
