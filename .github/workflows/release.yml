@@ -24,6 +24,9 @@ jobs:
   verify:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read # environment의 승인 규칙을 읽습니다.
     defaults:
       run:
         shell: bash
@@ -48,6 +51,16 @@ jobs:
           if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "tag must be v<major>.<minor>.<patch>: $tag"; exit 1; fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "milestone=$version" >> "$GITHUB_OUTPUT"
+
+      # 없는 environment를 쓰는 잡이 돌면 GitHub가 승인 규칙 없이 새로 만듭니다. 그러면 게시 잡이 승인을 기다리지 않으므로 여기서 멈춥니다(#134).
+      - name: 게시를 승인할 사람이 있는가
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          fix="In Settings > Environments, create 'release' and add $GITHUB_REPOSITORY_OWNER under 'Required reviewers', then run this job again."
+          approvers="$(gh api "repos/$GITHUB_REPOSITORY/environments/release" --jq '.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[]?.reviewer.login')" \
+            || { echo "cannot read environment 'release'. $fix"; exit 1; }
+          grep -qxF "$GITHUB_REPOSITORY_OWNER" <<< "$approvers" || { echo "$GITHUB_REPOSITORY_OWNER is not a required reviewer of environment 'release'. $fix"; exit 1; }
 
       - name: 태그가 main의 역사에 있는가
         run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
