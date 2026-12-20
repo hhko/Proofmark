@@ -240,7 +240,7 @@ public sealed class PublicApiTests
     /// <summary>
     /// 공개 API의 변화마다 빌드가 멈추고, 목록의 두 버전을 비교하면 그 변화의 줄만 보인다. 변화를 한 번에 담아 빌드를 줄이고, 변화마다 사라진 줄과
     /// 생긴 줄을 따로 견준다. 소스에서 선언의 순서와 파일 이름을 바꾼 것은 보이지 않는다(컴파일 항목의 순서는 OS마다 다를 수 있다).
-    /// 숨긴 진입점의 삭제는 실제 엔진의 것으로 본다. 탐침의 형식은 모두 숨겨서 llms.txt에는 변화가 없다.
+    /// 숨긴 진입점의 삭제는 실제 엔진의 것으로 본다. 탐침의 형식은 모두 숨겼으므로, 갱신해도 llms.txt는 한 바이트도 바뀌지 않는다(Q429).
     /// </summary>
     [TestMethod]
     [Timeout(600_000, CooperativeCancellation = true)]
@@ -248,6 +248,7 @@ public sealed class PublicApiTests
     {
         WriteCopy("ZProbe.cs", ChangesProbeBefore);
         var before = Lines(Encoding.UTF8.GetString(Update()));
+        AssertLlmsTxtUnchanged("a hidden type was added");
 
         File.Delete(InCopy("src/engine/src/ZProbe.cs"));
         WriteCopy("AProbe.cs", ChangesProbeAfter);
@@ -261,6 +262,7 @@ public sealed class PublicApiTests
 
         var updated = Encoding.UTF8.GetString(Update());
         var after = Lines(updated);
+        AssertLlmsTxtUnchanged("hidden types and members were added, changed and removed");
 
         (string What, string? Before, string? After)[] changes =
         [
@@ -297,6 +299,97 @@ public sealed class PublicApiTests
         File.WriteAllText(CopiedList, updated.Replace("size = 2", "size = 1", StringComparison.Ordinal));
         AssertDrift(Build($"dotnet build {EngineProject}"), "one default value differs");
     }
+
+    /// <summary>
+    /// 선언의 안쪽과 어셈블리에 붙어 사용자의 빌드를 바꾸는 특성도 보인다. 형식 매개변수의 DynamicallyAccessedMembers는 AOT로 게시하는
+    /// 사용자에게 경고를 만들고, 속성의 null 특성과 접근자의 특성, 대리자의 반환 특성, 어셈블리의 Experimental은 컴파일 결과를 바꾼다.
+    /// 어디에 어떤 모양으로 쓸지는 구현이 정하므로, 자리마다 다른 값을 넣고 그 값이 목록에 있는지 본다.
+    /// </summary>
+    [TestMethod]
+    [Timeout(600_000, CooperativeCancellation = true)]
+    public void List_shows_caller_attributes_on_type_parameters_accessors_delegate_returns_and_the_assembly()
+    {
+        WriteCopy("AttributesProbe.cs", AttributesProbe);
+
+        var text = Encoding.UTF8.GetString(Update());
+
+        (string Where, string Marker)[] expected =
+        [
+            ("type parameter of a type", "DynamicallyAccessedMemberTypes.PublicMethods"),
+            ("type parameter of a method", "DynamicallyAccessedMemberTypes.PublicProperties"),
+            ("type parameter of a delegate", "DynamicallyAccessedMemberTypes.PublicEvents"),
+            ("parameter", "DynamicallyAccessedMemberTypes.PublicFields"),
+            ("getter", "getter probe"),
+            ("setter", "setter probe"),
+            ("property that may return null", "MaybeNull"),
+            ("property that accepts null", "AllowNull"),
+            ("return value of a delegate", "NotNullIfNotNull"),
+            ("assembly", "PROBE001"),
+        ];
+        var missing = expected.Where(e => !text.Contains(e.Marker, StringComparison.Ordinal)).Select(e => $"{e.Where}: {e.Marker}").ToList();
+        Assert.IsEmpty(missing, $"These attributes change how callers compile, but the list does not show them:{Environment.NewLine}{string.Join(Environment.NewLine, missing)}");
+    }
+
+    /// <summary>
+    /// 어긋난 목록은 파일의 수정 시각과 관계없이 빌드를 멈춘다. 백업을 되돌리거나 시각을 지키며 복사하면, 내용은 낡았는데 시각은 마지막
+    /// 검사보다 앞선 파일이 생긴다. 갱신 명령도 그 파일을 고쳐야 한다.
+    /// </summary>
+    [TestMethod]
+    [Timeout(600_000, CooperativeCancellation = true)]
+    public void Stale_list_with_an_old_timestamp_still_fails_the_build_and_is_rewritten()
+    {
+        var current = Encoding.UTF8.GetString(Update());
+        const string entry = "MarkAnalyzersOff(";
+        Assert.Contains(entry, current);
+        File.WriteAllText(CopiedList, current.Replace(entry, "OldMarkAnalyzersOff(", StringComparison.Ordinal));
+        File.SetLastWriteTimeUtc(CopiedList, DateTime.UtcNow.AddDays(-1));
+
+        var check = Build($"dotnet build {EngineProject}");
+        var updated = Encoding.UTF8.GetString(Update());
+
+        AssertDrift(check, "public-api.txt is stale but older than the last check");
+        Assert.AreEqual(current, updated, "The update command left a stale list whose timestamp is older than the last check.");
+    }
+
+    const string AttributesProbe = """
+        using System.ComponentModel;
+        using System.Diagnostics.CodeAnalysis;
+
+        [assembly: Experimental("PROBE001")]
+
+        namespace Proofmark;
+
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public class AttributesProbe<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods)] T>
+        {
+            public void Use<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TOther>() => _ = typeof(TOther);
+
+            public void Take([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicFields)] Type type) => _ = type;
+
+            public int Level
+            {
+                [RequiresUnreferencedCode("getter probe")]
+                get;
+                [Obsolete("setter probe")]
+                set;
+            }
+
+            [MaybeNull]
+            public T Last { get; set; } = default!;
+
+            [AllowNull]
+            public string Label
+            {
+                get;
+                set => field = value ?? "";
+            } = "";
+        }
+
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        [return: NotNullIfNotNull(nameof(text))]
+        public delegate string? AttributesCallback<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicEvents)] T>(string? text);
+
+        """;
 
     const string ShapesProbe = """
         using System.ComponentModel;
@@ -483,6 +576,10 @@ public sealed class PublicApiTests
             errors.Any(e => e.Contains(": error PML003:", StringComparison.Ordinal) && e.Contains("public-api.txt", StringComparison.Ordinal) && e.Contains(UpdateCommand, StringComparison.Ordinal)),
             $"No PML003 error names public-api.txt and '{UpdateCommand}' although {why}. Errors:{Environment.NewLine}{string.Join(Environment.NewLine, errors)}");
     }
+
+    /// <summary>갱신한 뒤의 llms.txt가 저장소의 것과 같다. 빌드의 어느 단계가 먼저 멈추는지에 기대지 않는다.</summary>
+    static void AssertLlmsTxtUnchanged(string why) =>
+        AssertSameBytes(File.ReadAllBytes(Path.Combine(EngineSource, "llms.txt")), File.ReadAllBytes(CopiedLlmsTxt), $"llms.txt leaves out hidden entry points, but it changed although only {why}.");
 
     /// <summary>글로 먼저 견주어 다른 곳을 보이고, BOM처럼 글에 드러나지 않는 차이는 바이트로 본다.</summary>
     static void AssertSameBytes(byte[] expected, byte[] actual, string message)
