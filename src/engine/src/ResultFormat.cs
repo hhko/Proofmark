@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -69,6 +70,19 @@ internal static class ResultFormat
         if (IsReservedOnWindows(first)) readable.Insert(first.Length, '_');
         var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key)))[..HashDigits];
         return readable.Append('.').Append(hash).ToString();
+    }
+
+    /// <summary>
+    /// 결과 폴더에서 키 하나의 파일 이름. 프로세스마다 제 파일을 쓰므로(#187) 한 키의 파일이 여럿일 수 있고, 둘째부터 해시 뒤에 번호를 붙인다.
+    /// </summary>
+    public static string FileName(string key, int number, string suffix) =>
+        Stem(key) + (number == 1 ? "" : "." + number.ToString(CultureInfo.InvariantCulture)) + suffix;
+
+    /// <summary><see cref="FileName"/>이 붙인 번호. 번호가 없으면 1이다.</summary>
+    public static int NumberOf(string fileName, string suffix)
+    {
+        var last = fileName[..^suffix.Length].Split('.')[^1];
+        return last.Length < HashDigits && int.TryParse(last, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : 1;
     }
 
     static bool IsReservedOnWindows(string name) =>

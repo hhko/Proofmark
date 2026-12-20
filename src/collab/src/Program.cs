@@ -6,7 +6,7 @@ namespace Proofmark.Cli;
 /// CLI 진입점. 명령은 둘이다.
 /// <c>test [--record [--retrofit]] [--results &lt;폴더&gt;] [-- &lt;dotnet test 인자&gt;]</c>는 이번 실행을 연다(Q444): 새 세션으로 dotnet test를 돌리고, 그 세션만
 /// <c>report --session</c>과 똑같이 판정한다(<see cref="TestCommand"/>).
-/// <c>report --results &lt;폴더&gt; --session &lt;값&gt;</c>은 그 폴더의 ID 목록과 같은 빌드, 같은 세션의 결과 파일을 모아 JSON 리포트 하나를
+/// <c>report --results &lt;폴더&gt; --session &lt;값&gt;</c>은 그 세션이 불러온 어셈블리와 참조한 라이브러리의 property를 모두 모아 JSON 리포트 하나를
 /// 표준 출력에 쓰고, 종료 코드로 판정을 알린다: 0 모두 증명됨, 1 실패(거부 포함), 2 남은 작업. 진단은 표준 오류에 쓴다.
 /// 세션(PROOFMARK_SESSION)이 적힌 파일만 증거로 센다(Q439). 세션 없는 report는 판정하지 않고 사용법 오류다(Q444).
 /// <c>--project &lt;테스트 프로젝트&gt;</c>를 주면 그 폴더의 red 기록(.proofmark/red/)으로 통과가 증명됨인지 가른다. 기록은 읽기만 한다.

@@ -2,13 +2,14 @@ using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Runtime.Loader;
 
 namespace Proofmark;
 
 /// <summary>
 /// 소스 생성기가 만든 코드가 property ID를 등록하는 곳. 사용자가 부르지 않는다. 생성된 모듈 초기화가 그 어셈블리의 모든 ID를
 /// 등록하므로, 일부 property만 돌린 실행에서도 전체 목록이 있다(stale 판정, `ADR 0022`).
-/// 목록은 어셈블리마다 따로 두고, 엔진은 결과 폴더에 어셈블리마다 ID 목록 파일을 쓴다.
+/// 목록은 어셈블리마다 따로 두고, 엔진은 어셈블리를 불러올 때 결과 폴더에 그 ID 목록 파일을 쓴다(<see cref="Loaded"/>).
 /// 실행할 때 ID를 찾는 데에는 쓰지 않는다. ID는 인터셉터가 호출마다 넘긴다. 어셈블리 여럿이 동시에 등록할 수 있다.
 /// </summary>
 [EditorBrowsable(EditorBrowsableState.Never)]
@@ -97,6 +98,50 @@ public static class PropertyRegistry
         lock (Gate) Owners.GetValue(owner, static assembly => new PropertyOwner(assembly)).Isolate = isolate;
     }
 
+    /// <summary>
+    /// 생성된 모듈 초기화의 마지막 호출이다. 어셈블리를 불러왔으므로 그 ID 목록을 결과 폴더에 쓴다. 그래서 property가 하나도 돌지 않아도 리포트에 있다(Q490).
+    /// <paramref name="libraries"/>는 컴파일할 때 참조한, property가 있는 라이브러리의 이름이다. 그 안의 코드가 돌지 않으면 라이브러리의 모듈 초기화도 돌지 않으므로,
+    /// 여기서 불러와 돌린다. 불러오지 못하면 목록에 그렇게 적고, 리포트는 증명됨으로 끝나지 않는다. PROOFMARK_RESULTS로 정한 폴더에 쓰지 못할 때만 던진다.
+    /// 판정할 것을 더하기만 하므로 생성된 코드 밖에서 불러도 위조가 되지 않는다.
+    /// </summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static void Loaded(Assembly owner, params string[] libraries)
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+        ArgumentNullException.ThrowIfNull(libraries);
+        PropertyOwner registered;
+        lock (Gate) registered = Owners.GetValue(owner, static assembly => new PropertyOwner(assembly));
+        foreach (var name in libraries)
+        {
+            var library = Load(owner, name);
+            lock (Gate) registered.Libraries[name] = library;
+        }
+
+        var (folder, configured) = ResultFiles.Folder();
+        ResultFiles.WriteOrSkip(folder, configured, () => registered.WriteList(folder));
+    }
+
+    /// <summary>라이브러리를 참조한 쪽의 문맥에서 불러와 모듈 초기화를 돌린다. 어떤 까닭으로든 되지 않으면 null이다. 참조한 쪽을 불러오는 일은 막지 않는다.</summary>
+    static PropertyOwner? Load(Assembly owner, string name)
+    {
+        try
+        {
+            var library = (AssemblyLoadContext.GetLoadContext(owner) ?? AssemblyLoadContext.Default).LoadFromAssemblyName(new AssemblyName(name));
+            RuntimeHelpers.RunModuleConstructor(library.ManifestModule.ModuleHandle);
+            return Owner(library);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>어셈블리 하나가 참조하는, property가 있는 라이브러리, 이름의 서수 순. 불러오지 못한 것은 null이다.</summary>
+    internal static IReadOnlyList<(string Name, PropertyOwner? Library)> LibrariesOf(PropertyOwner owner)
+    {
+        lock (Gate) return [.. owner.Libraries.Select(l => (l.Key, l.Value))];
+    }
+
     /// <summary>어셈블리 하나를 분석기 없이 빌드하게 한 속성 이름, 서수 순. 표시가 없으면 빈 목록.</summary>
     internal static IReadOnlyList<string> AnalyzersOffOf(PropertyOwner owner)
     {
@@ -132,7 +177,7 @@ public static class PropertyRegistry
 }
 
 /// <summary>
-/// property ID를 등록한 테스트 어셈블리: 이름, 빌드(MVID), 실행, ID 목록. 목록은 <see cref="PropertyRegistry"/>의 잠금 아래에서만 바꾼다.
+/// property ID를 등록한 테스트 어셈블리나 라이브러리: 이름, 빌드(MVID), 실행, ID 목록. 목록은 <see cref="PropertyRegistry"/>의 잠금 아래에서만 바꾼다.
 /// 불러온 어셈블리 하나에 하나씩 생긴다(등록이 어셈블리마다 처음 한 번 만든다).
 /// </summary>
 internal sealed class PropertyOwner(Assembly assembly)
@@ -199,25 +244,32 @@ internal sealed class PropertyOwner(Assembly assembly)
 
     public IReadOnlyList<string> Snapshot() => [.. ids];
 
-    /// <summary>이 실행에서 결과 폴더마다 실패를 적은(적으려 한) property ID. 같은 실행 안에서 실패는 남는다(Q397).</summary>
-    readonly ConcurrentDictionary<(string Folder, string Id), bool> failed = [];
+    /// <summary>참조한 라이브러리(<see cref="PropertyRegistry.Loaded"/>). <see cref="PropertyRegistry"/>의 잠금 아래에서만 읽고 바꾼다.</summary>
+    public SortedDictionary<string, PropertyOwner?> Libraries { get; } = [with(StringComparer.Ordinal)];
 
-    /// <summary>결과 폴더와 property ID마다 결과를 적는 순서를 세우는 잠금. 실패 여부를 보고 쓰는 일이 한 덩어리가 되게 한다.</summary>
-    readonly ConcurrentDictionary<(string Folder, string Id), Lock> recording = [];
+    readonly ConcurrentDictionary<string, (Lock Gate, OwnFile File)> lists = [];
+    readonly ConcurrentDictionary<(string Folder, string Id), PropertyRecord> records = [];
+
+    /// <summary>이 실행의 ID 목록을 결과 폴더에 쓴다. 참조한 라이브러리의 것을 먼저 쓴다.</summary>
+    public void WriteList(string folder)
+    {
+        foreach (var (_, library) in PropertyRegistry.LibrariesOf(this)) library?.WriteList(folder);
+        var (gate, file) = lists.GetOrAdd(folder, f => (new Lock(), new OwnFile(f, Name, ResultFiles.ListSuffix)));
+        lock (gate)
+        {
+            var session = ResultFiles.Session();
+            file.Write(ResultFiles.ListBytes(this, session), session);
+        }
+    }
 
     /// <summary>
-    /// 이 실행에서 property 하나의 결과를 결과 폴더에 적는다. 같은 실행에서 그 ID가 그 폴더에 이미 실패했으면 아무것도 쓰지 않는다. 같은 ID가 여러 번 돌 때([DataRow]
-    /// 행마다) 뒤의 통과나 취소, 다른 실패가 처음 실패를 덮지 않는다(Q397). 실패는 쓰기 전에 표시하므로, 실패를 쓰지 못해도 뒤 통과가
-    /// 그 자리를 채우지 않고 리포트에는 남은 작업으로 보인다.
+    /// property 하나의 실행이 시작했다고 결과 폴더에 적고, 결과를 적을 대리자를 돌려준다(<see cref="PropertyRecord"/>). 기본 폴더에 목록을 쓰지 못했으면
+    /// null이고 아무것도 적지 않는다. 목록 없는 결과는 어느 실행의 것인지 알 수 없다.
     /// </summary>
-    public void Record(string folder, string propertyId, bool failure, Action write)
+    public Action<PropertyResult>? Begin(string propertyId)
     {
-        var key = (folder, propertyId);
-        lock (recording.GetOrAdd(key, static _ => new Lock()))
-        {
-            if (failed.ContainsKey(key)) return;
-            if (failure) failed[key] = true;
-            write();
-        }
+        var (folder, configured) = ResultFiles.Folder();
+        if (!ResultFiles.WriteOrSkip(folder, configured, () => WriteList(folder))) return null;
+        return records.GetOrAdd((folder, propertyId), key => new PropertyRecord(this, key.Folder, key.Id)).Begin(configured);
     }
 }

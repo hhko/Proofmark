@@ -6,7 +6,7 @@ namespace Proofmark;
 
 /// <summary>
 /// property 실행 하나의 결과. 결과 파일에 쓰는 값이고, 모두 결정적이다(시각, 메시지, 스택, 경로가 없다).
-/// Outcome은 이번 실행에서 property에 일어난 일(passed, failed, rejected, cancelled)이고 결과 파일의 outcome에 적는다. 리포트의 verdict(증거의
+/// Outcome은 이번 실행에서 property에 일어난 일(started, passed, failed, rejected, cancelled)이고 결과 파일의 outcome에 적는다. 리포트의 verdict(증거의
 /// 판단)와 다른 층이다(Q409). CodeHash는 생성기가 계산한 property의 코드 해시(결과 파일의 codeHash), Assertion은 실패가 단언으로 반증된 것인지다(<see cref="Refutations"/>).
 /// 같은 값으로 한 번 더 돌려 다시 실패한 것만 그렇게 적는다. NotReproduced는 다시 실패하지 않은 실패다(Q484). 그때만 결과 파일에 "reproduced": false를 적는다.
 /// Covers는 [Covers]가 표시한 요구사항 ID(결과 파일의 covers, 서수 순)이고 판정과 관계없이 싣는다.
@@ -31,6 +31,23 @@ internal sealed record PropertyResult(
     /// <summary>검사한 사례가 하나도 없다. 테스트는 실패하고, 리포트는 거부로 판정한다.</summary>
     public const string Rejected = "rejected";
     public const string Cancelled = "cancelled";
+
+    /// <summary>시작했고 아직 끝나지 않았다. 프로세스가 도중에 죽으면 이것이 남아, 앞의 통과가 증거가 되지 않는다(#187).</summary>
+    public const string Started = "started";
+
+    /// <summary>
+    /// 같은 property가 여러 번 돌았을 때 남길 것: 나쁜 쪽(failed, rejected, cancelled, 낡은 토큰의 통과, 통과 순). 똑같이 나쁘면 처음 것이고, 통과는 마지막 것이다.
+    /// </summary>
+    public static PropertyResult Worse(PropertyResult? before, PropertyResult after) =>
+        before is null || after.Rank < before.Rank || (after.Rank == before.Rank && after.Outcome == Passed) ? after : before;
+
+    int Rank => Outcome switch
+    {
+        Failed => 0,
+        Rejected => 1,
+        Cancelled => 2,
+        _ => Stale ? 3 : 4,
+    };
 }
 
 /// <summary>
@@ -38,11 +55,15 @@ internal sealed record PropertyResult(
 /// 폴더는 환경 변수 PROOFMARK_RESULTS가 가리키고, 없으면 테스트 어셈블리 옆(AppContext.BaseDirectory)의 proofmark/다.
 /// 파일은 폴더 바로 아래에 둔다.
 /// <list type="bullet">
-/// <item>결과 파일 <c>&lt;이름&gt;.result.json</c>: property마다 하나. 같은 property를 다시 돌리면 마지막 결과로 바꾼다.</item>
-/// <item>ID 목록 <c>&lt;이름&gt;.ids.json</c>: 테스트 어셈블리 이름마다 하나. 다시 빌드한 어셈블리가 돌면 그 빌드의 목록으로 바꾼다.</item>
+/// <item>결과 파일 <c>&lt;이름&gt;.result.json</c>: 프로세스가 돌린 property마다 하나(<see cref="PropertyRecord"/>).</item>
+/// <item>ID 목록 <c>&lt;이름&gt;.ids.json</c>: 프로세스가 불러온 어셈블리마다 하나. 불러올 때 쓰므로 property가 하나도 돌지 않아도 있다.</item>
 /// </list>
+/// 한 세션에는 프로세스와 빌드가 여럿일 수 있다(재시도, 이름이 같은 두 프로젝트, 대상 프레임워크 둘). 그래서 파일마다 쓰는 프로세스가 하나다.
+/// 이름이 이미 있으면 번호를 붙여 새로 만들고(<see cref="ResultFormat.FileName"/>), 다른 프로세스의 파일을 바꾸거나 지우지 않는다(#187). 번호는 쓴 순서다.
+/// 세션이 없는 파일은 증거가 아니므로 다음 세션 없는 실행이 바꿔 쓴다. 그래야 dotnet test만 돌리는 폴더에 파일이 쌓이지 않는다.
 /// 두 파일 모두 빌드(MVID)와 실행(<see cref="PropertyOwner.Run"/>)을 적고, 세션(<see cref="ResultFormat.SessionVariable"/>, Q439)이 있으면 "run" 뒤에 "session"을 적는다.
-/// 세션은 쓸 때마다 환경 변수에서 읽는다. ID 목록은 생성기가 분석기를 끈 빌드라고 표시한 어셈블리면 "analyzersOff"에 끈 빌드 속성 이름을 적는다(Q442). 목록은 property가 사례를 돌기 전에 이 실행의 것으로 바꾼다.
+/// 세션은 쓸 때마다 환경 변수에서 읽는다. ID 목록은 생성기가 분석기를 끈 빌드라고 표시한 어셈블리면 "analyzersOff"에 끈 빌드 속성 이름을 적고(Q442),
+/// property가 있는 라이브러리를 참조하면 "libraries"에 그 이름과 실행을 적는다. 그 목록 없이는 판정이 끝나지 않는다. 결과는 목록을 쓴 뒤에만 쓴다.
 /// 파일 이름은 사람이 읽을 부분과 원래 키(ID, 어셈블리 이름)의 해시다. 해시가 유일성을 맡으므로
 /// 대소문자나 유니코드 정규화를 무시하는 파일 시스템, 쓸 수 없는 문자, Windows 예약 이름에서도 겹치지 않는다. 파일 안의 키가 원본이다.
 /// 쓰기는 임시 파일에 쓴 뒤 바꿔 넣으므로, 읽는 쪽은 쓰다 만 파일을 보지 않는다.
@@ -66,35 +87,11 @@ internal static class ResultFiles
             ? (Path.GetFullPath(configured), true)
             : (Path.Combine(AppContext.BaseDirectory, "proofmark"), false);
 
-    public static string ResultName(string propertyId) => Stem(propertyId) + ResultSuffix;
-
-    public static string ListName(string assemblyName) => Stem(assemblyName) + ListSuffix;
-
-    /// <summary>
-    /// 테스트 어셈블리의 ID 목록을 이 실행의 것으로 쓴다. 폴더가 없으면 만든다. property가 사례를 돌기 전에 부르므로, 그 뒤 결과를 적지
-    /// 못해도 앞 실행의 결과는 이 실행의 목록과 맞지 않아 증거가 되지 않는다.
-    /// </summary>
-    public static void WriteList(string folder, PropertyOwner owner) => WriteList(folder, owner, Session());
-
-    static void WriteList(string folder, PropertyOwner owner, string? session)
-    {
-        Directory.CreateDirectory(folder);
-        Replace(Path.Combine(folder, ListName(owner.Name)), ListBytes(owner, session), skipIfSame: true);
-    }
-
-    /// <summary>테스트 어셈블리의 ID 목록과 property 하나의 결과를 쓴다. 폴더가 없으면 만든다.</summary>
-    public static void Write(string folder, PropertyOwner owner, PropertyResult result)
-    {
-        var session = Session();
-        WriteList(folder, owner, session);
-        Replace(Path.Combine(folder, ResultName(result.Id)), ResultBytes(owner, result, session), skipIfSame: false);
-    }
-
     /// <summary>지금의 세션. 변수가 없거나 비었거나 공백뿐이면 null이고, 그 밖의 값은 다듬지 않는다.</summary>
-    static string? Session() =>
+    public static string? Session() =>
         Environment.GetEnvironmentVariable(ResultFormat.SessionVariable) is { } session && !string.IsNullOrWhiteSpace(session) ? session : null;
 
-    static byte[] ListBytes(PropertyOwner owner, string? session) => Json(writer =>
+    public static byte[] ListBytes(PropertyOwner owner, string? session) => Json(writer =>
     {
         writer.WriteNumber("format", Format);
         writer.WriteString("assembly", owner.Name);
@@ -113,20 +110,34 @@ internal static class ResultFiles
         foreach (var id in PropertyRegistry.IdsOf(owner)) writer.WriteStringValue(id);
         writer.WriteEndArray();
         // Q425: 돌지 않은 property도 리포트에 covers를 보이도록 목록이 [Covers]가 있는 property마다 요구사항 ID를 싣는다. 없으면 멤버도 없다.
-        var covers = PropertyRegistry.CoversOf(owner);
-        if (covers.Count == 0) return;
-        writer.WriteStartObject("covers");
-        foreach (var (id, requirements) in covers)
+        if (PropertyRegistry.CoversOf(owner) is { Count: > 0 } covers)
         {
-            writer.WriteStartArray(id);
-            foreach (var requirement in requirements) writer.WriteStringValue(requirement);
-            writer.WriteEndArray();
+            writer.WriteStartObject("covers");
+            foreach (var (id, requirements) in covers)
+            {
+                writer.WriteStartArray(id);
+                foreach (var requirement in requirements) writer.WriteStringValue(requirement);
+                writer.WriteEndArray();
+            }
+
+            writer.WriteEndObject();
         }
 
-        writer.WriteEndObject();
+        // Q490: 참조한 라이브러리. 불러오지 못했으면 run이 없다. 리포트는 그 실행의 목록이 있는지 본다.
+        if (PropertyRegistry.LibrariesOf(owner) is not { Count: > 0 } libraries) return;
+        writer.WriteStartArray("libraries");
+        foreach (var (name, library) in libraries)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("assembly", name);
+            if (library is not null) writer.WriteString("run", library.Run.ToString("D"));
+            writer.WriteEndObject();
+        }
+
+        writer.WriteEndArray();
     });
 
-    static byte[] ResultBytes(PropertyOwner owner, PropertyResult result, string? session) => Json(writer =>
+    public static byte[] ResultBytes(PropertyOwner owner, PropertyResult result, string? session) => Json(writer =>
     {
         writer.WriteNumber("format", Format);
         writer.WriteString("build", owner.Build.ToString("D"));
@@ -171,50 +182,178 @@ internal static class ResultFiles
         return [.. buffer.WrittenSpan, (byte)'\n'];
     }
 
-    static string Stem(string key) => ResultFormat.Stem(key);
+    /// <summary>
+    /// 결과 폴더에 쓴다. PROOFMARK_RESULTS로 정한 폴더에 쓰지 못하면 그 폴더를 이르는 예외를 던진다. 조용히 넘기면 증거가 빠진 것을 아무도 모른다.
+    /// 기본 폴더에 쓰지 못하면 넘기고 false를 돌려준다(Q390).
+    /// </summary>
+    public static bool WriteOrSkip(string folder, bool configured, Action write)
+    {
+        try
+        {
+            write();
+            return true;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            if (configured) throw new IOException($"Proofmark cannot write to the results folder {folder} (set by {Variable}): {error.Message}", error);
+            return false;
+        }
+    }
+
+    /// <summary>임시 파일에 쓰고 제 파일과 바꿔 넣는다.</summary>
+    public static void Replace(string path, byte[] bytes) => WithTemporary(path, bytes, temporary => Move(temporary, path, overwrite: true));
 
     /// <summary>
-    /// 임시 파일에 쓰고 바꿔 넣는다. 같은 프로세스의 쓰기는 경로마다 잠금으로 줄 세우고, 다른 프로세스와 부딪히면 조금 기다려 다시 한다.
-    /// <paramref name="skipIfSame"/>이면 같은 내용이 이미 있을 때 쓰지 않는다.
+    /// 아직 없는 이름으로 파일 하나를 만들고 그 경로를 돌려준다. 있는 이름 위에는 쓰지 않으므로, 두 프로세스가 같은 이름을 고르면 하나는 다음 번호로 간다.
+    /// 세션이 없으면 앞의 세션 없는 파일과 바꿔 넣는다.
     /// </summary>
-    static void Replace(string path, byte[] bytes, bool skipIfSame)
+    public static string Create(string folder, string key, string suffix, byte[] bytes, string? session)
+    {
+        Directory.CreateDirectory(folder);
+        List<string> taken = [.. Directory.EnumerateFileSystemEntries(folder, ResultFormat.Stem(key) + "*" + suffix)];
+        if (session is null && taken.Order(StringComparer.Ordinal).FirstOrDefault(HasNoSession) is { } old)
+        {
+            Replace(old, bytes);
+            return old;
+        }
+
+        var number = taken.Select(path => ResultFormat.NumberOf(Path.GetFileName(path), suffix)).DefaultIfEmpty(0).Max() + 1;
+        var created = Path.Combine(folder, ResultFormat.FileName(key, number, suffix));
+        WithTemporary(created, bytes, temporary =>
+        {
+            while (!Move(temporary, created, overwrite: false)) created = Path.Combine(folder, ResultFormat.FileName(key, ++number, suffix));
+        });
+        return created;
+    }
+
+    static void WithTemporary(string path, byte[] bytes, Action<string> move)
+    {
+        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllBytes(temporary, bytes);
+            move(temporary);
+        }
+        finally
+        {
+            if (File.Exists(temporary)) File.Delete(temporary);
+        }
+    }
+
+    /// <summary>
+    /// 임시 파일을 제 이름으로 옮긴다. 같은 프로세스의 쓰기는 경로마다 잠금으로 줄 세우고, 다른 프로세스가 파일을 읽는 중이면 조금 기다려 다시 한다.
+    /// <paramref name="overwrite"/>가 아닌데 그 이름이 이미 있으면 옮기지 않고 false를 돌려준다.
+    /// </summary>
+    static bool Move(string temporary, string path, bool overwrite)
     {
         lock (Gates.GetOrAdd(path, static _ => new Lock()))
         {
-            if (skipIfSame && SameContent(path, bytes)) return;
-            var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try
+            for (var attempt = 1; ; attempt++)
             {
-                File.WriteAllBytes(temporary, bytes);
-                for (var attempt = 1; ; attempt++)
+                try
                 {
-                    try
-                    {
-                        File.Move(temporary, path, overwrite: true);
-                        return;
-                    }
-                    catch (Exception error) when (error is IOException or UnauthorizedAccessException && attempt < MoveAttempts)
-                    {
-                        Thread.Sleep(MoveRetryDelay);
-                    }
+                    File.Move(temporary, path, overwrite);
+                    return true;
                 }
-            }
-            finally
-            {
-                if (File.Exists(temporary)) File.Delete(temporary);
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                {
+                    if (!overwrite && (File.Exists(path) || Directory.Exists(path))) return false;
+                    if (attempt >= MoveAttempts) throw;
+                    Thread.Sleep(MoveRetryDelay);
+                }
             }
         }
     }
 
-    static bool SameContent(string path, byte[] bytes)
+    /// <summary>세션이 적히지 않은 엔진의 파일인가. 읽지 못하면 아니라고 본다.</summary>
+    static bool HasNoSession(string path)
     {
         try
         {
-            return File.Exists(path) && File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes);
+            if (!File.Exists(path)) return false;
+            using var document = JsonDocument.Parse(File.ReadAllBytes(path));
+            return document.RootElement.ValueKind == JsonValueKind.Object && !document.RootElement.TryGetProperty("session", out _);
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
         {
             return false;
         }
+    }
+}
+
+/// <summary>
+/// 이 프로세스가 쓰는 파일 하나. 처음 쓸 때 이름을 얻고, 그 뒤로는 그 파일만 바꿔 쓴다. 세션이 바뀌어도 제 파일이면 그대로 쓴다.
+/// 세션 없는 파일은 다른 프로세스도 바꿔 쓰므로, 세션이 생기거나 없어지면 이름을 새로 얻는다. 부르는 쪽이 한 번에 하나씩 부른다.
+/// </summary>
+internal sealed class OwnFile(string folder, string key, string suffix)
+{
+    string? path;
+    string? session;
+    byte[] written = [];
+
+    public void Write(byte[] bytes, string? current)
+    {
+        if (path is not null && File.Exists(path) && (session is null) == (current is null))
+        {
+            if (!written.AsSpan().SequenceEqual(bytes)) ResultFiles.Replace(path, bytes);
+        }
+        else
+        {
+            path = ResultFiles.Create(folder, key, suffix, bytes, current);
+        }
+
+        (session, written) = (current, bytes);
+    }
+}
+
+/// <summary>
+/// 이 프로세스에서 property 하나가 결과 폴더 하나에 남기는 것. 같은 property는 여러 번 돌 수 있고(픽스처마다, 행마다), 파일 하나에 그 가운데 가장 나쁜
+/// 것을 적는다(Q397, Q489). 끝나지 않은 실행이 있는 동안의 통과는 started로 적는다. 사례를 돌기 전에 적으므로, 죽거나 결과 없이 끝난 실행도 흔적이 남는다.
+/// </summary>
+internal sealed class PropertyRecord(PropertyOwner owner, string folder, string propertyId)
+{
+    readonly Lock gate = new();
+    readonly OwnFile file = new(folder, propertyId, ResultFiles.ResultSuffix);
+    Tally? latest;
+
+    /// <summary>세션 하나에서 센 것. 세션이 바뀌면 새로 센다.</summary>
+    sealed class Tally(string? session)
+    {
+        public string? Session { get; } = session;
+
+        public int Unfinished { get; set; }
+
+        public PropertyResult? Worst { get; set; }
+    }
+
+    /// <summary>실행 하나가 시작했다고 적는다. 돌려준 대리자로 그 결과를 한 번 적는다. 정한 폴더에 쓰지 못하면 둘 다 던진다.</summary>
+    public Action<PropertyResult> Begin(bool configured)
+    {
+        Tally tally;
+        lock (gate)
+        {
+            var session = ResultFiles.Session();
+            if (latest is null || latest.Session != session) latest = new(session);
+            tally = latest;
+            tally.Unfinished++;
+            Write(tally, configured);
+        }
+
+        return result =>
+        {
+            lock (gate)
+            {
+                // 쓰기 전에 센다. 실패를 쓰지 못해도 뒤의 통과가 그 자리를 채우지 않는다.
+                tally.Unfinished--;
+                tally.Worst = PropertyResult.Worse(tally.Worst, result);
+                if (tally == latest) Write(tally, configured);
+            }
+        };
+    }
+
+    void Write(Tally tally, bool configured)
+    {
+        var result = tally.Worst is { } worst && (tally.Unfinished == 0 || worst.Outcome != PropertyResult.Passed) ? worst : new(propertyId, PropertyResult.Started);
+        ResultFiles.WriteOrSkip(folder, configured, () => file.Write(ResultFiles.ResultBytes(owner, result, tally.Session), tally.Session));
     }
 }

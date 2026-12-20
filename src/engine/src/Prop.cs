@@ -257,8 +257,7 @@ internal sealed class PropertyRun
     readonly ReplayToken? replay;
     readonly bool explored;
     readonly PropertyOwner? owner;
-    readonly string? folder;
-    readonly bool folderConfigured;
+    readonly Action<PropertyResult>? record;
     readonly string? codeHash;
     readonly IReadOnlyList<string>? covers;
     bool replayPending;
@@ -292,7 +291,7 @@ internal sealed class PropertyRun
     /// <summary>실패를 찾았다. 줄이거나 다시 돌리는 중에 취소되면 줄인 데까지의 실패로 끝난다(<see cref="Conclude"/>).</summary>
     public bool HasFailure => failureType is not null;
 
-    PropertyRun(string propertyId, ulong seed, int examples, ReplayToken? replay, bool explored, PropertyOwner? owner, (string Path, bool Configured)? folder, string? codeHash,
+    PropertyRun(string propertyId, ulong seed, int examples, ReplayToken? replay, bool explored, PropertyOwner? owner, Action<PropertyResult>? record, string? codeHash,
         IReadOnlyList<string>? covers)
     {
         PropertyId = propertyId;
@@ -303,8 +302,7 @@ internal sealed class PropertyRun
         replayPending = replay is not null;
         this.explored = explored;
         this.owner = owner;
-        this.folder = folder?.Path;
-        folderConfigured = folder?.Configured ?? false;
+        this.record = record;
         this.codeHash = codeHash;
         this.covers = covers;
     }
@@ -314,17 +312,16 @@ internal sealed class PropertyRun
     public ulong Seed { get; }
 
     /// <summary>
-    /// 실행을 시작한다. 결과를 쓰는 실행이면 설정을 확인하거나 사례를 돌기 전에 ID 목록을 이 실행의 것으로 바꾼다(Q387). 그래서 이 property가
-    /// 결과를 남기지 못하고 끝나도(설정 오류, 쓰지 못한 실패) 앞 실행의 결과는 증거가 되지 않고, 리포트에는 남은 작업으로 보인다.
-    /// PROOFMARK_RESULTS로 정한 폴더에 목록을 쓰지 못하면 그 예외를 던지고 사례를 돌지 않는다. 앞 실행의 결과가 이 실행의 증거로 남기
-    /// 때문이다. 기본 폴더를 쓰지 못하면 그대로 돌고 결과를 남기지 않는다(Q390, <see cref="Record"/>).
+    /// 실행을 시작한다. 결과를 쓰는 실행이면 설정을 확인하거나 사례를 돌기 전에 시작했다고 적는다(<see cref="PropertyOwner.Begin"/>). 그래서 이 property가
+    /// 결과를 남기지 못하고 끝나도(프로세스가 죽음, 설정 오류, 쓰지 못한 실패) 다른 실행의 통과가 증거가 되지 않고, 리포트에는 남은 작업으로 보인다(#187).
+    /// PROOFMARK_RESULTS로 정한 폴더에 쓰지 못하면 그 예외를 던지고 사례를 돌지 않는다. 시작한 흔적이 남지 않기 때문이다. 기본 폴더를 쓰지
+    /// 못하면 그대로 돌고 결과를 남기지 않는다(Q390).
     /// </summary>
     public static PropertyRun Start(string propertyId, PropertyOptions? options, Assembly? owner = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(propertyId);
         var registered = owner is null ? null : PropertyRegistry.Owner(owner);
-        (string Path, bool Configured)? folder = registered is null ? null : ResultFiles.Folder();
-        if (registered is not null) WriteOrSkip(folder!.Value.Configured, () => ResultFiles.WriteList(folder.Value.Path, registered));
+        var record = registered?.Begin(propertyId);
         options ??= new();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.Examples, nameof(options.Examples));
         if (options.Seed is not null && options.Explore)
@@ -335,7 +332,7 @@ internal sealed class PropertyRun
         var replay = options.Replay is { } text ? FromOptions(propertyId, text) : FromEnvironment(propertyId);
         var explored = replay is null && options.Explore;
         var seed = replay?.Seed ?? options.Seed ?? (explored ? NewSeed() : Prop.SeedFor(propertyId));
-        return new(propertyId, seed, options.Examples, replay, explored, registered, folder, registered?.CodeHashOf(propertyId), registered?.CoversOf(propertyId));
+        return new(propertyId, seed, options.Examples, replay, explored, registered, record, registered?.CodeHashOf(propertyId), registered?.CoversOf(propertyId));
     }
 
     /// <summary>코드로 준 토큰. 읽지 못하거나 다른 property의 것이면 사례를 돌리기 전에 거부한다.</summary>
@@ -630,29 +627,13 @@ internal sealed class PropertyRun
     /// <summary>
     /// 결과 파일을 쓴다. PROOFMARK_RESULTS로 정한 폴더를 쓰지 못하면 테스트가 실패해 알 수 있게 예외를 그대로 던진다. 기본 폴더를 쓰지
     /// 못하면 넘긴다(Q390). 테스트 어셈블리 옆을 쓸 수 없는 환경에서도 property는 제 판정을 내고, 리포트에는 결과가 없어 남은 작업이다.
-    /// 같은 실행에서 이 ID가 이미 실패했으면 쓰지 않는다(Q397, <see cref="PropertyOwner.Record"/>). [Covers]의 요구사항 ID는 판정과 관계없이 싣는다.
+    /// 같은 프로세스에서 이 ID에 더 나쁜 결과가 있었으면 그것이 남는다(<see cref="PropertyRecord"/>). [Covers]의 요구사항 ID는 판정과 관계없이 싣는다.
     /// </summary>
-    void Record(PropertyResult result)
-    {
-        result = result with { Covers = covers };
-        owner?.Record(folder!, result.Id, result.Outcome is PropertyResult.Failed or PropertyResult.Rejected, () => WriteOrSkip(folderConfigured, () => ResultFiles.Write(folder!, owner, result)));
-    }
-
-    /// <summary>정한 폴더면 쓰기 오류를 던지고, 기본 폴더면 넘긴다.</summary>
-    static void WriteOrSkip(bool configured, Action write)
-    {
-        try
-        {
-            write();
-        }
-        catch (Exception error) when (!configured && error is IOException or UnauthorizedAccessException)
-        {
-        }
-    }
+    void Record(PropertyResult result) => record?.Invoke(result with { Covers = covers });
 
     /// <summary>
-    /// 실패와 취소의 결과 파일. 쓰지 못해도 본래의 실패나 취소를 가리지 않는다. 시작할 때 ID 목록을 이 실행의 것으로 바꿨으므로, 앞 실행의
-    /// 결과 파일이 남아 있어도 리포트에는 이 실행의 결과가 없어 남은 작업으로 보인다.
+    /// 실패와 취소의 결과 파일. 쓰지 못해도 본래의 실패나 취소를 가리지 않는다. 시작할 때 시작했다고 적었으므로 리포트에는 끝나지 않은 실행으로 보이고,
+    /// 다른 실행의 통과가 증거가 되지 않는다.
     /// </summary>
     void RecordQuietly(PropertyResult result)
     {
