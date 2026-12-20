@@ -8,29 +8,36 @@ using Proofmark.Choices;
 
 namespace Proofmark;
 
-/// <summary>property 실행의 설정.</summary>
+/// <summary>Settings for one run of a property.</summary>
+/// <remarks>property 실행의 설정.</remarks>
 public sealed record PropertyOptions
 {
-    /// <summary>검사할 사례의 기본 수. 값은 가설이고 축소 벤치마크로 다시 본다.</summary>
+    /// <summary>The default number of cases to check.</summary>
+    /// <remarks>검사할 사례의 기본 수. 값은 가설이고 축소 벤치마크로 다시 본다.</remarks>
     public const int DefaultExamples = 100;
 
-    /// <summary>검사할 사례의 수.</summary>
+    /// <summary>The number of cases to check.</summary>
+    /// <remarks>검사할 사례의 수.</remarks>
     public int Examples { get; init; } = DefaultExamples;
 
-    /// <summary>property ID에서 정하는 기본 seed 대신 쓸 seed.</summary>
+    /// <summary>The seed to use instead of the default one, which is derived from the property ID.</summary>
+    /// <remarks>property ID에서 정하는 기본 seed 대신 쓸 seed.</remarks>
     public ulong? Seed { get; init; }
 
-    /// <summary>실행마다 새 seed로 무작위 탐색한다. 쓴 seed는 실패 메시지에 남는다. 기본은 꺼져 있다.</summary>
+    /// <summary>Whether each run generates its cases from a new random seed; off by default.</summary>
+    /// <remarks>실행마다 새 seed로 무작위 탐색한다. 쓴 seed는 실패 메시지에 남는다. 기본은 꺼져 있다.</remarks>
     public bool Explore { get; init; }
 
-    /// <summary>
+    /// <summary>The replay token of a failure to reproduce, taken from <see cref="PropertyFailedException.ReplayToken"/>; it cannot be combined with <see cref="Seed"/> or <see cref="Explore"/>.</summary>
+    /// <remarks>
     /// 다시 돌릴 실패의 재현 토큰(<see cref="PropertyFailedException.ReplayToken"/>). 주면 그 토큰의 선택 기록으로 같은 반례를 다시 만든다.
     /// <see cref="Seed"/>, <see cref="Explore"/>와 함께 쓸 수 없다.
-    /// </summary>
+    /// </remarks>
     public string? Replay { get; init; }
 }
 
-/// <summary>property가 실패했다. 사례 하나가 예외를 던졌거나, 검사한 사례가 하나도 없다.</summary>
+/// <summary>Thrown when a property fails, because a case failed or because no case was checked.</summary>
+/// <remarks>property가 실패했다. 사례 하나가 예외를 던졌거나, 검사한 사례가 하나도 없다.</remarks>
 public sealed class PropertyFailedException : Exception
 {
     internal PropertyFailedException(string propertyId, ulong seed, int @case, string message, Exception? cause, string? replayToken = null) : base(message, cause)
@@ -42,44 +49,52 @@ public sealed class PropertyFailedException : Exception
         Signature = replayToken is null ? null : ReplayTokens.Signature(propertyId, replayToken);
     }
 
-    /// <summary>실패한 property의 ID.</summary>
+    /// <summary>The ID of the property that failed.</summary>
+    /// <remarks>실패한 property의 ID.</remarks>
     public string PropertyId { get; }
 
-    /// <summary>이 실행이 쓴 seed. 같은 seed로 다시 돌리면 같은 사례에서 실패한다. 재생한 실행이면 토큰의 seed다.</summary>
+    /// <summary>The seed this run used, or the seed in the replay token if the run replayed one.</summary>
+    /// <remarks>이 실행이 쓴 seed. 같은 seed로 다시 돌리면 같은 사례에서 실패한다. 재생한 실행이면 토큰의 seed다.</remarks>
     public ulong Seed { get; }
 
-    /// <summary>실패한 사례의 번호(0부터). 재생한 토큰의 사례에서 실패했으면 0. 검사한 사례가 없어 실패했으면 -1.</summary>
+    /// <summary>The zero-based number of the failing case, or -1 if no case was checked.</summary>
+    /// <remarks>실패한 사례의 번호(0부터). 재생한 토큰의 사례에서 실패했으면 0. 검사한 사례가 없어 실패했으면 -1.</remarks>
     public int Case { get; }
 
-    /// <summary>
+    /// <summary>The replay token that reproduces this counterexample through <see cref="PropertyOptions.Replay"/> or the environment variable <c>PROOFMARK_REPLAY</c>, or <see langword="null"/> if no case was checked.</summary>
+    /// <remarks>
     /// 이 실패의 재현 토큰. <see cref="PropertyOptions.Replay"/>나 환경 변수 PROOFMARK_REPLAY로 주면 같은 반례를 다시 만든다.
     /// 검사한 사례가 없어 실패했으면 null.
-    /// </summary>
+    /// </remarks>
     public string? ReplayToken { get; }
 
-    /// <summary>property ID와 재현 토큰에서 계산한 실패 서명. 리포트가 실패 하나를 이 이름으로 부른다(`ADR 0022`).</summary>
+    /// <summary>A signature that identifies this failure, computed from the property ID and the replay token, or <see langword="null"/> if there is no replay token.</summary>
+    /// <remarks>property ID와 재현 토큰에서 계산한 실패 서명. 리포트가 실패 하나를 이 이름으로 부른다(`ADR 0022`).</remarks>
     public string? Signature { get; }
 }
 
-/// <summary>
+/// <summary>Runs properties: call its methods directly in the body of a method marked <c>[Proposition]</c>.</summary>
+/// <remarks>
 /// property 실행 진입점. 실패하면 <see cref="PropertyFailedException"/>을 던지므로 테스트 프레임워크에 어댑터가 필요 없다.
 /// 실행 문맥(seed, 선택 기록, 예산)은 스레드 정적 상태가 아니라 실행 하나에 묶인 값이고, 동기와 async가 같은 문맥을 쓴다.
-/// </summary>
+/// </remarks>
 public static class Prop
 {
-    /// <summary>
+    /// <summary>Checks one property by running <paramref name="body"/> on generated inputs, and throws <see cref="PropertyFailedException"/> if the body throws for a case or every case is discarded.</summary>
+    /// <remarks>
     /// property 하나를 검사한다. 본문은 <see cref="Drawer.Draw{T}"/>로 입력을 뽑고, 실패하면 예외를 던진다.
     /// [Proposition] 메서드 본문에서 부르면 소스 생성기가 이 호출을 가로채 그 메서드의 property ID와 함께 엔진에 넘긴다.
     /// 가로채지 않은 호출(리플렉션, 델리게이트, 메서드 그룹)은 ID가 없으므로 멈춘다.
     /// 사례를 도는 동안 본문이 async void 메서드를 시작하면 그 끝과 실패를 볼 수 없으므로, 그 사례에서 단언이 아닌 실패로 끝난다(CheckAsync도 같다).
-    /// </summary>
+    /// </remarks>
     public static void Check(Action<Drawer> body, PropertyOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(body);
         throw NotIntercepted(nameof(Check));
     }
 
-    /// <summary>async 본문의 property 하나를 검사한다. 취소되면 다음 사례 전에 멈춘다. 가로채는 방식은 <see cref="Check(Action{Drawer}, PropertyOptions?)"/>와 같다.</summary>
+    /// <summary>Checks one property with an async body under the same rules as <c>Check</c>, and stops before the next case once <paramref name="cancellationToken"/> is cancelled.</summary>
+    /// <remarks>async 본문의 property 하나를 검사한다. 취소되면 다음 사례 전에 멈춘다. 가로채는 방식은 <see cref="Check(Action{Drawer}, PropertyOptions?)"/>와 같다.</remarks>
     public static Task CheckAsync(Func<Drawer, CancellationToken, Task> body, PropertyOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(body);
