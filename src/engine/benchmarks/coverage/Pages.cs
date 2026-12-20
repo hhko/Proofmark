@@ -9,7 +9,8 @@ internal sealed class Pages(Measurement measured, string? commit, string root)
     const string Meaning = "The share of product lines and branches that the engine, CLI and verdict tests run. It shows where tests are missing. "
         + "It does not show that the covered code is right, and there is no pass mark.";
 
-    const string Notes = "Code that runs in child processes is counted. The branch share can be lower than the real one: when two test projects take different sides of a branch, only the better count is used.";
+    const string Notes = "Code that runs in child processes is counted. The branch share can be lower than the real one: when two test projects take different sides of a branch, only the better count is used. "
+        + "Other operating systems give slightly different numbers: some code runs on one system only, and the coverage tool counts a few lines that never run (such as the brace of a catch block whose filter is always false) differently.";
 
     IEnumerable<Measured> Rows => [.. measured.Parts, measured.All];
 
