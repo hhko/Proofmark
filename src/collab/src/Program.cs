@@ -4,7 +4,7 @@ namespace Proofmark.Cli;
 
 /// <summary>
 /// CLI 진입점. 명령은 둘이다.
-/// <c>test [--record] [--results &lt;폴더&gt;] [-- &lt;dotnet test 인자&gt;]</c>는 이번 실행을 연다(Q444): 새 세션으로 dotnet test를 돌리고, 그 세션만
+/// <c>test [--record [--retrofit]] [--results &lt;폴더&gt;] [-- &lt;dotnet test 인자&gt;]</c>는 이번 실행을 연다(Q444): 새 세션으로 dotnet test를 돌리고, 그 세션만
 /// <c>report --session</c>과 똑같이 판정한다(<see cref="TestCommand"/>).
 /// <c>report --results &lt;폴더&gt; --session &lt;값&gt;</c>은 그 폴더의 ID 목록과 같은 빌드, 같은 세션의 결과 파일을 모아 JSON 리포트 하나를
 /// 표준 출력에 쓰고, 종료 코드로 판정을 알린다: 0 모두 증명됨, 1 실패(거부 포함), 2 남은 작업. 진단은 표준 오류에 쓴다.
@@ -18,6 +18,8 @@ namespace Proofmark.Cli;
 /// </summary>
 public static class Program
 {
+    const string RetrofitNeedsRecord = "--retrofit marks the red records that --record writes, so it needs --record";
+
     /// <summary>표준 출력과 표준 오류는 콘솔의 코드 페이지와 관계없이 BOM 없는 UTF-8로 쓴다. 리포트가 OS와 설정에 관계없이 같은 바이트가 된다.</summary>
     public static int Main(string[] args)
     {
@@ -82,17 +84,17 @@ public static class Program
 
         if (record && project is null) return Usage(stderr, "--record needs --project <test project folder>, where the red records live");
         if (record && noGates) return Usage(stderr, "--no-gates and --record cannot be given together: a run with the gates off is no evidence, so it writes no red record");
-        if (retrofit && !record) return Usage(stderr, "--retrofit marks the red records that --record writes, so it needs --record");
+        if (retrofit && !record) return Usage(stderr, RetrofitNeedsRecord);
         return Report.Run(new(results, project, record, retrofit, Gates: !noGates, Session: session), stdout, stderr);
     }
 
     /// <summary>
-    /// test의 인자: <c>--</c> 앞에서 --record와 --results만 받는다. <c>--</c> 뒤는 dotnet test에 그대로 넘긴다. 사용법 오류면 dotnet test를 돌리지 않는다.
+    /// test의 인자: <c>--</c> 앞에서 --record, --retrofit(--record와 함께만, Q475), --results만 받는다. <c>--</c> 뒤는 dotnet test에 그대로 넘긴다. 사용법 오류면 dotnet test를 돌리지 않는다.
     /// </summary>
     static int Test(IReadOnlyList<string> args, TextWriter stdout, TextWriter stderr)
     {
         string? results = null;
-        var record = false;
+        bool record = false, retrofit = false;
         var i = 1;
         for (; i < args.Count && args[i] != "--"; i++)
         {
@@ -105,24 +107,28 @@ public static class Program
                 case "--record" when !record:
                     record = true;
                     break;
+                case "--retrofit" when !retrofit:
+                    retrofit = true;
+                    break;
                 case "--results":
                     return Usage(stderr, "--results needs one folder, given once");
-                case "--record":
-                    return Usage(stderr, "--record is given twice");
+                case "--record" or "--retrofit":
+                    return Usage(stderr, $"{args[i]} is given twice");
                 default:
-                    return Usage(stderr, $"proofmark test takes only --record and --results before --, not '{args[i]}'. Give dotnet test arguments after --");
+                    return Usage(stderr, $"proofmark test takes only --record, --retrofit and --results before --, not '{args[i]}'. Give dotnet test arguments after --");
             }
         }
 
+        if (retrofit && !record) return Usage(stderr, RetrofitNeedsRecord);
         List<string> testArgs = [.. args.Skip(i + 1)];
-        return TestCommand.Run(new(results, record, testArgs), stdout, stderr);
+        return TestCommand.Run(new(results, record, retrofit, testArgs), stdout, stderr);
     }
 
     static int Usage(TextWriter stderr, string problem)
     {
         stderr.Write($"proofmark: {problem}.\n"
             + "Usage: proofmark report --results <folder> --session <id> [--project <test project folder> [--record [--retrofit]]] [--no-gates]\n"
-            + "       proofmark test [--record] [--results <folder>] [-- <dotnet test arguments>]\n");
+            + "       proofmark test [--record [--retrofit]] [--results <folder>] [-- <dotnet test arguments>]\n");
         return ExitCodes.Usage;
     }
 }
