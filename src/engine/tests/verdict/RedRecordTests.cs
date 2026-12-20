@@ -230,16 +230,17 @@ public sealed class RedRecordTests
     });
 
     /// <summary>
-    /// 증거는 이번 실행의 결과뿐이다(Q387). 앞 실행이나 옛 빌드에서 실패한 결과가 폴더에 남아 있어도, 이번 실행에서 돌지 않은 property의
+    /// 증거는 이번 세션의 결과뿐이다(Q439). 앞 세션의 실행이나 옛 빌드에서 실패한 결과가 폴더에 남아 있어도, 이번 세션에서 돌지 않은 property의
     /// red 기록은 쓰지 않는다. 옛 빌드의 실패를 지금 본문의 해시로 기록하면, 그 사이에 약하게 고친 본문이 red를 얻는다.
     /// </summary>
     [TestMethod]
-    [DataRow(true, DisplayName = "earlier run of the same build")]
-    [DataRow(false, DisplayName = "older build")]
+    [DataRow(true, DisplayName = "earlier session of the same build")]
+    [DataRow(false, DisplayName = "earlier session of an older build")]
     public void Failure_outside_this_run_is_not_recorded(bool sameBuild) => WithRepository((results, project) =>
     {
         using var red = Of(Stub, (SumId, SumBody), (OtherId, PassingBody));
-        Assert.IsInstanceOfType<PropertyFailedException>(red.RunInto(results.FullName)[SumId], "Precondition: the stub fails.");
+        WithVariable(SessionVariable, "earlier-session", () =>
+            Assert.IsInstanceOfType<PropertyFailedException>(red.RunInto(results.FullName)[SumId], "Precondition: the stub fails."));
 
         using var later = sameBuild ? red.Rerun() : Of(Impl, (SumId, SumBody.Replace("Gen.Int(1, 100)", "Gen.Int(1, 1)", StringComparison.Ordinal)), (OtherId, PassingBody));
         later.RunInto(results.FullName, [OtherId]);

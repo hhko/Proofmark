@@ -23,6 +23,9 @@ public sealed class EvidenceTests
     const string P = "Sample.Evidence.P";
     const string Q = "Sample.Evidence.Q";
 
+    /// <summary>앞서 돌린 proofmark test의 세션. 같은 세션의 옛 빌드와 앞 실행이 남긴 것은 KeptResultsTests가 본다(#187).</summary>
+    const string EarlierSession = "earlier-session";
+
     static readonly Spec PassingP = new(P, Passes);
     static readonly Spec PassingQ = new(Q, Passes);
 
@@ -154,7 +157,7 @@ public sealed class EvidenceTests
     }
 
     /// <summary>
-    /// Q387: 같은 빌드의 앞 실행이 남긴 결과 파일은 증거가 아니다. 실패도 마찬가지다. 앞 실행에서 실패한 Q를 이번 실행에서 돌지 않으면
+    /// Q387: 같은 빌드의 앞 세션이 남긴 결과 파일은 증거가 아니다. 실패도 마찬가지다. 앞 세션에서 실패한 Q를 이번 실행에서 돌지 않으면
     /// 리포트는 Q를 실패(1)로 보이지 않고 남은 작업(2)으로 보인다.
     /// </summary>
     [TestMethod]
@@ -181,7 +184,7 @@ public sealed class EvidenceTests
     }
 
     /// <summary>
-    /// (b) 옛 빌드의 결과는 세지 않는다. 옛 빌드에서 실패했던 P를 새 빌드에서 돌리지 않으면, P는 실패(1)도 통과도 아닌 남은 작업이다.
+    /// (b) 앞 세션에서 돈 옛 빌드의 결과는 세지 않는다. 옛 빌드에서 실패했던 P를 새 빌드에서 돌리지 않으면, P는 실패(1)도 통과도 아닌 남은 작업이다.
     /// 옛 빌드에서 통과했던 P도 마찬가지다. 그렇지 않으면 지금 코드에서 실패하는 property가 지난 통과로 초록을 낸다.
     /// </summary>
     [TestMethod]
@@ -193,7 +196,7 @@ public sealed class EvidenceTests
         try
         {
             using (var old = Build.Of([new(P, oldBody), PassingQ], note: "old"))
-                old.RunInto(directory.FullName);
+                WithVariable(SessionVariable, EarlierSession, () => old.RunInto(directory.FullName));
             using var current = Build.Of([new(P, Throws), PassingQ], note: "current");
             current.RunInto(directory.FullName, [Q]);
             var run = Report(directory.FullName);
@@ -209,7 +212,7 @@ public sealed class EvidenceTests
     }
 
     /// <summary>
-    /// (d) 목록에 없는 ID의 결과는 증거가 아니다. 리포트에 싣지 않고 판정을 바꾸지 않는다. 옛 빌드에만 있던 property(지운 property)와,
+    /// (d) 목록에 없는 ID의 결과는 증거가 아니다. 리포트에 싣지 않고 판정을 바꾸지 않는다. 앞 세션의 옛 빌드에만 있던 property(지운 property)와,
     /// 생성기를 거치지 않고 돈 property가 그렇다.
     /// </summary>
     [TestMethod]
@@ -219,7 +222,7 @@ public sealed class EvidenceTests
         try
         {
             using (var old = Build.Of([PassingP, new("Sample.Evidence.Removed", Throws)], note: "old"))
-                old.RunInto(directory.FullName);
+                WithVariable(SessionVariable, EarlierSession, () => old.RunInto(directory.FullName));
             using var current = Build.Of([PassingP], note: "current");
             current.RunInto(directory.FullName);
             WithVariable(ResultsVariable, directory.FullName, () =>
@@ -252,7 +255,7 @@ public sealed class EvidenceTests
             using (var first = Build.Of([PassingP], "FirstTests", note: "old"))
                 first.RunInto(directory.FullName);
             second.RunInto(directory.FullName);
-            var bothBuilt = Report(directory.FullName);
+            var bothBuilt = Peek(directory.FullName);
 
             using var rebuilt = Build.Of([PassingP, new("Sample.Evidence.New", Passes)], "FirstTests", note: "current");
             rebuilt.RunInto(directory.FullName, ["Sample.Evidence.New"]);

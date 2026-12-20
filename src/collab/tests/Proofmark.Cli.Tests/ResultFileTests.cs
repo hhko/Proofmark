@@ -67,7 +67,7 @@ public sealed class ResultFileTests
     }
 
     /// <summary>
-    /// 결과를 쓰지 못한 실패가 이전 통과를 증거로 남기지 않는다. 같은 빌드의 앞 실행에서 통과한 뒤 새 실행에서 실패했는데, 실패를 쓰는 순간
+    /// 결과를 쓰지 못한 실패가 이전 통과를 증거로 남기지 않는다. 같은 세션, 같은 빌드의 앞 실행에서 통과한 뒤 새 실행에서 실패했는데, 실패를 쓰는 순간
     /// 결과 폴더를 쓸 수 없으면(다른 프로세스가 결과 파일을 읽는 중, 권한) 엔진은 실패를 조용히 넘긴다. 구현의 가정은 "리포트에는
     /// not-run으로 보인다"지만, 이전 통과 파일이 남아 리포트가 통과와 0을 낸다. 잠금은 본문 안에서, 곧 실행이 시작된 뒤에 건다.
     /// </summary>
@@ -100,7 +100,7 @@ public sealed class ResultFileTests
         try
         {
             build.RunInto(directory.FullName);
-            Assert.AreEqual(NotProven, Report(directory.FullName).Verdict(Id), "Precondition: the first run passes.");
+            Assert.AreEqual(NotProven, Peek(directory.FullName).Verdict(Id), "Precondition: the first run passes.");
             using var rerun = build.Rerun();
             rerun.SetHook("Cases", 1);
             var outcome = rerun.RunInto(directory.FullName)[Id];

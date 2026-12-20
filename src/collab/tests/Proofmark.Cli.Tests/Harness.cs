@@ -156,6 +156,12 @@ internal sealed class Build : IDisposable
     /// <summary>같은 빌드의 새 실행: 같은 바이트(같은 MVID)를 새 문맥에 불러온다. Hooks도 새로 시작한다.</summary>
     public Build Rerun() => new(image, ids, name, productImage);
 
+    /// <summary>테스트 어셈블리의 바이트를 파일에 쓴다. 따로 띄운 프로세스가 <see cref="Load"/>로 같은 빌드(같은 MVID)를 불러온다. 제품 어셈블리는 싣지 않는다.</summary>
+    public void Save(string path) => File.WriteAllBytes(path, image);
+
+    /// <summary><see cref="Save"/>로 쓴 빌드를 이 프로세스에 불러온다.</summary>
+    public static Build Load(string path, IReadOnlyList<string> propertyIds, string assemblyName) => new(File.ReadAllBytes(path), propertyIds, assemblyName);
+
     /// <summary>이 빌드의 MVID. 결과 파일이 빌드를 알아보는 값이다.</summary>
     public Guid Mvid => loaded.Assembly.ManifestModule.ModuleVersionId;
 
@@ -188,19 +194,19 @@ internal sealed class Build : IDisposable
         var other => throw new AssertFailedException($"{id} threw {other}"),
     };
 
-    /// <summary>결과 폴더를 정하고 고른 property들(없으면 전부)을 돌린다. 순서와 병렬 정도를 바꿀 수 있다.</summary>
+    /// <summary>결과 폴더를 정하고 고른 property들(없으면 전부)을 그 폴더의 세션(<see cref="Harness.InSession"/>)으로 돌린다. 순서와 병렬 정도를 바꿀 수 있다.</summary>
     public Dictionary<string, Exception?> RunInto(string directory, IEnumerable<string>? which = null, int parallelism = 1, bool reverse = false)
     {
         var chosen = (which ?? ids).ToList();
         if (reverse) chosen.Reverse();
         Dictionary<string, Exception?> outcomes = [with(StringComparer.Ordinal)];
         var gate = new Lock();
-        Harness.WithVariable(Harness.ResultsVariable, directory, () =>
+        Harness.InSession(directory, () => Harness.WithVariable(Harness.ResultsVariable, directory, () =>
             Parallel.ForEach(chosen, new ParallelOptions { MaxDegreeOfParallelism = parallelism }, id =>
             {
                 var outcome = Run(id);
                 lock (gate) outcomes[id] = outcome;
-            }));
+            })));
         return outcomes;
     }
 
@@ -255,22 +261,72 @@ internal static class Harness
     }
 
     /// <summary>
-    /// 작업대의 세션. 테스트 프로세스는 시작할 때 PROOFMARK_SESSION을 이 값으로 정하고(<see cref="HarnessSession"/>), 작업대의 report는
-    /// --session으로 이 값을 준다. Q444: 세션 없는 report는 판정하지 않으므로(64), 작업대가 돌린 것은 모두 이 세션의 것이다. 테스트 프로세스
-    /// 하나가 proofmark test 한 번에 해당한다. 세션을 다루는 테스트는 변수를 직접 바꾸고 --session을 직접 준다.
+    /// 작업대의 첫 세션. 테스트 프로세스는 시작할 때 PROOFMARK_SESSION을 이 값으로 정하고(<see cref="HarnessSession"/>), 작업대의 report는
+    /// --session으로 그 폴더의 세션을 준다. Q444: 세션 없는 report는 판정하지 않으므로(64), 작업대가 돌린 것에는 모두 세션이 있다. 세션을 다루는
+    /// 테스트는 변수를 직접 바꾸고 --session을 직접 준다.
+    /// proofmark test 한 번은 테스트를 돌리고 판정하는 것까지다. 그래서 작업대가 판정한(<see cref="Report(string)"/>) 폴더에 다시 돌리면 다음 세션이
+    /// 열린다. red를 기록한 뒤 구현해 돌리는 두 단계는 세션 둘이다. 한 세션의 실패는 남으므로(Q489) 둘을 한 세션에 두면 green이 없다.
     /// </summary>
     public const string Session = "harness-session";
 
-    /// <summary>CLI의 report를 프로세스 안에서 부른다. 작업대의 세션으로 판정한다. red 기록을 읽거나 쓸 테스트 프로젝트를 주지 않는다.</summary>
-    public static CliRun Report(string directory) => RunCli("report", "--results", directory, "--session", Session);
+    /// <summary>결과 폴더마다 지금 세션의 번호와, 그 세션을 이미 판정했는지.</summary>
+    static readonly Dictionary<string, (int Number, bool Judged)> Sessions = [with(StringComparer.Ordinal)];
+    static readonly Lock SessionsGate = new();
+
+    /// <summary>작업대가 이 결과 폴더에 마지막으로 연 세션.</summary>
+    public static string SessionOf(string directory)
+    {
+        lock (SessionsGate) return NameOf(Sessions.GetValueOrDefault(Path.GetFullPath(directory)).Number);
+    }
+
+    static string NameOf(int number) => number == 0 ? Session : string.Create(CultureInfo.InvariantCulture, $"{Session}-{number + 1}");
+
+    /// <summary>이 결과 폴더의 세션을 판정했다고 적는다. 다음 실행은 새 세션이다.</summary>
+    static string Judging(string directory)
+    {
+        var folder = Path.GetFullPath(directory);
+        lock (SessionsGate)
+        {
+            var number = Sessions.GetValueOrDefault(folder).Number;
+            Sessions[folder] = (number, true);
+            return NameOf(number);
+        }
+    }
+
+    /// <summary>이 결과 폴더의 세션으로 돌린다. 판정한 뒤면 새 세션을 연다. 테스트가 세션을 직접 정했으면 그대로 둔다.</summary>
+    public static void InSession(string directory, Action action)
+    {
+        if (Environment.GetEnvironmentVariable(SessionVariable) != Session)
+        {
+            action();
+            return;
+        }
+
+        var folder = Path.GetFullPath(directory);
+        string session;
+        lock (SessionsGate)
+        {
+            var (number, judged) = Sessions.GetValueOrDefault(folder);
+            if (judged) Sessions[folder] = (++number, false);
+            session = NameOf(number);
+        }
+
+        WithVariable(SessionVariable, session, action);
+    }
+
+    /// <summary>CLI의 report를 프로세스 안에서 부른다. 그 폴더의 세션으로 판정하고 세션을 닫는다. red 기록을 읽거나 쓸 테스트 프로젝트를 주지 않는다.</summary>
+    public static CliRun Report(string directory) => RunCli("report", "--results", directory, "--session", Judging(directory));
+
+    /// <summary>세션을 닫지 않고 지금까지의 결과를 판정한다. 다음 실행도 같은 세션이다.</summary>
+    public static CliRun Peek(string directory) => RunCli("report", "--results", directory, "--session", SessionOf(directory));
 
     /// <summary>
     /// 테스트 프로젝트 폴더(<paramref name="project"/>)를 주고 report를 부른다. CLI는 그 폴더의 .proofmark/red/에서 red 기록을 읽는다.
     /// <paramref name="flags"/>에 --record가 있을 때만 이번 실행에서 단언으로 반증된 실패를 그곳에 red 기록으로 쓴다(Q401).
-    /// <paramref name="flags"/>에 --session이 없으면 작업대의 세션(<see cref="Session"/>)을 준다.
+    /// <paramref name="flags"/>에 --session이 없으면 그 폴더의 세션을 주고 닫는다.
     /// </summary>
     public static CliRun Report(string directory, string project, params string[] flags) =>
-        RunCli(["report", "--results", directory, "--project", project, .. flags, .. flags.Contains("--session") ? (string[])[] : ["--session", Session]]);
+        RunCli(["report", "--results", directory, "--project", project, .. flags, .. flags.Contains("--session") ? (string[])[] : ["--session", Judging(directory)]]);
 
     public static CliRun RunCli(params string[] args)
     {
@@ -281,20 +337,21 @@ internal static class Harness
     }
 
     /// <summary>CLI를 따로 띄워 표준 출력의 바이트를 그대로 받는다.</summary>
-    public static (int ExitCode, byte[] Stdout, string Stderr) CliProcess(IEnumerable<string> args, IReadOnlyDictionary<string, string?>? environment = null)
+    public static (int ExitCode, byte[] Stdout, string Stderr) CliProcess(IEnumerable<string> args, IReadOnlyDictionary<string, string?>? environment = null, string? workingDirectory = null)
     {
         var cli = Path.Combine(AppContext.BaseDirectory, "Proofmark.Cli.dll");
         Assert.IsTrue(File.Exists(cli), cli);
-        return Process("dotnet", ["exec", cli, .. args], environment);
+        return Process("dotnet", ["exec", cli, .. args], environment, workingDirectory);
     }
 
-    public static (int ExitCode, byte[] Stdout, string Stderr) Process(string fileName, IEnumerable<string> args, IReadOnlyDictionary<string, string?>? environment = null)
+    public static (int ExitCode, byte[] Stdout, string Stderr) Process(string fileName, IEnumerable<string> args, IReadOnlyDictionary<string, string?>? environment = null, string? workingDirectory = null)
     {
         var start = new ProcessStartInfo(fileName)
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
+            WorkingDirectory = workingDirectory ?? "",
         };
         foreach (var arg in args) start.ArgumentList.Add(arg);
         foreach (var (name, value) in environment ?? ReadOnlyDictionary<string, string?>.Empty)
