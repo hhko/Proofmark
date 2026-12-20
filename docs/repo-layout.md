@@ -83,7 +83,7 @@ git으로 추적하지만 제품 빌드에서 빠지고, 제품 프로젝트가 
 
 | 경로 | 목적 | 원천 · 재생성 |
 |---|---|---|
-| `releases` | 출시 판정 스냅샷 <version>.json(모든 지표 값과 다섯 가지 버전, 재현할 수 없는 측정)과 릴리스 노트 <version>.md(영문, 기본), <version>.ko.md(한국어). 마일스톤을 닫는 커밋에서만 추가 |  |
+| `releases` | 버전마다 폴더 하나: 출시 판정 스냅샷 <version>/metrics.json(모든 지표 값과 다섯 가지 버전, 재현할 수 없는 측정)과 릴리스 노트 <version>/notes.md(영문, 기본), <version>/notes.ko.md(한국어). 마일스톤을 닫는 커밋에서만 추가 |  |
 | `results` | 출시 기준의 측정 결과 <milestone>.json(추가만). release check가 판정에 쓴다. 기준 파일의 status는 결과가 아니라 문턱값의 근거 수준 |  |
 
 ## 재생성 가능 (`regenerable`)
