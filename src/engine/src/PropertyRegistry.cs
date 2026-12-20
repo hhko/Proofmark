@@ -21,6 +21,9 @@ public static class PropertyRegistry
     /// <summary>어셈블리를 붙잡지 않는다. 수집 가능한 문맥에 불러온 테스트 어셈블리도 내릴 수 있다.</summary>
     static readonly ConditionalWeakTable<Assembly, PropertyOwner> Owners = [];
 
+    /// <summary>문맥마다 등록한 어셈블리, 이름으로 찾는다. 같은 문맥의 테스트 어셈블리와 라이브러리를 잇는다. 문맥을 붙잡지 않는다.</summary>
+    static readonly ConditionalWeakTable<AssemblyLoadContext, Dictionary<string, PropertyOwner>> Contexts = [];
+
     /// <summary>생성된 코드만 부른다. 어셈블리 하나의 property ID 하나를 목록에 더한다. 같은 ID를 다시 더해도 하나로 남는다.</summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static void Register(Assembly owner, string propertyId)
@@ -30,7 +33,7 @@ public static class PropertyRegistry
         lock (Gate)
         {
             AllIds.Add(propertyId);
-            Owners.GetValue(owner, static assembly => new PropertyOwner(assembly)).Add(propertyId);
+            OwnerOf(owner).Add(propertyId);
         }
     }
 
@@ -47,7 +50,7 @@ public static class PropertyRegistry
         lock (Gate)
         {
             AllIds.Add(propertyId);
-            Owners.GetValue(owner, static assembly => new PropertyOwner(assembly)).Add(propertyId, codeHash);
+            OwnerOf(owner).Add(propertyId, codeHash);
         }
     }
 
@@ -65,7 +68,7 @@ public static class PropertyRegistry
         lock (Gate)
         {
             AllIds.Add(propertyId);
-            var registered = Owners.GetValue(owner, static assembly => new PropertyOwner(assembly));
+            var registered = OwnerOf(owner);
             if (codeHash is null) registered.Add(propertyId);
             else registered.Add(propertyId, codeHash);
             registered.Cover(propertyId, covers);
@@ -82,7 +85,7 @@ public static class PropertyRegistry
     {
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentException.ThrowIfNullOrEmpty(buildProperty);
-        lock (Gate) Owners.GetValue(owner, static assembly => new PropertyOwner(assembly)).AnalyzersOff.Add(buildProperty);
+        lock (Gate) OwnerOf(owner).AnalyzersOff.Add(buildProperty);
     }
 
     /// <summary>
@@ -95,51 +98,63 @@ public static class PropertyRegistry
     {
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentNullException.ThrowIfNull(isolate);
-        lock (Gate) Owners.GetValue(owner, static assembly => new PropertyOwner(assembly)).Isolate = isolate;
+        lock (Gate) OwnerOf(owner).Isolate = isolate;
     }
 
     /// <summary>
     /// 생성된 모듈 초기화의 마지막 호출이다. 어셈블리를 불러왔으므로 그 ID 목록을 결과 폴더에 쓴다. 그래서 property가 하나도 돌지 않아도 리포트에 있다(Q490).
-    /// <paramref name="libraries"/>는 컴파일할 때 참조한, property가 있는 라이브러리의 이름이다. 그 안의 코드가 돌지 않으면 라이브러리의 모듈 초기화도 돌지 않으므로,
-    /// 여기서 불러와 돌린다. 불러오지 못하면 목록에 그렇게 적고, 리포트는 증명됨으로 끝나지 않는다. PROOFMARK_RESULTS로 정한 폴더에 쓰지 못할 때만 던진다.
-    /// 판정할 것을 더하기만 하므로 생성된 코드 밖에서 불러도 위조가 되지 않는다.
+    /// <paramref name="variant"/>는 이 빌드의 표지이고, <paramref name="libraries"/>는 컴파일할 때 참조한, property가 있는 라이브러리의 목록이다
+    /// (<see cref="ReferencedLibrary"/>). 라이브러리는 불러오거나 돌리지 않는다(Q505). 사용자의 준비가 끝나기 전에 라이브러리의 초기화를 앞당기면 그 실패를
+    /// 런타임이 기억해 테스트가 돌지 못한다. 라이브러리를 나중에 처음 쓰면 그때 이 메서드가 불리고, 참조한 쪽의 목록에 그 실행을 적는다.
+    /// PROOFMARK_RESULTS로 정한 폴더에 쓰지 못할 때만 던진다.
+    /// 여러 번 불러도 판정할 것을 더하기만 하므로 생성된 코드 밖에서 불러도 위조가 되지 않는다.
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public static void Loaded(Assembly owner, params string[] libraries)
+    public static void Loaded(Assembly owner, string variant, params string[] libraries)
     {
         ArgumentNullException.ThrowIfNull(owner);
+        ArgumentNullException.ThrowIfNull(variant);
         ArgumentNullException.ThrowIfNull(libraries);
         PropertyOwner registered;
-        lock (Gate) registered = Owners.GetValue(owner, static assembly => new PropertyOwner(assembly));
-        foreach (var name in libraries)
+        List<PropertyOwner> users;
+        lock (Gate)
         {
-            var library = Load(owner, name);
-            lock (Gate) registered.Libraries[name] = library;
+            registered = OwnerOf(owner);
+            // 표지가 둘이면 어느 빌드인지 모르는 것이다. 빈 표지는 아무것과도 맞지 않는다.
+            registered.Variant = registered.Variant is null || registered.Variant == variant ? variant : string.Empty;
+            foreach (var library in libraries.Select(ReferencedLibrary.Parse)) registered.Libraries.TryAdd((library.Assembly, library.Variant), library);
+            users = [.. registered.Neighbours.Values.Where(o => o != registered && o.Libraries.Keys.Any(l => l.Assembly == registered.Name))];
         }
 
         var (folder, configured) = ResultFiles.Folder();
-        ResultFiles.WriteOrSkip(folder, configured, () => registered.WriteList(folder));
+        ResultFiles.WriteOrSkip(folder, configured, () =>
+        {
+            registered.WriteList(folder);
+            foreach (var user in users) user.WriteOwnList(folder);
+        });
     }
 
-    /// <summary>라이브러리를 참조한 쪽의 문맥에서 불러와 모듈 초기화를 돌린다. 어떤 까닭으로든 되지 않으면 null이다. 참조한 쪽을 불러오는 일은 막지 않는다.</summary>
-    static PropertyOwner? Load(Assembly owner, string name)
+    /// <summary>어셈블리 하나가 참조하는, property가 있는 라이브러리, 이름과 표지의 서수 순. 같은 문맥에 이미 불러온 것이면 그 실행도 있다.</summary>
+    internal static IReadOnlyList<(ReferencedLibrary Library, PropertyOwner? Loaded)> LibrariesOf(PropertyOwner owner)
     {
-        try
-        {
-            var library = (AssemblyLoadContext.GetLoadContext(owner) ?? AssemblyLoadContext.Default).LoadFromAssemblyName(new AssemblyName(name));
-            RuntimeHelpers.RunModuleConstructor(library.ManifestModule.ModuleHandle);
-            return Owner(library);
-        }
-        catch (Exception)
-        {
-            return null;
-        }
+        lock (Gate)
+            return [.. owner.Libraries.Values.OrderBy(l => l.Assembly, StringComparer.Ordinal).ThenBy(l => l.Variant, StringComparer.Ordinal)
+                .Select(l => (l, owner.Neighbours.GetValueOrDefault(l.Assembly)))];
     }
 
-    /// <summary>어셈블리 하나가 참조하는, property가 있는 라이브러리, 이름의 서수 순. 불러오지 못한 것은 null이다.</summary>
-    internal static IReadOnlyList<(string Name, PropertyOwner? Library)> LibrariesOf(PropertyOwner owner)
+    /// <summary>어셈블리를 등록한 것, 없으면 새로 등록한다. <see cref="Gate"/> 아래에서 부른다.</summary>
+    static PropertyOwner OwnerOf(Assembly assembly) => Owners.GetValue(assembly, static created =>
     {
-        lock (Gate) return [.. owner.Libraries.Select(l => (l.Key, l.Value))];
+        var context = AssemblyLoadContext.GetLoadContext(created) ?? AssemblyLoadContext.Default;
+        var owner = new PropertyOwner(created, Contexts.GetValue(context, static _ => [with(StringComparer.Ordinal)]));
+        owner.Neighbours[owner.Name] = owner;
+        return owner;
+    });
+
+    /// <summary>어셈블리 하나의 빌드 표지. 받지 않았거나 정할 수 없으면 null.</summary>
+    internal static string? VariantOf(PropertyOwner owner)
+    {
+        lock (Gate) return string.IsNullOrEmpty(owner.Variant) ? null : owner.Variant;
     }
 
     /// <summary>어셈블리 하나를 분석기 없이 빌드하게 한 속성 이름, 서수 순. 표시가 없으면 빈 목록.</summary>
@@ -180,7 +195,7 @@ public static class PropertyRegistry
 /// property ID를 등록한 테스트 어셈블리나 라이브러리: 이름, 빌드(MVID), 실행, ID 목록. 목록은 <see cref="PropertyRegistry"/>의 잠금 아래에서만 바꾼다.
 /// 불러온 어셈블리 하나에 하나씩 생긴다(등록이 어셈블리마다 처음 한 번 만든다).
 /// </summary>
-internal sealed class PropertyOwner(Assembly assembly)
+internal sealed class PropertyOwner(Assembly assembly, Dictionary<string, PropertyOwner> neighbours)
 {
     readonly SortedSet<string> ids = [with(StringComparer.Ordinal)];
 
@@ -244,16 +259,28 @@ internal sealed class PropertyOwner(Assembly assembly)
 
     public IReadOnlyList<string> Snapshot() => [.. ids];
 
+    /// <summary>생성기가 정한 이 빌드의 표지(<see cref="PropertyRegistry.Loaded"/>). 아직 받지 않았으면 null. <see cref="PropertyRegistry"/>의 잠금 아래에서만 읽고 바꾼다.</summary>
+    public string? Variant { get; set; }
+
     /// <summary>참조한 라이브러리(<see cref="PropertyRegistry.Loaded"/>). <see cref="PropertyRegistry"/>의 잠금 아래에서만 읽고 바꾼다.</summary>
-    public SortedDictionary<string, PropertyOwner?> Libraries { get; } = [with(StringComparer.Ordinal)];
+    public Dictionary<(string Assembly, string Variant), ReferencedLibrary> Libraries { get; } = [];
+
+    /// <summary>같은 문맥에 등록한 어셈블리, 자신도 있다. <see cref="PropertyRegistry"/>의 잠금 아래에서만 읽고 바꾼다.</summary>
+    public Dictionary<string, PropertyOwner> Neighbours { get; } = neighbours;
 
     readonly ConcurrentDictionary<string, (Lock Gate, OwnFile File)> lists = [];
     readonly ConcurrentDictionary<(string Folder, string Id), PropertyRecord> records = [];
 
-    /// <summary>이 실행의 ID 목록을 결과 폴더에 쓴다. 참조한 라이브러리의 것을 먼저 쓴다.</summary>
+    /// <summary>이 실행의 ID 목록을 결과 폴더에 쓴다. 참조한 라이브러리 가운데 이미 불러온 것의 목록을 먼저 쓴다. 건너서 참조한 것도 제 목록에 있으므로 따라 들어가지 않는다.</summary>
     public void WriteList(string folder)
     {
-        foreach (var (_, library) in PropertyRegistry.LibrariesOf(this)) library?.WriteList(folder);
+        foreach (var (_, loaded) in PropertyRegistry.LibrariesOf(this)) loaded?.WriteOwnList(folder);
+        WriteOwnList(folder);
+    }
+
+    /// <summary>이 실행의 ID 목록만 결과 폴더에 쓴다.</summary>
+    public void WriteOwnList(string folder)
+    {
         var (gate, file) = lists.GetOrAdd(folder, f => (new Lock(), new OwnFile(f, Name, ResultFiles.ListSuffix)));
         lock (gate)
         {

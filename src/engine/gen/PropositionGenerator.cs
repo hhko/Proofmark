@@ -15,7 +15,8 @@ namespace Proofmark.Generators;
 /// [Proposition] 메서드마다 property ID를 만들고(`ADR 0022`), 그 안의 Prop.Check와 Prop.CheckAsync 호출을
 /// 인터셉터로 가로채 컴파일할 때 정한 ID를 숨긴 진입점(PropertyEntry)에 넘긴다(`ADR 0025`의 ID 전달).
 /// 실행할 때 호출 위치로 ID를 찾지 않는다. 모듈 초기화는 전체 ID 목록을 자기 어셈블리와 함께 등록하고, 인터셉터도 자기 어셈블리를 넘긴다.
-/// 모듈 초기화는 property가 있는 참조 라이브러리의 이름도 넘긴다. 컴파일러는 쓰지 않은 참조를 어셈블리에 적지 않으므로 컴파일할 때만 알 수 있다(Q490).
+/// property 목록은 어셈블리의 메타데이터에도 싣고, 참조한 라이브러리의 목록은 모듈 초기화가 엔진에 넘긴다(<see cref="LibraryBlocks"/>).
+/// 컴파일러는 쓰지 않은 참조를 어셈블리에 적지 않으므로 컴파일할 때만 알 수 있다(Q490).
 /// 규칙(PMG001~PMG008, PMG010, PMG012)을 어긴 property는 가로채지 않는다. 사용자 코드가 숨긴 진입점을 직접 쓰면 분석기(HiddenEntryAnalyzer)가 PMG011을 낸다. 빌드가 오류로 멈추고, 분석기를 끄고 빌드해도 그 호출은 실행할 때 거부된다.
 /// 파이프라인의 값은 모두 값으로 비교되는 레코드다. 기호, 구문, Location을 담으면 증분 캐시가 컴파일을 붙잡는다.
 /// </summary>
@@ -27,9 +28,6 @@ public sealed class PropositionGenerator : IIncrementalGenerator
 
     /// <summary>생성기가 더하는 파일 하나의 이름. 분석기(PMG011)가 이 생성기의 출력을 알아보는 데 쓴다.</summary>
     internal const string GeneratedHintName = "Proofmark.Propositions.g.cs";
-
-    /// <summary>property를 등록하는 어셈블리에 붙이는 AssemblyMetadata의 키. 이 어셈블리를 참조하는 프로젝트의 생성기가 이것으로 알아본다(Q490).</summary>
-    const string LibraryMark = "Proofmark.Propositions";
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -56,7 +54,7 @@ public sealed class PropositionGenerator : IIncrementalGenerator
         var analyzersOff = context.AnalyzerConfigOptionsProvider.Select(static (options, _) => AnalyzersOff(options.GlobalOptions));
         // NUnit을 참조하는 프로젝트에서만 사례마다 NUnit의 기록을 떼어 놓는다(#130). 기호가 아니라 쓸 수 있는지만 값으로 넘긴다.
         var nunit = context.CompilationProvider.Select(static (compilation, _) => NUnitIsolation.IsUsable(compilation));
-        var libraries = context.CompilationProvider.Select(static (compilation, _) => LibrariesOf(compilation));
+        var libraries = context.CompilationProvider.Select(static (compilation, _) => LibraryBlocks.ReferencedBy(compilation));
         var settings = analyzersOff.Combine(nunit).Combine(libraries);
         var all = propositions.Collect().Combine(calls.Collect()).Combine(baseTypes.Collect()).Combine(context.CompilationProvider).Combine(settings);
         context.RegisterSourceOutput(all, static (output, found) =>
@@ -78,14 +76,6 @@ public sealed class PropositionGenerator : IIncrementalGenerator
     static string AnalyzersOff(Microsoft.CodeAnalysis.Diagnostics.AnalyzerConfigOptions options) =>
         string.Join(";", AnalyzerSwitches.Where(name =>
             options.TryGetValue("build_property." + name, out var value) && string.Equals(value?.Trim(), "false", StringComparison.OrdinalIgnoreCase)));
-
-    /// <summary>property가 있는 참조 어셈블리(건너서 참조한 것도)의 이름, 서수 순이고 한 줄에 하나. 값으로 비교되도록 문자열 하나로 넘긴다.</summary>
-    static string LibrariesOf(Compilation compilation) =>
-        string.Join("\n", compilation.SourceModule.ReferencedAssemblySymbols
-            .Where(library => library.GetAttributes().Any(a => a is { AttributeClass.Name: "AssemblyMetadataAttribute", ConstructorArguments: { Length: 2 } arguments } && arguments[0].Value is LibraryMark))
-            .Select(library => library.Identity.Name)
-            .Distinct(StringComparer.Ordinal)
-            .OrderBy(name => name, StringComparer.Ordinal));
 
     internal static string? CalledName(ExpressionSyntax expression) => expression switch
     {
@@ -342,8 +332,11 @@ public sealed class PropositionGenerator : IIncrementalGenerator
         var codeHashes = valid.Values.ToDictionary(p => p.Id!, p => CodeHashOf(callsByOwner[p.Key][0], compilation, output.CancellationToken), StringComparer.Ordinal);
         var covers = valid.Values.ToDictionary(p => p.Id!, p => p.Covers, StringComparer.Ordinal);
 
+        var variant = LibraryBlocks.VariantOf(compilation, ids, codeHashes, covers, analyzersOff);
+        var ownBlock = ids.Count == 0 ? null : LibraryBlocks.Of(compilation.AssemblyName ?? string.Empty, variant, ids, covers);
+
         output.AddSource(GeneratedHintName, Code(ids, codeHashes, covers, intercepted, analyzersOff.Split([';'], StringSplitOptions.RemoveEmptyEntries), nunit && ids.Count > 0,
-            libraries.Split(['\n'], StringSplitOptions.RemoveEmptyEntries)));
+            variant, ownBlock, libraries.Split([LibraryBlocks.Separator], StringSplitOptions.RemoveEmptyEntries)));
     }
 
     /// <summary>호출 하나의 코드 해시(<see cref="CodeHashes"/>). 값으로 담아 둔 위치로 컴파일에서 그 호출을 다시 찾는다.</summary>
@@ -370,14 +363,16 @@ public sealed class PropositionGenerator : IIncrementalGenerator
     static string TypeOf(string key) => key.Substring(key.IndexOf(':') + 1);
 
     static string Code(List<string> ids, Dictionary<string, string?> codeHashes, Dictionary<string, Requirements> covers, List<(string? Id, CallModel Call)> intercepted,
-        string[] analyzersOff, bool nunit, string[] libraries)
+        string[] analyzersOff, bool nunit, string variant, string? ownBlock, string[] libraries)
     {
         var code = new StringBuilder()
             .AppendLine("// <auto-generated/>")
             .AppendLine("#nullable enable")
-            .AppendLine()
-            .Append("[assembly: global::System.Reflection.AssemblyMetadata(").Append(Literal(LibraryMark)).AppendLine(", \"true\")]")
-            .AppendLine()
+            .AppendLine();
+        // 옮겨 온 블록도 싣는다. 이 어셈블리를 참조하는 프로젝트가 그 라이브러리를 보지 못할 수 있다(PrivateAssets 등).
+        foreach (var block in ownBlock is null ? libraries : [ownBlock, .. libraries])
+            code.Append("[assembly: global::System.Reflection.AssemblyMetadata(").Append(Literal(LibraryBlocks.Key)).Append(", ").Append(Literal(block)).AppendLine(")]");
+        code.AppendLine()
             .Append("namespace ").AppendLine(GeneratedNamespace)
             .AppendLine("{")
             .AppendLine("    [global::System.Diagnostics.StackTraceHidden]")
@@ -407,7 +402,7 @@ public sealed class PropositionGenerator : IIncrementalGenerator
         foreach (var property in analyzersOff)
             code.Append("            global::Proofmark.PropertyRegistry.MarkAnalyzersOff(").Append(OwnAssembly).Append(", ").Append(Literal(property)).AppendLine(");");
         if (nunit) code.Append("            global::Proofmark.PropertyRegistry.IsolateCases(").Append(OwnAssembly).Append(", ").Append(NUnitIsolation.MethodName).AppendLine(");");
-        code.Append("            global::Proofmark.PropertyRegistry.Loaded(").Append(string.Join(", ", libraries.Select(Literal).Prepend(OwnAssembly))).AppendLine(");");
+        code.Append("            global::Proofmark.PropertyRegistry.Loaded(").Append(string.Join(", ", [OwnAssembly, Literal(variant), .. libraries.Select(Literal)])).AppendLine(");");
         code.AppendLine("        }");
 
         for (var i = 0; i < intercepted.Count; i++)

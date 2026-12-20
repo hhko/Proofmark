@@ -66,7 +66,7 @@ public static class Proofmark.PropertyRegistry
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public static void IsolateCases(System.Reflection.Assembly owner, System.Func<System.Func<System.Exception?>> isolate)
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-    public static void Loaded(System.Reflection.Assembly owner, params string[] libraries)
+    public static void Loaded(System.Reflection.Assembly owner, string variant, params string[] libraries)
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public static void MarkAnalyzersOff(System.Reflection.Assembly owner, string buildProperty)
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]

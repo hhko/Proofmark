@@ -60,10 +60,11 @@ internal sealed record PropertyResult(
 /// </list>
 /// 한 세션에는 프로세스와 빌드가 여럿일 수 있다(재시도, 이름이 같은 두 프로젝트, 대상 프레임워크 둘). 그래서 파일마다 쓰는 프로세스가 하나다.
 /// 이름이 이미 있으면 번호를 붙여 새로 만들고(<see cref="ResultFormat.FileName"/>), 다른 프로세스의 파일을 바꾸거나 지우지 않는다(#187). 번호는 쓴 순서다.
+/// 세션이 있으면 이름에도 세션을 드러낸다. 다른 세션의 파일은 망가졌든 잠겼든 엔진도 CLI도 열지 않고 넘긴다.
 /// 세션이 없는 파일은 증거가 아니므로 다음 세션 없는 실행이 바꿔 쓴다. 그래야 dotnet test만 돌리는 폴더에 파일이 쌓이지 않는다.
 /// 두 파일 모두 빌드(MVID)와 실행(<see cref="PropertyOwner.Run"/>)을 적고, 세션(<see cref="ResultFormat.SessionVariable"/>, Q439)이 있으면 "run" 뒤에 "session"을 적는다.
 /// 세션은 쓸 때마다 환경 변수에서 읽는다. ID 목록은 생성기가 분석기를 끈 빌드라고 표시한 어셈블리면 "analyzersOff"에 끈 빌드 속성 이름을 적고(Q442),
-/// property가 있는 라이브러리를 참조하면 "libraries"에 그 이름과 실행을 적는다. 그 목록 없이는 판정이 끝나지 않는다. 결과는 목록을 쓴 뒤에만 쓴다.
+/// property가 있는 라이브러리를 참조하면 "libraries"에 그 이름, 빌드 표지, ID와, 이 프로세스가 불러왔으면 그 실행을 적는다(Q490, Q505). 결과는 목록을 쓴 뒤에만 쓴다.
 /// 파일 이름은 사람이 읽을 부분과 원래 키(ID, 어셈블리 이름)의 해시다. 해시가 유일성을 맡으므로
 /// 대소문자나 유니코드 정규화를 무시하는 파일 시스템, 쓸 수 없는 문자, Windows 예약 이름에서도 겹치지 않는다. 파일 안의 키가 원본이다.
 /// 쓰기는 임시 파일에 쓴 뒤 바꿔 넣으므로, 읽는 쪽은 쓰다 만 파일을 보지 않는다.
@@ -98,6 +99,8 @@ internal static class ResultFiles
         writer.WriteString("build", owner.Build.ToString("D"));
         writer.WriteString("run", owner.Run.ToString("D"));
         if (session is not null) writer.WriteString("session", session);
+        // 참조한 쪽의 목록이 적은 빌드와 맞춰 본다. 참조 어셈블리의 MVID는 실제 빌드와 다르므로 build로는 맞출 수 없다.
+        if (PropertyRegistry.VariantOf(owner) is { } variant) writer.WriteString("variant", variant);
         // Q442: 분석기(PMG011)가 돌지 않은 빌드. 세션 리포트는 이 어셈블리의 결과를 증거로 세지 않는다. 표시가 없으면 멤버도 없다.
         if (PropertyRegistry.AnalyzersOffOf(owner) is { Count: > 0 } off)
         {
@@ -110,32 +113,39 @@ internal static class ResultFiles
         foreach (var id in PropertyRegistry.IdsOf(owner)) writer.WriteStringValue(id);
         writer.WriteEndArray();
         // Q425: 돌지 않은 property도 리포트에 covers를 보이도록 목록이 [Covers]가 있는 property마다 요구사항 ID를 싣는다. 없으면 멤버도 없다.
-        if (PropertyRegistry.CoversOf(owner) is { Count: > 0 } covers)
-        {
-            writer.WriteStartObject("covers");
-            foreach (var (id, requirements) in covers)
-            {
-                writer.WriteStartArray(id);
-                foreach (var requirement in requirements) writer.WriteStringValue(requirement);
-                writer.WriteEndArray();
-            }
-
-            writer.WriteEndObject();
-        }
-
-        // Q490: 참조한 라이브러리. 불러오지 못했으면 run이 없다. 리포트는 그 실행의 목록이 있는지 본다.
+        WriteCovers(writer, PropertyRegistry.CoversOf(owner));
+        // Q490: 참조한 라이브러리. 이 프로세스가 불러왔으면 run이 있고, 리포트는 그 실행의 목록을 본다. 아니면 같은 표지의 빌드를 누가 불러왔는지 본다.
         if (PropertyRegistry.LibrariesOf(owner) is not { Count: > 0 } libraries) return;
         writer.WriteStartArray("libraries");
-        foreach (var (name, library) in libraries)
+        foreach (var (library, loaded) in libraries)
         {
             writer.WriteStartObject();
-            writer.WriteString("assembly", name);
-            if (library is not null) writer.WriteString("run", library.Run.ToString("D"));
+            writer.WriteString("assembly", library.Assembly);
+            writer.WriteString("variant", library.Variant);
+            if (loaded is not null) writer.WriteString("run", loaded.Run.ToString("D"));
+            writer.WriteStartArray("ids");
+            foreach (var id in library.Ids) writer.WriteStringValue(id);
+            writer.WriteEndArray();
+            WriteCovers(writer, library.Covers);
             writer.WriteEndObject();
         }
 
         writer.WriteEndArray();
     });
+
+    static void WriteCovers(Utf8JsonWriter writer, IReadOnlyList<(string Id, IReadOnlyList<string> Covers)> covers)
+    {
+        if (covers.Count == 0) return;
+        writer.WriteStartObject("covers");
+        foreach (var (id, requirements) in covers)
+        {
+            writer.WriteStartArray(id);
+            foreach (var requirement in requirements) writer.WriteStringValue(requirement);
+            writer.WriteEndArray();
+        }
+
+        writer.WriteEndObject();
+    }
 
     public static byte[] ResultBytes(PropertyOwner owner, PropertyResult result, string? session) => Json(writer =>
     {
@@ -211,17 +221,17 @@ internal static class ResultFiles
     {
         Directory.CreateDirectory(folder);
         List<string> taken = [.. Directory.EnumerateFileSystemEntries(folder, ResultFormat.Stem(key) + "*" + suffix)];
-        if (session is null && taken.Order(StringComparer.Ordinal).FirstOrDefault(HasNoSession) is { } old)
+        if (session is null && taken.Order(StringComparer.Ordinal).FirstOrDefault(path => ResultFormat.PartsOf(Path.GetFileName(path), suffix).Session is null && File.Exists(path)) is { } old)
         {
             Replace(old, bytes);
             return old;
         }
 
-        var number = taken.Select(path => ResultFormat.NumberOf(Path.GetFileName(path), suffix)).DefaultIfEmpty(0).Max() + 1;
-        var created = Path.Combine(folder, ResultFormat.FileName(key, number, suffix));
+        var number = taken.Select(path => ResultFormat.PartsOf(Path.GetFileName(path), suffix).Number).DefaultIfEmpty(0).Max() + 1;
+        var created = Path.Combine(folder, ResultFormat.FileName(key, session, number, suffix));
         WithTemporary(created, bytes, temporary =>
         {
-            while (!Move(temporary, created, overwrite: false)) created = Path.Combine(folder, ResultFormat.FileName(key, ++number, suffix));
+            while (!Move(temporary, created, overwrite: false)) created = Path.Combine(folder, ResultFormat.FileName(key, session, ++number, suffix));
         });
         return created;
     }
@@ -265,25 +275,22 @@ internal static class ResultFiles
         }
     }
 
-    /// <summary>세션이 적히지 않은 엔진의 파일인가. 읽지 못하면 아니라고 본다.</summary>
-    static bool HasNoSession(string path)
+    /// <summary>파일을 지운다. 지우지 못해도 넘긴다. 남는 것은 그 세션에 실제로 일어난 일이다.</summary>
+    public static void Discard(string path)
     {
         try
         {
-            if (!File.Exists(path)) return false;
-            using var document = JsonDocument.Parse(File.ReadAllBytes(path));
-            return document.RootElement.ValueKind == JsonValueKind.Object && !document.RootElement.TryGetProperty("session", out _);
+            File.Delete(path);
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            return false;
         }
     }
 }
 
 /// <summary>
-/// 이 프로세스가 쓰는 파일 하나. 처음 쓸 때 이름을 얻고, 그 뒤로는 그 파일만 바꿔 쓴다. 세션이 바뀌어도 제 파일이면 그대로 쓴다.
-/// 세션 없는 파일은 다른 프로세스도 바꿔 쓰므로, 세션이 생기거나 없어지면 이름을 새로 얻는다. 부르는 쪽이 한 번에 하나씩 부른다.
+/// 이 프로세스가 쓰는 파일 하나. 처음 쓸 때 이름을 얻고, 그 뒤로는 그 파일만 바꿔 쓴다. 이름에 세션이 드러나므로 세션이 바뀌면 이름을 새로 얻고 앞 세션의
+/// 제 파일은 지운다. 세션 없는 파일은 다른 프로세스도 바꿔 쓰므로 지우지 않는다. 부르는 쪽이 한 번에 하나씩 부른다.
 /// </summary>
 internal sealed class OwnFile(string folder, string key, string suffix)
 {
@@ -293,13 +300,15 @@ internal sealed class OwnFile(string folder, string key, string suffix)
 
     public void Write(byte[] bytes, string? current)
     {
-        if (path is not null && File.Exists(path) && (session is null) == (current is null))
+        if (path is not null && File.Exists(path) && session == current)
         {
             if (!written.AsSpan().SequenceEqual(bytes)) ResultFiles.Replace(path, bytes);
         }
         else
         {
+            var before = session is not null && current is not null && session != current ? path : null;
             path = ResultFiles.Create(folder, key, suffix, bytes, current);
+            if (before is not null) ResultFiles.Discard(before);
         }
 
         (session, written) = (current, bytes);

@@ -8,6 +8,8 @@ namespace Proofmark.Cli;
 /// <item>통과가 아닌 결과(끝나지 않은 실행도)는 어느 프로세스의 것이든 센다.</item>
 /// <item>통과는 같은 테스트 프로젝트가 그 빌드의 property를 마지막으로 돌린 실행의 것만 센다(Q387). 불러오기만 한 프로세스는 앞의 통과를 무효로 하지 않는다.
 /// 라이브러리를 함께 쓰는 다른 테스트 프로젝트의 실행도 그렇다.</item>
+/// <item>참조한 라이브러리의 빌드를 이번 세션의 누구도 불러오지 않았으면 그 property는 돌지 않은 것이다(Q490). 한 테스트 프로젝트가 그 빌드를 돌렸으면,
+/// 참조만 한 다른 프로젝트는 그것을 붙잡지 않는다(Q505). 빌드는 이름과 표지(대상 프레임워크 등)로 가른다.</item>
 /// <item>목록을 잃은 결과의 통과는 세지 않는다. 다른 세션의 목록은 이번 세션에 그 이름의 어셈블리가 없을 때만, 돌지 않은 property를 알리는 데 쓴다(Q448).</item>
 /// </list>
 /// </summary>
@@ -16,18 +18,20 @@ internal sealed class Evidence
     readonly List<IdList> lists;
     readonly ILookup<string, IdList> listing;
     readonly ILookup<string, IdList> listingElsewhere;
+    readonly ILookup<string, LibraryUse> unloaded;
     readonly ILookup<string, PropertyOutcome> outcomes;
     readonly HashSet<Guid> lastRuns;
 
-    public Evidence(IReadOnlyList<IdList> allLists, IReadOnlyList<PropertyOutcome> allOutcomes, string session)
+    /// <summary><paramref name="elsewhere"/>는 이번 세션이 불러오지도 참조하지도 않은 어셈블리의, 마지막으로 불러온 세션의 목록이다.</summary>
+    public Evidence(IReadOnlyList<IdList> allLists, IReadOnlyList<PropertyOutcome> allOutcomes, IReadOnlyList<IdList> elsewhere, string session)
     {
         lists = [.. allLists.Where(l => l.Session == session)];
         listing = ById(lists);
         outcomes = allOutcomes.Where(o => o.Session == session).ToLookup(o => o.Id, StringComparer.Ordinal);
 
-        HashSet<string> loaded = [with(StringComparer.Ordinal), .. lists.Select(l => l.Assembly)];
-        listingElsewhere = ById(allLists.Where(l => !loaded.Contains(l.Assembly)).GroupBy(l => l.Assembly, StringComparer.Ordinal)
-            .SelectMany(g => g.MaxBy(l => l.Number) is { } last ? g.Where(l => l.Session == last.Session) : []));
+        listingElsewhere = ById(elsewhere);
+        UnloadedLibraries = Unloaded(lists);
+        unloaded = UnloadedLibraries.SelectMany(u => u.Library.Ids.Select(id => (Id: id, u.Library))).ToLookup(x => x.Id, x => x.Library, StringComparer.Ordinal);
 
         HashSet<Guid> ran = [.. outcomes.SelectMany(g => g).Select(o => o.Run)];
         var users = lists.SelectMany(l => l.Libraries.Where(library => library.Run is not null).Select(library => (Run: library.Run!.Value, User: l))).ToLookup(x => x.Run, x => x.User);
@@ -39,23 +43,30 @@ internal sealed class Evidence
 
     /// <summary>리포트에 실을 property ID, 서수 순. 목록을 잃은 결과의 ID도 있다.</summary>
     public IReadOnlyList<string> Ids =>
-        [.. listing.Select(g => g.Key).Concat(listingElsewhere.Select(g => g.Key)).Concat(outcomes.Select(g => g.Key)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+        [.. listing.Select(g => g.Key).Concat(unloaded.Select(g => g.Key)).Concat(listingElsewhere.Select(g => g.Key)).Concat(outcomes.Select(g => g.Key)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
 
-    /// <summary>참조한 쪽의 목록에는 있지만 이번 세션에 목록을 남기지 않은 라이브러리. 그 property는 무엇인지도 모른다.</summary>
-    public IReadOnlyList<(string Library, string User)> MissingLibraries
+    /// <summary>이번 세션의 어셈블리가 참조하지만 아무도 불러오지 않은 라이브러리의 빌드와 그것을 참조한 어셈블리, 이름과 표지의 서수 순.</summary>
+    public IReadOnlyList<(LibraryUse Library, string User)> UnloadedLibraries { get; }
+
+    /// <summary>
+    /// 참조한 쪽의 프로세스가 라이브러리를 불러왔으면 그 실행의 목록이 있어야 한다. 불러오지 않았으면 같은 표지의 빌드를 이번 세션의 누군가 불러왔어야 한다.
+    /// </summary>
+    static List<(LibraryUse Library, string User)> Unloaded(List<IdList> lists)
     {
-        get
-        {
-            HashSet<Guid> runs = [.. lists.Select(l => l.Run)];
-            return [.. lists.SelectMany(l => l.Libraries.Where(library => library.Run is not { } run || !runs.Contains(run)).Select(library => (Library: library.Assembly, User: l.Assembly)))
-                .Distinct().OrderBy(x => x.Library, StringComparer.Ordinal).ThenBy(x => x.User, StringComparer.Ordinal)];
-        }
+        HashSet<Guid> runs = [.. lists.Select(l => l.Run)];
+        HashSet<(string, string?)> builds = [.. lists.Where(l => l.Variant is not null).Select(l => (l.Assembly, l.Variant))];
+        return [.. lists.SelectMany(l => l.Libraries.Select(library => (Library: library, User: l.Assembly)))
+            .Where(x => x.Library.Run is { } run ? !runs.Contains(run) : !builds.Contains((x.Library.Assembly, x.Library.Variant)))
+            .DistinctBy(x => (x.Library.Assembly, x.Library.Variant, x.User))
+            .OrderBy(x => x.Library.Assembly, StringComparer.Ordinal).ThenBy(x => x.Library.Variant, StringComparer.Ordinal).ThenBy(x => x.User, StringComparer.Ordinal)];
     }
 
     /// <summary>property 하나의 요구사항 ID. 빌드마다 다르면 모두 싣는다. 어느 목록에도 없으면 null.</summary>
     public IReadOnlyList<string>? CoversOf(string id)
     {
-        List<List<string>> found = [.. (listing.Contains(id) ? listing : listingElsewhere)[id].Select(l => l.Covers.GetValueOrDefault(id)).OfType<List<string>>()];
+        var here = listing.Contains(id) || unloaded.Contains(id);
+        List<List<string>> found = [.. (here ? listing[id].Select(l => l.Covers).Concat(unloaded[id].Select(l => l.Covers)) : listingElsewhere[id].Select(l => l.Covers))
+            .Select(covers => covers.GetValueOrDefault(id)).OfType<List<string>>()];
         return found.Count == 0 ? null : [.. found.SelectMany(c => c).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
     }
 
@@ -74,7 +85,7 @@ internal sealed class Evidence
         }
 
         found.AddRange(outcomes[id].Where(o => builds.All(b => b.Key != o.Build)).Select(o => o.Outcome == "passed" ? null : Ended(o)));
-        if (found.Count == 0) found.Add(null);
+        if (found.Count == 0 || unloaded.Contains(id)) found.Add(null);
         return [.. found.OrderBy(Badness).ThenBy(o => o?.Assertion == true ? 0 : 1).ThenBy(Content, StringComparer.Ordinal)];
     }
 

@@ -68,22 +68,38 @@ internal static class ResultFormat
         if (readable.Length > 0 && readable[0] == '.') readable[0] = '_';
         var first = readable.ToString().Split('.')[0];
         if (IsReservedOnWindows(first)) readable.Insert(first.Length, '_');
-        var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key)))[..HashDigits];
-        return readable.Append('.').Append(hash).ToString();
+        return readable.Append('.').Append(Hash(key)).ToString();
     }
+
+    static string Hash(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..HashDigits];
 
     /// <summary>
-    /// 결과 폴더에서 키 하나의 파일 이름. 프로세스마다 제 파일을 쓰므로(#187) 한 키의 파일이 여럿일 수 있고, 둘째부터 해시 뒤에 번호를 붙인다.
+    /// 파일 이름에 드러내는 세션: 's'와 세션의 해시. 망가진 파일도 어느 세션의 것인지 열지 않고 안다(#187). 's'는 16진수가 아니므로 키의 해시와 헷갈리지
+    /// 않는다. 파일 안의 "session"이 원본이고, 이름은 열어 볼 파일을 고르는 데에만 쓴다.
     /// </summary>
-    public static string FileName(string key, int number, string suffix) =>
-        Stem(key) + (number == 1 ? "" : "." + number.ToString(CultureInfo.InvariantCulture)) + suffix;
+    public static string SessionTag(string session) => SessionMark + Hash(session);
 
-    /// <summary><see cref="FileName"/>이 붙인 번호. 번호가 없으면 1이다.</summary>
-    public static int NumberOf(string fileName, string suffix)
+    const string SessionMark = "s";
+
+    /// <summary>
+    /// 결과 폴더에서 키 하나의 파일 이름: 몸통, 세션이 있으면 <see cref="SessionTag"/>, 번호, 꼬리를 점으로 잇는다. 프로세스마다 제 파일을 쓰므로(#187) 한 키의
+    /// 파일이 여럿일 수 있다. 번호는 세션을 넘어 이어지고 1은 적지 않는다.
+    /// </summary>
+    public static string FileName(string key, string? session, int number, string suffix) =>
+        Stem(key) + (session is null ? "" : "." + SessionTag(session)) + (number == 1 ? "" : "." + number.ToString(CultureInfo.InvariantCulture)) + suffix;
+
+    /// <summary><see cref="FileName"/>이 붙인 것을 나눈다: 몸통, 세션(<see cref="SessionTag"/>, 없으면 null), 번호(없으면 1).</summary>
+    public static (string Stem, string? Session, int Number) PartsOf(string fileName, string suffix)
     {
-        var last = fileName[..^suffix.Length].Split('.')[^1];
-        return last.Length < HashDigits && int.TryParse(last, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : 1;
+        var (rest, last) = SplitLast(fileName[..^suffix.Length]);
+        if (last.Length < HashDigits && int.TryParse(last, NumberStyles.None, CultureInfo.InvariantCulture, out var number)) fileName = rest + suffix;
+        else number = 1;
+        (rest, last) = SplitLast(fileName[..^suffix.Length]);
+        return last.Length == SessionMark.Length + HashDigits && last.StartsWith(SessionMark, StringComparison.Ordinal) ? (rest, last, number) : (fileName[..^suffix.Length], null, number);
     }
+
+    /// <summary>마지막 점의 앞과 뒤. 점이 없으면 앞은 비고 뒤가 전부다.</summary>
+    static (string Front, string Last) SplitLast(string name) => name.LastIndexOf('.') is >= 0 and var dot ? (name[..dot], name[(dot + 1)..]) : ("", name);
 
     static bool IsReservedOnWindows(string name) =>
         name.ToUpperInvariant() is "CON" or "PRN" or "AUX" or "NUL"

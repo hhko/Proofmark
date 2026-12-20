@@ -8,13 +8,14 @@ namespace Proofmark.Cli;
 /// 엔진이 쓴 ID 목록 파일 하나: 한 프로세스가 불러온 어셈블리 하나의 빌드, 실행, 그 빌드의 모든 property ID, [Covers]가 있는 property마다 요구사항 ID(Q425).
 /// 리포트 항목의 covers는 이것을 따른다. 돌지 않은 항목도 가진 하나뿐인 원본이기 때문이다. 이 기능 전의 엔진이 쓴 목록에는 covers가 없다.
 /// Session은 엔진이 적은 세션(Q439)이고 없으면 null이다. AnalyzersOff는 생성기가 분석기를 끈 빌드라고 표시한 속성 이름이다(Q442).
-/// Number는 파일 이름의 번호이고 같은 이름의 어셈블리를 불러온 순서다. Libraries는 참조한, property가 있는 라이브러리다(Q490).
+/// Number는 파일 이름의 번호이고 같은 이름의 어셈블리를 불러온 순서다. Variant는 이름이 같은 두 빌드를 가르는 표지다(대상 프레임워크 등).
+/// Libraries는 참조한, property가 있는 라이브러리다(Q490).
 /// </summary>
 internal sealed record IdList(int Number, string Assembly, Guid Build, Guid Run, IReadOnlyList<string> Ids, IReadOnlyDictionary<string, List<string>> Covers, string? Session,
-    IReadOnlyList<string> AnalyzersOff, IReadOnlyList<LibraryUse> Libraries);
+    IReadOnlyList<string> AnalyzersOff, string? Variant, IReadOnlyList<LibraryUse> Libraries);
 
-/// <summary>참조한 라이브러리 하나와, 그 프로세스에서 그것을 불러온 실행. 불러오지 못했으면 Run이 null이다.</summary>
-internal sealed record LibraryUse(string Assembly, Guid? Run);
+/// <summary>참조한 라이브러리의 빌드 하나와 그 property. Run은 그 프로세스에서 그것을 불러온 실행이고, 불러오지 않았으면 null이다.</summary>
+internal sealed record LibraryUse(string Assembly, string Variant, Guid? Run, IReadOnlyList<string> Ids, IReadOnlyDictionary<string, List<string>> Covers);
 
 /// <summary>
 /// 엔진이 쓴 결과 파일 하나. Outcome은 그 프로세스에서 일어난 일(started, passed, failed, rejected, cancelled)이고, 리포트의 verdict는 이것과 red 기록으로
@@ -42,6 +43,8 @@ internal sealed record Entry(string Id, PropertyOutcome? Outcome, string Verdict
 /// 종료 코드는 실패와 거부(1)가 남은 작업(2: 증명 아님, 돌지 않음, 취소, 낡은 토큰, 결과 없음)보다 앞서고, 0은 모두 증명됨일 때만이다.
 /// 관문을 끄면 증명됨을 내지 않으므로 실패가 없어도 2다.
 /// 주어진 세션(Q439)이 서수로 같은 ID 목록과 결과만 센다. 다른 세션의 것, 세션이 없는 것, 분석기를 끈 빌드의 것(Q442)은 증거가 아니다.
+/// 파일 이름에 다른 세션이 드러난 파일은 열지 않는다. 두고 쓰는 폴더에 쌓였거나 망가졌어도 이번 세션을 막거나 늦추지 않는다(#187). 다만 이번 세션이
+/// 불러오지도 참조하지도 않은 어셈블리는 마지막 목록을 읽어, 그 property가 돌지 않았다고 알린다(Q448).
 /// 폴더 하나만 판정하고 조각을 합치지 않는다(Q441).
 /// </summary>
 internal static class Report
@@ -69,9 +72,12 @@ internal static class Report
             records = new(Path.Combine([projectPath, .. ResultFormat.RedFolder]));
         }
 
+        var session = options.Session;
+        var tag = ResultFormat.SessionTag(session);
         List<IdList> lists = [];
         List<PropertyOutcome> outcomes = [];
         List<string> problems = [];
+        List<(string File, string Assembly, string? Session, int Number)> otherLists = [];
         if (Directory.Exists(path))
         {
             foreach (var file in Directory.EnumerateFiles(path).Order(StringComparer.Ordinal))
@@ -80,24 +86,37 @@ internal static class Report
                 // 엔진이 쓰는 두 종류만 읽는다. OS가 만드는 파일(.DS_Store, desktop.ini, Thumbs.db)과 쓰는 중인 임시 파일은 건너뛴다.
                 var isList = name.EndsWith(ResultFormat.ListSuffix, StringComparison.Ordinal);
                 if (!isList && !name.EndsWith(ResultFormat.ResultSuffix, StringComparison.Ordinal)) continue;
-                try
+                var (stem, written, number) = ResultFormat.PartsOf(name, isList ? ResultFormat.ListSuffix : ResultFormat.ResultSuffix);
+                if (written != tag)
                 {
-                    using var document = JsonDocument.Parse(File.ReadAllBytes(file));
-                    if (isList) lists.Add(ReadList(ResultFormat.NumberOf(name, ResultFormat.ListSuffix), document.RootElement));
-                    else outcomes.Add(ReadOutcome(document.RootElement));
+                    if (isList) otherLists.Add((file, stem, written, number));
+                    continue;
                 }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
-                {
-                    problems.Add($"cannot read {name}: {error.Message}");
-                }
+
+                if (Problem(file, root =>
+                    {
+                        if (isList) lists.Add(ReadList(number, root));
+                        else outcomes.Add(ReadOutcome(root));
+                    }) is { } problem) problems.Add(problem);
             }
+        }
+
+        // 이번 세션이 불러오지도 참조하지도 않은 어셈블리의 목록. 어셈블리마다 마지막으로 불러온 세션의 것만 연다.
+        HashSet<string> present = [with(StringComparer.Ordinal), .. lists.SelectMany(l => l.Libraries.Select(library => library.Assembly).Prepend(l.Assembly)).Select(ResultFormat.Stem)];
+        List<IdList> elsewhere = [];
+        List<string> unknown = [];
+        foreach (var assembly in otherLists.Where(l => !present.Contains(l.Assembly)).GroupBy(l => l.Assembly, StringComparer.Ordinal))
+        {
+            var last = assembly.MaxBy(l => l.Number).Session;
+            foreach (var (file, _, _, number) in assembly.Where(l => l.Session == last))
+                if (Problem(file, root => elsewhere.Add(ReadList(number, root))) is { } problem) unknown.Add(problem);
         }
 
         // Q448: 같은 ID를 이름이 다른 두 어셈블리가 적었는지는 이번 세션의 목록끼리만 본다. 다른 세션의 목록(이름을 바꾸기 전의 어셈블리 등)은 증거가
         // 아니므로 이번 세션의 판정을 막지 않는다(Q439, Q441). 이름이 같은 두 빌드는 함께 판정한다(Q491).
-        var session = options.Session;
-        var evidence = new Evidence(lists, outcomes, session);
-        foreach (var (id, owners) in evidence.Lists.SelectMany(l => l.Ids.Select(id => (Id: id, l.Assembly))).Distinct()
+        var evidence = new Evidence(lists, outcomes, elsewhere, session);
+        foreach (var (id, owners) in evidence.Lists.SelectMany(l => l.Ids.Select(id => (Id: id, l.Assembly)))
+                     .Concat(evidence.UnloadedLibraries.SelectMany(u => u.Library.Ids.Select(id => (Id: id, u.Library.Assembly)))).Distinct()
                      .GroupBy(x => x.Id, StringComparer.Ordinal).Where(g => g.Count() > 1).Select(g => (g.Key, g.Select(x => x.Assembly).Order(StringComparer.Ordinal))))
             problems.Add($"property ID {id} is listed by more than one assembly ({string.Join(", ", owners)}), so the report cannot tell whose evidence it is. Give one of them another ID with [Proposition(Id = ...)]");
 
@@ -112,8 +131,10 @@ internal static class Report
                      .Select(l => (l.Assembly, Off: string.Join(" and ", l.AnalyzersOff.Select(p => p + "=false")))).Distinct().OrderBy(l => l.Assembly, StringComparer.Ordinal))
             stderr.Write($"proofmark: {assembly} was built with {off}, so the Proofmark analyzer did not run and its results are not evidence. Build it with the analyzers on.\n");
 
-        foreach (var (library, user) in evidence.MissingLibraries)
-            stderr.Write($"proofmark: {user} references {library}, which has properties, but {library} left no list of them in {path}, so the report may miss some. Check that {library} is next to the test assembly and loads without an error.\n");
+        foreach (var (library, user) in evidence.UnloadedLibraries)
+            stderr.Write($"proofmark: {user} references {library.Assembly} ({library.Variant}), but no test used that build in this session, so its properties are not run.\n");
+        foreach (var problem in unknown)
+            stderr.Write($"proofmark: {problem}. It lists the properties of an assembly that did not run in this session, so the report may miss some. Run that assembly's tests, or delete the file if the assembly is gone.\n");
 
         List<(string Id, IReadOnlyList<PropertyOutcome?> Outcomes)> found = [.. evidence.Ids.Select(id => (id, evidence.Of(id)))];
 
@@ -154,7 +175,7 @@ internal static class Report
         }
 
         return failed + rejected > 0 ? ExitCodes.Failed
-            : !options.Gates || entries.Count == 0 || entries.Count != proven || stale > 0 || evidence.MissingLibraries.Count > 0 ? ExitCodes.Remaining
+            : !options.Gates || entries.Count == 0 || entries.Count != proven || stale > 0 || unknown.Count > 0 ? ExitCodes.Remaining
             : ExitCodes.Passed;
     }
 
@@ -205,9 +226,40 @@ internal static class Report
         return record.Valid ? new(id, worst, Proven, record.Retrofit ? "retrofit" : "recorded") : new(id, worst, NotProven, Missing);
     }
 
+    /// <summary>파일 하나를 JSON으로 읽어 넘긴다. 읽지 못하거나 모양이 다르면 파일 이름을 대는 까닭을 돌려준다.</summary>
+    static string? Problem(string file, Action<JsonElement> read)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(File.ReadAllBytes(file));
+            read(document.RootElement);
+            return null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
+        {
+            return $"cannot read {Path.GetFileName(file)}: {error.Message}";
+        }
+    }
+
     static IdList ReadList(int number, JsonElement root)
     {
         CheckFormat(root);
+        var (ids, covers) = Properties(root);
+        List<string> analyzersOff = root.TryGetProperty("analyzersOff", out _) ? OptionalStrings(root, "analyzersOff")! : [];
+        List<LibraryUse> libraries = root.TryGetProperty("libraries", out _) ? [.. Member(root, "libraries", JsonValueKind.Array).EnumerateArray().Select(Library)] : [];
+        return new(number, String(root, "assembly"), Build(root), RunId(root), ids, covers, OptionalString(root, "session"), analyzersOff, OptionalString(root, "variant"), libraries);
+    }
+
+    static LibraryUse Library(JsonElement library)
+    {
+        if (library.ValueKind != JsonValueKind.Object) throw new InvalidDataException("libraries has a value that is not an object");
+        var (ids, covers) = Properties(library);
+        return new(String(library, "assembly"), String(library, "variant"), library.TryGetProperty("run", out _) ? RunId(library) : null, ids, covers);
+    }
+
+    /// <summary>어셈블리 하나의 property ID와, [Covers]가 있는 property마다 요구사항 ID.</summary>
+    static (List<string> Ids, Dictionary<string, List<string>> Covers) Properties(JsonElement root)
+    {
         var ids = Member(root, "ids", JsonValueKind.Array).EnumerateArray().Select(NonEmptyString).ToList();
         Dictionary<string, List<string>> covers = [with(StringComparer.Ordinal)];
         if (root.TryGetProperty("covers", out _))
@@ -222,13 +274,7 @@ internal static class Report
             }
         }
 
-        List<string> analyzersOff = root.TryGetProperty("analyzersOff", out _) ? OptionalStrings(root, "analyzersOff")! : [];
-        List<LibraryUse> libraries = root.TryGetProperty("libraries", out _)
-            ? [.. Member(root, "libraries", JsonValueKind.Array).EnumerateArray().Select(l => l.ValueKind == JsonValueKind.Object
-                ? new LibraryUse(String(l, "assembly"), l.TryGetProperty("run", out _) ? RunId(l) : null)
-                : throw new InvalidDataException("libraries has a value that is not an object"))]
-            : [];
-        return new(number, String(root, "assembly"), Build(root), RunId(root), ids, covers, OptionalString(root, "session"), analyzersOff, libraries);
+        return (ids, covers);
     }
 
     static PropertyOutcome ReadOutcome(JsonElement root)
