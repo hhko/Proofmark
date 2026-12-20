@@ -14,5 +14,5 @@ PMG007 | Proofmark | Error | 쓸 수 없는 명시적 ID
 PMG008 | Proofmark | Error | 진입점 호출이 한 번 돌고 실패를 그대로 전한다고 볼 수 없는 자리에 있음(앞선 점프, 정리 범위 안에서 돌려준 작업, 실패를 삼키거나 확인할 수 없는 ConfigureAwait 포함)
 PMG009 | Proofmark | Error | 컴파일 어디서든 Action<Drawer>로 바뀌는 관찰할 수 없는 본문(async 람다, awaitable을 돌려주거나 버리는 람다, async 메서드 그룹)
 PMG010 | Proofmark | Error | async void [Proposition] 메서드
-PMG011 | Proofmark | Error | 생성된 코드만 부르는 숨긴 진입점(PropertyEntry.Check, CheckAsync, PropertyRegistry.Register)을 사용자 코드가 부르거나 메서드 그룹, 대리자로 잡음
+PMG011 | Proofmark | Error | 생성된 코드만 부르는 숨긴 진입점(PropertyEntry.Check, CheckAsync, PropertyRegistry.Register, IsolateCases)을 사용자 코드가 부르거나 메서드 그룹, 대리자로 잡음
 PMG012 | Proofmark | Error | [Proposition] 메서드에 CancellationToken 하나가 아닌 매개변수가 있음(매개변수 테스트의 [Theory], [DataRow], [TestCase], [Arguments] 포함)
