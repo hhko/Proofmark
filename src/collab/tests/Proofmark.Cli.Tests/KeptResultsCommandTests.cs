@@ -12,6 +12,7 @@ namespace Proofmark.Cli.Tests;
 /// <item>tests/Multi: 대상 프레임워크가 net11.0과 net11.0-windows인 프로젝트. net11.0-windows는 Windows에서만 돌므로 다른 OS에서는 하나다.</item>
 /// <item>tests/Plain: 엔진을 쓰지만 property가 없는 라이브러리. tests/Lone이 참조한다.</item>
 /// <item>tests/Far: property가 없는 tests/Middle을 거쳐 Contract를 참조한다. tests/Bare는 Contract를 프로젝트 참조로만 두고 그 타입을 하나도 쓰지 않는다.</item>
+/// <item>tests/Retry: 두 클래스에 property가 하나씩 있다. 하나(Shaky)는 준비나 단언이 한 번 실패하게 할 수 있다. 솔루션에는 넣지 않는다.</item>
 /// <item>shared/Shared.slnx는 Web과 Far, pair/Pair.slnx는 Web과 Lone이다. Shop.slnx는 Api, Web, Multi다.</item>
 /// </list>
 /// 참조한 라이브러리(직접이든 건너서든)의 property도 리포트에 있다. 그 안의 코드가 하나도 돌지 않으면 그 라이브러리의 모듈 초기화는 돌지 않으므로(실측)
@@ -28,6 +29,8 @@ public sealed class KeptResultsCommandTests
     const string Lone = "Shop.Lone.Total";
     const string Far = "Shop.Far.Total";
     const string Bare = "Shop.Bare.Total";
+    const string Steady = "Shop.Retry.Steady";
+    const string Shaky = "Shop.Retry.Shaky";
     const string Both = "Shop.Multi.Both";
     const string OnlyNet = "Shop.Multi.OnlyNet";
     const string OnlyWindows = "Shop.Multi.OnlyWindows";
@@ -40,6 +43,9 @@ public sealed class KeptResultsCommandTests
 
     /// <summary>값은 파일 경로다. 그 파일이 없으면 만들고, 그 프로세스에서는 Web의 보통 테스트가 실패한다.</summary>
     const string PlainFailsOnceVariable = "SHOP_PLAIN_FAILS_ONCE";
+
+    /// <summary>값은 파일 경로다. 그 파일이 없으면 만들고, 그 프로세스에서는 Shaky가 든 클래스의 준비([ClassInitialize])가 실패한다.</summary>
+    const string SetupFailsOnceVariable = "SHOP_SETUP_FAILS_ONCE";
 
     /// <summary>값이 있으면 계약 테스트를 두 번째로 도는 픽스처가 사례를 도는 중에 프로세스를 끝낸다.</summary>
     const string CrashVariable = "SHOP_CRASH";
@@ -59,7 +65,7 @@ public sealed class KeptResultsCommandTests
         var stub = new Dictionary<string, string?> { [StubVariable] = "1" };
 
         // 프로젝트마다 따로 돌려 기록을 모은다. 솔루션을 한 번에 돌리면 이름이 같은 어셈블리의 결과가 서로를 덮는 것까지 함께 보게 된다.
-        foreach (var project in (string[])["Api", "Web", "Multi", "Lone", "Far", "Bare"])
+        foreach (var project in (string[])["Api", "Web", "Multi", "Lone", "Far", "Bare", "Retry"])
         {
             var red = Test(stub, "--record", "--", "--project", Project(project));
             Assert.AreEqual(1, red.ExitCode, red.Stdout + red.Stderr);
@@ -240,6 +246,26 @@ public sealed class KeptResultsCommandTests
         Assert.DoesNotContain("dotnet test exited with", run.Stderr, "Precondition: the retry passed.");
         Assert.AreEqual("failed", run.Verdict(Web), run.Stdout + run.Stderr);
         Assert.AreEqual(1, run.ExitCode, run.Stderr);
+    }
+
+    /// <summary>
+    /// 재시도는 실패한 테스트만 다시 돌린다. 첫 프로세스에서 통과한 Steady는 다시 돌지 않지만, 돌았고 통과했으므로 증명됨이다. "돌지 않음"은 사실이
+    /// 아니다. 클래스의 준비(데이터베이스 연결 등)만 한 번 실패했으면 property는 하나도 실패하지 않았고 재시도도 통과했으므로 0이다.
+    /// </summary>
+    [TestMethod]
+    [Timeout(300_000, CooperativeCancellation = true)]
+    [DataRow(SetupFailsOnceVariable, Proven, 0, DisplayName = "the setup of another class fails once")]
+    [DataRow(FailOnceVariable, "failed", 1, DisplayName = "another property fails once")]
+    public void Property_that_passed_stays_proven_when_a_retry_runs_only_the_others(string variable, string shaky, int exitCode)
+    {
+        var marker = Path.Combine(root.FullName, "once-" + variable);
+        var run = Test(new() { [variable] = marker }, "--", "--project", Project("Retry"), "--no-build", "--retry-failed-tests", "2");
+
+        Assert.IsTrue(File.Exists(marker), "Precondition: something failed in the first process.\n" + run.Stderr);
+        Assert.DoesNotContain("dotnet test exited with", run.Stderr, "Precondition: the retry passed.");
+        Assert.AreEqual(shaky, run.Verdict(Shaky), run.Stdout + run.Stderr);
+        Assert.AreEqual(Proven, run.Verdict(Steady), run.Stdout + run.Stderr);
+        Assert.AreEqual(exitCode, run.ExitCode, run.Stderr);
     }
 
     /// <summary>
@@ -457,6 +483,49 @@ public sealed class KeptResultsCommandTests
             public static class Contracts
             {
                 public static Type Order => typeof(Shop.Contract.OrderContract);
+            }
+            """);
+        Write(root, "tests/Retry/Retry.csproj", TestProject("<TargetFramework>net11.0</TargetFramework>", "Shop.Retry.Tests"));
+        Write(root, "tests/Retry/RetryProperties.cs", $$"""
+            using Proofmark;
+
+            namespace Shop.Retry;
+
+            [TestClass]
+            public sealed class SteadyProperties
+            {
+                [TestMethod, Proposition(Id = "{{Steady}}")]
+                public void Total() => Prop.Check(d =>
+                {
+                    var a = d.Draw(Gen.Int(1, 100));
+                    Assert.AreEqual(a + 1, Order.Add(a, 1));
+                });
+            }
+
+            [TestClass]
+            public sealed class ShakyProperties
+            {
+                static readonly bool Fails = FirstTime("{{FailOnceVariable}}");
+
+                static bool FirstTime(string variable)
+                {
+                    if (Environment.GetEnvironmentVariable(variable) is not { } marker || File.Exists(marker)) return false;
+                    File.WriteAllText(marker, "");
+                    return true;
+                }
+
+                [ClassInitialize]
+                public static void Open(TestContext context)
+                {
+                    if (FirstTime("{{SetupFailsOnceVariable}}")) throw new InvalidOperationException("The database is not ready.");
+                }
+
+                [TestMethod, Proposition(Id = "{{Shaky}}")]
+                public void Total() => Prop.Check(d =>
+                {
+                    var a = d.Draw(Gen.Int(1, 100));
+                    Assert.AreEqual(a + 2, Fails ? -1 : Order.Add(a, 2));
+                });
             }
             """);
         OneProperty("Lone", Lone, "../Plain/Plain.csproj", "Shop.Plain.Amounts.Small");

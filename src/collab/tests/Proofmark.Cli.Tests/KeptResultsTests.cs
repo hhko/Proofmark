@@ -667,6 +667,55 @@ public sealed class KeptResultsTests
         foreach (var id in Net.Ids) AssertVerdict(run, id, (Proven, 0), $"{id} passed in both processes.");
     });
 
+    /// <summary>
+    /// 같은 빌드의 두 프로세스가 함께 돈다. 하나는 P와 Q를, 하나는 P만 돌려 모두 통과했다. 어느 프로세스가 어셈블리를 먼저 불러왔는지가 Q의 판정과
+    /// 종료 코드를 바꾸면 판정이 시간에 달린다.
+    /// </summary>
+    [TestMethod]
+    public void Verdict_does_not_depend_on_which_process_loaded_first() => InProject((results, project) =>
+    {
+        List<CliRun> runs = [];
+        foreach (var partialFirst in (bool[])[true, false])
+        {
+            Restore(results, []);
+            using var a = Load(Net, results);
+            using var b = Load(Net, results);
+            var (partial, whole) = partialFirst ? (a, b) : (b, a);
+            foreach (var id in Net.Ids) Go(whole, results, "passes", id);
+            Go(partial, results, "passes", P);
+            runs.Add(Judge(results, project));
+        }
+
+        Assert.AreEqual(runs[0].ExitCode, runs[1].ExitCode, $"The process that ran only P loaded first:\n{runs[0].Stdout}Loaded last:\n{runs[1].Stdout}");
+        Assert.AreEqual(runs[0].Stdout, runs[1].Stdout);
+    });
+
+    /// <summary>
+    /// 막지 말아야 할 이웃: 본문이 대상 프레임워크마다 다르다(#if). 두 본문이 모두 반증되어 --record로 기록한 뒤, 다음 세션에서 둘 다 통과한다. 할 일을 다
+    /// 했으므로 증명됨이다. 기록이 본문 하나만 담으면 이 사용자는 몇 번을 기록해도 0을 보지 못한다.
+    /// </summary>
+    [TestMethod]
+    public void Property_whose_both_bodies_were_refuted_and_recorded_is_proven()
+    {
+        using var net = Build.Of([Controlled(P)], "Kept.Tests", "net11.0");
+        using var windows = Build.Of([Controlled(P, 5)], "Kept.Tests", "net11.0-windows");
+        using var onlyQ = Build.Of([Controlled(Q)], "Kept.Tests", "another project");
+        InProject((results, project) =>
+        {
+            using (Start(net, results, "fails", Earlier))
+            using (Start(windows, results, "fails", Earlier))
+            {
+                var red = RunCli("report", "--results", results, "--session", Earlier, "--project", project, "--record");
+                AssertVerdict(red, P, ("failed", 1), "Precondition: both bodies are refuted and recorded.");
+            }
+
+            using var a = Start(net, results, "passes");
+            using var b = Start(windows, results, "passes");
+
+            AssertVerdict(Judge(results, project), P, (Proven, 0), "Both bodies were refuted, recorded, and pass now.");
+        }, onlyQ);
+    }
+
     /// <summary>이름이 다른 두 어셈블리의 같은 ID는 입력의 잘못이므로 판정하지 않는다(65). 한쪽이 불러오기만 했어도, 어느 쪽이 먼저였어도 같다.</summary>
     [TestMethod]
     [DataRow("passes", true)]
