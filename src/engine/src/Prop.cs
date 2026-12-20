@@ -315,7 +315,7 @@ internal sealed class PropertyRun
     /// 실행을 시작한다. 결과를 쓰는 실행이면 설정을 확인하거나 사례를 돌기 전에 시작했다고 적는다(<see cref="PropertyOwner.Begin"/>). 그래서 이 property가
     /// 결과를 남기지 못하고 끝나도(프로세스가 죽음, 설정 오류, 쓰지 못한 실패) 다른 실행의 통과가 증거가 되지 않고, 리포트에는 남은 작업으로 보인다(#187).
     /// PROOFMARK_RESULTS로 정한 폴더에 쓰지 못하면 그 예외를 던지고 사례를 돌지 않는다. 시작한 흔적이 남지 않기 때문이다. 기본 폴더를 쓰지
-    /// 못하면 그대로 돌고 결과를 남기지 않는다(Q390).
+    /// 못하면 그대로 돌고 결과를 남기지 않는다(Q390). proofmark test가 봉인한 세션의 값으로 돌면 아무것도 적지 않고 던진다(Q507).
     /// </summary>
     public static PropertyRun Start(string propertyId, PropertyOptions? options, Assembly? owner = null)
     {

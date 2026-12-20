@@ -5,9 +5,8 @@ namespace Proofmark.Cli;
 /// 리포트는 property마다 여기서 준 것 가운데 가장 나쁜 것을 싣는다(Q489, Q491). 파일을 읽은 순서와 시각은 쓰지 않는다.
 /// <list type="bullet">
 /// <item>단위는 빌드다. 이번 세션이 불러온 빌드마다 그 목록의 property를 모두 판정한다. 한 빌드의 통과가 돌지 않은 다른 빌드를 가리지 않는다.</item>
-/// <item>통과가 아닌 결과(끝나지 않은 실행도)는 어느 프로세스의 것이든 센다.</item>
-/// <item>통과는 같은 테스트 프로젝트가 그 빌드의 property를 마지막으로 돌린 실행의 것만 센다(Q387). 불러오기만 한 프로세스는 앞의 통과를 무효로 하지 않는다.
-/// 라이브러리를 함께 쓰는 다른 테스트 프로젝트의 실행도 그렇다.</item>
+/// <item>결과는 어느 프로세스의 것이든 센다(Q504). 세션은 proofmark test 한 번이고 봉인한 뒤에는 결과가 늘지 않으므로(Q507), 그 안의 통과는 모두 이번
+/// 빌드의 것이다. 재시도가 돌린 통과도, 앞 프로세스의 통과도 같이 세고, 실패나 끝나지 않은 실행이 하나라도 있으면 그것이 남는다.</item>
 /// <item>참조한 라이브러리의 빌드를 이번 세션의 누구도 불러오지 않았으면 그 property는 돌지 않은 것이다(Q490). 한 테스트 프로젝트가 그 빌드를 돌렸으면,
 /// 참조만 한 다른 프로젝트는 그것을 붙잡지 않는다(Q505). 빌드는 이름과 표지(대상 프레임워크 등)로 가른다.</item>
 /// <item>목록을 잃은 결과의 통과는 세지 않는다. 다른 세션의 목록은 이번 세션에 그 이름의 어셈블리가 없을 때만, 돌지 않은 property를 알리는 데 쓴다(Q448).</item>
@@ -20,7 +19,6 @@ internal sealed class Evidence
     readonly ILookup<string, IdList> listingElsewhere;
     readonly ILookup<string, LibraryUse> unloaded;
     readonly ILookup<string, PropertyOutcome> outcomes;
-    readonly HashSet<Guid> lastRuns;
 
     /// <summary><paramref name="elsewhere"/>는 이번 세션이 불러오지도 참조하지도 않은 어셈블리의, 마지막으로 불러온 세션의 목록이다.</summary>
     public Evidence(IReadOnlyList<IdList> allLists, IReadOnlyList<PropertyOutcome> allOutcomes, IReadOnlyList<IdList> elsewhere, string session)
@@ -32,10 +30,6 @@ internal sealed class Evidence
         listingElsewhere = ById(elsewhere);
         UnloadedLibraries = Unloaded(lists);
         unloaded = UnloadedLibraries.SelectMany(u => u.Library.Ids.Select(id => (Id: id, u.Library))).ToLookup(x => x.Id, x => x.Library, StringComparer.Ordinal);
-
-        HashSet<Guid> ran = [.. outcomes.SelectMany(g => g).Select(o => o.Run)];
-        var users = lists.SelectMany(l => l.Libraries.Where(library => library.Run is not null).Select(library => (Run: library.Run!.Value, User: l))).ToLookup(x => x.Run, x => x.User);
-        lastRuns = [.. lists.Where(l => ran.Contains(l.Run)).GroupBy(l => (l.Build, Project: ProjectOf(l, users))).Select(g => g.MaxBy(l => l.Number)!.Run)];
     }
 
     /// <summary>이번 세션이 불러온 어셈블리의 목록.</summary>
@@ -78,8 +72,7 @@ internal sealed class Evidence
         foreach (var build in builds)
         {
             // 분석기를 끈 빌드의 결과는 증거가 아니다(Q442).
-            var own = build.Any(l => l.AnalyzersOff.Count > 0) ? [] : outcomes[id].Where(o => o.Build == build.Key).ToList();
-            List<PropertyOutcome> counted = [.. own.Where(o => o.Outcome != "passed" || lastRuns.Contains(o.Run))];
+            List<PropertyOutcome> counted = build.Any(l => l.AnalyzersOff.Count > 0) ? [] : [.. outcomes[id].Where(o => o.Build == build.Key)];
             if (counted.Count == 0) found.Add(null);
             found.AddRange(counted.Select(Ended));
         }
@@ -107,17 +100,4 @@ internal sealed class Evidence
 
     static ILookup<string, IdList> ById(IEnumerable<IdList> from) =>
         from.SelectMany(l => l.Ids.Distinct(StringComparer.Ordinal).Select(id => (Id: id, List: l))).ToLookup(x => x.Id, x => x.List, StringComparer.Ordinal);
-
-    /// <summary>이 어셈블리를 불러오게 한 테스트 프로젝트의 빌드. 라이브러리면 그 실행을 참조한 쪽을 끝까지 따라가고, 아니면 자신이다.</summary>
-    static Guid ProjectOf(IdList list, ILookup<Guid, IdList> users)
-    {
-        HashSet<Guid> seen = [list.Run];
-        while (users[list.Run].OrderBy(u => u.Build).FirstOrDefault(u => !seen.Contains(u.Run)) is { } user)
-        {
-            seen.Add(user.Run);
-            list = user;
-        }
-
-        return list.Build;
-    }
 }

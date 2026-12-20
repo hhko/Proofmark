@@ -106,7 +106,8 @@ public static class PropertyRegistry
     /// <paramref name="variant"/>는 이 빌드의 표지이고, <paramref name="libraries"/>는 컴파일할 때 참조한, property가 있는 라이브러리의 목록이다
     /// (<see cref="ReferencedLibrary"/>). 라이브러리는 불러오거나 돌리지 않는다(Q505). 사용자의 준비가 끝나기 전에 라이브러리의 초기화를 앞당기면 그 실패를
     /// 런타임이 기억해 테스트가 돌지 못한다. 라이브러리를 나중에 처음 쓰면 그때 이 메서드가 불리고, 참조한 쪽의 목록에 그 실행을 적는다.
-    /// PROOFMARK_RESULTS로 정한 폴더에 쓰지 못할 때만 던진다.
+    /// PROOFMARK_RESULTS로 정한 폴더에 쓰지 못할 때만 던진다. 세션이 봉인됐으면(Q507) 아무것도 쓰지 않고 넘긴다. 불러오기만 한 프로세스는 증거를 더하지
+    /// 않으므로 막을 까닭이 없고, 여기서 던지면 모듈 초기화가 실패해 그 어셈블리를 쓰는 모든 코드가 깨진다. 그 값으로 property를 돌리면 그때 실패한다.
     /// 여러 번 불러도 판정할 것을 더하기만 하므로 생성된 코드 밖에서 불러도 위조가 되지 않는다.
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
@@ -127,11 +128,17 @@ public static class PropertyRegistry
         }
 
         var (folder, configured) = ResultFiles.Folder();
-        ResultFiles.WriteOrSkip(folder, configured, () =>
+        try
         {
-            registered.WriteList(folder);
-            foreach (var user in users) user.WriteOwnList(folder);
-        });
+            ResultFiles.WriteOrSkip(folder, configured, () =>
+            {
+                registered.WriteList(folder);
+                foreach (var user in users) user.WriteOwnList(folder);
+            });
+        }
+        catch (SealedSessionException)
+        {
+        }
     }
 
     /// <summary>어셈블리 하나가 참조하는, property가 있는 라이브러리, 이름과 표지의 서수 순. 같은 문맥에 이미 불러온 것이면 그 실행도 있다.</summary>
@@ -291,7 +298,8 @@ internal sealed class PropertyOwner(Assembly assembly, Dictionary<string, Proper
 
     /// <summary>
     /// property 하나의 실행이 시작했다고 결과 폴더에 적고, 결과를 적을 대리자를 돌려준다(<see cref="PropertyRecord"/>). 기본 폴더에 목록을 쓰지 못했으면
-    /// null이고 아무것도 적지 않는다. 목록 없는 결과는 어느 실행의 것인지 알 수 없다.
+    /// null이고 아무것도 적지 않는다. 목록 없는 결과는 어느 실행의 것인지 알 수 없다. 세션이 봉인됐으면 아무것도 적지 않고
+    /// <see cref="SealedSessionException"/>을 던진다(Q507).
     /// </summary>
     public Action<PropertyResult>? Begin(string propertyId)
     {

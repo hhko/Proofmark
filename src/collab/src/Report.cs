@@ -29,8 +29,9 @@ internal sealed record PropertyOutcome(
 
 /// <summary>
 /// report 한 번의 설정. Project가 없으면 red 기록을 읽지도 쓰지도 않는다. Session의 파일만 증거로 센다(Q439). 세션 없는 판정은 없다(Q444).
+/// Proves는 증명됨과 0을 낼 수 있는지다(Q507). proofmark test가 제 세션을 판정할 때만 참이고, 봉인한 세션을 다시 판정하는 report --session은 거짓이다.
 /// </summary>
-internal sealed record ReportOptions(string Results, string? Project, bool Record, bool Retrofit, bool Gates, string Session);
+internal sealed record ReportOptions(string Results, string? Project, bool Record, bool Retrofit, bool Gates, string Session, bool Proves);
 
 /// <summary>리포트 항목 하나: 판정과, 통과한 property의 red 기록 상태(관문을 켰을 때만).</summary>
 internal sealed record Entry(string Id, PropertyOutcome? Outcome, string Verdict, string? Red);
@@ -41,7 +42,8 @@ internal sealed record Entry(string Id, PropertyOutcome? Outcome, string Verdict
 /// 통과는 지금의 본문에 묶인 유효한 red 기록이 있을 때만 증명됨이다(`ADR 0023`). 기록이 없거나(missing) 본문이 바뀌었으면(outdated)
 /// 증명 아님이다(Q383). 검사한 사례가 없는 property는 거부다.
 /// 종료 코드는 실패와 거부(1)가 남은 작업(2: 증명 아님, 돌지 않음, 취소, 낡은 토큰, 결과 없음)보다 앞서고, 0은 모두 증명됨일 때만이다.
-/// 관문을 끄면 증명됨을 내지 않으므로 실패가 없어도 2다.
+/// 관문을 끄면 증명됨을 내지 않으므로 실패가 없어도 2다. 증명할 수 없는 판정(봉인한 세션을 다시 판정, Q507)도 그렇다. 통과는 red 기록의 상태를 그대로
+/// 보이되 증명 아님이다.
 /// 주어진 세션(Q439)이 서수로 같은 ID 목록과 결과만 센다. 다른 세션의 것, 세션이 없는 것, 분석기를 끈 빌드의 것(Q442)은 증거가 아니다.
 /// 파일 이름에 다른 세션이 드러난 파일은 열지 않는다. 두고 쓰는 폴더에 쌓였거나 망가졌어도 이번 세션을 막거나 늦추지 않는다(#187). 다만 이번 세션이
 /// 불러오지도 참조하지도 않은 어셈블리는 마지막 목록을 읽어, 그 property가 돌지 않았다고 알린다(Q448).
@@ -144,13 +146,15 @@ internal static class Report
             return ExitCodes.CannotRecord;
         }
 
-        List<Entry> entries = [.. found.Select(e => Judge(e.Id, e.Outcomes, options.Gates, records, stderr))];
+        List<Entry> entries = [.. found.Select(e => Judge(e.Id, e.Outcomes, options.Gates, options.Proves, records, stderr))];
         stdout.Write(Json(entries, options.Gates, evidence, session));
 
         var count = (string verdict) => entries.Count(e => e.Verdict == verdict);
         var (proven, notProven, failed, rejected, cancelled, notRun) = (count(Proven), count(NotProven), count("failed"), count(Rejected), count("cancelled"), count(NotRun));
         var stale = entries.Count(e => e.Outcome?.Stale == true);
         if (!options.Gates) stderr.Write("proofmark: gates are off, so no property is proven.\n");
+        if (!options.Proves)
+            stderr.Write($"proofmark: this judges sealed session {session} again, so no property is proven: only proofmark test proves, in the session it opens and judges. Run proofmark test -- <dotnet test arguments> to prove.\n");
         if (entries.Count == 0) stderr.Write($"proofmark: no results in {path}. Run the tests first; without results there is no evidence.\n");
         else
             stderr.Write(string.Create(CultureInfo.InvariantCulture,
@@ -175,7 +179,7 @@ internal static class Report
         }
 
         return failed + rejected > 0 ? ExitCodes.Failed
-            : !options.Gates || entries.Count == 0 || entries.Count != proven || stale > 0 || unknown.Count > 0 ? ExitCodes.Remaining
+            : !options.Gates || !options.Proves || entries.Count == 0 || entries.Count != proven || stale > 0 || unknown.Count > 0 ? ExitCodes.Remaining
             : ExitCodes.Passed;
     }
 
@@ -210,8 +214,11 @@ internal static class Report
         return null;
     }
 
-    /// <summary>항목 하나의 판정: 일어난 일마다 판정하고 가장 나쁜 것. 통과는 관문을 켰을 때 red 기록으로 증명됨과 증명 아님을 가른다. 망가진 기록은 표준 오류에 알린다.</summary>
-    static Entry Judge(string id, IReadOnlyList<PropertyOutcome?> outcomes, bool gates, RedRecords? records, TextWriter stderr)
+    /// <summary>
+    /// 항목 하나의 판정: 일어난 일마다 판정하고 가장 나쁜 것. 통과는 관문을 켰을 때 red 기록으로 증명됨과 증명 아님을 가른다. 망가진 기록은 표준 오류에 알린다.
+    /// 증명할 수 없는 판정(<paramref name="proves"/>가 거짓)이면 증명됨이었을 통과도 증명 아님이고, red 기록의 상태는 그대로 보인다.
+    /// </summary>
+    static Entry Judge(string id, IReadOnlyList<PropertyOutcome?> outcomes, bool gates, bool proves, RedRecords? records, TextWriter stderr)
     {
         // 나쁜 것이 앞이므로, 통과가 앞에 있으면 모두 통과다.
         if (outcomes[0] is not { } worst) return new(id, null, NotRun, null);
@@ -223,7 +230,7 @@ internal static class Report
             stderr.Write($"proofmark: the red record {Path.GetFileName(records!.FileOf(id))} of {id} cannot be trusted, so it proves nothing: {problem}. Record the red again with proofmark test --record.\n");
         // 빌드마다 본문이 다를 수 있다(#if). 기록이 맞지 않는 본문이 하나라도 있으면 증명 아님이다.
         if (record.Valid && outcomes.FirstOrDefault(o => o!.CodeHash is null || o.CodeHash != record.CodeHash) is { } other) return new(id, other, NotProven, Outdated);
-        return record.Valid ? new(id, worst, Proven, record.Retrofit ? "retrofit" : "recorded") : new(id, worst, NotProven, Missing);
+        return record.Valid ? new(id, worst, proves ? Proven : NotProven, record.Retrofit ? "retrofit" : "recorded") : new(id, worst, NotProven, Missing);
     }
 
     /// <summary>파일 하나를 JSON으로 읽어 넘긴다. 읽지 못하거나 모양이 다르면 파일 이름을 대는 까닭을 돌려준다.</summary>

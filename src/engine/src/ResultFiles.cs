@@ -62,6 +62,7 @@ internal sealed record PropertyResult(
 /// 이름이 이미 있으면 번호를 붙여 새로 만들고(<see cref="ResultFormat.FileName"/>), 다른 프로세스의 파일을 바꾸거나 지우지 않는다(#187). 번호는 쓴 순서다.
 /// 세션이 있으면 이름에도 세션을 드러낸다. 다른 세션의 파일은 망가졌든 잠겼든 엔진도 CLI도 열지 않고 넘긴다.
 /// 세션이 없는 파일은 증거가 아니므로 다음 세션 없는 실행이 바꿔 쓴다. 그래야 dotnet test만 돌리는 폴더에 파일이 쌓이지 않는다.
+/// proofmark test가 봉인한 세션(<see cref="ResultFormat.SealName"/>)에는 아무것도 쓰지 않는다(Q507, <see cref="OwnFile"/>).
 /// 두 파일 모두 빌드(MVID)와 실행(<see cref="PropertyOwner.Run"/>)을 적고, 세션(<see cref="ResultFormat.SessionVariable"/>, Q439)이 있으면 "run" 뒤에 "session"을 적는다.
 /// 세션은 쓸 때마다 환경 변수에서 읽는다. ID 목록은 생성기가 분석기를 끈 빌드라고 표시한 어셈블리면 "analyzersOff"에 끈 빌드 속성 이름을 적고(Q442),
 /// property가 있는 라이브러리를 참조하면 "libraries"에 그 이름, 빌드 표지, ID와, 이 프로세스가 불러왔으면 그 실행을 적는다(Q490, Q505). 결과는 목록을 쓴 뒤에만 쓴다.
@@ -238,7 +239,7 @@ internal static class ResultFiles
 
     static void WithTemporary(string path, byte[] bytes, Action<string> move)
     {
-        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        var temporary = ResultFormat.Temporary(path);
         try
         {
             File.WriteAllBytes(temporary, bytes);
@@ -291,6 +292,8 @@ internal static class ResultFiles
 /// <summary>
 /// 이 프로세스가 쓰는 파일 하나. 처음 쓸 때 이름을 얻고, 그 뒤로는 그 파일만 바꿔 쓴다. 이름에 세션이 드러나므로 세션이 바뀌면 이름을 새로 얻고 앞 세션의
 /// 제 파일은 지운다. 세션 없는 파일은 다른 프로세스도 바꿔 쓰므로 지우지 않는다. 부르는 쪽이 한 번에 하나씩 부른다.
+/// 결과 폴더의 모든 쓰기가 여기를 지나므로, 쓰기마다 바로 앞에서 세션의 봉인을 본다(Q507). 봉인한 세션이면 아무것도 쓰거나 지우지 않고
+/// <see cref="SealedSessionException"/>을 던진다.
 /// </summary>
 internal sealed class OwnFile(string folder, string key, string suffix)
 {
@@ -300,6 +303,7 @@ internal sealed class OwnFile(string folder, string key, string suffix)
 
     public void Write(byte[] bytes, string? current)
     {
+        if (ResultFormat.Sealed(folder, current)) throw new SealedSessionException(folder, current!);
         if (path is not null && File.Exists(path) && session == current)
         {
             if (!written.AsSpan().SequenceEqual(bytes)) ResultFiles.Replace(path, bytes);
@@ -314,6 +318,14 @@ internal sealed class OwnFile(string folder, string key, string suffix)
         (session, written) = (current, bytes);
     }
 }
+
+/// <summary>
+/// 봉인한 세션(<see cref="ResultFormat.SealName"/>)에 결과를 더하려 했다. proofmark test가 그 세션을 이미 판정했으므로, 같은 값으로 돈 실행은 증거를 더하지
+/// 못한다. 입출력 오류가 아니므로 기본 폴더에서도 넘기지 않고, property는 사례를 돌지 않고 실패한다. 조용히 통과하면 판정에 없는 통과가 생긴다.
+/// </summary>
+internal sealed class SealedSessionException(string folder, string session) : InvalidOperationException(
+    $"Proofmark cannot add results to session {session} in {folder}: proofmark test sealed that session after judging it. "
+    + "Run the tests with proofmark test, which opens a new session, instead of reusing the value of PROOFMARK_SESSION.");
 
 /// <summary>
 /// 이 프로세스에서 property 하나가 결과 폴더 하나에 남기는 것. 같은 property는 여러 번 돌 수 있고(픽스처마다, 행마다), 파일 하나에 그 가운데 가장 나쁜

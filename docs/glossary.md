@@ -259,7 +259,7 @@ _관련_: Property, False green
 
 `verdict` · collab
 
-Outcome과 red 기록을 보고 내리는 판정. 통과가 red 뒤에 왔을 때만 '증명됨'이고, red가 없거나 낡았으면 '증명 아님'이다. 한 세션에 Outcome이 여럿이면 가장 나쁜 것을 본다. 리포트와 종료 코드가 이것을 전한다.
+Outcome과 red 기록을 보고 내리는 판정. 통과가 red 뒤에 왔을 때만 '증명됨'이고, red가 없거나 낡았으면 '증명 아님'이다. 한 세션에 Outcome이 여럿이면 가장 나쁜 것을 본다. 리포트와 종료 코드가 이것을 전한다. '증명됨'과 종료 코드 0은 proofmark test가 제가 열고 봉인한 세션을 판정할 때만 나온다. 봉인한 세션을 report로 다시 판정하면 '증명됨'을 내지 않는다.
 
 _관련_: Outcome, Red, False green
 
