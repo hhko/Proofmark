@@ -880,12 +880,12 @@
 
 `지금 유효` · 2026-12-20 · 0.1.0 · 위임받아 에이전트가 정함
 
-**결정:** 그대로 낸다. 사례를 1,000개로 늘리면 13과제가 거의 다 버그를 찾지만 시간이 최대 10배 든다. 나중에 올려도 앞의 100개와 재현 토큰은 그대로다. 0.2.0에서 비용과 함께 정한다.
+**결정:** 경계값 비율과 선택 한도는 그대로 내고 0.2.0에서 정한다(#163). 사례 수는 100개로 두되, 시간을 재지 않고 정한 것이라 0.1.0 안에서 재고 메인테이너가 다시 정한다(#202). 13과제 × seed 100에서 100개는 18%, 1,000개는 1%의 버그를 놓친다.
 
 **관계**
 
-- 이슈와 PR: [#155](https://github.com/hhko/Proofmark/issues/155), [#163](https://github.com/hhko/Proofmark/issues/163)
+- 이슈와 PR: [#155](https://github.com/hhko/Proofmark/issues/155), [#163](https://github.com/hhko/Proofmark/issues/163), [#202](https://github.com/hhko/Proofmark/issues/202)
 - ADR: [`ADR 0025`](../../ssot/adr/0025-engine-entry.md)
-- 인용한 파일: [`src/engine/src/Choices.cs`](../../src/engine/src/Choices.cs), [`src/engine/src/Choices.similarity.md`](../../src/engine/src/Choices.similarity.md), [`src/engine/src/Gen.cs`](../../src/engine/src/Gen.cs), [`src/engine/src/Prop.cs`](../../src/engine/src/Prop.cs)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/engine/src/Choices.cs`](../../src/engine/src/Choices.cs), [`src/engine/src/Choices.similarity.md`](../../src/engine/src/Choices.similarity.md), [`src/engine/src/Gen.cs`](../../src/engine/src/Gen.cs), [`src/engine/src/Prop.cs`](../../src/engine/src/Prop.cs)
 
 [색인으로](README.md)
