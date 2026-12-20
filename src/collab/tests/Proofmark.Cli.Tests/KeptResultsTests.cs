@@ -303,7 +303,8 @@ public sealed class KeptResultsTests
     });
 
     /// <summary>
-    /// 앞 프로세스가 남긴 실패를 리포트가 실패로 싣고 요약에도 실패로 센다. 뒤의 프로세스는 Q만 돌렸다. 앞의 것이 옛 빌드였어도 같다. 다만 --record는
+    /// 앞 프로세스가 남긴 실패를 리포트가 실패로 싣고 요약에도 실패로 센다. 뒤의 프로세스는 Q만 돌렸다. 앞의 것이 옛 빌드였어도 같다. 판정의 단위는
+    /// 빌드이므로, 옛 빌드가 싣고 돌리지 않은 Q는 지금 빌드에서 통과했어도 not-run이다(Q491). --record는
     /// 옛 본문의 실패를 지금 본문의 red로 적지 않는다. 그러면 그 사이에 약하게 고친 본문이 다음 세션에서 증명됨이 된다.
     /// RedRecordTests.Failure_outside_this_run_is_not_recorded는 앞 세션의 실패를 보고, 여기서는 같은 세션의 실패를 본다.
     /// </summary>
@@ -325,7 +326,7 @@ public sealed class KeptResultsTests
             var run = Judge(results, project, "--record");
 
             AssertVerdict(run, P, ("failed", 1), "P failed in the earlier process; the later one ran only Q.");
-            Assert.AreEqual(Proven, run.Verdict(Q), run.Stdout);
+            Assert.AreEqual(sameBuild ? Proven : NotRun, run.Verdict(Q), run.Stdout);
             Assert.Contains(" 1 failed,", run.Stderr);
             if (sameBuild) return;
 

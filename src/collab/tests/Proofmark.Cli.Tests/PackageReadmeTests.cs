@@ -34,7 +34,8 @@ public sealed partial class PackageReadmeTests
 
     /// <summary>
     /// 엔진 README의 예제를 따라 한다. csharp 블록은 둘이다: 제품 코드(stub)와 MSTest property. 사용자처럼 다른 어셈블리로 컴파일해, stub에서는 단언이
-    /// 반증하고 red가 기록되며(1), 글 속의 구현 식(<c>=&gt; …;</c> 모양의 인라인 코드 하나)으로 stub의 본문을 바꾸면 증명됨이다(0).
+    /// 반증하고 red가 기록되며(1), 글 속의 구현 식(<c>=&gt; …;</c> 모양의 인라인 코드 하나)으로 stub의 본문을 바꾸면 증명됨이다(0). 사용자는
+    /// <c>proofmark test</c>를 두 번 부르므로 red와 green은 세션 둘이다(Q444).
     /// </summary>
     [TestMethod]
     public void Example_is_refuted_on_the_stub_and_proven_by_the_implementation_in_the_text()
@@ -192,7 +193,7 @@ public sealed partial class PackageReadmeTests
         Assert.IsTrue(method.IsDefined(typeof(TestMethodAttribute)) && method.DeclaringType!.IsDefined(typeof(TestClassAttribute)), "MSTest runs the property only in a [TestClass] as a [TestMethod].");
 
         Exception? thrown = null;
-        WithVariable(ResultsVariable, results, () =>
+        InSession(results, () => WithVariable(ResultsVariable, results, () =>
         {
             try
             {
@@ -202,7 +203,7 @@ public sealed partial class PackageReadmeTests
             {
                 thrown = wrapped.InnerException;
             }
-        });
+        }));
         return thrown;
     }
 
