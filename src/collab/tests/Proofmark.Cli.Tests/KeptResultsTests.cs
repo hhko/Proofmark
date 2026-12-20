@@ -171,7 +171,7 @@ public sealed class KeptResultsTests
     }
 
     static CliRun Judge(string results, string project, params string[] flags) =>
-        RunCli(["report", "--results", results, "--session", This, "--project", project, .. flags]);
+        Harness.Judge(["--results", results, "--session", This, "--project", project, .. flags]);
 
     /// <summary>결과 폴더와, 주어진 빌드마다 모든 property의 red 기록이 있는 테스트 프로젝트. red는 저마다 다른 폴더에서 얻는다.</summary>
     static void InProject(Action<string, string> action, params Build[] recorded)
@@ -332,7 +332,7 @@ public sealed class KeptResultsTests
 
             using var green = Load(other, results, Next);
             foreach (var id in other.Ids) Go(green, results, "passes", id, Next);
-            var next = RunCli("report", "--results", results, "--session", Next, "--project", project);
+            var next = Harness.Judge("--results", results, "--session", Next, "--project", project);
             AssertVerdict(next, P, (NotProven, 2), "The body that passes now was never refuted.");
         }, onlyQ);
     }

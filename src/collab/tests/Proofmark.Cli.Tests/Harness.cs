@@ -262,7 +262,7 @@ internal static class Harness
     }
 
     /// <summary>
-    /// 작업대의 첫 세션. 테스트 프로세스는 시작할 때 PROOFMARK_SESSION을 이 값으로 정하고(<see cref="HarnessSession"/>), 작업대의 report는
+    /// 작업대의 첫 세션. 테스트 프로세스는 시작할 때 PROOFMARK_SESSION을 이 값으로 정하고(<see cref="HarnessSession"/>), 작업대의 판정(<see cref="Judge"/>)은
     /// --session으로 그 폴더의 세션을 준다. Q444: 세션 없는 report는 판정하지 않으므로(64), 작업대가 돌린 것에는 모두 세션이 있다. 세션을 다루는
     /// 테스트는 변수를 직접 바꾸고 --session을 직접 준다.
     /// proofmark test 한 번은 테스트를 돌리고 판정하는 것까지다. 그래서 작업대가 판정한(<see cref="Report(string)"/>) 폴더에 다시 돌리면 다음 세션이
@@ -315,19 +315,36 @@ internal static class Harness
         WithVariable(SessionVariable, session, action);
     }
 
-    /// <summary>CLI의 report를 프로세스 안에서 부른다. 그 폴더의 세션으로 판정하고 세션을 닫는다. red 기록을 읽거나 쓸 테스트 프로젝트를 주지 않는다.</summary>
-    public static CliRun Report(string directory) => RunCli("report", "--results", directory, "--session", Judging(directory));
+    /// <summary>
+    /// 그 폴더의 세션을 proofmark test가 제 세션을 판정하듯 판정하고(<see cref="Judge"/>) 작업대의 세션을 닫는다. red 기록을 읽거나 쓸 테스트 프로젝트를 주지 않는다.
+    /// </summary>
+    public static CliRun Report(string directory) => Judge("--results", directory, "--session", Judging(directory));
 
     /// <summary>세션을 닫지 않고 지금까지의 결과를 판정한다. 다음 실행도 같은 세션이다.</summary>
-    public static CliRun Peek(string directory) => RunCli("report", "--results", directory, "--session", SessionOf(directory));
+    public static CliRun Peek(string directory) => Judge("--results", directory, "--session", SessionOf(directory));
 
     /// <summary>
-    /// 테스트 프로젝트 폴더(<paramref name="project"/>)를 주고 report를 부른다. CLI는 그 폴더의 .proofmark/red/에서 red 기록을 읽는다.
+    /// 테스트 프로젝트 폴더(<paramref name="project"/>)를 주고 <see cref="Judge"/>로 판정한다. CLI는 그 폴더의 .proofmark/red/에서 red 기록을 읽는다.
     /// <paramref name="flags"/>에 --record가 있을 때만 이번 실행에서 단언으로 반증된 실패를 그곳에 red 기록으로 쓴다(Q401).
     /// <paramref name="flags"/>에 --session이 없으면 그 폴더의 세션을 주고 닫는다.
     /// </summary>
     public static CliRun Report(string directory, string project, params string[] flags) =>
-        RunCli(["report", "--results", directory, "--project", project, .. flags, .. flags.Contains("--session") ? (string[])[] : ["--session", Judging(directory)]]);
+        Judge(["--results", directory, "--project", project, .. flags, .. flags.Contains("--session") ? (string[])[] : ["--session", Judging(directory)]]);
+
+    /// <summary>
+    /// Q507(수정): report --session은 proofmark test가 봉인한 세션만 판정하고, 증명됨과 0은 proofmark test 한 번만 낸다. 작업대는 세션을 손으로 정하므로
+    /// 테스트 전용 진입점(<see cref="HarnessEntry.Judge"/>)으로 proofmark test가 제 세션에 내리는 판정을 받는다. 인자는 report의 것과 같다(명령 이름은 없다).
+    /// </summary>
+    public static CliRun Judge(params string[] args)
+    {
+        using var stdout = new StringWriter(CultureInfo.InvariantCulture);
+        using var stderr = new StringWriter(CultureInfo.InvariantCulture);
+        var exitCode = HarnessEntry.Judge(args, stdout, stderr);
+        return new(exitCode, stdout.ToString(), stderr.ToString());
+    }
+
+    /// <summary>손으로 정한 세션을 proofmark test가 dotnet test 뒤에 하듯 봉인한다(<see cref="HarnessEntry.Seal"/>). 그 뒤 report --session은 그 세션을 다시 판정할 수 있다.</summary>
+    public static void Seal(string directory, string session) => HarnessEntry.Seal(directory, session);
 
     public static CliRun RunCli(params string[] args)
     {

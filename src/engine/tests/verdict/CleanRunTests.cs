@@ -84,21 +84,23 @@ public sealed class CleanRunTests
     });
 
     /// <summary>
-    /// CI는 따로 띄운 CLI의 종료 코드로 막는다. 세션이 맞을 때만 0이다. 세션 없는 report는 판정하지 않고 64다(Q444).
+    /// CI는 따로 띄운 CLI의 종료 코드로 막는다. Q507(수정): 0은 proofmark test 한 번만 낸다. report는 봉인한 세션만 다시 판정하고 0을 내지 않는다(2).
+    /// 봉인 없는 세션과 세션 없는 report는 판정하지 않고 64다(Q444).
     /// </summary>
     [TestMethod]
     [Timeout(300_000, CooperativeCancellation = true)]
-    public void CLI_process_exits_0_only_for_the_session_it_is_given() => WithRepository((results, project) =>
+    public void CLI_process_report_never_exits_0() => WithRepository((results, project) =>
     {
         using (var red = Of(Stub, (SumId, SumBody)))
             LocalRed(red, project);
         using var green = Of(Impl, (SumId, SumBody));
         GreenIn(Session, green, results);
+        Seal(results.FullName, Session);
 
         foreach (var (name, flags, expected) in ((string, string[], int)[])
                  [
-                     ("this session", [SessionFlag, Session], 0),
-                     ("another session", [SessionFlag, EarlierSession], 2),
+                     ("this session", [SessionFlag, Session], 2),
+                     ("another session", [SessionFlag, EarlierSession], 64),
                      ("no session", [], 64),
                  ])
         {

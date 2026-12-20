@@ -298,6 +298,63 @@ public sealed class KeptResultsCommandTests
         }
     }
 
+    /// <summary>
+    /// Q508: 빌드한 어셈블리마다 property 목록을 담은 AssemblyMetadata의 키가 겹치지 않는다. 제 목록은 키 "Proofmark.Propositions"이고 첫 줄이 제
+    /// 어셈블리 이름이다. 옮겨 실은 라이브러리의 목록은 저마다 다른 키다(예: "Proofmark.Propositions/&lt;어셈블리 이름&gt;"). 키를 하나씩만 읽는 도구
+    /// (키로 사전을 만드는 코드 등)가 깨지지 않게 하려는 것이고, 출시한 뒤에는 바꾸기 어렵다.
+    /// 초안 밖 가정: 옮겨 실은 목록의 키도 "Proofmark.Propositions"로 시작한다. 정확한 글자는 구현이 정한다.
+    /// </summary>
+    [TestMethod]
+    public void Keys_of_the_property_lists_in_an_assembly_do_not_repeat()
+    {
+        const string Key = "Proofmark.Propositions";
+        var checkedAssemblies = 0;
+        var copies = 0;
+        foreach (var path in Directory.GetFiles(Path.Combine(root.FullName, "tests"), "*.dll", SearchOption.AllDirectories)
+                     .Where(p => p.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar, StringComparison.Ordinal)))
+        {
+            var (assembly, lists) = PropertyLists(path, Key);
+            if (lists.Count == 0) continue;
+            checkedAssemblies++;
+            var shown = $"{path}\n" + string.Join("\n", lists.Select(l => $"{l.Key}: {l.Value.Split('\n')[0]}"));
+            var repeated = lists.GroupBy(l => l.Key, StringComparer.Ordinal).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
+            Assert.IsEmpty(repeated, "A metadata key repeats.\n" + shown);
+            foreach (var (key, block) in lists.Where(l => l.Key == Key))
+                Assert.AreEqual(assembly, block.Split('\n')[0], "The list under the plain key is the assembly's own.\n" + shown);
+            copies += lists.Count(l => l.Key != Key);
+        }
+
+        Assert.IsGreaterThan(0, checkedAssemblies, "Precondition: the solution has assemblies with property lists.");
+        Assert.IsGreaterThan(0, copies, "Precondition: some assembly carries the list of a library it references (tests/Web carries tests/Contract's).");
+    }
+
+    /// <summary>어셈블리를 불러오지 않고 메타데이터만 읽어, 키가 <paramref name="prefix"/>로 시작하는 AssemblyMetadata(키, 값)를 차례대로 돌려준다.</summary>
+    static (string Assembly, List<(string Key, string Value)> Lists) PropertyLists(string path, string prefix)
+    {
+        using var stream = File.OpenRead(path);
+        using var pe = new System.Reflection.PortableExecutable.PEReader(stream);
+        if (!pe.HasMetadata) return ("", []);
+        var reader = System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(pe);
+        if (!reader.IsAssembly) return ("", []);
+        List<(string, string)> lists = [];
+        foreach (var handle in reader.GetAssemblyDefinition().GetCustomAttributes())
+        {
+            var attribute = reader.GetCustomAttribute(handle);
+            if (attribute.Constructor.Kind != System.Reflection.Metadata.HandleKind.MemberReference) continue;
+            var constructor = reader.GetMemberReference((System.Reflection.Metadata.MemberReferenceHandle)attribute.Constructor);
+            if (constructor.Parent.Kind != System.Reflection.Metadata.HandleKind.TypeReference) continue;
+            var type = reader.GetTypeReference((System.Reflection.Metadata.TypeReferenceHandle)constructor.Parent);
+            if (reader.GetString(type.Name) != "AssemblyMetadataAttribute") continue;
+            var value = reader.GetBlobReader(attribute.Value);
+            if (value.ReadUInt16() != 1) continue;
+            var key = value.ReadSerializedString();
+            var text = value.ReadSerializedString();
+            if (key is not null && text is not null && key.StartsWith(prefix, StringComparison.Ordinal)) lists.Add((key, text));
+        }
+
+        return (reader.GetString(reader.GetAssemblyDefinition().Name), lists);
+    }
+
     /// <summary>막지 말아야 할 이웃: property가 없는 라이브러리(엔진을 쓰고 생성기도 돈다)를 참조해도 리포트는 그대로다.</summary>
     [TestMethod]
     [Timeout(300_000, CooperativeCancellation = true)]

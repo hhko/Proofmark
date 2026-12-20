@@ -37,7 +37,7 @@ public sealed class SessionTests
 
     static readonly Regex RunField = new("\"run\":\"[0-9a-f-]{36}\"", RegexOptions.CultureInvariant);
 
-    static CliRun ReportIn(string directory, string session, params string[] flags) => RunCli(["report", "--results", directory, "--session", session, .. flags]);
+    static CliRun ReportIn(string directory, string session, params string[] flags) => Judge(["--results", directory, "--session", session, .. flags]);
 
     /// <summary>세션을 정하고 고른 property들을 돌린다. null이면 환경 변수를 지운다.</summary>
     static void RunIn(string? session, Build build, string directory, IEnumerable<string>? which = null) =>
@@ -540,7 +540,7 @@ public sealed class SessionTests
         using var build = Build.Of([PassingP]);
         RunIn(This, build, directory);
 
-        var run = RunCli("report", "--session", This, "--results", directory);
+        var run = Judge("--session", This, "--results", directory);
 
         Assert.AreEqual(NotProven, run.Verdict(P), run.Stdout + run.Stderr);
         Assert.AreEqual(This, run.Root.GetProperty("session").GetString());
