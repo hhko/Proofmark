@@ -8,3 +8,21 @@
 
 # CI 워크플로와 이 파일
 /.github/ @hhko
+
+# 출시 노트와 출시 기록. NuGet에 올린 노트는 고칠 수 없으므로 메인테이너가 본문을 읽고 승인합니다(#138)
+/releases/ @hhko
+
+# 판정의 기준과 기록(Q470): 출시 기준, 측정 결과, GitHub 설정의 기대값, 라이선스
+/results/ @hhko
+/ssot/release-criteria.json @hhko
+/ssot/github.json @hhko
+/LICENSE @hhko
+
+# 빌드가 막는 범위(Q470): 경고를 오류로 만드는 설정, 규칙의 심각도, SDK 버전
+/Directory.Build.props @hhko
+/.editorconfig @hhko
+/global.json @hhko
+
+# 출시 기준을 재는 장비(Q470)
+/src/engine/benchmarks/ @hhko
+/src/engine/tests/verdict/ @hhko
