@@ -187,16 +187,101 @@ public sealed class OutdatedRedTests
         Assert.AreEqual(2, run.ExitCode, run.Stderr);
     });
 
+    /// <summary>
+    /// 공격(#143, 안내를 그대로 따라 하기): stub을 실패하게 하라고만 하면 흔히 쓰는 NotImplementedException stub도 맞는 답으로 보인다. 그 실패는 단언이
+    /// 반증한 것이 아니라 기록되지 않으므로(`ADR 0023`), 다시 구현하면 같은 무효 안내로 돌아온다. 기록 없음의 안내처럼 단언이 반증해야 한다고 알려야 한다.
+    /// </summary>
+    [TestMethod]
+    public void Outdated_advice_says_that_an_assertion_must_refute_the_stub() => InRepository((results, project) =>
+    {
+        RecordRed(InTestProject(Stub, (Sum, SumBody)), results, project);
+        var first = Judge(InTestProject(Impl, (Sum, SumBody)), results, project);
+
+        var throwing = Judge(OutsideTestProject("throw new NotImplementedException()", (Sum, SumBody)), results, project, "--record");
+        var again = Judge(OutsideTestProject(Impl, (Sum, SumBody)), results, project);
+
+        Assert.AreEqual("failed", throwing.Verdict(Sum), "Precondition: the property fails on the stub, as the advice asks.\n" + throwing.Stdout);
+        Assert.AreEqual("outdated", RedOf(again, Sum), "Precondition: a thrown NotImplementedException is no red, so the old record stays.\n" + again.Stdout);
+        RedAdvice.AssertOutdated(first);
+        StringAssert.Matches(RedAdvice.Outdated(first).Single(), new Regex("assert|refut|wrong value", RegexOptions.IgnoreCase),
+            "Following the advice with a stub that throws leads back to the same advice. It should say that an assertion must refute the property.");
+    });
+
+    /// <summary>
+    /// 공격(#143, 안내를 그대로 따라 하기): 이미 있던 구현에서 얻은 red(retrofit)가 무효가 된 뒤, 안내대로 다시 기록해도 retrofit 표시가 남는다.
+    /// 구현은 여전히 red보다 먼저 있었으므로, 표시가 사라지면 리뷰어는 구현 전에 얻은 red로 읽는다(`ADR 0023`). 안내가 --retrofit을 알리거나, 기록이 앞의 표시를
+    /// 이어받거나 어느 쪽이어도 된다. 안내가 --retrofit을 말하면 이 테스트도 그대로 준다.
+    /// </summary>
+    [TestMethod]
+    public void Following_the_advice_keeps_the_retrofit_mark() => InRepository((results, project) =>
+    {
+        RecordRed(InTestProject(Stub, (Sum, SumBody)), results, project, "--retrofit");
+        var run = Judge(InTestProject(Impl, (Sum, SumBody)), results, project);
+        Assert.AreEqual("outdated", RedOf(run, Sum), run.Stdout);
+        RedAdvice.AssertOutdated(run);
+        string[] advised = RedAdvice.Outdated(run).Single().Contains("--retrofit", StringComparison.Ordinal) ? ["--retrofit"] : [];
+
+        RecordRed(OutsideTestProject(Stub, (Sum, SumBody)), results, project, advised);
+        var proven = Judge(OutsideTestProject(Impl, (Sum, SumBody)), results, project);
+
+        Assert.AreEqual(0, proven.ExitCode, proven.Stderr);
+        Assert.AreEqual("retrofit", RedOf(proven, Sum), "The implementation still came before the red, but the report no longer says so.\n" + proven.Stdout);
+    });
+
+    /// <summary>
+    /// 통과하지 않은 결과(거부, 취소, 실행 안 됨)는 무효인 기록이 있어도 red를 판정하지 않으므로 안내하지 않는다. 실패는
+    /// <see cref="Failing_property_with_an_old_record_gets_no_advice"/>가 본다. 세 property 모두 stub에서 red를 기록했고, 구현이 바뀌어 기록의 해시와 다르다.
+    /// </summary>
+    [TestMethod]
+    public void Properties_that_did_not_pass_get_no_advice() => InRepository((results, project) =>
+    {
+        const string Rejection = "Sample.Advice.Rejection";
+        const string Cancellation = "Sample.Advice.Cancellation";
+        const string Source = $$"""
+            using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+            namespace Built;
+
+            public static class Props
+            {
+                [Proposition(Id = "{{Rejection}}")]
+                public static void P0() => Prop.Check(d => { d.Draw(Gen.Int(1, 9).Where(_ => Order.Add(1, 1) == 0)); Assert.AreEqual(2, Order.Add(1, 1)); });
+
+                [Proposition(Id = "{{Cancellation}}")]
+                public static Task P1() => Prop.CheckAsync((d, t) => { d.Draw(Gen.Int(1, 9)); Assert.AreEqual(2, Order.Add(1, 1)); return Task.CompletedTask; },
+                    null, new System.Threading.CancellationToken(Order.Add(1, 1) == 2));
+
+                [Proposition(Id = "{{Sum}}")]
+                public static void P2() => Prop.Check({{SumBody}});
+            }
+            """;
+        static Build Of(string add) => Build.FromSource([("/repo/tests/Props.cs", Source), ("/repo/tests/Order.cs", Order(add))], [Rejection, Cancellation, Sum]);
+        RecordRed(Of(Stub), results, project);
+        Assert.HasCount(3, Directory.GetFiles(Path.Combine(project, ".proofmark", "red")), "Precondition: every property has a red record.");
+
+        using var build = Of(Impl);
+        build.RunInto(results, [Rejection, Cancellation]);
+        var run = Report(results, project);
+
+        foreach (var (id, verdict) in ((string, string)[])[(Rejection, Rejected), (Cancellation, "cancelled"), (Sum, NotRun)])
+        {
+            Assert.AreEqual(verdict, run.Verdict(id), run.Stdout);
+            Assert.IsNull(RedOf(run, id), run.Stdout);
+        }
+
+        RedAdvice.AssertNone(run);
+    });
+
     static string? RedOf(CliRun run, string id) => run.Entry(id).TryGetProperty("red", out var red) ? red.GetString() : null;
 
     /// <summary>stub 빌드를 돌려 모두 실패하는지 확인하고 red를 기록한다.</summary>
-    static void RecordRed(Build stub, string results, string project)
+    static void RecordRed(Build stub, string results, string project, params string[] flags)
     {
         using (stub)
         {
             foreach (var (id, outcome) in stub.RunInto(results))
                 Assert.IsInstanceOfType<PropertyFailedException>(outcome, $"Precondition: the stub fails {id}.");
-            var run = Report(results, project, "--record");
+            var run = Report(results, project, ["--record", .. flags]);
             Assert.AreEqual(1, run.ExitCode, run.Stderr);
             StringAssert.Contains(run.Stderr, "wrote ", "Precondition: the red is recorded.");
         }
