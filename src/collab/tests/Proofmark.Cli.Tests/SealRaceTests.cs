@@ -35,6 +35,9 @@ public sealed class SealRaceTests
     const string FailsKey = "proofmark-seal-race-fails";
     const string ChildVariable = "PROOFMARK_TEST_SEAL_RACE_CHILD";
 
+    /// <summary>.NET이 Unix에서 FileShare를 flock으로 옮기지 않게 하는 런타임 설정.</summary>
+    const string LockingVariable = "DOTNET_SYSTEM_IO_DISABLEFILELOCKING";
+
     /// <summary>늦은 실행의 쓰기 가운데 멈출 것: 처음(시작했다는 기록)과 마지막(실패).</summary>
     const string FirstWrite = "first write";
     const string LastWrite = "last write";
@@ -69,17 +72,20 @@ public sealed class SealRaceTests
     /// <item>last write: 늦은 실행의 실패가 멈춘다. 판정은 실패이고 1이다.</item>
     /// </list>
     /// 둘 다 판정한 뒤에는 결과 폴더의 결과와 목록이 바이트까지 그대로이고, 늦은 호스트가 봉인한 뒤에 시작한 실행은 크게 실패한다.
+    /// 늦은 호스트가 .NET의 파일 잠금을 껐어도(<c>DOTNET_SYSTEM_IO_DISABLEFILELOCKING</c>, NFS 등에서 쓰는 설정) 같다. Windows에서는 이 설정이 공유 모드를
+    /// 바꾸지 않고, Unix에서는 flock을 걸지 않는다.
     /// </summary>
     [TestMethod]
     [Timeout(600_000, CooperativeCancellation = true)]
     [DataRow(FirstWrite, DisplayName = "the first write of a late run waits out the seal")]
     [DataRow(LastWrite, DisplayName = "the last write of a late run waits out the seal")]
-    public void Write_admitted_before_the_seal_is_in_the_verdict(string paused)
+    [DataRow(LastWrite, true, DisplayName = "the last write of a late run waits out the seal without .NET file locking")]
+    public void Write_admitted_before_the_seal_is_in_the_verdict(string paused, bool unlocked = false)
     {
         var results = NewDirectory();
         var project = Directory.CreateTempSubdirectory("proofmark-project-");
         var meeting = NewDirectory();
-        var session = "seal race " + paused;
+        var session = "seal race " + paused + (unlocked ? " unlocked" : "");
         var red = session + " red";
         try
         {
@@ -109,6 +115,7 @@ public sealed class SealRaceTests
                 [ChildVariable] = string.Join('|', paused, session, meeting.FullName),
                 [ResultsVariable] = results.FullName,
                 [ReplayVariable] = null,
+                [LockingVariable] = unlocked ? "1" : null,
             }));
             var go = Path.Combine(meeting.FullName, "go");
             try
