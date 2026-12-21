@@ -217,6 +217,9 @@ internal static class ResultFiles
     /// <summary>
     /// 아직 없는 이름으로 파일 하나를 만들고 그 경로를 돌려준다. 있는 이름 위에는 쓰지 않으므로, 두 프로세스가 같은 이름을 고르면 하나는 다음 번호로 간다.
     /// 세션이 없으면 앞의 세션 없는 파일과 바꿔 넣는다.
+    /// 이름은 먼저 빈 파일로 잡고(<see cref="Reserve"/>) 그 위에 바꿔 넣는다. 덮어쓰지 않는 File.Move는 Linux에서 원자적이지 않다. 두 프로세스가 같은
+    /// 이름으로 동시에 옮기면 둘 다 성공하고 뒤의 것이 앞의 것을 덮는다(WSL에서 3000번 중 810번). 이름이 같은 두 어셈블리가 함께 돌면 한쪽 목록이 사라져,
+    /// 돌아서 통과한 property가 not-run이 됐다(PR #216의 coverage CI). 파일을 새로만 여는 것(FileMode.CreateNew, O_EXCL)은 원자적이다(같은 시험에서 0번).
     /// </summary>
     public static string Create(string folder, string key, string suffix, byte[] bytes, string? session)
     {
@@ -230,11 +233,26 @@ internal static class ResultFiles
 
         var number = taken.Select(path => ResultFormat.PartsOf(Path.GetFileName(path), suffix).Number).DefaultIfEmpty(0).Max() + 1;
         var created = Path.Combine(folder, ResultFormat.FileName(key, session, number, suffix));
-        WithTemporary(created, bytes, temporary =>
-        {
-            while (!Move(temporary, created, overwrite: false)) created = Path.Combine(folder, ResultFormat.FileName(key, session, ++number, suffix));
-        });
+        while (!Reserve(created)) created = Path.Combine(folder, ResultFormat.FileName(key, session, ++number, suffix));
+        Replace(created, bytes);
         return created;
+    }
+
+    /// <summary>
+    /// 이름 하나를 빈 파일로 잡는다. 이미 있으면(파일이든 폴더든) 잡지 않고 false를 돌려준다. 두 프로세스가 같은 이름을 잡으려 하면 하나만 잡는다.
+    /// 잡은 뒤 내용을 바꿔 넣기 전에 프로세스가 죽으면 빈 파일이 남는다. 리포트는 그것을 읽지 못하는 파일로 알리고 판정하지 않는다(65).
+    /// </summary>
+    static bool Reserve(string path)
+    {
+        try
+        {
+            using (new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { }
+            return true;
+        }
+        catch (Exception error) when ((error is IOException or UnauthorizedAccessException) && (File.Exists(path) || Directory.Exists(path)))
+        {
+            return false;
+        }
     }
 
     static void WithTemporary(string path, byte[] bytes, Action<string> move)
