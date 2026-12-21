@@ -58,11 +58,18 @@ internal static class TestCommand
     /// <summary>
     /// 결과 폴더 <paramref name="results"/>의 세션 <paramref name="session"/>을 봉인한다(Q507, <see cref="ResultFormat.SealName"/>). 폴더가 없으면 만든다.
     /// 이미 봉인했으면 그대로 둔다. 임시 파일에 쓰고 없는 이름으로만 옮기므로, 읽는 쪽은 쓰다 만 봉인을 보지 않는다. 쓰지 못하면 던진다.
+    /// 봉인한 뒤에는 봉인 전에 들어간 쓰기가 끝나기를 기다린다(#214, <see cref="ResultFormat.AwaitWrites"/>). 그래서 돌아온 뒤 읽는 폴더가 그 세션의 전부다.
+    /// <see cref="ResultFormat.WriteWait"/> 안에 끝나지 않는 쓰기가 있으면 <see cref="IOException"/>을 던지고, proofmark test는 판정하지 않는다.
     /// </summary>
     internal static void Seal(string results, string session)
     {
         var folder = Path.GetFullPath(results);
-        if (ResultFormat.Sealed(folder, session)) return;
+        if (!ResultFormat.Sealed(folder, session)) CreateSeal(folder, session);
+        ResultFormat.AwaitWrites(folder, session, ResultFormat.WriteWait);
+    }
+
+    static void CreateSeal(string folder, string session)
+    {
         Directory.CreateDirectory(folder);
         var seal = Path.Combine(folder, ResultFormat.SealName(session));
         var temporary = ResultFormat.Temporary(seal);
