@@ -141,8 +141,152 @@ public sealed class KeptResultsCommandTests
     [Timeout(300_000, CooperativeCancellation = true)]
     [DataRow("Far", Far, DisplayName = "referenced through a library without properties")]
     [DataRow("Bare", Bare, DisplayName = "referenced but no type of it is used")]
-    public void Library_referenced_out_of_sight_is_not_run(string project, string own) =>
-        AssertLibraryIsNotRun(own, Test([], "--", "--project", Project(project), "--no-build"));
+    public void Library_referenced_out_of_sight_is_not_run(string project, string own)
+    {
+        var run = Test([], "--", "--project", Project(project), "--no-build");
+        try
+        {
+            AssertLibraryIsNotRun(own, run);
+        }
+        catch (AssertFailedException failure)
+        {
+            // 진단만 한다(macOS에서만 실패한 Far 행). 단언은 그대로이고, 통과하면 아무것도 더 하지 않는다.
+            throw new AssertFailedException(failure.Message + "\n\n" + Explain(project), failure);
+        }
+    }
+
+    /// <summary>
+    /// 실패한 행을 설명한다. 테스트 어셈블리가 참조한 라이브러리 목록을 싣지 않은 까닭을 CI 로그에서 찾으려는 진단이다. 임시 폴더의 실제 경로, 그 프로젝트의
+    /// 컴파일이 받는 참조(MSBuild가 계산한 것), 출력 폴더와 Contract의 참조 어셈블리에 실린 Proofmark 메타데이터, 같은 호출을 결과 폴더를 남겨 다시 돌린 목록을
+    /// 보인다. 부분마다 실패해도 다음 부분으로 간다.
+    /// </summary>
+    static string Explain(string project)
+    {
+        var text = new StringBuilder("---- diagnostics for ").Append(project).Append(" ----\n");
+        void Part(string title, Action<StringBuilder> body)
+        {
+            text.Append("== ").Append(title).Append('\n');
+            try
+            {
+                body(text);
+            }
+            catch (Exception error)
+            {
+                text.Append("(failed: ").Append(error.GetType().Name).Append(": ").Append(error.Message).Append(")\n");
+            }
+        }
+
+        Part("temporary root", t =>
+        {
+            t.Append("root: ").Append(root.FullName).Append('\n');
+            t.Append("Path.GetTempPath(): ").Append(Path.GetTempPath()).Append('\n');
+            t.Append("TMPDIR: ").Append(Environment.GetEnvironmentVariable("TMPDIR")).Append('\n');
+            if (!OperatingSystem.IsWindows())
+            {
+                var (_, stdout, stderr) = Process("sh", ["-c", "cd \"$1\" && pwd -P", "sh", root.FullName]);
+                t.Append("pwd -P: ").Append(Encoding.UTF8.GetString(stdout).Trim()).Append(stderr.Trim()).Append('\n');
+            }
+        });
+
+        Part("references MSBuild gives the compilation", t =>
+        {
+            var (exitCode, stdout, stderr) = Process("dotnet",
+            [
+                "msbuild", Path.Combine(Project(project), project + ".csproj"), "-nologo", "-t:FindReferenceAssembliesForReferences", "-p:BuildProjectReferences=false",
+                "-getItem:ReferencePathWithRefAssemblies", "-getItem:ProjectReference", "-getProperty:MSBuildProjectDirectory",
+                "-getProperty:DisableTransitiveProjectReferences", "-getProperty:ProjectAssetsFile",
+            ], new Dictionary<string, string?> { [SessionVariable] = null, [ResultsVariable] = null }, root.FullName);
+            t.Append("exit code ").Append(exitCode).Append('\n');
+            var json = Encoding.UTF8.GetString(stdout);
+            try
+            {
+                using var document = System.Text.Json.JsonDocument.Parse(json);
+                foreach (var property in document.RootElement.GetProperty("Properties").EnumerateObject())
+                    t.Append(property.Name).Append(" = ").Append(property.Value.GetString()).Append('\n');
+                foreach (var kind in (string[])["ProjectReference", "ReferencePathWithRefAssemblies"])
+                {
+                    var items = document.RootElement.GetProperty("Items").GetProperty(kind).EnumerateArray().Select(i => i.GetProperty("Identity").GetString() ?? "").ToList();
+                    t.Append(kind).Append(": ").Append(items.Count).Append(" items; outside the SDK and NuGet:\n");
+                    foreach (var item in items.Where(i => Path.GetFileName(i).StartsWith("Shop.", StringComparison.Ordinal) || i.EndsWith(".csproj", StringComparison.Ordinal)
+                                 || Path.GetFileName(i).StartsWith("Proofmark", StringComparison.Ordinal)))
+                        t.Append("  ").Append(item).Append('\n');
+                }
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                t.Append(json).Append('\n');
+            }
+
+            t.Append(stderr);
+        });
+
+        Part("Proofmark metadata in the built assemblies", t =>
+        {
+            var output = Path.Combine(Project(project), "bin", "Debug", "net11.0");
+            var contract = Path.Combine(Project("Contract"), "obj");
+            List<string> files =
+            [
+                .. Directory.Exists(output) ? Directory.GetFiles(output, "Shop.*.dll") : [],
+                .. Directory.Exists(contract) ? Directory.GetFiles(contract, "Shop.Contract.dll", SearchOption.AllDirectories) : [],
+            ];
+            foreach (var file in files.Order(StringComparer.Ordinal)) Describe(t, file);
+        });
+
+        Part("results of the same call, kept", t =>
+        {
+            var results = NewDirectory();
+            try
+            {
+                var again = Test([], "--results", results.FullName, "--", "--project", Project(project), "--no-build");
+                t.Append("exit code ").Append(again.ExitCode).Append('\n');
+                foreach (var file in results.GetFiles().OrderBy(f => f.Name, StringComparer.Ordinal))
+                {
+                    t.Append(file.Name).Append(" (").Append(file.Length).Append(" bytes)\n");
+                    if (file.Name.EndsWith(".ids.json", StringComparison.Ordinal)) t.Append("  ").Append(File.ReadAllText(file.FullName).Trim()).Append('\n');
+                }
+            }
+            finally
+            {
+                Delete(results);
+            }
+        });
+
+        return text.ToString();
+    }
+
+    /// <summary>어셈블리 하나의 Proofmark AssemblyMetadata(키와 값)와, "Shop."을 담은 사용자 문자열(생성된 코드가 엔진에 넘기는 라이브러리 목록 등).</summary>
+    static void Describe(StringBuilder text, string file)
+    {
+        text.Append(file).Append('\n');
+        using var stream = File.OpenRead(file);
+        using var pe = new System.Reflection.PortableExecutable.PEReader(stream);
+        var reader = System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(pe);
+        foreach (var handle in reader.GetAssemblyDefinition().GetCustomAttributes())
+        {
+            var attribute = reader.GetCustomAttribute(handle);
+            if (attribute.Constructor.Kind != System.Reflection.Metadata.HandleKind.MemberReference) continue;
+            var parent = reader.GetMemberReference((System.Reflection.Metadata.MemberReferenceHandle)attribute.Constructor).Parent;
+            if (parent.Kind != System.Reflection.Metadata.HandleKind.TypeReference
+                || reader.GetString(reader.GetTypeReference((System.Reflection.Metadata.TypeReferenceHandle)parent).Name) != "AssemblyMetadataAttribute") continue;
+            var blob = reader.GetBlobReader(attribute.Value);
+            if (blob.ReadUInt16() != 1) continue;
+            var key = blob.ReadSerializedString();
+            var value = blob.ReadSerializedString();
+            if (key?.StartsWith("Proofmark", StringComparison.Ordinal) != true) continue;
+            text.Append("  metadata ").Append(Shown(key)).Append(" = ").Append(Shown(value)).Append('\n');
+        }
+
+        var strings = System.Reflection.Metadata.Ecma335.MetadataTokens.UserStringHandle(1);
+        while (System.Reflection.Metadata.Ecma335.MetadataReaderExtensions.GetHeapSize(reader, System.Reflection.Metadata.Ecma335.HeapIndex.UserString) > 1 && !strings.IsNil)
+        {
+            var value = reader.GetUserString(strings);
+            if (value.Contains("Shop.", StringComparison.Ordinal)) text.Append("  string ").Append(Shown(value)).Append('\n');
+            strings = System.Reflection.Metadata.Ecma335.MetadataReaderExtensions.GetNextHandle(reader, strings);
+        }
+
+        static string Shown(string? value) => value is null ? "(null)" : value.Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("\n", "\\n", StringComparison.Ordinal).Replace("\0", "\\0", StringComparison.Ordinal).Replace("\t", "\\t", StringComparison.Ordinal);
+    }
 
     static void AssertLibraryIsNotRun(string own, CliRun run)
     {
