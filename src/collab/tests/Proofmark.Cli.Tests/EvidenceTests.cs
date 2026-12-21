@@ -375,7 +375,8 @@ public sealed class EvidenceTests
     /// <summary>
     /// 거짓 초록. 제품 메서드의 본문만 바뀌면 테스트 어셈블리는 제품의 공개 모양만 보므로, 결정적 빌드에서 MVID가 그대로다.
     /// 그 뒤 그 property를 건너뛴 필터 실행의 리포트가 바뀌기 전의 통과를 증거로 세면, 지금 제품에서 실패하는 property가 0으로 끝난다.
-    /// Q387: 이번 실행에서 돌지 않은 property는 남은 작업이므로, 건너뛴 property는 not-run이고 리포트는 2다.
+    /// Q387: 이번 실행에서 돌지 않은 property는 남은 작업이므로, 건너뛴 property는 not-run이고 리포트는 2다. Q504가 "마지막 실행만 센다"를 없앤 뒤로는
+    /// 두 실행을 가르는 것이 세션뿐이다(Q507: proofmark test 한 번이 세션 하나). 그래서 고친 뒤의 실행은 새 세션이다(<see cref="ShopBuild.RunInto"/>).
     /// </summary>
     [TestMethod]
     public void Pass_from_before_a_product_body_change_is_not_evidence()
@@ -474,7 +475,11 @@ public sealed class EvidenceTests
             return new(context, tests, context.Product.ManifestModule.ModuleVersionId);
         }
 
-        public void RunInto(string directory, IEnumerable<string> which) =>
+        /// <summary>
+        /// 고른 property를 그 폴더의 세션(<see cref="Harness.InSession"/>)으로 돌린다. 작업대가 판정한 폴더에 다시 돌리면 새 세션이다. proofmark test 한 번이
+        /// 세션 하나이고(Q507), 판정한 세션은 봉인되어 결과가 늘지 않는 것과 같다.
+        /// </summary>
+        public void RunInto(string directory, IEnumerable<string> which) => InSession(directory, () =>
             WithVariable(ResultsVariable, directory, () =>
             {
                 foreach (var id in which)
@@ -490,7 +495,7 @@ public sealed class EvidenceTests
                         Outcomes[id] = wrapped.InnerException;
                     }
                 }
-            });
+            }));
 
         public void Dispose() => context.Unload();
 
