@@ -165,6 +165,52 @@ public sealed class KeptResultsCommandTests
     }
 
     /// <summary>
+    /// CI를 테스트 프로젝트마다 나눠 돌린다(머신마다 <c>proofmark test -- --project &lt;그 프로젝트&gt;</c>, 결과 폴더도 따로). Shop.slnx의 세 프로젝트는 저마다
+    /// 제 property를 모두 돌리고, Web은 참조한 계약 라이브러리의 property도 제 픽스처로 돌리므로 셋 다 0이다. 한계(Q490): 참조한 라이브러리의 property를
+    /// 그 호출에서 아무도 돌리지 않으면 not-run이고 2다. 다른 머신이 그 라이브러리를 돌렸어도 그렇다(Bare). 같은 호출에 그것을 돌리는 프로젝트를 함께 두면
+    /// 0이다(<see cref="Library_that_passed_in_one_test_project_is_proven_although_another_only_references_it"/>). 출시 노트의 "프로젝트 단위로만 나눌 수
+    /// 있다"가 참인 범위다.
+    /// </summary>
+    [TestMethod]
+    [Timeout(600_000, CooperativeCancellation = true)]
+    public void Shards_split_by_project_end_with_0_unless_a_referenced_property_library_runs_elsewhere()
+    {
+        foreach (var (project, ids) in ((string, string[])[])[("Api", [Api]), ("Web", [Contract, Web]), ("Multi", MultiIds)])
+        {
+            var shard = Test([], "--", "--project", Project(project), "--no-build");
+
+            var shown = $"{project}: {shard.Stdout}{shard.Stderr}";
+            CollectionAssert.AreEqual(ids.Order(StringComparer.Ordinal).ToList(), shard.Ids, shown);
+            foreach (var id in shard.Ids) Assert.AreEqual(Proven, shard.Verdict(id), shown);
+            Assert.AreEqual(0, shard.ExitCode, shown);
+        }
+
+        var bare = Test([], "--", "--project", Project("Bare"), "--no-build");
+
+        Assert.AreEqual(Proven, bare.Verdict(Bare), bare.Stdout + bare.Stderr);
+        Assert.AreEqual(NotRun, bare.Verdict(Contract), "The Web shard ran the contract library, but not in this call.\n" + bare.Stdout + bare.Stderr);
+        Assert.AreEqual(2, bare.ExitCode, bare.Stderr);
+    }
+
+    /// <summary>
+    /// 한 프로젝트를 필터로 나눠 돌린다(머신마다 다른 클래스). 어느 조각도 0이 아니다. 그 호출이 불러온 어셈블리의 property 가운데 돌지 않은 것은 not-run이고,
+    /// 조각을 합치지 않는다(Q441).
+    /// </summary>
+    [TestMethod]
+    [Timeout(600_000, CooperativeCancellation = true)]
+    [DataRow("SteadyProperties", Steady, Shaky)]
+    [DataRow("ShakyProperties", Shaky, Steady)]
+    public void Shard_of_one_project_split_by_filter_ends_with_2(string type, string ran, string skipped)
+    {
+        var shard = Test([], "--", "--project", Project("Retry"), "--no-build", "--filter", "FullyQualifiedName~" + type);
+
+        var shown = shard.Stdout + shard.Stderr;
+        Assert.AreEqual(Proven, shard.Verdict(ran), shown);
+        Assert.AreEqual(NotRun, shard.Verdict(skipped), shown);
+        Assert.AreEqual(2, shard.ExitCode, shown);
+    }
+
+    /// <summary>
     /// 두 프레임워크로 빌드한 라이브러리. Web이 net11.0 빌드를 돌려 통과했고, Desk는 net11.0-windows 빌드를 참조만 한다. 그 빌드의 property는 아무도 돌리지
     /// 않았으므로 not-run이고 2다. 프레임워크가 다르면 그 안의 코드(#if)도, 부르는 API의 동작도 다를 수 있다. 테스트 프로젝트의 두 빌드 가운데 하나만 돈 것도
     /// not-run이다(Q491). 여기서만 증명됨이라 하면 돌지 않은 빌드를 아무도 모른다. Library_that_passed_in_one_test_project는 같은 빌드를 함께 쓰는 경우다.
