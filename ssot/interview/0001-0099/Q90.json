@@ -1,0 +1,31 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 90,
+  "date": "2026-12-09",
+  "title": "property ID의 기본값과 고정 방법",
+  "question": "property의 ID를 무엇으로 할까?",
+  "decision": "컴파일할 때 잡은 이름을 기본값으로 하고 사용자가 고정할 수 있게 하며, 고정하는 방법은 뒤에 Q268이 정했다.",
+  "by": "maintainer",
+  "topic": "증거와 판정",
+  "background": "property ID는 회귀 기억, 리포트, [Covers]가 모두 가리키는 키라서 0.1 엔진 API 전에 정해야 했다. 메서드 이름을 그대로 쓰면 이름을 바꿀 때 기록이 끊기고, 사람이 매번 직접 쓰게 하면 빠뜨리거나 지어내기 쉬웠다.",
+  "options": [
+    {
+      "text": "네임스페이스, 클래스, 메서드의 전체 이름을 쓴다.",
+      "chosen": false,
+      "why": "메서드 이름만 바꿔도 회귀 기억이 끊긴다."
+    },
+    {
+      "text": "Prop.Check에 slug를 매번 직접 쓴다.",
+      "chosen": false,
+      "why": "쓸 것이 늘고 LLM이 빠뜨리거나 지어내기 쉽다."
+    },
+    {
+      "text": "컴파일할 때 소스 생성기가 잡은 이름을 기본값으로 하고, 원하면 [PropertyId]로 고정한다.",
+      "chosen": true,
+      "why": "작성 부담이 없고 리플렉션을 쓰지 않아 AOT 원칙을 지킨다."
+    }
+  ],
+  "recommended": "컴파일할 때 잡은 이름을 기본값으로 하고 속성으로 고정할 수 있게 한다.",
+  "followed": true,
+  "reason": "이름을 바꾸면 기억 파일의 주인이 없다는 stale 보고로 드러나고, 그때 ID를 고정하면 된다."
+}

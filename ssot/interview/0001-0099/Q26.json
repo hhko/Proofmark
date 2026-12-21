@@ -1,0 +1,26 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 26,
+  "date": "2026-12-08",
+  "title": "추적 기능이 생기면 자기 적용 시작",
+  "question": "Proofmark를 자기 저장소에 언제부터 적용할까?",
+  "decision": "요구사항 추적 기능이 생기는 때부터 적용한다.",
+  "by": "maintainer",
+  "topic": "미션과 범위",
+  "round": 25,
+  "background": "Proofmark의 요구사항을 Proofmark 형식으로 쓰고 추적하는 자기 적용을 언제 시작할지 정해야 했다. 로드맵 초안은 이를 1.0 기준에만 넣어 두었다.",
+  "options": [
+    {
+      "text": "추적 기능이 생기는 0.3부터 시작하고 1.0 기준도 요구사항으로 옮긴다.",
+      "chosen": true,
+      "why": "출시 판정까지 Proofmark가 하게 되어 미션을 직접 증명한다."
+    },
+    {
+      "text": "1.0 기준에만 넣는다.",
+      "chosen": false
+    }
+  ],
+  "recommended": "0.3에서 추적 기능이 생기는 즉시 시작한다.",
+  "followed": true,
+  "reason": "자기 제품으로 출시를 판정하는 것이 미션을 증명하는 가장 강한 방법이라고 보았다."
+}

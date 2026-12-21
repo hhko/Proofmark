@@ -1,0 +1,26 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 370,
+  "date": "2026-12-16",
+  "milestone": "0.1.0",
+  "title": "async void [Proposition] 메서드 금지",
+  "question": "async void [Proposition] 메서드를 막을까?",
+  "decision": "빌드 오류로 막는다.",
+  "by": "maintainer",
+  "topic": "빌드 진단",
+  "round": 367,
+  "related": [
+    369
+  ],
+  "background": "`async void` 메서드는 부른 쪽이 실패를 볼 수 없다. `[Proposition]` 메서드가 이 형태면 테스트 프레임워크가 property의 실패를 알 수 없다.",
+  "options": [
+    {
+      "text": "`async void` `[Proposition]`을 빌드 오류로 막는다.",
+      "chosen": true,
+      "why": "async 람다를 `Prop.Check`에 넘기는 경우처럼 실패를 관찰할 수 없다."
+    }
+  ],
+  "recommended": "빌드 오류로 막는다.",
+  "followed": true,
+  "reason": "테스트 프레임워크가 실패를 보지 못한다."
+}

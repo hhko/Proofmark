@@ -1,0 +1,29 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 306,
+  "date": "2026-12-14",
+  "milestone": "0.1.0",
+  "title": "이슈 폼 둘과 빈 이슈 허용",
+  "question": "이슈 양식과 Discussions를 어떻게 둘까?",
+  "decision": "버그와 제안 양식 둘을 두고 빈 이슈를 허용하며 Discussions는 끈다.",
+  "by": "maintainer",
+  "topic": "GitHub와 협업",
+  "round": 305,
+  "background": "이슈를 바깥에서 들어오는 입력 창구로 쓰기로 하면서, 어떤 양식으로 신고와 제안과 질문을 받을지 정해야 했다. 이슈 폼은 공개 저장소에서 필수 칸을 강제할 수 있다.",
+  "options": [
+    {
+      "text": "버그 폼과 제안 폼을 두고, 질문과 그 밖의 것은 빈 이슈로 받으며, Discussions는 켜지 않는다.",
+      "chosen": true,
+      "why": "채널을 하나 더 두면 혼자 운영하기 어렵다."
+    }
+  ],
+  "recommended": "폼 둘에 빈 이슈를 허용하고 Discussions는 끈 채로 둔다.",
+  "followed": true,
+  "reason": "버그 폼에서 재현 토큰이나 seed를 받아 제품의 결정성을 신고에 쓰고, 채널 수는 혼자 운영할 수 있는 만큼만 둔다.",
+  "pulls": [
+    28
+  ],
+  "files": [
+    ".github/ISSUE_TEMPLATE"
+  ]
+}

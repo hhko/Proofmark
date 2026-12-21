@@ -1,0 +1,22 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 56,
+  "date": "2026-12-08",
+  "title": "ADR 번호와 머리말, 수정 규칙",
+  "question": "ADR의 이름과 머리말을 어떻게 할까?",
+  "decision": "NNNN-slug로 쓰고 번호는 병합 직전에 주기로 했으며, 머리말 필드는 뒤에 Q77과 Q79가 바꿨다.",
+  "by": "maintainer",
+  "topic": "저장소 운영",
+  "round": 54,
+  "background": "ADR을 순번에서 slug로 바꾸자는 제안은 독립 반박을 거치며 순번의 가치가 인정되어 유지하는 쪽으로 바뀌었다. 장기 운영 점검에서는 ADR이 쌓이면 현재 결정을 찾으려고 대체 사슬을 따라가야 하고, 같은 날 본문을 고치는 관행이 기록의 신뢰를 떨어뜨린다는 문제가 나왔다.",
+  "options": [
+    {
+      "text": "NNNN-slug.md를 유지하고 번호는 병합 직전에 받으며, Status, Topics, Superseded-by 필드와 주제별 색인을 두고 뜻을 바꾸는 수정은 병합 전까지만 허용한다.",
+      "chosen": true,
+      "why": "말로 부르기 쉽고 MADR과 호환되며, 번호가 결정의 순서를 보여 준다."
+    }
+  ],
+  "recommended": "순번을 유지하고 병합 직전에 번호를 주며, 상태와 주제 필드를 더한다.",
+  "followed": true,
+  "reason": "ADR은 드물게 만들고 병합이 한 줄로 일어나므로 병합 직전에 번호를 줄 수 있다. 현재 결정은 생성한 색인에서 찾게 한다."
+}

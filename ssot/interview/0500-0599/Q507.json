@@ -1,0 +1,38 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 507,
+  "date": "2026-12-21",
+  "milestone": "0.1.0",
+  "title": "봉인한 세션",
+  "question": "손으로 정한 세션 값을 다시 써서 고치기 전의 통과를 증거로 삼는 길을 어떻게 막을까?",
+  "decision": "증명됨과 종료 코드 0은 `proofmark test`만 낸다. 새 세션을 열어 실행하고 봉인한 뒤 판정한다. report는 봉인한 세션만 다시 보고, 증명됨과 0은 내지 않는다. 엔진은 봉인한 세션에 결과를 더하지 않고 크게 실패한다.",
+  "by": "maintainer",
+  "topic": "증거와 판정",
+  "background": "세션 값을 손으로 정하면 고친 뒤에도 고치기 전의 통과가 섞여 0이 나오는 경우가 넷 있었다. 처음 권고는 report를 없애는 것이었는데, 메인테이너가 그 대가를 받아들이지 말고 돌파하라고 했다.",
+  "options": [
+    {
+      "text": "report를 없앤다",
+      "chosen": false
+    },
+    {
+      "text": "봉인한 세션만 report가 다시 본다",
+      "chosen": true
+    },
+    {
+      "text": "그대로 둔다",
+      "chosen": false
+    }
+  ],
+  "recommended": "봉인한 세션만 report가 다시 본다",
+  "followed": true,
+  "reason": "이번 실행의 경계는 테스트를 돌린 쪽만 알고, 봉인하면 그 경계를 엔진도 지킨다.",
+  "related": [
+    444,
+    504
+  ],
+  "issues": [
+    187,
+    208,
+    209
+  ]
+}

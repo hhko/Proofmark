@@ -1,0 +1,22 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 4,
+  "date": "2026-12-08",
+  "title": "AI 사용을 거부한 jqwik 소스 삭제",
+  "question": "AI 에이전트의 사용을 원하지 않는다고 밝힌 jqwik의 소스를 참조로 둘까?",
+  "decision": "참조 소스, 색인, 목록에서 지운다.",
+  "by": "maintainer",
+  "topic": "저장소 운영",
+  "round": 1,
+  "background": "참조용으로 내려받은 PBT 라이브러리 가운데 jqwik의 저작자는 AI 사용을 원하지 않는다고 밝혔다. 분석에서는 이미 뺐지만 소스와 코드 색인에는 남아 있었다.",
+  "options": [
+    {
+      "text": "참조 소스, 색인, 목록에서 지우고 제외한 이유만 문서에 남긴다.",
+      "chosen": true,
+      "why": "남겨 두면 에이전트가 색인 검색으로 참조할 위험이 있다."
+    }
+  ],
+  "recommended": "참조 소스, 색인, 목록에서 삭제한다.",
+  "followed": true,
+  "reason": "저작자의 뜻을 따르고, 나중에 에이전트가 색인 검색으로 그 소스를 참조하는 일을 막는다."
+}

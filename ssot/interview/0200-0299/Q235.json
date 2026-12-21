@@ -1,0 +1,23 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 235,
+  "date": "2026-12-10",
+  "milestone": "0.1.0",
+  "title": "취소 토큰 자리와 호스트 병렬 실행 명시",
+  "question": "취소 토큰과 호스트의 병렬 실행을 결정성 기준에 넣을까?",
+  "decision": "넣는다.",
+  "by": "maintainer",
+  "topic": "엔진",
+  "round": 231,
+  "background": "프레임워크마다 취소 토큰을 주는 방법이 다르고, TUnit은 테스트를 기본으로 병렬 실행한다. 진입점 시그니처와 결정성 기준에는 이런 호스트의 차이가 반영되어 있지 않았다.",
+  "options": [
+    {
+      "text": "비동기 진입점이 CancellationToken을 받게 하고, det.no-ambient 기준에 호스트의 병렬 실행과 테스트 순서 무작위화를 넣는다",
+      "chosen": true,
+      "why": "seed가 property ID의 해시이므로 호스트의 실행 순서가 달라도 결과가 같아야 한다"
+    }
+  ],
+  "recommended": "취소 자리를 미리 두고 호스트의 병렬 실행을 결정성 기준에 명시하며, 재시도가 가리는 비결정성은 0.5의 flaky 진단에서 다룬다",
+  "followed": true,
+  "reason": "취소를 나중에 더하면 API가 깨진다."
+}

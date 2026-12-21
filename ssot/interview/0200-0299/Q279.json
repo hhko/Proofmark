@@ -1,0 +1,34 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 279,
+  "date": "2026-12-14",
+  "milestone": "0.1.0",
+  "title": "NuGet 인증은 신뢰 게시로",
+  "question": "NuGet에 어떻게 인증할까?",
+  "decision": "신뢰 게시(OIDC)를 쓰고 API 키를 두지 않는다.",
+  "by": "maintainer",
+  "topic": "출시와 패키지",
+  "round": 278,
+  "background": "NuGet에 배포하려면 워크플로가 인증할 방법이 필요했다. 조사해 보니 GitHub OIDC로 1시간짜리 키를 받는 신뢰 게시가 있었고, 새로 만드는 API 키는 최대 30일만 유효했다.",
+  "options": [
+    {
+      "text": "신뢰 게시(OIDC)를 쓰고, 정책을 저장소와 release.yml과 environment release에 묶는다.",
+      "chosen": true,
+      "why": "저장소에 비밀 키를 두지 않는다."
+    },
+    {
+      "text": "API 키를 저장소의 secret으로 둔다.",
+      "chosen": false,
+      "why": "최대 30일마다 갱신해야 한다."
+    }
+  ],
+  "recommended": "신뢰 게시를 쓰고, 첫 배포가 OIDC로 실패하면 그 한 번만 임시 키를 쓰는 대비책을 적어 둔다.",
+  "followed": true,
+  "reason": "비밀 키를 보관하거나 주기적으로 갱신할 필요가 없다.",
+  "pulls": [
+    26
+  ],
+  "adrs": [
+    "0021"
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 350,
+  "date": "2026-12-16",
+  "milestone": "0.1.0",
+  "title": "유사성 검토 명세는 마일스톤 끝에",
+  "question": "유사성 검토 명세를 언제 만들까?",
+  "decision": "마일스톤을 닫을 때 만든다.",
+  "by": "maintainer",
+  "topic": "저장소 운영",
+  "round": 344,
+  "amends": [
+    341
+  ],
+  "related": [
+    344
+  ],
+  "background": "유사성 검토를 에이전트 명세로 옮기기로 했지만, 거버넌스 동결 중에는 규칙 문장만 넣고 명세는 나중에 만들기로 방향이 바뀌었다. 이 명세도 함께 미룰지 물었다.",
+  "options": [
+    {
+      "text": "유사성 검토 명세도 마일스톤을 닫을 때 다른 명세들과 함께 만든다.",
+      "chosen": true,
+      "why": "지금의 즉석 지시문으로도 검토가 잘 돌아간다."
+    }
+  ],
+  "recommended": "마일스톤을 닫을 때로 미룬다.",
+  "followed": true,
+  "reason": "급하지 않으므로 다른 명세들과 함께 만든다.",
+  "issues": [
+    73
+  ],
+  "pulls": [
+    74
+  ]
+}

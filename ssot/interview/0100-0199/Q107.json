@@ -1,0 +1,35 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 107,
+  "date": "2026-12-09",
+  "title": "property 진입점은 속성과 Prop.Check",
+  "question": "property의 실행 진입점을 어떻게 표시할까?",
+  "decision": "테스트 메서드에 특성을 붙이고 그 안에서 Prop.Check를 부른다. 특성의 이름은 뒤에 [Proposition]으로 정했다.",
+  "by": "maintainer",
+  "topic": "엔진",
+  "related": [
+    95
+  ],
+  "background": "property ID를 소스 생성기가 잡기로 했으므로 생성기가 property를 찾을 표시가 필요했다. 테스트 프레임워크에 묶이지 않고 실패하면 예외를 던진다는 결정은 그대로 지켜야 했다.",
+  "options": [
+    {
+      "text": "테스트 메서드에 [Property] 속성을 붙이고 안에서 Prop.Check를 부른다.",
+      "chosen": true,
+      "why": "표시가 눈에 보이고, 빠뜨리면 생성기가 진단으로 알려 줄 수 있다."
+    },
+    {
+      "text": "속성 없이 Prop.Check 호출만 두고 생성기가 호출 지점을 찾아 인터셉터로 ID를 넣는다.",
+      "chosen": false,
+      "why": "쓰기는 가장 짧지만 구현이 복잡하다."
+    }
+  ],
+  "recommended": "테스트 메서드에 속성을 붙이는 방식을 쓴다.",
+  "followed": true,
+  "reason": "에이전트가 빠뜨려도 생성기가 진단으로 알려 줄 수 있고 표시가 눈에 보인다.",
+  "commits": [
+    "1894719"
+  ],
+  "adrs": [
+    "0025"
+  ]
+}

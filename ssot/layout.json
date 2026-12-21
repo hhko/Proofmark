@@ -39,7 +39,7 @@
     {
       "path": ".github",
       "kind": "source",
-      "purpose": "GitHub Actions 워크플로. 참조 소스를 고정 커밋으로 받은 뒤 doctor 전체, 솔루션 빌드, 도구 테스트, 결정성 장비를 Windows, Linux(x64, arm64), macOS에서 돌리고 결정성 출력을 OS끼리 비교함. release.yml은 v<버전> 태그에서 NuGet과 GitHub 릴리스로 냄(단계는 모두 tasks.cs 명령)"
+      "purpose": "GitHub Actions 워크플로. 참조 소스를 고정 커밋으로 받은 뒤 doctor 전체, 솔루션 빌드, 도구 테스트, 결정성 장비를 Windows, Linux(x64, arm64), macOS에서 돌리고 결정성 출력을 OS끼리 비교함. coverage.yml은 제품 코드의 커버리지를 재어 GitHub Pages에 올림. release.yml은 v<버전> 태그에서 NuGet과 GitHub 릴리스로 냄(단계는 모두 tasks.cs 명령)"
     },
     {
       "path": ".gitattributes",
@@ -80,6 +80,11 @@
       "path": "ssot/adr",
       "kind": "source",
       "purpose": "모든 결정(ADR, 결정의 이유만). 한 폴더, 번호는 저장소 전체에서 하나의 순번. 초안은 draft-<slug>.md"
+    },
+    {
+      "path": "ssot/interview",
+      "kind": "source",
+      "purpose": "인터뷰에서 정한 것(질문, 결정, 정한 사람, 이유). 번호 100개마다 폴더 하나, 결정마다 Q<번호>.json 하나, 새 번호는 interview add"
     },
     {
       "path": "ssot/roadmap.md",
@@ -263,6 +268,13 @@
       "purpose": "모든 실험의 색인"
     },
     {
+      "path": "docs/interview",
+      "kind": "generated",
+      "purpose": "인터뷰에서 정한 것의 사람용 문서: 색인, 주제마다 한 파일, 위임으로 정한 것의 목록, 마일스톤마다 정한 것의 목록",
+      "origin": "ssot/interview/",
+      "regenerate": "dotnet tasks.cs -- interview render"
+    },
+    {
       "path": "docs/decisions.md",
       "kind": "generated",
       "purpose": "ADR 목록과 관계, 계산한 상태: refs render",
@@ -272,7 +284,7 @@
     {
       "path": "releases",
       "kind": "record",
-      "purpose": "출시 판정 스냅샷 <version>.json(모든 지표 값과 다섯 가지 버전, 재현할 수 없는 측정)과 릴리스 노트 <version>.md(영문, 기본), <version>.ko.md(한국어). 마일스톤을 닫는 커밋에서만 추가"
+      "purpose": "버전마다 폴더 하나: 출시 판정 스냅샷 <version>/metrics.json(모든 지표 값과 다섯 가지 버전, 재현할 수 없는 측정)과 릴리스 노트 <version>/notes.md(영문, 기본), <version>/notes.ko.md(한국어). 마일스톤을 닫는 커밋에서만 추가"
     },
     {
       "path": "results",

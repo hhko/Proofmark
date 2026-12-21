@@ -1,0 +1,24 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 461,
+  "date": "2026-12-20",
+  "milestone": "0.1.0",
+  "title": "기록을 떼어 놓을 수 없는 NUnit",
+  "question": "기록을 떼어 놓을 수 없는 NUnit에서는 어떻게 할까?",
+  "decision": "경고 없이 예전대로 돌고, 확인한 버전을 출시 노트에 적는다.",
+  "by": "delegated",
+  "topic": "엔진",
+  "background": "NUnit의 기록을 떼어 놓는 코드는 NUnit에 필요한 API가 있을 때만 생성할 수 있다. 옛 버전이나 별칭(extern alias)으로 참조한 NUnit에서는 쓸 수 없어, 그때의 동작을 정해야 했다.",
+  "options": [
+    {
+      "text": "경고 없이 예전대로 돌고, 확인한 NUnit 버전을 출시 노트에 적는다.",
+      "chosen": true
+    }
+  ],
+  "issues": [
+    130
+  ],
+  "pulls": [
+    133
+  ]
+}

@@ -18,7 +18,7 @@ git으로 추적합니다. 사람이 편집하고 리뷰합니다.
 | `THIRD-PARTY-NOTICES.md` | 포팅한 서드파티 코드의 저작권과 라이선스 |  |
 | `.gitignore` | git 무시 규칙. 이 파일의 분류와 일치해야 함(layout check) |  |
 | `.mailmap` | 같은 사람의 여러 작성자 이름을 하나로 묶음(git log, shortlog, blame이 읽음) |  |
-| `.github` | GitHub Actions 워크플로. 참조 소스를 고정 커밋으로 받은 뒤 doctor 전체, 솔루션 빌드, 도구 테스트, 결정성 장비를 Windows, Linux(x64, arm64), macOS에서 돌리고 결정성 출력을 OS끼리 비교함. release.yml은 v<버전> 태그에서 NuGet과 GitHub 릴리스로 냄(단계는 모두 tasks.cs 명령) |  |
+| `.github` | GitHub Actions 워크플로. 참조 소스를 고정 커밋으로 받은 뒤 doctor 전체, 솔루션 빌드, 도구 테스트, 결정성 장비를 Windows, Linux(x64, arm64), macOS에서 돌리고 결정성 출력을 OS끼리 비교함. coverage.yml은 제품 코드의 커버리지를 재어 GitHub Pages에 올림. release.yml은 v<버전> 태그에서 NuGet과 GitHub 릴리스로 냄(단계는 모두 tasks.cs 명령) |  |
 | `.gitattributes` | 줄 끝 정책: 모든 텍스트 파일을 저장소와 작업 트리에서 LF로(OS와 무관하게 같은 바이트) |  |
 | `global.json` | .NET SDK 고정. 도구가 루트 위치를 요구함 |  |
 | `.editorconfig` | 편집기 저장 형식과 C# 15 최신 문법 규칙. 빌드가 오류로 강제(EnforceCodeStyleInBuild) |  |
@@ -27,6 +27,7 @@ git으로 추적합니다. 사람이 편집하고 리뷰합니다.
 | `tasks.cs` | 저장소 작업의 단일 진입점 |  |
 | `ssot` | 저장소 전체의 원본: 결정, 참조 목록, 폴더 정책, 스키마 |  |
 | `ssot/adr` | 모든 결정(ADR, 결정의 이유만). 한 폴더, 번호는 저장소 전체에서 하나의 순번. 초안은 draft-<slug>.md |  |
+| `ssot/interview` | 인터뷰에서 정한 것(질문, 결정, 정한 사람, 이유). 번호 100개마다 폴더 하나, 결정마다 Q<번호>.json 하나, 새 번호는 interview add |  |
 | `ssot/glossary.json` | 용어집 원본. glossary check가 사용 금지어를 검사 |  |
 | `ssot/roadmap.json` | 약속 식별자(문장은 README.md), 고객, 마일스톤(늘리는 증거, 튜토리얼, 순서가 곧 진행 순서), 목표 지표의 연결, 설계 묶음 |  |
 | `ssot/release-criteria.json` | 출시 기준의 단일 원천: 무엇을 왜 재고 어디까지를 통과로 보나. criteria lint가 변경 규칙을 검사 |  |
@@ -66,6 +67,7 @@ git으로 추적하지만 직접 편집하지 않습니다. 원본에서 다시 
 | `src/engine/src/llms.txt` | 패키지에 담는 공개 API 요약(시그니처와 요약 첫 문장, 숨긴 진입점 제외). 어긋나면 엔진 빌드가 오류로 멈춤 | `src/engine/src의 Compile 항목(공개 API)` · `dotnet build src/engine/src/Proofmark.csproj -p:UpdateLlmsTxt=true` |
 | `src/engine/src/public-api.txt` | 엔진의 공개 API 전체(숨긴 진입점 포함). 태그끼리 비교해 API 변화를 본다. 패키지에 들어가지 않고, 어긋나면 엔진 빌드가 오류로 멈춤 | `컴파일한 Proofmark.dll` · `dotnet build src/engine/src/Proofmark.csproj -p:UpdateLlmsTxt=true` |
 | `docs/experiments.md` | 모든 실험의 색인 | `experiments/**/experiment.json, src/*/experiments/**/experiment.json (archive 포함)` · `dotnet tasks.cs -- experiments render` |
+| `docs/interview` | 인터뷰에서 정한 것의 사람용 문서: 색인, 주제마다 한 파일, 위임으로 정한 것의 목록, 마일스톤마다 정한 것의 목록 | `ssot/interview/` · `dotnet tasks.cs -- interview render` |
 | `docs/decisions.md` | ADR 목록과 관계, 계산한 상태: refs render | `ssot/adr/*.md` · `dotnet tasks.cs -- refs render` |
 
 ## 실험 (`experiment`)
@@ -83,7 +85,7 @@ git으로 추적하지만 제품 빌드에서 빠지고, 제품 프로젝트가 
 
 | 경로 | 목적 | 원천 · 재생성 |
 |---|---|---|
-| `releases` | 출시 판정 스냅샷 <version>.json(모든 지표 값과 다섯 가지 버전, 재현할 수 없는 측정)과 릴리스 노트 <version>.md(영문, 기본), <version>.ko.md(한국어). 마일스톤을 닫는 커밋에서만 추가 |  |
+| `releases` | 버전마다 폴더 하나: 출시 판정 스냅샷 <version>/metrics.json(모든 지표 값과 다섯 가지 버전, 재현할 수 없는 측정)과 릴리스 노트 <version>/notes.md(영문, 기본), <version>/notes.ko.md(한국어). 마일스톤을 닫는 커밋에서만 추가 |  |
 | `results` | 출시 기준의 측정 결과 <milestone>.json(추가만). release check가 판정에 쓴다. 기준 파일의 status는 결과가 아니라 문턱값의 근거 수준 |  |
 
 ## 재생성 가능 (`regenerable`)

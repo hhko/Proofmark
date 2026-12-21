@@ -1,0 +1,37 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 272,
+  "date": "2026-12-14",
+  "milestone": "0.1.0",
+  "title": "동결 중에도 규칙 문장은 수정 가능",
+  "question": "거버넌스 동결 중에 규칙 문장을 고쳐도 되는가?",
+  "decision": "고칠 수 있고, 같은 커밋에서 holdout에 계기를 적는다.",
+  "by": "maintainer",
+  "topic": "저장소 운영",
+  "round": 265,
+  "background": "거버넌스 동결은 도구 폴더(tools/)만 분명하게 정했고, 문서의 규칙은 동결 중에도 계속 늘었다. 저장소 전체 리뷰에서 나온 수정 가운데 셋도 AGENTS.md를 고치는 일이라, 문서 규칙이 동결에 드는지 정해야 했다.",
+  "options": [
+    {
+      "text": "AGENTS.md와 how-we-work의 규칙 문장은 고칠 수 있게 하고, 운영 규칙을 더하는 커밋은 같은 커밋에서 운영 문제 목록(holdout)에 계기를 한 줄 남긴다.",
+      "chosen": true,
+      "why": "동결의 목적은 tools/ 쪽에서 지켜지고, 기록이 남아야 나중에 동결을 평가할 수 있다."
+    },
+    {
+      "text": "규칙 문장과 ssot/github.json도 동결하고 메인테이너의 지시만 예외로 둔다.",
+      "chosen": false
+    },
+    {
+      "text": "지금처럼 정하지 않는다.",
+      "chosen": false
+    }
+  ],
+  "recommended": "규칙 문장은 고칠 수 있게 하되, 운영 규칙을 더할 때 같은 커밋에서 계기를 기록한다.",
+  "followed": true,
+  "reason": "동결은 규칙 만들기가 제품 일을 밀어내지 않게 하려는 것이며, 그 목적은 tools/ 쪽에서 지켜진다.",
+  "pulls": [
+    24
+  ],
+  "files": [
+    "AGENTS.md"
+  ]
+}

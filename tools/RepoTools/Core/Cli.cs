@@ -3,6 +3,7 @@ using RepoTools.Commits;
 using RepoTools.Experiments;
 using RepoTools.Glossary;
 using RepoTools.Ids;
+using RepoTools.Interview;
 using RepoTools.Layout;
 using RepoTools.Matrix;
 using RepoTools.Quality;
@@ -62,6 +63,9 @@ internal static class Cli
                 "refs" when a.Sub() == "fix" => IdsCommands.Fix(a),
                 "refs" when a.Sub() == "render" => IdsCommands.Render(a),
                 "adr" when a.Sub() == "accept" => IdsCommands.Accept(a),
+                "interview" when a.Sub() == "check" => InterviewCommands.Check(a),
+                "interview" when a.Sub() == "render" => InterviewCommands.Render(a),
+                "interview" when a.Sub() == "add" => InterviewCommands.Add(a),
                 "rules" => Rules.List(a),
                 "llm" when a.Sub() == "check" => Llm.LlmCommands.Check(a),
                 "github" when a.Sub() == "check" => Github.GithubCommands.Check(a),
@@ -85,7 +89,7 @@ internal static class Cli
         }
     }
 
-    /// <summary>저장소 상태 종합 점검: 폴더 정책, 용어, 기준, 로드맵 문서, 기능 비교표, 실험, 항목 참조, 튜토리얼 코드 조각, 참조 소스, 도구 문장, 커밋 메시지. 하나라도 문제가 있으면 1.</summary>
+    /// <summary>저장소 상태 종합 점검: 폴더 정책, 용어, 기준, 로드맵 문서, 기능 비교표, 실험, 항목 참조, 인터뷰 결정, 튜토리얼 코드 조각, 참조 소스, 도구 문장, 커밋 메시지. 하나라도 문제가 있으면 1.</summary>
     public static int Doctor(Args a) => Doctor(a, includeReference: true);
 
     /// <summary>includeReference: 참조 소스(reference/)는 이 머신의 상태라서 커밋 내용과 상관없다. 커밋 전 hook은 빼고 돈다.</summary>
@@ -106,6 +110,8 @@ internal static class Cli
         Console.WriteLine();
         var refs = IdsCommands.Check(a);
         Console.WriteLine();
+        var interview = InterviewCommands.Check(a);
+        Console.WriteLine();
         var tutorials = TutorialCommands.Check(a);
         Console.WriteLine();
         var sources = ReferenceCommands.Check(a);
@@ -118,7 +124,7 @@ internal static class Cli
         var setup = Hooks.Check(a);
         // 마지막 줄은 doctor 전체의 판정이다. 앞 검사의 마지막 줄("status: all good" 등)을 전체 판정으로 읽지 않게 한다.
         (string Name, int Code)[] parts = [("layout", layout), ("ssot validate", schemas), ("glossary", glossary), ("criteria", criteria), ("roadmap", roadmap), ("matrix", matrix),
-            ("experiments", experiments), ("refs", refs), ("tutorial check", tutorials), ("reference check", sources), ("reference status", reference), ("messages", messages), ("commits", commits), ("hooks check", setup)];
+            ("experiments", experiments), ("refs", refs), ("interview", interview), ("tutorial check", tutorials), ("reference check", sources), ("reference status", reference), ("messages", messages), ("commits", commits), ("hooks check", setup)];
         var failed = parts.Where(p => p.Code != 0).Select(p => p.Name).ToList();
         Console.WriteLine();
         Console.WriteLine(failed.Count == 0 ? Msg.T("doctor.pass") : Msg.T("doctor.fail", ("failed", string.Join(", ", failed))));

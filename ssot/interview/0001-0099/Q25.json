@@ -1,0 +1,25 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 25,
+  "date": "2026-12-08",
+  "title": "출시 기준을 release check로 검사",
+  "question": "출시 기준을 기계로 검사할까?",
+  "decision": "기준을 ssot/release-criteria.json에 두고 release check로 검사한다.",
+  "by": "maintainer",
+  "topic": "출시와 패키지",
+  "background": "1.0 출시 기준 초안 20개를 로드맵 문서의 표로 썼다. 표로만 두면 기준을 지켰는지 사람이 확인해야 하므로 기계로 검사할지를 물었다.",
+  "options": [
+    {
+      "text": "기준을 ssot/release-criteria.json으로 옮기고 release check가 검증 명령을 돌려 판정하며, 문서의 표는 그 파일에서 생성한다.",
+      "chosen": true,
+      "why": "다른 원본 데이터와 같은 방식으로 관리하고 판정을 명령으로 낼 수 있다."
+    },
+    {
+      "text": "검증 명령이 생기는 0.1 착수 전까지는 로드맵의 표를 원본으로 둔다.",
+      "chosen": true,
+      "why": "그 전에는 돌릴 검증 명령이 없다."
+    }
+  ],
+  "recommended": "기계로 검사하되 검증 명령이 생기는 0.1 착수 시점에 전환한다.",
+  "followed": true
+}

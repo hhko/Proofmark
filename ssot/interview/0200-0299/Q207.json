@@ -1,0 +1,31 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 207,
+  "date": "2026-12-10",
+  "milestone": "0.1.0",
+  "title": "ADR 범주를 머리말의 scope로 선언",
+  "question": "ADR의 범주를 어떻게 정할까?",
+  "decision": "머리말의 scope에 product나 repo로 선언한다.",
+  "by": "maintainer",
+  "topic": "저장소 운영",
+  "round": 205,
+  "replaces": [
+    197
+  ],
+  "background": "설계 묶음에서 범주를 계산해 보니 자체 엔진, 미션 같은 분명한 제품 결정이 저장소 쪽으로 분류되었다. 설계 묶음에 속하지 않는다는 이유뿐이어서, 범주를 정하는 기준 자체가 틀렸음이 드러났다.",
+  "options": [
+    {
+      "text": "영향 범위에 따라 product나 repo를 머리말의 scope에 선언하고, 이미 동결된 ADR에도 이 줄을 한 번만 더하게 한다",
+      "chosen": true,
+      "why": "결정이 누구에게 영향을 주는지를 그대로 적으므로 잘못 나뉘지 않는다"
+    },
+    {
+      "text": "범주를 설계 묶음에서 계산한다",
+      "chosen": false,
+      "why": "묶음에 속하지 않은 제품 결정을 저장소 결정으로 잘못 나눈다"
+    }
+  ],
+  "recommended": "scope를 필수 필드로 두고 검사하며, 수락 시점도 이 범주에서 정한다",
+  "followed": true,
+  "reason": "제품을 쓰는 사람과 엔진에 주는 영향인지, 저장소가 일하는 방식인지가 올바른 구분이라고 보았다."
+}

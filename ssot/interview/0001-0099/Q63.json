@@ -1,0 +1,22 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 63,
+  "date": "2026-12-08",
+  "title": "기준 ID의 범주 접두사 유지",
+  "question": "기준 ID 앞의 범주 이름을 뺄까?",
+  "decision": "그대로 둔다.",
+  "by": "maintainer",
+  "topic": "저장소 운영",
+  "round": 54,
+  "background": "출시 기준 ID는 det.same-seed처럼 앞에 범주가 붙는다. 범주 체계가 제품과 함께 바뀌면 바꿀 수 없는 ID에 낡은 분류가 남고, ID와 범주 필드가 서로 다른 말을 하게 된다.",
+  "options": [
+    {
+      "text": "기존 ID는 그대로 두고 새 기준에도 접두사를 붙이되, 만들 때의 힌트로만 보고 범주 필드와의 일치는 검사하지 않는다.",
+      "chosen": true,
+      "why": "바뀔 수 있는 정보는 필드가 맡으므로 ID를 바꿀 필요가 없다."
+    }
+  ],
+  "recommended": "접두사를 힌트로만 보고 기존 ID를 바꾸지 않는다.",
+  "followed": true,
+  "reason": "식별자는 이름표일 뿐이고 현재 범주는 필드가 나타낸다는 원칙을 적용했다."
+}

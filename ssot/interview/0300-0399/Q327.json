@@ -1,0 +1,42 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 327,
+  "date": "2026-12-15",
+  "milestone": "0.1.0",
+  "title": "프로젝트 소개 문장과 패키지 저자",
+  "question": "GitHub About과 NuGet 설명, 패키지 저자를 무엇으로 할까?",
+  "decision": "ssot/github.json의 한 문장을 About과 NuGet이 함께 쓰고 저자는 hhko로 한다.",
+  "by": "maintainer",
+  "topic": "출시와 패키지",
+  "background": "GitHub About은 범위를 AI가 쓴 코드로 좁혔고, NuGet 설명은 세 약속 가운데 하나만 말해 README의 비전, 미션과 어긋났다. 메인테이너가 두 설명을 일관되게 하고 저자 정보도 GitHub 계정에 맞추자고 했다.",
+  "options": [
+    {
+      "text": "비전과 미션을 모두 풀어 쓴 긴 한 문장을 About과 NuGet에 함께 쓴다.",
+      "chosen": false,
+      "why": "메인테이너가 더 간결한 표현을 요청했다."
+    },
+    {
+      "text": "Property-based testing for .NET that proves each requirement with deterministic evidence, so you can trust code you haven't read.",
+      "chosen": true,
+      "why": "결정적 증거라는 말을 남기고 한 줄 안에 비전과 미션을 담는다. 메인테이너가 뒤에 requirement 앞에 approved를 더했다."
+    },
+    {
+      "text": "Deterministic property-based testing for .NET: prove every requirement, trust code you didn't read.",
+      "chosen": false,
+      "why": "가장 짧지만 증거라는 말이 빠지고 표어처럼 읽힌다."
+    },
+    {
+      "text": "Property-based testing for .NET that proves requirements deterministically, so you can trust code without reading it all.",
+      "chosen": false
+    }
+  ],
+  "recommended": "더 짧게 고친 문장을 ssot/github.json에 원본으로 두어 About과 NuGet이 함께 쓰고, 저자는 hhko로 한다.",
+  "followed": true,
+  "reason": "누가 쓴 코드인지로 범위를 좁히지 않으면서 비전과 미션을 한 문장에 담는다.",
+  "pulls": [
+    65
+  ],
+  "files": [
+    "ssot/github.json"
+  ]
+}

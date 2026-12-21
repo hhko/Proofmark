@@ -109,6 +109,7 @@ Proofmark의 가치 가설은 "에이전트가 '다 됐다'고 말할 때, 그 �
 ### 사전 등록
 
 - 판정 seed의 SHA-256: `0dd30a2f32343c8e93fb22aa2fcfa45592a9f23fe976749afd7e2c0a2b47087c` (2026-12-09). seed는 `artifacts/experiments/red-check-value/seed.txt`(git 무시)에만 있고, 모든 실행이 끝난 뒤 `seed reveal`로 공개한다.
+  - 정정(2026-12-20): seed를 공개하기 전에 파일을 잃었다. 저장소 정리 중에 `artifacts/`를 지운 실수다. 실행마다의 대화 원본도 잃었다. 실행 결과는 git 이력(`38ca1d1`의 앞 커밋, `results/*.jsonl`)에 있지만, 숨은 변이가 이 seed에서 나왔는지는 다시 확인할 수 없다.
 - 실행 순서: `plan`(고정 seed 20261209로 섞음).
 - 분석: `analyze`(`harness/Analysis.cs`, bootstrap 10,000회, seed 20261209).
 

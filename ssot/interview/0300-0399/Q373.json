@@ -1,0 +1,37 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 373,
+  "date": "2026-12-16",
+  "milestone": "0.1.0",
+  "title": "다른 어셈블리의 상속은 한계로 기록",
+  "question": "다른 어셈블리에서 [Proposition] 클래스를 상속하는 경우를 막을까?",
+  "decision": "막지 않고 한계로 기록한다.",
+  "by": "maintainer",
+  "topic": "빌드 진단",
+  "round": 367,
+  "related": [
+    352
+  ],
+  "background": "다른 어셈블리에서 `[Proposition]` 클래스를 상속하면 같은 ID의 property가 두 번 돈다. 소스 생성기는 다른 어셈블리를 보지 못하므로 빌드할 때 막을 수 없다.",
+  "options": [
+    {
+      "text": "지금은 막지 않고 PR의 '남은 것'에 기록한다.",
+      "chosen": true,
+      "why": "생성기로는 볼 수 없는 경우다."
+    },
+    {
+      "text": "실행 중에 형식을 알아내 막는다.",
+      "chosen": false,
+      "why": "형식을 실행 중에 알아내는 방법은 앞선 질문에서 이미 권하지 않았다."
+    }
+  ],
+  "recommended": "막지 않고 기록만 한다.",
+  "followed": true,
+  "reason": "막으려면 실행 중에 형식을 알아내야 하는데, 그 방법은 앞서 권하지 않은 것이다.",
+  "issues": [
+    77
+  ],
+  "pulls": [
+    72
+  ]
+}

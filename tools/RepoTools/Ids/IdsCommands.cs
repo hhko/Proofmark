@@ -244,7 +244,7 @@ internal static partial class IdsCommands
             roadmap.Customers.Select(c => c.Id).ToHashSet(StringComparer.Ordinal),
             roadmap.Promises.Select(p => p.Id).ToHashSet(StringComparer.Ordinal),
             roadmap.Milestones.Where(m => m.Tutorial is not null).Select(m => m.Tutorial!.Id).ToHashSet(StringComparer.Ordinal),
-            Directory.Exists(Repo.P("releases")) ? Directory.GetFiles(Repo.P("releases"), "*.json").Select(f => Path.GetFileNameWithoutExtension(f)).ToHashSet(StringComparer.Ordinal) : [],
+            ReleaseVersions(Directory.Exists(Repo.P("releases")) ? Directory.EnumerateFiles(Repo.P("releases"), "*.json", SearchOption.AllDirectories).Select(Repo.Rel) : []),
             CommitExists);
 
         // 약속: 문장은 README가 소유하고 식별자는 roadmap.json이 소유한다. 이름과 순서가 같아야 한다.
@@ -256,9 +256,13 @@ internal static partial class IdsCommands
         return adrs;
     }
 
+    /// <summary>출시한 버전(순수 함수): releases/&lt;버전&gt;/metrics.json이 있는 폴더의 이름. 노트만 있는 폴더는 아직 출시가 아니다.</summary>
+    internal static HashSet<string> ReleaseVersions(IEnumerable<string> files) =>
+        files.Select(f => f.Split('/')).Where(p => p is ["releases", _, "metrics.json"]).Select(p => p[1]).ToHashSet(StringComparer.Ordinal);
+
     static readonly Dictionary<string, bool> Commits = [with(StringComparer.Ordinal)];
 
-    static bool CommitExists(string hash)
+    internal static bool CommitExists(string hash)
     {
         if (!Commits.TryGetValue(hash, out var ok))
             // 이 머신에 있는 것으로는 부족하다. 브랜치를 지우면 사라지는 커밋을 가리키지 않도록, HEAD의 역사에서 닿아야 한다(ADR 0019).
@@ -363,7 +367,7 @@ internal static partial class IdsCommands
     /// <summary>설계 묶음에 든 ADR(문서 표기).</summary>
     static IReadOnlySet<string> BundledAdrs() => (QualityData.LoadRoadmap().Designs ?? []).SelectMany(d => d.Adrs).ToHashSet(StringComparer.Ordinal);
 
-    static IReadOnlySet<string> MilestoneIds() => QualityData.LoadRoadmap().Milestones.Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
+    internal static IReadOnlySet<string> MilestoneIds() => QualityData.LoadRoadmap().Milestones.Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
 
     static void CheckFrozen(List<Adr> adrs, List<string> problems)
     {

@@ -19,7 +19,8 @@
       "docs/glossary.md",
       "docs/repo-layout.md",
       "docs/experiments.md",
-      "docs/decisions.md"
+      "docs/decisions.md",
+      "docs/interview/**"
     ]
   },
   "terms": [

@@ -1,0 +1,23 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 236,
+  "date": "2026-12-10",
+  "milestone": "0.1.0",
+  "title": "AOT 경고와 llms.txt를 0.1부터 확인",
+  "question": "AOT 경고 검사와 llms.txt를 언제부터 둘까?",
+  "decision": "0.1부터 둔다.",
+  "by": "maintainer",
+  "topic": "출시와 패키지",
+  "round": 231,
+  "background": "AOT 호환은 0.1의 기능인데 이를 재는 기준은 0.9에 있었다. llms.txt도 0.1부터 패키지에 넣기로 했지만 확인하는 기준이 없었다.",
+  "options": [
+    {
+      "text": "0.1부터 AOT와 트리밍 경고를 빌드 오류로 두고, llms.txt가 공개 API와 맞는지와 패키지에 들어 있는지를 기준에 넣으며, NativeAOT 실행은 0.9에서 본다",
+      "chosen": true,
+      "why": "빌드 설정만으로 일찍 확인할 수 있어 도구 코드를 바꾸지 않는다"
+    }
+  ],
+  "recommended": "AOT 호환과 llms.txt는 0.1부터 확인하고 실제 NativeAOT 실행은 0.9에 둔다",
+  "followed": true,
+  "reason": "0.1에 들어가는 기능을 확인하는 기준이 같은 마일스톤에 없었다."
+}

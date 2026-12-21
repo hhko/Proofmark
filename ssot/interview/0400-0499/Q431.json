@@ -1,0 +1,24 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 431,
+  "date": "2026-12-19",
+  "milestone": "0.1.0",
+  "title": "결정성을 비교할 두 런타임",
+  "question": "결정성을 비교할 \"GA\"와 \"최신 패치\"는 어떤 런타임인가?",
+  "decision": "GA는 11.0.0이고, 최신 패치는 러너에 설치한 가장 새 11.0.x다.",
+  "by": "delegated",
+  "topic": "실험과 측정",
+  "background": "출시 기준 `det.same-seed`는 같은 seed의 결과가 네 OS의 .NET 11 \"GA\"와 \"최신 패치\"에서 바이트까지 같은지 묻는다. 이를 재는 장비를 만들려면 두 말이 가리키는 런타임 버전을 정해야 했다.",
+  "options": [
+    {
+      "text": "GA는 런타임 11.0.0, 최신 패치는 러너에 설치한 가장 새 11.0.x로 보고 같은 빌드를 두 런타임으로 돌린다.",
+      "chosen": true
+    }
+  ],
+  "issues": [
+    56
+  ],
+  "pulls": [
+    100
+  ]
+}

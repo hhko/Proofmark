@@ -50,7 +50,7 @@
           },
           "prose": {
             "type": "string",
-            "description": "문서에서 부르는 정식 표기. 항상 백틱 안에 쓴다"
+            "description": "문서에서 부르는 정식 표기. note에 다르게 적지 않으면 백틱 안에 쓴다"
           },
           "layout": {
             "type": "array",
@@ -67,6 +67,28 @@
           },
           "note": {
             "type": "string"
+          },
+          "topics": {
+            "type": "array",
+            "description": "인터뷰 결정의 주제(interview 유형만). 결정의 topic이 title 가운데 하나여야 한다",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "title"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z-]*$",
+                  "description": "docs/interview/<id>.md"
+                },
+                "title": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "scopes": {
             "type": "array",

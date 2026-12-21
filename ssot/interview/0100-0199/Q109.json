@@ -1,0 +1,28 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 109,
+  "date": "2026-12-09",
+  "title": "실행 예산 기본값은 가설로",
+  "question": "실행 예산의 기본값을 어떻게 정할까?",
+  "decision": "근거가 없으므로 가설로 두고 축소 기준선을 잰 뒤 다시 본다.",
+  "by": "maintainer",
+  "topic": "엔진",
+  "round": 107,
+  "background": "property마다 돌릴 예제 수와 축소 한도의 기본값이 필요했지만 근거 있는 숫자가 없었다. 이 프로젝트는 근거 없는 문턱값을 확정된 값으로 쓰지 않기로 하고 있었다.",
+  "options": [
+    {
+      "text": "수치를 hypothesis로 두고 CsCheck와 비교하는 축소 기준선을 잰 뒤 다시 보며, 첫 숫자는 축소 실험의 측정값에서 가져온다.",
+      "chosen": true,
+      "why": "근거 있는 숫자가 아직 없기 때문이다."
+    }
+  ],
+  "recommended": "지금은 원칙만 정하고 수치는 가설로 둔다.",
+  "followed": true,
+  "reason": "근거 있는 숫자가 없으므로 측정한 뒤 다시 본다.",
+  "commits": [
+    "1894719"
+  ],
+  "adrs": [
+    "0025"
+  ]
+}

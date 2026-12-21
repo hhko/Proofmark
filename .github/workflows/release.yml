@@ -76,12 +76,12 @@ jobs:
       - name: 릴리스 노트
         run: |
           v="${{ steps.version.outputs.version }}"
-          base="https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/releases"
-          en="releases/$v.md"; ko="releases/$v.ko.md"
+          dir="releases/$v"; base="https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/$dir"
+          en="$dir/notes.md"; ko="$dir/notes.ko.md"
           test -f "$en" || { echo "missing $en"; exit 1; }
           test -f "$ko" || { echo "missing $ko"; exit 1; }
-          grep -qF "$base/$v.ko.md" "$en" || { echo "$en must link to $base/$v.ko.md"; exit 1; }
-          grep -qF "$base/$v.md" "$ko" || { echo "$ko must link to $base/$v.md"; exit 1; }
+          grep -qF "$base/notes.ko.md" "$en" || { echo "$en must link to $base/notes.ko.md"; exit 1; }
+          grep -qF "$base/notes.md" "$ko" || { echo "$ko must link to $base/notes.md"; exit 1; }
           if grep -nE '^\s*\||!\[|\]\((\.|/|[a-zA-Z0-9_-]+\.md)' "$en" "$ko"; then echo "release notes: no tables, images, or relative links (nuget.org shows plain text)"; exit 1; fi
           test "$(wc -c < "$en")" -le 35000 || { echo "$en exceeds 35000 characters (nuget.org limit)"; exit 1; }
 
@@ -95,7 +95,7 @@ jobs:
           mapfile -t projects < <(git ls-files 'src/*.csproj')
           test "${#projects[@]}" -gt 0 || { echo "no product projects under src/"; exit 1; }
           for p in "${projects[@]}"; do
-            dotnet pack "$p" -c Release -o artifacts/package -p:ProofmarkReleaseNotesFile="$GITHUB_WORKSPACE/releases/$v.md"
+            dotnet pack "$p" -c Release -o artifacts/package -p:ProofmarkReleaseNotesFile="$GITHUB_WORKSPACE/releases/$v/notes.md"
           done
           shopt -s nullglob
           pkgs=(artifacts/package/*.nupkg)
@@ -138,7 +138,7 @@ jobs:
 
       # 초안으로 만들고 패키지를 붙인 뒤, NuGet 게시가 끝나면 공개합니다. 본문은 영문 노트이고 첫 줄이 한국어 노트로 갑니다.
       - name: GitHub 릴리스 초안
-        run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" --notes-file "releases/$VERSION.md" artifacts/package/*
+        run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" --notes-file "releases/$VERSION/notes.md" artifacts/package/*
 
       - name: NuGet 로그인 (신뢰 게시)
         id: nuget

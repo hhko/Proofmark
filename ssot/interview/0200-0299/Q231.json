@@ -1,0 +1,22 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 231,
+  "date": "2026-12-10",
+  "milestone": "0.1.0",
+  "title": "진입점 이름 [Property]를 바꾸기로 결정",
+  "question": "property를 표시하는 특성의 이름 [Property]를 바꿀까?",
+  "decision": "바꾸기로 하고 이름은 조사한 뒤 Q238에서 정했다.",
+  "by": "maintainer",
+  "topic": "엔진",
+  "background": "마일스톤 검토에서 테스트 프레임워크 지원이 한 줄로만 적혀 있어 여러 결정이 빠진 것이 드러났다. NUnit에는 이미 PropertyAttribute가 있어, 두 네임스페이스를 함께 쓰면 이름이 모호하다는 컴파일 오류가 난다.",
+  "options": [
+    {
+      "text": "이름을 바꾸되, 프레임워크의 확장 API를 조사한 뒤에 새 이름을 정한다",
+      "chosen": true,
+      "why": "이름 충돌을 피하고, 아직 확인하지 않은 프레임워크까지 본 뒤에 고를 수 있다"
+    }
+  ],
+  "recommended": "확장 API 조사를 먼저 하고 그 결과로 진입점 ADR 초안의 이름을 고친다",
+  "followed": true,
+  "reason": "진입점은 나중에 바꾸면 API가 깨지므로 0.1 제품 코드를 쓰기 전에 정해야 한다."
+}

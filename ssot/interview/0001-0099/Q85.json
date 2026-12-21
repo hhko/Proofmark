@@ -1,0 +1,25 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 85,
+  "date": "2026-12-09",
+  "title": "되풀이한 문장은 지우고 원본만 남기기",
+  "question": "같은 사실을 되풀이한 문장을 어떻게 할까?",
+  "decision": "지우고 원본 한 곳만 남긴다.",
+  "by": "maintainer",
+  "topic": "저장소 운영",
+  "round": 83,
+  "background": "독립 검증에서 같은 사실을 산문 여러 곳에 손으로 다시 쓴 것이 불일치가 막히지 않은 원인 가운데 하나로 나왔다. README의 저장소 지도, 라이선스 정책 파일, 용어집의 유형 수 등이 그 예였다. 이런 글을 원본에서 생성할지 지울지 정해야 했다.",
+  "options": [
+    {
+      "text": "되풀이한 산문은 지우고 원본을 가리키게 하며, 생성은 reference/SOURCES.md의 표 하나에만 쓴다.",
+      "chosen": true
+    },
+    {
+      "text": "되풀이한 산문도 원본에서 생성한다.",
+      "chosen": false
+    }
+  ],
+  "recommended": "생성하지 않고 지우며, AGENTS.md의 리뷰 전용 규칙은 그대로 둔다.",
+  "followed": true,
+  "reason": "같은 사실을 손으로 다시 쓴 곳을 없애되, 에이전트가 행동하기 전에 알아야 하는 규칙은 AGENTS.md에 남긴다."
+}

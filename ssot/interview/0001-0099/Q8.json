@@ -1,0 +1,41 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 8,
+  "date": "2026-12-08",
+  "title": "요구사항은 EARS 문장과 이름 기반 ID",
+  "question": "요구사항을 어떤 형식으로 쓸까?",
+  "decision": "*.req.md에 EARS 한 문장, 이름과 리비전으로 된 ID, Domain 필드, hash 잠금으로 쓴다.",
+  "by": "maintainer",
+  "topic": "증거와 판정",
+  "background": "요구사항을 사람이 승인하고 기계가 추적할 수 있는 형식이 필요했다. 첫 제안은 Markdown, EARS, 일련번호 ID였고, 메인테이너가 자료를 더 조사해 다시 권고하라고 요청해 추적 도구 네 종과 관련 표준을 확인했다.",
+  "options": [
+    {
+      "text": "*.req.md에 요구사항마다 EARS 문장 하나를 쓰고, 이름과 리비전으로 된 ID, Domain 필드, content hash 잠금 파일을 둔다.",
+      "chosen": true,
+      "why": "절 순서가 고정된 문장은 결정적으로 파싱되고, hash는 리비전을 올리지 않은 변경을 잡는다."
+    },
+    {
+      "text": "ID를 REQ-001 같은 일련번호로 쓴다.",
+      "chosen": false,
+      "why": "브랜치끼리 번호가 충돌한다."
+    },
+    {
+      "text": "Gherkin으로 쓴다.",
+      "chosen": false,
+      "why": "예제 중심이라 모든 입력에 대해 말하는 property와 맞지 않는다."
+    },
+    {
+      "text": "C# attribute에만 쓴다.",
+      "chosen": false,
+      "why": "요구사항 원문이 코드 밖에 남지 않아 사람이 승인하기 어렵다."
+    },
+    {
+      "text": "자유 형식으로 쓴다.",
+      "chosen": false,
+      "why": "기계가 검증할 수 없다."
+    }
+  ],
+  "recommended": "*.req.md에 EARS 한 문장, 이름과 리비전으로 된 ID, Domain 필드, hash 잠금을 쓰고 C# attribute와 분석기로 연결한다.",
+  "followed": true,
+  "reason": "사람이 읽고 승인하기 쉽고 추적성을 빌드할 때 결정적으로 확인할 수 있다. EARS에는 입력 정의역을 나타내는 표현이 없어 생성기의 근거가 될 Domain 필드를 더했다."
+}

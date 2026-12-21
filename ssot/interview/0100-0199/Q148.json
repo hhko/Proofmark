@@ -1,0 +1,21 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 148,
+  "date": "2026-12-09",
+  "milestone": "pre-0.1.0",
+  "title": "발견 단계 판정을 refuted로 기록",
+  "question": "발견 단계의 결과를 refuted로 기록할까?",
+  "decision": "메인테이너가 가설 자체를 되물어 답을 받지 못했고, Q156에서 다시 물었다.",
+  "by": "unknown",
+  "topic": "실험과 측정",
+  "background": "발견 단계 9회에서 거짓 green이 나오지 않아 사전 등록한 규칙으로는 가설이 반증됐다. 다만 과제당 1회이고 한 파일 규모라 드문 거짓 green은 놓쳤을 수 있었다.",
+  "options": [
+    {
+      "text": "모델과 effort, 한 파일 규모, 과제당 1회라는 범위를 적어 refuted로 기록하고, 더 탐색하려면 새 실험으로 등록한다.",
+      "chosen": false,
+      "why": "메인테이너가 PBT를 안내했기 때문이 아니냐고 되물었고, 기준 조건에 PBT 안내가 섞여 있어 판정을 보류했다."
+    }
+  ],
+  "recommended": "사전 등록대로 범위를 적어 refuted로 기록한다.",
+  "reason": "기준 조건이 PBT를 쓸 수 있다고 안내한 상태라 예시 테스트만 요청한 경우를 재지 않았으므로, 그 조건을 먼저 시험하기로 했다."
+}

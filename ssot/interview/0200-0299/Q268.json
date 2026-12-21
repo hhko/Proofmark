@@ -1,0 +1,37 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 268,
+  "date": "2026-12-14",
+  "milestone": "0.1.0",
+  "title": "메서드 하나에 Prop.Check 하나",
+  "question": "property 하나의 단위를 무엇으로 할까?",
+  "decision": "[Proposition] 메서드 하나와 그 안의 Prop.Check 호출 하나로 한다.",
+  "by": "maintainer",
+  "topic": "엔진",
+  "round": 265,
+  "replaces": [
+    90
+  ],
+  "background": "property ID는 메서드에서 만든다. 그런데 한 메서드가 Prop.Check를 두 번 부르거나 [Theory], [TestCase]처럼 매개변수마다 따로 도는 경우, 무엇을 property 하나로 볼지 정해지지 않았다.",
+  "options": [
+    {
+      "text": "property 하나를 [Proposition] 메서드 하나이자 Prop.Check 호출 하나로 고정하고, 어기면 소스 생성기가 오류로 알린다.",
+      "chosen": true,
+      "why": "식별자가 안정되고, 단위는 나중에 넓히기는 쉬워도 좁히기는 어렵다."
+    },
+    {
+      "text": "호출 순번이나 인자 값으로 하위 ID를 만든다.",
+      "chosen": false,
+      "why": "순서나 값이 바뀌면 커밋된 회귀 파일과 red 기록의 키가 깨진다."
+    }
+  ],
+  "recommended": "하나의 단위로 고정하고 [PropertyId]는 [Proposition]의 이름 있는 인자로 합친다.",
+  "followed": true,
+  "reason": "하위 ID는 바뀌는 정보를 식별자에 넣지 않는다는 ADR 0008의 원칙과 어긋난다.",
+  "pulls": [
+    22
+  ],
+  "adrs": [
+    "0025"
+  ]
+}

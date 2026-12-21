@@ -1,0 +1,524 @@
+<!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
+# 마일스톤마다 정한 것
+
+결정을 정한 때의 마일스톤으로 모았습니다. 그때 정한 것이 다른 마일스톤의 일일 수도 있습니다. [색인으로](README.md)
+
+## pre-0.1.0 0.1.0 이전 실험
+
+- [Q124](measurement.md#q124) 파일럿에서 공개 변이 단계 제외
+- [Q125](measurement.md#q125) 시험 실행 4회로 사용량 재기
+- [Q126](repository.md#q126) 커밋 메시지 형식을 hook으로 검사
+- [Q127](repository.md#q127) 커밋 제목 길이의 실패와 경고 기준
+- [Q128](repository.md#q128) doctor가 커밋 이력 전체를 검사
+- [Q129](repository.md#q129) 기존 커밋 메시지의 이력 다시 쓰기
+- [Q132](measurement.md#q132) 어려운 과제의 보정 실행 먼저
+- [Q133](measurement.md#q133) 바뀐 실험 설계의 사전 등록
+- [Q134](repository.md#q134) 커밋과 기록을 잇는 증거 꼬리말
+- [Q135](repository.md#q135) 증거 꼬리말을 반드시 요구할 경로
+- [Q136](repository.md#q136) 테스트 통과를 메시지에 적지 않기
+- [Q137](measurement.md#q137) 실험 실행 기록을 저장소에 커밋
+- [Q140](measurement.md#q140) 에이전트가 쓴 테스트 종류의 기록
+- [Q141](repository.md#q141) hook이 찍는 검증 도장은 뒤로 미룸
+- [Q142](measurement.md#q142) 실험 질문을 발견과 비교로 나누기
+- [Q143](measurement.md#q143) 과제를 거짓 green의 원인별로 구성
+- [Q144](measurement.md#q144) 비교 조건을 오라클의 독립성으로 변경
+- [Q145](measurement.md#q145) 발견 단계 먼저, 0건도 결과로 인정
+- [Q146](measurement.md#q146) 거짓 green 판정의 세 갈래 기록
+- [Q147](measurement.md#q147) 미커밋 실험 작업을 한 커밋으로 묶기
+- [Q153](measurement.md#q153) 세 주장의 판정 규칙을 미리 고정
+- [Q154](mission.md#q154) 자율성과 명세 충분성 기준 추가 시점
+- [Q155](measurement.md#q155) 방법 비교 실험을 세 조건으로
+- [Q156](measurement.md#q156) red 검사 실험 판정과 범위 기록
+- [Q161](measurement.md#q161) 만든 과제로 하는 가설 실험 중단
+- [Q163](measurement.md#q163) 첫 사례 연구는 명세 있는 라이브러리
+- [Q164](github.md#q164) 원저자에게 버그를 보고하는 원칙
+- [Q165](repository.md#q165) 보관 태그가 push에 따라 올라가게
+- [Q166](repository.md#q166) pre-0.1 닫기와 수락할 초안 ADR
+- [Q167](measurement.md#q167) 끝난 red 검사 실험의 보관
+- [Q168](generators.md#q168) API 요약과 이름 원칙을 0.1에 반영
+
+바뀌거나 거둔 결정:
+
+- [Q130](measurement.md#q130) red 검사 본 실행 60회 승인 (바뀜, 지금은 [Q143](measurement.md#q143))
+- [Q131](measurement.md#q131) 실험 과제에 난이도 축 두기 (바뀜, 지금은 [Q143](measurement.md#q143))
+- [Q138](measurement.md#q138) 암묵적 성질을 묻는 실험 과제 (바뀜, 지금은 [Q143](measurement.md#q143))
+- [Q139](measurement.md#q139) PBT와 red 검사를 합친 조건 추가 (바뀜, 지금은 [Q144](measurement.md#q144))
+- [Q148](measurement.md#q148) 발견 단계 판정을 refuted로 기록 (바뀜, 지금은 [Q156](measurement.md#q156))
+- [Q149](mission.md#q149) 미션 재검토 ADR 초안 (바뀜, 지금은 [Q172](mission.md#q172))
+- [Q150](measurement.md#q150) 다음 실험을 약한 모델로 진행 (바뀜, 지금은 [Q161](measurement.md#q161))
+- [Q151](mission.md#q151) 0.1 제품 코드의 시작 조건 (거둠)
+- [Q152](measurement.md#q152) 정확성·효율·업무 이해를 함께 재기 (바뀜, 지금은 [Q155](measurement.md#q155))
+- [Q157](mission.md#q157) 미션은 유지, 측정 조건에 규모 명시 (바뀜, 지금은 [Q172](mission.md#q172))
+- [Q158](measurement.md#q158) 다음 실험을 외부 연구의 조건으로 (바뀜, 지금은 [Q161](measurement.md#q161))
+- [Q159](measurement.md#q159) Haiku 실행 환경 수정과 재실행 (바뀜, 지금은 [Q161](measurement.md#q161))
+- [Q160](measurement.md#q160) 저장소 규모의 실험 과제 만들기 (바뀜, 지금은 [Q161](measurement.md#q161))
+- [Q162](mission.md#q162) 미션의 증거를 오픈소스 사례 연구로 (바뀜, 지금은 [Q172](mission.md#q172))
+
+## 0.1.0 걸어 다니는 골격
+
+- [Q169](engine.md#q169) 상태·병렬 PBT 글의 연구 노트
+- [Q170](engine.md#q170) 상태 테스트의 모델로 fake를 검토
+- [Q172](mission.md#q172) 미션 지표를 두 층으로 나누기
+- [Q173](engine.md#q173) Coyote를 참조 소스에 추가
+- [Q175](mission.md#q175) 마일스톤을 미션 증거의 수직 조각으로 정의
+- [Q176](repository.md#q176) 미션에서 마일스톤까지의 사슬을 도구로 검사
+- [Q177](repository.md#q177) 마일스톤을 나누는 일곱 기준 채택
+- [Q178](mission.md#q178) 첫 마일스톤을 걸어 다니는 골격으로
+- [Q179](terms.md#q179) 스프린트 대신 마일스톤이라는 말을 유지
+- [Q180](terms.md#q180) 용어집에 마일스톤과 증분의 대응을 기록
+- [Q181](docs.md#q181) README에 저장소가 일하는 방식 소개
+- [Q182](docs.md#q182) 일하는 방식을 설명하는 문서 신설
+- [Q188](repository.md#q188) 결정적 업무 체계를 정의하는 본질 질문
+- [Q189](repository.md#q189) 사건의 의무와 ADR 동결을 git에서 계산
+- [Q190](github.md#q190) pre-commit과 CI를 바른 대상에 세우기
+- [Q191](repository.md#q191) 동결되는 문서에 마일스톤 배정을 쓰지 않기
+- [Q192](repository.md#q192) ADR 초안을 처음 강제하는 커밋에서 수락
+- [Q193](repository.md#q193) 마일스톤 닫기 의무를 release check에 넣기
+- [Q194](measurement.md#q194) LLM 실행 장치를 공용 도구로 분리
+- [Q195](repository.md#q195) copyleft 비교의 증거와 리뷰어 기록
+- [Q196](repository.md#q196) doctor가 로컬 git 준비 상태를 확인
+- [Q200](repository.md#q200) 거버넌스 상한의 예외로 이번 작업을 인정
+- [Q201](github.md#q201) 판정과 기록이 브랜치에 기대지 않는 원칙
+- [Q202](github.md#q202) 브랜치 이름은 규칙 없이 짧은 slug로
+- [Q203](github.md#q203) 해시를 지키는 병합 커밋 방식 선택
+- [Q204](github.md#q204) 병합하거나 닫은 브랜치는 바로 삭제
+- [Q205](repository.md#q205) ADR의 쓸모와 판정이 기대는 범위
+- [Q206](repository.md#q206) ADR로 남길 결정의 세 조건
+- [Q207](repository.md#q207) ADR 범주를 머리말의 scope로 선언
+- [Q208](repository.md#q208) ADR 초안마다 끝나는 사건을 계산
+- [Q209](repository.md#q209) ADR 범주의 원본을 JSON 등록부로 이동
+- [Q210](github.md#q210) 남은 브랜치를 남은 일로 계산
+- [Q211](github.md#q211) CI가 필수 검사를 모두 부르는지 확인
+- [Q212](github.md#q212) 브랜치 보호를 관리자에게도 적용
+- [Q213](release.md#q213) 출시 태그는 main의 커밋에만
+- [Q214](github.md#q214) 병합의 결정과 실행을 분리
+- [Q215](repository.md#q215) 리뷰 규칙 17개를 검사와 리뷰로 나누기
+- [Q216](repository.md#q216) 동결된 ADR의 용어 검사 제외를 코드로 계산
+- [Q217](github.md#q217) GitHub 설정을 원본으로 두고 대조
+- [Q218](repository.md#q218) 추적하는 모든 프로젝트를 CI에서 빌드
+- [Q219](repository.md#q219) 쓰임 없는 도구 프로젝트는 삭제, 나머지는 수리
+- [Q227](repository.md#q227) 첫 마일스톤까지 거버넌스 동결
+- [Q228](repository.md#q228) tools/ 편집에 권한 프롬프트 걸기
+- [Q229](repository.md#q229) 사고 도구 없이 목록에 한 줄씩 기록
+- [Q230](mission.md#q230) 다음 PR을 첫 제품 코드로
+- [Q232](cli.md#q232) 증명 판정과 리포트는 얇은 CLI가 담당
+- [Q233](evidence.md#q233) 첫 마일스톤에 얇은 증명 판정 기준 추가
+- [Q234](release.md#q234) NuGet 패키지를 라이브러리와 도구로 분리
+- [Q235](engine.md#q235) 취소 토큰 자리와 호스트 병렬 실행 명시
+- [Q236](release.md#q236) AOT 경고와 llms.txt를 0.1부터 확인
+- [Q237](mission.md#q237) 뒤 마일스톤의 빈칸은 자리만 확보
+- [Q238](engine.md#q238) 특성 이름을 [Proposition]으로
+- [Q239](evidence.md#q239) "증명 아님"은 통과, 검사 0회는 실패
+- [Q245](github.md#q245) PR 본문은 묶음 전체의 요약
+- [Q246](github.md#q246) 병합 커밋에 PR 제목과 본문을 담기
+- [Q247](repository.md#q247) PR 제목과 본문 검사는 나중에
+- [Q248](github.md#q248) 병합한 PR #1\~#3 본문은 그대로
+- [Q250](github.md#q250) PR 본문 끝에 Co-Authored-By 두기
+- [Q251](github.md#q251) PR 구획 이름은 ## 제목으로
+- [Q252](github.md#q252) PR 본문은 언제나 네 구획 모두
+- [Q253](github.md#q253) 배경은 문단, 나머지는 목록
+- [Q257](mission.md#q257) 1.0 밖 항목을 세 갈래로 기록
+- [Q258](mission.md#q258) 비전을 맨 위에, 미션을 그 아래에
+- [Q259](mission.md#q259) 유도 생성과 부가 오라클은 1.0 밖
+- [Q260](mission.md#q260) 정체성 층 없이 세 층으로
+- [Q261](mission.md#q261) CsCheck Spec 고유 기능은 1.0 밖
+- [Q262](engine.md#q262) Spec을 설계의 비교 기준으로
+- [Q263](measurement.md#q263) 비전의 직접 측정은 0.2 뒤에 재검토
+- [Q264](terms.md#q264) [Proposition], property, 특성의 구분
+- [Q265](evidence.md#q265) red 증거를 커밋하는 기록으로
+- [Q266](evidence.md#q266) 단언으로 반증된 실패만 red로
+- [Q267](cli.md#q267) JSON 리포트에는 결정적인 값만
+- [Q268](engine.md#q268) 메서드 하나에 Prop.Check 하나
+- [Q269](evidence.md#q269) 병합된 요구사항을 승인으로
+- [Q270](measurement.md#q270) 측정 결과를 기록하는 절차
+- [Q271](github.md#q271) "커밋해 줘"가 허락하는 범위
+- [Q272](repository.md#q272) 동결 중에도 규칙 문장은 수정 가능
+- [Q273](docs.md#q273) 0.1은 튜토리얼 실행 기준으로 닫기
+- [Q274](measurement.md#q274) 첫 사례 연구는 기준선으로
+- [Q275](measurement.md#q275) 사례 연구 대상은 격리해 빌드
+- [Q276](evidence.md#q276) 관문을 끄는 스위치를 공개할지
+- [Q277](mission.md#q277) 약속 2의 문구 바로잡기
+- [Q278](release.md#q278) 태그 push로 시작하고 게시 전 승인
+- [Q279](release.md#q279) NuGet 인증은 신뢰 게시로
+- [Q280](release.md#q280) 버전은 MinVer로 태그에서 계산
+- [Q281](release.md#q281) 0.x도 하이픈 없는 정식 번호로
+- [Q282](release.md#q282) 두 언어 출시 노트의 위치와 링크
+- [Q283](release.md#q283) NuGet 노트에는 영문 파일을 그대로
+- [Q284](release.md#q284) GitHub 릴리스 본문과 첨부 파일
+- [Q285](release.md#q285) 출시 노트는 마일스톤 닫는 PR에서
+- [Q287](repository.md#q287) ADR 수락의 뜻을 하나로 정의
+- [Q288](repository.md#q288) 제품 ADR 초안의 증거 항목 필드
+- [Q289](repository.md#q289) 마일스톤 크기에 초안 수 함께 보이기
+- [Q290](repository.md#q290) 세 ADR 초안의 증거 항목 지정
+- [Q291](repository.md#q291) 수락 규칙 수정에 동결 예외 주기
+- [Q292](repository.md#q292) 검사 통과용 틀린 값 금지 규칙
+- [Q293](github.md#q293) 열린 PR #22\~#26의 병합 순서
+- [Q294](engine.md#q294) 0.1 엔진을 짓는 순서
+- [Q295](generators.md#q295) 실험 축소기를 새로 쓰기
+- [Q296](release.md#q296) 소스 생성기를 패키지 하나에 넣기
+- [Q297](engine.md#q297) 엔진 테스트는 MSTest 하나로
+- [Q298](github.md#q298) 0.1 중에 할 GitHub 운영의 범위
+- [Q299](github.md#q299) 계획의 원본은 저장소 JSON
+- [Q300](github.md#q300) GitHub 마일스톤의 대응과 형식
+- [Q301](github.md#q301) PR에 마일스톤 달고 진척은 도구로 (일부 바뀜: [Q316](github.md#q316))
+- [Q303](repository.md#q303) 마일스톤 시간 예산은 잰 뒤에
+- [Q304](github.md#q304) GitHub 운영 조사를 문서로 남기기
+- [Q305](github.md#q305) PR 마일스톤은 열 때 손으로 달기
+- [Q306](github.md#q306) 이슈 폼 둘과 빈 이슈 허용
+- [Q307](github.md#q307) 이슈 라벨을 넷으로 줄이기
+- [Q308](github.md#q308) 보안 취약점의 비공개 신고 경로
+- [Q309](github.md#q309) 바깥 사람이 읽는 글의 언어
+- [Q310](github.md#q310) GitHub Project 하나와 내장 자동화
+- [Q311](repository.md#q311) 마일스톤 날짜는 git에서 계산
+- [Q312](github.md#q312) 마일스톤 영어 이름의 원본
+- [Q313](github.md#q313) 마일스톤의 일을 이슈로 미리 정의
+- [Q314](github.md#q314) 도중에 생긴 일을 넣는 조건
+- [Q315](github.md#q315) PR 하나에 이슈 하나
+- [Q316](github.md#q316) 진척은 이슈 보기에서 읽기
+- [Q317](github.md#q317) 이슈 운영 규칙을 담을 PR
+- [Q318](github.md#q318) 0.1 이슈 목록의 구조와 순서
+- [Q319](measurement.md#q319) 결정성 측정의 OS를 필수 검사로
+- [Q320](release.md#q320) 패키지 하나 결정을 적을 곳
+- [Q321](github.md#q321) ADR 수락 PR을 결정마다 하나씩
+- [Q322](github.md#q322) 이슈 완료 조건을 체크리스트로
+- [Q323](github.md#q323) 이슈에 목표 라벨 다섯 더하기
+- [Q324](github.md#q324) 병합 요청 전 완료 조건 검수
+- [Q325](repository.md#q325) 코드 블록을 잡는 검사 버그 수정
+- [Q326](docs.md#q326) 요구사항 파일의 기본 언어
+- [Q327](release.md#q327) 프로젝트 소개 문장과 패키지 저자
+- [Q328](repository.md#q328) 컴포넌트 폴더를 src, gen, tests로
+- [Q329](repository.md#q329) 마일스톤 완료를 가리키는 한 문장
+- [Q330](measurement.md#q330) 측정 장비가 판정 줄까지 출력
+- [Q331](repository.md#q331) 완료 검수의 역할 규칙 새로 안 만들기
+- [Q333](release.md#q333) 마일스톤 ID를 출시 버전과 같게
+- [Q334](release.md#q334) 닫힌 사전 마일스톤에 새 태그 더하기
+- [Q335](repository.md#q335) 테스트와 구현 분리의 적용 범위
+- [Q336](repository.md#q336) 나눠 한 일은 메인 에이전트가 커밋 (일부 바뀜: [Q346](repository.md#q346))
+- [Q337](repository.md#q337) 테스트 에이전트에게 주는 입력 (일부 바뀜: [Q346](repository.md#q346))
+- [Q338](repository.md#q338) API 껍데기는 테스트 에이전트가 작성 (일부 바뀜: [Q346](repository.md#q346))
+- [Q339](repository.md#q339) red 뒤 테스트 이의의 판단자 (일부 바뀜: [Q346](repository.md#q346))
+- [Q340](repository.md#q340) 빈틈 찾는 역할을 따로 두지 않기 (일부 바뀜: [Q346](repository.md#q346))
+- [Q341](repository.md#q341) 유사성 검토를 에이전트 명세로 (일부 바뀜: [Q350](repository.md#q350))
+- [Q342](repository.md#q342) 열린 PR #72는 빈틈만 검토
+- [Q343](github.md#q343) 역할 분리 변경의 이슈와 PR
+- [Q344](repository.md#q344) 동결 중에는 역할 분리 규칙만
+- [Q345](github.md#q345) 목표 없는 운영 PR에 마일스톤 안 달기
+- [Q346](repository.md#q346) 역할 분리 규칙의 수정안 받아들이기
+- [Q347](repository.md#q347) 구현은 red 커밋 뒤에만 시작
+- [Q348](repository.md#q348) PR #72 빈틈 검토의 입력
+- [Q349](measurement.md#q349) 역할 분리 효과는 빈틈 수만 세기
+- [Q350](repository.md#q350) 유사성 검토 명세는 마일스톤 끝에
+- [Q351](engine.md#q351) property ID를 interceptor로 넘기기
+- [Q352](diagnostics.md#q352) 상속되는 자리의 [Proposition] 금지
+- [Q353](diagnostics.md#q353) 겹치거나 빈 ID를 빌드 오류로
+- [Q354](engine.md#q354) ID의 매개변수 형식 표기법
+- [Q355](diagnostics.md#q355) Prop.Check 자리와 횟수의 빌드 진단
+- [Q356](repository.md#q356) PR #72를 새 절차로 다시 만들기
+- [Q357](github.md#q357) 역할 분리 규칙 PR #74 먼저 병합
+- [Q358](engine.md#q358) ID 전달 방식을 진입점 ADR 초안에 기록
+- [Q359](engine.md#q359) interceptor가 부를 엔진 진입점의 공개 방식
+- [Q360](release.md#q360) 간접 참조 프로젝트에도 빌드 설정 전달
+- [Q361](diagnostics.md#q361) Prop.Check를 둘 수 있는 위치 제한
+- [Q362](engine.md#q362) ID에 제네릭 형식 매개변수를 적는 방법
+- [Q363](diagnostics.md#q363) 쓸 수 없는 대상과 ID를 빌드 오류로 처리
+- [Q364](diagnostics.md#q364) 진단 번호와 생성 이름공간 등 가정 수용
+- [Q365](diagnostics.md#q365) 정리 코드로 감싼 Prop.Check 허용
+- [Q366](diagnostics.md#q366) 기다리지 않은 CheckAsync를 빌드 오류로
+- [Q367](diagnostics.md#q367) 호출 전에 빠져나가는 return, goto 금지
+- [Q368](diagnostics.md#q368) 사용자가 끌 수 없는 빌드 진단
+- [Q369](diagnostics.md#q369) Prop.Check에 넘긴 async 람다 금지
+- [Q370](diagnostics.md#q370) async void [Proposition] 메서드 금지
+- [Q371](diagnostics.md#q371) 정리 블록 안의 CheckAsync에 await 요구
+- [Q372](diagnostics.md#q372) 알 수 없는 ConfigureAwait 옵션 금지
+- [Q373](diagnostics.md#q373) 다른 어셈블리의 상속은 한계로 기록
+- [Q374](diagnostics.md#q374) Task를 버리는 동기 본문 금지
+- [Q375](diagnostics.md#q375) PMG009를 적용하는 범위
+- [Q376](diagnostics.md#q376) 우선순위가 낮은 진단 빈틈의 처리
+- [Q377](diagnostics.md#q377) 문장 람다 안에서 버린 Task도 금지
+- [Q378](diagnostics.md#q378) 메서드 밖에 둔 본문까지 검사
+- [Q379](diagnostics.md#q379) 버리면 안 되는 값을 awaitable 전체로 확대
+- [Q380](repository.md#q380) #50의 빈틈 점검을 멈추는 기준
+- [Q381](diagnostics.md#q381) extension 블록 안의 [Proposition] 거부
+- [Q382](github.md#q382) 남은 진단 빈틈을 #38의 하위 이슈로
+- [Q383](cli.md#q383) red 기록이 생기기 전의 종료 코드 0
+- [Q384](evidence.md#q384) 결과 파일의 기본 위치와 지난 결과 판정 (일부 바뀜: [Q387](evidence.md#q387))
+- [Q385](release.md#q385) CLI 패키지의 이름과 내는 시점
+- [Q386](docs.md#q386) 셸에 상관없는 재현 명령
+- [Q387](evidence.md#q387) 이번 실행의 결과만 증거로 세기 (일부 바뀜: [Q504](evidence.md#q504))
+- [Q388](evidence.md#q388) 돌지 않은 어셈블리의 결과는 #52에서
+- [Q389](diagnostics.md#q389) 생성 코드 밖의 숨긴 진입점 호출 금지
+- [Q390](evidence.md#q390) 결과 폴더에 쓸 수 없을 때의 처리
+- [Q391](cli.md#q391) 기본과 다른 seed를 결과에 표시
+- [Q392](evidence.md#q392) 쓸 수 없게 된 폴더의 지난 증거
+- [Q393](cli.md#q393) 열거하지 않은 시퀀스의 형식 이름 제외
+- [Q394](evidence.md#q394) 출시용 엔진에서 InternalsVisibleTo 제거
+- [Q395](repository.md#q395) #51의 빈틈 점검을 한 번 더 하고 종료
+- [Q396](evidence.md#q396) 빌드 검사가 막는 범위는 실수까지
+- [Q397](evidence.md#q397) 한 실행에서 한 번 실패하면 실패로 유지
+- [Q398](github.md#q398) 세 이슈에 실제 실행 확인 조건 추가
+- [Q399](repository.md#q399) 사용자가 보는 결과는 실제 실행으로 확인
+- [Q400](github.md#q400) #52에서 증거 수용의 방어를 분리
+- [Q401](cli.md#q401) red 기록은 --record를 줄 때만 쓰기
+- [Q402](docs.md#q402) 튜토리얼의 명령을 실제 CLI에 맞추기
+- [Q403](cli.md#q403) 관문을 끈 실행에 실패가 있으면 1
+- [Q404](github.md#q404) 긴 이슈 본문을 줄이고 병합한 PR은 유지
+- [Q405](github.md#q405) 본문을 간결하게 쓰는 규칙 추가
+- [Q406](evidence.md#q406) 본문 해시가 덮는 코드의 범위
+- [Q407](evidence.md#q407) 뜻이 같은 수정도 red 기록을 무효로
+- [Q408](github.md#q408) #64는 마일스톤 없이 두기
+- [Q409](terms.md#q409) 실행 결과는 outcome, 판정은 verdict
+- [Q410](cli.md#q410) red가 없는 property의 다음 할 일 안내
+- [Q411](terms.md#q411) #52에서 만든 이름을 출시 전에 수정
+- [Q412](terms.md#q412) 나머지 용어 정리는 이슈 하나로 모으기
+- [Q413](diagnostics.md#q413) 컴파일러 오류가 있으면 PMG003은 생략
+- [Q414](repository.md#q414) AGENTS.md 개선을 두 단계로 진행
+- [Q415](repository.md#q415) 에이전트 역할 지시의 원본 위치
+- [Q416](evidence.md#q416) 0.1.0에 [Covers]의 최소 연결 포함
+- [Q417](docs.md#q417) 줄인 반례 확인을 축소기 이슈로 이동
+- [Q418](docs.md#q418) 튜토리얼 검사와 실행을 도구 명령으로
+- [Q420](docs.md#q420) 문서를 목적에 따라 네 가지로 구분 (일부 바뀜: [Q422](docs.md#q422))
+- [Q421](docs.md#q421) 0.1.0에는 기능 가이드를 하나만 시범으로
+- [Q422](docs.md#q422) 튜토리얼과 예제의 배치와 역할
+- [Q423](docs.md#q423) 튜토리얼 재배치를 #53에서 지금 진행
+- [Q424](docs.md#q424) 구현한 기능의 튜토리얼은 0.2.0에서
+- [Q425](cli.md#q425) 돌지 않은 property에도 covers 표시
+- [Q426](diagnostics.md#q426) 매개변수가 있는 [Proposition] 막기
+- [Q427](diagnostics.md#q427) 읽지 않은 awaitable 지역 변수 진단
+- [Q428](engine.md#q428) 실행 중에 async void 본문 잡기
+- [Q429](docs.md#q429) llms.txt에 실을 내용
+- [Q430](diagnostics.md#q430) llms.txt의 어긋남을 빌드 오류로
+- [Q431](measurement.md#q431) 결정성을 비교할 두 런타임
+- [Q432](measurement.md#q432) OS별 결과를 한 잡에서 비교
+- [Q433](measurement.md#q433) 다른 OS의 재현을 고정 토큰으로 확인
+- [Q435](engine.md#q435) 세는 문맥이 원래 문맥을 감싸기
+- [Q436](measurement.md#q436) 실제 xUnit과 MSTest로 결정성 재기
+- [Q437](engine.md#q437) async void를 세는 문맥의 책임 범위
+- [Q439](evidence.md#q439) 이번 세션의 결과만 증거로 세기
+- [Q442](evidence.md#q442) 분석기를 끈 빌드의 결과 거부
+- [Q443](engine.md#q443) async void 자신의 예외만 잡기
+- [Q444](evidence.md#q444) proofmark test가 이번 실행을 연다
+- [Q445](measurement.md#q445) 축소 과제를 제품 기본값으로 재기
+- [Q446](generators.md#q446) 축소 중 같은 실패로 볼 조건
+- [Q447](generators.md#q447) 축소가 상한에 닿았음을 알리기
+- [Q448](evidence.md#q448) 중복 ID 검사는 이번 세션만
+- [Q449](generators.md#q449) 처음 찾은 실패도 함께 보이기
+- [Q450](generators.md#q450) 실패 메시지는 첫 줄만 비교
+- [Q451](engine.md#q451) 실패 스택에서 엔진 프레임 숨기기
+- [Q452](generators.md#q452) 뽑은 값의 이름 API는 미루기
+- [Q453](generators.md#q453) 소수(decimal) 생성기는 미루기
+- [Q454](docs.md#q454) 목록 만들기는 반복문을 앞세우기
+- [Q455](release.md#q455) InterceptorsNamespaces 설정은 그대로
+- [Q456](engine.md#q456) NUnit 때문에 어댑터를 두지 않기
+- [Q457](engine.md#q457) 본문 안 NUnit 경고는 표시하지 않기
+- [Q458](docs.md#q458) 공개 API의 요약은 영어로
+- [Q459](engine.md#q459) 본문의 단언은 NUnit 횟수에서 제외
+- [Q460](engine.md#q460) 본문 안 NUnit 첨부 파일은 버리기
+- [Q461](engine.md#q461) 기록을 떼어 놓을 수 없는 NUnit
+- [Q462](engine.md#q462) 먼저 시작한 스레드의 단언은 한계로
+- [Q463](engine.md#q463) 버린 사례에서 삼킨 실패도 버리기
+- [Q464](repository.md#q464) 로그아웃 대신 저장소 한정 토큰으로 교체
+- [Q467](release.md#q467) 공개 API 전체를 git으로 추적
+- [Q468](repository.md#q468) 인터뷰 결정을 저장소에 모으기
+- [Q469](release.md#q469) 출시 노트 병합에 승인 요구
+- [Q470](github.md#q470) 승인이 필요한 파일의 범위
+- [Q471](github.md#q471) PR을 main에 맞추는 때
+- [Q472](evidence.md#q472) 구현이 테스트 프로젝트 안에 있어 red 기록이 계속 무효가 되는 사용자를 어떻게 할까?
+- [Q473](repository.md#q473) 인터뷰 기록의 자동화를 하는 때 (일부 바뀜: [Q487](repository.md#q487))
+- [Q474](repository.md#q474) 인터뷰 기록의 웹 페이지를 두는 곳
+- [Q475](evidence.md#q475) 구현 뒤에 다시 얻은 red의 표시
+- [Q476](release.md#q476) 패키지의 소개글
+- [Q477](engine.md#q477) 소수 계산의 보장 범위를 언제 코드로 만들까?
+- [Q478](repository.md#q478) 인터뷰 기록의 형식
+- [Q481](release.md#q481) "증명됨"이 검사한 입력에서만 성립한다는 것을 어디에 적을까?
+- [Q482](engine.md#q482) 엔진의 기본값(사례 100개, 경계값 비율 10%, 선택 한도 8192)을 0.1.0 전에 바꿀까?
+- [Q484](evidence.md#q484) 운으로 실패한 것을 red로 세지 않기
+- [Q486](github.md#q486) 에이전트가 위임으로 정한 결정을 메인테이너가 병합 전에 보게 할까?
+- [Q487](repository.md#q487) 인터뷰 기록의 원본을 출시 전에 만들기
+- [Q488](release.md#q488) 출시 파일을 버전마다 폴더에 두기
+- [Q489](evidence.md#q489) 한 세션의 실패는 남는다
+- [Q490](cli.md#q490) 돌지 않은 property도 리포트에
+- [Q491](evidence.md#q491) 결과가 여럿이면 가장 나쁜 것
+- [Q494](evidence.md#q494) red 기록이 덮는 범위
+- [Q495](evidence.md#q495) 적게 검사한 통과
+- [Q496](evidence.md#q496) 기록한 반례의 재확인
+- [Q497](evidence.md#q497) 그대로인 제품 코드
+- [Q498](repository.md#q498) 인터뷰 파일의 폴더
+- [Q499](repository.md#q499) 마일스톤을 닫기 전의 코드 리뷰
+- [Q500](repository.md#q500) 공격과 고침의 되풀이를 끝내기
+- [Q501](docs.md#q501) 함께 싣는 한국어는 전체를 1:1로
+- [Q502](repository.md#q502) CI에서 커버리지를 재고 합격선은 두지 않는다
+- [Q503](repository.md#q503) README에 커버리지 뱃지를 둔다
+- [Q504](evidence.md#q504) 한 세션 안의 여러 실행
+- [Q505](evidence.md#q505) 라이브러리의 ID 얻기
+- [Q507](evidence.md#q507) 봉인한 세션
+- [Q508](evidence.md#q508) 라이브러리 목록의 키
+- [Q511](evidence.md#q511) 나눠 돌린 CI의 판정
+
+바뀌거나 거둔 결정:
+
+- [Q171](engine.md#q171) 병렬 테스트를 상태 테스트와 함께 계획 (바뀜, 지금은 [Q175](mission.md#q175))
+- [Q174](mission.md#q174) 커진 0.6 마일스톤을 셋으로 나눌지 (바뀜, 지금은 [Q175](mission.md#q175))
+- [Q183](repository.md#q183) 마일스톤 ID를 이름표로 바꾸는 안 철회 (바뀜, 지금은 [Q191](repository.md#q191))
+- [Q184](repository.md#q184) ADR을 사건에 따라 수락하는 첫 안 철회 (바뀜, 지금은 [Q192](repository.md#q192))
+- [Q185](repository.md#q185) 리뷰 규칙 15개를 한꺼번에 분류하는 안 (바뀜, 지금은 [Q195](repository.md#q195))
+- [Q186](repository.md#q186) 다음 행동을 계산하는 status 명령 철회 (바뀜, 지금은 [Q193](repository.md#q193))
+- [Q187](measurement.md#q187) LLM 실행 규칙을 문서로 옮기는 안 철회 (바뀜, 지금은 [Q194](measurement.md#q194))
+- [Q197](repository.md#q197) ADR 범주를 설계 묶음에서 계산하는 안 (바뀜, 지금은 [Q207](repository.md#q207))
+- [Q198](github.md#q198) 브랜치와 PR로 올리는 첫 제안 철회 (바뀜, 지금은 [Q201](github.md#q201))
+- [Q199](repository.md#q199) 남은 리뷰 규칙 열넷을 하나씩 분류 (바뀜, 지금은 [Q215](repository.md#q215))
+- [Q220](repository.md#q220) 운영 사고 기록 문서를 바로 만드는 안 철회 (바뀜, 지금은 [Q229](repository.md#q229))
+- [Q221](docs.md#q221) 튜토리얼 코드를 examples에서 생성하는 안 (바뀜, 지금은 [Q230](mission.md#q230))
+- [Q222](mission.md#q222) 0.1 제품 작업의 순서 제안 (바뀜, 지금은 [Q230](mission.md#q230))
+- [Q223](repository.md#q223) 운영 사고 원장을 두는 안 철회 (바뀜, 지금은 [Q229](repository.md#q229))
+- [Q224](repository.md#q224) 장기 운영 기준을 사고 원장 위에 재정의 (바뀜, 지금은 [Q229](repository.md#q229))
+- [Q225](repository.md#q225) 새 규칙에 사고나 ADR 근거를 요구하는 안 (거둠)
+- [Q226](repository.md#q226) 거버넌스 상한을 수치 신호로 바꾸는 안 (바뀜, 지금은 [Q227](repository.md#q227))
+- [Q231](engine.md#q231) 진입점 이름 [Property]를 바꾸기로 결정 (바뀜, 지금은 [Q238](engine.md#q238))
+- [Q240](github.md#q240) PR 템플릿 파일을 둘지 (바뀜, 지금은 [Q245](github.md#q245))
+- [Q241](github.md#q241) PR 본문을 비우고 제목만 규칙으로 (바뀜, 지금은 [Q245](github.md#q245))
+- [Q242](github.md#q242) PR의 무엇이 원본인지 문서에 적기 (바뀜, 지금은 [Q245](github.md#q245))
+- [Q243](repository.md#q243) PR 검사 과제를 운영 문제 목록에 기록 (바뀜, 지금은 [Q247](repository.md#q247))
+- [Q244](github.md#q244) 병합한 PR #1\~#3 본문을 둘지 (바뀜, 지금은 [Q248](github.md#q248))
+- [Q249](github.md#q249) PR 본문을 네 구획으로 나누기 (바뀜, 지금은 [Q251](github.md#q251))
+- [Q254](mission.md#q254) 정체성을 한 문장으로 정하기 (바뀜, 지금은 [Q260](mission.md#q260))
+- [Q255](mission.md#q255) 미션을 승인한 요구사항으로 좁히기 (바뀜, 지금은 [Q258](mission.md#q258))
+- [Q256](terms.md#q256) "명제"를 property의 이름으로만 쓸지 (바뀜, 지금은 [Q264](terms.md#q264))
+- [Q286](repository.md#q286) 설계 묶음에서 관계없는 초안 빼기 (바뀜, 지금은 [Q287](repository.md#q287))
+- [Q302](github.md#q302) GitHub 이슈를 입력 창구로 쓰기 (바뀜, 지금은 [Q313](github.md#q313))
+- [Q332](release.md#q332) release check를 SemVer 태그에 맞추기 (바뀜, 지금은 [Q333](release.md#q333))
+- [Q419](docs.md#q419) stub에서 통과하는 property의 예 추가 (바뀜, 지금은 [Q421](docs.md#q421))
+- [Q434](measurement.md#q434) 병렬과 순서 섞기를 장비 안에서 흉내 (바뀜, 지금은 [Q436](measurement.md#q436))
+- [Q438](engine.md#q438) async void를 본 사례의 콜백 예외 삼키기 (바뀜, 지금은 [Q443](engine.md#q443))
+- [Q440](evidence.md#q440) 세션 없는 리포트는 로컬 보기 (바뀜, 지금은 [Q444](evidence.md#q444))
+- [Q441](evidence.md#q441) 나눠 돌린 실행의 판정 단위 (바뀜, 지금은 [Q511](evidence.md#q511))
+- [Q465](release.md#q465) 측정 기록과 출시 노트의 일괄 병합 (거둠)
+- [Q466](github.md#q466) #128과 #135를 에이전트가 병합할지 (거둠)
+
+## 마일스톤이 없을 때
+
+- [Q1](mission.md#q1) 자체 엔진과 협업 계층을 함께 개발
+- [Q2](mission.md#q2) 미션의 핵심 강점 세 가지 선정
+- [Q3](mission.md#q3) 패키지는 LLM을 호출하지 않음
+- [Q4](repository.md#q4) AI 사용을 거부한 jqwik 소스 삭제
+- [Q7](release.md#q7) 패키지와 저장소 이름은 Proofmark
+- [Q8](evidence.md#q8) 요구사항은 EARS 문장과 이름 기반 ID
+- [Q9](generators.md#q9) 선택 기록을 줄이는 축소 방식
+- [Q10](cli.md#q10) 협업 계층은 CLI부터 제공
+- [Q12](repository.md#q12) 원본 문서를 모으는 ssot/ 폴더
+- [Q13](repository.md#q13) ADR, 폴더 정책, 컴포넌트의 위치 (일부 바뀜: [Q328](repository.md#q328))
+- [Q14](repository.md#q14) 에이전트 규칙의 원본은 AGENTS.md
+- [Q15](repository.md#q15) 조사 문서는 reference/ 밖에 보관
+- [Q16](repository.md#q16) ADR 폴더는 adr/, 번호는 전역 순번
+- [Q17](terms.md#q17) 용어집 원본을 JSON으로 관리
+- [Q19](engine.md#q19) 엔진은 테스트 프레임워크와 무관
+- [Q20](release.md#q20) 저작권자는 The Proofmark Authors
+- [Q21](github.md#q21) 커밋은 Conventional Commits와 일곱 규칙
+- [Q22](generators.md#q22) 생성기 작성 방식 결정을 로드맵 뒤로
+- [Q25](release.md#q25) 출시 기준을 release check로 검사
+- [Q26](mission.md#q26) 추적 기능이 생기면 자기 적용 시작
+- [Q31](repository.md#q31) 폴더는 함께 바뀌는 것끼리 배치
+- [Q32](measurement.md#q32) 재현할 수 없는 측정만 출시 때 기록
+- [Q33](measurement.md#q33) 장기 운영을 고려한 정량 기준 체계
+- [Q34](measurement.md#q34) 주문 서비스 예제와 에이전트 평가 분리
+- [Q35](measurement.md#q35) LLM 페르소나는 지식과 능력 두 축
+- [Q37](repository.md#q37) 로드맵 원본은 JSON, 표는 생성
+- [Q38](github.md#q38) 제품 코드 전에 첫 커밋 생성
+- [Q41](measurement.md#q41) 축소 실험 먼저, red 검사 실험은 준비
+- [Q42](measurement.md#q42) 축소 실험의 가설과 반증 조건 확정
+- [Q43](measurement.md#q43) 라이선스 없는 축소 과제는 인용만
+- [Q44](measurement.md#q44) 축소 실험 중 외부 소스 열람 금지
+- [Q45](measurement.md#q45) 설계 노트 커밋과 축소기 구현 시작
+- [Q46](measurement.md#q46) red 검사 실험은 설계만 병행
+- [Q47](terms.md#q47) clean-room을 독립 구현으로 정정
+- [Q48](repository.md#q48) 독립 에이전트의 결과물 유사성 검사
+- [Q49](repository.md#q49) copyleft 유사성 검사를 상시 규칙으로
+- [Q53](repository.md#q53) 식별자 체계의 독립 반박과 판정
+- [Q54](repository.md#q54) 식별자 판단 기준과 장기 운영 원칙
+- [Q55](repository.md#q55) 실험 폴더는 slug, 날짜는 필드
+- [Q57](repository.md#q57) JSON과 문장에서 쓰는 참조 문법
+- [Q58](repository.md#q58) 항목 유형 등록부와 용어집 연결
+- [Q59](repository.md#q59) 지금 만들 식별자 검사의 범위
+- [Q60](evidence.md#q60) 제품 식별자는 별도 ADR로 먼저
+- [Q61](measurement.md#q61) 결함이 드러난 축소 실험의 판정
+- [Q62](repository.md#q62) 큰 원본 파일을 나눌 조건
+- [Q63](repository.md#q63) 기준 ID의 범주 접두사 유지
+- [Q71](repository.md#q71) ADR은 이유만, 규칙은 강제하는 곳에
+- [Q72](repository.md#q72) 검사 범위 확대와 연구 문서의 지위
+- [Q73](repository.md#q73) 약속과 튜토리얼의 ID를 slug로
+- [Q74](mission.md#q74) 운영 체계를 닫고 제품 식별자로
+- [Q75](repository.md#q75) 사실 결함 먼저 수정과 스키마 검증
+- [Q77](repository.md#q77) 대체·보완 관계는 새 ADR에만
+- [Q78](repository.md#q78) ADR 폴더를 하나로 합치기
+- [Q79](repository.md#q79) ADR 머리말의 주제와 날짜 제거
+- [Q80](repository.md#q80) ADR 초안 이름과 번호 부여 명령
+- [Q81](repository.md#q81) ADR 없는 결정에도 이유 표시
+- [Q83](repository.md#q83) 검사 규칙마다 실패 사례 두기
+- [Q84](repository.md#q84) doctor를 pre-commit hook으로 자동화
+- [Q85](repository.md#q85) 되풀이한 문장은 지우고 원본만 남기기
+- [Q86](evidence.md#q86) 기준의 근거 수준과 측정 결과 분리
+- [Q88](repository.md#q88) 합격선 정정을 새 ADR로 보완
+- [Q89](docs.md#q89) README의 동명 패키지 구분 문장
+- [Q91](evidence.md#q91) 재현 토큰에 담을 내용
+- [Q92](evidence.md#q92) 회귀 기억 파일과 장기 운영 규칙
+- [Q93](cli.md#q93) 실행 ID 없이 실패 서명으로 부르기
+- [Q94](evidence.md#q94) [Covers] 리비전 유지와 무마 방지
+- [Q95](evidence.md#q95) property ID의 충돌 방지와 stale 판정
+- [Q96](evidence.md#q96) suspect 진단의 정의
+- [Q97](evidence.md#q97) 제품 식별자 결정을 초안 하나에
+- [Q98](generators.md#q98) 생성기 하나에 명령형과 LINQ 함께
+- [Q99](docs.md#q99) 문서에서 명령형 draw를 앞세우기
+- [Q100](generators.md#q100) 축소 구간은 자동으로, API에서는 숨김
+- [Q101](generators.md#q101) 생성기 API는 튜토리얼로 확인 뒤 확정
+- [Q102](diagnostics.md#q102) C# 15 빌드 설정을 지금 도입
+- [Q104](repository.md#q104) 옛 문법 검사를 상한의 예외로
+- [Q105](diagnostics.md#q105) 컴파일러 구성 요소만 netstandard2.0
+- [Q106](diagnostics.md#q106) 옛 문법 검사를 Roslyn 분석기로 변경
+- [Q107](engine.md#q107) property 진입점은 속성과 Prop.Check
+- [Q108](engine.md#q108) 기본 seed는 property ID의 해시
+- [Q109](engine.md#q109) 실행 예산 기본값은 가설로
+- [Q110](cli.md#q110) 실패 메시지의 순서와 내용
+- [Q111](release.md#q111) NuGet 패키지는 하나로
+- [Q113](docs.md#q113) 비교표는 원본 JSON에서 생성
+- [Q114](docs.md#q114) 비교표의 우리 열은 기준 결과로 계산
+- [Q115](docs.md#q115) 다른 패키지 칸의 정성·정량 구분
+- [Q116](docs.md#q116) 비교 버전 명시와 재평가 시점
+- [Q117](mission.md#q117) 1.0 범위 공백은 비교표 뒤에 결정
+- [Q118](repository.md#q118) 현재 마일스톤의 위치와 닫기 절차
+- [Q120](measurement.md#q120) 가치 가설 실험을 제품 코드보다 먼저
+- [Q121](mission.md#q121) 독립 PBT의 최소 기능 규칙
+- [Q122](mission.md#q122) 범위 미정 기능 여덟의 배치
+- [Q123](measurement.md#q123) 러너와 헬스 체크의 출시 기준 추가
+
+바뀌거나 거둔 결정:
+
+- [Q5](release.md#q5) 패키지 라이선스로 Apache-2.0 선택 (바뀜)
+- [Q6](release.md#q6) 대상은 net11.0 하나와 C# 15 (바뀜, 지금은 [Q105](diagnostics.md#q105))
+- [Q11](repository.md#q11) 최상위 폴더를 컴포넌트 단위로 분리 (바뀜, 지금은 [Q13](repository.md#q13))
+- [Q18](mission.md#q18) 사용자 문제에서 시작하는 미션 문장 (바뀜, 지금은 [Q258](mission.md#q258))
+- [Q23](mission.md#q23) 튜토리얼로 닫는 마일스톤 순서 (바뀜, 지금은 [Q175](mission.md#q175))
+- [Q24](mission.md#q24) 1.0 범위를 정량 체계와 함께 재검토 (바뀜, 지금은 [Q33](measurement.md#q33))
+- [Q27](measurement.md#q27) 출시 기준 수치는 더 조사한 뒤 결정 (바뀜, 지금은 [Q33](measurement.md#q33))
+- [Q28](docs.md#q28) 이어지는 예제의 도메인은 주문 서비스 (바뀜, 지금은 [Q34](measurement.md#q34))
+- [Q29](repository.md#q29) 튜토리얼 위치를 포함한 폴더 재설계 (바뀜, 지금은 [Q31](repository.md#q31))
+- [Q30](measurement.md#q30) 튜토리얼 검증을 LLM 사용자가 담당 (바뀜, 지금은 [Q35](measurement.md#q35))
+- [Q36](measurement.md#q36) 문서보다 실험 두 개를 먼저 진행 (바뀜, 지금은 [Q55](repository.md#q55))
+- [Q39](measurement.md#q39) 실험 폴더 이름과 관리 규칙 (바뀜, 지금은 [Q55](repository.md#q55))
+- [Q40](measurement.md#q40) red 검사 실험은 60회의 작은 규모 (바뀜, 지금은 [Q142](measurement.md#q142))
+- [Q50](repository.md#q50) 식별자에서 순서·시간·버전 분리 (바뀜, 지금은 [Q54](repository.md#q54))
+- [Q51](repository.md#q51) 공통 참조 문법과 종류 목록 (바뀜, 지금은 [Q57](repository.md#q57))
+- [Q52](repository.md#q52) 사건의 날짜를 ID에서 뺄지 (바뀜, 지금은 [Q55](repository.md#q55))
+- [Q56](repository.md#q56) ADR 번호와 머리말, 수정 규칙 (바뀜, 지금은 [Q79](repository.md#q79))
+- [Q64](repository.md#q64) 장기 운영 점검을 마일스톤마다 (바뀜, 지금은 [Q229](repository.md#q229))
+- [Q65](repository.md#q65) ADR 파일 이름에서 slug의 지위 (바뀜, 지금은 [Q71](repository.md#q71))
+- [Q66](repository.md#q66) ADR 주제 목록을 등록할지 (바뀜, 지금은 [Q79](repository.md#q79))
+- [Q67](repository.md#q67) ADR 날짜 필드의 뜻 (바뀜, 지금은 [Q79](repository.md#q79))
+- [Q68](repository.md#q68) 작성 중인 ADR의 이름과 번호 (바뀜, 지금은 [Q80](repository.md#q80))
+- [Q69](repository.md#q69) ADR 본문의 최소 형식 (바뀜, 지금은 [Q71](repository.md#q71))
+- [Q70](repository.md#q70) ADR 번호 빈칸을 안내할지 (바뀜, 지금은 [Q78](repository.md#q78))
+- [Q76](repository.md#q76) ADR 본문을 동결하는 시점 (바뀜, 지금은 [Q189](repository.md#q189))
+- [Q82](repository.md#q82) 새 규칙의 효과를 독립 검증 (바뀜, 지금은 [Q88](repository.md#q88))
+- [Q87](repository.md#q87) 운영 작업의 멈춤 규칙과 홀드아웃 검증 (바뀜, 지금은 [Q227](repository.md#q227))
+- [Q90](evidence.md#q90) property ID의 기본값과 고정 방법 (바뀜, 지금은 [Q268](engine.md#q268))
+- [Q103](diagnostics.md#q103) 옛 문법 검사를 만들 곳 (바뀜, 지금은 [Q106](diagnostics.md#q106))
+- [Q112](repository.md#q112) 첫 원격 push와 ADR 동결 시점 (바뀜)
+- [Q119](mission.md#q119) 미션과 비전에 측정 지표 붙이기 (바뀜, 지금은 [Q172](mission.md#q172))

@@ -1,0 +1,28 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 317,
+  "date": "2026-12-14",
+  "milestone": "0.1.0",
+  "title": "이슈 운영 규칙을 담을 PR",
+  "question": "이 결정들을 어느 PR에 넣을까?",
+  "decision": "같은 PR에 넣고, 이슈 목록은 병합한 뒤에 승인받는다.",
+  "by": "maintainer",
+  "topic": "GitHub와 협업",
+  "round": 313,
+  "related": [
+    313,
+    316
+  ],
+  "background": "GitHub 운영을 정하는 PR을 아직 커밋하지 않은 상태에서 이슈 운영 방식이 바뀌었다. 바뀐 규칙을 같은 PR에 넣을지, 0.1 이슈 목록은 언제 만들지 정해야 했다.",
+  "options": [
+    {
+      "text": "규칙 문장과 작업 이슈 폼은 지금 PR에 함께 넣고, 0.1 이슈 목록은 병합한 뒤 초안을 만들어 승인받는다.",
+      "chosen": true
+    }
+  ],
+  "recommended": "결정은 지금 PR에 넣고 이슈 목록은 병합 뒤에 따로 만든다.",
+  "followed": true,
+  "pulls": [
+    28
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 375,
+  "date": "2026-12-16",
+  "milestone": "0.1.0",
+  "title": "PMG009를 적용하는 범위",
+  "question": "PMG009를 어디까지 적용할까?",
+  "decision": "[Proposition] 안에서 `Action<Drawer>`로 바뀌는 모든 async 본문에 적용한다. 범위는 Q378이 컴파일 전체로 넓혔다.",
+  "by": "maintainer",
+  "topic": "빌드 진단",
+  "round": 374,
+  "background": "async 람다를 `Action<Drawer>` 지역 변수에 담아 넘기면 구현이 놓쳐 검사 없이 통과했다. 구현이 `Prop.Check`의 인자 자리에 직접 있는 람다만 보았기 때문이다.",
+  "options": [
+    {
+      "text": "`[Proposition]` 메서드 안에서 `Action<Drawer>`로 바뀌는 async 람다와 Task를 돌려주는 식 람다를 위치와 상관없이 막는다.",
+      "chosen": true,
+      "why": "값이 흘러가는 길을 따라가지 않고 문법으로 막으면 단순하고, 지역 변수, 필드, 형 변환, `?:`를 거치는 경우까지 덮는다."
+    }
+  ],
+  "recommended": "`[Proposition]` 메서드 안 전체에 한 규칙으로 적용한다.",
+  "followed": true,
+  "reason": "문법 규칙이 값의 흐름을 따라가는 것보다 단순하며, `[Proposition]` 안에서 이런 람다를 쓸 정당한 이유가 없다고 보았다."
+}

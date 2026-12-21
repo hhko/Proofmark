@@ -1,0 +1,21 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 19,
+  "date": "2026-12-08",
+  "title": "엔진은 테스트 프레임워크와 무관",
+  "question": "테스트 프레임워크와 어떻게 연결할까?",
+  "decision": "엔진은 프레임워크와 무관하게 두고 MVP에는 어댑터를 두지 않는다.",
+  "by": "maintainer",
+  "topic": "엔진",
+  "background": "엔진을 xUnit, NUnit, MSTest, TUnit 같은 테스트 프레임워크와 어떻게 연결할지 정해야 했다. 프레임워크마다 어댑터를 만들면 MVP의 범위가 늘어난다.",
+  "options": [
+    {
+      "text": "엔진은 프레임워크에 의존하지 않고 실패하면 예외를 던지며, 어댑터는 MVP 뒤로 미룬다.",
+      "chosen": true,
+      "why": "어느 프레임워크에서든 연동 코드 없이 돌아간다."
+    }
+  ],
+  "recommended": "프레임워크에 의존하지 않는 엔진으로 하고 어댑터는 MVP 이후로 미룬다.",
+  "followed": true,
+  "reason": "예외를 던지는 방식만으로 여러 프레임워크에서 돌고 CsCheck도 같은 방식을 쓴다. JSON 리포트와 종료 코드는 협업 CLI가 맡는다."
+}

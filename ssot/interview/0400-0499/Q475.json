@@ -1,0 +1,19 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 475,
+  "date": "2026-12-20",
+  "milestone": "0.1.0",
+  "title": "구현 뒤에 다시 얻은 red의 표시",
+  "question": "무효가 된 뒤 stub으로 되돌려 다시 얻은 red를 무엇으로 기록할까?",
+  "decision": "구현이 이미 있으므로 retrofit을 표시하게 안내하고, `proofmark test --record`도 `--retrofit`을 받는다.",
+  "by": "delegated",
+  "topic": "증거와 판정",
+  "background": "무효가 된 기록의 안내를 그대로 따르면, 구현한 뒤 stub으로 되돌려 얻은 실패가 구현 전에 얻은 것처럼 기록되었다.",
+  "reason": "리뷰어가 증거를 잘못 읽지 않게 언제 얻은 실패인지 사실대로 남긴다. 판정은 같다.",
+  "issues": [
+    143
+  ],
+  "adrs": [
+    "0023"
+  ]
+}

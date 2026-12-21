@@ -1,0 +1,23 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 368,
+  "date": "2026-12-16",
+  "milestone": "0.1.0",
+  "title": "사용자가 끌 수 없는 빌드 진단",
+  "question": "사용자가 설정으로 이 진단들을 끌 수 있게 할까?",
+  "decision": "끌 수 없게 한다.",
+  "by": "maintainer",
+  "topic": "빌드 진단",
+  "round": 367,
+  "background": "`<NoWarn>PMG003</NoWarn>`으로 진단을 끄면 `Prop.Check`가 없는 `[Proposition]`도 빌드되고 통과한다. 다른 규칙은 꺼도 호출을 가로채지 않아 실행할 때 멈추지만, 이 경우는 검사 없는 통과가 된다.",
+  "options": [
+    {
+      "text": "진단 여덟 개를 모두 끌 수 없게(`NotConfigurable`) 한다.",
+      "chosen": true,
+      "why": "이 규칙들은 스타일이 아니라 증거의 정확성을 지킨다."
+    }
+  ],
+  "recommended": "모두 끌 수 없게 한다.",
+  "followed": true,
+  "reason": "증거 없는 통과를 두지 않는다는 약속을 사용자 설정 하나로 끌 수 있으면 안 된다."
+}

@@ -111,7 +111,31 @@
       "layout": [
         "releases"
       ],
-      "note": "출시 커밋에서 추가만 한다"
+      "note": "출시 커밋에서 추가만 한다. 버전마다 폴더 하나이고, metrics.json이 있는 폴더가 출시다"
+    },
+    {
+      "id": "interview",
+      "class": "lifecycle",
+      "identifier": "라운드가 바뀌어도 이어서 매기는 질문 번호. 번호 100개마다 폴더 하나이고(0400-0499), 파일 이름은 Q<번호>.json",
+      "prose": "Q<번호>",
+      "layout": [
+        "ssot/interview"
+      ],
+      "note": "다른 유형과 달리 백틱 없이 쓴다(이슈, 커밋 본문에서 널리 쓰는 표기). 상태는 손으로 쓰지 않는다: 새 결정의 replaces, amends에서 계산한다. 새 번호는 interview add가 준다. topics의 id는 생성 문서의 파일 이름이다",
+      "topics": [
+        { "id": "mission", "title": "미션과 범위" },
+        { "id": "repository", "title": "저장소 운영" },
+        { "id": "release", "title": "출시와 패키지" },
+        { "id": "evidence", "title": "증거와 판정" },
+        { "id": "generators", "title": "생성기와 축소" },
+        { "id": "cli", "title": "CLI와 리포트" },
+        { "id": "terms", "title": "용어" },
+        { "id": "engine", "title": "엔진" },
+        { "id": "github", "title": "GitHub와 협업" },
+        { "id": "measurement", "title": "실험과 측정" },
+        { "id": "docs", "title": "문서와 튜토리얼" },
+        { "id": "diagnostics", "title": "빌드 진단" }
+      ]
     }
   ]
 }
