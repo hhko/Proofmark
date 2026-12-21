@@ -9,10 +9,11 @@ namespace Proofmark.Cli;
 /// 리포트 항목의 covers는 이것을 따른다. 돌지 않은 항목도 가진 하나뿐인 원본이기 때문이다. 이 기능 전의 엔진이 쓴 목록에는 covers가 없다.
 /// Session은 엔진이 적은 세션(Q439)이고 없으면 null이다. AnalyzersOff는 생성기가 분석기를 끈 빌드라고 표시한 속성 이름이다(Q442).
 /// Number는 파일 이름의 번호이고 같은 이름의 어셈블리를 불러온 순서다. Variant는 이름이 같은 두 빌드를 가르는 표지다(대상 프레임워크 등).
-/// Libraries는 참조한, property가 있는 라이브러리다(Q490).
+/// Libraries는 참조했거나 빌드가 배포한, property가 있는 라이브러리다(Q490, Q516). DeploymentUnknown은 엔진이 그 앱의 배포 집합을 읽을 수 없었다는 표시다
+/// (deps.json이 없는 NativeAOT, 단일 파일 등). 그러면 Libraries가 모자랄 수 있다.
 /// </summary>
 internal sealed record IdList(int Number, string Assembly, Guid Build, Guid Run, IReadOnlyList<string> Ids, IReadOnlyDictionary<string, List<string>> Covers, string? Session,
-    IReadOnlyList<string> AnalyzersOff, string? Variant, IReadOnlyList<LibraryUse> Libraries);
+    IReadOnlyList<string> AnalyzersOff, string? Variant, IReadOnlyList<LibraryUse> Libraries, bool DeploymentUnknown = false);
 
 /// <summary>참조한 라이브러리의 빌드 하나와 그 property. Run은 그 프로세스에서 그것을 불러온 실행이고, 불러오지 않았으면 null이다.</summary>
 internal sealed record LibraryUse(string Assembly, string Variant, Guid? Run, IReadOnlyList<string> Ids, IReadOnlyDictionary<string, List<string>> Covers);
@@ -137,6 +138,10 @@ internal static class Report
             stderr.Write($"proofmark: {user} references {library.Assembly} ({library.Variant}), but no test used that build in this session, so its properties are not run.\n");
         foreach (var problem in unknown)
             stderr.Write($"proofmark: {problem}. It lists the properties of an assembly that did not run in this session, so the report may miss some. Run that assembly's tests, or delete the file if the assembly is gone.\n");
+        // Q516: 배포 집합을 모르는 앱은 불러올 수 있던 라이브러리의 property가 돌지 않았어도 리포트에 없을 수 있다. 그래서 0으로 끝내지 않는다.
+        List<string> undeployed = [.. evidence.Lists.Where(l => l.DeploymentUnknown).Select(l => l.Assembly).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+        foreach (var assembly in undeployed)
+            stderr.Write($"proofmark: {assembly} ran without a deps.json Proofmark can read (NativeAOT or single-file, for example), so the report cannot see which libraries the build deployed and may miss properties that did not run. Run the tests from the build output to reach 0.\n");
 
         List<(string Id, IReadOnlyList<PropertyOutcome?> Outcomes)> found = [.. evidence.Ids.Select(id => (id, evidence.Of(id)))];
 
@@ -179,7 +184,7 @@ internal static class Report
         }
 
         return failed + rejected > 0 ? ExitCodes.Failed
-            : !options.Gates || !options.Proves || entries.Count == 0 || entries.Count != proven || stale > 0 || unknown.Count > 0 ? ExitCodes.Remaining
+            : !options.Gates || !options.Proves || entries.Count == 0 || entries.Count != proven || stale > 0 || unknown.Count > 0 || undeployed.Count > 0 ? ExitCodes.Remaining
             : ExitCodes.Passed;
     }
 
@@ -254,7 +259,8 @@ internal static class Report
         var (ids, covers) = Properties(root);
         List<string> analyzersOff = root.TryGetProperty("analyzersOff", out _) ? OptionalStrings(root, "analyzersOff")! : [];
         List<LibraryUse> libraries = root.TryGetProperty("libraries", out _) ? [.. Member(root, "libraries", JsonValueKind.Array).EnumerateArray().Select(Library)] : [];
-        return new(number, String(root, "assembly"), Build(root), RunId(root), ids, covers, OptionalString(root, "session"), analyzersOff, OptionalString(root, "variant"), libraries);
+        return new(number, String(root, "assembly"), Build(root), RunId(root), ids, covers, OptionalString(root, "session"), analyzersOff, OptionalString(root, "variant"), libraries,
+            Flag(root, "deploymentUnknown"));
     }
 
     static LibraryUse Library(JsonElement library)
