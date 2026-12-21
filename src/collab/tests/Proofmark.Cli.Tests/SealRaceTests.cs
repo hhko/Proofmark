@@ -290,6 +290,87 @@ public sealed class SealRaceTests
     }
 
     /// <summary>
+    /// 다른 세션에서 죽은 쓰기의 표지(아무도 열어 두지 않았고 잠금을 믿을 수 있는 이름)는 봉인이 치운다. 오래 쓰는 결과 폴더에 쌓이지 않는다. 그 표지를
+    /// 기다리지는 않으므로 봉인은 한도보다 훨씬 빨리 돌아온다. 이 테스트는 결과 폴더에서 잠금을 믿을 수 있다고 가정한다(CI의 네 운영체제).
+    /// </summary>
+    [TestMethod]
+    [Timeout(120_000, CooperativeCancellation = true)]
+    public void Seal_clears_a_dead_marker_of_another_session()
+    {
+        var results = NewDirectory();
+        try
+        {
+            var marker = Path.Combine(results.FullName, ResultFormat.SessionTag("other") + ".0123456789abcdef" + ResultFormat.WritingSuffix);
+            File.WriteAllBytes(marker, []);
+
+            var clock = Stopwatch.StartNew();
+            Seal(results.FullName, "this");
+
+            Assert.IsLessThan(ResultFormat.WriteWait / 3, clock.Elapsed, "Sealing does not wait for another session's marker.");
+            Assert.IsFalse(File.Exists(marker), "Sealing clears the dead marker of another session.");
+        }
+        finally
+        {
+            Delete(results);
+        }
+    }
+
+    /// <summary>
+    /// 잠금을 믿을 수 없는 프로세스의 표지(<see cref="ResultFormat.UnlockedMark"/>)는 열린다고 죽은 것이 아니다. 다른 세션의 것이면 봉인은 지우지도 기다리지도
+    /// 않는다.
+    /// </summary>
+    [TestMethod]
+    [Timeout(120_000, CooperativeCancellation = true)]
+    public void Seal_keeps_an_unlocked_marker_of_another_session()
+    {
+        var results = NewDirectory();
+        try
+        {
+            var marker = Path.Combine(results.FullName, ResultFormat.SessionTag("other") + ".0123456789abcdef" + ResultFormat.UnlockedMark + ResultFormat.WritingSuffix);
+            File.WriteAllBytes(marker, []);
+
+            var clock = Stopwatch.StartNew();
+            Seal(results.FullName, "this");
+
+            Assert.IsLessThan(ResultFormat.WriteWait / 3, clock.Elapsed, "Sealing does not wait for another session's marker.");
+            Assert.IsTrue(File.Exists(marker), "A marker without trusted locking may belong to a live writer, so sealing leaves it.");
+        }
+        finally
+        {
+            Delete(results);
+        }
+    }
+
+    /// <summary>
+    /// 제 세션의 잠금 없는 표지는 아무도 열어 두지 않았어도 쓰는 중일 수 있다. 봉인은 그것이 사라지기를 기다리고, 한도를 넘으면 그 표지를 이르며 던지고 지우지
+    /// 않는다. 표지가 사라지면 기다림은 끝난다.
+    /// </summary>
+    [TestMethod]
+    [Timeout(120_000, CooperativeCancellation = true)]
+    public void Seal_waits_out_an_unlocked_marker_of_its_session_and_keeps_it()
+    {
+        const string session = "seal race unlocked writer";
+        var results = NewDirectory();
+        try
+        {
+            var marker = Path.Combine(results.FullName, ResultFormat.SessionTag(session) + ".0123456789abcdef" + ResultFormat.UnlockedMark + ResultFormat.WritingSuffix);
+            File.WriteAllBytes(marker, []);
+
+            var error = Assert.ThrowsExactly<IOException>(() => ResultFormat.AwaitWrites(results.FullName, session, TimeSpan.FromMilliseconds(300)));
+
+            StringAssert.Contains(error.Message, Path.GetFileName(marker));
+            Assert.IsTrue(File.Exists(marker), "A marker without trusted locking is never taken for a dead writer's.");
+
+            File.Delete(marker);
+            ResultFormat.AwaitWrites(results.FullName, session, TimeSpan.FromSeconds(30));
+        }
+        finally
+        {
+            Delete(results);
+        }
+    }
+
+    /// <summary>
     /// 많은 쓰기가 오가는 중에 봉인한다. 봉인이 돌아온 뒤에는 결과와 목록이 바이트까지 그대로다. 봉인 전에 들어간 쓰기는 모두 그 전에 닿았고, 그 뒤의 쓰기는
     /// 거부된다. 순서를 고정하지 않으므로 이 테스트는 틀린 구현을 늘 잡지는 못한다. 다만 잡았다면 그것은 틀린 것이다(같아야 할 바이트가 다르다). Unix에서
     /// 표지를 만들고 잠그기 전의 틈과 다시 만드는 길을 지나게 하려고 둔다.
