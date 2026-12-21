@@ -204,6 +204,126 @@ public sealed class SealRaceTests
         }
     }
 
+    /// <summary>
+    /// 쓰던 프로세스가 죽어 남은 쓰는 중 표지는 봉인을 붙잡지 않는다. 봉인은 그 표지를 죽은 것으로 보고 지운 뒤 돌아온다. 아무도 열어 두지 않은 표지는 Unix에서
+    /// 쓰던 프로세스가 죽은 표지이고, 막 만들고 아직 잠그지 않은 표지와도 같다.
+    /// </summary>
+    [TestMethod]
+    [Timeout(120_000, CooperativeCancellation = true)]
+    public void Marker_of_a_dead_writer_does_not_hold_the_seal()
+    {
+        const string session = "seal race dead writer";
+        var results = NewDirectory();
+        try
+        {
+            var marker = Path.Combine(results.FullName, ResultFormat.SessionTag(session) + ".0123456789abcdef" + ResultFormat.WritingSuffix);
+            File.WriteAllBytes(marker, []);
+
+            Seal(results.FullName, session);
+
+            Assert.IsFalse(File.Exists(marker), "Sealing removes the marker that nobody holds.");
+            Assert.IsTrue(ResultFormat.Sealed(results.FullName, session));
+        }
+        finally
+        {
+            Delete(results);
+        }
+    }
+
+    /// <summary>다른 세션에 쓰는 중인 표지는 봉인이 기다리지도 지우지도 않는다.</summary>
+    [TestMethod]
+    [Timeout(120_000, CooperativeCancellation = true)]
+    public void Seal_ignores_a_live_marker_of_another_session()
+    {
+        var results = NewDirectory();
+        try
+        {
+            using (ResultFormat.Writing.Begin(results.FullName, "seal race other session"))
+            {
+                var clock = Stopwatch.StartNew();
+                Seal(results.FullName, "seal race this session");
+                Assert.IsLessThan(ResultFormat.WriteWait, clock.Elapsed, "Sealing did not wait for another session's write.");
+                Assert.HasCount(1, Directory.GetFiles(results.FullName, "*" + ResultFormat.WritingSuffix), "The live marker of another session stays.");
+            }
+
+            Assert.IsEmpty(Directory.GetFiles(results.FullName, "*" + ResultFormat.WritingSuffix), "A finished write removes its marker.");
+        }
+        finally
+        {
+            Delete(results);
+        }
+    }
+
+    /// <summary>
+    /// 봉인 전에 들어간 쓰기가 한도 안에 끝나지 않으면 봉인은 그 표지를 이르며 던지고, 표지를 죽은 것으로 보고 지우지 않는다(proofmark test는 판정하지 않는다).
+    /// 쓰기가 끝나면 다시 기다리는 봉인은 돌아온다. 한도는 짧게 준다.
+    /// </summary>
+    [TestMethod]
+    [Timeout(120_000, CooperativeCancellation = true)]
+    public void Seal_that_runs_out_of_time_names_the_write_and_keeps_its_marker()
+    {
+        const string session = "seal race stuck writer";
+        var results = NewDirectory();
+        try
+        {
+            using (ResultFormat.Writing.Begin(results.FullName, session))
+            {
+                var error = Assert.ThrowsExactly<IOException>(() => ResultFormat.AwaitWrites(results.FullName, session, TimeSpan.FromMilliseconds(300)));
+                StringAssert.Contains(error.Message, session);
+                StringAssert.Contains(error.Message, ResultFormat.WritingSuffix);
+                Assert.HasCount(1, Directory.GetFiles(results.FullName, "*" + ResultFormat.WritingSuffix), "A live write is never taken for a dead one.");
+            }
+
+            ResultFormat.AwaitWrites(results.FullName, session, TimeSpan.FromSeconds(30));
+        }
+        finally
+        {
+            Delete(results);
+        }
+    }
+
+    /// <summary>
+    /// 많은 쓰기가 오가는 중에 봉인한다. 봉인이 돌아온 뒤에는 결과와 목록이 바이트까지 그대로다. 봉인 전에 들어간 쓰기는 모두 그 전에 닿았고, 그 뒤의 쓰기는
+    /// 거부된다. 순서를 고정하지 않으므로 이 테스트는 틀린 구현을 늘 잡지는 못한다. 다만 잡았다면 그것은 틀린 것이다(같아야 할 바이트가 다르다). Unix에서
+    /// 표지를 만들고 잠그기 전의 틈과 다시 만드는 길을 지나게 하려고 둔다.
+    /// </summary>
+    [TestMethod]
+    [Timeout(300_000, CooperativeCancellation = true)]
+    public void No_write_lands_after_the_seal_returns_while_many_write()
+    {
+        const int Rounds = 30;
+        using var build = Build.Of([.. Enumerable.Range(0, 16).Select(i => new Spec(string.Create(CultureInfo.InvariantCulture, $"Sample.SealRace.Busy{i:00}"), Passes))], "SealRace.Busy");
+        var random = new Random(214);
+        List<string> broken = [];
+        for (var round = 0; round < Rounds; round++)
+        {
+            var results = NewDirectory();
+            var session = string.Create(CultureInfo.InvariantCulture, $"seal race busy {round}");
+            try
+            {
+                var sealedNow = false;
+                var writers = Task.Run(() => WithVariable(SessionVariable, session, () =>
+                {
+                    while (!Volatile.Read(ref sealedNow)) build.RunInto(results.FullName, parallelism: 8);
+                }));
+                Thread.Sleep(random.Next(0, 40));
+
+                Seal(results.FullName, session);
+                var atSeal = Snapshot(results.FullName);
+                Volatile.Write(ref sealedNow, true);
+                Assert.IsTrue(writers.Wait(TimeSpan.FromMinutes(2)), "The writers did not stop.");
+
+                if (!atSeal.SequenceEqual(Snapshot(results.FullName))) broken.Add(session);
+            }
+            finally
+            {
+                Delete(results);
+            }
+        }
+
+        Assert.IsEmpty(broken, "Results landed after the seal returned in: " + string.Join(", ", broken));
+    }
+
     /// <summary>엔진의 테스트 전용 이음매. 없으면 이름과 모양을 알리며 실패한다.</summary>
     static PropertyInfo AdmittedProperty()
     {
