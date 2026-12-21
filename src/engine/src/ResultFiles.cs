@@ -301,9 +301,17 @@ internal sealed class OwnFile(string folder, string key, string suffix)
     string? session;
     byte[] written = [];
 
+    /// <summary>
+    /// 테스트 전용 이음매(#214). 쓰기 하나가 세션이 봉인되지 않았다고 보고 들어가기로 한 뒤, 그 바이트가 결과 폴더에 닿기 전에 결과 폴더와 키(property ID나
+    /// 어셈블리 이름)를 받아 부른다. 출시하는 코드는 정하지 않으므로 늘 null이다. 테스트는 여기서 쓰기를 멈춰 봉인과 엇갈리는 순서를 결정적으로 만든다.
+    /// 여기서 멈춘 쓰기는 봉인한 세션의 판정에서 빠지지 않아야 한다.
+    /// </summary>
+    internal static Action<string, string>? Admitted { get; set; }
+
     public void Write(byte[] bytes, string? current)
     {
         if (ResultFormat.Sealed(folder, current)) throw new SealedSessionException(folder, current!);
+        Admitted?.Invoke(folder, key);
         if (path is not null && File.Exists(path) && session == current)
         {
             if (!written.AsSpan().SequenceEqual(bytes)) ResultFiles.Replace(path, bytes);
