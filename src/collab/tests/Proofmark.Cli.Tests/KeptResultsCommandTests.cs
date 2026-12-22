@@ -37,6 +37,7 @@ public sealed class KeptResultsCommandTests
     const string Loader = "Shop.Loader.Total";
     const string PluginFirst = "Shop.Plugin.First";
     const string PluginSecond = "Shop.Plugin.Second";
+    const string Packed = "Shop.Packed.Total";
     const string Tax = "Shop.Rates.Tax";
     const string Steady = "Shop.Retry.Steady";
     const string Shaky = "Shop.Retry.Shaky";
@@ -80,7 +81,7 @@ public sealed class KeptResultsCommandTests
         Assert.AreEqual(0, plugin.ExitCode, "Precondition: the plugin builds.\n" + Encoding.UTF8.GetString(plugin.Stdout) + plugin.Stderr);
 
         // 프로젝트마다 따로 돌려 기록을 모은다. 솔루션을 한 번에 돌리면 이름이 같은 어셈블리의 결과가 서로를 덮는 것까지 함께 보게 된다.
-        foreach (var project in (string[])["Api", "Web", "Multi", "Lone", "Far", "Bare", "Retry", "FarNoTransitive", "FarPrivate", "FarRuntime", "Loader",
+        foreach (var project in (string[])["Api", "Web", "Multi", "Lone", "Far", "Bare", "Retry", "FarNoTransitive", "FarPrivate", "FarRuntime", "Loader", "Packed",
                      .. OperatingSystem.IsWindows() ? (string[])["Desk"] : []])
         {
             var red = Test(stub, "--record", "--", "--project", Project(project));
@@ -226,6 +227,129 @@ public sealed class KeptResultsCommandTests
         Assert.AreEqual(Proven, run.Verdict(PluginFirst), run.Stdout + run.Stderr);
         Assert.AreEqual(NotRun, run.Verdict(PluginSecond), run.Stdout + run.Stderr);
         Assert.AreEqual(2, run.ExitCode, run.Stderr);
+    }
+
+    /// <summary>
+    /// 배포 집합을 모르는 실행: 테스트 앱의 deps.json이 없다. 그러면 빌드가 무엇을 배포했는지 알 수 없어, 돌지 않은 라이브러리의 property가 리포트에서 빠질 수
+    /// 있다. 그래서 제 property가 모두 증명됐어도 0이 아니라 2이고, 그 앱을 한 줄로 알린다. 같은 앱을 deps.json과 함께 돌리면 0이고 그 줄이 없다.
+    /// deps.json은 테스트가 끝나면 되돌린다.
+    /// </summary>
+    [TestMethod]
+    [Timeout(300_000, CooperativeCancellation = true)]
+    public void App_without_its_deps_json_does_not_end_with_0()
+    {
+        var deps = Path.Combine(Project("Api"), "bin", "Debug", "net11.0", "Shop.Tests.deps.json");
+        var control = Test([], "--", "--project", Project("Api"), "--no-build");
+        Assert.AreEqual(0, control.ExitCode, "Precondition: with its deps.json the app ends with 0.\n" + control.Stdout + control.Stderr);
+        Assert.IsEmpty(NoticesNaming("Shop.Tests", control), control.Stderr);
+        Assert.IsTrue(File.Exists(deps), "Precondition: the build wrote " + deps);
+
+        File.Move(deps, deps + ".away");
+        try
+        {
+            var run = Test([], "--", "--project", Project("Api"), "--no-build");
+
+            AssertUnknownDeployment("Shop.Tests", Api, run);
+        }
+        finally
+        {
+            File.Move(deps + ".away", deps);
+        }
+    }
+
+    /// <summary>
+    /// 배포된 파일 하나를 열 수 없는 실행. Lone의 출력 폴더에는 Plain.dll이 배포되어 있고, 테스트는 그 코드를 부르지 않으므로 불러오지 않는다. 그 파일을
+    /// 아무도 열 수 없게 하면(Windows는 공유 없이 열어 두고, Unix는 권한을 모두 뺀다) 그 파일에 property가 있는지 알 수 없다. 그래서 0이 아니라 2이고,
+    /// 그 앱을 한 줄로 알린다. 평소 Lone은 0이다.
+    /// Unix에서 root는 권한과 무관하게 열 수 있으므로 그때는 결론을 내지 않는다.
+    /// </summary>
+    [TestMethod]
+    [Timeout(300_000, CooperativeCancellation = true)]
+    public void App_whose_deployed_file_cannot_be_opened_does_not_end_with_0()
+    {
+        var plain = Path.Combine(Project("Lone"), "bin", "Debug", "net11.0", "Shop.Plain.dll");
+        Assert.IsTrue(File.Exists(plain), "Precondition: the build deployed " + plain);
+        var control = Test([], "--", "--project", Project("Lone"), "--no-build");
+        Assert.AreEqual(0, control.ExitCode, "Precondition: with every file readable the app ends with 0.\n" + control.Stdout + control.Stderr);
+        Assert.IsEmpty(NoticesNaming("Shop.Lone.Tests", control), control.Stderr);
+
+        FileStream? held = null;
+        var mode = OperatingSystem.IsWindows() ? default : File.GetUnixFileMode(plain);
+        try
+        {
+            if (OperatingSystem.IsWindows()) held = new FileStream(plain, FileMode.Open, FileAccess.Read, FileShare.None);
+            else File.SetUnixFileMode(plain, UnixFileMode.None);
+            if (!OperatingSystem.IsWindows() && CanOpen(plain)) Assert.Inconclusive("This user opens files whatever their permissions (root), so the file cannot be made unreadable.");
+
+            var run = Test([], "--", "--project", Project("Lone"), "--no-build");
+
+            AssertUnknownDeployment("Shop.Lone.Tests", Lone, run);
+        }
+        finally
+        {
+            held?.Dispose();
+            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(plain, mode);
+        }
+
+        static bool CanOpen(string path)
+        {
+            try
+            {
+                using var _ = File.OpenRead(path);
+                return true;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 단일 파일로 게시한 테스트 앱(PublishSingleFile, 프레임워크 의존). deps.json이 실행 파일 안에 묶여 디스크에 없다. proofmark test가 dotnet test의
+    /// --test-modules로 그 앱을 돌린다. 제 property는 증명됐어도 배포 집합을 모르므로 2이고, 그 앱을 한 줄로 알린다.
+    /// </summary>
+    [TestMethod]
+    [Timeout(600_000, CooperativeCancellation = true)]
+    public void Single_file_app_does_not_end_with_0()
+    {
+        var published = NewDirectory();
+        try
+        {
+            var environment = new Dictionary<string, string?> { [SessionVariable] = null, [ResultsVariable] = null };
+            var publish = Process("dotnet",
+            [
+                "publish", Path.Combine(Project("Packed"), "Packed.csproj"), "-nologo", "-c", "Debug", "-r", System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier,
+                "--self-contained", "false", "-p:PublishSingleFile=true", "-o", published.FullName,
+            ], environment, root.FullName);
+            Assert.AreEqual(0, publish.ExitCode, "Precondition: the app publishes as one file.\n" + Encoding.UTF8.GetString(publish.Stdout) + publish.Stderr);
+            var app = Path.Combine(published.FullName, OperatingSystem.IsWindows() ? "Shop.Packed.Tests.exe" : "Shop.Packed.Tests");
+            Assert.IsTrue(File.Exists(app), "Precondition: the single file is " + app);
+            Assert.IsFalse(File.Exists(Path.Combine(published.FullName, "Shop.Packed.Tests.deps.json")), "Precondition: no deps.json is on disk.");
+
+            // 게시한 앱을 dotnet test의 --test-modules로 돌린다. red 기록은 현재 폴더(Packed 프로젝트)의 것을 쓴다.
+            var name = Path.GetFileName(app);
+            var (exitCode, stdout, stderr) = CliProcess(["test", "--", "--test-modules", name, "--root-directory", published.FullName], environment, Project("Packed"));
+            var run = new CliRun(exitCode, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetString(stdout), stderr);
+
+            AssertUnknownDeployment("Shop.Packed.Tests", Packed, run);
+        }
+        finally
+        {
+            Delete(published);
+        }
+    }
+
+    /// <summary>"proofmark:"로 시작하는 stderr 줄 가운데 그 어셈블리 이름을 담은 줄.</summary>
+    static List<string> NoticesNaming(string assembly, CliRun run) =>
+        [.. run.Stderr.ReplaceLineEndings("\n").Split('\n').Where(l => l.StartsWith("proofmark: ", StringComparison.Ordinal) && l.Contains(assembly, StringComparison.Ordinal))];
+
+    static void AssertUnknownDeployment(string assembly, string own, CliRun run)
+    {
+        CollectionAssert.AreEqual((string[])[own], run.Ids, run.Stdout + run.Stderr);
+        Assert.AreEqual(Proven, run.Verdict(own), run.Stdout + run.Stderr);
+        Assert.HasCount(1, NoticesNaming(assembly, run), "One line names the app whose deployment is unknown.\n" + run.Stderr);
+        Assert.AreEqual(2, run.ExitCode, run.Stdout + run.Stderr);
     }
 
     /// <summary>
@@ -986,6 +1110,23 @@ public sealed class KeptResultsCommandTests
                 {
                     var a = d.Draw(Gen.Int(1, 100));
                     Assert.AreEqual(a, Environment.GetEnvironmentVariable("{{StubVariable}}") is null ? a : 0);
+                });
+            }
+            """);
+        Write(root, "tests/Packed/Packed.csproj", TestProject("<TargetFramework>net11.0</TargetFramework>", "Shop.Packed.Tests"));
+        Write(root, "tests/Packed/PackedProperties.cs", $$"""
+            using Proofmark;
+
+            namespace Shop.Packed;
+
+            [TestClass]
+            public sealed class PackedProperties
+            {
+                [TestMethod, Proposition(Id = "{{Packed}}")]
+                public void Total() => Prop.Check(d =>
+                {
+                    var a = d.Draw(Gen.Int(1, 100));
+                    Assert.AreEqual(a + 1, Order.Add(a, 1));
                 });
             }
             """);
