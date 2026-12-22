@@ -66,7 +66,7 @@ internal sealed record PropertyResult(
 /// 두 파일 모두 빌드(MVID)와 실행(<see cref="PropertyOwner.Run"/>)을 적고, 세션(<see cref="ResultFormat.SessionVariable"/>, Q439)이 있으면 "run" 뒤에 "session"을 적는다.
 /// 세션은 쓸 때마다 환경 변수에서 읽는다. ID 목록은 생성기가 분석기를 끈 빌드라고 표시한 어셈블리면 "analyzersOff"에 끈 빌드 속성 이름을 적고(Q442),
 /// property가 있는 라이브러리를 참조하거나 빌드가 배포했으면(Q516) "libraries"에 그 이름, 빌드 표지, ID와, 이 프로세스가 불러왔으면 그 실행을 적는다(Q490, Q505).
-/// 앱인데 배포 집합을 읽을 수 없었으면 "deploymentUnknown": true를 적는다. 결과는 목록을 쓴 뒤에만 쓴다.
+/// 그 어셈블리의 배포 집합을 확인하지 못했으면 "deploymentUnknown"에 까닭을 적는다. 결과는 목록을 쓴 뒤에만 쓴다.
 /// 파일 이름은 사람이 읽을 부분과 원래 키(ID, 어셈블리 이름)의 해시다. 해시가 유일성을 맡으므로
 /// 대소문자나 유니코드 정규화를 무시하는 파일 시스템, 쓸 수 없는 문자, Windows 예약 이름에서도 겹치지 않는다. 파일 안의 키가 원본이다.
 /// 쓰기는 임시 파일에 쓴 뒤 바꿔 넣으므로, 읽는 쪽은 쓰다 만 파일을 보지 않는다.
@@ -111,8 +111,8 @@ internal static class ResultFiles
             writer.WriteEndArray();
         }
 
-        // Q516: 앱인데 빌드가 배포한 라이브러리를 읽을 수 없었다(deps.json이 없는 NativeAOT, 단일 파일 등). 리포트는 그 실행을 0으로 끝내지 않는다.
-        if (PropertyRegistry.DeploymentUnknownOf(owner)) writer.WriteBoolean("deploymentUnknown", true);
+        // Q516: 이 어셈블리의 배포 집합을 확인하지 못한 까닭(DeployedLibraries). 리포트는 그 실행을 0으로 끝내지 않는다.
+        if (PropertyRegistry.DeploymentUnknownOf(owner) is { } unknown) writer.WriteString("deploymentUnknown", unknown);
         writer.WriteStartArray("ids");
         foreach (var id in PropertyRegistry.IdsOf(owner)) writer.WriteStringValue(id);
         writer.WriteEndArray();

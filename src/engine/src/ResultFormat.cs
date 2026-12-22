@@ -2,7 +2,12 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 
+// CLI는 이 파일을 링크해 제 네임스페이스로 컴파일한다. 엔진과 CLI가 모두 internal을 여는 테스트 어셈블리에서 두 형식이 같은 이름으로 겹치지 않게 하려는 것이다.
+#if PROOFMARK_CLI
+namespace Proofmark.Cli;
+#else
 namespace Proofmark;
+#endif
 
 /// <summary>
 /// 결과 폴더의 파일 형식 중 쓰는 쪽(엔진)과 읽는 쪽(CLI)이 함께 쓰는 정의와, red 기록의 형식(CLI가 쓰고 읽는다). 엔진이 소유하고, CLI는 이 파일을 링크한 소스로 컴파일한다.

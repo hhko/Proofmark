@@ -1158,6 +1158,6 @@
 
 - 참고한 결정: [Q491](#q491), [Q508](#q508)
 - 이슈와 PR: [#187](https://github.com/hhko/Proofmark/issues/187)
-- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/src/Report.cs`](../../src/collab/src/Report.cs), [`src/collab/tests/Proofmark.Cli.Tests/DeployedLibrariesCommandTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/DeployedLibrariesCommandTests.cs), [`src/engine/src/DeployedLibraries.cs`](../../src/engine/src/DeployedLibraries.cs), [`src/engine/src/PropertyRegistry.cs`](../../src/engine/src/PropertyRegistry.cs), [`src/engine/src/ResultFiles.cs`](../../src/engine/src/ResultFiles.cs)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/src/Report.cs`](../../src/collab/src/Report.cs), [`src/collab/tests/Proofmark.Cli.Tests/DeployedLibrariesCommandTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/DeployedLibrariesCommandTests.cs), [`src/engine/gen/PropositionGenerator.cs`](../../src/engine/gen/PropositionGenerator.cs), [`src/engine/src/DeployedLibraries.cs`](../../src/engine/src/DeployedLibraries.cs), [`src/engine/src/Proofmark.csproj`](../../src/engine/src/Proofmark.csproj), [`src/engine/src/PropertyRegistry.cs`](../../src/engine/src/PropertyRegistry.cs), [`src/engine/src/ResultFiles.cs`](../../src/engine/src/ResultFiles.cs)
 
 [색인으로](README.md)

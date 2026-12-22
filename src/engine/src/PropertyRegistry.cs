@@ -165,8 +165,8 @@ public static class PropertyRegistry
         lock (Gate) return string.IsNullOrEmpty(owner.Variant) ? null : owner.Variant;
     }
 
-    /// <summary>어셈블리 하나가 앱인데 배포 집합을 읽을 수 없었는지(Q516).</summary>
-    internal static bool DeploymentUnknownOf(PropertyOwner owner)
+    /// <summary>어셈블리 하나의 배포 집합을 확인하지 못한 까닭(Q516, <see cref="DeployedLibraries"/>). 확인했거나 아직 보지 않았으면 null.</summary>
+    internal static string? DeploymentUnknownOf(PropertyOwner owner)
     {
         lock (Gate) return owner.DeploymentUnknown;
     }
@@ -215,8 +215,8 @@ internal sealed class PropertyOwner(Assembly assembly, Dictionary<string, Proper
 
     public string Name { get; } = assembly.GetName().Name ?? string.Empty;
 
-    /// <summary>이 프로세스의 진입 어셈블리인지. 배포 집합을 모를 때 그 표시를 받을 어셈블리를 고른다(<see cref="DeployedLibraries"/>).</summary>
-    readonly bool entry = assembly == Assembly.GetEntryAssembly();
+    /// <summary>이 어셈블리를 불러온 문맥. 테스트 장치가 알린 배포 집합을 찾는다(<see cref="DeployedLibraries.Declare"/>).</summary>
+    readonly AssemblyLoadContext? context = AssemblyLoadContext.GetLoadContext(assembly);
 
     /// <summary>빌드마다 바뀌는 모듈 ID. 결과 파일이 어느 빌드의 것인지 이것으로 가른다.</summary>
     public Guid Build { get; } = assembly.ManifestModule.ModuleVersionId;
@@ -288,24 +288,25 @@ internal sealed class PropertyOwner(Assembly assembly, Dictionary<string, Proper
     /// </summary>
     bool deployedAdded;
 
-    /// <summary>이 어셈블리가 앱인데 배포 집합을 읽을 수 없었는지(<see cref="DeployedLibraries"/>). <see cref="PropertyRegistry"/>의 잠금 아래에서만 읽고 바꾼다.</summary>
-    public bool DeploymentUnknown { get; private set; }
+    /// <summary>이 어셈블리의 배포 집합을 확인하지 못한 까닭(<see cref="DeployedLibraries"/>), 확인했으면 null. <see cref="PropertyRegistry"/>의 잠금 아래에서만 읽고 바꾼다.</summary>
+    public string? DeploymentUnknown { get; private set; }
 
     /// <summary>
-    /// 빌드가 배포한 라이브러리를 더한다. 컴파일 참조로 찾은 것은 그대로 두고, 같은 이름과 표지의 것은 하나로 남는다. 앱이 아닌 어셈블리에는 더하지 않는다.
+    /// 빌드가 배포한 라이브러리를 더한다. 컴파일 참조로 찾은 것은 그대로 두고, 같은 이름과 표지의 것은 하나로 남는다. 앱이 배포한 파일에는 더하지 않는다
+    /// (앱의 목록이 싣는다). 배포 집합을 확인하지 못하면 그 까닭을 둔다.
     /// 파일을 읽는 동안에는 잠그지 않는다. 읽기는 프로세스에서 한 번이다.
     /// </summary>
     void AddDeployed()
     {
         lock (PropertyRegistry.Gate)
             if (deployedAdded) return;
-        var deployed = DeployedLibraries.Of(Name, entry);
+        var deployed = DeployedLibraries.Of(Name, context);
         lock (PropertyRegistry.Gate)
         {
             if (deployedAdded) return;
             deployedAdded = true;
             if (deployed is not { } found) return;
-            DeploymentUnknown = found.Unknown;
+            DeploymentUnknown = found.Problem;
             foreach (var library in found.Libraries) Libraries.TryAdd((library.Assembly, library.Variant), library);
         }
     }
