@@ -188,6 +188,7 @@ public sealed partial class PackageReadmeTests
         var shop = context.LoadFromStream(new MemoryStream(productImage));
         context.Resolving += (_, wanted) => wanted.Name == "Shop" ? shop : null;
         using var loaded = new LoadedSample(context, context.LoadFromStream(new MemoryStream(testImage)));
+        DeployedLibraries.Declare(loaded.Assembly, testImage, productImage);
         loaded.Initialize();
         var method = loaded.Assembly.GetTypes().SelectMany(t => t.GetMethods()).Single(m => m.IsDefined(typeof(PropositionAttribute)));
         Assert.IsTrue(method.IsDefined(typeof(TestMethodAttribute)) && method.DeclaringType!.IsDefined(typeof(TestClassAttribute)), "MSTest runs the property only in a [TestClass] as a [TestMethod].");

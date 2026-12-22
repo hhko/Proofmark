@@ -85,6 +85,8 @@ internal sealed class Build : IDisposable
         }
 
         loaded = new LoadedSample(context, context.LoadFromStream(new MemoryStream(image)));
+        // 빌드가 출력 폴더에 배포하는 것과 같이, 이 앱과 함께 실은 어셈블리를 모듈 초기화 전에 엔진에 알린다.
+        DeployedLibraries.Declare(loaded.Assembly, productImage is null ? [image] : [image, productImage]);
         loaded.Initialize();
         var props = loaded.Assembly.GetType("Built.Props")!;
         for (var i = 0; i < propertyIds.Count; i++)

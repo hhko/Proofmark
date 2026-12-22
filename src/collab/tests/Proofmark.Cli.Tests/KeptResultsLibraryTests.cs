@@ -314,6 +314,8 @@ public sealed class KeptResultsLibraryTests
 
         context.Resolving += (_, wanted) => Find(wanted.Name);
         var first = Find(images[0].Name)!;
+        // 첫 어셈블리가 앱이고, 나머지는 빌드가 그 앱과 함께 배포한 라이브러리다. 모듈 초기화 전에 엔진에 알린다.
+        DeployedLibraries.Declare(first, images.Select(i => i.Image));
         var check = first.GetType(images[0].Name + ".Contract")!.GetMethod("Check")!;
         var start = GC.GetAllocatedBytesForCurrentThread();
         System.Runtime.CompilerServices.RuntimeHelpers.RunModuleConstructor(first.ManifestModule.ModuleHandle);
