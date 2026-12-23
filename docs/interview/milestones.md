@@ -358,20 +358,22 @@
 - [Q505](evidence.md#q505) 라이브러리의 ID 얻기
 - [Q507](evidence.md#q507) 봉인한 세션
 - [Q508](evidence.md#q508) 라이브러리 목록의 키
+- [Q509](evidence.md#q509) 다른 명령을 감싸는 판정
 - [Q510](evidence.md#q510) red 기록이 지키는 경계 (일부 바뀜: [Q522](evidence.md#q522), [Q525](evidence.md#q525))
 - [Q511](evidence.md#q511) 나눠 돌린 CI의 판정
-- [Q512](evidence.md#q512) 구현이 정하는 합격선
+- [Q512](evidence.md#q512) 구현이 정하는 합격선 (일부 바뀜: [Q532](evidence.md#q532))
 - [Q516](evidence.md#q516) 실을 수 있는 라이브러리의 원본
 - [Q518](evidence.md#q518) 주변 입력과 증명의 증거 (일부 바뀜: [Q522](evidence.md#q522))
 - [Q522](evidence.md#q522) 증명됨은 코드에 대한 주장
-- [Q523](evidence.md#q523) 코드 주장을 v0.1.0에서
+- [Q523](evidence.md#q523) 코드 주장을 v0.1.0에서 (일부 바뀜: [Q532](evidence.md#q532))
 - [Q524](evidence.md#q524) 순차 async의 증명
 - [Q525](evidence.md#q525) 판정마다 엔진 stub으로 다시 확인
 - [Q526](evidence.md#q526) #189를 병합하지 않음
-- [Q527](evidence.md#q527) 기존 코드 고침의 기준도 v0.1.0 (일부 바뀜: [Q529](evidence.md#q529))
+- [Q527](evidence.md#q527) 기존 코드 고침의 기준도 v0.1.0 (일부 바뀜: [Q529](evidence.md#q529), [Q532](evidence.md#q532))
 - [Q528](evidence.md#q528) 약속 3은 거부에 대한 사실
 - [Q529](evidence.md#q529) 조항마다 기준을 고름
-- [Q530](evidence.md#q530) 약화 탐지를 v0.1.0에
+- [Q530](evidence.md#q530) 약화 탐지를 v0.1.0에 (일부 바뀜: [Q532](evidence.md#q532))
+- [Q532](evidence.md#q532) 0.1.0의 범위를 다시 얇게
 
 바뀌거나 거둔 결정:
 
@@ -412,6 +414,7 @@
 - [Q441](evidence.md#q441) 나눠 돌린 실행의 판정 단위 (바뀜, 지금은 [Q511](evidence.md#q511))
 - [Q465](release.md#q465) 측정 기록과 출시 노트의 일괄 병합 (거둠)
 - [Q466](github.md#q466) #128과 #135를 에이전트가 병합할지 (거둠)
+- [Q506](evidence.md#q506) 본문마다 red 기록 (바뀜, 지금은 [Q525](evidence.md#q525))
 - [Q513](evidence.md#q513) 해시가 따르는 규칙 (바뀜, 지금은 [Q525](evidence.md#q525))
 - [Q514](evidence.md#q514) 테스트 데이터 파일 (바뀜, 지금은 [Q525](evidence.md#q525))
 - [Q515](evidence.md#q515) 해시를 구하는 자리 (바뀜, 지금은 [Q525](evidence.md#q525))

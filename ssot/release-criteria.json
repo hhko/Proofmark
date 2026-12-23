@@ -593,7 +593,7 @@
       "id": "guard.weakening",
       "category": "red",
       "promise": "red-first",
-      "milestone": "0.1.0",
+      "milestone": "0.6.0",
       "question": "승인된 property의 약화를 잡는가?",
       "definition": "승인 판 property(git에서 꺼냄)와 지금 판을 제품 IL에서 만든 같은 변이 묶음에 돌려, 승인 판이 거부한 변이를 지금 판이 놓친 약화를 잡은 수를 말뭉치마다 센다. 말뭉치: 준비 코드와 비교 코드를 느슨하게 고친 실제 26건(Q494), 해시가 놓친 위험한 길 11개(#189 공격, 데이터 파일 포함), 생성기 축소·조건 추가·단언 제거",
       "definitionVersion": 2,
@@ -643,6 +643,13 @@
           "from": "100%",
           "to": "말뭉치마다 탐지 수가 기준선 이상이고, 놓친 사례는 리포트와 README 한계에 이름으로 나온다",
           "reason": "상대 규칙으로 바꾸며 함께 바꾼다"
+        },
+        {
+          "date": "2026-12-24",
+          "field": "milestone",
+          "from": "0.1.0",
+          "to": "0.6.0",
+          "reason": "묻지 않고 당긴 일을 되돌려 골격을 얇게 둔다(Q532). 그때까지 약화를 잡지 못한다고 README 한계에 적는다"
         }
       ]
     },
@@ -1206,13 +1213,13 @@
       "promise": null,
       "milestone": "0.1.0",
       "question": "요구사항 하나가 red, green을 거쳐 '증명됨'으로 판정되는 길이 열려 있는가?",
-      "definition": "네 사례를 판정한다. 엔진이 판정마다 만든 틀린 코드(본문을 비운 stub, 고친 조항이면 이전 판)를 단언으로 거부하지 못하고 통과한 property는 '증명 아님', 검사를 한 번도 하지 않은 property는 거부, 틀린 코드를 모두 거부하고 구현에서 통과하면 '증명됨', 승인 판이 거부한 변이를 지금 판이 놓치면 '약화'로 거부. 커밋한 red 기록에 기대지 않는다. 깊은 판정(공허함, 넓은 변이 묶음)은 gate.*와 red.*가 맡는다",
-      "definitionVersion": 3,
+      "definition": "세 사례를 판정한다. 엔진이 판정마다 만든 틀린 코드(본문을 비운 stub)를 단언으로 거부하지 못하고 통과한 property는 '증명 아님', 검사를 한 번도 하지 않은 property는 거부, 틀린 코드를 모두 거부하고 구현에서 통과하면 '증명됨'. 커밋한 red 기록에 기대지 않는다. 깊은 판정(공허함, 변이 묶음, 이전 판, 승인 뒤의 약화)은 gate.*, red.*, guard.*가 맡는다",
+      "definitionVersion": 4,
       "instrument": "src/engine/tests/verdict",
       "baseline": null,
       "subjectRequired": false,
       "rule": "absolute",
-      "threshold": "4/4 사례에서 판정이 정의와 같다",
+      "threshold": "3/3 사례에서 판정이 정의와 같다",
       "status": "evidenced",
       "sources": [
         "roadmap.json 0.1.0 목표"
@@ -1247,6 +1254,20 @@
           "from": "3/3 사례에서 판정이 정의와 같다",
           "to": "4/4 사례에서 판정이 정의와 같다",
           "reason": "약화 사례를 더했다(Q530). 측정 전 변경"
+        },
+        {
+          "date": "2026-12-24",
+          "field": "definition",
+          "from": "3",
+          "to": "4",
+          "reason": "이전 판의 거부와 약화 사례를 뒤 마일스톤으로 옮겼다(Q532). 측정 전 변경"
+        },
+        {
+          "date": "2026-12-24",
+          "field": "threshold",
+          "from": "4/4 사례에서 판정이 정의와 같다",
+          "to": "3/3 사례에서 판정이 정의와 같다",
+          "reason": "약화 사례를 뺐다(Q532). 측정 전 변경"
         }
       ]
     },
