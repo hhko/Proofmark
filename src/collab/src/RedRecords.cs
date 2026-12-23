@@ -79,7 +79,7 @@ internal sealed class RedRecords(string folder)
     {
         Directory.CreateDirectory(Folder);
         var path = FileOf(id);
-        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        var temporary = ResultFormat.Temporary(path);
         try
         {
             File.WriteAllBytes(temporary, Bytes(id, codeHash, replay, retrofit));

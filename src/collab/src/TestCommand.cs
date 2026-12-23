@@ -8,8 +8,9 @@ internal sealed record TestOptions(string? Results, bool Record, bool Retrofit, 
 
 /// <summary>
 /// <c>proofmark test</c>(Q444): 이번 실행을 연다. 호출마다 새 세션 값을 만들어 PROOFMARK_SESSION으로 정하고(환경에 이미 있던 값은 쓰지 않는다),
-/// 결과 폴더를 PROOFMARK_RESULTS로 정한 채 <c>dotnet test</c>를 돌린 뒤, 그 세션만 <c>report --session</c>과 똑같이 판정한다. 그래서 지난 실행의 통과,
-/// 이번에 돌지 않은 테스트 어셈블리, 다른 조각의 결과는 증거가 되지 않는다(Q439, Q441).
+/// 결과 폴더를 PROOFMARK_RESULTS로 정한 채 <c>dotnet test</c>를 돌린 뒤, 그 세션을 봉인하고(<see cref="Seal"/>) 그 세션만 판정한다. 그래서 지난 실행의 통과,
+/// 이번에 돌지 않은 테스트 어셈블리, 다른 조각의 결과는 증거가 되지 않는다(Q439, Q441). 증명됨과 종료 코드 0은 이 판정만 낸다(Q507). 봉인한 뒤에는
+/// 엔진이 그 세션에 결과를 더하지 않으므로, 판정한 것이 그 세션의 전부다. report --session은 봉인한 세션만 다시 판정하고 증명하지 않는다.
 /// <list type="bullet">
 /// <item>결과 폴더: --results가 있으면 그 폴더, 없으면 이번 호출만의 빈 임시 폴더를 만들고 판정한 뒤 지운다. 한 폴더라서 솔루션의 테스트 어셈블리 여럿도 함께 판정한다.</item>
 /// <item>red 기록의 테스트 프로젝트: dotnet test 인자의 <c>--project &lt;폴더 또는 프로젝트 파일&gt;</c>, 없으면 현재 폴더. --record는 그 폴더의 .proofmark/red/에 쓰고, --retrofit은 그 기록에 표시한다(Q475).</item>
@@ -33,7 +34,17 @@ internal static class TestCommand
         {
             stderr.Write($"proofmark: session {session}; results in {results}.\n");
             var testExit = DotnetTest(options.TestArgs, session, results, stderr);
-            var reportExit = Report.Run(new(results, project, options.Record, options.Retrofit, Gates: true, Session: session), stdout, stderr);
+            try
+            {
+                Seal(results, session);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                stderr.Write($"proofmark: no report, because session {session} cannot be sealed in {results}: {error.Message}\n");
+                return ExitCodes.CannotRecord;
+            }
+
+            var reportExit = Report.Run(new(results, project, options.Record, options.Retrofit, Gates: true, Session: session, Proves: true), stdout, stderr);
             if (testExit is 0 or ZeroTests || reportExit is not (ExitCodes.Passed or ExitCodes.Remaining)) return reportExit;
             stderr.Write(string.Create(CultureInfo.InvariantCulture, $"proofmark: dotnet test exited with {testExit}, so this run failed. See its output above.\n"));
             return ExitCodes.Failed;
@@ -41,6 +52,34 @@ internal static class TestCommand
         finally
         {
             if (temporary) TryDelete(results);
+        }
+    }
+
+    /// <summary>
+    /// 결과 폴더 <paramref name="results"/>의 세션 <paramref name="session"/>을 봉인한다(Q507, <see cref="ResultFormat.SealName"/>). 폴더가 없으면 만든다.
+    /// 이미 봉인했으면 그대로 둔다. 임시 파일에 쓰고 없는 이름으로만 옮기므로, 읽는 쪽은 쓰다 만 봉인을 보지 않는다. 쓰지 못하면 던진다.
+    /// </summary>
+    internal static void Seal(string results, string session)
+    {
+        var folder = Path.GetFullPath(results);
+        if (ResultFormat.Sealed(folder, session)) return;
+        Directory.CreateDirectory(folder);
+        var seal = Path.Combine(folder, ResultFormat.SealName(session));
+        var temporary = ResultFormat.Temporary(seal);
+        try
+        {
+            File.WriteAllText(temporary, session + "\n", new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            try
+            {
+                File.Move(temporary, seal, overwrite: false);
+            }
+            catch (IOException) when (File.Exists(seal))
+            {
+            }
+        }
+        finally
+        {
+            if (File.Exists(temporary)) File.Delete(temporary);
         }
     }
 

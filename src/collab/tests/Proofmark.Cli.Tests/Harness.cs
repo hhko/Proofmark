@@ -85,6 +85,8 @@ internal sealed class Build : IDisposable
         }
 
         loaded = new LoadedSample(context, context.LoadFromStream(new MemoryStream(image)));
+        // 빌드가 출력 폴더에 배포하는 것과 같이, 이 앱과 함께 실은 어셈블리를 모듈 초기화 전에 엔진에 알린다.
+        DeployedLibraries.Declare(loaded.Assembly, productImage is null ? [image] : [image, productImage]);
         loaded.Initialize();
         var props = loaded.Assembly.GetType("Built.Props")!;
         for (var i = 0; i < propertyIds.Count; i++)
@@ -132,11 +134,12 @@ internal sealed class Build : IDisposable
     /// 테스트 어셈블리가 그것을 참조한다. 사용자의 제품 코드가 테스트 프로젝트 밖의 어셈블리에 있는 것과 같다.
     /// <paramref name="buildProperties"/>를 주면 테스트 프로젝트의 MSBuild 속성(RunAnalyzers 등)을 생성기에 넘기고, 그 속성이 분석기를 끄면
     /// 분석기 없이 컴파일한다(<see cref="Sample.CompileWithBuildProperties"/>).
+    /// <paramref name="sharing"/>을 주면 제품 어셈블리를 새로 컴파일하지 않고 그 빌드의 것을 쓴다. 두 테스트 프로젝트가 한 라이브러리의 같은 빌드를 참조하는 것과 같다.
     /// </summary>
     public static Build FromSource(IEnumerable<(string Path, string Source)> files, IReadOnlyList<string> propertyIds, string assemblyName = "Sample",
-        IEnumerable<(string Path, string Source)>? product = null, IReadOnlyDictionary<string, string>? buildProperties = null)
+        IEnumerable<(string Path, string Source)>? product = null, IReadOnlyDictionary<string, string>? buildProperties = null, Build? sharing = null)
     {
-        var productImage = product is null ? null : Emit(Sample.Compile(product, ProductAssembly));
+        var productImage = sharing is not null ? sharing.productImage : product is null ? null : Emit(Sample.Compile(product, ProductAssembly));
         IEnumerable<MetadataReference>? references = productImage is null ? null : [MetadataReference.CreateFromImage(productImage)];
         var compiled = buildProperties is null
             ? Sample.Compile(files, assemblyName, references)
@@ -155,6 +158,12 @@ internal sealed class Build : IDisposable
 
     /// <summary>같은 빌드의 새 실행: 같은 바이트(같은 MVID)를 새 문맥에 불러온다. Hooks도 새로 시작한다.</summary>
     public Build Rerun() => new(image, ids, name, productImage);
+
+    /// <summary>테스트 어셈블리의 바이트를 파일에 쓴다. 따로 띄운 프로세스가 <see cref="Load"/>로 같은 빌드(같은 MVID)를 불러온다. 제품 어셈블리는 싣지 않는다.</summary>
+    public void Save(string path) => File.WriteAllBytes(path, image);
+
+    /// <summary><see cref="Save"/>로 쓴 빌드를 이 프로세스에 불러온다.</summary>
+    public static Build Load(string path, IReadOnlyList<string> propertyIds, string assemblyName) => new(File.ReadAllBytes(path), propertyIds, assemblyName);
 
     /// <summary>이 빌드의 MVID. 결과 파일이 빌드를 알아보는 값이다.</summary>
     public Guid Mvid => loaded.Assembly.ManifestModule.ModuleVersionId;
@@ -188,19 +197,19 @@ internal sealed class Build : IDisposable
         var other => throw new AssertFailedException($"{id} threw {other}"),
     };
 
-    /// <summary>결과 폴더를 정하고 고른 property들(없으면 전부)을 돌린다. 순서와 병렬 정도를 바꿀 수 있다.</summary>
+    /// <summary>결과 폴더를 정하고 고른 property들(없으면 전부)을 그 폴더의 세션(<see cref="Harness.InSession"/>)으로 돌린다. 순서와 병렬 정도를 바꿀 수 있다.</summary>
     public Dictionary<string, Exception?> RunInto(string directory, IEnumerable<string>? which = null, int parallelism = 1, bool reverse = false)
     {
         var chosen = (which ?? ids).ToList();
         if (reverse) chosen.Reverse();
         Dictionary<string, Exception?> outcomes = [with(StringComparer.Ordinal)];
         var gate = new Lock();
-        Harness.WithVariable(Harness.ResultsVariable, directory, () =>
+        Harness.InSession(directory, () => Harness.WithVariable(Harness.ResultsVariable, directory, () =>
             Parallel.ForEach(chosen, new ParallelOptions { MaxDegreeOfParallelism = parallelism }, id =>
             {
                 var outcome = Run(id);
                 lock (gate) outcomes[id] = outcome;
-            }));
+            })));
         return outcomes;
     }
 
@@ -255,22 +264,89 @@ internal static class Harness
     }
 
     /// <summary>
-    /// 작업대의 세션. 테스트 프로세스는 시작할 때 PROOFMARK_SESSION을 이 값으로 정하고(<see cref="HarnessSession"/>), 작업대의 report는
-    /// --session으로 이 값을 준다. Q444: 세션 없는 report는 판정하지 않으므로(64), 작업대가 돌린 것은 모두 이 세션의 것이다. 테스트 프로세스
-    /// 하나가 proofmark test 한 번에 해당한다. 세션을 다루는 테스트는 변수를 직접 바꾸고 --session을 직접 준다.
+    /// 작업대의 첫 세션. 테스트 프로세스는 시작할 때 PROOFMARK_SESSION을 이 값으로 정하고(<see cref="HarnessSession"/>), 작업대의 판정(<see cref="Judge"/>)은
+    /// --session으로 그 폴더의 세션을 준다. Q444: 세션 없는 report는 판정하지 않으므로(64), 작업대가 돌린 것에는 모두 세션이 있다. 세션을 다루는
+    /// 테스트는 변수를 직접 바꾸고 --session을 직접 준다.
+    /// proofmark test 한 번은 테스트를 돌리고 판정하는 것까지다. 그래서 작업대가 판정한(<see cref="Report(string)"/>) 폴더에 다시 돌리면 다음 세션이
+    /// 열린다. red를 기록한 뒤 구현해 돌리는 두 단계는 세션 둘이다. 한 세션의 실패는 남으므로(Q489) 둘을 한 세션에 두면 green이 없다.
     /// </summary>
     public const string Session = "harness-session";
 
-    /// <summary>CLI의 report를 프로세스 안에서 부른다. 작업대의 세션으로 판정한다. red 기록을 읽거나 쓸 테스트 프로젝트를 주지 않는다.</summary>
-    public static CliRun Report(string directory) => RunCli("report", "--results", directory, "--session", Session);
+    /// <summary>결과 폴더마다 지금 세션의 번호와, 그 세션을 이미 판정했는지.</summary>
+    static readonly Dictionary<string, (int Number, bool Judged)> Sessions = [with(StringComparer.Ordinal)];
+    static readonly Lock SessionsGate = new();
+
+    /// <summary>작업대가 이 결과 폴더에 마지막으로 연 세션.</summary>
+    public static string SessionOf(string directory)
+    {
+        lock (SessionsGate) return NameOf(Sessions.GetValueOrDefault(Path.GetFullPath(directory)).Number);
+    }
+
+    static string NameOf(int number) => number == 0 ? Session : string.Create(CultureInfo.InvariantCulture, $"{Session}-{number + 1}");
+
+    /// <summary>이 결과 폴더의 세션을 판정했다고 적는다. 다음 실행은 새 세션이다.</summary>
+    static string Judging(string directory)
+    {
+        var folder = Path.GetFullPath(directory);
+        lock (SessionsGate)
+        {
+            var number = Sessions.GetValueOrDefault(folder).Number;
+            Sessions[folder] = (number, true);
+            return NameOf(number);
+        }
+    }
+
+    /// <summary>이 결과 폴더의 세션으로 돌린다. 판정한 뒤면 새 세션을 연다. 테스트가 세션을 직접 정했으면 그대로 둔다.</summary>
+    public static void InSession(string directory, Action action)
+    {
+        if (Environment.GetEnvironmentVariable(SessionVariable) != Session)
+        {
+            action();
+            return;
+        }
+
+        var folder = Path.GetFullPath(directory);
+        string session;
+        lock (SessionsGate)
+        {
+            var (number, judged) = Sessions.GetValueOrDefault(folder);
+            if (judged) Sessions[folder] = (++number, false);
+            session = NameOf(number);
+        }
+
+        WithVariable(SessionVariable, session, action);
+    }
 
     /// <summary>
-    /// 테스트 프로젝트 폴더(<paramref name="project"/>)를 주고 report를 부른다. CLI는 그 폴더의 .proofmark/red/에서 red 기록을 읽는다.
+    /// 그 폴더의 세션을 proofmark test가 제 세션을 판정하듯 판정하고(<see cref="Judge"/>) 작업대의 세션을 닫는다. red 기록을 읽거나 쓸 테스트 프로젝트를 주지 않는다.
+    /// </summary>
+    public static CliRun Report(string directory) => Judge("--results", directory, "--session", Judging(directory));
+
+    /// <summary>세션을 닫지 않고 지금까지의 결과를 판정한다. 다음 실행도 같은 세션이다.</summary>
+    public static CliRun Peek(string directory) => Judge("--results", directory, "--session", SessionOf(directory));
+
+    /// <summary>
+    /// 테스트 프로젝트 폴더(<paramref name="project"/>)를 주고 <see cref="Judge"/>로 판정한다. CLI는 그 폴더의 .proofmark/red/에서 red 기록을 읽는다.
     /// <paramref name="flags"/>에 --record가 있을 때만 이번 실행에서 단언으로 반증된 실패를 그곳에 red 기록으로 쓴다(Q401).
-    /// <paramref name="flags"/>에 --session이 없으면 작업대의 세션(<see cref="Session"/>)을 준다.
+    /// <paramref name="flags"/>에 --session이 없으면 그 폴더의 세션을 주고 닫는다.
     /// </summary>
     public static CliRun Report(string directory, string project, params string[] flags) =>
-        RunCli(["report", "--results", directory, "--project", project, .. flags, .. flags.Contains("--session") ? (string[])[] : ["--session", Session]]);
+        Judge(["--results", directory, "--project", project, .. flags, .. flags.Contains("--session") ? (string[])[] : ["--session", Judging(directory)]]);
+
+    /// <summary>
+    /// Q507(수정): report --session은 proofmark test가 봉인한 세션만 판정하고, 증명됨과 0은 proofmark test 한 번만 낸다. 작업대는 세션을 손으로 정하므로
+    /// 테스트 전용 진입점(<see cref="HarnessEntry.Judge"/>)으로 proofmark test가 제 세션에 내리는 판정을 받는다. 인자는 report의 것과 같다(명령 이름은 없다).
+    /// </summary>
+    public static CliRun Judge(params string[] args)
+    {
+        using var stdout = new StringWriter(CultureInfo.InvariantCulture);
+        using var stderr = new StringWriter(CultureInfo.InvariantCulture);
+        var exitCode = HarnessEntry.Judge(args, stdout, stderr);
+        return new(exitCode, stdout.ToString(), stderr.ToString());
+    }
+
+    /// <summary>손으로 정한 세션을 proofmark test가 dotnet test 뒤에 하듯 봉인한다(<see cref="HarnessEntry.Seal"/>). 그 뒤 report --session은 그 세션을 다시 판정할 수 있다.</summary>
+    public static void Seal(string directory, string session) => HarnessEntry.Seal(directory, session);
 
     public static CliRun RunCli(params string[] args)
     {
@@ -281,20 +357,52 @@ internal static class Harness
     }
 
     /// <summary>CLI를 따로 띄워 표준 출력의 바이트를 그대로 받는다.</summary>
-    public static (int ExitCode, byte[] Stdout, string Stderr) CliProcess(IEnumerable<string> args, IReadOnlyDictionary<string, string?>? environment = null)
+    public static (int ExitCode, byte[] Stdout, string Stderr) CliProcess(IEnumerable<string> args, IReadOnlyDictionary<string, string?>? environment = null, string? workingDirectory = null)
     {
         var cli = Path.Combine(AppContext.BaseDirectory, "Proofmark.Cli.dll");
         Assert.IsTrue(File.Exists(cli), cli);
-        return Process("dotnet", ["exec", cli, .. args], environment);
+        return Process("dotnet", ["exec", cli, .. args], environment, workingDirectory);
     }
 
-    public static (int ExitCode, byte[] Stdout, string Stderr) Process(string fileName, IEnumerable<string> args, IReadOnlyDictionary<string, string?>? environment = null)
+    /// <summary>
+    /// 자식 프로세스 하나를 기다리는 한도. [Timeout]은 협조적 취소라 멈춘 자식을 끝내지 못하므로, 한도가 없으면 멈추거나 굶은 dotnet 하나가 테스트 실행을
+    /// 몇 시간씩 붙잡는다(#187에서 5시간). 근거는 한가한 머신의 실측이다: CLI 테스트 전체가 9~10분, 자식 프로세스를 띄우는 가장 긴 테스트가 46초,
+    /// 테스트 밖(클래스 준비 등)이 모두 합쳐 84초였다. 15분은 가장 긴 테스트의 약 20배이고 전체 실행보다 길다. 부하가 큰 머신에서 테스트가 2~3배 느려진
+    /// 것도 넉넉히 덮는다.
+    /// </summary>
+    public static readonly TimeSpan ChildLimit = TimeSpan.FromMinutes(15);
+
+    /// <summary>클래스 준비(빌드와 red 기록)에 주는 한도. 위 실측에서 CLI 테스트 전체(9~10분)의 세 배다. <see cref="Deadline"/>으로 건다.</summary>
+    public static readonly TimeSpan SetupLimit = TimeSpan.FromMinutes(30);
+
+    static readonly AsyncLocal<DateTime?> Due = new();
+
+    /// <summary>돌려준 값을 버릴 때까지, 그 안의 자식 프로세스는 모두 합쳐 <paramref name="limit"/> 안에 끝나야 한다. 이미 더 이른 한도가 있으면 그것을 쓴다.</summary>
+    public static IDisposable Deadline(TimeSpan limit)
+    {
+        var saved = Due.Value;
+        var at = DateTime.UtcNow + limit;
+        Due.Value = saved is { } earlier && earlier < at ? earlier : at;
+        return new Restore(() => Due.Value = saved);
+    }
+
+    sealed class Restore(Action restore) : IDisposable
+    {
+        public void Dispose() => restore();
+    }
+
+    /// <summary>
+    /// 자식 프로세스를 돌리고 표준 출력의 바이트와 표준 오류를 받는다. <see cref="ChildLimit"/>(<see cref="Deadline"/>이 더 이르면 그것) 안에 끝나지 않으면,
+    /// 그 자식과 손자를 모두 끝내고 그때까지 받은 출력과 함께 실패한다.
+    /// </summary>
+    public static (int ExitCode, byte[] Stdout, string Stderr) Process(string fileName, IEnumerable<string> args, IReadOnlyDictionary<string, string?>? environment = null, string? workingDirectory = null)
     {
         var start = new ProcessStartInfo(fileName)
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
+            WorkingDirectory = workingDirectory ?? "",
         };
         foreach (var arg in args) start.ArgumentList.Add(arg);
         foreach (var (name, value) in environment ?? ReadOnlyDictionary<string, string?>.Empty)
@@ -303,13 +411,55 @@ internal static class Harness
             else start.Environment[name] = value;
         }
 
+        var limit = Due.Value is { } due && due - DateTime.UtcNow < ChildLimit ? due - DateTime.UtcNow : ChildLimit;
+        if (limit < TimeSpan.Zero) limit = TimeSpan.Zero;
+        var clock = Stopwatch.StartNew();
         using var process = System.Diagnostics.Process.Start(start)!;
-        using var stdout = new MemoryStream();
-        var copy = process.StandardOutput.BaseStream.CopyToAsync(stdout);
-        var stderr = process.StandardError.ReadToEndAsync();
-        process.WaitForExit();
-        copy.GetAwaiter().GetResult();
-        return (process.ExitCode, stdout.ToArray(), stderr.GetAwaiter().GetResult());
+        var stdout = new MemoryStream();
+        var stderr = new StringBuilder();
+        var reading = Task.WhenAll(
+            Task.Run(() =>
+            {
+                var buffer = new byte[8192];
+                int read;
+                while ((read = process.StandardOutput.BaseStream.Read(buffer)) > 0)
+                    lock (stdout) stdout.Write(buffer, 0, read);
+            }),
+            Task.Run(() =>
+            {
+                var buffer = new char[4096];
+                int read;
+                while ((read = process.StandardError.Read(buffer)) > 0)
+                    lock (stderr) stderr.Append(buffer, 0, read);
+            }));
+
+        // 끝난 뒤에도 출력을 물려받은 손자(빌드 서버 등)가 살아 있으면 파이프가 닫히지 않는다. 그것도 같은 한도 안에서 기다린다.
+        if (process.WaitForExit(limit) && reading.Wait(Remaining())) return (process.ExitCode, Snapshot(), Errors());
+
+        try
+        {
+            process.Kill(entireProcessTree: true);
+        }
+        catch (InvalidOperationException)
+        {
+            // 이미 끝났다. 파이프를 붙잡은 손자는 남을 수 있다.
+        }
+
+        reading.Wait(TimeSpan.FromSeconds(10));
+        throw new AssertFailedException(string.Create(CultureInfo.InvariantCulture,
+            $"{fileName} {string.Join(' ', start.ArgumentList)} did not end within {limit} (in {workingDirectory ?? Environment.CurrentDirectory}), so it was stopped with its child processes. Output so far:\n{Encoding.UTF8.GetString(Snapshot())}\n{Errors()}"));
+
+        TimeSpan Remaining() => limit - clock.Elapsed is var left && left > TimeSpan.Zero ? left : TimeSpan.Zero;
+
+        byte[] Snapshot()
+        {
+            lock (stdout) return stdout.ToArray();
+        }
+
+        string Errors()
+        {
+            lock (stderr) return stderr.ToString();
+        }
     }
 
     public static void WithVariable(string name, string? value, Action action)

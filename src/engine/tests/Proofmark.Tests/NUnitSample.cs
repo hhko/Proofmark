@@ -69,7 +69,10 @@ internal sealed class NUnitSample : IDisposable
         var shop = product is null ? null : context.LoadFromStream(new MemoryStream(product));
         context.Resolving += (_, wanted) => wanted.Name == framework.GetName().Name ? framework : wanted.Name == shop?.GetName().Name ? shop : null;
         var run = context.LoadFromStream(new MemoryStream(hostImage)).GetType("Host")!.GetMethod("Run")!;
-        return new(new LoadedSample(context, context.LoadFromStream(new MemoryStream(tests))), run);
+        var app = context.LoadFromStream(new MemoryStream(tests));
+        // 빌드가 배포하는 것과 같이, 함께 실은 어셈블리(실행기, 제품)를 모듈 초기화 전에 엔진에 알린다. NUnit 프레임워크에는 property가 없다.
+        DeployedLibraries.Declare(app, product is null ? [tests, hostImage] : [tests, hostImage, product]);
+        return new(new LoadedSample(context, app), run);
     }
 
     /// <summary>

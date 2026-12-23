@@ -67,7 +67,7 @@ public sealed class ResultFileTests
     }
 
     /// <summary>
-    /// 결과를 쓰지 못한 실패가 이전 통과를 증거로 남기지 않는다. 같은 빌드의 앞 실행에서 통과한 뒤 새 실행에서 실패했는데, 실패를 쓰는 순간
+    /// 결과를 쓰지 못한 실패가 이전 통과를 증거로 남기지 않는다. 같은 세션, 같은 빌드의 앞 실행에서 통과한 뒤 새 실행에서 실패했는데, 실패를 쓰는 순간
     /// 결과 폴더를 쓸 수 없으면(다른 프로세스가 결과 파일을 읽는 중, 권한) 엔진은 실패를 조용히 넘긴다. 구현의 가정은 "리포트에는
     /// not-run으로 보인다"지만, 이전 통과 파일이 남아 리포트가 통과와 0을 낸다. 잠금은 본문 안에서, 곧 실행이 시작된 뒤에 건다.
     /// </summary>
@@ -100,7 +100,7 @@ public sealed class ResultFileTests
         try
         {
             build.RunInto(directory.FullName);
-            Assert.AreEqual(NotProven, Report(directory.FullName).Verdict(Id), "Precondition: the first run passes.");
+            Assert.AreEqual(NotProven, Peek(directory.FullName).Verdict(Id), "Precondition: the first run passes.");
             using var rerun = build.Rerun();
             rerun.SetHook("Cases", 1);
             var outcome = rerun.RunInto(directory.FullName)[Id];
@@ -167,6 +167,67 @@ public sealed class ResultFileTests
             using var passed = JsonDocument.Parse(File.ReadAllBytes(directory.GetFiles("*.result.json").Single(f => f.Name.StartsWith("Sample.Files.Passing.", StringComparison.Ordinal)).FullName));
             Assert.IsTrue(passed.RootElement.TryGetProperty("codeHash", out var codeHash) && !string.IsNullOrWhiteSpace(codeHash.GetString()),
                 "A passed result carries the code hash of its property as codeHash (Q411): " + passed.RootElement);
+        }
+        finally
+        {
+            Delete(directory);
+        }
+    }
+
+    /// <summary>
+    /// eCryptfs(파일 이름을 암호화하는 Ubuntu의 암호화된 홈 폴더)는 파일 이름을 143바이트까지만 받는다. 엔진이 만드는 이름은 결과 파일과 그 임시 파일
+    /// 모두 이 한도 안이어야 한다. 넘는 이름은 만들지 못해 그 property의 결과가 남지 않는다. 가장 긴 이름은 읽을 부분이 다 찬 긴 ID, 세션, 번호(같은 폴더에
+    /// 둘째, 셋째 프로세스가 쓸 때), 결과 파일의 꼬리, 그리고 임시 파일의 꼬리를 모두 단 것이다. 빌드를 다시 불러 프로세스 셋을 흉내 낸다.
+    /// 초안 밖 가정: 143은 eCryptfs가 이름을 암호화할 때의 한도(ASCII 이름)이고, 번호는 한 자리까지 본다.
+    /// </summary>
+    [TestMethod]
+    public void Names_the_engine_creates_fit_the_143_byte_limit_of_eCryptfs()
+    {
+        const int ECryptfsLimit = 143;
+        const string Id = "Sample.Files." + "LongPropertyNameThatFillsTheReadablePartOfTheFileName_and_more_and_more";
+        var directory = NewDirectory();
+        using var build = Build.Of([new(Id, Passes)]);
+        using var second = build.Rerun();
+        using var third = build.Rerun();
+        HashSet<string> seen = [with(StringComparer.Ordinal)];
+        var gate = new Lock();
+        try
+        {
+            using (var watcher = new FileSystemWatcher(directory.FullName) { IncludeSubdirectories = false, InternalBufferSize = 64 * 1024 })
+            {
+                void Add(string? name)
+                {
+                    if (name is not null) lock (gate) seen.Add(name);
+                }
+
+                watcher.Created += (_, e) => Add(e.Name);
+                watcher.Renamed += (_, e) =>
+                {
+                    Add(e.OldName);
+                    Add(e.Name);
+                };
+                watcher.EnableRaisingEvents = true;
+
+                foreach (var run in (Build[])[build, second, third]) Assert.IsNull(run.RunInto(directory.FullName)[Id], "Precondition: the property passes.");
+
+                var created = directory.GetFiles().Select(f => f.Name).ToList();
+                var until = DateTime.UtcNow.AddSeconds(10);
+                while (DateTime.UtcNow < until)
+                {
+                    lock (gate) if (created.All(seen.Contains) && seen.Any(n => n.EndsWith(".tmp", StringComparison.Ordinal))) break;
+                    Thread.Sleep(50);
+                }
+
+                lock (gate) seen.UnionWith(created);
+            }
+
+            List<string> names;
+            lock (gate) names = [.. seen.OrderByDescending(Encoding.UTF8.GetByteCount).ThenBy(n => n, StringComparer.Ordinal)];
+            var listed = string.Join("\n", names.Select(n => $"{Encoding.UTF8.GetByteCount(n)} {n}"));
+            Assert.IsTrue(names.Any(n => n.EndsWith(".tmp", StringComparison.Ordinal)), "Precondition: the watcher saw the temporary files.\n" + listed);
+            Assert.IsTrue(names.Any(n => n.Contains(".3.", StringComparison.Ordinal)), "Precondition: three processes wrote numbered files.\n" + listed);
+            foreach (var name in names)
+                Assert.IsLessThanOrEqualTo(ECryptfsLimit, Encoding.UTF8.GetByteCount(name), $"eCryptfs refuses names over {ECryptfsLimit} bytes: {name}\n{listed}");
         }
         finally
         {

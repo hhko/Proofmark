@@ -44,7 +44,7 @@ public sealed class OutdatedRedTests
         Assert.AreEqual(2, run.ExitCode, run.Stderr);
         Assert.AreEqual($$"""
             {
-              "session": "{{Session}}",
+              "session": "{{SessionOf(results)}}",
               "properties": [
                 {
                   "id": "{{Sum}}",
