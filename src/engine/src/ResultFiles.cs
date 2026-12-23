@@ -64,7 +64,8 @@ internal sealed record PropertyResult(
 /// 세션이 없는 파일은 증거가 아니므로 다음 세션 없는 실행이 바꿔 쓴다. 그래야 dotnet test만 돌리는 폴더에 파일이 쌓이지 않는다.
 /// proofmark test가 봉인한 세션(<see cref="ResultFormat.SealName"/>)에는 아무것도 쓰지 않는다(Q507, <see cref="OwnFile"/>).
 /// 두 파일 모두 빌드(MVID)와 실행(<see cref="PropertyOwner.Run"/>)을 적고, 세션(<see cref="ResultFormat.SessionVariable"/>, Q439)이 있으면 "run" 뒤에 "session"을 적는다.
-/// 세션은 쓸 때마다 환경 변수에서 읽는다. ID 목록은 생성기가 분석기를 끈 빌드라고 표시한 어셈블리면 "analyzersOff"에 끈 빌드 속성 이름을 적고(Q442),
+/// 엔진 stub 위에서 돈 실행(<see cref="ResultFormat.StubVariable"/>, #226)이면 "session" 뒤에 "stub"으로 그 이름을 적는다.
+/// 세션과 stub은 쓸 때마다 환경 변수에서 읽는다. ID 목록은 생성기가 분석기를 끈 빌드라고 표시한 어셈블리면 "analyzersOff"에 끈 빌드 속성 이름을 적고(Q442),
 /// property가 있는 라이브러리를 참조하거나 빌드가 배포했으면(Q516) "libraries"에 그 이름, 빌드 표지, ID와, 이 프로세스가 불러왔으면 그 실행을 적는다(Q490, Q505).
 /// 그 어셈블리의 배포 집합을 확인하지 못했으면 "deploymentUnknown"에 까닭을 적는다. 결과는 목록을 쓴 뒤에만 쓴다.
 /// 파일 이름은 사람이 읽을 부분과 원래 키(ID, 어셈블리 이름)의 해시다. 해시가 유일성을 맡으므로
@@ -94,6 +95,10 @@ internal static class ResultFiles
     public static string? Session() =>
         Environment.GetEnvironmentVariable(ResultFormat.SessionVariable) is { } session && !string.IsNullOrWhiteSpace(session) ? session : null;
 
+    /// <summary>이 실행이 도는 엔진 stub의 이름(#226). 변수가 없거나 비었거나 공백뿐이면 null(구현 실행)이고, 그 밖의 값은 다듬지 않는다.</summary>
+    public static string? Stub() =>
+        Environment.GetEnvironmentVariable(ResultFormat.StubVariable) is { } stub && !string.IsNullOrWhiteSpace(stub) ? stub : null;
+
     public static byte[] ListBytes(PropertyOwner owner, string? session) => Json(writer =>
     {
         writer.WriteNumber("format", Format);
@@ -101,6 +106,7 @@ internal static class ResultFiles
         writer.WriteString("build", owner.Build.ToString("D"));
         writer.WriteString("run", owner.Run.ToString("D"));
         if (session is not null) writer.WriteString("session", session);
+        if (Stub() is { } stub) writer.WriteString("stub", stub);
         // 참조한 쪽의 목록이 적은 빌드와 맞춰 본다. 참조 어셈블리의 MVID는 실제 빌드와 다르므로 build로는 맞출 수 없다.
         if (PropertyRegistry.VariantOf(owner) is { } variant) writer.WriteString("variant", variant);
         // Q442: 분석기(PMG011)가 돌지 않은 빌드. 세션 리포트는 이 어셈블리의 결과를 증거로 세지 않는다. 표시가 없으면 멤버도 없다.
@@ -157,6 +163,7 @@ internal static class ResultFiles
         writer.WriteString("build", owner.Build.ToString("D"));
         writer.WriteString("run", owner.Run.ToString("D"));
         if (session is not null) writer.WriteString("session", session);
+        if (Stub() is { } stub) writer.WriteString("stub", stub);
         writer.WriteString("id", result.Id);
         if (result.Covers is { Count: > 0 } covers)
         {

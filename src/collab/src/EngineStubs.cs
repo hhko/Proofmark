@@ -1,3 +1,9 @@
+using System.Buffers.Binary;
+using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
+
 namespace Proofmark.Cli;
 
 /// <summary>
@@ -21,7 +27,7 @@ internal sealed record StubbedAssembly(string Name, byte[] Image);
 /// <item>바꾸는 것: 사용자가 쓴 메서드, 연산자, 속성 접근자, 인터페이스의 기본 구현, 제네릭 메서드. Task와 ValueTask(제네릭 포함)는 기본값이나 -1로 이미 끝난 작업을,
 /// void는 아무것도 하지 않고 끝나는 본문을 돌려준다. out 인자는 기본값이다.</item>
 /// <item>바꾸지 않는 것: 생성자와 정적 생성자(테스트가 만든 상태를 지킨다), 컴파일러가 만든 멤버(자동 속성 접근자, record의 Equals, GetHashCode, ToString 등, 상태 기계),
-/// 본문이 없는 메서드(abstract, extern).</item>
+/// 본문이 없는 메서드(abstract, extern). 다른 소스 생성기가 만든 멤버([GeneratedCode])도 사용자가 쓴 본문이 아니므로 그대로다(구현 에이전트의 가정).</item>
 /// <item>어셈블리 이름, 버전, 형식과 메서드의 서명은 그대로라 테스트 어셈블리를 다시 빌드하지 않고 바꿔 넣을 수 있다.</item>
 /// </list>
 /// </summary>
@@ -34,5 +40,316 @@ internal static class EngineStubs
     public const string Negative = "negative";
 
     /// <summary>제품 어셈블리 <paramref name="product"/>(PE 바이트)에서 stub 묶음을 만든다. 같은 바이트면 늘 같은 이름, 같은 순서, 같은 바이트다.</summary>
-    public static IReadOnlyList<EngineStub> Of(IReadOnlyList<byte[]> product) => throw new NotImplementedException();
+    public static IReadOnlyList<EngineStub> Of(IReadOnlyList<byte[]> product)
+    {
+        ArgumentNullException.ThrowIfNull(product);
+        List<(StubbedAssembly Default, StubbedAssembly Negative, bool Changed, bool Signed)> made = [.. product.Select(Make)];
+        List<EngineStub> stubs = [];
+        if (made.Any(m => m.Changed)) stubs.Add(new(Default, [.. made.Select(m => m.Default)]));
+        if (made.Any(m => m.Signed)) stubs.Add(new(Negative, [.. made.Select(m => m.Negative)]));
+        return stubs;
+    }
+
+    /// <summary>어셈블리 하나의 두 stub과, 바꾼 본문이 있는지, 두 stub이 다른지.</summary>
+    static (StubbedAssembly Default, StubbedAssembly Negative, bool Changed, bool Signed) Make(byte[] image)
+    {
+        using var pe = new PEReader(new MemoryStream(image, writable: false));
+        var reader = pe.GetMetadataReader();
+        var name = reader.GetString(reader.GetAssemblyDefinition().Name);
+        List<MethodDefinitionHandle> written = [.. reader.TypeDefinitions.Where(type => !IsGenerated(reader, type)).SelectMany(type => reader.GetTypeDefinition(type).GetMethods())
+            .Where(method => IsWritten(reader, reader.GetMethodDefinition(method)))];
+        var signed = false;
+        StubbedAssembly Stub(bool negative)
+        {
+            var stub = new StubImage(image, pe);
+            foreach (var method in written) signed |= new StubBody(reader, stub, method, negative).Write();
+            return new(name, written.Count == 0 ? image : stub.Build());
+        }
+
+        var zero = Stub(negative: false);
+        return (zero, Stub(negative: true), written.Count > 0, signed);
+    }
+
+    /// <summary>컴파일러나 다른 생성기가 만든 형식(상태 기계, 람다의 닫힘 등)인가. 그 안에 든 형식도 그렇다.</summary>
+    static bool IsGenerated(MetadataReader reader, TypeDefinitionHandle handle)
+    {
+        for (var at = handle; !at.IsNil; at = reader.GetTypeDefinition(at).GetDeclaringType())
+        {
+            var type = reader.GetTypeDefinition(at);
+            if (reader.GetString(type.Name).StartsWith('<') || IsMarkedGenerated(reader, type.GetCustomAttributes())) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>사용자가 쓴 IL 본문이 있고 생성자가 아닌가.</summary>
+    static bool IsWritten(MetadataReader reader, MethodDefinition method) =>
+        method.RelativeVirtualAddress != 0
+        && (method.ImplAttributes & MethodImplAttributes.CodeTypeMask) == MethodImplAttributes.IL
+        && reader.GetString(method.Name) is not (".ctor" or ".cctor") and var name && !name.StartsWith('<')
+        && !IsMarkedGenerated(reader, method.GetCustomAttributes());
+
+    static bool IsMarkedGenerated(MetadataReader reader, CustomAttributeHandleCollection attributes)
+    {
+        foreach (var handle in attributes)
+        {
+            if (AttributeType(reader, reader.GetCustomAttribute(handle)) is ("System.Runtime.CompilerServices", "CompilerGeneratedAttribute") or ("System.CodeDom.Compiler", "GeneratedCodeAttribute"))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>특성의 형식(네임스페이스, 이름). 다른 어셈블리의 형식만 안다. 그 밖에는 빈 이름이다.</summary>
+    internal static (string Namespace, string Name) AttributeType(MetadataReader reader, CustomAttribute attribute)
+    {
+        if (attribute.Constructor.Kind != HandleKind.MemberReference) return ("", "");
+        var parent = reader.GetMemberReference((MemberReferenceHandle)attribute.Constructor).Parent;
+        if (parent.Kind != HandleKind.TypeReference) return ("", "");
+        var type = reader.GetTypeReference((TypeReferenceHandle)parent);
+        return (reader.GetString(type.Namespace), reader.GetString(type.Name));
+    }
+}
+
+/// <summary>
+/// 메서드 하나의 stub 본문: out 인자를 기본값으로 두고 반환 형식의 기본값이나 -1을 돌려준다. 형식은 메서드 서명의 바이트 그대로 다룬다(II.23.2). 기본값은 초기화한
+/// 지역 변수를 읽어 만들므로 어떤 형식(제네릭 T, ref struct, 포인터)이든 같은 방법이다. ref 반환의 기본값은 null 참조라, 읽으면 NullReferenceException이다.
+/// </summary>
+internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDefinitionHandle handle, bool negative)
+{
+    const byte Void = 0x01, ByRef = 0x10, ValueType = 0x11, Class = 0x12, TypeVariable = 0x13, GenericInstance = 0x15, MethodVariable = 0x1E, RequiredModifier = 0x1F, OptionalModifier = 0x20;
+
+    readonly byte[] signature = reader.GetBlobBytes(reader.GetMethodDefinition(handle).Signature);
+    readonly List<byte> code = [];
+    readonly List<byte[]> locals = [];
+
+    /// <summary>본문을 바꾼다. 두 stub이 다른 값을 돌려주는 메서드이고 negative를 만드는 중이면 참이다.</summary>
+    public bool Write()
+    {
+        var at = 1;
+        if ((signature[0] & 0x10) != 0) Number(signature, ref at);
+        var parameters = Number(signature, ref at);
+        var returned = Type(signature, ref at);
+        List<byte[]> types = [];
+        for (var i = 0; i < parameters; i++) types.Add(Type(signature, ref at));
+
+        var definition = reader.GetMethodDefinition(handle);
+        foreach (var parameterHandle in definition.GetParameters())
+        {
+            var parameter = reader.GetParameter(parameterHandle);
+            if (parameter.SequenceNumber == 0 || (parameter.Attributes & (ParameterAttributes.In | ParameterAttributes.Out)) != ParameterAttributes.Out) continue;
+            if (types[parameter.SequenceNumber - 1] is [ByRef, .. var target]) Clear(parameter.SequenceNumber - 1 + ((signature[0] & 0x20) != 0 ? 1 : 0), target);
+        }
+
+        if (returned is not [Void]) Push(returned);
+        code.Add(0x2A); // ret
+        image.Replace(handle, [.. code], locals.Count == 0 ? [] : [0x07, .. Compressed(locals.Count), .. locals.SelectMany(l => l)]);
+        return negative && IsSigned(returned);
+    }
+
+    /// <summary>out 인자: ldarg, 기본값, stobj. 어떤 형식이든 같다.</summary>
+    void Clear(int argument, byte[] type)
+    {
+        code.AddRange([0xFE, 0x09, (byte)argument, (byte)(argument >> 8)]); // ldarg
+        LoadDefault(type);
+        Emit([0x81], TokenOf(type)); // stobj
+    }
+
+    /// <summary>
+    /// 반환값 하나를 쌓는다. Task와 ValueTask는 그 값으로 끝난 작업이다. negative면 부호 있는 수(와 그 Nullable, 그것을 담은 작업)는 -1이다.
+    /// </summary>
+    void Push(byte[] type)
+    {
+        if (IsNamed(type, "System.Threading.Tasks", "Task"))
+        {
+            Emit([0x28], image.MemberRef(TokenOf(type), "get_CompletedTask", [0x00, 0x00, .. type]));
+            return;
+        }
+
+        if (Argument(type, "System.Threading.Tasks", "Task`1") is { } result)
+        {
+            Push(result);
+            var open = TypeReference(type[2..])!.Value;
+            var task = image.TypeRefNear(open, "System.Threading.Tasks", "Task");
+            // static Task<!!0> FromResult<T>(!!0)
+            var from = image.MemberRef(task, "FromResult", [0x10, 0x01, 0x01, .. type[..^result.Length], MethodVariable, 0x00, MethodVariable, 0x00]);
+            Emit([0x28], image.MethodSpec(from, [0x0A, 0x01, .. result]));
+            return;
+        }
+
+        var inner = Argument(type, "System.Threading.Tasks", "ValueTask`1") ?? Argument(type, "System", "Nullable`1");
+        if (inner is not null && ((negative && IsSigned(type)) || IsTask(inner)))
+        {
+            Push(inner);
+            Emit([0x73], image.MemberRef(image.TypeSpec(type), ".ctor", [0x20, 0x01, Void, TypeVariable, 0x00])); // newobj instance void .ctor(!0)
+            return;
+        }
+
+        if (!negative || !PushMinusOne(type)) LoadDefault(type);
+    }
+
+    bool PushMinusOne(byte[] type)
+    {
+        switch (type)
+        {
+            case [0x04 or 0x06 or 0x08]: // sbyte, short, int
+                code.Add(0x15);
+                return true;
+            case [0x0A]: // long
+                code.AddRange([0x15, 0x6A]);
+                return true;
+            case [0x18]: // nint
+                code.AddRange([0x15, 0xD3]);
+                return true;
+            case [0x0C]: // float
+                code.Add(0x22);
+                code.AddRange(Bytes(BitConverter.SingleToInt32Bits(-1f)));
+                return true;
+            case [0x0D]: // double
+                code.Add(0x23);
+                code.AddRange(BitConverter.IsLittleEndian ? BitConverter.GetBytes(-1.0) : [.. BitConverter.GetBytes(-1.0).Reverse()]);
+                return true;
+            case var _ when IsDecimal(type):
+                code.Add(0x15);
+                Emit([0x73], image.MemberRef(TokenOf(type), ".ctor", [0x20, 0x01, Void, 0x08])); // new decimal(int)
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>negative에서 기본값과 다른 값을 내는 형식인가.</summary>
+    bool IsSigned(byte[] type) =>
+        type is [0x04 or 0x06 or 0x08 or 0x0A or 0x0C or 0x0D or 0x18] || IsDecimal(type)
+        || ((Argument(type, "System", "Nullable`1") ?? Argument(type, "System.Threading.Tasks", "Task`1") ?? Argument(type, "System.Threading.Tasks", "ValueTask`1")) is { } inner && IsSigned(inner));
+
+    bool IsDecimal(byte[] type) => type[0] == ValueType && IsNamed(type, "System", "Decimal");
+
+    bool IsTask(byte[] type) => IsNamed(type, "System.Threading.Tasks", "Task") || Argument(type, "System.Threading.Tasks", "Task`1") is not null;
+
+    void LoadDefault(byte[] type)
+    {
+        var local = locals.FindIndex(l => l.AsSpan().SequenceEqual(type));
+        if (local < 0)
+        {
+            local = locals.Count;
+            locals.Add(type);
+        }
+
+        code.AddRange([0xFE, 0x0C, (byte)local, (byte)(local >> 8)]); // ldloc
+    }
+
+    void Emit(ReadOnlySpan<byte> operation, int token)
+    {
+        code.AddRange(operation);
+        code.AddRange(Bytes(token));
+    }
+
+    static byte[] Bytes(int value)
+    {
+        var bytes = new byte[4];
+        BinaryPrimitives.WriteInt32LittleEndian(bytes, value);
+        return bytes;
+    }
+
+    // ---- 서명의 형식 ----
+
+    /// <summary>형식 하나의 토큰: 이름 있는 형식이면 그 정의나 참조이고, 그 밖에는 TypeSpec이다.</summary>
+    int TokenOf(byte[] type) => type[0] is Class or ValueType ? MetadataTokens.GetToken(Named(type[1..])) : image.TypeSpec(type);
+
+    static EntityHandle Named(ReadOnlySpan<byte> coded)
+    {
+        var at = 0;
+        var value = Number(coded, ref at);
+        return (value & 3) switch
+        {
+            0 => MetadataTokens.TypeDefinitionHandle(value >> 2),
+            1 => MetadataTokens.TypeReferenceHandle(value >> 2),
+            _ => MetadataTokens.TypeSpecificationHandle(value >> 2),
+        };
+    }
+
+    static TypeReferenceHandle? TypeReference(ReadOnlySpan<byte> coded) => Named(coded) is { Kind: HandleKind.TypeReference } named ? (TypeReferenceHandle)named : null;
+
+    bool IsNamed(byte[] type, string space, string name) => type[0] is Class or ValueType && IsReference(type.AsSpan(1), space, name);
+
+    bool IsReference(ReadOnlySpan<byte> coded, string space, string name)
+    {
+        if (TypeReference(coded) is not { } found) return false;
+        var reference = reader.GetTypeReference(found);
+        return reader.StringComparer.Equals(reference.Name, name) && reader.StringComparer.Equals(reference.Namespace, space);
+    }
+
+    /// <summary>형식 인자가 하나인 그 이름의 제네릭이면 형식 인자, 아니면 null.</summary>
+    byte[]? Argument(byte[] type, string space, string name)
+    {
+        if (type[0] != GenericInstance || !IsReference(type.AsSpan(2), space, name)) return null;
+        var at = 2;
+        Number(type, ref at);
+        return Number(type, ref at) == 1 ? type[at..] : null;
+    }
+
+    /// <summary>다음 형식 하나의 바이트. 앞의 사용자 지정 수식자(init 접근자의 modreq 등)는 뺀다.</summary>
+    static byte[] Type(byte[] blob, ref int at)
+    {
+        while (blob[at] is RequiredModifier or OptionalModifier)
+        {
+            at++;
+            Number(blob, ref at);
+        }
+
+        var start = at;
+        Skip(blob, ref at);
+        return blob[start..at];
+    }
+
+    static void Skip(byte[] blob, ref int at)
+    {
+        switch (blob[at++])
+        {
+            case Class or ValueType or TypeVariable or MethodVariable:
+                Number(blob, ref at);
+                break;
+            case RequiredModifier or OptionalModifier:
+                Number(blob, ref at);
+                Skip(blob, ref at);
+                break;
+            case ByRef or 0x0F or 0x1D or 0x45: // ref, 포인터, 배열, pinned
+                Skip(blob, ref at);
+                break;
+            case 0x14: // 다차원 배열: 형식, 차원, 크기들, 하한들
+                Skip(blob, ref at);
+                Number(blob, ref at);
+                for (var list = 0; list < 2; list++)
+                    for (var left = Number(blob, ref at); left > 0; left--) Number(blob, ref at);
+                break;
+            case GenericInstance:
+                at++;
+                Number(blob, ref at);
+                for (var left = Number(blob, ref at); left > 0; left--) Skip(blob, ref at);
+                break;
+            case 0x1B: // 함수 포인터: 메서드 서명
+                if ((blob[at++] & 0x10) != 0) Number(blob, ref at);
+                for (var left = Number(blob, ref at) + 1; left > 0; left--) Skip(blob, ref at);
+                break;
+        }
+    }
+
+    /// <summary>압축한 정수(II.23.2).</summary>
+    static int Number(ReadOnlySpan<byte> blob, ref int at)
+    {
+        int first = blob[at++];
+        if ((first & 0x80) == 0) return first;
+        if ((first & 0x40) == 0) return (first & 0x3F) << 8 | blob[at++];
+        var value = (first & 0x1F) << 24 | blob[at] << 16 | blob[at + 1] << 8 | blob[at + 2];
+        at += 3;
+        return value;
+    }
+
+    static byte[] Compressed(int value)
+    {
+        var bytes = new BlobBuilder();
+        bytes.WriteCompressedInteger(value);
+        return bytes.ToArray();
+    }
 }

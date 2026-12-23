@@ -1,6 +1,6 @@
 # Proofmark.Cli
 
-The command-line tool for [Proofmark](https://www.nuget.org/packages/Proofmark), property-based testing for .NET 11 that keeps evidence. It runs your tests, judges that run and prints one JSON report.
+The command-line tool for [Proofmark](https://www.nuget.org/packages/Proofmark), property-based testing for .NET 11 that keeps evidence. It runs your tests, checks that each property also rejects wrong code, and prints one JSON report.
 
 ## Install
 
@@ -15,26 +15,31 @@ Skip `dotnet new tool-manifest` if your repository has a tool manifest.
 
 ## Use
 
-Run both commands in the folder of your test project.
+Run this in the folder of your test project:
 
-1. Run this on a stub, before you implement the code. The tool records each property that an assertion refuted, if the same values fail again when it repeats them:
+```
+dotnet proofmark test
+```
 
-   ```
-   dotnet proofmark test --record
-   ```
+The tool runs `dotnet test`. Then it makes stubs from the projects that your test project references, and runs the properties that passed again on each stub:
 
-2. Implement the code, then run the tests again. The tool reports a recorded property that passes now as proven:
+| Stub | What every method does |
+|---|---|
+| `default` | nothing, and returns the default value (`0`, `false`, `null`) |
+| `negative` | the same, but returns `-1` for signed numbers |
 
-   ```
-   dotnet proofmark test
-   ```
+A property is proven when it passes on your code and an assertion refutes it on every stub. An exception that is not a failed assertion does not count. The report shows how many stubs each property rejected and names the ones it did not. The tool does not change your source or your build output, and there is nothing to commit.
+
+Each stub starts your test host once more. A stub run stops a property at its first counterexample.
+
+Keep the code you test in its own project. The tool makes no stub from the test project itself, or from a project that references a test framework or Proofmark.
 
 Arguments after `--` go to `dotnet test`.
 
 | Exit code | Meaning |
 |---|---|
 | 0 | You have proven every property. |
-| 1 | A property failed, the tool rejected a property that checked nothing, or the test run failed. |
+| 1 | A property failed, a property checked nothing, or the test run failed. |
 | 2 | Nothing failed, but you have not proven everything yet. The message tells you what to do. |
 
 With any other exit code, the tool could not judge the run.

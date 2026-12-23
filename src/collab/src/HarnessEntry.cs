@@ -37,5 +37,11 @@ internal static class HarnessEntry
     /// 거부하지 못한 것이다. 같은 빌드를 다시 적으면 이름을 합친다(겹친 이름은 하나). 묶음을 적지 않은 빌드는 stub이 0개라 증명되지 않는다.
     /// stub 실행은 같은 세션, 같은 빌드를 PROOFMARK_STUB(<see cref="ResultFormat.StubVariable"/>)에 stub 이름을 둔 채 돌린 것이다.
     /// </summary>
-    public static void DeclareStubs(string results, string session, Guid build, IReadOnlyList<string> stubs) => throw new NotImplementedException();
+    public static void DeclareStubs(string results, string session, Guid build, IReadOnlyList<string> stubs)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(results);
+        ArgumentException.ThrowIfNullOrEmpty(session);
+        ArgumentNullException.ThrowIfNull(stubs);
+        StubDeclarations.Write(results, session, build, stubs);
+    }
 }

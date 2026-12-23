@@ -12,7 +12,7 @@
     <PackAsTool>true</PackAsTool>
     <PackageId>Proofmark.Cli</PackageId>
     <ToolCommandName>proofmark</ToolCommandName>
-    <Description>Command-line tool for Proofmark: collects the results of a test run into one JSON report, records reds, and exits 0 when every property is proven.</Description>
+    <Description>Command-line tool for Proofmark: runs your tests, checks that each property rejects wrong code, and exits 0 when every property is proven.</Description>
     <PackageTags>property-based-testing;testing;tdd;dotnet-tool</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>

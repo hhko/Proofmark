@@ -8,15 +8,16 @@ internal sealed record TestOptions(string? Results, bool Record, bool Retrofit, 
 
 /// <summary>
 /// <c>proofmark test</c>(Q444): 이번 실행을 연다. 호출마다 새 세션 값을 만들어 PROOFMARK_SESSION으로 정하고(환경에 이미 있던 값은 쓰지 않는다),
-/// 결과 폴더를 PROOFMARK_RESULTS로 정한 채 <c>dotnet test</c>를 돌린 뒤, 그 세션을 봉인하고(<see cref="Seal"/>) 그 세션만 판정한다. 그래서 지난 실행의 통과,
+/// 결과 폴더를 PROOFMARK_RESULTS로 정한 채 <c>dotnet test</c>를 돌리고, 통과한 property를 엔진 stub 위에서 다시 돌린 뒤
+/// (<see cref="StubRuns"/>, #226), 그 세션을 봉인하고(<see cref="Seal"/>) 그 세션만 판정한다. 그래서 지난 실행의 통과,
 /// 이번에 돌지 않은 테스트 어셈블리, 다른 조각의 결과는 증거가 되지 않는다(Q439, Q441). 증명됨과 종료 코드 0은 이 판정만 낸다(Q507). 봉인한 뒤에는
 /// 엔진이 그 세션에 결과를 더하지 않으므로, 판정한 것이 그 세션의 전부다. report --session은 봉인한 세션만 다시 판정하고 증명하지 않는다.
 /// <list type="bullet">
 /// <item>결과 폴더: --results가 있으면 그 폴더, 없으면 이번 호출만의 빈 임시 폴더를 만들고 판정한 뒤 지운다. 한 폴더라서 솔루션의 테스트 어셈블리 여럿도 함께 판정한다.</item>
-/// <item>red 기록의 테스트 프로젝트: dotnet test 인자의 <c>--project &lt;폴더 또는 프로젝트 파일&gt;</c>, 없으면 현재 폴더. --record는 그 폴더의 .proofmark/red/에 쓰고, --retrofit은 그 기록에 표시한다(Q475).</item>
 /// <item>출력: dotnet test의 출력(표준 출력과 오류)은 모두 표준 오류로 보낸다. 표준 출력은 리포트 JSON 하나뿐이다.</item>
 /// <item>종료 코드: 리포트의 것이다. 다만 dotnet test가 실패로 끝났는데(빌드 실패, property가 아닌 테스트의 실패) 리포트가 실패를 보지 못했으면 1이다.
-/// 테스트가 하나도 돌지 않은 끝(Microsoft.Testing.Platform의 8)은 실패로 보지 않는다. 돌지 않은 property는 리포트에서 not-run이다.</item>
+/// 테스트가 하나도 돌지 않은 끝(Microsoft.Testing.Platform의 8)은 실패로 보지 않는다. 돌지 않은 property는 리포트에서 not-run이다.
+/// stub 실행의 종료 코드는 보지 않는다. 거부한 property와 property가 아닌 테스트가 거기서 실패하는 것은 바라던 일이다.</item>
 /// </list>
 /// </summary>
 internal static class TestCommand
@@ -30,17 +31,24 @@ internal static class TestCommand
         var temporary = options.Results is null;
         var results = temporary ? Path.Combine(Path.GetTempPath(), "proofmark-" + session) : Path.GetFullPath(options.Results!);
         var project = ProjectFolder(options.TestArgs);
+        var workspace = Path.Combine(Path.GetTempPath(), "proofmark-stubs-" + session);
         try
         {
             stderr.Write($"proofmark: session {session}; results in {results}.\n");
-            var testExit = DotnetTest(options.TestArgs, session, results, stderr);
+            using var hosts = new TestHosts();
+            var clock = Stopwatch.StartNew();
+            var testExit = DotnetTest(options.TestArgs, session, results, hosts.Pipe, stderr);
+            var took = clock.Elapsed;
             try
             {
+                var (ran, problems) = hosts.Finish();
+                foreach (var problem in problems) stderr.Write($"proofmark: a test host did not say how it was started, so its properties get no stub: {problem}\n");
+                new StubRuns(session, results, workspace, options.TestArgs, Dotnet(), took, stderr).Run(ran);
                 Seal(results, session);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
-                stderr.Write($"proofmark: no report, because session {session} cannot be sealed in {results}: {error.Message}\n");
+                stderr.Write($"proofmark: no report, because session {session} cannot be sealed or given its stubs in {results}: {error.Message}\n");
                 return ExitCodes.CannotRecord;
             }
 
@@ -51,6 +59,7 @@ internal static class TestCommand
         }
         finally
         {
+            TryDelete(workspace);
             if (temporary) TryDelete(results);
         }
     }
@@ -99,7 +108,7 @@ internal static class TestCommand
     }
 
     /// <summary>세션과 결과 폴더를 정하고 dotnet test를 돌린다. 출력은 줄마다 표준 오류로 보낸다.</summary>
-    static int DotnetTest(IReadOnlyList<string> testArgs, string session, string results, TextWriter stderr)
+    static int DotnetTest(IReadOnlyList<string> testArgs, string session, string results, string pipe, TextWriter stderr)
     {
         var info = new ProcessStartInfo(Dotnet())
         {
@@ -111,6 +120,9 @@ internal static class TestCommand
         foreach (var arg in testArgs) info.ArgumentList.Add(arg);
         info.Environment[ResultFormat.SessionVariable] = session;
         info.Environment[ResultFormat.Variable] = results;
+        info.Environment[ResultFormat.HostVariable] = pipe;
+        // 이 CLI가 다른 stub 실행 안에서 불렸어도 구현 실행이다.
+        info.Environment.Remove(ResultFormat.StubVariable);
 
         var gate = new Lock();
         void Forward(object sender, DataReceivedEventArgs line)

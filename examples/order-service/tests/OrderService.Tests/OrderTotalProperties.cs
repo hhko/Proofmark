@@ -16,8 +16,13 @@ public sealed class OrderTotalProperties
 
     [TestMethod, Proposition]
     [Covers("req~order-total~1")]
-    public void Total_is_never_negative() =>
-        Prop.Check(d => Assert.IsGreaterThanOrEqualTo(0m, new Order(DrawLines(d)).Total));
+    public void Total_is_at_least_every_line() =>
+        Prop.Check(d =>
+        {
+            var lines = DrawLines(d);
+            var total = new Order(lines).Total;
+            foreach (var line in lines) Assert.IsGreaterThanOrEqualTo(line.UnitPrice * line.Quantity, total);
+        });
 
     // 요구사항의 Domain: 줄 0~20개, 단가 0.00~10,000.00(0.01 단위), 수량 1~100.
     static List<OrderLine> DrawLines(Drawer d)

@@ -38,8 +38,8 @@ public static class PropertyRegistry
     }
 
     /// <summary>
-    /// 생성된 코드만 부른다. property ID 하나와 그 코드 해시를 등록한다. 엔진은 그 property의 결과 파일에 코드 해시를 적고, CLI는 이것으로
-    /// red 기록이 지금의 본문의 것인지 본다(`ADR 0023`). 해시는 생성기가 컴파일할 때 정한다.
+    /// 생성된 코드만 부른다. property ID 하나와 그 코드 해시를 등록한다. 엔진은 그 property의 결과 파일에 코드 해시를 적는다.
+    /// 판정은 이 값을 보지 않는다(#226). 해시는 생성기가 컴파일할 때 정한다.
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static void Register(Assembly owner, string propertyId, string codeHash)
@@ -117,6 +117,8 @@ public static class PropertyRegistry
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentNullException.ThrowIfNull(variant);
         ArgumentNullException.ThrowIfNull(libraries);
+        // 사용자의 코드가 돌기 전이다. stub 실행이면 구현 실행과 같은 자리를 보게 한다(#226).
+        StubRun.UseOriginalBase();
         PropertyOwner registered;
         List<PropertyOwner> users;
         lock (Gate)
@@ -128,6 +130,8 @@ public static class PropertyRegistry
             users = [.. registered.Neighbours.Values.Where(o => o != registered && o.Libraries.Keys.Any(l => l.Assembly == registered.Name))];
         }
 
+        // proofmark test의 구현 실행이면 이 호스트를 알린다(#226). 잠금 밖이다: CLI를 기다릴 수 있다.
+        HostNotice.Send(registered, owner);
         var (folder, configured) = ResultFiles.Folder();
         try
         {

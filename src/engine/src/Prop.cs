@@ -107,6 +107,7 @@ public static class Prop
     internal static void Check(string propertyId, Action<Drawer> body, PropertyOptions? options = null, Assembly? owner = null)
     {
         ArgumentNullException.ThrowIfNull(body);
+        if (StubRun.Skips(propertyId)) return;
         var run = PropertyRun.Start(propertyId, options, owner);
         try
         {
@@ -141,6 +142,7 @@ public static class Prop
     internal static async Task CheckAsync(string propertyId, Func<Drawer, CancellationToken, Task> body, PropertyOptions? options = null, CancellationToken cancellationToken = default, Assembly? owner = null)
     {
         ArgumentNullException.ThrowIfNull(body);
+        if (StubRun.Skips(propertyId)) return;
         var run = PropertyRun.Start(propertyId, options, owner);
         // 본문의 await가 돌아갈 부른 쪽 문맥(Q435). 엔진 자신은 사례 사이에 그 문맥으로 돌아오지 않는다. 부른 쪽이 단일 스레드 문맥에서
         // 이 작업을 막고 기다려도 엔진이 교착을 더하지 않는다.
@@ -256,6 +258,7 @@ internal sealed class PropertyRun
     readonly SortedDictionary<DiscardReason, int> discards = [];
     readonly ReplayToken? replay;
     readonly bool explored;
+    readonly bool onStub = ResultFiles.Stub() is not null;
     readonly PropertyOwner? owner;
     readonly Action<PropertyResult>? record;
     readonly string? codeHash;
@@ -462,7 +465,8 @@ internal sealed class PropertyRun
         failureType = cause.GetType();
         failureFromGenerator = FromGenerator(cause);
         first = best = Current(cause);
-        if (!caseIsReplay) shrinker = new CaseShrinker(source!.Trial(ChoiceSource.MainLane));
+        // stub 실행(#226)은 거부했는지만 묻는다. 줄인 반례를 아무도 보지 않으므로 줄이지 않고, 다시 실패하는지만 한 번 본다.
+        if (!caseIsReplay && !onStub) shrinker = new CaseShrinker(source!.Trial(ChoiceSource.MainLane));
     }
 
     /// <summary>

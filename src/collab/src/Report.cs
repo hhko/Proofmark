@@ -10,40 +10,41 @@ namespace Proofmark.Cli;
 /// Session은 엔진이 적은 세션(Q439)이고 없으면 null이다. AnalyzersOff는 생성기가 분석기를 끈 빌드라고 표시한 속성 이름이다(Q442).
 /// Number는 파일 이름의 번호이고 같은 이름의 어셈블리를 불러온 순서다. Variant는 이름이 같은 두 빌드를 가르는 표지다(대상 프레임워크 등).
 /// Libraries는 참조했거나 빌드가 배포한, property가 있는 라이브러리다(Q490, Q516). DeploymentUnknown은 엔진이 그 어셈블리의 배포 집합을 확인하지 못한
-/// 까닭이고(엔진의 DeployedLibraries), 확인했으면 null이다. 그러면 Libraries가 모자랄 수 있다.
+/// 까닭이고(엔진의 DeployedLibraries), 확인했으면 null이다. 그러면 Libraries가 모자랄 수 있다. Stub은 엔진 stub 위에서 돈 실행이면 그 이름이다(#226).
 /// </summary>
 internal sealed record IdList(int Number, string Assembly, Guid Build, Guid Run, IReadOnlyList<string> Ids, IReadOnlyDictionary<string, List<string>> Covers, string? Session,
-    IReadOnlyList<string> AnalyzersOff, string? Variant, IReadOnlyList<LibraryUse> Libraries, string? DeploymentUnknown = null);
+    IReadOnlyList<string> AnalyzersOff, string? Variant, IReadOnlyList<LibraryUse> Libraries, string? DeploymentUnknown = null, string? Stub = null);
 
 /// <summary>참조한 라이브러리의 빌드 하나와 그 property. Run은 그 프로세스에서 그것을 불러온 실행이고, 불러오지 않았으면 null이다.</summary>
 internal sealed record LibraryUse(string Assembly, string Variant, Guid? Run, IReadOnlyList<string> Ids, IReadOnlyDictionary<string, List<string>> Covers);
 
 /// <summary>
-/// 엔진이 쓴 결과 파일 하나. Outcome은 그 프로세스에서 일어난 일(started, passed, failed, rejected, cancelled)이고, 리포트의 verdict는 이것과 red 기록으로
+/// 엔진이 쓴 결과 파일 하나. Outcome은 그 프로세스에서 일어난 일(started, passed, failed, rejected, cancelled)이고, 리포트의 verdict는 이것과 stub 실행으로
 /// 내린 증거의 판단이다(Q409). CodeHash는 property의 코드 해시, Assertion은 실패가 단언으로 반증된 것인지다. NotReproduced는 엔진이 같은 값으로
 /// 한 번 더 돌렸을 때 다시 실패하지 않은 실패다(결과 파일의 "reproduced": false, Q484). Covers는 [Covers]가 표시한
-/// 요구사항 ID이고(#89), 이 기능 전의 엔진이 쓴 파일에는 없다. Session은 엔진이 적은 세션(Q439)이고 없으면 null이다.
+/// 요구사항 ID이고(#89), 이 기능 전의 엔진이 쓴 파일에는 없다. Session은 엔진이 적은 세션(Q439)이고 없으면 null이다. Stub은 엔진 stub 위에서 돈 실행이면
+/// 그 이름이고(#226), 그런 결과는 구현의 판정에 들지 않는다.
 /// </summary>
 internal sealed record PropertyOutcome(
     string Id, Guid Build, Guid Run, string Outcome, IReadOnlyList<string>? Counterexample, string? Exception, string? Replay, string? Signature, bool Stale, string? Seed,
-    string? CodeHash, bool Assertion, bool NotReproduced, IReadOnlyList<string>? Covers, string? Session);
+    string? CodeHash, bool Assertion, bool NotReproduced, IReadOnlyList<string>? Covers, string? Session, string? Stub = null);
 
 /// <summary>
-/// report 한 번의 설정. Project가 없으면 red 기록을 읽지도 쓰지도 않는다. Session의 파일만 증거로 센다(Q439). 세션 없는 판정은 없다(Q444).
+/// report 한 번의 설정. Project는 있는 폴더인지만 본다. Record와 Retrofit은 예전 명령줄을 받아 줄 뿐 아무것도 쓰지 않는다(#226). Session의 파일만 증거로 센다(Q439). 세션 없는 판정은 없다(Q444).
 /// Proves는 증명됨과 0을 낼 수 있는지다(Q507). proofmark test가 제 세션을 판정할 때만 참이고, 봉인한 세션을 다시 판정하는 report --session은 거짓이다.
 /// </summary>
 internal sealed record ReportOptions(string Results, string? Project, bool Record, bool Retrofit, bool Gates, string Session, bool Proves);
 
-/// <summary>리포트 항목 하나: 판정과, 통과한 property의 red 기록 상태(관문을 켰을 때만).</summary>
-internal sealed record Entry(string Id, PropertyOutcome? Outcome, string Verdict, string? Red);
+/// <summary>리포트 항목 하나: 판정과, 통과한 property가 거부해야 할 stub의 결과(관문을 켰을 때만). Bare는 stub이 하나도 없는 빌드가 있는지다.</summary>
+internal sealed record Entry(string Id, PropertyOutcome? Outcome, string Verdict, IReadOnlyList<StubResult>? Stubs = null, bool Bare = false);
 
 /// <summary>
 /// 결과 폴더를 리포트 하나로 모은다(Q384). 이번 세션이 불러온 어셈블리와 그것이 참조한 라이브러리의 property마다 항목 하나를 ID의 서수 순으로 싣는다.
 /// 무엇이 증거인지는 <see cref="Evidence"/>가 정하고, 여럿이면 가장 나쁜 것을 싣는다: 실패, 거부, 취소, 돌지 않음(not-run, 끝나지 않음도), 증명 아님, 증명됨 순.
-/// 통과는 지금의 본문에 묶인 유효한 red 기록이 있을 때만 증명됨이다(`ADR 0023`). 기록이 없거나(missing) 본문이 바뀌었으면(outdated)
-/// 증명 아님이다(Q383). 검사한 사례가 없는 property는 거부다.
+/// 통과는 그 빌드의 엔진 stub을 모두 단언으로 거부했을 때만 증명됨이다(#226, `ADR draft-evidence-by-rejection`). 하나라도 거부하지 못했거나 stub이 없는
+/// 빌드가 있으면 증명 아님이다. 커밋한 red 기록은 읽지 않는다. 검사한 사례가 없는 property는 거부다.
 /// 종료 코드는 실패와 거부(1)가 남은 작업(2: 증명 아님, 돌지 않음, 취소, 낡은 토큰, 결과 없음)보다 앞서고, 0은 모두 증명됨일 때만이다.
-/// 관문을 끄면 증명됨을 내지 않으므로 실패가 없어도 2다. 증명할 수 없는 판정(봉인한 세션을 다시 판정, Q507)도 그렇다. 통과는 red 기록의 상태를 그대로
+/// 관문을 끄면 증명됨을 내지 않으므로 실패가 없어도 2다. 증명할 수 없는 판정(봉인한 세션을 다시 판정, Q507)도 그렇다. 통과는 거부한 수를 그대로
 /// 보이되 증명 아님이다.
 /// 주어진 세션(Q439)이 서수로 같은 ID 목록과 결과만 센다. 다른 세션의 것, 세션이 없는 것, 분석기를 끈 빌드의 것(Q442)은 증거가 아니다.
 /// 파일 이름에 다른 세션이 드러난 파일은 열지 않는다. 두고 쓰는 폴더에 쌓였거나 망가졌어도 이번 세션을 막거나 늦추지 않는다(#187). 다만 이번 세션이
@@ -56,73 +57,24 @@ internal static class Report
     const string Proven = "proven";
     const string NotProven = "not-proven";
     const string Rejected = "rejected";
-    const string Missing = "missing";
-    const string Outdated = "outdated";
 
     public static int Run(ReportOptions options, TextWriter stdout, TextWriter stderr)
     {
         var path = Path.GetFullPath(options.Results);
-        RedRecords? records = null;
-        if (options.Project is { } project)
+        if (options.Project is { } project && Path.GetFullPath(project) is var projectPath && !Directory.Exists(projectPath))
         {
-            var projectPath = Path.GetFullPath(project);
-            if (!Directory.Exists(projectPath))
-            {
-                stderr.Write($"proofmark: the test project folder {projectPath} does not exist. Give the folder of the test project whose .proofmark/red/ holds the red records.\n");
-                return ExitCodes.NoProject;
-            }
+            stderr.Write($"proofmark: the test project folder {projectPath} does not exist. Give the folder of the test project, or leave out --project.\n");
+            return ExitCodes.NoProject;
+        }
 
-            records = new(Path.Combine([projectPath, .. ResultFormat.RedFolder]));
+        if (options.Record)
+        {
+            stderr.Write($"proofmark: {(options.Retrofit ? "--record and --retrofit do" : "--record does")} nothing now and can be left out. "
+                + "The evidence is no longer a stored failure: every proofmark test run makes its own stubs and requires each property to reject them.\n");
         }
 
         var session = options.Session;
-        var tag = ResultFormat.SessionTag(session);
-        List<IdList> lists = [];
-        List<PropertyOutcome> outcomes = [];
-        List<string> problems = [];
-        List<(string File, string Assembly, string? Session, int Number)> otherLists = [];
-        if (Directory.Exists(path))
-        {
-            foreach (var file in Directory.EnumerateFiles(path).Order(StringComparer.Ordinal))
-            {
-                var name = Path.GetFileName(file);
-                // 엔진이 쓰는 두 종류만 읽는다. OS가 만드는 파일(.DS_Store, desktop.ini, Thumbs.db)과 쓰는 중인 임시 파일은 건너뛴다.
-                var isList = name.EndsWith(ResultFormat.ListSuffix, StringComparison.Ordinal);
-                if (!isList && !name.EndsWith(ResultFormat.ResultSuffix, StringComparison.Ordinal)) continue;
-                var (stem, written, number) = ResultFormat.PartsOf(name, isList ? ResultFormat.ListSuffix : ResultFormat.ResultSuffix);
-                if (written != tag)
-                {
-                    if (isList) otherLists.Add((file, stem, written, number));
-                    continue;
-                }
-
-                if (Problem(file, root =>
-                    {
-                        if (isList) lists.Add(ReadList(number, root));
-                        else outcomes.Add(ReadOutcome(root));
-                    }) is { } problem) problems.Add(problem);
-            }
-        }
-
-        // 이번 세션이 불러오지도 참조하지도 않은 어셈블리의 목록. 어셈블리마다 마지막으로 불러온 세션의 것만 연다.
-        HashSet<string> present = [with(StringComparer.Ordinal), .. lists.SelectMany(l => l.Libraries.Select(library => library.Assembly).Prepend(l.Assembly)).Select(ResultFormat.Stem)];
-        List<IdList> elsewhere = [];
-        List<string> unknown = [];
-        foreach (var assembly in otherLists.Where(l => !present.Contains(l.Assembly)).GroupBy(l => l.Assembly, StringComparer.Ordinal))
-        {
-            var last = assembly.MaxBy(l => l.Number).Session;
-            foreach (var (file, _, _, number) in assembly.Where(l => l.Session == last))
-                if (Problem(file, root => elsewhere.Add(ReadList(number, root))) is { } problem) unknown.Add(problem);
-        }
-
-        // Q448: 같은 ID를 이름이 다른 두 어셈블리가 적었는지는 이번 세션의 목록끼리만 본다. 다른 세션의 목록(이름을 바꾸기 전의 어셈블리 등)은 증거가
-        // 아니므로 이번 세션의 판정을 막지 않는다(Q439, Q441). 이름이 같은 두 빌드는 함께 판정한다(Q491).
-        var evidence = new Evidence(lists, outcomes, elsewhere, session);
-        foreach (var (id, owners) in evidence.Lists.SelectMany(l => l.Ids.Select(id => (Id: id, l.Assembly)))
-                     .Concat(evidence.UnloadedLibraries.SelectMany(u => u.Library.Ids.Select(id => (Id: id, u.Library.Assembly)))).Distinct()
-                     .GroupBy(x => x.Id, StringComparer.Ordinal).Where(g => g.Count() > 1).Select(g => (g.Key, g.Select(x => x.Assembly).Order(StringComparer.Ordinal))))
-            problems.Add($"property ID {id} is listed by more than one assembly ({string.Join(", ", owners)}), so the report cannot tell whose evidence it is. Give one of them another ID with [Proposition(Id = ...)]");
-
+        var (evidence, problems, unknown) = Load(path, session);
         if (problems.Count > 0)
         {
             foreach (var problem in problems) stderr.Write($"proofmark: {problem}.\n");
@@ -144,15 +96,7 @@ internal static class Report
         foreach (var (assembly, problem) in undeployed)
             stderr.Write($"proofmark: {assembly} {Undeployed(problem)}, so the report cannot see which libraries the build deployed for it and may miss properties that did not run. The run does not end with 0.\n");
 
-        List<(string Id, IReadOnlyList<PropertyOutcome?> Outcomes)> found = [.. evidence.Ids.Select(id => (id, evidence.Of(id)))];
-
-        if (options.Record && Record(records!, found, options.Retrofit, stderr) is { } unwritten)
-        {
-            stderr.Write($"proofmark: no report, because a red record cannot be written to {records!.Folder}: {unwritten}\n");
-            return ExitCodes.CannotRecord;
-        }
-
-        List<Entry> entries = [.. found.Select(e => Judge(e.Id, e.Outcomes, options.Gates, options.Proves, records, stderr))];
+        List<Entry> entries = [.. evidence.Ids.Select(id => Judge(id, evidence, options.Gates, options.Proves))];
         stdout.Write(Json(entries, options.Gates, evidence, session));
 
         var count = (string verdict) => entries.Count(e => e.Verdict == verdict);
@@ -165,24 +109,10 @@ internal static class Report
         else
             stderr.Write(string.Create(CultureInfo.InvariantCulture,
                 $"proofmark: {entries.Count} properties: {proven} proven, {notProven} not proven, {failed} failed, {rejected} rejected (no case checked), {cancelled} cancelled, {notRun} not run in session {session}, {stale} with a stale replay token.\n"));
-        // Q472: 무효인 기록만 있으면 red는 이미 기록했으므로, 구현 전에 기록하라고 되풀이하지 않는다. 섞이면 둘 다 알린다.
-        // Q475: 통과한 property에만 나오므로 구현이 이미 있고, 다시 얻는 red는 retrofit이다. 빌드 설정만 달라도 무효라서 고쳤다고 단정하지 않는다.
-        if (entries.Any(e => e.Red == Outdated))
-            stderr.Write("""
-                proofmark: a red record is outdated: the property, or code it reaches in the test project, differs from the code the red was recorded on. The report marks each such property with "red": "outdated".
-                  If only the build configuration differs (code under #if DEBUG, for example), run the tests in the configuration the red was recorded in. Otherwise, prove the property again:
-                  1. If the implementation is in the test project, move it to another project. There, editing it does not outdate the record.
-                  2. Put a stub in place of the implementation: one that runs but does the wrong thing (a wrong value, or no change), so that an assertion refutes the property. A stub that throws gives no red.
-                  3. Run proofmark test --record --retrofit with the same arguments after --. The mark says that the implementation already existed before this red.
-                  4. Replace the stub with the implementation and run proofmark test again.
-
-                """);
-        // Q410: 기록이 없는 통과는 stub이 그 property를 어기지 않았을 수 있다(예: 기본값 0이 맞는 답).
-        if (entries.Any(e => e.Red == Missing))
-        {
-            stderr.Write("proofmark: a pass is proven only after a red: run the tests before the implementation, let an assertion refute the property, and record it with proofmark test --record.\n");
-            stderr.Write("proofmark: if a property passed on the stub, write a stub that violates it (another wrong value), run the tests again and record the red with --record.\n");
-        }
+        foreach (var entry in entries) Explain(entry, stderr);
+        if (entries.Any(e => e.Bare))
+            stderr.Write("proofmark: a pass is proven only when the property rejects wrong code, and Proofmark had no stub to run for at least one build. "
+                + "It makes stubs from the projects the test project references, so put the implementation in one of them, outside the test project.\n");
 
         return failed + rejected > 0 ? ExitCodes.Failed
             : !options.Gates || !options.Proves || entries.Count == 0 || entries.Count != proven || stale > 0 || unknown.Count > 0 || undeployed.Count > 0 ? ExitCodes.Remaining
@@ -190,54 +120,107 @@ internal static class Report
     }
 
     /// <summary>
-    /// 이번 실행에서 단언으로 반증된 실패마다 red 기록을 쓴다(Q401). 같은 본문의 유효한 기록이 이미 있으면 고치지 않는다(커밋에 잡음이 생기지 않게).
-    /// 기록이 없거나, 망가졌거나, 다른 본문의 것이면 바꾼다. 쓰지 못하면 그 까닭을 돌려준다.
-    /// 빌드 여럿이 실패했으면 리포트에 싣는 것 하나만 쓴다. 기록은 그 본문에 묶이므로 다른 본문을 증명하지 않는다.
-    /// 다시 실패하지 않은 실패는 red가 아니므로 쓰지 않고, 기록이 없는 까닭을 property마다 알린다(Q484).
+    /// 결과 폴더에서 세션 하나의 증거를 읽는다. Problems가 비지 않으면 증거를 믿을 수 없고, Unknown은 다른 세션에만 있는 어셈블리의 읽지 못한 목록이다.
     /// </summary>
-    static string? Record(RedRecords records, List<(string Id, IReadOnlyList<PropertyOutcome?> Outcomes)> found, bool retrofit, TextWriter stderr)
+    internal static (Evidence Evidence, List<string> Problems, List<string> Unknown) Load(string path, string session)
     {
-        var written = 0;
-        foreach (var (id, outcomes) in found)
+        var tag = ResultFormat.SessionTag(session);
+        List<IdList> lists = [];
+        List<PropertyOutcome> outcomes = [];
+        List<StubDeclaration> stubs = [];
+        List<string> problems = [];
+        List<(string File, string Assembly, string? Session, int Number)> otherLists = [];
+        if (Directory.Exists(path))
         {
-            var outcome = outcomes[0];
-            if (outcome is { NotReproduced: true })
-                stderr.Write($"proofmark: {id} was not recorded as red, because the same values did not fail again: the result depends on something the property did not draw, for example the clock, a random source or shared state. Draw that input in the property or pass it in, then record the red again.\n");
-            if (outcome is not { Outcome: "failed", Assertion: true, CodeHash: { } codeHash, Replay: { } replay }) continue;
-            if (records.Read(id) is { Valid: true } existing && existing.CodeHash == codeHash) continue;
-            try
+            foreach (var file in Directory.EnumerateFiles(path).Order(StringComparer.Ordinal))
             {
-                records.Write(id, codeHash, replay, retrofit);
-                written++;
-            }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-            {
-                return error.Message;
+                var name = Path.GetFileName(file);
+                // 엔진이 쓰는 두 종류와 CLI가 쓰는 stub 묶음만 읽는다. OS가 만드는 파일(.DS_Store, desktop.ini, Thumbs.db)과 쓰는 중인 임시 파일은 건너뛴다.
+                if (((string[])[ResultFormat.ListSuffix, ResultFormat.ResultSuffix, ResultFormat.StubsSuffix]).FirstOrDefault(s => name.EndsWith(s, StringComparison.Ordinal)) is not { } suffix)
+                    continue;
+                var (stem, written, number) = ResultFormat.PartsOf(name, suffix);
+                if (written != tag)
+                {
+                    if (suffix == ResultFormat.ListSuffix) otherLists.Add((file, stem, written, number));
+                    continue;
+                }
+
+                if (Problem(file, root =>
+                    {
+                        if (suffix == ResultFormat.ListSuffix) lists.Add(ReadList(number, root));
+                        else if (suffix == ResultFormat.ResultSuffix) outcomes.Add(ReadOutcome(root));
+                        else if (ReadStubs(root) is var (of, declaration) && of == session) stubs.Add(declaration);
+                    }) is { } problem) problems.Add(problem);
             }
         }
 
-        if (written > 0) stderr.Write(string.Create(CultureInfo.InvariantCulture, $"proofmark: wrote {written} red record(s) to {records.Folder}. Commit them with the tests.\n"));
-        return null;
+        // 이번 세션이 불러오지도 참조하지도 않은 어셈블리의 목록. 어셈블리마다 마지막으로 불러온 세션의 것만 연다.
+        HashSet<string> present = [with(StringComparer.Ordinal), .. lists.SelectMany(l => l.Libraries.Select(library => library.Assembly).Prepend(l.Assembly)).Select(ResultFormat.Stem)];
+        List<IdList> elsewhere = [];
+        List<string> unknown = [];
+        foreach (var assembly in otherLists.Where(l => !present.Contains(l.Assembly)).GroupBy(l => l.Assembly, StringComparer.Ordinal))
+        {
+            var last = assembly.MaxBy(l => l.Number).Session;
+            foreach (var (file, _, _, number) in assembly.Where(l => l.Session == last))
+                if (Problem(file, root => elsewhere.Add(ReadList(number, root))) is { } problem) unknown.Add(problem);
+        }
+
+        // Q448: 같은 ID를 이름이 다른 두 어셈블리가 적었는지는 이번 세션의 목록끼리만 본다. 다른 세션의 목록(이름을 바꾸기 전의 어셈블리 등)은 증거가
+        // 아니므로 이번 세션의 판정을 막지 않는다(Q439, Q441). 이름이 같은 두 빌드는 함께 판정한다(Q491).
+        var evidence = new Evidence(lists, outcomes, elsewhere, stubs, session);
+        foreach (var (id, owners) in evidence.Lists.SelectMany(l => l.Ids.Select(id => (Id: id, l.Assembly)))
+                     .Concat(evidence.UnloadedLibraries.SelectMany(u => u.Library.Ids.Select(id => (Id: id, u.Library.Assembly)))).Distinct()
+                     .GroupBy(x => x.Id, StringComparer.Ordinal).Where(g => g.Count() > 1).Select(g => (g.Key, g.Select(x => x.Assembly).Order(StringComparer.Ordinal))))
+            problems.Add($"property ID {id} is listed by more than one assembly ({string.Join(", ", owners)}), so the report cannot tell whose evidence it is. Give one of them another ID with [Proposition(Id = ...)]");
+
+        return (evidence, problems, unknown);
     }
 
     /// <summary>
-    /// 항목 하나의 판정: 일어난 일마다 판정하고 가장 나쁜 것. 통과는 관문을 켰을 때 red 기록으로 증명됨과 증명 아님을 가른다. 망가진 기록은 표준 오류에 알린다.
-    /// 증명할 수 없는 판정(<paramref name="proves"/>가 거짓)이면 증명됨이었을 통과도 증명 아님이고, red 기록의 상태는 그대로 보인다.
+    /// 항목 하나의 판정: 일어난 일마다 판정하고 가장 나쁜 것. 통과는 관문을 켰을 때 그 빌드들의 stub을 모두 거부했는지로 증명됨과 증명 아님을 가른다.
+    /// 증명할 수 없는 판정(<paramref name="proves"/>가 거짓)이면 증명됨이었을 통과도 증명 아님이고, 거부한 수는 그대로 보인다.
     /// </summary>
-    static Entry Judge(string id, IReadOnlyList<PropertyOutcome?> outcomes, bool gates, bool proves, RedRecords? records, TextWriter stderr)
+    static Entry Judge(string id, Evidence evidence, bool gates, bool proves)
     {
         // 나쁜 것이 앞이므로, 통과가 앞에 있으면 모두 통과다.
-        if (outcomes[0] is not { } worst) return new(id, null, NotRun, null);
-        if (worst.Outcome != "passed") return new(id, worst, worst.Outcome, null);
-        if (!gates) return new(id, worst, NotProven, null);
+        if (evidence.Of(id)[0] is not { } worst) return new(id, null, NotRun);
+        if (worst.Outcome != "passed") return new(id, worst, worst.Outcome);
+        if (!gates) return new(id, worst, NotProven);
 
-        var record = records?.Read(id) ?? RedRecord.None;
-        if (record.Problem is { } problem)
-            stderr.Write($"proofmark: the red record {Path.GetFileName(records!.FileOf(id))} of {id} cannot be trusted, so it proves nothing: {problem}. Record the red again with proofmark test --record.\n");
-        // 빌드마다 본문이 다를 수 있다(#if). 기록이 맞지 않는 본문이 하나라도 있으면 증명 아님이다.
-        if (record.Valid && outcomes.FirstOrDefault(o => o!.CodeHash is null || o.CodeHash != record.CodeHash) is { } other) return new(id, other, NotProven, Outdated);
-        return record.Valid ? new(id, worst, proves ? Proven : NotProven, record.Retrofit ? "retrofit" : "recorded") : new(id, worst, NotProven, Missing);
+        var (stubs, bare) = evidence.StubsOf(id);
+        return new(id, worst, proves && !bare && stubs.All(s => s.End == StubEnd.Rejected) ? Proven : NotProven, stubs, bare);
     }
+
+    /// <summary>
+    /// 거부하지 못한 stub마다 까닭 한 줄. 통과한 것과 단언 전에 예외로 끝난 것은 고칠 곳이 다르므로 갈라 말한다: 앞은 단언이 약하고, 뒤는 단언에 닿지 못했다.
+    /// 뒤의 경우 예외를 거부로 세면 제품과 상관없는 준비 코드의 실패도 증거가 된다(#191).
+    /// </summary>
+    static void Explain(Entry entry, TextWriter stderr)
+    {
+        foreach (var stub in entry.Stubs ?? [])
+        {
+            if (stub.End == StubEnd.Rejected) continue;
+            var name = $"stub \"{stub.Stub}\"" + (stub.Variant is { } variant ? $" ({variant})" : "");
+            stderr.Write($"proofmark: {entry.Id} did not reject {name}: " + stub.End switch
+            {
+                StubEnd.Passed => $"it passed there. {Wrong(stub.Stub)} Strengthen the property with an assertion that this wrong answer breaks, or draw inputs whose right answer is different.",
+                StubEnd.Threw => $"it ended with {stub.Exception ?? "an exception"} before an assertion refuted it, and an exception is not a rejection. "
+                    + "Assert on what the product returned (for example, that it is not null) before the property uses it.",
+                StubEnd.NotRepeated => "it failed once and did not fail again on the same values. Draw the clock, random source or shared state that the result depends on, or pass it in.",
+                StubEnd.NoCase => "no case was checked there. Do not call the product in a filter such as Where; assert on its answer instead.",
+                StubEnd.Cancelled => "the run was cancelled there.",
+                _ => "it has no finished result there: the test host did not start or stopped early, or the test did not run again. See the lines above.",
+            } + "\n");
+        }
+    }
+
+    /// <summary>엔진 stub이 무엇을 하는지 한 문장. 모르는 이름이면 비운다.</summary>
+    static string Wrong(string stub) => stub switch
+    {
+        EngineStubs.Default => "In that stub every product method does nothing and returns the default value (0, false, null).",
+        EngineStubs.Negative => "In that stub every product method does nothing and returns -1 for signed numbers and the default value otherwise.",
+        _ => "",
+    };
 
     /// <summary>엔진이 배포 집합을 확인하지 못한 까닭(엔진의 DeployedLibraries)을 사람이 읽을 말로. 모르는 까닭은 그대로 보인다.</summary>
     static string Undeployed(string problem) => problem switch
@@ -271,7 +254,7 @@ internal static class Report
         List<string> analyzersOff = root.TryGetProperty("analyzersOff", out _) ? OptionalStrings(root, "analyzersOff")! : [];
         List<LibraryUse> libraries = root.TryGetProperty("libraries", out _) ? [.. Member(root, "libraries", JsonValueKind.Array).EnumerateArray().Select(Library)] : [];
         return new(number, String(root, "assembly"), Build(root), RunId(root), ids, covers, OptionalString(root, "session"), analyzersOff, OptionalString(root, "variant"), libraries,
-            OptionalString(root, "deploymentUnknown"));
+            OptionalString(root, "deploymentUnknown"), OptionalString(root, "stub"));
     }
 
     static LibraryUse Library(JsonElement library)
@@ -311,7 +294,14 @@ internal static class Report
         var counterexample = OptionalStrings(root, "counterexample");
         return new(NonEmptyString(Member(root, "id", JsonValueKind.String)), Build(root), RunId(root), happened, counterexample,
             OptionalString(root, "exception"), OptionalString(root, "replay"), OptionalString(root, "signature"), Flag(root, "stale"), seed,
-            OptionalString(root, "codeHash"), Flag(root, "assertion"), root.TryGetProperty("reproduced", out _) && !Flag(root, "reproduced"), OptionalStrings(root, "covers"), OptionalString(root, "session"));
+            OptionalString(root, "codeHash"), Flag(root, "assertion"), root.TryGetProperty("reproduced", out _) && !Flag(root, "reproduced"), OptionalStrings(root, "covers"), OptionalString(root, "session"),
+            OptionalString(root, "stub"));
+    }
+
+    static (string Session, StubDeclaration Declaration) ReadStubs(JsonElement root)
+    {
+        CheckFormat(root);
+        return (String(root, "session"), new(Build(root), [.. Member(root, "stubs", JsonValueKind.Array).EnumerateArray().Select(StringValue)]));
     }
 
     /// <summary>있으면 문자열 배열이어야 하는 멤버. 없으면 null.</summary>
@@ -352,7 +342,8 @@ internal static class Report
     /// <summary>
     /// 리포트의 바이트: 두 칸 들여쓰기, LF만, 줄바꿈 하나로 끝. 맨 앞 멤버는 "session"(판정한 세션)이고, 관문을 끄면 그 뒤에
     /// "gates": "off"를 둔다.
-    /// 항목의 필드 순서는 id, covers, verdict, red, reproduced, counterexample, exception, replay, signature, stale, seed. covers는 ID 목록의 것을 그대로 옮기고
+    /// 항목의 필드 순서는 id, covers, verdict, stubs, notRejected, reproduced, counterexample, exception, replay, signature, stale, seed.
+    /// stubs는 거부한 수와 전체 수이고 관문을 켠 판정에서 통과한 항목에만 있다. notRejected는 거부하지 못한 stub의 이름과 빌드 표지이고 비면 없다(#226). covers는 ID 목록의 것을 그대로 옮기고
     /// 판정과 관계없이 싣는다(Q425). 결과 파일의 covers는 모양만 검사하고 쓰지 않는다.
     /// 문자열은 따옴표, 역슬래시, 제어 문자, 짝 없는 서로게이트만 이스케이프한다. ID의 '+'나 한글은 그대로 둔다.
     /// </summary>
@@ -363,12 +354,20 @@ internal static class Report
         json.Append("  \"properties\": [");
         for (var i = 0; i < entries.Count; i++)
         {
-            var (id, outcome, verdict, red) = entries[i];
+            var (id, outcome, verdict, stubs, _) = entries[i];
             json.Append(i == 0 ? "\n" : ",\n").Append("    {\n");
             List<string> fields = [Field("id", Quote(id))];
             if (evidence.CoversOf(id) is { } requirements) fields.Add(Field("covers", Strings(requirements)));
             fields.Add(Field("verdict", Quote(verdict)));
-            if (red is not null) fields.Add(Field("red", Quote(red)));
+            if (stubs is not null)
+            {
+                fields.Add(Field("stubs", string.Create(CultureInfo.InvariantCulture,
+                    $"{{\n        \"rejected\": {stubs.Count(s => s.End == StubEnd.Rejected)},\n        \"total\": {stubs.Count}\n      }}")));
+                List<string> notRejected = [.. stubs.Where(s => s.End != StubEnd.Rejected)
+                    .Select(s => "        {\n          \"stub\": " + Quote(s.Stub) + (s.Variant is { } variant ? ",\n          \"variant\": " + Quote(variant) : "") + "\n        }")];
+                if (notRejected.Count > 0) fields.Add(Field("notRejected", "[\n" + string.Join(",\n", notRejected) + "\n      ]"));
+            }
+
             if (outcome is not null)
             {
                 if (outcome.NotReproduced) fields.Add(Field("reproduced", "false"));

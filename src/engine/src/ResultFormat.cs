@@ -10,7 +10,7 @@ namespace Proofmark;
 #endif
 
 /// <summary>
-/// 결과 폴더의 파일 형식 중 쓰는 쪽(엔진)과 읽는 쪽(CLI)이 함께 쓰는 정의와, red 기록의 형식(CLI가 쓰고 읽는다). 엔진이 소유하고, CLI는 이 파일을 링크한 소스로 컴파일한다.
+/// 결과 폴더의 파일 형식 중 쓰는 쪽(엔진)과 읽는 쪽(CLI)이 함께 쓰는 정의와, CLI가 테스트 호스트에 거는 환경 변수. 엔진이 소유하고, CLI는 이 파일을 링크한 소스로 컴파일한다.
 /// 출시하는 엔진은 internal을 열지 않으므로(Q394) 어셈블리 참조로 나누지 않는다. 이 파일은 다른 엔진 형식에 기대지 않는다.
 /// </summary>
 internal static class ResultFormat
@@ -31,31 +31,47 @@ internal static class ResultFormat
     /// </summary>
     public const string StubVariable = "PROOFMARK_STUB";
 
+    /// <summary>
+    /// 구현 실행의 테스트 호스트가 자신을 알릴 이름 있는 파이프(#226, 엔진의 HostNotice). proofmark test만 정한다. CLI는 받은 대로 같은 호스트를 stub 위에서
+    /// 다시 띄운다. stub 실행에서는 첫 property에 닿은 순간을 알리는 파이프다. 환경 변수의 값에는 비밀이 있을 수 있어 파일로 남기지 않는다.
+    /// </summary>
+    public const string HostVariable = "PROOFMARK_HOST";
+
+    /// <summary>
+    /// stub 실행에서 돌릴 property ID의 목록 파일(한 줄에 하나를 JSON 문자열로). 구현에서 통과하지 못한 property는 판정이 이미 정해져 stub에 돌리지 않는다.
+    /// 없으면 모두 돌린다. <see cref="StubVariable"/>이 있을 때만 본다.
+    /// </summary>
+    public const string StubOnlyVariable = "PROOFMARK_STUB_ONLY";
+
+    /// <summary>
+    /// stub 실행의 AppContext.BaseDirectory: 구현을 돌린 출력 폴더. stub 실행은 그 폴더를 비춘 임시 폴더에서 돌지만, 거기서 위로 올라가 저장소를 찾거나 옆의
+    /// 파일을 읽는 테스트가 구현 실행과 같은 자리를 보아야 한다. <see cref="StubVariable"/>이 있을 때만 본다.
+    /// </summary>
+    public const string StubBaseVariable = "PROOFMARK_STUB_BASE";
+
     /// <summary>property 하나의 결과 파일 이름 꼬리.</summary>
     public const string ResultSuffix = ".result.json";
 
     /// <summary>테스트 어셈블리 하나의 ID 목록 파일 이름 꼬리.</summary>
     public const string ListSuffix = ".ids.json";
 
+    /// <summary>
+    /// 테스트 빌드 하나가 거부해야 할 stub 묶음의 파일 이름 꼬리. CLI가 stub을 돌리기 전에 쓰고, 열쇠는 그 빌드의 MVID다. 내용은 JSON 객체 하나다:
+    /// format, build, session, stubs(이름, 서수 순).
+    /// </summary>
+    public const string StubsSuffix = ".stubs.json";
+
     /// <summary>파일 형식의 버전. 읽는 쪽은 아는 버전만 읽는다.</summary>
     public const int Format = 1;
 
     /// <summary>
-    /// red 기록의 폴더: 테스트 프로젝트 폴더 아래의 상대 경로(`ADR 0023`). 기록은 커밋한다. CLI의 report --record만 쓰고,
-    /// 그 밖의 report는 읽기만 한다.
+    /// 예전 판(`ADR 0023`)이 red 기록을 커밋한 폴더와 파일 이름의 꼬리. 지금은 아무것도 읽거나 쓰지 않는다(#226). 옛 기록이 있어도 판정이 바뀌지 않는지
+    /// 테스트가 이 이름으로 심어 본다.
     /// </summary>
     public static readonly string[] RedFolder = [".proofmark", "red"];
 
-    /// <summary>
-    /// red 기록 파일 이름의 꼬리. property마다 파일 하나이고, 이름은 <see cref="Stem"/>(ID)와 이 꼬리다. 내용은 JSON 객체 하나다:
-    /// format(<see cref="RedFormat"/>), id, codeHash(property의 코드 해시), replay(단언으로 반증한 재현 토큰),
-    /// retrofit(이미 있던 구현에 stub을 바꿔 넣어 얻었을 때만 true).
-    /// 두 칸 들여쓰기, LF만, 줄바꿈 하나로 끝, BOM 없음.
-    /// </summary>
+    /// <inheritdoc cref="RedFolder"/>
     public const string RedSuffix = ".json";
-
-    /// <summary>red 기록 형식의 버전. 읽는 쪽은 아는 버전만 믿는다.</summary>
-    public const int RedFormat = 1;
 
     /// <summary>파일 이름에서 사람이 읽을 부분의 최대 글자 수. 255바이트 이름 한도 안에 해시와 꼬리를 두려는 가설이다. 긴 ID가 많이 쓰이면 다시 본다.</summary>
     const int ReadableLength = 64;
