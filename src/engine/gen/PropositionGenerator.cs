@@ -233,7 +233,9 @@ public sealed class PropositionGenerator : IIncrementalGenerator
     static void Emit(SourceProductionContext output, ImmutableArray<PropositionModel> propositions, ImmutableArray<CallModel> calls, ImmutableArray<string> baseTypes, Compilation compilation,
         string analyzersOff, bool nunit, string libraries)
     {
-        if (propositions.IsEmpty && calls.IsEmpty && libraries.Length == 0) return;
+        // Q516: 엔진을 쓰는 어셈블리는 제 property도 컴파일이 본 라이브러리도 없어도 등록 코드를 낸다. 빌드가 배포한 라이브러리를 엔진이 읽을 기회가 그것뿐이다.
+        var engine = compilation.GetTypeByMetadataName("Proofmark.PropertyRegistry") is not null;
+        if (propositions.IsEmpty && calls.IsEmpty && libraries.Length == 0 && !engine) return;
 
         HashSet<string> derived = [with(StringComparer.Ordinal), .. baseTypes];
         // 바인딩되지 않은 호출은 컴파일러 오류가 설명하므로 PMG001, PMG002, PMG008을 내지 않고, 그 property의 PMG003만 끈다(#84).
@@ -327,8 +329,8 @@ public sealed class PropositionGenerator : IIncrementalGenerator
             .OrderBy(x => x.Id, StringComparer.Ordinal)
             .ToList();
         var ids = valid.Values.Select(p => p.Id!).OrderBy(id => id, StringComparer.Ordinal).ToList();
-        // 자기 property가 없어도 참조한 라이브러리는 알린다. 계약 테스트를 이어받기만 하는 프로젝트가 그렇다.
-        if (ids.Count == 0 && libraries.Length == 0) return;
+        // 자기 property가 없어도 참조한 라이브러리는 알린다. 계약 테스트를 이어받기만 하는 프로젝트가 그렇다. 엔진을 쓰면 빌드가 배포한 라이브러리도 알린다.
+        if (ids.Count == 0 && libraries.Length == 0 && !engine) return;
         var codeHashes = valid.Values.ToDictionary(p => p.Id!, p => CodeHashOf(callsByOwner[p.Key][0], compilation, output.CancellationToken), StringComparer.Ordinal);
         var covers = valid.Values.ToDictionary(p => p.Id!, p => p.Covers, StringComparer.Ordinal);
 

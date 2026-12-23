@@ -471,6 +471,7 @@ public sealed class EvidenceTests
             var context = new Context();
             context.Product = context.LoadFromStream(new MemoryStream(productImage));
             var tests = context.LoadFromStream(new MemoryStream(testImage));
+            DeployedLibraries.Declare(tests, testImage, productImage);
             RuntimeHelpers.RunModuleConstructor(tests.ManifestModule.ModuleHandle);
             return new(context, tests, context.Product.ManifestModule.ModuleVersionId);
         }

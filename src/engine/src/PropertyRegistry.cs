@@ -106,6 +106,7 @@ public static class PropertyRegistry
     /// <paramref name="variant"/>는 이 빌드의 표지이고, <paramref name="libraries"/>는 컴파일할 때 참조한, property가 있는 라이브러리의 목록이다
     /// (<see cref="ReferencedLibrary"/>). 라이브러리는 불러오거나 돌리지 않는다(Q505). 사용자의 준비가 끝나기 전에 라이브러리의 초기화를 앞당기면 그 실패를
     /// 런타임이 기억해 테스트가 돌지 못한다. 라이브러리를 나중에 처음 쓰면 그때 이 메서드가 불리고, 참조한 쪽의 목록에 그 실행을 적는다.
+    /// 컴파일러가 보지 못했지만 빌드가 배포한 라이브러리는 세션이 있는 목록을 처음 쓸 때 더한다(Q516, <see cref="DeployedLibraries"/>).
     /// PROOFMARK_RESULTS로 정한 폴더에 쓰지 못할 때만 던진다. 세션이 봉인됐으면(Q507) 아무것도 쓰지 않고 넘긴다. 불러오기만 한 프로세스는 증거를 더하지
     /// 않으므로 막을 까닭이 없고, 여기서 던지면 모듈 초기화가 실패해 그 어셈블리를 쓰는 모든 코드가 깨진다. 그 값으로 property를 돌리면 그때 실패한다.
     /// 여러 번 불러도 판정할 것을 더하기만 하므로 생성된 코드 밖에서 불러도 위조가 되지 않는다.
@@ -164,6 +165,12 @@ public static class PropertyRegistry
         lock (Gate) return string.IsNullOrEmpty(owner.Variant) ? null : owner.Variant;
     }
 
+    /// <summary>어셈블리 하나의 배포 집합을 확인하지 못한 까닭(Q516, <see cref="DeployedLibraries"/>). 확인했거나 아직 보지 않았으면 null.</summary>
+    internal static string? DeploymentUnknownOf(PropertyOwner owner)
+    {
+        lock (Gate) return owner.DeploymentUnknown;
+    }
+
     /// <summary>어셈블리 하나를 분석기 없이 빌드하게 한 속성 이름, 서수 순. 표시가 없으면 빈 목록.</summary>
     internal static IReadOnlyList<string> AnalyzersOffOf(PropertyOwner owner)
     {
@@ -207,6 +214,9 @@ internal sealed class PropertyOwner(Assembly assembly, Dictionary<string, Proper
     readonly SortedSet<string> ids = [with(StringComparer.Ordinal)];
 
     public string Name { get; } = assembly.GetName().Name ?? string.Empty;
+
+    /// <summary>이 어셈블리를 불러온 문맥. 테스트 장치가 알린 배포 집합을 찾는다(<see cref="DeployedLibraries.Declare"/>).</summary>
+    readonly AssemblyLoadContext? context = AssemblyLoadContext.GetLoadContext(assembly);
 
     /// <summary>빌드마다 바뀌는 모듈 ID. 결과 파일이 어느 빌드의 것인지 이것으로 가른다.</summary>
     public Guid Build { get; } = assembly.ManifestModule.ModuleVersionId;
@@ -272,6 +282,35 @@ internal sealed class PropertyOwner(Assembly assembly, Dictionary<string, Proper
     /// <summary>참조한 라이브러리(<see cref="PropertyRegistry.Loaded"/>). <see cref="PropertyRegistry"/>의 잠금 아래에서만 읽고 바꾼다.</summary>
     public Dictionary<(string Assembly, string Variant), ReferencedLibrary> Libraries { get; } = [];
 
+    /// <summary>
+    /// 빌드가 배포한 라이브러리를 <see cref="Libraries"/>에 더했는지(Q516). 세션이 있는 목록을 처음 쓸 때 한 번 더한다. <see cref="PropertyRegistry"/>의
+    /// 잠금 아래에서만 바꾼다.
+    /// </summary>
+    bool deployedAdded;
+
+    /// <summary>이 어셈블리의 배포 집합을 확인하지 못한 까닭(<see cref="DeployedLibraries"/>), 확인했으면 null. <see cref="PropertyRegistry"/>의 잠금 아래에서만 읽고 바꾼다.</summary>
+    public string? DeploymentUnknown { get; private set; }
+
+    /// <summary>
+    /// 빌드가 배포한 라이브러리를 더한다. 컴파일 참조로 찾은 것은 그대로 두고, 같은 이름과 표지의 것은 하나로 남는다. 앱이 배포한 파일에는 더하지 않는다
+    /// (앱의 목록이 싣는다). 배포 집합을 확인하지 못하면 그 까닭을 둔다.
+    /// 파일을 읽는 동안에는 잠그지 않는다. 읽기는 프로세스에서 한 번이다.
+    /// </summary>
+    void AddDeployed()
+    {
+        lock (PropertyRegistry.Gate)
+            if (deployedAdded) return;
+        var deployed = DeployedLibraries.Of(Name, context);
+        lock (PropertyRegistry.Gate)
+        {
+            if (deployedAdded) return;
+            deployedAdded = true;
+            if (deployed is not { } found) return;
+            DeploymentUnknown = found.Problem;
+            foreach (var library in found.Libraries) Libraries.TryAdd((library.Assembly, library.Variant), library);
+        }
+    }
+
     /// <summary>같은 문맥에 등록한 어셈블리, 자신도 있다. <see cref="PropertyRegistry"/>의 잠금 아래에서만 읽고 바꾼다.</summary>
     public Dictionary<string, PropertyOwner> Neighbours { get; } = neighbours;
 
@@ -292,6 +331,8 @@ internal sealed class PropertyOwner(Assembly assembly, Dictionary<string, Proper
         lock (gate)
         {
             var session = ResultFiles.Session();
+            // 세션 없는 목록은 아무도 판정하지 않으므로 배포 집합을 읽는 비용을 들이지 않는다.
+            if (session is not null) AddDeployed();
             file.Write(ResultFiles.ListBytes(this, session), session);
         }
     }

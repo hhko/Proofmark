@@ -31,6 +31,13 @@ public sealed class KeptResultsCommandTests
     const string Far = "Shop.Far.Total";
     const string Bare = "Shop.Bare.Total";
     const string Desk = "Shop.Desk.Total";
+    const string FarNoTransitive = "Shop.FarNoTransitive.Total";
+    const string FarPrivate = "Shop.FarPrivate.Total";
+    const string FarRuntime = "Shop.FarRuntime.Total";
+    const string Loader = "Shop.Loader.Total";
+    const string PluginFirst = "Shop.Plugin.First";
+    const string PluginSecond = "Shop.Plugin.Second";
+    const string Packed = "Shop.Packed.Total";
     const string Tax = "Shop.Rates.Tax";
     const string Steady = "Shop.Retry.Steady";
     const string Shaky = "Shop.Retry.Shaky";
@@ -68,8 +75,14 @@ public sealed class KeptResultsCommandTests
         Create(root.FullName);
         var stub = new Dictionary<string, string?> { [StubVariable] = "1" };
 
+        // Loader는 참조하지 않은 Plugin을 빌드 출력의 경로로 불러온다. 그래서 Plugin은 따로 빌드한다.
+        var plugin = Process("dotnet", ["build", Path.Combine(Project("Plugin"), "Plugin.csproj"), "-nologo"],
+            new Dictionary<string, string?> { [SessionVariable] = null, [ResultsVariable] = null }, root.FullName);
+        Assert.AreEqual(0, plugin.ExitCode, "Precondition: the plugin builds.\n" + Encoding.UTF8.GetString(plugin.Stdout) + plugin.Stderr);
+
         // 프로젝트마다 따로 돌려 기록을 모은다. 솔루션을 한 번에 돌리면 이름이 같은 어셈블리의 결과가 서로를 덮는 것까지 함께 보게 된다.
-        foreach (var project in (string[])["Api", "Web", "Multi", "Lone", "Far", "Bare", "Retry", .. OperatingSystem.IsWindows() ? (string[])["Desk"] : []])
+        foreach (var project in (string[])["Api", "Web", "Multi", "Lone", "Far", "Bare", "Retry", "FarNoTransitive", "FarPrivate", "FarRuntime", "Loader", "Packed",
+                     .. OperatingSystem.IsWindows() ? (string[])["Desk"] : []])
         {
             var red = Test(stub, "--record", "--", "--project", Project(project));
             Assert.AreEqual(1, red.ExitCode, red.Stdout + red.Stderr);
@@ -136,13 +149,341 @@ public sealed class KeptResultsCommandTests
     /// <summary>
     /// 건너서 참조한 라이브러리(Far), 참조만 두고 타입을 하나도 쓰지 않는 라이브러리(Bare)도 같다. 뒤의 것은 파생 픽스처를 지운 프로젝트다. 컴파일러는 쓰지
     /// 않는 참조를 어셈블리에 적지 않으므로, 어셈블리의 참조 목록만 보면 놓친다.
+    /// 컴파일이 Contract를 받지 않아도 빌드가 Contract.dll을 출력 폴더와 deps.json에 싣는 경우도 같다. 테스트 실행이 불러올 수 있는 라이브러리는 컴파일
+    /// 참조가 아니라 빌드가 배포하는 집합이다. 건너는 프로젝트 참조를 끈 Far(DisableTransitiveProjectReferences), Contract를 PrivateAssets="all"로 숨긴
+    /// 중간 라이브러리, PrivateAssets="compile"로 실행 자산만 넘기는 중간 라이브러리다. 셋 다 지금은 Contract가 리포트에 없고 0이다.
     /// </summary>
     [TestMethod]
     [Timeout(300_000, CooperativeCancellation = true)]
     [DataRow("Far", Far, DisplayName = "referenced through a library without properties")]
     [DataRow("Bare", Bare, DisplayName = "referenced but no type of it is used")]
-    public void Library_referenced_out_of_sight_is_not_run(string project, string own) =>
-        AssertLibraryIsNotRun(own, Test([], "--", "--project", Project(project), "--no-build"));
+    [DataRow("FarNoTransitive", FarNoTransitive, DisplayName = "deployed although transitive project references are off")]
+    [DataRow("FarPrivate", FarPrivate, DisplayName = "deployed although the middle library keeps it private")]
+    [DataRow("FarRuntime", FarRuntime, DisplayName = "deployed although the middle library flows no compile asset")]
+    public void Library_referenced_out_of_sight_is_not_run(string project, string own)
+    {
+        var run = Test([], "--", "--project", Project(project), "--no-build");
+        try
+        {
+            AssertLibraryIsNotRun(own, run);
+        }
+        catch (AssertFailedException failure)
+        {
+            // 진단만 한다(macOS에서만 실패한 Far 행). 단언은 그대로이고, 통과하면 아무것도 더 하지 않는다.
+            throw new AssertFailedException(failure.Message + "\n\n" + Explain(project), failure);
+        }
+    }
+
+    /// <summary>
+    /// 같은 Far를 심볼릭 링크로 들어간 폴더에서 빌드하고 돌린다(macOS의 임시 폴더 /var → /private/var와 같은 모양). 작업 폴더는 링크를 지나 들어가므로
+    /// 프로세스가 보는 현재 폴더는 실제 경로이고, 프로젝트 경로는 링크 경로다. 지금은 restore가 Far의 assets에서 Middle을 떨어뜨려 Contract가 리포트에 없고
+    /// 0이다(macOS CI에서 Far 행이 실패한 원인). Unix 전용: Windows에서 심볼릭 링크를 만들려면 관리자 권한이나 개발자 모드가 필요하다. CI의 Linux와
+    /// macOS가 확인한다.
+    /// </summary>
+    [TestMethod]
+    [OSCondition(OperatingSystems.Linux | OperatingSystems.OSX)]
+    [Timeout(600_000, CooperativeCancellation = true)]
+    public void Library_referenced_out_of_sight_through_a_symbolic_link_is_not_run()
+    {
+        var folder = Directory.CreateTempSubdirectory("proofmark-link-");
+        try
+        {
+            var real = Directory.CreateDirectory(Path.Combine(folder.FullName, "real"));
+            Create(real.FullName);
+            var link = Directory.CreateSymbolicLink(Path.Combine(folder.FullName, "link"), real.FullName).FullName;
+            var far = Path.Combine(link, "tests", "Far");
+
+            var red = TestIn(link, new() { [StubVariable] = "1" }, "--record", "--", "--project", far);
+            Assert.AreEqual(1, red.ExitCode, "Precondition: the red is recorded.\n" + red.Stdout + red.Stderr);
+
+            AssertLibraryIsNotRun(Far, TestIn(link, [], "--", "--project", far, "--no-build"));
+        }
+        finally
+        {
+            Delete(folder);
+        }
+
+        static CliRun TestIn(string directory, Dictionary<string, string?> environment, params string[] args)
+        {
+            Dictionary<string, string?> variables = new(environment) { [SessionVariable] = null, [ResultsVariable] = null };
+            var (exitCode, stdout, stderr) = CliProcess(["test", .. args], variables, directory);
+            return new(exitCode, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetString(stdout), stderr);
+        }
+    }
+
+    /// <summary>
+    /// 플러그인 방식: Loader는 Plugin을 참조하지 않고, 빌드 출력의 경로로 불러와(Assembly.LoadFrom) 그 property 둘 가운데 First만 부른다. 불러와서 돌린
+    /// 어셈블리는 그 실행의 범위에 든다. First는 돌아 통과했으므로 증명됨이고, 아무도 돌리지 않은 Second는 not-run이며 2다. Second를 빼고 0이라 하면
+    /// 같은 어셈블리의 돌지 않은 property를 아무도 모른다.
+    /// </summary>
+    [TestMethod]
+    [Timeout(300_000, CooperativeCancellation = true)]
+    public void Property_of_an_assembly_loaded_by_path_that_did_not_run_is_not_run()
+    {
+        var run = Test([], "--", "--project", Project("Loader"), "--no-build");
+
+        CollectionAssert.AreEqual((string[])[Loader, PluginFirst, PluginSecond], run.Ids, run.Stdout + run.Stderr);
+        Assert.AreEqual(Proven, run.Verdict(Loader), run.Stdout + run.Stderr);
+        Assert.AreEqual(Proven, run.Verdict(PluginFirst), run.Stdout + run.Stderr);
+        Assert.AreEqual(NotRun, run.Verdict(PluginSecond), run.Stdout + run.Stderr);
+        Assert.AreEqual(2, run.ExitCode, run.Stderr);
+    }
+
+    /// <summary>
+    /// 배포 집합을 모르는 실행: 테스트 앱의 deps.json이 없다. 그러면 빌드가 무엇을 배포했는지 알 수 없어, 돌지 않은 라이브러리의 property가 리포트에서 빠질 수
+    /// 있다. 그래서 제 property가 모두 증명됐어도 0이 아니라 2이고, 그 앱을 한 줄로 알린다. 같은 앱을 deps.json과 함께 돌리면 0이고 그 줄이 없다.
+    /// deps.json은 테스트가 끝나면 되돌린다.
+    /// </summary>
+    [TestMethod]
+    [Timeout(300_000, CooperativeCancellation = true)]
+    public void App_without_its_deps_json_does_not_end_with_0()
+    {
+        var deps = Path.Combine(Project("Api"), "bin", "Debug", "net11.0", "Shop.Tests.deps.json");
+        var control = Test([], "--", "--project", Project("Api"), "--no-build");
+        Assert.AreEqual(0, control.ExitCode, "Precondition: with its deps.json the app ends with 0.\n" + control.Stdout + control.Stderr);
+        Assert.IsEmpty(NoticesNaming("Shop.Tests", control), control.Stderr);
+        Assert.IsTrue(File.Exists(deps), "Precondition: the build wrote " + deps);
+
+        File.Move(deps, deps + ".away");
+        try
+        {
+            var run = Test([], "--", "--project", Project("Api"), "--no-build");
+
+            AssertUnknownDeployment("Shop.Tests", Api, run);
+        }
+        finally
+        {
+            File.Move(deps + ".away", deps);
+        }
+    }
+
+    /// <summary>
+    /// 배포된 파일 하나를 열 수 없는 실행. Lone의 출력 폴더에는 Plain.dll이 배포되어 있고, 테스트는 그 코드를 부르지 않으므로 불러오지 않는다. 그 파일을
+    /// 아무도 열 수 없게 하면(Windows는 공유 없이 열어 두고, Unix는 권한을 모두 뺀다) 그 파일에 property가 있는지 알 수 없다. 그래서 0이 아니라 2이고,
+    /// 그 앱을 한 줄로 알린다. 평소 Lone은 0이다.
+    /// Unix에서 root는 권한과 무관하게 열 수 있으므로 그때는 결론을 내지 않는다.
+    /// </summary>
+    [TestMethod]
+    [Timeout(300_000, CooperativeCancellation = true)]
+    public void App_whose_deployed_file_cannot_be_opened_does_not_end_with_0()
+    {
+        var plain = Path.Combine(Project("Lone"), "bin", "Debug", "net11.0", "Shop.Plain.dll");
+        Assert.IsTrue(File.Exists(plain), "Precondition: the build deployed " + plain);
+        var control = Test([], "--", "--project", Project("Lone"), "--no-build");
+        Assert.AreEqual(0, control.ExitCode, "Precondition: with every file readable the app ends with 0.\n" + control.Stdout + control.Stderr);
+        Assert.IsEmpty(NoticesNaming("Shop.Lone.Tests", control), control.Stderr);
+
+        FileStream? held = null;
+        var mode = OperatingSystem.IsWindows() ? default : File.GetUnixFileMode(plain);
+        try
+        {
+            if (OperatingSystem.IsWindows()) held = new FileStream(plain, FileMode.Open, FileAccess.Read, FileShare.None);
+            else File.SetUnixFileMode(plain, UnixFileMode.None);
+            if (!OperatingSystem.IsWindows() && CanOpen(plain)) Assert.Inconclusive("This user opens files whatever their permissions (root), so the file cannot be made unreadable.");
+
+            var run = Test([], "--", "--project", Project("Lone"), "--no-build");
+
+            AssertUnknownDeployment("Shop.Lone.Tests", Lone, run);
+        }
+        finally
+        {
+            held?.Dispose();
+            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(plain, mode);
+        }
+
+        static bool CanOpen(string path)
+        {
+            try
+            {
+                using var _ = File.OpenRead(path);
+                return true;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 단일 파일로 게시한 테스트 앱(PublishSingleFile, 프레임워크 의존). deps.json이 실행 파일 안에 묶여 디스크에 없다. proofmark test가 dotnet test의
+    /// --test-modules로 그 앱을 돌린다. 제 property는 증명됐어도 배포 집합을 모르므로 2이고, 그 앱을 한 줄로 알린다.
+    /// </summary>
+    [TestMethod]
+    [Timeout(600_000, CooperativeCancellation = true)]
+    public void Single_file_app_does_not_end_with_0()
+    {
+        var published = NewDirectory();
+        try
+        {
+            var environment = new Dictionary<string, string?> { [SessionVariable] = null, [ResultsVariable] = null };
+            var publish = Process("dotnet",
+            [
+                "publish", Path.Combine(Project("Packed"), "Packed.csproj"), "-nologo", "-c", "Debug", "-r", System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier,
+                "--self-contained", "false", "-p:PublishSingleFile=true", "-o", published.FullName,
+            ], environment, root.FullName);
+            Assert.AreEqual(0, publish.ExitCode, "Precondition: the app publishes as one file.\n" + Encoding.UTF8.GetString(publish.Stdout) + publish.Stderr);
+            var app = Path.Combine(published.FullName, OperatingSystem.IsWindows() ? "Shop.Packed.Tests.exe" : "Shop.Packed.Tests");
+            Assert.IsTrue(File.Exists(app), "Precondition: the single file is " + app);
+            Assert.IsFalse(File.Exists(Path.Combine(published.FullName, "Shop.Packed.Tests.deps.json")), "Precondition: no deps.json is on disk.");
+
+            // 게시한 앱을 dotnet test의 --test-modules로 돌린다. red 기록은 현재 폴더(Packed 프로젝트)의 것을 쓴다.
+            var name = Path.GetFileName(app);
+            var (exitCode, stdout, stderr) = CliProcess(["test", "--", "--test-modules", name, "--root-directory", published.FullName], environment, Project("Packed"));
+            var run = new CliRun(exitCode, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetString(stdout), stderr);
+
+            AssertUnknownDeployment("Shop.Packed.Tests", Packed, run);
+        }
+        finally
+        {
+            Delete(published);
+        }
+    }
+
+    /// <summary>"proofmark:"로 시작하는 stderr 줄 가운데 그 어셈블리 이름을 담은 줄.</summary>
+    static List<string> NoticesNaming(string assembly, CliRun run) =>
+        [.. run.Stderr.ReplaceLineEndings("\n").Split('\n').Where(l => l.StartsWith("proofmark: ", StringComparison.Ordinal) && l.Contains(assembly, StringComparison.Ordinal))];
+
+    static void AssertUnknownDeployment(string assembly, string own, CliRun run)
+    {
+        CollectionAssert.AreEqual((string[])[own], run.Ids, run.Stdout + run.Stderr);
+        Assert.AreEqual(Proven, run.Verdict(own), run.Stdout + run.Stderr);
+        Assert.HasCount(1, NoticesNaming(assembly, run), "One line names the app whose deployment is unknown.\n" + run.Stderr);
+        Assert.AreEqual(2, run.ExitCode, run.Stdout + run.Stderr);
+    }
+
+    /// <summary>
+    /// 실패한 행을 설명한다. 테스트 어셈블리가 참조한 라이브러리 목록을 싣지 않은 까닭을 CI 로그에서 찾으려는 진단이다. 임시 폴더의 실제 경로, 그 프로젝트의
+    /// 컴파일이 받는 참조(MSBuild가 계산한 것), 출력 폴더와 Contract의 참조 어셈블리에 실린 Proofmark 메타데이터, 같은 호출을 결과 폴더를 남겨 다시 돌린 목록을
+    /// 보인다. 부분마다 실패해도 다음 부분으로 간다.
+    /// </summary>
+    static string Explain(string project)
+    {
+        var text = new StringBuilder("---- diagnostics for ").Append(project).Append(" ----\n");
+        void Part(string title, Action<StringBuilder> body)
+        {
+            text.Append("== ").Append(title).Append('\n');
+            try
+            {
+                body(text);
+            }
+            catch (Exception error)
+            {
+                text.Append("(failed: ").Append(error.GetType().Name).Append(": ").Append(error.Message).Append(")\n");
+            }
+        }
+
+        Part("temporary root", t =>
+        {
+            t.Append("root: ").Append(root.FullName).Append('\n');
+            t.Append("Path.GetTempPath(): ").Append(Path.GetTempPath()).Append('\n');
+            t.Append("TMPDIR: ").Append(Environment.GetEnvironmentVariable("TMPDIR")).Append('\n');
+            if (!OperatingSystem.IsWindows())
+            {
+                var (_, stdout, stderr) = Process("sh", ["-c", "cd \"$1\" && pwd -P", "sh", root.FullName]);
+                t.Append("pwd -P: ").Append(Encoding.UTF8.GetString(stdout).Trim()).Append(stderr.Trim()).Append('\n');
+            }
+        });
+
+        Part("references MSBuild gives the compilation", t =>
+        {
+            var (exitCode, stdout, stderr) = Process("dotnet",
+            [
+                "msbuild", Path.Combine(Project(project), project + ".csproj"), "-nologo", "-t:FindReferenceAssembliesForReferences", "-p:BuildProjectReferences=false",
+                "-getItem:ReferencePathWithRefAssemblies", "-getItem:ProjectReference", "-getProperty:MSBuildProjectDirectory",
+                "-getProperty:DisableTransitiveProjectReferences", "-getProperty:ProjectAssetsFile",
+            ], new Dictionary<string, string?> { [SessionVariable] = null, [ResultsVariable] = null }, root.FullName);
+            t.Append("exit code ").Append(exitCode).Append('\n');
+            var json = Encoding.UTF8.GetString(stdout);
+            try
+            {
+                using var document = System.Text.Json.JsonDocument.Parse(json);
+                foreach (var property in document.RootElement.GetProperty("Properties").EnumerateObject())
+                    t.Append(property.Name).Append(" = ").Append(property.Value.GetString()).Append('\n');
+                foreach (var kind in (string[])["ProjectReference", "ReferencePathWithRefAssemblies"])
+                {
+                    var items = document.RootElement.GetProperty("Items").GetProperty(kind).EnumerateArray().Select(i => i.GetProperty("Identity").GetString() ?? "").ToList();
+                    t.Append(kind).Append(": ").Append(items.Count).Append(" items; outside the SDK and NuGet:\n");
+                    foreach (var item in items.Where(i => Path.GetFileName(i).StartsWith("Shop.", StringComparison.Ordinal) || i.EndsWith(".csproj", StringComparison.Ordinal)
+                                 || Path.GetFileName(i).StartsWith("Proofmark", StringComparison.Ordinal)))
+                        t.Append("  ").Append(item).Append('\n');
+                }
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                t.Append(json).Append('\n');
+            }
+
+            t.Append(stderr);
+        });
+
+        Part("Proofmark metadata in the built assemblies", t =>
+        {
+            var output = Path.Combine(Project(project), "bin", "Debug", "net11.0");
+            var contract = Path.Combine(Project("Contract"), "obj");
+            List<string> files =
+            [
+                .. Directory.Exists(output) ? Directory.GetFiles(output, "Shop.*.dll") : [],
+                .. Directory.Exists(contract) ? Directory.GetFiles(contract, "Shop.Contract.dll", SearchOption.AllDirectories) : [],
+            ];
+            foreach (var file in files.Order(StringComparer.Ordinal)) Describe(t, file);
+        });
+
+        Part("results of the same call, kept", t =>
+        {
+            var results = NewDirectory();
+            try
+            {
+                var again = Test([], "--results", results.FullName, "--", "--project", Project(project), "--no-build");
+                t.Append("exit code ").Append(again.ExitCode).Append('\n');
+                foreach (var file in results.GetFiles().OrderBy(f => f.Name, StringComparer.Ordinal))
+                {
+                    t.Append(file.Name).Append(" (").Append(file.Length).Append(" bytes)\n");
+                    if (file.Name.EndsWith(".ids.json", StringComparison.Ordinal)) t.Append("  ").Append(File.ReadAllText(file.FullName).Trim()).Append('\n');
+                }
+            }
+            finally
+            {
+                Delete(results);
+            }
+        });
+
+        return text.ToString();
+    }
+
+    /// <summary>어셈블리 하나의 Proofmark AssemblyMetadata(키와 값)와, "Shop."을 담은 사용자 문자열(생성된 코드가 엔진에 넘기는 라이브러리 목록 등).</summary>
+    static void Describe(StringBuilder text, string file)
+    {
+        text.Append(file).Append('\n');
+        using var stream = File.OpenRead(file);
+        using var pe = new System.Reflection.PortableExecutable.PEReader(stream);
+        var reader = System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(pe);
+        foreach (var handle in reader.GetAssemblyDefinition().GetCustomAttributes())
+        {
+            var attribute = reader.GetCustomAttribute(handle);
+            if (attribute.Constructor.Kind != System.Reflection.Metadata.HandleKind.MemberReference) continue;
+            var parent = reader.GetMemberReference((System.Reflection.Metadata.MemberReferenceHandle)attribute.Constructor).Parent;
+            if (parent.Kind != System.Reflection.Metadata.HandleKind.TypeReference
+                || reader.GetString(reader.GetTypeReference((System.Reflection.Metadata.TypeReferenceHandle)parent).Name) != "AssemblyMetadataAttribute") continue;
+            var blob = reader.GetBlobReader(attribute.Value);
+            if (blob.ReadUInt16() != 1) continue;
+            var key = blob.ReadSerializedString();
+            var value = blob.ReadSerializedString();
+            if (key?.StartsWith("Proofmark", StringComparison.Ordinal) != true) continue;
+            text.Append("  metadata ").Append(Shown(key)).Append(" = ").Append(Shown(value)).Append('\n');
+        }
+
+        var strings = System.Reflection.Metadata.Ecma335.MetadataTokens.UserStringHandle(1);
+        while (System.Reflection.Metadata.Ecma335.MetadataReaderExtensions.GetHeapSize(reader, System.Reflection.Metadata.Ecma335.HeapIndex.UserString) > 1 && !strings.IsNil)
+        {
+            var value = reader.GetUserString(strings);
+            if (value.Contains("Shop.", StringComparison.Ordinal)) text.Append("  string ").Append(Shown(value)).Append('\n');
+            strings = System.Reflection.Metadata.Ecma335.MetadataReaderExtensions.GetNextHandle(reader, strings);
+        }
+
+        static string Shown(string? value) => value is null ? "(null)" : value.Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("\n", "\\n", StringComparison.Ordinal).Replace("\0", "\\0", StringComparison.Ordinal).Replace("\t", "\\t", StringComparison.Ordinal);
+    }
 
     static void AssertLibraryIsNotRun(string own, CliRun run)
     {
@@ -708,23 +1049,119 @@ public sealed class KeptResultsCommandTests
                 public static Gen<int> Small => Gen.Int(1, 100);
             }
             """);
-        Write(root, "tests/Middle/Middle.csproj", """
+        // property가 없는 중간 라이브러리. Contract를 참조하고, 그 자산을 소비자에게 넘기는 방식만 다르다.
+        Middle("Middle");
+        Middle("MiddlePrivate", " PrivateAssets=\"all\"");
+        Middle("MiddleRuntime", " PrivateAssets=\"compile\"");
+        void Middle(string name, string assets = "")
+        {
+            Write(root, $"tests/{name}/{name}.csproj", $"""
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net11.0</TargetFramework>
+                    <AssemblyName>Shop.{name}</AssemblyName>
+                  </PropertyGroup>
+                  <ItemGroup>
+                    <ProjectReference Include="../Contract/Contract.csproj"{assets} />
+                  </ItemGroup>
+                </Project>
+                """);
+            Write(root, $"tests/{name}/Contracts.cs", $$"""
+                namespace Shop.{{name}};
+
+                public static class Contracts
+                {
+                    public static Type Order => typeof(Shop.Contract.OrderContract);
+                }
+                """);
+        }
+
+        // 플러그인: 테스트 프로젝트가 참조하지 않는 property 라이브러리. Loader가 빌드 출력의 경로로 불러와 First만 부른다.
+        Write(root, "tests/Plugin/Plugin.csproj", $"""
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup>
                 <TargetFramework>net11.0</TargetFramework>
-                <AssemblyName>Shop.Middle</AssemblyName>
+                <AssemblyName>Shop.Plugin</AssemblyName>
               </PropertyGroup>
               <ItemGroup>
-                <ProjectReference Include="../Contract/Contract.csproj" />
+                {engine}
+                <PackageReference Include="MSTest.TestFramework" Version="4.5.3" />
               </ItemGroup>
             </Project>
             """);
-        Write(root, "tests/Middle/Contracts.cs", """
-            namespace Shop.Middle;
+        Write(root, "tests/Plugin/Rules.cs", $$"""
+            using Microsoft.VisualStudio.TestTools.UnitTesting;
+            using Proofmark;
 
-            public static class Contracts
+            namespace Shop.Plugin;
+
+            [TestClass]
+            public class Rules
             {
-                public static Type Order => typeof(Shop.Contract.OrderContract);
+                [TestMethod, Proposition(Id = "{{PluginFirst}}")]
+                public void First() => Prop.Check(d =>
+                {
+                    var a = d.Draw(Gen.Int(1, 100));
+                    Assert.AreEqual(a, Environment.GetEnvironmentVariable("{{StubVariable}}") is null ? a : 0);
+                });
+
+                [TestMethod, Proposition(Id = "{{PluginSecond}}")]
+                public void Second() => Prop.Check(d =>
+                {
+                    var a = d.Draw(Gen.Int(1, 100));
+                    Assert.AreEqual(a, Environment.GetEnvironmentVariable("{{StubVariable}}") is null ? a : 0);
+                });
+            }
+            """);
+        Write(root, "tests/Packed/Packed.csproj", TestProject("<TargetFramework>net11.0</TargetFramework>", "Shop.Packed.Tests"));
+        Write(root, "tests/Packed/PackedProperties.cs", $$"""
+            using Proofmark;
+
+            namespace Shop.Packed;
+
+            [TestClass]
+            public sealed class PackedProperties
+            {
+                [TestMethod, Proposition(Id = "{{Packed}}")]
+                public void Total() => Prop.Check(d =>
+                {
+                    var a = d.Draw(Gen.Int(1, 100));
+                    Assert.AreEqual(a + 1, Order.Add(a, 1));
+                });
+            }
+            """);
+        Write(root, "tests/Loader/Loader.csproj", TestProject("<TargetFramework>net11.0</TargetFramework>", "Shop.Loader.Tests"));
+        Write(root, "tests/Loader/LoaderProperties.cs", $$"""
+            using System.Reflection;
+            using System.Runtime.ExceptionServices;
+            using Proofmark;
+
+            namespace Shop.Loader;
+
+            [TestClass]
+            public sealed class LoaderProperties
+            {
+                [TestMethod, Proposition(Id = "{{Loader}}")]
+                public void Total() => Prop.Check(d =>
+                {
+                    var a = d.Draw(Gen.Int(1, 100));
+                    Assert.AreEqual(a + 1, Order.Add(a, 1));
+                });
+
+                [TestMethod]
+                public void FirstRuleOfThePlugin()
+                {
+                    var path = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "Plugin", "bin", "Debug", "net11.0", "Shop.Plugin.dll"));
+                    var rules = Assembly.LoadFrom(path).GetType("Shop.Plugin.Rules", throwOnError: true)!;
+                    try
+                    {
+                        rules.GetMethod("First")!.Invoke(Activator.CreateInstance(rules), null);
+                    }
+                    catch (TargetInvocationException error) when (error.InnerException is not null)
+                    {
+                        ExceptionDispatchInfo.Throw(error.InnerException);
+                    }
+                }
             }
             """);
         Write(root, "tests/Retry/Retry.csproj", TestProject("<TargetFramework>net11.0</TargetFramework>", "Shop.Retry.Tests"));
@@ -774,11 +1211,15 @@ public sealed class KeptResultsCommandTests
         OneProperty("Far", Far, "../Middle/Middle.csproj", "Shop.Middle.Contracts.Order");
         OneProperty("Bare", Bare, "../Contract/Contract.csproj", "null");
         OneProperty("Desk", Desk, "../Contract/Contract.csproj", "null", "net11.0-windows");
+        OneProperty("FarNoTransitive", FarNoTransitive, "../Middle/Middle.csproj", "Shop.Middle.Contracts.Order",
+            settings: "<DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>");
+        OneProperty("FarPrivate", FarPrivate, "../MiddlePrivate/MiddlePrivate.csproj", "Shop.MiddlePrivate.Contracts.Order");
+        OneProperty("FarRuntime", FarRuntime, "../MiddleRuntime/MiddleRuntime.csproj", "Shop.MiddleRuntime.Contracts.Order");
 
         // 참조한 라이브러리의 것은 아무도 부르지 않는 멤버에서만 쓴다. 그래서 그 라이브러리의 코드는 돌지 않는다.
-        void OneProperty(string project, string id, string reference, string used, string framework = "net11.0")
+        void OneProperty(string project, string id, string reference, string used, string framework = "net11.0", string settings = "")
         {
-            Write(root, $"tests/{project}/{project}.csproj", TestProject($"<TargetFramework>{framework}</TargetFramework>", $"Shop.{project}.Tests", $"""<ProjectReference Include="{reference}" />"""));
+            Write(root, $"tests/{project}/{project}.csproj", TestProject($"<TargetFramework>{framework}</TargetFramework>{settings}", $"Shop.{project}.Tests", $"""<ProjectReference Include="{reference}" />"""));
             Write(root, $"tests/{project}/{project}Properties.cs", $$"""
                 using Proofmark;
 

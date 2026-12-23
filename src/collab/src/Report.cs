@@ -9,10 +9,11 @@ namespace Proofmark.Cli;
 /// 리포트 항목의 covers는 이것을 따른다. 돌지 않은 항목도 가진 하나뿐인 원본이기 때문이다. 이 기능 전의 엔진이 쓴 목록에는 covers가 없다.
 /// Session은 엔진이 적은 세션(Q439)이고 없으면 null이다. AnalyzersOff는 생성기가 분석기를 끈 빌드라고 표시한 속성 이름이다(Q442).
 /// Number는 파일 이름의 번호이고 같은 이름의 어셈블리를 불러온 순서다. Variant는 이름이 같은 두 빌드를 가르는 표지다(대상 프레임워크 등).
-/// Libraries는 참조한, property가 있는 라이브러리다(Q490).
+/// Libraries는 참조했거나 빌드가 배포한, property가 있는 라이브러리다(Q490, Q516). DeploymentUnknown은 엔진이 그 어셈블리의 배포 집합을 확인하지 못한
+/// 까닭이고(엔진의 DeployedLibraries), 확인했으면 null이다. 그러면 Libraries가 모자랄 수 있다.
 /// </summary>
 internal sealed record IdList(int Number, string Assembly, Guid Build, Guid Run, IReadOnlyList<string> Ids, IReadOnlyDictionary<string, List<string>> Covers, string? Session,
-    IReadOnlyList<string> AnalyzersOff, string? Variant, IReadOnlyList<LibraryUse> Libraries);
+    IReadOnlyList<string> AnalyzersOff, string? Variant, IReadOnlyList<LibraryUse> Libraries, string? DeploymentUnknown = null);
 
 /// <summary>참조한 라이브러리의 빌드 하나와 그 property. Run은 그 프로세스에서 그것을 불러온 실행이고, 불러오지 않았으면 null이다.</summary>
 internal sealed record LibraryUse(string Assembly, string Variant, Guid? Run, IReadOnlyList<string> Ids, IReadOnlyDictionary<string, List<string>> Covers);
@@ -137,6 +138,11 @@ internal static class Report
             stderr.Write($"proofmark: {user} references {library.Assembly} ({library.Variant}), but no test used that build in this session, so its properties are not run.\n");
         foreach (var problem in unknown)
             stderr.Write($"proofmark: {problem}. It lists the properties of an assembly that did not run in this session, so the report may miss some. Run that assembly's tests, or delete the file if the assembly is gone.\n");
+        // Q516: 배포 집합을 확인하지 못한 어셈블리는 불러올 수 있던 라이브러리의 property가 돌지 않았어도 리포트에 없을 수 있다. 그래서 0으로 끝내지 않는다.
+        List<(string Assembly, string Problem)> undeployed = [.. evidence.Lists.Where(l => l.DeploymentUnknown is not null).Select(l => (l.Assembly, Problem: l.DeploymentUnknown!))
+            .Distinct().OrderBy(u => u.Assembly, StringComparer.Ordinal).ThenBy(u => u.Problem, StringComparer.Ordinal)];
+        foreach (var (assembly, problem) in undeployed)
+            stderr.Write($"proofmark: {assembly} {Undeployed(problem)}, so the report cannot see which libraries the build deployed for it and may miss properties that did not run. The run does not end with 0.\n");
 
         List<(string Id, IReadOnlyList<PropertyOutcome?> Outcomes)> found = [.. evidence.Ids.Select(id => (id, evidence.Of(id)))];
 
@@ -179,7 +185,7 @@ internal static class Report
         }
 
         return failed + rejected > 0 ? ExitCodes.Failed
-            : !options.Gates || !options.Proves || entries.Count == 0 || entries.Count != proven || stale > 0 || unknown.Count > 0 ? ExitCodes.Remaining
+            : !options.Gates || !options.Proves || entries.Count == 0 || entries.Count != proven || stale > 0 || unknown.Count > 0 || undeployed.Count > 0 ? ExitCodes.Remaining
             : ExitCodes.Passed;
     }
 
@@ -233,6 +239,16 @@ internal static class Report
         return record.Valid ? new(id, worst, proves ? Proven : NotProven, record.Retrofit ? "retrofit" : "recorded") : new(id, worst, NotProven, Missing);
     }
 
+    /// <summary>엔진이 배포 집합을 확인하지 못한 까닭(엔진의 DeployedLibraries)을 사람이 읽을 말로. 모르는 까닭은 그대로 보인다.</summary>
+    static string Undeployed(string problem) => problem switch
+    {
+        "no-deps" => "ran without a deps.json on disk (NativeAOT, a single-file app, or a build that makes no deps.json)",
+        "missing-file" => "ran where a file its deps.json deploys is not on disk (a single-file bundle, or a deps.json left from another build)",
+        "unreadable-file" => "ran where Proofmark could not open a file the build deployed (another process may hold it open, or access is denied)",
+        "outside" => "ran in a process whose deps.json is not its own and does not deploy it (loaded by path, or a runner that hosts several test assemblies in one process)",
+        _ => $"ran where Proofmark could not see the libraries the build deployed ({problem})",
+    };
+
     /// <summary>파일 하나를 JSON으로 읽어 넘긴다. 읽지 못하거나 모양이 다르면 파일 이름을 대는 까닭을 돌려준다.</summary>
     static string? Problem(string file, Action<JsonElement> read)
     {
@@ -254,7 +270,8 @@ internal static class Report
         var (ids, covers) = Properties(root);
         List<string> analyzersOff = root.TryGetProperty("analyzersOff", out _) ? OptionalStrings(root, "analyzersOff")! : [];
         List<LibraryUse> libraries = root.TryGetProperty("libraries", out _) ? [.. Member(root, "libraries", JsonValueKind.Array).EnumerateArray().Select(Library)] : [];
-        return new(number, String(root, "assembly"), Build(root), RunId(root), ids, covers, OptionalString(root, "session"), analyzersOff, OptionalString(root, "variant"), libraries);
+        return new(number, String(root, "assembly"), Build(root), RunId(root), ids, covers, OptionalString(root, "session"), analyzersOff, OptionalString(root, "variant"), libraries,
+            OptionalString(root, "deploymentUnknown"));
     }
 
     static LibraryUse Library(JsonElement library)

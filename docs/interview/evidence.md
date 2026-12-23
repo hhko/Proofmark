@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 증거와 판정
 
-결정 47개입니다. [색인으로](README.md)
+결정 48개입니다. [색인으로](README.md)
 
 <a name="q8"></a>
 ## Q8. 요구사항은 EARS 문장과 이름 기반 ID
@@ -933,6 +933,7 @@
 
 **관계**
 
+- 이 결정을 참고한 것: [Q516](#q516)
 - 이슈와 PR: [#187](https://github.com/hhko/Proofmark/issues/187)
 - 인용한 파일: [`src/collab/src/Evidence.cs`](../../src/collab/src/Evidence.cs), [`src/collab/src/Report.cs`](../../src/collab/src/Report.cs), [`src/collab/tests/Proofmark.Cli.Tests/KeptResultsCommandTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/KeptResultsCommandTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/KeptResultsTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/KeptResultsTests.cs)
 
@@ -1050,7 +1051,7 @@
 **관계**
 
 - 이슈와 PR: [#187](https://github.com/hhko/Proofmark/issues/187)
-- 인용한 파일: [`src/collab/src/Evidence.cs`](../../src/collab/src/Evidence.cs), [`src/collab/tests/Proofmark.Cli.Tests/KeptResultsLibraryTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/KeptResultsLibraryTests.cs), [`src/engine/gen/LibraryBlocks.cs`](../../src/engine/gen/LibraryBlocks.cs), [`src/engine/src/PropertyRegistry.cs`](../../src/engine/src/PropertyRegistry.cs), [`src/engine/src/ReferencedLibrary.cs`](../../src/engine/src/ReferencedLibrary.cs), [`src/engine/src/ResultFiles.cs`](../../src/engine/src/ResultFiles.cs)
+- 인용한 파일: [`src/collab/src/Evidence.cs`](../../src/collab/src/Evidence.cs), [`src/collab/tests/Proofmark.Cli.Tests/KeptResultsLibraryTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/KeptResultsLibraryTests.cs), [`src/engine/gen/LibraryBlocks.cs`](../../src/engine/gen/LibraryBlocks.cs), [`src/engine/src/DeployedLibraries.cs`](../../src/engine/src/DeployedLibraries.cs), [`src/engine/src/PropertyRegistry.cs`](../../src/engine/src/PropertyRegistry.cs), [`src/engine/src/ReferencedLibrary.cs`](../../src/engine/src/ReferencedLibrary.cs), [`src/engine/src/ResultFiles.cs`](../../src/engine/src/ResultFiles.cs)
 
 [색인으로](README.md)
 
@@ -1099,8 +1100,9 @@
 
 **관계**
 
+- 이 결정을 참고한 것: [Q516](#q516)
 - 이슈와 PR: [#187](https://github.com/hhko/Proofmark/issues/187)
-- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/tests/Proofmark.Cli.Tests/KeptResultsCommandTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/KeptResultsCommandTests.cs), [`src/engine/gen/LibraryBlocks.cs`](../../src/engine/gen/LibraryBlocks.cs), [`src/engine/gen/PropositionGenerator.cs`](../../src/engine/gen/PropositionGenerator.cs)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/tests/Proofmark.Cli.Tests/KeptResultsCommandTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/KeptResultsCommandTests.cs), [`src/engine/gen/LibraryBlocks.cs`](../../src/engine/gen/LibraryBlocks.cs), [`src/engine/gen/PropositionGenerator.cs`](../../src/engine/gen/PropositionGenerator.cs), [`src/engine/src/DeployedLibraries.cs`](../../src/engine/src/DeployedLibraries.cs)
 
 [색인으로](README.md)
 
@@ -1128,5 +1130,34 @@
 - 이 결정이 바꾼 것: [Q441](#q441)
 - 이슈와 PR: [#213](https://github.com/hhko/Proofmark/issues/213)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q516"></a>
+## Q516. 실을 수 있는 라이브러리의 원본
+
+`지금 유효` · 2026-12-22 · 0.1.0 · 위임받아 에이전트가 정함
+
+**질문:** 테스트 실행이 실을 수 있는 라이브러리를 무엇으로 정할까?
+
+**결정:** 테스트 실행이 실을 수 있는 라이브러리는 컴파일러에 넘긴 참조가 아니라 빌드가 배포한 집합으로 정하고, 엔진이 런타임에 deps.json에서 읽는다. Content로만 복사한 dll은 넣지 않고, deps.json이 없는 실행은 0으로 끝내지 않는다.
+
+**이유:** 컴파일 참조는 대리 지표라 빌드 설정과 경로에 따라 빠진다. deps.json은 런타임이 실제로 쓰는 배포 집합이고 어셈블리를 불러오지 않고 메타데이터만 읽는다. 0이 덮는 범위는 그 집합이며, 집합을 알 수 없는 실행은 0을 주장하지 않는다.
+
+**배경:** macOS CI에서만 Far → Middle → Contract의 Contract가 돌지 않음으로 나오지 않았다. 경로가 심볼릭 링크를 지나면 NuGet이 참조 하나를 떨어뜨려 Contract가 컴파일러에 가지 않았고, 출력 폴더에는 있었다. Windows에서도 DisableTransitiveProjectReferences, PrivateAssets, 런타임만 흐르는 참조로 같은 틀린 0이 났다.
+
+**검토한 안**
+
+- **택함:** 런타임에 deps.json을 읽는다
+- **버림:** 빌드 타깃이 배포 집합을 생성기에 넘긴다
+  - 이유: 프로젝트 참조로 쓰면 패키지의 빌드 타깃이 돌지 않아 튜토리얼, 벤치마크, 테스트 픽스처에서 구멍이 그대로 남는다
+- **버림:** 배포 집합과 Content로 복사한 dll을 센다
+  - 이유: 아무도 돌릴 수 없는 dll이 끝없이 2를 만들고, 출력 폴더를 훑으면 지난 빌드의 dll이 판정을 바꾼다
+
+**관계**
+
+- 참고한 결정: [Q491](#q491), [Q508](#q508)
+- 이슈와 PR: [#187](https://github.com/hhko/Proofmark/issues/187)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/src/Report.cs`](../../src/collab/src/Report.cs), [`src/collab/tests/Proofmark.Cli.Tests/DeployedLibrariesCommandTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/DeployedLibrariesCommandTests.cs), [`src/engine/gen/PropositionGenerator.cs`](../../src/engine/gen/PropositionGenerator.cs), [`src/engine/src/DeployedLibraries.cs`](../../src/engine/src/DeployedLibraries.cs), [`src/engine/src/Proofmark.csproj`](../../src/engine/src/Proofmark.csproj), [`src/engine/src/PropertyRegistry.cs`](../../src/engine/src/PropertyRegistry.cs), [`src/engine/src/ResultFiles.cs`](../../src/engine/src/ResultFiles.cs)
 
 [색인으로](README.md)

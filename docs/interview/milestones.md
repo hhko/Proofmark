@@ -353,6 +353,7 @@
 - [Q507](evidence.md#q507) 봉인한 세션
 - [Q508](evidence.md#q508) 라이브러리 목록의 키
 - [Q511](evidence.md#q511) 나눠 돌린 CI의 판정
+- [Q516](evidence.md#q516) 실을 수 있는 라이브러리의 원본
 
 바뀌거나 거둔 결정:
 
