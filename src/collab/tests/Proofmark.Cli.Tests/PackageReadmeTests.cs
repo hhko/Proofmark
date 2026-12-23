@@ -71,6 +71,37 @@ public sealed partial class PackageReadmeTests
     }
 
     /// <summary>
+    /// #202(Q531): 엔진 README는 기본 사례 수를 말하고, 느린 property에서 호출마다 줄이는 방법을 보인다. 기본 수는 글(코드 밖)에 숫자로 있고
+    /// <see cref="PropertyOptions.DefaultExamples"/>와 같다. 줄이는 방법은 <c>new PropertyOptions { Examples = n }</c> 모양의 인라인 코드 하나이고,
+    /// n은 기본값보다 작다. 그 식을 사용자처럼 property의 옵션으로 컴파일해 돌리면 본문이 정확히 n번 불린다. 문구는 고정하지 않는다.
+    /// 초안 밖 가정: 안내하는 문서는 이 README다(nuget.org가 보여 주고, 사용자가 처음 읽는 곳). 코드 블록을 더하지 않고 인라인 코드로 보인다
+    /// (위 예제 테스트가 csharp 블록을 둘로 센다).
+    /// </summary>
+    [TestMethod]
+    public void Engine_readme_states_the_default_case_count_and_how_to_reduce_it()
+    {
+        var readme = Markdown.Read(Engine);
+        var defaultCount = PropertyOptions.DefaultExamples.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Assert.IsTrue(Regex.IsMatch(readme.Prose, $@"(?<![\w.,]){defaultCount}(?![\w.,])"), $"The README does not state the default number of cases, {defaultCount}.");
+
+        var reductions = readme.InlineCode.Select(code => ReduceCases().Match(code)).Where(m => m.Success).ToList();
+        Assert.HasCount(1, reductions, "The README shows once, as inline code like `new PropertyOptions { Examples = 50 }`, how to run fewer cases.");
+        var expression = reductions[0].Value;
+        var examples = int.Parse(reductions[0].Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.IsLessThan(PropertyOptions.DefaultExamples, examples, $"{expression} does not reduce the default of {defaultCount} cases.");
+
+        var results = NewDirectory();
+        try
+        {
+            Assert.AreEqual(examples, CountCases(expression, results.FullName), $"A property given {expression} must run {examples} cases.");
+        }
+        finally
+        {
+            Delete(results);
+        }
+    }
+
+    /// <summary>
     /// README가 적은 <c>dotnet proofmark</c> 명령은 모두 CLI가 받는 것이다(코드 블록과 인라인 코드). dotnet test를 돌리지 않으려고 뒤에 CLI가 모르는 인자를
     /// 붙인다. 앞의 인자를 모두 받았으면 오류는 붙인 첫 인자를 가리킨다. 둘을 붙이는 까닭은, 값이 빠진 스위치가 첫 인자를 값으로 삼켜도 dotnet test를 돌리지
     /// 않고 실패로 보이게 하려는 것이다. <c>--</c> 뒤는 dotnet test의 인자라 보지 않는다.
@@ -206,6 +237,38 @@ public sealed partial class PackageReadmeTests
         return thrown;
     }
 
+    /// <summary>README가 보인 옵션 식을 MSTest property의 옵션으로 컴파일해 한 번 돌리고, 본문이 불린 횟수를 센다. property는 통과해야 한다.</summary>
+    static int CountCases(string options, string results)
+    {
+        var source = $$"""
+            using Proofmark;
+
+            public static class Counted
+            {
+                public static int Cases;
+            }
+
+            [TestClass]
+            public sealed class SlowTests
+            {
+                [TestMethod, Proposition]
+                public void Slow_property() => Prop.Check(d =>
+                {
+                    var x = d.Draw(Gen.Int(0, 9));
+                    Counted.Cases++;
+                    Assert.IsInRange(0, 9, x);
+                }, {{options}});
+            }
+            """;
+        var image = Compile("Shop.Tests", MSTestUsings, source);
+        var context = new AssemblyLoadContext("proofmark-readme-cases", isCollectible: true);
+        using var loaded = new LoadedSample(context, context.LoadFromStream(new MemoryStream(image)));
+        loaded.Initialize();
+        var method = loaded.Assembly.GetTypes().SelectMany(t => t.GetMethods()).Single(m => m.IsDefined(typeof(PropositionAttribute)));
+        WithVariable(ResultsVariable, results, () => method.Invoke(Activator.CreateInstance(method.DeclaringType!), null));
+        return (int)loaded.Assembly.GetType("Counted")!.GetField("Cases")!.GetValue(null)!;
+    }
+
     static byte[] Compile(string name, string usings, string source, params MetadataReference[] references)
     {
         SyntaxTree[] trees =
@@ -249,6 +312,10 @@ public sealed partial class PackageReadmeTests
 
     [GeneratedRegex("`([^`\n]+)`")]
     private static partial Regex Code();
+
+    /// <summary>호출 하나의 사례 수를 정하는 옵션 식. 인라인 코드 안 어디에 있어도 된다.</summary>
+    [GeneratedRegex(@"new PropertyOptions\s*\{\s*Examples\s*=\s*(\d+)\s*\}")]
+    private static partial Regex ReduceCases();
 
     [GeneratedRegex(@"^\s*dotnet proofmark\b(.*)$")]
     private static partial Regex ProofmarkCommand();
