@@ -60,7 +60,7 @@ public sealed class DeployedLibrariesCommandTests
     [Timeout(300_000, CooperativeCancellation = true)]
     public void Library_deployed_by_a_project_without_own_properties_is_not_run()
     {
-        var run = Test(root.FullName, [], "--", "--solution", Path.Combine(root.FullName, "both", "Both.slnx"), "--no-build");
+        var run = TestBuilt(root.FullName, [], "--", "--solution", Path.Combine(root.FullName, "both", "Both.slnx"));
 
         CollectionAssert.AreEqual((string[])[Contract, Own], run.Ids, run.Stdout + run.Stderr);
         Assert.AreEqual(Proven, run.Verdict(Own), run.Stdout + run.Stderr);
@@ -85,7 +85,7 @@ public sealed class DeployedLibrariesCommandTests
 
         CliRun run;
         using (new FileStream(deployed, FileMode.Open, FileAccess.Read, FileShare.None))
-            run = Test(folder, [], "--", Path.Combine(folder, "VsFar", "VsFar.csproj"), "--no-build");
+            run = TestBuilt(folder, [], "--", Path.Combine(folder, "VsFar", "VsFar.csproj"));
 
         Assert.AreEqual(Proven, run.Verdict(VsFar), run.Stdout + run.Stderr);
         Assert.AreNotEqual(0, run.ExitCode, run.Stdout + run.Stderr);

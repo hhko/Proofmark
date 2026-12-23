@@ -31,4 +31,17 @@ internal static class HarnessEntry
         ArgumentException.ThrowIfNullOrEmpty(session);
         TestCommand.Seal(results, session);
     }
+
+    /// <summary>
+    /// 이미 빌드한 출력을 다시 빌드하지 않고 proofmark test처럼 돌려 봉인하고 판정한다(#188). proofmark test는 <c>--no-build</c>를 거부하지만, 한 번 빌드한
+    /// 솔루션을 여러 번 돌리는 테스트는 매번 빌드할 까닭이 없다. 인자는 명령 이름을 뺀 test의 것과 같고, <c>--no-build</c>는 이 길에서만 더한다. 빌드하지 않아
+    /// 빌드 기록이 없으므로 지금의 소스에서 나왔는지는 보지 않는다(<see cref="ThisBuild"/>). 그 밖의 거부와 판정은 proofmark test와 같다.
+    /// </summary>
+    public static int TestBuilt(IReadOnlyList<string> arguments, TextWriter stdout, TextWriter stderr)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+        ArgumentNullException.ThrowIfNull(stdout);
+        ArgumentNullException.ThrowIfNull(stderr);
+        return Program.TestOptionsOf(arguments, stderr, out var options) ?? TestCommand.Run(options with { Built = true }, stdout, stderr);
+    }
 }
