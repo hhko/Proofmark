@@ -11,6 +11,7 @@ public sealed class Proofmark.CoversAttribute : System.Attribute
     public string Requirement { get; }
 
 public sealed class Proofmark.Drawer
+    public void Assume([System.Diagnostics.CodeAnalysis.DoesNotReturnIf(false)] bool condition)
     public T Draw<T>(Proofmark.Gen<T> gen)
 
 public static class Proofmark.Gen

@@ -294,11 +294,11 @@ internal static class Harness
     /// "stubs"는 통과한 property가 거부한 엔진 stub 수와 전체 stub 수({"rejected": n, "total": m}), "notRejected"는 거부하지 못한 stub({"stub", "variant"})이다
     /// (초안 밖 가정, 테스트 에이전트: 관문을 켠 판정에서 통과한 항목에만 싣고, notRejected는 비면 싣지 않는다). "covers"는 [Covers]가 표시한
     /// 요구사항 ID다(#89). 컴파일할 때 정해지므로 결정적이다. 다시 실패하지 않은 실패에만 붙는 "reproduced"(Q484)는 여기 없다. 이 목록으로
-    /// 검사하는 Mixed에는 그런 실패가 없어, 있으면 잘못이다. 그 필드는 ReproducedTests가 본다.
+    /// 검사하는 Mixed에는 그런 실패가 없어, 있으면 잘못이다. 그 필드는 ReproducedTests가 본다. "inputs"와 "assertions"(#157)는 CheckedCountTests가 정한다.
     /// </summary>
     public static readonly HashSet<string> AllowedFields =
     [
-        with(StringComparer.Ordinal), "id", "covers", "verdict", "stubs", "notRejected", "counterexample", "exception", "replay", "signature", "stale", "seed",
+        with(StringComparer.Ordinal), "id", "covers", "verdict", "stubs", "notRejected", "inputs", "assertions", "counterexample", "exception", "replay", "signature", "stale", "seed",
     ];
 
     /// <summary>ID 목록에 있지만 이 빌드의 결과가 없는 property의 판정(남은 작업).</summary>

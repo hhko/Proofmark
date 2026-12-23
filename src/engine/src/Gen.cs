@@ -2,6 +2,7 @@
 // 생성기가 선택 기록에서 값을 만드는 방식(0이 가장 단순한 값, 리스트는 원소마다 "더 넣을까")은
 // ADR 0003과 그 실험의 설계 노트만 보고 썼다. 원본 소스는 열지 않았다. 원본과의 비교는 Gen.similarity.md에 있다.
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using Proofmark.Choices;
 
 namespace Proofmark;
@@ -118,6 +119,13 @@ public sealed class Drawer
         if (depth == 0) shown?.Add(ValueText.Of(value));
         return value;
     }
+
+    /// <summary>Discards the case without failing it if <paramref name="condition"/> is <see langword="false"/>; a discarded case is not counted as checked.</summary>
+    /// <remarks>
+    /// 뽑은 입력이 조건에 맞지 않으면 그 사례를 버린다(실패가 아니다). 버린 사례는 검사한 수에 들지 않고, 본문이나 단언이 그 신호를 잡아도 버린 것이다.
+    /// 여러 값의 관계처럼 <see cref="Gen{T}.Where"/>로 쓰기 어려운 조건에 쓴다.
+    /// </remarks>
+    public void Assume([DoesNotReturnIf(false)] bool condition) => throw new NotImplementedException();
 
     internal ulong Choose(ulong max, Func<SplitMix64, ulong>? sample = null) => source.Choose(lane, max, sample);
 

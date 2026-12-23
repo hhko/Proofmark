@@ -38,9 +38,9 @@ public sealed class CoversTests
         CollectionAssert.AreEqual(expected, CoversOf(run, SumId), $"{name}: the report shows the covers of the build.\n{run.Stdout}");
     });
 
-    /// <summary>[Covers]가 없으면 증명된 항목의 필드는 id, verdict, stubs뿐이다.</summary>
+    /// <summary>[Covers]가 없으면 증명된 항목의 필드는 id, verdict, stubs, 검사한 수(inputs), 단언에 닿았는지(assertions)뿐이다(#157).</summary>
     [TestMethod]
-    public void Without_covers_the_entry_holds_only_the_verdict_and_the_stubs() => WithRepository((results, project) =>
+    public void Without_covers_the_entry_holds_only_the_verdict_and_what_backs_it() => WithRepository((results, project) =>
     {
         using var built = Compile(Impl, Covered(), SumId);
 
@@ -48,6 +48,6 @@ public sealed class CoversTests
 
         Assert.AreEqual(Proven, run.Verdict(SumId), run.Stdout);
         Assert.AreEqual(0, run.ExitCode);
-        CollectionAssert.AreEqual((string[])["id", "verdict", "stubs"], run.FieldsOf(SumId), run.Stdout);
+        CollectionAssert.AreEqual((string[])["id", "verdict", "stubs", "inputs", "assertions"], run.FieldsOf(SumId), run.Stdout);
     });
 }

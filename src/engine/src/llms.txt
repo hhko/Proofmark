@@ -17,6 +17,8 @@ Public API of the Proofmark package. Each public type and member is listed with 
   Draws values from generators, one at a time, inside the body of a property or of `Gen.Compose<T>`.
 - `public T Draw<T>(Gen<T> gen)`
   Draws one value from `gen`.
+- `public void Assume([DoesNotReturnIf(false)] bool condition)`
+  Discards the case without failing it if `condition` is `false`; a discarded case is not counted as checked.
 
 ## Proofmark.Gen
 

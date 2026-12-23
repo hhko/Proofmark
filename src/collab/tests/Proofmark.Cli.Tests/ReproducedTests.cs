@@ -86,7 +86,7 @@ public sealed partial class ReproducedTests
         Assert.AreEqual(steady.Run.Stdout, once.Run.Stdout.Replace(",\n      \"reproduced\": false", "", StringComparison.Ordinal));
     }
 
-    /// <summary>늘 실패하는 실패의 결과 파일과 리포트는 이 기능 전과 글자 하나 다르지 않다.</summary>
+    /// <summary>늘 실패하는 실패의 결과 파일과 리포트에는 "reproduced"가 없다. 결과 파일에 수(#157)를 어디에 적는지는 정하지 않는다.</summary>
     [TestMethod]
     [DataRow(false, DisplayName = "Check")]
     [DataRow(true, DisplayName = "CheckAsync")]
@@ -102,6 +102,11 @@ public sealed partial class ReproducedTests
                 {
                   "id": "{{Id}}",
                   "verdict": "failed",
+                  "inputs": {
+                    "requested": {{PropertyOptions.DefaultExamples}},
+                    "checked": {{failure.Case + 1}},
+                    "discarded": 0
+                  },
                   "counterexample": [
                     "1000"
                   ],
@@ -113,7 +118,7 @@ public sealed partial class ReproducedTests
             }
 
             """.ReplaceLineEndings("\n"), run.Stdout);
-        Assert.EndsWith($$""","outcome":"failed","assertion":true,"counterexample":["1000"],"exception":"Microsoft.VisualStudio.TestTools.UnitTesting.AssertFailedException","replay":"{{failure.ReplayToken}}","signature":"{{failure.Signature}}"}""" + "\n", result);
+        Assert.Contains($$""","outcome":"failed","assertion":true,"counterexample":["1000"],"exception":"Microsoft.VisualStudio.TestTools.UnitTesting.AssertFailedException","replay":"{{failure.ReplayToken}}","signature":"{{failure.Signature}}" """.TrimEnd(), result);
     }
 
     /// <summary>

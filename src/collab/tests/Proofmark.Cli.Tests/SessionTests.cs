@@ -489,7 +489,7 @@ public sealed class SessionTests
     {
         using var build = Build.Of([PassingP]);
         RunIn(Awkward, build, directory);
-        const string Entry = """
+        var entry = """
               "properties": [
                 {
                   "id": "Sample.Session.P",
@@ -497,25 +497,37 @@ public sealed class SessionTests
                   "stubs": {
                     "rejected": 0,
                     "total": 0
-                  }
+                  },
+                  "inputs": {
+                    "requested": $EXAMPLES$,
+                    "checked": $EXAMPLES$,
+                    "discarded": 0
+                  },
+                  "assertions": "none"
                 }
               ]
             }
 
-            """;
-        const string GatesOffEntry = """
+            """.ReplaceLineEndings("\n").Replace("$EXAMPLES$", $"{PropertyOptions.DefaultExamples}", StringComparison.Ordinal);
+        var gatesOffEntry = """
               "properties": [
                 {
                   "id": "Sample.Session.P",
-                  "verdict": "not-proven"
+                  "verdict": "not-proven",
+                  "inputs": {
+                    "requested": $EXAMPLES$,
+                    "checked": $EXAMPLES$,
+                    "discarded": 0
+                  },
+                  "assertions": "none"
                 }
               ]
             }
 
-            """;
+            """.ReplaceLineEndings("\n").Replace("$EXAMPLES$", $"{PropertyOptions.DefaultExamples}", StringComparison.Ordinal);
 
-        Assert.AreEqual("{\n  \"session\": \"run 42/attempt \\\"1\\\" \\\\ 주문 é\",\n" + Entry.ReplaceLineEndings("\n"), ReportIn(directory, Awkward).Stdout);
-        Assert.AreEqual("{\n  \"session\": \"run 42/attempt \\\"1\\\" \\\\ 주문 é\",\n  \"gates\": \"off\",\n" + GatesOffEntry.ReplaceLineEndings("\n"),
+        Assert.AreEqual("{\n  \"session\": \"run 42/attempt \\\"1\\\" \\\\ 주문 é\",\n" + entry, ReportIn(directory, Awkward).Stdout);
+        Assert.AreEqual("{\n  \"session\": \"run 42/attempt \\\"1\\\" \\\\ 주문 é\",\n  \"gates\": \"off\",\n" + gatesOffEntry,
             ReportIn(directory, Awkward, "--no-gates").Stdout);
     });
 

@@ -939,7 +939,7 @@
 **관계**
 
 - 이슈와 PR: [#187](https://github.com/hhko/Proofmark/issues/187)
-- 인용한 파일: [`src/collab/src/Evidence.cs`](../../src/collab/src/Evidence.cs), [`src/collab/tests/Proofmark.Cli.Tests/Harness.cs`](../../src/collab/tests/Proofmark.Cli.Tests/Harness.cs), [`src/collab/tests/Proofmark.Cli.Tests/KeptResultsTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/KeptResultsTests.cs), [`src/engine/src/ResultFiles.cs`](../../src/engine/src/ResultFiles.cs)
+- 인용한 파일: [`src/collab/src/Evidence.cs`](../../src/collab/src/Evidence.cs), [`src/collab/tests/Proofmark.Cli.Tests/CheckedCountTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/CheckedCountTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/Harness.cs`](../../src/collab/tests/Proofmark.Cli.Tests/Harness.cs), [`src/collab/tests/Proofmark.Cli.Tests/KeptResultsTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/KeptResultsTests.cs), [`src/engine/src/ResultFiles.cs`](../../src/engine/src/ResultFiles.cs)
 
 [색인으로](README.md)
 
@@ -997,6 +997,7 @@
 **관계**
 
 - 이슈와 PR: [#157](https://github.com/hhko/Proofmark/issues/157)
+- 인용한 파일: [`src/collab/tests/Proofmark.Cli.Tests/CheckedCountTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/CheckedCountTests.cs)
 
 [색인으로](README.md)
 

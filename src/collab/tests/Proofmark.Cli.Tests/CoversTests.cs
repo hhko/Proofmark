@@ -91,7 +91,13 @@ public sealed class CoversTests
                   "stubs": {
                     "rejected": 0,
                     "total": 0
-                  }
+                  },
+                  "inputs": {
+                    "requested": $EXAMPLES$,
+                    "checked": $EXAMPLES$,
+                    "discarded": 0
+                  },
+                  "assertions": "none"
                 },
                 {
                   "id": "Sample.Covers.None",
@@ -99,12 +105,18 @@ public sealed class CoversTests
                   "stubs": {
                     "rejected": 0,
                     "total": 0
-                  }
+                  },
+                  "inputs": {
+                    "requested": $EXAMPLES$,
+                    "checked": $EXAMPLES$,
+                    "discarded": 0
+                  },
+                  "assertions": "none"
                 }
               ]
             }
 
-            """.ReplaceLineEndings("\n"), run.Stdout);
+            """.ReplaceLineEndings("\n").Replace("$EXAMPLES$", $"{PropertyOptions.DefaultExamples}", StringComparison.Ordinal), run.Stdout);
     }
 
     /// <summary>결과 파일이 covers를 싣고, 리포트는 결과 파일의 covers를 그대로 옮긴다. [Covers]가 없으면 둘 다 covers가 없다.</summary>
@@ -290,9 +302,9 @@ public sealed class CoversTests
             CollectionAssert.AreEqual(covers, CoversOf(run.Entry(id)), $"{id}:\n{run.Stdout}");
         foreach (var id in MixedVerdicts.Keys.Where(id => !MixedCovers.ContainsKey(id)))
             Assert.IsNull(CoversOf(run.Entry(id)), id);
-        CollectionAssert.AreEqual((string[])["id", "covers", "verdict", "counterexample", "exception", "replay", "signature"],
+        CollectionAssert.AreEqual((string[])["id", "covers", "verdict", "inputs", "counterexample", "exception", "replay", "signature"],
             run.Entry("Sample.Report.Failing").EnumerateObject().Select(p => p.Name).ToList(), run.Stdout);
-        CollectionAssert.AreEqual((string[])["id", "covers", "verdict"],
+        CollectionAssert.AreEqual((string[])["id", "covers", "verdict", "inputs"],
             run.Entry("Sample.Report.NothingChecked").EnumerateObject().Select(p => p.Name).ToList(), run.Stdout);
     }
 
@@ -495,7 +507,13 @@ public sealed class CoversTests
                   "stubs": {
                     "rejected": 0,
                     "total": 0
-                  }
+                  },
+                  "inputs": {
+                    "requested": $EXAMPLES$,
+                    "checked": $EXAMPLES$,
+                    "discarded": 0
+                  },
+                  "assertions": "none"
                 }
               ]
             }
@@ -518,7 +536,7 @@ public sealed class CoversTests
                 }
             });
 
-            Assert.AreEqual(Expected.ReplaceLineEndings("\n"), stdout, $"{culture} x{parallelism} reverse={reverse}");
+            Assert.AreEqual(Expected.ReplaceLineEndings("\n").Replace("$EXAMPLES$", $"{PropertyOptions.DefaultExamples}", StringComparison.Ordinal), stdout, $"{culture} x{parallelism} reverse={reverse}");
         }
     }
 
