@@ -19,9 +19,12 @@
     선택 기록 같은 내부 형식을 엔진 테스트가 직접 검사한다. 출시하는 Release 빌드는 internal을 어느 어셈블리에도 열지 않는다(Q394).
     InternalsVisibleTo는 이름만 보므로, 그 이름의 사용자 어셈블리가 ID를 직접 받는 internal 진입점으로 증거를 위조할 수 있다.
     결과 폴더의 파일 형식(ResultFormat.cs)은 CLI가 링크한 소스로 함께 쓴다.
+    CLI 테스트와 verdict 테스트의 작업대는 메모리에서 불러온 앱이 함께 실은 어셈블리를 internal 이음매(DeployedLibraries.Declare)로 알린다(Q516).
   -->
   <ItemGroup Condition="'$(Configuration)' != 'Release'">
     <InternalsVisibleTo Include="Proofmark.Tests" />
+    <InternalsVisibleTo Include="Proofmark.Cli.Tests" />
+    <InternalsVisibleTo Include="Proofmark.Verdict.Tests" />
   </ItemGroup>
 
   <ItemGroup>

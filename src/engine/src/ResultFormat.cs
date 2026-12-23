@@ -1,7 +1,13 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 
+// CLI는 이 파일을 링크해 제 네임스페이스로 컴파일한다. 엔진과 CLI가 모두 internal을 여는 테스트 어셈블리에서 두 형식이 같은 이름으로 겹치지 않게 하려는 것이다.
+#if PROOFMARK_CLI
+namespace Proofmark.Cli;
+#else
 namespace Proofmark;
+#endif
 
 /// <summary>
 /// 결과 폴더의 파일 형식 중 쓰는 쪽(엔진)과 읽는 쪽(CLI)이 함께 쓰는 정의와, red 기록의 형식(CLI가 쓰고 읽는다). 엔진이 소유하고, CLI는 이 파일을 링크한 소스로 컴파일한다.
@@ -67,9 +73,57 @@ internal static class ResultFormat
         if (readable.Length > 0 && readable[0] == '.') readable[0] = '_';
         var first = readable.ToString().Split('.')[0];
         if (IsReservedOnWindows(first)) readable.Insert(first.Length, '_');
-        var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key)))[..HashDigits];
-        return readable.Append('.').Append(hash).ToString();
+        return readable.Append('.').Append(Hash(key)).ToString();
     }
+
+    static string Hash(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..HashDigits];
+
+    /// <summary>
+    /// 파일 이름에 드러내는 세션: 's'와 세션의 해시. 망가진 파일도 어느 세션의 것인지 열지 않고 안다(#187). 's'는 16진수가 아니므로 키의 해시와 헷갈리지
+    /// 않는다. 파일 안의 "session"이 원본이고, 이름은 열어 볼 파일을 고르는 데에만 쓴다.
+    /// </summary>
+    public static string SessionTag(string session) => SessionMark + Hash(session);
+
+    const string SessionMark = "s";
+
+    /// <summary>
+    /// 결과 폴더에서 키 하나의 파일 이름: 몸통, 세션이 있으면 <see cref="SessionTag"/>, 번호, 꼬리를 점으로 잇는다. 프로세스마다 제 파일을 쓰므로(#187) 한 키의
+    /// 파일이 여럿일 수 있다. 번호는 세션을 넘어 이어지고 1은 적지 않는다.
+    /// </summary>
+    public static string FileName(string key, string? session, int number, string suffix) =>
+        Stem(key) + (session is null ? "" : "." + SessionTag(session)) + (number == 1 ? "" : "." + number.ToString(CultureInfo.InvariantCulture)) + suffix;
+
+    /// <summary><see cref="FileName"/>이 붙인 것을 나눈다: 몸통, 세션(<see cref="SessionTag"/>, 없으면 null), 번호(없으면 1).</summary>
+    public static (string Stem, string? Session, int Number) PartsOf(string fileName, string suffix)
+    {
+        var (rest, last) = SplitLast(fileName[..^suffix.Length]);
+        if (last.Length < HashDigits && int.TryParse(last, NumberStyles.None, CultureInfo.InvariantCulture, out var number)) fileName = rest + suffix;
+        else number = 1;
+        (rest, last) = SplitLast(fileName[..^suffix.Length]);
+        return last.Length == SessionMark.Length + HashDigits && last.StartsWith(SessionMark, StringComparison.Ordinal) ? (rest, last, number) : (fileName[..^suffix.Length], null, number);
+    }
+
+    /// <summary>
+    /// 결과 폴더에서 세션 하나의 봉인 파일 이름: <see cref="SessionTag"/>와 꼬리 <c>.sealed</c>(Q507). proofmark test가 dotnet test를 마친 뒤 만들고, 내용은
+    /// 세션 값(UTF-8)과 줄바꿈이다. 봉인이 있으면 엔진은 그 세션에 아무것도 더하지 않고, report --session은 그 세션만 다시 판정한다. 목록과 결과의 꼬리가 아니므로
+    /// 읽는 쪽이 결과로 열지 않는다.
+    /// </summary>
+    public static string SealName(string session) => SessionTag(session) + SealSuffix;
+
+    /// <summary>봉인 파일 이름의 꼬리.</summary>
+    public const string SealSuffix = ".sealed";
+
+    /// <summary>세션 <paramref name="session"/>을 결과 폴더 <paramref name="folder"/>에 봉인했는지. 세션이 없으면 봉인도 없다.</summary>
+    public static bool Sealed(string folder, string? session) => session is not null && File.Exists(Path.Combine(folder, SealName(session)));
+
+    /// <summary>
+    /// 파일 하나를 바꿔 넣기 전에 쓰는 임시 파일의 이름: 그 경로, 점, 무작위 16진수 16자리, <c>.tmp</c>. 이름 한도가 143바이트인 파일 시스템(eCryptfs)에서도
+    /// 가장 긴 결과 파일 이름(읽을 부분 64자, 키 해시, 세션, 두 자리 번호, 꼬리)에 붙어 135바이트다.
+    /// </summary>
+    public static string Temporary(string path) => path + "." + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8)) + ".tmp";
+
+    /// <summary>마지막 점의 앞과 뒤. 점이 없으면 앞은 비고 뒤가 전부다.</summary>
+    static (string Front, string Last) SplitLast(string name) => name.LastIndexOf('.') is >= 0 and var dot ? (name[..dot], name[(dot + 1)..]) : ("", name);
 
     static bool IsReservedOnWindows(string name) =>
         name.ToUpperInvariant() is "CON" or "PRN" or "AUX" or "NUL"

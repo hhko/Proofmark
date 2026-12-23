@@ -289,7 +289,7 @@ public sealed class TestCommandTests
     /// 임시 폴더의 작은 사용자 저장소: src/Shop(제품, -p:Stub=true면 stub)과 tests/Shop.Tests(MSTest, property 둘). 제품을 따로 두어야 stub에서 구현으로
     /// 바꿔도 property의 코드 해시가 그대로라 red 기록이 이어진다.
     /// </summary>
-    static class Repository
+    internal static class Repository
     {
         /// <summary>
         /// 저장소를 만들고 테스트 프로젝트 폴더를 돌려준다. <paramref name="implementationInTests"/>면 제품 프로젝트 없이 Order.cs를 테스트 프로젝트에 둔다(#143).

@@ -244,7 +244,7 @@
 - [Q384](evidence.md#q384) 결과 파일의 기본 위치와 지난 결과 판정 (일부 바뀜: [Q387](evidence.md#q387))
 - [Q385](release.md#q385) CLI 패키지의 이름과 내는 시점
 - [Q386](docs.md#q386) 셸에 상관없는 재현 명령
-- [Q387](evidence.md#q387) 이번 실행의 결과만 증거로 세기
+- [Q387](evidence.md#q387) 이번 실행의 결과만 증거로 세기 (일부 바뀜: [Q504](evidence.md#q504))
 - [Q388](evidence.md#q388) 돌지 않은 어셈블리의 결과는 #52에서
 - [Q389](diagnostics.md#q389) 생성 코드 밖의 숨긴 진입점 호출 금지
 - [Q390](evidence.md#q390) 결과 폴더에 쓸 수 없을 때의 처리
@@ -294,7 +294,6 @@
 - [Q436](measurement.md#q436) 실제 xUnit과 MSTest로 결정성 재기
 - [Q437](engine.md#q437) async void를 세는 문맥의 책임 범위
 - [Q439](evidence.md#q439) 이번 세션의 결과만 증거로 세기
-- [Q441](evidence.md#q441) 나눠 돌린 실행의 판정 단위
 - [Q442](evidence.md#q442) 분석기를 끈 빌드의 결과 거부
 - [Q443](engine.md#q443) async void 자신의 예외만 잡기
 - [Q444](evidence.md#q444) proofmark test가 이번 실행을 연다
@@ -336,6 +335,9 @@
 - [Q486](github.md#q486) 에이전트가 위임으로 정한 결정을 메인테이너가 병합 전에 보게 할까?
 - [Q487](repository.md#q487) 인터뷰 기록의 원본을 출시 전에 만들기
 - [Q488](release.md#q488) 출시 파일을 버전마다 폴더에 두기
+- [Q489](evidence.md#q489) 한 세션의 실패는 남는다
+- [Q490](cli.md#q490) 돌지 않은 property도 리포트에
+- [Q491](evidence.md#q491) 결과가 여럿이면 가장 나쁜 것
 - [Q494](evidence.md#q494) red 기록이 덮는 범위
 - [Q495](evidence.md#q495) 적게 검사한 통과
 - [Q496](evidence.md#q496) 기록한 반례의 재확인
@@ -346,6 +348,12 @@
 - [Q501](docs.md#q501) 함께 싣는 한국어는 전체를 1:1로
 - [Q502](repository.md#q502) CI에서 커버리지를 재고 합격선은 두지 않는다
 - [Q503](repository.md#q503) README에 커버리지 뱃지를 둔다
+- [Q504](evidence.md#q504) 한 세션 안의 여러 실행
+- [Q505](evidence.md#q505) 라이브러리의 ID 얻기
+- [Q507](evidence.md#q507) 봉인한 세션
+- [Q508](evidence.md#q508) 라이브러리 목록의 키
+- [Q511](evidence.md#q511) 나눠 돌린 CI의 판정
+- [Q516](evidence.md#q516) 실을 수 있는 라이브러리의 원본
 
 바뀌거나 거둔 결정:
 
@@ -383,6 +391,7 @@
 - [Q434](measurement.md#q434) 병렬과 순서 섞기를 장비 안에서 흉내 (바뀜, 지금은 [Q436](measurement.md#q436))
 - [Q438](engine.md#q438) async void를 본 사례의 콜백 예외 삼키기 (바뀜, 지금은 [Q443](engine.md#q443))
 - [Q440](evidence.md#q440) 세션 없는 리포트는 로컬 보기 (바뀜, 지금은 [Q444](evidence.md#q444))
+- [Q441](evidence.md#q441) 나눠 돌린 실행의 판정 단위 (바뀜, 지금은 [Q511](evidence.md#q511))
 - [Q465](release.md#q465) 측정 기록과 출시 노트의 일괄 병합 (거둠)
 - [Q466](github.md#q466) #128과 #135를 에이전트가 병합할지 (거둠)
 

@@ -118,7 +118,10 @@ public sealed class ThreeCaseTests
         Assert.AreEqual(2, withoutRejection.ExitCode);
     });
 
-    /// <summary>따로 띄운 CLI도 세 사례를 같은 종료 코드로 알린다. CI는 이 프로세스의 종료 코드로 막는다.</summary>
+    /// <summary>
+    /// 따로 띄운 CLI도 세 사례를 같은 종료 코드로 알린다. CI는 이 프로세스의 종료 코드로 막는다. Q507(수정): report는 봉인한 세션만 다시 판정하고 0을 내지
+    /// 않으므로, 작업대의 세션을 봉인한 뒤 red 다음 green도 2다. 0은 proofmark test 한 번만 낸다.
+    /// </summary>
     [TestMethod]
     [Timeout(300_000, CooperativeCancellation = true)]
     public void CLI_process_exits_with_the_code_of_each_case()
@@ -127,7 +130,7 @@ public sealed class ThreeCaseTests
                  [
                      ("pass without red", Impl, SumBody, false, 2),
                      ("no case checked", Impl, "d => d.Draw(Gen.Int(0, 9).Where(_ => false))", false, 1),
-                     ("red then green", Impl, SumBody, true, 0),
+                     ("red then green", Impl, SumBody, true, 2),
                  ])
         {
             WithRepository((results, project) =>
@@ -141,7 +144,8 @@ public sealed class ThreeCaseTests
                 using var build = Of(product, (SumId, body));
                 build.RunInto(results.FullName);
 
-                var (exitCode, stdout, stderr) = CliProcess(["report", "--results", results.FullName, "--project", project.FullName, "--session", Session]);
+                Seal(results.FullName, SessionOf(results.FullName));
+                var (exitCode, stdout, stderr) = CliProcess(["report", "--results", results.FullName, "--project", project.FullName, "--session", SessionOf(results.FullName)]);
 
                 Assert.AreEqual(expected, exitCode, $"{name}: {System.Text.Encoding.UTF8.GetString(stdout)}\n{stderr}");
             });
