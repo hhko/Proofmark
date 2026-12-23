@@ -291,7 +291,7 @@ internal static class Harness
 
     /// <summary>
     /// 리포트 항목에 올 수 있는 필드: 결정적인 값만(`ADR 0025`의 실패 메시지). #226(`ADR draft-evidence-by-rejection`)으로 "red"(red 기록의 상태)는 없어졌다.
-    /// "stubs"는 통과한 property가 거부한 엔진 stub 수와 전체 stub 수({"rejected": n, "total": m}), "notRejected"는 거부하지 못한 stub({"stub", "variant"})이다
+    /// "stubs"는 통과한 property가 거부한 엔진 stub 수와 전체 stub 수({"rejected": n, "total": m}), "notRejected"는 거부하지 못한 stub({"stub", "variant", "reason", "exception"})이다
     /// (초안 밖 가정, 테스트 에이전트: 관문을 켠 판정에서 통과한 항목에만 싣고, notRejected는 비면 싣지 않는다). "covers"는 [Covers]가 표시한
     /// 요구사항 ID다(#89). 컴파일할 때 정해지므로 결정적이다. 다시 실패하지 않은 실패에만 붙는 "reproduced"(Q484)는 여기 없다. 이 목록으로
     /// 검사하는 Mixed에는 그런 실패가 없어, 있으면 잘못이다. 그 필드는 ReproducedTests가 본다.

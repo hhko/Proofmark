@@ -190,43 +190,45 @@ public sealed class RepeatedFailureTests
         AppContext.SetData("proofmark-test-cancel-at", cancelAt);
     }
 
+    /// <summary>취소 사례의 property. 뽑은 값이 제품의 Limit 이상이면 단언으로 실패하고, 정한 호출에서 취소한다.</summary>
+    const string CancelledId = "Sample.Verdict.Cancelled";
+    const string CancelledSource = """
+            [Proposition(Id = "Sample.Verdict.Cancelled")]
+            public static async Task P0() => await Prop.CheckAsync((d, cancellation) =>
+            {
+                var x = d.Draw(Gen.Int(0, 1_000_000));
+                Hooks.Drawn.Add(x.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                if (Hooks.Count()) Hooks.Cancel.Cancel();
+                if (x < Product.Limit()) return Task.CompletedTask;
+                if (cancellation.IsCancellationRequested && AppContext.GetData("proofmark-test-stops") is true) cancellation.ThrowIfCancellationRequested();
+                Assert.Fail("too big");
+                return Task.CompletedTask;
+            }, null, Hooks.Cancel.Token);
+
+        """;
+    const string CancelledLimit = "public static int Limit() => 1000;";
+
     /// <summary>
     /// 취소와 거부. 반복이 끝나기 전에 취소된 stub의 실패는 다시 실패하는지 확인하지 못했으므로 거부가 아니다. 반복이 취소 뒤에도 같은 방식으로
-    /// 실패했으면 확인한 것이므로 거부다. 몇 번째 호출이 반복인지는 취소하지 않은 stub 실행에서 센다. 같은 stub 제품을 구현으로 돌린 실행은 취소돼도
-    /// 실패로 남고, 다시 실패하지 않았다고 표시하지 않는다.
+    /// 실패했으면 확인한 것이므로 거부다. stub 실행은 첫 실패에서 멈추고 줄이지 않으므로(<c>StubRunCostTests</c>) 반복은 첫 실패 바로 다음 호출이다.
+    /// 같은 stub 제품을 구현으로 돌린 실행은 취소돼도 실패로 남고, 다시 실패하지 않았다고 표시하지 않는다. 축소 도중의 취소는 구현 실행에만 있으므로
+    /// <see cref="Implementation_failure_cancelled_while_shrinking_stays_failed_and_unmarked"/>가 본다.
     /// </summary>
     [TestMethod]
     [DataRow("failing case", false)]
-    [DataRow("shrinking", false)]
     [DataRow("repeat that stops", false)]
     [DataRow("repeat that fails again", true)]
     [DataRow("replayed case", false)]
     public void Stub_failure_cancelled_before_its_repeat_ends_is_not_a_rejection(string when, bool rejects) => WithRepository((results, project) =>
     {
-        const string Id = "Sample.Verdict.Cancelled";
-        const string Source = """
-                [Proposition(Id = "Sample.Verdict.Cancelled")]
-                public static async Task P0() => await Prop.CheckAsync((d, cancellation) =>
-                {
-                    var x = d.Draw(Gen.Int(0, 1_000_000));
-                    Hooks.Drawn.Add(x.ToString(System.Globalization.CultureInfo.InvariantCulture));
-                    if (Hooks.Count()) Hooks.Cancel.Cancel();
-                    if (x < Product.Limit()) return Task.CompletedTask;
-                    if (cancellation.IsCancellationRequested && AppContext.GetData("proofmark-test-stops") is true) cancellation.ThrowIfCancellationRequested();
-                    Assert.Fail("too big");
-                    return Task.CompletedTask;
-                }, null, Hooks.Cancel.Token);
-
-            """;
-        const string Limit = "public static int Limit() => 1000;";
-        using var build = Compile("public static int Limit() => int.MaxValue;", [(Sample.DefaultPath, Props(Source, CancelHooks))], [Id]);
+        using var build = Compile("public static int Limit() => int.MaxValue;", [(Sample.DefaultPath, Props(CancelledSource, CancelHooks))], [CancelledId]);
         string token;
         int found, calls;
         var scratch = NewDirectory();
         try
         {
             ResetCases(null);
-            var plain = build.RunStubInto(scratch.FullName, "default", StubImage(Limit))[Id] as PropertyFailedException;
+            var plain = build.RunStubInto(scratch.FullName, "default", StubImage(CancelledLimit))[CancelledId] as PropertyFailedException;
             token = plain!.ReplayToken!;
             calls = (int)AppContext.GetData("proofmark-test-cases")!;
             found = ((List<string>)AppContext.GetData("proofmark-test-drawn")!).FindIndex(x => int.Parse(x, System.Globalization.CultureInfo.InvariantCulture) >= 1000) + 1;
@@ -236,28 +238,28 @@ public sealed class RepeatedFailureTests
             Delete(scratch);
         }
 
-        Assert.IsGreaterThan(found + 2, calls, "Precondition: the failure shrinks in several steps, so a run cancelled right after the failing case is still shrinking.");
-        var cancelAt = when switch { "failing case" => found, "replayed case" => 1, "shrinking" => found + 1, _ => calls };
+        Assert.AreEqual(found + 1, calls, "Precondition: the stub run stops at its first failure and repeats it once without shrinking, so the call after the failing case is the repeat.");
+        var cancelAt = when switch { "failing case" => found, "replayed case" => 1, _ => calls };
         AppContext.SetData("proofmark-test-stops", when == "repeat that stops");
         ResetCases(null);
         Pass(build, results);
         DeclareStubs(results.FullName, build, "default");
         ResetCases(cancelAt);
         Exception? outcome = null;
-        WithVariable(ReplayVariable, when == "replayed case" ? token : null, () => outcome = build.RunStubInto(results.FullName, "default", StubImage(Limit))[Id]);
+        WithVariable(ReplayVariable, when == "replayed case" ? token : null, () => outcome = build.RunStubInto(results.FullName, "default", StubImage(CancelledLimit))[CancelledId]);
         var drawn = string.Join(", ", (List<string>)AppContext.GetData("proofmark-test-drawn")!);
         Assert.IsInstanceOfType<PropertyFailedException>(outcome, "A failure that was found is not lost to the cancellation.");
         var run = Report(results.FullName, project.FullName);
 
-        Assert.AreEqual((rejects ? 1 : 0, 1), run.StubsOf(Id), $"Cancelled in the {when}: {drawn}\n{run.Stdout}");
+        Assert.AreEqual((rejects ? 1 : 0, 1), run.StubsOf(CancelledId), $"Cancelled in the {when}: {drawn}\n{run.Stdout}");
 
-        using var bug = Compile(Limit, [(Sample.DefaultPath, Props(Source, CancelHooks))], [Id]);
+        using var bug = Compile(CancelledLimit, [(Sample.DefaultPath, Props(CancelledSource, CancelHooks))], [CancelledId]);
         var bugScratch = NewDirectory();
         string bugToken;
         try
         {
             ResetCases(null);
-            bugToken = (bug.RunInto(bugScratch.FullName)[Id] as PropertyFailedException)!.ReplayToken!;
+            bugToken = (bug.RunInto(bugScratch.FullName)[CancelledId] as PropertyFailedException)!.ReplayToken!;
         }
         finally
         {
@@ -266,12 +268,47 @@ public sealed class RepeatedFailureTests
 
         using var cancelled = bug.Rerun();
         ResetCases(cancelAt);
-        WithVariable(ReplayVariable, when == "replayed case" ? bugToken : null, () => outcome = cancelled.RunInto(results.FullName)[Id]);
+        WithVariable(ReplayVariable, when == "replayed case" ? bugToken : null, () => outcome = cancelled.RunInto(results.FullName)[CancelledId]);
         Assert.IsInstanceOfType<PropertyFailedException>(outcome, "A failure that was found is not lost to the cancellation.");
         var plainRun = Report(results.FullName, project.FullName);
 
-        Assert.AreEqual("failed", plainRun.Verdict(Id), plainRun.Stdout);
+        Assert.AreEqual("failed", plainRun.Verdict(CancelledId), plainRun.Stdout);
         Assert.AreEqual(1, plainRun.ExitCode);
-        Assert.IsFalse(IsMarked(plainRun.Entry(Id)), $"The failure was not shown to pass either.\n{plainRun.Stdout}");
+        Assert.IsFalse(IsMarked(plainRun.Entry(CancelledId)), $"The failure was not shown to pass either.\n{plainRun.Stdout}");
+    });
+
+    /// <summary>
+    /// 구현 실행의 실패는 축소하는 도중에 취소돼도 그때까지 줄인 실패로 남는다: failed, 1, 다시 실패하지 않았다는 표시 없음. 예전에는 stub 실행의 "shrinking" 행이
+    /// 이것을 함께 봤지만 stub 실행은 이제 줄이지 않는다.
+    /// </summary>
+    [TestMethod]
+    public void Implementation_failure_cancelled_while_shrinking_stays_failed_and_unmarked() => WithRepository((results, project) =>
+    {
+        using var bug = Compile(CancelledLimit, [(Sample.DefaultPath, Props(CancelledSource, CancelHooks))], [CancelledId]);
+        int found, calls;
+        var scratch = NewDirectory();
+        try
+        {
+            ResetCases(null);
+            Assert.IsInstanceOfType<PropertyFailedException>(bug.RunInto(scratch.FullName)[CancelledId], "Precondition: the bug fails.");
+            calls = (int)AppContext.GetData("proofmark-test-cases")!;
+            found = ((List<string>)AppContext.GetData("proofmark-test-drawn")!).FindIndex(x => int.Parse(x, System.Globalization.CultureInfo.InvariantCulture) >= 1000) + 1;
+        }
+        finally
+        {
+            Delete(scratch);
+        }
+
+        Assert.IsGreaterThan(found + 2, calls, "Precondition: the failure shrinks in several steps, so a run cancelled right after the failing case is still shrinking.");
+        AppContext.SetData("proofmark-test-stops", false);
+        using var cancelled = bug.Rerun();
+        ResetCases(found + 1);
+        var outcome = cancelled.RunInto(results.FullName)[CancelledId];
+        Assert.IsInstanceOfType<PropertyFailedException>(outcome, "A failure that was found is not lost to the cancellation.");
+        var run = Report(results.FullName, project.FullName);
+
+        Assert.AreEqual("failed", run.Verdict(CancelledId), run.Stdout);
+        Assert.AreEqual(1, run.ExitCode);
+        Assert.IsFalse(IsMarked(run.Entry(CancelledId)), $"The failure was not shown to pass either.\n{run.Stdout}");
     });
 }

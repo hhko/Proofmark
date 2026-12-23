@@ -33,6 +33,10 @@ public sealed class EngineStubCommandTests
     const string UsesFile = "Shop.Tests.UsesFile";
     const string SetupThrows = "Shop.Tests.SetupThrows";
     const string Inside = "Shop.Tests.Inside";
+    const string Cached = "Shop.Tests.Cached";
+
+    /// <summary>Sum이 stub 위에서 돌면 이 폴더에 제 프로세스 ID의 파일을 만든다. stub 실행에 쓴 테스트 호스트의 수를 센다.</summary>
+    const string HostsVariable = "SHOP_STUB_HOSTS";
 
     /// <summary>
     /// stub 없이, red 기록 없이 구현을 한 번 돌린다. 판정마다 엔진이 stub(default, negative)을 만들어 다시 돌리므로:
@@ -40,8 +44,11 @@ public sealed class EngineStubCommandTests
     /// <item>두 stub을 모두 단언으로 거부한 property는 처음 돌린 그 실행에서 증명됨이고 2개 가운데 2개를 거부했다(Sum, UsesFile).</item>
     /// <item>테스트 프로젝트가 직접 참조하지 않은 제품 어셈블리(Shop.Pricing)도 stub이 된다. Basket의 생성자는 Shop.Domain에 있고 Shop.Pricing을 부른다.</item>
     /// <item>0에서도 참인 property(NonNegative)는 default를 거부하지 못해 증명 아님이고, 리포트가 default를 이름으로 댄다. 사람이라면 -1 stub을 골랐을 경우다.</item>
-    /// <item>제품에 닿지 않는 property(OwnArithmetic), 배포한 파일이 있는지만 단언하는 property(DeployedFile, #191), stub의 null에 준비 코드가 던지는
-    /// property(SetupThrows), 테스트 프로젝트 안의 구현을 부르는 property(Inside, #143)는 아무 stub도 거부하지 못한다.</item>
+    /// <item>제품에 닿지 않는 property(OwnArithmetic), 배포한 파일이 있는지만 단언하는 property(DeployedFile, #191), stub의 빈 문자열에 준비 코드가 던지는
+    /// property(SetupThrows), 테스트 프로젝트 안의 구현을 부르는 property(Inside, #143)는 아무 stub도 거부하지 못한다. 리포트와 표준 오류는 까닭을 가른다:
+    /// SetupThrows는 단언 전에 FormatException으로 끝났고(threw), 나머지는 stub에서 통과했다(passed).</item>
+    /// <item>stub이 둘이어도 이 테스트 앱에 더 띄운 테스트 호스트는 하나다(비용). 그래도 stub마다 따로 판정한다: 앞 stub의 답을 정적 필드에 담아 두는
+    /// property(Cached)는 default만 거부하고 negative는 거부하지 못한다. 앞 stub의 값이 남아 negative도 "거부"하면 틀린 증명됨이 나온다.</item>
     /// <item>배포한 파일을 읽어 쓰는 property(UsesFile)는 stub 실행에서도 그 파일을 본다. 못 보면 없는 파일의 예외라 거부가 아니고, 올바른 사용자가 막힌다.</item>
     /// <item>커밋한 옛 red 기록(NonNegative의 것)은 증명하지 않고, --record는 아무것도 쓰지 않는다. 판정은 --record가 있든 없든, 다시 돌려도 같다.</item>
     /// <item>사용자의 빌드 출력에 있는 제품 어셈블리는 바이트 그대로다.</item>
@@ -62,9 +69,11 @@ public sealed class EngineStubCommandTests
                 $$"""{"format": 1, "id": "{{NonNegative}}", "codeHash": "0123456789abcdef", "replay": "pm1-planted"}""" + "\n");
             var planted = Snapshot(Path.Combine(tests, ".proofmark"));
 
-            var first = RunCli("test", "--record", "--", "--project", tests);
+            var hosts = Directory.CreateDirectory(Path.Combine(root.FullName, "stub-hosts"));
+            CliRun first = null!;
+            WithVariable(HostsVariable, hosts.FullName, () => first = RunCli("test", "--record", "--", "--project", tests));
 
-            CollectionAssert.AreEquivalent(new[] { Sum, Basket, NonNegative, Own, DeployedFile, UsesFile, SetupThrows, Inside }, first.Ids, first.Stdout + first.Stderr);
+            CollectionAssert.AreEquivalent(new[] { Sum, Basket, NonNegative, Own, DeployedFile, UsesFile, SetupThrows, Inside, Cached }, first.Ids, first.Stdout + first.Stderr);
             Assert.AreEqual(2, first.ExitCode, first.Stdout + first.Stderr);
             foreach (var id in (string[])[Sum, Basket, UsesFile])
             {
@@ -75,12 +84,24 @@ public sealed class EngineStubCommandTests
             Assert.AreEqual(NotProven, first.Verdict(NonNegative), first.Stdout);
             Assert.AreEqual((1, 2), RejectionTests.Counts(first, NonNegative));
             CollectionAssert.AreEqual(new[] { EngineStubs.Default }, RejectionTests.NotRejected(first, NonNegative).Select(n => n.Stub).ToArray(), first.Stdout);
+            RejectionTests.AssertPassedThere(first, NonNegative, EngineStubs.Default);
             foreach (var id in (string[])[Own, DeployedFile, SetupThrows, Inside])
             {
                 Assert.AreEqual(NotProven, first.Verdict(id), $"{id}\n{first.Stdout}");
                 Assert.AreEqual((0, 2), RejectionTests.Counts(first, id), id);
                 CollectionAssert.AreEqual(new[] { EngineStubs.Default, EngineStubs.Negative }, RejectionTests.NotRejected(first, id).Select(n => n.Stub).ToArray(), id);
+                foreach (var stub in (string[])[EngineStubs.Default, EngineStubs.Negative])
+                {
+                    if (id == SetupThrows) RejectionTests.AssertThrewThere(first, id, stub, typeof(FormatException).FullName!);
+                    else RejectionTests.AssertPassedThere(first, id, stub);
+                }
             }
+
+            Assert.AreEqual(NotProven, first.Verdict(Cached), "A value kept from an earlier stub does not reject a later one.\n" + first.Stdout);
+            Assert.AreEqual((1, 2), RejectionTests.Counts(first, Cached), first.Stdout);
+            CollectionAssert.AreEqual(new[] { EngineStubs.Negative }, RejectionTests.NotRejected(first, Cached).Select(n => n.Stub).ToArray(), first.Stdout);
+            RejectionTests.AssertPassedThere(first, Cached, EngineStubs.Negative);
+            Assert.HasCount(1, Directory.GetFiles(hosts.FullName), "The two stubs ran in one more test host for this test app:\n" + string.Join("\n", Directory.GetFiles(hosts.FullName)));
 
             Assert.IsFalse(first.Properties.Any(p => p.GetProperty("verdict").GetString() == "failed"), "A failure in a stub run is no failure of the run.\n" + first.Stdout);
             foreach (var entry in first.Properties) Assert.IsFalse(entry.TryGetProperty("red", out _), "The report has no red field:\n" + first.Stdout);
@@ -163,12 +184,24 @@ public sealed class EngineStubCommandTests
             {
                 static string Prices => Path.Combine(AppContext.BaseDirectory, "prices.txt");
 
+                static int? kept;
+
                 [TestMethod, Proposition(Id = "Shop.Tests.Sum")]
                 public void Sum() => Prop.Check(d =>
                 {
                     var a = d.Draw(Gen.Int(1, 100));
                     var b = d.Draw(Gen.Int(1, 100));
+                    if (Environment.GetEnvironmentVariable("SHOP_STUB_HOSTS") is { Length: > 0 } hosts && Pricing.Add(1, 1) != 2)
+                        File.WriteAllText(Path.Combine(hosts, Environment.ProcessId.ToString(CultureInfo.InvariantCulture) + ".pid"), "stub");
                     Assert.AreEqual(a + b, Pricing.Add(a, b));
+                });
+
+                [TestMethod, Proposition(Id = "Shop.Tests.Cached")]
+                public void Kept_sum_is_not_zero() => Prop.Check(d =>
+                {
+                    var a = d.Draw(Gen.Int(1, 100));
+                    kept ??= Pricing.Add(1, 1);
+                    Assert.IsTrue(kept.Value != 0 && a > 0, "the kept sum is not zero");
                 });
 
                 [TestMethod, Proposition(Id = "Shop.Tests.Basket")]

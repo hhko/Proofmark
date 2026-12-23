@@ -51,6 +51,41 @@ public sealed class EngineStubsTests
             public static ValueTask<int> AddValue(int a, int b) => new(a + b);
             public static async ValueTask<long> WideValue(long a) { await Task.Yield(); return a; }
             public static IEnumerable<int> Count(int n) { for (var i = 0; i < n; i++) yield return i; }
+            public static List<int> Items(int n) => [n];
+            public static IReadOnlyList<int> ReadOnlyItems(int n) => [n];
+            public static IList<int> ListItems(int n) => [n];
+            public static ICollection<int> CollectionItems(int n) => [n];
+            public static IReadOnlyCollection<int> ReadOnlyCollectionItems(int n) => [n];
+            public static IEnumerable<int> Sequence(int n) => [n];
+            public static Dictionary<string, int> Table(int n) => new() { ["a"] = n };
+            public static IDictionary<string, int> TableView(int n) => new Dictionary<string, int> { ["a"] = n };
+            public static IReadOnlyDictionary<string, int> ReadOnlyTable(int n) => new Dictionary<string, int> { ["a"] = n };
+            public static HashSet<int> Set(int n) => [n];
+            public static string? MaybeName(int a) => a > 0 ? "n" + a : null;
+            public static Line MakeLine(int price) => new(price, 1);
+            public static Line? MaybeLine(int price) => price > 0 ? new(price, 1) : null;
+            public static Receipt MakeReceipt(int total) => new(total);
+            public static IRate Rate() => new FlatRate();
+            public static Shape MakeShape() => new Square();
+            public static Task<string> NameAsync(int a) => Task.FromResult("n" + a);
+            public static Task<List<int>> ItemsAsync(int n) => Task.FromResult<List<int>>([n]);
+            public static ValueTask<Line> LineValue(int price) => new(new Line(price, 1));
+        }
+
+        public sealed class Receipt(int total)
+        {
+            public int Total { get; } = total;
+            public string Note { get; } = "paid";
+        }
+
+        public abstract class Shape
+        {
+            public abstract int Sides();
+        }
+
+        public sealed class Square : Shape
+        {
+            public override int Sides() => 4;
         }
 
         public sealed class Account : System.IComparable<Account>
@@ -298,14 +333,60 @@ public sealed class EngineStubsTests
 
         Assert.AreEqual(0m, loaded.Call("Shop.Calc", "Price", 3m));
         Assert.AreEqual((nint)0, loaded.Call("Shop.Calc", "Native", (nint)3));
-        Assert.IsNull(loaded.Call("Shop.Calc", "Maybe", 3), "Nullable<int> is null in the default stub.");
-        Assert.IsNull(loaded.Call("Shop.Calc", "Name", 3), "A string is null in the default stub.");
-        Assert.IsNull(loaded.Call("Shop.Calc", "Pair", 3), "An array is null in the default stub.");
+        Assert.AreEqual(0, loaded.Call("Shop.Calc", "Maybe", 3), "Nullable<int> has the value 0 in the default stub, so .Value does not throw before an assertion.");
+        Assert.AreEqual("", loaded.Call("Shop.Calc", "Name", 3), "A string is empty in the default stub.");
+        Assert.AreEqual(0, ((int[])loaded.Call("Shop.Calc", "Pair", 3)!).Length, "An array is empty in the default stub.");
         Assert.AreEqual(default(DateTime), loaded.Call("Shop.Calc", "Epoch"));
         Assert.AreEqual(0, loaded.Call("Shop.Calc", "Add", 1, 2, 3), "Every overload is stubbed.");
         var first = loaded.Type("Shop.Calc").GetMethod("First")!;
         Assert.AreEqual(0, first.MakeGenericMethod(typeof(int)).Invoke(null, [5, 6]), "A generic method returns default(T).");
-        Assert.IsNull(first.MakeGenericMethod(typeof(string)).Invoke(null, ["a", "b"]));
+        Assert.IsNull(first.MakeGenericMethod(typeof(string)).Invoke(null, ["a", "b"]), "A generic T is default(T) whatever its argument: the stub cannot know it.");
+    }
+
+    /// <summary>
+    /// stub은 형식에 맞는 틀린 값을 돌려준다. null을 돌려주면 맞는 property도 단언 전에 NullReferenceException으로 끝나고, 그 예외는 거부가 아니라서 증명되지 않는다.
+    /// string은 "", 배열과 흔한 컬렉션 형식과 인터페이스는 빈 것, 만들 수 있는 클래스와 record는 필드가 모두 기본값인 객체(생성자와 필드 초기화는 돌지 않는다),
+    /// Task와 ValueTask는 그런 값으로 끝난 작업이다. 만들 수 없는 형식(다른 인터페이스, 추상 클래스)만 null이다. nullable로 표시한 반환(string?, Line?)도 같은
+    /// 값이다(초안 밖 가정: null을 돌려주면 null을 다루지 않는 맞는 property가 막히고, null이 아닌 값은 "없으면 null" property를 단언으로 거부한다). 두 stub이 같다.
+    /// </summary>
+    [TestMethod]
+    [DataRow(EngineStubs.Default)]
+    [DataRow(EngineStubs.Negative)]
+    public void Stubs_return_a_wrong_value_of_the_right_shape(string name)
+    {
+        using var loaded = new Loaded(Stub(name));
+
+        foreach (var method in (string[])["Items", "ReadOnlyItems", "ListItems", "CollectionItems", "ReadOnlyCollectionItems", "Sequence", "Count", "Table", "TableView", "ReadOnlyTable", "Set"])
+        {
+            var value = loaded.Call("Shop.Calc", method, 3);
+            Assert.IsNotNull(value, $"{name}: {method} returns an empty collection, not null.");
+            Assert.IsFalse(((System.Collections.IEnumerable)value).GetEnumerator().MoveNext(), $"{name}: {method} returns an empty collection.");
+        }
+
+        Assert.AreEqual("", loaded.Call("Shop.Calc", "Name", 3), name);
+        Assert.AreEqual("", loaded.Call("Shop.Calc", "MaybeName", 3), $"{name}: a nullable string is empty too.");
+        foreach (var method in (string[])["MakeLine", "MaybeLine"])
+        {
+            var line = loaded.Call("Shop.Calc", method, 3);
+            Assert.IsNotNull(line, $"{name}: {method} returns a record whose fields are default values.");
+            Assert.AreEqual(0, line.GetType().GetProperty("Price")!.GetValue(line), $"{name}: {method}");
+            Assert.AreEqual(0, line.GetType().GetProperty("Quantity")!.GetValue(line), $"{name}: {method}");
+        }
+
+        var receipt = loaded.Call("Shop.Calc", "MakeReceipt", 3);
+        Assert.IsNotNull(receipt, $"{name}: a class with a constructor is made too.");
+        Assert.AreEqual(0, receipt.GetType().GetProperty("Total")!.GetValue(receipt), name);
+        Assert.IsNull(receipt.GetType().GetProperty("Note")!.GetValue(receipt), $"{name}: every field is the default value; no constructor or field initializer runs.");
+        Assert.IsNull(loaded.Call("Shop.Calc", "Rate"), $"{name}: an interface cannot be made, so it is null.");
+        Assert.IsNull(loaded.Call("Shop.Calc", "MakeShape"), $"{name}: an abstract class cannot be made, so it is null.");
+
+        Assert.AreEqual("", ((Task<string>)loaded.Call("Shop.Calc", "NameAsync", 3)!).Result, $"{name}: a task holds the same value.");
+        var items = (System.Collections.IEnumerable)loaded.Type("Shop.Calc").GetMethod("ItemsAsync")!.ReturnType.GetProperty("Result")!.GetValue(loaded.Call("Shop.Calc", "ItemsAsync", 3))!;
+        Assert.IsFalse(items.GetEnumerator().MoveNext(), $"{name}: a task of a list holds an empty list.");
+        var task = loaded.Call("Shop.Calc", "LineValue", 3)!;
+        var held = task.GetType().GetProperty("Result")!.GetValue(task);
+        Assert.IsNotNull(held, $"{name}: a value task of a record holds a record.");
+        Assert.AreEqual(0, held.GetType().GetProperty("Price")!.GetValue(held), name);
     }
 
     /// <summary>
@@ -331,7 +412,7 @@ public sealed class EngineStubsTests
         Assert.AreEqual(0ul, loaded.Call("Shop.Calc", "UnsignedWide", 3ul));
         Assert.AreEqual((byte)0, loaded.Call("Shop.Calc", "Byte", (byte)3));
         Assert.IsFalse((bool)loaded.Call("Shop.Calc", "IsEven", 4)!);
-        Assert.IsNull(loaded.Call("Shop.Calc", "Name", 3));
+        Assert.AreEqual("", loaded.Call("Shop.Calc", "Name", 3));
         Assert.AreEqual(0, loaded.Type("Shop.Calc").GetMethod("First")!.MakeGenericMethod(typeof(int)).Invoke(null, [5, 6]), "A generic T has no known sign, so it is the default.");
     }
 

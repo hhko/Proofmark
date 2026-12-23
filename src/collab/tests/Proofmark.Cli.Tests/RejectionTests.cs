@@ -16,7 +16,8 @@ namespace Proofmark.Cli.Tests;
 /// 초안 밖 가정(테스트 에이전트):
 /// <list type="bullet">
 /// <item>리포트 항목의 "stubs"는 {"rejected": n, "total": m}이고, 관문을 켠 판정에서 통과한 항목에만 있다. total은 그 property를 통과시킨 빌드마다 적힌 묶음의 합이다.</item>
-/// <item>"notRejected"는 거부하지 못한 stub마다 {"stub": 이름, "variant": 그 빌드의 표지}이고, stub, variant의 서수 순이다. 비면 없다.</item>
+/// <item>"notRejected"는 거부하지 못한 stub마다 {"stub": 이름, "variant": 그 빌드의 표지, "reason": 까닭, "exception": threw일 때의 예외 형식}이고, stub, variant의 서수 순이다. 비면 없다.
+/// 까닭은 stub에서 통과했으면 "passed", 단언 전에 예외로 끝났으면 "threw"이고, 다시 실패하지 않음, 검사 0회, 취소, 결과 없음은 그 둘이 아닌 다른 값이다.</item>
 /// <item>stub 하나는 그 빌드, 이번 세션의 stub 실행 결과가 하나 이상 있고 모두 단언으로 다시 실패했을 때만 거부다. 결과가 없거나 하나라도 통과, 거부, 취소,
 /// 끝나지 않음, 단언이 아닌 실패, 다시 실패하지 않은 실패면 거부가 아니다.</item>
 /// <item>통과한 빌드 가운데 stub이 하나도 없는 빌드가 있으면 증명 아님이다(빈 묶음은 아무것도 거부하지 않았다).</item>
@@ -125,6 +126,52 @@ public sealed class RejectionTests
             ? [.. names.EnumerateArray().Select(n => (n.GetProperty("stub").GetString()!, n.TryGetProperty("variant", out var v) ? v.GetString() : null))]
             : [];
 
+    /// <summary>
+    /// 리포트 항목의 notRejected: (stub, reason, exception) 목록. reason은 "passed"(stub에서 통과)나 "threw"(단언 전에 예외로 끝남) 등이고, exception은 threw일 때의
+    /// 예외 형식 이름이다. 항목의 필드 순서는 stub, variant, reason, exception이다(초안 밖 가정).
+    /// </summary>
+    internal static List<(string Stub, string? Reason, string? Exception)> Reasons(CliRun run, string id)
+    {
+        if (!run.Entry(id).TryGetProperty("notRejected", out var names)) return [];
+        List<(string, string?, string?)> reasons = [];
+        foreach (var name in names.EnumerateArray())
+        {
+            string[] order = ["stub", "variant", "reason", "exception"];
+            var fields = name.EnumerateObject().Select(p => p.Name).ToArray();
+            CollectionAssert.AreEqual(order.Where(fields.Contains).ToArray(), fields, $"Fields of a notRejected item are in the order {string.Join(", ", order)}:\n{run.Stdout}");
+            reasons.Add((name.GetProperty("stub").GetString()!, name.TryGetProperty("reason", out var reason) ? reason.GetString() : null,
+                name.TryGetProperty("exception", out var exception) ? exception.GetString() : null));
+        }
+
+        return reasons;
+    }
+
+    /// <summary>표준 오류에서 그 property가 그 stub을 거부하지 못했다고 알리는 한 줄. 문구 전체가 아니라 property ID와 stub 이름으로 찾는다.</summary>
+    internal static string ExplainLine(CliRun run, string id, string stub)
+    {
+        var lines = run.Stderr.Split('\n').Where(l => l.Contains(id, StringComparison.Ordinal) && l.Contains($"did not reject stub \"{stub}\"", StringComparison.Ordinal)).ToList();
+        Assert.HasCount(1, lines, $"One line tells why {id} did not reject stub \"{stub}\":\n{run.Stderr}");
+        return lines[0];
+    }
+
+    /// <summary>stub에서 통과해 거부하지 못한 까닭: 리포트는 "passed"이고 예외가 없다. 표준 오류는 "it passed there"라고 하고 예외를 말하지 않는다.</summary>
+    internal static void AssertPassedThere(CliRun run, string id, string stub)
+    {
+        CollectionAssert.Contains(Reasons(run, id), (stub, (string?)"passed", (string?)null), $"{id} on {stub}:\n{run.Stdout}");
+        var line = ExplainLine(run, id, stub);
+        StringAssert.Contains(line, "it passed there", line);
+        Assert.DoesNotContain("before an assertion refuted it", line, line);
+    }
+
+    /// <summary>단언 전에 예외로 끝나 거부하지 못한 까닭: 리포트는 "threw"와 예외 형식이다. 표준 오류는 "it ended with 형식 before an assertion refuted it"이라고 한다.</summary>
+    internal static void AssertThrewThere(CliRun run, string id, string stub, string exception)
+    {
+        CollectionAssert.Contains(Reasons(run, id), (stub, (string?)"threw", (string?)exception), $"{id} on {stub}:\n{run.Stdout}");
+        var line = ExplainLine(run, id, stub);
+        StringAssert.Contains(line, $"it ended with {exception} before an assertion refuted it", line);
+        Assert.DoesNotContain("it passed there", line, line);
+    }
+
     // ---- 1. 모두 거부해야 증명됨 ----
 
     /// <summary>stub 둘을 모두 단언으로 거부하고 구현에서 통과하면 증명됨이고 0이다. 리포트는 2개 가운데 2개를 거부했다고 싣고, 거부하지 못한 stub이 없다.</summary>
@@ -156,6 +203,7 @@ public sealed class RejectionTests
         Assert.AreEqual(NotProven, run.Verdict(NonNegative), run.Stdout + run.Stderr);
         Assert.AreEqual((1, 2), Counts(run, NonNegative));
         CollectionAssert.AreEqual(new[] { (EngineStubs.Default, (string?)VariantOf(results, impl)) }, NotRejected(run, NonNegative), run.Stdout);
+        AssertPassedThere(run, NonNegative, EngineStubs.Default);
         Assert.AreEqual(Proven, run.Verdict(Sum), run.Stdout);
         Assert.AreEqual(2, run.ExitCode, run.Stderr);
     });
@@ -271,6 +319,16 @@ public sealed class RejectionTests
         Assert.AreEqual(NotProven, run.Verdict(Sum), how + "\n" + run.Stdout + run.Stderr);
         Assert.AreEqual((0, 1), Counts(run, Sum), how);
         CollectionAssert.AreEqual(new[] { EngineStubs.Default }, NotRejected(run, Sum).Select(n => n.Stub).ToArray(), how);
+        var thrown = how switch
+        {
+            "the stub throws" => typeof(InvalidOperationException).FullName,
+            "the stub is not implemented" => typeof(NotImplementedException).FullName,
+            "setup reads a file that is not there" => typeof(FileNotFoundException).FullName,
+            "setup throws on the stub value" => typeof(NullReferenceException).FullName,
+            _ => null,
+        };
+        if (thrown is not null) AssertThrewThere(run, Sum, EngineStubs.Default, thrown);
+        else Assert.IsFalse(Reasons(run, Sum).Any(r => r.Reason is "passed" or "threw"), $"{how}: neither passed nor threw.\n{run.Stdout}");
         Assert.AreEqual(2, run.ExitCode, how + "\n" + run.Stderr);
     });
 
@@ -507,6 +565,7 @@ public sealed class RejectionTests
 
     /// <summary>
     /// PROOFMARK_STUB이 있는 실행의 결과 파일과 ID 목록에는 "stub"이 받은 글자 그대로 있고, 없는 실행에는 멤버가 없다. 비었거나 공백뿐인 값은 stub 실행이 아니다.
+    /// 테스트 빌드의 파일만 센다. 제품 어셈블리(Built.Product)도 Proofmark를 참조해 실행마다 제 ID 목록을 쓰기 때문이다(구현 에이전트의 이의).
     /// </summary>
     [TestMethod]
     public void Engine_marks_the_files_of_a_stub_run() => InFolder(results =>
@@ -521,6 +580,7 @@ public sealed class RejectionTests
         {
             if (!file.EndsWith(ResultFormat.ResultSuffix, StringComparison.Ordinal) && !file.EndsWith(ResultFormat.ListSuffix, StringComparison.Ordinal)) continue;
             using var document = JsonDocument.Parse(File.ReadAllBytes(file));
+            if (document.RootElement.GetProperty("build").GetString() != impl.Mvid.ToString()) continue;
             var stub = document.RootElement.TryGetProperty("stub", out var value) ? value.GetString() : null;
             (file.EndsWith(ResultFormat.ResultSuffix, StringComparison.Ordinal) ? resultStubs : listStubs).Add(stub);
         }
