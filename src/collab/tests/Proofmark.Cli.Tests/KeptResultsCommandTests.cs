@@ -309,8 +309,14 @@ public sealed class KeptResultsCommandTests
     }
 
     /// <summary>
-    /// 단일 파일로 게시한 테스트 앱(PublishSingleFile, 프레임워크 의존). deps.json이 실행 파일 안에 묶여 디스크에 없다. proofmark test가 dotnet test의
-    /// --test-modules로 그 앱을 돌린다. 제 property는 증명됐어도 배포 집합을 모르므로 2이고, 그 앱을 한 줄로 알린다.
+    /// 단일 파일로 게시한 테스트 앱(PublishSingleFile, 프레임워크 의존). deps.json이 실행 파일 안에 묶여 디스크에 없다. dotnet test의 --test-modules로 그 앱을
+    /// 두 번 돌린다.
+    /// <list type="bullet">
+    /// <item>지금의 소스에서 나왔는지 보지 않는 길(<see cref="TestBuilt"/>): 제 property는 증명됐어도 배포 집합을 모르므로 2이고, 그 앱을 한 줄로 알린다. 여기서 0을
+    /// 막는 것은 배포 집합뿐이다.</item>
+    /// <item>실제 proofmark test: 이번에 빌드하지 않은 앱이라 지금의 소스에서 나왔는지 알 수 없으므로 증명되지 않고 2다(#188). 그래도 배포 집합을 모른다는 것을
+    /// 따로 한 줄로 알린다.</item>
+    /// </list>
     /// </summary>
     [TestMethod]
     [Timeout(600_000, CooperativeCancellation = true)]
@@ -332,10 +338,20 @@ public sealed class KeptResultsCommandTests
 
             // 게시한 앱을 dotnet test의 --test-modules로 돌린다. red 기록은 현재 폴더(Packed 프로젝트)의 것을 쓴다.
             var name = Path.GetFileName(app);
-            var (exitCode, stdout, stderr) = CliProcess(["test", "--", "--test-modules", name, "--root-directory", published.FullName], environment, Project("Packed"));
+            string[] args = ["--", "--test-modules", name, "--root-directory", published.FullName];
+
+            AssertUnknownDeployment("Shop.Packed.Tests", Packed, TestBuilt(Project("Packed"), [], args));
+
+            var (exitCode, stdout, stderr) = CliProcess(["test", .. args], environment, Project("Packed"));
             var run = new CliRun(exitCode, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetString(stdout), stderr);
 
-            AssertUnknownDeployment("Shop.Packed.Tests", Packed, run);
+            CollectionAssert.AreEqual((string[])[Packed], run.Ids, run.Stdout + run.Stderr);
+            Assert.AreEqual(NotProven, run.Verdict(Packed), "Nothing shows which source this app was built from.\n" + run.Stdout + run.Stderr);
+            var notices = NoticesNaming("Shop.Packed.Tests", run);
+            Assert.HasCount(1, notices.Where(l => l.Contains("libraries the build deployed", StringComparison.Ordinal)).ToList(), "One line of its own says that the deployment is unknown.\n" + run.Stderr);
+            Assert.HasCount(1, notices.Where(l => l.Contains("current source", StringComparison.Ordinal)).ToList(), "One line of its own says that the source is unknown.\n" + run.Stderr);
+            Assert.HasCount(2, notices, run.Stderr);
+            Assert.AreEqual(2, run.ExitCode, run.Stdout + run.Stderr);
         }
         finally
         {
