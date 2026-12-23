@@ -18,6 +18,7 @@ Snapshot date: 2026-12-08. Generated from `ssot/references.json` by `dotnet task
 | qcheck | permissive | https://github.com/c-cube/qcheck | 77ef95f60e4c15c867e4c4fd2305fc3edfc67462 | BSD-2-Clause | `LICENSE` |
 | quickcheck | permissive | https://github.com/nick8325/quickcheck | 3d8fe8686024760006ca1ca656cbdd82cd71f11e | BSD-3-Clause | `LICENSE` |
 | rapidcheck | permissive | https://github.com/emil-e/rapidcheck | 2c3c4365aca21ef4e612768fdc95b1ce8b39a651 | BSD-2-Clause | `LICENSE.md` |
+| rattle | permissive | https://github.com/anthropics/rattle | 3237c1496bb7566637d2bacf51c67d8c984d4e56 | Apache-2.0 | `LICENSE` |
 | scalacheck | permissive | https://github.com/typelevel/scalacheck | 32d482ce5359bafe02dc535df9a153c54e2e4767 | BSD-3-Clause | `LICENSE` |
 | smallcheck | permissive | https://github.com/Bodigrim/smallcheck | 433ada587bf4ff898031aaa5530c0b7aaab10e3a | BSD-3-Clause | `LICENSE` |
 | stryker-net | permissive | https://github.com/stryker-mutator/stryker-net | 66294b6cc0c2e924fa03e974d62c09b9ed82c6da | Apache-2.0 | `LICENSE` |

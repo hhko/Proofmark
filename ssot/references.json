@@ -176,6 +176,15 @@
       "license": "NONE",
       "licenseFile": null,
       "note": "Benchmark task definitions for `exp:choice-sequence-shrink`. No license: cite only; restate tasks in our own words, copy no text or code."
+    },
+    {
+      "dir": "rattle",
+      "category": "permissive",
+      "repo": "anthropics/rattle",
+      "commit": "3237c1496bb7566637d2bacf51c67d8c984d4e56",
+      "license": "Apache-2.0",
+      "licenseFile": "LICENSE",
+      "note": "Research preview: Rust-like dependently-typed language with contracts proved down to the x86 bytes (AnTT checker, formal x86 model). Read for how a proof states and checks its assumptions on the environment (THREAT_MODEL) when deciding what a verdict may claim. Windows: names reserved there (con.rs, Con.antt) and over-long symlinks cannot be checked out."
     }
   ]
 }
