@@ -3369,7 +3369,7 @@
 **관계**
 
 - 이슈와 PR: [#201](https://github.com/hhko/Proofmark/issues/201)
-- 인용한 파일: [`.github/workflows/coverage.yml`](../../.github/workflows/coverage.yml), [`src/engine/benchmarks/coverage/Program.cs`](../../src/engine/benchmarks/coverage/Program.cs), [`src/engine/benchmarks/coverage/Proofmark.Benchmarks.Coverage.csproj`](../../src/engine/benchmarks/coverage/Proofmark.Benchmarks.Coverage.csproj)
+- 인용한 파일: [`.github/workflows/coverage.yml`](../../.github/workflows/coverage.yml), [`src/engine/benchmarks/coverage/Program.cs`](../../src/engine/benchmarks/coverage/Program.cs), [`src/engine/benchmarks/coverage/Proofmark.Benchmarks.Coverage.csproj`](../../src/engine/benchmarks/coverage/Proofmark.Benchmarks.Coverage.csproj), [`src/engine/benchmarks/coverage/Site.cs`](../../src/engine/benchmarks/coverage/Site.cs)
 
 [색인으로](README.md)
 
@@ -3399,6 +3399,6 @@
 
 - 참고한 결정: [Q474](#q474)
 - 이슈와 PR: [#201](https://github.com/hhko/Proofmark/issues/201)
-- 인용한 파일: [`.github/workflows/coverage.yml`](../../.github/workflows/coverage.yml), [`src/engine/benchmarks/coverage/Pages.cs`](../../src/engine/benchmarks/coverage/Pages.cs), [`src/engine/benchmarks/coverage/Proofmark.Benchmarks.Coverage.csproj`](../../src/engine/benchmarks/coverage/Proofmark.Benchmarks.Coverage.csproj)
+- 인용한 파일: [`.github/workflows/coverage.yml`](../../.github/workflows/coverage.yml), [`src/engine/benchmarks/coverage/History.cs`](../../src/engine/benchmarks/coverage/History.cs), [`src/engine/benchmarks/coverage/Pages.cs`](../../src/engine/benchmarks/coverage/Pages.cs), [`src/engine/benchmarks/coverage/Proofmark.Benchmarks.Coverage.csproj`](../../src/engine/benchmarks/coverage/Proofmark.Benchmarks.Coverage.csproj), [`src/engine/benchmarks/coverage/Site.cs`](../../src/engine/benchmarks/coverage/Site.cs)
 
 [색인으로](README.md)

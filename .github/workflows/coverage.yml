@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: read
+  actions: read # 직전 main 실행의 산출물에서 이력을 받습니다
 
 concurrency:
   group: coverage-${{ github.ref }}
@@ -49,8 +50,23 @@ jobs:
           key: nuget-${{ runner.os }}-${{ hashFiles('global.json', '**/*.csproj', 'Directory.Build.props') }}
           restore-keys: nuget-${{ runner.os }}-
 
+      # 이력 그래프의 앞선 값. 게시한 페이지는 캐시가 옛 파일을 줄 수 있어, 가장 최근에 성공한 main 실행의 산출물에서 받습니다.
+      # 산출물이 지워졌으면(보관 기간) 게시한 파일을 받습니다. 둘 다 없으면 저장소의 history-seed.json에서 다시 시작합니다.
+      - name: 앞선 이력 받기
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(gh run list -R "$GITHUB_REPOSITORY" --workflow coverage.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [ -n "$last" ]; then gh run download "$last" -R "$GITHUB_REPOSITORY" --name coverage --dir "$RUNNER_TEMP/last" || true; fi
+          history="$RUNNER_TEMP/last/site/history.json"
+          if [ ! -f "$history" ]; then
+            history="$RUNNER_TEMP/history.json"
+            curl -fsSL -o "$history" "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/coverage/history.json" || rm -f "$history"
+          fi
+          if [ -f "$history" ]; then echo "HISTORY=$history" >> "$GITHUB_ENV"; else echo "::notice::no earlier coverage history; starting from history-seed.json"; fi
+
       - name: 커버리지 측정
-        run: dotnet run --project src/engine/benchmarks/coverage -- run --out-dir "${{ runner.temp }}/coverage" --commit ${{ github.event.pull_request.head.sha || github.sha }}
+        run: dotnet run --project src/engine/benchmarks/coverage -- run --out-dir "${{ runner.temp }}/coverage" --commit ${{ github.event.pull_request.head.sha || github.sha }} ${HISTORY:+--history "$HISTORY"}
 
       - name: 요약 보이기
         run: cat "${{ runner.temp }}/coverage/summary.md" >> "$GITHUB_STEP_SUMMARY"
