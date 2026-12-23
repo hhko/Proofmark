@@ -65,7 +65,13 @@ public sealed partial class GeneratorDiagnosticTests
     /// </summary>
     const string ParameterizedProposition = "PMG012";
 
-    static readonly string[] AllRules = [CallOutsideProposition, SecondCall, NoCall, NotAMethod, SharedType, DuplicateId, InvalidId, NotTopLevel, AsyncBodyToCheck, AsyncVoidProposition, HiddenEntry, ParameterizedProposition];
+    /// <summary>
+    /// 등록할 수 없는 property(#205): ID, [Proposition], Prop.Check 호출, [Covers]가 다른 소스 생성기의 출력에 있어 Proofmark 생성기가 보지 못한다.
+    /// 번호와 메커니즘은 테스트 에이전트가 정했다(#205). 사례는 GeneratedMemberTests가 본다.
+    /// </summary>
+    const string Unregisterable = "PMG013";
+
+    static readonly string[] AllRules = [CallOutsideProposition, SecondCall, NoCall, NotAMethod, SharedType, DuplicateId, InvalidId, NotTopLevel, AsyncBodyToCheck, AsyncVoidProposition, HiddenEntry, ParameterizedProposition, Unregisterable];
 
     /// <summary>
     /// 샘플에 없는 테스트 프레임워크(xUnit, NUnit, TUnit)의 데이터 특성. 실제 어셈블리의 전체 이름을 따른다. MSTest는 테스트 프로세스가 불러온

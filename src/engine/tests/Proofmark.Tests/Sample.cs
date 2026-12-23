@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Runtime.Loader;
 using System.Text;
 using Microsoft.CodeAnalysis;
@@ -73,8 +74,62 @@ internal static class Sample
     public static SampleBuild CompileWith(IEnumerable<(string Path, string Source)> files, Func<CSharpCompilationOptions, CSharpCompilationOptions> configure) =>
         Run(Driver(), Compilation(files).WithOptions(configure(Options))).Build;
 
-    public static SampleBuild Compile(IEnumerable<(string Path, string Source)> files, string assemblyName = "Sample", IEnumerable<MetadataReference>? references = null) =>
-        Run(Driver(), Compilation(files, assemblyName, references)).Build;
+    /// <summary>
+    /// <paramref name="generators"/>는 Proofmark 생성기 옆에 붙일 다른 소스 생성기다(#205). 사용자 프로젝트에서처럼 모든 생성기가 같은 입력
+    /// 컴파일을 받으므로, Proofmark 생성기는 그 출력을 보지 못하고 분석기는 본다.
+    /// </summary>
+    public static SampleBuild Compile(IEnumerable<(string Path, string Source)> files, string assemblyName = "Sample", IEnumerable<MetadataReference>? references = null,
+        IEnumerable<ISourceGenerator>? generators = null) =>
+        Run(generators is null ? Driver() : Driver().AddGenerators([.. generators]), Compilation(files, assemblyName, references)).Build;
+
+    /// <summary>
+    /// SDK가 모든 net11.0 프로젝트에 붙이는 소스 생성기(#205): Microsoft.NETCore.App.Ref 팩의 analyzers/dotnet/cs/에 있는 어셈블리 이름으로 고른다.
+    /// 예: System.Text.RegularExpressions.Generator([GeneratedRegex]), System.Text.Json.SourceGeneration(JsonSerializerContext).
+    /// 팩은 실행 중인 런타임과 같은 주 버전 중 가장 높은 것이다. 생성기 형식만 만들고, 같은 어셈블리의 코드 수정기(Workspaces 참조)는 불러오지 않는다.
+    /// </summary>
+    public static IReadOnlyList<ISourceGenerator> SdkGenerators(params string[] assemblies)
+    {
+        var frameworkDirectory = RuntimeEnvironment.GetRuntimeDirectory();
+        var root = new DirectoryInfo(frameworkDirectory).Parent!.Parent!.Parent!.FullName;
+        var packs = new DirectoryInfo(Path.Combine(root, "packs", "Microsoft.NETCore.App.Ref"));
+        var pack = packs.GetDirectories()
+            .Select(d => (Folder: d, Version: Version.TryParse(d.Name.Split('-')[0], out var v) ? v : null))
+            .Where(p => p.Version is { } v && v.Major == Environment.Version.Major)
+            .OrderByDescending(p => p.Version)
+            .Select(p => p.Folder)
+            .FirstOrDefault() ?? throw new AssertFailedException($"No Microsoft.NETCore.App.Ref {Environment.Version.Major}.x pack under {packs.FullName}.");
+        List<ISourceGenerator> found = [];
+        foreach (var name in assemblies)
+        {
+            var path = Path.Combine(pack.FullName, "analyzers", "dotnet", "cs", name + ".dll");
+            Assert.IsTrue(File.Exists(path), path);
+            var assembly = Assembly.LoadFrom(path);
+            Type[] types;
+            try
+            {
+                types = assembly.GetTypes();
+            }
+            catch (ReflectionTypeLoadException partial)
+            {
+                types = [.. partial.Types.OfType<Type>()];
+            }
+
+            var generators = types
+                .Where(t => !t.IsAbstract && t.IsDefined(typeof(GeneratorAttribute), inherit: false))
+                .OrderBy(t => t.FullName, StringComparer.Ordinal)
+                .Select(t => Activator.CreateInstance(t, nonPublic: true) switch
+                {
+                    IIncrementalGenerator incremental => incremental.AsSourceGenerator(),
+                    ISourceGenerator generator => generator,
+                    var other => throw new InvalidOperationException($"{t} is marked [Generator] but is {other?.GetType()}."),
+                })
+                .ToList();
+            Assert.IsNotEmpty(generators, $"{path} has no source generator.");
+            found.AddRange(generators);
+        }
+
+        return found;
+    }
 
     /// <summary>
     /// 드라이버로 생성기를 돌리고 분석기를 붙인다. 증분 테스트는 돌려받은 드라이버를 다음 실행에 다시 쓴다.

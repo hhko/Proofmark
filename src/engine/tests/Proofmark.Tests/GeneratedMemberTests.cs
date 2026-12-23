@@ -1,0 +1,641 @@
+using Microsoft.CodeAnalysis;
+
+namespace Proofmark.Tests;
+
+/// <summary>
+/// #205: 본문이 다른 소스 생성기가 만든 멤버를 쓰는 property. Proofmark 생성기는 다른 생성기의 출력을 보지 못하고(모든 생성기가 같은 입력
+/// 컴파일을 받는다), 분석기(PMG011)와 컴파일러는 본다. 그래서 생성기의 눈에는 [GeneratedRegex]의 부분 메서드에 구현이 없고,
+/// JsonSerializerContext의 Default 같은 멤버는 아예 없다. 맞게 쓴 property는 그래도 등록되고(ID 목록, 가로챈 호출), 오류 없이 빌드되며,
+/// 실행하면 그 ID로 돈다. 등록할 수 없는 property(ID, [Proposition], Prop.Check 호출, [Covers]가 다른 생성기의 출력에 있다)는 실행까지 가지 않고
+/// 빌드 오류로 까닭을 알린다.
+/// 샘플은 SDK의 실제 생성기([GeneratedRegex], JsonSerializerContext, LoggerMessage, <see cref="Sample.SdkGenerators"/>)와 사용자 생성기(<see cref="OtherGenerators"/>)를 붙여 컴파일하고, 불러와 돌린다.
+/// 샘플의 property는 생성된 코드가 제 일을 했을 때만 실패하므로, 실패 예외의 ID가 곧 "등록되어 생성된 코드와 함께 돌았다"는 증거다.
+/// 초안 밖 가정(테스트 에이전트):
+/// <list type="bullet">
+/// <item>등록하지 못한 property의 빌드 오류는 새 규칙 PMG013이다. 다른 규칙처럼 오류이고 끌 수 없다. 메시지는 그 property의 ID(명시적 ID면 그 값)를 담는다.
+/// 그 property에 PMG001, PMG003 같은 다른 까닭을 대지 않는다.</item>
+/// <item>생성된 코드가 바뀌어 본문의 뜻이 달라질 수 있는 범위는 리포트의 "generated"가 알린다(판정 장비의 GeneratedMemberVerdictTests). red 증거는
+/// 판정마다 엔진 stub으로 다시 확인하므로(#226) 코드 해시의 범위는 여기서 기대하지 않는다.</item>
+/// </list>
+/// </summary>
+[TestClass]
+public sealed class GeneratedMemberTests
+{
+    const string RegexGenerator = "System.Text.RegularExpressions.Generator";
+    const string JsonGenerator = "System.Text.Json.SourceGeneration";
+    const string LoggerGenerator = "Microsoft.Extensions.Logging.Generators";
+    const string Unregistered = "PMG013";
+
+    static readonly Lazy<IReadOnlyList<ISourceGenerator>> Sdk = new(() => Sample.SdkGenerators(RegexGenerator, JsonGenerator, LoggerGenerator));
+
+    /// <summary>늘 실패하는 끝: 생성된 코드가 맞게 돌았을 때만 닿는다.</summary>
+    const string Fail = "throw new InvalidOperationException(\"always\");";
+
+    const string RegexUsings = "using System.Text.RegularExpressions;\n\n";
+
+    const string JsonUsings = "using System.Collections.Generic;\nusing System.IO;\nusing System.Text.Json;\nusing System.Text.Json.Serialization;\n\n";
+
+    const string Order = "\npublic sealed record Order(int Total);\n";
+
+    const string OrderJson = "\n[JsonSerializable(typeof(Order))]\ninternal partial class OrderJson : JsonSerializerContext;\n";
+
+    /// <summary>SDK 생성기와 <paramref name="others"/>를 붙여 컴파일한다. 파일 경로는 /repo/tests/File{i}.cs다.</summary>
+    static SampleBuild Compile(string[] sources, params ISourceGenerator[] others) =>
+        Sample.Compile(sources.Select((source, i) => ($"/repo/tests/File{i}.cs", source)), generators: [.. Sdk.Value, .. others]);
+
+    /// <summary>
+    /// 맞게 쓴 property: 오류도 PMG 진단도 없고, 공개 진입점 호출이 모두 가로채졌고, 생성된 모듈 초기화가 그 ID를 등록하고, 돌리면 그 ID로 실패한다.
+    /// </summary>
+    static void AssertRegisteredAndRuns(SampleBuild build, string expectedId, string member = "P")
+    {
+        Assert.IsEmpty(build.Errors, string.Join("\n", build.Errors));
+        Assert.IsEmpty(build.ProofmarkDiagnostics, string.Join("\n", build.ProofmarkDiagnostics));
+        var passed = build.AssertIntercepted();
+        Assert.Contains(expectedId, passed, "The interceptor must pass the property ID.");
+        Assert.IsNotNull(RegisteredId(build, expectedId), $"The module initializer must register {expectedId}.\n{build.GeneratedText}");
+        using var sample = build.Load();
+        sample.Initialize();
+        Assert.AreEqual(expectedId, sample.FailingId(member));
+    }
+
+    /// <summary>등록하지 못한 property: 빌드가 PMG013 오류로 멈추고, 메시지가 ID를 대며, 다른 PMG 까닭을 대지 않는다.</summary>
+    static void AssertUnregisteredFailsTheBuild(SampleBuild build, string id)
+    {
+        var all = string.Join("\n", build.Diagnostics);
+        var found = build.Diagnostics.Where(d => d.Id == Unregistered).ToList();
+        Assert.IsNotEmpty(found, $"A property that cannot be registered must fail the build with {Unregistered}.\n{all}");
+        Assert.IsTrue(found.All(d => d.Severity == DiagnosticSeverity.Error && !d.IsSuppressed), all);
+        Assert.IsTrue(found.Any(d => d.GetMessage(System.Globalization.CultureInfo.InvariantCulture).Contains(id, StringComparison.Ordinal)),
+            $"The message must name property {id}.\n{all}");
+        Assert.IsEmpty(build.ProofmarkDiagnostics.Where(d => d.Id != Unregistered).ToList(), "Give the real reason only.\n" + all);
+    }
+
+    /// <summary>생성된 모듈 초기화가 <paramref name="id"/>를 등록했으면 그 ID, 아니면 null. 등록 호출의 나머지 인자는 보지 않는다.</summary>
+    static string? RegisteredId(SampleBuild build, string id)
+    {
+        var literal = Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(id, quote: true);
+        return build.GeneratedText.Contains("PropertyRegistry.Register(typeof(Propositions).Assembly, " + literal, StringComparison.Ordinal) ? id : null;
+    }
+
+    // ---- [GeneratedRegex] ----
+
+    public static IEnumerable<object[]> RegexUses() =>
+    [
+        ["static partial method in the property type", "Shop.Tests.OrderProperties.P", (string[])[RegexUsings + $$"""
+            namespace Shop.Tests;
+
+            public partial class OrderProperties
+            {
+                [GeneratedRegex(@"^\d+$")]
+                private static partial Regex Digits();
+
+                [Proposition]
+                public void P() => Prop.Check(d =>
+                {
+                    if (Digits().IsMatch(d.Draw(Gen.Int(0, 9)).ToString())) {{Fail}}
+                });
+            }
+            """]],
+        ["partial property", "Shop.Tests.OrderProperties.P", (string[])[RegexUsings + $$"""
+            namespace Shop.Tests;
+
+            public partial class OrderProperties
+            {
+                [GeneratedRegex(@"^\d+$")]
+                private static partial Regex Digits { get; }
+
+                [Proposition]
+                public void P() => Prop.Check(d =>
+                {
+                    if (Digits.IsMatch(d.Draw(Gen.Int(0, 9)).ToString())) {{Fail}}
+                });
+            }
+            """]],
+        ["member of another type in another file", "Shop.Tests.OrderProperties.P", (string[])[
+            $$"""
+            namespace Shop.Tests;
+
+            public class OrderProperties
+            {
+                [Proposition]
+                public void P() => Prop.Check(d =>
+                {
+                    if (Patterns.Digits().IsMatch(d.Draw(Gen.Int(0, 9)).ToString())) {{Fail}}
+                });
+            }
+            """,
+            RegexUsings + """
+            namespace Shop.Tests;
+
+            internal static partial class Patterns
+            {
+                [GeneratedRegex(@"^\d+$")]
+                internal static partial Regex Digits();
+            }
+            """]],
+        ["nested type", "Shop.Tests.Outer+Inner.P", (string[])[RegexUsings + $$"""
+            namespace Shop.Tests;
+
+            public partial class Outer
+            {
+                public partial class Inner
+                {
+                    [GeneratedRegex(@"^\d+$")]
+                    private static partial Regex Digits();
+
+                    [Proposition]
+                    public void P() => Prop.Check(d =>
+                    {
+                        if (Digits().IsMatch(d.Draw(Gen.Int(0, 9)).ToString())) {{Fail}}
+                    });
+                }
+            }
+            """]],
+        ["reached through a helper", "Shop.Tests.OrderProperties.P", (string[])[RegexUsings + $$"""
+            namespace Shop.Tests;
+
+            public partial class OrderProperties
+            {
+                [GeneratedRegex(@"^\d+$")]
+                private static partial Regex Digits();
+
+                static bool IsNumber(string text) => Digits().IsMatch(text);
+
+                [Proposition]
+                public void P() => Prop.Check(d =>
+                {
+                    if (IsNumber(d.Draw(Gen.Int(0, 9)).ToString())) {{Fail}}
+                });
+            }
+            """]],
+        ["generic property method", "Shop.Tests.OrderProperties.P`1", (string[])[RegexUsings + $$"""
+            namespace Shop.Tests;
+
+            public partial class OrderProperties
+            {
+                [GeneratedRegex(@"^\d+$")]
+                private static partial Regex Digits();
+
+                [Proposition]
+                public void P<T>() => Prop.Check(d =>
+                {
+                    if (Digits().IsMatch(d.Draw(Gen.Int(0, 9)).ToString())) {{Fail}}
+                });
+            }
+            """]],
+        ["inside a generator lambda", "Shop.Tests.OrderProperties.P", (string[])[RegexUsings + $$"""
+            namespace Shop.Tests;
+
+            public partial class OrderProperties
+            {
+                [GeneratedRegex(@"^\d+$")]
+                private static partial Regex Digits();
+
+                [Proposition]
+                public void P() => Prop.Check(d =>
+                {
+                    if (d.Draw(Gen.Int(0, 9).Select(i => Digits().IsMatch(i.ToString())))) {{Fail}}
+                });
+            }
+            """]],
+        ["async body", "Shop.Tests.OrderProperties.P", (string[])[RegexUsings + $$"""
+            namespace Shop.Tests;
+
+            public partial class OrderProperties
+            {
+                [GeneratedRegex(@"^\d+$")]
+                private static partial Regex Digits();
+
+                [Proposition]
+                public async Task P() => await Prop.CheckAsync(async (d, cancellationToken) =>
+                {
+                    await Task.Yield();
+                    if (Digits().IsMatch(d.Draw(Gen.Int(0, 9)).ToString())) {{Fail}}
+                });
+            }
+            """]],
+    ];
+
+    /// <summary>완료 조건 1: 본문이 [GeneratedRegex]의 멤버를 써도 property가 등록되고 그 ID로 돈다.</summary>
+    [TestMethod]
+    [DynamicData(nameof(RegexUses))]
+    public void Body_using_a_GeneratedRegex_member_is_registered_and_runs(string use, string id, string[] sources)
+    {
+        AssertRegisteredAndRuns(Compile(sources), id);
+    }
+
+    // ---- JsonSerializerContext ----
+
+    public static IEnumerable<object[]> JsonUses() =>
+    [
+        ["Default and a type info as an argument", (string[])[JsonUsings + $$"""
+            namespace Shop.Tests;
+            {{Order}}{{OrderJson}}
+            public class OrderProperties
+            {
+                [Proposition]
+                public void P() => Prop.Check(d =>
+                {
+                    var text = JsonSerializer.Serialize(new Order(d.Draw(Gen.Int(1, 9))), OrderJson.Default.Order);
+                    if (text.Contains("\"Total\"", StringComparison.Ordinal)) {{Fail}}
+                });
+            }
+            """]],
+        ["context nested in the property type", (string[])[JsonUsings + $$"""
+            namespace Shop.Tests;
+            {{Order}}
+            public partial class OrderProperties
+            {
+                [JsonSerializable(typeof(Order))]
+                internal partial class Json : JsonSerializerContext;
+
+                [Proposition]
+                public void P() => Prop.Check(d =>
+                {
+                    var text = JsonSerializer.Serialize(new Order(d.Draw(Gen.Int(1, 9))), Json.Default.Order);
+                    if (text.Contains("\"Total\"", StringComparison.Ordinal)) {{Fail}}
+                });
+            }
+            """]],
+        ["type argument inferred from a generated member inside a generator lambda", (string[])[JsonUsings + $$"""
+            namespace Shop.Tests;
+            {{Order}}{{OrderJson}}
+            public class OrderProperties
+            {
+                [Proposition]
+                public void P() => Prop.Check(d =>
+                {
+                    var order = d.Draw(Gen.Int(1, 9).Select(i => JsonSerializer.Deserialize("{\"Total\":" + i + "}", OrderJson.Default.Order)!));
+                    if (order.Total > 0) {{Fail}}
+                });
+            }
+            """]],
+        ["generated member of a generic type", (string[])[JsonUsings + $$"""
+            namespace Shop.Tests;
+            {{Order}}
+            [JsonSerializable(typeof(List<Order>))]
+            internal partial class OrderJson : JsonSerializerContext;
+
+            public class OrderProperties
+            {
+                [Proposition]
+                public void P() => Prop.Check(d =>
+                {
+                    var text = JsonSerializer.Serialize(new List<Order> { new(d.Draw(Gen.Int(1, 9))) }, OrderJson.Default.ListOrder);
+                    if (text.StartsWith("[", StringComparison.Ordinal)) {{Fail}}
+                });
+            }
+            """]],
+        ["options on the context", (string[])[JsonUsings + $$"""
+            namespace Shop.Tests;
+            {{Order}}
+            [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+            [JsonSerializable(typeof(Order))]
+            internal partial class OrderJson : JsonSerializerContext;
+
+            public class OrderProperties
+            {
+                [Proposition]
+                public void P() => Prop.Check(d =>
+                {
+                    var text = JsonSerializer.Serialize(new Order(d.Draw(Gen.Int(1, 9))), OrderJson.Default.Order);
+                    if (text.Contains("\"total\"", StringComparison.Ordinal)) {{Fail}}
+                });
+            }
+            """]],
+        ["async body", (string[])[JsonUsings + $$"""
+            namespace Shop.Tests;
+            {{Order}}{{OrderJson}}
+            public class OrderProperties
+            {
+                [Proposition]
+                public async Task P() => await Prop.CheckAsync(async (d, cancellationToken) =>
+                {
+                    using var stream = new MemoryStream();
+                    await JsonSerializer.SerializeAsync(stream, new Order(d.Draw(Gen.Int(1, 9))), OrderJson.Default.Order, cancellationToken);
+                    if (stream.Length > 0) {{Fail}}
+                });
+            }
+            """]],
+    ];
+
+    /// <summary>완료 조건 2: 본문이 JsonSerializerContext의 멤버를 써도 property가 등록되고 그 ID로 돈다.</summary>
+    [TestMethod]
+    [DynamicData(nameof(JsonUses))]
+    public void Body_using_a_JsonSerializerContext_member_is_registered_and_runs(string use, string[] sources)
+    {
+        AssertRegisteredAndRuns(Compile(sources), "Shop.Tests.OrderProperties.P");
+    }
+
+    // ---- LoggerMessage ----
+
+    /// <summary>LoggerMessage가 쓰는 ILogger는 net11.0 공유 프레임워크(Microsoft.Extensions.Logging.Abstractions)에 있다. 메시지를 모으는 사용자 로거.</summary>
+    const string Capture = """
+
+        public sealed class Capture : ILogger
+        {
+            public System.Collections.Generic.List<string> Lines { get; } = [];
+
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+                Lines.Add(formatter(state, exception));
+        }
+        """;
+
+    public static IEnumerable<object[]> LoggerUses() =>
+    [
+        ["static partial method that takes the logger", (string[])["using System.Linq;\nusing Microsoft.Extensions.Logging;\n\n" + $$"""
+            namespace Shop.Tests;
+            {{Capture}}
+
+            internal static partial class Log
+            {
+                [LoggerMessage(Level = LogLevel.Information, Message = "Total {Total}")]
+                internal static partial void Total(ILogger logger, int total);
+            }
+
+            public class OrderProperties
+            {
+                [Proposition]
+                public void P() => Prop.Check(d =>
+                {
+                    var capture = new Capture();
+                    var total = d.Draw(Gen.Int(1, 9));
+                    Log.Total(capture, total);
+                    if (capture.Lines.Single() == "Total " + total) {{Fail}}
+                });
+            }
+            """]],
+        ["instance partial method that reads a logger field", (string[])["using System.Linq;\nusing Microsoft.Extensions.Logging;\n\n" + $$"""
+            namespace Shop.Tests;
+            {{Capture}}
+
+            internal sealed partial class OrderLog
+            {
+                private readonly ILogger _logger;
+
+                public OrderLog(ILogger logger) => _logger = logger;
+
+                [LoggerMessage(Level = LogLevel.Warning, Message = "Empty order {Id}")]
+                internal partial void Empty(int id);
+            }
+
+            public class OrderProperties
+            {
+                [Proposition]
+                public void P() => Prop.Check(d =>
+                {
+                    var capture = new Capture();
+                    var id = d.Draw(Gen.Int(1, 9));
+                    new OrderLog(capture).Empty(id);
+                    if (capture.Lines.Single() == "Empty order " + id) {{Fail}}
+                });
+            }
+            """]],
+    ];
+
+    /// <summary>본문이 LoggerMessage가 채운 부분 메서드를 써도 property가 등록되고 그 ID로 돈다.</summary>
+    [TestMethod]
+    [DynamicData(nameof(LoggerUses))]
+    public void Body_using_a_LoggerMessage_member_is_registered_and_runs(string use, string[] sources)
+    {
+        AssertRegisteredAndRuns(Compile(sources), "Shop.Tests.OrderProperties.P");
+    }
+
+    // ---- 사용자 생성기 ----
+
+    const string GeneratedHead = "// <auto-generated/>\nusing System;\nusing System.Threading.Tasks;\nusing Proofmark;\n\nnamespace Shop.Tests;\n\n";
+
+    public static IEnumerable<object[]> UserGeneratorUses() =>
+    [
+        ["partial method implemented by the generator",
+            $$"""
+            namespace Shop.Tests;
+
+            public static partial class Numbers
+            {
+                public static partial int Answer();
+            }
+
+            public class OrderProperties
+            {
+                [Proposition]
+                public void P() => Prop.Check(d => { if (Numbers.Answer() == 42) {{Fail}} });
+            }
+            """,
+            GeneratedHead + "public static partial class Numbers\n{\n    public static partial int Answer() => 42;\n}\n"],
+        ["partial property implemented by the generator",
+            $$"""
+            namespace Shop.Tests;
+
+            public static partial class Numbers
+            {
+                public static partial int Answer { get; }
+            }
+
+            public class OrderProperties
+            {
+                [Proposition]
+                public void P() => Prop.Check(d => { if (Numbers.Answer == 42) {{Fail}} });
+            }
+            """,
+            GeneratedHead + "public static partial class Numbers\n{\n    public static partial int Answer { get => 42; }\n}\n"],
+        ["type the generator writes",
+            $$"""
+            namespace Shop.Tests;
+
+            public class OrderProperties
+            {
+                [Proposition]
+                public void P() => Prop.Check(d => { if (Generated.Answer() == 42) {{Fail}} });
+            }
+            """,
+            GeneratedHead + "internal static class Generated\n{\n    public static int Answer() => 42;\n}\n"],
+        ["generic method the generator writes",
+            $$"""
+            namespace Shop.Tests;
+
+            public class OrderProperties
+            {
+                [Proposition]
+                public void P() => Prop.Check(d => { if (Same.Of(d.Draw(Gen.Int(1, 9))) > 0) {{Fail}} });
+            }
+            """,
+            GeneratedHead + "internal static class Same\n{\n    public static T Of<T>(T value) => value;\n}\n"],
+        ["generic type the generator writes",
+            $$"""
+            namespace Shop.Tests;
+
+            public class OrderProperties
+            {
+                [Proposition]
+                public void P() => Prop.Check(d => { if (new Box<int>(d.Draw(Gen.Int(1, 9))).Value > 0) {{Fail}} });
+            }
+            """,
+            GeneratedHead + "internal sealed class Box<T>(T value)\n{\n    public T Value => value;\n}\n"],
+        ["extension method the generator writes",
+            $$"""
+            namespace Shop.Tests;
+
+            public class OrderProperties
+            {
+                [Proposition]
+                public void P() => Prop.Check(d => { if (d.Draw(Gen.Int(1, 9)).Doubled() % 2 == 0) {{Fail}} });
+            }
+            """,
+            GeneratedHead + "internal static class Doubling\n{\n    public static int Doubled(this int value) => value * 2;\n}\n"],
+        ["nested type the generator adds to the property type",
+            $$"""
+            namespace Shop.Tests;
+
+            public partial class OrderProperties
+            {
+                [Proposition]
+                public void P() => Prop.Check(d => { if (Table.Answer == 42) {{Fail}} });
+            }
+            """,
+            GeneratedHead + "public partial class OrderProperties\n{\n    internal static class Table\n    {\n        public const int Answer = 42;\n    }\n}\n"],
+        ["body is a method group the generator writes",
+            """
+            namespace Shop.Tests;
+
+            public class OrderProperties
+            {
+                [Proposition]
+                public void P() => Prop.Check(Bodies.Always);
+            }
+            """,
+            GeneratedHead + "internal static class Bodies\n{\n    public static void Always(Drawer d) => throw new InvalidOperationException(\"always\");\n}\n"],
+        ["async body awaits a method the generator writes",
+            $$"""
+            namespace Shop.Tests;
+
+            public class OrderProperties
+            {
+                [Proposition]
+                public async Task P() => await Prop.CheckAsync(async (d, cancellationToken) => { if (await Generated.AnswerAsync() == 42) {{Fail}} });
+            }
+            """,
+            GeneratedHead + "internal static class Generated\n{\n    public static async Task<int> AnswerAsync() { await Task.Yield(); return 42; }\n}\n"],
+    ];
+
+    /// <summary>
+    /// 사용자 생성기의 멤버(LoggerMessage처럼 부분 멤버를 채우는 것 포함): 부분 멤버, 생성기가 쓴 형식, 제네릭, 확장 메서드, property 형식에 더한 중첩 형식,
+    /// 본문으로 넘긴 메서드 그룹, async 본문. property를 쓴 [Proposition] 메서드와 Prop.Check 호출은 사용자 소스에 있으므로 등록할 수 있다.
+    /// </summary>
+    [TestMethod]
+    [DynamicData(nameof(UserGeneratorUses))]
+    public void Body_using_a_member_of_a_user_generator_is_registered_and_runs(string use, string source, string generated)
+    {
+        AssertRegisteredAndRuns(Compile([source], OtherGenerators.Adding(generated)), "Shop.Tests.OrderProperties.P");
+    }
+
+    /// <summary>한 컴파일에 여러 생성기의 멤버를 쓰는 property 여럿과, 생성된 코드를 쓰지 않는 property가 함께 있어도 모두 등록되고 돈다.</summary>
+    [TestMethod]
+    public void Properties_using_several_generators_are_all_registered()
+    {
+        const string source = RegexUsings + JsonUsings + $$"""
+            namespace Shop.Tests;
+            {{Order}}{{OrderJson}}
+            public partial class OrderProperties
+            {
+                [GeneratedRegex(@"^\d+$")]
+                private static partial Regex Digits();
+
+                [Proposition]
+                public void UsesRegex() => Prop.Check(d => { if (Digits().IsMatch("7")) {{Fail}} });
+
+                [Proposition]
+                public void UsesJson() => Prop.Check(d => { if (JsonSerializer.Serialize(new Order(1), OrderJson.Default.Order).Length > 0) {{Fail}} });
+
+                [Proposition]
+                public void UsesUserGenerator() => Prop.Check(d => { if (Generated.Answer() == 42) {{Fail}} });
+
+                [Proposition]
+                public void Plain() => Prop.Check(d => { {{Fail}} });
+            }
+            """;
+        var build = Compile([source], OtherGenerators.Adding(GeneratedHead + "internal static class Generated\n{\n    public static int Answer() => 42;\n}\n"));
+
+        Assert.IsEmpty(build.Errors, string.Join("\n", build.Errors));
+        Assert.IsEmpty(build.ProofmarkDiagnostics, string.Join("\n", build.ProofmarkDiagnostics));
+        Assert.HasCount(4, build.AssertIntercepted());
+        using var sample = build.Load();
+        sample.Initialize();
+        foreach (var member in (string[])["UsesRegex", "UsesJson", "UsesUserGenerator", "Plain"])
+            Assert.AreEqual("Shop.Tests.OrderProperties." + member, sample.FailingId(member));
+    }
+
+    // ---- 등록하지 못하는 property ----
+
+    public static IEnumerable<object[]> UnregisterableProperties() =>
+    [
+        ["the whole [Proposition] method is generated", "Shop.Tests.OrderProperties.Generated",
+            "namespace Shop.Tests;\n\npublic partial class OrderProperties\n{\n}\n",
+            GeneratedHead + $$"""
+            public partial class OrderProperties
+            {
+                [Proposition]
+                public void Generated() => Prop.Check(d => { {{Fail}} });
+            }
+            """],
+        ["the part that calls Prop.Check is generated", "Shop.Tests.OrderProperties.P",
+            "namespace Shop.Tests;\n\npublic partial class OrderProperties\n{\n    [Proposition]\n    public partial void P();\n}\n",
+            GeneratedHead + $$"""
+            public partial class OrderProperties
+            {
+                public partial void P() => Prop.Check(d => { {{Fail}} });
+            }
+            """],
+        ["[Proposition] is on the generated part", "Shop.Tests.OrderProperties.P",
+            $$"""
+            namespace Shop.Tests;
+
+            public partial class OrderProperties
+            {
+                public partial void P() => Prop.Check(d => { {{Fail}} });
+            }
+            """,
+            GeneratedHead + "public partial class OrderProperties\n{\n    [Proposition]\n    public partial void P();\n}\n"],
+        ["the explicit ID is a generated constant", "orders.total",
+            $$"""
+            namespace Shop.Tests;
+
+            public class OrderProperties
+            {
+                [Proposition(Id = Ids.Total)]
+                public void P() => Prop.Check(d => { {{Fail}} });
+            }
+            """,
+            GeneratedHead + "internal static class Ids\n{\n    public const string Total = \"orders.total\";\n}\n"],
+        ["a requirement is a generated constant", "Shop.Tests.OrderProperties.P",
+            $$"""
+            namespace Shop.Tests;
+
+            public class OrderProperties
+            {
+                [Proposition]
+                [Covers(Requirements.Total)]
+                public void P() => Prop.Check(d => { {{Fail}} });
+            }
+            """,
+            GeneratedHead + "internal static class Requirements\n{\n    public const string Total = \"req~order-total~1\";\n}\n"],
+    ];
+
+    /// <summary>
+    /// 완료 조건 4: property의 ID, [Proposition], Prop.Check 호출, [Covers] 중 하나가 다른 생성기의 출력에 있으면 Proofmark 생성기는 그것을 보지 못해
+    /// 등록할 수 없다. 그런 property는 실행까지 가지 않는다. 빌드가 그 property를 대며 PMG013으로 멈추고, 보지 못한 탓에 생긴 엉뚱한 까닭
+    /// (PMG003 "Prop.Check를 부르지 않는다", PMG001 "[Proposition] 밖에서 부른다", 잘못된 ID나 빠진 요구사항으로 한 등록)을 대지 않는다.
+    /// </summary>
+    [TestMethod]
+    [DynamicData(nameof(UnregisterableProperties))]
+    public void Property_that_cannot_be_registered_fails_the_build_with_the_reason(string where, string id, string source, string generated)
+    {
+        var build = Compile([source], OtherGenerators.Adding(generated));
+
+        AssertUnregisteredFailsTheBuild(build, id);
+    }
+}
