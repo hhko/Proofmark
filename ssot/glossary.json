@@ -96,10 +96,11 @@
         "engine",
         "collab"
       ],
-      "definition": "구현하기 전에 property가 단언으로 실패한 상태. 구현이 없어서 던진 예외(NotImplementedException)와 같은 값으로 다시 돌렸을 때 다시 실패하지 않은 실패는 red가 아니다.",
+      "definition": "property가 틀린 코드(골격에서는 엔진 stub)에서 단언으로 실패한 상태. 판정마다 다시 얻는다. 준비 코드의 예외나 구현이 없어서 던진 예외(NotImplementedException)는 red가 아니다.",
       "related": [
         "property",
-        "red-record",
+        "engine-stub",
+        "rejection-set",
         "false-green"
       ]
     },
@@ -171,7 +172,7 @@
       "context": [
         "collab"
       ],
-      "definition": "Outcome과 red 기록을 보고 내리는 판정. 통과가 red 뒤에 왔을 때만 '증명됨'이고, red가 없거나 낡았으면 '증명 아님'이다. 한 세션에 Outcome이 여럿이면 가장 나쁜 것을 본다. 리포트와 종료 코드가 이것을 전한다. '증명됨'과 종료 코드 0은 proofmark test가 제가 열고 봉인한 세션을 판정할 때만 나온다. 봉인한 세션을 report로 다시 판정하면 '증명됨'을 내지 않는다.",
+      "definition": "Outcome과 그 판정의 거부 결과를 보고 내리는 판정. 구현에서 통과하고 틀린 코드를 모두 단언으로 거부했을 때만 '증명됨'이고, 거부하지 못한 틀린 코드가 있으면 '증명 아님'이다. 한 세션에 Outcome이 여럿이면 가장 나쁜 것을 본다. 리포트와 종료 코드가 이것을 전한다. '증명됨'과 종료 코드 0은 proofmark test가 제가 열고 봉인한 세션을 판정할 때만 나온다. 봉인한 세션을 report로 다시 판정하면 '증명됨'을 내지 않는다.",
       "related": [
         "outcome",
         "red",
@@ -432,6 +433,44 @@
       "definition": "기능을 함께 쓰는 실제 프로젝트 모양의 앱. examples/에 두고 마일스톤마다 자란다. 단계별 설명은 튜토리얼이 맡는다.",
       "related": [
         "tutorial"
+      ]
+    },
+    {
+      "id": "engine-stub",
+      "term": "Engine stub",
+      "context": [
+        "engine",
+        "collab"
+      ],
+      "definition": "엔진이 판정마다 제품 IL에서 메서드 본문을 기본값이나 음수 반환으로 바꿔 만든 틀린 코드. 같은 빌드에서는 늘 같다.",
+      "related": [
+        "red",
+        "rejection-set"
+      ]
+    },
+    {
+      "id": "rejection-set",
+      "term": "Rejection set",
+      "context": [
+        "collab"
+      ],
+      "definition": "property가 단언으로 거부한 틀린 코드(엔진 stub과 변이)의 집합. 지금 판의 거부 집합이 승인 판의 거부 집합을 모두 담아야 약화가 아니다.",
+      "related": [
+        "engine-stub",
+        "approved-version",
+        "verdict"
+      ]
+    },
+    {
+      "id": "approved-version",
+      "term": "Approved version",
+      "context": [
+        "collab"
+      ],
+      "definition": "승인 때의 property. git의 승인 커밋에서 꺼내 지금 판과 같은 변이 묶음에 돌린다.",
+      "related": [
+        "approval",
+        "rejection-set"
       ]
     }
   ]

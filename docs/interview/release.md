@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 출시와 패키지
 
-결정 32개입니다. [색인으로](README.md)
+결정 33개입니다. [색인으로](README.md)
 
 <a name="q5"></a>
 ## Q5. 패키지 라이선스로 Apache-2.0 선택
@@ -767,6 +767,21 @@
 
 - 이슈와 PR: [#146](https://github.com/hhko/Proofmark/issues/146)
 - 인용한 파일: [`src/collab/tests/Proofmark.Cli.Tests/PackageReadmeTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/PackageReadmeTests.cs)
+
+[색인으로](README.md)
+
+<a name="q479"></a>
+## Q479. 출시 노트 자동화의 때
+
+`지금 유효` · 2026-12-20 · 0.1.0 · 위임받아 에이전트가 정함
+
+**질문:** 출시 노트의 자동화를 언제 만들까?
+
+**결정:** v0.1.0은 에이전트가 쓴 노트로 내고, API 차이 생성과 대조 검사는 다음 버전의 노트를 쓰기 전에 만든다.
+
+**관계**
+
+- 이슈와 PR: [#153](https://github.com/hhko/Proofmark/issues/153)
 
 [색인으로](README.md)
 
