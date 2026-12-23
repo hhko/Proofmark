@@ -1,0 +1,38 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "date": "2026-12-23",
+  "milestone": "0.1.0",
+  "topic": "증거와 판정",
+  "followed": true,
+  "id": 525,
+  "by": "maintainer",
+  "issues": [
+    226,
+    189
+  ],
+  "title": "판정마다 엔진 stub으로 다시 확인",
+  "question": "red 증거를 커밋한 기록으로 둘까, 판정마다 엔진이 만든 stub으로 다시 확인할까?",
+  "decision": "v0.1.0에서 판정마다 엔진이 제품 IL로 본문을 비운 stub(기본값, 음수 반환)을 만들어 property가 단언으로 거부하는지 다시 확인한다. 커밋한 red 기록과 코드 해시로 증거를 대신하지 않는다.",
+  "background": "코드 해시로 기록을 묶은 #189는 독립 공격에서 해시가 그대로인 채 판정이 뒤집히는 길 11개를 냈고 ASP.NET 테스트의 73%에서 범위를 넓혀야 해 기록이 계속 낡았다. 시제품의 엔진 stub은 사람 stub과 66건 중 65건이 같았고 비용은 약 3배였다.",
+  "reason": "저장한 기록은 코드, 빌드, 데이터가 바뀔 때마다 낡고 그 낡음을 해시로 열거하면 빠뜨린다. 매번 다시 보면 낡을 기록이 없다.",
+  "replaces": [
+    513,
+    514,
+    515
+  ],
+  "amends": [
+    265,
+    510
+  ],
+  "options": [
+    {
+      "text": "판정마다 엔진 stub",
+      "chosen": true
+    },
+    {
+      "text": "저장한 red와 코드 해시 유지",
+      "chosen": false
+    }
+  ],
+  "recommended": "판정마다 엔진 stub"
+}

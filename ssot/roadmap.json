@@ -24,7 +24,7 @@
     },
     {
       "id": "red-first",
-      "name": "먼저 실패한 것만 증거가 된다"
+      "name": "틀린 코드를 거부한 것만 증거가 된다"
     }
   ],
   "customers": [
@@ -147,7 +147,7 @@
       "id": "0.6.0",
       "name": "Red 증명과 승인",
       "title": "Red proof and approval",
-      "goal": "구현 전에 실패한 property만 증거가 되고, 승인된 property는 약해지지 않는다. 관문을 켜고 끈 거짓 green의 차이를 잰다",
+      "goal": "틀린 코드를 거부한 property만 증거가 되는 판정을 넓은 변이 묶음과 승인 흐름으로 깊게 하고, 관문을 켜고 끈 거짓 green의 차이를 잰다",
       "promises": [
         "red-first"
       ],

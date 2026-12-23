@@ -37,6 +37,14 @@ _관련_: Collaboration layer
 
 _관련_: Requirement, Maintainer
 
+## Approved version
+
+`approved-version` · collab
+
+승인 때의 property. git의 승인 커밋에서 꺼내 지금 판과 같은 변이 묶음에 돌린다.
+
+_관련_: Approval, Rejection set
+
 ## Collaboration layer
 
 `collaboration-layer` · collab
@@ -72,6 +80,14 @@ Property를 실행하는 독립 PBT 라이브러리. 값 생성, 축소, 재현�
 _쓰지 않는 말_: core, runtime
 
 _관련_: Property, Collaboration layer
+
+## Engine stub
+
+`engine-stub` · engine, collab
+
+엔진이 판정마다 제품 IL에서 메서드 본문을 기본값이나 음수 반환으로 바꿔 만든 틀린 코드. 같은 빌드에서는 늘 같다.
+
+_관련_: Red, Rejection set
 
 ## Example
 
@@ -201,9 +217,9 @@ _관련_: Property, Red record
 
 `red` · engine, collab
 
-구현하기 전에 property가 단언으로 실패한 상태. 구현이 없어서 던진 예외(NotImplementedException)와 같은 값으로 다시 돌렸을 때 다시 실패하지 않은 실패는 red가 아니다.
+property가 틀린 코드(엔진 stub, 변이, 고친 조항이면 이전 판)에서 단언으로 실패한 상태. 판정마다 다시 얻는다. 준비 코드의 예외나 구현이 없어서 던진 예외(NotImplementedException)는 red가 아니다.
 
-_관련_: Property, Red record, False green
+_관련_: Property, Engine stub, Rejection set, False green
 
 ## Red record
 
@@ -212,6 +228,14 @@ _관련_: Property, Red record, False green
 red를 보인 사실을 남기는 파일. 반증한 재현 토큰과 Property code의 해시를 담아 테스트 프로젝트에 커밋하고, Property code가 바뀌면 무효가 된다.
 
 _관련_: Red, Property code, Verdict
+
+## Rejection set
+
+`rejection-set` · collab
+
+property가 단언으로 거부한 틀린 코드(엔진 stub과 변이)의 집합. 지금 판의 거부 집합이 승인 판의 거부 집합을 모두 담아야 약화가 아니다.
+
+_관련_: Engine stub, Approved version, Verdict
 
 ## Release criterion
 
@@ -259,7 +283,7 @@ _관련_: Property, False green
 
 `verdict` · collab
 
-Outcome과 red 기록을 보고 내리는 판정. 통과가 red 뒤에 왔을 때만 '증명됨'이고, red가 없거나 낡았으면 '증명 아님'이다. 한 세션에 Outcome이 여럿이면 가장 나쁜 것을 본다. 리포트와 종료 코드가 이것을 전한다. '증명됨'과 종료 코드 0은 proofmark test가 제가 열고 봉인한 세션을 판정할 때만 나온다. 봉인한 세션을 report로 다시 판정하면 '증명됨'을 내지 않는다.
+Outcome과 그 판정의 거부 결과를 보고 내리는 판정. 구현에서 통과하고 틀린 코드를 모두 단언으로 거부했을 때만 '증명됨'이고, 거부하지 못한 틀린 코드가 있으면 '증명 아님', 승인 판이 거부한 변이를 놓치면 약화로 거부한다. 한 세션에 Outcome이 여럿이면 가장 나쁜 것을 본다. 리포트와 종료 코드가 이것을 전한다. '증명됨'과 종료 코드 0은 proofmark test가 제가 열고 봉인한 세션을 판정할 때만 나온다. 봉인한 세션을 report로 다시 판정하면 '증명됨'을 내지 않는다.
 
 _관련_: Outcome, Red, False green
 

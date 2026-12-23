@@ -125,8 +125,8 @@
 - [Q262](engine.md#q262) Spec을 설계의 비교 기준으로
 - [Q263](measurement.md#q263) 비전의 직접 측정은 0.2 뒤에 재검토
 - [Q264](terms.md#q264) [Proposition], property, 특성의 구분
-- [Q265](evidence.md#q265) red 증거를 커밋하는 기록으로
-- [Q266](evidence.md#q266) 단언으로 반증된 실패만 red로
+- [Q265](evidence.md#q265) red 증거를 커밋하는 기록으로 (일부 바뀜: [Q525](evidence.md#q525))
+- [Q266](evidence.md#q266) 단언으로 반증된 실패만 red로 (일부 바뀜: [Q528](evidence.md#q528))
 - [Q267](cli.md#q267) JSON 리포트에는 결정적인 값만
 - [Q268](engine.md#q268) 메서드 하나에 Prop.Check 하나
 - [Q269](evidence.md#q269) 병합된 요구사항을 승인으로
@@ -325,19 +325,25 @@
 - [Q472](evidence.md#q472) 구현이 테스트 프로젝트 안에 있어 red 기록이 계속 무효가 되는 사용자를 어떻게 할까?
 - [Q473](repository.md#q473) 인터뷰 기록의 자동화를 하는 때 (일부 바뀜: [Q487](repository.md#q487))
 - [Q474](repository.md#q474) 인터뷰 기록의 웹 페이지를 두는 곳
-- [Q475](evidence.md#q475) 구현 뒤에 다시 얻은 red의 표시
+- [Q475](evidence.md#q475) 구현 뒤에 다시 얻은 red의 표시 (일부 바뀜: [Q528](evidence.md#q528))
 - [Q476](release.md#q476) 패키지의 소개글
 - [Q477](engine.md#q477) 소수 계산의 보장 범위를 언제 코드로 만들까?
 - [Q478](repository.md#q478) 인터뷰 기록의 형식
+- [Q479](release.md#q479) 출시 노트 자동화의 때
+- [Q480](measurement.md#q480) 최소 반례 기준의 문턱
 - [Q481](release.md#q481) "증명됨"이 검사한 입력에서만 성립한다는 것을 어디에 적을까?
 - [Q482](engine.md#q482) 엔진의 기본값(사례 100개, 경계값 비율 10%, 선택 한도 8192)을 0.1.0 전에 바꿀까?
+- [Q483](repository.md#q483) 알려진 한계를 잊지 않기
 - [Q484](evidence.md#q484) 운으로 실패한 것을 red로 세지 않기
+- [Q485](evidence.md#q485) 보이지 않는 단언 도우미
 - [Q486](github.md#q486) 에이전트가 위임으로 정한 결정을 메인테이너가 병합 전에 보게 할까?
 - [Q487](repository.md#q487) 인터뷰 기록의 원본을 출시 전에 만들기
 - [Q488](release.md#q488) 출시 파일을 버전마다 폴더에 두기
 - [Q489](evidence.md#q489) 한 세션의 실패는 남는다
 - [Q490](cli.md#q490) 돌지 않은 property도 리포트에
 - [Q491](evidence.md#q491) 결과가 여럿이면 가장 나쁜 것
+- [Q492](cli.md#q492) 판정을 흐리는 인자
+- [Q493](diagnostics.md#q493) 숨긴 규칙 위반
 - [Q494](evidence.md#q494) red 기록이 덮는 범위
 - [Q495](evidence.md#q495) 적게 검사한 통과
 - [Q496](evidence.md#q496) 기록한 반례의 재확인
@@ -352,8 +358,20 @@
 - [Q505](evidence.md#q505) 라이브러리의 ID 얻기
 - [Q507](evidence.md#q507) 봉인한 세션
 - [Q508](evidence.md#q508) 라이브러리 목록의 키
+- [Q510](evidence.md#q510) red 기록이 지키는 경계 (일부 바뀜: [Q522](evidence.md#q522), [Q525](evidence.md#q525))
 - [Q511](evidence.md#q511) 나눠 돌린 CI의 판정
+- [Q512](evidence.md#q512) 구현이 정하는 합격선
 - [Q516](evidence.md#q516) 실을 수 있는 라이브러리의 원본
+- [Q518](evidence.md#q518) 주변 입력과 증명의 증거 (일부 바뀜: [Q522](evidence.md#q522))
+- [Q522](evidence.md#q522) 증명됨은 코드에 대한 주장
+- [Q523](evidence.md#q523) 코드 주장을 v0.1.0에서
+- [Q524](evidence.md#q524) 순차 async의 증명
+- [Q525](evidence.md#q525) 판정마다 엔진 stub으로 다시 확인
+- [Q526](evidence.md#q526) #189를 병합하지 않음
+- [Q527](evidence.md#q527) 기존 코드 고침의 기준도 v0.1.0 (일부 바뀜: [Q529](evidence.md#q529))
+- [Q528](evidence.md#q528) 약속 3은 거부에 대한 사실
+- [Q529](evidence.md#q529) 조항마다 기준을 고름
+- [Q530](evidence.md#q530) 약화 탐지를 v0.1.0에
 
 바뀌거나 거둔 결정:
 
@@ -394,6 +412,13 @@
 - [Q441](evidence.md#q441) 나눠 돌린 실행의 판정 단위 (바뀜, 지금은 [Q511](evidence.md#q511))
 - [Q465](release.md#q465) 측정 기록과 출시 노트의 일괄 병합 (거둠)
 - [Q466](github.md#q466) #128과 #135를 에이전트가 병합할지 (거둠)
+- [Q513](evidence.md#q513) 해시가 따르는 규칙 (바뀜, 지금은 [Q525](evidence.md#q525))
+- [Q514](evidence.md#q514) 테스트 데이터 파일 (바뀜, 지금은 [Q525](evidence.md#q525))
+- [Q515](evidence.md#q515) 해시를 구하는 자리 (바뀜, 지금은 [Q525](evidence.md#q525))
+- [Q517](evidence.md#q517) 증명에 쓰는 실행의 단위 (바뀜, 지금은 [Q522](evidence.md#q522))
+- [Q519](evidence.md#q519) 기계 갈래 지점을 찾는 법 (바뀜, 지금은 [Q522](evidence.md#q522))
+- [Q520](evidence.md#q520) 프로세서 수 (바뀜, 지금은 [Q522](evidence.md#q522))
+- [Q521](evidence.md#q521) 증명됨의 기계 범위 (바뀜, 지금은 [Q522](evidence.md#q522))
 
 ## 마일스톤이 없을 때
 

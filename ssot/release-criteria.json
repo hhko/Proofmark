@@ -559,8 +559,8 @@
       "promise": "red-first",
       "milestone": "0.6.0",
       "question": "먼저 실패하지 않은 property를 증거로 인정하지 않는가?",
-      "definition": "stub에서 통과하는 property는 '증명 아님'으로 표시하고, 모든 green 증거에 유효한 red 기록(`ADR 0023`: 단언으로 반증, 지금의 property 본문 해시)이 있다",
-      "definitionVersion": 2,
+      "definition": "판정마다 엔진이 만든 틀린 코드(stub, 변이, 고친 조항이면 이전 판)를 단언으로 거부하지 못한 property는 '증명 아님'으로 표시한다. 커밋한 red 기록이 아니라 그 판정의 거부 결과가 증거다. 단언이 아닌 실패(준비 코드의 예외)는 거부로 세지 않는다",
+      "definitionVersion": 3,
       "instrument": "src/collab/benchmarks/red-corpus",
       "baseline": null,
       "subjectRequired": false,
@@ -579,6 +579,13 @@
           "from": "1",
           "to": "2",
           "reason": "red 기록의 뜻을 정했다(Q265, Q266). flow.thin-verdict와 같은 정의를 쓴다. 측정 전 변경"
+        },
+        {
+          "date": "2026-12-23",
+          "field": "definition",
+          "from": "2",
+          "to": "3",
+          "reason": "약속 3을 거부에 대한 사실로 정했다(Q528). flow.thin-verdict와 같은 정의를 쓴다. 측정 전 변경"
         }
       ]
     },
@@ -586,22 +593,58 @@
       "id": "guard.weakening",
       "category": "red",
       "promise": "red-first",
-      "milestone": "0.6.0",
+      "milestone": "0.1.0",
       "question": "승인된 property의 약화를 잡는가?",
-      "definition": "생성기 축소, 조건 추가, assertion 제거 말뭉치의 탐지율",
-      "definitionVersion": 1,
-      "instrument": "src/collab/benchmarks/red-corpus",
-      "baseline": null,
+      "definition": "승인 판 property(git에서 꺼냄)와 지금 판을 제품 IL에서 만든 같은 변이 묶음에 돌려, 승인 판이 거부한 변이를 지금 판이 놓친 약화를 잡은 수를 말뭉치마다 센다. 말뭉치: 준비 코드와 비교 코드를 느슨하게 고친 실제 26건(Q494), 해시가 놓친 위험한 길 11개(#189 공격, 데이터 파일 포함), 생성기 축소·조건 추가·단언 제거",
+      "definitionVersion": 2,
+      "instrument": "src/engine/tests/verdict",
+      "baseline": "해시 시제품(#189 브랜치 1b47556): 26건 중 25건, 공격 11건 중 0건",
       "subjectRequired": false,
-      "rule": "absolute",
-      "threshold": "100%",
+      "rule": "relative",
+      "threshold": "말뭉치마다 탐지 수가 기준선 이상이고, 놓친 사례는 리포트와 README 한계에 이름으로 나온다",
       "status": "evidenced",
       "sources": [
         "README.md `promise:red-first`"
       ],
       "reviewWhen": null,
       "cadence": "on_commit",
-      "history": []
+      "history": [
+        {
+          "date": "2026-12-23",
+          "field": "milestone",
+          "from": "0.6.0",
+          "to": "0.1.0",
+          "reason": "엔진 stub만으로는 승인 뒤의 약화를 놓쳐 해시 시제품보다 퇴보하므로 v0.1.0에서 잡는다(Q530)"
+        },
+        {
+          "date": "2026-12-23",
+          "field": "definition",
+          "from": "1",
+          "to": "2",
+          "reason": "해시 대신 같은 변이 묶음에서 두 판의 거부를 비교한다(Q530). 측정 전 변경"
+        },
+        {
+          "date": "2026-12-23",
+          "field": "baseline",
+          "from": "",
+          "to": "해시 시제품(#189 브랜치 1b47556): 26건 중 25건, 공격 11건 중 0건",
+          "reason": "잰 기준선이 있어 상대 규칙으로 바꾼다(Q530)"
+        },
+        {
+          "date": "2026-12-23",
+          "field": "rule",
+          "from": "absolute",
+          "to": "relative",
+          "reason": "근거 없는 절댓값 100% 대신 잰 기준선에 대한 상대 규칙(ADR 0006)"
+        },
+        {
+          "date": "2026-12-23",
+          "field": "threshold",
+          "from": "100%",
+          "to": "말뭉치마다 탐지 수가 기준선 이상이고, 놓친 사례는 리포트와 README 한계에 이름으로 나온다",
+          "reason": "상대 규칙으로 바꾸며 함께 바꾼다"
+        }
+      ]
     },
     {
       "id": "casestudy.bugs",
@@ -1163,13 +1206,13 @@
       "promise": null,
       "milestone": "0.1.0",
       "question": "요구사항 하나가 red, green을 거쳐 '증명됨'으로 판정되는 길이 열려 있는가?",
-      "definition": "세 사례를 판정한다. 유효한 red 기록(`ADR 0023`: 단언으로 반증한 재현 토큰과 지금의 property 본문 해시를 커밋한 기록) 없이 통과한 property는 '증명 아님', 검사를 한 번도 하지 않은 property는 거부, red 다음 green이면 '증명됨'. 깊은 판정(공허함, 약화)은 gate.*와 red.*가 맡는다",
-      "definitionVersion": 2,
+      "definition": "네 사례를 판정한다. 엔진이 판정마다 만든 틀린 코드(본문을 비운 stub, 고친 조항이면 이전 판)를 단언으로 거부하지 못하고 통과한 property는 '증명 아님', 검사를 한 번도 하지 않은 property는 거부, 틀린 코드를 모두 거부하고 구현에서 통과하면 '증명됨', 승인 판이 거부한 변이를 지금 판이 놓치면 '약화'로 거부. 커밋한 red 기록에 기대지 않는다. 깊은 판정(공허함, 넓은 변이 묶음)은 gate.*와 red.*가 맡는다",
+      "definitionVersion": 3,
       "instrument": "src/engine/tests/verdict",
       "baseline": null,
       "subjectRequired": false,
       "rule": "absolute",
-      "threshold": "3/3 사례에서 판정이 정의와 같다",
+      "threshold": "4/4 사례에서 판정이 정의와 같다",
       "status": "evidenced",
       "sources": [
         "roadmap.json 0.1.0 목표"
@@ -1190,6 +1233,20 @@
           "from": "1",
           "to": "2",
           "reason": "red 기록의 뜻을 정했다(Q265, Q266). 이 기준과 red.proof가 같은 정의를 쓴다. 측정 전 변경"
+        },
+        {
+          "date": "2026-12-23",
+          "field": "definition",
+          "from": "2",
+          "to": "3",
+          "reason": "약속 3을 거부에 대한 사실로 정했다(Q525, Q528, Q530). 저장한 red 기록 대신 판정마다 엔진 stub과 승인 판 비교를 쓴다. 측정 전 변경"
+        },
+        {
+          "date": "2026-12-23",
+          "field": "threshold",
+          "from": "3/3 사례에서 판정이 정의와 같다",
+          "to": "4/4 사례에서 판정이 정의와 같다",
+          "reason": "약화 사례를 더했다(Q530). 측정 전 변경"
         }
       ]
     },

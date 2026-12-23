@@ -1,0 +1,35 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "date": "2026-12-23",
+  "milestone": "0.1.0",
+  "by": "maintainer",
+  "topic": "증거와 판정",
+  "followed": true,
+  "issues": [
+    222
+  ],
+  "id": 519,
+  "title": "기계 갈래 지점을 찾는 법",
+  "question": "기계가 다르면 코드 경로가 달라지는 지점을 어떻게 찾을까?",
+  "decision": "하드웨어를 읽는 근원(IsSupported, Vector<T>.Count, ProcessorCount, 전역화 모드, FCall과 P/Invoke 말단)에서 런타임 이미지의 BCL IL을 거슬러 올라가 닫힌 지점 집합을 기계로 구한다. 모르는 지점은 갈린다(열거)로 둔다. 사람은 문서 계약상 결과가 같다는 허용 목록만 정하고, 그 가정을 C에 적는다.",
+  "background": "SIMD는 이 머신에서 12개 상태의 곱공간이었고 4수준 열거는 AVX만 있는 갈래의 버그를 놓쳤다. CRT 수학의 FMA 선택처럼 노브로 바뀌지 않는 갈래도 있었다. 사용자 IL을 손으로 만든 API 목록에 대조하는 스캔은 독립 판단에서 회피(빠뜨리면 틀린 증명됨)로 드러났다.",
+  "options": [
+    {
+      "text": "런타임 이미지에서 닫힌 목록, 모르면 열거",
+      "chosen": true
+    },
+    {
+      "text": "모든 property를 모든 상태로 열거",
+      "chosen": false
+    },
+    {
+      "text": "사용자 IL을 손 목록에 대조",
+      "chosen": false
+    }
+  ],
+  "recommended": "런타임 이미지에서 닫힌 목록, 모르면 열거",
+  "reason": "목록을 사람이 아니라 런타임 이미지에서 뽑아 닫고, 모르는 것은 안전한 쪽(열거)으로 틀리게 한다. 틀려도 느려질 뿐 틀린 증명됨은 나오지 않는다. 허용 목록이 자라기 전에는 비용이 클 수 있어 실제 코드에서 먼저 잰다.",
+  "related": [
+    518
+  ]
+}
