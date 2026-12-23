@@ -1,0 +1,34 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "date": "2026-12-23",
+  "milestone": "0.1.0",
+  "topic": "증거와 판정",
+  "followed": true,
+  "id": 529,
+  "by": "delegated",
+  "issues": [
+    228
+  ],
+  "title": "조항마다 기준을 고름",
+  "question": "기존 코드를 고칠 때 이전 판 전체를 기준으로 삼을까?",
+  "decision": "요구사항 조항마다 고른다. 잠금 해시가 바뀐 조항의 property는 이전 판을, 그대로인 조항의 property는 빈 stub을 거부해야 한다.",
+  "background": "이전 판 전체를 stub으로 쓰자 9건 중 1건만 실패했고 빈 stub은 8건이 실패했다. 대부분의 property가 바뀌지 않은 동작을 지키기 때문이다.",
+  "reason": "잠금 해시(ADR 0004)로 바뀐 조항을 결정적으로 알 수 있어, 바뀐 동작에만 이전 판과의 구별을 요구한다.",
+  "related": [
+    528
+  ],
+  "amends": [
+    527
+  ],
+  "options": [
+    {
+      "text": "조항마다 기준",
+      "chosen": true
+    },
+    {
+      "text": "이전 판 전체",
+      "chosen": false
+    }
+  ],
+  "recommended": "조항마다 기준"
+}
