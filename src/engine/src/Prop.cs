@@ -13,8 +13,8 @@ namespace Proofmark;
 public sealed record PropertyOptions
 {
     /// <summary>The default number of cases to check.</summary>
-    /// <remarks>검사할 사례의 기본 수. 값은 가설이다. 축소 벤치마크에서 200, 500, 1000과 견주고 그대로 두었다(Q482). 축소 비용과 함께 다시 정한다(#163).</remarks>
-    public const int DefaultExamples = 100;
+    /// <remarks>검사할 사례의 기본 수. 놓친 버그가 줄어드는 폭이 500부터 작아져 여기서 멈췄다(Q531). 그 규칙은 가설이다.</remarks>
+    public const int DefaultExamples = 500;
 
     /// <summary>The number of cases to check.</summary>
     /// <remarks>검사할 사례의 수.</remarks>

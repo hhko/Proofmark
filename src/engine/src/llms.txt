@@ -77,7 +77,7 @@ Public API of the Proofmark package. Each public type and member is listed with 
 
 - `public sealed record PropertyOptions`
   Settings for one run of a property.
-- `public const int DefaultExamples = 100`
+- `public const int DefaultExamples = 500`
   The default number of cases to check.
 - `public int Examples { get; init; }`
   The number of cases to check.

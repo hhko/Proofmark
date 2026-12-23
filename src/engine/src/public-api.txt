@@ -48,7 +48,7 @@ public sealed class Proofmark.PropertyFailedException : System.Exception
     public string? Signature { get; }
 
 public sealed record Proofmark.PropertyOptions : System.IEquatable<Proofmark.PropertyOptions>
-    public const int DefaultExamples = 100
+    public const int DefaultExamples = 500
     public PropertyOptions()
     public int Examples { get; init; }
     public bool Explore { get; init; }

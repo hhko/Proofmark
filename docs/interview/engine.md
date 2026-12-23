@@ -886,7 +886,7 @@
 
 - 이슈와 PR: [#155](https://github.com/hhko/Proofmark/issues/155), [#163](https://github.com/hhko/Proofmark/issues/163), [#202](https://github.com/hhko/Proofmark/issues/202)
 - ADR: [`ADR 0025`](../../ssot/adr/0025-engine-entry.md)
-- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/engine/src/Choices.cs`](../../src/engine/src/Choices.cs), [`src/engine/src/Choices.similarity.md`](../../src/engine/src/Choices.similarity.md), [`src/engine/src/Gen.cs`](../../src/engine/src/Gen.cs), [`src/engine/src/Prop.cs`](../../src/engine/src/Prop.cs)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/engine/src/Choices.cs`](../../src/engine/src/Choices.cs), [`src/engine/src/Choices.similarity.md`](../../src/engine/src/Choices.similarity.md), [`src/engine/src/Gen.cs`](../../src/engine/src/Gen.cs)
 
 [색인으로](README.md)
 
@@ -912,6 +912,6 @@
 **관계**
 
 - 이슈와 PR: [#202](https://github.com/hhko/Proofmark/issues/202), [#163](https://github.com/hhko/Proofmark/issues/163)
-- 인용한 파일: [`src/collab/tests/Proofmark.Cli.Tests/PackageReadmeTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/PackageReadmeTests.cs), [`src/engine/tests/Proofmark.Tests/PropTests.cs`](../../src/engine/tests/Proofmark.Tests/PropTests.cs)
+- 인용한 파일: [`src/collab/tests/Proofmark.Cli.Tests/PackageReadmeTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/PackageReadmeTests.cs), [`src/engine/src/Prop.cs`](../../src/engine/src/Prop.cs), [`src/engine/tests/Proofmark.Tests/PropTests.cs`](../../src/engine/tests/Proofmark.Tests/PropTests.cs)
 
 [색인으로](README.md)
