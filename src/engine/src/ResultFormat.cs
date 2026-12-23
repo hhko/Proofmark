@@ -24,6 +24,13 @@ internal static class ResultFormat
     /// </summary>
     public const string SessionVariable = "PROOFMARK_SESSION";
 
+    /// <summary>
+    /// 이 실행이 도는 엔진 stub의 이름을 담는 환경 변수(#226). CLI가 stub을 바꿔 넣은 실행에만 정한다. 엔진은 값이 있으면 ID 목록과 결과 파일에 "stub"으로
+    /// 받은 글자 그대로 적고, 비었거나 공백뿐이면 stub 실행이 아니며 멤버도 없다. CLI는 stub 실행의 결과를 구현의 결과로 세지 않고 거부를 세는 데에만 쓴다.
+    /// 초안 밖 가정(테스트 에이전트): 변수 이름과 멤버 이름.
+    /// </summary>
+    public const string StubVariable = "PROOFMARK_STUB";
+
     /// <summary>property 하나의 결과 파일 이름 꼬리.</summary>
     public const string ResultSuffix = ".result.json";
 

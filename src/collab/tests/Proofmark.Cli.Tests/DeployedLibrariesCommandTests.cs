@@ -12,6 +12,8 @@ namespace Proofmark.Cli.Tests;
 /// <item>tests/NoOwn: 엔진과 생성기를 쓰지만 제 property가 없는 MTP 테스트 프로젝트. Middle을 참조한다. tests/Own: property가 하나 있는 MTP 프로젝트.
 /// both/Both.slnx는 둘을 함께 돌린다.</item>
 /// <item>vs/VsFar: VSTest(UseVSTest)로 도는 프로젝트. property가 하나 있고 Middle을 참조한다. vs의 global.json은 테스트 러너를 정하지 않는다.</item>
+/// <item>tests/Pricing: 제품(Shop.Pricing). Own과 VsFar의 property가 이것을 불러 엔진 stub 둘을 모두 거부하므로 한 번의 proofmark test로 증명된다.
+/// Own은 Middle을 참조하지 않으므로 Pricing은 Contract를 싣지 않는다.</item>
 /// </list>
 /// 두 경우 모두 Contract의 property를 아무도 돌리지 않았으므로 not-run이고 2여야 한다.
 /// </summary>
@@ -23,26 +25,26 @@ public sealed class DeployedLibrariesCommandTests
     const string Own = "Shop.Own.Total";
     const string VsFar = "Shop.VsFar.Total";
 
-    /// <summary>값이 있으면 테스트 코드의 단언이 실패한다. red를 기록할 때만 둔다.</summary>
-    const string StubVariable = "SHOP_STUB";
-
     static DirectoryInfo root = null!;
 
-    /// <summary>픽스처를 빌드하고 Own과 VsFar의 red를 기록한다.</summary>
+    /// <summary>픽스처를 빌드한다. red 기록 단계는 없다: 테스트마다 proofmark test 한 번이 구현과 엔진 stub을 함께 돌린다.</summary>
     [ClassInitialize]
     [Timeout(900_000, CooperativeCancellation = true)]
-    public static void Build_and_record_the_reds(TestContext context)
+    public static void Build_the_fixture(TestContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
         using var limit = Deadline(SetupLimit);
         root = Directory.CreateTempSubdirectory("proofmark-deployed-");
         Create(root.FullName);
-        var stub = new Dictionary<string, string?> { [StubVariable] = "1" };
 
-        var both = Test(root.FullName, stub, "--record", "--", "--solution", Path.Combine(root.FullName, "both", "Both.slnx"));
-        Assert.AreEqual(1, both.ExitCode, "Precondition: the red of Own is recorded.\n" + both.Stdout + both.Stderr);
-        var vs = Test(Path.Combine(root.FullName, "vs"), stub, "--record", "--", Path.Combine(root.FullName, "vs", "VsFar", "VsFar.csproj"));
-        Assert.AreEqual(1, vs.ExitCode, "Precondition: the red of VsFar is recorded.\n" + vs.Stdout + vs.Stderr);
+        Build(root.FullName, Path.Combine(root.FullName, "both", "Both.slnx"));
+        Build(Path.Combine(root.FullName, "vs"), Path.Combine(root.FullName, "vs", "VsFar", "VsFar.csproj"));
+    }
+
+    static void Build(string directory, string target)
+    {
+        var (exitCode, stdout, stderr) = Process("dotnet", ["build", target, "-v", "q"], new Dictionary<string, string?> { [SessionVariable] = null, [ResultsVariable] = null }, directory);
+        Assert.AreEqual(0, exitCode, $"Precondition: dotnet build {target}\n{Encoding.UTF8.GetString(stdout)}{stderr}");
     }
 
     [ClassCleanup]
@@ -64,6 +66,7 @@ public sealed class DeployedLibrariesCommandTests
 
         CollectionAssert.AreEqual((string[])[Contract, Own], run.Ids, run.Stdout + run.Stderr);
         Assert.AreEqual(Proven, run.Verdict(Own), run.Stdout + run.Stderr);
+        Assert.AreEqual((2, 2), RejectionTests.Counts(run, Own), run.Stdout);
         Assert.AreEqual(NotRun, run.Verdict(Contract), run.Stdout + run.Stderr);
         Assert.AreEqual(2, run.ExitCode, run.Stderr);
     }
@@ -88,6 +91,7 @@ public sealed class DeployedLibrariesCommandTests
             run = Test(folder, [], "--", Path.Combine(folder, "VsFar", "VsFar.csproj"), "--no-build");
 
         Assert.AreEqual(Proven, run.Verdict(VsFar), run.Stdout + run.Stderr);
+        Assert.AreEqual((2, 2), RejectionTests.Counts(run, VsFar), run.Stdout);
         Assert.AreNotEqual(0, run.ExitCode, run.Stdout + run.Stderr);
         Assert.AreEqual(2, run.ExitCode, run.Stdout + run.Stderr);
     }
@@ -136,6 +140,23 @@ public sealed class DeployedLibrariesCommandTests
                 <ProjectReference Include="{Path.Combine(repo, "src", "engine", "gen", "Proofmark.Generators.csproj")}" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
             """;
         var middle = Path.Combine(root, "tests", "Middle", "Middle.csproj");
+        var pricing = Path.Combine(root, "tests", "Pricing", "Pricing.csproj");
+        Write(root, "tests/Pricing/Pricing.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>net11.0</TargetFramework>
+                <AssemblyName>Shop.Pricing</AssemblyName>
+              </PropertyGroup>
+            </Project>
+            """);
+        Write(root, "tests/Pricing/Price.cs", """
+            namespace Shop.Pricing;
+
+            public static class Price
+            {
+                public static int Same(int a) => a;
+            }
+            """);
 
         Write(root, "both/Both.slnx", """
             <Solution>
@@ -219,12 +240,13 @@ public sealed class DeployedLibrariesCommandTests
                 public void Total() => Prop.Check(d =>
                 {
                     var a = d.Draw(Gen.Int(1, 100));
-                    Assert.AreEqual(a, Environment.GetEnvironmentVariable("{{StubVariable}}") is null ? a : 0);
+                    Assert.AreEqual(a, Shop.Pricing.Price.Same(a));
                 });
             }
             """;
 
-        var middleReference = $"""<ProjectReference Include="{middle}" />""";
+        var pricingReference = $"""<ProjectReference Include="{pricing}" />""";
+        var middleReference = $"""<ProjectReference Include="{middle}" />""" + pricingReference;
         Write(root, "tests/NoOwn/NoOwn.csproj", TestProject("Shop.NoOwn.Tests", reference: middleReference));
         Write(root, "tests/NoOwn/Plain.cs", """
             namespace Shop.NoOwn;
@@ -239,7 +261,7 @@ public sealed class DeployedLibrariesCommandTests
             }
             """);
         // Own은 Middle을 참조하지 않는다. 참조하면 Own의 배포 집합에 Contract가 들어 NoOwn과 관계없이 2가 된다.
-        Write(root, "tests/Own/Own.csproj", TestProject("Shop.Own.Tests"));
+        Write(root, "tests/Own/Own.csproj", TestProject("Shop.Own.Tests", reference: pricingReference));
         Write(root, "tests/Own/OwnProperties.cs", OneProperty("Own", Own, "null"));
         Write(root, "vs/VsFar/VsFar.csproj", TestProject("Shop.VsFar.Tests", "<UseVSTest>true</UseVSTest>", middleReference));
         Write(root, "vs/VsFar/VsFarProperties.cs", OneProperty("VsFar", VsFar, "Shop.Middle.Contracts.Order"));

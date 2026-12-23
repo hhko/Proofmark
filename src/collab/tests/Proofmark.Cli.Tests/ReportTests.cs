@@ -43,7 +43,7 @@ public sealed class ReportTests
             var id = entry.GetProperty("id").GetString()!;
             List<string> fields = [.. entry.EnumerateObject().Select(p => p.Name)];
             CollectionAssert.IsSubsetOf(fields, AllowedFields.ToList(), $"{id}: {string.Join(", ", fields)}");
-            if (MixedVerdicts[id] == NotProven) CollectionAssert.AreEquivalent((string[])["id", "verdict", "red"], fields, id);
+            if (MixedVerdicts[id] == NotProven) CollectionAssert.AreEquivalent((string[])["id", "verdict", "stubs"], fields, id);
         }
     }
 

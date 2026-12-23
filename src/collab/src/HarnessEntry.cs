@@ -30,4 +30,12 @@ internal static class HarnessEntry
         ArgumentException.ThrowIfNullOrEmpty(session);
         TestCommand.Seal(results, session);
     }
+
+    /// <summary>
+    /// proofmark test가 stub을 돌리기 전에 하는 것처럼, 결과 폴더 <paramref name="results"/>의 세션 <paramref name="session"/>에서 테스트 어셈블리의 빌드
+    /// <paramref name="build"/>(MVID)가 거부해야 할 엔진 stub 묶음의 이름을 적는다(#226). 판정은 이 묶음이 전체 stub이다. 적힌 stub의 실행 결과가 없으면
+    /// 거부하지 못한 것이다. 같은 빌드를 다시 적으면 이름을 합친다(겹친 이름은 하나). 묶음을 적지 않은 빌드는 stub이 0개라 증명되지 않는다.
+    /// stub 실행은 같은 세션, 같은 빌드를 PROOFMARK_STUB(<see cref="ResultFormat.StubVariable"/>)에 stub 이름을 둔 채 돌린 것이다.
+    /// </summary>
+    public static void DeclareStubs(string results, string session, Guid build, IReadOnlyList<string> stubs) => throw new NotImplementedException();
 }

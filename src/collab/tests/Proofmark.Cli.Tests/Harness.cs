@@ -213,6 +213,39 @@ internal sealed class Build : IDisposable
         return outcomes;
     }
 
+    /// <summary>
+    /// stub 실행 하나(#226): 같은 테스트 빌드(같은 바이트, 같은 MVID)의 새 실행에 제품 <paramref name="productImage"/>(없으면 이 빌드의 제품)를 싣고,
+    /// PROOFMARK_STUB(<see cref="Harness.StubVariable"/>)을 <paramref name="stub"/>으로 둔 채 고른 property들(없으면 전부)을 이 폴더의 세션으로 돌린다.
+    /// proofmark test가 제품을 엔진 stub으로 바꿔 넣고 테스트를 다시 돌리는 것과 같다. 사람이 쓴 stub(<see cref="Product"/>)을 넣으면 IL 변환과 상관없이
+    /// 판정만 본다. 묶음은 따로 적는다(<see cref="Harness.DeclareStubs"/>).
+    /// </summary>
+    public Dictionary<string, Exception?> RunStubInto(string directory, string stub, byte[]? productImage = null, IEnumerable<string>? which = null, int parallelism = 1, bool reverse = false)
+    {
+        Dictionary<string, Exception?> outcomes = null!;
+        Harness.WithVariable(Harness.StubVariable, stub, () =>
+        {
+            using var run = new Build(image, ids, name, productImage ?? this.productImage);
+            outcomes = run.RunInto(directory, which, parallelism, reverse);
+        });
+        return outcomes;
+    }
+
+    /// <summary>
+    /// proofmark test가 구현을 돌린 뒤 하는 일(#226): 이 빌드의 제품으로 엔진 stub 묶음을 만들고(<see cref="EngineStubs.Of"/>), 그 이름을 이 폴더의 세션에 적고,
+    /// stub마다 stub 실행을 돈다. 제품 어셈블리가 있는 빌드(<see cref="FromSource"/>의 product)만 쓴다. 만든 묶음을 돌려준다.
+    /// </summary>
+    public IReadOnlyList<EngineStub> RunStubsInto(string directory, IEnumerable<string>? which = null)
+    {
+        Assert.IsNotNull(productImage, "Engine stubs are made from the product assembly, and this build has none.");
+        var stubs = EngineStubs.Of([productImage]);
+        Harness.DeclareStubs(directory, this, [.. stubs.Select(s => s.Name)]);
+        foreach (var stub in stubs) RunStubInto(directory, stub.Name, stub.Assemblies.Single().Image, which);
+        return stubs;
+    }
+
+    /// <summary>제품 어셈블리(<see cref="ProductAssembly"/>)만 컴파일한 바이트. 사람이 쓴 stub을 <see cref="RunStubInto"/>에 넣을 때 쓴다.</summary>
+    public static byte[] Product(IEnumerable<(string Path, string Source)> files) => Emit(Sample.Compile(files, ProductAssembly));
+
     public T Hook<T>(string name) => (T)loaded.Assembly.GetType("Built.Hooks")!.GetField(name)!.GetValue(null)!;
 
     public void SetHook(string name, object? value) => loaded.Assembly.GetType("Built.Hooks")!.GetField(name)!.SetValue(null, value);
@@ -233,24 +266,48 @@ internal static class Harness
     /// </summary>
     public const string SessionVariable = "PROOFMARK_SESSION";
 
+    /// <summary>stub 실행의 stub 이름(#226, <see cref="ResultFormat.StubVariable"/>). 작업대는 <see cref="Build.RunStubInto"/> 안에서만 정한다.</summary>
+    public const string StubVariable = "PROOFMARK_STUB";
+
     /// <summary>
-    /// 리포트 항목에 올 수 있는 필드: 결정적인 값만(`ADR 0025`의 실패 메시지). "red"는 통과한 property의 red 기록 상태다
-    /// (#52, 초안 밖 가정: 증명됨이면 "recorded"나 "retrofit", 증명 아님이면 "missing"이나 "outdated"). "covers"는 [Covers]가 표시한
+    /// 이 결과 폴더의 지금 세션에 빌드 <paramref name="build"/>가 거부해야 할 stub 묶음을 적는다(<see cref="HarnessEntry.DeclareStubs"/>). proofmark test가
+    /// stub을 돌리기 전에 하는 일이다. 판정한 뒤면 다음 세션에 적는다(<see cref="InSession"/>).
+    /// </summary>
+    public static void DeclareStubs(string directory, Build build, params string[] stubs) =>
+        InSession(directory, () => HarnessEntry.DeclareStubs(directory, Environment.GetEnvironmentVariable(SessionVariable) ?? Session, build.Mvid, stubs));
+
+    /// <summary>결과 폴더의 ID 목록에서 어셈블리 <paramref name="assembly"/>의 빌드 <paramref name="build"/>가 적은 빌드 표지(variant). 리포트가 stub을 부를 때 쓴다.</summary>
+    public static string VariantOf(string directory, Build build)
+    {
+        foreach (var file in Directory.EnumerateFiles(directory, "*" + ResultFormat.ListSuffix))
+        {
+            using var list = JsonDocument.Parse(File.ReadAllBytes(file));
+            if (list.RootElement.GetProperty("build").GetString() == build.Mvid.ToString("D") && list.RootElement.TryGetProperty("variant", out var variant))
+                return variant.GetString()!;
+        }
+
+        throw new AssertFailedException($"No ID list of build {build.Mvid} with a variant in {directory}.");
+    }
+
+    /// <summary>
+    /// 리포트 항목에 올 수 있는 필드: 결정적인 값만(`ADR 0025`의 실패 메시지). #226(`ADR draft-evidence-by-rejection`)으로 "red"(red 기록의 상태)는 없어졌다.
+    /// "stubs"는 통과한 property가 거부한 엔진 stub 수와 전체 stub 수({"rejected": n, "total": m}), "notRejected"는 거부하지 못한 stub({"stub", "variant"})이다
+    /// (초안 밖 가정, 테스트 에이전트: 관문을 켠 판정에서 통과한 항목에만 싣고, notRejected는 비면 싣지 않는다). "covers"는 [Covers]가 표시한
     /// 요구사항 ID다(#89). 컴파일할 때 정해지므로 결정적이다. 다시 실패하지 않은 실패에만 붙는 "reproduced"(Q484)는 여기 없다. 이 목록으로
     /// 검사하는 Mixed에는 그런 실패가 없어, 있으면 잘못이다. 그 필드는 ReproducedTests가 본다.
     /// </summary>
     public static readonly HashSet<string> AllowedFields =
     [
-        with(StringComparer.Ordinal), "id", "covers", "verdict", "red", "counterexample", "exception", "replay", "signature", "stale", "seed",
+        with(StringComparer.Ordinal), "id", "covers", "verdict", "stubs", "notRejected", "counterexample", "exception", "replay", "signature", "stale", "seed",
     ];
 
     /// <summary>ID 목록에 있지만 이 빌드의 결과가 없는 property의 판정(남은 작업).</summary>
     public const string NotRun = "not-run";
 
-    /// <summary>이번 실행에서 통과했고, 지금의 본문에 묶인 유효한 red 기록이 있다(`ADR 0023`). 종료 코드 0을 허락하는 유일한 판정이다.</summary>
+    /// <summary>이번 세션에서 구현으로 통과했고, 그 빌드의 엔진 stub을 모두 단언으로 거부했다(#226). 종료 코드 0을 허락하는 유일한 판정이다.</summary>
     public const string Proven = "proven";
 
-    /// <summary>이번 실행에서 통과했지만 유효한 red 기록이 없다(Q383). 남은 작업(2)이다.</summary>
+    /// <summary>이번 세션에서 통과했지만 거부하지 못한 엔진 stub이 있거나 stub이 하나도 없다(#226). 남은 작업(2)이다.</summary>
     public const string NotProven = "not-proven";
 
     /// <summary>검사한 사례가 하나도 없다. 테스트는 실패하고 리포트는 1이다.</summary>
@@ -544,7 +601,7 @@ internal static class Harness
     /// <summary>같은 결과 폴더에 쓰는 두 번째 테스트 어셈블리(MixedB).</summary>
     public static IReadOnlyList<Spec> MixedB { get; } = [new("Sample.Report.CASE", Throws)];
 
-    /// <summary>Mixed의 property마다 기대하는 판정. red 기록 없이 돌리므로 통과한 property는 증명 아님이다(Q383).</summary>
+    /// <summary>Mixed의 property마다 기대하는 판정. 제품도 stub 실행도 없으므로(stub 0개) 통과한 property는 증명 아님이다(#226).</summary>
     public static IReadOnlyDictionary<string, string> MixedVerdicts { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["Sample.Report.Passing"] = NotProven,

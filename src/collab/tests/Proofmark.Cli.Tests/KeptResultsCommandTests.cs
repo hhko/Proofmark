@@ -14,6 +14,9 @@ namespace Proofmark.Cli.Tests;
 /// <item>tests/Far: property가 없는 tests/Middle을 거쳐 Contract를 참조한다. tests/Bare는 Contract를 프로젝트 참조로만 두고 그 타입을 하나도 쓰지 않는다.</item>
 /// <item>tests/Retry: 두 클래스에 property가 하나씩 있다. 하나(Shaky)는 준비나 단언이 한 번 실패하게 할 수 있다. 솔루션에는 넣지 않는다.</item>
 /// <item>tests/Desk: 대상이 net11.0-windows 하나이고 Contract를 참조만 한다. Windows에서만 Contract도 두 프레임워크로 빌드한다(Web은 net11.0의 것을 쓴다).</item>
+/// <item>tests/Shop: 제품(Shop.Orders). 테스트 프로젝트와 계약·플러그인 라이브러리가 모두 참조하고, property마다 그 메서드를 불러 엔진 stub 둘(default,
+/// negative)을 모두 거부한다. 그래서 red 기록 단계 없이 proofmark test 한 번으로 증명된다. 한 번만 실패하게 하는 표지는 stub 실행(Order.Add(1, 1)이 2가
+/// 아님)에서 쓰지 않는다. 그래야 stub 실행이 구현 실행보다 먼저 돌아도 그 표지가 구현 실행에 남는다.</item>
 /// <item>shared/Shared.slnx는 Web과 Far, pair/Pair.slnx는 Web과 Lone, desk/Desk.slnx는 Web과 Desk다. Shop.slnx는 Api, Web, Multi다.</item>
 /// </list>
 /// 참조한 라이브러리(직접이든 건너서든)의 property도 리포트에 있다. 그 안의 코드가 하나도 돌지 않으면 그 라이브러리의 모듈 초기화는 돌지 않으므로(실측)
@@ -45,9 +48,6 @@ public sealed class KeptResultsCommandTests
     const string OnlyNet = "Shop.Multi.OnlyNet";
     const string OnlyWindows = "Shop.Multi.OnlyWindows";
 
-    /// <summary>테스트 코드가 읽는 환경 변수: stub이면 모든 property가 반증된다.</summary>
-    const string StubVariable = "SHOP_STUB";
-
     /// <summary>값은 파일 경로다. 그 파일이 없으면 만들고, 그 프로세스에서는 Web의 property가 실패한다.</summary>
     const string FailOnceVariable = "SHOP_FAIL_ONCE";
 
@@ -64,34 +64,28 @@ public sealed class KeptResultsCommandTests
 
     static string Project(string name) => Path.Combine(root.FullName, "tests", name);
 
-    /// <summary>솔루션을 빌드하고 모든 property의 red를 기록한다. 솔루션의 red는 솔루션 폴더에, Multi만 돌린 red는 Multi에 둔다.</summary>
+    /// <summary>솔루션을 빌드한다. red 기록 단계는 없다: 테스트마다 proofmark test 한 번이 구현과 엔진 stub을 함께 돌린다.</summary>
     [ClassInitialize]
     [Timeout(900_000, CooperativeCancellation = true)]
-    public static void Build_the_solution_and_record_the_reds(TestContext context)
+    public static void Build_the_solution(TestContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
         using var limit = Deadline(SetupLimit);
         root = Directory.CreateTempSubdirectory("proofmark-kept-");
         Create(root.FullName);
-        var stub = new Dictionary<string, string?> { [StubVariable] = "1" };
 
         // Loader는 참조하지 않은 Plugin을 빌드 출력의 경로로 불러온다. 그래서 Plugin은 따로 빌드한다.
-        var plugin = Process("dotnet", ["build", Path.Combine(Project("Plugin"), "Plugin.csproj"), "-nologo"],
-            new Dictionary<string, string?> { [SessionVariable] = null, [ResultsVariable] = null }, root.FullName);
-        Assert.AreEqual(0, plugin.ExitCode, "Precondition: the plugin builds.\n" + Encoding.UTF8.GetString(plugin.Stdout) + plugin.Stderr);
-
-        // 프로젝트마다 따로 돌려 기록을 모은다. 솔루션을 한 번에 돌리면 이름이 같은 어셈블리의 결과가 서로를 덮는 것까지 함께 보게 된다.
+        Build(root.FullName, Path.Combine(Project("Plugin"), "Plugin.csproj"));
+        // 솔루션에 없는 프로젝트도 테스트마다 --no-build로 돌리므로 하나씩 빌드한다.
         foreach (var project in (string[])["Api", "Web", "Multi", "Lone", "Far", "Bare", "Retry", "FarNoTransitive", "FarPrivate", "FarRuntime", "Loader", "Packed",
                      .. OperatingSystem.IsWindows() ? (string[])["Desk"] : []])
-        {
-            var red = Test(stub, "--record", "--", "--project", Project(project));
-            Assert.AreEqual(1, red.ExitCode, red.Stdout + red.Stderr);
-            var records = Path.Combine(Project(project), ".proofmark", "red");
-            Assert.IsTrue(Directory.Exists(records), "Precondition: the reds are recorded.\n" + red.Stdout + red.Stderr);
-            Directory.CreateDirectory(Path.Combine(root.FullName, ".proofmark", "red"));
-            foreach (var record in Directory.GetFiles(records))
-                File.Copy(record, Path.Combine(root.FullName, ".proofmark", "red", Path.GetFileName(record)));
-        }
+            Build(root.FullName, Path.Combine(Project(project), project + ".csproj"));
+    }
+
+    static void Build(string directory, string project)
+    {
+        var built = Process("dotnet", ["build", project, "-nologo"], new Dictionary<string, string?> { [SessionVariable] = null, [ResultsVariable] = null }, directory);
+        Assert.AreEqual(0, built.ExitCode, $"Precondition: {project} builds.\n" + Encoding.UTF8.GetString(built.Stdout) + built.Stderr);
     }
 
     [ClassCleanup]
@@ -193,8 +187,7 @@ public sealed class KeptResultsCommandTests
             var link = Directory.CreateSymbolicLink(Path.Combine(folder.FullName, "link"), real.FullName).FullName;
             var far = Path.Combine(link, "tests", "Far");
 
-            var red = TestIn(link, new() { [StubVariable] = "1" }, "--record", "--", "--project", far);
-            Assert.AreEqual(1, red.ExitCode, "Precondition: the red is recorded.\n" + red.Stdout + red.Stderr);
+            Build(link, Path.Combine(far, "Far.csproj"));
 
             AssertLibraryIsNotRun(Far, TestIn(link, [], "--", "--project", far, "--no-build"));
         }
@@ -215,6 +208,7 @@ public sealed class KeptResultsCommandTests
     /// 플러그인 방식: Loader는 Plugin을 참조하지 않고, 빌드 출력의 경로로 불러와(Assembly.LoadFrom) 그 property 둘 가운데 First만 부른다. 불러와서 돌린
     /// 어셈블리는 그 실행의 범위에 든다. First는 돌아 통과했으므로 증명됨이고, 아무도 돌리지 않은 Second는 not-run이며 2다. Second를 빼고 0이라 하면
     /// 같은 어셈블리의 돌지 않은 property를 아무도 모른다.
+    /// 초안 밖 가정: Plugin이 부르는 제품(Shop.Orders)은 Loader도 참조하므로 stub 실행에서는 그 stub이 불린다. 그래서 First는 stub을 모두 거부한다.
     /// </summary>
     [TestMethod]
     [Timeout(300_000, CooperativeCancellation = true)]
@@ -327,12 +321,13 @@ public sealed class KeptResultsCommandTests
             Assert.IsTrue(File.Exists(app), "Precondition: the single file is " + app);
             Assert.IsFalse(File.Exists(Path.Combine(published.FullName, "Shop.Packed.Tests.deps.json")), "Precondition: no deps.json is on disk.");
 
-            // 게시한 앱을 dotnet test의 --test-modules로 돌린다. red 기록은 현재 폴더(Packed 프로젝트)의 것을 쓴다.
+            // 게시한 앱을 dotnet test의 --test-modules로 돌린다. 현재 폴더는 Packed 프로젝트다.
             var name = Path.GetFileName(app);
             var (exitCode, stdout, stderr) = CliProcess(["test", "--", "--test-modules", name, "--root-directory", published.FullName], environment, Project("Packed"));
             var run = new CliRun(exitCode, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetString(stdout), stderr);
 
-            AssertUnknownDeployment("Shop.Packed.Tests", Packed, run);
+            // 묶인 제품의 IL로 stub을 만들 수 있는지는 초안이 정하지 않았다. 증명됨이든 아니든 그 앱을 한 줄로 알리고 2다.
+            AssertUnknownDeployment("Shop.Packed.Tests", Packed, run, stubsKnown: false);
         }
         finally
         {
@@ -344,10 +339,15 @@ public sealed class KeptResultsCommandTests
     static List<string> NoticesNaming(string assembly, CliRun run) =>
         [.. run.Stderr.ReplaceLineEndings("\n").Split('\n').Where(l => l.StartsWith("proofmark: ", StringComparison.Ordinal) && l.Contains(assembly, StringComparison.Ordinal))];
 
-    static void AssertUnknownDeployment(string assembly, string own, CliRun run)
+    /// <summary>
+    /// 배포 집합을 모르는 앱: 제 property만 리포트에 있고, 그 앱을 한 줄로 알리며 2다. <paramref name="stubsKnown"/>면 제품 파일이 디스크에 있으므로 엔진
+    /// stub을 모두 거부한 그 property는 증명됨이다. 아니면 증명됨이거나 증명 아님이고, 실패는 아니다.
+    /// </summary>
+    static void AssertUnknownDeployment(string assembly, string own, CliRun run, bool stubsKnown = true)
     {
         CollectionAssert.AreEqual((string[])[own], run.Ids, run.Stdout + run.Stderr);
-        Assert.AreEqual(Proven, run.Verdict(own), run.Stdout + run.Stderr);
+        if (stubsKnown) Assert.AreEqual(Proven, run.Verdict(own), run.Stdout + run.Stderr);
+        else CollectionAssert.Contains((string[])[Proven, NotProven], run.Verdict(own), run.Stdout + run.Stderr);
         Assert.HasCount(1, NoticesNaming(assembly, run), "One line names the app whose deployment is unknown.\n" + run.Stderr);
         Assert.AreEqual(2, run.ExitCode, run.Stdout + run.Stderr);
     }
@@ -580,11 +580,8 @@ public sealed class KeptResultsCommandTests
     public void Library_of_the_same_name_and_source_for_another_product_is_not_run()
     {
         CreateRates();
-        string[] both = ["--", "--solution", Path.Combine(root.FullName, "rates", "Rates.slnx")];
-        var red = Test(new() { [StubVariable] = "1" }, ["--record", .. both]);
-        Assert.AreEqual("failed", red.Verdict(Tax), "Precondition: the red is recorded.\n" + red.Stdout + red.Stderr);
 
-        var run = Test([], [.. both, "--no-build"]);
+        var run = Test([], "--", "--solution", Path.Combine(root.FullName, "rates", "Rates.slnx"));
 
         CollectionAssert.AreEqual((string[])[Tax, "Shop.v1.Total", "Shop.v2.Total"], run.Ids, run.Stdout + run.Stderr);
         Assert.AreEqual(Proven, run.Verdict("Shop.v1.Total"), run.Stdout + run.Stderr);
@@ -593,7 +590,10 @@ public sealed class KeptResultsCommandTests
         Assert.AreEqual(2, run.ExitCode, run.Stderr);
     }
 
-    /// <summary>rates/v1과 rates/v2: 저마다 제품(Pricing), 그것을 참조하는 계약 라이브러리(Contract, 소스는 rates/Shared), 테스트(Tests)가 있다.</summary>
+    /// <summary>
+    /// rates/v1과 rates/v2: 저마다 제품(Pricing), 그것을 참조하는 계약 라이브러리(Contract, 소스는 rates/Shared), 테스트(Tests)가 있다. 테스트의 property는
+    /// 제 판의 세율을 단언하므로 그 판의 제품 stub을 거부한다.
+    /// </summary>
     static void CreateRates()
     {
         var repo = RepositoryRoot();
@@ -620,7 +620,7 @@ public sealed class KeptResultsCommandTests
                 public void Adds_ten_percent() => Prop.Check(d =>
                 {
                     var net = d.Draw(Gen.Int(1, 100));
-                    Assert.AreEqual(net * 1.1m, Environment.GetEnvironmentVariable("{{StubVariable}}") is null ? Price.WithTax(net) : 0m);
+                    Assert.AreEqual(net * 1.1m, Price.WithTax(net));
                 });
             }
             """);
@@ -677,7 +677,7 @@ public sealed class KeptResultsCommandTests
                     public void Total() => Prop.Check(d =>
                     {
                         var a = d.Draw(Gen.Int(1, 100));
-                        Assert.AreEqual(a, Environment.GetEnvironmentVariable("{{StubVariable}}") is null ? a : 0);
+                        Assert.AreEqual(a * {{rate}}, Price.WithTax(a));
                     });
                 }
                 {{(version == "v1" ? "\n[TestClass]\npublic sealed class TaxTests : Shop.Rates.TaxContract;" : "")}}
@@ -928,17 +928,28 @@ public sealed class KeptResultsCommandTests
               <ItemGroup>
                 {engine}
                 {reference}
-                <Compile Include="../Order.cs" />
+                <ProjectReference Include="../Shop/Shop.csproj" />
               </ItemGroup>
             </Project>
             """;
 
-        Write(root, "tests/Order.cs", $$"""
+        // 제품. 엔진이 이 IL로 stub을 만든다. 테스트 프로젝트 안에 컴파일하면 stub이 없어 증명되지 않는다(#143).
+        Write(root, "tests/Shop/Shop.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>net11.0</TargetFramework>
+                <AssemblyName>Shop.Orders</AssemblyName>
+              </PropertyGroup>
+            </Project>
+            """);
+        Write(root, "tests/Shop/Order.cs", """
             namespace Shop;
 
             public static class Order
             {
-                public static int Add(int a, int b) => Environment.GetEnvironmentVariable("{{StubVariable}}") is null ? a + b : 0;
+                public static int Add(int a, int b) => a + b;
+
+                public static int Keep(int a) => a;
             }
             """);
         Write(root, "tests/Api/Api.csproj", TestProject("<TargetFramework>net11.0</TargetFramework>", "Shop.Tests"));
@@ -968,6 +979,7 @@ public sealed class KeptResultsCommandTests
               <ItemGroup>
                 {engine}
                 <PackageReference Include="MSTest.TestFramework" Version="4.5.3" />
+                <ProjectReference Include="../Shop/Shop.csproj" />
               </ItemGroup>
             </Project>
             """);
@@ -988,7 +1000,7 @@ public sealed class KeptResultsCommandTests
                     var a = d.Draw(Gen.Int(1, 100));
                     first ??= this;
                     if (first != this && Environment.GetEnvironmentVariable("{{CrashVariable}}") is not null) Environment.Exit(0);
-                    Assert.AreEqual(a, Environment.GetEnvironmentVariable("{{StubVariable}}") is null ? a : 0);
+                    Assert.AreEqual(a, Shop.Order.Keep(a));
                 });
             }
             """);
@@ -1006,6 +1018,7 @@ public sealed class KeptResultsCommandTests
 
                 static bool FirstTime(string variable)
                 {
+                    if (Order.Add(1, 1) != 2) return false;
                     if (Environment.GetEnvironmentVariable(variable) is not { } marker || File.Exists(marker)) return false;
                     File.WriteAllText(marker, "");
                     return true;
@@ -1086,6 +1099,7 @@ public sealed class KeptResultsCommandTests
               <ItemGroup>
                 {engine}
                 <PackageReference Include="MSTest.TestFramework" Version="4.5.3" />
+                <ProjectReference Include="../Shop/Shop.csproj" />
               </ItemGroup>
             </Project>
             """);
@@ -1102,14 +1116,14 @@ public sealed class KeptResultsCommandTests
                 public void First() => Prop.Check(d =>
                 {
                     var a = d.Draw(Gen.Int(1, 100));
-                    Assert.AreEqual(a, Environment.GetEnvironmentVariable("{{StubVariable}}") is null ? a : 0);
+                    Assert.AreEqual(a, Shop.Order.Keep(a));
                 });
 
                 [TestMethod, Proposition(Id = "{{PluginSecond}}")]
                 public void Second() => Prop.Check(d =>
                 {
                     var a = d.Draw(Gen.Int(1, 100));
-                    Assert.AreEqual(a, Environment.GetEnvironmentVariable("{{StubVariable}}") is null ? a : 0);
+                    Assert.AreEqual(a, Shop.Order.Keep(a));
                 });
             }
             """);
@@ -1188,6 +1202,7 @@ public sealed class KeptResultsCommandTests
 
                 static bool FirstTime(string variable)
                 {
+                    if (Order.Add(1, 1) != 2) return false;
                     if (Environment.GetEnvironmentVariable(variable) is not { } marker || File.Exists(marker)) return false;
                     File.WriteAllText(marker, "");
                     return true;

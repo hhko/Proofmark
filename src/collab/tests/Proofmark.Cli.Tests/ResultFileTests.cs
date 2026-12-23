@@ -133,10 +133,10 @@ public sealed class ResultFileTests
     /// <summary>
     /// 결과 파일은 이번 실행에서 property에 일어난 일을 outcome에 적는다(passed, failed, rejected, cancelled). verdict는 리포트가 증거를
     /// 판단한 말(proven, not-proven 등)에만 쓰므로(Q409) 결과 파일에는 verdict 멤버가 없다. 같은 낱말이 두 층에서 다른 값을 가지면 사람과
-    /// 에이전트가 통과(passed)를 증명됨으로 읽는다.
+    /// 에이전트가 통과(passed)를 증명됨으로 읽는다. #226으로 바뀐 것: 판정이 코드 해시를 쓰지 않으므로 통과한 결과에 codeHash가 있는지는 더 보지 않는다.
     /// </summary>
     [TestMethod]
-    public void Result_files_record_the_outcome_and_the_code_hash()
+    public void Result_files_record_the_outcome()
     {
         const string Passing = "Sample.Files.Passing";
         const string Failing = "Sample.Files.Failing";
@@ -164,9 +164,6 @@ public sealed class ResultFileTests
             Assert.AreEqual("passed", outcomes.GetValueOrDefault(Passing), Passing);
             Assert.AreEqual("failed", outcomes.GetValueOrDefault(Failing), Failing);
             Assert.AreEqual("rejected", outcomes.GetValueOrDefault(Empty), Empty);
-            using var passed = JsonDocument.Parse(File.ReadAllBytes(directory.GetFiles("*.result.json").Single(f => f.Name.StartsWith("Sample.Files.Passing.", StringComparison.Ordinal)).FullName));
-            Assert.IsTrue(passed.RootElement.TryGetProperty("codeHash", out var codeHash) && !string.IsNullOrWhiteSpace(codeHash.GetString()),
-                "A passed result carries the code hash of its property as codeHash (Q411): " + passed.RootElement);
         }
         finally
         {
