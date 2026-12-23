@@ -85,7 +85,7 @@ _관련_: Property, Collaboration layer
 
 `engine-stub` · engine, collab
 
-엔진이 판정마다 제품 IL에서 메서드 본문을 기본값이나 음수 반환으로 바꿔 만든 틀린 코드. 같은 빌드에서는 늘 같다.
+엔진이 판정마다 제품 IL에서 메서드 본문을 형식에 맞는 빈 값이나 음수 반환으로 바꿔 만든 틀린 코드. 같은 빌드에서는 늘 같다.
 
 _관련_: Red, Rejection set
 

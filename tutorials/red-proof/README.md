@@ -14,7 +14,7 @@ stub은 둘입니다.
 
 | 이름 | 모든 메서드가 하는 일 |
 |---|---|
-| `default` | 아무 일도 하지 않고 기본값(`0`, `false`, `null`)을 돌려줍니다 |
+| `default` | 아무 일도 하지 않고 빈 값(`0`, `false`, `""`, 빈 목록, 필드가 기본값인 객체)을 돌려줍니다 |
 | `negative` | 같지만 부호 있는 수는 `-1`을 돌려줍니다 |
 
 사용자의 소스와 빌드 출력은 바뀌지 않습니다.
@@ -78,7 +78,8 @@ dotnet proofmark test -- --project tests/OrderService.Tests -p:Weak=true
       "notRejected": [
         {
           "stub": "default",
-          "variant": ".NETCoreApp,Version=v11.0 1f53f19320cf6aeb"
+          "variant": ".NETCoreApp,Version=v11.0 1f53f19320cf6aeb",
+          "reason": "passed"
         }
       ]
     }
@@ -86,7 +87,7 @@ dotnet proofmark test -- --project tests/OrderService.Tests -p:Weak=true
 }
 ```
 
-`stubs`는 stub 2개 가운데 1개를 거부했다는 뜻이고, `notRejected`가 거부하지 못한 stub의 이름입니다. `variant`는 어느 빌드인지 알려 줍니다. 대상 프레임워크가 둘이면 빌드마다 따로 판정합니다.
+`stubs`는 stub 2개 가운데 1개를 거부했다는 뜻이고, `notRejected`가 거부하지 못한 stub의 이름입니다. `variant`는 어느 빌드인지 알려 줍니다. 대상 프레임워크가 둘이면 빌드마다 따로 판정합니다. `reason`은 거부하지 못한 까닭이고, `passed`는 stub에서도 통과했다는 뜻입니다.
 
 금액이 늘 `0`이어도 음수는 아닙니다. 이 property는 아무것도 더하지 않는 코드와 올바른 구현을 가려내지 못합니다. 그래서 "증명 아님"은 정직한 판정입니다. 표준 오류의 한 줄이 까닭을 알려 줍니다.
 
@@ -136,10 +137,10 @@ stub을 모두 거부했다고 property가 충분하다는 뜻은 아닙니다. 
 
 ## 4. 예외는 거부가 아닙니다
 
-거부는 단언이 실패하고, 같은 값으로 다시 돌려도 실패한 것뿐입니다. stub이 돌려준 `null`을 property가 바로 쓰다가 `NullReferenceException`이 나면 거부로 세지 않습니다. 제품과 상관없는 준비 코드의 예외와 구별할 수 없기 때문입니다. 이때 표준 오류의 줄은 통과했다는 말 대신 예외의 형식을 보입니다.
+거부는 단언이 실패하고, 같은 값으로 다시 돌려도 실패한 것뿐입니다. stub은 인터페이스나 추상 클래스처럼 만들 수 없는 형식에 `null`을 돌려줍니다. 그 `null`을 property가 바로 쓰다가 `NullReferenceException`이 나면 거부로 세지 않습니다. 빈 목록에서 첫 원소를 꺼내다 난 예외도 같습니다. 제품과 상관없는 준비 코드의 예외와 구별할 수 없기 때문입니다. 이때 리포트의 `reason`은 `threw`이고 `exception`이 예외의 형식입니다. 표준 오류의 줄도 예외의 형식을 보입니다.
 
 ```text
 proofmark: … did not reject stub "default" (…): it ended with System.NullReferenceException before an assertion refuted it, and an exception is not a rejection. …
 ```
 
-받은 값을 쓰기 전에 단언하면 됩니다. 예를 들어 `Assert.IsNotNull(order)`를 앞에 둡니다.
+받은 값을 쓰기 전에 단언하면 됩니다. 예를 들어 목록이면 원소의 수를, 인터페이스면 `Assert.IsNotNull(rate)`를 앞에 둡니다.

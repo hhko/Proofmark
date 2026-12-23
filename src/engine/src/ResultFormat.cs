@@ -32,6 +32,12 @@ internal static class ResultFormat
     public const string StubVariable = "PROOFMARK_STUB";
 
     /// <summary>
+    /// CLI가 한 호스트에서 stub마다 앱을 새로 올리는 AssemblyLoadContext의 이름 앞부분. 뒤는 stub의 이름이다. 이 문맥에 올라간 엔진은 <see cref="StubVariable"/>
+    /// 대신 이것으로 제 stub을 안다. 환경 변수는 프로세스에 하나라, 앞 stub의 실행이 남긴 스레드가 뒤 stub의 이름으로 결과를 적을 수 있기 때문이다.
+    /// </summary>
+    public const string StubContext = "proofmark-stub:";
+
+    /// <summary>
     /// 구현 실행의 테스트 호스트가 자신을 알릴 이름 있는 파이프(#226, 엔진의 HostNotice). proofmark test만 정한다. CLI는 받은 대로 같은 호스트를 stub 위에서
     /// 다시 띄운다. stub 실행에서는 첫 property에 닿은 순간을 알리는 파이프다. 환경 변수의 값에는 비밀이 있을 수 있어 파일로 남기지 않는다.
     /// </summary>

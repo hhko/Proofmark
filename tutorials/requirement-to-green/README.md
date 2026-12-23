@@ -145,7 +145,7 @@ public decimal Total => Lines.Sum(line => line.UnitPrice * line.Quantity);
 dotnet proofmark test -- --project tests/OrderService.Tests
 ```
 
-테스트가 통과하면 CLI는 `src/OrderService`의 메서드 본문을 비운 stub 둘을 만들어, 통과한 property를 그 위에서 다시 돌립니다. `default`는 기본값을, `negative`는 부호 있는 수에 `-1`을 돌려줍니다. 틀린 코드에서는 property가 실패해야 합니다. 사용자의 소스와 빌드 출력은 바뀌지 않습니다.
+테스트가 통과하면 CLI는 `src/OrderService`의 메서드 본문을 비운 stub 둘을 만들어, 통과한 property를 그 위에서 다시 돌립니다. `default`는 빈 값(`0`, `""`, 빈 목록 등)을, `negative`는 부호 있는 수에 `-1`을 돌려줍니다. 틀린 코드에서는 property가 실패해야 합니다. 사용자의 소스와 빌드 출력은 바뀌지 않습니다.
 
 property가 stub 둘을 모두 단언으로 거부했으므로, CLI가 JSON 리포트를 쓰고 종료 코드 0으로 끝납니다. 리포트에서 이 property의 판정은 "증명됨"이고, 증명한 요구사항이 `req~order-total~1`로 적혀 있습니다. 모양은 이렇습니다.
 
@@ -175,7 +175,7 @@ property가 stub 둘을 모두 단언으로 거부했으므로, CLI가 JSON 리�
 판정이 "증명됨"이 되려면 구현에서 통과하고, Proofmark가 만든 stub을 모두 단언으로 거부해야 합니다. 그렇지 않은 통과는 "증명 아님"이고 CLI는 종료 코드 2(남은 작업)로 끝납니다. 테스트 프레임워크에서는 통과로 보이므로 평소 개발은 막히지 않고, CI는 CLI의 종료 코드로 막습니다.
 
 - **stub에서도 통과한 property:** 본문을 비운 코드가 우연히 property를 만족하면 그 stub을 거부하지 못합니다. 리포트의 `notRejected`가 그 stub의 이름을 댑니다. property를 고치는 방법은 기능 튜토리얼 [red 증명](../red-proof/README.md)에 있습니다.
-- **stub에서 예외로 끝난 property:** 단언에 닿기 전에 예외가 나면 거부로 세지 않습니다. 표준 오류가 예외의 형식을 알려 줍니다. 받은 값을 쓰기 전에 단언합니다.
+- **stub에서 예외로 끝난 property:** 단언에 닿기 전에 예외가 나면 거부로 세지 않습니다. 리포트의 `reason`이 `threw`이고 `exception`이 예외의 형식입니다. 받은 값을 쓰기 전에 단언합니다.
 - **구현이 테스트 프로젝트 안에 있는 경우:** 만들 stub이 없으므로 아무것도 증명되지 않습니다. 구현을 테스트 프로젝트가 참조하는 다른 프로젝트로 옮깁니다.
 - **다시 실패하지 않은 실패:** 엔진은 실패를 보이기 전에 그 반례를 같은 값으로 한 번 더 돌립니다. 다시 실패하지 않으면 결과가 property가 뽑지 않은 것(시계, 난수, 공유 상태)에 달렸다는 뜻이고, 그런 실패는 거부로 세지 않습니다. 그 입력을 property에서 뽑거나 넘겨받게 고칩니다.
 

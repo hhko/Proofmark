@@ -205,7 +205,7 @@ internal static class Report
             {
                 StubEnd.Passed => $"it passed there. {Wrong(stub.Stub)} Strengthen the property with an assertion that this wrong answer breaks, or draw inputs whose right answer is different.",
                 StubEnd.Threw => $"it ended with {stub.Exception ?? "an exception"} before an assertion refuted it, and an exception is not a rejection. "
-                    + "Assert on what the product returned (for example, that it is not null) before the property uses it.",
+                    + "Assert on what the product returned before the property uses it (for example, that it is not null, or that a list has the expected count before you index it).",
                 StubEnd.NotRepeated => "it failed once and did not fail again on the same values. Draw the clock, random source or shared state that the result depends on, or pass it in.",
                 StubEnd.NoCase => "no case was checked there. Do not call the product in a filter such as Where; assert on its answer instead.",
                 StubEnd.Cancelled => "the run was cancelled there.",
@@ -214,11 +214,22 @@ internal static class Report
         }
     }
 
+    /// <summary>거부하지 못한 까닭의 이름. 리포트의 notRejected에 싣는다. <see cref="Explain"/>의 문장과 하나씩 짝이다.</summary>
+    static string ReasonOf(StubEnd end) => end switch
+    {
+        StubEnd.Passed => "passed",
+        StubEnd.Threw => "threw",
+        StubEnd.NotRepeated => "not-repeated",
+        StubEnd.NoCase => "no-case",
+        StubEnd.Cancelled => "cancelled",
+        _ => "no-result",
+    };
+
     /// <summary>엔진 stub이 무엇을 하는지 한 문장. 모르는 이름이면 비운다.</summary>
     static string Wrong(string stub) => stub switch
     {
-        EngineStubs.Default => "In that stub every product method does nothing and returns the default value (0, false, null).",
-        EngineStubs.Negative => "In that stub every product method does nothing and returns -1 for signed numbers and the default value otherwise.",
+        EngineStubs.Default => "In that stub every product method does nothing and returns an empty value (0, false, \"\", an empty list, an object whose fields are default values).",
+        EngineStubs.Negative => "In that stub every product method does nothing and returns -1 for signed numbers and an empty value otherwise.",
         _ => "",
     };
 
@@ -343,7 +354,8 @@ internal static class Report
     /// 리포트의 바이트: 두 칸 들여쓰기, LF만, 줄바꿈 하나로 끝. 맨 앞 멤버는 "session"(판정한 세션)이고, 관문을 끄면 그 뒤에
     /// "gates": "off"를 둔다.
     /// 항목의 필드 순서는 id, covers, verdict, stubs, notRejected, reproduced, counterexample, exception, replay, signature, stale, seed.
-    /// stubs는 거부한 수와 전체 수이고 관문을 켠 판정에서 통과한 항목에만 있다. notRejected는 거부하지 못한 stub의 이름과 빌드 표지이고 비면 없다(#226). covers는 ID 목록의 것을 그대로 옮기고
+    /// stubs는 거부한 수와 전체 수이고 관문을 켠 판정에서 통과한 항목에만 있다. notRejected는 거부하지 못한 stub의 이름, 빌드 표지, 까닭
+    /// (<see cref="ReasonOf"/>), 까닭이 threw면 예외 형식이고 비면 없다(#226). covers는 ID 목록의 것을 그대로 옮기고
     /// 판정과 관계없이 싣는다(Q425). 결과 파일의 covers는 모양만 검사하고 쓰지 않는다.
     /// 문자열은 따옴표, 역슬래시, 제어 문자, 짝 없는 서로게이트만 이스케이프한다. ID의 '+'나 한글은 그대로 둔다.
     /// </summary>
@@ -364,7 +376,9 @@ internal static class Report
                 fields.Add(Field("stubs", string.Create(CultureInfo.InvariantCulture,
                     $"{{\n        \"rejected\": {stubs.Count(s => s.End == StubEnd.Rejected)},\n        \"total\": {stubs.Count}\n      }}")));
                 List<string> notRejected = [.. stubs.Where(s => s.End != StubEnd.Rejected)
-                    .Select(s => "        {\n          \"stub\": " + Quote(s.Stub) + (s.Variant is { } variant ? ",\n          \"variant\": " + Quote(variant) : "") + "\n        }")];
+                    .Select(s => "        {\n          \"stub\": " + Quote(s.Stub) + (s.Variant is { } variant ? ",\n          \"variant\": " + Quote(variant) : "")
+                        + ",\n          \"reason\": " + Quote(ReasonOf(s.End))
+                        + (s.End == StubEnd.Threw && s.Exception is { } thrown ? ",\n          \"exception\": " + Quote(thrown) : "") + "\n        }")];
                 if (notRejected.Count > 0) fields.Add(Field("notRejected", "[\n" + string.Join(",\n", notRejected) + "\n      ]"));
             }
 

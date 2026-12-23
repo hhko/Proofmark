@@ -21,10 +21,13 @@ internal sealed record StubbedAssembly(string Name, byte[] Image);
 /// stub은 CLI가 만들므로 런타임 엔진의 AOT 원칙(`ADR 0012`)에 닿지 않는다.
 /// 초안 밖 가정(테스트 에이전트, #226):
 /// <list type="bullet">
-/// <item>묶음은 방식마다 stub 하나다: <see cref="Default"/>(모든 본문이 기본값을 돌려준다)와 <see cref="Negative"/>(부호 있는 수는 -1, 나머지는 기본값).
+/// <item>묶음은 방식마다 stub 하나다: <see cref="Default"/>(모든 본문이 빈 값을 돌려준다)와 <see cref="Negative"/>(부호 있는 수는 -1, 나머지는 빈 값).
 /// 한 stub이 제품 어셈블리 모두를 함께 바꾼다. 순서는 default, negative다.</item>
+/// <item>빈 값은 형식에 맞는 틀린 값이다: 수와 구조체는 기본값, Nullable은 빈 값을 담은 것, string은 "", 배열과 흔한 컬렉션은 빈 것, 만들 수 있는 클래스와 record는
+/// 생성자를 돌리지 않아 필드가 모두 기본값인 객체다. null이면 맞는 property도 단언 전에 NullReferenceException으로 끝나 증명되지 않는다. 형식을 여기서 알 수
+/// 없거나(제네릭 T, 패키지의 클래스) 만들 수 없으면(다른 인터페이스, 추상 클래스, 대리자) 기본값(null)이다. nullable 표시(string?)는 보지 않는다.</item>
 /// <item>negative가 default와 같은 코드면(부호 있는 수를 돌려주는 메서드가 없으면) 묶음에 넣지 않는다. 바꿀 본문이 하나도 없으면 묶음은 비고, 빈 묶음으로는 증명되지 않는다.</item>
-/// <item>바꾸는 것: 사용자가 쓴 메서드, 연산자, 속성 접근자, 인터페이스의 기본 구현, 제네릭 메서드. Task와 ValueTask(제네릭 포함)는 기본값이나 -1로 이미 끝난 작업을,
+/// <item>바꾸는 것: 사용자가 쓴 메서드, 연산자, 속성 접근자, 인터페이스의 기본 구현, 제네릭 메서드. Task와 ValueTask(제네릭 포함)는 그런 값으로 이미 끝난 작업을,
 /// void는 아무것도 하지 않고 끝나는 본문을 돌려준다. out 인자는 기본값이다.</item>
 /// <item>바꾸지 않는 것: 생성자와 정적 생성자(테스트가 만든 상태를 지킨다), 컴파일러가 만든 멤버(자동 속성 접근자, record의 Equals, GetHashCode, ToString 등, 상태 기계),
 /// 본문이 없는 메서드(abstract, extern). 다른 소스 생성기가 만든 멤버([GeneratedCode])도 사용자가 쓴 본문이 아니므로 그대로다(구현 에이전트의 가정).</item>
@@ -33,17 +36,18 @@ internal sealed record StubbedAssembly(string Name, byte[] Image);
 /// </summary>
 internal static class EngineStubs
 {
-    /// <summary>모든 본문이 반환 형식의 기본값을 돌려주는 stub의 이름.</summary>
+    /// <summary>모든 본문이 반환 형식의 빈 값을 돌려주는 stub의 이름.</summary>
     public const string Default = "default";
 
-    /// <summary>부호 있는 수(sbyte, short, int, long, nint, float, double, decimal과 그 Nullable, Task, ValueTask)는 -1을, 나머지는 기본값을 돌려주는 stub의 이름.</summary>
+    /// <summary>부호 있는 수(sbyte, short, int, long, nint, float, double, decimal과 그 Nullable, Task, ValueTask)는 -1을, 나머지는 빈 값을 돌려주는 stub의 이름.</summary>
     public const string Negative = "negative";
 
     /// <summary>제품 어셈블리 <paramref name="product"/>(PE 바이트)에서 stub 묶음을 만든다. 같은 바이트면 늘 같은 이름, 같은 순서, 같은 바이트다.</summary>
     public static IReadOnlyList<EngineStub> Of(IReadOnlyList<byte[]> product)
     {
         ArgumentNullException.ThrowIfNull(product);
-        List<(StubbedAssembly Default, StubbedAssembly Negative, bool Changed, bool Signed)> made = [.. product.Select(Make)];
+        var makeable = Makeable(product);
+        List<(StubbedAssembly Default, StubbedAssembly Negative, bool Changed, bool Signed)> made = [.. product.Select(image => Make(image, makeable))];
         List<EngineStub> stubs = [];
         if (made.Any(m => m.Changed)) stubs.Add(new(Default, [.. made.Select(m => m.Default)]));
         if (made.Any(m => m.Signed)) stubs.Add(new(Negative, [.. made.Select(m => m.Negative)]));
@@ -51,7 +55,7 @@ internal static class EngineStubs
     }
 
     /// <summary>어셈블리 하나의 두 stub과, 바꾼 본문이 있는지, 두 stub이 다른지.</summary>
-    static (StubbedAssembly Default, StubbedAssembly Negative, bool Changed, bool Signed) Make(byte[] image)
+    static (StubbedAssembly Default, StubbedAssembly Negative, bool Changed, bool Signed) Make(byte[] image, HashSet<string> makeable)
     {
         using var pe = new PEReader(new MemoryStream(image, writable: false));
         var reader = pe.GetMetadataReader();
@@ -62,12 +66,57 @@ internal static class EngineStubs
         StubbedAssembly Stub(bool negative)
         {
             var stub = new StubImage(image, pe);
-            foreach (var method in written) signed |= new StubBody(reader, stub, method, negative).Write();
+            foreach (var method in written) signed |= new StubBody(reader, stub, method, negative, makeable).Write();
             return new(name, written.Count == 0 ? image : stub.Build());
         }
 
         var zero = Stub(negative: false);
         return (zero, Stub(negative: true), written.Count > 0, signed);
+    }
+
+    /// <summary>생성자 없이 객체를 만들 수 있는 제품의 클래스: 인터페이스, 구조체, 추상 클래스, 대리자가 아닌 것. 이름은 <see cref="NameOf(MetadataReader, EntityHandle)"/>이다.</summary>
+    static HashSet<string> Makeable(IReadOnlyList<byte[]> product)
+    {
+        HashSet<string> names = [with(StringComparer.Ordinal)];
+        foreach (var image in product)
+        {
+            using var pe = new PEReader(new MemoryStream(image, writable: false));
+            var reader = pe.GetMetadataReader();
+            foreach (var handle in reader.TypeDefinitions)
+            {
+                var type = reader.GetTypeDefinition(handle);
+                if ((type.Attributes & (TypeAttributes.Interface | TypeAttributes.Abstract)) != 0) continue;
+                if (type.BaseType is { IsNil: false, Kind: HandleKind.TypeReference } parent
+                    && Unscoped(reader, parent) is "System.ValueType" or "System.Enum" or "System.MulticastDelegate") continue;
+                names.Add(NameOf(reader, handle));
+            }
+        }
+
+        return names;
+
+        static string Unscoped(MetadataReader reader, EntityHandle handle) => NameOf(reader, handle) is var name ? name[(name.IndexOf('!') + 1)..] : "";
+    }
+
+    /// <summary>형식의 이름: 어셈블리!네임스페이스.바깥+안. 제품 어셈블리끼리 서로의 형식을 알아보는 데 쓴다. 알 수 없으면 빈 문자열이다.</summary>
+    internal static string NameOf(MetadataReader reader, EntityHandle handle)
+    {
+        if (handle.Kind == HandleKind.TypeDefinition)
+        {
+            var type = reader.GetTypeDefinition((TypeDefinitionHandle)handle);
+            return type.GetDeclaringType() is { IsNil: false } outer
+                ? NameOf(reader, outer) + "+" + reader.GetString(type.Name)
+                : reader.GetString(reader.GetAssemblyDefinition().Name) + "!" + reader.GetString(type.Namespace) + "." + reader.GetString(type.Name);
+        }
+
+        if (handle.Kind != HandleKind.TypeReference) return "";
+        var reference = reader.GetTypeReference((TypeReferenceHandle)handle);
+        return reference.ResolutionScope.Kind switch
+        {
+            HandleKind.TypeReference => NameOf(reader, reference.ResolutionScope) + "+" + reader.GetString(reference.Name),
+            HandleKind.AssemblyReference => reader.GetString(reader.GetAssemblyReference((AssemblyReferenceHandle)reference.ResolutionScope).Name) + "!"
+                + reader.GetString(reference.Namespace) + "." + reader.GetString(reference.Name),
+            _ => "",
+        };
     }
 
     /// <summary>컴파일러나 다른 생성기가 만든 형식(상태 기계, 람다의 닫힘 등)인가. 그 안에 든 형식도 그렇다.</summary>
@@ -112,11 +161,49 @@ internal static class EngineStubs
 }
 
 /// <summary>
-/// 메서드 하나의 stub 본문: out 인자를 기본값으로 두고 반환 형식의 기본값이나 -1을 돌려준다. 형식은 메서드 서명의 바이트 그대로 다룬다(II.23.2). 기본값은 초기화한
+/// 메서드 하나의 stub 본문: out 인자를 기본값으로 두고 반환 형식의 빈 값이나 -1을 돌려준다. 형식은 메서드 서명의 바이트 그대로 다룬다(II.23.2). 기본값은 초기화한
 /// 지역 변수를 읽어 만들므로 어떤 형식(제네릭 T, ref struct, 포인터)이든 같은 방법이다. ref 반환의 기본값은 null 참조라, 읽으면 NullReferenceException이다.
 /// </summary>
-internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDefinitionHandle handle, bool negative)
+internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDefinitionHandle handle, bool negative, HashSet<string> makeable)
 {
+    const string Generic = "System.Collections.Generic";
+
+    /// <summary>
+    /// 빈 컬렉션을 대신 돌려줄 인터페이스와 그 컬렉션. 형식 인자는 그대로 옮긴다. 형식 인자가 없는 인터페이스는 object의 빈 목록이다.
+    /// </summary>
+    static readonly Dictionary<string, string> Implementations = new(StringComparer.Ordinal)
+    {
+        [Generic + ".IEnumerable`1"] = "List`1",
+        [Generic + ".ICollection`1"] = "List`1",
+        [Generic + ".IList`1"] = "List`1",
+        [Generic + ".IReadOnlyCollection`1"] = "List`1",
+        [Generic + ".IReadOnlyList`1"] = "List`1",
+        [Generic + ".ISet`1"] = "HashSet`1",
+        [Generic + ".IReadOnlySet`1"] = "HashSet`1",
+        [Generic + ".IDictionary`2"] = "Dictionary`2",
+        [Generic + ".IReadOnlyDictionary`2"] = "Dictionary`2",
+        ["System.Collections.IEnumerable"] = "List`1",
+        ["System.Collections.ICollection"] = "List`1",
+        ["System.Collections.IList"] = "List`1",
+        ["System.Collections.IDictionary"] = "Dictionary`2",
+    };
+
+    /// <summary>인자 없는 공개 생성자가 빈 컬렉션을 만드는 프레임워크의 클래스.</summary>
+    static readonly HashSet<string> Collections =
+    [
+        with(StringComparer.Ordinal), Generic + ".List`1", Generic + ".Dictionary`2", Generic + ".HashSet`1", Generic + ".Queue`1", Generic + ".Stack`1", Generic + ".LinkedList`1",
+        Generic + ".SortedSet`1", Generic + ".SortedDictionary`2", Generic + ".SortedList`2", Generic + ".PriorityQueue`2", "System.Collections.ObjectModel.Collection`1",
+        "System.Collections.ObjectModel.ObservableCollection`1", "System.Collections.Concurrent.ConcurrentBag`1", "System.Collections.Concurrent.ConcurrentDictionary`2",
+        "System.Collections.Concurrent.ConcurrentQueue`1", "System.Collections.Concurrent.ConcurrentStack`1", "System.Collections.ArrayList", "System.Collections.Hashtable",
+    ];
+
+    /// <summary>정적 필드 Empty가 빈 컬렉션인 불변 형식. ImmutableArray의 기본값은 쓰면 예외라 이것도 필요하다.</summary>
+    static readonly HashSet<string> Immutable =
+    [
+        with(StringComparer.Ordinal), .. ((string[])["ImmutableArray`1", "ImmutableList`1", "ImmutableHashSet`1", "ImmutableSortedSet`1", "ImmutableDictionary`2", "ImmutableSortedDictionary`2"])
+            .Select(name => "System.Collections.Immutable." + name),
+    ];
+
     const byte Void = 0x01, ByRef = 0x10, ValueType = 0x11, Class = 0x12, TypeVariable = 0x13, GenericInstance = 0x15, MethodVariable = 0x1E, RequiredModifier = 0x1F, OptionalModifier = 0x20;
 
     readonly byte[] signature = reader.GetBlobBytes(reader.GetMethodDefinition(handle).Signature);
@@ -156,7 +243,7 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
     }
 
     /// <summary>
-    /// 반환값 하나를 쌓는다. Task와 ValueTask는 그 값으로 끝난 작업이다. negative면 부호 있는 수(와 그 Nullable, 그것을 담은 작업)는 -1이다.
+    /// 반환값 하나를 쌓는다. Task와 ValueTask는 그 값으로 끝난 작업이고 Nullable은 그 값을 담은 것이다. negative면 부호 있는 수(와 그 Nullable, 그것을 담은 작업)는 -1이다.
     /// </summary>
     void Push(byte[] type)
     {
@@ -177,15 +264,102 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
             return;
         }
 
-        var inner = Argument(type, "System.Threading.Tasks", "ValueTask`1") ?? Argument(type, "System", "Nullable`1");
-        if (inner is not null && ((negative && IsSigned(type)) || IsTask(inner)))
+        if ((Argument(type, "System.Threading.Tasks", "ValueTask`1") ?? Argument(type, "System", "Nullable`1")) is { } inner)
         {
             Push(inner);
             Emit([0x73], image.MemberRef(image.TypeSpec(type), ".ctor", [0x20, 0x01, Void, TypeVariable, 0x00])); // newobj instance void .ctor(!0)
             return;
         }
 
-        if (!negative || !PushMinusOne(type)) LoadDefault(type);
+        if ((!negative || !PushMinusOne(type)) && !PushEmpty(type)) LoadDefault(type);
+    }
+
+    /// <summary>참조 형식의 빈 값을 쌓는다. null 말고 줄 것이 없거나 참조 형식이 아니면 거짓이다.</summary>
+    bool PushEmpty(byte[] type)
+    {
+        switch (type[0])
+        {
+            case 0x0E: // string: 빈 char 배열로 만들면 ""다
+                code.Add(0x14); // ldnull
+                Emit([0x73], image.MemberRef(Framework("System", "String"), ".ctor", [0x20, 0x01, Void, 0x1D, 0x03])); // newobj string(char[])
+                return true;
+            case 0x1D: // 배열
+                code.Add(0x16);
+                Emit([0x8D], TokenOf(type[1..])); // newarr
+                return true;
+            case 0x14: // 다차원 배열: 차원마다 길이 0
+                var at = 1;
+                Skip(type, ref at);
+                var rank = Number(type, ref at);
+                code.AddRange(Enumerable.Repeat((byte)0x16, rank));
+                Emit([0x73], image.MemberRef(image.TypeSpec(type), ".ctor", [0x20, (byte)rank, Void, .. Enumerable.Repeat((byte)0x08, rank)]));
+                return true;
+            case 0x1C: // object
+                New(Framework("System", "Object"));
+                return true;
+            case Class or ValueType or GenericInstance:
+                break;
+            default:
+                return false;
+        }
+
+        var generic = type[0] == GenericInstance;
+        var named = Named(type.AsSpan(generic ? 2 : 1));
+        if (named.Kind == HandleKind.TypeReference)
+        {
+            var reference = reader.GetTypeReference((TypeReferenceHandle)named);
+            var name = reader.GetString(reference.Namespace) + "." + reader.GetString(reference.Name);
+            if (Implementations.TryGetValue(name, out var implementation))
+            {
+                byte[] arguments = generic ? type[ArgumentsAt(type)..] : implementation == "List`1" ? [0x01, 0x1C] : [0x02, 0x1C, 0x1C];
+                New(image.TypeSpec([GenericInstance, Class, .. Coded(Framework(Generic, implementation)), .. arguments]));
+                return true;
+            }
+
+            if (Collections.Contains(name))
+            {
+                New(TokenOf(type));
+                return true;
+            }
+
+            if (Immutable.Contains(name))
+            {
+                // 필드의 서명은 그 형식의 정의에서 본 자신이다: 형식 인자가 제 형식 변수다.
+                List<byte> self = [0x06, .. type[..ArgumentsAt(type)], (byte)(name.EndsWith('2') ? 2 : 1), TypeVariable, 0x00];
+                if (name.EndsWith('2')) self.AddRange([TypeVariable, 0x01]);
+                Emit([0x7E], image.MemberRef(image.TypeSpec(type), "Empty", [.. self])); // ldsfld
+                return true;
+            }
+        }
+
+        if (type[generic ? 1 : 0] != Class || !makeable.Contains(EngineStubs.NameOf(reader, named))) return false;
+        // 생성자를 돌리지 않는다: 어떤 인자가 필요한지 모르고, 제품의 생성자는 그대로라 예외를 던질 수 있다. 반쯤 만든 객체의 종료자도 돌리지 않는다.
+        var token = TokenOf(type);
+        Emit([0xD0], token); // ldtoken
+        Emit([0x28], image.MemberRef(Framework("System", "Type"), "GetTypeFromHandle",
+            [0x00, 0x01, Class, .. Coded(Framework("System", "Type")), ValueType, .. Coded(Framework("System", "RuntimeTypeHandle"))]));
+        Emit([0x28], image.MemberRef(Framework("System.Runtime.CompilerServices", "RuntimeHelpers"), "GetUninitializedObject", [0x00, 0x01, 0x1C, Class, .. Coded(Framework("System", "Type"))]));
+        code.Add(0x25); // dup
+        Emit([0x28], image.MemberRef(Framework("System", "GC"), "SuppressFinalize", [0x00, 0x01, Void, 0x1C]));
+        Emit([0x74], token); // castclass
+        return true;
+    }
+
+    /// <summary>newobj instance void .ctor()</summary>
+    void New(int type) => Emit([0x73], image.MemberRef(type, ".ctor", [0x20, 0x00, Void]));
+
+    /// <summary>런타임의 핵심 어셈블리에 있는 형식의 참조. 제품이 참조하지 않는 형식(List 등)도 이름으로 닿는다.</summary>
+    int Framework(string space, string name) => image.CoreTypeRef(space, name);
+
+    /// <summary>TypeRef 토큰을 서명 안의 TypeDefOrRef로(II.23.2.8).</summary>
+    static byte[] Coded(int typeRef) => Compressed((typeRef & 0xFFFFFF) << 2 | 1);
+
+    /// <summary>제네릭 형식의 서명에서 형식 인자의 수가 있는 자리.</summary>
+    static int ArgumentsAt(byte[] type)
+    {
+        var at = 2;
+        Number(type, ref at);
+        return at;
     }
 
     bool PushMinusOne(byte[] type)
@@ -224,8 +398,6 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
         || ((Argument(type, "System", "Nullable`1") ?? Argument(type, "System.Threading.Tasks", "Task`1") ?? Argument(type, "System.Threading.Tasks", "ValueTask`1")) is { } inner && IsSigned(inner));
 
     bool IsDecimal(byte[] type) => type[0] == ValueType && IsNamed(type, "System", "Decimal");
-
-    bool IsTask(byte[] type) => IsNamed(type, "System.Threading.Tasks", "Task") || Argument(type, "System.Threading.Tasks", "Task`1") is not null;
 
     void LoadDefault(byte[] type)
     {

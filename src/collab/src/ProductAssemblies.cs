@@ -94,6 +94,22 @@ internal static class ProductAssemblies
         }
     }
 
+    /// <summary>테스트 앱의 Main이 xUnit v3의 것이고, 직접 띄우면 xUnit의 명령줄로 도는가(UseMicrosoftTestingPlatformRunner를 켜지 않은 기본).</summary>
+    public static bool HasXunitConsole(string file)
+    {
+        try
+        {
+            using var pe = new PEReader(new MemoryStream(File.ReadAllBytes(file), writable: false));
+            var reader = pe.GetMetadataReader();
+            return reader.TypeReferences.Select(reader.GetTypeReference)
+                .Any(t => reader.StringComparer.Equals(t.Name, "ConsoleRunner") && reader.StringComparer.Equals(t.Namespace, "Xunit.Runner.InProc.SystemConsole"));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or BadImageFormatException or InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>테스트 앱이 MSTest나 NUnit을 쓰는가. 둘은 Microsoft.Testing.Platform에서도 VSTest의 --filter 식을 받는다.</summary>
     public static bool TakesFilter(string file)
     {

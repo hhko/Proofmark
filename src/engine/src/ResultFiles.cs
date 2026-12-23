@@ -95,9 +95,15 @@ internal static class ResultFiles
     public static string? Session() =>
         Environment.GetEnvironmentVariable(ResultFormat.SessionVariable) is { } session && !string.IsNullOrWhiteSpace(session) ? session : null;
 
-    /// <summary>이 실행이 도는 엔진 stub의 이름(#226). 변수가 없거나 비었거나 공백뿐이면 null(구현 실행)이고, 그 밖의 값은 다듬지 않는다.</summary>
+    /// <summary>이 엔진이 stub 하나를 위해 새로 올린 문맥에 있으면 그 stub의 이름(<see cref="ResultFormat.StubContext"/>).</summary>
+    static readonly string? ContextStub =
+        System.Runtime.Loader.AssemblyLoadContext.GetLoadContext(typeof(ResultFiles).Assembly)?.Name is { } name && name.StartsWith(ResultFormat.StubContext, StringComparison.Ordinal)
+            ? name[ResultFormat.StubContext.Length..]
+            : null;
+
+    /// <summary>이 실행이 도는 엔진 stub의 이름(#226). 문맥이 정하지 않으면 환경 변수의 것이다. 변수가 없거나 비었거나 공백뿐이면 null(구현 실행)이고, 그 밖의 값은 다듬지 않는다.</summary>
     public static string? Stub() =>
-        Environment.GetEnvironmentVariable(ResultFormat.StubVariable) is { } stub && !string.IsNullOrWhiteSpace(stub) ? stub : null;
+        ContextStub ?? (Environment.GetEnvironmentVariable(ResultFormat.StubVariable) is { } stub && !string.IsNullOrWhiteSpace(stub) ? stub : null);
 
     public static byte[] ListBytes(PropertyOwner owner, string? session) => Json(writer =>
     {

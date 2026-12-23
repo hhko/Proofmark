@@ -107,6 +107,15 @@ internal sealed class StubImage
     public int TypeRefNear(TypeReferenceHandle like, string space, string name) =>
         Row(1, [rows[1][MetadataTokens.GetRowNumber(like) - 1][0], String(name), String(space)]);
 
+    /// <summary>
+    /// 런타임의 핵심 어셈블리(System.Private.CoreLib)에 있는 형식의 참조. 요청한 버전보다 높은 런타임은 늘 받아들이므로 버전은 .NET Core의 처음 것이다.
+    /// </summary>
+    public int CoreTypeRef(string space, string name)
+    {
+        var library = Row(35, [4, 0, 0, 0, 0, Blob([0x7C, 0xEC, 0x85, 0xD7, 0xBE, 0xA7, 0x79, 0x8E]), String("System.Private.CoreLib"), 0, 0]);
+        return Row(1, [Code("RS", library), String(name), String(space)]);
+    }
+
     /// <summary>멤버 참조. <paramref name="parent"/>는 TypeRef나 TypeSpec의 토큰이다.</summary>
     public int MemberRef(int parent, string name, ReadOnlySpan<byte> signature) => Row(10, [Code("MP", parent), String(name), Blob(signature)]);
 

@@ -11,7 +11,8 @@ namespace Proofmark.Cli;
 /// <list type="bullet">
 /// <item>dotnet test를 다시 부르지 않고 테스트 호스트만 다시 띄운다. MSBuild의 평가와 빌드 확인이 stub마다 되풀이되지 않는다. VSTest는 호스트를 직접 띄울 수
 /// 없어 dotnet vstest를 쓴다.</item>
-/// <item>stub 하나에 프로세스 하나다. 한 프로세스에서 제품을 갈아 끼우면 앞의 제품이 남긴 정적 상태가 섞여 거부가 stub 때문인지 알 수 없다.</item>
+/// <item>한 앱의 stub은 프로세스 하나에서 돈다. stub마다 앱의 어셈블리 전부를 새로 올리므로(StartupHook) 앞 stub이 남긴 정적 상태가 뒤 stub에 닿지 않는다. 프로세스에
+/// 하나뿐인 상태에 앱이 닿을 수 있거나(<see cref="SharedHost"/>) 거기서 결과를 남기지 못한 property가 있으면, 그것은 stub 하나에 프로세스 하나로 돌린다.</item>
 /// <item>한 앱의 stub은 차례로 돈다. 같은 테스트가 동시에 돌면 같은 파일이나 포트를 다투고, 그 때문에 난 단언 실패가 거부로 보인다. 서로 다른 앱은 dotnet test가
 /// 돌린 만큼 겹쳐 돈다.</item>
 /// <item>사용자의 출력 폴더는 고치지 않는다. 임시 폴더에 그 폴더를 하드 링크로 비추고(다른 볼륨이면 복사) 제품 어셈블리만 바꿔 넣는다. AppContext.BaseDirectory는
@@ -34,7 +35,7 @@ internal sealed class StubRuns(string session, string results, string workspace,
 
     readonly Lock gate = new();
     TimeSpan making, starting, running;
-    int runs;
+    int runs, started;
 
     /// <summary>stub을 만들고, 적고, 돌린다. 단계마다 걸린 시간을 표준 오류에 한 줄로 알린다.</summary>
     public void Run(IReadOnlyList<TestHost> hosts)
@@ -48,7 +49,7 @@ internal sealed class StubRuns(string session, string results, string workspace,
         Parallel.ForEach(targets.Index(), new ParallelOptions { MaxDegreeOfParallelism = Degree(targets) }, target =>
             RunApp(target.Item.Host, Path.Combine(workspace, target.Index.ToString(CultureInfo.InvariantCulture)), target.Item.Wanted));
         stderr.Write(string.Create(CultureInfo.InvariantCulture,
-            $"proofmark: dotnet test took {implementation.TotalSeconds:F1} s; {runs} runs on engine stubs took {clock.Elapsed.TotalSeconds:F1} s (summed over runs: making stubs {making.TotalSeconds:F1} s, starting test hosts {starting.TotalSeconds:F1} s, running properties {running.TotalSeconds:F1} s).\n"));
+            $"proofmark: dotnet test took {implementation.TotalSeconds:F1} s; {runs} {(runs == 1 ? "run" : "runs")} on engine stubs in {started} more test {(started == 1 ? "host" : "hosts")} took {clock.Elapsed.TotalSeconds:F1} s (summed over runs: making stubs {making.TotalSeconds:F1} s, starting test hosts {starting.TotalSeconds:F1} s, running properties {running.TotalSeconds:F1} s).\n"));
     }
 
     /// <summary>함께 돌릴 앱의 수. dotnet test와 같다: Microsoft.Testing.Platform이면 --max-parallel-test-modules나 프로세서의 수, VSTest면 하나.</summary>
@@ -70,12 +71,18 @@ internal sealed class StubRuns(string session, string results, string workspace,
             Mirror(host.Folder, mirror, [.. product.Select(p => p.File)]);
             Add(ref making, clock.Elapsed);
 
+            var obstacle = stubs.Count == 1 ? "" : SharedHost.Obstacle(host);
+            if (obstacle is { Length: > 0 })
+                lock (gate) stderr.Write($"proofmark: {host.App} starts a test host for each stub, which takes longer, because {obstacle}.\n");
+            if (obstacle is null) RunTogether(host, mirror, product, stubs, wanted);
             foreach (var stub in stubs)
             {
+                var left = Left(wanted, stub.Name);
+                if (left.Count == 0) continue;
                 clock.Restart();
                 for (var i = 0; i < product.Count; i++) File.WriteAllBytes(Path.Combine(mirror, product[i].File), stub.Assemblies[i].Image);
                 Add(ref making, clock.Elapsed);
-                RunStub(host, mirror, stub.Name, wanted);
+                RunStub(host, mirror, stub.Name, left);
             }
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or BadImageFormatException or InvalidOperationException or ArgumentException or OverflowException
@@ -83,6 +90,40 @@ internal sealed class StubRuns(string session, string results, string workspace,
         {
             lock (gate) stderr.Write($"proofmark: a run on engine stubs could not be prepared, so its properties are not proven: {error.Message}\n");
         }
+    }
+
+    /// <summary>그 stub에서 아직 시작하지 않은 property. 결과를 읽지 못하면 비어 있다. 그 까닭은 판정이 알린다.</summary>
+    HashSet<(Guid Build, string Id)> Left(HashSet<(Guid Build, string Id)> wanted, string stub)
+    {
+        var (evidence, problems, _) = Report.Load(results, session);
+        return problems.Count > 0 ? [] : [.. wanted.Where(w => !evidence.StubRunOf(w.Build, w.Id, stub).Started)];
+    }
+
+    /// <summary>
+    /// 호스트 하나에서 stub을 모두 돌린다. 앱 폴더의 제품은 구현 그대로 두고 stub은 옆 폴더에 둔다. 결과를 남기지 못한 것은 부른 쪽이 stub마다 다시 돌린다.
+    /// </summary>
+    void RunTogether(TestHost host, string mirror, IReadOnlyList<(string File, byte[] Image)> product, IReadOnlyList<EngineStub> stubs, HashSet<(Guid Build, string Id)> wanted)
+    {
+        var clock = Stopwatch.StartNew();
+        var images = mirror + ".images";
+        // 잇지 않고 쓴다. 다시 돌릴 때 이 파일에 stub을 쓴다.
+        foreach (var (file, image) in product) File.WriteAllBytes(Path.Combine(mirror, file), image);
+        foreach (var stub in stubs)
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(images, stub.Name)).FullName;
+            for (var i = 0; i < product.Count; i++) File.WriteAllBytes(Path.Combine(folder, product[i].File), stub.Assemblies[i].Image);
+        }
+
+        Add(ref making, clock.Elapsed);
+        Start(host, mirror, [.. stubs.Select(s => s.Name)], images, List(mirror, wanted), Filter(host));
+    }
+
+    /// <summary>엔진이 돌릴 property의 목록을 적은 파일(<see cref="ResultFormat.StubOnlyVariable"/>).</summary>
+    string List(string mirror, HashSet<(Guid Build, string Id)> ids)
+    {
+        var list = Path.Combine(workspace, Path.GetFileName(mirror) + ".only");
+        File.WriteAllLines(list, ids.Select(w => w.Id).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).Select(id => "\"" + JsonEncodedText.Encode(id) + "\""));
+        return list;
     }
 
     /// <summary>
@@ -95,9 +136,7 @@ internal sealed class StubRuns(string session, string results, string workspace,
         var left = wanted;
         while (true)
         {
-            var list = Path.Combine(workspace, Path.GetFileName(mirror) + ".only");
-            File.WriteAllLines(list, left.Select(w => w.Id).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).Select(id => "\"" + JsonEncodedText.Encode(id) + "\""));
-            var (ended, output) = Start(host, mirror, stub, list, filter);
+            var (ended, output) = Start(host, mirror, [stub], null, List(mirror, left), filter);
 
             var (evidence, problems, _) = Report.Load(results, session);
             if (problems.Count > 0) return;
@@ -119,8 +158,11 @@ internal sealed class StubRuns(string session, string results, string workspace,
     static bool AllFinished(Evidence evidence, HashSet<(Guid Build, string Id)> ran, string stub) =>
         ran.Select(w => evidence.StubRunOf(w.Build, w.Id, stub)).All(r => !r.Started || r.Finished);
 
-    /// <summary>호스트 하나를 띄우고 끝까지 기다린다. 종료 코드(한도를 넘겨 끊었으면 null)와 출력의 끝을 돌려준다.</summary>
-    (int? Ended, IReadOnlyList<string> Output) Start(TestHost host, string mirror, string stub, string list, string? filter)
+    /// <summary>
+    /// 호스트 하나를 띄우고 끝까지 기다린다. <paramref name="images"/>가 있으면 그 호스트가 stub을 차례로 모두 돌리고, 없으면 앱 폴더의 제품이 stub 하나다. 종료
+    /// 코드(한도를 넘겨 끊었으면 null)와 출력의 끝을 돌려준다.
+    /// </summary>
+    (int? Ended, IReadOnlyList<string> Output) Start(TestHost host, string mirror, IReadOnlyList<string> stubs, string? images, string list, string? filter)
     {
         var info = new ProcessStartInfo { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, WorkingDirectory = host.Directory };
         info.Environment.Clear();
@@ -128,19 +170,30 @@ internal sealed class StubRuns(string session, string results, string workspace,
         // 커버리지 같은 프로파일러는 stub 실행의 것을 구현의 것에 섞는다.
         foreach (var name in info.Environment.Keys.Where(n => n.StartsWith("CORECLR_", StringComparison.OrdinalIgnoreCase) || n.StartsWith("COR_", StringComparison.OrdinalIgnoreCase)).ToList())
             info.Environment.Remove(name);
+        // 사례를 돌리는 것과 상관없는 일을 줄인다: 플랫폼의 사용 통계와, 오래 도는 프로세스를 위한 계측. 사용자가 정한 값은 그대로 둔다.
+        foreach (var (name, value) in ((string, string)[])[("TESTINGPLATFORM_TELEMETRY_OPTOUT", "1"), ("DOTNET_TieredPGO", "0")]) info.Environment.TryAdd(name, value);
         var pipe = TestHosts.NewPipe();
-        info.Environment[ResultFormat.SessionVariable] = session;
-        info.Environment[ResultFormat.Variable] = results;
-        info.Environment[ResultFormat.StubVariable] = stub;
+        if (images is null)
+        {
+            info.Environment[ResultFormat.SessionVariable] = session;
+            info.Environment[ResultFormat.Variable] = results;
+            info.Environment[ResultFormat.HostVariable] = pipe;
+            info.Environment[ResultFormat.StubVariable] = stubs[0];
+        }
+        else
+        {
+            foreach (var name in (string[])[ResultFormat.SessionVariable, ResultFormat.Variable, ResultFormat.HostVariable, ResultFormat.StubVariable]) info.Environment.Remove(name);
+            StartupHook.Prepare(info.Environment, images + ".plan", host.Entry, images, session, results, pipe, host.Runs.Values.Select(r => r.Build).Distinct(), stubs);
+        }
+
         info.Environment[ResultFormat.StubOnlyVariable] = list;
         info.Environment[ResultFormat.StubBaseVariable] = host.Base;
-        info.Environment[ResultFormat.HostVariable] = pipe;
         if (host.IsVsTest) VsTest(info, host, mirror, filter);
         else TestingPlatform(info, host, mirror, filter);
 
-        using var reached = new NamedPipeServerStream(pipe, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         using var stop = new CancellationTokenSource();
-        var first = reached.WaitForConnectionAsync(stop.Token);
+        var clock = new Stopwatch();
+        var phases = Phases(pipe, clock, stubs.Count, stop.Token);
         Queue<string> output = [];
         void Keep(object sender, DataReceivedEventArgs line)
         {
@@ -152,9 +205,7 @@ internal sealed class StubRuns(string session, string results, string workspace,
             }
         }
 
-        var clock = Stopwatch.StartNew();
-        TimeSpan? reachedAt = null;
-        var timed = first.ContinueWith(_ => reachedAt = clock.Elapsed, CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        clock.Start();
         using var process = new Process { StartInfo = info };
         process.OutputDataReceived += Keep;
         process.ErrorDataReceived += Keep;
@@ -163,14 +214,14 @@ internal sealed class StubRuns(string session, string results, string workspace,
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
         var scaled = implementation * LimitFactor;
-        var limit = scaled > LeastLimit ? scaled : LeastLimit;
+        var limit = (scaled > LeastLimit ? scaled : LeastLimit) * stubs.Count;
         var ended = process.WaitForExit(limit);
         if (!ended)
         {
             process.Kill(entireProcessTree: true);
             process.WaitForExit();
             lock (gate)
-                stderr.Write(string.Create(CultureInfo.InvariantCulture, $"proofmark: a run on stub \"{stub}\" did not end in {limit.TotalSeconds:F0} s and was stopped. A product method that never returns the expected value can keep a loop in the property running; give the loop its own bound.\n"));
+                stderr.Write(string.Create(CultureInfo.InvariantCulture, $"proofmark: a run on {(stubs.Count == 1 ? "stub" : "stubs")} {string.Join(", ", stubs.Select(s => $"\"{s}\""))} did not end in {limit.TotalSeconds:F0} s and was stopped. A product method that never returns the expected value can keep a loop in the property running; give the loop its own bound.\n"));
         }
         else
         {
@@ -179,22 +230,54 @@ internal sealed class StubRuns(string session, string results, string workspace,
 
         var whole = clock.Elapsed;
         stop.Cancel();
-        try
-        {
-            timed.Wait(CancellationToken.None);
-        }
-        catch (AggregateException)
-        {
-        }
-
+        var marks = phases.GetAwaiter().GetResult();
         lock (gate)
         {
-            runs++;
-            starting += reachedAt ?? whole;
-            running += reachedAt is { } at ? whole - at : TimeSpan.Zero;
+            started++;
+            runs += 1 + marks.Count(m => m.NextStub);
+            // 준비: 호스트를 띄우거나 다음 stub의 앱을 올리기 시작해서 첫 property에 닿을 때까지. 나머지는 property를 돌린 시간이다.
+            TimeSpan from = TimeSpan.Zero, preparing = TimeSpan.Zero;
+            var ready = false;
+            foreach (var (at, next) in marks)
+            {
+                if (next && ready) (from, ready) = (at, false);
+                else if (!next && !ready) (preparing, ready) = (preparing + (at - from), true);
+            }
+
+            if (!ready) preparing += whole - from;
+            starting += preparing;
+            running += whole - preparing;
         }
 
         lock (output) return (ended ? process.ExitCode : null, [.. output]);
+    }
+
+    /// <summary>호스트가 알려 온 순간들: stub마다 첫 property에 닿은 때(빈 연결)와 다음 stub을 준비하기 시작한 때(한 바이트).</summary>
+    static async Task<List<(TimeSpan At, bool NextStub)>> Phases(string pipe, Stopwatch clock, int stubs, CancellationToken stop)
+    {
+        List<(TimeSpan, bool)> marks = [];
+        // 듣고 있지 않은 틈이 없도록 자리를 미리 다 연다.
+        List<NamedPipeServerStream> servers = [.. Enumerable.Range(0, 2 * stubs).Select(_ => new NamedPipeServerStream(pipe, PipeDirection.In, 2 * stubs, PipeTransmissionMode.Byte,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly))];
+        await Task.WhenAll(servers.Select(Listen)).ConfigureAwait(false);
+        return [.. marks.Order()];
+
+        async Task Listen(NamedPipeServerStream server)
+        {
+            await using (server.ConfigureAwait(false))
+            {
+                try
+                {
+                    await server.WaitForConnectionAsync(stop).ConfigureAwait(false);
+                    var at = clock.Elapsed;
+                    var next = await server.ReadAsync(new byte[1], stop).ConfigureAwait(false) > 0;
+                    lock (marks) marks.Add((at, next));
+                }
+                catch (Exception error) when (error is OperationCanceledException or IOException)
+                {
+                }
+            }
+        }
     }
 
     /// <summary>테스트 앱이 곧 실행 파일인 실행(Microsoft.Testing.Platform). 구현 실행의 인자에서 dotnet test와의 연결, 리포트, 커버리지처럼 stub에 뜻이 없는 것만 뺀다.</summary>
@@ -211,6 +294,10 @@ internal sealed class StubRuns(string session, string results, string workspace,
         {
             info.FileName = Path.Combine(mirror, Path.GetFileName(host.Process));
         }
+
+        // dotnet test가 붙이는 --server가 없으면 xUnit의 Main은 인자를 제 명령줄로 읽고, 모르는 인자가 있으면 끝난다. 인자 없이 띄우면 모두 돌고, 돌릴 property는
+        // 엔진이 목록으로 가린다.
+        if (ProductAssemblies.HasXunitConsole(Path.Combine(host.Folder, host.App + ".dll"))) return;
 
         var skipping = false;
         string? given = null;
