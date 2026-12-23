@@ -1,0 +1,31 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "date": "2026-12-23",
+  "milestone": "0.1.0",
+  "topic": "증거와 판정",
+  "followed": true,
+  "id": 526,
+  "by": "maintainer",
+  "issues": [
+    189
+  ],
+  "title": "#189를 병합하지 않음",
+  "question": "IL 코드 해시를 구현한 #189를 병합할까?",
+  "decision": "병합하지 않는다. 제품 코드에서 property가 닿는 호출 닫힘을 구하는 읽기 부분만 stub 범위와 Q522 분석, 리포트에 옮겨 쓴다.",
+  "background": "#189 브랜치는 해시 545개 테스트를 통과했지만 공격에서 위험한 길 11개가 재현되었다.",
+  "reason": "해시 접근이 놓침과 과잉 넓힘 양쪽으로 실패하므로 그 위에 쌓지 않고, 재사용할 수 있는 조각만 쓴다.",
+  "related": [
+    525
+  ],
+  "options": [
+    {
+      "text": "병합하지 않고 필요한 조각만 옮김",
+      "chosen": true
+    },
+    {
+      "text": "병합하고 구멍을 하나씩 막음",
+      "chosen": false
+    }
+  ],
+  "recommended": "병합하지 않고 필요한 조각만 옮김"
+}

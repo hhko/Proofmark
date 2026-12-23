@@ -19,6 +19,8 @@ internal sealed record SourceFile(string Path, IReadOnlyList<Line> Lines);
 
 internal sealed record Count(int Hit, int Total)
 {
+    public int Missed => Total - Hit;
+
     /// <summary>내림한 백분율. 100%는 모두 지나갔을 때만 나온다.</summary>
     public string Percent => Total == 0 ? "-" : (Math.Floor(1000.0 * Hit / Total) / 10).ToString("0.0", CultureInfo.InvariantCulture) + "%";
 

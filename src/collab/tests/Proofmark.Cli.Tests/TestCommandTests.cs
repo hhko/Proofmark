@@ -89,7 +89,7 @@ public sealed class TestCommandTests
     /// <summary>
     /// 공격(#80, Q444): 이번 실행이 증거를 내지 못하는 끝. 단계마다 dotnet test가 한 번 돈다(4는 두 번 함께).
     /// 1) 필터가 아무 테스트도 고르지 않은 <c>test</c>: 0이 아니고(돌지 않은 property는 증거가 아니다) 2다. 결과 폴더를 남기지 않는다.
-    /// 2) 같은 프로젝트에서 두 <c>test</c>를 함께 돌린다(빌드는 1에서 끝났다): 세션과 결과 폴더가 서로 달라 각자 제 결과만 판정한다. 둘 다 돌린 property가
+    /// 2) 같은 프로젝트에서 두 <c>test</c>를 다시 빌드하지 않고 함께 돌린다(빌드는 1에서 끝났다): 세션과 결과 폴더가 서로 달라 각자 제 결과만 판정한다. 둘 다 돌린 property가
     ///    not-run이 아니고(red 기록이 없어 증명 아님) 2다.
     /// 3) 테스트 프로젝트가 빌드되지 않는 <c>test --results</c>: 1이다. 주어진 폴더와 그 안의 파일은 그대로 둔다.
     /// 4) 같은 빌드 실패에서 --results 없는 <c>test</c>: 1이고, 결과 폴더를 남기지 않는다.
@@ -110,8 +110,8 @@ public sealed class TestCommandTests
             AssertNoFolderLeft(nothing);
 
             var together = Task.WhenAll(
-                Task.Run(() => Alone(["test", "--", "--project", tests, "--no-build"])),
-                Task.Run(() => Alone(["test", "--", "--project", tests, "--no-build"]))).GetAwaiter().GetResult();
+                Task.Run(() => Concurrent(tests)),
+                Task.Run(() => Concurrent(tests))).GetAwaiter().GetResult();
 
             foreach (var run in together)
             {
@@ -187,6 +187,18 @@ public sealed class TestCommandTests
         Dictionary<string, string?> variables = new(environment ?? []) { [SessionVariable] = null, [ResultsVariable] = null };
         var (exitCode, stdout, stderr) = CliProcess(args, variables);
         return new CliRun(exitCode, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetString(stdout), stderr);
+    }
+
+    /// <summary>
+    /// 이미 빌드한 프로젝트를 다시 빌드하지 않고 돌린다(<see cref="HarnessEntry.TestBuilt"/>, #188). 둘을 함께 돌리므로 환경 변수를 바꾸지 않는다. 작업대가
+    /// 환경에 둔 세션은 test가 제 것으로 바꾼다.
+    /// </summary>
+    static CliRun Concurrent(string tests)
+    {
+        using var stdout = new StringWriter(System.Globalization.CultureInfo.InvariantCulture);
+        using var stderr = new StringWriter(System.Globalization.CultureInfo.InvariantCulture);
+        var exitCode = HarnessEntry.TestBuilt(["--", "--project", tests], stdout, stderr);
+        return new(exitCode, stdout.ToString(), stderr.ToString());
     }
 
     /// <summary>--results 없이 돈 test는 제 세션의 결과 폴더를 남기지 않는다(임시 폴더에 그 세션 값이 든 폴더가 없다).</summary>

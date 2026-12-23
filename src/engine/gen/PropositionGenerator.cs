@@ -31,6 +31,8 @@ public sealed class PropositionGenerator : IIncrementalGenerator
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
+        var suppressed = Suppressions.Register(context);
+
         var propositions = context.SyntaxProvider.ForAttributeWithMetadataName(
             AttributeName,
             static (_, _) => true,
@@ -55,10 +57,10 @@ public sealed class PropositionGenerator : IIncrementalGenerator
         // NUnit을 참조하는 프로젝트에서만 사례마다 NUnit의 기록을 떼어 놓는다(#130). 기호가 아니라 쓸 수 있는지만 값으로 넘긴다.
         var nunit = context.CompilationProvider.Select(static (compilation, _) => NUnitIsolation.IsUsable(compilation));
         var libraries = context.CompilationProvider.Select(static (compilation, _) => LibraryBlocks.ReferencedBy(compilation));
-        var settings = analyzersOff.Combine(nunit).Combine(libraries);
+        var settings = analyzersOff.Combine(nunit).Combine(libraries).Combine(suppressed);
         var all = propositions.Collect().Combine(calls.Collect()).Combine(baseTypes.Collect()).Combine(context.CompilationProvider).Combine(settings);
         context.RegisterSourceOutput(all, static (output, found) =>
-            Emit(output, found.Left.Left.Left.Left, found.Left.Left.Left.Right, found.Left.Left.Right, found.Left.Right, found.Right.Left.Left, found.Right.Left.Right, found.Right.Right));
+            Emit(output, found.Left.Left.Left.Left, found.Left.Left.Left.Right, found.Left.Left.Right, found.Left.Right, found.Right.Left.Left.Left, found.Right.Left.Left.Right, found.Right.Left.Right, found.Right.Right));
 
         // PMG009는 [Proposition] 밖(필드, 도우미, 다른 파일)의 본문도 Prop.Check로 넘어올 수 있어 컴파일 전체에서 본다(Q378).
         var unobservable = context.SyntaxProvider.CreateSyntaxProvider(
@@ -66,7 +68,10 @@ public sealed class PropositionGenerator : IIncrementalGenerator
                 static (syntax, cancellationToken) => UnobservableBodies.Find(syntax, cancellationToken))
             .Where(static where => where is not null)
             .Select(static (where, _) => where!);
-        context.RegisterSourceOutput(unobservable, static (output, where) => output.ReportDiagnostic(Diagnostic.Create(Rules.AsyncBodyToCheck, where.ToLocation())));
+        context.RegisterSourceOutput(unobservable.Combine(suppressed), static (output, found) =>
+        {
+            if (!Suppressions.Hides(found.Right, Rules.AsyncBodyToCheck)) output.ReportDiagnostic(Diagnostic.Create(Rules.AsyncBodyToCheck, found.Left.ToLocation()));
+        });
     }
 
     /// <summary>MSBuild가 분석기를 컴파일러에 넘기지 않게 하는 속성. 값이 대소문자를 가리지 않고 'false'일 때만 끈 것이다(MSBuild의 비교와 같다).</summary>
@@ -231,8 +236,13 @@ public sealed class PropositionGenerator : IIncrementalGenerator
             : null;
 
     static void Emit(SourceProductionContext output, ImmutableArray<PropositionModel> propositions, ImmutableArray<CallModel> calls, ImmutableArray<string> baseTypes, Compilation compilation,
-        string analyzersOff, bool nunit, string libraries)
+        string analyzersOff, bool nunit, string libraries, string suppressed)
     {
+        void Report(Diagnostic diagnostic)
+        {
+            if (!Suppressions.Hides(suppressed, diagnostic.Descriptor)) output.ReportDiagnostic(diagnostic);
+        }
+
         // Q516: 엔진을 쓰는 어셈블리는 제 property도 컴파일이 본 라이브러리도 없어도 등록 코드를 낸다. 빌드가 배포한 라이브러리를 엔진이 읽을 기회가 그것뿐이다.
         var engine = compilation.GetTypeByMetadataName("Proofmark.PropertyRegistry") is not null;
         if (propositions.IsEmpty && calls.IsEmpty && libraries.Length == 0 && !engine) return;
@@ -245,14 +255,14 @@ public sealed class PropositionGenerator : IIncrementalGenerator
             .ToDictionary(g => g.Key, g => g.OrderBy(c => c.Where.Path, StringComparer.Ordinal).ThenBy(c => c.Where.Span.Start).ToList(), StringComparer.Ordinal);
 
         foreach (var call in calls.Where(c => c.OwnerKey is null))
-            output.ReportDiagnostic(Diagnostic.Create(Rules.CallOutsideProposition, call.Where.ToLocation(), call.Entry));
+            Report(Diagnostic.Create(Rules.CallOutsideProposition, call.Where.ToLocation(), call.Entry));
 
         Dictionary<string, PropositionModel> valid = [with(StringComparer.Ordinal)];
         foreach (var proposition in propositions)
         {
             if (proposition.NotAMethod is { } kind)
             {
-                output.ReportDiagnostic(Diagnostic.Create(Rules.NotAMethod, proposition.Where.ToLocation(), proposition.Display, kind));
+                Report(Diagnostic.Create(Rules.NotAMethod, proposition.Where.ToLocation(), proposition.Display, kind));
                 continue;
             }
 
@@ -260,25 +270,25 @@ public sealed class PropositionGenerator : IIncrementalGenerator
             var shared = proposition.SharedBy ?? (derived.Contains(proposition.TypeKey!) ? "is a base class of another class in this project" : null);
             if (shared is not null)
             {
-                output.ReportDiagnostic(Diagnostic.Create(Rules.SharedType, proposition.Where.ToLocation(), proposition.Id, TypeOf(proposition.TypeKey!), shared));
+                Report(Diagnostic.Create(Rules.SharedType, proposition.Where.ToLocation(), proposition.Id, TypeOf(proposition.TypeKey!), shared));
                 ok = false;
             }
 
             if (proposition.InvalidId is { } literal)
             {
-                output.ReportDiagnostic(Diagnostic.Create(Rules.InvalidId, proposition.Where.ToLocation(), literal, proposition.Display));
+                Report(Diagnostic.Create(Rules.InvalidId, proposition.Where.ToLocation(), literal, proposition.Display));
                 ok = false;
             }
 
             if (proposition.AsyncVoid)
             {
-                output.ReportDiagnostic(Diagnostic.Create(Rules.AsyncVoidProposition, proposition.Where.ToLocation(), proposition.Id));
+                Report(Diagnostic.Create(Rules.AsyncVoidProposition, proposition.Where.ToLocation(), proposition.Id));
                 ok = false;
             }
 
             if (proposition.DisallowedParameter is { } parameter)
             {
-                output.ReportDiagnostic(Diagnostic.Create(Rules.ParameterizedProposition, InSource(proposition.Where, compilation), proposition.Id, parameter));
+                Report(Diagnostic.Create(Rules.ParameterizedProposition, InSource(proposition.Where, compilation), proposition.Id, parameter));
                 ok = false;
             }
 
@@ -289,19 +299,19 @@ public sealed class PropositionGenerator : IIncrementalGenerator
             }
             else if (own.Count == 0)
             {
-                output.ReportDiagnostic(Diagnostic.Create(Rules.NoCall, proposition.Where.ToLocation(), proposition.Id));
+                Report(Diagnostic.Create(Rules.NoCall, proposition.Where.ToLocation(), proposition.Id));
                 ok = false;
             }
 
             foreach (var extra in own.Skip(1))
             {
-                output.ReportDiagnostic(Diagnostic.Create(Rules.SecondCall, extra.Where.ToLocation(), proposition.Id));
+                Report(Diagnostic.Create(Rules.SecondCall, extra.Where.ToLocation(), proposition.Id));
                 ok = false;
             }
 
             foreach (var misplaced in own.Where(c => c.Misplaced is not null))
             {
-                output.ReportDiagnostic(Diagnostic.Create(Rules.NotTopLevel, misplaced.Where.ToLocation(), misplaced.Entry, proposition.Id, misplaced.Misplaced));
+                Report(Diagnostic.Create(Rules.NotTopLevel, misplaced.Where.ToLocation(), misplaced.Entry, proposition.Id, misplaced.Misplaced));
                 ok = false;
             }
 
@@ -317,7 +327,7 @@ public sealed class PropositionGenerator : IIncrementalGenerator
             for (var i = 0; i < members.Count; i++)
             {
                 var other = members[i == 0 ? 1 : 0];
-                output.ReportDiagnostic(Diagnostic.Create(Rules.DuplicateId, members[i].Where.ToLocation(),
+                Report(Diagnostic.Create(Rules.DuplicateId, members[i].Where.ToLocation(),
                     SymbolDisplay.FormatLiteral(members[i].Id!, quote: true), SymbolDisplay.FormatLiteral(other.Id!, quote: true)));
                 valid.Remove(members[i].Key);
             }

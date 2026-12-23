@@ -356,6 +356,37 @@ internal static class Harness
         return new(exitCode, stdout.ToString(), stderr.ToString());
     }
 
+    /// <summary>
+    /// 이미 빌드한 솔루션을 <paramref name="directory"/>에서 다시 빌드하지 않고 proofmark test처럼 돌려 판정한다(<see cref="HarnessEntry.TestBuilt"/>, #188).
+    /// 명령줄은 <c>--no-build</c>를 거부하므로 프로세스 안에서 부른다. 환경 변수와 현재 폴더를 잠시 바꾸므로 병렬로 돌리지 않는 테스트만 쓴다.
+    /// 작업대가 환경에 둔 세션과 결과 폴더는 지운다.
+    /// </summary>
+    public static CliRun TestBuilt(string directory, Dictionary<string, string?> environment, params string[] args)
+    {
+        using var stdout = new StringWriter(CultureInfo.InvariantCulture);
+        using var stderr = new StringWriter(CultureInfo.InvariantCulture);
+        var exitCode = 0;
+        Action run = () => exitCode = HarnessEntry.TestBuilt(args, stdout, stderr);
+        foreach (var (name, value) in new Dictionary<string, string?>(environment) { [SessionVariable] = null, [ResultsVariable] = null })
+        {
+            var inner = run;
+            run = () => WithVariable(name, value, inner);
+        }
+
+        var saved = Directory.GetCurrentDirectory();
+        Directory.SetCurrentDirectory(directory);
+        try
+        {
+            run();
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(saved);
+        }
+
+        return new(exitCode, stdout.ToString(), stderr.ToString());
+    }
+
     /// <summary>CLI를 따로 띄워 표준 출력의 바이트를 그대로 받는다.</summary>
     public static (int ExitCode, byte[] Stdout, string Stderr) CliProcess(IEnumerable<string> args, IReadOnlyDictionary<string, string?>? environment = null, string? workingDirectory = null)
     {
@@ -392,16 +423,27 @@ internal static class Harness
     }
 
     /// <summary>
-    /// 자식 프로세스를 돌리고 표준 출력의 바이트와 표준 오류를 받는다. <see cref="ChildLimit"/>(<see cref="Deadline"/>이 더 이르면 그것) 안에 끝나지 않으면,
+    /// 자식 프로세스를 돌리고 표준 출력의 바이트와, 콘솔의 코드 페이지와 관계없이 UTF-8로 읽은 표준 오류를 받는다(#221). <see cref="ChildLimit"/>(<see cref="Deadline"/>이 더 이르면 그것) 안에 끝나지 않으면,
     /// 그 자식과 손자를 모두 끝내고 그때까지 받은 출력과 함께 실패한다.
     /// </summary>
     public static (int ExitCode, byte[] Stdout, string Stderr) Process(string fileName, IEnumerable<string> args, IReadOnlyDictionary<string, string?>? environment = null, string? workingDirectory = null)
+    {
+        var (exitCode, stdout, stderr) = ProcessBytes(fileName, args, environment, workingDirectory);
+        return (exitCode, stdout, Encoding.UTF8.GetString(stderr));
+    }
+
+    /// <summary>
+    /// <see cref="Process"/>와 같되 표준 오류도 바이트 그대로 돌려준다. <paramref name="ownConsole"/>이면 Windows에서 자식에게 창 없는 새 콘솔을 준다.
+    /// 그 안에서 코드 페이지를 바꿔도 이 테스트가 도는 콘솔과 병렬로 도는 다른 테스트에는 닿지 않는다(#221).
+    /// </summary>
+    public static (int ExitCode, byte[] Stdout, byte[] Stderr) ProcessBytes(string fileName, IEnumerable<string> args, IReadOnlyDictionary<string, string?>? environment = null, string? workingDirectory = null, bool ownConsole = false)
     {
         var start = new ProcessStartInfo(fileName)
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
+            CreateNoWindow = ownConsole,
             WorkingDirectory = workingDirectory ?? "",
         };
         foreach (var arg in args) start.ArgumentList.Add(arg);
@@ -416,25 +458,13 @@ internal static class Harness
         var clock = Stopwatch.StartNew();
         using var process = System.Diagnostics.Process.Start(start)!;
         var stdout = new MemoryStream();
-        var stderr = new StringBuilder();
+        var stderr = new MemoryStream();
         var reading = Task.WhenAll(
-            Task.Run(() =>
-            {
-                var buffer = new byte[8192];
-                int read;
-                while ((read = process.StandardOutput.BaseStream.Read(buffer)) > 0)
-                    lock (stdout) stdout.Write(buffer, 0, read);
-            }),
-            Task.Run(() =>
-            {
-                var buffer = new char[4096];
-                int read;
-                while ((read = process.StandardError.Read(buffer)) > 0)
-                    lock (stderr) stderr.Append(buffer, 0, read);
-            }));
+            Task.Run(() => Copy(process.StandardOutput.BaseStream, stdout)),
+            Task.Run(() => Copy(process.StandardError.BaseStream, stderr)));
 
         // 끝난 뒤에도 출력을 물려받은 손자(빌드 서버 등)가 살아 있으면 파이프가 닫히지 않는다. 그것도 같은 한도 안에서 기다린다.
-        if (process.WaitForExit(limit) && reading.Wait(Remaining())) return (process.ExitCode, Snapshot(), Errors());
+        if (process.WaitForExit(limit) && reading.Wait(Remaining())) return (process.ExitCode, Snapshot(stdout), Snapshot(stderr));
 
         try
         {
@@ -447,18 +477,21 @@ internal static class Harness
 
         reading.Wait(TimeSpan.FromSeconds(10));
         throw new AssertFailedException(string.Create(CultureInfo.InvariantCulture,
-            $"{fileName} {string.Join(' ', start.ArgumentList)} did not end within {limit} (in {workingDirectory ?? Environment.CurrentDirectory}), so it was stopped with its child processes. Output so far:\n{Encoding.UTF8.GetString(Snapshot())}\n{Errors()}"));
+            $"{fileName} {string.Join(' ', start.ArgumentList)} did not end within {limit} (in {workingDirectory ?? Environment.CurrentDirectory}), so it was stopped with its child processes. Output so far:\n{Encoding.UTF8.GetString(Snapshot(stdout))}\n{Encoding.UTF8.GetString(Snapshot(stderr))}"));
 
         TimeSpan Remaining() => limit - clock.Elapsed is var left && left > TimeSpan.Zero ? left : TimeSpan.Zero;
 
-        byte[] Snapshot()
+        static void Copy(Stream from, MemoryStream to)
         {
-            lock (stdout) return stdout.ToArray();
+            var buffer = new byte[8192];
+            int read;
+            while ((read = from.Read(buffer)) > 0)
+                lock (to) to.Write(buffer, 0, read);
         }
 
-        string Errors()
+        static byte[] Snapshot(MemoryStream from)
         {
-            lock (stderr) return stderr.ToString();
+            lock (from) return from.ToArray();
         }
     }
 

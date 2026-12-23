@@ -1,0 +1,23 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "date": "2026-12-20",
+  "milestone": "0.1.0",
+  "by": "maintainer",
+  "topic": "증거와 판정",
+  "followed": true,
+  "issues": [
+    208
+  ],
+  "id": 509,
+  "title": "다른 명령을 감싸는 판정",
+  "question": "proofmark test가 dotnet test 대신 아무 명령을 감싸 판정하는 기능은 언제 할까?",
+  "decision": "v0.2.0에서 한다.",
+  "background": "지금은 dotnet test만 감싸므로 dotnet-coverage collect로 감싼 실행이나 테스트 실행 파일을 직접 돌린 실행은 판정을 받지 못한다.",
+  "options": [
+    {
+      "text": "v0.2.0 이슈로",
+      "chosen": true
+    }
+  ],
+  "recommended": "v0.2.0 이슈로"
+}

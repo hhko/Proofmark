@@ -9,9 +9,9 @@ ADR(결정 기록)의 목록입니다. ADR은 결정의 이유만 담습니다. 
 
 | 범주 | 유효 | 초안 | 대체됨 | 합계 |
 |---|---|---|---|---|
-| 제품(`product`) | 13 | 3 | 0 | 16 |
+| 제품(`product`) | 13 | 4 | 0 | 17 |
 | 저장소(`repo`) | 12 | 0 | 0 | 12 |
-| 합계 | 25 | 3 | 0 | 28 |
+| 합계 | 25 | 4 | 0 | 29 |
 
 ## 제품(`product`)
 
@@ -33,6 +33,7 @@ Proofmark를 쓰는 사람과 엔진에 영향을 주는 결정입니다. 초안
 | `ADR 0024` | 생성기 API: Gen 값 하나에 명령형 draw와 LINQ, 구간은 자동 | 유효 |  | ssot/adr/0024-generator-api.md |
 | `ADR 0025` | 첫 엔진의 진입점, 기본 seed, 실행 예산, 실패 메시지, 판정 전달, 패키지 구성 | 유효 |  | ssot/adr/0025-engine-entry.md |
 | `ADR draft-case-study-policy` | 사례 연구 대상 코드의 위치와 신뢰 정책 | 초안 |  | ssot/adr/draft-case-study-policy.md |
+| `ADR draft-evidence-by-rejection` | 증거는 property가 지금 거부하는 틀린 코드다 | 초안 | `ADR 0023`을 보완 | ssot/adr/draft-evidence-by-rejection.md |
 | `ADR draft-parallel-determinism` | 병렬 테스트는 상태 테스트와 함께 설계하고, 결정적 스케줄러 없이는 내지 않는다 | 초안 | `ADR 0001`을 보완 | ssot/adr/draft-parallel-determinism.md |
 | `ADR draft-vision-above-mission` | 비전을 맨 위에 두고, 미션은 그 아래에서 요구사항과 결정적 증거로 쓴다 | 초안 | `ADR 0005`을 보완, `ADR 0014`을 보완, `ADR 0015`을 보완 | ssot/adr/draft-vision-above-mission.md |
 

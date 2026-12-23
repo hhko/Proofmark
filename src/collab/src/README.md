@@ -39,6 +39,18 @@ Arguments after `--` go to `dotnet test`.
 
 With any other exit code, the tool could not judge the run.
 
+## What a run proves
+
+The tool proves only what you built from the source on your disk. After the tests, it compares the source checksums in the PDB of each test project, and of each project it references, with your files. If they differ, or the tool cannot tell, no property is proven and the run does not end with 0. The message names the project and the file.
+
+- **An edited file with an old time**, for example one restored from a backup: a normal build skips it. Rebuild with `dotnet build --no-incremental`.
+- **No PDB** (`DebugType` is `none`, or `full` on Windows): set `DebugType` to `portable` or `embedded`. The default is `portable`.
+- **A project that the run did not build** (`--no-dependencies`, `BuildProjectReferences=false`, `--test-modules`, or the path of an assembly): let `dotnet test` build it.
+
+The tool does not check packages, assemblies that you reference as files, or files that are not source code, such as data files copied to the output folder and embedded resources.
+
+The tool refuses `--no-build` and `--ignore-exit-code`, and exits with 64. A failed test fails the run, even if a setting or an environment variable ignores the exit code.
+
 ## Learn more
 
 - First example: https://www.nuget.org/packages/Proofmark
