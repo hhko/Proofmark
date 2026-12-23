@@ -45,12 +45,12 @@
 | 버전 | 이름 | 늘리는 증거 | 새 기능 | 튜토리얼 | 약속 | 고객 | 새 기준 | 크기 |
 |---|---|---|---|---|---|---|---|---|
 | pre-0.1.0 | 0.1.0 이전 실험 | 엔진 가설(choice-sequence 축소를 만들 수 있는가)과 가치 가설(red 검사가 에이전트의 거짓 green을 줄이는가)을 반증해 본다. 가치 가설 실험은 0.1.0 제품 코드를 쓰기 전에 끝낸다 | `exp:choice-sequence-shrink`, `exp:red-check-value` |  |  |  |  |  |
-| 0.1.0 | 걸어 다니는 골격 | 요구사항 하나가 property, red, green, 리포트를 거쳐 증명되는 길이 처음부터 끝까지 열린다. 미션과 세 약속에 걸친 설계 결정이 모두 여기서 드러난다 | 생성기(F1), 축소(F3), 재현 토큰(F4), 러너(F11), env 설정(F12), JSON 리포트(F13), 플랫폼(.NET)(F19), 공허한 property 거부, 요구사항 추적, red 증명, 승인 잠금과 약화 탐지 | T1 `tut:requirement-to-green` 요구사항 하나를 끝까지: 주문 금액 요구사항 한 줄을 property로 잇고, 구현 전에 red를 확인하고, 구현해 green을 받고, JSON 리포트에서 그 요구사항이 증명되었음을 본다 |  | `cust:pair` | `det.same-seed`, `det.replay-token`, `det.no-ambient`, `shrink.minimal`, `ux.tutorial-runs`, `repo.doctor`, `guard.weakening`, `flow.thin-verdict`, `pkg.aot-analyzers`, `pkg.llms-txt` | 기능 11 · 기준 10 · 새 설계 1 · 수락할 결정 1 |
+| 0.1.0 | 걸어 다니는 골격 | 요구사항 하나가 property, red, green, 리포트를 거쳐 증명되는 길이 처음부터 끝까지 열린다. 미션과 세 약속에 걸친 설계 결정이 모두 여기서 드러난다 | 생성기(F1), 축소(F3), 재현 토큰(F4), 러너(F11), env 설정(F12), JSON 리포트(F13), 플랫폼(.NET)(F19), 공허한 property 거부, 요구사항 추적, red 증명 | T1 `tut:requirement-to-green` 요구사항 하나를 끝까지: 주문 금액 요구사항 한 줄을 property로 잇고, 구현 전에 red를 확인하고, 구현해 green을 받고, JSON 리포트에서 그 요구사항이 증명되었음을 본다 |  | `cust:pair` | `det.same-seed`, `det.replay-token`, `det.no-ambient`, `shrink.minimal`, `ux.tutorial-runs`, `repo.doctor`, `flow.thin-verdict`, `pkg.aot-analyzers`, `pkg.llms-txt` | 기능 10 · 기준 9 · 새 설계 0 · 수락할 결정 1 |
 | 0.2.0 | 독립 PBT | 협업 기능 없이도 .NET 개발자가 PBT 패키지로 쓸 만하다. 실제 오픈소스에서 버그를 찾는지 처음 잰다 | 자동 도출(F2), 실패 영속화(F5), async(F15) | T2 `tut:first-property` 첫 property: JSON round-trip의 숨은 버그를 찾아 최소 반례로 줄이고, 재현 토큰으로 다시 돌리고, 회귀 기억으로 지킨다 | `promise:determinism` | `cust:dev` | `det.regression-memory`, `shrink.vs-cscheck`, `shrink.cost`, `ux.persona-walkthrough`, `casestudy.bugs`, `repo.longevity-review`, `runner.frameworks`, `runner.async`, `gen.derivation`, `vision.measure-review` | 기능 3 · 기준 10 · 새 설계 0 · 수락할 결정 2 |
 | 0.3.0 | 에이전트 계약 | 에이전트가 사람 도움 없이 리포트만 보고 실패를 고친다 | explain(F13'), 에이전트 지원(F17) | T3 `tut:agent-handoff` 에이전트에게 맡기기: `tut:first-property`의 버그를 에이전트가 JSON 리포트만 보고 고친다. brownfield 사례 첫 적용 |  | `cust:agent` | `ux.persona-discrimination`, `contract.schema`, `contract.tokens`, `agent.name-hint` | 기능 2 · 기준 4 · 새 설계 0 · 수락할 결정 0 |
 | 0.4.0 | 추적 가능한 요구사항 | 요구사항마다 증명 여부를 한 명령으로 확인하고, 바뀐 요구사항은 다시 검토하게 한다. Proofmark가 자기 요구사항에 적용되기 시작한다 | 명시 예제(F6) | T4 `tut:requirements-first` 요구사항에서 시작하기: 주문 요구사항을 *.req.md로 쓰고 property를 연결하고, 요구사항을 고쳐 outdated를 겪어 본다 |  | `cust:pair`, `cust:reviewer` | `trace.analyzer`, `trace.report`, `dogfood.requirements`, `repo.file-split`, `trace.examples` | 기능 1 · 기준 5 · 새 설계 0 · 수락할 결정 0 |
 | 0.5.0 | Property 품질 게이트 | 아무것도 검사하지 않는 property가 증거로 인정되지 않는다 | 통계(F9), 커버리지 단언(F9'), 헬스 체크(F14), 메타 검증(F18) | T5 `tut:no-vacuous-property` 속지 않는 property: 흔한 공허한 property 다섯 가지가 거부되는 것을 보고 고친다. brownfield 두 번째 적용 | `promise:no-vacuous-pass` | `cust:agent`, `cust:reviewer` | `gate.vacuity-recall`, `gate.vacuity-false-positive`, `gate.mutation`, `gate.health`, `gen.statistics`, `gen.meta-checks`, `design.spec-baseline` | 기능 4 · 기준 7 · 새 설계 1 · 수락할 결정 0 |
-| 0.6.0 | Red 증명과 승인 | 틀린 코드를 거부한 property만 증거가 되는 판정을 넓은 변이 묶음과 승인 흐름으로 깊게 하고, 관문을 켜고 끈 거짓 green의 차이를 잰다 |  | T6 `tut:tdd-feature` 새 기능을 TDD로: 쿠폰 기능을 요구사항 → 승인 → red → 구현 → green 순서로 만들고, property 약화 시도를 잡는다 | `promise:red-first` | `cust:pair`, `cust:agent` | `red.proof`, `agent.false-green`, `flow.two-stage` | 기능 0 · 기준 3 · 새 설계 0 · 수락할 결정 0 |
+| 0.6.0 | Red 증명과 승인 | 틀린 코드를 거부한 property만 증거가 되는 판정을 넓은 변이 묶음과 승인 흐름으로 깊게 하고, 관문을 켜고 끈 거짓 green의 차이를 잰다 | 승인 잠금과 약화 탐지 | T6 `tut:tdd-feature` 새 기능을 TDD로: 쿠폰 기능을 요구사항 → 승인 → red → 구현 → green 순서로 만들고, property 약화 시도를 잡는다 | `promise:red-first` | `cust:pair`, `cust:agent` | `red.proof`, `guard.weakening`, `agent.false-green`, `flow.two-stage` | 기능 1 · 기준 4 · 새 설계 1 · 수락할 결정 0 |
 | 0.7.0 | 상태 테스트 | 상태가 있는 요구사항을 fake 모델로 증명한다. 모델 API는 병렬 시제품이 같은 모델로 돈 뒤에 고정한다 | 상태/모델(F7) | T7 `tut:stateful-requirement` 상태가 있는 요구사항: 재고 예약(When … shall …)을 모델 기반 property로 증명한다 |  | `cust:pair` | `stateful.model` | 기능 1 · 기준 1 · 새 설계 1 · 수락할 결정 1 |
 | 0.8.0 | 병렬 테스트 | 동시에 일어나는 요구사항의 경합을 찾고, 그 실패를 seed 하나로 한 번에 재현한다 | 병렬·선형화(F8) | T8 `tut:concurrent-requirement` 동시에 일어나는 요구사항: 같은 재고를 두 요청이 동시에 예약하는 경합을 같은 모델로 찾고, 재현 토큰 하나로 다시 돌린다 |  | `cust:pair` | `det.parallel-replay` | 기능 1 · 기준 1 · 새 설계 0 · 수락할 결정 0 |
 | 0.9.0 | 출시 후보 | 처음 보는 사람이 모든 튜토리얼을 끝까지 해내고, 공개 API를 동결한다 |  |  | `promise:determinism`, `promise:no-vacuous-pass`, `promise:red-first` | `cust:dev`, `cust:pair`, `cust:agent`, `cust:reviewer` | `ux.human-calibration`, `ux.ttfhw`, `ux.brownfield`, `ux.errors`, `pkg.aot`, `api.freeze`, `license.audit`, `pkg.contents` | 기능 0 · 기준 8 · 새 설계 0 · 수락할 결정 0 |
@@ -69,8 +69,8 @@
 | `engine-core` | 선택 기록과 축소 | `ADR 0003` | 축소(F3) 0.1.0 | 0.1.0 |
 | `core-contract` | 실행과 증거의 계약: 진입점, 생성기, 식별자, 재현 토큰, 리포트 | `ADR 0025`, `ADR 0024`, `ADR 0022`, `ADR 0023` | 생성기(F1) 0.1.0, 재현 토큰(F4) 0.1.0, 러너(F11) 0.1.0, env 설정(F12) 0.1.0, JSON 리포트(F13) 0.1.0, 공허한 property 거부 0.1.0, red 증명 0.1.0, 자동 도출(F2) 0.2.0, 실패 영속화(F5) 0.2.0, async(F15) 0.2.0, explain(F13') 0.3.0 | 0.1.0 |
 | `requirements` | 요구사항 형식과 연결 | `ADR 0004` | 요구사항 추적 0.1.0, 명시 예제(F6) 0.4.0 | 0.1.0 |
-| `approval` | 승인, 잠금, 약화 탐지 | 아직 없음 | 승인 잠금과 약화 탐지 0.1.0 | 0.1.0 |
 | `vacuity-measures` | 공허성 측정: 통계, 커버리지 단언, health, 메타 검증 | 아직 없음 | 통계(F9) 0.5.0, 커버리지 단언(F9') 0.5.0, 헬스 체크(F14) 0.5.0, 메타 검증(F18) 0.5.0 | 0.5.0 |
+| `approval` | 승인, 잠금, 약화 탐지 | 아직 없음 | 승인 잠금과 약화 탐지 0.6.0 | 0.6.0 |
 | `command-model` | 명령 모델: 상태 테스트와 병렬 테스트가 함께 쓰는 모델 API와 스케줄 기록 | `ADR draft-parallel-determinism` | 상태/모델(F7) 0.7.0, 병렬·선형화(F8) 0.8.0 | 0.7.0 |
 <!-- /generated:designs -->
 
@@ -154,7 +154,7 @@
 
 | ID | 마일스톤 | 질문 | 통과 기준 | 상태 | 측정 장비 · 주기 |
 |---|---|---|---|---|---|
-| `guard.weakening` | 0.1.0 | 승인된 property의 약화를 잡는가? | 말뭉치마다 탐지 수가 기준선 이상이고, 놓친 사례는 리포트와 README 한계에 이름으로 나온다 (대비 해시 시제품(#189 브랜치 1b47556): 26건 중 25건, 공격 11건 중 0건) | 근거 있음 | `src/engine/tests/verdict` · on_commit |
+| `guard.weakening` | 0.6.0 | 승인된 property의 약화를 잡는가? | 말뭉치마다 탐지 수가 기준선 이상이고, 놓친 사례는 리포트와 README 한계에 이름으로 나온다 (대비 해시 시제품(#189 브랜치 1b47556): 26건 중 25건, 공격 11건 중 0건) | 근거 있음 | `src/engine/tests/verdict` · on_commit |
 | `red.proof` | 0.6.0 | 먼저 실패하지 않은 property를 증거로 인정하지 않는가? | 100% | 근거 있음 | `src/collab/benchmarks/red-corpus` · on_commit |
 
 ### casestudy
@@ -180,7 +180,7 @@
 
 | ID | 마일스톤 | 질문 | 통과 기준 | 상태 | 측정 장비 · 주기 |
 |---|---|---|---|---|---|
-| `flow.thin-verdict` | 0.1.0 | 요구사항 하나가 red, green을 거쳐 '증명됨'으로 판정되는 길이 열려 있는가? | 4/4 사례에서 판정이 정의와 같다 | 근거 있음 | `src/engine/tests/verdict` · on_commit |
+| `flow.thin-verdict` | 0.1.0 | 요구사항 하나가 red, green을 거쳐 '증명됨'으로 판정되는 길이 열려 있는가? | 3/3 사례에서 판정이 정의와 같다 | 근거 있음 | `src/engine/tests/verdict` · on_commit |
 | `flow.two-stage` | 0.6.0 | property 목록 승인 → 테스트 → red → 구현 흐름이 강제되는가? | 건너뛰기 거부 100% | 제안 · 재검토: 0.6.0 착수 전 | `src/collab/benchmarks/flow` · on_commit |
 
 ### generation

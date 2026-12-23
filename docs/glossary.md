@@ -217,7 +217,7 @@ _관련_: Property, Red record
 
 `red` · engine, collab
 
-property가 틀린 코드(엔진 stub, 변이, 고친 조항이면 이전 판)에서 단언으로 실패한 상태. 판정마다 다시 얻는다. 준비 코드의 예외나 구현이 없어서 던진 예외(NotImplementedException)는 red가 아니다.
+property가 틀린 코드(골격에서는 엔진 stub)에서 단언으로 실패한 상태. 판정마다 다시 얻는다. 준비 코드의 예외나 구현이 없어서 던진 예외(NotImplementedException)는 red가 아니다.
 
 _관련_: Property, Engine stub, Rejection set, False green
 
@@ -283,7 +283,7 @@ _관련_: Property, False green
 
 `verdict` · collab
 
-Outcome과 그 판정의 거부 결과를 보고 내리는 판정. 구현에서 통과하고 틀린 코드를 모두 단언으로 거부했을 때만 '증명됨'이고, 거부하지 못한 틀린 코드가 있으면 '증명 아님', 승인 판이 거부한 변이를 놓치면 약화로 거부한다. 한 세션에 Outcome이 여럿이면 가장 나쁜 것을 본다. 리포트와 종료 코드가 이것을 전한다. '증명됨'과 종료 코드 0은 proofmark test가 제가 열고 봉인한 세션을 판정할 때만 나온다. 봉인한 세션을 report로 다시 판정하면 '증명됨'을 내지 않는다.
+Outcome과 그 판정의 거부 결과를 보고 내리는 판정. 구현에서 통과하고 틀린 코드를 모두 단언으로 거부했을 때만 '증명됨'이고, 거부하지 못한 틀린 코드가 있으면 '증명 아님'이다. 한 세션에 Outcome이 여럿이면 가장 나쁜 것을 본다. 리포트와 종료 코드가 이것을 전한다. '증명됨'과 종료 코드 0은 proofmark test가 제가 열고 봉인한 세션을 판정할 때만 나온다. 봉인한 세션을 report로 다시 판정하면 '증명됨'을 내지 않는다.
 
 _관련_: Outcome, Red, False green
 

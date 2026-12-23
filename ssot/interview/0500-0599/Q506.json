@@ -1,0 +1,16 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "date": "2026-12-20",
+  "milestone": "0.1.0",
+  "by": "delegated",
+  "topic": "증거와 판정",
+  "followed": false,
+  "issues": [
+    203
+  ],
+  "id": 506,
+  "title": "본문마다 red 기록",
+  "question": "대상 프레임워크마다 본문이 다르면 red 기록을 어떻게 담을까?",
+  "decision": "red 기록은 property의 본문마다 하나씩 담는다.",
+  "background": "기록이 본문 하나의 해시만 담아, 대상마다 #if로 본문이 갈리면 둘 다 red를 거쳐도 증명되지 않고 다시 기록해도 벗어날 수 없었다."
+}

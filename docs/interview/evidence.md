@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 증거와 판정
 
-결정 68개입니다. [색인으로](README.md)
+결정 71개입니다. [색인으로](README.md)
 
 <a name="q8"></a>
 ## Q8. 요구사항은 EARS 문장과 이름 기반 ID
@@ -1080,6 +1080,26 @@
 
 [색인으로](README.md)
 
+<a name="q506"></a>
+## Q506. 본문마다 red 기록
+
+`바뀜` · 2026-12-20 · 0.1.0 · 위임받아 에이전트가 정함
+
+> **이 결정을 바꾼 결정:** [Q525](#q525) 판정마다 엔진 stub으로 다시 확인
+
+**질문:** 대상 프레임워크마다 본문이 다르면 red 기록을 어떻게 담을까?
+
+**결정:** red 기록은 property의 본문마다 하나씩 담는다.
+
+**배경:** 기록이 본문 하나의 해시만 담아, 대상마다 #if로 본문이 갈리면 둘 다 red를 거쳐도 증명되지 않고 다시 기록해도 벗어날 수 없었다.
+
+**관계**
+
+- 이슈와 PR: [#203](https://github.com/hhko/Proofmark/issues/203)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
 <a name="q507"></a>
 ## Q507. 봉인한 세션
 
@@ -1128,6 +1148,28 @@
 - 이 결정을 참고한 것: [Q516](#q516)
 - 이슈와 PR: [#187](https://github.com/hhko/Proofmark/issues/187)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/tests/Proofmark.Cli.Tests/KeptResultsCommandTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/KeptResultsCommandTests.cs), [`src/engine/gen/LibraryBlocks.cs`](../../src/engine/gen/LibraryBlocks.cs), [`src/engine/gen/PropositionGenerator.cs`](../../src/engine/gen/PropositionGenerator.cs), [`src/engine/src/DeployedLibraries.cs`](../../src/engine/src/DeployedLibraries.cs)
+
+[색인으로](README.md)
+
+<a name="q509"></a>
+## Q509. 다른 명령을 감싸는 판정
+
+`지금 유효` · 2026-12-20 · 0.1.0 · 메인테이너가 정함
+
+**질문:** proofmark test가 dotnet test 대신 아무 명령을 감싸 판정하는 기능은 언제 할까?
+
+**결정:** v0.2.0에서 한다.
+
+**배경:** 지금은 dotnet test만 감싸므로 dotnet-coverage collect로 감싼 실행이나 테스트 실행 파일을 직접 돌린 실행은 판정을 받지 못한다.
+
+**검토한 안**
+
+- **택함:** v0.2.0 이슈로
+
+**관계**
+
+- 이슈와 PR: [#208](https://github.com/hhko/Proofmark/issues/208)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
 [색인으로](README.md)
 
@@ -1192,7 +1234,9 @@
 <a name="q512"></a>
 ## Q512. 구현이 정하는 합격선
 
-`지금 유효` · 2026-12-22 · 0.1.0 · 메인테이너가 정함
+`일부 바뀜` · 2026-12-22 · 0.1.0 · 메인테이너가 정함
+
+> **일부를 바꾼 결정:** [Q532](#q532) 0.1.0의 범위를 다시 얇게
 
 **질문:** 단언의 합격선을 제품의 바뀌는 상태에서 읽는 property를 언제 어떻게 막을까?
 
@@ -1511,7 +1555,9 @@
 <a name="q523"></a>
 ## Q523. 코드 주장을 v0.1.0에서
 
-`지금 유효` · 2026-12-23 · 0.1.0 · 메인테이너가 정함
+`일부 바뀜` · 2026-12-23 · 0.1.0 · 메인테이너가 정함
+
+> **일부를 바꾼 결정:** [Q532](#q532) 0.1.0의 범위를 다시 얇게
 
 **질문:** 코드에 대한 증명 주장을 어느 마일스톤에서 할까?
 
@@ -1579,7 +1625,7 @@
 
 **관계**
 
-- 이 결정이 바꾼 것: [Q513](#q513), [Q514](#q514), [Q515](#q515)
+- 이 결정이 바꾼 것: [Q506](#q506), [Q513](#q513), [Q514](#q514), [Q515](#q515)
 - 이 결정이 일부를 바꾼 것: [Q265](#q265), [Q510](#q510)
 - 이 결정을 참고한 것: [Q526](#q526), [Q527](#q527), [Q528](#q528)
 - 이슈와 PR: [#226](https://github.com/hhko/Proofmark/issues/226), [#189](https://github.com/hhko/Proofmark/issues/189)
@@ -1619,6 +1665,8 @@
 `일부 바뀜` · 2026-12-23 · 0.1.0 · 메인테이너가 정함
 
 > **일부를 바꾼 결정:** [Q529](#q529) 조항마다 기준을 고름
+
+> **일부를 바꾼 결정:** [Q532](#q532) 0.1.0의 범위를 다시 얇게
 
 **질문:** 기존 코드를 고칠 때 이전 판을 기준으로 거부를 보는 일을 언제 할까?
 
@@ -1699,7 +1747,9 @@
 <a name="q530"></a>
 ## Q530. 약화 탐지를 v0.1.0에
 
-`지금 유효` · 2026-12-23 · 0.1.0 · 위임받아 에이전트가 정함
+`일부 바뀜` · 2026-12-23 · 0.1.0 · 위임받아 에이전트가 정함
+
+> **일부를 바꾼 결정:** [Q532](#q532) 0.1.0의 범위를 다시 얇게
 
 **질문:** 승인 뒤의 약화를 v0.1.0에서 잡을까?
 
@@ -1718,6 +1768,32 @@
 
 - 참고한 결정: [Q528](#q528)
 - 이슈와 PR: [#227](https://github.com/hhko/Proofmark/issues/227)
-- 인용한 파일: [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
+
+[색인으로](README.md)
+
+<a name="q532"></a>
+## Q532. 0.1.0의 범위를 다시 얇게
+
+`지금 유효` · 2026-12-24 · 0.1.0 · 메인테이너가 정함
+
+**질문:** 0.1.0에서 #227, #228, #222, #211, #212, #194, #195를 빼서 뒤 마일스톤으로 옮길까?
+
+**결정:** 옮긴다. #222, #211, #194, #195는 0.2.0, #212는 0.5.0, #227과 #228은 0.6.0이 맡는다. 남는 구멍은 README와 출시 노트의 한계에 적는다.
+
+**이유:** 골격의 목표는 길이 끝까지 열리는 것이다. 미루기는 해결이 아니므로 0.1.0이 막지 못하는 경우를 밝힌다.
+
+**배경:** 0.1.0의 열린 이슈가 32개였고, 약화 탐지([Q530](#q530))는 에이전트가 묻지 않고 0.6.0에서 당겨 왔다. 0.1.0은 전체 흐름을 얇게 한 번 잇는 마일스톤이다.
+
+**검토한 안**
+
+- **택함:** 7개를 옮기고 한계에 적음
+- **버림:** 모두 0.1.0에 둠
+
+**관계**
+
+- 이 결정이 일부를 바꾼 것: [Q512](#q512), [Q523](#q523), [Q527](#q527), [Q530](#q530)
+- 이슈와 PR: [#227](https://github.com/hhko/Proofmark/issues/227), [#228](https://github.com/hhko/Proofmark/issues/228), [#222](https://github.com/hhko/Proofmark/issues/222), [#211](https://github.com/hhko/Proofmark/issues/211), [#212](https://github.com/hhko/Proofmark/issues/212), [#194](https://github.com/hhko/Proofmark/issues/194), [#195](https://github.com/hhko/Proofmark/issues/195)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
 [색인으로](README.md)
