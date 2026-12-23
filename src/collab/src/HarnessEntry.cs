@@ -22,7 +22,8 @@ internal static class HarnessEntry
 
     /// <summary>
     /// proofmark test가 dotnet test 뒤에 하는 것처럼 결과 폴더 <paramref name="results"/>의 세션 <paramref name="session"/>을 봉인한다. 이미 봉인했으면
-    /// 그대로 둔다. 봉인한 세션에 엔진은 결과를 더하지 않고, report --session은 그 세션을 다시 판정할 수 있다(증명됨과 0은 내지 않는다).
+    /// 그대로 둔다. 봉인 전에 들어간 쓰기가 끝나기를 기다린 뒤 돌아온다(#214). 봉인한 세션에 엔진은 결과를 더하지 않고, report --session은 그 세션을
+    /// 다시 판정할 수 있다(증명됨과 0은 내지 않는다).
     /// </summary>
     public static void Seal(string results, string session)
     {

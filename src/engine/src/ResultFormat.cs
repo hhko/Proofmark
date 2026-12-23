@@ -106,7 +106,7 @@ internal static class ResultFormat
     /// <summary>
     /// 결과 폴더에서 세션 하나의 봉인 파일 이름: <see cref="SessionTag"/>와 꼬리 <c>.sealed</c>(Q507). proofmark test가 dotnet test를 마친 뒤 만들고, 내용은
     /// 세션 값(UTF-8)과 줄바꿈이다. 봉인이 있으면 엔진은 그 세션에 아무것도 더하지 않고, report --session은 그 세션만 다시 판정한다. 목록과 결과의 꼬리가 아니므로
-    /// 읽는 쪽이 결과로 열지 않는다.
+    /// 읽는 쪽이 결과로 열지 않는다. 봉인을 만들기 전에 봉인을 보지 못하고 들어간 쓰기는 봉인한 쪽이 기다린다(<see cref="Writing"/>, #214).
     /// </summary>
     public static string SealName(string session) => SessionTag(session) + SealSuffix;
 
@@ -115,6 +115,203 @@ internal static class ResultFormat
 
     /// <summary>세션 <paramref name="session"/>을 결과 폴더 <paramref name="folder"/>에 봉인했는지. 세션이 없으면 봉인도 없다.</summary>
     public static bool Sealed(string folder, string? session) => session is not null && File.Exists(Path.Combine(folder, SealName(session)));
+
+    /// <summary>쓰는 중 표지(<see cref="Writing"/>) 파일 이름의 꼬리. 목록과 결과의 꼬리가 아니므로 읽는 쪽이 결과로 열지 않는다.</summary>
+    public const string WritingSuffix = ".writing";
+
+    /// <summary>
+    /// 잠금을 믿을 수 없는 프로세스가 만든 표지에 꼬리 앞에 붙는 표시(<see cref="Writing"/>). 이 표지는 열린다고 쓰던 프로세스가 죽었다는 증거가 아니므로
+    /// 봉인은 지우지 않고 사라지기를 기다린다.
+    /// </summary>
+    public const string UnlockedMark = ".unlocked";
+
+    /// <summary>
+    /// 봉인이 봉인 전에 들어간 쓰기를 기다리는 한도(#214, <see cref="AwaitWrites"/>). 표지는 결과 하나를 쓰는 동안만 있다(임시 파일에 쓰고, 읽는 프로세스가
+    /// 있으면 0.5초까지 다시 옮기고, 앞 세션의 제 파일을 지운다). 그러니 잠금을 믿을 수 있으면 이 한도를 넘기는 것은 쓰는 도중에 멈춘 프로세스(디버거,
+    /// SIGSTOP)뿐이다. 잠금을 믿을 수 없는 곳에서는 쓰는 도중에 죽은 프로세스의 표지도 남으므로 그때도 이 한도를 넘긴다. 값은 가설이다. 한도를 넘기면
+    /// 봉인은 던지고 proofmark test는 판정하지 않는다. 멈춘 쓰기를 빼고 판정하면 그 결과가 판정 뒤에 닿을 수 있다.
+    /// </summary>
+    public static readonly TimeSpan WriteWait = TimeSpan.FromSeconds(30);
+
+    /// <summary>쓰는 중인 표지가 끝났는지 다시 보는 간격(밀리초). 값은 가설이다.</summary>
+    const int WaitInterval = 10;
+
+    /// <summary>
+    /// 세션 <paramref name="session"/>을 봉인한 뒤 부른다(#214). 지금 결과 폴더에 있는 그 세션의 쓰는 중 표지(<see cref="Writing"/>)가 모두 끝나기를 기다린다.
+    /// 그 뒤에 생긴 표지는 기다리지 않는다. 그 쓰기는 봉인을 보고 아무것도 쓰지 않는다. <paramref name="limit"/> 안에 끝나지 않으면 남은 표지를 이르는
+    /// <see cref="IOException"/>을 던진다.
+    /// 쓰던 프로세스가 죽었다는 증거가 있을 때만 표지를 끝난 것으로 보고 지운다. 증거는 이 프로세스와 쓴 프로세스의 잠금을 모두 믿을 수 있는데
+    /// (<see cref="LocksHold"/>, <see cref="UnlockedMark"/>) 표지를 FileShare.None으로 열 수 있는 것이다. 그럴 때는 다른 세션의 죽은 표지도 지운다. 오래 쓰는
+    /// 결과 폴더에 쌓이지 않게 하려는 것이고, 다른 세션의 표지는 기다리지 않는다. 증거가 없으면 사라지기만 기다린다. 그래서 잠금을 믿을 수 없는 곳에서는
+    /// 쓰는 도중에 죽은 프로세스가 있으면 봉인이 한도 뒤에 던진다. 놓친 쓰기가 틀린 증명됨이 되는 것보다 판정하지 않는 쪽을 고른다.
+    /// </summary>
+    public static void AwaitWrites(string folder, string session, TimeSpan limit)
+    {
+        if (!Directory.Exists(folder)) return;
+        var prefix = SessionTag(session) + ".";
+        var trusted = LocksHold(folder, cached: false);
+        List<string> pending = [];
+        foreach (var marker in Directory.EnumerateFiles(folder, "*" + WritingSuffix))
+        {
+            if (Path.GetFileName(marker).StartsWith(prefix, StringComparison.Ordinal)) pending.Add(marker);
+            else if (trusted) Writing.Ended(marker, trusted);
+        }
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (true)
+        {
+            pending.RemoveAll(marker => Writing.Ended(marker, trusted));
+            if (pending.Count == 0) return;
+            if (clock.Elapsed >= limit)
+            {
+                throw new IOException(string.Create(CultureInfo.InvariantCulture,
+                    $"a test host started writing a result of session {session} before the seal and has not finished after {limit.TotalSeconds} seconds ({string.Join(", ", pending.Select(Path.GetFileName))})"));
+            }
+
+            Thread.Sleep(WaitInterval);
+        }
+    }
+
+    /// <summary>
+    /// .NET의 파일 잠금을 끄는 런타임 설정(AppContext 스위치와 환경 변수). 켜면 Unix에서 FileShare가 flock이 되지 않는다. .NET처럼 스위치를 먼저 보고,
+    /// 없으면 변수의 1이나 true를 본다.
+    /// </summary>
+    static bool LockingOff() =>
+        AppContext.TryGetSwitch("System.IO.DisableFileLocking", out var off)
+            ? off
+            : Environment.GetEnvironmentVariable("DOTNET_SYSTEM_IO_DISABLEFILELOCKING") is { } value && (value == "1" || value.Equals("true", StringComparison.OrdinalIgnoreCase));
+
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> Locking = [with(StringComparer.Ordinal)];
+
+    /// <summary>
+    /// 이 프로세스에서 결과 폴더 <paramref name="folder"/>의 FileShare.None이 다른 열기를 막는지. 파일 잠금을 껐거나(<see cref="LockingOff"/>), 파일 하나를
+    /// FileShare.None으로 두 번 열 수 있으면 막지 못한다. 두 번째는 .NET이 flock을 걸지 못해도(ENOTSUP, ENOLCK) 조용히 넘기는 파일 시스템이다. 시험 파일은
+    /// <see cref="Temporary"/> 이름이라 읽는 쪽이 열지 않고, 바로 지운다. <paramref name="cached"/>면 폴더마다 한 번만 잰다.
+    /// </summary>
+    static bool LocksHold(string folder, bool cached)
+    {
+        if (LockingOff()) return false;
+        if (cached && Locking.TryGetValue(folder, out var known)) return known;
+        var probe = Temporary(Path.Combine(folder, "lock-probe"));
+        bool holds;
+        using (new FileStream(probe, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 0, FileOptions.DeleteOnClose))
+        {
+            try
+            {
+                using (new FileStream(probe, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 0))
+                {
+                }
+
+                holds = false;
+            }
+            catch (Exception error) when (error is IOException and not FileNotFoundException and not DirectoryNotFoundException)
+            {
+                holds = true;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                holds = false;
+            }
+
+            if (!OperatingSystem.IsWindows()) File.Delete(probe);
+        }
+
+        if (cached) Locking[folder] = holds;
+        return holds;
+    }
+
+    /// <summary>
+    /// 세션 하나에 결과를 쓰는 중이라는 표지(#214). 엔진은 세션의 파일을 쓰기 전에 이것을 만들고, 봉인을 다시 본 뒤 쓰고, 다 쓰면 지운다. 봉인은 봉인 파일을
+    /// 만든 뒤 그때 있던 표지가 모두 끝나기를 기다린다(<see cref="AwaitWrites"/>). 봉인을 보지 못하고 들어간 쓰기라면 그 표지는 봉인 파일보다 먼저 생겼으므로
+    /// 봉인이 그것을 보고, 그 쓰기는 봉인이 끝나기 전에 폴더에 닿는다. 봉인 뒤에 만든 표지의 쓰기는 봉인을 본다. 그래서 판정한 뒤에는 결과가 더 닿지 않는다.
+    /// 이름은 <see cref="SessionTag"/>, 점, 무작위 16진수 16자리, 이 프로세스의 잠금을 믿을 수 없으면 <see cref="UnlockedMark"/>, 그리고
+    /// <see cref="WritingSuffix"/>다(43바이트나 52바이트). 쓰는 프로세스는 표지를 FileShare.None으로 열어 둔다. Windows에서는 그 핸들이 다른 열기를 막고,
+    /// Unix에서는 .NET이 배타적 권고 잠금(flock)을 건다. 그래서 잠금을 믿을 수 있으면 표지를 열 수 있을 때 쓰던 프로세스가 죽은 것이다. Windows는 죽은
+    /// 프로세스의 표지를 스스로 지우고(DeleteOnClose), Unix에서는 봉인이 잠근 채 지운다. .NET의 파일 잠금을 껐거나(DOTNET_SYSTEM_IO_DISABLEFILELOCKING)
+    /// 파일 시스템이 flock을 받지 않으면 열린다는 것이 증거가 아니므로, 그런 프로세스는 이름에 <see cref="UnlockedMark"/>를 달고 봉인은 그 표지를 지우지 않는다.
+    /// </summary>
+    public sealed class Writing : IDisposable
+    {
+        /// <summary>표지를 만들다 실패하면(무작위 이름이 겹치거나, Unix에서 봉인이 막 만든 표지를 죽은 것으로 보고 지웠으면) 다시 해 보는 횟수. 값은 가설이다.</summary>
+        const int Attempts = 10;
+
+        readonly FileStream marker;
+        readonly string path;
+
+        Writing(FileStream marker, string path) => (this.marker, this.path) = (marker, path);
+
+        /// <summary>결과 폴더 <paramref name="folder"/>에 세션 <paramref name="session"/>의 표지를 만든다. 폴더가 없으면 만든다. 만들지 못하면 던진다.</summary>
+        public static Writing Begin(string folder, string session)
+        {
+            Directory.CreateDirectory(folder);
+            var mark = LocksHold(folder, cached: true) ? "" : UnlockedMark;
+            for (var attempt = 1; ; attempt++)
+            {
+                var path = Path.Combine(folder, SessionTag(session) + "." + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8)) + mark + WritingSuffix);
+                FileStream marker;
+                try
+                {
+                    marker = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 0, FileOptions.DeleteOnClose);
+                }
+                catch (IOException) when (attempt < Attempts && Directory.Exists(folder))
+                {
+                    continue;
+                }
+
+                // Unix에서는 파일을 만든 뒤에 잠근다. 그 사이에 봉인이 이 표지를 열어 죽은 것으로 보고 지웠으면, 봉인이 이 쓰기를 기다리지 않으므로 새로 만든다.
+                if (File.Exists(path)) return new(marker, path);
+                marker.Dispose();
+                if (attempt >= Attempts) throw new IOException($"Proofmark cannot keep a marker of its write in {folder}: it disappeared {Attempts} times.");
+            }
+        }
+
+        /// <summary>표지를 지운다. Unix에서는 잠근 채 지운다. 잠금을 풀고 지우면 그 사이 봉인이 열어 죽은 표지로 볼 수 있다. Windows는 핸들을 닫을 때 지운다.</summary>
+        public void Dispose()
+        {
+            if (!OperatingSystem.IsWindows())
+            {
+                try
+                {
+                    File.Delete(path);
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                {
+                }
+            }
+
+            marker.Dispose();
+        }
+
+        /// <summary>
+        /// 표지 하나가 끝났는지. 없으면 끝났다. 있으면 쓰던 프로세스가 죽었다는 증거가 있을 때만 지우고 끝난 것으로 본다: 봉인하는 쪽의 잠금을 믿을 수 있고
+        /// (<paramref name="trusted"/>), 표지에 <see cref="UnlockedMark"/>가 없고, FileShare.None으로 열린다. 쓰는 프로세스가 열어 둔 동안은 열리지 않는다.
+        /// 권한이 없어 열지 못한 표지는 끝나지 않은 것이다.
+        /// </summary>
+        internal static bool Ended(string path, bool trusted)
+        {
+            if (!trusted || path.EndsWith(UnlockedMark + WritingSuffix, StringComparison.Ordinal)) return !File.Exists(path);
+            try
+            {
+                using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 0))
+                {
+                    // Unix: 잠근 채 지운다. 지우기 전에 잠금을 풀면, 막 표지를 만든 쓰기가 잠그고 남은 것을 보고 들어간 뒤에 지워질 수 있다.
+                    if (!OperatingSystem.IsWindows()) File.Delete(path);
+                }
+
+                // Windows: 이 핸들이 FileShare.None이라 열어 둔 채로는 지우지 못한다. 쓰는 쪽은 만들 때 이미 열어 두므로 그 사이를 노릴 쓰기가 없다.
+                if (OperatingSystem.IsWindows()) File.Delete(path);
+                return true;
+            }
+            catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+            {
+                return true;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+    }
 
     /// <summary>
     /// 파일 하나를 바꿔 넣기 전에 쓰는 임시 파일의 이름: 그 경로, 점, 무작위 16진수 16자리, <c>.tmp</c>. 이름 한도가 143바이트인 파일 시스템(eCryptfs)에서도
