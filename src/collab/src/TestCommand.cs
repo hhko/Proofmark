@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Text;
 
 namespace Proofmark.Cli;
 
@@ -23,6 +24,9 @@ internal static class TestCommand
 {
     /// <summary>Microsoft.Testing.Platform이 테스트를 하나도 돌리지 않았을 때의 종료 코드. 필터가 한 어셈블리의 테스트를 모두 거른 경우다.</summary>
     const int ZeroTests = 8;
+
+    /// <summary>.NET SDK의 스위치. 1이면 dotnet이 UTF-8 대신 콘솔의 코드 페이지로 쓴다.</summary>
+    const string DefaultEncodingVariable = "DOTNET_CLI_CONSOLE_USE_DEFAULT_ENCODING";
 
     public static int Run(TestOptions options, TextWriter stdout, TextWriter stderr)
     {
@@ -75,7 +79,7 @@ internal static class TestCommand
         var temporary = ResultFormat.Temporary(seal);
         try
         {
-            File.WriteAllText(temporary, session + "\n", new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            File.WriteAllText(temporary, session + "\n", new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             try
             {
                 File.Move(temporary, seal, overwrite: false);
@@ -105,7 +109,10 @@ internal static class TestCommand
         return File.Exists(path) ? Path.GetDirectoryName(path)! : path;
     }
 
-    /// <summary>세션과 결과 폴더를 정하고 dotnet test를 돌린다. 출력은 줄마다 표준 오류로 보낸다.</summary>
+    /// <summary>
+    /// 세션과 결과 폴더를 정하고 dotnet test를 돌린다. 출력은 줄마다 표준 오류로 보낸다. dotnet은 콘솔의 코드 페이지와 관계없이 UTF-8로 쓰므로 UTF-8로 읽고,
+    /// 사용자의 환경이 코드 페이지로 쓰라고 정해 두었어도 이 자식에게는 UTF-8로 쓰게 한다(#221).
+    /// </summary>
     static int DotnetTest(IReadOnlyList<string> testArgs, string session, string results, TextWriter stderr)
     {
         var info = new ProcessStartInfo(Dotnet())
@@ -113,11 +120,14 @@ internal static class TestCommand
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
         };
         info.ArgumentList.Add("test");
         foreach (var arg in testArgs) info.ArgumentList.Add(arg);
         info.Environment[ResultFormat.SessionVariable] = session;
         info.Environment[ResultFormat.Variable] = results;
+        info.Environment[DefaultEncodingVariable] = "0";
 
         var gate = new Lock();
         void Forward(object sender, DataReceivedEventArgs line)
