@@ -314,7 +314,8 @@ internal static class ResultFiles
 /// 이 프로세스가 쓰는 파일 하나. 처음 쓸 때 이름을 얻고, 그 뒤로는 그 파일만 바꿔 쓴다. 이름에 세션이 드러나므로 세션이 바뀌면 이름을 새로 얻고 앞 세션의
 /// 제 파일은 지운다. 세션 없는 파일은 다른 프로세스도 바꿔 쓰므로 지우지 않는다. 부르는 쪽이 한 번에 하나씩 부른다.
 /// 결과 폴더의 모든 쓰기가 여기를 지나므로, 쓰기마다 바로 앞에서 세션의 봉인을 본다(Q507). 봉인한 세션이면 아무것도 쓰거나 지우지 않고
-/// <see cref="SealedSessionException"/>을 던진다.
+/// <see cref="SealedSessionException"/>을 던진다. 세션이 있는 쓰기는 쓰는 동안 쓰는 중 표지(<see cref="ResultFormat.Writing"/>)를 두고 그 표지를 둔 뒤에
+/// 봉인을 다시 본다. 봉인은 그 표지가 끝나기를 기다리므로, 봉인 전에 들어간 쓰기는 판정에서 빠지지 않는다(#214).
 /// </summary>
 internal sealed class OwnFile(string folder, string key, string suffix)
 {
@@ -322,9 +323,20 @@ internal sealed class OwnFile(string folder, string key, string suffix)
     string? session;
     byte[] written = [];
 
+    /// <summary>
+    /// 테스트 전용 이음매(#214). 쓰기 하나가 세션이 봉인되지 않았다고 보고 들어가기로 한 뒤, 그 바이트가 결과 폴더에 닿기 전에 결과 폴더와 키(property ID나
+    /// 어셈블리 이름)를 받아 부른다. 출시하는 코드는 정하지 않으므로 늘 null이다. 테스트는 여기서 쓰기를 멈춰 봉인과 엇갈리는 순서를 결정적으로 만든다.
+    /// 여기서 멈춘 쓰기는 봉인한 세션의 판정에서 빠지지 않아야 한다.
+    /// </summary>
+    internal static Action<string, string>? Admitted { get; set; }
+
     public void Write(byte[] bytes, string? current)
     {
         if (ResultFormat.Sealed(folder, current)) throw new SealedSessionException(folder, current!);
+        // #214: 세션의 쓰기는 쓰는 중 표지를 두고 봉인을 다시 본다. 봉인은 봉인한 때 있던 표지가 끝나기를 기다리므로, 여기를 지난 쓰기는 판정보다 먼저 닿는다.
+        using var writing = current is null ? null : ResultFormat.Writing.Begin(folder, current);
+        if (ResultFormat.Sealed(folder, current)) throw new SealedSessionException(folder, current!);
+        Admitted?.Invoke(folder, key);
         if (path is not null && File.Exists(path) && session == current)
         {
             if (!written.AsSpan().SequenceEqual(bytes)) ResultFiles.Replace(path, bytes);
