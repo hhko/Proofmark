@@ -833,7 +833,7 @@
 **관계**
 
 - 이슈와 PR: [#130](https://github.com/hhko/Proofmark/issues/130), [PR #133](https://github.com/hhko/Proofmark/pull/133)
-- 인용한 파일: [`src/engine/gen/NUnitIsolation.cs`](../../src/engine/gen/NUnitIsolation.cs)
+- 인용한 파일: [`src/collab/tests/Proofmark.Cli.Tests/FailedTestCommandTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/FailedTestCommandTests.cs), [`src/engine/gen/NUnitIsolation.cs`](../../src/engine/gen/NUnitIsolation.cs)
 
 [색인으로](README.md)
 
