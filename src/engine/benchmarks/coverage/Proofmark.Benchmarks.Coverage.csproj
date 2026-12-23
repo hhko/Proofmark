@@ -7,4 +7,9 @@
     <OutputType>Exe</OutputType>
     <RootNamespace>Proofmark.Benchmarks.Coverage</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- 지나가지 않은 줄이 어느 멤버의 무엇인지 구문에서 읽는다. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
+    <EmbeddedResource Include="page.css;page.js" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>
