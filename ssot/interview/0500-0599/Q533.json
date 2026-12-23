@@ -1,0 +1,32 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "date": "2026-12-24",
+  "milestone": "0.1.0",
+  "by": "delegated",
+  "topic": "CLI와 리포트",
+  "followed": true,
+  "issues": [
+    221
+  ],
+  "id": 533,
+  "title": "CLI 출력의 인코딩",
+  "question": "CLI의 출력을 어떤 인코딩으로 쓸까?",
+  "decision": "읽는 쪽으로 가른다. 리디렉션된 흐름은 BOM 없는 UTF-8 바이트로, 콘솔에 바로 쓰는 흐름은 그 콘솔에서 글자가 바르게 보이게 쓴다. 콘솔의 코드 페이지는 바꾸지 않는다.",
+  "background": "CLI는 늘 UTF-8 바이트를 써서, 코드 페이지가 949인 콘솔에서 CLI 자신의 한글이 깨졌다. 에이전트와 CI는 파이프로 읽으므로 UTF-8이 맞다.",
+  "reason": "같은 출력을 프로그램은 바이트로, 사람은 글자로 읽는다. 사람에게 코드 페이지를 바꾸라고 문서로 안내하면 문제가 사용자에게 넘어간다.",
+  "options": [
+    {
+      "text": "읽는 쪽으로 가름",
+      "chosen": true
+    },
+    {
+      "text": "늘 UTF-8로 쓰고 문서로 안내",
+      "chosen": false
+    },
+    {
+      "text": "콘솔의 코드 페이지를 바꿈",
+      "chosen": false
+    }
+  ],
+  "recommended": "읽는 쪽으로 가름"
+}

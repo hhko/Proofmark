@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # CLI와 리포트
 
-결정 12개입니다. [색인으로](README.md)
+결정 13개입니다. [색인으로](README.md)
 
 <a name="q10"></a>
 ## Q10. 협업 계층은 CLI부터 제공
@@ -299,5 +299,30 @@
 
 - 이슈와 PR: [PR #95](https://github.com/hhko/Proofmark/pull/95)
 - 인용한 파일: [`src/collab/src/Report.cs`](../../src/collab/src/Report.cs), [`src/collab/tests/Proofmark.Cli.Tests/CoversTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/CoversTests.cs), [`src/engine/src/ResultFiles.cs`](../../src/engine/src/ResultFiles.cs)
+
+[색인으로](README.md)
+
+<a name="q533"></a>
+## Q533. CLI 출력의 인코딩
+
+`지금 유효` · 2026-12-24 · 0.1.0 · 위임받아 에이전트가 정함
+
+**질문:** CLI의 출력을 어떤 인코딩으로 쓸까?
+
+**결정:** 읽는 쪽으로 가른다. 리디렉션된 흐름은 BOM 없는 UTF-8 바이트로, 콘솔에 바로 쓰는 흐름은 그 콘솔에서 글자가 바르게 보이게 쓴다. 콘솔의 코드 페이지는 바꾸지 않는다.
+
+**이유:** 같은 출력을 프로그램은 바이트로, 사람은 글자로 읽는다. 사람에게 코드 페이지를 바꾸라고 문서로 안내하면 문제가 사용자에게 넘어간다.
+
+**배경:** CLI는 늘 UTF-8 바이트를 써서, 코드 페이지가 949인 콘솔에서 CLI 자신의 한글이 깨졌다. 에이전트와 CI는 파이프로 읽으므로 UTF-8이 맞다.
+
+**검토한 안**
+
+- **택함:** 읽는 쪽으로 가름
+- **버림:** 늘 UTF-8로 쓰고 문서로 안내
+- **버림:** 콘솔의 코드 페이지를 바꿈
+
+**관계**
+
+- 이슈와 PR: [#221](https://github.com/hhko/Proofmark/issues/221)
 
 [색인으로](README.md)

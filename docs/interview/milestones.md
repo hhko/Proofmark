@@ -347,6 +347,7 @@
 - [Q502](repository.md#q502) CI에서 커버리지를 재고 합격선은 두지 않는다
 - [Q503](repository.md#q503) README에 커버리지 뱃지를 둔다
 - [Q531](engine.md#q531) 기본 사례 수 500
+- [Q533](cli.md#q533) CLI 출력의 인코딩
 
 바뀌거나 거둔 결정:
 
