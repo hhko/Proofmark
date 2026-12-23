@@ -842,6 +842,51 @@ public sealed partial class GeneratorDiagnosticTests
     }
 
     /// <summary>
+    /// 규칙마다 어기는 사례 하나(<see cref="Errors"/>의 첫 사례)와, 그 규칙을 어셈블리 단위로 숨기는 특성(#188). 특성 하나가 어셈블리 전체의 규칙을 숨기면
+    /// 컴파일러는 오류를 지우고 어셈블리를 내지 않은 채 성공한다. 그러면 옛 테스트가 계속 돈다.
+    /// </summary>
+    public static IEnumerable<object[]> AssemblySuppressions() =>
+    [
+        .. AllRules.Select(rule => (object[])[rule, "assembly: System.Diagnostics.CodeAnalysis.SuppressMessage", Violation(rule)]),
+        .. ((string[])[NoCall, HiddenEntry]).SelectMany(rule => (object[][])
+        [
+            [rule, "module: System.Diagnostics.CodeAnalysis.SuppressMessage", Violation(rule)],
+            [rule, "assembly: System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage", Violation(rule)],
+        ]),
+    ];
+
+    static string[] Violation(string rule) => (string[])Errors().First(row => (string)row[1] == rule)[3];
+
+    /// <summary>
+    /// #188: 규칙을 어셈블리 단위로 숨겨도 빌드가 실패하고, 숨기지 못한 오류가 그 규칙을 알린다. 오류의 번호가 PMG인지는 정하지 않는다(초안 밖 가정: 번호나
+    /// 메시지에 규칙의 번호가 있다).
+    /// </summary>
+    [TestMethod]
+    [DynamicData(nameof(AssemblySuppressions))]
+    public void Rule_suppressed_for_the_whole_assembly_still_fails_the_build(string rule, string attribute, string[] sources)
+    {
+        var build = Build([.. sources, $"[{attribute}(\"Proofmark\", \"{rule}\")]\n"]);
+
+        AssertStillFails(build, rule);
+    }
+
+    /// <summary>#188: 분석기가 내는 PMG011은 어긴 형식이나 메서드에 붙인 특성으로도 숨길 수 있었다. 그래도 빌드가 실패한다.</summary>
+    [TestMethod]
+    [DataRow(true, DisplayName = "on the type")]
+    [DataRow(false, DisplayName = "on the method")]
+    public void Hidden_entry_rule_suppressed_where_it_is_broken_still_fails_the_build(bool onType)
+    {
+        const string suppress = "[System.Diagnostics.CodeAnalysis.SuppressMessage(\"Proofmark\", \"" + HiddenEntry + "\")]\n";
+        var build = Sample.Compile(Props((onType ? "" : suppress) + "public void Run() => PropertyEntry.Check(\"orders.total\", d => { }, null);", (onType ? suppress : "") + "public class OrderProperties"));
+
+        AssertStillFails(build, HiddenEntry);
+    }
+
+    static void AssertStillFails(SampleBuild build, string rule) =>
+        Assert.IsTrue(build.Errors.Any(d => !d.IsSuppressed && (d.Id == rule || d.GetMessage(CultureInfo.InvariantCulture).Contains(rule, StringComparison.Ordinal))),
+            $"No error names {rule}, so the build would succeed or not say why:\n{string.Join("\n", build.Diagnostics)}");
+
+    /// <summary>
     /// Q442(#80): 분석기를 끈 빌드(RunAnalyzers=false, RunAnalyzersDuringBuild=false)에서는 분석기의 PMG011만 빠지고, 생성기가 내는 규칙(여기서는
     /// PMG003, PMG009)은 그대로 오류다. 생성기는 분석기를 끈 빌드에서도 돌기 때문이다. 분석기 없이 빠지는 PMG011은 리포트가 그 빌드의 결과를
     /// 증거로 세지 않아 막는다(판정 장비의 CleanRunTests).

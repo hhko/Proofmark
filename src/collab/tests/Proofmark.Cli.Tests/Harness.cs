@@ -356,6 +356,37 @@ internal static class Harness
         return new(exitCode, stdout.ToString(), stderr.ToString());
     }
 
+    /// <summary>
+    /// 이미 빌드한 솔루션을 <paramref name="directory"/>에서 다시 빌드하지 않고 proofmark test처럼 돌려 판정한다(<see cref="HarnessEntry.TestBuilt"/>, #188).
+    /// 명령줄은 <c>--no-build</c>를 거부하므로 프로세스 안에서 부른다. 환경 변수와 현재 폴더를 잠시 바꾸므로 병렬로 돌리지 않는 테스트만 쓴다.
+    /// 작업대가 환경에 둔 세션과 결과 폴더는 지운다.
+    /// </summary>
+    public static CliRun TestBuilt(string directory, Dictionary<string, string?> environment, params string[] args)
+    {
+        using var stdout = new StringWriter(CultureInfo.InvariantCulture);
+        using var stderr = new StringWriter(CultureInfo.InvariantCulture);
+        var exitCode = 0;
+        Action run = () => exitCode = HarnessEntry.TestBuilt(args, stdout, stderr);
+        foreach (var (name, value) in new Dictionary<string, string?>(environment) { [SessionVariable] = null, [ResultsVariable] = null })
+        {
+            var inner = run;
+            run = () => WithVariable(name, value, inner);
+        }
+
+        var saved = Directory.GetCurrentDirectory();
+        Directory.SetCurrentDirectory(directory);
+        try
+        {
+            run();
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(saved);
+        }
+
+        return new(exitCode, stdout.ToString(), stderr.ToString());
+    }
+
     /// <summary>CLI를 따로 띄워 표준 출력의 바이트를 그대로 받는다.</summary>
     public static (int ExitCode, byte[] Stdout, string Stderr) CliProcess(IEnumerable<string> args, IReadOnlyDictionary<string, string?>? environment = null, string? workingDirectory = null)
     {

@@ -5,7 +5,7 @@ namespace Proofmark.Cli.Tests;
 
 /// <summary>
 /// 한 세션의 결과를 잃지 않는다(#187)를 실제 솔루션과 실제 <c>dotnet test</c>로 본다. 판정의 세부는 <see cref="KeptResultsTests"/>가 본다.
-/// 임시 폴더의 솔루션 하나를 한 번 빌드하고, 테스트마다 환경 변수로 테스트 코드의 행동만 바꿔 <c>--no-build</c>로 돌린다.
+/// 임시 폴더의 솔루션 하나를 한 번 빌드하고, 테스트마다 환경 변수로 테스트 코드의 행동만 바꿔 다시 빌드하지 않고 돌린다(<see cref="Built"/>).
 /// <list type="bullet">
 /// <item>tests/Api와 tests/Web: 어셈블리 이름이 같은(Shop.Tests) 두 MSTest 프로젝트.</item>
 /// <item>tests/Contract: 계약 테스트의 기반 클래스를 둔 라이브러리. Web의 두 픽스처가 이어받으므로 한 프로세스에서 같은 property가 두 번 돈다.</item>
@@ -108,6 +108,9 @@ public sealed class KeptResultsCommandTests
         return new(exitCode, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetString(stdout), stderr);
     }
 
+    /// <summary>솔루션 폴더에서 이미 빌드한 출력을 다시 빌드하지 않고 돌려 판정한다(<see cref="TestBuilt"/>).</summary>
+    static CliRun Built(Dictionary<string, string?> environment, params string[] args) => TestBuilt(root.FullName, environment, args);
+
     static string[] MultiIds => OperatingSystem.IsWindows() ? [Both, OnlyNet, OnlyWindows] : [Both, OnlyNet];
 
     /// <summary>
@@ -118,7 +121,7 @@ public sealed class KeptResultsCommandTests
     [Timeout(300_000, CooperativeCancellation = true)]
     public void Solution_with_two_assemblies_of_one_name_is_proven_as_a_whole()
     {
-        var run = Test([], "--", "--no-build");
+        var run = Built([], "--");
 
         CollectionAssert.AreEqual(((string[])[Api, Web, Contract, .. MultiIds]).Order(StringComparer.Ordinal).ToList(), run.Ids, run.Stdout + run.Stderr);
         foreach (var id in run.Ids) Assert.AreEqual(Proven, run.Verdict(id), run.Stdout + run.Stderr);
@@ -133,7 +136,7 @@ public sealed class KeptResultsCommandTests
     [Timeout(300_000, CooperativeCancellation = true)]
     public void Assembly_left_empty_by_a_filter_is_not_run()
     {
-        var run = Test([], "--", "--no-build", "--filter", "FullyQualifiedName~ApiProperties");
+        var run = Built([], "--", "--filter", "FullyQualifiedName~ApiProperties");
 
         CollectionAssert.AreEqual(((string[])[Api, Web, Contract, .. MultiIds]).Order(StringComparer.Ordinal).ToList(), run.Ids, run.Stdout + run.Stderr);
         foreach (var id in run.Ids) Assert.AreEqual(id == Api ? Proven : NotRun, run.Verdict(id), run.Stdout + run.Stderr);
@@ -144,7 +147,7 @@ public sealed class KeptResultsCommandTests
     [TestMethod]
     [Timeout(300_000, CooperativeCancellation = true)]
     public void Library_nobody_executes_is_not_run() =>
-        AssertLibraryIsNotRun(Web, Test([], "--", "--project", Project("Web"), "--no-build", "--filter", "FullyQualifiedName~WebProperties"));
+        AssertLibraryIsNotRun(Web, Built([], "--", "--project", Project("Web"), "--filter", "FullyQualifiedName~WebProperties"));
 
     /// <summary>
     /// 건너서 참조한 라이브러리(Far), 참조만 두고 타입을 하나도 쓰지 않는 라이브러리(Bare)도 같다. 뒤의 것은 파생 픽스처를 지운 프로젝트다. 컴파일러는 쓰지
@@ -162,7 +165,7 @@ public sealed class KeptResultsCommandTests
     [DataRow("FarRuntime", FarRuntime, DisplayName = "deployed although the middle library flows no compile asset")]
     public void Library_referenced_out_of_sight_is_not_run(string project, string own)
     {
-        var run = Test([], "--", "--project", Project(project), "--no-build");
+        var run = Built([], "--", "--project", Project(project));
         try
         {
             AssertLibraryIsNotRun(own, run);
@@ -196,7 +199,7 @@ public sealed class KeptResultsCommandTests
             var red = TestIn(link, new() { [StubVariable] = "1" }, "--record", "--", "--project", far);
             Assert.AreEqual(1, red.ExitCode, "Precondition: the red is recorded.\n" + red.Stdout + red.Stderr);
 
-            AssertLibraryIsNotRun(Far, TestIn(link, [], "--", "--project", far, "--no-build"));
+            AssertLibraryIsNotRun(Far, TestBuilt(link, [], "--", "--project", far));
         }
         finally
         {
@@ -220,7 +223,7 @@ public sealed class KeptResultsCommandTests
     [Timeout(300_000, CooperativeCancellation = true)]
     public void Property_of_an_assembly_loaded_by_path_that_did_not_run_is_not_run()
     {
-        var run = Test([], "--", "--project", Project("Loader"), "--no-build");
+        var run = Built([], "--", "--project", Project("Loader"));
 
         CollectionAssert.AreEqual((string[])[Loader, PluginFirst, PluginSecond], run.Ids, run.Stdout + run.Stderr);
         Assert.AreEqual(Proven, run.Verdict(Loader), run.Stdout + run.Stderr);
@@ -239,7 +242,7 @@ public sealed class KeptResultsCommandTests
     public void App_without_its_deps_json_does_not_end_with_0()
     {
         var deps = Path.Combine(Project("Api"), "bin", "Debug", "net11.0", "Shop.Tests.deps.json");
-        var control = Test([], "--", "--project", Project("Api"), "--no-build");
+        var control = Built([], "--", "--project", Project("Api"));
         Assert.AreEqual(0, control.ExitCode, "Precondition: with its deps.json the app ends with 0.\n" + control.Stdout + control.Stderr);
         Assert.IsEmpty(NoticesNaming("Shop.Tests", control), control.Stderr);
         Assert.IsTrue(File.Exists(deps), "Precondition: the build wrote " + deps);
@@ -247,7 +250,7 @@ public sealed class KeptResultsCommandTests
         File.Move(deps, deps + ".away");
         try
         {
-            var run = Test([], "--", "--project", Project("Api"), "--no-build");
+            var run = Built([], "--", "--project", Project("Api"));
 
             AssertUnknownDeployment("Shop.Tests", Api, run);
         }
@@ -269,7 +272,7 @@ public sealed class KeptResultsCommandTests
     {
         var plain = Path.Combine(Project("Lone"), "bin", "Debug", "net11.0", "Shop.Plain.dll");
         Assert.IsTrue(File.Exists(plain), "Precondition: the build deployed " + plain);
-        var control = Test([], "--", "--project", Project("Lone"), "--no-build");
+        var control = Built([], "--", "--project", Project("Lone"));
         Assert.AreEqual(0, control.ExitCode, "Precondition: with every file readable the app ends with 0.\n" + control.Stdout + control.Stderr);
         Assert.IsEmpty(NoticesNaming("Shop.Lone.Tests", control), control.Stderr);
 
@@ -281,7 +284,7 @@ public sealed class KeptResultsCommandTests
             else File.SetUnixFileMode(plain, UnixFileMode.None);
             if (!OperatingSystem.IsWindows() && CanOpen(plain)) Assert.Inconclusive("This user opens files whatever their permissions (root), so the file cannot be made unreadable.");
 
-            var run = Test([], "--", "--project", Project("Lone"), "--no-build");
+            var run = Built([], "--", "--project", Project("Lone"));
 
             AssertUnknownDeployment("Shop.Lone.Tests", Lone, run);
         }
@@ -434,7 +437,7 @@ public sealed class KeptResultsCommandTests
             var results = NewDirectory();
             try
             {
-                var again = Test([], "--results", results.FullName, "--", "--project", Project(project), "--no-build");
+                var again = Built([], "--results", results.FullName, "--", "--project", Project(project));
                 t.Append("exit code ").Append(again.ExitCode).Append('\n');
                 foreach (var file in results.GetFiles().OrderBy(f => f.Name, StringComparer.Ordinal))
                 {
@@ -498,7 +501,7 @@ public sealed class KeptResultsCommandTests
     [Timeout(300_000, CooperativeCancellation = true)]
     public void Library_that_passed_in_one_test_project_is_proven_although_another_only_references_it()
     {
-        var run = Test([], "--", "--solution", Path.Combine(root.FullName, "shared", "Shared.slnx"), "--no-build");
+        var run = Built([], "--", "--solution", Path.Combine(root.FullName, "shared", "Shared.slnx"));
 
         CollectionAssert.AreEqual((string[])[Contract, Far, Web], run.Ids, run.Stdout + run.Stderr);
         foreach (var id in run.Ids) Assert.AreEqual(Proven, run.Verdict(id), run.Stdout + run.Stderr);
@@ -518,7 +521,7 @@ public sealed class KeptResultsCommandTests
     {
         foreach (var (project, ids) in ((string, string[])[])[("Api", [Api]), ("Web", [Contract, Web]), ("Multi", MultiIds)])
         {
-            var shard = Test([], "--", "--project", Project(project), "--no-build");
+            var shard = Built([], "--", "--project", Project(project));
 
             var shown = $"{project}: {shard.Stdout}{shard.Stderr}";
             CollectionAssert.AreEqual(ids.Order(StringComparer.Ordinal).ToList(), shard.Ids, shown);
@@ -526,7 +529,7 @@ public sealed class KeptResultsCommandTests
             Assert.AreEqual(0, shard.ExitCode, shown);
         }
 
-        var bare = Test([], "--", "--project", Project("Bare"), "--no-build");
+        var bare = Built([], "--", "--project", Project("Bare"));
 
         Assert.AreEqual(Proven, bare.Verdict(Bare), bare.Stdout + bare.Stderr);
         Assert.AreEqual(NotRun, bare.Verdict(Contract), "The Web shard ran the contract library, but not in this call.\n" + bare.Stdout + bare.Stderr);
@@ -543,7 +546,7 @@ public sealed class KeptResultsCommandTests
     [DataRow("ShakyProperties", Shaky, Steady)]
     public void Shard_of_one_project_split_by_filter_ends_with_2(string type, string ran, string skipped)
     {
-        var shard = Test([], "--", "--project", Project("Retry"), "--no-build", "--filter", "FullyQualifiedName~" + type);
+        var shard = Built([], "--", "--project", Project("Retry"), "--filter", "FullyQualifiedName~" + type);
 
         var shown = shard.Stdout + shard.Stderr;
         Assert.AreEqual(Proven, shard.Verdict(ran), shown);
@@ -561,7 +564,7 @@ public sealed class KeptResultsCommandTests
     [Timeout(300_000, CooperativeCancellation = true)]
     public void Library_build_that_nobody_ran_is_not_run_although_its_other_framework_passed()
     {
-        var run = Test([], "--", "--solution", Path.Combine(root.FullName, "desk", "Desk.slnx"), "--no-build");
+        var run = Built([], "--", "--solution", Path.Combine(root.FullName, "desk", "Desk.slnx"));
 
         CollectionAssert.AreEqual((string[])[Contract, Desk, Web], run.Ids, run.Stdout + run.Stderr);
         Assert.AreEqual(Proven, run.Verdict(Web), run.Stdout + run.Stderr);
@@ -584,7 +587,7 @@ public sealed class KeptResultsCommandTests
         var red = Test(new() { [StubVariable] = "1" }, ["--record", .. both]);
         Assert.AreEqual("failed", red.Verdict(Tax), "Precondition: the red is recorded.\n" + red.Stdout + red.Stderr);
 
-        var run = Test([], [.. both, "--no-build"]);
+        var run = Built([], both);
 
         CollectionAssert.AreEqual((string[])[Tax, "Shop.v1.Total", "Shop.v2.Total"], run.Ids, run.Stdout + run.Stderr);
         Assert.AreEqual(Proven, run.Verdict("Shop.v1.Total"), run.Stdout + run.Stderr);
@@ -747,7 +750,7 @@ public sealed class KeptResultsCommandTests
     [Timeout(300_000, CooperativeCancellation = true)]
     public void Referenced_library_without_properties_changes_nothing()
     {
-        var run = Test([], "--", "--project", Project("Lone"), "--no-build");
+        var run = Built([], "--", "--project", Project("Lone"));
 
         CollectionAssert.AreEqual((string[])[Lone], run.Ids, run.Stdout + run.Stderr);
         Assert.AreEqual(Proven, run.Verdict(Lone), run.Stdout + run.Stderr);
@@ -767,7 +770,7 @@ public sealed class KeptResultsCommandTests
         var folder = Path.Combine(root.FullName, "results-" + Guid.NewGuid().ToString("N"));
         File.WriteAllText(folder, "not a folder");
 
-        var run = Test([], "--results", folder, "--", "--project", Project("Web"), "--no-build", "--filter", "FullyQualifiedName~" + filter);
+        var run = Built([], "--results", folder, "--", "--project", Project("Web"), "--filter", "FullyQualifiedName~" + filter);
 
         Assert.AreNotEqual(0, run.ExitCode, run.Stdout + run.Stderr);
         Assert.IsTrue(run.Stderr.Split('\n').Any(line => line.Contains(folder, StringComparison.Ordinal) && !line.StartsWith("proofmark: session ", StringComparison.Ordinal)), run.Stderr);
@@ -784,8 +787,8 @@ public sealed class KeptResultsCommandTests
     public void Assembly_that_cannot_write_its_list_when_loaded_never_ends_with_0()
     {
         var results = Directory.CreateDirectory(Path.Combine(root.FullName, "kept-" + Guid.NewGuid().ToString("N")));
-        string[] pair = ["--results", results.FullName, "--", "--solution", Path.Combine(root.FullName, "pair", "Pair.slnx"), "--no-build"];
-        var whole = Test([], pair);
+        string[] pair = ["--results", results.FullName, "--", "--solution", Path.Combine(root.FullName, "pair", "Pair.slnx")];
+        var whole = Built([], pair);
         Assert.AreEqual(0, whole.ExitCode, "Precondition: both projects are proven.\n" + whole.Stdout + whole.Stderr);
         var blocked = results.GetFiles("*", SearchOption.AllDirectories).Where(f => File.ReadAllText(f.FullName) is var text
             && (text.Contains("\"Shop.Tests\"", StringComparison.Ordinal) || text.Contains("\"Shop.Contract\"", StringComparison.Ordinal))).ToList();
@@ -796,7 +799,7 @@ public sealed class KeptResultsCommandTests
             Directory.CreateDirectory(file.FullName);
         }
 
-        var run = Test([], [.. pair, "--filter", "FullyQualifiedName~LoneProperties"]);
+        var run = Built([], [.. pair, "--filter", "FullyQualifiedName~LoneProperties"]);
 
         Assert.AreNotEqual(0, run.ExitCode, run.Stdout + run.Stderr);
         Assert.Contains(results.FullName, run.Stderr);
@@ -807,7 +810,7 @@ public sealed class KeptResultsCommandTests
     [Timeout(300_000, CooperativeCancellation = true)]
     public void Project_with_two_target_frameworks_is_proven()
     {
-        var run = Test([], "--", "--project", Project("Multi"), "--no-build");
+        var run = Built([], "--", "--project", Project("Multi"));
 
         CollectionAssert.AreEqual(MultiIds, run.Ids, run.Stdout + run.Stderr);
         foreach (var id in run.Ids) Assert.AreEqual(Proven, run.Verdict(id), run.Stdout + run.Stderr);
@@ -822,7 +825,7 @@ public sealed class KeptResultsCommandTests
     public void Property_that_passes_on_a_retry_is_failed()
     {
         var marker = Path.Combine(root.FullName, "property-failed-once");
-        var run = Test(new() { [FailOnceVariable] = marker }, "--", "--project", Project("Web"), "--no-build", "--retry-failed-tests", "2");
+        var run = Built(new() { [FailOnceVariable] = marker }, "--", "--project", Project("Web"), "--retry-failed-tests", "2");
 
         Assert.IsTrue(File.Exists(marker), "Precondition: the property failed in the first process.\n" + run.Stderr);
         Assert.DoesNotContain("dotnet test exited with", run.Stderr, "Precondition: the retry passed.");
@@ -841,7 +844,7 @@ public sealed class KeptResultsCommandTests
     public void Property_that_passed_stays_proven_when_a_retry_runs_only_the_others(string variable, string shaky, int exitCode)
     {
         var marker = Path.Combine(root.FullName, "once-" + variable);
-        var run = Test(new() { [variable] = marker }, "--", "--project", Project("Retry"), "--no-build", "--retry-failed-tests", "2");
+        var run = Built(new() { [variable] = marker }, "--", "--project", Project("Retry"), "--retry-failed-tests", "2");
 
         Assert.IsTrue(File.Exists(marker), "Precondition: something failed in the first process.\n" + run.Stderr);
         Assert.DoesNotContain("dotnet test exited with", run.Stderr, "Precondition: the retry passed.");
@@ -859,7 +862,7 @@ public sealed class KeptResultsCommandTests
     public void Retry_of_a_plain_test_keeps_the_properties_proven()
     {
         var marker = Path.Combine(root.FullName, "plain-failed-once");
-        var run = Test(new() { [PlainFailsOnceVariable] = marker }, "--", "--project", Project("Web"), "--no-build", "--retry-failed-tests", "2");
+        var run = Built(new() { [PlainFailsOnceVariable] = marker }, "--", "--project", Project("Web"), "--retry-failed-tests", "2");
 
         Assert.IsTrue(File.Exists(marker), "Precondition: the plain test failed in the first process.\n" + run.Stderr);
         Assert.AreEqual(Proven, run.Verdict(Web), run.Stdout + run.Stderr);
@@ -875,7 +878,7 @@ public sealed class KeptResultsCommandTests
     [Timeout(300_000, CooperativeCancellation = true)]
     public void Process_that_exits_during_the_second_fixture_does_not_prove_the_property()
     {
-        var run = Test(new() { [CrashVariable] = "1" }, "--", "--project", Project("Web"), "--no-build");
+        var run = Built(new() { [CrashVariable] = "1" }, "--", "--project", Project("Web"));
 
         Assert.AreEqual(NotRun, run.Verdict(Contract), run.Stdout + run.Stderr);
         Assert.AreNotEqual(0, run.ExitCode, run.Stderr);
