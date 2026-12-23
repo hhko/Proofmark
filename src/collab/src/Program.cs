@@ -22,13 +22,28 @@ public static class Program
 {
     const string RetrofitNeedsRecord = "--retrofit marks the red records that --record writes, so it needs --record";
 
-    /// <summary>표준 출력과 표준 오류는 콘솔의 코드 페이지와 관계없이 BOM 없는 UTF-8로 쓴다. 리포트가 OS와 설정에 관계없이 같은 바이트가 된다.</summary>
+    /// <summary>
+    /// 표준 출력과 표준 오류는 읽는 쪽에 맞춰 따로 쓴다(#221). 리디렉션된 흐름은 콘솔의 코드 페이지와 관계없이 BOM 없는 UTF-8이다. 그래서 리포트가 OS와
+    /// 설정에 관계없이 같은 바이트가 된다. Windows 콘솔에 바로 쓰는 흐름은 화면에 글자가 바르게 보이도록 UTF-16으로 쓴다(<see cref="Writer"/>).
+    /// </summary>
     public static int Main(string[] args)
     {
-        var utf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
-        using var stdout = new StreamWriter(Console.OpenStandardOutput(), utf8);
-        using var stderr = new StreamWriter(Console.OpenStandardError(), utf8) { AutoFlush = true };
+        using var stdout = Writer(Console.IsOutputRedirected, Console.OpenStandardOutput);
+        using var stderr = Writer(Console.IsErrorRedirected, Console.OpenStandardError);
+        stderr.AutoFlush = true;
         return Run(args, stdout, stderr);
+    }
+
+    /// <summary>
+    /// .NET의 콘솔 흐름은 OutputEncoding이 UTF-16이면 받은 바이트를 WriteConsoleW로 쓴다. 이 값은 콘솔의 코드 페이지를 바꾸지 않고, 자식 dotnet이 도는 동안
+    /// 코드 페이지를 바꿔도 글자가 깨지지 않는다. 흐름을 열 때 정해지므로 먼저 정하고 연다. 리디렉션된 흐름은 이 값과 관계없이 바이트를 그대로 쓴다.
+    /// </summary>
+    static StreamWriter Writer(bool redirected, Func<Stream> open)
+    {
+        if (redirected || !OperatingSystem.IsWindows()) return new(open(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        var utf16 = new UnicodeEncoding(bigEndian: false, byteOrderMark: false);
+        Console.OutputEncoding = utf16;
+        return new(open(), utf16);
     }
 
     /// <summary>명령 하나를 실행하고 종료 코드를 돌려준다. 테스트가 프로세스를 띄우지 않고 부른다.</summary>
