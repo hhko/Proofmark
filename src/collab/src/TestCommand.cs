@@ -3,8 +3,11 @@ using System.Globalization;
 
 namespace Proofmark.Cli;
 
-/// <summary>test 한 번의 설정. Results가 없으면 이번 호출만의 빈 임시 폴더를 쓴다. TestArgs는 dotnet test에 그대로 넘긴다.</summary>
-internal sealed record TestOptions(string? Results, bool Record, bool Retrofit, IReadOnlyList<string> TestArgs);
+/// <summary>
+/// test 한 번의 설정. Results가 없으면 이번 호출만의 빈 임시 폴더를 쓴다. TestArgs는 dotnet test에 그대로 넘긴다. Built면 이미 빌드한 출력을 돌리고 지금의 소스에서
+/// 나왔는지 보지 않는다. 명령줄로는 켤 수 없고 <see cref="HarnessEntry.TestBuilt"/>만 켠다.
+/// </summary>
+internal sealed record TestOptions(string? Results, bool Record, bool Retrofit, IReadOnlyList<string> TestArgs, bool Built = false);
 
 /// <summary>
 /// <c>proofmark test</c>(Q444): 이번 실행을 연다. 호출마다 새 세션 값을 만들어 PROOFMARK_SESSION으로 정하고(환경에 이미 있던 값은 쓰지 않는다),
@@ -13,10 +16,14 @@ internal sealed record TestOptions(string? Results, bool Record, bool Retrofit, 
 /// 엔진이 그 세션에 결과를 더하지 않으므로, 판정한 것이 그 세션의 전부다. report --session은 봉인한 세션만 다시 판정하고 증명하지 않는다.
 /// <list type="bullet">
 /// <item>결과 폴더: --results가 있으면 그 폴더, 없으면 이번 호출만의 빈 임시 폴더를 만들고 판정한 뒤 지운다. 한 폴더라서 솔루션의 테스트 어셈블리 여럿도 함께 판정한다.</item>
+/// <item>지금의 소스: 지금 빌드하지 않거나 실패를 숨기는 인자는 dotnet test를 돌리기 전에 거부한다(#188, <see cref="RefusedArguments"/>). 돌린 뒤에는 돌린 어셈블리가 지금의 소스에서
+/// 나왔는지 확인하고(#188, <see cref="ThisBuild"/>), 아니거나 확인할 수 없으면 까닭을 알리고 증명하지 않는다. red는 그대로 기록한다.
+/// 기록은 돌린 본문의 코드 해시에 묶이므로, 옛 빌드의 red가 다른 본문을 증명하지 않는다.</item>
 /// <item>red 기록의 테스트 프로젝트: dotnet test 인자의 <c>--project &lt;폴더 또는 프로젝트 파일&gt;</c>, 없으면 현재 폴더. --record는 그 폴더의 .proofmark/red/에 쓰고, --retrofit은 그 기록에 표시한다(Q475).</item>
 /// <item>출력: dotnet test의 출력(표준 출력과 오류)은 모두 표준 오류로 보낸다. 표준 출력은 리포트 JSON 하나뿐이다.</item>
 /// <item>종료 코드: 리포트의 것이다. 다만 dotnet test가 실패로 끝났는데(빌드 실패, property가 아닌 테스트의 실패) 리포트가 실패를 보지 못했으면 1이다.
-/// 테스트가 하나도 돌지 않은 끝(Microsoft.Testing.Platform의 8)은 실패로 보지 않는다. 돌지 않은 property는 리포트에서 not-run이다.</item>
+/// 테스트가 하나도 돌지 않은 끝(Microsoft.Testing.Platform의 8)은 실패로 보지 않는다. 돌지 않은 property는 리포트에서 not-run이다. 설정이
+/// 종료 코드를 무시하게 해도 실패는 남는다(<see cref="ExitCodeGuard"/>).</item>
 /// </list>
 /// </summary>
 internal static class TestCommand
@@ -26,6 +33,7 @@ internal static class TestCommand
 
     public static int Run(TestOptions options, TextWriter stdout, TextWriter stderr)
     {
+        if (RefusedArguments.Refuse(options, stderr)) return ExitCodes.Usage;
         var session = Guid.NewGuid().ToString("N");
         var temporary = options.Results is null;
         var results = temporary ? Path.Combine(Path.GetTempPath(), "proofmark-" + session) : Path.GetFullPath(options.Results!);
@@ -33,7 +41,8 @@ internal static class TestCommand
         try
         {
             stderr.Write($"proofmark: session {session}; results in {results}.\n");
-            var testExit = DotnetTest(options.TestArgs, session, results, stderr);
+            using var build = options.Built ? null : new ThisBuild(session);
+            var testExit = DotnetTest(options, build, session, results, stderr);
             try
             {
                 Seal(results, session);
@@ -44,7 +53,11 @@ internal static class TestCommand
                 return ExitCodes.CannotRecord;
             }
 
-            var reportExit = Report.Run(new(results, project, options.Record, options.Retrofit, Gates: true, Session: session, Proves: true), stdout, stderr);
+            var problems = build?.Problems(results, session) ?? [];
+            foreach (var problem in problems) stderr.Write($"proofmark: {problem}.\n");
+            var current = problems.Count == 0;
+            if (!current) stderr.Write("proofmark: this run cannot be tied to the current source, so no property is proven.\n");
+            var reportExit = Report.Run(new(results, project, options.Record, options.Retrofit, Gates: true, Session: session, Proves: current, Rejudged: false), stdout, stderr);
             if (testExit is 0 or ZeroTests || reportExit is not (ExitCodes.Passed or ExitCodes.Remaining)) return reportExit;
             stderr.Write(string.Create(CultureInfo.InvariantCulture, $"proofmark: dotnet test exited with {testExit}, so this run failed. See its output above.\n"));
             return ExitCodes.Failed;
@@ -106,7 +119,7 @@ internal static class TestCommand
     }
 
     /// <summary>세션과 결과 폴더를 정하고 dotnet test를 돌린다. 출력은 줄마다 표준 오류로 보낸다.</summary>
-    static int DotnetTest(IReadOnlyList<string> testArgs, string session, string results, TextWriter stderr)
+    static int DotnetTest(TestOptions options, ThisBuild? build, string session, string results, TextWriter stderr)
     {
         var info = new ProcessStartInfo(Dotnet())
         {
@@ -114,8 +127,13 @@ internal static class TestCommand
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
-        info.ArgumentList.Add("test");
-        foreach (var arg in testArgs) info.ArgumentList.Add(arg);
+        // 더하는 인자는 사용자의 것 뒤에 두어 이긴다. 안쪽 -- 뒤는 테스트 앱의 것이므로 그 앞이다.
+        List<string> arguments = ["test", .. options.TestArgs];
+        var end = arguments.IndexOf("--");
+        arguments.InsertRange(end < 0 ? arguments.Count : end, [.. build?.Arguments ?? ["--no-build"], .. ExitCodeGuard.Arguments()]);
+        foreach (var argument in arguments) info.ArgumentList.Add(argument);
+        build?.Set(info.Environment);
+        ExitCodeGuard.Set(info.Environment);
         info.Environment[ResultFormat.SessionVariable] = session;
         info.Environment[ResultFormat.Variable] = results;
 

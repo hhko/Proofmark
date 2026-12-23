@@ -38,7 +38,7 @@ public static class Program
         ArgumentNullException.ThrowIfNull(stdout);
         ArgumentNullException.ThrowIfNull(stderr);
         if (args.Count == 0) return Usage(stderr, "no command given");
-        if (args[0] == "test") return Test(args, stdout, stderr);
+        if (args[0] == "test") return TestOptionsOf([.. args.Skip(1)], stderr, out var test) ?? TestCommand.Run(test, stdout, stderr);
         if (args[0] != "report") return Usage(stderr, $"unknown command '{args[0]}'");
         if (ReportOptionsOf([.. args.Skip(1)], stderr, out var options) is { } usage) return usage;
 
@@ -112,13 +112,15 @@ public static class Program
     }
 
     /// <summary>
-    /// test의 인자: <c>--</c> 앞에서 --record, --retrofit(--record와 함께만, Q475), --results만 받는다. <c>--</c> 뒤는 dotnet test에 그대로 넘긴다. 사용법 오류면 dotnet test를 돌리지 않는다.
+    /// test의 인자: <c>--</c> 앞에서 --record, --retrofit(--record와 함께만, Q475), --results만 받는다. <c>--</c> 뒤는 dotnet test에 그대로 넘긴다. 사용법 오류면 표준 오류에
+    /// 알리고 그 종료 코드를 돌려주며, dotnet test를 돌리지 않는다. <see cref="HarnessEntry.TestBuilt"/>도 같은 인자(명령 이름 뒤)를 받는다.
     /// </summary>
-    static int Test(IReadOnlyList<string> args, TextWriter stdout, TextWriter stderr)
+    internal static int? TestOptionsOf(IReadOnlyList<string> args, TextWriter stderr, out TestOptions options)
     {
+        options = null!;
         string? results = null;
         bool record = false, retrofit = false;
-        var i = 1;
+        var i = 0;
         for (; i < args.Count && args[i] != "--"; i++)
         {
             var hasValue = i + 1 < args.Count && args[i + 1].Length > 0 && args[i + 1] != "--";
@@ -143,8 +145,8 @@ public static class Program
         }
 
         if (retrofit && !record) return Usage(stderr, RetrofitNeedsRecord);
-        List<string> testArgs = [.. args.Skip(i + 1)];
-        return TestCommand.Run(new(results, record, retrofit, testArgs), stdout, stderr);
+        options = new(results, record, retrofit, [.. args.Skip(i + 1)]);
+        return null;
     }
 
     static int Usage(TextWriter stderr, string problem)
