@@ -30,9 +30,10 @@ internal sealed record PropertyOutcome(
 
 /// <summary>
 /// report 한 번의 설정. Project가 없으면 red 기록을 읽지도 쓰지도 않는다. Session의 파일만 증거로 센다(Q439). 세션 없는 판정은 없다(Q444).
-/// Proves는 증명됨과 0을 낼 수 있는지다(Q507). proofmark test가 제 세션을 판정할 때만 참이고, 봉인한 세션을 다시 판정하는 report --session은 거짓이다.
+/// Proves는 증명됨과 0을 낼 수 있는지다(Q507). proofmark test가 제 세션을 판정할 때만 참이고, 봉인한 세션을 다시 판정하는 report --session은 거짓이다. 돌린
+/// 어셈블리를 지금의 소스에 잇지 못한 proofmark test도 거짓이다(#188). 그 까닭은 proofmark test가 알리므로, Rejudged가 거짓이면 다시 판정한다고 알리지 않는다.
 /// </summary>
-internal sealed record ReportOptions(string Results, string? Project, bool Record, bool Retrofit, bool Gates, string Session, bool Proves);
+internal sealed record ReportOptions(string Results, string? Project, bool Record, bool Retrofit, bool Gates, string Session, bool Proves, bool Rejudged = true);
 
 /// <summary>리포트 항목 하나: 판정과, 통과한 property의 red 기록 상태(관문을 켰을 때만).</summary>
 internal sealed record Entry(string Id, PropertyOutcome? Outcome, string Verdict, string? Red);
@@ -159,7 +160,7 @@ internal static class Report
         var (proven, notProven, failed, rejected, cancelled, notRun) = (count(Proven), count(NotProven), count("failed"), count(Rejected), count("cancelled"), count(NotRun));
         var stale = entries.Count(e => e.Outcome?.Stale == true);
         if (!options.Gates) stderr.Write("proofmark: gates are off, so no property is proven.\n");
-        if (!options.Proves)
+        if (!options.Proves && options.Rejudged)
             stderr.Write($"proofmark: this judges sealed session {session} again, so no property is proven: only proofmark test proves, in the session it opens and judges. Run proofmark test -- <dotnet test arguments> to prove.\n");
         if (entries.Count == 0) stderr.Write($"proofmark: no results in {path}. Run the tests first; without results there is no evidence.\n");
         else

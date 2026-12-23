@@ -44,7 +44,7 @@ public sealed class ReusedSessionTests
         Create();
         var red = Judged(Proofmark(new() { [StubVariable] = "1" }, "test", "--record", "--", "--solution", "Reuse.slnx"));
         Assert.AreEqual(1, red.ExitCode, red.Stdout + red.Stderr);
-        var green = Judged(Proofmark([], "test", "--", "--solution", "Reuse.slnx", "--no-build"));
+        var green = Judged(TestBuilt(root.FullName, [], "--", "--solution", "Reuse.slnx"));
         Assert.AreEqual(0, green.ExitCode, "Precondition: every property is proven before the edit.\n" + green.Stdout + green.Stderr);
     }
 
@@ -92,7 +92,7 @@ public sealed class ReusedSessionTests
             var shown = $"{run.Stdout}{run.Stderr}";
             Assert.AreNotEqual(0, run.ExitCode, $"{id} never ran after the edit.\n{shown}");
             if (run.Stdout.Contains(id, StringComparison.Ordinal)) Assert.AreNotEqual(Proven, run.Verdict(id), $"{id} never ran after the edit.\n{shown}");
-            var now = Judged(Proofmark([], "test", "--", "--solution", "Reuse.slnx", "--no-build"));
+            var now = Judged(TestBuilt(root.FullName, [], "--", "--solution", "Reuse.slnx"));
             Assert.AreEqual("failed", now.Verdict(id), $"Precondition: the edited code refutes {id}.\n{now.Stdout}{now.Stderr}");
         }
         finally
@@ -117,7 +117,7 @@ public sealed class ReusedSessionTests
         var source = File.ReadAllText(file);
         try
         {
-            var first = Judged(Proofmark([], "test", "--results", results.FullName, "--", "--solution", "Reuse.slnx", "--no-build"));
+            var first = Judged(TestBuilt(root.FullName, [], "--results", results.FullName, "--", "--solution", "Reuse.slnx"));
             Assert.AreEqual(0, first.ExitCode, "Precondition: proofmark test proves everything.\n" + first.Stdout + first.Stderr);
             var session = first.Root.GetProperty("session").GetString()!;
             Write(Product, OrderSource("0"));
@@ -167,7 +167,7 @@ public sealed class ReusedSessionTests
                 WorkingDirectory = root.FullName,
             };
             foreach (var arg in (string[])["exec", Path.Combine(AppContext.BaseDirectory, "Proofmark.Cli.dll"), "test", "--results", results.FullName,
-                         "--", "--project", "Tests", "--filter", "FullyQualifiedName~OtherTests", "--no-build"])
+                         "--", "--project", "Tests", "--filter", "FullyQualifiedName~OtherTests"])
                 start.ArgumentList.Add(arg);
             start.Environment.Remove(SessionVariable);
             start.Environment.Remove(ResultsVariable);

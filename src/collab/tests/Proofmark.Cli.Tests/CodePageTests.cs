@@ -107,7 +107,8 @@ public sealed class CodePageTests
 
     /// <summary>
     /// 진짜 dotnet test. 비 ASCII 경로의 저장소에서 비 ASCII 메시지로 실패하는 property를 돌린다. 메시지, 소스 경로, 테스트 어셈블리의 경로가 코드
-    /// 페이지마다 그대로 전달된다. 빌드는 한 번만 하고 코드 페이지마다 --no-build로 돈다. 사용자가 dotnet에게 코드 페이지로 쓰라고 정해 둔 환경(<see cref="DefaultEncodingVariable"/>)에서도 한글이 깨지지 않는다.
+    /// 페이지마다 그대로 전달된다. proofmark test는 --no-build를 거부하므로(#188) 코드 페이지마다 처음과 같은 속성으로 증분 빌드하고 돈다.
+    /// 사용자가 dotnet에게 코드 페이지로 쓰라고 정해 둔 환경(<see cref="DefaultEncodingVariable"/>)에서도 한글이 깨지지 않는다.
     /// </summary>
     [TestMethod]
     [Timeout(900_000, CooperativeCancellation = true)]
@@ -136,7 +137,7 @@ public sealed class CodePageTests
             if (OperatingSystem.IsWindows())
             {
                 // 콘솔에 바로 쓴 전달 줄. dotnet은 도는 동안 콘솔의 코드 페이지를 스스로 65001로 바꾼다.
-                var shown = Screen(root.FullName, 949, ["test", "--", "--project", tests, "--no-build"], Piped.Stdout);
+                var shown = Screen(root.FullName, 949, ["test", "--", "--project", tests, "-p:Stub=true"], Piped.Stdout);
                 foreach (var part in (string[])["합계가 다르다", @"\주문"])
                     if (!shown.Has(part)) broken.Add($"[949, console] the screen does not show '{part}':\n{shown.Text}");
             }
@@ -145,7 +146,7 @@ public sealed class CodePageTests
 
             void Look(int page, string? defaultEncoding, params string[] parts)
             {
-                var run = Cli(root.FullName, page, null, new() { [DefaultEncodingVariable] = defaultEncoding }, "test", "--", "--project", tests, "--no-build");
+                var run = Cli(root.FullName, page, null, new() { [DefaultEncodingVariable] = defaultEncoding }, "test", "--", "--project", tests, "-p:Stub=true");
 
                 Assert.AreEqual(1, run.ExitCode, Shown(run.Stderr));
                 var lines = LinesOf(run.Stderr);
