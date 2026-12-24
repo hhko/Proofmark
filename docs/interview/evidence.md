@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 증거와 판정
 
-결정 71개입니다. [색인으로](README.md)
+결정 72개입니다. [색인으로](README.md)
 
 <a name="q8"></a>
 ## Q8. 요구사항은 EARS 문장과 이름 기반 ID
@@ -1795,5 +1795,31 @@
 - 이 결정이 일부를 바꾼 것: [Q512](#q512), [Q523](#q523), [Q527](#q527), [Q530](#q530)
 - 이슈와 PR: [#227](https://github.com/hhko/Proofmark/issues/227), [#228](https://github.com/hhko/Proofmark/issues/228), [#222](https://github.com/hhko/Proofmark/issues/222), [#211](https://github.com/hhko/Proofmark/issues/211), [#212](https://github.com/hhko/Proofmark/issues/212), [#194](https://github.com/hhko/Proofmark/issues/194), [#195](https://github.com/hhko/Proofmark/issues/195)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
+
+[색인으로](README.md)
+
+<a name="q534"></a>
+## Q534. 지금 소스의 빌드인지 결과물로 확인
+
+`지금 유효` · 2026-12-24 · 0.1.0 · 위임받아 에이전트가 정함
+
+**질문:** 판정한 바이너리가 지금 소스에서 나왔는지 무엇으로 보장할까?
+
+**결정:** 판정 전에 결과물에서 확인한다. PDB에 든 소스 체크섬을 디스크의 소스와 견주고, 다르거나 확인할 수 없으면 증명됨과 0을 내지 않는다. 지금 빌드하지 않는 인자의 거부([Q492](cli.md#q492))는 까닭을 일찍 알리는 안내로 함께 둔다.
+
+**이유:** 입력을 막는 목록은 닫히지 않는다. 결과물의 확인은 어떤 길로 옛 빌드가 들어와도 같은 곳에서 잡는다.
+
+**배경:** 옛 빌드를 판정하게 하는 인자, MSBuild 속성, 환경 변수를 조사할수록 새 길이 나왔다. 소스의 수정 시각이 산출물보다 오래되면 인자 없이도 증분 빌드가 건너뛰어 고친 코드가 증명됨을 받았다.
+
+**검토한 안**
+
+- **택함:** 결과물의 소스 체크섬으로 확인
+- **버림:** 위험한 인자와 속성을 나열해 거부
+- **버림:** 판정마다 처음부터 다시 빌드
+
+**관계**
+
+- 이슈와 PR: [#188](https://github.com/hhko/Proofmark/issues/188), [#195](https://github.com/hhko/Proofmark/issues/195)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
 [색인으로](README.md)
