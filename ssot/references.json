@@ -189,6 +189,47 @@
         "antt/crates/antt-refiner/src/con.rs",
         "antt/mathlib/third_party/mathlib/src/Names/Con.antt"
       ]
+    },
+    {
+      "dir": "cargo-mutants",
+      "category": "permissive",
+      "repo": "sourcefrog/cargo-mutants",
+      "commit": "8ab1dc786a1f61a4e370416cc6c68b81a704e917",
+      "license": "MIT",
+      "licenseFile": "LICENSE",
+      "note": "v27.1.0. Replaces function bodies with values of the right type and checks that tests fail. Read for the values per return type, time limits and safety notes (#226, #236, #246)."
+    },
+    {
+      "dir": "pitest-descartes",
+      "category": "copyleft",
+      "repo": "STAMP-project/pitest-descartes",
+      "commit": "20cbecff6fab5a3bdfcdc048371981cbae973fd5",
+      "license": "LGPL-3.0",
+      "licenseFile": "LICENSE",
+      "note": "Extreme mutation engine for PIT: empties whole method bodies to find methods that tests run but do not check. Ideas only (LGPL). Read for which methods to leave out and how it words the result (#226, #245)."
+    },
+    {
+      "dir": "coverlet",
+      "category": "permissive",
+      "repo": "coverlet-coverage/coverlet",
+      "commit": "a84a5a9ab1dda0fc0aa223542d1b4398c34559f4",
+      "license": "MIT",
+      "licenseFile": "LICENSE",
+      "note": "v10.1.1. .NET coverage by IL rewriting. Read for how injected code records that it ran, across threads and process exit (#245)."
+    },
+    {
+      "dir": "testfx",
+      "category": "permissive",
+      "repo": "microsoft/testfx",
+      "commit": "0b1d8b5f7b2186835e2cf26292f3478f7cca087e",
+      "license": "MIT",
+      "licenseFile": "LICENSE",
+      "note": "v4.5.3. Microsoft.Testing.Platform and MSTest, the host that runs the stubs. Read for host start, cancellation, stopping one test and exit codes (#239, #246). Samples, tests and workflows are left out for size.",
+      "skipPaths": [
+        "samples",
+        "test",
+        ".github"
+      ]
     }
   ]
 }
