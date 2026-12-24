@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # GitHub와 협업
 
-결정 64개입니다. [색인으로](README.md)
+결정 65개입니다. [색인으로](README.md)
 
 <a name="q21"></a>
 ## Q21. 커밋은 Conventional Commits와 일곱 규칙
@@ -1526,6 +1526,32 @@
 **관계**
 
 - 이슈와 PR: [#183](https://github.com/hhko/Proofmark/issues/183)
+- 인용한 파일: [`.github/CODEOWNERS`](../../.github/CODEOWNERS), [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q535"></a>
+## Q535. 약속이 바뀐 PR에 승인 요구
+
+`지금 유효` · 2026-12-24 · 0.1.0 · 위임받아 에이전트가 정함
+
+**질문:** 에이전트가 적지 않은 결정을 메인테이너가 병합 전에 어떻게 알게 할까?
+
+**결정:** 사용자에게 한 약속이 적힌 파일(공개 API 목록, 두 패키지의 README, 진단 목록)에 주인을 두어, 바뀌면 승인이 있어야 병합되게 한다.
+
+**이유:** 적었는지는 에이전트가 빠뜨릴 수 있지만, 바뀐 약속은 파일에 드러난다. 2026-12-20부터 병합한 PR 21개 가운데 6개가 걸리고, 결정 기록이 없던 #171과 #233도 든다.
+
+**배경:** 결정 목록의 주인([Q486](#q486))은 에이전트가 결정을 적을 때만 작동한다. #233은 증명됨의 조건을 바꾸면서 결정을 적지 않은 채 승인 없이 병합되었다.
+
+**검토한 안**
+
+- **택함:** 약속이 적힌 파일에 주인을 둔다
+- **버림:** 커밋마다 Decisions 꼬리말을 요구한다
+- **버림:** 제품 코드 전체에 주인을 둔다
+
+**관계**
+
+- 이슈와 PR: [#195](https://github.com/hhko/Proofmark/issues/195)
 - 인용한 파일: [`.github/CODEOWNERS`](../../.github/CODEOWNERS), [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
 [색인으로](README.md)
