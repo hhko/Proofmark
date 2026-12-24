@@ -374,6 +374,8 @@
 - [Q529](evidence.md#q529) 조항마다 기준을 고름
 - [Q530](evidence.md#q530) 약화 탐지를 v0.1.0에 (일부 바뀜: [Q532](evidence.md#q532))
 - [Q532](evidence.md#q532) 0.1.0의 범위를 다시 얇게
+- [Q534](evidence.md#q534) 지금 소스의 빌드인지 결과물로 확인
+- [Q535](github.md#q535) 약속이 바뀐 PR에 승인 요구
 
 바뀌거나 거둔 결정:
 
