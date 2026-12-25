@@ -126,6 +126,11 @@
       "purpose": "참조 저장소: 고정 커밋, 라이선스, 분류, 제외 경로, 고정한 날짜(snapshot)"
     },
     {
+      "path": "ssot/reference-ideas.json",
+      "kind": "source",
+      "purpose": "참조 저장소에서 얻은 아이디어의 지금 상태: 출처, 결정(채택, 보류, 미정, 기각), 까닭이나 이슈 번호, 근거 노트. 저장소마다 읽은 커밋과 노트도 여기에 있음. 이슈의 진행은 적지 않음"
+    },
+    {
       "path": "ssot/layout.json",
       "kind": "source",
       "purpose": "폴더 정책: 위치마다 분류와 목적. ssot/ 바로 아래 항목은 저마다 여기 항목이 있어야 함(layout check)"
