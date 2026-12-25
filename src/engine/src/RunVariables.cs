@@ -20,7 +20,8 @@ internal static class RunVariables
     static IReadOnlyDictionary<string, string>? Taken()
     {
         if (AppContext.GetData(ResultFormat.TakenVariables) is IReadOnlyDictionary<string, string> known) return known;
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(ResultFormat.StubVariable))) return null;
+        // 이 변수는 CLI가 띄운 호스트에만 언제나 있다. 손으로 정한 PROOFMARK_STUB는 도는 동안 바뀔 수 있으므로 환경에 두고 그때그때 읽는다.
+        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable(ResultFormat.StubDiskVariable))) return null;
         lock (Gate)
         {
             if (AppContext.GetData(ResultFormat.TakenVariables) is IReadOnlyDictionary<string, string> other) return other;
