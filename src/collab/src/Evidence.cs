@@ -21,7 +21,11 @@ internal sealed class Evidence
     readonly ILookup<string, LibraryUse> unloaded;
     readonly ILookup<string, PropertyOutcome> outcomes;
     readonly ILookup<(Guid Build, string Id, string Stub, int Round), PropertyOutcome> stubRuns;
+    readonly ILookup<(Guid Build, string Id, int Round), PropertyOutcome> trials;
     readonly ILookup<Guid, string> declared;
+
+    /// <summary>출력 폴더 밖에 있는 앱의 훅을 두고, 빼고 바꾸지 않은 제품을 돌려 본 실행의 번호(<see cref="PropertyOutcome.Round"/>).</summary>
+    public const int WithHooks = -1, WithoutHooks = -2;
 
     /// <summary><paramref name="elsewhere"/>는 이번 세션이 불러오지도 참조하지도 않은 어셈블리의, 마지막으로 불러온 세션의 목록이다.</summary>
     public Evidence(IReadOnlyList<IdList> allLists, IReadOnlyList<PropertyOutcome> allOutcomes, IReadOnlyList<IdList> elsewhere, IReadOnlyList<StubDeclaration> stubs, string session)
@@ -29,7 +33,11 @@ internal sealed class Evidence
         lists = [.. allLists.Where(l => l.Session == session && l.Stub is null)];
         listing = ById(lists);
         outcomes = allOutcomes.Where(o => o.Session == session && o.Stub is null).ToLookup(o => o.Id, StringComparer.Ordinal);
-        stubRuns = allOutcomes.Where(o => o.Session == session && o.Stub is not null).ToLookup(o => (o.Build, o.Id, o.Stub!, o.Round));
+        List<PropertyOutcome> onStubs = [.. allOutcomes.Where(o => o.Session == session && o.Stub is not null)];
+        trials = onStubs.Where(o => o.Round < 0).ToLookup(o => (o.Build, o.Id, o.Round));
+        // 훅을 바꿔 가며 견주어 본 것은 고른 뒤의 것(0번)이 없을 때만 그것이 된다.
+        HashSet<Guid> settled = [.. onStubs.Where(o => o is { Round: 0, Stub: ResultFormat.Original }).Select(o => o.Build)];
+        stubRuns = onStubs.Where(o => o.Round >= 0 || (o.Round == WithHooks && !settled.Contains(o.Build))).ToLookup(o => (o.Build, o.Id, o.Stub!, Math.Max(o.Round, 0)));
         declared = stubs.SelectMany(d => d.Stubs.Select(stub => (d.Build, stub))).Distinct().ToLookup(x => x.Build, x => x.stub);
 
         listingElsewhere = ById(elsewhere.Where(l => l.Stub is null));
@@ -96,7 +104,7 @@ internal sealed class Evidence
 
     /// <summary>빌드 하나의 property가 stub 하나에서 시작했는지와, 결과까지 남겼는지.</summary>
     public (bool Started, bool Finished) StubRunOf(Guid build, string id, string stub, int round) =>
-        (stubRuns.Contains((build, id, stub, round)), stubRuns[(build, id, stub, round)].Any(o => o.Outcome != "started"));
+        (round < 0 ? trials[(build, id, round)] : stubRuns[(build, id, stub, round)]).ToList() is var runs ? (runs.Count > 0, runs.Exists(o => o.Outcome != "started")) : default;
 
     /// <summary>앞 실행이 디스크에 남긴 것을 스스로 본 property. 다시 돌려도 가릴 수 없다.</summary>
     public HashSet<(Guid Build, string Id)> Lookers => [.. stubRuns.SelectMany(g => g).Where(o => o.Looked).Select(o => (o.Build, o.Id))];
@@ -117,7 +125,11 @@ internal sealed class Evidence
     /// <summary>
     /// 바꾸지 않은 제품을 stub과 같은 조건에서 먼저 돌렸을 때, stub도 돌릴 뜻이 있는 property인가: 통과했거나, 막히거나 흔적을 보아 다시 돌려 볼 것이다.
     /// </summary>
-    public bool IsComparable(Guid build, string id) => Worst(build, id, ResultFormat.Original, 0).End is StubEnd.Passed or StubEnd.Blocked or StubEnd.Leftover;
+    public bool IsComparable(Guid build, string id) => Compared(build, id).End is StubEnd.Passed or StubEnd.Blocked or StubEnd.Leftover;
+
+    /// <summary>훅을 바꿔 가며 견주어 본 실행에서 온전히 통과했는가.</summary>
+    public bool PassedTrial(Guid build, string id, int round) =>
+        trials[(build, id, round)].ToList() is { Count: > 0 } runs && runs.All(o => o is { Outcome: "passed", Blocked: null, Leftover: null, Changed: null });
 
     /// <summary>처음 실행에서 시작하지도 못했다. 시작했다가 끝내지 못한 것은 stub 때문일 수 있어 다시 돌린 결과로 바꾸지 않는다.</summary>
     bool NeverStarted(Guid build, string id, string stub) => !StubRunOf(build, id, stub, 0).Started;
@@ -143,8 +155,8 @@ internal sealed class Evidence
     public (StubEnd End, string? Exception, string? Leftover) EndIn(Guid build, string id, string stub)
     {
         var first = Worst(build, id, stub, 0);
-        // 바꾸지 않은 제품도 거기서 통과하지 못했으면, stub에서의 실패는 stub 때문이 아닐 수 있다.
-        if (first.End is StubEnd.Rejected or StubEnd.NoResult && stubRuns.Contains((build, id, ResultFormat.Original, 0)) && Worst(build, id, ResultFormat.Original, 0) is var own && own.End != StubEnd.Passed)
+        // 바꾸지 않은 제품도 거기서 통과하지 못했으면, stub에서의 실패는 stub 때문이 아닐 수 있다. 러너는 견주지 못한 것도 적으므로(StubDeclarations.WriteMissing), 적은 것이 없으면 견줄 일이 없던 것이다.
+        if (first.End is StubEnd.Rejected or StubEnd.NoResult && stubRuns.Contains((build, id, ResultFormat.Original, 0)) && Compared(build, id) is var own && own.End != StubEnd.Passed)
             first = own.End is StubEnd.Blocked or StubEnd.Leftover or StubEnd.Changed ? own : (StubEnd.Unlike, own.Exception, null);
         if (first.End is not (StubEnd.Leftover or StubEnd.Blocked) && !NeverStarted(build, id, stub)) return first;
         var last = first;
@@ -172,18 +184,22 @@ internal sealed class Evidence
         return [.. stubRuns.Where(g => g.Key.Id == id && builds.Contains(g.Key.Build)).SelectMany(g => g).SelectMany(o => o.Reached ?? []).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
     }
 
-    /// <summary>실행 하나의 끝. 여러 번 돌았으면 거부하지 못한 까닭 가운데 하나를 정해진 순서로 고른다.</summary>
-    (StubEnd End, string? Exception, string? Leftover) Worst(Guid build, string id, string stub, int round)
-    {
-        HashSet<string> own = [with(StringComparer.Ordinal), .. outcomes[id].Where(o => o.Build == build).SelectMany(o => o.Faults ?? [])];
-        (StubEnd End, string? Exception, string? Leftover) End(PropertyOutcome o) =>
-            o.Changed is { } file ? (StubEnd.Changed, null, file)
-            : o is { Blocked: { } what, Outcome: "failed" } ? (StubEnd.Blocked, o.Allow, what)
-            : EndOf(o) is StubEnd.Rejected or StubEnd.Leftover && o.Faults?.FirstOrDefault(f => !own.Contains(f)) is { } fault ? (StubEnd.Broken, fault, null)
-            : (EndOf(o), o.Exception, o.Leftover);
-        return stubRuns[(build, id, stub, round)].Select(End).OrderBy(o => o.End).ThenBy(o => o.Exception, StringComparer.Ordinal).ThenBy(o => o.Leftover, StringComparer.Ordinal)
+    /// <summary>바꾸지 않은 제품을 처음 실행의 조건들에서 돌린 끝. 한 조건에서라도 통과하지 못했으면 그 끝이다.</summary>
+    (StubEnd End, string? Exception, string? Leftover) Compared(Guid build, string id) =>
+        stubRuns[(build, id, ResultFormat.Original, 0)].GroupBy(o => o.Run).Select(run => End(build, id, run.FirstOrDefault(o => o.Outcome != "started") ?? run.First()))
+            .OrderBy(o => o.End == StubEnd.Passed).ThenBy(o => o.End).ThenBy(o => o.Exception, StringComparer.Ordinal).ThenBy(o => o.Leftover, StringComparer.Ordinal)
             .Cast<(StubEnd, string?, string?)?>().FirstOrDefault() ?? (StubEnd.NoResult, null, null);
-    }
+
+    /// <summary>실행 하나의 끝. 여러 번 돌았으면 거부하지 못한 까닭 가운데 하나를 정해진 순서로 고른다.</summary>
+    (StubEnd End, string? Exception, string? Leftover) Worst(Guid build, string id, string stub, int round) =>
+        stubRuns[(build, id, stub, round)].Select(o => End(build, id, o)).OrderBy(o => o.End).ThenBy(o => o.Exception, StringComparer.Ordinal).ThenBy(o => o.Leftover, StringComparer.Ordinal)
+            .Cast<(StubEnd, string?, string?)?>().FirstOrDefault() ?? (StubEnd.NoResult, null, null);
+
+    (StubEnd End, string? Exception, string? Leftover) End(Guid build, string id, PropertyOutcome o) =>
+        o.Changed is { } file ? (StubEnd.Changed, null, file)
+        : o is { Blocked: { } what, Outcome: "failed" } ? (StubEnd.Blocked, o.Allow, what)
+        : EndOf(o) is StubEnd.Rejected or StubEnd.Leftover && o.Faults?.FirstOrDefault(f => !outcomes[id].Any(own => own.Build == build && own.Faults?.Contains(f, StringComparer.Ordinal) == true)) is { } fault ? (StubEnd.Broken, fault, null)
+        : (EndOf(o), o.Exception, o.Leftover);
 
     static StubEnd EndOf(PropertyOutcome outcome) => outcome.Outcome switch
     {

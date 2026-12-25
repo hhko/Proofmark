@@ -12,7 +12,7 @@ namespace Proofmark.Cli;
 /// 감싸서 사본 안에 두고(<see cref="Files"/>) 목록의 경로를 바꾼다. 우리 훅이 늘 그 앞이다(<see cref="StartupHook"/>).
 /// <list type="bullet">
 /// <item>훅이 참조하고 같은 폴더에 있는 어셈블리도 함께 둔다. 훅은 대개 제 자리(Assembly.Location) 옆에서 그것을 찾는다. 다른 방법으로 찾는 것은 사본 밖에서 불러오므로 엔진이 끝낸다.</item>
-/// <item>자리가 바뀌어 다르게 도는 훅이 있을 수 있으므로, 바꾸지 않은 제품이 그 사본에서 통과하는지 먼저 본다(<see cref="Moves"/>).</item>
+/// <item>사본에서 돌지 못하거나 바깥에 닿으려는 훅이 앱 전체의 증명을 막지 않게, 밖의 훅은 빼고 돌릴 수 있다(<see cref="WithoutOutside"/>). 훅에 기대는 property는 견주는 실행에서 걸린다.</item>
 /// </list>
 /// </summary>
 internal sealed class AppHooks
@@ -26,8 +26,8 @@ internal sealed class AppHooks
 
     readonly TestHost host;
 
-    /// <summary>.NET이 읽을 순서대로. Inside면 Value는 사본에서 본 상대 경로이고, 아니면 적힌 그대로다.</summary>
-    readonly List<(string Value, bool Inside)> entries = [];
+    /// <summary>.NET이 읽을 순서대로. Inside면 Value는 사본에서 본 상대 경로이고, 아니면 적힌 그대로다. Outside는 밖에서 가져온 것이다.</summary>
+    readonly List<(string Value, bool Inside, bool Outside)> entries = [];
 
     AppHooks(TestHost host) => this.host = host;
 
@@ -37,8 +37,11 @@ internal sealed class AppHooks
     /// <summary>훅의 목록을 뺀 설정 파일들. 설정에 적힌 훅은 환경 변수의 것 뒤로 옮긴다. 훅이 적힌 것만 있다.</summary>
     public List<(string Name, byte[] Bytes)> Configs { get; } = [];
 
-    /// <summary>훅의 자리가 구현 실행과 다르다.</summary>
-    public bool Moves => entries.Count > 0 && (Files.Count > 0 || entries.Any(e => e.Inside));
+    /// <summary>출력 폴더 밖의 훅. 앱이 아니라 컴퓨터에 건 도구일 때가 많다.</summary>
+    public List<string> Outside { get; } = [];
+
+    /// <summary>밖의 훅을 빼고 돌린다.</summary>
+    public bool WithoutOutside { get; set; }
 
     /// <summary>설정 파일에 적힌 훅과, 훅을 껐는지. 읽지 못하면 null이다. .NET은 dev.json의 것을 먼저 읽고, 같은 이름이면 그것을 쓴다.</summary>
     public static (string? Hooks, bool Off)? Configured(TestHost host)
@@ -73,14 +76,14 @@ internal sealed class AppHooks
     }
 
     /// <summary>사본 <paramref name="folder"/>에서 돌 훅의 목록. 정한 훅이 없으면 null이다.</summary>
-    public string? In(string folder) => entries.Count == 0 ? null : string.Join(Path.PathSeparator, entries.Select(e => e.Inside ? Path.Combine(folder, e.Value) : e.Value));
+    public string? In(string folder) => entries.Count == 0 ? null : string.Join(Path.PathSeparator, entries.Where(e => !(WithoutOutside && e.Outside)).Select(e => e.Inside ? Path.Combine(folder, e.Value) : e.Value));
 
     void Add(string entry)
     {
         // 이름으로 적은 것은 앱의 목록에서 찾으므로 사본의 것이 불려 온다. 없는 파일이면 .NET이 제 말로 알린다.
         if (!Path.IsPathFullyQualified(entry) || !File.Exists(entry))
         {
-            entries.Add((entry, false));
+            entries.Add((entry, false, false));
             return;
         }
 
@@ -88,12 +91,13 @@ internal sealed class AppHooks
         var relative = Path.GetRelativePath(host.Folder, file);
         if (!Path.IsPathRooted(relative) && relative.Split(Path.DirectorySeparatorChar)[0] != "..")
         {
-            entries.Add((relative, true));
+            entries.Add((relative, true, false));
             return;
         }
 
         var place = Path.Combine(Place, entries.Count.ToString(CultureInfo.InvariantCulture));
-        entries.Add((Path.Combine(place, Path.GetFileName(file)), true));
+        entries.Add((Path.Combine(place, Path.GetFileName(file)), true, true));
+        Outside.Add(file);
         var from = Path.GetDirectoryName(file)!;
         HashSet<string> seen = [with(StringComparer.OrdinalIgnoreCase), file];
         for (Queue<string> left = new([file]); left.TryDequeue(out var next);)

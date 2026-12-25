@@ -28,7 +28,7 @@ internal static class StubDeclarations
         writer.WriteString("run", Guid.NewGuid().ToString("D"));
         writer.WriteString("session", session);
         writer.WriteString("stub", stub);
-        if (round > 0) writer.WriteNumber("round", round);
+        if (round != 0) writer.WriteNumber("round", round);
         writer.WriteString("id", id);
         writer.WriteString("outcome", "failed");
         writer.WriteString("blocked", "(in setup code that runs before the property) " + block.What);
@@ -45,10 +45,22 @@ internal static class StubDeclarations
         writer.WriteString("run", Guid.NewGuid().ToString("D"));
         writer.WriteString("session", session);
         writer.WriteString("stub", stub);
-        if (round > 0) writer.WriteNumber("round", round);
+        if (round != 0) writer.WriteNumber("round", round);
         writer.WriteString("id", id);
         writer.WriteString("outcome", "failed");
         writer.WriteString("changed", file);
+    });
+
+    /// <summary>견주는 실행에서 시작하지도 못한 property. 끝나지 않은 것으로 읽힌다.</summary>
+    public static void WriteMissing(string results, string session, Guid build, string id, string stub, int round) => Save(results, session, id, ResultFormat.ResultSuffix, writer =>
+    {
+        writer.WriteString("build", build.ToString("D"));
+        writer.WriteString("run", Guid.NewGuid().ToString("D"));
+        writer.WriteString("session", session);
+        writer.WriteString("stub", stub);
+        if (round != 0) writer.WriteNumber("round", round);
+        writer.WriteString("id", id);
+        writer.WriteString("outcome", "started");
     });
 
     static void Save(string results, string session, string key, string suffix, Action<Utf8JsonWriter> write)

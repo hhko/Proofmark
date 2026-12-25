@@ -166,7 +166,7 @@ internal static class ResultFiles
         if (Stub() is { } stub)
         {
             writer.WriteString("stub", stub);
-            if (StubRun.Round is > 0 and var round) writer.WriteNumber("round", round);
+            if (StubRun.Round is not 0 and var round) writer.WriteNumber("round", round);
         }
 
         writer.WriteString("id", result.Id);

@@ -78,7 +78,13 @@ internal sealed class StubRuns(string session, string results, string workspace,
         int.TryParse(ValueOf("--max-parallel-test-modules"), NumberStyles.None, CultureInfo.InvariantCulture, out var given) && given > 0 ? given : Environment.ProcessorCount;
 
     /// <summary>호스트 하나가 돌 것: 결과에 적을 이름과 번호, 사본에 놓을 제품 이미지(제품과 같은 순서), 돌릴 property.</summary>
-    sealed record Job(string Stub, int Round, IReadOnlyList<byte[]> Images, HashSet<(Guid Build, string Id)> Wanted, bool Allow = false);
+    sealed record Job(string Stub, int Round, IReadOnlyList<byte[]> Images, HashSet<(Guid Build, string Id)> Wanted, bool Allow = false, bool Once = false);
+
+    /// <summary>호스트 하나가 돈 조건. 이것과 제품의 본문이 결과를 정한다.</summary>
+    sealed record Condition(HashSet<(Guid Build, string Id)> Wanted, string? Filter, bool InImage)
+    {
+        public bool Is(Condition other) => Filter == other.Filter && InImage == other.InImage && Wanted.SetEquals(other.Wanted);
+    }
 
     /// <summary>앱 하나의 사본들. <paramref name="Others"/>는 제품 말고 감쌀 어셈블리의, 출력 폴더에서 본 경로다.</summary>
     sealed record App(TestHost Host, string Prefix, IReadOnlyList<string> Product, IReadOnlySet<string> Others)
@@ -109,8 +115,16 @@ internal sealed class StubRuns(string session, string results, string workspace,
         /// <summary>앱이 스스로 정한 시작 훅.</summary>
         public required AppHooks Hooks { get; init; }
 
-        /// <summary>stub보다 먼저 바꾸지 않은 제품을 같은 조건에서 돌려 볼 것인가. 구현 실행과 조건이 다르면 stub에서 난 실패가 그 때문일 수 있다.</summary>
-        public bool Compares => Hooks.Moves || Host.Environment.Keys.Any(IsTool);
+        /// <summary>
+        /// 처음 실행에서 견주어야 할 조건들: 함께 돌린 property, 필터, 남겨 두는 사본인가. stub 실행의 조건 가운데 바꾸지 않은 제품으로 돌려 보지 않은 것이 있으면, 거기서 난 실패가 그 조건 때문인지 알 수 없다.
+        /// </summary>
+        public List<(Condition Condition, HashSet<(Guid Build, string Id)> Ran)> Judged { get; } = [];
+
+        /// <summary>바꾸지 않은 제품으로 돌려 본 조건과, 거기서 정말 돈 property.</summary>
+        public List<(Condition Condition, HashSet<(Guid Build, string Id)> Ran)> Compared { get; } = [];
+
+        /// <summary>처음 실행에서 견주는 실행의 번호. 훅을 바꿔 가며 보았으면 고른 것의 번호다.</summary>
+        public int Control { get; set; }
 
         /// <summary>stub이 바꿔도 된다고 테스트 프로젝트가 적은 곳(#236). 엔진에 넘길 두 줄: 호스트들, 폴더들.</summary>
         public string Allowed { get; init; } = "\n";
@@ -144,6 +158,18 @@ internal sealed class StubRuns(string session, string results, string workspace,
         /// <summary>만들었고 아직 지웠다고 듣지 못한 복제본.</summary>
         public HashSet<string> Clones { get; } = [with(StringComparer.Ordinal)];
 
+        /// <summary>훅을 바꿔 다시 돌리기 전에, 그 앞의 실행에서 모은 것을 버린다.</summary>
+        public void Forget()
+        {
+            Blocks.Clear();
+            Setup.Clear();
+            Seeds.Clear();
+            Seen.Clear();
+            Used.Clear();
+            Compared.Clear();
+            Opens = false;
+        }
+
         public bool Covers(string? path) => path is not null && Shadows?.Covers(path) == true;
     }
 
@@ -175,16 +201,7 @@ internal sealed class StubRuns(string session, string results, string workspace,
             outside.EnterReadLock();
             try
             {
-                var counted = wanted;
-                if (app.Compares)
-                {
-                    RunJobs(app, [new(ResultFormat.Original, 0, original, wanted)], ref filter);
-                    var (compared, problems, _) = Report.Load(results, session);
-                    if (problems.Count > 0) return;
-                    counted = [.. wanted.Where(w => compared.IsComparable(w.Build, w.Id))];
-                }
-
-                if (counted.Count > 0) RunJobs(app, [.. stubs.Select(s => new Job(s.Name, 0, [.. s.Assemblies.Select(a => a.Image)], counted))], ref filter);
+                First(app, original, stubs, wanted, ref filter);
                 Rest(app, original, stubs, wanted, filter);
             }
             finally
@@ -222,6 +239,69 @@ internal sealed class StubRuns(string session, string results, string workspace,
     }
 
     /// <summary>
+    /// 바꾸지 않은 제품(<see cref="ResultFormat.Original"/>)을 stub과 같은 조건에서 먼저 돌리고, stub마다 돌린다. 제품의 본문만 다를 때에만 실패가 거부의 증거다. stub 실행은 사본에서, 몇 가지
+    /// 환경 변수를 바꿔 돌므로 구현 실행만으로는 모른다. 거기서 통과하지 못한 property도 stub에서 함께 돌린다: 빼면 조건이 달라진다.
+    /// </summary>
+    void First(App app, IReadOnlyList<byte[]> original, IReadOnlyList<EngineStub> stubs, HashSet<(Guid Build, string Id)> wanted, ref string? filter)
+    {
+        var settled = false;
+        try
+        {
+            List<Job> jobs = [.. stubs.Select(s => new Job(s.Name, 0, [.. s.Assemblies.Select(a => a.Image)], wanted))];
+            if (app.Hooks.Outside.Count > 0) app.Control = ChooseHooks(app, original, wanted, ref filter);
+            if (app.Control == 0) jobs.Insert(0, new(ResultFormat.Original, 0, original, wanted));
+            if (app.Control == 0 || AnyComparable()) RunJobs(app, jobs, ref filter, goesOn: job => job.Stub != ResultFormat.Original || AnyComparable());
+
+            // 필터가 테스트를 놓쳤거나 한 property가 호스트를 죽였으면 stub이 다른 조건에서 다시 돌았다.
+            foreach (var (condition, _) in app.Judged.Where(j => j.Ran.Count > 0).ToList())
+            {
+                if (app.Compared.Exists(c => c.Condition.Is(condition))) continue;
+                if (!condition.InImage && app.Image is not null) GiveUp(app);
+                var given = condition.Filter;
+                RunJobs(app, [new(ResultFormat.Original, app.Control, original, condition.Wanted, Once: true)], ref given);
+            }
+
+            settled = true;
+        }
+        finally
+        {
+            // stub에서 돈 조건에서 견주지 못한 것을 적는다. 적지 않으면 견줄 일이 없던 것으로 읽힌다.
+            IEnumerable<(Guid Build, string Id)> missed = settled ? app.Judged.SelectMany(j => j.Ran.Where(ran => !app.Compared.Exists(c => c.Condition.Is(j.Condition) && c.Ran.Contains(ran)))) : wanted;
+            foreach (var (build, id) in missed.Distinct()) StubDeclarations.WriteMissing(results, session, build, id, ResultFormat.Original, app.Control);
+        }
+
+        bool AnyComparable() => Report.Load(results, session) is var (evidence, problems, _) && problems.Count == 0 && wanted.Any(w => evidence.IsComparable(w.Build, w.Id));
+    }
+
+    /// <summary>
+    /// 출력 폴더 밖의 훅을 두고 바꾸지 않은 제품을 돌려 본다. 모두 통과하지 못하면 훅을 빼고도 돌려 보고, 그쪽이 더 많이 통과하면 훅 없이 돌린다. 이 명령의 끝까지 고른 대로 돈다. 견준 결과로 쓸
+    /// 실행의 번호를 돌려준다.
+    /// </summary>
+    int ChooseHooks(App app, IReadOnlyList<byte[]> original, HashSet<(Guid Build, string Id)> wanted, ref string? filter)
+    {
+        var with = Passed(Evidence.WithHooks, ref filter);
+        if (with == wanted.Count) return Evidence.WithHooks;
+        app.Hooks.WithoutOutside = true;
+        var without = Passed(Evidence.WithoutHooks, ref filter);
+        app.Hooks.WithoutOutside = without > with;
+        // 견준 결과로는 고른 대로 다시 돌린 것을 쓴다.
+        app.Forget();
+        if (!app.Hooks.WithoutOutside) return 0;
+        lock (gate)
+            stderr.Write($"proofmark: the runs on stubs leave out {string.Join(" and ", app.Hooks.Outside)}, which {StartupHook.HooksVariable} or the app's runtimeconfig.json names, because more properties pass without it there. "
+                + "It lies outside the build output, so it runs there from a copy and must not change anything outside the run. A property that needs it is not proven.\n");
+        return 0;
+
+        int Passed(int round, ref string? filter)
+        {
+            app.Forget();
+            RunJobs(app, [new(ResultFormat.Original, round, original, wanted)], ref filter);
+            var (evidence, problems, _) = Report.Load(results, session);
+            return problems.Count > 0 ? 0 : wanted.Count(w => evidence.PassedTrial(w.Build, w.Id, round) && BlocksOf(app, w).Count == 0);
+        }
+    }
+
+    /// <summary>
     /// 앞 실행의 흔적을 한 property가 보면 그 프로세스의 뒤 실패는 모두 가리지 못한다(정적 필드로 옮을 수 있다). 막힌 것도 그렇다. 그런 것을 빼고 나머지만 다시 돌려 가린다. 빠진 테스트에
     /// 기대던 property가 그 때문에 실패할 수 있으므로, 본문을 바꾸지 않은 제품(<see cref="ResultFormat.Original"/>)도 같은 property만으로 함께 돌리고, 거기서 흔적 없이 통과한 것만
     /// 센다(<see cref="Evidence"/>). 이 명령의 구현 실행이 쓴 고정 경로 때문이었으면 빼지 않고, 그 경로를 호스트마다의 폴더로 보내 돌린다(<see cref="Shadowed"/>).
@@ -250,7 +330,7 @@ internal sealed class StubRuns(string session, string results, string workspace,
             app.Used.Clear();
             var allow = app.Opens;
             RunJobs(app, [new(ResultFormat.Original, round, original, all, allow), .. open.Select(o => new Job(o.Stub.Name, round, [.. o.Stub.Assemblies.Select(a => a.Image)], all, allow))], ref narrow,
-                goesOn: () => app.Shadows?.Has(app.Seeds) != false && (left == 1 || State(Report.Load(results, session).Evidence) == known));
+                goesOn: _ => app.Shadows?.Has(app.Seeds) != false && (left == 1 || State(Report.Load(results, session).Evidence) == known));
         }
     }
 
@@ -488,7 +568,7 @@ internal sealed class StubRuns(string session, string results, string workspace,
     /// <summary>
     /// 차례로 돌린다. 하나가 도는 동안 다음에 쓸 것을 만들고 다음 호스트를 세워 둔다. 끝난 새 사본은 뒤에서 지운다. <paramref name="goesOn"/>은 하나가 끝날 때마다 묻는다.
     /// </summary>
-    void RunJobs(App app, IReadOnlyList<Job> jobs, ref string? filter, Func<bool>? goesOn = null)
+    void RunJobs(App app, IReadOnlyList<Job> jobs, ref string? filter, Func<Job, bool>? goesOn = null)
     {
         var parks = StubHost.CanPark(app.Host);
         (Seat Seat, StubHost Host)? ahead = null;
@@ -516,7 +596,7 @@ internal sealed class StubRuns(string session, string results, string workspace,
                     }
                 });
                 if (seat.Holders is null) Delete(app, seat.Number);
-                if (goesOn?.Invoke() == false) break;
+                if (goesOn?.Invoke(jobs[i]) == false) break;
             }
         }
         finally
@@ -702,8 +782,9 @@ internal sealed class StubRuns(string session, string results, string workspace,
 
             var (evidence, problems, _) = Report.Load(results, session);
             if (problems.Count > 0) return filter;
-            HashSet<(Guid Build, string Id)> next = [.. left.Where(w => !evidence.StubRunOf(w.Build, w.Id, stub, 0).Started)];
-            if (next.Count == 0) return filter;
+            HashSet<(Guid Build, string Id)> next = [.. left.Where(w => !evidence.StubRunOf(w.Build, w.Id, stub, job.Round).Started)];
+            (stub == ResultFormat.Original ? app.Compared : app.Judged).Add((new(left, filter, seat.Holders is not null), [.. left.Except(next)]));
+            if (next.Count == 0 || job.Once) return filter;
             if (filter is null && (ended == 0 || next.Count == left.Count))
             {
                 if (next.Count == wanted.Count && output.Count > 0)
@@ -712,7 +793,7 @@ internal sealed class StubRuns(string session, string results, string workspace,
             }
 
             // 거른 실행이 그냥 끝났는데 남았으면 필터가 놓친 것이다.
-            if (ended is not null && (next.Count == left.Count || AllFinished(evidence, left, stub))) filter = null;
+            if (ended is not null && (next.Count == left.Count || AllFinished(evidence, left, stub, job.Round))) filter = null;
             left = next;
         }
     }
@@ -722,8 +803,8 @@ internal sealed class StubRuns(string session, string results, string workspace,
     /// <summary>앞 명령의 stub이 남겼고 지우지 못한 것들의 목록.</summary>
     string LeftBefore => Path.Combine(workspace, "left-before");
 
-    static bool AllFinished(Evidence evidence, HashSet<(Guid Build, string Id)> ran, string stub) =>
-        ran.Select(w => evidence.StubRunOf(w.Build, w.Id, stub, 0)).All(r => !r.Started || r.Finished);
+    static bool AllFinished(Evidence evidence, HashSet<(Guid Build, string Id)> ran, string stub, int round) =>
+        ran.Select(w => evidence.StubRunOf(w.Build, w.Id, stub, round)).All(r => !r.Started || r.Finished);
 
     TimeSpan Limit => implementation * LimitFactor is var scaled && scaled > LeastLimit ? scaled : LeastLimit;
 
@@ -877,7 +958,7 @@ internal sealed class StubRuns(string session, string results, string workspace,
             {
                 if (job.Stub == ResultFormat.Original) app.Shadows?.Views.Add(path);
             }
-            else if (job.Round == 0 || job.Stub == ResultFormat.Original) app.Seeds.Add(path);
+            else if (job.Round <= 0 || job.Stub == ResultFormat.Original) app.Seeds.Add(path);
             if (block is { What: "", Place: { } seen }) app.Seen[seen] = path;
         }
 
@@ -945,7 +1026,7 @@ internal sealed class StubRuns(string session, string results, string workspace,
 
     /// <summary>
     /// 런타임에 붙는 도구의 변수인가: 커버리지 같은 프로파일러(stub 실행의 것을 구현의 것에 섞는다), 진단 도구의 포트, 정해진 이름의 파일에 쓰는 것(구현 실행의 기록을 덮는다). 이것이 없으면
-    /// 통과하지 못하는 property를 거부로 세지 않으려고, 뺀 것이 있으면 바꾸지 않은 제품을 먼저 돌려 본다(<see cref="App.Compares"/>).
+    /// 통과하지 못하는 property는 견주는 실행에서 걸린다(<see cref="First"/>).
     /// </summary>
     static bool IsTool(string name)
     {
