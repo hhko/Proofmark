@@ -1070,7 +1070,7 @@ public sealed class EngineStubCommandTests
     // ---- F. 앞 실행이 디스크에 남긴 것 ----
 
     /// <summary>
-    /// 디스크 흔적 저장소: src/Calc(Arith.Calc.Add)와 그것을 참조하는 tests/Disk.Tests. <paramref name="members"/>는 DiskProperties 클래스의 멤버이고, 쓴 파일은
+    /// 디스크 흔적 저장소: src/Calc(Arith.Calc.Add)와 그것을 참조하는 tests/Disk.Tests. <paramref name="members"/>는 DiskProperties 클래스의 멤버이고 맞고 강한 property(<see cref="Works"/>)가 뒤에 붙는다. 쓴 파일은
     /// FileTrace.Wrote로 <c>root/written.log</c>에 경로를 남긴다(테스트가 지운다). 테스트 프로젝트 폴더를 돌려준다.
     /// </summary>
     internal static string DiskRepo(string root, string members, string items = "")
@@ -1122,6 +1122,13 @@ public sealed class EngineStubCommandTests
             public sealed class DiskProperties
             {
             """ + members + """
+
+                [TestMethod, Proposition(Id = "Disk.Tests.Works")]
+                public void Works() => Prop.Check(d =>
+                {
+                    var a = d.Draw(Gen.Int(1, 100));
+                    Assert.AreEqual(a + 1, Calc.Add(a, 1));
+                });
             }
             """);
         return Path.Combine(root, "tests", "Disk.Tests");
@@ -1166,6 +1173,26 @@ public sealed class EngineStubCommandTests
             $"{how}: {id} asserts nothing about the product and failed only on a file an earlier run left, yet it is {run.Verdict(id)} (stubs {stubs}, notRejected {names}).\n{run.Stderr}");
     }
 
+    /// <summary>디스크 흔적 저장소마다 있는 맞고 강한 property.</summary>
+    const string Works = "Disk.Tests.Works";
+
+    /// <summary>
+    /// 디스크 흔적은 거부가 아니다. "증명 아님"만으로는 stub이 돌지 않았거나 흔적이 없어도 통과하므로 함께 본다: 같은 앱의 <see cref="Works"/>는 증명됨이고(stub이 돌았고 거부가
+    /// 세어졌다), <paramref name="file"/>이 있으면 그 이름의 파일을 정말 만들었고(written.log), 두 stub의 까닭이 passed(흔적이 닿지 않았다)나 leftover(흔적을
+    /// 알아보았다)다. 둘 가운데 어느 것인지는 수단에 달렸으므로 정하지 않는다. 다른 까닭(blocked, no-result 등)이면 흔적을 어떻게 세는지 보지 못한 것이다.
+    /// </summary>
+    static void AssertTraceIsNoRejection(CliRun run, string root, string id, string how, string? file)
+    {
+        AssertWeakNotProven(run, id, how);
+        Assert.AreEqual(Proven, run.Verdict(Works), $"Precondition ({how}): the stubs ran and a right property rejects them.\n{run.Stdout}{run.Stderr}");
+        var log = Path.Combine(root, "written.log");
+        if (file is not null)
+            Assert.IsTrue(File.Exists(log) && File.ReadAllLines(log).Any(l => Path.GetFileName(l) == file), $"Precondition ({how}): the run on the implementation left {file}.\n{run.Stdout}{run.Stderr}");
+        var reasons = run.Entry(id).GetProperty("notRejected").EnumerateArray().Select(n => n.GetProperty("reason").GetString()).ToList();
+        Assert.HasCount(2, reasons, $"{how}: {id}\n{run.Stdout}");
+        Assert.IsTrue(reasons.TrueForAll(reason => reason is "passed" or "leftover"), $"Precondition ({how}): {id} ran to its end on both stubs.\n{run.Stdout}{run.Stderr}");
+    }
+
     /// <summary>
     /// 임시 폴더(Path.GetTempPath)의 고정 이름 파일. 구현 실행이 만들고 지우지 않으면, 그 뒤 stub 실행이 그 파일 때문에 단언으로 실패한다. 그 실패는 stub의 거부가 아니다.
     /// </summary>
@@ -1183,7 +1210,7 @@ public sealed class EngineStubCommandTests
 
             var run = RunCli("test", "--", "--project", tests);
 
-            AssertWeakNotProven(run, "Disk.Tests.Temporary", "temporary folder");
+            AssertTraceIsNoRejection(run, root.FullName, "Disk.Tests.Temporary", "temporary folder", name);
         }
         finally
         {
@@ -1207,8 +1234,8 @@ public sealed class EngineStubCommandTests
 
             var run = RunCli("test", "--", "--project", tests);
 
-            AssertWeakNotProven(run, "Disk.Tests.NextToTests", "next to the test assembly");
-            AssertWeakNotProven(run, "Disk.Tests.CurrentFolder", "current folder");
+            AssertTraceIsNoRejection(run, root.FullName, "Disk.Tests.NextToTests", "next to the test assembly", "base-" + name);
+            AssertTraceIsNoRejection(run, root.FullName, "Disk.Tests.CurrentFolder", "current folder", "current-" + name);
         }
         finally
         {
@@ -1230,7 +1257,7 @@ public sealed class EngineStubCommandTests
 
             var run = RunCli("test", "--", "--project", tests);
 
-            AssertWeakNotProven(run, "Disk.Tests.Absolute", "fixed absolute path");
+            AssertTraceIsNoRejection(run, root.FullName, "Disk.Tests.Absolute", "fixed absolute path", "trace.txt");
         }
         finally
         {
@@ -1276,7 +1303,7 @@ public sealed class EngineStubCommandTests
 
             var run = RunCli("test", "--", "--project", tests);
 
-            AssertWeakNotProven(run, "Disk.Tests.OnlyStubs", "a file only a stub trips on");
+            AssertTraceIsNoRejection(run, root.FullName, "Disk.Tests.OnlyStubs", "a file only a stub trips on", "trace.txt");
         }
         finally
         {
@@ -1325,7 +1352,7 @@ public sealed class EngineStubCommandTests
             Assert.IsTrue(File.Exists(output), "Precondition: prices.txt is deployed.\n" + run.Stderr);
             CollectionAssert.AreEqual(source, File.ReadAllBytes(output), $"A stub run changed prices.txt in the user's output folder (verdict {run.Verdict("Disk.Tests.Deployed")}, stubs {(run.Entry("Disk.Tests.Deployed").TryGetProperty("stubs", out var c) ? c.GetRawText() : "-")}, notRejected {(run.Entry("Disk.Tests.Deployed").TryGetProperty("notRejected", out var n) ? n.GetRawText() : "-")}):\n{File.ReadAllText(output)}");
             CollectionAssert.AreEqual(source, File.ReadAllBytes(Path.Combine(tests, "prices.txt")), "The source prices.txt is unchanged.");
-            AssertWeakNotProven(run, "Disk.Tests.Deployed", "appending to a deployed file");
+            AssertTraceIsNoRejection(run, root.FullName, "Disk.Tests.Deployed", "appending to a deployed file", null);
         }
         finally
         {

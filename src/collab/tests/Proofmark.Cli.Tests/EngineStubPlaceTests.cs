@@ -38,6 +38,10 @@ public sealed class EngineStubPlaceTests
     const string FileVariable = "PLACE_FILE";
 
     const string Before = "written before the command";
+    const string HookWrote = "written by the hook";
+
+    /// <summary>시작 훅이 빌드의 출력 폴더에서 불리면 <see cref="FileVariable"/>의 이름에 이것을 붙인 파일을 만든다.</summary>
+    const string Called = ".called";
 
     static DirectoryInfo root = null!;
     static CliRun first = null!;
@@ -45,6 +49,15 @@ public sealed class EngineStubPlaceTests
     static string Tests => Path.Combine(root.FullName, "tests", "Place.Tests");
 
     static string Output => Path.Combine(Tests, "bin", "Debug", "net11.0");
+
+    /// <summary>빌드 출력의 사본. 명령이 끝나도 남는다.</summary>
+    static string Image => Output + "-proofmark-stub-image";
+
+    /// <summary>
+    /// 빌드의 출력 폴더의 끝부분. 여기서 끝나지 않는 폴더에서 돌면 구현 실행이 아니다: 사본의 이름을 몰라도 가른다. 임시 폴더가 링크면 앱이 보는 앞부분이 다를 수 있어 저장소의
+    /// 이름(무작위)부터 견준다.
+    /// </summary>
+    static string Built => Path.GetRelativePath(Path.GetDirectoryName(root.FullName)!, Output);
 
     /// <summary>KeptVariables가 처음 도는 프로세스에서 만드는 파일.</summary>
     static string Names => Path.Combine(root.FullName, "names.txt");
@@ -80,6 +93,18 @@ public sealed class EngineStubPlaceTests
     }
 
     static CliRun Run() => RunCli("test", "--", "--project", Tests, "--no-build");
+
+    /// <summary>
+    /// 그 폴더의 앱을 도구 없이 바로 띄운다. stub 실행의 보호가 없으므로, 테스트가 꾸민 나쁜 일이 막히지 않으면 정말 일어나는지 먼저 본다. 일어나지 않으면 뒤의 "일어나지 않았다"는
+    /// 아무것도 지키지 않는다.
+    /// </summary>
+    static (int ExitCode, string Output) Direct(string folder, Dictionary<string, string?> environment, params string[] args)
+    {
+        environment[SessionVariable] = null;
+        environment[ResultsVariable] = Path.Combine(root.FullName, "direct", "results");
+        var (exitCode, stdout, stderr) = Process("dotnet", ["exec", Path.Combine(folder, "Place.Tests.dll"), .. args, "--results-directory", Path.Combine(root.FullName, "direct", "tests")], environment, root.FullName);
+        return (exitCode, Encoding.UTF8.GetString(stdout) + stderr);
+    }
 
     /// <summary>거부하지 못한 stub마다 (까닭, 경로). 경로는 까닭이 changed나 leftover일 때만 있다.</summary>
     static List<(string Reason, string? Path)> Reasons(CliRun run, string id) => run.Entry(id).TryGetProperty("notRejected", out var stubs)
@@ -132,6 +157,7 @@ public sealed class EngineStubPlaceTests
     [TestMethod]
     public void Property_that_looks_at_the_environment_variables_is_not_proven()
     {
+        Assert.Contains("PROOFMARK_STUB", ResultFormat.StubVariable, "Precondition: the property looks for the name that the tool uses.");
         AssertWeakNotProven(first, StubVariable, "the variable that names the stub");
         AssertWeakNotProven(first, KeptVariables, "names of the variables, kept by this command");
     }
@@ -139,7 +165,7 @@ public sealed class EngineStubPlaceTests
     /// <summary>
     /// 두 번째 명령. 그 사이에 둘을 바꾸고, 도는 동안에는 아무것도 하지 않는다.
     /// <list type="bullet">
-    /// <item>남겨 둔 사본의 도우미 어셈블리를 거짓을 돌려주는 것으로 바꾼다. 크기와 시각은 되도록 그대로 둔다. 사본은 명령마다 내용을 견주어 고치므로 판정과 까닭이 새 사본에서 돈
+    /// <item>남겨 둔 사본의 도우미 어셈블리를 거짓을 돌려주는 것으로 바꾼다. 그 사본을 바로 띄우면 AsksHelper가 실패하는지 먼저 본다. 크기와 시각은 되도록 그대로 둔다. 사본은 명령마다 내용을 견주어 고치므로 판정과 까닭이 새 사본에서 돈
     /// 처음과 글자까지 같다. 고치지 않으면 도우미만 믿는 약한 property가 stub을 거부한 것이 된다.</item>
     /// <item>첫 명령이 적은 환경 변수의 이름들을 오래된 파일로 만든다. 그러면 앞 실행의 흔적(leftover)으로 걸러지지 않는다. 그래도 KeptVariables는 증명됨이 아니다.</item>
     /// </list>
@@ -148,13 +174,17 @@ public sealed class EngineStubPlaceTests
     [Timeout(300_000, CooperativeCancellation = true)]
     public void Copy_that_was_changed_between_commands_is_repaired()
     {
-        var helper = Path.Combine(Output + "-proofmark-stub-image", "Helper.dll");
+        var helper = Path.Combine(Image, "Helper.dll");
         Assert.IsTrue(File.Exists(helper), "Precondition: the copy of the build output is kept at " + helper);
         var (length, written) = (new FileInfo(helper).Length, File.GetLastWriteTimeUtc(helper));
-        var lying = Lying;
+        var (honest, lying) = (File.ReadAllBytes(helper), Lying);
         if (lying.Length < length) Array.Resize(ref lying, (int)length);
+        var asked = Direct(Image, [], "--filter", "FullyQualifiedName~Helper_says_yes");
+        Assert.AreEqual(0, asked.ExitCode, "Precondition: the property passes on the copy.\n" + asked.Output);
         File.WriteAllBytes(helper, lying);
         File.SetLastWriteTimeUtc(helper, written);
+        asked = Direct(Image, [], "--filter", "FullyQualifiedName~Helper_says_yes");
+        Assert.AreEqual(2, asked.ExitCode, "Precondition: the property fails on a copy that is not repaired.\n" + asked.Output);
         Assert.IsTrue(File.Exists(Names), "Precondition: the first command kept the names.");
         File.SetLastWriteTimeUtc(Names, DateTime.UtcNow.AddDays(-1));
 
@@ -164,7 +194,7 @@ public sealed class EngineStubPlaceTests
         AssertProven(run, Strong);
         AssertWeak(run, AsksHelper, "passed");
         Assert.AreEqual(Judgements(first, KeptVariables), Judgements(run, KeptVariables), "The verdicts are those of a new copy.\n" + run.Stderr);
-        CollectionAssert.AreNotEqual(lying, File.ReadAllBytes(helper), "The copy is repaired.");
+        CollectionAssert.AreEqual(honest, File.ReadAllBytes(helper), "The copy is repaired.");
     }
 
     /// <summary>
@@ -215,8 +245,10 @@ public sealed class EngineStubPlaceTests
         void Replace(string note, string folder)
         {
             // 구현 실행은 사용자의 출력 폴더에서 돈다. 그것은 바꾸지 않는다.
-            if (!folder.Contains("-proofmark-stub-", StringComparison.Ordinal)) return;
+            if (Path.TrimEndingDirectorySeparator(folder).EndsWith(Built, StringComparison.OrdinalIgnoreCase)) return;
             var helper = Path.Combine(folder, "Helper.dll");
+            // 없는 파일의 예외는 거절이 아니다.
+            Assert.IsTrue(File.Exists(helper), "Precondition: the run loads its helper from " + helper);
             try
             {
                 File.Move(helper, Path.Combine(root.FullName, note + ".away"));
@@ -237,6 +269,8 @@ public sealed class EngineStubPlaceTests
     /// <item>그 파일이 그대로인지만 단언하는 약한 property는 증명됨이 아니다.</item>
     /// <item>훅과 상관없는 맞는 property는 증명됨이다: stub 실행은 그 훅을 빼고 돌고, 뺐다고 훅의 이름을 대어 알린다.</item>
     /// </list>
+    /// stub 실행에서 훅이 돌지 않으므로 훅이 쓰려 했다는 흔적은 거기에 없다. 그래서 먼저 같은 훅을 걸고 앱을 바로 띄워 본다: 사본에서는 파일이 바뀌고, 빌드의 출력 폴더에서는 불렸다는
+    /// 표지만 남는다. 그 명령의 구현 실행에도 훅이 걸렸다는 것은 표지로 안다.
     /// </summary>
     [TestMethod]
     [Timeout(300_000, CooperativeCancellation = true)]
@@ -248,10 +282,22 @@ public sealed class EngineStubPlaceTests
         var hook = Path.Combine(root.FullName, "hook", "Outer", "bin", "Debug", "net11.0", "Outer.dll");
         Assert.IsTrue(File.Exists(hook), "Precondition: the hook is built at " + hook);
 
+        foreach (var (folder, writes) in ((string, bool)[])[(Output, false), (Image, true)])
+        {
+            var trial = Path.Combine(root.FullName, writes ? "trial-copy.txt" : "trial-build.txt");
+            File.WriteAllText(trial, Before);
+            var (exitCode, output) = Direct(folder, new() { ["DOTNET_STARTUP_HOOKS"] = hook, [FileVariable] = trial }, "--list-tests");
+            Assert.AreEqual(0, exitCode, "Precondition: the app starts in " + folder + "\n" + output);
+            Assert.AreEqual(writes ? HookWrote : Before, File.ReadAllText(trial), "Precondition: nothing but the tool stops the hook on the copy, and it writes nowhere else. The app ran in " + folder);
+            Assert.AreEqual(!writes, File.Exists(trial + Called), "Precondition: the hook leaves a mark in the build output only. The app ran in " + folder);
+        }
+
+        Assert.IsFalse(File.Exists(file + Called), "Precondition: no mark is left from before the command.");
         CliRun run = null!;
         // 훅은 dotnet 자신에도 불린다. 남아서 다시 쓰이는 MSBuild 노드가 훅의 파일을 쥐면 저장소를 지우지 못하므로 노드를 남기지 않는다.
         WithVariable("MSBUILDDISABLENODEREUSE", "1", () => WithVariable(FileVariable, file, () => WithVariable("DOTNET_STARTUP_HOOKS", hook, () => run = Run())));
 
+        Assert.IsTrue(File.Exists(file + Called), "Precondition: the hook was called in the run on the implementation.\n" + run.Stderr);
         Assert.AreEqual(Before, File.ReadAllText(file), "The hook changed a file of the user.\n" + run.Stderr);
         AssertWeakNotProven(run, KeptFile, "a file that a startup hook writes to");
         AssertProven(run, Strong);
@@ -366,8 +412,10 @@ public sealed class EngineStubPlaceTests
             {
                 public static void Initialize()
                 {
-                    if (Environment.GetEnvironmentVariable("{{FileVariable}}") is { Length: > 0 } file && AppContext.BaseDirectory.Contains("-proofmark-stub-", StringComparison.Ordinal))
-                        File.WriteAllText(file, "written by the hook");
+                    // 훅은 dotnet의 다른 프로세스에도 불린다. 테스트 앱에서만 쓴다.
+                    if (Environment.GetEnvironmentVariable("{{FileVariable}}") is not { Length: > 0 } file || !File.Exists(Path.Combine(AppContext.BaseDirectory, "Place.Tests.dll"))) return;
+                    if (Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory).EndsWith(@"{{Built}}", StringComparison.OrdinalIgnoreCase)) File.WriteAllText(file + "{{Called}}", "");
+                    else File.WriteAllText(file, "{{HookWrote}}");
                 }
             }
             """);

@@ -178,8 +178,12 @@ public sealed class KeptResultsTests
     /// property가 blocked로 끝날 수 있다. 환경 변수로 껐는지와 관계없이, 확장이 등록됐으면 그 어셈블리가 이미 불려 있다.
     /// </summary>
     [TestMethod]
-    public void Test_platform_sends_no_telemetry_from_this_process() =>
-        Assert.IsFalse(AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetName().Name == "Microsoft.Testing.Extensions.Telemetry"));
+    public void Test_platform_sends_no_telemetry_from_this_process()
+    {
+        const string extension = "Microsoft.Testing.Extensions.Telemetry";
+        Assert.IsTrue(File.Exists(Path.Combine(AppContext.BaseDirectory, extension + ".dll")), "Precondition: the package still brings the extension under this name.");
+        Assert.IsFalse(AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetName().Name == extension));
+    }
 
     /// <summary>판정 앞에서 stub을 거부할 빌드들(<see cref="InProject"/>가 정한다).</summary>
     static IReadOnlyList<Build> proving = [];
