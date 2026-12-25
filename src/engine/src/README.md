@@ -18,6 +18,21 @@ dotnet tool install Proofmark.Cli
 
 Skip `dotnet new tool-manifest` if your repository has a tool manifest.
 
+Let `dotnet test` use Microsoft.Testing.Platform. `proofmark test` starts your test app itself, so it does not support VSTest, which is the default of `dotnet test`. Put this in `global.json` in the root of your repository, or add the `test` member to the one you have:
+
+```json
+{
+  "test": { "runner": "Microsoft.Testing.Platform" }
+}
+```
+
+A test project that uses MSTest or NUnit also needs two properties in its project file. MSTest.Sdk, xUnit v3 and TUnit need nothing more.
+
+```xml
+<OutputType>Exe</OutputType>
+<EnableMSTestRunner>true</EnableMSTestRunner> <!-- for NUnit: EnableNUnitRunner -->
+```
+
 You need no adapter for your test framework. We checked MSTest 4.5, xUnit v3 4.0, NUnit 4.6 and TUnit 1.90. The example uses MSTest.
 
 ## Prove your first property

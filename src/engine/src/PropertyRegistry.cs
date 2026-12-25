@@ -117,8 +117,8 @@ public static class PropertyRegistry
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentNullException.ThrowIfNull(variant);
         ArgumentNullException.ThrowIfNull(libraries);
-        // 사용자의 코드가 돌기 전이다. stub 실행이면 구현 실행과 같은 자리를 보게 한다(#226).
-        StubRun.UseOriginalBase();
+        // 사용자의 property가 돌기 전이다. stub 실행이면 그 준비를 한다(#226).
+        StubRun.Prepare();
         PropertyOwner registered;
         List<PropertyOwner> users;
         lock (Gate)
@@ -335,8 +335,8 @@ internal sealed class PropertyOwner(Assembly assembly, Dictionary<string, Proper
         lock (gate)
         {
             var session = ResultFiles.Session();
-            // 세션 없는 목록은 아무도 판정하지 않으므로 배포 집합을 읽는 비용을 들이지 않는다.
-            if (session is not null) AddDeployed();
+            // 세션 없는 목록은 아무도 판정하지 않고, stub 실행의 목록은 판정에 들지 않는다. 배포 집합을 읽는 비용을 들이지 않는다.
+            if (session is not null && ResultFiles.Stub() is null) AddDeployed();
             file.Write(ResultFiles.ListBytes(this, session), session);
         }
     }

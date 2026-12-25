@@ -32,12 +32,6 @@ internal static class ResultFormat
     public const string StubVariable = "PROOFMARK_STUB";
 
     /// <summary>
-    /// CLI가 한 호스트에서 stub마다 앱을 새로 올리는 AssemblyLoadContext의 이름 앞부분. 뒤는 stub의 이름이다. 이 문맥에 올라간 엔진은 <see cref="StubVariable"/>
-    /// 대신 이것으로 제 stub을 안다. 환경 변수는 프로세스에 하나라, 앞 stub의 실행이 남긴 스레드가 뒤 stub의 이름으로 결과를 적을 수 있기 때문이다.
-    /// </summary>
-    public const string StubContext = "proofmark-stub:";
-
-    /// <summary>
     /// 구현 실행의 테스트 호스트가 자신을 알릴 이름 있는 파이프(#226, 엔진의 HostNotice). proofmark test만 정한다. CLI는 받은 대로 같은 호스트를 stub 위에서
     /// 다시 띄운다. stub 실행에서는 첫 property에 닿은 순간을 알리는 파이프다. 환경 변수의 값에는 비밀이 있을 수 있어 파일로 남기지 않는다.
     /// </summary>
@@ -50,10 +44,93 @@ internal static class ResultFormat
     public const string StubOnlyVariable = "PROOFMARK_STUB_ONLY";
 
     /// <summary>
-    /// stub 실행의 AppContext.BaseDirectory: 구현을 돌린 출력 폴더. stub 실행은 그 폴더를 비춘 임시 폴더에서 돌지만, 거기서 위로 올라가 저장소를 찾거나 옆의
-    /// 파일을 읽는 테스트가 구현 실행과 같은 자리를 보아야 한다. <see cref="StubVariable"/>이 있을 때만 본다.
+    /// stub 실행의 AppContext.BaseDirectory. stub 실행은 출력 폴더의 사본에서 돈다. 앱을 실행 파일로 띄우지 않으면 이 값이 없을 때 다른 폴더가 나올 수 있다.
+    /// <see cref="StubVariable"/>이 있을 때만 본다.
     /// </summary>
     public const string StubBaseVariable = "PROOFMARK_STUB_BASE";
+
+    /// <summary>
+    /// 앞 실행이 디스크에 남긴 것을 가리는 데 쓸 것(엔진의 DiskTrace). 세 줄: 구현 실행의 테스트 호스트가 시작한 시각(UTC의 Ticks), 이 stub이 도는 출력 폴더의 사본,
+    /// 원래 출력 폴더.
+    /// </summary>
+    public const string StubDiskVariable = "PROOFMARK_STUB_DISK";
+
+    /// <summary>
+    /// 앞 실행의 흔적을 본 property를 빼고 다시 돌리는 실행의 번호(1부터). 처음 stub 실행에는 없다. 엔진은 결과 파일에 "round"로 적는다. <see cref="StubVariable"/>이 있을 때만 본다.
+    /// </summary>
+    public const string StubRoundVariable = "PROOFMARK_STUB_ROUND";
+
+    /// <summary>
+    /// 엔진이 적을 파일 둘과 읽을 파일 하나(세 줄). 첫째에는 막은 일(<see cref="StubBlock"/>), 둘째에는 이 실행이 만든 파일과 폴더의 경로를 한 줄에 하나씩 JSON 문자열로 적는다. CLI는 호스트가 끝난 뒤
+    /// 둘째의 것을 지운다: stub이 만든 파일이 남으면 다음 명령의 판정을 바꾼다. 셋째는 앞 명령의 stub이 남겼고 아직 지우지 못한 경로들이다. 시각과 상관없이 앞 실행의 흔적으로 본다.
+    /// </summary>
+    public const string StubPathsVariable = "PROOFMARK_STUB_PATHS";
+
+    /// <summary>
+    /// stub이 사본을 쓰게 하려고 테스트 프로젝트가 적은 곳(#236). 세 줄: 이 실행에서 정말 여는가("on"이나 "off"), 호스트들, 폴더들(세미콜론으로 나눈다).
+    /// </summary>
+    public const string StubAllowVariable = "PROOFMARK_STUB_ALLOW";
+
+    /// <summary>
+    /// 원본 대신 이 호스트만의 폴더로 보내는 방법(엔진의 StubShadow). 세 줄: 하는 일, 보낼 폴더, 보낼 경로들을 적은 파일. 하는 일은 "note"(흔적을 본 경로를 적는다), "find"(바꾸지 않은
+    /// 제품의 실행: 보낼 것을 새로 찾으면 적고 보낸다)다. 파일에는 한 줄에 하나씩 JSON 배열 [경로, 시작할 내용이 있는 곳]을 적는다. 비어 있는 데서 시작하면 둘째가 null이고, 보낼 것이
+    /// 아니라 이어 붙일 폴더면 <see cref="ShadowHanded"/>다.
+    /// </summary>
+    public const string StubShadowVariable = "PROOFMARK_STUB_SHADOW";
+
+    /// <summary>
+    /// 보낸 것에 대해 적는 <see cref="StubBlock"/>의 Place: 닿았다, 그것이 든 폴더를 감싸지 않은 코드에 넘겼다(그러면 CLI가 그 폴더를 이어 붙이게 하고 다시 한다).
+    /// </summary>
+    public const string ShadowUsed = "used", ShadowHanded = "handed";
+
+    /// <summary>PostgreSQL의 복제본에 대해 적는 <see cref="StubBlock"/>의 Place. Shadow는 "이름 on 서버"다. 만들려는 것(made)과 끝난 것(ready) 사이는 서버가 베끼는 시간이라 실행의 시간 한도에 들지 않는다. 지웠다고 적히지 않은 것은 서버에 남았을 수 있다.</summary>
+    public const string CloneMade = "clone-made", CloneReady = "clone-ready", CloneDropped = "clone-dropped";
+
+    /// <summary><see cref="StubAllowVariable"/>의 곳을 적는 MSBuild 속성의 이름. 테스트 어셈블리의 AssemblyMetadata에 같은 이름으로 남는다.</summary>
+    public const string StubHosts = "ProofmarkStubHosts", StubFolders = "ProofmarkStubFolders";
+
+    /// <summary>
+    /// 다시 돌릴 때 stub의 이름 자리에 적는, 본문을 바꾸지 않은 제품. 같은 사본, 같은 property로 돌아 stub 실행과 본문만 다르다. 거부해야 할 stub 묶음에는 들지 않는다.
+    /// </summary>
+    public const string Original = "original";
+
+    /// <summary>stub 실행에 쓰는 출력 폴더의 사본의 이름에 드는 글자. 사본은 원래 폴더 옆에 있다. ~를 쓰지 않는다: .NET은 그것이 든 경로를 풀 때마다 짧은 이름인지 디스크에 묻는다.</summary>
+    public const string CopyMark = "-proofmark-stub-";
+
+    /// <summary>
+    /// CLI가 감싼 파일 API 호출이 엔진에 알리는 일의 이름. own은 통째로 새로 쓰기, open은 열기(mode가 앞에 온다), see는 내용이나 있는지를 보기, list와 tree는 폴더의
+    /// 목록(tree는 아래 폴더까지), any는 경로일 수도 있는 인자, mode는 바로 뒤의 own이나 open에 붙는 FileMode, FileStreamOptions, append, unseen은
+    /// 감싸지 않은 프레임워크에 넘기는 인자다.
+    /// </summary>
+    public const string DiskOwn = "own", DiskOpen = "open", DiskSee = "see", DiskList = "list", DiskTree = "tree", DiskAny = "any", DiskMode = "mode", DiskUnseen = "unseen";
+
+    /// <summary>
+    /// 바깥 상태를 바꿀 수 있어 닿기 전에 막을지 보는 일(엔진의 OutsideGuard). own과 open도 본다. remove는 지우거나 옮기기, into는 폴더에 풀기, made는 방금 만들어 돌려준 경로, made-inside는 제 폴더 안이면 제 것인 결과, filled는 앞의 into가 끝났다는 알림(결과가 Task면 그것이 끝날 때), make는 없으면 만들기(폴더),
+    /// connection은 데이터베이스 연결 열기, target은 환경 변수의 범위, invoke는 리플렉션으로 부를 메서드, load는 불러올 어셈블리, binder는 dynamic 호출 자리의 바인더(원소 하나인 배열에 담아 주면 엔진이 바꿔 넣는다), named는 다른 프로세스와 나누는 개체(Mutex 등)의 이름, host와 port는 바로 뒤의 "block:"이 이으려는 곳, "block:"은 뒤에 적은 일을 늘 막기다.
+    /// </summary>
+    public const string DiskRemove = "remove", DiskInto = "into", DiskMade = "made", DiskMake = "make", DiskMadeInside = "made-inside", DiskFilled = "filled", OutsideOpen = "connection", OutsideTarget = "target", OutsideInvoke = "invoke", OutsideLoad = "load", OutsideBinder = "binder", OutsideNamed = "named", OutsideHost = "host", OutsidePort = "port",
+        OutsideBlock = "block:";
+
+    /// <summary>
+    /// SQLite 드라이버(SQLitePCLRaw)의 네이티브는 막지 않으므로 드라이버가 부르기 직전에 알리는 일. open은 파일 이름(flags가 앞에 온다), opened는 연 DB의 핸들, extensions는 네이티브
+    /// 확장을 켜는 값(0이면 끈다)이다.
+    /// </summary>
+    public const string Sqlite = "sqlite-", SqliteFlags = Sqlite + "flags", SqliteOpen = Sqlite + "open", SqliteOpened = Sqlite + "opened", SqliteExtensions = Sqlite + "extensions";
+
+    /// <summary>
+    /// Npgsql이 접속을 시작하기 전(open, 접속), 커널에 소켓을 이으려 할 때(socket, 주소), 서버에 DB의 이름을 알릴 때(name, 설정), SQL을 보낼 때(connector, sql) 알리는 일(엔진의
+    /// PostgresClones).
+    /// </summary>
+    public const string Postgres = "postgres-", PostgresOpen = Postgres + "open", PostgresSocket = Postgres + "socket", PostgresName = Postgres + "name", PostgresConnector = Postgres + "connector", PostgresText = Postgres + "sql";
+
+    /// <summary>SQLitePCLRaw의 메서드 가운데 파일이나 네이티브 코드를 열거나, 엔진이 건 authorizer를 떼는 것. 알려진 드라이버가 아닌 코드가 부르면 막는다.</summary>
+    public static bool OpensSqlite(string method) => method.StartsWith("sqlite3_open", StringComparison.Ordinal) || method is "sqlite3_load_extension" or "sqlite3_enable_load_extension" or "sqlite3_set_authorizer";
+
+    /// <summary>엔진이 지켜보기 전에 감싼 코드가 그런 일을 하려 했을 때, 감싼 코드가 스스로 막고 적는 AppContext의 이름.</summary>
+    public const string MissedKey = "Proofmark.Missed";
+
+    /// <summary>엔진이 테스트 호스트를 스스로 끝낼 때 표준 오류에 적는 줄의 머리. CLI가 찾아 보여 준다.</summary>
+    public const string StoppedMark = "proofmark-stopped: ";
 
     /// <summary>property 하나의 결과 파일 이름 꼬리.</summary>
     public const string ResultSuffix = ".result.json";

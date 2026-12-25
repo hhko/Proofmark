@@ -1,150 +1,146 @@
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.IO.Pipes;
 using System.Reflection;
-using System.Runtime.Loader;
-using System.Text.Json;
-using Proofmark.Cli;
+using System.Text;
 
 /// <summary>
-/// 테스트 호스트 하나에서 stub 여럿을 차례로 돌린다(#226의 비용). CLI가 테스트 앱을 띄울 때 이 어셈블리를 DOTNET_STARTUP_HOOKS로 걸면, .NET이 앱의 Main보다 먼저
-/// <see cref="Initialize"/>를 부른다(이름과 자리는 .NET이 정한 것이다). 여기서 stub마다 앱의 어셈블리 전부를 새 문맥에 올려 앱의 Main을 부르고, 다 돌면 프로세스를 끝낸다.
+/// 미리 띄운 테스트 호스트를 Main 직전에 세워 둔다(#226의 비용). CLI가 이 어셈블리를 DOTNET_STARTUP_HOOKS로 걸면 .NET이 앱의 코드보다 먼저 <see cref="Initialize"/>를
+/// 부르고, 돌아오면 앱의 Main을 부른다(이름과 자리는 .NET이 정한 것이다).
 /// <list type="bullet">
-/// <item>앱의 정적 상태는 문맥마다 새것이다. 함께 쓰는 것은 프레임워크뿐이고, 그 상태에 닿는 앱은 <see cref="SharedHost"/>가 여기로 보내지 않는다.</item>
-/// <item>엔진은 stub의 이름을 문맥의 이름에서 읽는다. 앞 stub의 실행이 남긴 스레드가 늦게 결과를 적어도 뒤 stub의 이름으로 적지 않는다.</item>
-/// <item>기본 문맥에는 앱의 어셈블리를 올리지 않는다. 그래도 올라갔으면 그 정적 상태는 stub끼리 함께 쓰므로 거기서 멈춘다. 남은 stub은 CLI가 새 프로세스에서 돌린다.
-/// 앱 폴더의 제품은 구현 그대로이고, 문맥 밖에서 돈 결과는 어느 stub의 것도 아니다.</item>
-/// <item>앞 stub에서 끝나지 않은 property가 있어도 멈춘다(<see cref="StillRunning"/>).</item>
-/// <item>세션과 결과 폴더는 여기서 정한다. 훅이 돌지 않은 호스트는 아무 결과도 남기지 않는다.</item>
+/// <item>세워 둔 동안 앱의 어셈블리를 올리지 않는다. 모듈 초기화, 정적 생성자, 픽스처, property는 모두 CLI가 풀어 준 뒤에 돈다.</item>
+/// <item>엔진이 읽을 변수(세션, 결과 폴더, stub의 이름)는 풀어 줄 때 받는다. 풀려나지 않은 호스트는 결과를 남길 수 없다.</item>
+/// <item>CLI가 어떻게 끝나든 파이프가 끊기고, 그러면 이 호스트도 끝난다. 세워 둔 때도, 테스트를 돌리는 때도 그렇다.</item>
 /// </list>
 /// </summary>
 [SuppressMessage("Design", "CA1050:Declare types in namespaces", Justification = ".NET looks for a type named StartupHook without a namespace.")]
 internal static class StartupHook
 {
-    const string HooksVariable = "DOTNET_STARTUP_HOOKS";
+    public const string HooksVariable = "DOTNET_STARTUP_HOOKS";
 
-    /// <summary>훅에 넘길 것의 파일. 한 줄에 하나: 진입 어셈블리의 이름, stub 어셈블리의 폴더(stub마다 하위 폴더), 세션, 결과 폴더, 파이프,
-    /// property가 있는 어셈블리의 빌드들, 그 뒤로 stub의 이름들.</summary>
-    const string PlanVariable = "PROOFMARK_STUB_PLAN";
+    /// <summary>풀어 줄 때까지 기다릴 파이프의 이름.</summary>
+    const string GateVariable = "PROOFMARK_STUB_GATE";
 
-    /// <summary>CLI가 부른다. 호스트의 환경 변수를 정하고 계획을 적는다.</summary>
+    /// <summary>호스트가 끝날 때까지 열어 둘 파일(<c>AppImage.Holders</c>).</summary>
+    const string HoldVariable = "PROOFMARK_STUB_HOLD";
+
+    /// <summary>
+    /// 앱이 스스로 정한 훅. 우리 훅을 그 앞뒤에 둔다: 앞에서 세워 두고, 풀려나면 앱의 것이 돌고, 뒤에서 디스크를 지켜보기 시작한다. 지켜보기를 먼저 시작하면 출력 폴더 밖에 있는 앱의 훅을
+    /// 엔진이 막는다.
+    /// </summary>
+    const string TheirsVariable = "PROOFMARK_STUB_HOOKS";
+
+    static FileStream? held;
+    static bool watchesLater;
+
+    /// <summary>CLI의 파이프에 잇는 한도(밀리초). 파이프는 호스트보다 먼저 있으므로, 잇지 못하면 CLI가 이미 없다. 가설이다.</summary>
+    const int ConnectLimit = 10_000;
+
+    /// <summary>CLI가 부른다. 띄울 호스트가 <paramref name="gate"/>에서 기다리고(null이면 기다리지 않는다) <paramref name="holders"/>를 열어 두게 한다.</summary>
     [UnconditionalSuppressMessage("SingleFile", "IL3000", Justification = "The tool is deployed as files.")]
-    internal static void Prepare(IDictionary<string, string?> environment, string plan, string entry, string images, string session, string results, string pipe, IEnumerable<Guid> builds, IEnumerable<string> stubs)
+    internal static void Hold(IDictionary<string, string?> environment, string? gate, string? holders)
     {
-        File.WriteAllLines(plan, [entry, images, session, results, pipe, string.Join(',', builds.Select(b => b.ToString("D"))), .. stubs]);
-        environment[PlanVariable] = plan;
-        environment[HooksVariable] = typeof(StartupHook).Assembly.Location;
+        if (gate is not null) environment[GateVariable] = gate;
+        if (holders is not null) environment[HoldVariable] = holders;
+        var ours = typeof(StartupHook).Assembly.Location;
+        // .NET은 적힌 순서대로 돌린다.
+        if (environment.TryGetValue(HooksVariable, out var theirs) && theirs is { Length: > 0 }) (environment[TheirsVariable], ours) = (theirs, string.Join(Path.PathSeparator, ours, theirs, ours));
+        environment[HooksVariable] = ours;
+    }
+
+    /// <summary>CLI가 부른다. 이어진 호스트를 풀어 준다. 호스트는 <paramref name="variables"/>를 정하고 Main으로 간다.</summary>
+    internal static void Release(Stream gate, IReadOnlyDictionary<string, string> variables)
+    {
+        using var message = new MemoryStream();
+        using (var writer = new BinaryWriter(message, Encoding.UTF8, leaveOpen: true))
+        {
+            writer.Write(variables.Count);
+            foreach (var (name, value) in variables)
+            {
+                writer.Write(name);
+                writer.Write(value);
+            }
+        }
+
+        gate.Write(message.GetBuffer().AsSpan(0, (int)message.Length));
+        gate.Flush();
     }
 
     public static void Initialize()
     {
-        // 테스트가 띄우는 프로세스에는 걸리지 않게 한다.
-        Environment.SetEnvironmentVariable(HooksVariable, null);
-        if (Environment.GetEnvironmentVariable(PlanVariable) is not { Length: > 0 } plan) return;
-        Environment.SetEnvironmentVariable(PlanVariable, null);
-        if (File.ReadAllLines(plan) is not [var entry, var images, var session, var results, var pipe, var builds, .. var stubs]) return;
-
-        // 호스트가 정한 그대로의 경로를 쓴다. 앱의 것인지는 이 경로로 가르므로, 줄여 쓴 이름이나 링크로 달리 보이면 안 된다.
-        var folder = AppContext.BaseDirectory;
-        Dictionary<string, string> own = [with(StringComparer.OrdinalIgnoreCase)];
-        foreach (var file in (AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") as string ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
-            if (file.StartsWith(folder, StringComparison.OrdinalIgnoreCase)) own[Path.GetFileNameWithoutExtension(file)] = file;
-        if (!own.ContainsKey(entry)) Environment.Exit(1);
-
-        Environment.SetEnvironmentVariable(ResultFormat.SessionVariable, session);
-        Environment.SetEnvironmentVariable(ResultFormat.Variable, results);
-        Environment.SetEnvironmentVariable(ResultFormat.HostVariable, pipe);
-        // 이름 없는 stub. 문맥 밖에 올라간 엔진은 구현이나 다른 stub의 제품을 부르므로, 그 결과가 어느 stub의 것으로도 세어지지 않게 한다.
-        Environment.SetEnvironmentVariable(ResultFormat.StubVariable, ResultFormat.StubContext);
-        var (directory, output, error, input) = (Environment.CurrentDirectory, Console.Out, Console.Error, Console.In);
-        var last = 0;
-        for (var i = 0; i < stubs.Length; i++)
+        if (watchesLater)
         {
-            if (AssemblyLoadContext.Default.Assemblies.Any(a => own.ContainsKey(a.GetName().Name!) && !string.Equals(a.GetName().Name, entry, StringComparison.OrdinalIgnoreCase))) break;
-            if (i > 0 && StillRunning(results, session, builds)) break;
-            if (i > 0) Tell(pipe);
-            AppContext.SetData("APP_CONTEXT_BASE_DIRECTORY", folder);
-            Environment.CurrentDirectory = directory;
-            last = Run(new Copy(stubs[i], own, Path.Combine(images, stubs[i])), entry);
-            Console.SetOut(output);
-            Console.SetError(error);
-            Console.SetIn(input);
+            WatchDisk();
+            return;
         }
 
-        Environment.Exit(last);
-    }
-
-    /// <summary>앱의 Main을 새 스레드에서 끝까지 돌린다. 스레드에 딸린 상태(문화권, AsyncLocal)도 stub마다 새것이다.</summary>
-    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Runs only in a test host that is not trimmed.")]
-    static int Run(Copy copy, string entry)
-    {
-        var code = 1;
-        var thread = new Thread(() =>
+        // 테스트가 띄우는 프로세스에는 걸리지 않게 한다. 앱의 것은 남긴다.
+        var theirs = Environment.GetEnvironmentVariable(TheirsVariable);
+        Environment.SetEnvironmentVariable(HooksVariable, theirs);
+        Environment.SetEnvironmentVariable(TheirsVariable, null);
+        if (Environment.GetEnvironmentVariable(HoldVariable) is { Length: > 0 } holders)
         {
+            Environment.SetEnvironmentVariable(HoldVariable, null);
             try
             {
-                using var _ = copy.EnterContextualReflection();
-                var app = copy.LoadFromAssemblyName(new AssemblyName(entry));
-                Assembly.SetEntryAssembly(app);
-                var main = app.EntryPoint!;
-                object[] arguments = main.GetParameters().Length == 0 ? [] : [Environment.GetCommandLineArgs().Skip(1).ToArray()];
-                code = main.Invoke(null, BindingFlags.DoNotWrapExceptions, null, arguments, null) as int? ?? 0;
+                held = new(holders, FileMode.Open, FileAccess.Read, FileShare.Read, 1);
             }
-            catch (Exception error)
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
-                Console.Error.WriteLine(error);
+                // CLI가 끊겼고 다음 명령이 벌써 이 폴더를 쓴다.
+                Environment.Exit(1);
             }
-        });
-        thread.UnsafeStart();
-        thread.Join();
-        return code;
-    }
+        }
 
-    /// <summary>
-    /// 이 앱의 빌드에서 시작하고 끝내지 않은 property가 있는가. 시간을 넘겨 테스트 프레임워크가 버린 property는 앞 stub 위에서 계속 돌며 같은 파일을 고칠 수 있다. 프로세스를
-    /// 끝내야 멈춘다.
-    /// </summary>
-    static bool StillRunning(string results, string session, string builds)
-    {
+        if (Environment.GetEnvironmentVariable(GateVariable) is not { Length: > 0 } name) return;
+        Environment.SetEnvironmentVariable(GateVariable, null);
+        var gate = new NamedPipeClientStream(".", name, PipeDirection.In, PipeOptions.CurrentUserOnly);
         try
         {
-            foreach (var file in Directory.EnumerateFiles(results, "*" + ResultFormat.ResultSuffix))
-            {
-                if (ResultFormat.PartsOf(Path.GetFileName(file), ResultFormat.ResultSuffix).Session != ResultFormat.SessionTag(session)) continue;
-                using var result = JsonDocument.Parse(File.ReadAllBytes(file));
-                if (result.RootElement.TryGetProperty("stub", out _) && builds.Contains(result.RootElement.GetProperty("build").GetString()!, StringComparison.Ordinal) && result.RootElement.GetProperty("outcome").GetString() == "started") return true;
-            }
-
-            return false;
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or KeyNotFoundException or InvalidOperationException)
-        {
-            return true;
-        }
-    }
-
-    /// <summary>다음 stub의 앱을 올리기 시작한다고 알린다. CLI는 준비한 시간과 property를 돌린 시간을 가른다. 알리지 못해도 된다.</summary>
-    static void Tell(string pipe)
-    {
-        try
-        {
-            using var stream = new NamedPipeClientStream(".", pipe, PipeDirection.Out, PipeOptions.CurrentUserOnly);
-            stream.Connect(1_000);
-            stream.WriteByte(1);
+            gate.Connect(ConnectLimit);
+            using var reader = new BinaryReader(gate, Encoding.UTF8, leaveOpen: true);
+            for (var left = reader.ReadInt32(); left > 0; left--) Environment.SetEnvironmentVariable(reader.ReadString(), reader.ReadString());
         }
         catch (Exception error) when (error is IOException or TimeoutException or UnauthorizedAccessException)
         {
+            Environment.Exit(1);
+        }
+
+        if (theirs is null) WatchDisk();
+        else watchesLater = true;
+        new Thread(() => EndWith(gate)) { IsBackground = true, Name = "Proofmark gate" }.UnsafeStart();
+    }
+
+    /// <summary>
+    /// 엔진이 앞 실행이 디스크에 남긴 것을 지켜보게 한다. 생성된 모듈 초기화가 부르면 같은 어셈블리의 다른 모듈 초기화가 본 것을 놓친다. 풀려난 뒤여야 한다: 지켜보기
+    /// 시작한 시각이 "앞 실행"의 끝이다.
+    /// </summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Runs only in a test host that is not trimmed.")]
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Runs only in a test host that is not trimmed.")]
+    static void WatchDisk()
+    {
+        try
+        {
+            Assembly.Load("Proofmark").GetType("Proofmark.DiskTrace")?.GetMethod("Watch")?.Invoke(null, null);
+        }
+        catch (Exception error) when (error is IOException or BadImageFormatException)
+        {
+            // 앱 폴더에 엔진이 따로 없다. 모듈 초기화가 부른다.
         }
     }
 
-    /// <summary>stub 하나를 위한 앱의 새 사본. 제품은 stub의 폴더에서, 나머지는 앱의 폴더에서 올리고, 프레임워크는 기본 문맥의 것을 쓴다.</summary>
-    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Runs only in a test host that is not trimmed.")]
-    sealed class Copy(string stub, Dictionary<string, string> own, string images) : AssemblyLoadContext(ResultFormat.StubContext + stub)
+    /// <summary>CLI는 이 호스트가 끝난 뒤에만 파이프를 닫는다. 먼저 끊겼으면 CLI가 없으므로 끝낸다. 테스트의 코드가 막지 못하게 종료 처리기를 기다리지 않는다.</summary>
+    static void EndWith(Stream gate)
     {
-        protected override Assembly? Load(AssemblyName name)
+        try
         {
-            if (!own.TryGetValue(name.Name!, out var file)) return null;
-            var stubbed = Path.Combine(images, Path.GetFileName(file));
-            return LoadFromAssemblyPath(File.Exists(stubbed) ? stubbed : file);
+            gate.ReadByte();
         }
+        catch (IOException)
+        {
+        }
+
+        using var self = Process.GetCurrentProcess();
+        self.Kill();
     }
 }

@@ -7,12 +7,12 @@ namespace Proofmark.Cli;
 
 /// <summary>
 /// 구현을 돌린 테스트 호스트 하나(#226). 엔진의 HostNotice가 알린 그대로다. Runs는 그 프로세스가 불러온 property가 있는 어셈블리마다 하나다: 실행(결과 파일의 run), 빌드(MVID), 파일.
-/// Folder는 테스트 앱의 출력 폴더, App은 그 앱의 어셈블리 이름이고 deps.json의 경로에서 얻는다. deps.json이 없으면 AppContext.BaseDirectory와 진입 어셈블리다.
+/// Started는 그 프로세스가 시작한 시각(UTC의 Ticks)이다. Folder는 테스트 앱의 출력 폴더, App은 그 앱의 어셈블리 이름이고 deps.json의 경로에서 얻는다. deps.json이 없으면 AppContext.BaseDirectory와 진입 어셈블리다.
 /// </summary>
 internal sealed record TestHost(string Folder, string App, string Process, string Entry, string Directory, string Base, IReadOnlyList<string> Arguments,
-    IReadOnlyDictionary<string, string> Environment, ConcurrentDictionary<Guid, (Guid Build, string Location)> Runs)
+    IReadOnlyDictionary<string, string> Environment, ConcurrentDictionary<Guid, (Guid Build, string Location)> Runs, long Started)
 {
-    /// <summary>VSTest의 testhost가 도는 실행. 테스트 앱의 Main이 아니라 testhost가 진입점이다.</summary>
+    /// <summary>VSTest의 testhost가 돈 실행. 지원하지 않는다(<see cref="TestRunner"/>).</summary>
     public bool IsVsTest => Entry.StartsWith("testhost", StringComparison.OrdinalIgnoreCase);
 
     public static TestHost Read(JsonElement root)
@@ -27,7 +27,7 @@ internal sealed record TestHost(string Folder, string App, string Process, strin
             known ? Path.GetFileName(deps)[..^suffix.Length] : Text("entry"),
             Text("process"), Text("entry"), Text("directory"), Text("base"), [.. root.GetProperty("arguments").EnumerateArray().Select(a => a.GetString()!)],
             root.GetProperty("environment").EnumerateObject().DistinctBy(v => v.Name, Names).ToDictionary(v => v.Name, v => v.Value.GetString()!, Names),
-            runs);
+            runs, root.GetProperty("started").GetInt64());
     }
 
     static StringComparer Names => OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
@@ -59,7 +59,7 @@ internal sealed class TestHosts : IDisposable
             // 재시도의 자식 호스트는 인자가 더 많다. 처음 인자에 가까운 것을 고른다.
             var first = app.OrderBy(h => h.Arguments.Count).ThenBy(h => string.Join('\0', h.Arguments), StringComparer.Ordinal).First();
             foreach (var (run, assembly) in app.SelectMany(h => h.Runs)) first.Runs.TryAdd(run, assembly);
-            apps.Add(first);
+            apps.Add(first with { Started = app.Min(h => h.Started) });
         }
 
         return (apps, [.. problems]);

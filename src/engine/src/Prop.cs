@@ -109,6 +109,7 @@ public static class Prop
         ArgumentNullException.ThrowIfNull(body);
         if (StubRun.Skips(propertyId)) return;
         var run = PropertyRun.Start(propertyId, options, owner);
+        var outer = StubRun.Enter(propertyId);
         try
         {
             while (run.TryNextCase(out var drawer))
@@ -133,6 +134,7 @@ public static class Prop
         finally
         {
             Refutations.EndCase();
+            StubRun.Leave(outer);
         }
 
         run.Finish();
@@ -144,6 +146,8 @@ public static class Prop
         ArgumentNullException.ThrowIfNull(body);
         if (StubRun.Skips(propertyId)) return;
         var run = PropertyRun.Start(propertyId, options, owner);
+        // async 메서드 안의 AsyncLocal은 부른 쪽으로 나가지 않으므로 되돌리지 않는다.
+        StubRun.Enter(propertyId);
         // 본문의 await가 돌아갈 부른 쪽 문맥(Q435). 엔진 자신은 사례 사이에 그 문맥으로 돌아오지 않는다. 부른 쪽이 단일 스레드 문맥에서
         // 이 작업을 막고 기다려도 엔진이 교착을 더하지 않는다.
         var original = AsyncVoidWatch.OriginalOf(SynchronizationContext.Current);

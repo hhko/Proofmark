@@ -23,11 +23,14 @@ internal sealed record LibraryUse(string Assembly, string Variant, Guid? Run, IR
 /// 내린 증거의 판단이다(Q409). CodeHash는 property의 코드 해시, Assertion은 실패가 단언으로 반증된 것인지다. NotReproduced는 엔진이 같은 값으로
 /// 한 번 더 돌렸을 때 다시 실패하지 않은 실패다(결과 파일의 "reproduced": false, Q484). Covers는 [Covers]가 표시한
 /// 요구사항 ID이고(#89), 이 기능 전의 엔진이 쓴 파일에는 없다. Session은 엔진이 적은 세션(Q439)이고 없으면 null이다. Stub은 엔진 stub 위에서 돈 실행이면
-/// 그 이름이고(#226), 그런 결과는 구현의 판정에 들지 않는다.
+/// 그 이름이고(#226), 그런 결과는 구현의 판정에 들지 않는다. Leftover는 그 stub 실행이 본, 앞 실행이 디스크에 남긴 것의 경로이고
+/// Looked는 바로 이 property가 보았는지, Round는 흔적을 본 property를 빼고 다시 돌린 실행의 번호(처음은 0)다. Faults는 이 property가 도는 동안 런타임이 코드를
+/// 불러오거나 컴파일하지 못해 던진 예외의 형식이고 구현 실행에도 있을 수 있다. Changed는 CLI가 적는다: stub 실행이 도는 동안 바뀐 실행 파일이다.
 /// </summary>
 internal sealed record PropertyOutcome(
     string Id, Guid Build, Guid Run, string Outcome, IReadOnlyList<string>? Counterexample, string? Exception, string? Replay, string? Signature, bool Stale, string? Seed,
-    string? CodeHash, bool Assertion, bool NotReproduced, IReadOnlyList<string>? Covers, string? Session, string? Stub = null);
+    string? CodeHash, bool Assertion, bool NotReproduced, IReadOnlyList<string>? Covers, string? Session, string? Stub = null, string? Leftover = null, bool Looked = false,
+    int Round = 0, IReadOnlyList<string>? Faults = null, string? Blocked = null, string? Allow = null, IReadOnlyList<string>? Reached = null, string? Changed = null);
 
 /// <summary>
 /// report 한 번의 설정. Project는 있는 폴더인지만 본다. Record와 Retrofit은 예전 명령줄을 받아 줄 뿐 아무것도 쓰지 않는다(#226). Session의 파일만 증거로 센다(Q439). 세션 없는 판정은 없다(Q444).
@@ -109,7 +112,13 @@ internal static class Report
         else
             stderr.Write(string.Create(CultureInfo.InvariantCulture,
                 $"proofmark: {entries.Count} properties: {proven} proven, {notProven} not proven, {failed} failed, {rejected} rejected (no case checked), {cancelled} cancelled, {notRun} not run in session {session}, {stale} with a stale replay token.\n"));
-        foreach (var entry in entries) Explain(entry, stderr);
+        foreach (var entry in entries)
+        {
+            Explain(entry, stderr);
+            if (entry.Verdict == Proven && evidence.ReachedBy(entry.Id) is { Count: > 0 } reached)
+                stderr.Write($"proofmark: {entry.Id} is proven with stubs that used {string.Join(", ", reached)}. The files and databases there were a new copy for each run, and your own code passed on such a copy too.\n");
+        }
+
         if (entries.Any(e => e.Bare))
             stderr.Write("proofmark: a pass is proven only when the property rejects wrong code, and Proofmark had no stub to run for at least one build. "
                 + "It makes stubs from the projects the test project references, so put the implementation in one of them, outside the test project.\n");
@@ -203,25 +212,48 @@ internal static class Report
             var name = $"stub \"{stub.Stub}\"" + (stub.Variant is { } variant ? $" ({variant})" : "");
             stderr.Write($"proofmark: {entry.Id} did not reject {name}: " + stub.End switch
             {
+                StubEnd.Changed => $"{stub.Leftover} in the folder that it ran from was changed during the run, by another program or by the tests, so nothing from that run counts. "
+                    + "Run proofmark test again. If it happens every time, a test changes that file.",
                 StubEnd.Passed => $"it passed there. {Wrong(stub.Stub)} Strengthen the property with an assertion that this wrong answer breaks, or draw inputs whose right answer is different.",
                 StubEnd.Threw => $"it ended with {stub.Exception ?? "an exception"} before an assertion refuted it, and an exception is not a rejection. "
                     + "Assert on what the product returned before the property uses it (for example, that it is not null, or that a list has the expected count before you index it).",
                 StubEnd.NotRepeated => "it failed once and did not fail again on the same values. Draw the clock, random source or shared state that the result depends on, or pass it in.",
                 StubEnd.NoCase => "no case was checked there. Do not call the product in a filter such as Where; assert on its answer instead.",
                 StubEnd.Cancelled => "the run was cancelled there.",
+                StubEnd.Broken => $".NET could not load or compile code there ({stub.Exception}), which did not happen on your code. So the failure may come from how the stub was made. "
+                    + "Nothing is wrong with the property; please report this to Proofmark.",
+                StubEnd.Blocked => $"the tests there tried to {stub.Leftover}, and Proofmark stopped them before it happened, because a stub gives wrong values that could damage data outside the tests. "
+                    + "Use a fake in this property, or files that the test itself makes." + Permit(stub.Exception),
+                StubEnd.Leftover => $"it failed there, but the tests had looked at {stub.Leftover}, which an earlier run of the tests made or changed. "
+                    + "So the failure may come from that and not from the stub. Delete it at the end of the test, or give each test a new temporary folder.",
                 _ => "it has no finished result there: the test host did not start or stopped early, or the test did not run again. See the lines above.",
             } + "\n");
         }
     }
 
+    /// <summary>막힌 곳을 허락하는 방법. 허락할 수 없는 일이면 비운다. <paramref name="allow"/>는 "속성=값"이다.</summary>
+    static string Permit(string? allow)
+    {
+        if (allow?.Split('=', 2) is not [var name, var value]) return "";
+        var here = name == ResultFormat.StubHosts && value.StartsWith("localhost", StringComparison.OrdinalIgnoreCase) || value.StartsWith("127.", StringComparison.Ordinal) || value.StartsWith("[::1]", StringComparison.Ordinal);
+        return name == ResultFormat.StubFolders
+            ? $" If the tests may read what is already there, put <{name}>{value}</{name}> in the test project file. Proofmark then gives each run its own copy of that folder and leaves the original alone, so name a small folder made for tests."
+            : $" If it is a PostgreSQL server or a port that the tests themselves listen on, put <{name}>{value}</{name}> in the test project file. Proofmark then gives each run its own copy of the database, so name only a server made for tests."
+            + (here ? " This computer's own address also reaches the databases and services you develop with; give the port of the one made for tests." : "");
+    }
+
     /// <summary>거부하지 못한 까닭의 이름. 리포트의 notRejected에 싣는다. <see cref="Explain"/>의 문장과 하나씩 짝이다.</summary>
     static string ReasonOf(StubEnd end) => end switch
     {
+        StubEnd.Changed => "changed",
         StubEnd.Passed => "passed",
         StubEnd.Threw => "threw",
         StubEnd.NotRepeated => "not-repeated",
         StubEnd.NoCase => "no-case",
         StubEnd.Cancelled => "cancelled",
+        StubEnd.Broken => "broken-stub",
+        StubEnd.Blocked => "blocked",
+        StubEnd.Leftover => "leftover",
         _ => "no-result",
     };
 
@@ -306,7 +338,8 @@ internal static class Report
         return new(NonEmptyString(Member(root, "id", JsonValueKind.String)), Build(root), RunId(root), happened, counterexample,
             OptionalString(root, "exception"), OptionalString(root, "replay"), OptionalString(root, "signature"), Flag(root, "stale"), seed,
             OptionalString(root, "codeHash"), Flag(root, "assertion"), root.TryGetProperty("reproduced", out _) && !Flag(root, "reproduced"), OptionalStrings(root, "covers"), OptionalString(root, "session"),
-            OptionalString(root, "stub"));
+            OptionalString(root, "stub"), OptionalString(root, "leftover"), Flag(root, "looked"),
+            root.TryGetProperty("round", out _) ? Member(root, "round", JsonValueKind.Number).GetInt32() : 0, OptionalStrings(root, "faults"), OptionalString(root, "blocked"), OptionalString(root, "allow"), OptionalStrings(root, "reached"), OptionalString(root, "changed"));
     }
 
     static (string Session, StubDeclaration Declaration) ReadStubs(JsonElement root)
@@ -355,7 +388,7 @@ internal static class Report
     /// "gates": "off"를 둔다.
     /// 항목의 필드 순서는 id, covers, verdict, stubs, notRejected, reproduced, counterexample, exception, replay, signature, stale, seed.
     /// stubs는 거부한 수와 전체 수이고 관문을 켠 판정에서 통과한 항목에만 있다. notRejected는 거부하지 못한 stub의 이름, 빌드 표지, 까닭
-    /// (<see cref="ReasonOf"/>), 까닭이 threw면 예외 형식이고 비면 없다(#226). covers는 ID 목록의 것을 그대로 옮기고
+    /// (<see cref="ReasonOf"/>), 까닭이 threw나 broken-stub이면 예외 형식, leftover면 앞 실행이 남긴 것의, changed면 바뀐 파일의 경로이고 비면 없다(#226). reached는 stub이 닿은, 테스트 프로젝트가 허락한 곳이고 비면 없다(#236). covers는 ID 목록의 것을 그대로 옮기고
     /// 판정과 관계없이 싣는다(Q425). 결과 파일의 covers는 모양만 검사하고 쓰지 않는다.
     /// 문자열은 따옴표, 역슬래시, 제어 문자, 짝 없는 서로게이트만 이스케이프한다. ID의 '+'나 한글은 그대로 둔다.
     /// </summary>
@@ -378,7 +411,10 @@ internal static class Report
                 List<string> notRejected = [.. stubs.Where(s => s.End != StubEnd.Rejected)
                     .Select(s => "        {\n          \"stub\": " + Quote(s.Stub) + (s.Variant is { } variant ? ",\n          \"variant\": " + Quote(variant) : "")
                         + ",\n          \"reason\": " + Quote(ReasonOf(s.End))
-                        + (s.End == StubEnd.Threw && s.Exception is { } thrown ? ",\n          \"exception\": " + Quote(thrown) : "") + "\n        }")];
+                        + (s.End is StubEnd.Threw or StubEnd.Broken && s.Exception is { } thrown ? ",\n          \"exception\": " + Quote(thrown) : "")
+                        + (s.End is StubEnd.Leftover or StubEnd.Changed ? ",\n          \"path\": " + Quote(s.Leftover!) : "")
+                        + (s.End == StubEnd.Blocked ? ",\n          \"attempt\": " + Quote(s.Leftover!) + (s.Exception is { } allow ? ",\n          \"allow\": " + Quote(allow) : "") : "") + "\n        }")];
+                if (evidence.ReachedBy(id) is { Count: > 0 } reached) fields.Add(Field("reached", Strings(reached)));
                 if (notRejected.Count > 0) fields.Add(Field("notRejected", "[\n" + string.Join(",\n", notRejected) + "\n      ]"));
             }
 

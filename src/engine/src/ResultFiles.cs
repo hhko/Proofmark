@@ -95,15 +95,9 @@ internal static class ResultFiles
     public static string? Session() =>
         Environment.GetEnvironmentVariable(ResultFormat.SessionVariable) is { } session && !string.IsNullOrWhiteSpace(session) ? session : null;
 
-    /// <summary>이 엔진이 stub 하나를 위해 새로 올린 문맥에 있으면 그 stub의 이름(<see cref="ResultFormat.StubContext"/>).</summary>
-    static readonly string? ContextStub =
-        System.Runtime.Loader.AssemblyLoadContext.GetLoadContext(typeof(ResultFiles).Assembly)?.Name is { } name && name.StartsWith(ResultFormat.StubContext, StringComparison.Ordinal)
-            ? name[ResultFormat.StubContext.Length..]
-            : null;
-
-    /// <summary>이 실행이 도는 엔진 stub의 이름(#226). 문맥이 정하지 않으면 환경 변수의 것이다. 변수가 없거나 비었거나 공백뿐이면 null(구현 실행)이고, 그 밖의 값은 다듬지 않는다.</summary>
+    /// <summary>이 실행이 도는 엔진 stub의 이름(#226). 변수가 없거나 비었거나 공백뿐이면 null(구현 실행)이고, 그 밖의 값은 다듬지 않는다.</summary>
     public static string? Stub() =>
-        ContextStub ?? (Environment.GetEnvironmentVariable(ResultFormat.StubVariable) is { } stub && !string.IsNullOrWhiteSpace(stub) ? stub : null);
+        Environment.GetEnvironmentVariable(ResultFormat.StubVariable) is { } stub && !string.IsNullOrWhiteSpace(stub) ? stub : null;
 
     public static byte[] ListBytes(PropertyOwner owner, string? session) => Json(writer =>
     {
@@ -169,7 +163,12 @@ internal static class ResultFiles
         writer.WriteString("build", owner.Build.ToString("D"));
         writer.WriteString("run", owner.Run.ToString("D"));
         if (session is not null) writer.WriteString("session", session);
-        if (Stub() is { } stub) writer.WriteString("stub", stub);
+        if (Stub() is { } stub)
+        {
+            writer.WriteString("stub", stub);
+            if (StubRun.Round is > 0 and var round) writer.WriteNumber("round", round);
+        }
+
         writer.WriteString("id", result.Id);
         if (result.Covers is { Count: > 0 } covers)
         {
@@ -182,6 +181,31 @@ internal static class ResultFiles
         if (result.CodeHash is { } codeHash) writer.WriteString("codeHash", codeHash);
         if (result.Assertion) writer.WriteBoolean("assertion", true);
         if (result.NotReproduced) writer.WriteBoolean("reproduced", false);
+        // stub 실행이 앞 실행이 디스크에 남긴 것을 보았다. 리포트는 이 실패를 거부로 세지 않는다(#226). looked는 이 property가 보았다는 뜻이다.
+        if (result.Outcome != PropertyResult.Started && DiskTrace.Leftover is { } leftover) writer.WriteString("leftover", StubRun.SightOf(result.Id)?.Leftover ?? leftover);
+        // 바깥 상태에 닿으려다 막혔다. 막혀서 난 실패일 수 있으므로 거부가 아니다.
+        if (result.Outcome != PropertyResult.Started && Stub() is not null && OutsideGuard.Blocked is { } blocked) {
+            var sight = StubRun.SightOf(result.Id);
+            writer.WriteString("blocked", sight?.Blocked ?? blocked);
+            if ((sight?.Blocked is null ? OutsideGuard.BlockedPlace : sight.Place) is { } place) writer.WriteString("allow", place);
+        }
+
+        if (result.Outcome != PropertyResult.Started && Stub() is not null && StubRun.PlacesOf(result.Id) is { Count: > 0 } places)
+        {
+            writer.WriteStartArray("reached");
+            foreach (var place in places) writer.WriteStringValue(place);
+            writer.WriteEndArray();
+        }
+
+        if (StubRun.SightOf(result.Id) is { Looked: true }) writer.WriteBoolean("looked", true);
+        // 런타임이 코드를 불러오거나 컴파일하지 못했다. 구현 실행의 것과 견주어, stub에서만 났으면 stub이 잘못 만들어진 것이다.
+        if (session is not null && StubRun.FaultsOf(result.Id) is { Count: > 0 } faults)
+        {
+            writer.WriteStartArray("faults");
+            foreach (var fault in faults) writer.WriteStringValue(fault);
+            writer.WriteEndArray();
+        }
+
         if (result.Counterexample is { } values)
         {
             writer.WriteStartArray("counterexample");

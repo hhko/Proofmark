@@ -8,7 +8,7 @@ using System.Text;
 namespace Proofmark.Cli;
 
 /// <summary>
-/// 어셈블리 이미지 하나에서 메서드 본문 일부만 바꾼 새 이미지를 만든다(#226, <see cref="EngineStubs"/>가 쓴다). 형식은 ECMA-335 II.22~II.25이고 읽기는 SDK의
+/// 어셈블리 이미지 하나에서 메서드 본문 일부만 바꾼 새 이미지를 만든다(#226, <see cref="EngineStubs"/>와 <see cref="DiskProbe"/>가 쓴다). 형식은 ECMA-335 II.22~II.25이고 읽기는 SDK의
 /// System.Reflection.Metadata로 한다.
 /// 원래의 바이트는 거의 그대로 둔다: 새 본문과 새 메타데이터를 담은 절 하나를 뒤에 붙이고, 헤더가 그것을 가리키게 한다. 메타데이터에는 행을 테이블 끝에만
 /// 더하므로(더하는 테이블은 모두 정렬이 필요 없는 것이다) 있던 토큰, 힙의 오프셋, 바꾸지 않은 본문, 리소스, 상수 데이터가 모두 제자리에 있다. MetadataBuilder로
@@ -63,7 +63,11 @@ internal sealed class StubImage
     readonly Dictionary<string, int> added = [with(StringComparer.Ordinal)];
     readonly List<byte> newStrings = [];
     readonly List<byte> newBlobs = [];
-    readonly List<(int Method, byte[] Code, int Locals)> bodies = [];
+    readonly List<byte> newUserStrings = [];
+    readonly Dictionary<string, int> userStrings = [with(StringComparer.Ordinal)];
+    readonly List<(int Method, byte[] Code, int Locals, int Stack)> bodies = [];
+    readonly List<(int Offset, byte[] Operation, int Token)> patches = [];
+    int holder;
 
     public StubImage(byte[] image, PEReader pe)
     {
@@ -96,7 +100,7 @@ internal sealed class StubImage
     /// <summary>메서드 본문을 바꾼다. <paramref name="locals"/>는 지역 변수의 서명 blob이고, 비면 지역 변수가 없다. 지역 변수는 기본값으로 시작한다.</summary>
     public void Replace(MethodDefinitionHandle method, byte[] code, byte[] locals)
     {
-        bodies.Add((MetadataTokens.GetRowNumber(method), code, locals.Length == 0 ? 0 : Row(17, [Blob(locals)])));
+        bodies.Add((MetadataTokens.GetRowNumber(method), code, locals.Length == 0 ? 0 : Row(17, [Blob(locals)]), 8));
         // 런타임이 async를 맡는 메서드(MethodImplAttributes.Async)의 본문은 Task가 아니라 그 값을 돌려준다. 새 본문은 늘 Task를 돌려주므로 표시를 지운다.
         rows[6][MetadataTokens.GetRowNumber(method) - 1][1] &= ~0x2000u;
     }
@@ -120,6 +124,39 @@ internal sealed class StubImage
     public int MemberRef(int parent, string name, ReadOnlySpan<byte> signature) => Row(10, [Code("MP", parent), String(name), Blob(signature)]);
 
     public int MethodSpec(int memberRef, ReadOnlySpan<byte> instantiation) => Row(43, [Code("MD", memberRef), Blob(instantiation)]);
+
+    /// <summary>정적 메서드를 더하고 그 토큰을 돌려준다. 더한 메서드는 모두 새 형식 하나에 있다.</summary>
+    public int AddMethod(string name, ReadOnlySpan<byte> signature, byte[] code, int stack, byte[]? locals = null)
+    {
+        // 형식의 메서드는 제 시작부터 다음 형식의 시작까지이므로, 마지막에 더한 형식이 마지막에 더한 메서드를 모두 갖는다.
+        if (holder == 0) holder = Row(2, [0x180, String("<ProofmarkDisk>"), 0, Code("TD", CoreTypeRef("System", "Object")), (uint)rows[4].Count + 1, (uint)rows[6].Count + 1]);
+        rows[6].Add([0, 0, 0x93, String(name), Blob(signature), (uint)rows[8].Count + 1]);
+        bodies.Add((rows[6].Count, code, locals is { Length: > 0 } ? Row(17, [Blob(locals)]) : 0, stack));
+        return 6 << 24 | rows[6].Count;
+    }
+
+    /// <summary>ldstr에 쓸 문자열의 토큰.</summary>
+    public int UserString(string text)
+    {
+        if (userStrings.TryGetValue(text, out var token)) return token;
+        if (streams.All(s => s.Name != "#US")) streams.Add(("#US", [0, 0, 0, 0]));
+        token = 0x70 << 24 | (HeapSize("#US") + newUserStrings.Count);
+        var bytes = Encoding.Unicode.GetBytes(text);
+        var length = new BlobBuilder();
+        length.WriteCompressedInteger(bytes.Length + 1);
+        newUserStrings.AddRange([.. length.ToArray(), .. bytes, 0]);
+        return userStrings[text] = token;
+    }
+
+    /// <summary>본문의 한 자리(RVA)에서 명령의 바이트와 토큰을 같은 길이로 바꾼다.</summary>
+    public void Patch(int rva, byte[] operation, int token) => patches.Add((OffsetOf(rva), operation, token));
+
+    /// <summary>RVA가 가리키는 원래 이미지의 파일 오프셋.</summary>
+    public int OffsetOf(int rva)
+    {
+        var section = headers.SectionHeaders[headers.GetContainingSectionIndex(rva)];
+        return rva - section.VirtualAddress + section.PointerToRawData;
+    }
 
     /// <summary>행 하나를 테이블 끝에 더하고 그 토큰을 돌려준다. 같은 행을 이미 더했으면 그것을 쓴다.</summary>
     int Row(int table, uint[] values)
@@ -245,12 +282,12 @@ internal sealed class StubImage
 
         // 새 절: 본문(fat 형식, II.25.4.3)이 앞이고 메타데이터가 뒤다.
         var section = new BlobBuilder();
-        foreach (var (method, code, locals) in bodies)
+        foreach (var (method, code, locals, stack) in bodies)
         {
             section.Align(4);
             rows[6][method - 1][0] = (uint)(sectionRva + section.Count);
             section.WriteUInt16(0x3013); // 머리의 크기 3(4바이트 단위), InitLocals, fat
-            section.WriteUInt16(8);
+            section.WriteUInt16((ushort)stack);
             section.WriteInt32(code.Length);
             section.WriteInt32(locals);
             section.WriteBytes(code);
@@ -273,6 +310,11 @@ internal sealed class StubImage
         original.AsSpan(0, pe.SizeOfHeaders).CopyTo(image);
         original.AsSpan(pe.SizeOfHeaders).CopyTo(image.AsSpan(headerSize));
         section.ToArray().CopyTo(image, rawStart);
+        foreach (var (offset, operation, token) in patches)
+        {
+            operation.CopyTo(image, offset + shift);
+            BinaryPrimitives.WriteInt32LittleEndian(image.AsSpan(offset + shift + operation.Length), token);
+        }
 
         void Put(int offset, int value) => BinaryPrimitives.WriteInt32LittleEndian(image.AsSpan(offset), value);
         void Move(int offset)
@@ -312,10 +354,12 @@ internal sealed class StubImage
     {
         while (newStrings.Count % 4 != 0) newStrings.Add(0);
         while (newBlobs.Count % 4 != 0) newBlobs.Add(0);
+        while (newUserStrings.Count % 4 != 0) newUserStrings.Add(0);
         List<(string Name, byte[] Bytes)> written = [.. streams.Select(s => s.Name switch
         {
             "#Strings" => (s.Name, [.. s.Bytes, .. newStrings]),
             "#Blob" => (s.Name, [.. s.Bytes, .. newBlobs]),
+            "#US" => (s.Name, [.. s.Bytes, .. newUserStrings]),
             _ => s,
         })];
         int Size(string name) => written.FirstOrDefault(s => s.Name == name).Bytes?.Length ?? 0;

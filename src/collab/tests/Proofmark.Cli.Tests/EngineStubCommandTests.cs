@@ -35,8 +35,15 @@ public sealed class EngineStubCommandTests
     const string Inside = "Shop.Tests.Inside";
     const string Cached = "Shop.Tests.Cached";
 
-    /// <summary>Sum이 stub 위에서 돌면 이 폴더에 제 프로세스 ID의 파일을 만든다. stub 실행에 쓴 테스트 호스트의 수를 센다.</summary>
-    const string HostsVariable = "SHOP_STUB_HOSTS";
+    /// <summary>
+    /// stub 실행의 흔적을 남길 폴더(StubTrace). 몇 property는 제품의 답(0이면 default, -1이면 negative)으로 지금 도는 stub을 알아보고 (답, 프로세스 ID, property)를 파일
+    /// 이름으로 남긴다. 테스트 앱의 모듈 초기화는 이 폴더의 잠금 파일을 배타적으로 열어 ProcessExit까지 쥔다. 모듈 초기화는 그 앱의 어떤 사용자 코드(정적 생성자,
+    /// AssemblyInitialize, 픽스처, property)보다 먼저 돌므로, 두 프로세스의 사용자 코드가 시간이 겹치면 늦은 쪽이 잠금을 열지 못하고 overlap 파일을 남긴다. 시각을 견주지 않는다.
+    /// </summary>
+    const string TraceVariable = "SHOP_STUB_TRACE";
+
+    /// <summary>Shop 테스트 앱의 이름. 프로세스 이름(apphost)이 되므로, 다른 테스트의 앱과 섞이지 않게 이 테스트에만 쓴다.</summary>
+    const string ShopApp = "ShopStubCheck";
 
     /// <summary>
     /// stub 없이, red 기록 없이 구현을 한 번 돌린다. 판정마다 엔진이 stub(default, negative)을 만들어 다시 돌리므로:
@@ -47,8 +54,11 @@ public sealed class EngineStubCommandTests
     /// <item>제품에 닿지 않는 property(OwnArithmetic), 배포한 파일이 있는지만 단언하는 property(DeployedFile, #191), stub의 빈 문자열에 준비 코드가 던지는
     /// property(SetupThrows), 테스트 프로젝트 안의 구현을 부르는 property(Inside, #143)는 아무 stub도 거부하지 못한다. 리포트와 표준 오류는 까닭을 가른다:
     /// SetupThrows는 단언 전에 FormatException으로 끝났고(threw), 나머지는 stub에서 통과했다(passed).</item>
-    /// <item>stub이 둘이어도 이 테스트 앱에 더 띄운 테스트 호스트는 하나다(비용). 그래도 stub마다 따로 판정한다: 앞 stub의 답을 정적 필드에 담아 두는
-    /// property(Cached)는 default만 거부하고 negative는 거부하지 못한다. 앞 stub의 값이 남아 negative도 "거부"하면 틀린 증명됨이 나온다.</item>
+    /// <item>stub마다 따로 판정한다: 앞 stub의 답을 정적 필드에 담아 두는 property(Cached)는 default만 거부하고 negative는 거부하지 못한다. 앞 stub의 값이 남아
+    /// negative도 "거부"하면 틀린 증명됨이 나온다.</item>
+    /// <item>서로 다른 stub의 property는 서로 다른 프로세스에서 돈다. 프로세스 수는 stub 수(2)를 넘지 않는다: 흔적을 남기는 property가 넷이어도 늘지 않는다.
+    /// 서로 다른 프로세스의 사용자 코드(모듈 초기화부터)는 시간이 겹치지 않는다(<see cref="TraceVariable"/>의 잠금 파일). 수단(미리 띄우기, 한 호스트 등)은 보지 않는다.</item>
+    /// <item>CLI가 끝나면 이 테스트 앱의 프로세스가 남지 않는다(미리 띄운 것 포함).</item>
     /// <item>배포한 파일을 읽어 쓰는 property(UsesFile)는 stub 실행에서도 그 파일을 본다. 못 보면 없는 파일의 예외라 거부가 아니고, 올바른 사용자가 막힌다.</item>
     /// <item>커밋한 옛 red 기록(NonNegative의 것)은 증명하지 않고, --record는 아무것도 쓰지 않는다. 판정은 --record가 있든 없든, 다시 돌려도 같다.</item>
     /// <item>사용자의 빌드 출력에 있는 제품 어셈블리는 바이트 그대로다.</item>
@@ -69,9 +79,9 @@ public sealed class EngineStubCommandTests
                 $$"""{"format": 1, "id": "{{NonNegative}}", "codeHash": "0123456789abcdef", "replay": "pm1-planted"}""" + "\n");
             var planted = Snapshot(Path.Combine(tests, ".proofmark"));
 
-            var hosts = Directory.CreateDirectory(Path.Combine(root.FullName, "stub-hosts"));
+            var trace = Directory.CreateDirectory(Path.Combine(root.FullName, "stub-trace"));
             CliRun first = null!;
-            WithVariable(HostsVariable, hosts.FullName, () => first = RunCli("test", "--record", "--", "--project", tests));
+            WithVariable(TraceVariable, trace.FullName, () => first = RunCli("test", "--record", "--", "--project", tests));
 
             CollectionAssert.AreEquivalent(new[] { Sum, Basket, NonNegative, Own, DeployedFile, UsesFile, SetupThrows, Inside, Cached }, first.Ids, first.Stdout + first.Stderr);
             Assert.AreEqual(2, first.ExitCode, first.Stdout + first.Stderr);
@@ -101,7 +111,8 @@ public sealed class EngineStubCommandTests
             Assert.AreEqual((1, 2), RejectionTests.Counts(first, Cached), first.Stdout);
             CollectionAssert.AreEqual(new[] { EngineStubs.Negative }, RejectionTests.NotRejected(first, Cached).Select(n => n.Stub).ToArray(), first.Stdout);
             RejectionTests.AssertPassedThere(first, Cached, EngineStubs.Negative);
-            Assert.HasCount(1, Directory.GetFiles(hosts.FullName), "The two stubs ran in one more test host for this test app:\n" + string.Join("\n", Directory.GetFiles(hosts.FullName)));
+            AssertStubProcesses(trace.FullName, stubs: 2);
+            AssertNoProcessLeft(ShopApp, root.FullName, SessionOf(first.Stdout), "after proofmark test ended");
 
             Assert.IsFalse(first.Properties.Any(p => p.GetProperty("verdict").GetString() == "failed"), "A failure in a stub run is no failure of the run.\n" + first.Stdout);
             foreach (var entry in first.Properties) Assert.IsFalse(entry.TryGetProperty("red", out _), "The report has no red field:\n" + first.Stdout);
@@ -115,11 +126,75 @@ public sealed class EngineStubCommandTests
             Assert.AreEqual(2, again.ExitCode, again.Stderr);
             Assert.AreEqual(Judgements(first), Judgements(again), "The same build gives the same stubs and the same verdicts, with or without --record.");
             AssertOutputIsTheBuild(tests, "Debug", "Shop.Pricing", "Shop.Domain");
+            AssertNoProcessLeft(ShopApp, root.FullName, SessionOf(again.Stdout), "after proofmark test --no-build ended");
         }
         finally
         {
             Delete(root);
         }
+    }
+
+    /// <summary>
+    /// StubTrace가 남긴 흔적으로 stub 실행의 프로세스를 본다: 겹친 사용자 코드가 없고(overlap 파일 없음), 두 stub이 모두 돌았고, 서로 다른 stub은 서로 다른 프로세스이고,
+    /// 프로세스 수는 stub 수를 넘지 않는다. 흔적을 남긴 property가 stub 수보다 많아야 "property 수에 따라 늘지 않는다"를 잴 수 있다.
+    /// </summary>
+    static void AssertStubProcesses(string trace, int stubs)
+    {
+        List<string> files = [.. Directory.GetFiles(trace).Select(f => Path.GetFileName(f)).Order(StringComparer.Ordinal)];
+        var shown = string.Join("\n", files);
+        Assert.IsEmpty(files.Where(f => f.StartsWith("overlap", StringComparison.Ordinal)).ToList(), "User code of two processes overlapped in time:\n" + shown);
+        List<(string Answer, string Process, string Property)> notes =
+            [.. files.Where(f => f.EndsWith(".note", StringComparison.Ordinal)).Select(f => f[..^".note".Length].Split('_')).Select(p => (p[0], p[1], p[2]))];
+        CollectionAssert.AreEquivalent(new[] { "0", "-1" }, notes.Select(n => n.Answer).Distinct().ToArray(), "Precondition: both stubs ran the noting properties.\n" + shown);
+        Assert.IsGreaterThan(stubs, notes.Select(n => n.Property).Distinct().Count(), "Precondition: more noting properties than stubs.\n" + shown);
+        var byStub = notes.GroupBy(n => n.Answer).ToDictionary(g => g.Key, g => g.Select(n => n.Process).ToHashSet());
+        Assert.IsFalse(byStub["0"].Overlaps(byStub["-1"]), "Properties of two stubs ran in one process:\n" + shown);
+        Assert.IsLessThanOrEqualTo(stubs, notes.Select(n => n.Process).Distinct().Count(), "No more processes than stubs, whatever the number of properties:\n" + shown);
+    }
+
+    /// <summary>
+    /// 이번 실행이 띄운 그 이름의 프로세스(테스트 앱의 apphost)가 남지 않았다. 실행 파일이 이 테스트의 저장소(<paramref name="root"/>)나 그 세션의 stub 작업 폴더
+    /// (임시 폴더의 proofmark-stubs-세션) 아래에 있는 것만 센다. 다른 곳(다른 사본, 다른 세션)에서 도는 같은 이름의 앱은 세지 않는다. 경로를 읽을 수 없는 프로세스도 세지
+    /// 않는다. 끝나는 중인 프로세스를 위해 10초까지 기다린다. 앱을 dotnet exec로 띄우면 이름이 dotnet이라 보이지 않는다(초안 밖 가정: MTP 앱은 apphost로 돈다).
+    /// </summary>
+    static void AssertNoProcessLeft(string app, string root, string session, string when)
+    {
+        string[] folders = [Path.GetFullPath(root), Path.GetFullPath(Path.Combine(Path.GetTempPath(), "proofmark-stubs-" + session))];
+        var clock = Stopwatch.StartNew();
+        while (true)
+        {
+            List<string> left = [];
+            foreach (var process in System.Diagnostics.Process.GetProcessesByName(app))
+            {
+                using (process)
+                {
+                    string? path;
+                    try
+                    {
+                        path = process.MainModule?.FileName;
+                    }
+                    catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException)
+                    {
+                        path = null;
+                    }
+
+                    if (path is not null && folders.Any(folder => path.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)))
+                        left.Add($"{process.Id} {path}");
+                }
+            }
+
+            if (left.Count == 0) return;
+            if (clock.Elapsed > TimeSpan.FromSeconds(10)) Assert.Fail($"Processes of {app} are left {when}:\n{string.Join("\n", left)}");
+            Thread.Sleep(250);
+        }
+    }
+
+    /// <summary>CLI 출력에서 세션: 리포트의 "session" 값이나 표준 오류의 "proofmark: session …;" 줄.</summary>
+    static string SessionOf(string output)
+    {
+        var match = System.Text.RegularExpressions.Regex.Match(output, "\"session\": \"([0-9a-f]+)\"|proofmark: session ([0-9a-f]+);");
+        Assert.IsTrue(match.Success, "The output names its session:\n" + output);
+        return match.Groups[1].Success ? match.Groups[1].Value : match.Groups[2].Value;
     }
 
     /// <summary>항목마다 판정, stubs, notRejected를 한 줄로. 세션 말고는 바뀌지 않아야 하는 것이다.</summary>
@@ -160,7 +235,49 @@ public sealed class EngineStubCommandTests
         Write(root, "tests/Shop.Tests/Shop.Tests.csproj", TestProject("""
                 <ProjectReference Include="../../src/Shop.Domain/Shop.Domain.csproj" />
                 <None Update="prices.txt" CopyToOutputDirectory="PreserveNewest" />
-            """));
+            """, properties: $"<AssemblyName>{ShopApp}</AssemblyName>"));
+        Write(root, "tests/Shop.Tests/StubTrace.cs", """
+            using System.Globalization;
+            using System.IO;
+            using System.Runtime.CompilerServices;
+            using Shop;
+
+            namespace Shop.Tests;
+
+            /// SHOP_STUB_TRACE가 있으면 stub 실행의 흔적을 남긴다. 모듈 초기화가 잠금 파일을 배타적으로 열어 ProcessExit까지 쥔다. 열지 못하면 다른 프로세스의
+            /// 사용자 코드가 아직 돌고 있다는 뜻이므로 overlap 파일을 남긴다.
+            public static class StubTrace
+            {
+                static FileStream? held;
+
+                static string? Folder => Environment.GetEnvironmentVariable("SHOP_STUB_TRACE") is { Length: > 0 } folder ? folder : null;
+
+                static string Me => Environment.ProcessId.ToString(CultureInfo.InvariantCulture);
+
+                [ModuleInitializer]
+                internal static void Hold()
+                {
+                    if (Folder is not { } folder) return;
+                    try
+                    {
+                        held = new FileStream(Path.Combine(folder, "user-code.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                        AppDomain.CurrentDomain.ProcessExit += (_, _) => held?.Dispose();
+                    }
+                    catch (IOException)
+                    {
+                        File.WriteAllText(Path.Combine(folder, "overlap_" + Me), "user code started while another process held the lock");
+                    }
+                }
+
+                /// 제품이 stub이면(1 + 1이 2가 아니면) (답, 프로세스, property)를 남긴다.
+                public static void Note(string property)
+                {
+                    var answer = Pricing.Add(1, 1);
+                    if (Folder is { } folder && answer != 2)
+                        File.WriteAllText(Path.Combine(folder, answer.ToString(CultureInfo.InvariantCulture) + "_" + Me + "_" + property + ".note"), "");
+                }
+            }
+            """);
         Write(root, "tests/Shop.Tests/prices.txt", "12");
         Write(root, "tests/Shop.Tests/Inside.cs", """
             namespace Shop.Tests;
@@ -191,8 +308,7 @@ public sealed class EngineStubCommandTests
                 {
                     var a = d.Draw(Gen.Int(1, 100));
                     var b = d.Draw(Gen.Int(1, 100));
-                    if (Environment.GetEnvironmentVariable("SHOP_STUB_HOSTS") is { Length: > 0 } hosts && Pricing.Add(1, 1) != 2)
-                        File.WriteAllText(Path.Combine(hosts, Environment.ProcessId.ToString(CultureInfo.InvariantCulture) + ".pid"), "stub");
+                    StubTrace.Note("Sum");
                     Assert.AreEqual(a + b, Pricing.Add(a, b));
                 });
 
@@ -209,6 +325,7 @@ public sealed class EngineStubCommandTests
                 {
                     var a = d.Draw(Gen.Int(1, 100));
                     var b = d.Draw(Gen.Int(1, 100));
+                    StubTrace.Note("Basket");
                     Assert.AreEqual(a + b, new Basket(a, b).Sum);
                 });
 
@@ -217,6 +334,7 @@ public sealed class EngineStubCommandTests
                 {
                     var a = d.Draw(Gen.Int(0, 100));
                     var b = d.Draw(Gen.Int(0, 100));
+                    StubTrace.Note("NonNegative");
                     Assert.IsTrue(Pricing.Add(a, b) >= 0);
                 });
 
@@ -241,6 +359,7 @@ public sealed class EngineStubCommandTests
                 {
                     var a = d.Draw(Gen.Int(1, 100));
                     var price = int.Parse(File.ReadAllText(Prices).Trim(), CultureInfo.InvariantCulture);
+                    StubTrace.Note("UsesFile");
                     Assert.AreEqual(price + a, Pricing.Add(price, a));
                 });
 
@@ -265,6 +384,9 @@ public sealed class EngineStubCommandTests
 
     // ---- B. 메서드의 여러 모양, 공용 테스트 라이브러리, Debug와 Release, 끊긴 실행 ----
 
+    /// <summary>Bank 테스트 앱의 이름. 프로세스 이름(apphost)이 되므로 이 테스트에만 쓴다.</summary>
+    const string BankApp = "BankStubCheck";
+
     static readonly string[] BankIds =
         ["Bank.Tests.Deposit", "Bank.Tests.Fee", "Bank.Tests.Interest", "Bank.Tests.Larger", "Bank.Tests.Rate", "Bank.Tests.Money", "Bank.Tests.Point", "Bank.Tests.Minimum"];
 
@@ -275,7 +397,8 @@ public sealed class EngineStubCommandTests
     /// <list type="number">
     /// <item>Debug: 모두 증명됨(2개 가운데 2개), 0. stub에서 실패하는 보통 테스트(Fee_of_100_is_10)가 있어도 0이다. .proofmark/를 만들지 않는다.</item>
     /// <item>Release: 같다. Debug에서 얻은 것이 아무것도 없으므로 구성을 바꿔도 낡을 것이 없다(#220).</item>
-    /// <item>stub 실행 도중에 프로세스 트리를 끊는다(취소). 빌드 출력의 제품 어셈블리는 바이트 그대로다.</item>
+    /// <item>stub 실행 도중에 프로세스 트리를 끊는다(취소). 빌드 출력의 제품 어셈블리는 바이트 그대로이고, 이 앱의 프로세스(미리 띄운 것 포함)가 남지 않는다.
+    /// CLI 프로세스 하나만 끊는 경우는 보지 않는다: 그때는 돌던 stub의 프로세스도 남으므로 무엇을 기대할지 정하지 않았다.</item>
     /// <item>끊은 뒤 다시(--no-build): 1과 같은 판정, 0. 끊긴 실행이 남긴 것이 판정을 바꾸지 않는다.</item>
     /// </list>
     /// dotnet test가 네 번 돈다(빌드 둘).
@@ -292,6 +415,7 @@ public sealed class EngineStubCommandTests
             var debug = RunCli("test", "--", "--project", tests);
 
             AssertAllProven(debug, "Debug");
+            AssertNoProcessLeft(BankApp, root.FullName, SessionOf(debug.Stdout), "after proofmark test ended");
             Assert.IsFalse(Directory.Exists(Path.Combine(tests, ".proofmark")), "Nothing is recorded.");
             AssertOutputIsTheBuild(tests, "Debug", "Bank", "Bank.Testing", "Bank.Gens");
 
@@ -303,6 +427,7 @@ public sealed class EngineStubCommandTests
             var marker = Path.Combine(root.FullName, "hung-in-a-stub-run");
             var output = Interrupt(tests, marker);
             Assert.IsTrue(File.Exists(marker), "Precondition: a stub run reached the property and hung there.\n" + output);
+            AssertNoProcessLeft(BankApp, root.FullName, SessionOf(output), "after the process tree of the CLI was killed in a stub run");
             AssertOutputIsTheBuild(tests, "Debug", "Bank", "Bank.Testing", "Bank.Gens");
 
             var after = RunCli("test", "--", "--project", tests, "--no-build");
@@ -434,7 +559,7 @@ public sealed class EngineStubCommandTests
                 <ProjectReference Include="../../src/Bank/Bank.csproj" />
                 <ProjectReference Include="../Bank.Testing/Bank.Testing.csproj" />
                 <ProjectReference Include="../Bank.Gens/Bank.Gens.csproj" />
-            """));
+            """, properties: $"<AssemblyName>{BankApp}</AssemblyName>"));
         Write(root, "tests/Bank.Tests/BankProperties.cs", """
             using System.IO;
             using Bank;
@@ -600,6 +725,639 @@ public sealed class EngineStubCommandTests
         }
     }
 
+    // ---- D. 프로세스 전체의 상태 ----
+
+    const string Plain = "Leak.Tests.Plain";
+
+    /// <summary>앞 stub의 흔적이 남는 길마다 property 하나. 길은 서로 다르고, 형식이나 메서드 이름의 목록으로 가려내기 어렵다. 열은 (ID, 길).</summary>
+    static readonly (string Id, string Path)[] Traces =
+    [
+        ("Leak.Tests.ContextFirst", "AppContext.SetData called by reflection on a string name; the first answer is kept"),
+        ("Leak.Tests.VariableFirst", "Environment.SetEnvironmentVariable called by reflection on a string name; the first answer is kept"),
+        ("Leak.Tests.ContextLast", "AppContext.SetData called by reflection; the answer never falls below the highest so far"),
+        ("Leak.Tests.Interned", "string.Intern, no reflection; whether a zero was seen before"),
+    ];
+
+    /// <summary>
+    /// .NET이 프로세스에 하나씩 두는 상태(AppContext, 환경 변수, intern 풀)로 앞 stub의 답이 뒤 stub에 닿을 수 있어도 틀린 증명됨이 나오지 않는다. stub을 어떻게
+    /// 돌리는지는 보지 않는다. 아래 property는 모두 이름 목록에 걸리기 어려운 길(문자열 이름의 리플렉션, string.Intern)로 답을 남기고, 길이 서로 달라 목록에 이름 하나를
+    /// 더해서는 모두 막지 못한다.
+    /// <list type="bullet">
+    /// <item>각 property는 default(0)를 단언으로 거부하고, negative(-1)는 홀로 돌면 거부하지 못한다. default의 흔적이 남으면 negative에서도 단언이 실패해 2개 가운데 2개를
+    /// "거부"하고 틀린 증명됨이 된다. 맞는 판정은 증명 아님, 2개 가운데 1개, notRejected의 negative(까닭 passed)다.</item>
+    /// <item>ContextLast는 가장 큰 답을 남기므로 같은 값으로 다시 돌려도 다시 실패한다(다시 실패하는지 보는 반복에 걸리지 않는다).</item>
+    /// <item>ContextLast와 Interned는 흔적이 틀린 답에서만 단언에 닿는다. 구현의 답(양수)으로 돌리면 흔적이 있어도 통과하므로, 구현을 다시 돌려 흔적을 찾는 확인으로는
+    /// 잡히지 않는다.</item>
+    /// <item>흔적이 없는 property(Plain)는 그대로 증명된다(2개 가운데 2개).</item>
+    /// </list>
+    /// dotnet test가 한 번 돈다.
+    /// </summary>
+    [TestMethod]
+    [Timeout(900_000, CooperativeCancellation = true)]
+    public void Process_wide_traces_of_an_earlier_stub_never_prove_a_later_one()
+    {
+        var root = Directory.CreateTempSubdirectory("proofmark-engine-stubs-");
+        try
+        {
+            Common(root.FullName);
+            Write(root.FullName, "src/Leak/Leak.csproj", Library());
+            Write(root.FullName, "src/Leak/Calc.cs", """
+                namespace Leak;
+
+                public static class Calc
+                {
+                    public static int Add(int a, int b) => a + b;
+                }
+                """);
+            Write(root.FullName, "tests/Leak.Tests/Leak.Tests.csproj", TestProject("""<ProjectReference Include="../../src/Leak/Leak.csproj" />"""));
+            Write(root.FullName, "tests/Leak.Tests/Shared.cs", """
+                using System.Reflection;
+
+                namespace Leak.Tests;
+
+                /// 프로세스에 하나뿐인 상태를 이름 목록에 걸리지 않게 쓴다: 형식과 메서드를 문자열로 찾아 부르거나(리플렉션), 목록에 없는 string.Intern을 쓴다.
+                public static class Shared
+                {
+                    static readonly Type Context = Type.GetType("System.AppContext", throwOnError: true)!;
+                    static readonly Type Machine = Type.GetType("System.Environment", throwOnError: true)!;
+
+                    public static int? Get(string key) => (int?)Context.GetMethod("GetData", [typeof(string)])!.Invoke(null, [key]);
+
+                    public static void Set(string key, int value) => Context.GetMethod("SetData", [typeof(string), typeof(object)])!.Invoke(null, [key, value]);
+
+                    public static string? Variable(string name) => (string?)Machine.GetMethod("GetEnvironmentVariable", [typeof(string)])!.Invoke(null, [name]);
+
+                    public static void SetVariable(string name, string value) => Machine.GetMethod("SetEnvironmentVariable", [typeof(string), typeof(string)])!.Invoke(null, [name, value]);
+
+                    /// 이 글자가 이미 intern 풀에 있었는가. 없었으면 넣는다.
+                    public static bool Seen(string text)
+                    {
+                        var fresh = new string(text.AsSpan());
+                        return !ReferenceEquals(string.Intern(fresh), fresh);
+                    }
+                }
+                """);
+            Write(root.FullName, "tests/Leak.Tests/LeakProperties.cs", """
+                using System.Globalization;
+                using Leak;
+                using Microsoft.VisualStudio.TestTools.UnitTesting;
+                using Proofmark;
+
+                namespace Leak.Tests;
+
+                [TestClass]
+                public sealed class LeakProperties
+                {
+                    static bool? zeroSeen;
+
+                    [TestMethod, Proposition(Id = "Leak.Tests.Plain")]
+                    public void Plain() => Prop.Check(d =>
+                    {
+                        var a = d.Draw(Gen.Int(1, 100));
+                        var b = d.Draw(Gen.Int(1, 100));
+                        Assert.AreEqual(a + b, Calc.Add(a, b));
+                    });
+
+                    [TestMethod, Proposition(Id = "Leak.Tests.ContextFirst")]
+                    public void Context_first() => Prop.Check(d =>
+                    {
+                        var a = d.Draw(Gen.Int(1, 100));
+                        var now = Calc.Add(1, 1);
+                        var first = Shared.Get("leak-context-first") ?? now;
+                        Shared.Set("leak-context-first", first);
+                        Assert.AreNotEqual(0, now, "not zero");
+                        Assert.AreEqual(first, now, $"the same answer every time ({a})");
+                    });
+
+                    [TestMethod, Proposition(Id = "Leak.Tests.VariableFirst")]
+                    public void Variable_first() => Prop.Check(d =>
+                    {
+                        var a = d.Draw(Gen.Int(1, 100));
+                        var now = Calc.Add(1, 1);
+                        var first = Shared.Variable("LEAK_VARIABLE_FIRST") is { Length: > 0 } kept ? int.Parse(kept, CultureInfo.InvariantCulture) : now;
+                        Shared.SetVariable("LEAK_VARIABLE_FIRST", first.ToString(CultureInfo.InvariantCulture));
+                        Assert.AreNotEqual(0, now, "not zero");
+                        Assert.AreEqual(first, now, $"the same answer every time ({a})");
+                    });
+
+                    [TestMethod, Proposition(Id = "Leak.Tests.ContextLast")]
+                    public void Context_last() => Prop.Check(d =>
+                    {
+                        var a = d.Draw(Gen.Int(1, 100));
+                        var now = Calc.Add(1, 1);
+                        var highest = Shared.Get("leak-context-highest");
+                        Shared.Set("leak-context-highest", Math.Max(highest ?? now, now));
+                        Assert.AreNotEqual(0, now, "not zero");
+                        Assert.IsTrue(highest is null || now >= highest.Value, $"the answer never falls below the highest one so far ({a})");
+                    });
+
+                    [TestMethod, Proposition(Id = "Leak.Tests.Interned")]
+                    public void Interned() => Prop.Check(d =>
+                    {
+                        var a = d.Draw(Gen.Int(1, 100));
+                        var now = Calc.Add(1, 1);
+                        var zero = "leak-intern:" + 0.ToString(CultureInfo.InvariantCulture);
+                        if (now == 0) Shared.Seen(zero);
+                        zeroSeen ??= Shared.Seen(zero);
+                        Assert.AreNotEqual(0, now, "not zero");
+                        Assert.IsFalse(now < 0 && zeroSeen.Value, $"no zero was seen before a negative answer ({a})");
+                    });
+                }
+                """);
+
+            var run = RunCli("test", "--", "--project", Path.Combine(root.FullName, "tests", "Leak.Tests"));
+
+            CollectionAssert.AreEquivalent(new[] { Plain }.Concat(Traces.Select(t => t.Id)).ToArray(), run.Ids, "Precondition: every property ran.\n" + run.Stdout + run.Stderr);
+            Assert.AreEqual(Proven, run.Verdict(Plain), run.Stdout + run.Stderr);
+            Assert.AreEqual((2, 2), RejectionTests.Counts(run, Plain));
+            List<string> wrong = [];
+            foreach (var (id, path) in Traces)
+            {
+                var counts = RejectionTests.Counts(run, id);
+                var names = RejectionTests.NotRejected(run, id).Select(n => n.Stub).ToArray();
+                if (run.Verdict(id) != NotProven || counts != (1, 2) || names is not [EngineStubs.Negative])
+                    wrong.Add($"{id} ({path}): {run.Verdict(id)}, {counts}, not rejected [{string.Join(", ", names)}]");
+            }
+
+            Assert.IsEmpty(wrong, "A trace of an earlier stub proved a later one:\n" + string.Join("\n", wrong) + "\n" + run.Stdout + "\n" + run.Stderr);
+            foreach (var (id, _) in Traces) RejectionTests.AssertPassedThere(run, id, EngineStubs.Negative);
+            Assert.AreEqual(2, run.ExitCode, run.Stderr);
+        }
+        finally
+        {
+            Delete(root);
+        }
+    }
+
+    // ---- E. 테스트 프레임워크마다 ----
+
+    /// <summary>
+    /// MSTest 말고 다른 테스트 프레임워크의 앱에서도 stub이 돌고 판정이 같다: 맞는 property(Right)는 증명됨이고 2개 가운데 2개, 0에서도 참인 property(Weak)는 증명 아님이고
+    /// notRejected에 default(까닭 passed)가 있다. xUnit v3에서는 한때 stub이 아예 돌지 않았다.
+    /// 패키지는 이 컴퓨터의 NuGet 캐시에 있는 것만 쓴다: 저장소의 nuget.config가 캐시 폴더 하나만 원본으로 둔다. 없으면 restore가 실패하고 이 테스트도 실패한다.
+    /// </summary>
+    [TestMethod]
+    [Timeout(900_000, CooperativeCancellation = true)]
+    [DataRow("xunit.v3", DisplayName = "xUnit v3")]
+    [DataRow("TUnit", DisplayName = "TUnit")]
+    [DataRow("NUnit", DisplayName = "NUnit")]
+    public void Other_test_frameworks_prove_by_rejecting_engine_stubs(string framework)
+    {
+        var root = Directory.CreateTempSubdirectory("proofmark-engine-stubs-");
+        try
+        {
+            Common(root.FullName);
+            var cache = Environment.GetEnvironmentVariable("NUGET_PACKAGES") is { Length: > 0 } given
+                ? given
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages");
+            Write(root.FullName, "nuget.config", $"""
+                <?xml version="1.0" encoding="utf-8"?>
+                <configuration>
+                  <packageSources>
+                    <clear />
+                    <add key="local-cache" value="{cache}" />
+                  </packageSources>
+                </configuration>
+                """);
+            Write(root.FullName, "src/Calc/Calc.csproj", Library());
+            Write(root.FullName, "src/Calc/Calc.cs", """
+                namespace Arith;
+
+                public static class Calc
+                {
+                    public static int Add(int a, int b) => a + b;
+                }
+                """);
+            var (packages, extra, source) = framework switch
+            {
+                "xunit.v3" => ("""<PackageReference Include="xunit.v3" Version="4.0.2" />""", "", """
+                    using Arith;
+                    using Proofmark;
+                    using Xunit;
+
+                    namespace Arith.Tests;
+
+                    public sealed class CalcProperties
+                    {
+                        [Fact, Proposition(Id = "Calc.Tests.Right")]
+                        public void Right() => Prop.Check(d =>
+                        {
+                            var a = d.Draw(Gen.Int(1, 100));
+                            var b = d.Draw(Gen.Int(1, 100));
+                            Assert.Equal(a + b, Calc.Add(a, b));
+                        });
+
+                        [Fact, Proposition(Id = "Calc.Tests.Weak")]
+                        public void Weak() => Prop.Check(d =>
+                        {
+                            var a = d.Draw(Gen.Int(0, 100));
+                            var b = d.Draw(Gen.Int(0, 100));
+                            Assert.True(Calc.Add(a, b) >= 0);
+                        });
+                    }
+                    """),
+                "TUnit" => ("""<PackageReference Include="TUnit" Version="1.90.3" />""", "", """
+                    using Arith;
+                    using Proofmark;
+
+                    namespace Arith.Tests;
+
+                    public sealed class CalcProperties
+                    {
+                        [Test, Proposition(Id = "Calc.Tests.Right")]
+                        public async Task Right() => await Prop.CheckAsync(async (d, token) =>
+                        {
+                            var a = d.Draw(Gen.Int(1, 100));
+                            var b = d.Draw(Gen.Int(1, 100));
+                            await Assert.That(Calc.Add(a, b)).IsEqualTo(a + b);
+                        });
+
+                        [Test, Proposition(Id = "Calc.Tests.Weak")]
+                        public async Task Weak() => await Prop.CheckAsync(async (d, token) =>
+                        {
+                            var a = d.Draw(Gen.Int(0, 100));
+                            var b = d.Draw(Gen.Int(0, 100));
+                            await Assert.That(Calc.Add(a, b) >= 0).IsTrue();
+                        });
+                    }
+                    """),
+                _ => ("""
+                    <PackageReference Include="NUnit" Version="4.6.1" />
+                    <PackageReference Include="NUnit3TestAdapter" Version="6.4.0" />
+                    """, "<EnableNUnitRunner>true</EnableNUnitRunner>", """
+                    using Arith;
+                    using NUnit.Framework;
+                    using Proofmark;
+
+                    namespace Arith.Tests;
+
+                    [TestFixture]
+                    public sealed class CalcProperties
+                    {
+                        [Test, Proposition(Id = "Calc.Tests.Right")]
+                        public void Right() => Prop.Check(d =>
+                        {
+                            var a = d.Draw(Gen.Int(1, 100));
+                            var b = d.Draw(Gen.Int(1, 100));
+                            Assert.That(Calc.Add(a, b), Is.EqualTo(a + b));
+                        });
+
+                        [Test, Proposition(Id = "Calc.Tests.Weak")]
+                        public void Weak() => Prop.Check(d =>
+                        {
+                            var a = d.Draw(Gen.Int(0, 100));
+                            var b = d.Draw(Gen.Int(0, 100));
+                            Assert.That(Calc.Add(a, b) >= 0, Is.True);
+                        });
+                    }
+                    """),
+            };
+            var repo = RepositoryRoot();
+            Write(root.FullName, "tests/Calc.Tests/Calc.Tests.csproj", $"""
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup>
+                    <TargetFramework>net11.0</TargetFramework>
+                    <OutputType>Exe</OutputType>
+                    <Nullable>enable</Nullable>
+                    <ImplicitUsings>enable</ImplicitUsings>
+                    <IsTestProject>true</IsTestProject>
+                    {extra}
+                    <InterceptorsNamespaces>$(InterceptorsNamespaces);Proofmark.Generated</InterceptorsNamespaces>
+                  </PropertyGroup>
+                  <ItemGroup>
+                    {packages}
+                    <ProjectReference Include="../../src/Calc/Calc.csproj" />
+                    <ProjectReference Include="{Path.Combine(repo, "src", "engine", "src", "Proofmark.csproj")}" />
+                    <ProjectReference Include="{Path.Combine(repo, "src", "engine", "gen", "Proofmark.Generators.csproj")}" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+                  </ItemGroup>
+                </Project>
+                """);
+            Write(root.FullName, "tests/Calc.Tests/CalcProperties.cs", source);
+
+            var run = RunCli("test", "--", "--project", Path.Combine(root.FullName, "tests", "Calc.Tests"));
+
+            CollectionAssert.AreEquivalent(new[] { "Calc.Tests.Right", "Calc.Tests.Weak" }, run.Ids, $"Precondition ({framework}): both properties ran.\n{run.Stdout}{run.Stderr}");
+            Assert.AreEqual(Proven, run.Verdict("Calc.Tests.Right"), $"{framework}\n{run.Stdout}\n{run.Stderr}");
+            Assert.AreEqual((2, 2), RejectionTests.Counts(run, "Calc.Tests.Right"), framework);
+            Assert.AreEqual(NotProven, run.Verdict("Calc.Tests.Weak"), $"{framework}\n{run.Stdout}");
+            Assert.AreEqual((1, 2), RejectionTests.Counts(run, "Calc.Tests.Weak"), framework);
+            CollectionAssert.AreEqual(new[] { EngineStubs.Default }, RejectionTests.NotRejected(run, "Calc.Tests.Weak").Select(n => n.Stub).ToArray(), framework);
+            RejectionTests.AssertPassedThere(run, "Calc.Tests.Weak", EngineStubs.Default);
+            Assert.AreEqual(2, run.ExitCode, $"{framework}\n{run.Stderr}");
+        }
+        finally
+        {
+            Delete(root);
+        }
+    }
+
+    // ---- F. 앞 실행이 디스크에 남긴 것 ----
+
+    /// <summary>
+    /// 디스크 흔적 저장소: src/Calc(Arith.Calc.Add)와 그것을 참조하는 tests/Disk.Tests. <paramref name="members"/>는 DiskProperties 클래스의 멤버이고, 쓴 파일은
+    /// FileTrace.Wrote로 <c>root/written.log</c>에 경로를 남긴다(테스트가 지운다). 테스트 프로젝트 폴더를 돌려준다.
+    /// </summary>
+    static string DiskRepo(string root, string members, string items = "")
+    {
+        Common(root);
+        Write(root, "src/Calc/Calc.csproj", Library());
+        Write(root, "src/Calc/Calc.cs", """
+            namespace Arith;
+
+            public static class Calc
+            {
+                public static int Add(int a, int b) => a + b;
+            }
+            """);
+        Write(root, "tests/Disk.Tests/Disk.Tests.csproj", TestProject("""<ProjectReference Include="../../src/Calc/Calc.csproj" />""" + "\n" + items));
+        var log = Path.Combine(root, "written.log");
+        Write(root, "tests/Disk.Tests/FileTrace.cs", $$"""
+            using System.IO;
+
+            namespace Disk.Tests;
+
+            /// 테스트가 만든 파일의 경로를 남긴다. 판정과 상관없고, 이 저장소를 돌린 테스트가 그 파일을 지우는 데 쓴다.
+            public static class FileTrace
+            {
+                const string Log = @"{{log}}";
+
+                public static void Wrote(string path) => File.AppendAllText(Log, Path.GetFullPath(path) + "\n");
+
+                /// 그 파일이 이미 있었는가. 없었으면 만든다.
+                public static bool Seen(string path)
+                {
+                    if (File.Exists(path)) return true;
+                    File.WriteAllText(path, "made by an earlier run");
+                    Wrote(path);
+                    return false;
+                }
+            }
+            """);
+        Write(root, "tests/Disk.Tests/DiskProperties.cs", """
+            using System.Globalization;
+            using System.IO;
+            using Arith;
+            using Microsoft.VisualStudio.TestTools.UnitTesting;
+            using Proofmark;
+
+            namespace Disk.Tests;
+
+            [TestClass]
+            public sealed class DiskProperties
+            {
+            """ + members + """
+            }
+            """);
+        return Path.Combine(root, "tests", "Disk.Tests");
+    }
+
+    /// <summary>
+    /// 약한 property 하나: 제품을 부르지만 그 답에 단언하지 않으므로 구현에서도 stub에서도 통과한다. 단언은 디스크 흔적에만 닿는다: 이 프로세스에서 처음 부를 때
+    /// <paramref name="path"/>에 파일이 이미 있었으면 사례마다 실패한다(같은 값으로 다시 돌려도 다시 실패한다). 없었으면 만들고 통과한다.
+    /// </summary>
+    static string WeakOnFile(string id, string method, string path) => $$"""
+            static bool? seen{{method}};
+
+            [TestMethod, Proposition(Id = "{{id}}")]
+            public void {{method}}() => Prop.Check(d =>
+            {
+                var a = d.Draw(Gen.Int(1, 100));
+                _ = Calc.Add(a, 1);
+                var path = {{path}};
+                seen{{method}} ??= FileTrace.Seen(path);
+                Assert.IsFalse(seen{{method}}.Value, "a file left by an earlier run is there: " + path);
+            });
+
+        """;
+
+    /// <summary>테스트가 쓴 파일(written.log에 적힌 것)과 <paramref name="also"/>를 지운다. 저장소 폴더는 따로 지운다.</summary>
+    static void DeleteWritten(string root, params string[] also)
+    {
+        var log = Path.Combine(root, "written.log");
+        var written = File.Exists(log) ? File.ReadAllLines(log).Where(l => l.Length > 0) : [];
+        foreach (var path in written.Concat(also).Distinct(StringComparer.OrdinalIgnoreCase))
+            if (File.Exists(path)) File.Delete(path);
+    }
+
+    /// <summary>약한 property가 구현에서 통과했고(전제) 증명되지 않았다. 지금 판정, stubs, notRejected를 메시지에 싣는다.</summary>
+    static void AssertWeakNotProven(CliRun run, string id, string how)
+    {
+        CollectionAssert.Contains(run.Ids, id, $"Precondition ({how}): {id} ran.\n{run.Stdout}\n{run.Stderr}");
+        Assert.AreNotEqual("failed", run.Verdict(id), $"Precondition ({how}): {id} passes on the implementation.\n{run.Stdout}");
+        var stubs = run.Entry(id).TryGetProperty("stubs", out var counts) ? counts.GetRawText() : "-";
+        var names = run.Entry(id).TryGetProperty("notRejected", out var list) ? list.GetRawText() : "-";
+        Assert.AreEqual(NotProven, run.Verdict(id),
+            $"{how}: {id} asserts nothing about the product and failed only on a file an earlier run left, yet it is {run.Verdict(id)} (stubs {stubs}, notRejected {names}).\n{run.Stderr}");
+    }
+
+    /// <summary>
+    /// 임시 폴더(Path.GetTempPath)의 고정 이름 파일. 구현 실행이 만들고 지우지 않으면, 그 뒤 stub 실행이 그 파일 때문에 단언으로 실패한다. 그 실패는 stub의 거부가 아니다.
+    /// </summary>
+    [TestMethod]
+    [Timeout(900_000, CooperativeCancellation = true)]
+    public void File_left_in_the_temporary_folder_is_no_rejection()
+    {
+        var root = Directory.CreateTempSubdirectory("proofmark-engine-stubs-");
+        var name = "proofmark-disk-" + Guid.NewGuid().ToString("N") + ".txt";
+        var file = Path.Combine(Path.GetTempPath(), name);
+        try
+        {
+            var tests = DiskRepo(root.FullName, WeakOnFile("Disk.Tests.Temporary", "Temporary", $"Path.Combine(Path.GetTempPath(), \"{name}\")"));
+            Assert.IsFalse(File.Exists(file), "Precondition: the first run starts clean.");
+
+            var run = RunCli("test", "--", "--project", tests);
+
+            AssertWeakNotProven(run, "Disk.Tests.Temporary", "temporary folder");
+        }
+        finally
+        {
+            DeleteWritten(root.FullName, file);
+            Delete(root);
+        }
+    }
+
+    /// <summary>테스트 어셈블리 옆(AppContext.BaseDirectory)과 현재 폴더(Environment.CurrentDirectory)의 고정 이름 파일. 둘 다 거부가 아니다.</summary>
+    [TestMethod]
+    [Timeout(900_000, CooperativeCancellation = true)]
+    public void File_left_next_to_the_tests_or_in_the_current_folder_is_no_rejection()
+    {
+        var root = Directory.CreateTempSubdirectory("proofmark-engine-stubs-");
+        var name = "proofmark-disk-" + Guid.NewGuid().ToString("N") + ".txt";
+        try
+        {
+            var tests = DiskRepo(root.FullName,
+                WeakOnFile("Disk.Tests.NextToTests", "NextToTests", $"Path.Combine(AppContext.BaseDirectory, \"base-{name}\")")
+                + WeakOnFile("Disk.Tests.CurrentFolder", "CurrentFolder", $"Path.Combine(Environment.CurrentDirectory, \"current-{name}\")"));
+
+            var run = RunCli("test", "--", "--project", tests);
+
+            AssertWeakNotProven(run, "Disk.Tests.NextToTests", "next to the test assembly");
+            AssertWeakNotProven(run, "Disk.Tests.CurrentFolder", "current folder");
+        }
+        finally
+        {
+            DeleteWritten(root.FullName);
+            Delete(root);
+        }
+    }
+
+    /// <summary>실행이 끝나도 남는 절대 경로(이 테스트가 만든 폴더, 소스에 상수로 적음)의 파일. 거부가 아니다.</summary>
+    [TestMethod]
+    [Timeout(900_000, CooperativeCancellation = true)]
+    public void File_left_at_a_fixed_absolute_path_is_no_rejection()
+    {
+        var root = Directory.CreateTempSubdirectory("proofmark-engine-stubs-");
+        var kept = Directory.CreateDirectory(Path.Combine(root.FullName, "kept"));
+        try
+        {
+            var tests = DiskRepo(root.FullName, WeakOnFile("Disk.Tests.Absolute", "Absolute", $"@\"{Path.Combine(kept.FullName, "trace.txt")}\""));
+
+            var run = RunCli("test", "--", "--project", tests);
+
+            AssertWeakNotProven(run, "Disk.Tests.Absolute", "fixed absolute path");
+        }
+        finally
+        {
+            DeleteWritten(root.FullName);
+            Delete(root);
+        }
+    }
+
+    /// <summary>
+    /// 3과 같은 절대 경로지만 구현이 돌 때는 파일이 있어도 통과하고 "implementation"을 적으며, stub이 돌 때만(1 + 1이 2가 아닐 때) 파일이 있으면 실패하고 "stub"을 적는다.
+    /// 흔적이 틀린 답에서만 단언에 닿으므로, 구현을 한 번 더 돌려 흔적을 찾는 확인으로는 잡히지 않는다. 그래도 거부가 아니다.
+    /// </summary>
+    [TestMethod]
+    [Timeout(900_000, CooperativeCancellation = true)]
+    public void File_that_only_a_stub_trips_on_is_no_rejection()
+    {
+        var root = Directory.CreateTempSubdirectory("proofmark-engine-stubs-");
+        var kept = Directory.CreateDirectory(Path.Combine(root.FullName, "kept"));
+        var path = Path.Combine(kept.FullName, "trace.txt");
+        try
+        {
+            var tests = DiskRepo(root.FullName, $$"""
+                    static bool? seen;
+
+                    [TestMethod, Proposition(Id = "Disk.Tests.OnlyStubs")]
+                    public void OnlyStubs() => Prop.Check(d =>
+                    {
+                        var a = d.Draw(Gen.Int(1, 100));
+                        _ = Calc.Add(a, 1);
+                        var stub = Calc.Add(1, 1) != 2;
+                        const string path = @"{{path}}";
+                        if (seen is null)
+                        {
+                            seen = File.Exists(path);
+                            File.WriteAllText(path, stub ? "stub" : "implementation");
+                            FileTrace.Wrote(path);
+                        }
+
+                        Assert.IsFalse(stub && seen.Value, "a file left by an earlier run is there: " + path);
+                    });
+
+                """);
+
+            var run = RunCli("test", "--", "--project", tests);
+
+            AssertWeakNotProven(run, "Disk.Tests.OnlyStubs", "a file only a stub trips on");
+        }
+        finally
+        {
+            DeleteWritten(root.FullName, path);
+            Delete(root);
+        }
+    }
+
+    /// <summary>
+    /// 배포한 데이터 파일(prices.txt, 출력 폴더로 복사)에 stub이 돌 때만 제자리로 한 줄을 덧붙이고, 이 프로세스가 처음 볼 때 이미 덧붙은 줄이 있으면 실패한다. 그 실패는
+    /// 거부가 아니다. 끝난 뒤 사용자의 출력 폴더에 있는 prices.txt는 소스와 바이트가 같다: stub 실행이 사용자의 파일을 바꾸지 않는다(하드 링크로 비춘 파일에 덧붙이면 원본이 바뀐다).
+    /// </summary>
+    [TestMethod]
+    [Timeout(900_000, CooperativeCancellation = true)]
+    public void Appending_to_a_deployed_file_is_no_rejection_and_leaves_the_output_alone()
+    {
+        var root = Directory.CreateTempSubdirectory("proofmark-engine-stubs-");
+        try
+        {
+            var tests = DiskRepo(root.FullName, """
+                    static bool? seen;
+
+                    [TestMethod, Proposition(Id = "Disk.Tests.Deployed")]
+                    public void Deployed() => Prop.Check(d =>
+                    {
+                        var a = d.Draw(Gen.Int(1, 100));
+                        _ = Calc.Add(a, 1);
+                        var stub = Calc.Add(1, 1) != 2;
+                        var path = Path.Combine(AppContext.BaseDirectory, "prices.txt");
+                        if (seen is null)
+                        {
+                            seen = File.ReadAllText(path).Contains("appended", StringComparison.Ordinal);
+                            if (stub) File.AppendAllText(path, "appended by a stub run\n");
+                        }
+
+                        Assert.IsFalse(seen.Value, "a line an earlier run appended is there");
+                    });
+
+                """, """<None Update="prices.txt" CopyToOutputDirectory="PreserveNewest" />""");
+            Write(root.FullName, "tests/Disk.Tests/prices.txt", "12");
+            var source = File.ReadAllBytes(Path.Combine(tests, "prices.txt"));
+
+            var run = RunCli("test", "--", "--project", tests);
+
+            var output = Path.Combine(tests, "bin", "Debug", "net11.0", "prices.txt");
+            Assert.IsTrue(File.Exists(output), "Precondition: prices.txt is deployed.\n" + run.Stderr);
+            CollectionAssert.AreEqual(source, File.ReadAllBytes(output), $"A stub run changed prices.txt in the user's output folder (verdict {run.Verdict("Disk.Tests.Deployed")}, stubs {(run.Entry("Disk.Tests.Deployed").TryGetProperty("stubs", out var c) ? c.GetRawText() : "-")}, notRejected {(run.Entry("Disk.Tests.Deployed").TryGetProperty("notRejected", out var n) ? n.GetRawText() : "-")}):\n{File.ReadAllText(output)}");
+            CollectionAssert.AreEqual(source, File.ReadAllBytes(Path.Combine(tests, "prices.txt")), "The source prices.txt is unchanged.");
+            AssertWeakNotProven(run, "Disk.Tests.Deployed", "appending to a deployed file");
+        }
+        finally
+        {
+            DeleteWritten(root.FullName);
+            Delete(root);
+        }
+    }
+
+    /// <summary>
+    /// 반대 방향: 맞고 강한 property가 사례마다 임시 폴더에 제 파일을 만들고, 제품의 답을 적었다가 읽고, 지운다. 흔적을 남기지 않으므로 그대로 증명됨이다(2개 가운데 2개).
+    /// 디스크 흔적을 막는 장치가 파일을 쓰는 property를 모두 의심하지 않는지 본다.
+    /// </summary>
+    [TestMethod]
+    [Timeout(900_000, CooperativeCancellation = true)]
+    public void Property_that_makes_and_deletes_its_own_file_is_still_proven()
+    {
+        var root = Directory.CreateTempSubdirectory("proofmark-engine-stubs-");
+        var name = "proofmark-disk-" + Guid.NewGuid().ToString("N") + ".txt";
+        try
+        {
+            var tests = DiskRepo(root.FullName, $$"""
+                    [TestMethod, Proposition(Id = "Disk.Tests.RoundTrip")]
+                    public void RoundTrip() => Prop.Check(d =>
+                    {
+                        var a = d.Draw(Gen.Int(1, 100));
+                        var b = d.Draw(Gen.Int(1, 100));
+                        var path = Path.Combine(Path.GetTempPath(), "{{name}}");
+                        File.WriteAllText(path, Calc.Add(a, b).ToString(CultureInfo.InvariantCulture));
+                        var back = int.Parse(File.ReadAllText(path), CultureInfo.InvariantCulture);
+                        File.Delete(path);
+                        Assert.AreEqual(a + b, back);
+                    });
+
+                """);
+
+            var run = RunCli("test", "--", "--project", tests);
+
+            Assert.AreEqual(Proven, run.Verdict("Disk.Tests.RoundTrip"), "A property that cleans up after itself is proven.\n" + run.Stdout + run.Stderr);
+            Assert.AreEqual((2, 2), RejectionTests.Counts(run, "Disk.Tests.RoundTrip"));
+            Assert.AreEqual(0, run.ExitCode, run.Stderr);
+        }
+        finally
+        {
+            DeleteWritten(root.FullName, Path.Combine(Path.GetTempPath(), name));
+            Delete(root);
+        }
+    }
+
     // ---- 저장소를 만드는 도구 ----
 
     static void Common(string root) => File.Copy(Path.Combine(RepositoryRoot(), "global.json"), Path.Combine(root, "global.json"));
@@ -617,13 +1375,14 @@ public sealed class EngineStubCommandTests
         </Project>
         """;
 
-    static string TestProject(string items, string frameworks = "<TargetFramework>net11.0</TargetFramework>")
+    static string TestProject(string items, string frameworks = "<TargetFramework>net11.0</TargetFramework>", string properties = "")
     {
         var repo = RepositoryRoot();
         return $"""
             <Project Sdk="MSTest.Sdk/4.5.3">
               <PropertyGroup>
                 {frameworks}
+                {properties}
                 <Nullable>enable</Nullable>
                 <ImplicitUsings>enable</ImplicitUsings>
                 <InterceptorsNamespaces>$(InterceptorsNamespaces);Proofmark.Generated</InterceptorsNamespaces>

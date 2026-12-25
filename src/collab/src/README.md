@@ -13,6 +13,21 @@ dotnet tool install Proofmark.Cli
 
 Skip `dotnet new tool-manifest` if your repository has a tool manifest.
 
+Let `dotnet test` use Microsoft.Testing.Platform. `proofmark test` starts your test app itself, so it does not support VSTest, which is the default of `dotnet test`. Put this in `global.json` in the root of your repository, or add the `test` member to the one you have:
+
+```json
+{
+  "test": { "runner": "Microsoft.Testing.Platform" }
+}
+```
+
+A test project that uses MSTest or NUnit also needs two properties in its project file. MSTest.Sdk, xUnit v3 and TUnit need nothing more.
+
+```xml
+<OutputType>Exe</OutputType>
+<EnableMSTestRunner>true</EnableMSTestRunner> <!-- for NUnit: EnableNUnitRunner -->
+```
+
 ## Use
 
 Run this in the folder of your test project:
@@ -28,11 +43,34 @@ The tool runs `dotnet test`. Then it makes stubs from the projects that your tes
 | `default` | nothing, and returns an empty value: `0`, `false`, `""`, an empty list, or an object whose fields are default values |
 | `negative` | the same, but returns `-1` for signed numbers |
 
-A property is proven when it passes on your code and an assertion refutes it on every stub. An exception that is not a failed assertion does not count. The report shows how many stubs each property rejected and names the ones it did not. For each of those, `reason` is `passed` when the property passed on the stub, and `threw` when an exception ended it before an assertion failed. The tool does not change your source or your build output, and there is nothing to commit.
+A property is proven when it passes on your code and an assertion refutes it on every stub. An exception that is not a failed assertion does not count. The report shows how many stubs each property rejected and names the ones it did not. For each of those, `reason` is `passed` when the property passed on the stub, `threw` when an exception ended it before an assertion failed, `leftover` when it failed after the tests had looked at a file that an earlier run left, `blocked` when the tests tried to change something outside the run (`attempt` says what), `changed` when a file that the run executes, such as an assembly, was changed while the stub ran (`path` says which), and `broken-stub` when .NET could not load or compile code on the stub although it could on your code. The tool does not write to your source, and there is nothing to commit. Each stub runs in a copy of your build output, which stands next to it (`net11.0-proofmark-stub-image`).
 
-The stubs of one test app run one after another in one more test host. Your test code is loaded again for each stub, so your static fields start fresh. The tool starts a host for each stub when it cannot keep stubs apart in one process: with VSTest or NUnit, or when your code uses state that a whole process shares, such as sockets or `AppContext.SetData`. A stub run stops a property at its first counterexample.
+Each stub runs in its own process, so nothing in memory carries over from one stub to the next. The stubs of one test app run one after another. While one stub runs, the tool starts the process for the next stub and holds it before any of your code runs. It does not do this when your app turns startup hooks off or sets one in its `runtimeconfig.json`; then each process starts after the last one ends, which takes longer. A stub run stops a property at its first counterexample.
+
+The copy stays on disk, one for each output folder, because opening newly written files takes time. It holds no verdict. Every command works out again what the copy must hold, compares it with the content on disk, and rewrites what differs. It does the same before each stub, so a stub does not see what an earlier one wrote there. After each stub it compares the assemblies, `deps.json` and `runtimeconfig.json` once more, and nothing counts from a run in which one of them changed. It cannot see a file that was changed and put back while the stub ran. You can delete the copy at any time; `dotnet clean` does not. When the copy cannot be used, for example while another `proofmark test` uses it or when startup hooks cannot run, each stub gets a new copy that is deleted at the end. The verdicts are the same, and the run takes longer.
 
 A stub returns `null` for a type the tool cannot make, such as your own interface or an abstract class.
+
+A file that one run leaves on disk can make an assertion fail on a later stub, even when the property is too weak to notice the stub. So the tool watches the file calls in your assemblies and packages. When the tests look at a file or folder that was made or changed since the run on your code started, and that they did not write themselves, every later failure in that process counts as `leftover`, not as a rejection, and `path` names the file. The tool then leaves out the properties that looked and runs the others again, on your code and on the stubs, so they can still be proven. This takes more test runs, at most five rounds, and a file that a fixture or a test without a property looked at cannot be left out. To avoid it, write to a new temporary folder in each test, and delete it at the end.
+
+A stub gives wrong values, and your tests, test helpers and packages could use them to change real data. Constructors, static initializers and `[GeneratedCode]` methods of your product also run as you wrote them. So in a stub run the tool stops these calls before they happen, and the property is not proven, even when the test catches the exception:
+
+- Changing, deleting or moving a file or folder that was there before the command started and that this process did not make. New files, temporary folders and the copy of the build output are allowed.
+- Opening a database connection, connecting a socket to another process, listening on a socket, and sending an HTTP request, also to localhost. An in-memory SQLite database, and a SQLite file under the rules for files, are allowed.
+- Starting a process, calling native code, writing to the registry, setting an environment variable for the user or the machine, and loading an assembly from outside the build output.
+- Doing one of these through reflection. With `dynamic`, every use of such a .NET type is stopped, also one that only reads.
+
+Your tests may still use fixed files and test databases, because a stub run gets its own copy and never touches the original. Before a failure counts as a rejection, your own code must pass in the same kind of copy.
+
+- **A file or SQLite database at a fixed path that your tests write themselves**, such as a log: nothing to set up. Each stub run starts without it, as your first test run did.
+- **A folder with files that the tests change or a SQLite database that you prepared**: put `<ProofmarkStubFolders>testdata</ProofmarkStubFolders>` in the test project file. Each stub run gets a copy of the folder as it is after the run on your code, so keep the folder small. A folder that holds links, or that another program keeps writing to, cannot be copied.
+- **PostgreSQL through Npgsql 6 or later**: put `<ProofmarkStubHosts>localhost:5432</ProofmarkStubHosts>` in the test project file, with the port of a server made for tests. Each stub run makes its own copy of each database it opens (`create database ... template ...`) and drops it at the end. The test account needs `CREATEDB`, the connection string must name the database and hold the password, and no other program may be connected to the original. The server needs free space for one more copy of each database, and for more when several test apps run at the same time. SQL that reaches beyond that one database, such as `CREATE ROLE`, `ALTER SYSTEM` or `dblink`, is stopped. A copy is named `proofmark_...`; if a run is killed, the next `proofmark test` on the same computer deletes what it left.
+
+Other database servers and other services cannot be copied, so a property that changes them is not proven. Use a fake there.
+
+If the tool cannot watch an assembly in your build output, it runs no stub for that app and says why.
+
+**The tool does not stop everything.** It watches the calls that your assemblies and packages make, not what .NET itself or a test framework does inside. Do not run `proofmark test` where the tests can reach data that you cannot lose. A property can also be reported as proven although it is too weak when an earlier run deleted a file that it looks at, or set the times of one back.
 
 Keep the code you test in its own project. The tool makes no stub from the test project itself, or from a project that references a test framework or Proofmark.
 

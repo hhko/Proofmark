@@ -12,7 +12,46 @@ internal sealed record StubDeclaration(Guid Build, IReadOnlyList<string> Stubs);
 /// </summary>
 internal static class StubDeclarations
 {
-    public static void Write(string results, string session, Guid build, IReadOnlyList<string> stubs)
+    public static void Write(string results, string session, Guid build, IReadOnlyList<string> stubs) => Save(results, session, build.ToString("D"), ResultFormat.StubsSuffix, writer =>
+    {
+        writer.WriteString("build", build.ToString("D"));
+        writer.WriteString("session", session);
+        writer.WriteStartArray("stubs");
+        foreach (var stub in stubs.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)) writer.WriteStringValue(stub);
+        writer.WriteEndArray();
+    });
+
+    /// <summary>준비 코드가 막혀 시작하지 못한 property의 결과. 엔진은 시작하지 않은 것을 적지 못한다.</summary>
+    public static void WriteBlocked(string results, string session, Guid build, string id, string stub, int round, StubBlock block) => Save(results, session, id, ResultFormat.ResultSuffix, writer =>
+    {
+        writer.WriteString("build", build.ToString("D"));
+        writer.WriteString("run", Guid.NewGuid().ToString("D"));
+        writer.WriteString("session", session);
+        writer.WriteString("stub", stub);
+        if (round > 0) writer.WriteNumber("round", round);
+        writer.WriteString("id", id);
+        writer.WriteString("outcome", "failed");
+        writer.WriteString("blocked", "(in setup code that runs before the property) " + block.What);
+        if (block.Place is not null) writer.WriteString("allow", block.Place);
+        writer.WriteBoolean("looked", true);
+    });
+
+    /// <summary>
+    /// 도는 동안 실행에 쓰이는 파일(<paramref name="file"/>)이 바뀐 실행을 버린다. 엔진이 적은 결과는 그대로 두고, 읽는 쪽이 이것을 앞에 둔다.
+    /// </summary>
+    public static void WriteChanged(string results, string session, Guid build, string id, string stub, int round, string file) => Save(results, session, id, ResultFormat.ResultSuffix, writer =>
+    {
+        writer.WriteString("build", build.ToString("D"));
+        writer.WriteString("run", Guid.NewGuid().ToString("D"));
+        writer.WriteString("session", session);
+        writer.WriteString("stub", stub);
+        if (round > 0) writer.WriteNumber("round", round);
+        writer.WriteString("id", id);
+        writer.WriteString("outcome", "failed");
+        writer.WriteString("changed", file);
+    });
+
+    static void Save(string results, string session, string key, string suffix, Action<Utf8JsonWriter> write)
     {
         var folder = Path.GetFullPath(results);
         Directory.CreateDirectory(folder);
@@ -21,16 +60,12 @@ internal static class StubDeclarations
         {
             writer.WriteStartObject();
             writer.WriteNumber("format", ResultFormat.Format);
-            writer.WriteString("build", build.ToString("D"));
-            writer.WriteString("session", session);
-            writer.WriteStartArray("stubs");
-            foreach (var stub in stubs.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)) writer.WriteStringValue(stub);
-            writer.WriteEndArray();
+            write(writer);
             writer.WriteEndObject();
         }
 
         var number = 1;
-        string Name() => Path.Combine(folder, ResultFormat.FileName(build.ToString("D"), session, number, ResultFormat.StubsSuffix));
+        string Name() => Path.Combine(folder, ResultFormat.FileName(key, session, number, suffix));
         while (File.Exists(Name())) number++;
         var temporary = ResultFormat.Temporary(Name());
         try

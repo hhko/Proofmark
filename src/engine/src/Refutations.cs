@@ -58,11 +58,17 @@ internal static class Refutations
 
     static Refutations() => AppDomain.CurrentDomain.FirstChanceException += static (_, e) =>
     {
+        StubRun.Observe(e.Exception);
         if (e.Exception is not NotImplementedException) return;
         if (Current.Value is { Ended: false } observation) observation.Missing();
         else
             foreach (var running in Running.Keys) running.Missing();
     };
+
+    /// <summary>던져지는 예외를 지켜보기 시작한다. 첫 사례보다 먼저 도는 코드(정적 초기화, 픽스처)의 것도 보려고 일찍 부른다.</summary>
+    public static void Watch()
+    {
+    }
 
     /// <summary>
     /// 사례 하나를 시작한다. 이 실행 문맥(과 그 안에서 시작한 비동기 흐름)에서 던져지는 예외를 이 사례에 남긴다. 같은 문맥의 앞 사례는 끝난다.

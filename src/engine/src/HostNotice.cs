@@ -43,7 +43,7 @@ internal static class HostNotice
         try
         {
             using var stream = new NamedPipeClientStream(".", pipe, PipeDirection.Out, PipeOptions.CurrentUserOnly);
-            stream.Connect(ConnectLimit);
+            OutsideGuard.Own(() => stream.Connect(ConnectLimit));
             stream.Write(content());
         }
         catch (Exception error) when (error is IOException or TimeoutException or UnauthorizedAccessException or ArgumentException)
@@ -64,6 +64,8 @@ internal static class HostNotice
             writer.WriteString("location", assembly.Location);
             writer.WriteString("process", Environment.ProcessPath ?? "");
             writer.WriteString("entry", Assembly.GetEntryAssembly()?.GetName().Name ?? "");
+            // 이 뒤에 디스크에 생기거나 바뀐 것은 테스트를 돌리는 동안 바뀐 것이다(DiskTrace). 빌드는 이보다 먼저 끝났다.
+            using (var self = System.Diagnostics.Process.GetCurrentProcess()) writer.WriteNumber("started", self.StartTime.ToUniversalTime().Ticks);
             writer.WriteString("directory", Environment.CurrentDirectory);
             writer.WriteString("base", AppContext.BaseDirectory);
             writer.WriteString("deps", AppContext.GetData("APP_CONTEXT_DEPS_FILES") as string ?? "");

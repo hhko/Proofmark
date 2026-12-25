@@ -1,0 +1,170 @@
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+
+#if PROOFMARK_CLI
+namespace Proofmark.Cli;
+#else
+namespace Proofmark;
+#endif
+
+/// <summary>stub 실행이 원본 대신 쓰는 폴더를 만들고 지운다(#226). CLI와 엔진이 함께 쓴다. 링크는 어디서도 따라가지 않는다.</summary>
+internal static class FolderCopy
+{
+    static readonly EnumerationOptions All = new() { AttributesToSkip = 0, IgnoreInaccessible = false };
+
+    /// <summary>통째로 베낀다. 시각과 속성도 따라간다.</summary>
+    public static void Make(string from, string to)
+    {
+        var made = Directory.CreateDirectory(to);
+        foreach (var entry in new DirectoryInfo(from).EnumerateFileSystemInfos("*", All))
+        {
+            var target = Path.Combine(to, entry.Name);
+            if (entry is DirectoryInfo) Make(entry.FullName, target);
+            else File.Copy(entry.FullName, target);
+        }
+
+        made.CreationTimeUtc = Directory.GetCreationTimeUtc(from);
+        made.LastWriteTimeUtc = Directory.GetLastWriteTimeUtc(from);
+    }
+
+    /// <summary>
+    /// 다른 프로그램이 쓰고 있을 수 있는 폴더를 베낀다. 모두 베낀 뒤에 원본을 처음부터 다시 읽어 바이트까지 견주고, 다르면 던진다. 같으면 모든 파일이 한때 함께 그 내용이었다(DB와 그 -wal도). 시각은 믿을 수 없다: Windows는 열어 둔 파일의 고친 시각을 늦게
+    /// 적는다. SQLite의 -shm은 뺀다: 여러 프로세스가 나눠 쓰는 메모리라 읽기만 해도 바뀌고, 처음 여는 연결이 다시 만든다.
+    /// </summary>
+    public static void MakeStable(string from, string to)
+    {
+        var before = List(from);
+        Directory.CreateDirectory(to);
+        foreach (var (name, isFolder) in before)
+            if (isFolder) Directory.CreateDirectory(Path.Combine(to, name));
+        Parallel.ForEach(before.Where(entry => !entry.IsFolder), entry => File.Copy(Path.Combine(from, entry.Name), Path.Combine(to, entry.Name)));
+        if (!List(from).SequenceEqual(before) || before.AsParallel().Any(entry => !entry.IsFolder && !IsSame(Path.Combine(from, entry.Name), Path.Combine(to, entry.Name))))
+            throw new IOException("another program changed it while it was being copied.");
+        // 안의 것을 놓을 때마다 바뀌므로 끝에, 안쪽부터.
+        foreach (var name in before.Where(entry => entry.IsFolder).Select(entry => entry.Name).OrderByDescending(name => name.Length).Append(""))
+        {
+            Directory.SetCreationTimeUtc(Path.Combine(to, name), Directory.GetCreationTimeUtc(Path.Combine(from, name)));
+            Directory.SetLastWriteTimeUtc(Path.Combine(to, name), Directory.GetLastWriteTimeUtc(Path.Combine(from, name)));
+        }
+
+        static List<(string Name, bool IsFolder)> List(string root)
+        {
+            List<(string, bool)> found = [];
+            void Walk(DirectoryInfo folder)
+            {
+                foreach (var entry in folder.EnumerateFileSystemInfos("*", All))
+                {
+                    if (entry.LinkTarget is not null) throw new IOException($"it holds a link, {entry.FullName}.");
+                    if (entry.Name.EndsWith("-shm", StringComparison.Ordinal) && File.Exists(entry.FullName[..^4])) continue;
+                    found.Add((Path.GetRelativePath(root, entry.FullName), entry is DirectoryInfo));
+                    if (entry is DirectoryInfo inside) Walk(inside);
+                }
+            }
+
+            Walk(new(root));
+            found.Sort(static (a, b) => string.CompareOrdinal(a.Item1, b.Item1));
+            return found;
+        }
+    }
+
+    static bool IsSame(string one, string other)
+    {
+        const int size = 1 << 20;
+        using FileStream a = new(one, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 0), b = new(other, FileMode.Open, FileAccess.Read, FileShare.Read, 0);
+        var (left, right) = (new byte[size], new byte[size]);
+        while (true)
+        {
+            var read = a.ReadAtLeast(left, size, throwOnEndOfStream: false);
+            if (read != b.ReadAtLeast(right, size, throwOnEndOfStream: false) || !left.AsSpan(0, read).SequenceEqual(right.AsSpan(0, read))) return false;
+            if (read < size) return true;
+        }
+    }
+
+    /// <summary>폴더 링크를 모두 푼 경로. 사본 안의 링크를 거쳐 바깥에 쓰는 것을 알아본다.</summary>
+    public static string Real(string path)
+    {
+        path = Path.TrimEndingDirectorySeparator(path);
+        for (var links = 0; links < 40; links++)
+        {
+            string? next = null;
+            for (var at = path; at is not null; at = Path.GetDirectoryName(at))
+            {
+                // 감싼 호출마다, 폴더의 깊이만큼 되풀이한다. 그래서 속성을 한 번만 묻고, 링크일 수 있을 때만 연다. 없으면 -1이다.
+                var attributes = new FileInfo(at).Attributes;
+                if (attributes == (FileAttributes)(-1) || (attributes & FileAttributes.ReparsePoint) == 0) continue;
+                if (((attributes & FileAttributes.Directory) != 0 ? (FileSystemInfo)new DirectoryInfo(at) : new FileInfo(at)) is { LinkTarget: not null } link && link.ResolveLinkTarget(returnFinalTarget: true) is { } target)
+                    next = Path.TrimEndingDirectorySeparator(Path.GetFullPath(target.FullName + path[at.Length..]));
+                if (next is not null) break;
+            }
+
+            if (next is null) return path;
+            path = next;
+        }
+
+        throw new IOException("The path has too many links.");
+    }
+
+    /// <summary>폴더를 지운다. 읽기 전용이어도 지우고, 링크는 링크만 지운다. 지우지 못한 것은 둔다.</summary>
+    public static void Delete(string folder)
+    {
+        try
+        {
+            foreach (var entry in new DirectoryInfo(folder).EnumerateFileSystemInfos("*", All))
+            {
+                if (entry is DirectoryInfo && entry.LinkTarget is null)
+                {
+                    Delete(entry.FullName);
+                    continue;
+                }
+
+                if (entry is FileInfo { LinkTarget: null, IsReadOnly: true } file) file.IsReadOnly = false;
+                entry.Delete();
+            }
+
+            Directory.Delete(folder);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    /// <summary>폴더를 잇는다. Windows의 심볼릭 링크는 권한이나 개발자 모드가 있어야 하므로 접합(junction)을 만든다.</summary>
+    public static void Link(string link, string target)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Directory.CreateSymbolicLink(link, target);
+            return;
+        }
+
+        if (target.StartsWith(@"\\", StringComparison.Ordinal)) throw new IOException("a folder on another computer cannot be linked.");
+        Directory.CreateDirectory(link);
+        const uint write = 0x4000_0000, open = 3, backup = 0x0200_0000, reparse = 0x0020_0000, setReparsePoint = 0x000900A4, mountPoint = 0xA0000003;
+        using var handle = CreateFileW(link, write, 7, 0, open, backup | reparse, 0);
+        if (handle.IsInvalid) throw new Win32Exception(Marshal.GetLastPInvokeError());
+        // REPARSE_DATA_BUFFER의 접합: 태그, 뒤의 길이, 0, 두 이름의 자리와 길이, 이름들(UTF-16, 0으로 끝난다).
+        var (name, shown) = (@"\??\" + target, target);
+        var data = System.Text.Encoding.Unicode.GetBytes(name + "\0" + shown + "\0");
+        using var buffer = new MemoryStream();
+        using (var writer = new BinaryWriter(buffer, System.Text.Encoding.Unicode, leaveOpen: true))
+        {
+            writer.Write(mountPoint);
+            writer.Write(checked((ushort)(8 + data.Length)));
+            writer.Write((ushort)0);
+            writer.Write((ushort)0);
+            writer.Write((ushort)(name.Length * 2));
+            writer.Write((ushort)((name.Length + 1) * 2));
+            writer.Write((ushort)(shown.Length * 2));
+            writer.Write(data);
+        }
+
+        var bytes = buffer.ToArray();
+        if (DeviceIoControl(handle, setReparsePoint, bytes, bytes.Length, 0, 0, out _, 0) == 0) throw new Win32Exception(Marshal.GetLastPInvokeError());
+    }
+
+    [DllImport("kernel32", SetLastError = true, CharSet = CharSet.Unicode, ExactSpelling = true)]
+    static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string name, uint access, uint share, nint security, uint disposition, uint flags, nint template);
+
+    [DllImport("kernel32", SetLastError = true, ExactSpelling = true)]
+    static extern int DeviceIoControl(SafeHandle device, uint code, byte[] input, int inputSize, nint output, int outputSize, out int returned, nint overlapped);
+}

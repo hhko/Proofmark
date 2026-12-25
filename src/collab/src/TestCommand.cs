@@ -15,6 +15,7 @@ internal sealed record TestOptions(string? Results, bool Record, bool Retrofit, 
 /// <list type="bullet">
 /// <item>결과 폴더: --results가 있으면 그 폴더, 없으면 이번 호출만의 빈 임시 폴더를 만들고 판정한 뒤 지운다. 한 폴더라서 솔루션의 테스트 어셈블리 여럿도 함께 판정한다.</item>
 /// <item>출력: dotnet test의 출력(표준 출력과 오류)은 모두 표준 오류로 보낸다. 표준 출력은 리포트 JSON 하나뿐이다.</item>
+/// <item>러너: Microsoft.Testing.Platform만 지원한다. 아니면 아무것도 돌리지 않고 멈춘다(<see cref="TestRunner"/>).</item>
 /// <item>종료 코드: 리포트의 것이다. 다만 dotnet test가 실패로 끝났는데(빌드 실패, property가 아닌 테스트의 실패) 리포트가 실패를 보지 못했으면 1이다.
 /// 테스트가 하나도 돌지 않은 끝(Microsoft.Testing.Platform의 8)은 실패로 보지 않는다. 돌지 않은 property는 리포트에서 not-run이다.
 /// stub 실행의 종료 코드는 보지 않는다. 거부한 property와 property가 아닌 테스트가 거기서 실패하는 것은 바라던 일이다.</item>
@@ -27,13 +28,16 @@ internal static class TestCommand
 
     public static int Run(TestOptions options, TextWriter stdout, TextWriter stderr)
     {
+        if (TestRunner.Refuse(stderr)) return ExitCodes.Usage;
         var session = Guid.NewGuid().ToString("N");
         var temporary = options.Results is null;
         var results = temporary ? Path.Combine(Path.GetTempPath(), "proofmark-" + session) : Path.GetFullPath(options.Results!);
         var project = ProjectFolder(options.TestArgs);
-        var workspace = Path.Combine(Path.GetTempPath(), "proofmark-stubs-" + session);
+        var workspace = StubWorkspace.PathFor(session);
         try
         {
+            // 구현 실행이 앞에서 끊긴 stub의 것을 보기 전이어야 한다.
+            var left = StubWorkspace.SweepAbandoned(stderr, project);
             stderr.Write($"proofmark: session {session}; results in {results}.\n");
             using var hosts = new TestHosts();
             var clock = Stopwatch.StartNew();
@@ -43,7 +47,7 @@ internal static class TestCommand
             {
                 var (ran, problems) = hosts.Finish();
                 foreach (var problem in problems) stderr.Write($"proofmark: a test host did not say how it was started, so its properties get no stub: {problem}\n");
-                new StubRuns(session, results, workspace, options.TestArgs, Dotnet(), took, stderr).Run(ran);
+                new StubRuns(session, results, workspace, project, left, options.TestArgs, took, stderr).Run(ran);
                 Seal(results, session);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
@@ -59,7 +63,7 @@ internal static class TestCommand
         }
         finally
         {
-            TryDelete(workspace);
+            StubWorkspace.Close(workspace);
             if (temporary) TryDelete(results);
         }
     }
@@ -145,7 +149,7 @@ internal static class TestCommand
     static string Dotnet() =>
         Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") is { Length: > 0 } host && File.Exists(host) ? host : "dotnet";
 
-    static void TryDelete(string folder)
+    internal static void TryDelete(string folder)
     {
         try
         {

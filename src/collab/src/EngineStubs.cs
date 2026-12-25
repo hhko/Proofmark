@@ -352,7 +352,7 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
     int Framework(string space, string name) => image.CoreTypeRef(space, name);
 
     /// <summary>TypeRef 토큰을 서명 안의 TypeDefOrRef로(II.23.2.8).</summary>
-    static byte[] Coded(int typeRef) => Compressed((typeRef & 0xFFFFFF) << 2 | 1);
+    internal static byte[] Coded(int typeRef) => Compressed((typeRef & 0xFFFFFF) << 2 | 1);
 
     /// <summary>제네릭 형식의 서명에서 형식 인자의 수가 있는 자리.</summary>
     static int ArgumentsAt(byte[] type)
@@ -429,7 +429,7 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
     /// <summary>형식 하나의 토큰: 이름 있는 형식이면 그 정의나 참조이고, 그 밖에는 TypeSpec이다.</summary>
     int TokenOf(byte[] type) => type[0] is Class or ValueType ? MetadataTokens.GetToken(Named(type[1..])) : image.TypeSpec(type);
 
-    static EntityHandle Named(ReadOnlySpan<byte> coded)
+    internal static EntityHandle Named(ReadOnlySpan<byte> coded)
     {
         var at = 0;
         var value = Number(coded, ref at);
@@ -475,7 +475,7 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
         return blob[start..at];
     }
 
-    static void Skip(byte[] blob, ref int at)
+    internal static void Skip(byte[] blob, ref int at)
     {
         switch (blob[at++])
         {
@@ -508,7 +508,7 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
     }
 
     /// <summary>압축한 정수(II.23.2).</summary>
-    static int Number(ReadOnlySpan<byte> blob, ref int at)
+    internal static int Number(ReadOnlySpan<byte> blob, ref int at)
     {
         int first = blob[at++];
         if ((first & 0x80) == 0) return first;
@@ -518,7 +518,7 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
         return value;
     }
 
-    static byte[] Compressed(int value)
+    internal static byte[] Compressed(int value)
     {
         var bytes = new BlobBuilder();
         bytes.WriteCompressedInteger(value);
