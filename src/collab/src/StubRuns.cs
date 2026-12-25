@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO.Pipes;
@@ -97,6 +98,9 @@ internal sealed class StubRuns(string session, string results, string workspace,
 
         /// <summary>제품 말고 사본에 있어야 할 것.</summary>
         public AppImage.Content? Common { get; set; }
+
+        /// <summary>새 사본마다 열어 둔 파일들.</summary>
+        public ConcurrentDictionary<int, CodeLock> Locks { get; } = [];
 
         /// <summary>stub마다 감싼 제품.</summary>
         public Dictionary<string, KeyValuePair<string, AppImage.Part>[]> Wrapped { get; } = [with(StringComparer.Ordinal)];
@@ -238,6 +242,7 @@ internal sealed class StubRuns(string session, string results, string workspace,
         {
             Task.WhenAll(app?.Copying ?? Task.CompletedTask).ContinueWith(static _ => { }, TaskScheduler.Default).Wait();
             Task.WaitAll(app?.Deleting ?? []);
+            foreach (var held in app?.Locks.Values ?? []) held.Dispose();
             for (var i = 0; i <= app?.Copies; i++) FolderCopy.Delete(CopyOf(app, i));
             app?.Image?.Tidy();
             app?.Image?.Dispose();
@@ -568,8 +573,8 @@ internal sealed class StubRuns(string session, string results, string workspace,
 
     static List<StubBlock> Blocked(App app, (Guid Build, string Id) property) => app.Blocks.TryGetValue(property, out var blocks) ? blocks : app.Blocks[property] = [];
 
-    /// <summary>호스트 하나가 돌 자리. Name은 그 호스트가 적는 파일의 이름이다. Holders는 <see cref="AppImage.Holders"/>이고 새 사본이면 null이다.</summary>
-    sealed record Seat(string Folder, string Name, int Number, string? Holders);
+    /// <summary>호스트 하나가 돌 자리. Name은 그 호스트가 적는 파일의 이름이다. Holders는 <see cref="AppImage.Holders"/>이고 새 사본이면 null이다. Changed는 잠글 때 이미 있어야 할 내용이 아니던 파일이다.</summary>
+    sealed record Seat(string Folder, string Name, int Number, string? Holders, CodeLock Lock, string? Changed = null);
 
     /// <summary>
     /// 차례로 돌린다. 하나가 도는 동안 다음에 쓸 것을 만들고 다음 호스트를 세워 둔다. 끝난 새 사본은 뒤에서 지운다. <paramref name="goesOn"/>은 하나가 끝날 때마다 묻는다.
@@ -627,7 +632,7 @@ internal sealed class StubRuns(string session, string results, string workspace,
             {
                 var seat = ahead?.Seat ?? InImage(app);
                 var clock = Stopwatch.StartNew();
-                var clean = image.Sync(ContentOf(app, job));
+                var clean = image.Sync(ContentOf(app, job), StartOf(app));
                 Add(ref making, clock.Elapsed);
                 if (host is not null && clean) return (seat, host);
                 host?.Dispose();
@@ -649,6 +654,8 @@ internal sealed class StubRuns(string session, string results, string workspace,
         return (own, parks ? StubHost.Park(Info(app, own.Folder, filter), null) : null);
     }
 
+    static DateTime StartOf(App app) => new(app.Host.Started, DateTimeKind.Utc);
+
     static bool IsDisk(Exception error) => (error is AggregateException many ? many.Flatten().InnerExceptions[0] : error) is IOException or UnauthorizedAccessException;
 
     static void GiveUp(App app)
@@ -657,13 +664,14 @@ internal sealed class StubRuns(string session, string results, string workspace,
         app.Image = null;
     }
 
-    static Seat InImage(App app) => app.Copies++ is var number ? new(app.Image!.Folder, NameOf(app, number), number, app.Image.Holders) : throw new InvalidOperationException();
+    static Seat InImage(App app) => app.Copies++ is var number ? new(app.Image!.Folder, NameOf(app, number), number, app.Image.Holders, app.Image.Lock) : throw new InvalidOperationException();
 
     Seat InCopy(App app, Job job)
     {
         var number = app.Copies++;
         MakeAt(app, number, job);
-        return new(CopyOf(app, number), NameOf(app, number), number, null);
+        CodeLock held = app.Locks[number] = new();
+        return new(CopyOf(app, number), NameOf(app, number), number, null, held, held.Take(CopyOf(app, number), ContentOf(app, job), StartOf(app)));
     }
 
     static string NameOf(App app, int number) => string.Create(CultureInfo.InvariantCulture, $"{app.Prefix}-{number}");
@@ -697,6 +705,7 @@ internal sealed class StubRuns(string session, string results, string workspace,
     /// <summary>사본을 뒤에서 지운다. 원래 폴더의 읽기 전용 표시도 복사되므로, 그것 때문에 못 지우면 풀고 다시 지운다.</summary>
     static void Delete(App app, int number)
     {
+        if (app.Locks.TryRemove(number, out var held)) held.Dispose();
         var folder = CopyOf(app, number);
         app.Deleting.Add(Task.Run(() =>
         {
@@ -897,7 +906,7 @@ internal sealed class StubRuns(string session, string results, string workspace,
         if (ended is null)
             lock (gate)
                 stderr.Write(string.Create(CultureInfo.InvariantCulture, $"proofmark: a run on {Named(job.Stub)} did not end in {Limit.TotalSeconds:F0} s and was stopped. A product method that never returns the expected value can keep a loop in the property running; give the loop its own bound.\n"));
-        if (AppImage.ChangedCode(seat.Folder, ContentOf(app, job)) is { } file)
+        if ((seat.Changed ?? AppImage.ChangedCode(seat.Folder, ContentOf(app, job), seat.Lock)) is { } file)
             foreach (var (build, id) in wanted) StubDeclarations.WriteChanged(results, session, build, id, job.Stub, job.Round, file);
         var output = run.Host.Output;
         return (ended, output, Finish(app, job, wanted, run, ended));

@@ -18,7 +18,7 @@ internal sealed class AppImage : IDisposable
     /// <summary>플랫폼이 결과를 쓰는 폴더. 이 도구가 정한 자리라, 여기 생긴 것은 테스트가 바꾼 것으로 보지 않는다.</summary>
     public const string Results = "TestResults";
 
-    static readonly StringComparer Names = OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
+    public static readonly StringComparer Names = OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
     static readonly EnumerationOptions All = new() { AttributesToSkip = 0, IgnoreInaccessible = false };
 
     readonly string output;
@@ -32,6 +32,8 @@ internal sealed class AppImage : IDisposable
 
     /// <summary>실행에 쓰이는 파일의 확장자. 테스트가 쓰는 자료 파일은 들지 않는다.</summary>
     static readonly string[] Code = [".dll", ".exe", ".so", ".dylib", ".deps.json", ".runtimeconfig.json"];
+
+    public static bool IsCode(string name) => Code.Any(end => name.EndsWith(end, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>폴더 전체가 가져야 할 내용. 경로는 상대 경로다.</summary>
     public sealed record Content(IReadOnlyDictionary<string, Part> Files, IReadOnlySet<string> Folders)
@@ -52,6 +54,9 @@ internal sealed class AppImage : IDisposable
     }
 
     public string Folder { get; }
+
+    /// <summary>맞춘 뒤부터 열어 두는 파일들. 다음 stub에서 내용이 달라지는 것(제품)만 맞추는 동안 놓는다.</summary>
+    public CodeLock Lock { get; } = new();
 
     /// <summary>여기서 도는 호스트가 끝날 때까지 여는 파일. 명령이 끊긴 뒤 아직 끝나지 않은 호스트가 있는지 다음 명령이 이것으로 안다.</summary>
     public string Holders => Folder + ".hosts";
@@ -92,8 +97,9 @@ internal sealed class AppImage : IDisposable
     /// 폴더를 <paramref name="want"/>와 똑같게 한다: 더 있는 것은 지우고, 다른 것만 다시 쓴다. 앞에서 맞춰 둔 뒤로 아무것도 바뀌지 않았으면 참이다. 호스트가 도는 동안 부르지 않는다. 맞추지 못하면
     /// 던진다.
     /// </summary>
-    public bool Sync(Content want)
+    public bool Sync(Content want, DateTime started)
     {
+        Lock.Keep(want);
         if (new DirectoryInfo(Folder).LinkTarget is not null) throw new IOException($"{Folder} is a link.");
         Directory.CreateDirectory(Folder);
         var (files, folders, strange) = Look(want.Files.Keys.Concat(current.Files.Keys));
@@ -108,6 +114,15 @@ internal sealed class AppImage : IDisposable
             var (name, part) = entry;
             files.TryGetValue(name, out var found);
             if (Is(found, part)) return;
+            if (Lock.Has(name))
+            {
+                // 내용은 바뀔 수 없었다. 시각과 표시만 바뀌었다.
+                File.SetAttributes(found.Info!.FullName, FileAttributes.Normal);
+                File.SetLastWriteTimeUtc(found.Info.FullName, part.Written);
+                if (part.IsReadOnly) File.SetAttributes(found.Info.FullName, FileAttributes.ReadOnly);
+                return;
+            }
+
             // 제자리에 쓰지 않는다. 그 파일이 다른 곳과 하드 링크로 이어져 있으면 거기도 바뀐다.
             if (found.Info is { } old) Remove(old);
             var path = Path.Combine(Folder, name);
@@ -126,6 +141,7 @@ internal sealed class AppImage : IDisposable
             if (part.IsReadOnly) File.SetAttributes(path, File.GetAttributes(path) | FileAttributes.ReadOnly);
         });
         current = want;
+        if (Lock.Take(Folder, want, started) is { } changed) throw new IOException($"{changed} was changed while the copy was being prepared.");
         return same;
     }
 
@@ -138,10 +154,10 @@ internal sealed class AppImage : IDisposable
 
     /// <summary>
     /// 끝난 호스트가 돈 <paramref name="folder"/>에서, 실행에 쓰이는 파일 가운데 있어야 할 내용이 아닌 것 하나. 없으면 null. .NET은 어셈블리를 처음 쓸 때 읽으므로, 풀어 주기 전에 확인한 것이 도는
-    /// 동안 바뀔 수 있다. 바꿨다가 되돌린 것과 새로 더한 것은 모른다.
+    /// 동안 바뀔 수 있다. <see cref="CodeLock"/>이 열어 둔 것은 바뀔 수 없으므로 다시 보지 않는다. 나머지는 바꿨다가 되돌린 것을 모른다. 새로 더한 것도 모른다.
     /// </summary>
-    public static string? ChangedCode(string folder, Content want) =>
-        want.Files.AsParallel().Where(entry => Code.Any(end => entry.Key.EndsWith(end, StringComparison.OrdinalIgnoreCase)) && !Holds(Path.Combine(folder, entry.Key), entry.Value.Hash))
+    public static string? ChangedCode(string folder, Content want, CodeLock held) =>
+        want.Files.AsParallel().Where(entry => !held.Has(entry.Key) && IsCode(entry.Key) && !Holds(Path.Combine(folder, entry.Key), entry.Value.Hash))
             .Select(entry => entry.Key).Order(StringComparer.Ordinal).FirstOrDefault();
 
     static bool Holds(string path, byte[] hash)
@@ -175,11 +191,16 @@ internal sealed class AppImage : IDisposable
     /// <summary>더 쓰지 않는다. 디스크가 모자라 맞추지 못했을 수 있으므로 자리도 돌려준다.</summary>
     public void Abandon()
     {
+        Lock.Dispose();
         if (new DirectoryInfo(Folder).LinkTarget is null) FolderCopy.Delete(Folder);
         Dispose();
     }
 
-    public void Dispose() => gate.Dispose();
+    public void Dispose()
+    {
+        Lock.Dispose();
+        gate.Dispose();
+    }
 
     static void Remove(FileInfo file)
     {
@@ -192,7 +213,7 @@ internal sealed class AppImage : IDisposable
     }
 
     /// <summary>끝난 호스트의 파일을 다른 프로그램이 잠깐 열어 볼 때가 있어 다시 해 본다. 횟수는 가설이다.</summary>
-    static T Patiently<T>(Func<T> act)
+    public static T Patiently<T>(Func<T> act)
     {
         for (var left = 20; ; left--)
         {
@@ -245,7 +266,7 @@ internal sealed class AppImage : IDisposable
 
         if (Directory.Exists(Folder)) Walk(new(Folder));
         HashSet<string> read = [with(Names), .. hashed];
-        Parallel.ForEach(found, entry => files[entry.Name] = (entry.Info, read.Contains(entry.Name) ? HashOf(entry.Info.FullName) : null));
+        Parallel.ForEach(found, entry => files[entry.Name] = (entry.Info, read.Contains(entry.Name) ? Lock.HashOf(entry.Name) ?? HashOf(entry.Info.FullName) : null));
         return (files, folders, strange);
     }
 
