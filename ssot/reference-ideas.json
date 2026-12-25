@@ -1,0 +1,680 @@
+{
+  "$schema": "schemas/reference-ideas.schema.json",
+  "reads": [
+    {
+      "dir": "CsCheck",
+      "commit": "e52092858dffbaf705dcd75cb5fd843d72fa0477",
+      "date": "2026-12-24",
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "dir": "ephyra",
+      "commit": "d39a4cfd46596fa921cd5526084b44ca78187368",
+      "date": "2026-12-24",
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "dir": "fscheck",
+      "commit": "1ef52cfc65d5c318f5ee4da467df9087ad03e34c",
+      "date": "2026-12-24",
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "dir": "quickcheck",
+      "commit": "3d8fe8686024760006ca1ca656cbdd82cd71f11e",
+      "date": "2026-12-24",
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "dir": "fsharp-hedgehog",
+      "commit": "21f554f68465c67de8d1cacf3eb66ade3f847b7c",
+      "date": "2026-12-24",
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "dir": "haskell-hedgehog",
+      "commit": "7845181d887d2f082ea537b6992d37f243314c46",
+      "date": "2026-12-24",
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "dir": "fast-check",
+      "commit": "7d3b9ca02463f9c9ff610f03a39f878ee229f653",
+      "date": "2026-12-24",
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "dir": "proptest",
+      "commit": "70cf37d46b7d83393b6ed94c611f8c52209f585d",
+      "date": "2026-12-24",
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "dir": "scalacheck",
+      "commit": "32d482ce5359bafe02dc535df9a153c54e2e4767",
+      "date": "2026-12-24",
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "dir": "rapidcheck",
+      "commit": "2c3c4365aca21ef4e612768fdc95b1ce8b39a651",
+      "date": "2026-12-24",
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "dir": "qcheck",
+      "commit": "77ef95f60e4c15c867e4c4fd2305fc3edfc67462",
+      "date": "2026-12-24",
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "dir": "smallcheck",
+      "commit": "433ada587bf4ff898031aaa5530c0b7aaab10e3a",
+      "date": "2026-12-24",
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "dir": "coyote",
+      "commit": "4d2f9dd4e0fdeb528557e7058f3e4379c184c6da",
+      "date": "2026-12-24",
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "dir": "stryker-net",
+      "commit": "66294b6cc0c2e924fa03e974d62c09b9ed82c6da",
+      "date": "2026-12-24",
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "dir": "hypothesis",
+      "commit": "29d9e1d8226a72a41db70cf5950b17f2626d9bf2",
+      "date": "2026-12-24",
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "dir": "rapid",
+      "commit": "6706a6fd83736ba24aaf55ef2621fdf00c2c27e8",
+      "date": "2026-12-24",
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "dir": "chaos_theory",
+      "commit": "08a96e102b0efdb1768077de18d447acba81711a",
+      "date": "2026-12-24",
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "dir": "test.check",
+      "commit": "5ba3a25b60cf66ff531db8f44d89145abfacfa5c",
+      "date": "2026-12-24",
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "dir": "proper",
+      "commit": "9b0da8778206b0f264c942fabca45d0f9bda2e7b",
+      "date": "2026-12-24",
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "dir": "pbt-frameworks",
+      "commit": "c8760c2c656f121dfe7146329d2b2730f923d0ac",
+      "date": "2026-12-24",
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "dir": "shrinking-challenge",
+      "commit": "54c577b0ab68e3f83da4175af412745b5964bb10",
+      "date": "2026-12-24",
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "dir": "rattle",
+      "commit": "3237c1496bb7566637d2bacf51c67d8c984d4e56",
+      "date": "2026-12-23",
+      "note": "src/engine/docs/research/libraries/rattle.md"
+    },
+    {
+      "dir": "cargo-mutants",
+      "commit": "8ab1dc786a1f61a4e370416cc6c68b81a704e917",
+      "date": "2026-12-24",
+      "note": "src/collab/docs/research/libraries/cargo-mutants.md"
+    },
+    {
+      "dir": "coverlet",
+      "commit": "a84a5a9ab1dda0fc0aa223542d1b4398c34559f4",
+      "date": "2026-12-24",
+      "note": "src/collab/docs/research/libraries/coverlet.md"
+    },
+    {
+      "dir": "pitest-descartes",
+      "commit": "20cbecff6fab5a3bdfcdc048371981cbae973fd5",
+      "date": "2026-12-24",
+      "note": "src/collab/docs/research/libraries/pitest-descartes.md"
+    },
+    {
+      "dir": "testfx",
+      "commit": "0b1d8b5f7b2186835e2cf26292f3478f7cca087e",
+      "date": "2026-12-24",
+      "note": "src/collab/docs/research/libraries/testfx.md"
+    }
+  ],
+  "ideas": [
+    {
+      "id": "count-only-reached-stubs",
+      "idea": "stub 코드가 실제로 돌았을 때만 거부로 센다",
+      "from": [
+        "CsCheck",
+        "stryker-net"
+      ],
+      "decision": "adopted",
+      "issues": [
+        245
+      ],
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "id": "stop-only-stalled-runs",
+      "idea": "진행이 멈춘 실행만 끊고 메모리에 한도를 둔다",
+      "from": [
+        "proptest",
+        "CsCheck"
+      ],
+      "decision": "adopted",
+      "issues": [
+        246
+      ],
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "id": "check-the-judge-with-random-results",
+      "idea": "무작위로 만든 결과 조합으로 판정기를 검사한다",
+      "from": [
+        "ephyra"
+      ],
+      "decision": "adopted",
+      "issues": [
+        247
+      ],
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "id": "block-named-objects",
+      "idea": "이름 있는 Mutex처럼 다른 프로세스와 나뉘는 개체도 막는다",
+      "from": [
+        "coyote"
+      ],
+      "decision": "adopted",
+      "issues": [
+        236
+      ],
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "id": "keep-diff-tools-closed",
+      "idea": "단언 도구가 diff 창을 띄우다 막히지 않게 한다",
+      "from": [
+        "stryker-net"
+      ],
+      "decision": "undecided",
+      "issues": [
+        236
+      ],
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "id": "report-cut-runs-with-times",
+      "idea": "느린 property의 시간 측정에 끊긴 실행의 수도 적는다",
+      "from": [
+        "stryker-net"
+      ],
+      "decision": "adopted",
+      "issues": [
+        239
+      ],
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "id": "measure-with-real-bugs",
+      "idea": "실제 버그 묶음으로 증명된 property를 잰다",
+      "from": [
+        "etna"
+      ],
+      "decision": "adopted",
+      "issues": [
+        248
+      ],
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "id": "revive-fixed-bugs",
+      "idea": "고친 버그를 되살리는 패치로 테스트를 다시 확인한다",
+      "from": [
+        "ephyra"
+      ],
+      "decision": "adopted",
+      "issues": [
+        251
+      ],
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "id": "document-setup-once",
+      "idea": "준비 코드가 사례마다 돌지 않는다고 문서에 적는다",
+      "from": [
+        "hypothesis"
+      ],
+      "decision": "adopted",
+      "issues": [
+        252
+      ],
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "id": "readable-saved-counterexample",
+      "idea": "저장한 반례에 사람이 읽을 값도 적는다",
+      "from": [
+        "proptest"
+      ],
+      "decision": "adopted",
+      "issues": [
+        174
+      ],
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "id": "name-unclassified-calls",
+      "idea": "분류하지 못한 바깥 호출을 이름과 함께 알린다",
+      "from": [
+        "coyote"
+      ],
+      "decision": "adopted",
+      "issues": [
+        222
+      ],
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "id": "rerun-some-passing-cases",
+      "idea": "통과한 사례도 몇 개 다시 돌려 흔들림을 찾는다",
+      "from": [
+        "chaos_theory",
+        "hypothesis"
+      ],
+      "decision": "held",
+      "issues": [
+        222
+      ],
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "id": "report-distinct-inputs",
+      "idea": "서로 다른 입력의 수를 알린다",
+      "from": [
+        "ephyra",
+        "smallcheck"
+      ],
+      "decision": "adopted",
+      "issues": [
+        249
+      ],
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "id": "run-all-when-few",
+      "idea": "입력의 가짓수가 적으면 모두 돌린다",
+      "from": [
+        "ephyra",
+        "smallcheck"
+      ],
+      "decision": "undecided",
+      "issues": [
+        249
+      ],
+      "reason": "재고 정한다",
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "id": "report-first-rejecting-case",
+      "idea": "처음 거부한 사례의 번호를 리포트에 싣는다",
+      "from": [
+        "quickcheck",
+        "haskell-hedgehog"
+      ],
+      "decision": "adopted",
+      "issues": [
+        250
+      ],
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "id": "judge-by-first-rejecting-case",
+      "idea": "처음 거부한 사례의 번호를 판정에 쓴다",
+      "from": [
+        "quickcheck",
+        "haskell-hedgehog"
+      ],
+      "decision": "held",
+      "issues": [
+        250
+      ],
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "id": "choose-mutants-by-condition",
+      "idea": "변이 묶음을 조건과 문장 중심으로 다시 고른다",
+      "from": [
+        "CsCheck"
+      ],
+      "decision": "undecided",
+      "issues": [
+        227
+      ],
+      "reason": "그 시험은 자료가 공개되지 않았고 목표도 달라, 우리 말뭉치로 견준 뒤 정한다",
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "id": "switch-mutants-in-one-process",
+      "idea": "변이가 많을 때 한 프로세스에서 스위치로 바꿔 켠다",
+      "from": [
+        "CsCheck",
+        "stryker-net"
+      ],
+      "decision": "held",
+      "issues": [
+        227
+      ],
+      "reason": "호스트를 다시 쓸 때 틀린 증명됨을 겪었다",
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "id": "cases-by-time-budget",
+      "idea": "시간 예산으로 사례 수를 정한다",
+      "from": [
+        "ephyra"
+      ],
+      "decision": "rejected",
+      "reason": "느린 컴퓨터가 적게 검사하고도 통과해 약속 1에 어긋난다",
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "id": "more-cases-for-unrejected-stubs",
+      "idea": "거부하지 못한 stub에만 사례를 더 준다",
+      "from": [
+        "CsCheck"
+      ],
+      "decision": "rejected",
+      "reason": "구현과 stub을 다른 기준으로 검사하게 된다",
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "id": "grow-cases-by-statistics",
+      "idea": "분포를 통계로 확인하며 사례 수를 늘린다",
+      "from": [
+        "quickcheck",
+        "haskell-hedgehog"
+      ],
+      "decision": "rejected",
+      "reason": "입력의 분포를 확인할 뿐 버그가 없음을 확인하지 않는다",
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "id": "count-crashes-as-caught",
+      "idea": "예외와 시간 초과도 변이를 잡은 것으로 센다",
+      "from": [
+        "stryker-net"
+      ],
+      "decision": "rejected",
+      "reason": "상류 #4057의 예에서 느려진 테스트 때문에 점수가 53.33%에서 86.67%로 부풀었다",
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "id": "warn-and-continue-on-unknown-calls",
+      "idea": "모르는 호출을 만나면 알리고 계속한다",
+      "from": [
+        "coyote",
+        "cargo-mutants"
+      ],
+      "decision": "rejected",
+      "reason": "바깥의 데이터를 망가뜨릴 수 있어 막는 것이 기본이다",
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "id": "swap-product-in-place",
+      "idea": "제품 DLL을 제자리에서 바꾸고 되돌린다",
+      "from": [
+        "stryker-net"
+      ],
+      "decision": "rejected",
+      "reason": "중간에 죽으면 사용자의 폴더에 틀린 코드가 남는다",
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "id": "ignore-counterexamples-of-other-versions",
+      "idea": "도구 판이 다르면 저장한 반례를 무시한다",
+      "from": [
+        "rapid"
+      ],
+      "decision": "rejected",
+      "reason": "도구를 올리는 날 반례가 조용히 사라진다. 기록이 맞는지로 가린다",
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "id": "stop-siblings-on-failure",
+      "idea": "하나가 실패하면 나란히 돌던 나머지를 멈춘다",
+      "from": [
+        "scalacheck"
+      ],
+      "decision": "rejected",
+      "reason": "어느 실패가 남을지 시점에 달려 약속 1에 어긋난다",
+      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+    },
+    {
+      "id": "stub-values-one-and-single-item",
+      "idea": "틀린 값으로 1과 원소 하나짜리 컬렉션도 쓴다",
+      "from": [
+        "cargo-mutants"
+      ],
+      "decision": "adopted",
+      "issues": [
+        226
+      ],
+      "note": "src/collab/docs/research/libraries/cargo-mutants.md"
+    },
+    {
+      "id": "name-always-blank-methods",
+      "idea": "늘 빈 값을 돌려주는 제품 메서드를 이름으로 알린다",
+      "from": [
+        "cargo-mutants"
+      ],
+      "decision": "adopted",
+      "issues": [
+        226
+      ],
+      "note": "src/collab/docs/research/libraries/cargo-mutants.md"
+    },
+    {
+      "id": "copy-timeout-floor",
+      "idea": "시간 한도의 하한 20초를 옮겨 온다",
+      "from": [
+        "cargo-mutants"
+      ],
+      "decision": "rejected",
+      "issues": [
+        246
+      ],
+      "reason": "근거가 없는 값이라 옮기지 않고 재서 정한다",
+      "note": "src/collab/docs/research/libraries/cargo-mutants.md"
+    },
+    {
+      "id": "mark-reached-in-module-array",
+      "idea": "stub 본문이 돌았다는 표시를 모듈 안의 배열에 0일 때만 쓴다",
+      "from": [
+        "coverlet"
+      ],
+      "decision": "undecided",
+      "issues": [
+        245
+      ],
+      "reason": "나란히 도는 property를 가를 방법을 따로 정해야 한다",
+      "note": "src/collab/docs/research/libraries/coverlet.md"
+    },
+    {
+      "id": "write-marks-with-each-result",
+      "idea": "닿았다는 표시를 property의 결과와 함께 바로 적는다",
+      "from": [
+        "coverlet"
+      ],
+      "decision": "adopted",
+      "issues": [
+        245
+      ],
+      "note": "src/collab/docs/research/libraries/coverlet.md"
+    },
+    {
+      "id": "tell-unreached-apart",
+      "idea": "제품을 부르지 않은 property를 못 잡은 것과 갈라 말한다",
+      "from": [
+        "pitest-descartes"
+      ],
+      "decision": "adopted",
+      "issues": [
+        245
+      ],
+      "note": "src/collab/docs/research/libraries/pitest-descartes.md"
+    },
+    {
+      "id": "report-unchecked-methods",
+      "idea": "아무 property도 확인하지 않는 제품 메서드를 말한다",
+      "from": [
+        "pitest-descartes"
+      ],
+      "decision": "held",
+      "issues": [
+        227
+      ],
+      "reason": "변이 묶음을 넓힐 때 본다",
+      "note": "src/collab/docs/research/libraries/pitest-descartes.md"
+    },
+    {
+      "id": "skip-trivial-methods",
+      "idea": "볼 것이 적은 메서드를 판정에서 뺀다",
+      "from": [
+        "pitest-descartes"
+      ],
+      "decision": "rejected",
+      "issues": [
+        226
+      ],
+      "reason": "판정에서 빼지 않는다. 알림이 많을 때 묶어 말할 수는 있다",
+      "note": "src/collab/docs/research/libraries/pitest-descartes.md"
+    },
+    {
+      "id": "engine-reports-case-progress",
+      "idea": "사례마다의 진행은 엔진이 알린다",
+      "from": [
+        "testfx"
+      ],
+      "decision": "adopted",
+      "issues": [
+        246
+      ],
+      "note": "src/collab/docs/research/libraries/testfx.md"
+    },
+    {
+      "id": "restart-host-after-stall",
+      "idea": "멈춘 호스트를 끝내고 나머지 property를 새 호스트에서 다시 돌린다",
+      "from": [
+        "testfx"
+      ],
+      "decision": "adopted",
+      "issues": [
+        246
+      ],
+      "note": "src/collab/docs/research/libraries/testfx.md"
+    },
+    {
+      "id": "tell-host-death-by-exit-code",
+      "idea": "종료 코드로 호스트가 죽은 것과 테스트 실패를 갈라 말한다",
+      "from": [
+        "testfx"
+      ],
+      "decision": "adopted",
+      "issues": [
+        239
+      ],
+      "note": "src/collab/docs/research/libraries/testfx.md"
+    },
+    {
+      "id": "list-what-is-not-claimed",
+      "idea": "약속마다 주장하지 않는 것을 함께 적는다",
+      "from": [
+        "rattle"
+      ],
+      "decision": "adopted",
+      "issues": [
+        222
+      ],
+      "note": "src/engine/docs/research/libraries/rattle.md"
+    },
+    {
+      "id": "list-environment-assumptions",
+      "idea": "증명됨이 기댄 환경의 가정을 목록으로 밝힌다",
+      "from": [
+        "rattle"
+      ],
+      "decision": "adopted",
+      "issues": [
+        222
+      ],
+      "note": "src/engine/docs/research/libraries/rattle.md"
+    },
+    {
+      "id": "record-assumptions-per-verdict",
+      "idea": "판정마다 그 판정이 기댄 가정을 기록에 남긴다",
+      "from": [
+        "rattle"
+      ],
+      "decision": "adopted",
+      "issues": [
+        222
+      ],
+      "note": "src/engine/docs/research/libraries/rattle.md"
+    },
+    {
+      "id": "spec-independent-of-proof",
+      "idea": "property가 제품 코드에 기대 기준을 정하지 않게 한다",
+      "from": [
+        "rattle"
+      ],
+      "decision": "adopted",
+      "issues": [
+        212
+      ],
+      "note": "src/engine/docs/research/libraries/rattle.md"
+    },
+    {
+      "id": "plant-bugs-to-test-proof",
+      "idea": "버그를 심어 증명이 실패하는지 본다",
+      "from": [
+        "rattle"
+      ],
+      "decision": "adopted",
+      "issues": [
+        226
+      ],
+      "note": "src/engine/docs/research/libraries/rattle.md"
+    },
+    {
+      "id": "treat-stale-records-as-hole",
+      "idea": "저장한 기록이 낡는 문제를 알려진 구멍으로 다룬다",
+      "from": [
+        "rattle"
+      ],
+      "decision": "adopted",
+      "issues": [
+        189
+      ],
+      "note": "src/engine/docs/research/libraries/rattle.md"
+    }
+  ]
+}
