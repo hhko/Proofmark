@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.IO.Pipes;
-using System.Text.Json;
 
 namespace Proofmark.Cli;
 
@@ -40,23 +39,11 @@ internal sealed class StubHost : IDisposable
     }
 
     /// <summary>
-    /// 이 앱을 Main 직전에 세워 둘 수 있는가: 이 앱의 호스트에서 우리 훅이 다른 코드보다 먼저 도는가. 세워 두지 못한 채 미리 띄우면 앞 stub과 겹쳐 돌고, 남겨 두는 사본(<see cref="AppImage"/>)을 쓰는 호스트가 아직 있는지도 모른다. 훅을 끈 앱, 앱의 설정 파일에 제 훅을 정한 앱, 이
-    /// 도구를 스스로 담은 앱(훅의 어셈블리가 앱의 것을 가린다)은 아니다. 환경 변수로 정한 훅은 우리 것 뒤에 돌게 할 수 있다.
+    /// 이 앱을 Main 직전에 세워 둘 수 있는가: 이 앱의 호스트에서 우리 훅이 다른 코드보다 먼저 도는가. 세워 두지 못한 채 미리 띄우면 앞 stub과 겹쳐 돌고, 남겨 두는 사본(<see cref="AppImage"/>)을 쓰는 호스트가 아직 있는지도 모른다. 훅을 끈 앱과 이
+    /// 도구를 스스로 담은 앱(훅의 어셈블리가 앱의 것을 가린다)은 아니다.
     /// </summary>
-    public static bool CanPark(TestHost host)
-    {
-        if (File.Exists(Path.Combine(host.Folder, typeof(StubHost).Assembly.GetName().Name + ".dll"))) return false;
-        try
-        {
-            using var config = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(host.Folder, host.App + ".runtimeconfig.json")), new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
-            return !config.RootElement.GetProperty("runtimeOptions").TryGetProperty("configProperties", out var properties)
-                || !(properties.TryGetProperty("STARTUP_HOOKS", out _) || (properties.TryGetProperty("System.StartupHookProvider.IsSupported", out var supported) && supported.ToString() is not ("True" or "true")));
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or KeyNotFoundException or InvalidOperationException)
-        {
-            return false;
-        }
-    }
+    public static bool CanPark(TestHost host) =>
+        !File.Exists(Path.Combine(host.Folder, typeof(StubHost).Assembly.GetName().Name + ".dll")) && AppHooks.Configured(host) is (_, false);
 
     public static StubHost Park(ProcessStartInfo info, string? holders)
     {

@@ -114,6 +114,11 @@ internal sealed class Evidence
     public IEnumerable<(int Round, string? Path)> LooksOf(Guid build, string id) =>
         stubRuns.Where(g => g.Key.Build == build && g.Key.Id == id).SelectMany(g => g).Where(o => o.Looked && o.Blocked is null).Select(o => (o.Round, o.Leftover));
 
+    /// <summary>
+    /// 바꾸지 않은 제품을 stub과 같은 조건에서 먼저 돌렸을 때, stub도 돌릴 뜻이 있는 property인가: 통과했거나, 막히거나 흔적을 보아 다시 돌려 볼 것이다.
+    /// </summary>
+    public bool IsComparable(Guid build, string id) => Worst(build, id, ResultFormat.Original, 0).End is StubEnd.Passed or StubEnd.Blocked or StubEnd.Leftover;
+
     /// <summary>처음 실행에서 시작하지도 못했다. 시작했다가 끝내지 못한 것은 stub 때문일 수 있어 다시 돌린 결과로 바꾸지 않는다.</summary>
     bool NeverStarted(Guid build, string id, string stub) => !StubRunOf(build, id, stub, 0).Started;
 
@@ -138,6 +143,9 @@ internal sealed class Evidence
     public (StubEnd End, string? Exception, string? Leftover) EndIn(Guid build, string id, string stub)
     {
         var first = Worst(build, id, stub, 0);
+        // 바꾸지 않은 제품도 거기서 통과하지 못했으면, stub에서의 실패는 stub 때문이 아닐 수 있다.
+        if (first.End is StubEnd.Rejected or StubEnd.NoResult && stubRuns.Contains((build, id, ResultFormat.Original, 0)) && Worst(build, id, ResultFormat.Original, 0) is var own && own.End != StubEnd.Passed)
+            first = own.End is StubEnd.Blocked or StubEnd.Leftover or StubEnd.Changed ? own : (StubEnd.Unlike, own.Exception, null);
         if (first.End is not (StubEnd.Leftover or StubEnd.Blocked) && !NeverStarted(build, id, stub)) return first;
         var last = first;
         foreach (var round in stubRuns.Where(g => g.Key.Build == build && g.Key.Id == id && (g.Key.Stub == stub || g.Key.Stub == ResultFormat.Original) && g.Key.Round > 0).Select(g => g.Key.Round).Distinct().Order())
@@ -213,6 +221,9 @@ internal enum StubEnd
 {
     /// <summary>도는 동안 실행에 쓰이는 파일이 바뀌었다. 무엇을 돌렸는지 알 수 없으므로 이 실행의 다른 결과는 모두 버린다.</summary>
     Changed,
+
+    /// <summary>바꾸지 않은 제품도 stub을 돌리는 조건(사본, 뺀 도구)에서는 통과하지 못했다. stub 때문에 실패했는지 알 수 없다.</summary>
+    Unlike,
 
     /// <summary>stub에서도 통과했다. property가 stub의 틀린 답을 알아보지 못한다.</summary>
     Passed,

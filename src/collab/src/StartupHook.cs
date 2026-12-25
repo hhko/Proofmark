@@ -24,14 +24,10 @@ internal static class StartupHook
     /// <summary>호스트가 끝날 때까지 열어 둘 파일(<c>AppImage.Holders</c>).</summary>
     const string HoldVariable = "PROOFMARK_STUB_HOLD";
 
-    /// <summary>
-    /// 앱이 스스로 정한 훅. 우리 훅을 그 앞뒤에 둔다: 앞에서 세워 두고, 풀려나면 앱의 것이 돌고, 뒤에서 디스크를 지켜보기 시작한다. 지켜보기를 먼저 시작하면 출력 폴더 밖에 있는 앱의 훅을
-    /// 엔진이 막는다.
-    /// </summary>
-    const string TheirsVariable = "PROOFMARK_STUB_HOOKS";
+    /// <summary>앱이 스스로 정한 <see cref="HooksVariable"/>의 값. 우리 훅이 맨 먼저 돌며 이 값으로 되돌린다. 앱의 훅은 그 뒤에, 지켜보는 가운데 돈다(<c>AppHooks</c>).</summary>
+    internal const string TheirsVariable = "PROOFMARK_STUB_HOOKS";
 
     static FileStream? held;
-    static bool watchesLater;
 
     /// <summary>CLI의 파이프에 잇는 한도(밀리초). 파이프는 호스트보다 먼저 있으므로, 잇지 못하면 CLI가 이미 없다. 가설이다.</summary>
     const int ConnectLimit = 10_000;
@@ -44,8 +40,7 @@ internal static class StartupHook
         if (holders is not null) environment[HoldVariable] = holders;
         var ours = typeof(StartupHook).Assembly.Location;
         // .NET은 적힌 순서대로 돌린다.
-        if (environment.TryGetValue(HooksVariable, out var theirs) && theirs is { Length: > 0 }) (environment[TheirsVariable], ours) = (theirs, string.Join(Path.PathSeparator, ours, theirs, ours));
-        environment[HooksVariable] = ours;
+        environment[HooksVariable] = environment.TryGetValue(HooksVariable, out var theirs) && theirs is { Length: > 0 } ? ours + Path.PathSeparator + theirs : ours;
     }
 
     /// <summary>CLI가 부른다. 이어진 호스트를 풀어 준다. 호스트는 <paramref name="variables"/>를 정하고 Main으로 간다.</summary>
@@ -68,15 +63,8 @@ internal static class StartupHook
 
     public static void Initialize()
     {
-        if (watchesLater)
-        {
-            WatchDisk();
-            return;
-        }
-
-        // 테스트가 띄우는 프로세스에는 걸리지 않게 한다. 앱의 것은 남긴다.
-        var theirs = Environment.GetEnvironmentVariable(TheirsVariable);
-        Environment.SetEnvironmentVariable(HooksVariable, theirs);
+        // 테스트가 띄우는 프로세스에는 걸리지 않게 하고, 앱이 정한 값을 보게 한다.
+        Environment.SetEnvironmentVariable(HooksVariable, Environment.GetEnvironmentVariable(TheirsVariable));
         Environment.SetEnvironmentVariable(TheirsVariable, null);
         if (Environment.GetEnvironmentVariable(HoldVariable) is { Length: > 0 } holders)
         {
@@ -106,8 +94,7 @@ internal static class StartupHook
             Environment.Exit(1);
         }
 
-        if (theirs is null) WatchDisk();
-        else watchesLater = true;
+        WatchDisk();
         new Thread(() => EndWith(gate)) { IsBackground = true, Name = "Proofmark gate" }.UnsafeStart();
     }
 

@@ -214,6 +214,8 @@ internal static class Report
             {
                 StubEnd.Changed => $"{stub.Leftover} in the folder that it ran from was changed during the run, by another program or by the tests, so nothing from that run counts. "
                     + "Run proofmark test again. If it happens every time, a test changes that file.",
+                StubEnd.Unlike => "it did not pass with your own code either, when it ran where stubs run" + (stub.Exception is { } ended ? $" (it ended with {ended})" : "") + ". That is a copy of the build output, with the app's startup hooks moved into it and without profilers and diagnostic tools. "
+                    + "So a failure there says nothing about the stub. Make the property independent of where it runs.",
                 StubEnd.Passed => $"it passed there. {Wrong(stub.Stub)} Strengthen the property with an assertion that this wrong answer breaks, or draw inputs whose right answer is different.",
                 StubEnd.Threw => $"it ended with {stub.Exception ?? "an exception"} before an assertion refuted it, and an exception is not a rejection. "
                     + "Assert on what the product returned before the property uses it (for example, that it is not null, or that a list has the expected count before you index it).",
@@ -246,6 +248,7 @@ internal static class Report
     static string ReasonOf(StubEnd end) => end switch
     {
         StubEnd.Changed => "changed",
+        StubEnd.Unlike => "implementation-failed",
         StubEnd.Passed => "passed",
         StubEnd.Threw => "threw",
         StubEnd.NotRepeated => "not-repeated",
