@@ -121,7 +121,7 @@ internal static class Report
 
         if (entries.Any(e => e.Bare))
             stderr.Write("proofmark: a pass is proven only when the property rejects wrong code, and Proofmark had no stub to run for at least one build. "
-                + "It makes stubs from the projects the test project references, so put the implementation in one of them, outside the test project.\n");
+                + "If a line above says why a run on stubs could not be prepared, fix that. Otherwise: Proofmark makes stubs from the projects the test project references, so put the implementation in one of them, outside the test project.\n");
 
         return failed + rejected > 0 ? ExitCodes.Failed
             : !options.Gates || !options.Proves || entries.Count == 0 || entries.Count != proven || stale > 0 || unknown.Count > 0 || undeployed.Count > 0 ? ExitCodes.Remaining

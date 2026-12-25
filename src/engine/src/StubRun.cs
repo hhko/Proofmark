@@ -15,7 +15,7 @@ internal static class StubRun
     static readonly PropertySight Outside = new("");
 
     /// <summary>다시 돌리는 실행의 번호. 처음 실행이면 0이다.</summary>
-    public static int Round => int.TryParse(Environment.GetEnvironmentVariable(ResultFormat.StubRoundVariable), out var round) ? round : 0;
+    public static int Round => int.TryParse(RunVariables.Get(ResultFormat.StubRoundVariable), out var round) ? round : 0;
 
     /// <summary>이 실행 문맥에서 일어나는 일을 그 property의 것으로 적기 시작한다. 돌려준 것을 <see cref="Leave"/>에 넘긴다.</summary>
     public static PropertySight? Enter(string propertyId)
@@ -71,7 +71,7 @@ internal static class StubRun
     public static bool Skips(string propertyId)
     {
         if (ResultFiles.Stub() is null) return false;
-        if (Environment.GetEnvironmentVariable(ResultFormat.StubOnlyVariable) is { Length: > 0 } file && !Lists.GetOrAdd(file, Read).Contains(propertyId)) return true;
+        if (RunVariables.Get(ResultFormat.StubOnlyVariable) is { Length: > 0 } file && !Lists.GetOrAdd(file, Read).Contains(propertyId)) return true;
         HostNotice.ReachedProperty();
         return false;
     }
@@ -97,7 +97,7 @@ internal static class StubRun
         if (ResultFiles.Stub() is null) return;
         DiskTrace.Watch();
         OutsideGuard.WatchConnections();
-        if (Environment.GetEnvironmentVariable(ResultFormat.StubBaseVariable) is not { Length: > 0 } folder) return;
+        if (RunVariables.Get(ResultFormat.StubBaseVariable) is not { Length: > 0 } folder) return;
         AppContext.SetData("APP_CONTEXT_BASE_DIRECTORY", folder);
     }
 }

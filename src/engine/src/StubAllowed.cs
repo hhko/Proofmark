@@ -16,7 +16,7 @@ internal static class StubAllowed
 
     static StubAllowed()
     {
-        var lines = Environment.GetEnvironmentVariable(ResultFormat.StubAllowVariable)?.Split('\n') ?? [];
+        var lines = RunVariables.Get(ResultFormat.StubAllowVariable)?.Split('\n') ?? [];
         IsOn = lines is ["on", ..];
         Hosts = lines.Length < 2 ? [] : [.. lines[1].Split(';', StringSplitOptions.RemoveEmptyEntries).Select(Split)];
         Folders = lines.Length < 3 ? [] : lines[2].Split(';', StringSplitOptions.RemoveEmptyEntries);

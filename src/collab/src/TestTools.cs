@@ -85,6 +85,10 @@ internal static class TestTools
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or KeyNotFoundException or InvalidOperationException or ArgumentException)
         {
+            // 그 앱의 이름은 deps.json이 없다고 알리는 다른 줄(Report)에 있다.
+            if (error is FileNotFoundException)
+                throw new InvalidOperationException("The test app has no .deps.json file next to it, and Proofmark needs that file to tell your code and its packages from the test framework. "
+                    + "Build the app without <GenerateDependencyFile>false</GenerateDependencyFile>, and test the build output instead of a single file or a NativeAOT app.", error);
             throw new InvalidOperationException($"Proofmark needs {deps} to tell your code and its packages from the test framework, and could not read it: {error.Message}", error);
         }
     }

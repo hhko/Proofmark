@@ -126,6 +126,9 @@ internal sealed class StubRuns(string session, string results, string workspace,
         /// <summary>처음 실행에서 견주는 실행의 번호. 훅을 바꿔 가며 보았으면 고른 것의 번호다.</summary>
         public int Control { get; set; }
 
+        /// <summary>출력 폴더 밖에서 불러오는 어셈블리.</summary>
+        public OutsideAssemblies Loads { get; set; } = new();
+
         /// <summary>stub이 바꿔도 된다고 테스트 프로젝트가 적은 곳(#236). 엔진에 넘길 두 줄: 호스트들, 폴더들.</summary>
         public string Allowed { get; init; } = "\n";
 
@@ -187,8 +190,9 @@ internal sealed class StubRuns(string session, string results, string workspace,
             app.Image = StubHost.CanPark(host) ? AppImage.Open(host.Folder) : null;
             var plain = Task.Run(() => PlainOf(made));
             if (app.Image is null) app.Copying = Task.Run(() => Copy(made, first));
+            made.Loads = OutsideAssemblies.Of(host, product, made.Hooks, tools, image => DiskProbe.Wrap(image, web: made.Frameworks.Contains(AspNetCore)));
             var wrapping = Task.Run(() => Wrapped(made));
-            var stubs = EngineStubs.Of([.. product.Select(p => p.Image)]);
+            var stubs = EngineStubs.Of([.. product.Select(p => p.Image), .. app.Loads.Builds]);
             app.Rest = wrapping.GetAwaiter().GetResult();
             app.Common = plain.GetAwaiter().GetResult().With(app.Rest.AsParallel().Select(file => KeyValuePair.Create(file.Name, AppImage.PartOf(new(file.From), file.Image))));
 
@@ -197,7 +201,7 @@ internal sealed class StubRuns(string session, string results, string workspace,
             if (stubs.Count == 0) return;
 
             var filter = Filter(host);
-            List<byte[]> original = [.. product.Select(p => p.Image)];
+            List<byte[]> original = [.. product.Select(p => p.Image), .. app.Loads.Builds];
             outside.EnterReadLock();
             try
             {
@@ -226,7 +230,9 @@ internal sealed class StubRuns(string session, string results, string workspace,
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or BadImageFormatException or InvalidOperationException or ArgumentException or OverflowException
             or IndexOutOfRangeException or System.ComponentModel.Win32Exception or AggregateException)
         {
-            lock (gate) stderr.Write($"proofmark: a run on engine stubs could not be prepared, so its properties are not proven: {(error is AggregateException many ? many.Flatten().InnerExceptions[0] : error).Message}\n");
+            var cause = error is AggregateException many ? many.Flatten().InnerExceptions[0] : error;
+            var remedy = cause is IOException or UnauthorizedAccessException ? " If another program holds the file, close that program. If access is denied, let your account read the file. Then run proofmark test again." : "";
+            lock (gate) stderr.Write($"proofmark: a run on engine stubs could not be prepared, so its properties are not proven: {cause.Message}{remedy}\n");
         }
         finally
         {
@@ -668,6 +674,8 @@ internal sealed class StubRuns(string session, string results, string workspace,
     {
         if (!app.Wrapped.TryGetValue(job.Stub, out var product))
             product = app.Wrapped[job.Stub] = [.. Enumerable.Range(0, app.Product.Count).AsParallel().Select(i => KeyValuePair.Create(app.Product[i], AppImage.PartOf(new(Path.Combine(app.Host.Folder, app.Product[i])), Wrap(app, app.Product[i], job.Images[i]))))];
+        if (app.Loads.Products.Count > 0 && product.Length == app.Product.Count)
+            product = app.Wrapped[job.Stub] = [.. product, .. app.Loads.Products.Select(copy => KeyValuePair.Create(copy.Name, AppImage.PartOf(new(copy.From), copy.Product < app.Product.Count ? product[copy.Product].Value.Bytes : Wrap(app, Path.GetFileName(copy.Name), job.Images[copy.Product]))))];
         return product;
     }
 
@@ -678,7 +686,7 @@ internal sealed class StubRuns(string session, string results, string workspace,
         if (number == 0 && app.Copying is { } copying) copying.GetAwaiter().GetResult();
         else Copy(app, folder);
         if (number == 0) app.Copying = null;
-        foreach (var (name, _) in app.Hooks.Files) Directory.CreateDirectory(Path.Combine(folder, Path.GetDirectoryName(name)!));
+        foreach (var name in app.Hooks.Files.Select(f => f.Name).Concat(app.Loads.Sent.Select(s => s.Name))) Directory.CreateDirectory(Path.Combine(folder, Path.GetDirectoryName(name)!));
         Parallel.ForEach(app.Rest, file => File.WriteAllBytes(Path.Combine(folder, file.Name), file.Image));
         foreach (var (name, part) in ProductOf(app, job)) File.WriteAllBytes(Path.Combine(folder, name), part.Bytes!);
         Add(ref making, clock.Elapsed);
@@ -711,6 +719,7 @@ internal sealed class StubRuns(string session, string results, string workspace,
     static List<(string Name, string From, byte[] Image)> Wrapped(App app)
     {
         List<(string Name, string From, byte[] Image)> files = [.. app.Others.Select(name => (Name: name, From: Path.Combine(app.Host.Folder, name))).Concat(app.Hooks.Files).AsParallel().Select(f => (f.Name, f.From, Wrap(app, f.Name, File.ReadAllBytes(f.From))))];
+        files.AddRange(app.Loads.Files);
         files.AddRange(app.Hooks.Configs.Select(c => (c.Name, Path.Combine(app.Host.Folder, c.Name), c.Bytes)));
         return files;
     }
@@ -918,6 +927,12 @@ internal sealed class StubRuns(string session, string results, string workspace,
             [ResultFormat.StubAllowVariable] = (job.Allow ? "on\n" : "off\n") + app.Allowed,
             [ResultFormat.StubDiskVariable] = string.Create(CultureInfo.InvariantCulture, $"{host.Started}\n{folder}\n{host.Folder}"),
         };
+        if (app.Loads.Sent.Count > 0)
+        {
+            var loads = variables[ResultFormat.StubLoadsVariable] = Path.ChangeExtension(list, ".loads");
+            File.WriteAllLines(loads, app.Loads.Sent.Select(s => $"[\"{JsonEncodedText.Encode(s.From)}\",\"{JsonEncodedText.Encode(Path.Combine(folder, s.Name))}\"]"));
+        }
+
         var paths = Path.ChangeExtension(list, ".shadows");
         var control = job.Stub == ResultFormat.Original;
         // 비우고 시작하는 것은 구현이 정말 닿은 것만 stub에 보낸다: 틀린 값이 고른 다른 파일은 막는다. 허락한 폴더는 무엇을 골라도 사본이다.
@@ -934,7 +949,7 @@ internal sealed class StubRuns(string session, string results, string workspace,
             parked = null;
         }
 
-        var run = new HostRun(parked ?? StubHost.Start(info, variables, seat.Holders), events, made, from, reached);
+        var run = new HostRun(parked ?? StubHost.Start(info, variables, seat.Holders, StubHost.CanPark(app.Host)), events, made, from, reached);
         run.Watch();
         return run;
     }

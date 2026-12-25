@@ -42,12 +42,12 @@ internal static class DiskTrace
     /// </summary>
     public static void Watch()
     {
-        if (Environment.GetEnvironmentVariable(ResultFormat.StubDiskVariable) is not { Length: > 0 } text || text.Split('\n') is not [var from, var copy, var original]) return;
+        if (RunVariables.Get(ResultFormat.StubDiskVariable) is not { Length: > 0 } text || text.Split('\n') is not [var from, var copy, var original]) return;
         lock (Gate)
         {
             if (window is not null) return;
             DateTime began = new(long.Parse(from, CultureInfo.InvariantCulture), DateTimeKind.Utc);
-            OutsideGuard.Watch(copy);
+            OutsideGuard.Watch(copy, original);
             window = (began, DateTime.UtcNow, copy, original);
             StubShadow.Watch();
             AppContext.SetData(Key, (Action<string, object?>)Note);

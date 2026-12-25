@@ -196,6 +196,8 @@ internal static class DiskProbe
         // 구조체일 수 있는 것의 메서드는 감쌀 수 없다.
         if (unseen && !direct)
             probes.AddRange(Enumerable.Range(0, arguments.Count).Where(i => (i > 0 || !instance || creates) && (arguments[i][0] == Text || NameOf(arguments[i]) is "FileInfo" or "DirectoryInfo" or "FileSystemInfo")).Select(i => (i, ResultFormat.DiskUnseen)));
+        // 불러올 경로는 엔진이 정한다. 파일을 읽는 것으로 또 알리면 정한 것이 버려진다.
+        foreach (var load in probes.FindAll(p => p is { Index: >= 0, Kind: ResultFormat.OutsideLoad })) probes.RemoveAll(p => p.Index == load.Index && p.Kind != ResultFormat.OutsideLoad);
         if (probes.Count == 0) return null;
 
         var action = image.TypeSpec([0x15, 0x12, .. StubBody.Coded(image.CoreTypeRef("System", "Action`2")), 2, Text, 0x1C]);
@@ -323,7 +325,7 @@ internal static class DiskProbe
 
     static bool IsPath(string kind) => kind is ResultFormat.DiskOwn or ResultFormat.DiskOpen or ResultFormat.DiskSee or ResultFormat.DiskList or ResultFormat.DiskTree or ResultFormat.DiskAny
         or ResultFormat.DiskRemove or ResultFormat.DiskInto or ResultFormat.DiskMake
-        or ResultFormat.DiskUnseen or ResultFormat.SqliteOpen or ResultFormat.PostgresText;
+        or ResultFormat.DiskUnseen or ResultFormat.SqliteOpen or ResultFormat.PostgresText or ResultFormat.OutsideLoad;
 
     /// <summary>엔진이 막을 수 있어야 하는 일인가. 보기만 하는 것은 아니다.</summary>
     static bool IsGuarded(string kind) => kind is ResultFormat.DiskOwn or ResultFormat.DiskOpen or ResultFormat.DiskRemove or ResultFormat.DiskInto or ResultFormat.OutsideOpen or ResultFormat.OutsideTarget

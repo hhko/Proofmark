@@ -49,7 +49,7 @@ internal static class StubShadow
 
     public static void Watch()
     {
-        if (Environment.GetEnvironmentVariable(ResultFormat.StubShadowVariable)?.Split('\n') is not [var how, { Length: > 0 } folder, var list]) return;
+        if (RunVariables.Get(ResultFormat.StubShadowVariable)?.Split('\n') is not [var how, { Length: > 0 } folder, var list]) return;
         finds = how == "find";
         notes = how is "note" or "find";
         root = OutsideGuard.Real(Path.GetFullPath(folder));

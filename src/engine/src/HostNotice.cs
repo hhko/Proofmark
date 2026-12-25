@@ -27,7 +27,44 @@ internal static class HostNotice
     /// <summary>구현 실행이면 이 호스트를 알린다.</summary>
     public static void Send(PropertyOwner owner, Assembly assembly)
     {
-        if (ResultFiles.Stub() is null && Pipe() is { } pipe) Connect(pipe, () => Bytes(owner, assembly));
+        if (ResultFiles.Stub() is not null || Pipe() is not { } pipe) return;
+        Connect(pipe, () => Bytes(owner, assembly));
+        if (Interlocked.Exchange(ref watching, 1) == 0) WatchLoads(pipe);
+    }
+
+    static int watching;
+
+    /// <summary>
+    /// 빌드 출력 밖에서 불러온 어셈블리(경로로 부르는 플러그인)를 알린다. CLI는 그것을 감싸 stub 실행의 사본에 둔다. .NET 자신의 것은 뺀다. 메모리에서 불러온 것은 경로가 없어 알리지 못한다.
+    /// </summary>
+    [UnconditionalSuppressMessage("SingleFile", "IL3000", Justification = "An empty location is skipped.")]
+    static void WatchLoads(string pipe)
+    {
+        string?[] own = [Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory), Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(typeof(object).Assembly.Location)))];
+        AppDomain.CurrentDomain.AssemblyLoad += (_, e) => Tell([e.LoadedAssembly]);
+        Tell(AppDomain.CurrentDomain.GetAssemblies());
+
+        void Tell(IEnumerable<Assembly> loaded)
+        {
+            List<string> outside = [.. loaded.Where(a => !a.IsDynamic).Select(a => a.Location).Where(file => file.Length > 0 && !own.Any(folder => folder is { Length: > 0 } && OutsideGuard.IsIn(file, folder)))];
+            if (outside.Count > 0) Connect(pipe, () => Loads(outside));
+        }
+    }
+
+    static byte[] Loads(List<string> files)
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartObject();
+            writer.WriteString("host", Host);
+            writer.WriteStartArray("loaded");
+            foreach (var file in files) writer.WriteStringValue(file);
+            writer.WriteEndArray();
+            writer.WriteEndObject();
+        }
+
+        return buffer.WrittenSpan.ToArray();
     }
 
     /// <summary>stub 실행이면 첫 property에 닿았다고 한 번 알린다.</summary>
@@ -36,7 +73,7 @@ internal static class HostNotice
         if (Pipe() is { } pipe && Interlocked.Exchange(ref reached, 1) == 0) Connect(pipe, static () => []);
     }
 
-    static string? Pipe() => Environment.GetEnvironmentVariable(ResultFormat.HostVariable) is { Length: > 0 } pipe ? pipe : null;
+    static string? Pipe() => RunVariables.Get(ResultFormat.HostVariable) is { Length: > 0 } pipe ? pipe : null;
 
     static void Connect(string pipe, Func<byte[]> content)
     {

@@ -85,9 +85,17 @@ internal static class OutsideGuard
     public static string? BlockedPlace => Volatile.Read(ref blockedPlace);
 
     /// <summary>사본 밖의 어셈블리를 지켜보기 시작한다. 만든 것을 적을 파일을 열지 못하면 던진다.</summary>
-    public static void Watch(string folder)
+    public static void Watch(string folder, string original)
     {
-        if (Environment.GetEnvironmentVariable(ResultFormat.StubPathsVariable)?.Split('\n') is [{ Length: > 0 } log, { Length: > 0 } list, var left])
+        if (RunVariables.Get(ResultFormat.StubLoadsVariable) is { Length: > 0 } loads)
+            foreach (var line in File.ReadLines(loads))
+            {
+                using var json = JsonDocument.Parse(line);
+                Loads[json.RootElement[0].GetString()!] = json.RootElement[1].GetString()!;
+            }
+
+        output = original.Length == 0 ? null : Real(original);
+        if (RunVariables.Get(ResultFormat.StubPathsVariable)?.Split('\n') is [{ Length: > 0 } log, { Length: > 0 } list, var left])
         {
             events = log;
             made = new(list, FileMode.Append, FileAccess.Write, FileShare.Read);
@@ -187,7 +195,19 @@ internal static class OutsideGuard
                     Invoke(value);
                     break;
                 case ResultFormat.OutsideLoad:
-                    if (value is not string file || copy is null || !IsIn(Real(Path.GetFullPath(file)), copy)) Block("load an assembly from outside the build output" + (value is string from ? ": " + from : ""));
+                    if (value is string file && copy is not null && Real(Path.GetFullPath(file)) is var real)
+                    {
+                        if (IsIn(real, copy)) break;
+                        // 구현 실행이 밖에서 불러온 것과 원래 출력 폴더의 것은, 감싸서 이 호스트의 사본 안에 둔 것으로 바꾼다.
+                        var inside = Loads.TryGetValue(real, out var given) ? given : output is not null && IsIn(real, output) ? copy + real[output.Length..] : null;
+                        if (inside is not null && File.Exists(inside))
+                        {
+                            StubShadow.Tell(value, inside);
+                            break;
+                        }
+                    }
+
+                    Block(value is string from ? "load an assembly from outside the build output: " + from : "load an assembly from bytes in memory, which Proofmark cannot check (load it by its path instead)");
                     break;
                 case ResultFormat.OutsideNamed when value is string { Length: > 0 } name:
                     if (Names.ContainsKey(name)) break;
@@ -529,6 +549,10 @@ internal static class OutsideGuard
     static Dictionary<string, string>? real;
 
     public static void Forget() => real?.Clear();
+
+    /// <summary><see cref="ResultFormat.StubLoadsVariable"/>의 것과, 원래 출력 폴더.</summary>
+    static readonly Dictionary<string, string> Loads = [with(OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase)];
+    static string? output;
 
     /// <summary>앞 명령의 stub이 남겼고 지우지 못한 것들. 링크를 푼 경로다.</summary>
     static readonly HashSet<string> Left = [with(OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase)];

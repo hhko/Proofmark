@@ -56,6 +56,14 @@ internal static class ResultFormat
     public const string StubDiskVariable = "PROOFMARK_STUB_DISK";
 
     /// <summary>
+    /// 구현 실행이 출력 폴더 밖에서 불러온 어셈블리들의 목록이 있는 파일. 줄마다 [원래 경로(링크를 푼 것), 이 호스트가 대신 불러올 경로]다. 여기 없는 것을 밖에서 불러오려 하면 엔진이 막는다.
+    /// </summary>
+    public const string StubLoadsVariable = "PROOFMARK_STUB_LOADS";
+
+    /// <summary>stub 실행에서 위의 변수들을 옮겨 두는 AppContext의 자리(<see cref="RunVariables"/>). 값은 IReadOnlyDictionary&lt;string, string&gt;다.</summary>
+    public const string TakenVariables = "Proofmark.Variables";
+
+    /// <summary>
     /// 앞 실행의 흔적을 본 property를 빼고 다시 돌리는 실행의 번호(1부터). 처음 stub 실행에는 없다. 엔진은 결과 파일에 "round"로 적는다. <see cref="StubVariable"/>이 있을 때만 본다.
     /// </summary>
     public const string StubRoundVariable = "PROOFMARK_STUB_ROUND";

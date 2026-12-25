@@ -87,17 +87,17 @@ internal static class ResultFiles
 
     /// <summary>지금 실행의 결과 폴더(절대 경로)와, 그 폴더를 환경 변수로 정했는지.</summary>
     public static (string Path, bool Configured) Folder() =>
-        Environment.GetEnvironmentVariable(Variable) is { } configured && !string.IsNullOrWhiteSpace(configured)
+        RunVariables.Get(Variable) is { } configured && !string.IsNullOrWhiteSpace(configured)
             ? (Path.GetFullPath(configured), true)
             : (Path.Combine(AppContext.BaseDirectory, "proofmark"), false);
 
     /// <summary>지금의 세션. 변수가 없거나 비었거나 공백뿐이면 null이고, 그 밖의 값은 다듬지 않는다.</summary>
     public static string? Session() =>
-        Environment.GetEnvironmentVariable(ResultFormat.SessionVariable) is { } session && !string.IsNullOrWhiteSpace(session) ? session : null;
+        RunVariables.Get(ResultFormat.SessionVariable) is { } session && !string.IsNullOrWhiteSpace(session) ? session : null;
 
     /// <summary>이 실행이 도는 엔진 stub의 이름(#226). 변수가 없거나 비었거나 공백뿐이면 null(구현 실행)이고, 그 밖의 값은 다듬지 않는다.</summary>
     public static string? Stub() =>
-        Environment.GetEnvironmentVariable(ResultFormat.StubVariable) is { } stub && !string.IsNullOrWhiteSpace(stub) ? stub : null;
+        RunVariables.Get(ResultFormat.StubVariable) is { } stub && !string.IsNullOrWhiteSpace(stub) ? stub : null;
 
     public static byte[] ListBytes(PropertyOwner owner, string? session) => Json(writer =>
     {

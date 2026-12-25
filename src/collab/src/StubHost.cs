@@ -61,9 +61,9 @@ internal sealed class StubHost : IDisposable
         }
     }
 
-    public static StubHost Start(ProcessStartInfo info, IReadOnlyDictionary<string, string> variables, string? holders)
+    public static StubHost Start(ProcessStartInfo info, IReadOnlyDictionary<string, string> variables, string? holders, bool hooks)
     {
-        if (holders is not null) StartupHook.Hold(info.Environment, null, holders);
+        if (hooks) StartupHook.Hold(info.Environment, null, holders);
         foreach (var (name, value) in variables) info.Environment[name] = value;
         return new(info, null);
     }

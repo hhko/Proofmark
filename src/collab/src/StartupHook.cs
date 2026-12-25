@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.IO.Pipes;
 using System.Reflection;
 using System.Text;
+using Proofmark.Cli;
 
 /// <summary>
 /// 미리 띄운 테스트 호스트를 Main 직전에 세워 둔다(#226의 비용). CLI가 이 어셈블리를 DOTNET_STARTUP_HOOKS로 걸면 .NET이 앱의 코드보다 먼저 <see cref="Initialize"/>를
@@ -43,7 +44,7 @@ internal static class StartupHook
         environment[HooksVariable] = environment.TryGetValue(HooksVariable, out var theirs) && theirs is { Length: > 0 } ? ours + Path.PathSeparator + theirs : ours;
     }
 
-    /// <summary>CLI가 부른다. 이어진 호스트를 풀어 준다. 호스트는 <paramref name="variables"/>를 정하고 Main으로 간다.</summary>
+    /// <summary>CLI가 부른다. 이어진 호스트를 풀어 준다. 호스트는 <paramref name="variables"/>를 엔진에 넘기고 Main으로 간다.</summary>
     internal static void Release(Stream gate, IReadOnlyDictionary<string, string> variables)
     {
         using var message = new MemoryStream();
@@ -80,14 +81,22 @@ internal static class StartupHook
             }
         }
 
-        if (Environment.GetEnvironmentVariable(GateVariable) is not { Length: > 0 } name) return;
+        if (Environment.GetEnvironmentVariable(GateVariable) is not { Length: > 0 } name)
+        {
+            WatchDisk();
+            return;
+        }
+
         Environment.SetEnvironmentVariable(GateVariable, null);
         var gate = new NamedPipeClientStream(".", name, PipeDirection.In, PipeOptions.CurrentUserOnly);
         try
         {
             gate.Connect(ConnectLimit);
             using var reader = new BinaryReader(gate, Encoding.UTF8, leaveOpen: true);
-            for (var left = reader.ReadInt32(); left > 0; left--) Environment.SetEnvironmentVariable(reader.ReadString(), reader.ReadString());
+            // 환경에 두지 않는다. 앱의 코드가 볼 까닭이 없고, 값이 호스트마다 다르다(엔진의 RunVariables).
+            Dictionary<string, string> variables = [];
+            for (var left = reader.ReadInt32(); left > 0; left--) variables[reader.ReadString()] = reader.ReadString();
+            AppContext.SetData(ResultFormat.TakenVariables, variables);
         }
         catch (Exception error) when (error is IOException or TimeoutException or UnauthorizedAccessException)
         {

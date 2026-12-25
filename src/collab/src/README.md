@@ -49,6 +49,8 @@ Each stub runs in its own process, so nothing in memory carries over from one st
 
 The copy stays on disk, one for each output folder, because opening newly written files takes time. It holds no verdict. Every command works out again what the copy must hold, compares it with the content on disk, and rewrites what differs. It does the same before each stub, so a stub does not see what an earlier one wrote there. After each stub it compares the assemblies, `deps.json` and `runtimeconfig.json` once more, and nothing counts from a run in which one of them changed. It cannot see a file that was changed and put back while the stub ran. You can delete the copy at any time; `dotnet clean` does not. When the copy cannot be used, for example while another `proofmark test` uses it or when startup hooks cannot run, each stub gets a new copy that is deleted at the end. The verdicts are the same, and the run takes longer.
 
+An assembly that your tests load by path from outside the build output, such as a plugin, runs in the stub runs from a copy in that folder, under the same rules as the rest of your code. When a copy of your implementation lies beside it, the stub takes its place.
+
 Startup hooks that your app sets, in `DOTNET_STARTUP_HOOKS` or in its `runtimeconfig.json`, run in the stub runs too, under the same rules as the rest of your code (see below). A hook from outside the build output runs from a copy in that folder, together with the assemblies that it references and that lie beside it. When more of your properties pass there without it, for example because it is a monitoring tool that opens connections, the stub runs leave it out, and the tool says so. Profilers, diagnostic ports, crash dumps and event traces are turned off in stub runs.
 
 Before the stubs, the tool runs your own code once more, in the same copy and with the same settings. A property that does not pass there is not proven, because its failure on a stub could come from the place or the settings and not from the stub.
@@ -61,7 +63,7 @@ A stub gives wrong values, and your tests, test helpers and packages could use t
 
 - Changing, deleting or moving a file or folder that was there before the command started and that this process did not make. New files, temporary folders and the copy of the build output are allowed.
 - Opening a database connection, connecting a socket to another process, listening on a socket, and sending an HTTP request, also to localhost. An in-memory SQLite database, and a SQLite file under the rules for files, are allowed.
-- Starting a process, calling native code, writing to the registry, setting an environment variable for the user or the machine, and loading an assembly from outside the build output.
+- Starting a process, calling native code, writing to the registry, setting an environment variable for the user or the machine, and loading an assembly from bytes in memory or from a path outside the build output that the run on your code did not load.
 - Doing one of these through reflection. With `dynamic`, every use of such a .NET type is stopped, also one that only reads.
 
 Your tests may still use fixed files and test databases, because a stub run gets its own copy and never touches the original. Before a failure counts as a rejection, your own code must pass in the same kind of copy.

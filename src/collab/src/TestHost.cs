@@ -12,6 +12,9 @@ namespace Proofmark.Cli;
 internal sealed record TestHost(string Folder, string App, string Process, string Entry, string Directory, string Base, IReadOnlyList<string> Arguments,
     IReadOnlyDictionary<string, string> Environment, ConcurrentDictionary<Guid, (Guid Build, string Location)> Runs, long Started)
 {
+    /// <summary>출력 폴더와 .NET 밖에서 불러온 어셈블리의 파일.</summary>
+    public IReadOnlyCollection<string> Loaded { get; init; } = [];
+
     /// <summary>VSTest의 testhost가 돈 실행. 지원하지 않는다(<see cref="TestRunner"/>).</summary>
     public bool IsVsTest => Entry.StartsWith("testhost", StringComparison.OrdinalIgnoreCase);
 
@@ -38,6 +41,7 @@ internal sealed class TestHosts : IDisposable
 {
     readonly CancellationTokenSource stop = new();
     readonly ConcurrentDictionary<string, TestHost> hosts = [with(StringComparer.Ordinal)];
+    readonly ConcurrentDictionary<string, ConcurrentQueue<string>> loads = [with(StringComparer.Ordinal)];
     readonly ConcurrentQueue<string> problems = [];
     readonly Task listening;
 
@@ -59,7 +63,7 @@ internal sealed class TestHosts : IDisposable
             // 재시도의 자식 호스트는 인자가 더 많다. 처음 인자에 가까운 것을 고른다.
             var first = app.OrderBy(h => h.Arguments.Count).ThenBy(h => string.Join('\0', h.Arguments), StringComparer.Ordinal).First();
             foreach (var (run, assembly) in app.SelectMany(h => h.Runs)) first.Runs.TryAdd(run, assembly);
-            apps.Add(first with { Started = app.Min(h => h.Started) });
+            apps.Add(first with { Started = app.Min(h => h.Started), Loaded = [.. hosts.Where(h => app.Contains(h.Value)).SelectMany(h => loads.TryGetValue(h.Key, out var files) ? files : []).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)] });
         }
 
         return (apps, [.. problems]);
@@ -96,6 +100,12 @@ internal sealed class TestHosts : IDisposable
             await using (server.ConfigureAwait(false))
             {
                 using var notice = await JsonDocument.ParseAsync(server).ConfigureAwait(false);
+                if (notice.RootElement.TryGetProperty("loaded", out var files))
+                {
+                    foreach (var file in files.EnumerateArray()) loads.GetOrAdd(notice.RootElement.GetProperty("host").GetString()!, static _ => []).Enqueue(file.GetString()!);
+                    return;
+                }
+
                 var host = TestHost.Read(notice.RootElement);
                 var known = hosts.GetOrAdd(notice.RootElement.GetProperty("host").GetString()!, host);
                 foreach (var (run, assembly) in host.Runs) known.Runs.TryAdd(run, assembly);
