@@ -173,6 +173,14 @@ public sealed class KeptResultsTests
         }
     }
 
+    /// <summary>
+    /// 이 프로세스의 테스트 플랫폼은 통계를 보내지 않는다(프로젝트 파일이 그 확장을 뺀다). 보내면 <see cref="RejectStubs"/>가 도는 동안 엔진이 그 연결을 막아, 관계없는
+    /// property가 blocked로 끝날 수 있다. 환경 변수로 껐는지와 관계없이, 확장이 등록됐으면 그 어셈블리가 이미 불려 있다.
+    /// </summary>
+    [TestMethod]
+    public void Test_platform_sends_no_telemetry_from_this_process() =>
+        Assert.IsFalse(AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetName().Name == "Microsoft.Testing.Extensions.Telemetry"));
+
     /// <summary>판정 앞에서 stub을 거부할 빌드들(<see cref="InProject"/>가 정한다).</summary>
     static IReadOnlyList<Build> proving = [];
 

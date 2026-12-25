@@ -225,7 +225,8 @@ public sealed class KeptResultsCommandTests
 
     /// <summary>
     /// 배포 집합을 모르는 실행: 테스트 앱의 deps.json이 없다. 그러면 빌드가 무엇을 배포했는지 알 수 없어, 돌지 않은 라이브러리의 property가 리포트에서 빠질 수
-    /// 있다. 그래서 제 property가 모두 증명됐어도 0이 아니라 2이고, 그 앱을 한 줄로 알린다. 같은 앱을 deps.json과 함께 돌리면 0이고 그 줄이 없다.
+    /// 있다. 그래서 0이 아니라 2이고, 그 앱을 한 줄로 알린다. 무엇이 테스트 도구인지도 알 수 없어 감쌀 것을 정하지 못하므로 stub을 돌리지 않는다: 제 property는 통과했어도
+    /// 증명 아님이고, 까닭이 없는 deps.json을 댄다. 같은 앱을 deps.json과 함께 돌리면 증명됨이고 0이며 그 줄들이 없다.
     /// deps.json은 테스트가 끝나면 되돌린다.
     /// </summary>
     [TestMethod]
@@ -235,6 +236,7 @@ public sealed class KeptResultsCommandTests
         var deps = Path.Combine(Project("Api"), "bin", "Debug", "net11.0", "Shop.Tests.deps.json");
         var control = Test([], "--", "--project", Project("Api"), "--no-build");
         Assert.AreEqual(0, control.ExitCode, "Precondition: with its deps.json the app ends with 0.\n" + control.Stdout + control.Stderr);
+        Assert.IsEmpty(Unprepared(control), control.Stderr);
         Assert.IsEmpty(NoticesNaming("Shop.Tests", control), control.Stderr);
         Assert.IsTrue(File.Exists(deps), "Precondition: the build wrote " + deps);
 
@@ -243,7 +245,8 @@ public sealed class KeptResultsCommandTests
         {
             var run = Test([], "--", "--project", Project("Api"), "--no-build");
 
-            AssertUnknownDeployment("Shop.Tests", Api, run);
+            // 까닭 줄은 파일의 종류를 대고, 앱의 이름은 배포 집합을 모른다는 다른 줄이 댄다.
+            AssertUnknownDeployment("Shop.Tests", Api, run, unwatched: "has no .deps.json file next to it");
         }
         finally
         {
@@ -254,7 +257,7 @@ public sealed class KeptResultsCommandTests
     /// <summary>
     /// 배포된 파일 하나를 열 수 없는 실행. Lone의 출력 폴더에는 Plain.dll이 배포되어 있고, 테스트는 그 코드를 부르지 않으므로 불러오지 않는다. 그 파일을
     /// 아무도 열 수 없게 하면(Windows는 공유 없이 열어 두고, Unix는 권한을 모두 뺀다) 그 파일에 property가 있는지 알 수 없다. 그래서 0이 아니라 2이고,
-    /// 그 앱을 한 줄로 알린다. 평소 Lone은 0이다.
+    /// 그 앱을 한 줄로 알린다. 그 코드를 감쌀 수도 없으므로 stub과 함께 돌리지 않는다: 제 property는 증명 아님이고, 까닭이 그 파일을 댄다. 평소 Lone은 증명됨이고 0이다.
     /// Unix에서 root는 권한과 무관하게 열 수 있으므로 그때는 결론을 내지 않는다.
     /// </summary>
     [TestMethod]
@@ -265,6 +268,7 @@ public sealed class KeptResultsCommandTests
         Assert.IsTrue(File.Exists(plain), "Precondition: the build deployed " + plain);
         var control = Test([], "--", "--project", Project("Lone"), "--no-build");
         Assert.AreEqual(0, control.ExitCode, "Precondition: with every file readable the app ends with 0.\n" + control.Stdout + control.Stderr);
+        Assert.IsEmpty(Unprepared(control), control.Stderr);
         Assert.IsEmpty(NoticesNaming("Shop.Lone.Tests", control), control.Stderr);
 
         FileStream? held = null;
@@ -277,7 +281,7 @@ public sealed class KeptResultsCommandTests
 
             var run = Test([], "--", "--project", Project("Lone"), "--no-build");
 
-            AssertUnknownDeployment("Shop.Lone.Tests", Lone, run);
+            AssertUnknownDeployment("Shop.Lone.Tests", Lone, run, unwatched: Path.GetFileName(plain));
         }
         finally
         {
@@ -327,7 +331,7 @@ public sealed class KeptResultsCommandTests
             var run = new CliRun(exitCode, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetString(stdout), stderr);
 
             // 묶인 제품의 IL로 stub을 만들 수 있는지는 초안이 정하지 않았다. 증명됨이든 아니든 그 앱을 한 줄로 알리고 2다.
-            AssertUnknownDeployment("Shop.Packed.Tests", Packed, run, stubsKnown: false);
+            AssertUnknownDeployment("Shop.Packed.Tests", Packed, run, unwatched: null);
         }
         finally
         {
@@ -335,19 +339,31 @@ public sealed class KeptResultsCommandTests
         }
     }
 
-    /// <summary>"proofmark:"로 시작하는 stderr 줄 가운데 그 어셈블리 이름을 담은 줄.</summary>
+    static IEnumerable<string> Notices(CliRun run) => run.Stderr.ReplaceLineEndings("\n").Split('\n').Where(l => l.StartsWith("proofmark: ", StringComparison.Ordinal));
+
+    /// <summary>stub 실행을 준비하지 못한 까닭의 줄. 파일의 경로를 대므로 어셈블리 이름이 우연히 들 수 있어 <see cref="NoticesNaming"/>에서 뺀다.</summary>
+    static List<string> Unprepared(CliRun run) => [.. Notices(run).Where(l => l.Contains("could not be prepared, so its properties are not proven", StringComparison.Ordinal))];
+
+    /// <summary>"proofmark:"로 시작하는 stderr 줄 가운데 그 어셈블리 이름을 담은 줄. <see cref="Unprepared"/>는 따로 본다.</summary>
     static List<string> NoticesNaming(string assembly, CliRun run) =>
-        [.. run.Stderr.ReplaceLineEndings("\n").Split('\n').Where(l => l.StartsWith("proofmark: ", StringComparison.Ordinal) && l.Contains(assembly, StringComparison.Ordinal))];
+        [.. Notices(run).Where(l => l.Contains(assembly, StringComparison.Ordinal) && !Unprepared(run).Contains(l))];
 
     /// <summary>
-    /// 배포 집합을 모르는 앱: 제 property만 리포트에 있고, 그 앱을 한 줄로 알리며 2다. <paramref name="stubsKnown"/>면 제품 파일이 디스크에 있으므로 엔진
-    /// stub을 모두 거부한 그 property는 증명됨이다. 아니면 증명됨이거나 증명 아님이고, 실패는 아니다.
+    /// 배포 집합을 모르는 앱: 제 property만 리포트에 있고, 그 앱을 한 줄로 알리며 2다. <paramref name="unwatched"/>는 읽지 못해 stub 실행을 감쌀 수 없게 한 파일을 대는 말이다:
+    /// 그 property는 증명 아님이고, 까닭 한 줄이 그 파일을 댄다. null이면(그런 파일이 무엇인지 정해지지 않은 앱) 증명됨이거나 증명 아님이고, 실패는 아니다.
     /// </summary>
-    static void AssertUnknownDeployment(string assembly, string own, CliRun run, bool stubsKnown = true)
+    static void AssertUnknownDeployment(string assembly, string own, CliRun run, string? unwatched)
     {
         CollectionAssert.AreEqual((string[])[own], run.Ids, run.Stdout + run.Stderr);
-        if (stubsKnown) Assert.AreEqual(Proven, run.Verdict(own), run.Stdout + run.Stderr);
-        else CollectionAssert.Contains((string[])[Proven, NotProven], run.Verdict(own), run.Stdout + run.Stderr);
+        if (unwatched is null) CollectionAssert.Contains((string[])[Proven, NotProven], run.Verdict(own), run.Stdout + run.Stderr);
+        else
+        {
+            Assert.AreEqual(NotProven, run.Verdict(own), "Code that cannot be watched does not run on stubs.\n" + run.Stdout + run.Stderr);
+            var reasons = Unprepared(run);
+            Assert.HasCount(1, reasons, "One line says why no stub ran.\n" + run.Stderr);
+            Assert.Contains(unwatched, reasons[0], "The reason names what could not be read.");
+        }
+
         Assert.HasCount(1, NoticesNaming(assembly, run), "One line names the app whose deployment is unknown.\n" + run.Stderr);
         Assert.AreEqual(2, run.ExitCode, run.Stdout + run.Stderr);
     }

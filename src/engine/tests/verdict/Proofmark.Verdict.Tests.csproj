@@ -23,5 +23,10 @@
     <PackageDownload Include="NUnit" Version="[4.6.1]" />
     <None Include="$(NuGetPackageRoot)nunit/4.6.1/lib/net8.0/nunit.framework.dll" Link="nunit/4.6.1/nunit.framework.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
     <Compile Include="../Proofmark.Tests/NUnitSample.cs" Link="NUnitSample.cs" />
+    <!--
+      테스트 플랫폼의 통계 전송을 등록하지 않는다. 이 장비는 stub 실행을 이 프로세스 안에서 돌리고, 그동안 엔진은 이 프로세스가 바깥으로 잇는 것을 모두 막는다.
+      전송이 그때와 겹치면 관계없는 property가 blocked로 끝난다. 값은 Microsoft.Testing.Extensions.Telemetry.props가 더하는 항목의 이름이다. 빠졌는지는 CleanRunTests가 본다.
+    -->
+    <TestingPlatformBuilderHook Remove="98058041-B5B6-4A75-9834-58E6DF796A22" />
   </ItemGroup>
 </Project>
