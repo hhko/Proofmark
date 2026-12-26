@@ -99,6 +99,31 @@ public sealed class RejectionTests
         return Report(results);
     }
 
+    /// <summary>
+    /// 전제: 그 세션의 stub 실행 <paramref name="stub"/>이 property <paramref name="id"/>의 결과를 하나 남겼고, 그 결과는 단언의 실패다(<paramref name="passed"/>면 통과다).
+    /// 세지 않아야 할 실행이 정말 있었는지 본다. 실행이 아무것도 남기지 않으면 "세지 않았다"는 저절로 참이다. 판정하기 전에 부른다.
+    /// </summary>
+    static void AssertStubRunLeft(string results, string id, string stub, bool passed = false, string? session = null)
+    {
+        session ??= SessionOf(results);
+        List<string> all = [];
+        var found = 0;
+        foreach (var file in Directory.GetFiles(results, "*" + ResultFormat.ResultSuffix))
+        {
+            var text = File.ReadAllText(file);
+            all.Add(text.TrimEnd());
+            using var document = System.Text.Json.JsonDocument.Parse(text);
+            var root = document.RootElement;
+            if (Text(root, "id") != id || Text(root, "stub") != stub || Text(root, "session") != session) continue;
+            var refuted = Text(root, "outcome") == "failed" && root.TryGetProperty("assertion", out var assertion) && assertion.ValueKind == System.Text.Json.JsonValueKind.True;
+            if (passed ? Text(root, "outcome") == "passed" : refuted) found++;
+        }
+
+        Assert.AreEqual(1, found, $"Precondition: the run of stub \"{stub}\" in session {session} left one result where {id} {(passed ? "passes" : "is refuted by an assertion")}.\n{string.Join("\n", all)}");
+
+        static string? Text(System.Text.Json.JsonElement root, string name) => root.TryGetProperty(name, out var value) ? value.GetString() : null;
+    }
+
     static void InFolder(Action<string> action)
     {
         var results = NewDirectory();
@@ -238,7 +263,11 @@ public sealed class RejectionTests
         using var impl = Compile((Sum, SumBody));
         impl.RunInto(results);
         if (how == "declared empty") DeclareStubs(results, impl);
-        if (how == "only an undeclared stub ran") impl.RunStubInto(results, EngineStubs.Default, Stub(Zero));
+        if (how == "only an undeclared stub ran")
+        {
+            impl.RunStubInto(results, EngineStubs.Default, Stub(Zero));
+            AssertStubRunLeft(results, Sum, EngineStubs.Default);
+        }
 
         var run = Report(results);
 
@@ -362,6 +391,8 @@ public sealed class RejectionTests
         impl.RunInto(results);
         DeclareStubs(results, impl, EngineStubs.Default);
         foreach (var product in passFirst ? (string[])[Impl, Zero] : [Zero, Impl]) impl.RunStubInto(results, EngineStubs.Default, Stub(product));
+        AssertStubRunLeft(results, Sum, EngineStubs.Default);
+        AssertStubRunLeft(results, Sum, EngineStubs.Default, passed: true);
 
         var run = Report(results);
 
@@ -379,6 +410,8 @@ public sealed class RejectionTests
         impl.RunStubInto(results, EngineStubs.Default, Stub(Zero));
         WithVariable(SessionVariable, "another-session", () => impl.RunStubInto(results, EngineStubs.Negative, Stub(Minus)));
         impl.RunStubInto(results, "extra", Stub(Minus));
+        AssertStubRunLeft(results, Sum, EngineStubs.Negative, session: "another-session");
+        AssertStubRunLeft(results, Sum, "extra");
 
         var run = Report(results);
 
@@ -441,6 +474,7 @@ public sealed class RejectionTests
 
         var run = Report(results);
 
+        Assert.AreEqual((1, 1), Counts(run, Sum), "Precondition: the build with a stub rejected it.\n" + run.Stdout);
         Assert.AreEqual(NotProven, run.Verdict(Sum), run.Stdout + run.Stderr);
         Assert.AreEqual(2, run.ExitCode, run.Stderr);
     });
@@ -626,13 +660,27 @@ public sealed class RejectionTests
         Assert.AreEqual(2, again.ExitCode, again.Stderr);
     });
 
-    /// <summary>검사 0회는 stub을 모두 거부해도 거부(1)다. 구현에서 증거가 없기 때문이다.</summary>
+    /// <summary>
+    /// 검사 0회는 stub을 모두 거부해도 거부(1)다. 구현에서 증거가 없기 때문이다. Empty의 조건은 구현에서만 아무 값도 남기지 않으므로, stub에서는 단언까지 가서 실패한다.
+    /// </summary>
     [TestMethod]
     public void Rejection_of_the_implementation_wins_over_rejected_stubs() => InFolder(results =>
     {
-        using var impl = Compile((Empty, "d => d.Draw(Gen.Int(0, 9).Where(_ => Product.Add(1, 1) == 3))"), (Sum, SumBody));
+        using var impl = Compile((Empty, """
+            d =>
+                {
+                    d.Draw(Gen.Int(0, 9).Where(_ => Product.Add(1, 1) != 2));
+                    Assert.AreEqual(2, Product.Add(1, 1));
+                }
+            """), (Sum, SumBody));
+        impl.RunInto(results);
+        DeclareStubs(results, impl, EngineStubs.Default, EngineStubs.Negative);
+        impl.RunStubInto(results, EngineStubs.Default, Stub(Zero));
+        impl.RunStubInto(results, EngineStubs.Negative, Stub(Minus));
+        AssertStubRunLeft(results, Empty, EngineStubs.Default);
+        AssertStubRunLeft(results, Empty, EngineStubs.Negative);
 
-        var run = Judged(impl, results);
+        var run = Report(results);
 
         Assert.AreEqual(Rejected, run.Verdict(Empty), run.Stdout);
         Assert.AreEqual(Proven, run.Verdict(Sum), run.Stdout);

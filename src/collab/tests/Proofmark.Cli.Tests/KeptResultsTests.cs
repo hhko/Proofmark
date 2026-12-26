@@ -626,6 +626,7 @@ public sealed class KeptResultsTests
 
             foreach (var run in runs)
             {
+                Assert.AreEqual((1, 1), RejectionTests.Counts(run, P), "Precondition: the build with a stub rejected it.\n" + run.Stdout);
                 AssertVerdict(run, P, (NotProven, 2), "Only one of the two builds rejected its stubs.");
                 Assert.IsFalse(run.Entry(P).TryGetProperty("red", out _), run.Stdout);
                 Assert.AreEqual(runs[0].Stdout, run.Stdout);

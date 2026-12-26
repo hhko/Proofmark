@@ -115,7 +115,8 @@ public sealed class ThreeCaseTests
         const string Allow = "\n    public static bool Allow => true;";
         using var rejected = Of(Impl + "\n    public static bool Allow => false;", (SumId, GuardedBody));
         Assert.IsInstanceOfType<PropertyFailedException>(rejected.RunInto(results.FullName)[SumId]);
-        RunStubs(rejected, results, [("default", Stub + Allow), ("negative", Minus + Allow)]);
+        foreach (var (stub, outcomes) in RunStubs(rejected, results, [("default", Stub + Allow), ("negative", Minus + Allow)]))
+            Assert.IsInstanceOfType<AssertFailedException>((outcomes[SumId] as PropertyFailedException)?.InnerException, $"Precondition: an assertion rejects the stub {stub}.\n{outcomes[SumId]}");
 
         var run = Report(results.FullName);
 

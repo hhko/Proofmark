@@ -38,8 +38,12 @@ public sealed class CleanRunTests
     /// blocked로 끝날 수 있다. 환경 변수로 껐는지와 관계없이, 확장이 등록됐으면 그 어셈블리가 이미 불려 있다.
     /// </summary>
     [TestMethod]
-    public void Test_platform_sends_no_telemetry_from_this_process() =>
-        Assert.IsFalse(AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetName().Name == "Microsoft.Testing.Extensions.Telemetry"));
+    public void Test_platform_sends_no_telemetry_from_this_process()
+    {
+        const string extension = "Microsoft.Testing.Extensions.Telemetry";
+        Assert.IsTrue(File.Exists(Path.Combine(AppContext.BaseDirectory, extension + ".dll")), "Precondition: the package still brings the extension under this name.");
+        Assert.IsFalse(AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetName().Name == extension));
+    }
 
     /// <summary>Q439: 한 세션에서 통과하고 stub을 모두 거부하면 report --session에서 증명됨이고 0이다. 다른 세션으로 보면 not-run이고 2다.</summary>
     [TestMethod]
