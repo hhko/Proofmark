@@ -54,6 +54,9 @@ internal sealed class ReadResults(string folder)
     readonly Dictionary<string, PropertyOutcome> outcomes = [with(StringComparer.Ordinal)];
     readonly Dictionary<string, StubLogReader> logs = [with(StringComparer.Ordinal)];
 
+    /// <summary>마지막으로 읽을 때 읽지 못한 파일과 그 까닭. 다른 호스트가 막 만드는 중이면 곧 읽힌다.</summary>
+    public Dictionary<string, string> Unread { get; } = [with(StringComparer.Ordinal)];
+
     public PropertyOutcome? Known(string name) => outcomes.GetValueOrDefault(name);
 
     public void Keep(string name, PropertyOutcome outcome) => outcomes[name] = outcome;

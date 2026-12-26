@@ -131,7 +131,7 @@ internal static class Report
     /// <summary>
     /// 결과 폴더에서 세션 하나의 증거를 읽는다. Problems가 비지 않으면 증거를 믿을 수 없고, Unknown은 다른 세션에만 있는 어셈블리의 읽지 못한 목록이다.
     /// </summary>
-    /// <param name="read">같은 명령이 도는 동안 이미 읽은 것. 어느 stub을 더 돌릴지 정할 때만 주고, 판정은 모두 새로 읽는다.</param>
+    /// <param name="read">같은 명령이 도는 동안 이미 읽은 것. 어느 stub을 더 돌릴지 정할 때만 주고, 판정은 모두 새로 읽는다. 주면 읽지 못한 파일은 Problems가 아니라 <see cref="ReadResults.Unread"/>에 담는다.</param>
     internal static (Evidence Evidence, List<string> Problems, List<string> Unknown) Load(string path, string session, ReadResults? read = null)
     {
         var tag = ResultFormat.SessionTag(session);
@@ -139,6 +139,7 @@ internal static class Report
         List<PropertyOutcome> outcomes = [];
         List<StubDeclaration> stubs = [];
         List<string> problems = [];
+        read?.Unread.Clear();
         List<(string File, string Assembly, string? Session, int Number)> otherLists = [];
         if (Directory.Exists(path))
         {
@@ -158,7 +159,7 @@ internal static class Report
                 if (suffix == ResultFormat.StubResultsSuffix)
                 {
                     var log = read?.LogOf(name) ?? new StubLogReader(file);
-                    if (log.Read() is { } broken) problems.Add(broken);
+                    if (log.Read() is { } broken) Broken(name, broken);
                     outcomes.AddRange(log.Outcomes);
                     continue;
                 }
@@ -178,7 +179,7 @@ internal static class Report
                             read?.Keep(name, outcomes[^1]);
                         }
                         else if (ReadStubs(root) is var (of, declaration) && of == session) stubs.Add(declaration);
-                    }) is { } problem) problems.Add(problem);
+                    }) is { } problem) Broken(name, problem);
             }
         }
 
@@ -202,6 +203,12 @@ internal static class Report
             problems.Add($"property ID {id} is listed by more than one assembly ({string.Join(", ", owners)}), so the report cannot tell whose evidence it is. Give one of them another ID with [Proposition(Id = ...)]");
 
         return (evidence, problems, unknown);
+
+        void Broken(string name, string problem)
+        {
+            if (read is null) problems.Add(problem);
+            else read.Unread[name] = problem;
+        }
     }
 
     /// <summary>

@@ -48,12 +48,16 @@ internal sealed class StubRuns(string session, string results, string workspace,
     /// <summary>다른 프로그램이 쓰는 중이라 허락한 폴더를 베끼지 못했을 때 모두 몇 번 해 보는가. 잠깐 쓰고 마는 프로그램을 넘기려는 것이고, 가설이다.</summary>
     const int MostCopies = 3;
 
+    /// <summary>읽지 못한 결과 파일을 기다리는 한도. 엔진은 이름을 빈 파일로 잡고 곧 내용을 바꿔 넣으므로 보통 한 번 더 읽으면 된다. 그 사이에 죽은 호스트의 빈 파일은 끝내 읽히지 않는다. 가설이다.</summary>
+    static readonly TimeSpan UnreadLimit = TimeSpan.FromSeconds(10);
+
     /// <summary>필터 식의 최대 길이. Windows의 명령줄 한도(32767자)에 다른 인자의 자리를 넉넉히 남긴다. 넘으면 거르지 않는다.</summary>
     const int LongestFilter = 16_000;
 
     readonly Lock gate = new();
     readonly Lock reading = new();
     readonly ReadResults read = new(results);
+    readonly Dictionary<string, Stopwatch> unread = [with(StringComparer.Ordinal)];
     TimeSpan making, starting, running;
     int runs;
 
@@ -76,10 +80,35 @@ internal sealed class StubRuns(string session, string results, string workspace,
             $"proofmark: dotnet test took {implementation.TotalSeconds:F1} s; {runs} {(runs == 1 ? "run" : "runs")} on engine stubs took {clock.Elapsed.TotalSeconds:F1} s (summed over runs: making stubs {making.TotalSeconds:F1} s, starting test hosts {starting.TotalSeconds:F1} s, running properties {running.TotalSeconds:F1} s).\n"));
     }
 
-    /// <summary>지금까지의 증거. 무엇을 더 돌릴지 정하는 데에만 쓴다. 여러 앱이 함께 부르므로 하나씩 읽는다.</summary>
-    (Evidence Evidence, List<string> Problems, List<string> Unknown) Load()
+    /// <summary>
+    /// 지금까지의 증거. 무엇을 더 돌릴지 정하는 데에만 쓴다. 여러 앱이 함께 부르므로 하나씩 읽는다. 다른 앱의 호스트가 쓰는 중인 파일은 읽히지 않을 수 있다. 그것은 돌릴 것을 줄일 까닭이
+    /// 아니므로 읽힐 때까지 기다린다. <see cref="UnreadLimit"/>이 지나면 알리고, 읽은 것만으로 정한다(Whole이 거짓). 마지막 판정은 모두 새로 읽고, 그때도 읽지 못하면 판정하지 않는다.
+    /// </summary>
+    (Evidence Evidence, List<string> Problems, bool Whole) Load()
     {
-        lock (reading) return Report.Load(results, session, read);
+        lock (reading)
+            while (true)
+            {
+                var (evidence, problems, _) = Report.Load(results, session, read);
+                var wait = false;
+                foreach (var (name, problem) in read.Unread)
+                {
+                    if (!unread.TryGetValue(name, out var since)) unread[name] = since = Stopwatch.StartNew();
+                    if (!since.IsRunning) continue;
+                    if (since.Elapsed < UnreadLimit)
+                    {
+                        wait = true;
+                        continue;
+                    }
+
+                    since.Stop();
+                    lock (gate)
+                        stderr.Write(string.Create(CultureInfo.InvariantCulture, $"proofmark: {problem.TrimEnd('.')}. Proofmark waited {UnreadLimit.TotalSeconds:F0} s and goes on without this file, so a property can be not proven only because of that. If one is, run proofmark test again.\n"));
+                }
+
+                if (!wait) return (evidence, problems, read.Unread.Count == 0);
+                Thread.Sleep(25);
+            }
     }
 
     /// <summary>함께 돌릴 앱의 수. dotnet test와 같다: --max-parallel-test-modules나 프로세서의 수.</summary>
@@ -328,7 +357,7 @@ internal sealed class StubRuns(string session, string results, string workspace,
             foreach (var (build, id) in missed.Distinct()) StubDeclarations.WriteMissing(results, session, build, id, ResultFormat.Original, app.Control);
         }
 
-        bool AnyComparable() => Load() is var (evidence, problems, _) && problems.Count == 0 && wanted.Any(w => evidence.IsComparable(w.Build, w.Id));
+        bool AnyComparable() => Load() is var (evidence, problems, whole) && problems.Count == 0 && (!whole || wanted.Any(w => evidence.IsComparable(w.Build, w.Id)));
     }
 
     /// <summary>
@@ -611,8 +640,8 @@ internal sealed class StubRuns(string session, string results, string workspace,
     void Blame(App app, Job job, HashSet<(Guid Build, string Id)> asked, List<StubBlock> blocks, int? ended, IReadOnlyList<string> output)
     {
         if (blocks.Where(b => b.Id is null).ToList() is not [var first, ..] setup || ended is null) return;
-        var (evidence, problems, _) = Load();
-        if (problems.Count > 0) return;
+        var (evidence, problems, whole) = Load();
+        if (problems.Count > 0 || !whole) return;
         var runsOf = asked.Select(w => (Property: w, Run: evidence.StubRunOf(w.Build, w.Id, job.Stub, job.Round))).ToList();
         var crashed = ended is < 0 or > 127;
         if (runsOf.Any(r => r.Run is { Started: true, Finished: false }) || (crashed && (runsOf.Any(r => r.Run.Started) || !output.Any(line => line.Contains("StubBlockedException", StringComparison.Ordinal))))) return;
@@ -851,7 +880,7 @@ internal sealed class StubRuns(string session, string results, string workspace,
             Blame(app, job, left, job.Round > 0 || filter is null ? blocks : [], ended, output);
             if (job.Round > 0) return filter;
 
-            var (evidence, problems, _) = Load();
+            var (evidence, problems, whole) = Load();
             if (problems.Count > 0) return filter;
             HashSet<(Guid Build, string Id)> next = [.. left.Where(w => !evidence.StubRunOf(w.Build, w.Id, stub, job.Round).Started)];
             (stub == ResultFormat.Original ? app.Compared : app.Judged).Add((new(left, filter, seat.Holders is not null), [.. left.Except(next)]));
@@ -861,6 +890,13 @@ internal sealed class StubRuns(string session, string results, string workspace,
             if (filter is null && (ended == 0 || next.Count == left.Count))
             {
                 if (next.Count == wanted.Count && output.Count > 0)
+            if (!whole)
+            {
+                // 무엇이 돌지 않았는지 모른다. 모두 이 조건에서 돈 것으로 적어, 견주지 못한 것이 있으면 드러나게 한다.
+                (stub == ResultFormat.Original ? app.Compared : app.Judged).Add((new(left, filter, seat.Holders is not null), stub == ResultFormat.Original ? [] : [.. left]));
+                return filter;
+            }
+
                     lock (gate) stderr.Write($"proofmark: no property ran on {Named(stub)} (the test host exited with {ended?.ToString(CultureInfo.InvariantCulture) ?? "no code"}). The end of its output:\n{string.Concat(output.Select(line => "  " + line + "\n"))}");
                 return filter;
             }
