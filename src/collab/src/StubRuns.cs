@@ -1149,7 +1149,7 @@ internal sealed class StubRuns(string session, string results, string workspace,
         var (files, folders) = Plain(app);
         Directory.CreateDirectory(copy);
         foreach (var folder in folders) Directory.CreateDirectory(Path.Combine(copy, folder));
-        Parallel.ForEach(files, file => File.Copy(Path.Combine(app.Host.Folder, file), Path.Combine(copy, file), overwrite: true));
+        Parallel.ForEach(files, file => FolderCopy.CopyStable(Path.Combine(app.Host.Folder, file), Path.Combine(copy, file)));
     }
 
     AppImage.Content PlainOf(App app)

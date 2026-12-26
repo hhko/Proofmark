@@ -132,7 +132,7 @@ internal sealed class AppImage : IDisposable
             }
             else
             {
-                File.Copy(Path.Combine(output, name), path);
+                FolderCopy.CopyShared(Path.Combine(output, name), path);
                 File.SetAttributes(path, File.GetAttributes(path) & ~FileAttributes.ReadOnly);
                 if (!HashOf(path).AsSpan().SequenceEqual(part.Hash)) throw new IOException($"{Path.Combine(output, name)} changed while it was being copied.");
             }

@@ -301,7 +301,7 @@ internal static class StubShadow
                 if (entries.Any(entry => OutsideGuard.IsIn(entry.Path, path))) Fill(path);
                 else if (item is DirectoryInfo ? DiskTrace.IsBorn(path) : DiskTrace.IsWritten(path)) continue;
                 else if (item is DirectoryInfo) FolderCopy.Link(Place(path), OutsideGuard.Real(path));
-                else File.Copy(path, Place(path));
+                else FolderCopy.CopyStable(path, Place(path));
             }
         }
     }

@@ -37,7 +37,7 @@ internal static class FolderCopy
         Directory.CreateDirectory(to);
         foreach (var (name, isFolder) in before)
             if (isFolder) Directory.CreateDirectory(Path.Combine(to, name));
-        Parallel.ForEach(before.Where(entry => !entry.IsFolder), entry => File.Copy(Path.Combine(from, entry.Name), Path.Combine(to, entry.Name)));
+        Parallel.ForEach(before.Where(entry => !entry.IsFolder), entry => CopyShared(Path.Combine(from, entry.Name), Path.Combine(to, entry.Name)));
         if (!List(from).SequenceEqual(before) || before.AsParallel().Any(entry => !entry.IsFolder && !IsSame(Path.Combine(from, entry.Name), Path.Combine(to, entry.Name))))
             throw new IOException("another program changed it while it was being copied.");
         // 안의 것을 놓을 때마다 바뀌므로 끝에, 안쪽부터.
@@ -65,6 +65,35 @@ internal static class FolderCopy
             found.Sort(static (a, b) => string.CompareOrdinal(a.Item1, b.Item1));
             return found;
         }
+    }
+
+    /// <summary>
+    /// 사용자의 파일 하나를 베낀다. <see cref="File.Copy(string, string)"/>는 베끼는 동안 다른 프로그램이 그 파일에 쓰지 못하게 해, 그 프로그램이 실패한다. 그래서 막지 않고 읽는다. 읽는 동안 바뀌면 섞인 사본이
+    /// 되므로, 부르는 쪽이 견주거나 <see cref="CopyStable"/>을 쓴다. 시각과 속성(Unix는 권한)은 File.Copy처럼 따라간다.
+    /// </summary>
+    public static void CopyShared(string from, string to)
+    {
+        using (FileStream source = new(from, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 0), target = new(to, FileMode.Create, FileAccess.Write, FileShare.None, 0))
+        {
+            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(target.SafeFileHandle, File.GetUnixFileMode(source.SafeFileHandle));
+            source.CopyTo(target, 1 << 20);
+            File.SetLastWriteTimeUtc(target.SafeFileHandle, File.GetLastWriteTimeUtc(source.SafeFileHandle));
+        }
+
+        if (OperatingSystem.IsWindows()) File.SetAttributes(to, File.GetAttributes(from));
+    }
+
+    /// <summary>한때의 내용 그대로 베낀다. 베낄 때마다 바뀌면 던진다. 횟수는 가설이다.</summary>
+    public static void CopyStable(string from, string to)
+    {
+        for (var left = 3; left > 0; left--)
+        {
+            CopyShared(from, to);
+            if (IsSame(from, to)) return;
+            File.SetAttributes(to, FileAttributes.Normal);
+        }
+
+        throw new IOException($"another program changed {from} while it was being copied.");
     }
 
     static bool IsSame(string one, string other)
