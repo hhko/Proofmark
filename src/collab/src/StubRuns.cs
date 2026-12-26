@@ -1092,6 +1092,8 @@ internal sealed class StubRuns(string session, string results, string workspace,
         {
             runs++;
             starting += run.Times.Starting;
+        // 다시 돌린 stub이 바꾸지 않은 제품은 닿지 않은 경로(Used)에서 막혔다. 보내도 풀리지 않으므로, 이 property를 빼야 나머지를 가릴 수 있다(IsOut).
+        if (job.Round > 0 && job.Stub != ResultFormat.Original) blocks = [.. blocks.Select(static b => b with { Shadow = null })];
             running += run.Times.Running;
         }
 
