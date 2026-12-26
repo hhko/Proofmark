@@ -56,6 +56,7 @@ internal sealed record PropertyResult(
 /// 파일은 폴더 바로 아래에 둔다.
 /// <list type="bullet">
 /// <item>결과 파일 <c>&lt;이름&gt;.result.json</c>: 프로세스가 돌린 property마다 하나(<see cref="PropertyRecord"/>).</item>
+/// <item>stub 실행의 결과 <c>&lt;이름&gt;.stub-results.jsonl</c>: 세션이 있는 stub 실행의 프로세스마다 하나(<see cref="StubLog"/>). 위의 것 대신 쓴다.</item>
 /// <item>ID 목록 <c>&lt;이름&gt;.ids.json</c>: 프로세스가 불러온 어셈블리마다 하나. 불러올 때 쓰므로 property가 하나도 돌지 않아도 있다.</item>
 /// </list>
 /// 한 세션에는 프로세스와 빌드가 여럿일 수 있다(재시도, 이름이 같은 두 프로젝트, 대상 프레임워크 둘). 그래서 파일마다 쓰는 프로세스가 하나다.
@@ -271,27 +272,37 @@ internal static class ResultFiles
             return old;
         }
 
-        var number = taken.Select(path => ResultFormat.PartsOf(Path.GetFileName(path), suffix).Number).DefaultIfEmpty(0).Max() + 1;
-        var created = Path.Combine(folder, ResultFormat.FileName(key, session, number, suffix));
-        while (!Reserve(created)) created = Path.Combine(folder, ResultFormat.FileName(key, session, ++number, suffix));
+        var number = taken.Select(path => ResultFormat.PartsOf(Path.GetFileName(path), suffix).Number).DefaultIfEmpty(0).Max();
+        FileStream? reserved;
+        string created;
+        do created = Path.Combine(folder, ResultFormat.FileName(key, session, ++number, suffix));
+        while ((reserved = Reserve(created, FileShare.None)) is null);
+        reserved.Dispose();
         Replace(created, bytes);
         return created;
     }
 
+    /// <summary>이어 적을 파일 하나를 아직 없는 이름으로 만들어 연다. 버퍼를 두지 않으므로 적은 줄은 프로세스가 바로 죽어도 남는다.</summary>
+    public static FileStream CreateLog(string folder, string key, string session, string suffix)
+    {
+        Directory.CreateDirectory(folder);
+        for (var number = 1; ; number++)
+            if (Reserve(Path.Combine(folder, ResultFormat.FileName(key, session, number, suffix)), FileShare.Read | FileShare.Delete) is { } created) return created;
+    }
+
     /// <summary>
-    /// 이름 하나를 빈 파일로 잡는다. 이미 있으면(파일이든 폴더든) 잡지 않고 false를 돌려준다. 두 프로세스가 같은 이름을 잡으려 하면 하나만 잡는다.
+    /// 이름 하나를 빈 파일로 잡는다. 이미 있으면(파일이든 폴더든) 잡지 않고 null을 돌려준다. 두 프로세스가 같은 이름을 잡으려 하면 하나만 잡는다.
     /// 잡은 뒤 내용을 바꿔 넣기 전에 프로세스가 죽으면 빈 파일이 남는다. 리포트는 그것을 읽지 못하는 파일로 알리고 판정하지 않는다(65).
     /// </summary>
-    static bool Reserve(string path)
+    static FileStream? Reserve(string path, FileShare share)
     {
         try
         {
-            using (new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { }
-            return true;
+            return new(path, FileMode.CreateNew, FileAccess.Write, share, bufferSize: 0);
         }
         catch (Exception error) when ((error is IOException or UnauthorizedAccessException) && (File.Exists(path) || Directory.Exists(path)))
         {
-            return false;
+            return null;
         }
     }
 
@@ -359,6 +370,9 @@ internal sealed class OwnFile(string folder, string key, string suffix)
     string? session;
     byte[] written = [];
 
+    /// <summary>이 세션의 것을 이미 썼는가.</summary>
+    public bool Has(string current) => path is not null && session == current;
+
     public void Write(byte[] bytes, string? current)
     {
         if (ResultFormat.Sealed(folder, current)) throw new SealedSessionException(folder, current!);
@@ -378,6 +392,52 @@ internal sealed class OwnFile(string folder, string key, string suffix)
 }
 
 /// <summary>
+/// 이 프로세스의 stub 실행(#226)이 결과를 이어 적는 파일 하나(<see cref="ResultFormat.StubResultsSuffix"/>). 폴더와 세션과 stub마다 하나고, 어셈블리가 여럿이면 함께 쓴다.
+/// 줄은 줄바꿈까지 한 번에 적는다. 적다가 실패하면 줄이 잘렸을 수 있으므로 더 적지 않는다. 뒤의 줄이 잘린 줄에 이어지면 둘 다 읽지 못한다.
+/// 누가 그 파일을 지우거나 바꿔 놓았으면 연 파일에 적은 것은 아무도 읽지 못한다. 그래서 적기 전에 보고, 그러면 새 파일을 만든다.
+/// </summary>
+internal sealed class StubLog(string folder, string session, string stub)
+{
+    static readonly ConcurrentDictionary<(string Folder, string Session, string Stub), StubLog> Logs = [];
+
+    readonly Lock gate = new();
+    FileStream? file;
+    long length;
+    Exception? failed;
+
+    /// <summary>지금 실행의 것. 세션이 있는 stub 실행이 아니면 null이고, 그때는 property마다 파일을 쓴다.</summary>
+    public static StubLog? Of(string folder, string? session) =>
+        session is not null && ResultFiles.Stub() is { } stub ? Logs.GetOrAdd((folder, session, stub), static key => new(key.Folder, key.Session, key.Stub)) : null;
+
+    /// <summary>결과 한 줄(줄바꿈으로 끝난다)을 적는다. 봉인한 세션이면 아무것도 적지 않고 <see cref="SealedSessionException"/>을 던진다.</summary>
+    public void Write(byte[] line)
+    {
+        if (ResultFormat.Sealed(folder, session)) throw new SealedSessionException(folder, session);
+        lock (gate)
+        {
+            if (file is not null && (new FileInfo(file.Name) is not { Exists: true } there || (failed is null && there.Length != length)))
+            {
+                file.Dispose();
+                (file, failed) = (null, null);
+            }
+
+            if (failed is not null) throw new IOException("an earlier result could not be written: " + failed.Message, failed);
+            if (file is null) (file, length) = (ResultFiles.CreateLog(folder, stub, session, ResultFormat.StubResultsSuffix), 0);
+            try
+            {
+                file.Write(line);
+                length += line.Length;
+            }
+            catch (Exception error)
+            {
+                failed = error;
+                throw;
+            }
+        }
+    }
+}
+
+/// <summary>
 /// 봉인한 세션(<see cref="ResultFormat.SealName"/>)에 결과를 더하려 했다. proofmark test가 그 세션을 이미 판정했으므로, 같은 값으로 돈 실행은 증거를 더하지
 /// 못한다. 입출력 오류가 아니므로 기본 폴더에서도 넘기지 않고, property는 사례를 돌지 않고 실패한다. 조용히 통과하면 판정에 없는 통과가 생긴다.
 /// </summary>
@@ -386,7 +446,7 @@ internal sealed class SealedSessionException(string folder, string session) : In
     + "Run the tests with proofmark test, which opens a new session, instead of reusing the value of PROOFMARK_SESSION.");
 
 /// <summary>
-/// 이 프로세스에서 property 하나가 결과 폴더 하나에 남기는 것. 같은 property는 여러 번 돌 수 있고(픽스처마다, 행마다), 파일 하나에 그 가운데 가장 나쁜
+/// 이 프로세스에서 property 하나가 결과 폴더 하나에 남기는 것. 같은 property는 여러 번 돌 수 있고(픽스처마다, 행마다), 파일 하나(stub 실행이면 <see cref="StubLog"/>의 마지막 줄)에 그 가운데 가장 나쁜
 /// 것을 적는다(Q397, Q489). 끝나지 않은 실행이 있는 동안의 통과는 started로 적는다. 사례를 돌기 전에 적으므로, 죽거나 결과 없이 끝난 실행도 흔적이 남는다.
 /// </summary>
 internal sealed class PropertyRecord(PropertyOwner owner, string folder, string propertyId)
@@ -433,6 +493,11 @@ internal sealed class PropertyRecord(PropertyOwner owner, string folder, string 
     void Write(Tally tally, bool configured)
     {
         var result = tally.Worst is { } worst && (tally.Unfinished == 0 || worst.Outcome != PropertyResult.Passed) ? worst : new(propertyId, PropertyResult.Started);
-        ResultFiles.WriteOrSkip(folder, configured, () => file.Write(ResultFiles.ResultBytes(owner, result, tally.Session), tally.Session));
+        ResultFiles.WriteOrSkip(folder, configured, () =>
+        {
+            var bytes = ResultFiles.ResultBytes(owner, result, tally.Session);
+            if (StubLog.Of(folder, tally.Session) is { } log) log.Write(bytes);
+            else file.Write(bytes, tally.Session);
+        });
     }
 }

@@ -131,7 +131,8 @@ internal static class Report
     /// <summary>
     /// 결과 폴더에서 세션 하나의 증거를 읽는다. Problems가 비지 않으면 증거를 믿을 수 없고, Unknown은 다른 세션에만 있는 어셈블리의 읽지 못한 목록이다.
     /// </summary>
-    internal static (Evidence Evidence, List<string> Problems, List<string> Unknown) Load(string path, string session)
+    /// <param name="read">같은 명령이 도는 동안 이미 읽은 것. 어느 stub을 더 돌릴지 정할 때만 주고, 판정은 모두 새로 읽는다.</param>
+    internal static (Evidence Evidence, List<string> Problems, List<string> Unknown) Load(string path, string session, ReadResults? read = null)
     {
         var tag = ResultFormat.SessionTag(session);
         List<IdList> lists = [];
@@ -144,8 +145,8 @@ internal static class Report
             foreach (var file in Directory.EnumerateFiles(path).Order(StringComparer.Ordinal))
             {
                 var name = Path.GetFileName(file);
-                // 엔진이 쓰는 두 종류와 CLI가 쓰는 stub 묶음만 읽는다. OS가 만드는 파일(.DS_Store, desktop.ini, Thumbs.db)과 쓰는 중인 임시 파일은 건너뛴다.
-                if (((string[])[ResultFormat.ListSuffix, ResultFormat.ResultSuffix, ResultFormat.StubsSuffix]).FirstOrDefault(s => name.EndsWith(s, StringComparison.Ordinal)) is not { } suffix)
+                // 엔진이 쓰는 세 종류와 CLI가 쓰는 stub 묶음만 읽는다. OS가 만드는 파일(.DS_Store, desktop.ini, Thumbs.db)과 쓰는 중인 임시 파일은 건너뛴다.
+                if (((string[])[ResultFormat.ListSuffix, ResultFormat.ResultSuffix, ResultFormat.StubsSuffix, ResultFormat.StubResultsSuffix]).FirstOrDefault(s => name.EndsWith(s, StringComparison.Ordinal)) is not { } suffix)
                     continue;
                 var (stem, written, number) = ResultFormat.PartsOf(name, suffix);
                 if (written != tag)
@@ -154,10 +155,28 @@ internal static class Report
                     continue;
                 }
 
+                if (suffix == ResultFormat.StubResultsSuffix)
+                {
+                    var log = read?.LogOf(name) ?? new StubLogReader(file);
+                    if (log.Read() is { } broken) problems.Add(broken);
+                    outcomes.AddRange(log.Outcomes);
+                    continue;
+                }
+
+                if (suffix == ResultFormat.ResultSuffix && read?.Known(name) is { } known)
+                {
+                    outcomes.Add(known);
+                    continue;
+                }
+
                 if (Problem(file, root =>
                     {
                         if (suffix == ResultFormat.ListSuffix) lists.Add(ReadList(number, root));
-                        else if (suffix == ResultFormat.ResultSuffix) outcomes.Add(ReadOutcome(root));
+                        else if (suffix == ResultFormat.ResultSuffix)
+                        {
+                            outcomes.Add(ReadOutcome(root));
+                            read?.Keep(name, outcomes[^1]);
+                        }
                         else if (ReadStubs(root) is var (of, declaration) && of == session) stubs.Add(declaration);
                     }) is { } problem) problems.Add(problem);
             }
@@ -330,7 +349,7 @@ internal static class Report
         return (ids, covers);
     }
 
-    static PropertyOutcome ReadOutcome(JsonElement root)
+    internal static PropertyOutcome ReadOutcome(JsonElement root)
     {
         CheckFormat(root);
         var happened = String(root, "outcome");

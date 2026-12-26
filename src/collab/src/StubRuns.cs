@@ -52,13 +52,15 @@ internal sealed class StubRuns(string session, string results, string workspace,
     const int LongestFilter = 16_000;
 
     readonly Lock gate = new();
+    readonly Lock reading = new();
+    readonly ReadResults read = new(results);
     TimeSpan making, starting, running;
     int runs;
 
     /// <summary>stub을 만들고, 적고, 돌린다. 단계마다 걸린 시간을 표준 오류에 한 줄로 알린다.</summary>
     public void Run(IReadOnlyList<TestHost> hosts)
     {
-        var (evidence, problems, _) = Report.Load(results, session);
+        var (evidence, problems, _) = Load();
         if (problems.Count > 0) return;
         // 러너는 테스트를 돌리기 전에 보지만, 그때 알지 못한 것이 있으면 여기서 뺀다. stub이 없는 빌드는 증명되지 않는다.
         foreach (var app in hosts.Where(h => h.IsVsTest)) stderr.Write($"proofmark: {app.App} {TestRunner.Unsupported}\n");
@@ -72,6 +74,12 @@ internal sealed class StubRuns(string session, string results, string workspace,
             RunApp(target.Item.Host, target.Index.ToString(CultureInfo.InvariantCulture), target.Item.Wanted));
         stderr.Write(string.Create(CultureInfo.InvariantCulture,
             $"proofmark: dotnet test took {implementation.TotalSeconds:F1} s; {runs} {(runs == 1 ? "run" : "runs")} on engine stubs took {clock.Elapsed.TotalSeconds:F1} s (summed over runs: making stubs {making.TotalSeconds:F1} s, starting test hosts {starting.TotalSeconds:F1} s, running properties {running.TotalSeconds:F1} s).\n"));
+    }
+
+    /// <summary>지금까지의 증거. 무엇을 더 돌릴지 정하는 데에만 쓴다. 여러 앱이 함께 부르므로 하나씩 읽는다.</summary>
+    (Evidence Evidence, List<string> Problems, List<string> Unknown) Load()
+    {
+        lock (reading) return Report.Load(results, session, read);
     }
 
     /// <summary>함께 돌릴 앱의 수. dotnet test와 같다: --max-parallel-test-modules나 프로세서의 수.</summary>
@@ -281,7 +289,7 @@ internal sealed class StubRuns(string session, string results, string workspace,
             foreach (var (build, id) in missed.Distinct()) StubDeclarations.WriteMissing(results, session, build, id, ResultFormat.Original, app.Control);
         }
 
-        bool AnyComparable() => Report.Load(results, session) is var (evidence, problems, _) && problems.Count == 0 && wanted.Any(w => evidence.IsComparable(w.Build, w.Id));
+        bool AnyComparable() => Load() is var (evidence, problems, _) && problems.Count == 0 && wanted.Any(w => evidence.IsComparable(w.Build, w.Id));
     }
 
     /// <summary>
@@ -307,7 +315,7 @@ internal sealed class StubRuns(string session, string results, string workspace,
         {
             app.Forget();
             RunJobs(app, [new(ResultFormat.Original, round, original, wanted)], ref filter);
-            var (evidence, problems, _) = Report.Load(results, session);
+            var (evidence, problems, _) = Load();
             return problems.Count > 0 ? 0 : wanted.Count(w => evidence.PassedTrial(w.Build, w.Id, round) && BlocksOf(app, w).Count == 0);
         }
     }
@@ -324,7 +332,7 @@ internal sealed class StubRuns(string session, string results, string workspace,
         var known = (0, 0, false);
         for (var left = MostRounds; left > 0; left--)
         {
-            var (evidence, problems, _) = Report.Load(results, session);
+            var (evidence, problems, _) = Load();
             if (problems.Count > 0) return;
             app.Shadows?.Add(app.Seeds);
             (int, int, bool) State(Evidence now) => (wanted.Count(w => IsOut(app, now, w)), app.Shadows?.Count ?? 0, app.Opens);
@@ -341,7 +349,7 @@ internal sealed class StubRuns(string session, string results, string workspace,
             app.Used.Clear();
             var allow = app.Opens;
             RunJobs(app, [new(ResultFormat.Original, round, original, all, allow), .. open.Select(o => new Job(o.Stub.Name, round, [.. o.Stub.Assemblies.Select(a => a.Image)], all, allow))], ref narrow,
-                goesOn: _ => app.Shadows?.Has(app.Seeds) != false && (left == 1 || State(Report.Load(results, session).Evidence) == known));
+                goesOn: _ => app.Shadows?.Has(app.Seeds) != false && (left == 1 || State(Load().Evidence) == known));
         }
     }
 
@@ -558,7 +566,7 @@ internal sealed class StubRuns(string session, string results, string workspace,
     void Blame(App app, Job job, HashSet<(Guid Build, string Id)> asked, List<StubBlock> blocks, int? ended, IReadOnlyList<string> output)
     {
         if (blocks.Where(b => b.Id is null).ToList() is not [var first, ..] setup || ended is null) return;
-        var (evidence, problems, _) = Report.Load(results, session);
+        var (evidence, problems, _) = Load();
         if (problems.Count > 0) return;
         var runsOf = asked.Select(w => (Property: w, Run: evidence.StubRunOf(w.Build, w.Id, job.Stub, job.Round))).ToList();
         var crashed = ended is < 0 or > 127;
@@ -798,7 +806,7 @@ internal sealed class StubRuns(string session, string results, string workspace,
             Blame(app, job, left, job.Round > 0 || filter is null ? blocks : [], ended, output);
             if (job.Round > 0) return filter;
 
-            var (evidence, problems, _) = Report.Load(results, session);
+            var (evidence, problems, _) = Load();
             if (problems.Count > 0) return filter;
             HashSet<(Guid Build, string Id)> next = [.. left.Where(w => !evidence.StubRunOf(w.Build, w.Id, stub, job.Round).Started)];
             (stub == ResultFormat.Original ? app.Compared : app.Judged).Add((new(left, filter, seat.Holders is not null), [.. left.Except(next)]));

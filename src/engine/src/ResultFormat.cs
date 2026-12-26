@@ -143,6 +143,13 @@ internal static class ResultFormat
     /// <summary>property 하나의 결과 파일 이름 꼬리.</summary>
     public const string ResultSuffix = ".result.json";
 
+    /// <summary>
+    /// 엔진 stub 위에서 돈 프로세스 하나의 결과 파일 이름 꼬리(#226). 열쇠는 stub의 이름이다. 한 줄이 <see cref="ResultSuffix"/> 파일 하나와 같은 JSON이고, 같은 빌드와
+    /// 실행과 property의 줄이 여럿이면 마지막 줄이 결과다. property마다 파일을 만들면 stub마다 property 수만큼의 파일을 만들고 읽는다. 프로세스가 적는 도중에
+    /// 죽으면 파일이 줄바꿈으로 끝나지 않고, 그 파일의 결과는 하나도 세지 않는다. 줄과 줄 사이에 죽으면 끝나지 않은 property에 "started"만 남는다.
+    /// </summary>
+    public const string StubResultsSuffix = ".stub-results.jsonl";
+
     /// <summary>테스트 어셈블리 하나의 ID 목록 파일 이름 꼬리.</summary>
     public const string ListSuffix = ".ids.json";
 

@@ -9,7 +9,7 @@ namespace Proofmark.Verdict.Tests;
 /// <summary>
 /// 정적 검사가 보지 못한 async void(Q428)를 사용자가 보는 길 그대로 잰다. 제품 코드의 async void를 property 본문이 부르면, 엔진은 그
 /// property를 단언이 아닌 실패로 끝낸다. stub 실행에서 같은 사례의 단언이 실패해도 거부가 아니므로(#226), 구현의 통과는 증명 아님이다.
-/// stub 실행의 결과 파일은 outcome이 failed, assertion이 false이고, 그 stub의 이름(stub)을 적는다.
+/// stub 실행의 결과는 outcome이 failed, assertion이 false이고, 그 stub의 이름(stub)을 적는다.
 /// 제품의 async void는 던지지 않는다. 엔진이 잡기 전에는 던지는 async void가 테스트 호스트를 죽이기 때문이다(엔진 테스트 AsyncVoidBodyTests).
 /// 환경 변수를 바꾸므로 병렬로 돌리지 않는다.
 /// </summary>
@@ -71,18 +71,11 @@ public sealed class AsyncVoidTests
         Assert.AreEqual(Proven, run.Verdict(OtherId), run.Stdout);
     });
 
-    /// <summary>결과 폴더에서 property 하나의 stub 실행 <paramref name="stub"/>의 결과 파일(*.result.json, 안의 id와 stub으로 찾는다)을 읽는다.</summary>
+    /// <summary>결과 폴더에서 property 하나의 stub 실행 <paramref name="stub"/>의 결과(<see cref="StubResults"/>, 안의 id와 stub으로 찾는다)를 읽는다.</summary>
     static JsonElement ResultOf(DirectoryInfo results, string id, string stub)
     {
-        List<JsonElement> found = [];
-        foreach (var file in results.GetFiles("*.result.json"))
-        {
-            using var document = JsonDocument.Parse(File.ReadAllBytes(file.FullName));
-            if (document.RootElement.GetProperty("id").GetString() == id && document.RootElement.TryGetProperty("stub", out var name) && name.GetString() == stub)
-                found.Add(document.RootElement.Clone());
-        }
-
-        Assert.HasCount(1, found, $"Result files of the stub {stub} for {id} in [{string.Join(", ", results.GetFiles().Select(f => f.Name))}]");
+        var found = StubResults(results.FullName).Where(line => line.GetProperty("id").GetString() == id && line.GetProperty("stub").GetString() == stub).ToList();
+        Assert.HasCount(1, found, $"Results of the stub {stub} for {id} in [{string.Join(", ", results.GetFiles().Select(f => f.Name))}]");
         return found[0];
     }
 }

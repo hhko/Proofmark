@@ -106,14 +106,10 @@ public sealed class RejectionTests
     static void AssertStubRunLeft(string results, string id, string stub, bool passed = false, string? session = null)
     {
         session ??= SessionOf(results);
-        List<string> all = [];
+        var all = StubResults(results);
         var found = 0;
-        foreach (var file in Directory.GetFiles(results, "*" + ResultFormat.ResultSuffix))
+        foreach (var root in all)
         {
-            var text = File.ReadAllText(file);
-            all.Add(text.TrimEnd());
-            using var document = System.Text.Json.JsonDocument.Parse(text);
-            var root = document.RootElement;
             if (Text(root, "id") != id || Text(root, "stub") != stub || Text(root, "session") != session) continue;
             var refuted = Text(root, "outcome") == "failed" && root.TryGetProperty("assertion", out var assertion) && assertion.ValueKind == System.Text.Json.JsonValueKind.True;
             if (passed ? Text(root, "outcome") == "passed" : refuted) found++;
@@ -598,7 +594,7 @@ public sealed class RejectionTests
     // ---- 6. 엔진이 stub 실행을 표시한다 ----
 
     /// <summary>
-    /// PROOFMARK_STUB이 있는 실행의 결과 파일과 ID 목록에는 "stub"이 받은 글자 그대로 있고, 없는 실행에는 멤버가 없다. 비었거나 공백뿐인 값은 stub 실행이 아니다.
+    /// PROOFMARK_STUB이 있는 실행의 결과(<see cref="StubResults"/>)와 ID 목록에는 "stub"이 받은 글자 그대로 있고, 없는 실행에는 멤버가 없다. 비었거나 공백뿐인 값은 stub 실행이 아니다.
     /// 테스트 빌드의 파일만 센다. 제품 어셈블리(Built.Product)도 Proofmark를 참조해 실행마다 제 ID 목록을 쓰기 때문이다(구현 에이전트의 이의).
     /// </summary>
     [TestMethod]
@@ -610,6 +606,7 @@ public sealed class RejectionTests
         impl.RunStubInto(results, "  ", Stub(Minus));
 
         List<string?> resultStubs = [], listStubs = [];
+        var lineStubs = StubResults(results).Where(line => line.GetProperty("build").GetString() == impl.Mvid.ToString()).Select(line => line.GetProperty("stub").GetString()).ToArray();
         foreach (var file in Directory.EnumerateFiles(results))
         {
             if (!file.EndsWith(ResultFormat.ResultSuffix, StringComparison.Ordinal) && !file.EndsWith(ResultFormat.ListSuffix, StringComparison.Ordinal)) continue;
@@ -619,7 +616,8 @@ public sealed class RejectionTests
             (file.EndsWith(ResultFormat.ResultSuffix, StringComparison.Ordinal) ? resultStubs : listStubs).Add(stub);
         }
 
-        CollectionAssert.AreEquivalent(new string?[] { null, "negative 주문 \"1\"", null }, resultStubs, "Result files: the implementation run, the stub run, the blank stub run.");
+        CollectionAssert.AreEqual(new[] { "negative 주문 \"1\"" }, lineStubs, "Lines of stub runs: the stub run.");
+        CollectionAssert.AreEqual(new string?[] { null, null }, resultStubs, "Result files: the implementation run, the blank stub run.");
         CollectionAssert.AreEquivalent(new string?[] { null, "negative 주문 \"1\"", null }, listStubs, "ID lists: one per run.");
     });
 

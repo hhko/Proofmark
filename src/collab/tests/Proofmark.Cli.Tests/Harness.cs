@@ -276,6 +276,39 @@ internal static class Harness
     public static void DeclareStubs(string directory, Build build, params string[] stubs) =>
         InSession(directory, () => HarnessEntry.DeclareStubs(directory, Environment.GetEnvironmentVariable(SessionVariable) ?? Session, build.Mvid, stubs));
 
+    /// <summary>파일의 글자. 엔진이 이 프로세스에서 그 파일을 쓰려고 열어 두었어도 읽는다. File.ReadAllText는 쓰는 쪽이 있으면 열지 못한다.</summary>
+    public static string ReadShared(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
+
+    /// <summary>
+    /// 결과 폴더의 stub 결과 파일들(<see cref="ResultFormat.StubResultsSuffix"/>)이 담은 결과. 같은 파일, 빌드, 실행, property의 줄이 여럿이면 마지막 줄이다. 줄바꿈으로 끝나지 않은 파일은
+    /// 판정과 같이 건너뛴다. 세션이 있는 stub 실행만 여기에 적는다.
+    /// </summary>
+    public static List<JsonElement> StubResults(string directory)
+    {
+        List<JsonElement> results = [];
+        foreach (var file in Directory.GetFiles(directory, "*" + ResultFormat.StubResultsSuffix).Order(StringComparer.Ordinal))
+        {
+            var text = ReadShared(file);
+            Dictionary<(string?, string?, string?), JsonElement> last = [];
+            if (!text.EndsWith('\n')) continue;
+            foreach (var line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            {
+                using var document = JsonDocument.Parse(line);
+                var root = document.RootElement.Clone();
+                last[(root.GetProperty("build").GetString(), root.GetProperty("run").GetString(), root.GetProperty("id").GetString())] = root;
+            }
+
+            results.AddRange(last.Values);
+        }
+
+        return results;
+    }
+
     /// <summary>결과 폴더의 ID 목록에서 어셈블리 <paramref name="assembly"/>의 빌드 <paramref name="build"/>가 적은 빌드 표지(variant). 리포트가 stub을 부를 때 쓴다.</summary>
     public static string VariantOf(string directory, Build build)
     {

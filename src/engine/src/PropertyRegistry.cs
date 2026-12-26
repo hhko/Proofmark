@@ -335,6 +335,8 @@ internal sealed class PropertyOwner(Assembly assembly, Dictionary<string, Proper
         lock (gate)
         {
             var session = ResultFiles.Session();
+            // stub 실행의 목록은 그 프로세스가 무엇을 불러왔는지 보이기만 하므로, property마다 다시 만들어 견주지 않는다.
+            if (session is not null && ResultFiles.Stub() is not null && file.Has(session)) return;
             // 세션 없는 목록은 아무도 판정하지 않고, stub 실행의 목록은 판정에 들지 않는다. 배포 집합을 읽는 비용을 들이지 않는다.
             if (session is not null && ResultFiles.Stub() is null) AddDeployed();
             file.Write(ResultFiles.ListBytes(this, session), session);
