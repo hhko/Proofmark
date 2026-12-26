@@ -9,7 +9,7 @@ public sealed class Order(IReadOnlyList<OrderLine> lines)
 #if RED_STUB_ZERO
     #region total-stub
     // 구현 전의 stub: 기본값을 돌려준다.
-    // NotImplementedException은 단언이 반증한 것이 아니므로 red로 세지 않는다.
+    // NotImplementedException을 던지면 단언이 돌지 않아 property가 무엇을 잡는지 볼 수 없다.
     public decimal Total => 0m;
     #endregion
 #else

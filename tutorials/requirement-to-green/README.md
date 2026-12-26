@@ -1,6 +1,6 @@
 # 요구사항 하나를 끝까지
 
-주문 금액에 관한 요구사항 한 줄을 property로 잇고, 구현하기 전에 그 property가 단언으로 실패하는 것(red)을 보고, 구현해서 통과시키고(green), 리포트에서 그 요구사항이 증명되었다는 판정을 받습니다. Proofmark가 "증명됨"이라고 말하는 데 무엇이 필요한지를 한 번 끝까지 걸어 보는 튜토리얼입니다.
+주문 금액에 관한 요구사항 한 줄을 property로 잇고, 구현하기 전에 그 property가 단언으로 실패하는 것(red)을 보고, 구현해서 통과시키고(green), Proofmark가 만든 틀린 코드도 거부하는지 확인해, 리포트에서 그 요구사항이 증명되었다는 판정을 받습니다. Proofmark가 "증명됨"이라고 말하는 데 무엇이 필요한지를 한 번 끝까지 걸어 보는 튜토리얼입니다.
 
 코드는 모두 이 폴더에 있고, 아래 코드 조각은 그 파일에서 그대로 옮겼습니다. CI가 이 폴더를 빌드해 이 문서의 흐름을 그대로 돌립니다. 기능을 함께 쓰는 완성된 모양은 통합 예제 [`examples/order-service`](../../examples/order-service/README.md)에 있습니다.
 
@@ -98,21 +98,21 @@ public void Total_is_the_sum_of_price_times_quantity() =>
 
 ## 3. 구현 전에 red를 봅니다
 
-구현은 아직 없습니다. 자리만 채운 stub을 둡니다. stub은 예외를 던지지 않고 기본값을 돌려줍니다. `NotImplementedException`으로 실패하면 단언이 무엇을 반증한 것이 아니므로 red로 세지 않습니다.
+구현은 아직 없습니다. 자리만 채운 stub을 둡니다. stub은 예외를 던지지 않고 기본값을 돌려줍니다.
 
 <!-- snippet: src/OrderService/Order.cs#total-stub -->
 ```csharp
 // 구현 전의 stub: 기본값을 돌려준다.
-// NotImplementedException은 단언이 반증한 것이 아니므로 red로 세지 않는다.
+// NotImplementedException을 던지면 단언이 돌지 않아 property가 무엇을 잡는지 볼 수 없다.
 public decimal Total => 0m;
 ```
 
-stub과 구현은 테스트 프로젝트(`tests/OrderService.Tests`)가 아닌 다른 프로젝트(`src/OrderService`)에 둡니다. red 기록은 property와 거기서 닿는 테스트 프로젝트의 코드가 바뀌면 무효가 됩니다. 구현을 테스트 프로젝트 안에 두면 stub을 구현으로 바꾸는 순간 기록이 무효가 되어 "증명됨"을 받지 못합니다.
+구현은 테스트 프로젝트(`tests/OrderService.Tests`)가 아닌 다른 프로젝트(`src/OrderService`)에 둡니다. Proofmark는 테스트 프로젝트가 참조하는 프로젝트에서 틀린 코드를 만듭니다. 구현이 테스트 프로젝트 안에 있으면 바꿔 볼 것이 없어 "증명됨"을 받지 못합니다.
 
-테스트를 돌리고 결과를 판정합니다. 명령은 이 튜토리얼 폴더에서 돌립니다. `dotnet proofmark test`는 새 세션을 열어 `dotnet test`를 돌리고, 그 실행의 결과만 판정합니다. 지난 실행의 통과는 이번 판정에 섞이지 않습니다. `--` 뒤의 인자는 `dotnet test`에 그대로 넘어가고, `--project`는 red 기록을 둘 테스트 프로젝트이기도 합니다. 이 폴더의 코드로 따라 할 때는 구현을 지우는 대신 `-p:RedStub=zero`를 주어 stub으로 빌드합니다.
+테스트를 돌리고 결과를 판정합니다. 명령은 이 튜토리얼 폴더에서 돌립니다. `dotnet proofmark test`는 새 세션을 열어 `dotnet test`를 돌리고, 그 실행의 결과만 판정합니다. 지난 실행의 통과는 이번 판정에 섞이지 않습니다. `--` 뒤의 인자는 `dotnet test`에 그대로 넘어갑니다. 이 폴더의 코드로 따라 할 때는 구현을 지우는 대신 `-p:RedStub=zero`를 주어 stub으로 빌드합니다.
 
 ```sh
-dotnet proofmark test --record -- --project tests/OrderService.Tests -p:RedStub=zero
+dotnet proofmark test -- --project tests/OrderService.Tests -p:RedStub=zero
 ```
 
 property가 실패합니다. 실패 메시지는 property ID와 seed, 반례(그 사례에서 뽑은 값), 예외, 재현 토큰, 그대로 붙여 넣을 재현 명령 순서로 나옵니다. 재현 명령은 `dotnet test -e`로 토큰을 넘기므로 sh, PowerShell, cmd 어디에 붙여 넣어도 돕니다. 모양은 이렇습니다(예외 메시지와 토큰은 줄였습니다).
@@ -132,7 +132,7 @@ Replay: dotnet test -e PROOFMARK_REPLAY=pm1.…
 
 테스트의 출력은 표준 오류에, JSON 리포트는 표준 출력에 나옵니다. 이 property의 판정은 `failed`이고 종료 코드는 1입니다.
 
-`--record`를 주면 CLI는 단언으로 반증된 이 실패를 red 기록으로 테스트 프로젝트의 `.proofmark/`에 남깁니다. `--record`가 없으면 기록을 읽기만 하고 쓰지 않습니다. CI는 `--record` 없이 부릅니다. red 기록에는 반증한 재현 토큰과, property 본문과 거기서 닿는 테스트 코드의 해시(`codeHash`)가 들어 있습니다. 요구사항, property, stub, red 기록을 함께 커밋합니다. red 기록이 커밋되어 있어야 나중에 다른 사람과 CI도 "이 property는 구현 전에 실패했다"는 것을 확인할 수 있습니다.
+이 단계는 증거로 저장되지 않습니다. property가 정말 무엇을 잡는지 구현 전에 스스로 보는 단계입니다. 증거는 다음 단계에서 Proofmark가 만듭니다.
 
 ## 4. 구현하고 green을 봅니다
 
@@ -145,7 +145,9 @@ public decimal Total => Lines.Sum(line => line.UnitPrice * line.Quantity);
 dotnet proofmark test -- --project tests/OrderService.Tests
 ```
 
-테스트가 통과하고, CLI가 JSON 리포트를 쓰고 종료 코드 0으로 끝납니다. 리포트에서 이 property의 판정은 "증명됨"이고, 증명한 요구사항이 `req~order-total~1`로 적혀 있습니다. 모양은 이렇습니다.
+테스트가 통과하면 CLI는 `src/OrderService`의 메서드 본문을 비운 stub 둘을 만들어, 통과한 property를 그 위에서 다시 돌립니다. `default`는 빈 값(`0`, `""`, 빈 목록 등)을, `negative`는 부호 있는 수에 `-1`을 돌려줍니다. 틀린 코드에서는 property가 실패해야 합니다. 사용자의 소스와 빌드 출력은 바뀌지 않습니다.
+
+property가 stub 둘을 모두 단언으로 거부했으므로, CLI가 JSON 리포트를 쓰고 종료 코드 0으로 끝납니다. 리포트에서 이 property의 판정은 "증명됨"이고, 증명한 요구사항이 `req~order-total~1`로 적혀 있습니다. 모양은 이렇습니다.
 
 ```json
 {
@@ -157,7 +159,10 @@ dotnet proofmark test -- --project tests/OrderService.Tests
         "req~order-total~1"
       ],
       "verdict": "proven",
-      "red": "recorded"
+      "stubs": {
+        "rejected": 2,
+        "total": 2
+      }
     }
   ]
 }
@@ -167,12 +172,12 @@ dotnet proofmark test -- --project tests/OrderService.Tests
 
 ## 5. 증명이 되지 않는 경우
 
-판정이 "증명됨"이 되려면 red 다음에 green이어야 합니다. 두 가지 경우를 직접 확인해 보세요.
+판정이 "증명됨"이 되려면 구현에서 통과하고, Proofmark가 만든 stub을 모두 단언으로 거부해야 합니다. 그렇지 않은 통과는 "증명 아님"이고 CLI는 종료 코드 2(남은 작업)로 끝납니다. 테스트 프레임워크에서는 통과로 보이므로 평소 개발은 막히지 않고, CI는 CLI의 종료 코드로 막습니다.
 
-- **red 없이 통과한 property:** 구현을 먼저 쓰고 property를 나중에 붙이면 테스트는 통과하지만, red 기록이 없으므로 판정은 "증명 아님"이고 CLI는 종료 코드 2(남은 작업)로 끝납니다. 테스트 프레임워크에서는 통과로 보이므로 평소 개발은 막히지 않고, CI는 CLI의 종료 코드로 막습니다.
-- **stub에서도 통과한 property:** 기본값 stub이 우연히 property를 만족하면 red를 얻지 못합니다. 그 property를 어기는 stub으로 red를 얻는 방법은 기능 튜토리얼 [red 증명](../red-proof/README.md)에 있습니다.
-- **red 뒤에 property를 고친 경우:** red 기록은 property 본문과 거기서 닿는 테스트 코드에 묶여 있습니다. 그 코드를 고치면 기록이 무효가 되고 판정은 "증명 아님"으로 돌아갑니다. 고친 property가 구현 전에 실패하는지 다시 보여야 합니다.
-- **다시 실패하지 않은 실패:** 엔진은 실패를 보이기 전에 그 반례를 같은 값으로 한 번 더 돌립니다. 다시 실패하지 않으면 결과가 property가 뽑지 않은 것(시계, 난수, 공유 상태)에 달렸다는 뜻입니다. 테스트는 그대로 실패하고 메시지가 그것을 알려 주지만, `--record`를 주어도 red 기록은 생기지 않습니다. 그 입력을 property에서 뽑거나 넘겨받게 고친 뒤 red를 다시 얻습니다.
+- **stub에서도 통과한 property:** 본문을 비운 코드가 우연히 property를 만족하면 그 stub을 거부하지 못합니다. 리포트의 `notRejected`가 그 stub의 이름을 댑니다. property를 고치는 방법은 기능 튜토리얼 [red 증명](../red-proof/README.md)에 있습니다.
+- **stub에서 예외로 끝난 property:** 단언에 닿기 전에 예외가 나면 거부로 세지 않습니다. 리포트의 `reason`이 `threw`이고 `exception`이 예외의 형식입니다. 받은 값을 쓰기 전에 단언합니다.
+- **구현이 테스트 프로젝트 안에 있는 경우:** 만들 stub이 없으므로 아무것도 증명되지 않습니다. 구현을 테스트 프로젝트가 참조하는 다른 프로젝트로 옮깁니다.
+- **다시 실패하지 않은 실패:** 엔진은 실패를 보이기 전에 그 반례를 같은 값으로 한 번 더 돌립니다. 다시 실패하지 않으면 결과가 property가 뽑지 않은 것(시계, 난수, 공유 상태)에 달렸다는 뜻이고, 그런 실패는 거부로 세지 않습니다. 그 입력을 property에서 뽑거나 넘겨받게 고칩니다.
 
 검사가 한 번도 돌지 않은 property는 증거가 전혀 없으므로 테스트가 실패합니다.
 
@@ -180,5 +185,5 @@ dotnet proofmark test -- --project tests/OrderService.Tests
 
 - 요구사항 한 줄을 `*.req.md`에 쓰고 ID로 property와 이었습니다.
 - property는 `[Proposition]`과 `Prop.Check` 안의 `d.Draw`로 썼습니다.
-- 구현 전에 단언으로 실패한 red를 기록하고 커밋했습니다.
-- 구현 뒤 green이 되어 리포트에서 "증명됨"을 받았습니다.
+- 구현 전에 property가 단언으로 실패하는 것을 보았습니다.
+- 구현 뒤 통과하고, Proofmark가 만든 stub을 모두 거부해 리포트에서 "증명됨"을 받았습니다.

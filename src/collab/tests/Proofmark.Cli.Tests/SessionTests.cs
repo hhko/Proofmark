@@ -408,7 +408,7 @@ public sealed class SessionTests
 
         var run = ReportIn(directory, This);
 
-        // Q383: red 기록이 없는 통과는 증명 아님이라 2다.
+        // #226: stub 실행이 없는 통과는 증명 아님이라 2다(예전에는 red 기록이 없어서였다, Q383).
         Assert.AreEqual(NotProven, run.Verdict(P), run.Stdout + run.Stderr);
         Assert.AreEqual(NotProven, run.Verdict(Q), run.Stdout + run.Stderr);
         Assert.AreEqual(2, run.ExitCode);
@@ -449,7 +449,7 @@ public sealed class SessionTests
     /// <summary>
     /// Q444(Q440을 대체): 세션 없는 report는 판정하지 않는다. 결과 폴더에 지난 실행의 통과가 있어도 리포트를 쓰지 않고 사용법 오류(64)로 끝나며,
     /// 표준 오류는 테스트를 돌려 판정하는 proofmark test와 세션을 주는 --session을 알린다. 변수 PROOFMARK_SESSION이 있어도 report는 읽지 않는다.
-    /// --record도 세션이 있어야 한다(red 기록은 보통 proofmark test --record가 쓴다).
+    /// --record도 세션이 있어야 한다. #226으로 --record는 아무것도 쓰지 않지만 받기는 하므로, 세션 없이 주면 여전히 64다.
     /// </summary>
     [TestMethod]
     [DataRow("plain", DisplayName = "report --results")]
@@ -475,7 +475,7 @@ public sealed class SessionTests
             Assert.AreEqual(string.Empty, run.Stdout);
             StringAssert.Contains(run.Stderr, "proofmark test");
             StringAssert.Contains(run.Stderr, "--session");
-            Assert.IsFalse(Directory.Exists(Path.Combine(project.FullName, ".proofmark")), "A report that does not judge must not write red records.");
+            Assert.IsEmpty(project.GetFileSystemInfos(), "A report that does not judge writes nothing into the project.");
         }
         finally
         {
@@ -494,7 +494,10 @@ public sealed class SessionTests
                 {
                   "id": "Sample.Session.P",
                   "verdict": "not-proven",
-                  "red": "missing"
+                  "stubs": {
+                    "rejected": 0,
+                    "total": 0
+                  }
                 }
               ]
             }

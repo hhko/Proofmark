@@ -198,7 +198,7 @@
 **관계**
 
 - 참고한 결정: [Q406](evidence.md#q406)
-- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/tests/Proofmark.Cli.Tests/ExitCodeTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ExitCodeTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/ResultFileTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ResultFileTests.cs), [`src/engine/gen/CodeHashes.cs`](../../src/engine/gen/CodeHashes.cs), [`src/engine/tests/verdict/Bench.cs`](../../src/engine/tests/verdict/Bench.cs), [`src/engine/tests/verdict/RedRecordTests.cs`](../../src/engine/tests/verdict/RedRecordTests.cs)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/tests/Proofmark.Cli.Tests/ExitCodeTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ExitCodeTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/ResultFileTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ResultFileTests.cs), [`src/engine/gen/CodeHashes.cs`](../../src/engine/gen/CodeHashes.cs)
 
 [색인으로](README.md)
 

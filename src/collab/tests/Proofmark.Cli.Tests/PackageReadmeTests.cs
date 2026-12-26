@@ -4,7 +4,6 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Proofmark.Tests;
 using static Proofmark.Cli.Tests.Harness;
 
@@ -33,41 +32,46 @@ public sealed partial class PackageReadmeTests
     const string MSTestUsings = SdkUsings + "global using Microsoft.VisualStudio.TestTools.UnitTesting;\n";
 
     /// <summary>
-    /// 엔진 README의 예제를 따라 한다. csharp 블록은 둘이다: 제품 코드(stub)와 MSTest property. 사용자처럼 다른 어셈블리로 컴파일해, stub에서는 단언이
-    /// 반증하고 red가 기록되며(1), 글 속의 구현 식(<c>=&gt; …;</c> 모양의 인라인 코드 하나)으로 stub의 본문을 바꾸면 증명됨이다(0). 사용자는
-    /// <c>proofmark test</c>를 두 번 부르므로 red와 green은 세션 둘이다(Q444).
+    /// 엔진 README의 예제를 따라 한다. csharp 블록은 둘이다: 제품 코드(구현)와 MSTest property. 사용자처럼 다른 어셈블리로 컴파일해 구현으로 돌리면
+    /// 통과하고, proofmark test가 하듯 같은 세션에서 엔진이 제품으로 만든 stub(<see cref="EngineStubs.Of"/>)마다 stub 실행을 돌리면 모두 단언으로
+    /// 실패해 증명됨이다(0). #226으로 바뀐 것: 예전에는 사용자가 쓴 stub으로 red를 기록하는 세션과 구현의 세션 둘이었고, 글 속의 구현 식으로 stub의
+    /// 본문을 바꿨다. 이제 사용자는 stub을 쓰지 않고 proofmark test를 한 번 부른다.
     /// </summary>
     [TestMethod]
-    public void Example_is_refuted_on_the_stub_and_proven_by_the_implementation_in_the_text()
+    public void Example_is_proven_by_rejecting_every_engine_stub()
     {
         var readme = Markdown.Read(Engine);
         var blocks = readme.Fences.Where(f => f.Language == "csharp").Select(f => f.Text).ToList();
-        Assert.HasCount(2, blocks, "The README shows two csharp blocks: the stub and the property.");
+        Assert.HasCount(2, blocks, "The README shows two csharp blocks: the product code and the property.");
         var property = Assert.ContainsSingle(b => b.Contains("Proposition", StringComparison.Ordinal), blocks, "One of the two blocks is the property.");
-        var stub = blocks.Single(b => b != property);
-        var expressions = readme.InlineCode.Where(code => code.StartsWith("=>", StringComparison.Ordinal) && code.EndsWith(';')).ToList();
-        Assert.HasCount(1, expressions, "The README names the implementation once, as inline code like `=> prices.Sum();`.");
+        var product = blocks.Single(b => b != property);
+        var productImage = Compile("Shop", SdkUsings, product);
+        var testImage = Compile("Shop.Tests", MSTestUsings, property, MetadataReference.CreateFromImage(productImage));
 
         var results = NewDirectory();
-        var project = Directory.CreateTempSubdirectory("proofmark-project-");
         try
         {
-            var failure = RunExample(stub, property, results.FullName);
-            Assert.IsInstanceOfType<PropertyFailedException>(failure, "The property must fail on the stub.");
-            Assert.IsInstanceOfType<AssertFailedException>(failure.InnerException, "An assertion must refute the stub; anything else is no red.\n" + failure);
-            var red = Report(results.FullName, project.FullName, "--record");
-            Assert.AreEqual(1, red.ExitCode, red.Stderr);
+            var passed = RunExample(productImage, testImage, results.FullName);
+            Assert.IsNull(passed, $"The property must pass with the product code of the README.\n{passed}");
+            var stubs = EngineStubs.Of([productImage]);
+            Assert.IsNotEmpty(stubs, "The engine makes stubs from the product code of the README.");
+            InSession(results.FullName, () => HarnessEntry.DeclareStubs(results.FullName, Environment.GetEnvironmentVariable(SessionVariable) ?? Session, MvidOf(testImage),
+                [.. stubs.Select(stub => stub.Name)]));
+            foreach (var stub in stubs)
+            {
+                var failure = RunExample(stub.Assemblies.Single().Image, testImage, results.FullName, stub.Name);
+                Assert.IsInstanceOfType<PropertyFailedException>(failure, $"The property must fail on the stub {stub.Name}.");
+                Assert.IsInstanceOfType<AssertFailedException>(failure.InnerException, $"An assertion must reject the stub {stub.Name}; anything else is no rejection.\n{failure}");
+            }
 
-            var passed = RunExample(Implement(stub, expressions[0]), property, results.FullName);
-            Assert.IsNull(passed, $"The property must pass with the implementation {expressions[0]}\n{passed}");
-            var green = Report(results.FullName, project.FullName);
-            Assert.AreEqual(0, green.ExitCode, green.Stdout + green.Stderr);
-            Assert.AreEqual(Proven, green.Properties.Single().GetProperty("verdict").GetString(), green.Stdout);
+            var run = Report(results.FullName);
+
+            Assert.AreEqual(0, run.ExitCode, run.Stdout + run.Stderr);
+            Assert.AreEqual(Proven, run.Properties.Single().GetProperty("verdict").GetString(), run.Stdout);
         }
         finally
         {
             Delete(results);
-            Delete(project);
         }
     }
 
@@ -97,8 +101,48 @@ public sealed partial class PackageReadmeTests
         }
 
         var shown = commands.Select(args => string.Join(' ', args)).ToList();
-        Assert.Contains("test --record", shown, "The README shows how to record the red.");
         Assert.Contains("test", shown, "The README shows how to judge the implementation.");
+    }
+
+    /// <summary>
+    /// #226: 증거는 stub 실행의 거부이고 저장하는 것은 승인 커밋뿐이다. 그래서 패키지 README는 --record, --retrofit, .proofmark, red 기록을 말하지 않는다.
+    /// 그 스위치는 아무것도 쓰지 않으므로, 알리면 사용자가 하지 않아도 될 단계를 밟는다. 초안 밖 가정(테스트 에이전트): CLI가 --record와 --retrofit을
+    /// 받기는 한다(tools/의 tutorial run이 test --record와 테스트 프로젝트의 &lt;RedStubs&gt;를 쓴다). 문서가 말하지 않을 뿐이다.
+    /// </summary>
+    [TestMethod]
+    [DataRow(Engine)]
+    [DataRow(Cli)]
+    public void Readme_does_not_mention_red_records(string path)
+    {
+        var readme = Markdown.Read(path);
+
+        foreach (var word in (string[])["--record", "--retrofit", ".proofmark", "red record"])
+            Assert.DoesNotContain(word, readme.Text, StringComparison.OrdinalIgnoreCase, $"{path} mentions {word}.");
+    }
+
+    /// <summary>
+    /// #226: 튜토리얼과 예제의 글은 .proofmark/red나 red 기록을 증거로 말하지 않고, 그 아래에 커밋한 red 기록이 없다. 증거는 판정마다 엔진이 만드는
+    /// stub의 거부이기 때문이다. 빌드 산출물(bin, obj)은 보지 않는다.
+    /// </summary>
+    [TestMethod]
+    [DataRow("tutorials")]
+    [DataRow("examples")]
+    public void Tutorials_and_examples_keep_no_red_records(string folder)
+    {
+        var root = Path.Combine(RepositoryRoot(), folder);
+        List<string> wrong = [];
+        foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+        {
+            var relative = Path.GetRelativePath(RepositoryRoot(), file).Replace('\\', '/');
+            if (relative.Split('/') is var parts && (parts.Contains("bin") || parts.Contains("obj"))) continue;
+            if (relative.Contains("/.proofmark/red/", StringComparison.Ordinal)) wrong.Add($"{relative}: a committed red record");
+            if (!relative.EndsWith(".md", StringComparison.OrdinalIgnoreCase)) continue;
+            var text = File.ReadAllText(file);
+            foreach (var word in (string[])[".proofmark/red", "red record", "red 기록"])
+                if (text.Contains(word, StringComparison.OrdinalIgnoreCase)) wrong.Add($"{relative}: mentions {word}");
+        }
+
+        Assert.IsEmpty(wrong, string.Join("\n", wrong));
     }
 
     /// <summary>설치 명령과 튜토리얼 링크가 있다. 설치 명령과 nuget.org 링크가 부르는 패키지는 우리가 내는 둘뿐이다(ADR 0021).</summary>
@@ -171,19 +215,27 @@ public sealed partial class PackageReadmeTests
         return true;
     }
 
-    /// <summary>stub의 하나뿐인 메서드의 본문을 구현 식으로 바꾼다.</summary>
-    static string Implement(string stub, string expression)
+    /// <summary>어셈블리 이미지의 MVID. stub 묶음을 그 빌드에 적을 때 쓴다.</summary>
+    static Guid MvidOf(byte[] image)
     {
-        var method = CSharpSyntaxTree.ParseText(stub, Sample.ParseOptions).GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>().Single();
-        var body = (SyntaxNode?)method.ExpressionBody ?? method.Body!;
-        return stub[..body.SpanStart] + expression + stub[method.Span.End..];
+        using var reader = new System.Reflection.PortableExecutable.PEReader(new MemoryStream(image));
+        var metadata = System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(reader);
+        return metadata.GetGuid(metadata.GetModuleDefinition().Mvid);
     }
 
-    /// <summary>예제를 제품 어셈블리와 테스트 어셈블리로 컴파일해 property를 한 번 돌린다. 통과하면 null, 아니면 던진 예외.</summary>
-    static Exception? RunExample(string product, string tests, string results)
+    /// <summary>
+    /// 컴파일한 예제의 제품 어셈블리와 테스트 어셈블리를 불러와 property를 한 번 돌린다. <paramref name="stub"/>이 있으면 PROOFMARK_STUB을 그 이름으로 둔
+    /// stub 실행이다. 통과하면 null, 아니면 던진 예외.
+    /// </summary>
+    static Exception? RunExample(byte[] productImage, byte[] testImage, string results, string? stub = null)
     {
-        var productImage = Compile("Shop", SdkUsings, product);
-        var testImage = Compile("Shop.Tests", MSTestUsings, tests, MetadataReference.CreateFromImage(productImage));
+        Exception? thrown = null;
+        WithVariable(StubVariable, stub, () => thrown = RunLoaded(productImage, testImage, results));
+        return thrown;
+    }
+
+    static Exception? RunLoaded(byte[] productImage, byte[] testImage, string results)
+    {
         var context = new AssemblyLoadContext("proofmark-readme", isCollectible: true);
         var shop = context.LoadFromStream(new MemoryStream(productImage));
         context.Resolving += (_, wanted) => wanted.Name == "Shop" ? shop : null;

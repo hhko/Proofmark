@@ -63,6 +63,22 @@ public sealed class KeptResultsLibraryTests
         }
     }
 
+    /// <summary>이 폴더의 지금 세션에 빌드 <paramref name="build"/>의 stub 묶음 ["default"]을 적는다(<see cref="HarnessEntry.DeclareStubs"/>).</summary>
+    static void DeclareDefault(string results, Guid build) =>
+        InSession(results, () => HarnessEntry.DeclareStubs(results, Environment.GetEnvironmentVariable(SessionVariable) ?? Session, build, ["default"]));
+
+    /// <summary>결과 폴더의 ID 목록에서 라이브러리(<see cref="Build.ProductAssembly"/>)의 빌드(MVID).</summary>
+    static Guid LibraryBuild(string results)
+    {
+        foreach (var file in Directory.GetFiles(results, "*" + ResultFormat.ListSuffix))
+        {
+            using var list = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(file));
+            if (list.RootElement.GetProperty("assembly").GetString() == Build.ProductAssembly) return Guid.Parse(list.RootElement.GetProperty("build").GetString()!);
+        }
+
+        throw new AssertFailedException("The library wrote no ID list.");
+    }
+
     static Build InFolder(string results, Func<Build> load)
     {
         Build? build = null;
@@ -103,7 +119,8 @@ public sealed class KeptResultsLibraryTests
 
     /// <summary>
     /// 막지 말아야 할 이웃: 한 테스트 프로젝트가 라이브러리의 property를 돌려 통과했다. 다른 테스트 프로젝트는 그 라이브러리를 컴파일할 때만 참조하고 출력에
-    /// 복사하지 않는다(Private=false). 참조만 하는 프로젝트가 통과를 붙잡지 않는다.
+    /// 복사하지 않는다(Private=false). 참조만 하는 프로젝트가 통과를 붙잡지 않는다. #226으로 바뀐 것: 증명은 red 기록 대신 같은 세션의 stub 실행이 낸다.
+    /// 초안 밖 가정(테스트 에이전트): 라이브러리의 property는 라이브러리 빌드의 것이므로, stub 묶음을 테스트 빌드들과 라이브러리 빌드에 모두 적는다.
     /// </summary>
     [TestMethod]
     public void Project_that_cannot_load_the_library_does_not_hold_back_the_one_that_ran_it()
@@ -119,19 +136,17 @@ public sealed class KeptResultsLibraryTests
             Build Reference() => Build.Load(other, [$"{Own}.Other.Tests", Shared], "Other.Tests");
             string[] own = [$"{Own}.Run.Tests", Shared];
 
-            With(RefuteKey, "yes", () =>
-            {
-                tests.RunInto(results.FullName, own);
-                using var reference = InFolder(results.FullName, Reference);
-                reference.RunInto(results.FullName, [$"{Own}.Other.Tests"]);
-            });
-            var red = Report(results.FullName, project.FullName, "--record");
-            Assert.AreEqual(1, red.ExitCode, "Precondition: the reds are recorded.\n" + red.Stdout + red.Stderr);
-
-            using var again = InFolder(results.FullName, tests.Rerun);
-            again.RunInto(results.FullName, own);
+            tests.RunInto(results.FullName, own);
             using var only = InFolder(results.FullName, Reference);
             only.RunInto(results.FullName, [$"{Own}.Other.Tests"]);
+            With(RefuteKey, "yes", () =>
+            {
+                foreach (var build in (Guid[])[tests.Mvid, only.Mvid, LibraryBuild(results.FullName)]) DeclareDefault(results.FullName, build);
+                foreach (var (id, outcome) in tests.RunStubInto(results.FullName, "default", which: own))
+                    Assert.IsInstanceOfType<PropertyFailedException>(outcome, $"Precondition: {id} fails on the stub.");
+                foreach (var (id, outcome) in only.RunStubInto(results.FullName, "default", which: [$"{Own}.Other.Tests"]))
+                    Assert.IsInstanceOfType<PropertyFailedException>(outcome, $"Precondition: {id} fails on the stub.");
+            });
             var run = Report(results.FullName, project.FullName);
 
             foreach (var id in run.Ids) Assert.AreEqual(Proven, run.Verdict(id), run.Stdout + run.Stderr);

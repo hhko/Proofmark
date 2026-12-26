@@ -10,7 +10,7 @@ public sealed class PropositionAttribute : Attribute
 {
     /// <summary>An explicit property ID to use instead of the generated one, which is built from the namespace, type and method names and so changes when they do.</summary>
     /// <remarks>
-    /// 생성기가 만드는 ID(네임스페이스를 포함한 형식 이름과 메서드 이름) 대신 쓸 ID. 이름을 바꿔도 회귀 기억과 red 기록이
+    /// 생성기가 만드는 ID(네임스페이스를 포함한 형식 이름과 메서드 이름) 대신 쓸 ID. 이름을 바꿔도 회귀 기억이
     /// 이 property를 계속 가리키게 할 때 쓴다.
     /// </remarks>
     public string? Id { get; init; }

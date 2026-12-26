@@ -10,6 +10,7 @@ namespace Proofmark.Cli.Tests;
 /// 어떻게 막는지는 정하지 않는다. 리포트를 내고 증명됨이 아니라고 해도 되고, 판정을 거절해도 된다. 실제 빌드와 실제 <c>dotnet test</c>로 본다.
 /// Q507(수정)의 봉인도 실제 프로세스로 본다. proofmark test가 봉인한 세션의 값을 고친 뒤 다시 써도 엔진은 결과를 더하지 않고 크게 실패하며, 다시 하는 판정은
 /// 증명됨도 0도 내지 않는다. 봉인하기 전에 끊긴 호출의 세션은 판정할 수 없다.
+/// property마다 제품(Product)의 메서드를 불러 엔진 stub을 거부하므로, 준비 단계는 proofmark test 한 번으로 모두 증명된다. red 기록 단계는 없다.
 /// </summary>
 [TestClass]
 [DoNotParallelize]
@@ -19,8 +20,6 @@ public sealed class ReusedSessionTests
     const string Rate = "Reuse.Rate";
     const string Other = "Reuse.Other";
     const string Elsewhere = "Reuse.Elsewhere";
-
-    const string StubVariable = "REUSE_STUB";
 
     /// <summary>값은 파일 경로다. 있으면 Simple의 property가 처음 돌 때 "경로.started"를 만들고, 그 경로의 파일이 생길 때까지(많아야 5분) 기다린다.</summary>
     const string BlockVariable = "REUSE_BLOCK";
@@ -33,7 +32,7 @@ public sealed class ReusedSessionTests
 
     static DirectoryInfo root = null!;
 
-    /// <summary>솔루션을 빌드하고, 모든 property의 red를 기록하고, 그 뒤 모두 증명됨인지 본다.</summary>
+    /// <summary>솔루션을 빌드하고 proofmark test 한 번으로 모두 증명됨인지 본다(property마다 엔진 stub 둘을 모두 거부한다).</summary>
     [ClassInitialize]
     [Timeout(600_000, CooperativeCancellation = true)]
     public static void Build_the_solution_and_prove_everything(TestContext context)
@@ -42,9 +41,7 @@ public sealed class ReusedSessionTests
         using var limit = Deadline(SetupLimit);
         root = Directory.CreateTempSubdirectory("proofmark-reuse-");
         Create();
-        var red = Judged(Proofmark(new() { [StubVariable] = "1" }, "test", "--record", "--", "--solution", "Reuse.slnx"));
-        Assert.AreEqual(1, red.ExitCode, red.Stdout + red.Stderr);
-        var green = Judged(TestBuilt(root.FullName, [], "--", "--solution", "Reuse.slnx"));
+        var green = Judged(Proofmark([], "test", "--", "--solution", "Reuse.slnx"));
         Assert.AreEqual(0, green.ExitCode, "Precondition: every property is proven before the edit.\n" + green.Stdout + green.Stderr);
     }
 
@@ -245,12 +242,17 @@ public sealed class ReusedSessionTests
         Assert.AreEqual(exitCode, actual, $"Precondition: dotnet {string.Join(' ', args)}\n{Encoding.UTF8.GetString(stdout)}{stderr}");
     }
 
+    /// <summary>제품. 고칠 때는 Add의 본문만 바꾼다. Scale은 Rate가, Keep은 Other와 Elsewhere가 부른다.</summary>
     static string OrderSource(string sum) => $$"""
         namespace Reuse;
 
         public static class Order
         {
             public static int Add(int a, int b) => {{sum}};
+
+            public static int Scale(int a, int rate) => a * rate;
+
+            public static int Keep(int a) => a;
         }
         """;
 
@@ -282,7 +284,7 @@ public sealed class ReusedSessionTests
             <ProjectReference Include="../Product/Reuse.Product.csproj" />
                 <None Update="rate.txt" CopyToOutputDirectory="Always" />
             """));
-        Write("More/Reuse.More.csproj", TestProject(""));
+        Write("More/Reuse.More.csproj", TestProject("""<ProjectReference Include="../Product/Reuse.Product.csproj" />"""));
         Write("Tests/Properties.cs", $$"""
             using Proofmark;
 
@@ -291,20 +293,18 @@ public sealed class ReusedSessionTests
             [TestClass]
             public sealed class OrderTests
             {
-                static readonly bool Stub = Environment.GetEnvironmentVariable("{{StubVariable}}") is not null;
-
                 [TestMethod, Proposition(Id = "{{Total}}")]
                 public void Adds() => Prop.Check(d =>
                 {
                     var a = d.Draw(Gen.Int(1, 100));
-                    Assert.AreEqual(a + 1, Stub ? 0 : Order.Add(a, 1));
+                    Assert.AreEqual(a + 1, Order.Add(a, 1));
                 });
 
                 [TestMethod, Proposition(Id = "{{Rate}}")]
                 public void Keeps_the_amount() => Prop.Check(d =>
                 {
                     var a = d.Draw(Gen.Int(1, 100));
-                    Assert.AreEqual(a, Stub ? 0 : a * int.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "rate.txt"))));
+                    Assert.AreEqual(a, Order.Scale(a, int.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "rate.txt")))));
                 });
             }
 
@@ -336,7 +336,7 @@ public sealed class ReusedSessionTests
                 {
                     Hold();
                     var a = d.Draw(Gen.Int(1, 100));
-                    Assert.AreEqual(a, Environment.GetEnvironmentVariable("{{StubVariable}}") is null ? a : 0);
+                    Assert.AreEqual(a, Reuse.Order.Keep(a));
                 });
 
                 static void Hold()

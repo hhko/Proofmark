@@ -16,5 +16,11 @@
     <ProjectReference Include="../../../engine/gen/Proofmark.Generators.csproj" ReferenceOutputAssembly="true" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
     <Compile Include="../../../engine/tests/Proofmark.Tests/Sample.cs" Link="Sample.cs" />
+    <!--
+      테스트 플랫폼의 통계 전송을 등록하지 않는다. 몇 테스트(KeptResultsTests 등)는 이 프로세스 안에서 stub 실행을 흉내 내고, 그동안 엔진은 이 프로세스가 바깥으로
+      잇는 것을 모두 막는다. 전송이 그때와 겹치면 그 property가 blocked로 끝난다. 환경 변수로 끄면 그것을 정한 컴퓨터에서만 통과하므로 빌드에서 뺀다.
+      값은 Microsoft.Testing.Extensions.Telemetry.props가 더하는 항목의 이름이다. 빠졌는지는 KeptResultsTests가 본다.
+    -->
+    <TestingPlatformBuilderHook Remove="98058041-B5B6-4A75-9834-58E6DF796A22" />
   </ItemGroup>
 </Project>

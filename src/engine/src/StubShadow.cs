@@ -1,0 +1,324 @@
+using System.Globalization;
+using System.Text.Json;
+
+namespace Proofmark;
+
+/// <summary>
+/// 원본을 바꾸지 않고 stub을 돌리려고 경로를 이 호스트만의 폴더로 보낸다(#226). 막기만 하면 고정 로그나 테스트용 DB 하나가 앱 전체의 증명을 막는다. 바꾸지 않은 제품도 같은 상태에서
+/// 통과해야 stub의 실패를 센다. 두 가지다.
+/// <list type="bullet">
+/// <item>이 명령의 구현 실행이 쓴 고정 경로: 아무것도 없는 데서 시작한다. 구현이 처음 돈 때의 상태이고, 앞 실행이 남긴 것이 판정에 닿지 않는다. 쓴 것인지는 시각으로 안다. 전부터 있던
+/// 파일도 구현이 고쳤으면 보낸다: 빈 곳에서 바꾸지 않은 제품이 통과하면 옛 내용에 기대지 않는 것이고, 통과하지 못하면 그 실행을 세지 않아 막힌 채로 남는다. 고치지 않은 것은 막는다.</item>
+/// <item>테스트 프로젝트가 허락한 폴더(<see cref="StubAllowed"/>): 구현 실행이 끝난 뒤의 내용으로 시작한다. CLI가 한 번 베껴 둔 것을 호스트마다, 처음 닿을 때 다시 베낀다.</item>
+/// </list>
+/// CLI의 DiskProbe가 감싼 호출에 넘기는 경로를 바꾼다(<see cref="Redirect"/>). 감싸지 않은 ASP.NET Core에 보낸 것이 든 폴더를 넘기면, 보낸 것만 여기의 것이고 나머지는 원본으로 이어지는
+/// 폴더를 대신 넘긴다(<see cref="Hand"/>).
+/// </summary>
+internal static class StubShadow
+{
+    /// <summary>감싼 코드가 AppContext에서 이 이름으로 <c>Func&lt;object, object&gt;</c>를 찾는다.</summary>
+    const string Key = "Proofmark.Path";
+
+    /// <summary>SQLite가 DB의 이름에 붙여 쓰는 파일들. DB와 함께 간다.</summary>
+    static readonly string[] Parts = ["-journal", "-wal", "-shm"];
+
+    static readonly Lock Gate = new();
+    static readonly HashSet<string> Used = [with(Paths)];
+    static readonly HashSet<string> Built = [with(Paths)];
+    static volatile Entry[] entries = [];
+    static string[] views = [];
+    static string? root;
+    static string? failure;
+    static bool notes;
+    static bool finds;
+
+    /// <summary>바로 뒤의 <see cref="Redirect"/>가 이 인자(같은 객체)를 무엇으로 바꿀지. 감싼 코드가 같은 스레드에서 바로 앞에 알린 것이다.</summary>
+    [ThreadStatic]
+    static List<(object From, object To)>? told;
+
+    /// <summary>보내는 경로 하나. <paramref name="Source"/>는 시작할 내용이 있는 곳이고, 없으면 비어 있다.</summary>
+    sealed record Entry(string Path, string? Source)
+    {
+        public bool Has(string path) => OutsideGuard.IsIn(path, Path) || (path.Length > Path.Length && OutsideGuard.IsIn(path[..Path.Length], Path) && Parts.Contains(path[Path.Length..]));
+    }
+
+    static StringComparer Paths => OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
+
+    /// <summary>보낸 것들이 있는 폴더 안인가. 모두 이 호스트의 것이다. <paramref name="path"/>는 링크를 푼 것이다.</summary>
+    public static bool Holds(string path) => root is not null && OutsideGuard.IsIn(path, root);
+
+    public static void Watch()
+    {
+        if (RunVariables.Get(ResultFormat.StubShadowVariable)?.Split('\n') is not [var how, { Length: > 0 } folder, var list]) return;
+        finds = how == "find";
+        notes = how is "note" or "find";
+        root = OutsideGuard.Real(Path.GetFullPath(folder));
+        List<Entry> given = [];
+        List<string> handed = [];
+        foreach (var line in File.ReadLines(list))
+        {
+            using var json = JsonDocument.Parse(line);
+            var (path, source) = (json.RootElement[0].GetString()!, json.RootElement[1].GetString());
+            if (source == ResultFormat.ShadowHanded) handed.Add(path);
+            else given.Add(new(path, source));
+        }
+
+        // 겹친 것은 가장 위의 것이 모두 담는다.
+        views = [.. handed.Where(view => !handed.Any(other => other.Length < view.Length && OutsideGuard.IsIn(view, other)))];
+        entries = [.. given];
+        AppContext.SetData(Key, (Func<object?, object?>)Redirect);
+    }
+
+    public static bool IsOn => entries.Length > 0;
+
+    /// <summary>그 경로를 보내는 것. 겹치면 가장 위의 것이다.</summary>
+    static Entry? EntryOf(string path) => entries.Where(entry => entry.Has(path)).MinBy(entry => entry.Path.Length);
+
+    /// <summary>보낸 것이나 이어 붙인 폴더 안의 경로가 이 호스트에서 있는 자리.</summary>
+    static string Place(string path)
+    {
+        var view = Array.FindIndex(views, view => OutsideGuard.IsIn(path, view));
+        var entry = EntryOf(path)?.Path;
+        var from = view >= 0 ? views[view] : entry!;
+        var name = view >= 0 ? "v" + view.ToString(CultureInfo.InvariantCulture) : Array.FindIndex(entries, e => e.Path == entry).ToString(CultureInfo.InvariantCulture);
+        return Path.Combine(root!, name, Path.GetFileName(from) is { Length: > 0 } last ? last : "root") + path[from.Length..];
+    }
+
+    /// <summary><paramref name="path"/>는 링크를 푼 것이다.</summary>
+    static string? Target(string path)
+    {
+        if (EntryOf(path) is not { } entry) return null;
+        Use(entry);
+        return Place(path);
+    }
+
+    /// <summary>처음 닿을 때 시작할 내용을 놓는다. 놓지 못하면 막는다: 반쯤 놓인 것을 읽게 할 수 없다.</summary>
+    static void Use(Entry entry)
+    {
+        if (StubAllowed.RootOf(entry.Path) is not null) StubRun.Reached(ResultFormat.StubFolders + "=" + entry.Path);
+        lock (Gate)
+        {
+            if (failure is not null) OutsideGuard.Block(failure);
+            if (!Used.Add(entry.Path)) return;
+            try
+            {
+                var place = Place(entry.Path);
+                Directory.CreateDirectory(Path.GetDirectoryName(place)!);
+                if (entry.Source is { } source) FolderCopy.Make(source, place);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+            {
+                failure = $"use {entry.Path}, which could not be copied for this run ({error.Message})";
+                OutsideGuard.Block(failure);
+            }
+
+            if (finds) OutsideGuard.Record(new(StubRun.CurrentId, "", ResultFormat.ShadowUsed, false, entry.Path));
+        }
+    }
+
+    /// <summary>그 경로가 가는 곳. 보내지 않으면 null. 링크를 풀지 않은 경로를 받는다.</summary>
+    public static string? Of(string path)
+    {
+        if (entries.Length == 0) return null;
+        path = OutsideGuard.Real(path);
+        return Holds(path) ? null : Target(path);
+    }
+
+    /// <summary>바로 뒤에 바꿀 인자를 정해 둔다. 경로처럼 읽으면 안 되는 인자(SQLite의 이름, ASP.NET Core의 문자열)는 바꾸지 않을 때도 정한다.</summary>
+    public static void Tell(object from, object to)
+    {
+        told ??= [];
+        told.RemoveAll(one => ReferenceEquals(one.From, from));
+        told.Add((from, to));
+    }
+
+    /// <summary>새 호출이다. 앞 호출이 도중에 막혀 쓰지 않은 것을 버린다.</summary>
+    public static void Forget() => told?.Clear();
+
+    /// <summary>감싼 호출의 인자 하나를 보낼 것으로 바꾼다. 경로가 아니거나 보내지 않으면 그대로다.</summary>
+    static object? Redirect(object? value)
+    {
+        if (told?.FirstOrDefault(one => ReferenceEquals(one.From, value)) is { To: { } known }) return known;
+        if (entries.Length == 0 || (value is string name && IsNoneOfOurs(name) && !Path.Exists(name))) return value;
+        try
+        {
+            return value switch
+            {
+                string { Length: > 0 } text => Of(FullPath(text)) ?? value,
+                FileInfo file when Of(file.FullName) is { } to => new FileInfo(to),
+                DirectoryInfo folder when Of(folder.FullName) is { } to => new DirectoryInfo(to),
+                _ => value,
+            };
+        }
+        catch (Exception error) when (IsNoPath(error))
+        {
+            // 경로가 아니다. 감싼 호출이 스스로 실패하거나 쓰지 않는다.
+            return value;
+        }
+    }
+
+    static bool IsNoPath(Exception error) => error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or System.Security.SecurityException;
+
+    /// <summary>
+    /// 링크를 풀어 보지 않아도 보낸 경로일 수 없는 글자인가. 파일 이름이 될 수 없는 글자가 들었거나, 구분자가 없고 현재 폴더가 보낸 것과 상관없다. EF Core는 SQL 하나에 이런 이름을 수십 번
+    /// 프레임워크에 넘기고, 그때마다 폴더의 깊이만큼 디스크에 묻게 된다. 이름이 링크면 있는 것이므로, 부르는 쪽이 있는지를 함께 본다.
+    /// </summary>
+    static bool IsNoneOfOurs(string text)
+    {
+        if (text.AsSpan().ContainsAny('\0', '\n') || (OperatingSystem.IsWindows() && text.AsSpan().ContainsAny("\"<>|"))) return true;
+        if (text.AsSpan().ContainsAny('/', '\\', ':') || text is "." or "..") return false;
+        var here = Environment.CurrentDirectory;
+        var known = current;
+        if (known is null || known.Item1 != here) current = known = new(here, OutsideGuard.Real(here));
+        return !entries.Any(entry => OutsideGuard.IsIn(known.Item2, entry.Path) || OutsideGuard.IsIn(entry.Path, known.Item2));
+    }
+
+    /// <summary>현재 폴더와 그 링크를 푼 것.</summary>
+    static volatile Tuple<string, string>? current;
+
+    /// <summary>경로가 아닐 수 있는 글자가 보낸 경로를 가리키는가.</summary>
+    public static bool IsSent(string text)
+    {
+        if (entries.Length == 0 || IsNoneOfOurs(text)) return false;
+        try
+        {
+            return Of(FullPath(text)) is not null;
+        }
+        catch (Exception error) when (IsNoPath(error))
+        {
+            return false;
+        }
+    }
+
+    /// <summary>파일을 가리키는 URI도 경로로 본다(XmlReader.Create).</summary>
+    public static string FullPath(string text) => text.StartsWith("file:", StringComparison.OrdinalIgnoreCase) && Uri.TryCreate(text, UriKind.Absolute, out var uri) ? uri.LocalPath : Path.GetFullPath(text);
+
+    /// <summary>
+    /// 목록을 보거나 통째로 읽으려는 원본의 폴더 안에, 여기의 것과 다른 것이 있는가. 비우고 시작한 것은 원본에 앞 실행의 것이 있으면 다르다. 베낀 것은 이 호스트가 닿은 뒤에는 다를 수 있다.
+    /// </summary>
+    public static string? HiddenIn(string folder, bool deep)
+    {
+        if (entries.Length == 0) return null;
+        folder = OutsideGuard.Real(folder);
+        if (Holds(folder)) return null;
+        foreach (var entry in entries)
+        {
+            if (entry.Path.Length <= folder.Length || !OutsideGuard.IsIn(entry.Path, folder) || !(deep || Paths.Equals(Path.GetDirectoryName(entry.Path), folder))) continue;
+            bool used;
+            lock (Gate) used = Used.Contains(entry.Path);
+            if (entry.Source is null ? Path.Exists(entry.Path) || (used && Path.Exists(Place(entry.Path))) : used && (deep || !Path.Exists(Place(entry.Path)))) return entry.Path;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// 보낼 수 있는 것이면 그 경로(링크를 푼 것). 허락한 폴더의 것이면 그 폴더다. 그 밖에는 파일은 이 명령 안에 생기거나 바뀌었고, 폴더는 안의 것까지 모두 그렇다. 출력 폴더의 것은 제 규칙이 있다.
+    /// </summary>
+    public static string? Candidate(string path)
+    {
+        if (root is null) return null;
+        path = OutsideGuard.Real(path);
+        if (OutsideGuard.IsMine(path)) return null;
+        if (StubAllowed.RootOf(path) is { } folder) return folder;
+        if (!DiskTrace.IsWritten(path)) return null;
+        if (!Directory.Exists(path)) return Parts.All(part => !File.Exists(path + part) || DiskTrace.IsWritten(path + part)) ? path : null;
+        if (DiskTrace.HoldsOutput(path) || StubAllowed.IsInside(path)) return null;
+        return new DirectoryInfo(path).EnumerateFileSystemInfos("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0, IgnoreInaccessible = false })
+            .All(entry => entry.LinkTarget is null && (entry is DirectoryInfo || DiskTrace.IsWritten(entry.FullName))) ? path : null;
+    }
+
+    /// <summary>
+    /// 감싸지 않은 프레임워크(ASP.NET)에 글자나 경로를 넘긴다. 보낸 것이면 그 자리를, 보낸 것이 든 폴더면 이어 붙인 폴더를 대신 넘기게 한다. 이어 붙일지는 CLI가 처음부터 정해 주어야
+    /// 한다(보낸 것의 자리가 달라진다). 정해 주지 않았으면 알리고, 바꾸지 않은 제품이 아니면 막는다.
+    /// </summary>
+    public static void Hand(object? value)
+    {
+        if (value is null) return;
+        Tell(value, value);
+        if (entries.Length == 0) return;
+        string path;
+        try
+        {
+            if ((value switch { string text when Path.IsPathFullyQualified(text) || text.StartsWith("file:", StringComparison.OrdinalIgnoreCase) => FullPath(text), FileSystemInfo info => info.FullName, _ => null }) is not { } named) return;
+            path = OutsideGuard.Real(named);
+            if (Holds(path)) return;
+        }
+        catch (Exception error) when (IsNoPath(error))
+        {
+            return;
+        }
+
+        var to = Target(path);
+        if (to is null)
+        {
+            if (!entries.Any(entry => OutsideGuard.IsIn(entry.Path, path))) return;
+            if (views.FirstOrDefault(view => OutsideGuard.IsIn(path, view)) is not { } view)
+            {
+                OutsideGuard.Record(new(StubRun.CurrentId, "", ResultFormat.ShadowHanded, false, path));
+                if (!finds) OutsideGuard.Block("let ASP.NET Core read " + path + ", which the property on the implementation did not"); // glossary-ignore: 제품 이름
+                return;
+            }
+
+            Build(view);
+            to = Place(path);
+        }
+
+        // 끝의 구분자는 그대로 둔다.
+        if (value is string given && Path.EndsInDirectorySeparator(given)) to += Path.DirectorySeparatorChar;
+        Tell(value, value switch { FileInfo => new FileInfo(to), DirectoryInfo => new DirectoryInfo(to), string text when text.StartsWith("file:", StringComparison.OrdinalIgnoreCase) => new Uri(to).AbsoluteUri, _ => to });
+    }
+
+    /// <summary>
+    /// 이어 붙인 폴더. 보낸 것까지 내려가는 폴더들만 여기에 만들고, 그 옆의 파일은 베끼고 폴더는 원본으로 잇는다. 이은 폴더에 쓰는 것은 링크를 푼 경로로 보므로 원본의 규칙을 따른다. 이 명령
+    /// 안에 생긴 것은 앞 실행의 것일 수 있어 뺀다.
+    /// </summary>
+    static void Build(string view)
+    {
+        foreach (var entry in entries) if (OutsideGuard.IsIn(entry.Path, view)) Use(entry);
+        lock (Gate)
+        {
+            if (failure is not null) OutsideGuard.Block(failure);
+            if (!Built.Add(view)) return;
+            try
+            {
+                Fill(view);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or System.ComponentModel.Win32Exception)
+            {
+                failure = $"give ASP.NET Core a folder in place of {view}, which could not be made ({error.Message})"; // glossary-ignore: 제품 이름
+                OutsideGuard.Block(failure);
+            }
+        }
+
+        static void Fill(string folder)
+        {
+            Directory.CreateDirectory(Place(folder));
+            foreach (var item in new DirectoryInfo(folder).EnumerateFileSystemInfos("*", new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = false }))
+            {
+                var path = item.FullName;
+                if (EntryOf(path) is not null) continue;
+                if (entries.Any(entry => OutsideGuard.IsIn(entry.Path, path))) Fill(path);
+                else if (item is DirectoryInfo ? DiskTrace.IsBorn(path) : DiskTrace.IsWritten(path)) continue;
+                else if (item is DirectoryInfo) FolderCopy.Link(Place(path), OutsideGuard.Real(path));
+                else FolderCopy.CopyStable(path, Place(path));
+            }
+        }
+    }
+
+    /// <summary>
+    /// 앞 실행이 남긴 것이나 허락한 폴더에 닿으려 한다. 보낼 것을 찾는 실행(바꾸지 않은 제품)이면 지금부터 보내고 참이다. 그 실행은 CLI가 버리고, 처음부터 보내는 새 실행으로 다시 한다.
+    /// 다른 실행이면 CLI가 보고 그런 실행을 할지 정하게 적기만 한다.
+    /// </summary>
+    public static bool Ask(string path)
+    {
+        if (!notes || Candidate(path) is not { } found) return false;
+        OutsideGuard.Record(new(StubRun.CurrentId, "", path, false, found));
+        if (!finds) return false;
+        // 허락한 폴더의 내용은 CLI가 베껴 두어야 보낼 수 있다.
+        if (StubAllowed.RootOf(found) is not null) OutsideGuard.Block("use " + path, shadow: found);
+        lock (Gate)
+            if (!entries.Any(entry => Paths.Equals(entry.Path, found))) entries = [.. entries, new(found, null)];
+        return true;
+    }
+}

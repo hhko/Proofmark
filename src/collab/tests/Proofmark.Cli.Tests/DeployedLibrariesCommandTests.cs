@@ -5,15 +5,17 @@ using static Proofmark.Cli.Tests.Harness;
 namespace Proofmark.Cli.Tests;
 
 /// <summary>
-/// 빌드가 배포한 라이브러리(Q516)를 비켜 가는 실행을 실제 <c>dotnet test</c>로 본다. 임시 폴더의 솔루션 하나를 한 번 빌드한다.
+/// 빌드가 배포한 라이브러리(Q516)를 비켜 가는 실행과, 테스트 러너의 선택을 실제 <c>dotnet test</c>로 본다. 임시 폴더의 솔루션 하나를 한 번 빌드한다.
 /// <list type="bullet">
 /// <item>tests/Contract: property가 있는 라이브러리. tests/Middle은 property가 없고 Contract를 PrivateAssets="all"로 참조하므로, Middle을 참조하는 프로젝트의
 /// 컴파일은 Contract를 보지 못하지만 빌드는 Shop.Contract.dll을 출력 폴더와 deps.json에 싣는다.</item>
 /// <item>tests/NoOwn: 엔진과 생성기를 쓰지만 제 property가 없는 MTP 테스트 프로젝트. Middle을 참조한다. tests/Own: property가 하나 있는 MTP 프로젝트.
 /// both/Both.slnx는 둘을 함께 돌린다.</item>
-/// <item>vs/VsFar: VSTest(UseVSTest)로 도는 프로젝트. property가 하나 있고 Middle을 참조한다. vs의 global.json은 테스트 러너를 정하지 않는다.</item>
+/// <item>vs/VsFar: VSTest(UseVSTest)로 도는 프로젝트. property가 하나 있다. vs의 global.json은 테스트 러너를 정하지 않는다. proofmark test는 이것을 돌리지 않는다.</item>
+/// <item>tests/Pricing: 제품(Shop.Pricing). Own과 VsFar의 property가 이것을 불러 엔진 stub 둘을 모두 거부하므로 한 번의 proofmark test로 증명된다.
+/// Own은 Middle을 참조하지 않으므로 Pricing은 Contract를 싣지 않는다.</item>
 /// </list>
-/// 두 경우 모두 Contract의 property를 아무도 돌리지 않았으므로 not-run이고 2여야 한다.
+/// both에서는 Contract의 property를 아무도 돌리지 않았으므로 not-run이고 2여야 한다. 러너를 고르는 테스트는 같은 빌드를 global.json만 다른 폴더에서 돌린다.
 /// </summary>
 [TestClass]
 [DoNotParallelize]
@@ -23,26 +25,26 @@ public sealed class DeployedLibrariesCommandTests
     const string Own = "Shop.Own.Total";
     const string VsFar = "Shop.VsFar.Total";
 
-    /// <summary>값이 있으면 테스트 코드의 단언이 실패한다. red를 기록할 때만 둔다.</summary>
-    const string StubVariable = "SHOP_STUB";
-
     static DirectoryInfo root = null!;
 
-    /// <summary>픽스처를 빌드하고 Own과 VsFar의 red를 기록한다.</summary>
+    /// <summary>픽스처를 빌드한다. red 기록 단계는 없다: 테스트마다 proofmark test 한 번이 구현과 엔진 stub을 함께 돌린다.</summary>
     [ClassInitialize]
     [Timeout(900_000, CooperativeCancellation = true)]
-    public static void Build_and_record_the_reds(TestContext context)
+    public static void Build_the_fixture(TestContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
         using var limit = Deadline(SetupLimit);
         root = Directory.CreateTempSubdirectory("proofmark-deployed-");
         Create(root.FullName);
-        var stub = new Dictionary<string, string?> { [StubVariable] = "1" };
 
-        var both = Test(root.FullName, stub, "--record", "--", "--solution", Path.Combine(root.FullName, "both", "Both.slnx"));
-        Assert.AreEqual(1, both.ExitCode, "Precondition: the red of Own is recorded.\n" + both.Stdout + both.Stderr);
-        var vs = Test(Path.Combine(root.FullName, "vs"), stub, "--record", "--", Path.Combine(root.FullName, "vs", "VsFar", "VsFar.csproj"));
-        Assert.AreEqual(1, vs.ExitCode, "Precondition: the red of VsFar is recorded.\n" + vs.Stdout + vs.Stderr);
+        Build(root.FullName, Path.Combine(root.FullName, "both", "Both.slnx"));
+        Build(Path.Combine(root.FullName, "vs"), Path.Combine(root.FullName, "vs", "VsFar", "VsFar.csproj"));
+    }
+
+    static void Build(string directory, string target)
+    {
+        var (exitCode, stdout, stderr) = Process("dotnet", ["build", target, "-v", "q"], new Dictionary<string, string?> { [SessionVariable] = null, [ResultsVariable] = null }, directory);
+        Assert.AreEqual(0, exitCode, $"Precondition: dotnet build {target}\n{Encoding.UTF8.GetString(stdout)}{stderr}");
     }
 
     [ClassCleanup]
@@ -64,32 +66,116 @@ public sealed class DeployedLibrariesCommandTests
 
         CollectionAssert.AreEqual((string[])[Contract, Own], run.Ids, run.Stdout + run.Stderr);
         Assert.AreEqual(Proven, run.Verdict(Own), run.Stdout + run.Stderr);
+        Assert.AreEqual((2, 2), RejectionTests.Counts(run, Own), run.Stdout);
         Assert.AreEqual(NotRun, run.Verdict(Contract), run.Stdout + run.Stderr);
         Assert.AreEqual(2, run.ExitCode, run.Stderr);
     }
 
     /// <summary>
-    /// VSTest에서는 진입 어셈블리가 testhost이므로 테스트 어셈블리는 진입이 아니다. 배포된 파일 하나를 열지 못하면(다른 프로세스가 독점으로 열어 둠) 엔진은
-    /// 배포 집합을 모른다고 정하지만, 그 표시는 진입 어셈블리에만 붙으므로 아무 목록에도 남지 않는다. 그래서 Contract가 리포트에서 조용히 빠지고 0이다.
-    /// 같은 실행을 잠그지 않고 돌리면 Contract는 not-run이고 2다. 판정이 다른 프로세스의 파일 잠금에 따라 바뀌면 안 된다. 2여야 한다.
-    /// Windows 전용: 독점 잠금(FileShare.None)이 다른 프로세스의 읽기를 막는 것은 Windows에서만 확인했다.
+    /// dotnet test가 VSTest를 쓸 설정이면 테스트를 하나도 돌리지 않고 사용법 오류(64)로 멈춘다. stub마다 테스트 앱을 직접 띄우므로 VSTest의 testhost에서는 증명할 수 없다.
+    /// 설정은 넷이다: global.json이 없음, 있지만 러너가 없음, 러너가 VSTest, 러너는 Microsoft.Testing.Platform이지만 그보다 앞서는 DOTNET_TEST_RUNNER가 VSTest.
+    /// <list type="bullet">
+    /// <item>표준 출력은 비어 있고(리포트 없음), 표준 오류가 까닭과 고칠 곳을 알린다: global.json이면 그 파일과 넣을 설정, 변수면 그 이름.</item>
+    /// <item>돌지 않았는지는 테스트 앱이 불릴 때 남기는 표지(<see cref="RanVariable"/>)로 본다. 같은 프로젝트를 같은 인자로 dotnet test에 바로 주면 표지가 남는다(전제).
+    /// 그래서 표지가 없는 까닭이 빌드나 인자의 잘못일 수 없다.</item>
+    /// </list>
+    /// 예전에는 여기서 VSTest로 돌리며, 열 수 없는 배포 파일이 있어도 0으로 끝나지 않는지를 보았다. 이제 그 실행은 시작하지 않는다.
     /// </summary>
     [TestMethod]
-    [OSCondition(OperatingSystems.Windows)]
     [Timeout(300_000, CooperativeCancellation = true)]
-    public void Deployed_file_that_cannot_be_opened_under_vstest_does_not_end_with_zero()
+    public void Project_under_vstest_is_refused_before_any_test_runs()
     {
-        var folder = Path.Combine(root.FullName, "vs");
-        var deployed = Path.Combine(folder, "VsFar", "bin", "Debug", "net11.0", "Shop.Contract.dll");
-        Assert.IsTrue(File.Exists(deployed), "Precondition: the build deploys Shop.Contract.dll.");
+        var project = Path.Combine(root.FullName, "vs", "VsFar", "VsFar.csproj");
+        var ran = Directory.CreateDirectory(Path.Combine(root.FullName, "ran"));
+        var direct = Process("dotnet", ["test", project, "--no-build"],
+            new Dictionary<string, string?> { [SessionVariable] = null, [ResultsVariable] = null, [RunnerVariable] = null, [RanVariable] = ran.FullName }, Path.Combine(root.FullName, "vs"));
+        Assert.AreEqual(0, direct.ExitCode, "Precondition: the tests run and pass under VSTest.\n" + Encoding.UTF8.GetString(direct.Stdout) + direct.Stderr);
+        Assert.IsNotEmpty(ran.GetFiles(), "Precondition: a test app that starts leaves a mark.");
+        foreach (var mark in ran.GetFiles()) mark.Delete();
 
-        CliRun run;
-        using (new FileStream(deployed, FileMode.Open, FileAccess.Read, FileShare.None))
-            run = TestBuilt(folder, [], "--", Path.Combine(folder, "VsFar", "VsFar.csproj"));
+        foreach (var (name, globalJson, variable) in ((string, string?, string?)[])
+                 [
+                     ("no-file", null, null),
+                     ("no-runner", GlobalJson(null), null),
+                     ("vstest", GlobalJson("VSTest"), null),
+                     ("variable", GlobalJson(Platform), "VSTest"),
+                 ])
+        {
+            // 위 폴더의 global.json도 dotnet이 읽으므로, 픽스처 밖에 둔다.
+            var folder = Directory.CreateTempSubdirectory("proofmark-runner-" + name + "-");
+            try
+            {
+                var file = Path.Combine(folder.FullName, "global.json");
+                if (globalJson is not null) File.WriteAllText(file, globalJson);
+                else
+                {
+                    for (var above = folder; above is not null; above = above.Parent)
+                        Assert.IsFalse(File.Exists(Path.Combine(above.FullName, "global.json")), "Precondition: no global.json in " + above.FullName);
+                }
 
-        Assert.AreEqual(Proven, run.Verdict(VsFar), run.Stdout + run.Stderr);
-        Assert.AreNotEqual(0, run.ExitCode, run.Stdout + run.Stderr);
-        Assert.AreEqual(2, run.ExitCode, run.Stdout + run.Stderr);
+                var run = Test(folder.FullName, new() { [RunnerVariable] = variable, [RanVariable] = ran.FullName }, "--", project);
+
+                var shown = $"{name}: exit {run.ExitCode}\n{run.Stdout}{run.Stderr}";
+                Assert.IsEmpty(ran.GetFiles(), "A test app started.\n" + shown);
+                Assert.AreEqual(64, run.ExitCode, shown);
+                Assert.AreEqual(string.Empty, run.Stdout, shown);
+                Assert.Contains("VSTest", run.Stderr, shown);
+                Assert.Contains(Platform, run.Stderr, shown);
+                if (variable is not null) Assert.Contains(RunnerVariable, run.Stderr, "The message names the variable that decides.\n" + shown);
+                else
+                {
+                    Assert.Contains(Path.Combine(folder.Name, "global.json"), run.Stderr, "The message names the file to change.\n" + shown);
+                    Assert.Contains($"\"runner\": \"{Platform}\"", run.Stderr, "The message shows the setting to add.\n" + shown);
+                }
+            }
+            finally
+            {
+                Delete(folder);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 반대 방향: global.json의 러너는 VSTest지만 DOTNET_TEST_RUNNER가 Microsoft.Testing.Platform이다. 변수가 앞서므로 dotnet test는 Microsoft.Testing.Platform으로
+    /// 돌고, proofmark test도 멈추지 않고 증명한다. 멈추면 맞게 설정한 사용자가 막힌다.
+    /// </summary>
+    [TestMethod]
+    [Timeout(300_000, CooperativeCancellation = true)]
+    public void Variable_that_chooses_the_testing_platform_comes_before_global_json()
+    {
+        var folder = Directory.CreateTempSubdirectory("proofmark-runner-chosen-");
+        try
+        {
+            File.WriteAllText(Path.Combine(folder.FullName, "global.json"), GlobalJson("VSTest"));
+
+            var run = TestBuilt(folder.FullName, new() { [RunnerVariable] = Platform }, "--", "--project", Path.Combine(root.FullName, "tests", "Own", "Own.csproj"));
+
+            CollectionAssert.AreEqual((string[])[Own], run.Ids, run.Stdout + run.Stderr);
+            Assert.AreEqual(Proven, run.Verdict(Own), run.Stdout + run.Stderr);
+            Assert.AreEqual((2, 2), RejectionTests.Counts(run, Own), run.Stdout);
+            Assert.AreEqual(0, run.ExitCode, run.Stderr);
+        }
+        finally
+        {
+            Delete(folder);
+        }
+    }
+
+    const string Platform = "Microsoft.Testing.Platform";
+
+    /// <summary>.NET 11의 dotnet test가 global.json보다 먼저 보는 러너.</summary>
+    const string RunnerVariable = "DOTNET_TEST_RUNNER";
+
+    /// <summary>값은 폴더다. VsFar의 테스트 어셈블리는 불리면 어떤 테스트보다 먼저 여기에 파일 하나를 남긴다.</summary>
+    const string RanVariable = "SHOP_TESTS_RAN";
+
+    /// <summary>저장소의 global.json(SDK 버전)에서 테스트 러너만 바꾼 것. <paramref name="runner"/>가 null이면 러너를 정하지 않는다.</summary>
+    static string GlobalJson(string? runner)
+    {
+        var json = JsonNode.Parse(File.ReadAllText(Path.Combine(RepositoryRoot(), "global.json")))!.AsObject();
+        json.Remove("test");
+        if (runner is not null) json["test"] = new JsonObject { ["runner"] = runner };
+        return json.ToJsonString();
     }
 
     /// <summary>폴더 하나에서 proofmark test를 따로 띄운다. 작업대가 환경에 둔 세션과 결과 폴더는 지운다.</summary>
@@ -105,9 +191,7 @@ public sealed class DeployedLibrariesCommandTests
         var repo = RepositoryRoot();
         File.Copy(Path.Combine(repo, "global.json"), Path.Combine(root, "global.json"));
         // VSTest 폴더는 테스트 러너를 정하지 않는다. 그러면 dotnet test가 VSTest로 돈다.
-        var sdkOnly = JsonNode.Parse(File.ReadAllText(Path.Combine(repo, "global.json")))!.AsObject();
-        sdkOnly.Remove("test");
-        Write(root, "vs/global.json", sdkOnly.ToJsonString());
+        Write(root, "vs/global.json", GlobalJson(null));
 
         const string Settings = """
                 <Nullable>enable</Nullable>
@@ -136,6 +220,23 @@ public sealed class DeployedLibrariesCommandTests
                 <ProjectReference Include="{Path.Combine(repo, "src", "engine", "gen", "Proofmark.Generators.csproj")}" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
             """;
         var middle = Path.Combine(root, "tests", "Middle", "Middle.csproj");
+        var pricing = Path.Combine(root, "tests", "Pricing", "Pricing.csproj");
+        Write(root, "tests/Pricing/Pricing.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup>
+                <TargetFramework>net11.0</TargetFramework>
+                <AssemblyName>Shop.Pricing</AssemblyName>
+              </PropertyGroup>
+            </Project>
+            """);
+        Write(root, "tests/Pricing/Price.cs", """
+            namespace Shop.Pricing;
+
+            public static class Price
+            {
+                public static int Same(int a) => a;
+            }
+            """);
 
         Write(root, "both/Both.slnx", """
             <Solution>
@@ -205,7 +306,7 @@ public sealed class DeployedLibrariesCommandTests
               </ItemGroup>
             </Project>
             """;
-        string OneProperty(string space, string id, string used) => $$"""
+        string OneProperty(string space, string id) => $$"""
             using Proofmark;
 
             namespace Shop.{{space}};
@@ -213,18 +314,17 @@ public sealed class DeployedLibrariesCommandTests
             [TestClass]
             public sealed class {{space}}Properties
             {
-                public static object? NeverCalled => {{used}};
-
                 [TestMethod, Proposition(Id = "{{id}}")]
                 public void Total() => Prop.Check(d =>
                 {
                     var a = d.Draw(Gen.Int(1, 100));
-                    Assert.AreEqual(a, Environment.GetEnvironmentVariable("{{StubVariable}}") is null ? a : 0);
+                    Assert.AreEqual(a, Shop.Pricing.Price.Same(a));
                 });
             }
             """;
 
-        var middleReference = $"""<ProjectReference Include="{middle}" />""";
+        var pricingReference = $"""<ProjectReference Include="{pricing}" />""";
+        var middleReference = $"""<ProjectReference Include="{middle}" />""" + pricingReference;
         Write(root, "tests/NoOwn/NoOwn.csproj", TestProject("Shop.NoOwn.Tests", reference: middleReference));
         Write(root, "tests/NoOwn/Plain.cs", """
             namespace Shop.NoOwn;
@@ -239,10 +339,23 @@ public sealed class DeployedLibrariesCommandTests
             }
             """);
         // Own은 Middle을 참조하지 않는다. 참조하면 Own의 배포 집합에 Contract가 들어 NoOwn과 관계없이 2가 된다.
-        Write(root, "tests/Own/Own.csproj", TestProject("Shop.Own.Tests"));
-        Write(root, "tests/Own/OwnProperties.cs", OneProperty("Own", Own, "null"));
-        Write(root, "vs/VsFar/VsFar.csproj", TestProject("Shop.VsFar.Tests", "<UseVSTest>true</UseVSTest>", middleReference));
-        Write(root, "vs/VsFar/VsFarProperties.cs", OneProperty("VsFar", VsFar, "Shop.Middle.Contracts.Order"));
+        Write(root, "tests/Own/Own.csproj", TestProject("Shop.Own.Tests", reference: pricingReference));
+        Write(root, "tests/Own/OwnProperties.cs", OneProperty("Own", Own));
+        Write(root, "vs/VsFar/VsFar.csproj", TestProject("Shop.VsFar.Tests", "<UseVSTest>true</UseVSTest>", pricingReference));
+        Write(root, "vs/VsFar/VsFarProperties.cs", OneProperty("VsFar", VsFar));
+        Write(root, "vs/VsFar/Ran.cs", $$"""
+            namespace Shop.VsFar;
+
+            public static class Ran
+            {
+                [System.Runtime.CompilerServices.ModuleInitializer]
+                internal static void Mark()
+                {
+                    if (Environment.GetEnvironmentVariable("{{RanVariable}}") is { Length: > 0 } folder)
+                        File.WriteAllText(Path.Combine(folder, Guid.NewGuid().ToString("N")), "");
+                }
+            }
+            """);
     }
 
     static void Write(string root, string relative, string text)

@@ -12,7 +12,7 @@
     <PackAsTool>true</PackAsTool>
     <PackageId>Proofmark.Cli</PackageId>
     <ToolCommandName>proofmark</ToolCommandName>
-    <Description>Command-line tool for Proofmark: collects the results of a test run into one JSON report, records reds, and exits 0 when every property is proven.</Description>
+    <Description>Command-line tool for Proofmark: runs your tests, checks that each property rejects wrong code, and exits 0 when every property is proven.</Description>
     <PackageTags>property-based-testing;testing;tdd;dotnet-tool</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
@@ -21,6 +21,8 @@
     <ProjectReference Include="../../engine/src/Proofmark.csproj" />
     <!-- 결과 폴더의 파일 형식(이름 꼬리, 형식 버전)은 엔진이 소유한다. 엔진은 internal을 열지 않으므로(Q394) 같은 소스를 링크해 읽는다. -->
     <Compile Include="../../engine/src/ResultFormat.cs" Link="ResultFormat.cs" />
+    <Compile Include="../../engine/src/StubBlock.cs" Link="StubBlock.cs" />
+    <Compile Include="../../engine/src/FolderCopy.cs" Link="FolderCopy.cs" />
   </ItemGroup>
   <!-- 링크한 ResultFormat을 CLI의 네임스페이스로 컴파일한다. 엔진과 CLI의 internal을 모두 보는 테스트 어셈블리에서 이름이 겹치지 않게 한다. -->
   <PropertyGroup>

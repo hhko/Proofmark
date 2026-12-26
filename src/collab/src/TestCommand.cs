@@ -12,19 +12,20 @@ internal sealed record TestOptions(string? Results, bool Record, bool Retrofit, 
 
 /// <summary>
 /// <c>proofmark test</c>(Q444): 이번 실행을 연다. 호출마다 새 세션 값을 만들어 PROOFMARK_SESSION으로 정하고(환경에 이미 있던 값은 쓰지 않는다),
-/// 결과 폴더를 PROOFMARK_RESULTS로 정한 채 <c>dotnet test</c>를 돌린 뒤, 그 세션을 봉인하고(<see cref="Seal"/>) 그 세션만 판정한다. 그래서 지난 실행의 통과,
+/// 결과 폴더를 PROOFMARK_RESULTS로 정한 채 <c>dotnet test</c>를 돌리고, 통과한 property를 엔진 stub 위에서 다시 돌린 뒤
+/// (<see cref="StubRuns"/>, #226), 그 세션을 봉인하고(<see cref="Seal"/>) 그 세션만 판정한다. 그래서 지난 실행의 통과,
 /// 이번에 돌지 않은 테스트 어셈블리, 다른 조각의 결과는 증거가 되지 않는다(Q439, Q441). 증명됨과 종료 코드 0은 이 판정만 낸다(Q507). 봉인한 뒤에는
 /// 엔진이 그 세션에 결과를 더하지 않으므로, 판정한 것이 그 세션의 전부다. report --session은 봉인한 세션만 다시 판정하고 증명하지 않는다.
 /// <list type="bullet">
 /// <item>결과 폴더: --results가 있으면 그 폴더, 없으면 이번 호출만의 빈 임시 폴더를 만들고 판정한 뒤 지운다. 한 폴더라서 솔루션의 테스트 어셈블리 여럿도 함께 판정한다.</item>
 /// <item>지금의 소스: 지금 빌드하지 않거나 실패를 숨기는 인자는 dotnet test를 돌리기 전에 거부한다(#188, <see cref="RefusedArguments"/>). 돌린 뒤에는 돌린 어셈블리가 지금의 소스에서
-/// 나왔는지 확인하고(#188, <see cref="ThisBuild"/>), 아니거나 확인할 수 없으면 까닭을 알리고 증명하지 않는다. red는 그대로 기록한다.
-/// 기록은 돌린 본문의 코드 해시에 묶이므로, 옛 빌드의 red가 다른 본문을 증명하지 않는다.</item>
-/// <item>red 기록의 테스트 프로젝트: dotnet test 인자의 <c>--project &lt;폴더 또는 프로젝트 파일&gt;</c>, 없으면 현재 폴더. --record는 그 폴더의 .proofmark/red/에 쓰고, --retrofit은 그 기록에 표시한다(Q475).</item>
+/// 나왔는지 확인하고(#188, <see cref="ThisBuild"/>), 아니거나 확인할 수 없으면 까닭을 알리고 증명하지 않는다.</item>
 /// <item>출력: dotnet test의 출력(표준 출력과 오류)은 모두 표준 오류로 보낸다. 표준 출력은 리포트 JSON 하나뿐이다.</item>
+/// <item>러너: Microsoft.Testing.Platform만 지원한다. 아니면 아무것도 돌리지 않고 멈춘다(<see cref="TestRunner"/>).</item>
 /// <item>종료 코드: 리포트의 것이다. 다만 dotnet test가 실패로 끝났는데(빌드 실패, property가 아닌 테스트의 실패) 리포트가 실패를 보지 못했으면 1이다.
 /// 테스트가 하나도 돌지 않은 끝(Microsoft.Testing.Platform의 8)은 실패로 보지 않는다. 돌지 않은 property는 리포트에서 not-run이다. 설정이
-/// 종료 코드를 무시하게 해도 실패는 남는다(<see cref="ExitCodeGuard"/>).</item>
+/// 종료 코드를 무시하게 해도 실패는 남는다(<see cref="ExitCodeGuard"/>).
+/// stub 실행의 종료 코드는 보지 않는다. 거부한 property와 property가 아닌 테스트가 거기서 실패하는 것은 바라던 일이다.</item>
 /// </list>
 /// </summary>
 internal static class TestCommand
@@ -37,23 +38,33 @@ internal static class TestCommand
 
     public static int Run(TestOptions options, TextWriter stdout, TextWriter stderr)
     {
+        if (TestRunner.Refuse(stderr)) return ExitCodes.Usage;
         if (RefusedArguments.Refuse(options, stderr)) return ExitCodes.Usage;
         var session = Guid.NewGuid().ToString("N");
         var temporary = options.Results is null;
         var results = temporary ? Path.Combine(Path.GetTempPath(), "proofmark-" + session) : Path.GetFullPath(options.Results!);
         var project = ProjectFolder(options.TestArgs);
+        var workspace = StubWorkspace.PathFor(session);
         try
         {
+            // 구현 실행이 앞에서 끊긴 stub의 것을 보기 전이어야 한다.
+            var left = StubWorkspace.SweepAbandoned(stderr, project);
             stderr.Write($"proofmark: session {session}; results in {results}.\n");
             using var build = options.Built ? null : new ThisBuild(session);
-            var testExit = DotnetTest(options, build, session, results, stderr);
+            using var hosts = new TestHosts();
+            var clock = Stopwatch.StartNew();
+            var testExit = DotnetTest(options, build, session, results, hosts.Pipe, stderr);
+            var took = clock.Elapsed;
             try
             {
+                var (ran, unknown) = hosts.Finish();
+                foreach (var problem in unknown) stderr.Write($"proofmark: a test host did not say how it was started, so its properties get no stub: {problem}\n");
+                new StubRuns(session, results, workspace, project, left, options.TestArgs, took, stderr).Run(ran);
                 Seal(results, session);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
-                stderr.Write($"proofmark: no report, because session {session} cannot be sealed in {results}: {error.Message}\n");
+                stderr.Write($"proofmark: no report, because session {session} cannot be sealed or given its stubs in {results}: {error.Message}\n");
                 return ExitCodes.CannotRecord;
             }
 
@@ -68,6 +79,7 @@ internal static class TestCommand
         }
         finally
         {
+            StubWorkspace.Close(workspace);
             if (temporary) TryDelete(results);
         }
     }
@@ -126,7 +138,7 @@ internal static class TestCommand
     /// 세션과 결과 폴더를 정하고 dotnet test를 돌린다. 출력은 줄마다 표준 오류로 보낸다. dotnet은 콘솔의 코드 페이지와 관계없이 UTF-8로 쓰므로 UTF-8로 읽고,
     /// 사용자의 환경이 코드 페이지로 쓰라고 정해 두었어도 이 자식에게는 UTF-8로 쓰게 한다(#221).
     /// </summary>
-    static int DotnetTest(TestOptions options, ThisBuild? build, string session, string results, TextWriter stderr)
+    static int DotnetTest(TestOptions options, ThisBuild? build, string session, string results, string pipe, TextWriter stderr)
     {
         var info = new ProcessStartInfo(Dotnet())
         {
@@ -145,6 +157,9 @@ internal static class TestCommand
         ExitCodeGuard.Set(info.Environment);
         info.Environment[ResultFormat.SessionVariable] = session;
         info.Environment[ResultFormat.Variable] = results;
+        info.Environment[ResultFormat.HostVariable] = pipe;
+        // 이 CLI가 다른 stub 실행 안에서 불렸어도 구현 실행이다.
+        info.Environment.Remove(ResultFormat.StubVariable);
         info.Environment[DefaultEncodingVariable] = "0";
 
         var gate = new Lock();
@@ -168,7 +183,7 @@ internal static class TestCommand
     static string Dotnet() =>
         Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") is { Length: > 0 } host && File.Exists(host) ? host : "dotnet";
 
-    static void TryDelete(string folder)
+    internal static void TryDelete(string folder)
     {
         try
         {

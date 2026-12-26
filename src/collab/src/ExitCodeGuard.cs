@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 namespace Proofmark.Cli;
 
 /// <summary>
@@ -15,32 +13,8 @@ internal static class ExitCodeGuard
     /// <summary>Microsoft.Testing.Platform의 종료 코드(0부터 13까지)가 아닌 수.</summary>
     const string Nothing = "999999";
 
-    /// <summary>러너가 Microsoft.Testing.Platform일 때 dotnet test에 더할 인자. VSTest는 launchSettings.json도 이 변수도 읽지 않으므로 더하지 않는다.</summary>
-    public static IReadOnlyList<string> Arguments() => RunsOnTestingPlatform() ? ["-e", $"{Variable}={Nothing}"] : [];
+    /// <summary>dotnet test에 더할 인자. 러너는 늘 Microsoft.Testing.Platform이다. 아니면 <see cref="TestRunner"/>가 그 전에 멈춘다.</summary>
+    public static IReadOnlyList<string> Arguments() => ["-e", $"{Variable}={Nothing}"];
 
     public static void Set(IDictionary<string, string?> environment) => environment[Variable] = Nothing;
-
-    /// <summary>dotnet처럼 현재 폴더에서 위로 처음 만나는 global.json의 test.runner를 본다.</summary>
-    static bool RunsOnTestingPlatform()
-    {
-        for (var folder = new DirectoryInfo(Directory.GetCurrentDirectory()); folder is not null; folder = folder.Parent)
-        {
-            var path = Path.Combine(folder.FullName, "global.json");
-            if (!File.Exists(path)) continue;
-            try
-            {
-                using var document = JsonDocument.Parse(File.ReadAllBytes(path), new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
-                return document.RootElement.ValueKind == JsonValueKind.Object
-                    && document.RootElement.TryGetProperty("test", out var test) && test.ValueKind == JsonValueKind.Object
-                    && test.TryGetProperty("runner", out var runner) && runner.ValueKind == JsonValueKind.String
-                    && string.Equals(runner.GetString(), "Microsoft.Testing.Platform", StringComparison.OrdinalIgnoreCase);
-            }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
-            {
-                return false;
-            }
-        }
-
-        return false;
-    }
 }

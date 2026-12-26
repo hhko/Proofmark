@@ -107,7 +107,7 @@ public sealed class CodePageTests
 
     /// <summary>
     /// 진짜 dotnet test. 비 ASCII 경로의 저장소에서 비 ASCII 메시지로 실패하는 property를 돌린다. 메시지, 소스 경로, 테스트 어셈블리의 경로가 코드
-    /// 페이지마다 그대로 전달된다. proofmark test는 --no-build를 거부하므로(#188) 코드 페이지마다 처음과 같은 속성으로 증분 빌드하고 돈다.
+    /// 페이지마다 그대로 전달된다. proofmark test는 --no-build를 거부하므로(#188) 코드 페이지마다 증분 빌드하고 돈다.
     /// 사용자가 dotnet에게 코드 페이지로 쓰라고 정해 둔 환경(<see cref="DefaultEncodingVariable"/>)에서도 한글이 깨지지 않는다.
     /// </summary>
     [TestMethod]
@@ -125,7 +125,12 @@ public sealed class CodePageTests
             var changed = text.Replace("Order.Add(a, b));", $"Order.Add(a, b), \"{Message}\");", StringComparison.Ordinal);
             Assert.AreNotEqual(text, changed, "Precondition: the property fails with the message.");
             File.WriteAllText(source, changed);
-            var (built, output, errors) = Process("dotnet", ["build", tests, "-p:Stub=true", "-v", "q"]);
+            var product = Path.Combine(repository, "src", "Shop", "Order.cs");
+            var right = File.ReadAllText(product);
+            var wrong = right.Replace("=> a + b;", "=> 0;", StringComparison.Ordinal);
+            Assert.AreNotEqual(right, wrong, "Precondition: the implementation is wrong.");
+            File.WriteAllText(product, wrong);
+            var (built, output, errors) = Process("dotnet", ["build", tests, "-v", "q"]);
             Assert.AreEqual(0, built, Encoding.UTF8.GetString(output) + errors);
 
             List<string> broken = [];
@@ -137,7 +142,7 @@ public sealed class CodePageTests
             if (OperatingSystem.IsWindows())
             {
                 // 콘솔에 바로 쓴 전달 줄. dotnet은 도는 동안 콘솔의 코드 페이지를 스스로 65001로 바꾼다.
-                var shown = Screen(root.FullName, 949, ["test", "--", "--project", tests, "-p:Stub=true"], Piped.Stdout);
+                var shown = Screen(root.FullName, 949, ["test", "--", "--project", tests], Piped.Stdout);
                 foreach (var part in (string[])["합계가 다르다", @"\주문"])
                     if (!shown.Has(part)) broken.Add($"[949, console] the screen does not show '{part}':\n{shown.Text}");
             }
@@ -146,7 +151,7 @@ public sealed class CodePageTests
 
             void Look(int page, string? defaultEncoding, params string[] parts)
             {
-                var run = Cli(root.FullName, page, null, new() { [DefaultEncodingVariable] = defaultEncoding }, "test", "--", "--project", tests, "-p:Stub=true");
+                var run = Cli(root.FullName, page, null, new() { [DefaultEncodingVariable] = defaultEncoding }, "test", "--", "--project", tests);
 
                 Assert.AreEqual(1, run.ExitCode, Shown(run.Stderr));
                 var lines = LinesOf(run.Stderr);
@@ -300,6 +305,11 @@ public sealed class CodePageTests
 
     const string ScreenVariable = "PROOFMARK_TEST_SCREEN";
 
+    /// <summary>proofmark test는 dotnet test가 VSTest를 쓸 자리에서는 돌지 않는다. 현재 폴더에 global.json이 있는지에 기대지 않도록 그보다 앞서는 변수로 러너를 정한다.</summary>
+    const string RunnerVariable = "DOTNET_TEST_RUNNER";
+
+    const string Runner = "Microsoft.Testing.Platform";
+
     /// <summary>
     /// 새 콘솔에서 CLI를 돌린다. <paramref name="piped"/>만 파이프로 받고 다른 흐름은 그 콘솔에 바로 쓴다. 콘솔은 새로 띄운 이 테스트 어셈블리의 것이고,
     /// 아래의 자식 테스트가 그 안에서 CLI를 띄우고 화면 버퍼를 읽는다. 버퍼는 글꼴과 관계없이 글자(UTF-16)를 담는다.
@@ -318,6 +328,7 @@ public sealed class CodePageTests
             [ScreenVariable] = string.Join('|', folder, piped, dotnet),
             [SessionVariable] = null,
             [ResultsVariable] = null,
+            [RunnerVariable] = Runner,
         });
         Assert.AreEqual(0, run.ExitCode, Shown(run.Stdout) + Shown(run.Stderr));
         var screen = Path.Combine(folder, "screen.txt");
@@ -410,6 +421,7 @@ public sealed class CodePageTests
             [SessionVariable] = null,
             [ResultsVariable] = null,
             ["DOTNET_HOST_PATH"] = dotnet,
+            [RunnerVariable] = Runner,
         });
         Assert.IsLessThan(0, run.Stderr.AsSpan().IndexOf((byte[])[0xEF, 0xBB, 0xBF]), "The standard error has a BOM.\n" + Shown(run.Stderr));
         return run;
