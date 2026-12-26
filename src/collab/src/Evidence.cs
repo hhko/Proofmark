@@ -115,9 +115,6 @@ internal sealed class Evidence
     public bool IsOpen(Guid build, string id, string stub) => EndIn(build, id, stub).End is StubEnd.Leftover or StubEnd.Blocked
         && !stubRuns.Any(g => g.Key.Build == build && g.Key.Id == id && g.Any(o => o.Looked));
 
-    /// <summary>아직 거부인지 가리지 못했는가: 막혔거나, 앞 실행의 흔적을 이 프로세스의 누군가 보았다.</summary>
-    public bool IsUndecided(Guid build, string id, string stub) => EndIn(build, id, stub).End is StubEnd.Leftover or StubEnd.Blocked;
-
     /// <summary>이 property가 스스로 본 앞 실행의 흔적과, 본 실행의 번호. 막힌 것은 뺀다.</summary>
     public IEnumerable<(int Round, string? Path)> LooksOf(Guid build, string id) =>
         stubRuns.Where(g => g.Key.Build == build && g.Key.Id == id).SelectMany(g => g).Where(o => o.Looked && o.Blocked is null).Select(o => (o.Round, o.Leftover));

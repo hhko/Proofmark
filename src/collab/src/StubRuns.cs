@@ -217,6 +217,7 @@ internal sealed class StubRuns(string session, string results, string workspace,
             outside.EnterReadLock();
             try
             {
+                if (InCopies(app, original, stubs, wanted, filter)) return;
                 First(app, original, stubs, wanted, ref filter);
                 Rest(app, original, stubs, wanted, filter);
             }
@@ -254,6 +255,44 @@ internal sealed class StubRuns(string session, string results, string workspace,
             for (var i = 0; i <= app?.Copies; i++) FolderCopy.Delete(CopyOf(app, i));
             app?.Image?.Tidy();
             app?.Image?.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// 구현 실행이 허락한 폴더에 썼으면 처음 실행(<see cref="First"/>)은 거기서 막혀 버려진다. 그래서 그 폴더의 사본을 주는 다시 돌리기(<see cref="Again"/>)부터 한다. 세는 규칙은 같다.
+    /// 모두 가렸으면 참이다. 다시 돌리기는 호스트가 죽거나 필터가 테스트를 놓쳐도 이어 돌리지 않으므로, 결과 없는 것이 남으면 모은 것을 버리고 처음 실행부터 한다. 원본을 잠가야 하는
+    /// 앱과, 훅을 골라야 하는 앱도 처음 실행부터 한다.
+    /// </summary>
+    bool InCopies(App app, IReadOnlyList<byte[]> original, IReadOnlyList<EngineStub> stubs, HashSet<(Guid Build, string Id)> wanted, string? filter)
+    {
+        if (app.Hooks.Outside.Count > 0) return false;
+        List<string> written = [.. app.Allowed.Split('\n')[1].Split(';', StringSplitOptions.RemoveEmptyEntries).Where(folder => IsWritten(folder, app.Host.Started)).Select(FolderCopy.Real)];
+        if (written.Count == 0 || ReadsUnseen(app)) return false;
+        app.Seeds.UnionWith(written);
+        using (app.Shadows = NewShadows(app, locks: false)) Again(app, original, stubs, wanted, filter, all: true);
+        app.Shadows = null;
+        var (evidence, problems, _) = Load();
+        if (problems.Count > 0 || !wanted.Any(w => stubs.Any(s => evidence.EndIn(w.Build, w.Id, s.Name).End == StubEnd.NoResult)))
+        {
+            app.Seeds.Clear();
+            return true;
+        }
+
+        app.Forget();
+        return false;
+    }
+
+    /// <summary>그 시각(UTC의 Ticks) 뒤에 폴더나 그 안의 것이 바뀌었는가. 지운 것은 그것이 있던 폴더의 시각으로 안다. 볼 수 없으면 아니라고 본다: 그러면 처음 실행부터 한다.</summary>
+    static bool IsWritten(string folder, long since)
+    {
+        try
+        {
+            return new DirectoryInfo(folder) is { Exists: true } root && (root.LastWriteTimeUtc.Ticks >= since || root.EnumerateFileSystemInfos("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0, IgnoreInaccessible = false })
+                .Any(entry => entry.LastWriteTimeUtc.Ticks >= since));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            return false;
         }
     }
 
@@ -327,7 +366,8 @@ internal sealed class StubRuns(string session, string results, string workspace,
     /// 바꾸지 않은 제품이 먼저다. 거기서 새로 뺄 것이나 보낼 것이 나오면 stub은 돌리지 않고 되풀이한다. 새로 나온 것이 없거나 <see cref="MostRounds"/>번이면 멈추고, 그때까지
     /// 가리지 못한 것은 처음 까닭대로 증명되지 않는다.
     /// </summary>
-    void Again(App app, IReadOnlyList<byte[]> original, IReadOnlyList<EngineStub> stubs, HashSet<(Guid Build, string Id)> wanted, string? filter)
+    /// <param name="all">처음 실행 없이 부른다. 그러면 결과가 아직 없는 것도 돌린다.</param>
+    void Again(App app, IReadOnlyList<byte[]> original, IReadOnlyList<EngineStub> stubs, HashSet<(Guid Build, string Id)> wanted, string? filter, bool all = false)
     {
         var known = (0, 0, false);
         for (var left = MostRounds; left > 0; left--)
@@ -340,17 +380,19 @@ internal sealed class StubRuns(string session, string results, string workspace,
             if (state == known) return;
             known = state;
             List<(EngineStub Stub, HashSet<(Guid Build, string Id)> Open)> open =
-                [.. stubs.Select(s => (s, wanted.Where(w => evidence.IsUndecided(w.Build, w.Id, s.Name) && !IsOut(app, evidence, w)).ToHashSet())).Where(o => o.Item2.Count > 0)];
+                [.. stubs.Select(s => (s, wanted.Where(w => IsOpen(evidence.EndIn(w.Build, w.Id, s.Name).End) && !IsOut(app, evidence, w)).ToHashSet())).Where(o => o.Item2.Count > 0)];
             if (open.Count == 0) return;
             // 본문만 달라야 하므로 stub마다 남은 것이 달라도 모두 같은 property를 돌린다.
-            HashSet<(Guid Build, string Id)> all = [.. open.SelectMany(o => o.Open)];
-            var narrow = Without(app.Host, filter, wanted, all);
+            HashSet<(Guid Build, string Id)> rest = [.. open.SelectMany(o => o.Open)];
+            var narrow = rest.Count == wanted.Count ? filter : Without(app.Host, filter, wanted, rest);
             var round = ++app.Round;
             app.Used.Clear();
             var allow = app.Opens;
-            RunJobs(app, [new(ResultFormat.Original, round, original, all, allow), .. open.Select(o => new Job(o.Stub.Name, round, [.. o.Stub.Assemblies.Select(a => a.Image)], all, allow))], ref narrow,
+            RunJobs(app, [new(ResultFormat.Original, round, original, rest, allow), .. open.Select(o => new Job(o.Stub.Name, round, [.. o.Stub.Assemblies.Select(a => a.Image)], rest, allow))], ref narrow,
                 goesOn: _ => app.Shadows?.Has(app.Seeds) != false && (left == 1 || State(Load().Evidence) == known));
         }
+
+        bool IsOpen(StubEnd end) => end is StubEnd.Leftover or StubEnd.Blocked || (all && end == StubEnd.NoResult);
     }
 
     /// <summary>다시 돌려도 가릴 수 없는 property인가: 흔적을 보거나 막힌 것이 보낼 수 있는 경로 때문이 아니거나, 보냈는데도 그랬다.</summary>
@@ -371,10 +413,13 @@ internal sealed class StubRuns(string session, string results, string workspace,
     void RestInShadow(App app, IReadOnlyList<byte[]> original, IReadOnlyList<EngineStub> stubs, HashSet<(Guid Build, string Id)> wanted, string? filter, bool locks)
     {
         if (app.Seeds.Count == 0) return;
-        using var shadows = app.Shadows = new(locks, [.. app.Allowed.Split('\n')[1].Split(';', StringSplitOptions.RemoveEmptyEntries).Select(FolderCopy.Real)], Path.Combine(workspace, app.Prefix + ".masters"),
-            text => { lock (gate) stderr.Write("proofmark: " + text + "\n"); });
+        using var shadows = app.Shadows = NewShadows(app, locks);
         Again(app, original, stubs, wanted, filter);
     }
+
+    Shadowed NewShadows(App app, bool locks) =>
+        new(locks, [.. app.Allowed.Split('\n')[1].Split(';', StringSplitOptions.RemoveEmptyEntries).Select(FolderCopy.Real)], Path.Combine(workspace, app.Prefix + ".masters"),
+            text => { lock (gate) stderr.Write("proofmark: " + text + "\n"); });
 
     /// <summary>앱들의 실행과, 원본을 잠그는 실행을 가른다.</summary>
     readonly ReaderWriterLockSlim outside = new();

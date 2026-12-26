@@ -34,6 +34,8 @@ public sealed class EngineStubCommandTests
     const string SetupThrows = "Shop.Tests.SetupThrows";
     const string Inside = "Shop.Tests.Inside";
     const string Cached = "Shop.Tests.Cached";
+    const string FolderRight = "Shop.Tests.FolderRight";
+    const string FolderWeak = "Shop.Tests.FolderWeak";
 
     /// <summary>
     /// stub 실행의 흔적을 남길 폴더(StubTrace). 도는 동안 <see cref="StubNotes"/>가 받는다: 몇 property는 제품의 답(0이면 default, -1이면 negative, 2면 바꾸지 않은 제품)으로 지금
@@ -45,6 +47,9 @@ public sealed class EngineStubCommandTests
 
     /// <summary>Shop 테스트 앱의 이름. 프로세스 이름(apphost)이 되므로, 다른 테스트의 앱과 섞이지 않게 이 테스트에만 쓴다.</summary>
     const string ShopApp = "ShopStubCheck";
+
+    /// <summary>있으면 FolderRight와 FolderWeak가 그 폴더에 쓴다. 테스트 프로젝트가 허락한(ProofmarkStubFolders) 폴더의 경로다.</summary>
+    const string FolderVariable = "SHOP_STUB_FOLDER";
 
     /// <summary>
     /// stub 없이, red 기록 없이 구현을 한 번 돌린다. 판정마다 엔진이 stub(default, negative)을 만들어 다시 돌리므로:
@@ -64,6 +69,9 @@ public sealed class EngineStubCommandTests
     /// <item>배포한 파일을 읽어 쓰는 property(UsesFile)는 stub 실행에서도 그 파일을 본다. 못 보면 없는 파일의 예외라 거부가 아니고, 올바른 사용자가 막힌다.</item>
     /// <item>커밋한 옛 red 기록(NonNegative의 것)은 증명하지 않고, --record는 아무것도 쓰지 않는다. 판정은 --record가 있든 없든, 다시 돌려도 같다.</item>
     /// <item>사용자의 빌드 출력에 있는 제품 어셈블리는 바이트 그대로다.</item>
+    /// <item>둘째 명령에서는 두 property가 허락한 폴더(ProofmarkStubFolders)에 쓴다(<see cref="FolderVariable"/>). 첫 명령에서는 아무것도 쓰지 않는다. 쓰는 곳이 허락한 폴더뿐이면
+    /// 첫 바퀴부터 사본으로 돈다: 프로세스 수의 한도가 쓰지 않을 때와 같고(구현 1, 견주기 1, stub 2), 판정이 같다(쓴 것을 읽어 단언하는 FolderRight는 증명됨, 쓰기만 하고 답을 보지 않는
+    /// FolderWeak는 증명 아님). 원본은 구현 실행이 끝난 때 그대로다: 프로세스마다 한 줄을 덧붙이므로 한 줄이라도 더 있으면 견주는 실행이나 stub이 원본에 쓴 것이다.</item>
     /// </list>
     /// dotnet test가 두 번 돈다(둘째는 --no-build).
     /// </summary>
@@ -90,9 +98,9 @@ public sealed class EngineStubCommandTests
                 notes = taking.Finish();
             }
 
-            CollectionAssert.AreEquivalent(new[] { Sum, Basket, NonNegative, Own, DeployedFile, UsesFile, SetupThrows, Inside, Cached }, first.Ids, first.Stdout + first.Stderr);
+            CollectionAssert.AreEquivalent(new[] { Sum, Basket, NonNegative, Own, DeployedFile, UsesFile, SetupThrows, Inside, Cached, FolderRight, FolderWeak }, first.Ids, first.Stdout + first.Stderr);
             Assert.AreEqual(2, first.ExitCode, first.Stdout + first.Stderr);
-            foreach (var id in (string[])[Sum, Basket, UsesFile])
+            foreach (var id in (string[])[Sum, Basket, UsesFile, FolderRight])
             {
                 Assert.AreEqual(Proven, first.Verdict(id), $"{id}\n{first.Stdout}\n{first.Stderr}");
                 Assert.AreEqual((2, 2), RejectionTests.Counts(first, id), id);
@@ -102,7 +110,7 @@ public sealed class EngineStubCommandTests
             Assert.AreEqual((1, 2), RejectionTests.Counts(first, NonNegative));
             CollectionAssert.AreEqual(new[] { EngineStubs.Default }, RejectionTests.NotRejected(first, NonNegative).Select(n => n.Stub).ToArray(), first.Stdout);
             RejectionTests.AssertPassedThere(first, NonNegative, EngineStubs.Default);
-            foreach (var id in (string[])[Own, DeployedFile, SetupThrows, Inside])
+            foreach (var id in (string[])[Own, DeployedFile, SetupThrows, Inside, FolderWeak])
             {
                 Assert.AreEqual(NotProven, first.Verdict(id), $"{id}\n{first.Stdout}");
                 Assert.AreEqual((0, 2), RejectionTests.Counts(first, id), id);
@@ -129,12 +137,30 @@ public sealed class EngineStubCommandTests
                 "One line tells that --record writes nothing.\n" + first.Stderr);
             AssertOutputIsTheBuild(tests, "Debug", "Shop.Pricing", "Shop.Domain");
 
-            var again = RunCli("test", "--", "--project", tests, "--no-build");
+            var allowed = Path.Combine(root.FullName, "allowed");
+            Assert.AreEqual("before\n", File.ReadAllText(Path.Combine(allowed, "ledger.txt")), "Precondition: the first command wrote nothing there.");
+            CliRun again = null!;
+            using (var taking = new StubNotes(trace.FullName))
+            {
+                WithVariable(TraceVariable, trace.FullName, () => WithVariable(FolderVariable, allowed, () => again = RunCli("test", "--", "--project", tests, "--no-build")));
+                notes = taking.Finish();
+            }
 
+            Assert.AreEqual(allowed, ProductAssemblies.Metadata(Path.Combine(tests, "bin", "Debug", "net11.0", ShopApp + ".dll"), ResultFormat.StubFolders), "Precondition: the build allows the folder.");
+            var told = "Notes:\n" + string.Join("\n", notes) + "\n" + again.Stdout + again.Stderr;
             Assert.AreEqual(2, again.ExitCode, again.Stderr);
             Assert.AreEqual(Judgements(first), Judgements(again), "The same build gives the same stubs and the same verdicts, with or without --record.");
             AssertOutputIsTheBuild(tests, "Debug", "Shop.Pricing", "Shop.Domain");
             AssertNoProcessLeft(ShopApp, root.FullName, SessionOf(again.Stdout), "after proofmark test --no-build ended");
+
+            CollectionAssert.AreEqual(new[] { "ledger.txt", "made.txt" }, Directory.GetFileSystemEntries(allowed).Select(Path.GetFileName).Order(StringComparer.Ordinal).ToArray(), told);
+            Assert.AreEqual("before\n2\n", File.ReadAllText(Path.Combine(allowed, "ledger.txt")), "Only the run on the implementation added its line to the original.\n" + told);
+            Assert.AreEqual("2", File.ReadAllText(Path.Combine(allowed, "made.txt")), "The original keeps what the run on the implementation wrote last.\n" + told);
+            foreach (var answer in (string[])["2", "0", "-1"])
+                Assert.IsTrue(notes.Any(n => n.StartsWith($"copy_{answer}_", StringComparison.Ordinal) && n.EndsWith("_FolderWeak", StringComparison.Ordinal)),
+                    $"Precondition: the run that answers {answer} wrote to the folder.\n{told}");
+            Assert.HasCount(1, notes.Where(n => n.StartsWith("build_", StringComparison.Ordinal)).Select(n => n.Split('_')[2]).Distinct().ToList(), "One process runs the implementation.\n" + told);
+            Assert.IsEmpty(StubNotes.Problems(notes, stubs: 2), "An app that writes only to an allowed folder needs no more processes.\n" + told);
         }
         finally
         {
@@ -242,7 +268,14 @@ public sealed class EngineStubCommandTests
         Write(root, "tests/Shop.Tests/Shop.Tests.csproj", TestProject("""
                 <ProjectReference Include="../../src/Shop.Domain/Shop.Domain.csproj" />
                 <None Update="prices.txt" CopyToOutputDirectory="PreserveNewest" />
-            """, properties: $"<AssemblyName>{ShopApp}</AssemblyName>"));
+            """, properties: $"<AssemblyName>{ShopApp}</AssemblyName><ProofmarkStubFolders>{Path.Combine(root, "allowed")}</ProofmarkStubFolders>"));
+        // 패키지로 받으면 저절로 불리는 파일. 프로젝트로 참조하면 불리지 않아 ProofmarkStubFolders가 아무 일도 하지 않는다.
+        Write(root, "tests/Shop.Tests/Directory.Build.targets", $"""
+            <Project>
+              <Import Project="{Path.Combine(RepositoryRoot(), "src", "engine", "src", "build", "Proofmark.targets")}" />
+            </Project>
+            """);
+        Write(root, "allowed/ledger.txt", "before");
         Write(root, "tests/Shop.Tests/StubNote.cs", StubNotes.AppSource);
         Write(root, "tests/Shop.Tests/StubTrace.cs", """
             using System.Globalization;
@@ -392,6 +425,44 @@ public sealed class EngineStubCommandTests
                 {
                     var a = d.Draw(Gen.Int(1, 100));
                     Assert.AreEqual(a * 2, Inside.Twice(a));
+                });
+
+                static readonly string? folder = Environment.GetEnvironmentVariable("SHOP_STUB_FOLDER") is { Length: > 0 } given ? given : null;
+
+                static bool added;
+
+                /// 제품의 답을 폴더의 파일에 썼다가 읽어 단언한다. 끝에 1 + 1의 답을 남긴다(구현은 2).
+                [TestMethod, Proposition(Id = "Shop.Tests.FolderRight")]
+                public void Written_sum_is_read_back() => Prop.Check(d =>
+                {
+                    var a = d.Draw(Gen.Int(1, 100));
+                    var b = d.Draw(Gen.Int(1, 100));
+                    var sum = Pricing.Add(a, b);
+                    if (folder is not null)
+                    {
+                        var made = Path.Combine(folder, "made.txt");
+                        File.WriteAllText(made, sum.ToString(CultureInfo.InvariantCulture));
+                        sum = int.Parse(File.ReadAllText(made), CultureInfo.InvariantCulture);
+                        File.WriteAllText(made, Pricing.Add(1, 1).ToString(CultureInfo.InvariantCulture));
+                    }
+
+                    StubTrace.Note("FolderRight");
+                    Assert.AreEqual(a + b, sum);
+                });
+
+                /// 프로세스마다 한 번 폴더의 파일에 1 + 1의 답을 덧붙이고, 답은 보지 않는다.
+                [TestMethod, Proposition(Id = "Shop.Tests.FolderWeak")]
+                public void Sum_is_only_written() => Prop.Check(d =>
+                {
+                    var a = d.Draw(Gen.Int(1, 100));
+                    if (folder is not null && !added)
+                    {
+                        added = true;
+                        File.AppendAllText(Path.Combine(folder, "ledger.txt"), Pricing.Add(1, 1).ToString(CultureInfo.InvariantCulture) + "\n");
+                    }
+
+                    StubTrace.Note("FolderWeak");
+                    Assert.IsTrue(a > 0);
                 });
             }
             """);
