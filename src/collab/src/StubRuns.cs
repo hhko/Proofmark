@@ -803,6 +803,8 @@ internal sealed class StubRuns(string session, string results, string workspace,
             HashSet<(Guid Build, string Id)> next = [.. left.Where(w => !evidence.StubRunOf(w.Build, w.Id, stub, job.Round).Started)];
             (stub == ResultFormat.Original ? app.Compared : app.Judged).Add((new(left, filter, seat.Holders is not null), [.. left.Except(next)]));
             if (next.Count == 0 || job.Once) return filter;
+            // 하나도 시작하지 못한 채 한도에 걸렸다(초기화가 끝나지 않는다). 다시 돌려도 같으므로, 되풀이하면 명령이 끝나지 않는다.
+            if (ended is null && next.Count == left.Count) return filter;
             if (filter is null && (ended == 0 || next.Count == left.Count))
             {
                 if (next.Count == wanted.Count && output.Count > 0)
@@ -905,7 +907,7 @@ internal sealed class StubRuns(string session, string results, string workspace,
         var ended = run.End(Limit);
         if (ended is null)
             lock (gate)
-                stderr.Write(string.Create(CultureInfo.InvariantCulture, $"proofmark: a run on {Named(job.Stub)} did not end in {Limit.TotalSeconds:F0} s and was stopped. A product method that never returns the expected value can keep a loop in the property running; give the loop its own bound.\n"));
+                stderr.Write(string.Create(CultureInfo.InvariantCulture, $"proofmark: a run on {Named(job.Stub)} did not end in {Limit.TotalSeconds:F0} s and was stopped. A product method that never returns the expected value can keep a loop in the property or in setup code running; give the loop its own bound.\n"));
         if ((seat.Changed ?? AppImage.ChangedCode(seat.Folder, ContentOf(app, job), seat.Lock)) is { } file)
             foreach (var (build, id) in wanted) StubDeclarations.WriteChanged(results, session, build, id, job.Stub, job.Round, file);
         var output = run.Host.Output;

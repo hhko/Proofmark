@@ -1401,6 +1401,89 @@ public sealed class EngineStubCommandTests
         }
     }
 
+    // ---- G. 끝나지 않는 초기화 ----
+
+    /// <summary>
+    /// default stub에서만 초기화가 끝나지 않는 앱: AssemblyInitialize가 제품의 답이 0인 동안 돈다. 구현과 negative에서는 바로 지나간다. 명령은 끝나고, default는 모든 property에서 결과가
+    /// 없다(no-result). 한 stub이 멈춰도 다른 stub의 결과는 살아 있으므로 negative는 거부다. 그래서 2개 가운데 1개, 증명 아님, 2다. 기다리던 테스트 앱의 프로세스는 남지 않는다.
+    /// property를 하나도 시작하지 못하고 한도에 걸린 stub은 같은 조건으로 다시 돌려도 나아지지 않으므로 다시 돌리지 않는다: 기다린 프로세스는 하나다.
+    /// 끝나지 않는 버그이므로 CLI를 따로 띄우고, 5분 안에 끝나지 않으면 프로세스 트리를 끝내고 실패한다. 5분은 가설이다. stub 실행 하나의 한도가 적어도 60초라 이 테스트는 1분 넘게 걸린다.
+    /// </summary>
+    [TestMethod]
+    [Timeout(900_000, CooperativeCancellation = true)]
+    public void Setup_that_never_ends_on_one_stub_is_stopped_once_and_the_other_stub_counts()
+    {
+        const string Other = "Disk.Tests.Other";
+        var root = Directory.CreateTempSubdirectory("proofmark-engine-stubs-");
+        try
+        {
+            var tests = DiskRepo(root.FullName, """
+                    [TestMethod, Proposition(Id = "Disk.Tests.Other")]
+                    public void Other() => Prop.Check(d =>
+                    {
+                        var a = d.Draw(Gen.Int(1, 100));
+                        Assert.AreEqual(a + 2, Calc.Add(a, 2));
+                    });
+
+                """);
+            var meeting = Directory.CreateDirectory(Path.Combine(root.FullName, "waiting")).FullName;
+            Write(root.FullName, "tests/Disk.Tests/StubNote.cs", StubNotes.AppSource);
+            Write(root.FullName, "tests/Disk.Tests/Setup.cs", $$"""
+                using System.Globalization;
+                using Arith;
+                using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+                namespace Disk.Tests;
+
+                [TestClass]
+                public static class Setup
+                {
+                    [AssemblyInitialize]
+                    public static void Wait_while_the_answer_is_zero(TestContext context)
+                    {
+                        var answer = Calc.Add(1, 1);
+                        if (answer == 0) StubNote.Leave(@"{{meeting}}", string.Create(CultureInfo.InvariantCulture, $"{answer}_{Environment.ProcessId}"));
+                        while (Calc.Add(1, 1) == 0) Thread.Sleep(50);
+                    }
+                }
+                """);
+
+            int exitCode;
+            byte[] stdout;
+            string stderr;
+            IReadOnlyList<string> notes;
+            using (Deadline(TimeSpan.FromMinutes(5)))
+            using (var taking = new StubNotes(meeting))
+            {
+                (exitCode, stdout, stderr) = CliProcess(["test", "--", "--project", tests], new Dictionary<string, string?> { [SessionVariable] = null, [ResultsVariable] = null });
+                notes = taking.Finish();
+            }
+
+            var run = new CliRun(exitCode, Encoding.UTF8.GetString(stdout), stderr);
+            var waited = notes.Select(note => note.Split('_')).ToList();
+            Assert.HasCount(1, waited, $"The setup waits on the default stub, and a stub that started no property before the limit is not run again. Notes: {string.Join(", ", notes)}\n{run.Stdout}{run.Stderr}");
+            Assert.AreEqual("0", waited[0][0], "Precondition: it waited on the stub that answers 0.");
+            CollectionAssert.AreEquivalent(new[] { Works, Other }, run.Ids, run.Stdout + run.Stderr);
+            foreach (var id in run.Ids)
+            {
+                Assert.AreEqual(NotProven, run.Verdict(id), $"{id}\n{run.Stdout}{run.Stderr}");
+                Assert.AreEqual((1, 2), RejectionTests.Counts(run, id), id);
+                CollectionAssert.AreEqual(new[] { (EngineStubs.Default, (string?)"no-result", (string?)null) }, RejectionTests.Reasons(run, id), $"{id}\n{run.Stdout}");
+            }
+
+            Assert.AreEqual(2, run.ExitCode, run.Stderr);
+            AssertNoProcessLeft("Disk.Tests", root.FullName, SessionOf(run.Stdout), "after a setup that never ends was stopped");
+            // 이름과 경로로 찾지 못하는 경우(dotnet exec로 띄운 앱)까지, 기다린다고 말한 프로세스를 번호로 본다.
+            var processes = waited.Select(note => int.Parse(note[1], System.Globalization.CultureInfo.InvariantCulture)).ToHashSet();
+            var left = System.Diagnostics.Process.GetProcesses().Where(process => processes.Contains(process.Id) && process.ProcessName is ("Disk.Tests" or "dotnet")).Select(process => process.Id).ToList();
+            Assert.IsEmpty(left, "Processes that waited in their setup are left: " + string.Join(", ", left));
+        }
+        finally
+        {
+            Delete(root);
+        }
+    }
+
     // ---- 저장소를 만드는 도구 ----
 
     internal static void Common(string root) => File.Copy(Path.Combine(RepositoryRoot(), "global.json"), Path.Combine(root, "global.json"));
