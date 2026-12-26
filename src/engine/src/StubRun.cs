@@ -9,7 +9,7 @@ namespace Proofmark;
 /// </summary>
 internal static class StubRun
 {
-    static readonly ConcurrentDictionary<string, IReadOnlySet<string>> Lists = [with(StringComparer.Ordinal)];
+    static readonly ConcurrentDictionary<string, IReadOnlyDictionary<string, SeedsInOrder>> Lists = [with(StringComparer.Ordinal)];
     static readonly ConcurrentDictionary<string, PropertySight> Sights = [with(StringComparer.Ordinal)];
     static readonly AsyncLocal<PropertySight?> Current = new();
     static readonly PropertySight Outside = new("");
@@ -71,21 +71,41 @@ internal static class StubRun
     public static bool Skips(string propertyId)
     {
         if (ResultFiles.Stub() is null) return false;
-        if (RunVariables.Get(ResultFormat.StubOnlyVariable) is { Length: > 0 } file && !Lists.GetOrAdd(file, Read).Contains(propertyId)) return true;
+        if (RunVariables.Get(ResultFormat.StubOnlyVariable) is { Length: > 0 } file && !Lists.GetOrAdd(file, Read).ContainsKey(propertyId)) return true;
         HostNotice.ReachedProperty();
         return false;
     }
 
-    static HashSet<string> Read(string file)
+    /// <summary>
+    /// 탐색 모드의 실행이 쓸 시드. 구현 실행이 고른 것을 그대로 쓴다: 사례가 다르면 stub에서의 실패가 본문 때문인지 알 수 없다. CLI가 돌리는 stub 실행이 아니면 null이다.
+    /// 구현이 그 property를 탐색 모드로 돌지 않았으면 던진다. 거부가 아니라 예외로 끝난 실행이 된다.
+    /// </summary>
+    public static ulong? SeedOf(string propertyId)
     {
-        HashSet<string> ids = [with(StringComparer.Ordinal)];
+        if (ResultFiles.Stub() is null || RunVariables.Get(ResultFormat.StubOnlyVariable) is not { Length: > 0 } file) return null;
+        return Lists.GetOrAdd(file, Read).GetValueOrDefault(propertyId)?.Next()
+            ?? throw new ExploredOnlyOnStubException($"{propertyId} picks a new seed here but did not on the implementation, so the two runs cannot be compared. Set Explore to the same value in both.");
+    }
+
+    static Dictionary<string, SeedsInOrder> Read(string file)
+    {
+        Dictionary<string, SeedsInOrder> ids = [with(StringComparer.Ordinal)];
         foreach (var line in File.ReadLines(file))
         {
-            using var id = JsonDocument.Parse(line);
-            ids.Add(id.RootElement.GetString()!);
+            using var row = JsonDocument.Parse(line);
+            var items = row.RootElement.EnumerateArray().Select(static item => item.GetString()!).ToList();
+            ids.Add(items[0], new([.. items.Skip(1).Select(static seed => ulong.Parse(seed, System.Globalization.CultureInfo.InvariantCulture))]));
         }
 
         return ids;
+    }
+
+    /// <summary>한 property의 실행들이 차례로 쓰는 시드. 구현보다 많이 돌면 처음부터 다시 쓴다.</summary>
+    sealed class SeedsInOrder(IReadOnlyList<ulong> seeds)
+    {
+        int next = -1;
+
+        public ulong? Next() => seeds.Count == 0 ? null : seeds[(int)((uint)Interlocked.Increment(ref next) % (uint)seeds.Count)];
     }
 
     /// <summary>
@@ -101,6 +121,9 @@ internal static class StubRun
         AppContext.SetData("APP_CONTEXT_BASE_DIRECTORY", folder);
     }
 }
+
+/// <summary>stub에서만 탐색 모드인 property. 이름은 <see cref="ResultFormat.ExploredOnlyThere"/>와 같다.</summary>
+internal sealed class ExploredOnlyOnStubException(string message) : InvalidOperationException(message);
 
 /// <summary>property 하나가 이 프로세스에서 도는 동안(여러 번이면 모두) 본 것.</summary>
 internal sealed class PropertySight(string id)

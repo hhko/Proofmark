@@ -38,7 +38,7 @@ internal static class ResultFormat
     public const string HostVariable = "PROOFMARK_HOST";
 
     /// <summary>
-    /// stub 실행에서 돌릴 property ID의 목록 파일(한 줄에 하나를 JSON 문자열로). 구현에서 통과하지 못한 property는 판정이 이미 정해져 stub에 돌리지 않는다.
+    /// stub 실행에서 돌릴 property ID의 목록 파일. 한 줄이 JSON 배열이고 처음이 ID다. 그 뒤는 구현 실행이 새로 고른 시드들이며, 탐색 모드의 실행이 차례로 쓴다. 구현에서 통과하지 못한 property는 판정이 이미 정해져 stub에 돌리지 않는다.
     /// 없으면 모두 돌린다. <see cref="StubVariable"/>이 있을 때만 본다.
     /// </summary>
     public const string StubOnlyVariable = "PROOFMARK_STUB_ONLY";
@@ -161,6 +161,15 @@ internal static class ResultFormat
 
     /// <summary>파일 형식의 버전. 읽는 쪽은 아는 버전만 읽는다.</summary>
     public const int Format = 1;
+
+    /// <summary>
+    /// CLI와 앱의 엔진이 stub 실행에서 주고받는 것(PROOFMARK_STUB_* 변수, 거기 적힌 파일)의 버전. 엔진이 HostNotice로 알리고, 다르면 CLI가 그 앱을 stub에 돌리지 않는다. 주고받는 것의
+    /// 꼴이나 뜻을 바꾸면 올린다. 알리지 않은 엔진은 0이다.
+    /// </summary>
+    public const int StubRunFormat = 1;
+
+    /// <summary>구현은 탐색 모드가 아니었는데 stub에서만 탐색 모드인 property의 결과에 적는 예외의 이름(<c>StubRun.SeedOf</c>).</summary>
+    public const string ExploredOnlyThere = "Proofmark.ExploredOnlyOnStubException";
 
     /// <summary>
     /// 예전 판(`ADR 0023`)이 red 기록을 커밋한 폴더와 파일 이름의 꼬리. 지금은 아무것도 읽거나 쓰지 않는다(#226). 옛 기록이 있어도 판정이 바뀌지 않는지

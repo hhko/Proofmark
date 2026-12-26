@@ -15,6 +15,9 @@ internal sealed record TestHost(string Folder, string App, string Process, strin
     /// <summary>출력 폴더와 .NET 밖에서 불러온 어셈블리의 파일.</summary>
     public IReadOnlyCollection<string> Loaded { get; init; } = [];
 
+    /// <summary>앱의 엔진이 stub 실행에서 주고받는 것의 버전(<see cref="ResultFormat.StubRunFormat"/>).</summary>
+    public int StubRunFormat { get; init; }
+
     /// <summary>VSTest의 testhost가 돈 실행. 지원하지 않는다(<see cref="TestRunner"/>).</summary>
     public bool IsVsTest => Entry.StartsWith("testhost", StringComparison.OrdinalIgnoreCase);
 
@@ -30,7 +33,7 @@ internal sealed record TestHost(string Folder, string App, string Process, strin
             known ? Path.GetFileName(deps)[..^suffix.Length] : Text("entry"),
             Text("process"), Text("entry"), Text("directory"), Text("base"), [.. root.GetProperty("arguments").EnumerateArray().Select(a => a.GetString()!)],
             root.GetProperty("environment").EnumerateObject().DistinctBy(v => v.Name, Names).ToDictionary(v => v.Name, v => v.Value.GetString()!, Names),
-            runs, root.GetProperty("started").GetInt64());
+            runs, root.GetProperty("started").GetInt64()) { StubRunFormat = root.TryGetProperty("stubRuns", out var format) ? format.GetInt32() : 0 };
     }
 
     static StringComparer Names => OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;

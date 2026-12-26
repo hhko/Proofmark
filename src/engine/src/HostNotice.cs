@@ -96,6 +96,7 @@ internal static class HostNotice
         {
             writer.WriteStartObject();
             writer.WriteString("host", Host);
+            writer.WriteNumber("stubRuns", ResultFormat.StubRunFormat);
             writer.WriteString("build", owner.Build.ToString("D"));
             writer.WriteString("run", owner.Run.ToString("D"));
             writer.WriteString("location", assembly.Location);

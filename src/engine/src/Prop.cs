@@ -338,7 +338,18 @@ internal sealed class PropertyRun
 
         var replay = options.Replay is { } text ? FromOptions(propertyId, text) : FromEnvironment(propertyId);
         var explored = replay is null && options.Explore;
-        var seed = replay?.Seed ?? options.Seed ?? (explored ? NewSeed() : Prop.SeedFor(propertyId));
+        ulong seed;
+        try
+        {
+            seed = replay?.Seed ?? options.Seed ?? (explored ? StubRun.SeedOf(propertyId) ?? NewSeed() : Prop.SeedFor(propertyId));
+        }
+        catch (ExploredOnlyOnStubException error)
+        {
+            // 까닭을 리포트에 전한다.
+            record?.Invoke(new(propertyId, PropertyResult.Failed, Exception: error.GetType().FullName));
+            throw;
+        }
+
         return new(propertyId, seed, options.Examples, replay, explored, registered, record, registered?.CodeHashOf(propertyId), registered?.CoversOf(propertyId));
     }
 

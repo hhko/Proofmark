@@ -68,7 +68,9 @@ internal sealed class StubRuns(string session, string results, string workspace,
         if (problems.Count > 0) return;
         // 러너는 테스트를 돌리기 전에 보지만, 그때 알지 못한 것이 있으면 여기서 뺀다. stub이 없는 빌드는 증명되지 않는다.
         foreach (var app in hosts.Where(h => h.IsVsTest)) stderr.Write($"proofmark: {app.App} {TestRunner.Unsupported}\n");
-        List<(TestHost Host, HashSet<(Guid Build, string Id)> Wanted)> targets = [.. hosts.Where(h => !h.IsVsTest).Select(h => (h, evidence.PassedIn(h.Runs.Keys))).Where(t => t.Item2.Count > 0)];
+        foreach (var app in hosts.Where(h => !h.IsVsTest && h.StubRunFormat != ResultFormat.StubRunFormat))
+            stderr.Write($"proofmark: {app.App} uses a version of the Proofmark package that this proofmark tool cannot run on stubs, so none of its properties is proven. Update the package and the tool to the same version.\n");
+        List<(TestHost Host, HashSet<(Guid Build, string Id)> Wanted)> targets = [.. hosts.Where(h => !h.IsVsTest && h.StubRunFormat == ResultFormat.StubRunFormat).Select(h => (h, evidence.PassedIn(h.Runs.Keys))).Where(t => t.Item2.Count > 0)];
         if (targets.Count == 0) return;
 
         StubWorkspace.Create(workspace, project);
@@ -191,6 +193,9 @@ internal sealed class StubRuns(string session, string results, string workspace,
         /// <summary>마지막으로 돈 바꾸지 않은 제품이 정말 닿은 것. stub에는 이것만 보낸다: 틀린 값이 고른 다른 파일은 막는다.</summary>
         public HashSet<string> Used { get; } = [with(StringComparer.Ordinal)];
 
+        /// <summary>실행마다 새 시드로 도는 property(<see cref="PropertyOptions.Explore"/>)가 구현 실행에서 쓴 시드. 견주는 실행과 stub도 같은 사례를 돌아야 실패가 본문 때문이다.</summary>
+        public Dictionary<string, IReadOnlyList<string>> Drawn { get; } = [with(StringComparer.Ordinal)];
+
         /// <summary>앱이 도는 공유 프레임워크.</summary>
         public IReadOnlyList<string> Frameworks { get; init; } = [];
 
@@ -241,6 +246,9 @@ internal sealed class StubRuns(string session, string results, string workspace,
             Add(ref making, clock.Elapsed);
             if (stubs.Count == 0) return;
 
+            var own = Load().Evidence;
+            foreach (var id in wanted.Select(w => w.Id).Distinct(StringComparer.Ordinal))
+                if (own.SeedsOf(id) is { Count: > 0 } drawn) app.Drawn[id] = drawn;
             var filter = Filter(host);
             List<byte[]> original = [.. product.Select(p => p.Image), .. app.Loads.Builds];
             outside.EnterReadLock();
@@ -882,6 +890,13 @@ internal sealed class StubRuns(string session, string results, string workspace,
 
             var (evidence, problems, whole) = Load();
             if (problems.Count > 0) return filter;
+            if (!whole)
+            {
+                // 무엇이 돌지 않았는지 모른다. 모두 이 조건에서 돈 것으로 적어, 견주지 못한 것이 있으면 드러나게 한다.
+                (stub == ResultFormat.Original ? app.Compared : app.Judged).Add((new(left, filter, seat.Holders is not null), stub == ResultFormat.Original ? [] : [.. left]));
+                return filter;
+            }
+
             HashSet<(Guid Build, string Id)> next = [.. left.Where(w => !evidence.StubRunOf(w.Build, w.Id, stub, job.Round).Started)];
             (stub == ResultFormat.Original ? app.Compared : app.Judged).Add((new(left, filter, seat.Holders is not null), [.. left.Except(next)]));
             if (next.Count == 0 || job.Once) return filter;
@@ -890,13 +905,6 @@ internal sealed class StubRuns(string session, string results, string workspace,
             if (filter is null && (ended == 0 || next.Count == left.Count))
             {
                 if (next.Count == wanted.Count && output.Count > 0)
-            if (!whole)
-            {
-                // 무엇이 돌지 않았는지 모른다. 모두 이 조건에서 돈 것으로 적어, 견주지 못한 것이 있으면 드러나게 한다.
-                (stub == ResultFormat.Original ? app.Compared : app.Judged).Add((new(left, filter, seat.Holders is not null), stub == ResultFormat.Original ? [] : [.. left]));
-                return filter;
-            }
-
                     lock (gate) stderr.Write($"proofmark: no property ran on {Named(stub)} (the test host exited with {ended?.ToString(CultureInfo.InvariantCulture) ?? "no code"}). The end of its output:\n{string.Concat(output.Select(line => "  " + line + "\n"))}");
                 return filter;
             }
@@ -1008,7 +1016,8 @@ internal sealed class StubRuns(string session, string results, string workspace,
         var (host, folder) = (app.Host, seat.Folder);
         // 엔진이 돌릴 property의 목록.
         var list = Path.Combine(workspace, seat.Name + ".only");
-        File.WriteAllLines(list, wanted.Select(w => w.Id).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).Select(id => "\"" + JsonEncodedText.Encode(id) + "\""));
+        File.WriteAllLines(list, wanted.Select(w => w.Id).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)
+            .Select(id => "[" + string.Join(',', new[] { id }.Concat(app.Drawn.GetValueOrDefault(id) ?? []).Select(text => "\"" + JsonEncodedText.Encode(text) + "\"")) + "]"));
         var (events, made) = (Path.ChangeExtension(list, ".blocks"), Path.ChangeExtension(list, ".made"));
         // 되풀이한 호스트의 것이 섞이지 않게 한다.
         File.Delete(made);
@@ -1083,6 +1092,8 @@ internal sealed class StubRuns(string session, string results, string workspace,
         blocks.RemoveAll(static b => b.What.Length == 0);
         // 허락한 서버는 다시 돌릴 때 연다.
         app.Opens |= blocks.Any(b => b.Allowed);
+        // 다시 돌린 stub이 바꾸지 않은 제품은 닿지 않은 경로(Used)에서 막혔다. 보내도 풀리지 않으므로, 이 property를 빼야 나머지를 가릴 수 있다(IsOut).
+        if (job.Round > 0 && job.Stub != ResultFormat.Original) blocks = [.. blocks.Select(static b => b with { Shadow = null })];
         foreach (var block in blocks)
             foreach (var property in wanted.Where(w => w.Id == block.Id)) Blocked(app, property).Add(block);
         foreach (var property in wanted) app.Setup[property] = [.. blocks.Where(b => b.Id is null)];
@@ -1092,8 +1103,6 @@ internal sealed class StubRuns(string session, string results, string workspace,
         {
             runs++;
             starting += run.Times.Starting;
-        // 다시 돌린 stub이 바꾸지 않은 제품은 닿지 않은 경로(Used)에서 막혔다. 보내도 풀리지 않으므로, 이 property를 빼야 나머지를 가릴 수 있다(IsOut).
-        if (job.Round > 0 && job.Stub != ResultFormat.Original) blocks = [.. blocks.Select(static b => b with { Shadow = null })];
             running += run.Times.Running;
         }
 

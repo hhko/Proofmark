@@ -102,6 +102,9 @@ internal sealed class Evidence
     public HashSet<(Guid Build, string Id)> PassedIn(ICollection<Guid> runs) =>
         [.. outcomes.Where(g => Of(g.Key)[0]?.Outcome == "passed").SelectMany(g => g.Where(o => runs.Contains(o.Run)).Select(o => (o.Build, g.Key)))];
 
+    /// <summary>구현 실행이 적은 시드. 실행마다 새로 고르는 property만 적는다. 한 property를 여러 번 돌리면(테스트 프레임워크의 되풀이) 여럿이다.</summary>
+    public IReadOnlyList<string> SeedsOf(string id) => [.. outcomes[id].Select(o => o.Seed).OfType<string>()];
+
     /// <summary>빌드 하나의 property가 stub 하나에서 시작했는지와, 결과까지 남겼는지.</summary>
     public (bool Started, bool Finished) StubRunOf(Guid build, string id, string stub, int round) =>
         (round < 0 ? trials[(build, id, round)] : stubRuns[(build, id, stub, round)]).ToList() is var runs ? (runs.Count > 0, runs.Exists(o => o.Outcome != "started")) : default;

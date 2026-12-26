@@ -243,6 +243,7 @@ internal static class Report
                 StubEnd.Unlike => "it did not pass with your own code either, when it ran where stubs run" + (stub.Exception is { } ended ? $" (it ended with {ended})" : "") + ". That is a copy of the build output, with the app's startup hooks moved into it and without profilers and diagnostic tools. "
                     + "So a failure there says nothing about the stub. Make the property independent of where it runs.",
                 StubEnd.Passed => $"it passed there. {Wrong(stub.Stub)} Strengthen the property with an assertion that this wrong answer breaks, or draw inputs whose right answer is different.",
+                StubEnd.Threw when stub.Exception == ResultFormat.ExploredOnlyThere => "it sets Explore there but not with your own code, so the two runs would draw different cases. Set Explore to the same value in both; do not take it from the product.",
                 StubEnd.Threw => $"it ended with {stub.Exception ?? "an exception"} before an assertion refuted it, and an exception is not a rejection. "
                     + "Assert on what the product returned before the property uses it (for example, that it is not null, or that a list has the expected count before you index it).",
                 StubEnd.NotRepeated => "it failed once and did not fail again on the same values. Draw the clock, random source or shared state that the result depends on, or pass it in.",
