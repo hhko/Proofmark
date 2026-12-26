@@ -63,6 +63,9 @@ internal static class StubDeclarations
         writer.WriteString("outcome", "started");
     });
 
+    /// <summary>빈 이름을 찾아 옮기는 동안. 두 앱(대상 프레임워크마다 하나)이 같은 ID를 함께 적으면 같은 이름을 고른다. 이 이름의 파일은 stub을 돌리는 동안 이 프로세스만 쓴다.</summary>
+    static readonly Lock Naming = new();
+
     static void Save(string results, string session, string key, string suffix, Action<Utf8JsonWriter> write)
     {
         var folder = Path.GetFullPath(results);
@@ -76,18 +79,21 @@ internal static class StubDeclarations
             writer.WriteEndObject();
         }
 
-        var number = 1;
-        string Name() => Path.Combine(folder, ResultFormat.FileName(key, session, number, suffix));
-        while (File.Exists(Name())) number++;
-        var temporary = ResultFormat.Temporary(Name());
-        try
+        lock (Naming)
         {
-            File.WriteAllBytes(temporary, [.. buffer.WrittenSpan, (byte)'\n']);
-            File.Move(temporary, Name(), overwrite: false);
-        }
-        finally
-        {
-            if (File.Exists(temporary)) File.Delete(temporary);
+            var number = 1;
+            string Name() => Path.Combine(folder, ResultFormat.FileName(key, session, number, suffix));
+            while (File.Exists(Name())) number++;
+            var temporary = ResultFormat.Temporary(Name());
+            try
+            {
+                File.WriteAllBytes(temporary, [.. buffer.WrittenSpan, (byte)'\n']);
+                File.Move(temporary, Name(), overwrite: false);
+            }
+            finally
+            {
+                if (File.Exists(temporary)) File.Delete(temporary);
+            }
         }
     }
 }
