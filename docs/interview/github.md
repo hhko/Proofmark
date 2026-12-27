@@ -1693,6 +1693,7 @@
 **관계**
 
 - 참고한 결정: [Q557](#q557)
+- 인용한 파일: [`docs/how-we-work.md`](../../docs/how-we-work.md)
 
 [색인으로](README.md)
 
