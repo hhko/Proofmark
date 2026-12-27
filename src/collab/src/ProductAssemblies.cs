@@ -54,7 +54,7 @@ internal static class ProductAssemblies
         Frameworks.Any(tool => tool.EndsWith('.') ? name.StartsWith(tool, StringComparison.OrdinalIgnoreCase) : string.Equals(name, tool, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>deps.json이 project라고 적은 라이브러리의 런타임 어셈블리의 파일 이름. 읽지 못하면 비어 있다.</summary>
-    static List<string> Projects(string deps)
+    internal static List<string> Projects(string deps)
     {
         try
         {

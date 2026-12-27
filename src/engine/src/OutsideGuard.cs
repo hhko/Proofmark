@@ -126,7 +126,9 @@ internal static class OutsideGuard
                     Write(path);
                     break;
                 case ResultFormat.DiskMake when PathOf(value) is { } path:
-                    if (StubShadow.Of(path) is null && !Directory.Exists(path)) Write(path);
+                    if (StubShadow.Of(path) is not null) break;
+                    if (!Directory.Exists(path)) Write(path);
+                    else if (Turn.Exists && !IsOwn(path)) StubShadow.Ask(path);
                     break;
                 case ResultFormat.DiskRemove when PathOf(value) is { } path:
                     Remove(path);
@@ -164,6 +166,8 @@ internal static class OutsideGuard
                     break;
                 case ResultFormat.PostgresOpen:
                     if (!StubAllowed.IsOn) break;
+                    // 복제하려면 원본에 붙은 접속이 없어야 한다.
+                    Turn.Wait("PostgreSQL");
                     PostgresClones.Open(value!);
                     break;
                 case ResultFormat.PostgresSocket:
@@ -211,11 +215,19 @@ internal static class OutsideGuard
                     break;
                 case ResultFormat.OutsideNamed when value is string { Length: > 0 } name:
                     if (Names.ContainsKey(name)) break;
+                    Touch("name " + name);
                     if (IsNamed(name)) Block("use " + name + ", a synchronization object that another process made");
                     Names[name] = 0;
                     break;
                 case ResultFormat.OutsideHost:
                     host = value;
+                    break;
+                case ResultFormat.OutsideServer:
+                    serving = value;
+                    break;
+                case ResultFormat.OutsideListens:
+                    if (serving is System.Net.Sockets.TcpListener { LocalEndpoint: System.Net.IPEndPoint { Port: > 0 } at2 } started) Listening[(at2.Address, at2.Port)] = started.Server;
+                    serving = null;
                     break;
                 case ResultFormat.OutsidePort:
                     port = value as int?;
@@ -229,11 +241,37 @@ internal static class OutsideGuard
                     // 어디서 듣는지는 받기 시작할 때 사건으로 다시 본다. 포트를 시스템이 정하면(0) 무엇을 적으라고 할 수 없다.
                     var local = host switch { System.Net.Sockets.Socket s => s.LocalEndPoint, System.Net.Sockets.TcpListener l => l.LocalEndpoint, var other => other } as System.Net.IPEndPoint;
                     host = null;
+                    var by = serving switch { System.Net.Sockets.Socket s => s, System.Net.Sockets.TcpListener l => l.Server, _ => null };
+                    // 이 컴퓨터 안에서만 보이고 시스템이 정하는 포트는 다른 프로그램의 것일 수 없다. 여는 것도 다른 것에 보이지 않는다.
+                    if (local is { Port: 0 } && System.Net.IPAddress.IsLoopback(local.Address))
+                    {
+                        if (by is not null) Free.AddOrUpdate(by, local);
+                        break;
+                    }
+
+                    if (by is not null && local is not null && Free.TryGetValue(by, out _))
+                    {
+                        Listening[(local.Address, local.Port)] = by;
+                        break;
+                    }
+
                     var known = local is { Port: > 0 };
                     var open = known && StubAllowed.Address(local!.Address, local.Port);
-                    if (open && StubAllowed.IsOn) Listening[local!.Port] = 0;
+                    if (open && StubAllowed.IsOn)
+                    {
+                        Touch("port " + local!.Port);
+                        Listening[(local.Address, local.Port)] = by;
+                    }
                     else
                         Block("listen on a socket" + (known ? " at " + local : ""), known ? HostPlace(System.Net.IPAddress.IsLoopback(local!.Address) ? "localhost" : local.Address.ToString(), local.Port) : null, open);
+                    break;
+                case ResultFormat.OutsideEnd:
+                    if (StubRun.CurrentId is not null || StubRun.Running.Length > 0) Block("end the test process");
+                    break;
+                case var _ when kind.StartsWith(ResultFormat.OutsideWait, StringComparison.Ordinal):
+                    // 읽기만 하면 함께 도는 stub끼리는 서로 보이지 않는다.
+                    if (kind[ResultFormat.OutsideWait.Length..] is "registry" or "event log") Turn.Wait(kind);
+                    else Touch(kind);
                     break;
                 case var _ when kind.StartsWith(ResultFormat.OutsideBlock, StringComparison.Ordinal):
                     Block(kind[ResultFormat.OutsideBlock.Length..]);
@@ -282,12 +320,26 @@ internal static class OutsideGuard
     static void Make(string path)
     {
         if (!Mine.TryAdd(path, 0) || made is null || (copy is not null && IsIn(path, copy))) return;
+        if (temporary is null || !IsIn(path, temporary)) Touch("file " + path);
         var line = System.Text.Encoding.UTF8.GetBytes("\"" + JsonEncodedText.Encode(path) + "\"\n");
         lock (made)
         {
             made.Write(line);
             made.Flush();
         }
+    }
+
+    /// <summary>시제품(#268): 다른 프로세스가 볼 수 있는 것을 만들었거나 만들려 한다. 나란히 돈 호스트의 결과는 버리고 하나씩 다시 돌린다.</summary>
+    static void Touch(string what)
+    {
+        if (Turn.Exists)
+        {
+            Turn.Alone(what);
+            return;
+        }
+
+        if (made is null) return;
+        lock (made) File.AppendAllText(made.Name + ".touch", what + "\n");
     }
 
     static void Remove(string path)
@@ -396,6 +448,7 @@ internal static class OutsideGuard
         }
 
         file = Path.GetFullPath(file);
+        Turn.Pass(file);
         if (attached && (StubShadow.Of(file) is not null || StubAllowed.RootOf(Real(file)) is not null))
             Block($"use {file} through ATTACH or VACUUM INTO, whose name is inside the SQL, so Proofmark cannot give this run its own copy");
         // 보낼 수 있는 DB는 읽기만 해도 사본에서 연다: WAL 방식의 DB는 읽기 전용으로 열어도 SQLite가 옆에 -wal과 -shm을 만든다.
@@ -511,19 +564,55 @@ internal static class OutsideGuard
     const string NoCopy = ", which the test project allows but Proofmark cannot copy for this run (it copies only folders, SQLite files and PostgreSQL databases)";
 
     /// <summary>이 프로세스가 듣는 이 컴퓨터의 포트와, Npgsql이 이은 서버.</summary>
-    static readonly ConcurrentDictionary<int, byte> Listening = [];
+    static readonly ConcurrentDictionary<(System.Net.IPAddress Address, int Port), System.Net.Sockets.Socket?> Listening = [];
+
+    /// <summary>시스템이 정한 포트에 묶인 소켓.</summary>
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<System.Net.Sockets.Socket, System.Net.IPEndPoint> Free = [];
+
+    [ThreadStatic]
+    static object? serving;
 
     static readonly ConcurrentDictionary<System.Net.IPEndPoint, byte> Servers = [];
 
-    static bool IsOurs(string host, int port) => host == "localhost" ? Listening.ContainsKey(port) : System.Net.IPAddress.TryParse(host, out var address) && IsOurs(address, port);
+    static bool IsOurs(string host, int port) => host == "localhost" ? Open(port).Count > 0 : System.Net.IPAddress.TryParse(host, out var address) && IsOurs(address, port);
 
-    static bool IsOurs(System.Net.IPAddress address, int port) => System.Net.IPAddress.IsLoopback(address) && Listening.ContainsKey(port);
+    /// <summary>
+    /// 그 주소의 그 포트를 이 프로세스가 듣고 있는가. localhost로 이으면 IPv6 주소부터 해 보므로, 같은 포트의 다른 주소는 아무도 듣지 않을 때만 지나간다(거절될 뿐이다).
+    /// </summary>
+    static bool IsOurs(System.Net.IPAddress address, int port)
+    {
+        if (!System.Net.IPAddress.IsLoopback(address) || Open(port) is not { Count: > 0 } open) return false;
+        if (open.Exists(at => Same(at, address) || at.Equals(System.Net.IPAddress.IPv6Any) || (at.Equals(System.Net.IPAddress.Any) && (address.AddressFamily == at.AddressFamily || address.IsIPv4MappedToIPv6)))) return true;
+        return !Array.Exists(System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners(), other =>
+            other.Port == port && (Same(other.Address, address) || other.Address.Equals(System.Net.IPAddress.Any) || other.Address.Equals(System.Net.IPAddress.IPv6Any)));
+    }
+
+    /// <summary>이 프로세스가 지금 그 포트를 듣는 주소들. 소켓을 닫았으면 다른 프로그램이 그 포트를 얻을 수 있으므로 뺀다.</summary>
+    static List<System.Net.IPAddress> Open(int port)
+    {
+        List<System.Net.IPAddress> open = [];
+        foreach (var (at, socket) in Listening)
+        {
+            if (at.Port != port) continue;
+            if (socket?.SafeHandle.IsClosed == true) Listening.TryRemove(at, out _);
+            else open.Add(at.Address);
+        }
+
+        return open;
+    }
 
     static bool Same(System.Net.IPAddress one, System.Net.IPAddress other) => (one.IsIPv4MappedToIPv6 ? one.MapToIPv4() : one).Equals(other.IsIPv4MappedToIPv6 ? other.MapToIPv4() : other);
 
     /// <summary><paramref name="shadow"/>는 호스트마다의 폴더로 보내면 풀릴 수 있는 것. 정말 보낼 수 있는지는 <see cref="StubShadow.Candidate"/>가 정한다.</summary>
     static void BlockPath(string path, string what, string? shadow) =>
         Block(what, StubAllowed.RootOf(path) is null && Path.GetDirectoryName(path) is { } folder ? ResultFormat.StubFolders + "=" + folder : null, shadow: shadow is null ? null : StubShadow.Candidate(shadow));
+
+    /// <summary>이 호스트만의 것인가: 스스로 만든 것, 사본, 제 임시 폴더, 제 사본으로 가는 경로.</summary>
+    public static bool IsOwn(string path)
+    {
+        path = Real(path);
+        return IsMine(path) || StubShadow.Sends(path) || (temporary is not null && IsIn(path, temporary));
+    }
 
     public static bool IsMine(string path)
     {
@@ -574,6 +663,11 @@ internal static class OutsideGuard
         if (typeof(IDbConnection).IsAssignableFrom(type) && !type.IsAbstract && member.Name.StartsWith("Open", StringComparison.Ordinal)) Block($"open the database connection {type.FullName} through reflection");
         if (OpensSqlite(type, member.Name)) Block($"use {type.FullName}.{member.Name} through reflection");
         if (type.Assembly.Location is { Length: > 0 } file && copy is not null && IsIn(Path.GetFullPath(file), copy)) return;
+        if (Turn.Exists && (type.Namespace, type.Name) is ("Microsoft.Win32" or "System.IO.Pipes" or "System.IO.MemoryMappedFiles" or "System.Net.NetworkInformation", _) or ("System.Diagnostics", "Process" or "EventLog"))
+        {
+            Touch("reflection " + type.FullName);
+        }
+
         var name = member is Type ? "" : member.Name;
         var reads = name is "Exists" or "OpenRead" or "OpenText" or "ToString" or "Refresh" or "GetType" || ((string[])["Read", "Get", "get_", "Enumerate"]).Any(prefix => name.StartsWith(prefix, StringComparison.Ordinal));
         var reaches = (type.Namespace, type.Name) switch
@@ -655,6 +749,7 @@ internal static class OutsideGuard
         throw new StubBlockedException(what);
     }
 
+    static readonly string? temporary = Environment.GetEnvironmentVariable("PM_OWNTMP") is { Length: > 0 } own ? Real(own) : null;
     static readonly HashSet<string> Noted = [];
     static readonly ConcurrentDictionary<string, byte> Names = [with(StringComparer.Ordinal)];
 
@@ -735,10 +830,12 @@ internal static class OutsideGuard
                 return;
             }
 
+            // 시스템이 정한 포트로 듣는 소켓은 사건에 처음 청한 0을 적는다.
+            if (point is not null && ((point.Port == 0 && System.Net.IPAddress.IsLoopback(point.Address)) || Open(point.Port).Exists(at => Same(at, point.Address)))) return;
             var allowed = point is not null && StubAllowed.Address(point.Address, point.Port);
             if (allowed && StubAllowed.IsOn)
             {
-                Listening[point!.Port] = 0;
+                Listening[(point!.Address, point.Port)] = null;
                 return;
             }
 

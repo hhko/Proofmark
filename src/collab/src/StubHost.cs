@@ -25,9 +25,22 @@ internal sealed class StubHost : IDisposable
         process.OutputDataReceived += Keep;
         process.ErrorDataReceived += Keep;
         process.Start();
+        if (Environment.GetEnvironmentVariable("PM_LOW") == "1" && (info.Environment.ContainsKey("PM_LIGHT") || info.Environment.ContainsKey("PM_DEFER"))) Priority(ProcessPriorityClass.BelowNormal);
         process.StandardInput.Close();
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
+    }
+
+    /// <summary>시제품: 구현이 도는 동안에는 남는 CPU만 쓴다.</summary>
+    public void Priority(ProcessPriorityClass priority)
+    {
+        try
+        {
+            process.PriorityClass = priority;
+        }
+        catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+        }
     }
 
     public IReadOnlyList<string> Output
@@ -43,7 +56,7 @@ internal sealed class StubHost : IDisposable
     /// 도구를 스스로 담은 앱(훅의 어셈블리가 앱의 것을 가린다)은 아니다.
     /// </summary>
     public static bool CanPark(TestHost host) =>
-        !File.Exists(Path.Combine(host.Folder, typeof(StubHost).Assembly.GetName().Name + ".dll")) && AppHooks.Configured(host) is (_, false);
+        !File.Exists(Path.Combine(host.Folder, typeof(StubHost).Assembly.GetName().Name + ".dll")) && AppHooks.Configured(host) is { } found && (!found.Off || Environment.GetEnvironmentVariable("PM_ONLY") == "1");
 
     public static StubHost Park(ProcessStartInfo info, string? holders)
     {
@@ -82,6 +95,48 @@ internal sealed class StubHost : IDisposable
         catch (IOException)
         {
             return false;
+        }
+    }
+
+    /// <summary>시제품(성능): 문을 연다. 1은 구현 실행이 끝났다는 뜻이고, 2는 다른 stub 호스트도 없다는 뜻이다.</summary>
+    public void Go(byte level)
+    {
+        try
+        {
+            gate?.WriteByte(level);
+        }
+        catch (Exception error) when (error is IOException or InvalidOperationException)
+        {
+            // 벌써 끝났다.
+        }
+    }
+
+    public void Stop()
+    {
+        try
+        {
+            process.Kill(entireProcessTree: true);
+        }
+        catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            // 벌써 끝났다.
+        }
+    }
+
+    /// <summary>가장 많이 쓴 메모리. 끝났으면 0이다.</summary>
+    public long Size
+    {
+        get
+        {
+            try
+            {
+                process.Refresh();
+                return process.PeakWorkingSet64;
+            }
+            catch (InvalidOperationException)
+            {
+                return 0;
+            }
         }
     }
 

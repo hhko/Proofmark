@@ -183,9 +183,12 @@ internal static class ResultFiles
         if (result.Assertion) writer.WriteBoolean("assertion", true);
         if (result.NotReproduced) writer.WriteBoolean("reproduced", false);
         // stub 실행이 앞 실행이 디스크에 남긴 것을 보았다. 리포트는 이 실패를 거부로 세지 않는다(#226). looked는 이 property가 보았다는 뜻이다.
-        if (result.Outcome != PropertyResult.Started && DiskTrace.Leftover is { } leftover) writer.WriteString("leftover", StubRun.SightOf(result.Id)?.Leftover ?? leftover);
-        // 바깥 상태에 닿으려다 막혔다. 막혀서 난 실패일 수 있으므로 거부가 아니다.
-        if (result.Outcome != PropertyResult.Started && Stub() is not null && OutsideGuard.Blocked is { } blocked) {
+        // 시제품: 문이 있는 호스트는 켬과 끔으로 property마다 가리므로, 다른 property가 본 것은 적지 않는다.
+        if (result.Outcome != PropertyResult.Started && (Turn.Exists ? StubRun.Unowned.Leftover : DiskTrace.Leftover) is var any && (StubRun.SightOf(result.Id)?.Leftover ?? any) is { } leftover) writer.WriteString("leftover", leftover);
+        // 바깥 상태에 닿으려다 막혔다. 막혀서 난 실패일 수 있으므로 거부가 아니다. 온전한 호스트의 거부는 원래 코드로 다시 돌면 통과한다는 것까지 본 것이므로, 어느 property의 것도 아닌 막힘(다른 클래스의 픽스처)
+        // 탓이 아니다.
+        if (result.Outcome != PropertyResult.Started && Stub() is not null && (Turn.Exists ? StubRun.SightOf(result.Id)?.Blocked ?? (result.Assertion ? null : StubRun.Unowned.Blocked) : OutsideGuard.Blocked) is { } blocked)
+        {
             var sight = StubRun.SightOf(result.Id);
             writer.WriteString("blocked", sight?.Blocked ?? blocked);
             if ((sight?.Blocked is null ? OutsideGuard.BlockedPlace : sight.Place) is { } place) writer.WriteString("allow", place);

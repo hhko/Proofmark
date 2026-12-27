@@ -156,7 +156,13 @@ internal static class PostgresClones
         lock (Gate)
         {
             if (Servers.TryGetValue(key, out var known)) return known;
-            if (Servers.Count == 0) AppDomain.CurrentDomain.ProcessExit += static (_, _) => Drop();
+            if (Servers.Count == 0) AppDomain.CurrentDomain.ProcessExit += static (_, _) =>
+            {
+                // 다시 돌리기는 복제한 DB를 지우기 전에 한다.
+                Later.Finish();
+                Reruns.Finish();
+                Drop();
+            };
             return Servers[key] = new(key, connection);
         }
     }

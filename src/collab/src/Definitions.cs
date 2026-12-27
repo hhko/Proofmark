@@ -1,0 +1,116 @@
+using System.Collections.Concurrent;
+using System.Collections.Immutable;
+using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
+
+namespace Proofmark.Cli;
+
+/// <summary>
+/// 다른 어셈블리의 멤버를, 그것이 정의된 자리에서 읽는다. 참조에는 형식이 구조체인지와 그 멤버가 공개인지가 적혀 있지 않은데, 감싼 메서드는 둘 다 맞아야 돈다: 구조체를 클래스로 적으면 형식을
+/// 불러오지 못하고, 보호된 멤버(Stream의 생성자 등)는 상속한 형식 밖에서 부르지 못한다.
+/// </summary>
+internal sealed class Definitions(params IEnumerable<string> folders)
+{
+    readonly string[] folders = [.. folders];
+    readonly ConcurrentDictionary<string, Lazy<Image?>> images = [with(StringComparer.OrdinalIgnoreCase)];
+
+    /// <summary>이 CLI가 도는 .NET의 공유 프레임워크들.</summary>
+    public static IEnumerable<string> Shared { get; } = [.. ((string?[])[System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory(), WebServer.Folder]).OfType<string>()];
+
+    /// <summary>정의를 찾지 못하면 null이다.</summary>
+    public (bool IsStruct, bool IsPublic)? Of(MetadataReader user, MemberReference member)
+    {
+        if (member.Parent.Kind != HandleKind.TypeReference) return null;
+        var reference = user.GetTypeReference((TypeReferenceHandle)member.Parent);
+        if (reference.ResolutionScope.Kind != HandleKind.AssemblyReference) return null;
+        var assembly = user.GetString(user.GetAssemblyReference((AssemblyReferenceHandle)reference.ResolutionScope).Name);
+        var name = (user.GetString(reference.Namespace), user.GetString(reference.Name));
+        // 넘겨주는 어셈블리(System.Runtime 등)를 따라간다. 서로 넘겨주는 것은 없지만 끝없이 돌지는 않게 한다.
+        for (var step = 0; step < 8 && Open(assembly) is { } image; step++)
+        {
+            if (image.Types.TryGetValue(name, out var found)) return Of(user, member, image.Reader, image.Reader.GetTypeDefinition(found));
+            if (!image.Forwards.TryGetValue(name, out assembly!)) return null;
+        }
+
+        return null;
+    }
+
+    static (bool IsStruct, bool IsPublic) Of(MetadataReader user, MemberReference member, MetadataReader reader, TypeDefinition type)
+    {
+        var value = !type.BaseType.IsNil && Names.Instance.Of(reader, type.BaseType) is "System.ValueType" or "System.Enum";
+        var wanted = member.DecodeMethodSignature(Names.Instance, null);
+        var name = user.GetString(member.Name);
+        foreach (var method in type.GetMethods().Select(reader.GetMethodDefinition))
+            if (reader.StringComparer.Equals(method.Name, name) && method.DecodeSignature(Names.Instance, null) is var signature && signature.Header.IsInstance == wanted.Header.IsInstance
+                && signature.GenericParameterCount == wanted.GenericParameterCount && signature.ParameterTypes.SequenceEqual(wanted.ParameterTypes))
+                return (value, (method.Attributes & MethodAttributes.MemberAccessMask) == MethodAttributes.Public);
+        // 상속한 멤버를 물려받은 형식의 것으로 적은 참조다.
+        return (value, true);
+    }
+
+    Image? Open(string assembly) => images.GetOrAdd(assembly, name => new(() => folders.Select(folder => Path.Combine(folder, name + ".dll")).FirstOrDefault(File.Exists) is { } file ? Image.Of(file) : null)).Value;
+
+    sealed record Image(MetadataReader Reader, Dictionary<(string Space, string Name), TypeDefinitionHandle> Types, Dictionary<(string Space, string Name), string> Forwards)
+    {
+        public static Image? Of(string file)
+        {
+            var pe = new PEReader(ImmutableCollectionsMarshalled(File.ReadAllBytes(file)));
+            if (!pe.HasMetadata) return null;
+            var reader = pe.GetMetadataReader();
+            Dictionary<(string, string), TypeDefinitionHandle> types = [];
+            foreach (var handle in reader.TypeDefinitions)
+                if (reader.GetTypeDefinition(handle) is var type && (type.Attributes & TypeAttributes.VisibilityMask) == TypeAttributes.Public) types[(reader.GetString(type.Namespace), reader.GetString(type.Name))] = handle;
+            Dictionary<(string, string), string> forwards = [];
+            foreach (var type in reader.ExportedTypes.Select(reader.GetExportedType))
+                if (type.Implementation.Kind == HandleKind.AssemblyReference) forwards[(reader.GetString(type.Namespace), reader.GetString(type.Name))] = reader.GetString(reader.GetAssemblyReference((AssemblyReferenceHandle)type.Implementation).Name);
+            return new(reader, types, forwards);
+        }
+
+        static ImmutableArray<byte> ImmutableCollectionsMarshalled(byte[] bytes) => System.Runtime.InteropServices.ImmutableCollectionsMarshal.AsImmutableArray(bytes);
+    }
+
+    /// <summary>서명의 형식을 이름으로. 어셈블리마다 토큰이 달라 이름으로 견준다.</summary>
+    sealed class Names : ISignatureTypeProvider<string, object?>
+    {
+        public static Names Instance { get; } = new();
+
+        public string Of(MetadataReader reader, EntityHandle handle) => handle.Kind switch
+        {
+            HandleKind.TypeReference => GetTypeFromReference(reader, (TypeReferenceHandle)handle, 0),
+            HandleKind.TypeDefinition => GetTypeFromDefinition(reader, (TypeDefinitionHandle)handle, 0),
+            _ => "",
+        };
+
+        public string GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind) =>
+            reader.GetTypeReference(handle) is var type && type.ResolutionScope.Kind == HandleKind.TypeReference ? GetTypeFromReference(reader, (TypeReferenceHandle)type.ResolutionScope, 0) + "/" + reader.GetString(type.Name)
+                : reader.GetString(type.Namespace) + "." + reader.GetString(type.Name);
+
+        public string GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle handle, byte rawTypeKind) =>
+            reader.GetTypeDefinition(handle) is var type && type.GetDeclaringType() is { IsNil: false } outer ? GetTypeFromDefinition(reader, outer, 0) + "/" + reader.GetString(type.Name) : reader.GetString(type.Namespace) + "." + reader.GetString(type.Name);
+
+        public string GetTypeFromSpecification(MetadataReader reader, object? genericContext, TypeSpecificationHandle handle, byte rawTypeKind) => reader.GetTypeSpecification(handle).DecodeSignature(this, genericContext);
+
+        public string GetPrimitiveType(PrimitiveTypeCode typeCode) => typeCode.ToString();
+
+        public string GetSZArrayType(string elementType) => elementType + "[]";
+
+        public string GetArrayType(string elementType, ArrayShape shape) => elementType + "[" + shape.Rank.ToString(System.Globalization.CultureInfo.InvariantCulture) + "]";
+
+        public string GetByReferenceType(string elementType) => elementType + "&";
+
+        public string GetPointerType(string elementType) => elementType + "*";
+
+        public string GetPinnedType(string elementType) => elementType;
+
+        public string GetModifiedType(string modifier, string unmodifiedType, bool isRequired) => unmodifiedType;
+
+        public string GetGenericInstantiation(string genericType, ImmutableArray<string> typeArguments) => genericType + "<" + string.Join(",", typeArguments) + ">";
+
+        public string GetGenericTypeParameter(object? genericContext, int index) => "!" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        public string GetGenericMethodParameter(object? genericContext, int index) => "!!" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        public string GetFunctionPointerType(MethodSignature<string> signature) => signature.ReturnType + "(" + string.Join(",", signature.ParameterTypes) + ")";
+    }
+}

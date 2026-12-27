@@ -30,7 +30,7 @@ namespace Proofmark.Cli;
 /// stub은 틀린 값을 돌려주므로, 바깥 상태를 바꾸는 호출은 닿기 전에 막는다(엔진의 OutsideGuard). 감쌀 수 없는 어셈블리가 있으면 그 앱의 stub은 돌리지 않는다.
 /// .NET이나 테스트 프레임워크가 스스로 하는 일처럼 감싼 호출을 거치지 않는 것은 막지도 가리지도 못한다.
 /// </summary>
-internal sealed class StubRuns(string session, string results, string workspace, string? project, IReadOnlyCollection<string> left, IReadOnlyList<string> testArgs, TimeSpan implementation, TextWriter stderr)
+internal sealed class StubRuns(string session, string results, string workspace, string? project, IReadOnlyCollection<string> left, IReadOnlyList<string> testArgs, TimeSpan implementation, TextWriter stderr) : IDisposable
 {
     /// <summary>
     /// stub 실행 한 번의 시간 한도: 이 세션의 dotnet test가 걸린 시간의 배수이고 적어도 <see cref="LeastLimit"/>. stub은 제품의 반복을 끝나지 않게 할 수 있다(늘 false를
@@ -61,9 +61,591 @@ internal sealed class StubRuns(string session, string results, string workspace,
     TimeSpan making, starting, running;
     int runs;
 
+    /// <summary>시제품(#268): 구현 실행이 끝나기 전에 미리 만들어 세워 둔 것. 판정에 쓸 것은 하나도 담지 않는다.</summary>
+    sealed record Early(App App, IReadOnlyList<(string File, byte[] Image)> Product, IReadOnlyList<EngineStub> Stubs, string? Filter, Dictionary<string, (long, DateTime)> Stamps, AppImage? Second, (Seat Seat, StubHost Host)? Twin, IReadOnlyList<(Seat Seat, Job Job, HostRun Run, string Into)> Lights, bool Gated = false)
+    {
+        /// <summary>같은 자리에 호스트를 다시 띄운다. 돌리지 않을 것과, 하나씩 돌릴지를 준다.</summary>
+        public Func<Seat, Job, HashSet<string>, bool, int, (Seat Seat, Job Job, HostRun Run, string Into)>? Again { get; init; }
+
+        /// <summary>한 번에 하나만 띄울 때, 앞 호스트가 끝난 뒤에 띄울 다음 stub.</summary>
+        public Func<(Seat Seat, Job Job, HostRun Run, string Into)?>? Next { get; set; }
+
+        /// <summary>둘째 stub의 사본을 놓는다.</summary>
+        public Action? Leave { get; init; }
+
+        /// <summary>메모리가 모자라 거두었다.</summary>
+        public bool Short { get; set; }
+
+        /// <summary>구현 실행이 끝났다.</summary>
+        public ManualResetEventSlim Opened { get; } = new();
+    }
+
+    readonly ConcurrentDictionary<(string Folder, string App), Task<Early?>> foreseen = [];
+
+    /// <summary>메모리가 모자랐던 앱. stub을 하나씩 돌린다.</summary>
+    readonly ConcurrentDictionary<(string Folder, string App), byte> tight = [];
+
+    /// <summary>메모리를 보는 간격. 가설이다.</summary>
+    static readonly TimeSpan Glance = TimeSpan.FromMilliseconds(200);
+
+    /// <summary>사용자의 테스트가 도는 동안, 남은 메모리가 도는 호스트 가운데 가장 큰 것보다 작아지면 stub 호스트를 거둔다. 문 안쪽에 있던 것이라 언제 거두어도 바깥에 남는 것이 없다.</summary>
+    static void WatchMemory(TestHost host, Early early)
+    {
+        using var original = Process.GetProcessesByName(Path.GetFileNameWithoutExtension(host.Process)).FirstOrDefault(p => Math.Abs(p.StartTime.ToUniversalTime().Ticks - host.Started) < TimeSpan.TicksPerSecond);
+        while (!early.Opened.Wait(Glance))
+        {
+            var largest = early.Lights.Max(static l => l.Run.Host.Size);
+            try
+            {
+                original?.Refresh();
+                largest = Math.Max(largest, original?.PeakWorkingSet64 ?? 0);
+            }
+            catch (InvalidOperationException)
+            {
+                // 끝났다.
+            }
+
+            if (Neighbours.Free() >= largest) continue;
+            early.Short = true;
+            foreach (var (_, _, run, _) in early.Lights) run.Host.Stop();
+            return;
+        }
+    }
+
+    /// <summary>사용자가 쓴 코드가 프로세스를 세는 앱인가. 읽지 못하면 그렇다고 본다.</summary>
+    static bool SeesNeighbours(TestHost host)
+    {
+        try
+        {
+            return ProductAssemblies.Projects(Path.Combine(host.Folder, host.App + ".deps.json")).Select(static file => Path.GetFileNameWithoutExtension(file) + ".dll").Append(host.App + ".dll").Distinct(StringComparer.OrdinalIgnoreCase)
+                .Select(file => Path.Combine(host.Folder, file)).Where(File.Exists).Any(static file => Neighbours.Counted(File.ReadAllBytes(file)));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or BadImageFormatException or JsonException)
+        {
+            return true;
+        }
+    }
+
+    static readonly bool Foresees = Environment.GetEnvironmentVariable("PM_EARLY") == "1";
+
+    /// <summary>시제품: 때를 적는다. 1601년부터의 100ns가 아니라 이 프로세스가 시작한 뒤의 초다.</summary>
+    internal void Mark(string at)
+    {
+        if (Environment.GetEnvironmentVariable("PM_MARK") != "1") return;
+        lock (gate) stderr.Write(string.Create(CultureInfo.InvariantCulture, $"proofmark: PMMARK {DateTime.UtcNow.Ticks} {Process.GetCurrentProcess().StartTime.ToUniversalTime().Ticks} {at}\n"));
+    }
+
+    public void Took(TimeSpan took) => implementation = took;
+
+    /// <summary>시제품(성능): 구현이 도는 동안 stub의 property까지 돌린다. 바깥에 닿을 수 있는 앱에는 쓰지 않아야 한다(아직 가리지 않는다).</summary>
+    static readonly bool Goes = Environment.GetEnvironmentVariable("PM_GO") == "1";
+    readonly ConcurrentDictionary<StubHost, HostRun> ahead = [];
+    readonly ConcurrentDictionary<App, byte> closed = [with(ReferenceEqualityComparer.Instance)];
+    bool opened;
+
+    /// <summary>시제품: 닫힌 property는 가벼운 호스트에서 구현과 함께 돌린다.</summary>
+    static readonly bool Closes = Environment.GetEnvironmentVariable("PM_CLOSED") == "1";
+
+    /// <summary>시제품: 앱을 통째로 띄운 호스트를 구현과 함께 돌린다. 제 것이 아닌 데에 처음 닿을 때만 구현이 끝나기를 기다린다(엔진의 Turn).</summary>
+    static readonly bool Gates = Environment.GetEnvironmentVariable("PM_GATE") == "1";
+
+    static List<(string Id, string? Reason, string Kinds, int Token)> ClosedOf(TestHost host)
+    {
+        HashSet<string> products = [with(StringComparer.OrdinalIgnoreCase), .. ProductAssemblies.Of(host.Folder, host.App).Select(p => Path.GetFileNameWithoutExtension(p.File))];
+        using var code = new ClosedCode(host.Folder, host.App, products);
+        var all = code.Properties(host.App);
+        return Environment.GetEnvironmentVariable("PM_NOKINDS") == "1" ? [.. all.Select(static p => p with { Kinds = "TL" })] : all;
+    }
+
+    /// <summary>시제품: 첫 실행을 답만 틀린 제품으로 한다(엔진의 BodySwitch.Faces).</summary>
+    static readonly bool Faces = Environment.GetEnvironmentVariable("PM_FACES") == "1";
+
+    static List<string> FacesOf(TestHost host)
+    {
+        HashSet<string> products = [with(StringComparer.OrdinalIgnoreCase), .. ProductAssemblies.Of(host.Folder, host.App).Select(p => Path.GetFileNameWithoutExtension(p.File))];
+        using var code = new ClosedCode(host.Folder, host.App, products);
+        return code.Faces(host.App);
+    }
+
+    /// <summary>
+    /// 가벼운 호스트의 결과를 거둔다. 두 stub에서 모두 거부한 property의 줄만 결과 폴더로 옮기고, 남은 property를 돌려준다. 나머지의 결과는 쓰지 않는다: 온전한 호스트로 처음부터 본다.
+    /// </summary>
+    HashSet<(Guid Build, string Id)> Settle(App app, Early early, IReadOnlyList<EngineStub> stubs, HashSet<(Guid Build, string Id)> wanted)
+    {
+        if (early.Lights.Count != stubs.Count) return wanted;
+        HashSet<(Guid Build, string Id)> settled = [.. wanted];
+        var sound = true;
+        // 구현 실행이 모두 끝났다. 함께 넘긴다.
+        foreach (var (_, _, run, _) in early.Lights)
+        {
+            run.Host.Priority(ProcessPriorityClass.Normal);
+            run.Host.Go(1);
+        }
+
+        Mark("gate open");
+        if (Only)
+        {
+            Keep(app, Gather(app, early, wanted), wanted);
+            return [];
+        }
+
+        foreach (var (seat, job, run, into) in early.Lights)
+        {
+            // 서로 보이는 것(포트, 이름 있는 뮤텍스)은 한 번에 한 호스트만 쓴다. 앞 호스트가 끝나야 다음 것에 연다.
+            run.Host.Go(2);
+            var ended = run.End(Limit);
+            Mark("light " + job.Stub);
+            if (AppImage.ChangedCode(seat.Folder, ContentOf(app, job), seat.Lock) is not null) sound = false;
+            if (Environment.GetEnvironmentVariable("PM_SHOW") == "1") lock (gate) foreach (var line in run.Host.Output) stderr.Write("proofmark: PMOUT " + job.Stub + " " + line + "\n");
+            if (early.Gated)
+            {
+                Finish(app, job, wanted, run, ended);
+                var (own, wrong, _) = Report.Load(into, session);
+                if (wrong.Count > 0) sound = false;
+                if (Environment.GetEnvironmentVariable("PM_SHOW") == "1") lock (gate) foreach (var w in wanted) stderr.Write($"proofmark: PMEND {job.Stub} {w.Id} {own.EndIn(w.Build, w.Id, job.Stub)} blocks {BlocksOf(app, w).Count} sound {sound} {ended}\n");
+                settled.RemoveWhere(w => !IsFinal(own.EndIn(w.Build, w.Id, job.Stub), BlocksOf(app, w)));
+                continue;
+            }
+
+            var blocks = Finish(app, job, wanted, run, ended);
+            // 닫힌 코드가 바깥에 닿으려 했다. 가리는 검사가 틀렸다는 뜻이므로 하나도 믿지 않는다.
+            if (blocks.Count > 0 || app.Seeds.Count > 0)
+            {
+                sound = false;
+                lock (gate) stderr.Write($"proofmark: PMOPEN {job.Stub} {(blocks.Count > 0 ? blocks[0].What : app.Seeds.First())}\n");
+            }
+
+            var (evidence, problems, _) = Report.Load(into, session);
+            if (problems.Count > 0) sound = false;
+            settled.RemoveWhere(w => evidence.EndIn(w.Build, w.Id, job.Stub).End != StubEnd.Rejected);
+        }
+
+        app.Forget();
+        if (early.Gated)
+        {
+            app.Shadows?.Dispose();
+            app.Shadows = null;
+        }
+
+        if (!sound || settled.Count == 0) return wanted;
+        HashSet<string> ids = [with(StringComparer.Ordinal), .. settled.Select(w => w.Id)];
+        lock (gate) stderr.Write("proofmark: PMSETTLED " + string.Join(' ', ids.Order(StringComparer.Ordinal)) + "\n");
+        foreach (var (_, _, _, into) in early.Lights)
+            foreach (var log in Directory.EnumerateFiles(into, "*" + ResultFormat.StubResultsSuffix))
+                File.WriteAllLines(Path.Combine(results, Path.GetFileName(log)), File.ReadLines(log).Where(line => { using var row = JsonDocument.Parse(line); return ids.Contains(row.RootElement.GetProperty("id").GetString()!); }));
+        return [.. wanted.Except(settled)];
+    }
+
+    /// <summary>stub 하나의 호스트가 낸 것.</summary>
+    sealed record Yield(Job Job, List<(string File, string Line)> Rows, List<StubBlock> Blocks, int? Ended, IReadOnlyList<string> Output, string? Changed, Evidence Own);
+
+    /// <summary>문을 열고, stub마다 호스트가 끝나기를 기다려 낸 것을 모은다. 도중에 죽은 호스트는 까닭을 가려 다시 띄운다.</summary>
+    List<Yield> Gather(App app, Early early, HashSet<(Guid Build, string Id)> wanted)
+    {
+        List<Yield> yields = [];
+        early.Opened.Set();
+        Queue<(Seat Seat, Job Job, HostRun Run, string Into)> left = [with(early.Lights)];
+        foreach (var (_, _, run, _) in early.Lights)
+        {
+            run.Host.Priority(ProcessPriorityClass.Normal);
+            run.Host.Go(1);
+        }
+
+        while (left.TryDequeue(out var first))
+        {
+            var (seat, job, run, into) = first;
+            HashSet<string> without = [with(StringComparer.Ordinal)];
+            var single = false;
+            run.Host.Go(2);
+            var ended = run.End(Limit);
+            // 도중에 죽었다. 그때 돌던 것이 하나면 그것이 까닭이고, 여럿이면 하나씩 돌려 가린다. 나머지는 처음부터 다시 돈다.
+            for (var again = 1; again <= MostDeaths && LivesOf(seat) is (false, var suspects); again++)
+            {
+                lock (gate) stderr.Write($"proofmark: PMDIED {job.Stub} {ended?.ToString(CultureInfo.InvariantCulture) ?? "limit"} while {string.Join(' ', suspects)}{(single ? " (single)" : "")}\n");
+                if (suspects.Count == 0) break;
+                if (suspects.Count == 1 || single) without.UnionWith(suspects);
+                else single = true;
+                Finish(app, job, [], run, ended);
+                (seat, job, run, into) = early.Again!(first.Seat, first.Job, without, single, again);
+                run.Host.Go(1);
+                run.Host.Go(2);
+                ended = run.End(Limit);
+            }
+
+            Mark("light " + job.Stub);
+            if (Environment.GetEnvironmentVariable("PM_SHOW") == "1") lock (gate) foreach (var line in run.Host.Output) stderr.Write("proofmark: PMOUT " + job.Stub + " " + line + "\n");
+            if (ended is not (0 or 2 or 8)) lock (gate) stderr.Write($"proofmark: PMDIED {job.Stub} {ended}\n");
+            var output = run.Host.Output;
+            var blocks = Finish(app, job, wanted, run, ended);
+            yields.Add(new(job, [.. Directory.EnumerateFiles(into, "*" + ResultFormat.StubResultsSuffix).SelectMany(static log => File.ReadLines(log).Select(line => (Path.GetFileName(log), line)))], blocks, ended, output,
+                seat.Changed ?? AppImage.ChangedCode(seat.Folder, ContentOf(app, job), seat.Lock), Report.Load(into, session).Evidence));
+            var next = early.Next;
+            early.Next = null;
+            if (next?.Invoke() is not { } more) continue;
+            more.Run.Host.Priority(ProcessPriorityClass.Normal);
+            more.Run.Host.Go(1);
+            left.Enqueue(more);
+        }
+
+        app.Shadows?.Dispose();
+        app.Shadows = null;
+        return yields;
+    }
+
+    /// <summary>모은 것 가운데 이 property들의 것을 결과 폴더에 적는다.</summary>
+    void Keep(App app, IReadOnlyList<Yield> yields, HashSet<(Guid Build, string Id)> kept)
+    {
+        if (kept.Count == 0) return;
+        HashSet<string> ids = [with(StringComparer.Ordinal), .. kept.Select(w => w.Id)];
+        foreach (var one in yields)
+        {
+            if (one.Changed is { } file)
+                foreach (var (build, id) in kept) StubDeclarations.WriteChanged(results, session, build, id, one.Job.Stub, one.Job.Round, file);
+            foreach (var log in one.Rows.GroupBy(static r => r.File, static r => r.Line))
+            {
+                File.WriteAllLines(Path.Combine(results, log.Key), log.Where(line =>
+                {
+                    using var row = JsonDocument.Parse(line);
+                    return ids.Contains(row.RootElement.GetProperty("id").GetString()!);
+                }));
+            }
+
+            Blame(app, one.Job, kept, one.Blocks, one.Ended, one.Output);
+        }
+
+        lock (gate) stderr.Write("proofmark: PMSETTLED " + string.Join(' ', ids.Order(StringComparer.Ordinal)) + "\n");
+    }
+
+    /// <summary>
+    /// 새 방식의 한 앱. 미리 세우지 못했으면 지금 세운다. 출력 폴더 밖의 시작 훅은 사본에서 돌지 못하거나 바깥에 닿으려 해서 앱 전체의 증명을 막을 수 있다. 그래서 단언에 닿지 못한 것이 있으면 그 훅을 빼고
+    /// 한 번 더 돌고, 거기서 증명된 것은 그것을 쓴다. 어느 쪽이든 같은 조건에서 켬과 끔을 견준 것이다.
+    /// </summary>
+    void RunWhole(TestHost host, string prefix, HashSet<(Guid Build, string Id)> wanted)
+    {
+        var early = Take(host);
+        if (early is null && !StubHost.CanPark(host))
+        {
+            lock (gate) stderr.Write($"proofmark: PMCANNOT {host.App}\n");
+            return;
+        }
+
+        early ??= Start(host, prefix, late: true, alone: tight.ContainsKey((host.Folder, host.App)))!;
+        try
+        {
+            foreach (var build in wanted.Select(w => w.Build).Distinct()) StubDeclarations.Write(results, session, build, [.. early.Stubs.Select(s => s.Name)]);
+            if (early.Stubs.Count == 0) return;
+            var yields = Gather(early.App, early, wanted);
+            HashSet<(Guid Build, string Id)> poor = early.App.Hooks.Outside.Count == 0 ? [] : [.. wanted.Where(w => yields.Exists(y => y.Own.EndIn(w.Build, w.Id, y.Job.Stub).End is not (StubEnd.Rejected or StubEnd.Passed)))];
+            if (poor.Count > 0)
+            {
+                Drop(early);
+                var bare = Start(host, prefix + "w", late: true, bare: true, alone: tight.ContainsKey((host.Folder, host.App)))!;
+                try
+                {
+                    var others = Gather(bare.App, bare, wanted);
+                    poor.RemoveWhere(w => others.Exists(y => y.Own.EndIn(w.Build, w.Id, y.Job.Stub).End != StubEnd.Rejected));
+                    if (poor.Count > 0)
+                        lock (gate)
+                            stderr.Write($"proofmark: PMHOOKS without {string.Join(" and ", bare.App.Hooks.Outside)}: {string.Join(' ', poor.Select(w => w.Id))}\n");
+                    Keep(bare.App, others, poor);
+                }
+                finally
+                {
+                    Drop(bare);
+                }
+            }
+
+            Keep(early.App, yields, [.. wanted.Except(poor)]);
+        }
+        finally
+        {
+            Drop(early);
+        }
+    }
+
+    /// <summary>시제품: 한 방향 스위치가 가리지 못한 것도 끝으로 삼는다. 느린 길이 무엇을 더 증명하는지 재는 데 쓴다.</summary>
+    static readonly bool Finals = Environment.GetEnvironmentVariable("PM_FINAL") == "1";
+
+    /// <summary>
+    /// 새 프로세스에서 다시 돌려도 달라지지 않는 끝인가. 테스트가 스스로 던진 예외와, 사본이나 허락으로 풀리지 않는 막힘이 그렇다. 엔진이 가리지 못한 것(PM.*)은 새 프로세스에서 가려 본다.
+    /// </summary>
+    static bool IsFinal((StubEnd End, string? Exception, string? Leftover) end, List<StubBlock> blocks) => end.End switch
+    {
+        StubEnd.Rejected or StubEnd.Passed => blocks.Count == 0,
+        StubEnd.Threw => blocks.Count == 0 && (Finals || end.Exception?.StartsWith("PM.", StringComparison.Ordinal) != true),
+        StubEnd.Blocked => blocks.Count > 0 && blocks.TrueForAll(static b => b is { Shadow: null, Allowed: false }),
+        _ => false,
+    };
+
+    string AheadOf(Seat seat) => Path.Combine(workspace, seat.Name + ".ahead");
+
+    void Open()
+    {
+        if (opened) return;
+        opened = true;
+        StubWorkspace.Create(workspace, project);
+        File.WriteAllLines(LeftBefore, left.Order(StringComparer.Ordinal).Select(path => "\"" + JsonEncodedText.Encode(path) + "\""));
+    }
+
+    /// <summary>
+    /// 구현 호스트가 섰다고 알렸다. 빌드는 끝났으므로 사본을 만들고 stub 호스트를 앱의 코드가 돌기 직전까지 띄워 둔다. 구현이 끝난 뒤 같은 것인지 다시 보고(<see cref="Take"/>), 아니면 버린다.
+    /// </summary>
+    public void Foresee(string name, TestHost host)
+    {
+        Mark("host");
+        if (Environment.GetEnvironmentVariable("PM_MARK") == "1")
+            _ = Task.Run(() =>
+            {
+                try
+                {
+                    foreach (var one in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(host.Process)).Where(p => p.StartTime.ToUniversalTime().Ticks == host.Started)) one.WaitForExit();
+                    Mark("hostend");
+                }
+                catch (Exception)
+                {
+                }
+            });
+        if (!Foresees || host.IsVsTest || host.StubRunFormat != ResultFormat.StubRunFormat) return;
+        if (Cached)
+        {
+            keys.GetOrAdd((host.Folder, host.App), _ => Task.Run(() => KeyOf(host)));
+            return;
+        }
+
+        foreseen.GetOrAdd((host.Folder, host.App), _ => Task.Run(() =>
+        {
+            try
+            {
+                var early = Start(host, foreseen.Count.ToString(CultureInfo.InvariantCulture) + "e", late: false);
+                if (early is not null) new Thread(() => WatchMemory(host, early)) { IsBackground = true, Name = "Proofmark memory" }.Start();
+                return early;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or BadImageFormatException or InvalidOperationException or ArgumentException or OverflowException or IndexOutOfRangeException or System.ComponentModel.Win32Exception or AggregateException)
+            {
+                lock (gate) stderr.Write($"proofmark: PMLATE {error.GetType().Name} {error.Message.ReplaceLineEndings(" ")}\n");
+                return null;
+            }
+        }));
+    }
+
+    /// <summary>한 stub에서 호스트를 다시 띄우는 수. 가설이다.</summary>
+    const int MostDeaths = 6;
+
+    /// <summary>그 호스트가 일을 마쳤는가, 아니면 무엇을 돌다 죽었는가(엔진의 Alive).</summary>
+    (bool Finished, HashSet<string> Running) LivesOf(Seat seat)
+    {
+        var bytes = File.Exists(Path.Combine(workspace, seat.Name + ".running")) ? File.ReadAllBytes(Path.Combine(workspace, seat.Name + ".running")) : [];
+        HashSet<string> running = [with(StringComparer.Ordinal)];
+        for (var at = 1024; at < bytes.Length; at += 1024)
+            if (bytes[at] == 1) running.Add(System.Text.Encoding.UTF8.GetString(bytes.AsSpan(at + 1, 1023)).TrimEnd('\0'));
+        return (bytes is [2, ..], running);
+    }
+
+    /// <summary>시제품: 옛 길을 쓰지 않는다. 미리 세우지 못한 앱도 같은 호스트를 사용자의 테스트가 끝난 뒤에 세운다.</summary>
+    static readonly bool Only = Environment.GetEnvironmentVariable("PM_ONLY") == "1";
+
+    /// <summary>
+    /// stub마다 앱을 통째로 띄운 호스트를 세운다. <paramref name="late"/>면 구현 실행이 끝난 뒤이므로, 구현과 함께 돌 수 없는 까닭(출력 폴더 밖에서 불러온 어셈블리, 감싸지 않은 프레임워크, 도중에 바뀐 폴더)은
+    /// 상관없다.
+    /// </summary>
+    Early? Start(TestHost host, string prefix, bool late, bool bare = false, bool alone = false)
+    {
+            AppImage? second = null;
+            App? app = null;
+            Shadowed? shadows = null;
+            try
+            {
+                if (!StubHost.CanPark(host)) return null;
+                // 허락한 폴더는 구현이 쓰기 전에 베껴야 한다. 그래서 이것이 먼저다.
+                var gated = Gates && (late || (FrameworksOf(host) is { Count: > 0 } frameworks && frameworks.All(static name => name == "Microsoft.NETCore.App" || (name == AspNetCore && WebServer.IsKnown)))) && Snapshot(host, prefix, late, out shadows);
+                Mark("snapshot " + gated);
+                var stamps = Stamps(host.Folder);
+                var closing = Closes || gated ? Task.Run(() => ClosedOf(host)) : Task.FromResult<List<(string Id, string? Reason, string Kinds, int Token)>>([]);
+                var facing = Faces && gated ? Task.Run(() => FacesOf(host)) : Task.FromResult<List<string>>([]);
+                var (made, product, stubs) = Prepare(host, prefix);
+                app = made;
+                app.Hooks.WithoutOutside = bare;
+                if (!late && (app.Image is null || stubs.Count == 0 || app.Hooks.Outside.Count > 0)) throw new InvalidOperationException();
+                Mark("prepared");
+                gated &= late || (app.Loads.Sent.Count == 0 && stubs.Count <= 2 && !ReadsUnseen(app) && !SeesNeighbours(host));
+                if (Only && !gated) throw new InvalidOperationException("Not beside the user's tests.");
+                if (gated) app.Shadows = shadows;
+                else shadows?.Dispose();
+                var filter = Filter(host);
+                List<Job> jobs = [.. stubs.Select(s => new Job(s.Name, 0, [.. s.Assemblies.Select(a => a.Image)], []))];
+                var all = closing.GetAwaiter().GetResult();
+                HashSet<(Guid, string)> light = gated ? [(Guid.Empty, "*")] : [.. all.Where(p => p.Reason is null).Select(p => (Guid.Empty, p.Id))];
+                Mark($"closed {light.Count} of {all.Count} jobs {jobs.Count} par {Environment.GetEnvironmentVariable("PM_PAR")} gated {gated}");
+                var full = !gated && (light.Count == 0 || light.Count < all.Count);
+                // 켬을 되풀이한 뒤 끔으로 넘어가는 자리는 stub마다 다르다.
+                var flip = System.Security.Cryptography.RandomNumberGenerator.GetInt32(1 << 20);
+                ConcurrentQueue<(Seat, Job, HostRun, string)> lights = [];
+                if (light.Count > 0) lock (gate) Open();
+                if (stubs.Count == 0) return new Early(app, product, stubs, filter, stamps, null, null, [], gated);
+                (Seat, StubHost)? twin = null;
+                (Seat, Job, HostRun, string) Light(Seat seat, Job job, HashSet<string>? without = null, bool single = false, int again = 0)
+                {
+                    var mine = seat with { Name = seat.Name + "l" + (again == 0 ? "" : again.ToString(CultureInfo.InvariantCulture)) };
+                    var info = Info(made, mine.Folder, filter);
+                    if (single) info.Environment["PM_SINGLE"] = "1";
+                    if (without is { Count: > 0 }) File.WriteAllLines(Path.Combine(workspace, mine.Name + ".without"), without.Order(StringComparer.Ordinal));
+                    info.Environment[gated ? "PM_DEFER" : "PM_LIGHT"] = "1";
+                    if (Faces && gated)
+                    {
+                        info.Environment["PM_FACE"] = "1";
+                        File.WriteAllLines(Path.Combine(workspace, mine.Name + ".faces"), facing.GetAwaiter().GetResult());
+                    }
+
+                    info.Environment["PM_FLIP"] = (flip + jobs.IndexOf(job)).ToString(CultureInfo.InvariantCulture);
+                    File.WriteAllLines(Path.Combine(workspace, mine.Name + ".kinds"), all.Where(p => gated || p.Reason is null).Select(p => string.Create(CultureInfo.InvariantCulture, $"{p.Kinds} {p.Token} {p.Id}")));
+                    if (!gated) info.Environment["DOTNET_GCHeapHardLimitPercent"] = "19";
+                    var waiting = StubHost.Park(info, mine.Holders);
+                    var one = gated ? job with { Allow = made.Allowed != "\n" } : job;
+                    (Seat, Job, HostRun, string) stood = (mine, one, Begin(made, mine, one, light, info, waiting, AheadOf(mine)), AheadOf(mine));
+                    if (again == 0) lights.Enqueue(stood);
+                    return stood;
+                }
+
+                (Seat, Job, HostRun, string)? Other()
+                {
+                    if (AppImage.Open(host.Folder, "image2") is not { } image) return late ? Light(InCopy(made, jobs[1]), jobs[1]) : null;
+                    second = image;
+                    image.Sync(ContentOf(made, jobs[1]), StartOf(made));
+                    var seat = new Seat(image.Folder, NameOf(made, 0) + "t", 0, image.Holders, image.Lock);
+                    if (full) twin = (seat, StubHost.Park(Info(made, seat.Folder, filter), seat.Holders));
+                    return light.Count > 0 ? Light(seat, jobs[1]) : null;
+                }
+
+                var pairs = Environment.GetEnvironmentVariable("PM_PAR") == "1" && (gated || made.Allowed == "\n") && jobs.Count == 2;
+                var other = Task.Run(() =>
+                {
+                    if (pairs && !alone) Other();
+                });
+                app.Image?.Sync(ContentOf(app, jobs[0]), StartOf(app));
+                var own = app.Image is null ? InCopy(app, jobs[0]) : InImage(app);
+                if (light.Count > 0) Light(own, jobs[0]);
+                if (full) app.Ready = (own, StubHost.Park(Info(app, own.Folder, filter), own.Holders));
+                other.GetAwaiter().GetResult();
+                Mark("early");
+                return new Early(app, product, stubs, filter, stamps, second, twin, [.. lights], gated)
+                {
+                    Again = (seat, job, without, single, again) =>
+                    {
+                        // 죽은 호스트가 제 폴더에 쓴 것을 지운다.
+                        if (seat.Holders is not null) (seat.Folder == app.Image?.Folder ? app.Image : second)!.Sync(ContentOf(app, job), StartOf(app));
+                        else seat = InCopy(app, job);
+                        return Light(seat, job, without, single, again);
+                    },
+                    Next = pairs && alone ? Other : null,
+                    Leave = () => second?.Dispose(),
+                };
+            }
+            catch
+            {
+                shadows?.Dispose();
+                Close(app);
+                second?.Dispose();
+                throw;
+            }
+    }
+
+    /// <summary>시제품(C): 거부의 증거를 다시 쓴다면 볼 열쇠. 이득만 잰다: 증거를 저장하거나 쓰지 않으므로 아무것도 증명하지 않는다.</summary>
+    static readonly bool Cached = Environment.GetEnvironmentVariable("PM_CACHED") == "1";
+    readonly ConcurrentDictionary<(string Folder, string App), Task<string>> keys = [];
+
+    static string KeyOf(TestHost host)
+    {
+        var clock = Stopwatch.StartNew();
+        var product = ProductAssemblies.Of(host.Folder, host.App);
+        HashSet<string> own = [with(AppImage.Names), .. product.SelectMany(p => (string[])[p.File, Path.ChangeExtension(p.File, ".pdb")])];
+        var lines = Directory.EnumerateFiles(host.Folder, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(host.Folder, f)).Where(f => !own.Contains(f) && !f.StartsWith(AppImage.Results, StringComparison.Ordinal))
+            .AsParallel().Select(f => f + " " + Convert.ToHexString(AppImage.PartOf(new(Path.Combine(host.Folder, f)), null).Hash))
+            .Concat(product.AsParallel().Select(p => p.File + " " + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(new Shape(p.Image).Text()))))).ToList();
+        lines.Sort(StringComparer.Ordinal);
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(string.Join('\n', lines))))[..16] + $" {lines.Count} files {clock.ElapsedMilliseconds} ms";
+    }
+
+    static Dictionary<string, (long, DateTime)> Stamps(string folder) =>
+        new DirectoryInfo(folder).EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 }).ToDictionary(f => f.FullName, f => (f.Length, f.LastWriteTimeUtc), StringComparer.Ordinal);
+
+    /// <summary>미리 만든 것을 쓸 수 있으면 돌려준다. 실행에 쓰이는 파일이 하나라도 달라졌거나 구현이 바깥의 어셈블리를 불러왔으면 버린다. 자료 파일만 달라졌으면 그것만 다시 읽는다.</summary>
+    Early? Take(TestHost host)
+    {
+        if (!foreseen.TryRemove((host.Folder, host.App), out var task) || task.GetAwaiter().GetResult() is not { } early) return null;
+        early.Opened.Set();
+        if (early.Short)
+        {
+            tight.TryAdd((host.Folder, host.App), 0);
+            lock (gate) stderr.Write($"proofmark: PMLATE short of memory\n");
+            Drop(early);
+            return null;
+        }
+
+        var now = Stamps(host.Folder);
+        var changed = now.Where(f => !early.Stamps.TryGetValue(f.Key, out var was) || was != f.Value).Select(f => f.Key).Concat(early.Stamps.Keys.Where(f => !now.ContainsKey(f))).ToList();
+        if (host.Loaded.Count > 0 || early.App.Host.Started != host.Started || !early.App.Host.Arguments.SequenceEqual(host.Arguments) || Filter(host) != early.Filter || changed.Exists(AppImage.IsCode))
+        {
+            lock (gate) stderr.Write($"proofmark: PMLATE {changed.Find(AppImage.IsCode)}\n");
+            Drop(early);
+            return null;
+        }
+
+        if (changed.Count > 0) early.App.Common = PlainOf(early.App).With(early.App.Rest.Select(file => KeyValuePair.Create(file.Name, AppImage.PartOf(new(file.From), file.Image))));
+        return early;
+    }
+
+    void Drop(Early early)
+    {
+        foreach (var (_, _, run, _) in early.Lights) run.Dispose();
+        early.Twin?.Host.Dispose();
+        early.Leave?.Invoke();
+        early.App.Shadows?.Dispose();
+        early.App.Shadows = null;
+        if (!closed.TryAdd(early.App, 0)) return;
+        Close(early.App);
+    }
+
+    /// <summary>
+    /// 허락한 폴더마다, 구현이 바꾸기 전의 내용을 베껴 둔다. 구현의 호스트가 시작한 뒤에 바뀐 것이 있으면 무엇을 베꼈는지 모르므로 거짓이고, 그러면 구현이 끝난 뒤에 처음부터 본다.
+    /// </summary>
+    bool Snapshot(TestHost host, string prefix, bool late, out Shadowed? shadows)
+    {
+        shadows = null;
+        List<string> folders = [.. AllowedIn(host).Split('\n')[1].Split(';', StringSplitOptions.RemoveEmptyEntries)];
+        if (folders.Count == 0) return true;
+        lock (gate) Open();
+        folders = [.. folders.Select(FolderCopy.Real)];
+        // 구현 실행이 만들 폴더다. 없는 채로 시작한다.
+        var there = folders.Where(Directory.Exists).ToList();
+        shadows = new(locks: false, folders, Path.Combine(workspace, prefix + ".masters"), static _ => { });
+        shadows.Add(folders);
+        if (late || (folders.All(shadows.Covers) && !there.Exists(f => IsWritten(f, host.Started)))) return true;
+        shadows.Dispose();
+        shadows = null;
+        return false;
+    }
+
+    void Close(App? app)
+    {
+        app?.Ready?.Host.Dispose();
+        Task.WhenAll(app?.Copying ?? Task.CompletedTask).ContinueWith(static _ => { }, TaskScheduler.Default).Wait();
+        Task.WaitAll(app?.Deleting ?? []);
+        foreach (var held in app?.Locks.Values ?? []) held.Dispose();
+        for (var i = 0; i <= app?.Copies; i++) FolderCopy.Delete(CopyOf(app, i));
+        app?.Image?.Tidy();
+        app?.Image?.Dispose();
+    }
+
+    public void Dispose()
+    {
+        foreach (var key in foreseen.Keys)
+            if (foreseen.TryRemove(key, out var task) && task.GetAwaiter().GetResult() is { } early) Drop(early);
+    }
+
     /// <summary>stub을 만들고, 적고, 돌린다. 단계마다 걸린 시간을 표준 오류에 한 줄로 알린다.</summary>
     public void Run(IReadOnlyList<TestHost> hosts)
     {
+        Mark("run");
         var (evidence, problems, _) = Load();
         if (problems.Count > 0) return;
         // 러너는 테스트를 돌리기 전에 보지만, 그때 알지 못한 것이 있으면 여기서 뺀다. stub이 없는 빌드는 증명되지 않는다.
@@ -73,8 +655,7 @@ internal sealed class StubRuns(string session, string results, string workspace,
         List<(TestHost Host, HashSet<(Guid Build, string Id)> Wanted)> targets = [.. hosts.Where(h => !h.IsVsTest && h.StubRunFormat == ResultFormat.StubRunFormat).Select(h => (h, evidence.PassedIn(h.Runs.Keys))).Where(t => t.Item2.Count > 0)];
         if (targets.Count == 0) return;
 
-        StubWorkspace.Create(workspace, project);
-        File.WriteAllLines(LeftBefore, left.Order(StringComparer.Ordinal).Select(path => "\"" + JsonEncodedText.Encode(path) + "\""));
+        lock (gate) Open();
         var clock = Stopwatch.StartNew();
         Parallel.ForEach(targets.Index(), new ParallelOptions { MaxDegreeOfParallelism = Degree() }, target =>
             RunApp(target.Item.Host, target.Index.ToString(CultureInfo.InvariantCulture), target.Item.Wanted));
@@ -132,6 +713,8 @@ internal sealed class StubRuns(string session, string results, string workspace,
         /// <summary>감쌀 수 있는 어셈블리(제품이 아닌 사용자의 것과 패키지)의 이미지. stub마다 같으므로 한 번만 읽고 감싼다.</summary>
         public IReadOnlyList<(string Name, string From, byte[] Image)> Rest { get; set; } = [];
 
+        public Definitions Definitions => field ??= new([Host.Folder, .. Definitions.Shared]);
+
         /// <summary>호스트들이 차례로 쓰는 사본. 없으면 호스트마다 새로 만든다.</summary>
         public AppImage? Image { get; set; }
 
@@ -142,7 +725,7 @@ internal sealed class StubRuns(string session, string results, string workspace,
         public ConcurrentDictionary<int, CodeLock> Locks { get; } = [];
 
         /// <summary>stub마다 감싼 제품.</summary>
-        public Dictionary<string, KeyValuePair<string, AppImage.Part>[]> Wrapped { get; } = [with(StringComparer.Ordinal)];
+        public ConcurrentDictionary<string, KeyValuePair<string, AppImage.Part>[]> Wrapped { get; } = [with(StringComparer.Ordinal)];
 
         /// <summary>stub을 만드는 동안 미리 시작한 첫 사본의 복사. 쓰면 비운다.</summary>
         public Task? Copying { get; set; }
@@ -191,6 +774,9 @@ internal sealed class StubRuns(string session, string results, string workspace,
         public Shadowed? Shadows { get; set; }
 
         /// <summary>마지막으로 돈 바꾸지 않은 제품이 정말 닿은 것. stub에는 이것만 보낸다: 틀린 값이 고른 다른 파일은 막는다.</summary>
+        /// <summary>시제품(#268): 바꾸지 않은 제품 없이 stub만 도는 라운드다.</summary>
+        public bool Bare { get; set; }
+
         public HashSet<string> Used { get; } = [with(StringComparer.Ordinal)];
 
         /// <summary>실행마다 새 시드로 도는 property(<see cref="PropertyOptions.Explore"/>)가 구현 실행에서 쓴 시드. 견주는 실행과 stub도 같은 사례를 돌아야 실패가 본문 때문이다.</summary>
@@ -201,6 +787,11 @@ internal sealed class StubRuns(string session, string results, string workspace,
 
         public int Round { get; set; }
 
+        /// <summary>미리 세워 둔 첫 호스트. 한 번 쓴다.</summary>
+        public (Seat Seat, StubHost Host)? Ready { get; set; }
+
+        public Early? Early { get; set; }
+
         /// <summary>테스트 프로젝트가 허락한 서버(#236)에서 막혔다. 다시 돌릴 때는 거기를 연다: 엔진이 호스트마다 DB를 복제한다.</summary>
         public bool Opens { get; set; }
 
@@ -208,6 +799,8 @@ internal sealed class StubRuns(string session, string results, string workspace,
         public HashSet<string> Clones { get; } = [with(StringComparer.Ordinal)];
 
         /// <summary>훅을 바꿔 다시 돌리기 전에, 그 앞의 실행에서 모은 것을 버린다.</summary>
+        public bool Plain { get; set; }
+
         public void Forget()
         {
             Blocks.Clear();
@@ -222,29 +815,57 @@ internal sealed class StubRuns(string session, string results, string workspace,
         public bool Covers(string? path) => path is not null && Shadows?.Covers(path) == true;
     }
 
+    (App App, IReadOnlyList<(string File, byte[] Image)> Product, IReadOnlyList<EngineStub> Stubs) Prepare(TestHost host, string prefix)
+    {
+            DeleteAbandoned(host.Folder);
+        var product = ProductAssemblies.Of(host.Folder, host.App);
+        var (tools, drivers) = TestTools.In(host.Folder, host.App);
+        App app = new(host, prefix, [.. product.Select(p => p.File)], Others(host, [.. product.Select(p => p.File)], tools)) { Allowed = AllowedIn(host), Drivers = drivers, Frameworks = FrameworksOf(host), Hooks = AppHooks.Of(host) };
+        var (made, first) = (app, CopyOf(app, 0));
+        app.Image = StubHost.CanPark(host) ? AppImage.Open(host.Folder) : null;
+        var plain = Task.Run(() => PlainOf(made));
+        if (app.Image is null) app.Copying = Task.Run(() => Copy(made, first));
+        made.Loads = OutsideAssemblies.Of(host, product, made.Hooks, tools, image => DiskProbe.Wrap(image, web: made.Frameworks.Contains(AspNetCore), definitions: made.Definitions));
+        var wrapping = Task.Run(() => Wrapped(made));
+        var stubs = EngineStubs.Of([.. product.Select(p => p.Image), .. app.Loads.Builds]);
+        app.Rest = wrapping.GetAwaiter().GetResult();
+        app.Common = plain.GetAwaiter().GetResult().With(app.Rest.AsParallel().Select(file => KeyValuePair.Create(file.Name, AppImage.PartOf(new(file.From), file.Image))));
+        return (app, [.. product.Select(p => (p.File, p.Image))], stubs);
+    }
+
     void RunApp(TestHost host, string prefix, HashSet<(Guid Build, string Id)> wanted)
     {
         App? app = null;
+        Early? early = null;
         try
         {
             var clock = Stopwatch.StartNew();
-            DeleteAbandoned(host.Folder);
-            var product = ProductAssemblies.Of(host.Folder, host.App);
-            var (tools, drivers) = TestTools.In(host.Folder, host.App);
-            app = new(host, prefix, [.. product.Select(p => p.File)], Others(host, [.. product.Select(p => p.File)], tools)) { Allowed = AllowedIn(host), Drivers = drivers, Frameworks = FrameworksOf(host), Hooks = AppHooks.Of(host) };
-            var (made, first) = (app, CopyOf(app, 0));
-            app.Image = StubHost.CanPark(host) ? AppImage.Open(host.Folder) : null;
-            var plain = Task.Run(() => PlainOf(made));
-            if (app.Image is null) app.Copying = Task.Run(() => Copy(made, first));
-            made.Loads = OutsideAssemblies.Of(host, product, made.Hooks, tools, image => DiskProbe.Wrap(image, web: made.Frameworks.Contains(AspNetCore)));
-            var wrapping = Task.Run(() => Wrapped(made));
-            var stubs = EngineStubs.Of([.. product.Select(p => p.Image), .. app.Loads.Builds]);
-            app.Rest = wrapping.GetAwaiter().GetResult();
-            app.Common = plain.GetAwaiter().GetResult().With(app.Rest.AsParallel().Select(file => KeyValuePair.Create(file.Name, AppImage.PartOf(new(file.From), file.Image))));
+            if (Cached)
+            {
+                var key = keys.TryGetValue((host.Folder, host.App), out var known) ? known.GetAwaiter().GetResult() : KeyOf(host);
+                lock (gate) stderr.Write($"proofmark: PMKEY {key}\n");
+                return;
+            }
 
+            if (Only)
+            {
+                RunWhole(host, prefix, wanted);
+                return;
+            }
+
+            early = Take(host);
+            var (made, product, stubs) = early is not null ? (early.App, early.Product, early.Stubs) : Prepare(host, prefix);
+            app = made;
+            app.Early = early;
             foreach (var build in wanted.Select(w => w.Build).Distinct()) StubDeclarations.Write(results, session, build, [.. stubs.Select(s => s.Name)]);
             Add(ref making, clock.Elapsed);
             if (stubs.Count == 0) return;
+            if (early?.Lights.Count > 0)
+            {
+                wanted = Settle(app, early, stubs, wanted);
+                Mark($"settled, {wanted.Count} left");
+                if (wanted.Count == 0) return;
+            }
 
             var own = Load().Evidence;
             foreach (var id in wanted.Select(w => w.Id).Distinct(StringComparer.Ordinal))
@@ -286,12 +907,9 @@ internal sealed class StubRuns(string session, string results, string workspace,
         }
         finally
         {
-            Task.WhenAll(app?.Copying ?? Task.CompletedTask).ContinueWith(static _ => { }, TaskScheduler.Default).Wait();
-            Task.WaitAll(app?.Deleting ?? []);
-            foreach (var held in app?.Locks.Values ?? []) held.Dispose();
-            for (var i = 0; i <= app?.Copies; i++) FolderCopy.Delete(CopyOf(app, i));
-            app?.Image?.Tidy();
-            app?.Image?.Dispose();
+            early?.Twin?.Host.Dispose();
+            early?.Second?.Dispose();
+            Close(app);
         }
     }
 
@@ -344,8 +962,17 @@ internal sealed class StubRuns(string session, string results, string workspace,
         {
             List<Job> jobs = [.. stubs.Select(s => new Job(s.Name, 0, [.. s.Assemblies.Select(a => a.Image)], wanted))];
             if (app.Hooks.Outside.Count > 0) app.Control = ChooseHooks(app, original, wanted, ref filter);
-            if (app.Control == 0) jobs.Insert(0, new(ResultFormat.Original, 0, original, wanted));
-            if (app.Control == 0 || AnyComparable()) RunJobs(app, jobs, ref filter, goesOn: job => job.Stub != ResultFormat.Original || AnyComparable());
+            if (app.Control == 0 && Environment.GetEnvironmentVariable("PM_NOORIG") != "1") jobs.Insert(0, new(ResultFormat.Original, 0, original, wanted));
+            if (app.Control == 0 && Abreast(app, jobs, filter))
+            {
+            }
+            else if (app.Control == 0 || AnyComparable()) RunJobs(app, jobs, ref filter, goesOn: job => job.Stub != ResultFormat.Original || AnyComparable());
+            if (Processes(app, original, stubs, wanted, ref filter) || Environment.GetEnvironmentVariable("PM_NOORIG") == "1")
+            {
+                settled = true;
+                app.Judged.Clear();
+                return;
+            }
 
             // 필터가 테스트를 놓쳤거나 한 property가 호스트를 죽였으면 stub이 다른 조건에서 다시 돌았다.
             foreach (var (condition, _) in app.Judged.Where(j => j.Ran.Count > 0).ToList())
@@ -366,6 +993,93 @@ internal sealed class StubRuns(string session, string results, string workspace,
         }
 
         bool AnyComparable() => Load() is var (evidence, problems, whole) && problems.Count == 0 && (!whole || wanted.Any(w => evidence.IsComparable(w.Build, w.Id)));
+    }
+
+    /// <summary>
+    /// 시제품(#268): stub마다의 호스트를 나란히 돌린다. 테스트 프로젝트가 바깥을 하나도 허락하지 않은 앱만이다: 엔진이 바깥을 바꾸는 일을 모두 막으므로 두 호스트가 함께 쓰는 자리가 없다.
+    /// 사본은 저마다다. 하나씩 돌 때와 같은 것을 적고, 모은 것은 끝난 뒤 합친다.
+    /// </summary>
+    bool Abreast(App app, List<Job> jobs, string? filter)
+    {
+        if (Environment.GetEnvironmentVariable("PM_PAR") != "1" || jobs.Count != 2 || app.Image is null || app.Allowed != "\n" || app.Loads.Sent.Count > 0) return false;
+        if ((app.Early?.Second ?? AppImage.Open(app.Host.Folder, "image2")) is not { } second) return false;
+        HashSet<string> before = [with(StringComparer.Ordinal), .. Directory.Exists(results) ? Directory.EnumerateFiles(results) : []];
+        App twin = new(app.Host, app.Prefix + "t", app.Product, app.Others) { Rest = app.Rest, Image = second, Common = app.Common, Loads = app.Loads, Drivers = app.Drivers, Hooks = app.Hooks, Allowed = app.Allowed, Frameworks = app.Frameworks, Control = app.Control, Ready = app.Early?.Twin };
+        app.Early = null;
+        foreach (var (id, seeds) in app.Drawn) twin.Drawn[id] = seeds;
+        try
+        {
+            Parallel.Invoke(() => { var own = filter; RunJobs(app, [jobs[0]], ref own); }, () => { var own = filter; RunJobs(twin, [jobs[1]], ref own); });
+        }
+        finally
+        {
+            Task.WaitAll(twin.Deleting);
+            foreach (var held in twin.Locks.Values) held.Dispose();
+            for (var i = 0; i <= twin.Copies; i++) FolderCopy.Delete(CopyOf(twin, i));
+            twin.Image?.Tidy();
+            twin.Image?.Dispose();
+        }
+
+        if (Environment.GetEnvironmentVariable("PM_NOTOUCH") != "1" && ((string[])[app.Prefix, twin.Prefix]).SelectMany(prefix => Directory.EnumerateFiles(workspace, prefix + "-*.touch")).ToList() is { Count: > 0 } touched)
+        {
+            lock (gate) stderr.Write($"proofmark: PMSERIAL {touched.Count} {File.ReadLines(touched[0]).First()}\n");
+            foreach (var file in touched) File.Delete(file);
+            var builds = jobs[0].Wanted.Select(w => w.Build.ToString("D")).Distinct().ToList();
+            foreach (var file in Directory.EnumerateFiles(results).Where(file => !before.Contains(file) && file.EndsWith(ResultFormat.StubResultsSuffix, StringComparison.Ordinal)).ToList())
+                if (File.ReadAllText(file) is var text && (text.Length == 0 || builds.Exists(text.Contains)))
+                {
+                    File.Delete(file);
+                    lock (reading) read.Forget(Path.GetFileName(file));
+                }
+
+            var control = app.Control;
+            app.Forget();
+            app.Judged.Clear();
+            app.Control = control;
+            return false;
+        }
+
+        app.Judged.AddRange(twin.Judged);
+        foreach (var (property, blocks) in twin.Blocks) Blocked(app, property).AddRange(blocks);
+        foreach (var (property, blocks) in twin.Setup) app.Setup[property] = blocks;
+        app.Seeds.UnionWith(twin.Seeds);
+        app.Clones.UnionWith(twin.Clones);
+        foreach (var (path, real) in twin.Seen) app.Seen[path] = real;
+        return true;
+    }
+
+    /// <summary>시제품(#268): 사례 단위로 갈리지 않은 것만 프로세스 단위로 갈라 본다.</summary>
+    bool Processes(App app, IReadOnlyList<byte[]> original, IReadOnlyList<EngineStub> stubs, HashSet<(Guid Build, string Id)> wanted, ref string? filter)
+    {
+        var k = int.TryParse(Environment.GetEnvironmentVariable("PM_PROC"), out var given) ? given : 0;
+        if (k == 0) return false;
+        var evidence = Load().Evidence;
+        HashSet<(Guid Build, string Id)> rest = [.. wanted.Where(w => Environment.GetEnvironmentVariable("PM_ALL") == "1" || stubs.Any(s => evidence.EndIn(w.Build, w.Id, s.Name) is var end && (end.Exception is "PM.FailsOnBoth" or "PM.Busy" or "PM.FailsDifferently" || end.End == StubEnd.NoResult || (end.End == StubEnd.Blocked && evidence.Trial(w.Build, w.Id, ResultFormat.Original, 0) == 'P'))))];
+        lock (gate) stderr.Write($"proofmark: PMREST {rest.Count} of {wanted.Count}\n");
+        if (rest.Count == 0) return false;
+        var clock = Stopwatch.StartNew();
+        // k는 호스트의 수다. 끔과 stub이 저마다 한 번 이상 나오는 순서를 모두 같은 확률로 뽑는다.
+        List<Job> kinds = [new(ResultFormat.Original, 0, original, rest), .. stubs.Select(s => new Job(s.Name, 0, [.. s.Assemblies.Select(a => a.Image)], rest))];
+        Job[] order;
+        do order = [.. Enumerable.Range(0, Math.Max(k, kinds.Count)).Select(_ => kinds[System.Security.Cryptography.RandomNumberGenerator.GetInt32(kinds.Count)])];
+        while (kinds.Any(kind => !order.Contains(kind)));
+        for (var i = 0; i < order.Length; i++) order[i] = order[i] with { Round = 1000 + i };
+        app.Plain = true;
+        // 순서와 목록은 미리 정한 대로다. 남은 property가 모두 어긋났을 때만 일찍 끝낸다.
+        RunJobs(app, order, ref filter, goesOn: job =>
+        {
+            var now = Load().Evidence;
+            return Environment.GetEnvironmentVariable("PM_FULL") == "1" || rest.Any(w => order.TakeWhile(j => j.Round <= job.Round).GroupBy(j => j.Stub).All(g => g.All(j => now.Trial(w.Build, w.Id, j.Stub, j.Round) == (g.Key == ResultFormat.Original ? 'P' : 'A'))));
+        });
+        app.Plain = false;
+        evidence = Load().Evidence;
+        lock (gate)
+        {
+            stderr.Write(string.Create(CultureInfo.InvariantCulture, $"proofmark: PMTIME {clock.Elapsed.TotalSeconds:F1}\n"));
+            foreach (var (build, id) in rest) stderr.Write($"proofmark: PMROW {id} " + string.Join(' ', order.Select(j => j.Stub[..1] + evidence.Trial(build, id, j.Stub, j.Round))) + "\n");
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -407,6 +1121,8 @@ internal sealed class StubRuns(string session, string results, string workspace,
     void Again(App app, IReadOnlyList<byte[]> original, IReadOnlyList<EngineStub> stubs, HashSet<(Guid Build, string Id)> wanted, string? filter, bool all = false)
     {
         var known = (0, 0, false);
+        // 시제품(#268): 처음에는 stub만 돌린다. 견줄 것은 사례마다 끈 실행이다. 가리지 못한 것이 남으면 전처럼 바꾸지 않은 제품부터 다시 한다.
+        var bare = Environment.GetEnvironmentVariable("PM_NOORIG") == "1";
         for (var left = MostRounds; left > 0; left--)
         {
             var (evidence, problems, _) = Load();
@@ -425,6 +1141,16 @@ internal sealed class StubRuns(string session, string results, string workspace,
             var round = ++app.Round;
             app.Used.Clear();
             var allow = app.Opens;
+            if (bare)
+            {
+                bare = false;
+                app.Bare = true;
+                known = (-1, 0, false);
+                RunJobs(app, [.. open.Select(o => new Job(o.Stub.Name, round, [.. o.Stub.Assemblies.Select(a => a.Image)], rest, allow))], ref narrow);
+                app.Bare = false;
+                continue;
+            }
+
             RunJobs(app, [new(ResultFormat.Original, round, original, rest, allow), .. open.Select(o => new Job(o.Stub.Name, round, [.. o.Stub.Assemblies.Select(a => a.Image)], rest, allow))], ref narrow,
                 goesOn: _ => app.Shadows?.Has(app.Seeds) != false && (left == 1 || State(Load().Evidence) == known));
         }
@@ -672,7 +1398,8 @@ internal sealed class StubRuns(string session, string results, string workspace,
     void RunJobs(App app, IReadOnlyList<Job> jobs, ref string? filter, Func<Job, bool>? goesOn = null)
     {
         var parks = StubHost.CanPark(app.Host);
-        (Seat Seat, StubHost Host)? ahead = null;
+        var ahead = app.Ready;
+        app.Ready = null;
         try
         {
             for (var i = 0; i < jobs.Count; i++)
@@ -820,15 +1547,21 @@ internal sealed class StubRuns(string session, string results, string workspace,
         List<(string Name, string From, byte[] Image)> files = [.. app.Others.Select(name => (Name: name, From: Path.Combine(app.Host.Folder, name))).Concat(app.Hooks.Files).AsParallel().Select(f => (f.Name, f.From, Wrap(app, f.Name, File.ReadAllBytes(f.From))))];
         files.AddRange(app.Loads.Files);
         files.AddRange(app.Hooks.Configs.Select(c => (c.Name, Path.Combine(app.Host.Folder, c.Name), c.Bytes)));
+        if (app.Frameworks.Contains(AspNetCore)) files.AddRange(WebServer.Of(app.Host));
         return files;
     }
+
+    static readonly ConcurrentDictionary<string, HashSet<string>> Projects = [];
 
     /// <summary>감싸지 못하면 던진다. 감싸지 못한 코드는 틀린 값을 들고 바깥 상태를 바꿔도 막을 수 없으므로, 그 앱의 stub은 하나도 돌리지 않는다.</summary>
     static byte[] Wrap(App app, string file, byte[] image)
     {
         try
         {
-            return DiskProbe.Wrap(image, app.Drivers.GetValueOrDefault(file), app.Frameworks.Contains(AspNetCore));
+            var wrapped = DiskProbe.Wrap(image, app.Drivers.GetValueOrDefault(file), app.Frameworks.Contains(AspNetCore), app.Definitions);
+            if (WebServer.IsEventLog(file)) wrapped = DiskProbe.Quiet(wrapped);
+            return Projects.GetOrAdd(app.Host.Folder, static (_, host) => [with(StringComparer.OrdinalIgnoreCase), host.App, .. ProductAssemblies.Projects(Path.Combine(host.Folder, host.App + ".deps.json")).Select(static f => Path.GetFileNameWithoutExtension(f)!)], app.Host)
+                .Contains(Path.GetFileNameWithoutExtension(file)) ? StackGuard.Watch(StaticWatch.Watch(DiskProbe.Thaw(wrapped))) : wrapped;
         }
         catch (Exception error) when (error is BadImageFormatException or InvalidOperationException or ArgumentException or OverflowException or IndexOutOfRangeException)
         {
@@ -999,20 +1732,26 @@ internal sealed class StubRuns(string session, string results, string workspace,
     /// <summary>호스트 하나를 풀어 주거나 띄우고 끝까지 기다린다. 종료 코드(한도를 넘겨 끊었으면 null)와 출력의 끝을 돌려준다.</summary>
     (int? Ended, IReadOnlyList<string> Output, List<StubBlock> Blocks) RunHost(App app, Seat seat, Job job, HashSet<(Guid Build, string Id)> wanted, string? filter, StubHost? parked, Action started)
     {
-        var run = Begin(app, seat, job, wanted, Info(app, seat.Folder, filter), parked);
+        var gone = parked is not null && ahead.TryRemove(parked, out var going) ? going : null;
+        var run = gone ?? Begin(app, seat, job, wanted, Info(app, seat.Folder, filter), parked);
+        Mark("released " + job.Stub);
         started();
         var ended = run.End(Limit);
+        Mark("ended " + job.Stub + string.Create(CultureInfo.InvariantCulture, $" {run.Times.Starting.TotalSeconds:F2}+{run.Times.Running.TotalSeconds:F2}"));
         if (ended is null)
             lock (gate)
                 stderr.Write(string.Create(CultureInfo.InvariantCulture, $"proofmark: a run on {Named(job.Stub)} did not end in {Limit.TotalSeconds:F0} s and was stopped. A product method that never returns the expected value can keep a loop in the property or in setup code running; give the loop its own bound.\n"));
         if ((seat.Changed ?? AppImage.ChangedCode(seat.Folder, ContentOf(app, job), seat.Lock)) is { } file)
             foreach (var (build, id) in wanted) StubDeclarations.WriteChanged(results, session, build, id, job.Stub, job.Round, file);
+        if (gone is not null)
+            foreach (var one in Directory.EnumerateFiles(AheadOf(seat)).ToList()) if (Path.Combine(results, Path.GetFileName(one)) is var to && !File.Exists(to)) File.Move(one, to); else if (!one.EndsWith(ResultFormat.ListSuffix, StringComparison.Ordinal)) throw new IOException("differs: " + to);
         var output = run.Host.Output;
         return (ended, output, Finish(app, job, wanted, run, ended));
     }
 
-    HostRun Begin(App app, Seat seat, Job job, HashSet<(Guid Build, string Id)> wanted, ProcessStartInfo info, StubHost? parked)
+    HostRun Begin(App app, Seat seat, Job job, HashSet<(Guid Build, string Id)> wanted, ProcessStartInfo info, StubHost? parked, string? into = null)
     {
+        if (into is not null) Directory.CreateDirectory(into);
         var (host, folder) = (app.Host, seat.Folder);
         // 엔진이 돌릴 property의 목록.
         var list = Path.Combine(workspace, seat.Name + ".only");
@@ -1026,7 +1765,7 @@ internal sealed class StubRuns(string session, string results, string workspace,
         Dictionary<string, string> variables = new(StringComparer.Ordinal)
         {
             [ResultFormat.SessionVariable] = session,
-            [ResultFormat.Variable] = results,
+            [ResultFormat.Variable] = into ?? results,
             [ResultFormat.HostVariable] = pipe,
             [ResultFormat.StubVariable] = job.Stub,
             [ResultFormat.StubRoundVariable] = job.Round.ToString(CultureInfo.InvariantCulture),
@@ -1036,6 +1775,7 @@ internal sealed class StubRuns(string session, string results, string workspace,
             [ResultFormat.StubAllowVariable] = (job.Allow ? "on\n" : "off\n") + app.Allowed,
             [ResultFormat.StubDiskVariable] = string.Create(CultureInfo.InvariantCulture, $"{host.Started}\n{folder}\n{host.Folder}"),
         };
+        if (into is not null && Gates && Environment.GetEnvironmentVariable("PM_NOTURN") != "1") variables[ResultFormat.StubTurnVariable] = "1";
         if (app.Loads.Sent.Count > 0)
         {
             var loads = variables[ResultFormat.StubLoadsVariable] = Path.ChangeExtension(list, ".loads");
@@ -1082,7 +1822,7 @@ internal sealed class StubRuns(string session, string results, string workspace,
             {
                 if (job.Stub == ResultFormat.Original) app.Shadows?.Views.Add(path);
             }
-            else if (job.Round <= 0 || job.Stub == ResultFormat.Original) app.Seeds.Add(path);
+            else if (job.Round <= 0 || app.Bare || job.Stub == ResultFormat.Original) app.Seeds.Add(path);
             if (block is { What: "", Place: { } seen }) app.Seen[seen] = path;
         }
 
@@ -1093,7 +1833,7 @@ internal sealed class StubRuns(string session, string results, string workspace,
         // 허락한 서버는 다시 돌릴 때 연다.
         app.Opens |= blocks.Any(b => b.Allowed);
         // 다시 돌린 stub이 바꾸지 않은 제품은 닿지 않은 경로(Used)에서 막혔다. 보내도 풀리지 않으므로, 이 property를 빼야 나머지를 가릴 수 있다(IsOut).
-        if (job.Round > 0 && job.Stub != ResultFormat.Original) blocks = [.. blocks.Select(static b => b with { Shadow = null })];
+        if (job.Round > 0 && !app.Bare && job.Stub != ResultFormat.Original) blocks = [.. blocks.Select(static b => b with { Shadow = null })];
         foreach (var block in blocks)
             foreach (var property in wanted.Where(w => w.Id == block.Id)) Blocked(app, property).Add(block);
         foreach (var property in wanted) app.Setup[property] = [.. blocks.Where(b => b.Id is null)];
@@ -1130,6 +1870,9 @@ internal sealed class StubRuns(string session, string results, string workspace,
         foreach (var name in info.Environment.Keys.Where(IsTool).ToList()) info.Environment.Remove(name);
         // 이름이 무엇이든(.NET 11은 DOTNET_ENABLE_PROFILING도 읽는다) 프로파일러와 진단 도구가 앱의 코드보다 먼저 들어오지 못한다.
         info.Environment["DOTNET_EnableDiagnostics_Profiler"] = info.Environment["DOTNET_EnableDiagnostics_IPC"] = "0";
+        if (app.Plain) info.Environment["PM_PLAIN"] = "1";
+        info.Environment["PM_LIGHTAPP"] = host.App;
+        if (app.Hooks.Off && info.Environment.Remove(StartupHook.HooksVariable, out var unused)) info.Environment[StartupHook.TheirsVariable] = unused;
         if (app.Hooks.In(folder) is { } hooks)
         {
             if (info.Environment.TryGetValue(StartupHook.HooksVariable, out var theirs)) info.Environment[StartupHook.TheirsVariable] = theirs;
@@ -1146,6 +1889,15 @@ internal sealed class StubRuns(string session, string results, string workspace,
         info.Environment["Verify_DisableClipboard"] = "true";
         // Host.CreateApplicationBuilder와 WebApplication.CreateBuilder는 Windows에서 이벤트 로그의 로거를 스스로 넣는다. 그 로거는 감싸지 않은 프레임워크가 쓴다.
         info.Environment["Logging__EventLog__LogLevel__Default"] = "None";
+        if (Environment.GetEnvironmentVariable("PM_TMP") == "1")
+        {
+            // 호스트마다 제 임시 폴더. Linux와 macOS는 TMPDIR을 읽는다.
+            var own = Directory.CreateDirectory(Path.Combine(workspace, "tmp-" + Guid.NewGuid().ToString("N")[..8])).FullName;
+            info.Environment["TEMP"] = info.Environment["TMP"] = info.Environment["PM_OWNTMP"] = own;
+            if (!OperatingSystem.IsWindows()) info.Environment["TMPDIR"] = own + "/";
+            if (info.Environment.ContainsKey("ASPNETCORE_TEMP")) info.Environment["ASPNETCORE_TEMP"] = own;
+        }
+
         TestingPlatform(info, host, folder, filter);
         return info;
     }

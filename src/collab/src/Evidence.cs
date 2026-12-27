@@ -109,6 +109,10 @@ internal sealed class Evidence
     public (bool Started, bool Finished) StubRunOf(Guid build, string id, string stub, int round) =>
         (round < 0 ? trials[(build, id, round)] : stubRuns[(build, id, stub, round)]).ToList() is var runs ? (runs.Count > 0, runs.Exists(o => o.Outcome != "started")) : default;
 
+    /// <summary>시제품(#268): P 통과, A 단언으로 다시 실패, X 그 밖.</summary>
+    public char Trial(Guid build, string id, string stub, int round) => stubRuns[(build, id, stub, round)].ToList() is { Count: > 0 } runs && runs.All(o => o is { Blocked: null, Leftover: null, Changed: null })
+        ? runs.All(o => o.Outcome == "passed") ? 'P' : runs.All(o => o is { Outcome: "failed", Assertion: true }) ? 'A' : 'X' : 'X';
+
     /// <summary>앞 실행이 디스크에 남긴 것을 스스로 본 property. 다시 돌려도 가릴 수 없다.</summary>
     public HashSet<(Guid Build, string Id)> Lookers => [.. stubRuns.SelectMany(g => g).Where(o => o.Looked).Select(o => (o.Build, o.Id))];
 
@@ -166,7 +170,9 @@ internal sealed class Evidence
             // 처음에 막힌 까닭은 사본이나 허락으로 풀렸을 수 있다. 그 뒤에도 막은 것을 알린다.
             if (control.FirstOrDefault(o => o is { Blocked: not null, Outcome: "failed" }) is { } stopped) last = (StubEnd.Blocked, stopped.Allow, stopped.Blocked);
             if (control.FirstOrDefault(o => o.Changed is not null) is { Changed: { } file }) last = (StubEnd.Changed, null, file);
-            if (control.Count == 0 || control.Any(o => o.Outcome != "passed" || o.Leftover is not null || o.Blocked is not null)) continue;
+            // 시제품(#268): 바꾸지 않은 제품을 한 번도 돌리지 않은 라운드는, 끈 사례가 견줄 것이다(엔진이 갈리지 않은 것을 PM.*로 적는다).
+            var bare = Environment.GetEnvironmentVariable("PM_NOORIG") == "1" && !stubRuns.Any(g => g.Key.Build == build && g.Key.Round == round && g.Key.Stub == ResultFormat.Original);
+            if (bare ? false : control.Count == 0 || control.Any(o => o.Outcome != "passed" || o.Leftover is not null || o.Blocked is not null)) continue;
             var again = Worst(build, id, stub, round);
             if (again.End is not (StubEnd.Leftover or StubEnd.Blocked or StubEnd.NoResult)) return again;
             if (again.End is StubEnd.Leftover or StubEnd.Blocked) last = again;

@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Collections.Immutable;
 using System.Reflection;
 using System.Reflection.Metadata;
@@ -26,9 +27,51 @@ internal static class DiskProbe
     const byte Text = 0x0E, Boolean = 0x02, This = 0x20;
     const string Io = "System.IO";
 
+    /// <summary>
+    /// 정적 필드의 읽기 전용 표시(initonly)를 지운 이미지. JIT는 초기화가 끝난 읽기 전용 정적 필드의 값을 상수로 굳히므로, 엔진이 정적 생성자를 다시 돌려도 코드는 stub이 준 옛 값을 쓴다.
+    /// </summary>
+    public static byte[] Thaw(byte[] image)
+    {
+        using var pe = new PEReader(new MemoryStream(image, writable: false));
+        if (!pe.HasMetadata) return image;
+        var reader = pe.GetMetadataReader();
+        var (start, size) = (pe.PEHeaders.MetadataStartOffset + reader.GetTableMetadataOffset(TableIndex.Field), reader.GetTableRowSize(TableIndex.Field));
+        byte[]? changed = null;
+        foreach (var handle in reader.FieldDefinitions)
+        {
+            var flags = reader.GetFieldDefinition(handle).Attributes;
+            if ((flags & (FieldAttributes.Static | FieldAttributes.InitOnly | FieldAttributes.HasFieldRVA)) != (FieldAttributes.Static | FieldAttributes.InitOnly)) continue;
+            changed ??= [.. image];
+            // Field 표의 첫 칸이 표시 두 바이트다(II.22.15).
+            BinaryPrimitives.WriteUInt16LittleEndian(changed.AsSpan(start + size * (MetadataTokens.GetRowNumber(handle) - 1)), (ushort)(flags & ~FieldAttributes.InitOnly));
+        }
+
+        return changed ?? image;
+    }
+
+    /// <summary>
+    /// Windows 이벤트 로그에 적는 기록기를 늘 꺼진 것으로 바꾼 이미지. 일반 호스트와 ASP.NET Core가 Windows에서 이것을 기본으로 켠다. 막으면 그런 앱은 하나도 증명되지 않고, 두면 틀린 코드가 낸 오류가 사용자의
+    /// 로그에 쌓인다. 모르는 판이면 그대로 둔다: 적으려 할 때 막힌다.
+    /// </summary>
+    public static byte[] Quiet(byte[] image)
+    {
+        using var pe = new PEReader(new MemoryStream(image, writable: false));
+        var reader = pe.GetMetadataReader();
+        var changed = new StubImage(image, pe);
+        var found = false;
+        foreach (var type in reader.TypeDefinitions.Select(reader.GetTypeDefinition).Where(t => reader.StringComparer.Equals(t.Name, "EventLogLogger")))
+            foreach (var method in type.GetMethods().Where(m => reader.StringComparer.Equals(reader.GetMethodDefinition(m).Name, "IsEnabled")))
+            {
+                changed.Replace(method, [0x16, 0x2A], []); // ldc.i4.0, ret
+                found = true;
+            }
+
+        return found ? changed.Build() : image;
+    }
+
     /// <summary>감싼 이미지. 감쌀 호출이 없으면 받은 그대로다. 바꿀 수 없는 이미지면 던진다. <paramref name="part"/>는 이 어셈블리가 맡은 드라이버의 일이다(<see cref="TestTools.Drivers"/>).
     /// <paramref name="web"/>이면 감싸지 않은 ASP.NET Core의 공유 프레임워크에서 돈다.</summary>
-    public static byte[] Wrap(byte[] image, DriverPart part = DriverPart.None, bool web = false)
+    public static byte[] Wrap(byte[] image, DriverPart part = DriverPart.None, bool web = false, Definitions? definitions = null)
     {
         using var pe = new PEReader(new MemoryStream(image, writable: false));
         if (!pe.HasMetadata) return image;
@@ -56,7 +99,7 @@ internal static class DiskProbe
             var start = method.RelativeVirtualAddress + ((image[changed.OffsetOf(method.RelativeVirtualAddress)] & 3) == 2 ? 1 : 12);
             foreach (var (at, operation, token) in Calls(code))
             {
-                if (!wrappers.TryGetValue((operation, token, place), out var wrapper)) wrappers[(operation, token, place)] = wrapper = Wrapper(reader, changed, operation, token, part, web, place, seen);
+                if (!wrappers.TryGetValue((operation, token, place), out var wrapper)) wrappers[(operation, token, place)] = wrapper = Wrapper(reader, changed, operation, token, part, web, place, seen, definitions);
                 if (wrapper is not { } target) continue;
                 // ldftn은 두 바이트이고 감싼 정적 메서드를 그대로 가리킨다. 인스턴스 메서드였으면 대리자가 첫 인자를 묶는다(확장 메서드의 대리자와 같다).
                 // C#은 ldvirtftn 앞에 늘 dup을 둔다. 둘을 같은 길이의 ldftn과 nop으로 바꾼다. 나머지(call, callvirt, newobj)는 한 바이트이고 모두 감싼 메서드의 call이 된다.
@@ -72,7 +115,7 @@ internal static class DiskProbe
         }
 
         // 하나라도 없으면 모르는 판이다. 보통 패키지로 감싸면 소켓을 잇는 자리에서 막힌다.
-        if (part == DriverPart.Postgres && !((string[])[ResultFormat.PostgresOpen, ResultFormat.PostgresSocket, ResultFormat.PostgresName, ResultFormat.PostgresText]).All(seen.Contains)) return Wrap(image, DriverPart.None, web);
+        if (part == DriverPart.Postgres && !((string[])[ResultFormat.PostgresOpen, ResultFormat.PostgresSocket, ResultFormat.PostgresName, ResultFormat.PostgresText]).All(seen.Contains)) return Wrap(image, DriverPart.None, web, definitions);
         return found ? changed.Build() : image;
     }
 
@@ -100,6 +143,19 @@ internal static class DiskProbe
         _ => [],
     };
 
+    /// <summary>다른 코드를 부르는가. 대리자를 부르는 것도 callvirt다.</summary>
+    internal static bool HasCall(byte[] code)
+    {
+        for (var at = 0; at < code.Length;)
+        {
+            var operation = code[at++] is var first && first == 0xFE ? 0xFE00 | code[at++] : first;
+            if (operation is 0x28 or 0x29 or 0x6F or 0x73) return true;
+            at += operation == 0x45 ? 4 + 4 * BitConverter.ToInt32(code, at) : OperandSize(operation);
+        }
+
+        return false;
+    }
+
     /// <summary>본문에서 메서드 토큰을 받는 명령들: 명령의 자리, 명령, 토큰. 앞에 접두사(constrained 등)가 붙은 호출은 뺀다.</summary>
     static IEnumerable<(int At, ILOpCode Operation, int Token)> Calls(byte[] code)
     {
@@ -116,7 +172,7 @@ internal static class DiskProbe
     }
 
     /// <summary>명령 뒤에 오는 인자의 바이트 수(III.1.2). switch(0x45)는 따로 센다.</summary>
-    static int OperandSize(int operation) => operation switch
+    internal static int OperandSize(int operation) => operation switch
     {
         >= 0x0E and <= 0x13 or 0x1F or >= 0x2B and <= 0x37 or 0xDE or 0xFE12 or 0xFE19 => 1,
         >= 0xFE09 and <= 0xFE0E => 2,
@@ -127,7 +183,7 @@ internal static class DiskProbe
     };
 
     /// <summary>그 호출을 감싼 메서드의 토큰. 감쌀 것이 아니면 null.</summary>
-    static int? Wrapper(MetadataReader reader, StubImage image, ILOpCode operation, int token, DriverPart part, bool web, Inside place, HashSet<string> seen)
+    static int? Wrapper(MetadataReader reader, StubImage image, ILOpCode operation, int token, DriverPart part, bool web, Inside place, HashSet<string> seen, Definitions? definitions)
     {
         var (space, owner, name, signatureAt, parent) = ("", "", "", default(BlobHandle), 0);
         var (native, unseen) = (false, false);
@@ -151,7 +207,13 @@ internal static class DiskProbe
                 if (!native && own.Count == 0 && !IsOpen(reader, method.Name)) return null;
                 if (!native && own.Count == 0 && (holder.GetGenericParameters().Count > 0 || operation is ILOpCode.Call)) return null;
                 (space, owner, name, signatureAt, parent) = (reader.GetString(holder.Namespace), reader.GetString(holder.Name), reader.GetString(method.Name), method.Signature, MetadataTokens.GetToken(method.GetDeclaringType()));
-                if (native) name = reader.GetString(reader.GetModuleReference(method.GetImport().Module).Name) + "!" + reader.GetString(method.GetImport().Name);
+                if (native)
+                {
+                    var module = reader.GetString(reader.GetModuleReference(method.GetImport().Module).Name);
+                    if (IsQuestion(module, reader.GetString(method.GetImport().Name))) return null;
+                    name = module + "!" + reader.GetString(method.GetImport().Name);
+                }
+
                 break;
             case { Kind: HandleKind.MethodSpecification } handle:
                 // 대리자를 만드는 MethodInfo.CreateDelegate<T>()만 본다. 형식 인자를 그 자리에 넣은 서명으로 감싼다.
@@ -184,7 +246,6 @@ internal static class DiskProbe
         // C#은 new로 막 만든 객체와 base의 메서드, 기반 생성자를 call로 부른다. 감싼 메서드도 같은 명령으로 부른다. 구조체의 메서드도 call이라, 아는 클래스만 감싼다(아래).
         var direct = instance && operation == ILOpCode.Call;
         if (instance && !creates) arguments.Insert(0, self);
-
         string? NameOf(byte[] argument) => argument[0] is 0x11 or 0x12 && StubBody.Named(argument.AsSpan(1)) is { Kind: HandleKind.TypeReference } named
             ? reader.GetString(reader.GetTypeReference((TypeReferenceHandle)named).Name) : null;
         // Npgsql이 쓰는 소켓은 서버에 붙는 것만이다. 어느 서버인지는 접속을 열 때 보았다.
@@ -199,7 +260,14 @@ internal static class DiskProbe
         // 불러올 경로는 엔진이 정한다. 파일을 읽는 것으로 또 알리면 정한 것이 버려진다.
         foreach (var load in probes.FindAll(p => p is { Index: >= 0, Kind: ResultFormat.OutsideLoad })) probes.RemoveAll(p => p.Index == load.Index && p.Kind != ResultFormat.OutsideLoad);
         if (probes.Count == 0) return null;
+        if (MetadataTokens.EntityHandle(token) is { Kind: HandleKind.MemberReference } used && definitions?.Of(reader, reader.GetMemberReference((MemberReferenceHandle)used)) is var (isStruct, isPublic))
+        {
+            // 상속한 형식에서만 부를 수 있는 것이다. 바깥에 닿는 것은 모두 공개 메서드로 들어가고, 그것은 감싼다.
+            if (!isPublic || (isStruct && instance && !creates)) return null;
+            if (isStruct && creates) self[0] = 0x11;
+        }
 
+        Note($"{space}.{owner}.{name} -> {string.Join(", ", probes.Select(p => p.Kind))}");
         var action = image.TypeSpec([0x15, 0x12, .. StubBody.Coded(image.CoreTypeRef("System", "Action`2")), 2, Text, 0x1C]);
         var invoke = image.MemberRef(action, "Invoke", [This, 2, 0x01, 0x13, 0, 0x13, 1]);
         var data = image.MemberRef(image.CoreTypeRef("System", "AppContext"), "GetData", [0, 1, 0x1C, Text]);
@@ -300,6 +368,13 @@ internal static class DiskProbe
     /// <summary>TypeDef나 TypeRef 토큰을 서명 안의 TypeDefOrRef로(II.23.2.8).</summary>
     static byte[] Coded(int token) => token >>> 24 == 1 ? StubBody.Coded(token) : StubBody.Compressed((token & 0xFFFFFF) << 2);
 
+    /// <summary>
+    /// 화면이 있는지 묻기만 하는 운영 체제의 함수. 콘솔 기록기들(Microsoft.Extensions.Logging.Console, Serilog)이 시작할 때 부르므로, 막으면 일반 호스트를 쓰는 앱이 하나도 증명되지 않는다. stub 실행의 출력은
+    /// 화면이 아니므로 그 답도 늘 같다.
+    /// </summary>
+    static bool IsQuestion(string module, string name) => name is "GetStdHandle" or "GetConsoleMode" or "GetConsoleOutputCP" or "GetConsoleCP" ? Path.GetFileNameWithoutExtension(module).Equals("kernel32", StringComparison.OrdinalIgnoreCase)
+        : name == "isatty" && module.StartsWith("libc", StringComparison.Ordinal);
+
     static bool IsNative(MethodDefinition method) => (method.Attributes & MethodAttributes.PinvokeImpl) != 0 && !method.GetImport().Module.IsNil;
 
     /// <summary>어느 형식의 것이든 데이터베이스 연결을 여는 것일 수 있는 이름. 정말 연결인지는 돌 때 엔진이 본다.</summary>
@@ -328,7 +403,7 @@ internal static class DiskProbe
         or ResultFormat.DiskUnseen or ResultFormat.SqliteOpen or ResultFormat.PostgresText or ResultFormat.OutsideLoad;
 
     /// <summary>엔진이 막을 수 있어야 하는 일인가. 보기만 하는 것은 아니다.</summary>
-    static bool IsGuarded(string kind) => kind is ResultFormat.DiskOwn or ResultFormat.DiskOpen or ResultFormat.DiskRemove or ResultFormat.DiskInto or ResultFormat.OutsideOpen or ResultFormat.OutsideTarget
+    static bool IsGuarded(string kind) => kind.StartsWith(ResultFormat.OutsideWait, StringComparison.Ordinal) || kind is ResultFormat.DiskOwn or ResultFormat.DiskOpen or ResultFormat.DiskRemove or ResultFormat.DiskInto or ResultFormat.OutsideOpen or ResultFormat.OutsideTarget
         or ResultFormat.OutsideInvoke or ResultFormat.OutsideLoad or ResultFormat.OutsideBinder or ResultFormat.OutsideNamed or ResultFormat.SqliteOpen or ResultFormat.SqliteOpened or ResultFormat.SqliteExtensions || kind.StartsWith(ResultFormat.Postgres, StringComparison.Ordinal) || kind.StartsWith(ResultFormat.OutsideBlock, StringComparison.Ordinal);
 
     /// <summary>바깥 상태를 바꿀 수 있는 호출과, 부르기 전에 엔진이 막을지 볼 것. 파일을 쓰고 여는 것은 <see cref="Probes"/>의 own과 open이 함께 알린다.</summary>
@@ -361,8 +436,17 @@ internal static class DiskProbe
         }
 
         var changes = name.StartsWith("Set", StringComparison.Ordinal) || name.StartsWith("set_", StringComparison.Ordinal);
+        // 막지는 않지만 다른 프로세스와 서로 보이는 것. 구현이 도는 동안에는 기다려야 한다(엔진의 Turn).
+        List<(int, string)> Wait(string what) => [(None, ResultFormat.OutsideWait + what)];
         return (space, type) switch
         {
+            ("Microsoft.Win32", "Registry" or "RegistryKey" or "RegistryHive") when !(changes || name.StartsWith("Create", StringComparison.Ordinal) || name.StartsWith("Delete", StringComparison.Ordinal)) => Wait("registry"),
+            ("System.Diagnostics", "Process") when name.StartsWith("GetProcess", StringComparison.Ordinal) => Wait("processes"),
+            ("System.IO.MemoryMappedFiles", "MemoryMappedFile") when name is "CreateNew" or "CreateOrOpen" or "OpenExisting" && texts.Contains(0) => Wait("shared memory"),
+            ("System.IO.Pipes", "NamedPipeServerStream") when name == ".ctor" => Wait("named pipe"),
+            ("System.Net.NetworkInformation", "IPGlobalProperties" or "NetworkInterface" or "NetworkChange") => Wait("network"),
+            ("System.Diagnostics", "EventLog") when name.StartsWith("Get", StringComparison.Ordinal) || name.StartsWith("get_", StringComparison.Ordinal) || name.EndsWith("Exists", StringComparison.Ordinal) => Wait("event log"),
+            (Io, "FileSystemWatcher") => Wait("file system events"),
             (Io, "File") => name switch
             {
                 "Delete" => At(0, remove),
@@ -403,6 +487,7 @@ internal static class DiskProbe
             ("System.Xml.Linq", "XDocument" or "XElement" or "XStreamingElement") when name == "Save" && texts.Count > 0 => At(texts[0], own),
             ("System.Xml", "XmlDocument") when name == "Save" && texts.Count > 0 => At(texts[0], own),
             ("System.Xml", "XmlWriter" or "XmlTextWriter") when name is "Create" or ".ctor" && texts.Contains(0) => At(0, own),
+            ("System", "Environment") when name is "Exit" or "FailFast" => [(None, ResultFormat.OutsideEnd)],
             ("System.Diagnostics", "Process") when name is "Start" or "Kill" => Block(name == "Start" ? "start another process" : "stop another process"),
             ("System.Threading", "Mutex" or "Semaphore" or "EventWaitHandle" or "MutexAcl" or "SemaphoreAcl" or "EventWaitHandleAcl") when texts.Count > 0 && (name is ".ctor" or "Create" || name.EndsWith("OpenExisting", StringComparison.Ordinal)) => At(texts[0], ResultFormat.OutsideNamed),
             ("System.Diagnostics", "EventLog") when name.StartsWith("Write", StringComparison.Ordinal) || name.StartsWith("Delete", StringComparison.Ordinal) || name is "CreateEventSource" or "Clear" or "ModifyOverflowPolicy" or "RegisterDisplayName" || changes && name == "set_MaximumKilobytes"
@@ -410,11 +495,11 @@ internal static class DiskProbe
             ("System.Diagnostics", "EventLogTraceListener") when !instance => Block("change the Windows event log"),
             ("System.Diagnostics", "TextWriterTraceListener" or "DefaultTraceListener" or "XmlWriterTraceListener") when texts.Contains(0) && !instance => At(0, own),
             ("System.Net.Sockets", "Socket") when name is "Connect" or "BeginConnect" => Connect(),
-            ("System.Net.Sockets", "Socket") when name is "Bind" or "Listen" => [(name == "Bind" ? 1 : 0, ResultFormat.OutsideHost), .. Block("listen on a socket")],
+            ("System.Net.Sockets", "Socket") when name is "Bind" or "Listen" => [(0, ResultFormat.OutsideServer), (name == "Bind" ? 1 : 0, ResultFormat.OutsideHost), .. Block("listen on a socket")],
             ("System.Net.Sockets", "Socket") when name is "SendTo" or "BeginSendTo" => Block("send on a socket"),
             ("System.Net.Sockets", "TcpClient") when name is "Connect" or "BeginConnect" || (name == ".ctor" && arguments.Any(a => a[0] is Text or 0x12 or 0x08)) => Connect(),
             ("System.Net.Sockets", "UdpClient") when name is "Connect" or "BeginConnect" or "Send" or "BeginSend" || (name == ".ctor" && arguments.Any(a => a[0] is Text or 0x12 or 0x08)) => Block("send on a socket"),
-            ("System.Net.Sockets", "TcpListener") when name == "Start" => [(0, ResultFormat.OutsideHost), .. Block("listen on a socket")],
+            ("System.Net.Sockets", "TcpListener") when name == "Start" => [(0, ResultFormat.OutsideServer), (0, ResultFormat.OutsideHost), .. Block("listen on a socket"), (After, ResultFormat.OutsideListens)],
             ("System.Net", "HttpListener") when name == "Start" => Block("listen on a socket"),
             ("System.Net", "WebClient" or "WebRequest" or "HttpWebRequest" or "FtpWebRequest") when instance && !name.StartsWith("get_", StringComparison.Ordinal) && !changes => Block("send a web request"),
             ("System.Net.Mail", "SmtpClient") when name.StartsWith("Send", StringComparison.Ordinal) => Block("send mail"),
@@ -451,10 +536,114 @@ internal static class DiskProbe
             ("System.Security.Cryptography.X509Certificates", "X509Store") when name.StartsWith("Add", StringComparison.Ordinal) || name.StartsWith("Remove", StringComparison.Ordinal) => Block("change the certificate store"),
             // 데이터 보호의 키는 사용자 폴더에 있고, 로거는 만들어진 뒤에는 프레임워크 안에서 쓴다.
             (_, "IDeletableKeyManager" or "XmlKeyManager") when name == "DeleteKeys" => Block("delete the data protection keys"),
-            ("Microsoft.Extensions.Logging", _) when name == "AddEventLog" => Block("change the Windows event log"),
             ("Microsoft.Extensions.DependencyInjection", _) when name == "AddW3CLogging" => Block("write W3C log files"),
             _ => [],
         };
+    }
+
+    [ThreadStatic]
+    internal static SortedDictionary<string, int>? Noted;
+
+    static void Note(string what)
+    {
+        if (Noted is not { } noted) return;
+        noted[what] = noted.GetValueOrDefault(what) + 1;
+    }
+
+    // 조사용(시제품): 이름이 같은 멤버를 부르는 메서드와 그것을 부르는 메서드들.
+    public static void Where(string file, string wanted, TextWriter output)
+    {
+        using var pe = new PEReader(File.OpenRead(file));
+        var reader = pe.GetMetadataReader();
+        Dictionary<int, HashSet<int>> callers = [];
+        HashSet<int> found = [];
+        string Name(int row) => reader.GetMethodDefinition(MetadataTokens.MethodDefinitionHandle(row)) is var m ? Outer(reader, m.GetDeclaringType()) + "::" + reader.GetString(reader.GetTypeDefinition(m.GetDeclaringType()).Name) + "." + reader.GetString(m.Name) : "";
+        foreach (var handle in reader.MethodDefinitions)
+        {
+            var method = reader.GetMethodDefinition(handle);
+            if (method.RelativeVirtualAddress == 0) continue;
+            var row = MetadataTokens.GetRowNumber(handle);
+            foreach (var (_, _, token) in Calls(pe.GetMethodBody(method.RelativeVirtualAddress).GetILBytes()!))
+            {
+                var called = MetadataTokens.EntityHandle(token);
+                if (called.Kind == HandleKind.MethodSpecification) called = reader.GetMethodSpecification((MethodSpecificationHandle)called).Method;
+                if (called.Kind == HandleKind.MemberReference && reader.GetMemberReference((MemberReferenceHandle)called) is var member && reader.StringComparer.Equals(member.Name, wanted)) found.Add(row);
+                if (called.Kind != HandleKind.MethodDefinition) continue;
+                if (!callers.TryGetValue(MetadataTokens.GetRowNumber(called), out var set)) callers[MetadataTokens.GetRowNumber(called)] = set = [];
+                set.Add(row);
+            }
+        }
+
+        foreach (var start in found)
+        {
+            output.WriteLine(Name(start));
+            HashSet<int> seen = [start];
+            for (Queue<(int, int)> left = new([(start, 1)]); left.TryDequeue(out var next);)
+                foreach (var caller in callers.GetValueOrDefault(next.Item1) ?? [])
+                    if (seen.Add(caller))
+                    {
+                        output.WriteLine(new string(' ', next.Item2 * 2) + "<- " + Name(caller));
+                        left.Enqueue((caller, next.Item2 + 1));
+                    }
+        }
+    }
+
+    // 조사용(시제품): 감쌀 규칙이 고르지만 감쌀 수 없는 멤버.
+    public static void Unwrappable(string folder, TextWriter output)
+    {
+        foreach (var file in Directory.EnumerateFiles(folder, "*.dll").Order(StringComparer.Ordinal))
+        {
+            using var pe = new PEReader(File.OpenRead(file));
+            if (!pe.HasMetadata) continue;
+            var reader = pe.GetMetadataReader();
+            foreach (var type in reader.TypeDefinitions.Select(reader.GetTypeDefinition))
+            {
+                if ((type.Attributes & TypeAttributes.VisibilityMask) != TypeAttributes.Public) continue;
+                var (space, name) = (reader.GetString(type.Namespace), reader.GetString(type.Name));
+                var web = !space.StartsWith("Microsoft.Extensions.Logging", StringComparison.Ordinal) && (space.StartsWith("Microsoft.AspNetCore", StringComparison.Ordinal) || space.StartsWith("Microsoft.Extensions", StringComparison.Ordinal));
+                if (!web && !Readers.Any(r => space == r || space.StartsWith(r + ".", StringComparison.Ordinal)) && !(space == "System" && name is "Environment" or "Activator" or "Type" or "Delegate")) continue;
+                var based = type.BaseType.IsNil ? "" : type.BaseType.Kind switch { HandleKind.TypeReference => reader.GetString(reader.GetTypeReference((TypeReferenceHandle)type.BaseType).Name), HandleKind.TypeDefinition => reader.GetString(reader.GetTypeDefinition((TypeDefinitionHandle)type.BaseType).Name), _ => "" };
+                var value = based == "ValueType";
+                if (type.GetGenericParameters().Count > 0) continue;
+                foreach (var method in type.GetMethods().Select(reader.GetMethodDefinition))
+                {
+                    var access = method.Attributes & MethodAttributes.MemberAccessMask;
+                    var hidden = access is MethodAttributes.Family or MethodAttributes.FamORAssem;
+                    if (access != MethodAttributes.Public && !hidden) continue;
+                    if (!hidden && !value) continue;
+                    var signature = reader.GetBlobBytes(method.Signature);
+                    if (signature[0] is not (0 or This)) continue;
+                    var instance = signature[0] == This;
+                    var at = 1;
+                    var count = StubBody.Number(signature, ref at);
+                    var returns = Next(signature, ref at);
+                    List<byte[]> arguments = [.. Enumerable.Range(0, count).Select(_ => Next(signature, ref at))];
+                    var called = reader.GetString(method.Name);
+                    if (called == ".cctor") continue;
+                    var self = MetadataTokens.GetToken(type.GetMethods().Count > 0 ? method.GetDeclaringType() : default);
+                    string? NameOf(byte[] a) => a[0] is 0x11 or 0x12 ? StubBody.Named(a.AsSpan(1)) switch { { Kind: HandleKind.TypeReference } r => reader.GetString(reader.GetTypeReference((TypeReferenceHandle)r).Name), { Kind: HandleKind.TypeDefinition } d => reader.GetString(reader.GetTypeDefinition((TypeDefinitionHandle)d).Name), _ => null } : null;
+                    foreach (var (creates, virtually) in called == ".ctor" ? ((bool, bool)[])[(value, false), (false, false)] : instance && !value ? [(false, false), (false, true)] : [(false, false)])
+                    {
+                        List<byte[]> given = [.. arguments];
+                        if (instance && !creates) given.Insert(0, [0x12, .. Coded(self)]);
+                        var direct = instance && !creates && !virtually;
+                        List<(int Index, string Kind)> probes;
+                        try
+                        {
+                            probes = [.. Reaches(space, name, called, instance && !creates && called != ".ctor", returns is not [0x01], given, NameOf, DriverPart.None),
+                                .. direct && space != Io ? [] : Probes(space, name, called, instance && !creates && called != ".ctor", given, NameOf)];
+                            if (web && !direct) probes.AddRange(Enumerable.Range(0, given.Count).Where(i => given[i][0] == Text || NameOf(given[i]) is "FileInfo" or "DirectoryInfo" or "FileSystemInfo").Select(i => (i, ResultFormat.DiskUnseen)));
+                        }
+                        catch (ArgumentOutOfRangeException)
+                        {
+                            probes = [(None, "?")];
+                        }
+
+                        if (probes.Count > 0) output.WriteLine($"{(value ? "struct" : "class")} {(creates ? "new" : direct ? "base/call" : virtually ? "callvirt" : "static")} {access} {space}.{name}.{called}({string.Join(", ", given.Select(g => NameOf(g) ?? "0x" + g[0].ToString("X2", System.Globalization.CultureInfo.InvariantCulture)))}) -> {string.Join(", ", probes)}");
+                    }
+                }
+            }
+        }
     }
 
     /// <summary>서명의 다음 형식 하나를 수식자까지 그대로.</summary>

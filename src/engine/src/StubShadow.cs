@@ -71,6 +71,9 @@ internal static class StubShadow
 
     public static bool IsOn => entries.Length > 0;
 
+    /// <summary>링크를 푼 그 경로가 이 호스트의 사본으로 가는가.</summary>
+    public static bool Sends(string path) => entries.Length > 0 && EntryOf(path) is not null;
+
     /// <summary>그 경로를 보내는 것. 겹치면 가장 위의 것이다.</summary>
     static Entry? EntryOf(string path) => entries.Where(entry => entry.Has(path)).MinBy(entry => entry.Path.Length);
 
@@ -80,7 +83,7 @@ internal static class StubShadow
         var view = Array.FindIndex(views, view => OutsideGuard.IsIn(path, view));
         var entry = EntryOf(path)?.Path;
         var from = view >= 0 ? views[view] : entry!;
-        var name = view >= 0 ? "v" + view.ToString(CultureInfo.InvariantCulture) : Array.FindIndex(entries, e => e.Path == entry).ToString(CultureInfo.InvariantCulture);
+        var name = (world > 0 ? "w" + world.ToString(CultureInfo.InvariantCulture) + "-" : "") + (view >= 0 ? "v" + view.ToString(CultureInfo.InvariantCulture) : Array.FindIndex(entries, e => e.Path == entry).ToString(CultureInfo.InvariantCulture));
         return Path.Combine(root!, name, Path.GetFileName(from) is { Length: > 0 } last ? last : "root") + path[from.Length..];
     }
 
@@ -90,6 +93,32 @@ internal static class StubShadow
         if (EntryOf(path) is not { } entry) return null;
         Use(entry);
         return Place(path);
+    }
+
+    static int world;
+    static volatile bool shifted;
+
+    /// <summary>지난번에 물은 뒤로, 이미 쓰던 자리를 담은 더 위의 폴더를 보내게 되었는가. 그러면 앞에 쓴 것이 그 세계에서 보이지 않는다.</summary>
+    public static bool TakeShift()
+    {
+        if (!shifted) return false;
+        shifted = false;
+        return true;
+    }
+
+    /// <summary>시제품(성능): 이 호스트가 고친 것을 버리고 처음 내용에서 다시 시작한다. 앞의 것은 아직 열려 있을 수 있으므로 지우지 않고 새 자리에 놓는다. 이 호스트의 임시 폴더도 새것이다.</summary>
+    public static void Renew()
+    {
+        lock (Gate)
+        {
+            world++;
+            Used.Clear();
+            Built.Clear();
+        }
+
+        if (Environment.GetEnvironmentVariable("PM_OWNTMP") is not { Length: > 0 } own) return;
+        var folder = Directory.CreateDirectory(Path.Combine(own, "w" + world.ToString(CultureInfo.InvariantCulture))).FullName;
+        foreach (var name in OperatingSystem.IsWindows() ? (string[])["TEMP", "TMP"] : ["TMPDIR"]) Environment.SetEnvironmentVariable(name, OperatingSystem.IsWindows() ? folder : folder + "/");
     }
 
     /// <summary>처음 닿을 때 시작할 내용을 놓는다. 놓지 못하면 막는다: 반쯤 놓인 것을 읽게 할 수 없다.</summary>
@@ -105,6 +134,8 @@ internal static class StubShadow
                 var place = Place(entry.Path);
                 Directory.CreateDirectory(Path.GetDirectoryName(place)!);
                 if (entry.Source is { } source) FolderCopy.Make(source, place);
+                // 이 명령 전부터 있던 폴더다. 안의 것은 모두 구현 실행이 썼으므로 그때는 비어 있었다.
+                else if (Directory.Exists(entry.Path) && !DiskTrace.IsBorn(entry.Path)) Directory.CreateDirectory(place);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
             {
@@ -313,6 +344,20 @@ internal static class StubShadow
     public static bool Ask(string path)
     {
         if (!notes || Candidate(path) is not { } found) return false;
+        // 문이 있는 호스트는 구현 실행이 끝난 뒤에야 여기에 닿으므로, 처음 닿는 때부터 보내면 늘 보낸 것과 같다. 도중에 더 위의 폴더를 보내게 되면 그 세계는 어긋나지만, 원래 제품과 마지막의 켬은 새 세계에서 돈다.
+        if (Turn.Exists)
+        {
+            if (StubAllowed.RootOf(found) is not null) return false;
+            lock (Gate)
+                if (!entries.Any(entry => Paths.Equals(entry.Path, found)))
+                {
+                    if (Used.Any(used => used.Length > found.Length && OutsideGuard.IsIn(used, found))) shifted = true;
+                    entries = [.. entries, new(found, null)];
+                }
+
+            return true;
+        }
+
         OutsideGuard.Record(new(StubRun.CurrentId, "", path, false, found));
         if (!finds) return false;
         // 허락한 폴더의 내용은 CLI가 베껴 두어야 보낼 수 있다.

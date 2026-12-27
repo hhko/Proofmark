@@ -48,7 +48,13 @@ internal sealed class TestHosts : IDisposable
     readonly ConcurrentQueue<string> problems = [];
     readonly Task listening;
 
-    public TestHosts() => listening = Listen();
+    readonly Action<string, TestHost>? arrived;
+
+    public TestHosts(Action<string, TestHost>? arrived = null)
+    {
+        this.arrived = arrived;
+        listening = Listen();
+    }
 
     public string Pipe { get; } = NewPipe();
 
@@ -110,7 +116,9 @@ internal sealed class TestHosts : IDisposable
                 }
 
                 var host = TestHost.Read(notice.RootElement);
-                var known = hosts.GetOrAdd(notice.RootElement.GetProperty("host").GetString()!, host);
+                var name = notice.RootElement.GetProperty("host").GetString()!;
+                var known = hosts.GetOrAdd(name, host);
+                if (ReferenceEquals(known, host)) arrived?.Invoke(name, host);
                 foreach (var (run, assembly) in host.Runs) known.Runs.TryAdd(run, assembly);
             }
         }

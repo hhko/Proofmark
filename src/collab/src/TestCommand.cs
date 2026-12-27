@@ -40,6 +40,12 @@ internal static class TestCommand
     {
         if (TestRunner.Refuse(stderr)) return ExitCodes.Usage;
         if (RefusedArguments.Refuse(options, stderr)) return ExitCodes.Usage;
+        // 초안(#275): 새 방법의 부분마다 끄고 켜며 견주던 스위치다. 정한 것만 켠다. 방법을 확정하면 스위치와 옛 길을 함께 지운다.
+        foreach (var part in (string[])["NOORIG", "ANSWER", "FAN", "PAR", "EARLY", "TMP", "GATE", "LOW", "FINAL", "FACES", "ONLY"])
+        {
+            if (Environment.GetEnvironmentVariable("PM_" + part) is null) Environment.SetEnvironmentVariable("PM_" + part, "1");
+        }
+
         var session = Guid.NewGuid().ToString("N");
         var temporary = options.Results is null;
         var results = temporary ? Path.Combine(Path.GetTempPath(), "proofmark-" + session) : Path.GetFullPath(options.Results!);
@@ -51,15 +57,22 @@ internal static class TestCommand
             var left = StubWorkspace.SweepAbandoned(stderr, project);
             stderr.Write($"proofmark: session {session}; results in {results}.\n");
             using var build = options.Built ? null : new ThisBuild(session);
-            using var hosts = new TestHosts();
+            var runner = new StubRuns(session, results, workspace, project, left, options.TestArgs, TimeSpan.Zero, stderr);
+            using var early = runner;
+            using var hosts = new TestHosts(runner.Foresee);
             var clock = Stopwatch.StartNew();
+            runner.Mark("test-start");
             var testExit = DotnetTest(options, build, session, results, hosts.Pipe, stderr);
             var took = clock.Elapsed;
+            runner.Mark("test-end");
             try
             {
                 var (ran, unknown) = hosts.Finish();
                 foreach (var problem in unknown) stderr.Write($"proofmark: a test host did not say how it was started, so its properties get no stub: {problem}\n");
-                new StubRuns(session, results, workspace, project, left, options.TestArgs, took, stderr).Run(ran);
+                runner.Took(took);
+                runner.Mark("finished-listening");
+                runner.Run(ran);
+                runner.Mark("stubs-end");
                 Seal(results, session);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
@@ -73,6 +86,7 @@ internal static class TestCommand
             var current = problems.Count == 0;
             if (!current) stderr.Write("proofmark: this run cannot be tied to the current source, so no property is proven.\n");
             var reportExit = Report.Run(new(results, project, options.Record, options.Retrofit, Gates: true, Session: session, Proves: current, Rejudged: false), stdout, stderr);
+            runner.Mark("reported");
             if (testExit is 0 or ZeroTests || reportExit is not (ExitCodes.Passed or ExitCodes.Remaining)) return reportExit;
             stderr.Write(string.Create(CultureInfo.InvariantCulture, $"proofmark: dotnet test exited with {testExit}, so this run failed. See its output above.\n"));
             return ExitCodes.Failed;

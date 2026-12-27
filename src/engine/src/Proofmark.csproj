@@ -4,7 +4,7 @@
     이유는 ADR 0021과 ADR 0025의 패키지 항목.
     AOT와 트리밍 호환(IsAotCompatible)이고, 그 분석기 경고는 Directory.Build.props의 TreatWarningsAsErrors로 빌드 오류가 된다.
   -->
-  <PropertyGroup>
+  <PropertyGroup><AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IsAotCompatible>true</IsAotCompatible>
     <IsPackable>true</IsPackable>
     <PackageId>Proofmark</PackageId>

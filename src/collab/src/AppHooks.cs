@@ -40,6 +40,9 @@ internal sealed class AppHooks
     /// <summary>출력 폴더 밖의 훅. 앱이 아니라 컴퓨터에 건 도구일 때가 많다.</summary>
     public List<string> Outside { get; } = [];
 
+    /// <summary>앱이 시작 훅을 껐다. 사본에서는 우리 훅만 돈다.</summary>
+    public bool Off { get; private set; }
+
     /// <summary>밖의 훅을 빼고 돌린다.</summary>
     public bool WithoutOutside { get; set; }
 
@@ -68,9 +71,11 @@ internal sealed class AppHooks
     public static AppHooks Of(TestHost host)
     {
         AppHooks hooks = new(host);
-        if (Configured(host) is not (var configured, false)) return hooks;
+        if (Configured(host) is not (var configured, var off)) return hooks;
         var given = host.Environment.GetValueOrDefault(StartupHook.HooksVariable);
-        if (configured is not null) hooks.Configs.AddRange(ConfigsOf(host).Select(file => (Path.GetFileName(file), WithoutHooks(file))).Where(c => c.Item2 is not null).Select(c => (c.Item1, c.Item2!)));
+        if (off || configured is not null) hooks.Configs.AddRange(ConfigsOf(host).Select(file => (Path.GetFileName(file), WithoutHooks(file))).Where(c => c.Item2 is not null).Select(c => (c.Item1, c.Item2!)));
+        hooks.Off = off;
+        if (off) return hooks;
         foreach (var entry in ((string?[])[given, configured]).OfType<string>().SelectMany(list => list.Split(Path.PathSeparator)).Where(entry => entry.Length > 0)) hooks.Add(entry);
         return hooks;
     }
@@ -120,7 +125,8 @@ internal sealed class AppHooks
     static byte[]? WithoutHooks(string file)
     {
         var config = JsonNode.Parse(File.ReadAllBytes(file), documentOptions: Lenient)!;
-        return config["runtimeOptions"]?["configProperties"]?.AsObject().Remove(Property) == true ? Encoding.UTF8.GetBytes(config.ToJsonString()) : null;
+        var properties = config["runtimeOptions"]?["configProperties"]?.AsObject();
+        return properties?.Remove(Property) == true | properties?.Remove("System.StartupHookProvider.IsSupported") == true ? Encoding.UTF8.GetBytes(config.ToJsonString()) : null;
     }
 
     static List<string> ConfigsOf(TestHost host)

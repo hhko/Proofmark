@@ -31,7 +31,7 @@ internal sealed class AppImage : IDisposable
     public sealed record Part(byte[] Hash, byte[]? Bytes, DateTime Written, bool IsReadOnly);
 
     /// <summary>실행에 쓰이는 파일의 확장자. 테스트가 쓰는 자료 파일은 들지 않는다.</summary>
-    static readonly string[] Code = [".dll", ".exe", ".so", ".dylib", ".deps.json", ".runtimeconfig.json"];
+    static readonly string[] Code = [".dll", ".exe", ".so", ".dylib", ".deps.json", ".runtimeconfig.json", ".runtimeconfig.dev.json"];
 
     public static bool IsCode(string name) => Code.Any(end => name.EndsWith(end, StringComparison.OrdinalIgnoreCase));
 
@@ -62,10 +62,10 @@ internal sealed class AppImage : IDisposable
     public string Holders => Folder + ".hosts";
 
     /// <summary>쓸 수 없으면 null: 다른 명령이 쓰는 중이거나, 끊긴 명령의 호스트가 남았거나, 자리가 프로젝트 폴더 바로 아래라 빌드가 소스로 여길 수 있다.</summary>
-    public static AppImage? Open(string output)
+    public static AppImage? Open(string output, string name = "image")
     {
         output = Path.TrimEndingDirectorySeparator(output);
-        var folder = output + ResultFormat.CopyMark + "image";
+        var folder = output + ResultFormat.CopyMark + name;
         FileStream? gate = null;
         try
         {
@@ -109,6 +109,7 @@ internal sealed class AppImage : IDisposable
             if (!want.Files.ContainsKey(name)) Remove(found.Info);
         foreach (var name in folders.Where(f => !want.Folders.Contains(f)).OrderByDescending(f => f.Length)) Directory.Delete(Path.Combine(Folder, name));
         foreach (var name in want.Folders) Directory.CreateDirectory(Path.Combine(Folder, name));
+        ConcurrentDictionary<string, Part> moved = [with(Names)];
         Parallel.ForEach(want.Files, entry =>
         {
             var (name, part) = entry;
@@ -134,12 +135,15 @@ internal sealed class AppImage : IDisposable
             {
                 FolderCopy.CopyShared(Path.Combine(output, name), path);
                 File.SetAttributes(path, File.GetAttributes(path) & ~FileAttributes.ReadOnly);
-                if (!HashOf(path).AsSpan().SequenceEqual(part.Hash)) throw new IOException($"{Path.Combine(output, name)} changed while it was being copied.");
+                // 구현의 테스트가 함께 돌며 자료 파일(로그)에 쓰고 있을 수 있다. 복사된 것이 이 호스트의 처음 상태다: 틀린 코드도 맞는 코드도 같은 것을 본다.
+                if (HashOf(path) is var copied && !copied.AsSpan().SequenceEqual(part.Hash))
+                    moved[name] = !IsCode(name) ? part with { Hash = copied } : throw new IOException($"{Path.Combine(output, name)} changed while it was being copied.");
             }
 
             File.SetLastWriteTimeUtc(path, part.Written);
             if (part.IsReadOnly) File.SetAttributes(path, File.GetAttributes(path) | FileAttributes.ReadOnly);
         });
+        if (!moved.IsEmpty) want = want.With(moved);
         current = want;
         if (Lock.Take(Folder, want, started) is { } changed) throw new IOException($"{changed} was changed while the copy was being prepared.");
         return same;

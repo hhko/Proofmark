@@ -57,6 +57,13 @@ internal sealed class ReadResults(string folder)
     /// <summary>마지막으로 읽을 때 읽지 못한 파일과 그 까닭. 다른 호스트가 막 만드는 중이면 곧 읽힌다.</summary>
     public Dictionary<string, string> Unread { get; } = [with(StringComparer.Ordinal)];
 
+    /// <summary>지운 파일. 같은 이름으로 다시 생기면 처음부터 읽는다.</summary>
+    public void Forget(string name)
+    {
+        outcomes.Remove(name);
+        logs.Remove(name);
+    }
+
     public PropertyOutcome? Known(string name) => outcomes.GetValueOrDefault(name);
 
     public void Keep(string name, PropertyOutcome outcome) => outcomes[name] = outcome;

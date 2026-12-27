@@ -108,7 +108,30 @@ public static class Prop
     {
         ArgumentNullException.ThrowIfNull(body);
         if (StubRun.Skips(propertyId)) return;
+        if (Reruns.Active)
+        {
+            if (Reruns.Of(propertyId) is not { } again) return;
+            var drawn = again.Again();
+            var back = again.Isolate();
+            var failure = Invoke(body, drawn);
+            again.Noted(back?.Invoke() is { } late ? failure ?? late : failure);
+            return;
+        }
+
+        if (Later.Active && !Later.IsFresh(propertyId))
+        {
+            if (Later.Of(propertyId) is not { } late || !late.Take()) return;
+            var before = StubRun.Enter(propertyId);
+            while (late.GoesOn) Replay(late, body);
+            StubRun.Leave(before);
+            late.Release();
+            return;
+        }
+
+        var turn = Later.TakesTurn;
+        if (turn) Later.TakeTurn();
         var run = PropertyRun.Start(propertyId, options, owner);
+        run.Test = owner;
         var outer = StubRun.Enter(propertyId);
         try
         {
@@ -119,7 +142,7 @@ public static class Prop
                 Exception? error;
                 try
                 {
-                    error = Invoke(body, drawer);
+                    error = Endless.Run(() => Invoke(body, drawer), Endless.First);
                 }
                 finally
                 {
@@ -129,15 +152,75 @@ public static class Prop
 
                 var unthrown = rejoin?.Invoke();
                 if (run.Settle(error ?? unthrown, watch, cancelled: false) is { } failure) throw failure;
+                if (run.Defers)
+                {
+                    if (Later.RepeatsHere(run)) while (run.GoesOn) Replay(run, body);
+                    throw run.Defer();
+                }
+
+                if (run.Fans && run.Fan(drawn => Invoke(body, drawn)) is { } apart) throw apart;
             }
         }
         finally
         {
             Refutations.EndCase();
             StubRun.Leave(outer);
+            if (turn) Later.EndTurn();
         }
 
         run.Finish();
+    }
+
+    /// <summary>처음 실패한 사례를 한 번 더 돌리고, 바라던 끝인지 적는다(<see cref="Later"/>).</summary>
+    static void Replay(PropertyRun late, Action<Drawer> body)
+    {
+        var drawn = late.Again();
+        var back = late.Isolate();
+        var seen = AsyncVoidWatch.Enter();
+        Exception? ended;
+        try
+        {
+            ended = Endless.Run(() => Invoke(body, drawn), Later.Most(late));
+        }
+        finally
+        {
+            seen.Exit();
+            seen.Detach();
+        }
+
+        late.End(ended ?? back?.Invoke(), seen);
+        Refutations.EndCase();
+    }
+
+    /// <inheritdoc cref="Replay"/>
+    static async Task ReplayAsync(PropertyRun late, Func<Drawer, CancellationToken, Task> body, CancellationToken cancellationToken)
+    {
+        var drawn = late.Again();
+        var back = late.Isolate();
+        var seen = AsyncVoidWatch.Enter(AsyncVoidWatch.OriginalOf(SynchronizationContext.Current));
+        Exception? ended = null;
+        try
+        {
+            Task pending;
+            try
+            {
+                pending = Endless.Start(() => body(drawn, cancellationToken), Later.Most(late));
+            }
+            finally
+            {
+                seen.Exit();
+            }
+
+            await Endless.Within(pending, Later.Most(late)).ConfigureAwait(false);
+        }
+        catch (Exception cause)
+        {
+            ended = cause;
+        }
+
+        seen.Detach();
+        late.End(ended ?? back?.Invoke(), seen);
+        Refutations.EndCase();
     }
 
     [StackTraceHidden]
@@ -145,7 +228,38 @@ public static class Prop
     {
         ArgumentNullException.ThrowIfNull(body);
         if (StubRun.Skips(propertyId)) return;
+        if (Reruns.Active)
+        {
+            if (Reruns.Of(propertyId) is not { } again) return;
+            Exception? failure = null;
+            var back = again.Isolate();
+            try
+            {
+                await body(again.Again(), cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception cause)
+            {
+                failure = cause;
+            }
+
+            again.Noted(back?.Invoke() is { } late ? failure ?? late : failure);
+            return;
+        }
+
+        if (Later.Active && !Later.IsFresh(propertyId))
+        {
+            if (Later.Of(propertyId) is not { } late || !late.Take()) return;
+            using var taken = late;
+            StubRun.Enter(propertyId);
+            while (late.GoesOn) await ReplayAsync(late, body, cancellationToken).ConfigureAwait(false);
+            StubRun.Ended(StubRun.Sight);
+            return;
+        }
+
+        var turn = Later.TakesTurn;
+        if (turn) await Later.TakeTurnAsync().ConfigureAwait(false);
         var run = PropertyRun.Start(propertyId, options, owner);
+        run.Test = owner;
         // async 메서드 안의 AsyncLocal은 부른 쪽으로 나가지 않으므로 되돌리지 않는다.
         StubRun.Enter(propertyId);
         // 본문의 await가 돌아갈 부른 쪽 문맥(Q435). 엔진 자신은 사례 사이에 그 문맥으로 돌아오지 않는다. 부른 쪽이 단일 스레드 문맥에서
@@ -167,14 +281,14 @@ public static class Prop
                     Task pending;
                     try
                     {
-                        pending = body(drawer, cancellationToken);
+                        pending = Endless.Start(() => body(drawer, cancellationToken), Endless.First);
                     }
                     finally
                     {
                         watch.Exit();
                     }
 
-                    await pending.ConfigureAwait(false);
+                    await Endless.Within(pending, Endless.First).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
@@ -191,6 +305,24 @@ public static class Prop
                 watch.Detach();
                 var unthrown = rejoin?.Invoke();
                 if (run.Settle(error ?? unthrown, watch, cancellationToken.IsCancellationRequested) is { } failure) throw failure;
+                if (run.Defers)
+                {
+                    if (Later.RepeatsHere(run)) while (run.GoesOn) await ReplayAsync(run, body, cancellationToken).ConfigureAwait(false);
+                    throw run.Defer();
+                }
+
+                if (run.Fans && run.Fan(drawn =>
+                {
+                    try
+                    {
+                        body(drawn, cancellationToken).GetAwaiter().GetResult();
+                        return null;
+                    }
+                    catch (Exception cause)
+                    {
+                        return cause;
+                    }
+                }) is { } apart) throw apart;
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -204,6 +336,8 @@ public static class Prop
         finally
         {
             Refutations.EndCase();
+            StubRun.Ended(StubRun.Sight);
+            if (turn) Later.EndTurn();
         }
 
         run.Finish();
@@ -252,8 +386,17 @@ public static class Prop
 /// 보일 실패는 마지막에 같은 값으로 한 번 더 돌린다(Q484). 다시 실패하지 않으면 결과가 뽑지 않은 것에 달렸다는 뜻이다. 테스트는 그대로 실패하지만
 /// 메시지와 결과에 그렇게 적고 red로 세지 않는다. 반복도 <see cref="TryNextCase"/>가 내는 사례이므로 동기와 async가 다른 사례와 똑같이 돌린다.
 /// </summary>
-internal sealed class PropertyRun
+internal sealed class PropertyRun : IDisposable
 {
+    int taken;
+
+    /// <summary>되풀이는 한 번에 한 자리에서만 한다. 프레임워크가 같은 메서드를 나란히 부를 수 있다. 얻지 못하면 거짓이다.</summary>
+    public bool Take() => Interlocked.Exchange(ref taken, 1) == 0;
+
+    public void Release() => Volatile.Write(ref taken, 0);
+
+    void IDisposable.Dispose() => Release();
+
     /// <summary>검사할 사례 하나를 얻으려고 버릴 수 있는 사례의 배수. 값은 가설이다.</summary>
     const int AttemptsPerExample = 10;
 
@@ -282,6 +425,19 @@ internal sealed class PropertyRun
     // 찾은 실패와 그 축소. failureType이 null이면 아직 실패가 없다. shrinker는 탐색한 실패에만 있다. repeating이면 지금 사례가 반복이다.
     CaseShrinker? shrinker;
     bool repeating;
+
+    // 시제품(#268)
+    bool[]? order;
+    BodySwitch.Group? group;
+    int trial = -1;
+    bool fanned, tried;
+    /// <summary>0 본문을 통째로 바꾸는 stub(견줄 때만), 1 답만 바꾸는 켬, 2 답이 없는 메서드는 아무 일도 하지 않는 켬.</summary>
+    int stage = BodySwitch.Answers ? 1 : 0;
+    readonly System.Runtime.CompilerServices.StrongBox<bool> calls = new();
+    public bool Silent => BodySwitch.Silent(calls);
+    ulong failedSeed;
+    ulong currentSeed;
+    long began;
     int failedCase;
     Type? failureType;
     bool failureFromGenerator;
@@ -382,7 +538,19 @@ internal sealed class PropertyRun
     /// </summary>
     public bool TryNextCase(out Drawer drawer)
     {
-        if (HasFailure)
+        if (HasFailure && onStub && BodySwitch.Has)
+        {
+            caseIsReplay = false;
+            if (order is null)
+            {
+                group = BodySwitch.Group.Join(Took, fanned && BodySwitch.Pairs ? 2 : BodySwitch.Group.Count(examples, Took), false, stage) ?? throw Unmoved("Busy");
+                order = group.Order;
+            }
+
+            trial++;
+            source = ChoiceSource.Random(failedSeed);
+        }
+        else if (HasFailure)
         {
             caseIsReplay = false;
             if (shrinker is not null && shrinker.TryNext(out var candidate))
@@ -417,8 +585,13 @@ internal sealed class PropertyRun
             caseIndex = attempts++;
             var caseSeed = new SplitMix64(Seed ^ ((ulong)caseIndex * 0x9E3779B97F4A7C15UL)).Next();
             source = ChoiceSource.Random(caseSeed);
+            currentSeed = caseSeed;
         }
 
+        if (onStub && order is null) BodySwitch.EnterCase(attempts <= 1);
+        if (onStub) BodySwitch.Begin(calls);
+
+        began = System.Diagnostics.Stopwatch.GetTimestamp() - StubRun.WaitedBy(PropertyId);
         shown = [];
         observed = Refutations.BeginCase();
         drawer = this.drawer = new Drawer(source, ChoiceSource.MainLane, shown);
@@ -441,6 +614,29 @@ internal sealed class PropertyRun
     /// </summary>
     public PropertyFailedException? Settle(Exception? error, AsyncVoidWatch watch, bool cancelled)
     {
+        if (order is not null)
+        {
+            var off = order[trial];
+            var fits = off ? error is null && !watch.Started : !watch.Started && FailedAgain(error);
+            var last = trial == order.Length - 1;
+            group!.Next(leave: !fits);
+            if (!fits && stage == 1 && Silent)
+            {
+                BodySwitch.Log($"answer {PropertyId} NO {(off ? "o" : "s")}{(error is null ? "P" : "F")} at {trial} {error?.GetType().Name}\n");
+                (stage, order, group, trial) = (2, null, null, -1);
+                BodySwitch.Reenter();
+                return null;
+            }
+
+            if (last) BodySwitch.Log($"{(stage == 1 ? "answer" : "stub")} {PropertyId} OK\n");
+            if (!fits) BodySwitch.Log($"end{stage} {PropertyId} NO {(off ? "o" : "s")}{(error is null ? "P" : "F")} at {trial}\n");
+            if (!fits) return Unmoved(off ? "FailsOnBoth" : error is null ? "PassesOnStub" : "FailsDifferently");
+            return last ? Conclude(true) : null;
+        }
+
+        // 실패한 사례는 모이는 곳에 들어갈 때 끝난 것으로 센다. 여기서 세면 함께 실패한 이웃을 기다리지 않고 먼저 되돌린다.
+        var joins = onStub && BodySwitch.Has && !watch.Started && !repeating && error is not (null or DiscardedCaseException);
+        if (onStub && !joins) BodySwitch.LeaveCase();
         if (watch.Started) return Failed(AsyncVoidWatch.Failure(error));
         // 취소된 반복이 다른 방식으로 끝났으면 취소 때문일 수 있으므로, 다시 실패하지 않았다고 말하지 않는다.
         if (repeating) return Conclude(FailedAgain(error) ? true : cancelled ? null : false);
@@ -480,6 +676,8 @@ internal sealed class PropertyRun
         failureType = cause.GetType();
         failureFromGenerator = FromGenerator(cause);
         first = best = Current(cause);
+        failedSeed = currentSeed;
+        Took = System.Diagnostics.Stopwatch.GetElapsedTime(began, System.Diagnostics.Stopwatch.GetTimestamp() - StubRun.WaitedBy(PropertyId));
         // stub 실행(#226)은 거부했는지만 묻는다. 줄인 반례를 아무도 보지 않으므로 줄이지 않고, 다시 실패하는지만 한 번 본다.
         if (!caseIsReplay && !onStub) shrinker = new CaseShrinker(source!.Trial(ChoiceSource.MainLane));
     }
@@ -622,6 +820,12 @@ internal sealed class PropertyRun
     {
         if (passed > 0)
         {
+            if (Later.Holds && onStub)
+            {
+                Later.Pass(this, () => RecordQuietly(new(PropertyId, PropertyResult.Passed, Stale: stale, Seed: RecordedSeed, CodeHash: codeHash)));
+                return;
+            }
+
             Record(new(PropertyId, PropertyResult.Passed, Stale: stale, Seed: RecordedSeed, CodeHash: codeHash));
             return;
         }
@@ -663,6 +867,170 @@ internal sealed class PropertyRun
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
         }
+    }
+
+    /// <summary>시제품(#268): 본문이 일으켰다고 볼 수 없는 실패.</summary>
+    public Assembly? Test { get; set; }
+
+    /// <summary>처음 실패를 찾았고, 느려서 한꺼번에 되돌려 볼 것인가.</summary>
+    public bool Fans => BodySwitch.Fans && !tried && order is null && HasFailure && onStub && BodySwitch.Has && !BodySwitch.Group.IsFree(Took);
+
+    /// <summary>
+    /// 처음 실패한 사례를 여러 흐름에서 한꺼번에 돌린다. 켬과 끔은 흐름마다 미리 뽑는다. 모두 맞으면 던질 것을 돌려주고, 아니면 null이다: 서로 막거나 상태를 덮었을 수 있으므로
+    /// 부르는 쪽이 차례로 돌려 본다.
+    /// </summary>
+    public PropertyFailedException? Fan(Func<Drawer, Exception?> body)
+    {
+        tried = true;
+        if (BodySwitch.Group.Join(Took, Math.Clamp(examples / 2, 3, 20), true, stage) is not { } fan) throw Unmoved("Busy");
+        var bits = BodySwitch.Group.Draw(fan.Each);
+        var fits = new bool[bits.Length];
+        var ends = new string[bits.Length];
+        using var ready = new Barrier(bits.Length);
+        List<Thread> threads = [.. bits.Select((off, i) => new Thread(() =>
+        {
+            BodySwitch.FlowTo(off);
+            BodySwitch.Begin(new());
+            var from = ChoiceSource.Random(failedSeed);
+            var drawn = new Drawer(from, ChoiceSource.MainLane, []);
+            Refutations.BeginCase();
+            var back = Isolate();
+            var watch = AsyncVoidWatch.Enter(null);
+            ready.SignalAndWait();
+            Exception? error;
+            try
+            {
+                error = body(drawn);
+            }
+            finally
+            {
+                watch.Exit();
+                watch.Detach();
+            }
+
+            error ??= back?.Invoke();
+            Refutations.EndCase();
+            fits[i] = !watch.Started && (off ? error is null : error is not null && SameFailure(error) && drawn.Overdrew == best.Overdrew && ReplayTokens.SameValues(from.Record, best.Record));
+            ends[i] = (off ? "o" : "s") + (error is null ? "P" : "F");
+        }) { IsBackground = true })];
+        foreach (var thread in threads) thread.Start();
+        foreach (var thread in threads) thread.Join();
+        var fit = fits.All(static f => f);
+        fan.Landed(goesOn: !fit || BodySwitch.Pairs);
+        BodySwitch.Log($"fanned {PropertyId} {(fit ? "OK" : "NO")} {string.Join(' ', ends)}\n");
+        if (!fit) return null;
+        fanned = true;
+        return BodySwitch.Pairs ? null : Conclude(true);
+    }
+
+    /// <summary>처음 실패를 찾았고, 견주는 일을 미루는 호스트다(<see cref="Later"/>).</summary>
+    public bool Defers => Later.On && order is null && HasFailure && onStub && BodySwitch.Has;
+
+    public PropertyFailedException Defer()
+    {
+        BodySwitch.LeaveCase();
+        Later.Add(this);
+        return new(PropertyId, Seed, failedCase, $"Property {PropertyId}: compared later.\n", best.Cause);
+    }
+
+    public int Trials => BodySwitch.Group.Count(examples, Took);
+
+    public TimeSpan Took { get; private set; }
+
+    /// <summary>처음 실패한 틀린 코드.</summary>
+    public Mutant Under { get; set; } = Mutant.First;
+
+    /// <summary>이 결과가 나기 전에 정적 생성자 하나가 예외로 끝났다. 증거로 쓰지 않는다.</summary>
+    public bool Broken { get; set; }
+
+    /// <summary>단언으로 거부했고 아직 어긋난 것이 없다.</summary>
+    public bool Holds => IsRefuted && Misfit is null && !Broken;
+
+    /// <summary>처음 실패가 단언의 것인가. 아니면 되풀이해도 증명이 되지 않는다.</summary>
+    public bool IsRefuted => Refutations.ByAssertion(best.Cause, best.Observed);
+
+    /// <summary>이 실행을 셈에서 뺀다. 앞의 틀린 코드에서 통과한 것이 이 property의 끝이다.</summary>
+    public void Forget() => RecordQuietly(new(PropertyId, PropertyResult.Passed, Stale: stale, Seed: RecordedSeed, CodeHash: codeHash));
+
+    /// <summary>틀린 코드에서 끝나지 않는다. 되풀이하면 그때마다 한도만큼 기다린다.</summary>
+    public bool IsEndless => best.Cause is EndlessCaseException || Misfit == "Endless";
+
+    /// <summary>처음 실패의 예외 한 줄.</summary>
+    public string Seen => best.Cause is { } cause ? cause.GetType().Name + ": " + cause.Message.ReplaceLineEndings(" ")[..Math.Min(160, cause.Message.ReplaceLineEndings(" ").Length)] : "";
+
+    /// <summary>켬과 끔에 맞지 않은 첫 까닭.</summary>
+    public string? Misfit { get; set; }
+
+    bool off;
+    int left, luck;
+
+    /// <summary>
+    /// 앞으로, 끔이면 <paramref name="count"/>번 모두 통과하고 켬이면 <paramref name="count"/>번 처음처럼 실패해야 한다. 켬에서 <paramref name="luck"/>번까지는 통과해도 된다: 테스트가 스스로 뽑은 무작위
+    /// 값이 틀린 답과 우연히 맞을 수 있다. 통과는 세지 않으므로 켬의 마지막은 늘 실패다.
+    /// </summary>
+    public void Expect(bool off, int count, int luck = 0) => (this.off, left, this.luck) = (off, count, off ? 0 : luck);
+
+    /// <summary>바라는 되풀이가 남았고 아직 어긋나지 않았는가.</summary>
+    public bool GoesOn => left > 0 && Misfit is null && Calls != 0;
+
+    /// <summary>메서드를 바로 부른 것이면 한 번 부를 때 한 번만 되풀이한다(1). 되풀이했으면 0이다. 앱을 다시 돌 때는 음수이고, 정한 만큼 한자리에서 되풀이한다.</summary>
+    public int Calls { get; set; } = -1;
+
+    /// <summary>되풀이마다 그 앞에서 쉬는 시간의 한도(밀리초).</summary>
+    public int Gap { get; set; }
+
+    /// <summary>되풀이한 수.</summary>
+    public int Replayed { get; private set; }
+
+    /// <summary>남은 되풀이가 있는데 돌지 않았으면 어긋난 것이다.</summary>
+    public void Close()
+    {
+        if (GoesOn) Misfit = "NotReached";
+    }
+
+    public void End(Exception? error, AsyncVoidWatch watch)
+    {
+        if (Calls > 0) Calls--;
+        Replayed++;
+        if (error is null && !watch.Started && luck > 0)
+        {
+            luck--;
+            return;
+        }
+
+        left--;
+        // 통과(P), 처음과 같은 실패(A), 다른 것(X)
+        var ended = watch.Started ? 'X' : error is null ? 'P' : FailedAgain(error) ? 'A' : 'X';
+        if (ended != (off ? 'P' : 'A')) Misfit = error is EndlessCaseException ? "Endless" : off ? "FailsOnBoth" : ended == 'P' ? "PassesOnStub" : "FailsDifferently";
+        if (Misfit is not null && Environment.GetEnvironmentVariable("PM_MISLOG") is { Length: > 0 } log)
+            lock (typeof(PropertyRun)) File.AppendAllText(log + "." + Environment.ProcessId, $"{PropertyId} {(off ? "off" : "on")} {Misfit} first={best.Cause?.GetType().Name}: {best.Cause?.Message}\n  now={error}\n\n");
+    }
+
+    /// <summary>갈리지 않았다. 증명으로 세지 않는 실패로 적는다.</summary>
+    public void Drop(string why) => _ = Unmoved(why);
+
+    /// <summary>처음 실패한 사례를 새 상태에서 다시 돌린다(<see cref="Reruns"/>).</summary>
+    public Drawer Again()
+    {
+        if (Gap > 0) Thread.Sleep(Random.Shared.Next(Gap));
+        BodySwitch.Begin(calls);
+        source = ChoiceSource.Random(failedSeed);
+        shown = [];
+        observed = Refutations.BeginCase();
+        return drawer = new Drawer(source, ChoiceSource.MainLane, shown);
+    }
+
+    public void Noted(Exception? error)
+    {
+        // 같은 실패도 통과도 아니면 어느 쪽과도 맞지 않게 적지 않는다.
+        if (error is null || FailedAgain(error)) Reruns.Note(PropertyId, error is not null);
+    }
+
+    PropertyFailedException Unmoved(string why)
+    {
+        if (why is "FailsOnBoth") Reruns.Add(this, Test);
+        RecordQuietly(new(PropertyId, PropertyResult.Failed, [.. best.Shown], "PM." + why, null, null, stale, RecordedSeed, codeHash));
+        return new(PropertyId, Seed, failedCase, $"Property {PropertyId}: {why} at trial {trial}.\n", best.Cause);
     }
 
     static ulong NewSeed() => BinaryPrimitives.ReadUInt64LittleEndian(RandomNumberGenerator.GetBytes(8));

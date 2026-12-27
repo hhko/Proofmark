@@ -116,7 +116,7 @@ internal static class ResultFormat
     /// 바깥 상태를 바꿀 수 있어 닿기 전에 막을지 보는 일(엔진의 OutsideGuard). own과 open도 본다. remove는 지우거나 옮기기, into는 폴더에 풀기, made는 방금 만들어 돌려준 경로, made-inside는 제 폴더 안이면 제 것인 결과, filled는 앞의 into가 끝났다는 알림(결과가 Task면 그것이 끝날 때), make는 없으면 만들기(폴더),
     /// connection은 데이터베이스 연결 열기, target은 환경 변수의 범위, invoke는 리플렉션으로 부를 메서드, load는 불러올 어셈블리, binder는 dynamic 호출 자리의 바인더(원소 하나인 배열에 담아 주면 엔진이 바꿔 넣는다), named는 다른 프로세스와 나누는 개체(Mutex 등)의 이름, host와 port는 바로 뒤의 "block:"이 이으려는 곳, "block:"은 뒤에 적은 일을 늘 막기다.
     /// </summary>
-    public const string DiskRemove = "remove", DiskInto = "into", DiskMade = "made", DiskMake = "make", DiskMadeInside = "made-inside", DiskFilled = "filled", OutsideOpen = "connection", OutsideTarget = "target", OutsideInvoke = "invoke", OutsideLoad = "load", OutsideBinder = "binder", OutsideNamed = "named", OutsideHost = "host", OutsidePort = "port",
+    public const string DiskRemove = "remove", DiskInto = "into", DiskMade = "made", DiskMake = "make", DiskMadeInside = "made-inside", DiskFilled = "filled", OutsideOpen = "connection", OutsideTarget = "target", OutsideInvoke = "invoke", OutsideLoad = "load", OutsideBinder = "binder", OutsideNamed = "named", OutsideHost = "host", OutsidePort = "port", OutsideServer = "server", OutsideListens = "listens",
         OutsideBlock = "block:";
 
     /// <summary>
@@ -136,6 +136,15 @@ internal static class ResultFormat
 
     /// <summary>엔진이 지켜보기 전에 감싼 코드가 그런 일을 하려 했을 때, 감싼 코드가 스스로 막고 적는 AppContext의 이름.</summary>
     public const string MissedKey = "Proofmark.Missed";
+
+    /// <summary>시제품(성능): 구현이 도는 동안 함께 도는 호스트의 문(엔진의 Turn)을 두는 AppContext의 이름과, 문을 두라고 알리는 변수.</summary>
+    public const string TurnKey = "Proofmark.Turn", StubTurnVariable = "PROOFMARK_STUB_TURN";
+
+    /// <summary>시제품(성능): 막지는 않지만 다른 프로세스와 함께 돌면 서로 보이는 것(프로세스 목록, 레지스트리, 이름 있는 공유 메모리). 뒤에 무엇인지 붙는다.</summary>
+    public const string OutsideWait = "wait:";
+
+    /// <summary>프로세스를 끝내려 한다. 사례가 돌지 않을 때는 앱이 제 일을 마친 것이다.</summary>
+    public const string OutsideEnd = "end";
 
     /// <summary>엔진이 테스트 호스트를 스스로 끝낼 때 표준 오류에 적는 줄의 머리. CLI가 찾아 보여 준다.</summary>
     public const string StoppedMark = "proofmark-stopped: ";

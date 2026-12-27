@@ -1,0 +1,54 @@
+using System.Text;
+using Microsoft.Win32.SafeHandles;
+
+namespace Proofmark;
+
+/// <summary>
+/// 시제품(#273): 지금 도는 property를 파일에 적는다. 운영체제가 쓰기를 받아 두므로 프로세스가 어떻게 죽어도 남고, CLI는 그것만 빼고 다시 띄운다. 자리 하나는 상태 한 바이트와 ID다. 첫 자리는 호스트가 일을
+/// 마쳤는지다.
+/// </summary>
+internal static class Alive
+{
+    const int Size = 1024;
+    static readonly SafeFileHandle? Marks = Turn.Exists && RunVariables.Get(ResultFormat.StubOnlyVariable) is { Length: > 0 } list
+        ? File.OpenHandle(Path.ChangeExtension(list, ".running"), FileMode.Create, FileAccess.Write, FileShare.Read) : null;
+    static readonly List<bool> Used = [true];
+    static readonly Lock Gate = new();
+
+    /// <summary>시작한다. 받은 자리를 <see cref="End"/>에 넘긴다.</summary>
+    public static int Begin(string id)
+    {
+        if (Marks is null) return -1;
+        int slot;
+        lock (Gate)
+        {
+            slot = Used.IndexOf(false);
+            if (slot < 0)
+            {
+                slot = Used.Count;
+                Used.Add(true);
+            }
+            else Used[slot] = true;
+        }
+
+        Span<byte> bytes = stackalloc byte[Size];
+        bytes.Clear();
+        Encoding.UTF8.TryGetBytes(id, bytes[1..], out _);
+        bytes[0] = 1;
+        RandomAccess.Write(Marks, bytes, (long)slot * Size);
+        return slot;
+    }
+
+    public static void End(int slot)
+    {
+        if (Marks is null || slot < 0) return;
+        RandomAccess.Write(Marks, [0], (long)slot * Size);
+        lock (Gate) Used[slot] = false;
+    }
+
+    /// <summary>이 호스트가 할 일을 모두 마쳤다.</summary>
+    public static void Finish()
+    {
+        if (Marks is not null) RandomAccess.Write(Marks, [2], 0);
+    }
+}

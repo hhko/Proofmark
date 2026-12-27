@@ -65,7 +65,8 @@ internal sealed class StubImage
     readonly List<byte> newBlobs = [];
     readonly List<byte> newUserStrings = [];
     readonly Dictionary<string, int> userStrings = [with(StringComparer.Ordinal)];
-    readonly List<(int Method, byte[] Code, int Locals, int Stack)> bodies = [];
+    readonly List<(int Method, byte[] Code, int Locals, int Stack, byte[] Regions)> bodies = [];
+    int toggle, ask, invoke;
     readonly List<(int Offset, byte[] Operation, int Token)> patches = [];
     int holder;
 
@@ -100,9 +101,295 @@ internal sealed class StubImage
     /// <summary>메서드 본문을 바꾼다. <paramref name="locals"/>는 지역 변수의 서명 blob이고, 비면 지역 변수가 없다. 지역 변수는 기본값으로 시작한다.</summary>
     public void Replace(MethodDefinitionHandle method, byte[] code, byte[] locals)
     {
-        bodies.Add((MetadataTokens.GetRowNumber(method), code, locals.Length == 0 ? 0 : Row(17, [Blob(locals)]), 8));
+        bodies.Add((MetadataTokens.GetRowNumber(method), code, locals.Length == 0 ? 0 : Row(17, [Blob(locals)]), 8, []));
         // 런타임이 async를 맡는 메서드(MethodImplAttributes.Async)의 본문은 Task가 아니라 그 값을 돌려준다. 새 본문은 늘 Task를 돌려주므로 표시를 지운다.
         rows[6][MetadataTokens.GetRowNumber(method) - 1][1] &= ~0x2000u;
+    }
+
+    /// <summary>원래 본문 앞에 <paramref name="code"/>를 붙인다. 스택에 남기는 것이 없어야 한다.</summary>
+    public void Before(MethodDefinitionHandle method, MethodBodyBlock body, byte[] code) =>
+        bodies.Add((MetadataTokens.GetRowNumber(method), [.. code, .. body.GetILBytes()!], body.LocalSignature.IsNil ? 0 : MetadataTokens.GetToken(body.LocalSignature), Math.Max(8, body.MaxStack), Regions([], body, code.Length)));
+
+    /// <summary>답만 바꾸는 켬에 쓸 것. Self는 이 메서드 자신을 부를 토큰, Values는 stub의 값을 쌓는 코드(ret 없음), Saves는 되돌릴 ref 인자(번호, 형식의 토큰, 서명)다.</summary>
+    public sealed record Answer(int Self, int Arguments, byte[] Returned, int ReturnedToken, bool Later, List<(int Argument, int Token, byte[] Type)> Saves, int Await = 0, bool Silent = false);
+
+    int NewStatic(string name, byte[] type)
+    {
+        rows[4].Add([0x16, String(name), Blob([0x06, .. type])]);
+        return 4 << 24 | rows[4].Count;
+    }
+
+    int enter, enterSilent, entered, leave, left, after, given;
+
+    /// <summary>
+    /// 시제품(#268): 원래 본문 앞에 갈림을 붙인다. 스위치가 0이면 stub, 1이면 원래 본문, 2면 흐름마다 둘 가운데 하나, 3이면 답만 바꾸는 켬이다: 자신을 한 번 더 불러 원래 본문을 끝까지 돌리고, 켬이면
+    /// 돌아온 값만 stub의 값으로 바꾼다. 안쪽에서 부른 제품 메서드는 엔진이 0을 주어 원래 본문으로 간다.
+    /// </summary>
+    public void Prepend(MethodDefinitionHandle method, MethodBodyBlock body, byte[] stub, List<byte[]> locals, byte[] localsBefore, int countBefore, Answer? answer)
+    {
+        if (toggle == 0)
+        {
+            var self = Row(2, [0x181, String("<ProofmarkSwitch>"), 0, Code("TD", CoreTypeRef("System", "Object")), (uint)rows[4].Count + 1, (uint)rows[6].Count + 1]);
+            toggle = NewStatic("Original", [0x08]);
+            byte[] Generic(string name, params byte[] arguments) => [0x15, 0x12, .. StubBody.Coded(CoreTypeRef("System", name + "`" + arguments.Length)), (byte)arguments.Length, .. arguments];
+            var func = Generic("Func", 0x02);
+            (ask, invoke) = (NewStatic("Ask", func), MemberRef(TypeSpec(func), "Invoke", [0x20, 0, 0x13, 0]));
+            var number = Generic("Func", 0x08, 0x08);
+            (enter, entered) = (NewStatic("Enter", number), MemberRef(TypeSpec(number), "Invoke", [0x20, 1, 0x13, 1, 0x13, 0]));
+            enterSilent = NewStatic("EnterSilent", number);
+            var act = Generic("Action", 0x08);
+            (leave, left) = (NewStatic("Leave", act), MemberRef(TypeSpec(act), "Invoke", [0x20, 1, 0x01, 0x13, 0]));
+            var last = Generic("Func", 0x1C, 0x1C, 0x08, 0x1C, 0x1C);
+            (after, given) = (NewStatic("After", last), MemberRef(TypeSpec(last), "Invoke", [0x20, 4, 0x13, 4, 0x13, 0, 0x13, 1, 0x13, 2, 0x13, 3]));
+            AddSwitchInitializer(self, Generic("Action", 0x1C));
+        }
+
+        List<byte> code = [];
+        Dictionary<string, int> labels = [];
+        List<(int At, string To)> jumps = [];
+        void Op(params byte[] bytes) => code.AddRange(bytes);
+        void Token(byte op, int token)
+        {
+            code.Add(op);
+            code.AddRange(BitConverter.GetBytes(token));
+        }
+
+        void Jump(byte op, string to)
+        {
+            code.Add(op);
+            jumps.Add((code.Count, to));
+            code.AddRange(new byte[4]);
+        }
+
+        void Load(int local) => Op(0xFE, 0x0C, (byte)local, (byte)(local >> 8));
+        void Store(int local) => Op(0xFE, 0x0E, (byte)local, (byte)(local >> 8));
+        void Argument(int at) => Op(0xFE, 0x09, (byte)at, (byte)(at >> 8));
+        void Mode(byte is_, string to)
+        {
+            Op(0xFE, 0x13);
+            Token(0x7E, toggle);
+            Op(is_);
+            Jump(0x3B, to);
+        }
+
+        List<(int From, int Length, int Handler, int HandlerLength)> own = [];
+        Op(0xFE, 0x13);
+        Token(0x7E, toggle);
+        Jump(0x39, "stub");
+        Mode(0x17, "original");
+        if (answer is not null)
+        {
+            Mode(0x18, "ask");
+            int Local(byte[] type)
+            {
+                locals.Add(type);
+                return countBefore + locals.Count - 1;
+            }
+
+            var (way, error, other) = (Local([0x08]), Local([0x1C]), answer.Later ? Local([0x1C]) : 0);
+            var isVoid = answer.Returned is [0x01];
+            var result = isVoid ? 0 : Local(answer.Returned);
+            Token(0x7E, answer.Silent ? enterSilent : enter);
+            Token(0x20, MetadataTokens.GetRowNumber(method));
+            Token(0x6F, entered);
+            Store(way);
+            Load(way);
+            Jump(0x39, "original");
+            // 통째로 바꾼 메서드거나, 답이 없는 메서드의 켬: 아무 일도 하지 않고 돌아온다.
+            Load(way);
+            Op(0x19);
+            Jump(0x3B, "stub");
+
+            List<(int Argument, int Token, int Local)> saves = [];
+            foreach (var (argument, token, type) in answer.Saves)
+            {
+                saves.Add((argument, token, Local(type)));
+                Argument(argument);
+                Token(0x71, token); // ldobj
+                Store(saves[^1].Local);
+            }
+
+            var from = code.Count;
+            for (var i = 0; i < answer.Arguments; i++) Argument(i);
+            Token(0x28, answer.Self);
+            if (answer.Await != 0) Token(0x28, answer.Await);
+            if (!isVoid) Store(result);
+            Jump(0xDD, "out");
+            var handler = code.Count;
+            Store(error);
+            Jump(0xDD, "out");
+            own.Add((from, handler - from, handler, code.Count - handler));
+            labels["out"] = code.Count;
+            Token(0x7E, leave);
+            Load(way);
+            Token(0x6F, left);
+            Load(way);
+            Op(0x18);
+            Jump(0x3B, "on");
+            Token(0x7E, after);
+            if (answer.Later)
+            {
+                Load(result);
+                Token(0x8C, answer.ReturnedToken);
+            }
+            else Op(0x14);
+            Op(0x14, 0x17);
+            Load(error);
+            Token(0x6F, given);
+            if (answer.Later) Token(0xA5, answer.ReturnedToken);
+            else
+            {
+                code.Add(0x26);
+                if (!isVoid) Load(result);
+            }
+
+            code.Add(0x2A);
+            labels["on"] = code.Count;
+            foreach (var (argument, token, local) in saves)
+            {
+                Argument(argument);
+                Load(local);
+                Token(0x81, token); // stobj
+            }
+
+            if (answer.Later)
+            {
+                code.AddRange(stub[..^1]);
+                Token(0x8C, answer.ReturnedToken);
+                Store(other);
+                Token(0x7E, after);
+                Load(result);
+                Token(0x8C, answer.ReturnedToken);
+                Load(other);
+                Op(0x18);
+                Load(error);
+                Token(0x6F, given);
+                Token(0xA5, answer.ReturnedToken);
+                code.Add(0x2A);
+            }
+            else Jump(0x38, "stub");
+        }
+
+        labels["ask"] = code.Count;
+        Token(0x7E, ask);
+        Token(0x6F, invoke);
+        Jump(0x3A, "original");
+        labels["stub"] = code.Count;
+        code.AddRange(stub);
+        labels["original"] = code.Count;
+        var by = code.Count;
+        foreach (var (at, to) in jumps) BitConverter.GetBytes(labels[to] - at - 4).CopyTo(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(code)[at..]);
+        code.AddRange(body.GetILBytes()!);
+        var prefix = code;
+        var count = countBefore + locals.Count;
+        byte[] signature = count == 0 ? [] : [0x07, .. StubBody.Compressed(count), .. localsBefore, .. locals.SelectMany(l => l)];
+        bodies.Add((MetadataTokens.GetRowNumber(method), prefix.ToArray(), count == 0 ? 0 : Row(17, [Blob(signature)]), Math.Max(8 + (answer?.Arguments ?? 0), body.MaxStack), Regions(own, body, by)));
+    }
+
+    /// <summary>
+    /// 스위치의 정적 생성자. 제품의 코드가 처음 도는 순간에(모듈 초기화 메서드라도) 엔진이 이 어셈블리의 스위치를 정하게 한다. 엔진이 밖에서 필드에 값을 넣으면, 그 일이 모듈 초기화를 돌려
+    /// 스위치가 정해지기 전의 본문이 돈다.
+    /// </summary>
+    void AddSwitchInitializer(int own, byte[] action)
+    {
+        List<byte> code = [];
+        void Token(byte op, int token) => code.AddRange([op, .. BitConverter.GetBytes(token)]);
+        Token(0x72, UserString("Proofmark.Switch"));
+        Token(0x28, MemberRef(CoreTypeRef("System", "AppContext"), "GetData", [0x00, 1, 0x1C, 0x0E]));
+        code.AddRange([0x25, 0x2C, 21]); // dup, brfalse.s: 엔진이 없으면 그대로 둔다
+        var spec = TypeSpec(action);
+        Token(0x74, spec);
+        Token(0xD0, own);
+        Token(0x28, MemberRef(CoreTypeRef("System", "Type"), "GetTypeFromHandle", [0x00, 1, 0x12, .. StubBody.Coded(CoreTypeRef("System", "Type")), 0x11, .. StubBody.Coded(CoreTypeRef("System", "RuntimeTypeHandle"))]));
+        Token(0x6F, MemberRef(spec, "Invoke", [0x20, 1, 0x01, 0x13, 0]));
+        code.AddRange([0x2A, 0x26, 0x2A]);
+        rows[6].Add([0, 0, 0x1891, String(".cctor"), Blob([0x00, 0x00, 0x01]), (uint)rows[8].Count + 1]);
+        bodies.Add((rows[6].Count, [.. code], 0, 3, []));
+    }
+
+    /// <summary>
+    /// 정적 생성자가 시작과 끝을 엔진에 알리게 한다. 엔진이 바깥 부름이라고 하면 자신을 한 번 더 불러 원래 본문을 돌리고(ECMA-335 II.10.5.3.1은 코드가 직접 부르는 것을 허용한다),
+    /// 예외도 엔진에 넘긴다. 런타임이 예외를 보면 그 형식은 프로세스가 끝날 때까지 쓸 수 없다. <paramref name="self"/>는 이 정적 생성자의 토큰, <paramref name="type"/>은 그 형식의 토큰이다.
+    /// </summary>
+    public void WatchInitializer(MethodDefinitionHandle method, MethodBodyBlock body, byte[] localsBefore, int countBefore, int type, int self)
+    {
+        List<byte> code = [];
+        void Token(byte op, int token) => code.AddRange([op, .. BitConverter.GetBytes(token)]);
+        List<(int At, string To)> jumps = [];
+        Dictionary<string, int> labels = [];
+        void Jump(byte op, string to)
+        {
+            code.Add(op);
+            jumps.Add((code.Count, to));
+            code.AddRange(new byte[4]);
+        }
+
+        void Local(byte op, int local) => code.AddRange([0xFE, op, (byte)local, (byte)(local >> 8)]);
+        byte[] function = [0x15, 0x12, .. StubBody.Coded(CoreTypeRef("System", "Func`3")), 3, 0x1C, 0x1C, 0x1C];
+        var spec = TypeSpec(function);
+        var invoked = MemberRef(spec, "Invoke", [0x20, 2, 0x13, 2, 0x13, 0, 0x13, 1]);
+        var named = MemberRef(CoreTypeRef("System", "Type"), "GetTypeFromHandle", [0x00, 1, 0x12, .. StubBody.Coded(CoreTypeRef("System", "Type")), 0x11, .. StubBody.Coded(CoreTypeRef("System", "RuntimeTypeHandle"))]);
+        var (told, error) = (countBefore, countBefore + 1);
+        void Type()
+        {
+            Local(0x0C, told);
+            Token(0xD0, type);
+            Token(0x28, named);
+        }
+
+        Token(0x72, UserString("Proofmark.Static"));
+        Token(0x28, MemberRef(CoreTypeRef("System", "AppContext"), "GetData", [0x00, 1, 0x1C, 0x0E]));
+        Token(0x74, spec);
+        Local(0x0E, told);
+        Local(0x0C, told);
+        Jump(0x39, "own");
+        Type();
+        code.Add(0x14);
+        Token(0x6F, invoked);
+        Jump(0x39, "own");
+        var from = code.Count;
+        Token(0x28, self);
+        Jump(0xDD, "ended");
+        var handler = code.Count;
+        Local(0x0E, error);
+        Jump(0xDD, "ended");
+        labels["ended"] = code.Count;
+        Type();
+        Local(0x0C, error);
+        code.Add(0x25);
+        Jump(0x3A, "failed");
+        code.Add(0x26);
+        Token(0x72, UserString(""));
+        labels["failed"] = code.Count;
+        Token(0x6F, invoked);
+        code.AddRange([0x26, 0x2A]);
+        labels["own"] = code.Count;
+        var by = code.Count;
+        foreach (var (at, to) in jumps) BitConverter.GetBytes(labels[to] - at - 4).CopyTo(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(code)[at..]);
+        code.AddRange(body.GetILBytes()!);
+        byte[] signature = [0x07, .. StubBody.Compressed(countBefore + 2), .. localsBefore, .. function, 0x1C];
+        bodies.Add((MetadataTokens.GetRowNumber(method), [.. code], Row(17, [Blob(signature)]), Math.Max(8, body.MaxStack), Regions([(from, handler - from, handler, labels["ended"] - handler)], body, by)));
+    }
+
+    /// <summary>예외 영역의 표(II.25.4.6). 앞에 붙인 <paramref name="own"/>과, <paramref name="by"/>만큼 밀린 원래 것이다.</summary>
+    byte[] Regions(List<(int From, int Length, int Handler, int HandlerLength)> own, MethodBodyBlock body, int by)
+    {
+        if (body.ExceptionRegions.Length + own.Count == 0) return [];
+        var regions = new BlobBuilder();
+        regions.WriteInt32(((body.ExceptionRegions.Length + own.Count) * 24 + 4) << 8 | 0x41);
+        foreach (var (from, length, handler, handlerLength) in own)
+            foreach (var value in (int[])[0, from, length, handler, handlerLength, CoreTypeRef("System", "Object")]) regions.WriteInt32(value);
+        foreach (var r in body.ExceptionRegions)
+        {
+            regions.WriteInt32((int)r.Kind);
+            regions.WriteInt32(r.TryOffset + by);
+            regions.WriteInt32(r.TryLength);
+            regions.WriteInt32(r.HandlerOffset + by);
+            regions.WriteInt32(r.HandlerLength);
+            regions.WriteInt32(r.Kind == ExceptionRegionKind.Filter ? r.FilterOffset + by : r.Kind == ExceptionRegionKind.Catch ? MetadataTokens.GetToken(r.CatchType) : 0);
+        }
+
+        return regions.ToArray();
     }
 
     public int TypeSpec(ReadOnlySpan<byte> signature) => Row(27, [Blob(signature)]);
@@ -114,10 +401,12 @@ internal sealed class StubImage
     /// <summary>
     /// 런타임의 핵심 어셈블리(System.Private.CoreLib)에 있는 형식의 참조. 요청한 버전보다 높은 런타임은 늘 받아들이므로 버전은 .NET Core의 처음 것이다.
     /// </summary>
-    public int CoreTypeRef(string space, string name)
+    public int CoreTypeRef(string space, string name) => FrameworkTypeRef("System.Private.CoreLib", space, name);
+
+    public int FrameworkTypeRef(string library, string space, string name)
     {
-        var library = Row(35, [4, 0, 0, 0, 0, Blob([0x7C, 0xEC, 0x85, 0xD7, 0xBE, 0xA7, 0x79, 0x8E]), String("System.Private.CoreLib"), 0, 0]);
-        return Row(1, [Code("RS", library), String(name), String(space)]);
+        var row = Row(35, [4, 0, 0, 0, 0, library == "System.Private.CoreLib" ? Blob([0x7C, 0xEC, 0x85, 0xD7, 0xBE, 0xA7, 0x79, 0x8E]) : 0, String(library), 0, 0]);
+        return Row(1, [Code("RS", row), String(name), String(space)]);
     }
 
     /// <summary>멤버 참조. <paramref name="parent"/>는 TypeRef나 TypeSpec의 토큰이다.</summary>
@@ -131,7 +420,7 @@ internal sealed class StubImage
         // 형식의 메서드는 제 시작부터 다음 형식의 시작까지이므로, 마지막에 더한 형식이 마지막에 더한 메서드를 모두 갖는다.
         if (holder == 0) holder = Row(2, [0x180, String("<ProofmarkDisk>"), 0, Code("TD", CoreTypeRef("System", "Object")), (uint)rows[4].Count + 1, (uint)rows[6].Count + 1]);
         rows[6].Add([0, 0, 0x93, String(name), Blob(signature), (uint)rows[8].Count + 1]);
-        bodies.Add((rows[6].Count, code, locals is { Length: > 0 } ? Row(17, [Blob(locals)]) : 0, stack));
+        bodies.Add((rows[6].Count, code, locals is { Length: > 0 } ? Row(17, [Blob(locals)]) : 0, stack, []));
         return 6 << 24 | rows[6].Count;
     }
 
@@ -282,15 +571,18 @@ internal sealed class StubImage
 
         // 새 절: 본문(fat 형식, II.25.4.3)이 앞이고 메타데이터가 뒤다.
         var section = new BlobBuilder();
-        foreach (var (method, code, locals, stack) in bodies)
+        foreach (var (method, code, locals, stack, regions) in bodies)
         {
             section.Align(4);
             rows[6][method - 1][0] = (uint)(sectionRva + section.Count);
-            section.WriteUInt16(0x3013); // 머리의 크기 3(4바이트 단위), InitLocals, fat
+            section.WriteUInt16((ushort)(regions.Length > 0 ? 0x301B : 0x3013)); // 머리의 크기 3(4바이트 단위), InitLocals, fat
             section.WriteUInt16((ushort)stack);
             section.WriteInt32(code.Length);
             section.WriteInt32(locals);
             section.WriteBytes(code);
+            if (regions.Length == 0) continue;
+            section.Align(4);
+            section.WriteBytes(regions);
         }
 
         section.Align(4);

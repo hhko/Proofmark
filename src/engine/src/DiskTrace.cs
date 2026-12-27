@@ -51,12 +51,14 @@ internal static class DiskTrace
             window = (began, DateTime.UtcNow, copy, original);
             StubShadow.Watch();
             AppContext.SetData(Key, (Action<string, object?>)Note);
+            Later.Say("watch");
         }
     }
 
     static void Note(string kind, object? value)
     {
         OutsideGuard.Forget();
+        if (Turn.IsClosed) Turn.Before(kind, value);
         if (kind == ResultFormat.DiskMode && value is FileAccess given)
         {
             access = given;
@@ -121,7 +123,7 @@ internal static class DiskTrace
                     break;
                 case ResultFormat.DiskList or ResultFormat.DiskTree:
                     See(path);
-                    if (StubShadow.Of(path) is null && (NewIn(path, kind == ResultFormat.DiskTree) ?? StubShadow.HiddenIn(path, kind == ResultFormat.DiskTree)) is { } entry) Found(entry);
+                    if (StubShadow.Of(path) is null && (NewIn(path, kind == ResultFormat.DiskTree) ?? StubShadow.HiddenIn(path, kind == ResultFormat.DiskTree)) is { } entry && !(Turn.Exists && StubShadow.Ask(path))) Found(entry);
                     break;
                 default:
                     See(path);
@@ -196,6 +198,8 @@ internal static class DiskTrace
 
     static bool IsLeftover(string path)
     {
+        // 문이 있는 호스트의 사본과 임시 폴더는 구현 실행이 시작하기 전에 만들었거나 이 호스트가 만든 것이다.
+        if (Turn.Exists && OutsideGuard.IsOwn(path)) return false;
         // 이어 붙인 폴더 안의 링크는 원본으로 나간다.
         if (StubShadow.Holds(path)) path = OutsideGuard.Real(path);
         if (StubShadow.Holds(path)) return false;
@@ -208,7 +212,7 @@ internal static class DiskTrace
     /// <summary>목록을 본 폴더에 새로 생긴 것 하나.</summary>
     static string? NewIn(string folder, bool deep)
     {
-        if (StubShadow.Holds(OutsideGuard.Real(folder))) return null;
+        if (StubShadow.Holds(OutsideGuard.Real(folder)) || (Turn.Exists && OutsideGuard.IsOwn(folder))) return null;
         folder = Counterpart(folder);
         if (!Directory.Exists(folder)) return null;
         var options = new EnumerationOptions { RecurseSubdirectories = deep, IgnoreInaccessible = true, AttributesToSkip = 0 };
@@ -216,7 +220,7 @@ internal static class DiskTrace
             (IsNew(File.GetCreationTimeUtc(entry)) || OutsideGuard.LeftAt(entry) is not null) && !entry.Contains(ResultFormat.CopyMark, StringComparison.Ordinal) && !(Known.TryGetValue(entry, out var left) && !left));
     }
 
-    static bool IsNew(DateTime time) => window is var (from, to, _, _) && time >= from && time < to;
+    static bool IsNew(DateTime time) => window is var (from, to, _, _) && time >= from && time < Turn.SeenFrom(to);
 
     /// <summary>이 호스트가 도는 출력 폴더의 사본에 있는 경로는 원래 폴더의 것으로 본다. 사본의 파일은 모두 방금 만든 것이라 시각이 말해 주지 않는다.</summary>
     static string Counterpart(string path)
