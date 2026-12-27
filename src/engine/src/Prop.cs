@@ -212,6 +212,7 @@ public static class Prop
             }
 
             await Endless.Within(pending, Later.Most(late)).ConfigureAwait(false);
+            await pending.ConfigureAwait(false);
         }
         catch (Exception cause)
         {
@@ -288,7 +289,8 @@ public static class Prop
                         watch.Exit();
                     }
 
-                    await Endless.Within(pending, Endless.First).ConfigureAwait(false);
+                    if (Later.Holds) await Endless.Within(pending, Endless.First).ConfigureAwait(false);
+                    await pending.ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {

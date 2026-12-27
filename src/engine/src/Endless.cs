@@ -65,17 +65,19 @@ internal static class Endless
         }, most) is { } cause ? Task.FromException(cause) : pending!;
     }
 
+    /// <summary>
+    /// 비동기 본문의 끝을 한도 안에서 기다린다. 본문의 예외는 던지지 않는다: 여기서 던지면 실패의 스택에 엔진의 프레임이 하나 더 보이므로, 부른 쪽이 본문을 기다려 제자리에서 받는다.
+    /// </summary>
     public static async Task Within(Task pending, TimeSpan most)
     {
-        if (Later.Holds && !pending.IsCompleted)
+        if (!pending.IsCompleted)
         {
             var over = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             using var guard = new Guard(most, () => over.TrySetResult());
             if (await Task.WhenAny(pending, over.Task).ConfigureAwait(false) != pending) throw StubRun.Sight?.Background ?? new EndlessCaseException(guard.Full);
         }
 
-        if (Later.Holds && StubRun.Sight?.Background is { } thrown) throw thrown;
-        await pending.ConfigureAwait(false);
+        if (StubRun.Sight?.Background is { } thrown) throw thrown;
     }
 
     /// <summary>그 property의 도는 사례를 지금 끊는다.</summary>
