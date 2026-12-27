@@ -410,6 +410,8 @@
 - [Q565](evidence.md#q565) 서버 DB는 PostgreSQL부터
 - [Q566](github.md#q566) 승인을 묻는 대신 에이전트가 정한다
 - [Q567](evidence.md#q567) 남긴 파일 때문에 틀리는 증명도 0.1.0에서
+- [Q568](evidence.md#q568) 무엇을 제품으로 보는가
+- [Q569](evidence.md#q569) 출력 폴더 밖에서 불러온 어셈블리
 
 바뀌거나 거둔 결정:
 
