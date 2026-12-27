@@ -407,6 +407,9 @@
 - [Q562](evidence.md#q562) 그대로 두어도 되는 한계
 - [Q563](github.md#q563) 이슈의 상태와 Project의 상태
 - [Q564](evidence.md#q564) 가리지 못하는 앱은 원래 파일을 잠근다
+- [Q565](evidence.md#q565) 서버 DB는 PostgreSQL부터
+- [Q566](github.md#q566) 승인을 묻는 대신 에이전트가 정한다
+- [Q567](evidence.md#q567) 남긴 파일 때문에 틀리는 증명도 0.1.0에서
 
 바뀌거나 거둔 결정:
 
