@@ -1,0 +1,32 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 563,
+  "date": "2026-12-27",
+  "milestone": "0.1.0",
+  "title": "이슈의 상태와 Project의 상태",
+  "question": "GitHub이 이슈마다 두기 시작한 상태와 Project의 Status를 어떻게 맞출까?",
+  "decision": "둘을 같은 곳(의존 관계, PR의 상태, 마일스톤)에서 함께 계산한다. 이번 마일스톤에서 아직 시작하지 않은 이슈는 Todo, 일하는 것은 In progress, 승인을 기다리는 것은 In review, 나머지 열린 이슈는 Backlog이다. GitHub의 자동 맞추기는 켜지 않는다.",
+  "by": "delegated",
+  "topic": "GitHub와 협업",
+  "related": [
+    557
+  ],
+  "background": "GitHub은 PR을 이은 이슈만 스스로 In progress로 바꾼다. 그래서 이슈 목록의 Active는 7개, Project의 In Progress 이슈는 10개로 달랐고, 메인테이너가 둘이 맞는지 물었다.",
+  "reason": "자동 맞추기를 켜면 뒤 마일스톤의 이슈까지 Todo가 되어 모두 Active에 나온다. Blocked와 Needs approval은 이슈의 상태에 없어 옮겨지지도 않는다.",
+  "options": [
+    {
+      "text": "같은 곳에서 함께 계산한다",
+      "chosen": true
+    },
+    {
+      "text": "GitHub의 자동 맞추기를 켠다",
+      "chosen": false,
+      "why": "뒤 마일스톤의 이슈까지 Active가 된다"
+    },
+    {
+      "text": "Project만 맞춘다",
+      "chosen": false,
+      "why": "두 화면이 서로 다른 답을 한다"
+    }
+  ]
+}

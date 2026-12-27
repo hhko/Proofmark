@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 문서와 튜토리얼
 
-결정 26개입니다. [색인으로](README.md)
+결정 28개입니다. [색인으로](README.md)
 
 <a name="q28"></a>
 ## Q28. 이어지는 예제의 도메인은 주문 서비스
@@ -660,7 +660,44 @@
 
 **관계**
 
+- 이 결정을 참고한 것: [Q551](#q551)
 - 이슈와 PR: [#200](https://github.com/hhko/Proofmark/issues/200)
 - 인용한 파일: [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q551"></a>
+## Q551. 튜토리얼과 예제의 글은 두 언어로
+
+`지금 유효` · 2026-12-27 · 0.1.0 · 메인테이너가 정함(파일 이름은 에이전트가 정함)
+
+**질문:** 튜토리얼과 예제의 글을 어떤 말로 쓸까?
+
+**결정:** 영어와 한국어를 모두 둔다. 영어는 `README.md`, 한국어는 `README.ko.md`이고 같은 구성으로 옮긴다. 둘 다 쓴 뒤 `/stop-slop`으로 한 번 고친다.
+
+**배경:** 튜토리얼 둘과 예제의 글이 한국어뿐이었고, 영어로 쓴 두 패키지의 README도 한국어 튜토리얼로 보냈다. 바깥 글은 영어를 먼저 쓰기로 한 [Q309](github.md#q309)의 목록에 이 글이 빠져 있었다.
+
+**관계**
+
+- 참고한 결정: [Q309](github.md#q309), [Q501](#q501)
+- 이슈와 PR: [#295](https://github.com/hhko/Proofmark/issues/295)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q558"></a>
+## Q558. 참조 아이디어의 상태는 한 파일에
+
+`지금 유효` · 2026-12-25 · 0.1.0 · 메인테이너가 정함(파일의 모양은 에이전트가 제안함)
+
+**질문:** 참조 저장소에서 얻은 아이디어의 채택과 기각을 어디에 둘까?
+
+**결정:** `ssot/reference-ideas.json` 한 파일에 상태, 까닭, 이슈 번호를 두고 계속 고친다. 연구 노트는 그날의 스냅숏으로 남긴다.
+
+**배경:** 메인테이너가 오픈소스마다 참고한 것과 기각한 것을 정리하고 새 커밋이 나오면 갱신하자고 했다. 그 내용이 고칠 수 없는 연구 노트 여섯에 흩어져 지금 상태를 볼 곳이 없었다(holdout 76번).
+
+**관계**
+
+- 이슈와 PR: [#259](https://github.com/hhko/Proofmark/issues/259)
 
 [색인으로](README.md)

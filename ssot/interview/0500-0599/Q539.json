@@ -1,0 +1,32 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 539,
+  "date": "2026-12-25",
+  "milestone": "0.1.0",
+  "title": "허락한 곳은 사본에서",
+  "question": "허락한 DB와 폴더에 앞 실행의 데이터가 남아 증명됨이 틀리면 어떻게 할까?",
+  "decision": "허락한 폴더, SQLite, PostgreSQL은 stub 실행마다 새 사본을 쓰고 원본은 바꾸지 않는다. 허락은 원래 있던 내용을 읽어도 된다는 뜻이다.",
+  "by": "delegated",
+  "topic": "증거와 판정",
+  "background": "\"닿았다\"는 표시만 하기로 했으나, 실제 PostgreSQL에서 둘째 명령부터 틀린 증명됨이 나왔다. 처음 정한 것은 메인테이너가 지적해 거두었다.",
+  "reason": "사용자에게 DB를 비우라고 맡기면 잊었을 때 판정이 틀린다.",
+  "options": [
+    {
+      "text": "실행마다 새 사본",
+      "chosen": true
+    },
+    {
+      "text": "표시만 하고 한계로 적는다",
+      "chosen": false,
+      "why": "틀린 증명됨이 남는다"
+    },
+    {
+      "text": "트랜잭션으로 되돌린다",
+      "chosen": false,
+      "why": "동시 연결과 스스로 여는 트랜잭션에서 실패했다"
+    }
+  ],
+  "issues": [
+    236
+  ]
+}
