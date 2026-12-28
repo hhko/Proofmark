@@ -1,0 +1,32 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 565,
+  "date": "2026-12-24",
+  "milestone": "0.1.0",
+  "title": "서버 DB는 PostgreSQL부터",
+  "question": "DB를 쓰는 테스트를 어떤 DB로 시험하고 지원할까?",
+  "decision": "SQLite와 PostgreSQL을 실제로 돌려 시험하고 0.1.0에서 지원한다. PostgreSQL은 컨테이너로 돌린다. SQL Server를 비롯한 다른 서버는 막고 까닭을 알리며, 테스트가 스스로 띄운 서버를 쓰는 방법을 #267에서 찾는다.",
+  "by": "maintainer",
+  "byNote": "시험할 DB는 메인테이너가 고르고, 지원 범위는 에이전트가 정함",
+  "topic": "증거와 판정",
+  "related": [
+    538,
+    539
+  ],
+  "background": "허락한 DB의 시제품을 가짜 연결로만 시험해, 실제 DB에서는 여전히 막힐 수 있었다. 메인테이너가 SQLite를 직접 시험하고, SQL Server보다 PostgreSQL을 컨테이너로 시험하자고 했다.",
+  "options": [
+    {
+      "text": "SQLite와 PostgreSQL",
+      "chosen": true
+    },
+    {
+      "text": "SQLite와 SQL Server",
+      "chosen": false,
+      "why": "메인테이너가 PostgreSQL을 골랐다"
+    }
+  ],
+  "issues": [
+    236,
+    267
+  ]
+}
