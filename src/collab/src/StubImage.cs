@@ -142,146 +142,118 @@ internal sealed class StubImage
 
     /// <summary>
     /// 원래 본문 앞에 갈림을 붙인다. 스위치의 값(<see cref="ResultFormat.SwitchMode"/>)이 0이면 stub, 1이면 원래 본문, 2면 메서드마다 엔진에 묻는다. 엔진이 답만 바꾸라고 하면 자신을 한 번 더 불러 원래
-    /// 본문을 끝까지 돌리고, 돌아온 값만 stub의 값으로 바꾼다. 그 안에서 다시 부른 제품 메서드에는 엔진이 원래 본문을 준다.
+    /// 본문을 끝까지 돌리고, 돌아온 값만 stub의 값으로 바꾼다. 그 안에서 다시 부른 제품 메서드에는 엔진이 원래 본문을 준다. <paramref name="depth"/>는 stub이 보통보다 더 쌓을 수 있는 칸 수다.
     /// </summary>
-    public void Prepend(MethodDefinitionHandle method, MethodBodyBlock body, byte[] stub, List<byte[]> locals, byte[] localsBefore, int countBefore, Answer answer)
+    public void Prepend(MethodDefinitionHandle method, MethodBodyBlock body, byte[] stub, int depth, List<byte[]> locals, byte[] localsBefore, int countBefore, Answer answer)
     {
         var fields = toggle ??= AddSwitch();
-        List<byte> code = [];
-        Dictionary<string, int> labels = [];
-        List<(int At, string To)> jumps = [];
-        void Op(params byte[] bytes) => code.AddRange(bytes);
-        void Token(byte op, int token)
-        {
-            code.Add(op);
-            code.AddRange(BitConverter.GetBytes(token));
-        }
-
-        void Jump(byte op, string to)
-        {
-            code.Add(op);
-            jumps.Add((code.Count, to));
-            code.AddRange(new byte[4]);
-        }
-
-        void Load(int local) => Op(0xFE, 0x0C, (byte)local, (byte)(local >> 8));
-        void Store(int local) => Op(0xFE, 0x0E, (byte)local, (byte)(local >> 8));
-        void Argument(int at) => Op(0xFE, 0x09, (byte)at, (byte)(at >> 8));
-        void Number(int value) => Op((byte)(0x16 + value)); // ldc.i4.0부터
+        var code = new Il();
         void Mode(int value, string to)
         {
-            Op(0xFE, 0x13); // volatile.
-            Token(0x7E, fields.Mode); // ldsfld
-            Number(value);
-            Jump(0x3B, to); // beq
+            code.Op(0xFE, 0x13); // volatile.
+            code.Token(0x7E, fields.Mode); // ldsfld
+            code.Number(value);
+            code.Jump(0x3B, to); // beq
         }
 
-        void Ask(int question)
-        {
-            Token(0x7E, question);
-            Token(0x20, MetadataTokens.GetRowNumber(method)); // ldc.i4
-            Token(0x6F, fields.Entered); // callvirt
-        }
-
-        List<(int From, int Length, int Handler, int HandlerLength)> own = [];
-        Mode(ResultFormat.ModeStub, "stub");
-        Mode(ResultFormat.ModeOriginal, "original");
         int Local(byte[] type)
         {
             locals.Add(type);
             return countBefore + locals.Count - 1;
         }
 
+        Mode(ResultFormat.ModeStub, "stub");
+        Mode(ResultFormat.ModeOriginal, "original");
         var (way, error, other) = (Local([0x08]), Local([0x1C]), answer.Later ? Local([0x1C]) : 0);
         var isVoid = answer.Returned is [0x01];
         var result = isVoid ? 0 : Local(answer.Returned);
-        Ask(answer.Silent ? fields.EnterSilent : fields.Enter);
-        Store(way);
-        Load(way);
-        Jump(0x39, "original");
-        Load(way);
-        Number(ResultFormat.WayBlank);
-        Jump(0x3B, "stub");
+        code.Token(0x7E, answer.Silent ? fields.EnterSilent : fields.Enter);
+        code.Token(0x20, MetadataTokens.GetRowNumber(method)); // ldc.i4
+        code.Token(0x6F, fields.Entered); // callvirt
+        code.Store(way);
+        code.Load(way);
+        code.Jump(0x39, "original"); // brfalse
+        code.Load(way);
+        code.Number(ResultFormat.WayBlank);
+        code.Jump(0x3B, "stub");
 
         List<(int Argument, int Token, int Local)> saves = [];
         foreach (var (argument, token, type) in answer.Saves)
         {
             saves.Add((argument, token, Local(type)));
-            Argument(argument);
-            Token(0x71, token); // ldobj
-            Store(saves[^1].Local);
+            code.Argument(argument);
+            code.Token(0x71, token); // ldobj
+            code.Store(saves[^1].Local);
         }
 
         var from = code.Count;
-        for (var i = 0; i < answer.Arguments; i++) Argument(i);
-        Token(0x28, answer.Self);
-        if (answer.Await != 0) Token(0x28, answer.Await);
-        if (!isVoid) Store(result);
-        Jump(0xDD, "out");
+        for (var i = 0; i < answer.Arguments; i++) code.Argument(i);
+        code.Token(0x28, answer.Self); // call
+        if (answer.Await != 0) code.Token(0x28, answer.Await);
+        if (!isVoid) code.Store(result);
+        code.Jump(0xDD, "out"); // leave
         var handler = code.Count;
-        Store(error);
-        Jump(0xDD, "out");
-        own.Add((from, handler - from, handler, code.Count - handler));
-        labels["out"] = code.Count;
-        Token(0x7E, fields.Leave);
-        Load(way);
-        Token(0x6F, fields.Left);
-        Load(way);
-        Number(ResultFormat.WaySwapped);
-        Jump(0x3B, "swapped");
-        Token(0x7E, fields.After);
+        code.Store(error);
+        code.Jump(0xDD, "out");
+        code.Label("out");
+        List<(int From, int Length, int Handler, int HandlerLength)> own = [(from, handler - from, handler, code.Count - handler)];
+        code.Token(0x7E, fields.Leave);
+        code.Load(way);
+        code.Token(0x6F, fields.Left);
+        code.Load(way);
+        code.Number(ResultFormat.WaySwapped);
+        code.Jump(0x3B, "swapped");
+        code.Token(0x7E, fields.After);
         if (answer.Later)
         {
-            Load(result);
-            Token(0x8C, answer.ReturnedToken);
+            code.Load(result);
+            code.Token(0x8C, answer.ReturnedToken); // box
         }
-        else Op(0x14); // ldnull
-        Op(0x14);
-        Number(ResultFormat.WayKept);
-        Load(error);
-        Token(0x6F, fields.Given);
-        if (answer.Later) Token(0xA5, answer.ReturnedToken);
+        else code.Op(0x14); // ldnull
+        code.Op(0x14);
+        code.Number(ResultFormat.WayKept);
+        code.Load(error);
+        code.Token(0x6F, fields.Given);
+        if (answer.Later) code.Token(0xA5, answer.ReturnedToken); // unbox.any
         else
         {
-            code.Add(0x26);
-            if (!isVoid) Load(result);
+            code.Op(0x26); // pop
+            if (!isVoid) code.Load(result);
         }
 
-        code.Add(0x2A);
-        labels["swapped"] = code.Count;
+        code.Op(0x2A); // ret
+        code.Label("swapped");
         foreach (var (argument, token, local) in saves)
         {
-            Argument(argument);
-            Load(local);
-            Token(0x81, token); // stobj
+            code.Argument(argument);
+            code.Load(local);
+            code.Token(0x81, token); // stobj
         }
 
         if (answer.Later)
         {
-            code.AddRange(stub[..^1]);
-            Token(0x8C, answer.ReturnedToken);
-            Store(other);
-            Token(0x7E, fields.After);
-            Load(result);
-            Token(0x8C, answer.ReturnedToken);
-            Load(other);
-            Number(ResultFormat.WaySwapped);
-            Load(error);
-            Token(0x6F, fields.Given);
-            Token(0xA5, answer.ReturnedToken);
-            code.Add(0x2A);
+            code.Op(stub.AsSpan()[..^1]);
+            code.Token(0x8C, answer.ReturnedToken);
+            code.Store(other);
+            code.Token(0x7E, fields.After);
+            code.Load(result);
+            code.Token(0x8C, answer.ReturnedToken);
+            code.Load(other);
+            code.Number(ResultFormat.WaySwapped);
+            code.Load(error);
+            code.Token(0x6F, fields.Given);
+            code.Token(0xA5, answer.ReturnedToken);
+            code.Op(0x2A);
         }
-        else Jump(0x38, "stub");
 
-        labels["stub"] = code.Count;
-        code.AddRange(stub);
-        labels["original"] = code.Count;
+        code.Label("stub");
+        code.Op(stub);
+        code.Label("original");
         var by = code.Count;
-        foreach (var (at, to) in jumps) BitConverter.GetBytes(labels[to] - at - 4).CopyTo(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(code)[at..]);
-        code.AddRange(body.GetILBytes()!);
+        code.Op(body.GetILBytes());
         var count = countBefore + locals.Count;
-        byte[] signature = count == 0 ? [] : [0x07, .. StubBody.Compressed(count), .. localsBefore, .. locals.SelectMany(l => l)];
-        bodies.Add((MetadataTokens.GetRowNumber(method), [.. code], count == 0 ? 0 : Row(17, [Blob(signature)]), Math.Max(8 + answer.Arguments, body.MaxStack), Regions(own, body, by)));
+        byte[] signature = [0x07, .. StubBody.Compressed(count), .. localsBefore, .. locals.SelectMany(l => l)];
+        bodies.Add((MetadataTokens.GetRowNumber(method), code.Done(), Row(17, [Blob(signature)]), Math.Max(8 + answer.Arguments + depth, body.MaxStack), Regions(own, body, by)));
     }
 
     /// <summary>
@@ -290,20 +262,26 @@ internal sealed class StubImage
     /// </summary>
     void AddSwitchInitializer(int own, byte[] action)
     {
-        List<byte> code = [];
-        void Token(byte op, int token) => code.AddRange([op, .. BitConverter.GetBytes(token)]);
-        Token(0x72, UserString(ResultFormat.SwitchKey));
-        Token(0x28, MemberRef(CoreTypeRef("System", "AppContext"), "GetData", [0x00, 1, 0x1C, 0x0E]));
-        code.AddRange([0x25, 0x2C, 21]); // dup, brfalse.s: 엔진이 없으면 그대로 둔다
+        var code = new Il();
         var spec = TypeSpec(action);
-        Token(0x74, spec);
-        Token(0xD0, own);
-        Token(0x28, MemberRef(CoreTypeRef("System", "Type"), "GetTypeFromHandle", [0x00, 1, 0x12, .. StubBody.Coded(CoreTypeRef("System", "Type")), 0x11, .. StubBody.Coded(CoreTypeRef("System", "RuntimeTypeHandle"))]));
-        Token(0x6F, MemberRef(spec, "Invoke", [0x20, 1, 0x01, 0x13, 0]));
-        code.AddRange([0x2A, 0x26, 0x2A]);
+        code.Token(0x72, UserString(ResultFormat.SwitchKey)); // ldstr
+        code.Token(0x28, MemberRef(CoreTypeRef("System", "AppContext"), "GetData", [0x00, 1, 0x1C, 0x0E]));
+        code.Op(0x25); // dup
+        code.Jump(0x39, "none"); // 엔진이 없으면 그대로 둔다
+        code.Token(0x74, spec); // castclass
+        code.Token(0xD0, own); // ldtoken
+        code.Token(0x28, TypeOfHandle());
+        code.Token(0x6F, MemberRef(spec, "Invoke", [0x20, 1, 0x01, 0x13, 0]));
+        code.Op(0x2A);
+        code.Label("none");
+        code.Op(0x26, 0x2A);
         rows[6].Add([0, 0, 0x1891, String(".cctor"), Blob([0x00, 0x00, 0x01]), (uint)rows[8].Count + 1]);
-        bodies.Add((rows[6].Count, [.. code], 0, 3, []));
+        bodies.Add((rows[6].Count, code.Done(), 0, 3, []));
     }
+
+    /// <summary>Type.GetTypeFromHandle</summary>
+    int TypeOfHandle() => MemberRef(CoreTypeRef("System", "Type"), "GetTypeFromHandle",
+        [0x00, 1, 0x12, .. StubBody.Coded(CoreTypeRef("System", "Type")), 0x11, .. StubBody.Coded(CoreTypeRef("System", "RuntimeTypeHandle"))]);
 
     /// <summary>
     /// 정적 생성자가 시작과 끝을 엔진에 알리게 한다. 엔진이 바깥 부름이라고 하면 자신을 한 번 더 불러 원래 본문을 돌리고(ECMA-335 II.10.5.3.1은 코드가 직접 부르는 것을 허용한다),
@@ -311,69 +289,103 @@ internal sealed class StubImage
     /// </summary>
     public void WatchInitializer(MethodDefinitionHandle method, MethodBodyBlock body, byte[] localsBefore, int countBefore, int type, int self)
     {
-        List<byte> code = [];
-        void Token(byte op, int token) => code.AddRange([op, .. BitConverter.GetBytes(token)]);
-        List<(int At, string To)> jumps = [];
-        Dictionary<string, int> labels = [];
-        void Jump(byte op, string to)
-        {
-            code.Add(op);
-            jumps.Add((code.Count, to));
-            code.AddRange(new byte[4]);
-        }
-
-        void Local(byte op, int local) => code.AddRange([0xFE, op, (byte)local, (byte)(local >> 8)]);
-        byte[] function = [0x15, 0x12, .. StubBody.Coded(CoreTypeRef("System", "Func`3")), 3, 0x1C, 0x1C, 0x1C];
+        var code = new Il();
+        byte[] function = [0x15, 0x12, .. StubBody.Coded(CoreTypeRef("System", "Func`3")), 3, 0x1C, 0x1C, 0x1C], thrown = [0x12, .. StubBody.Coded(CoreTypeRef("System", "Exception"))];
         var spec = TypeSpec(function);
         var invoked = MemberRef(spec, "Invoke", [0x20, 2, 0x13, 2, 0x13, 0, 0x13, 1]);
-        var named = MemberRef(CoreTypeRef("System", "Type"), "GetTypeFromHandle", [0x00, 1, 0x12, .. StubBody.Coded(CoreTypeRef("System", "Type")), 0x11, .. StubBody.Coded(CoreTypeRef("System", "RuntimeTypeHandle"))]);
         var (told, error) = (countBefore, countBefore + 1);
         void Type()
         {
-            Local(0x0C, told);
-            Token(0xD0, type);
-            Token(0x28, named);
+            code.Load(told);
+            code.Token(0xD0, type); // ldtoken
+            code.Token(0x28, TypeOfHandle());
         }
 
-        Token(0x72, UserString(ResultFormat.StaticKey));
-        Token(0x28, MemberRef(CoreTypeRef("System", "AppContext"), "GetData", [0x00, 1, 0x1C, 0x0E]));
-        Token(0x74, spec);
-        Local(0x0E, told);
-        Local(0x0C, told);
-        Jump(0x39, "own");
+        code.Token(0x72, UserString(ResultFormat.StaticKey)); // ldstr
+        code.Token(0x28, MemberRef(CoreTypeRef("System", "AppContext"), "GetData", [0x00, 1, 0x1C, 0x0E]));
+        code.Token(0x74, spec); // castclass
+        code.Store(told);
+        code.Load(told);
+        code.Jump(0x39, "own"); // brfalse
         Type();
-        code.Add(0x14);
-        Token(0x6F, invoked);
-        Jump(0x39, "own");
+        code.Op(0x14); // ldnull
+        code.Token(0x6F, invoked); // callvirt
+        code.Jump(0x39, "own");
         var from = code.Count;
-        Token(0x28, self);
-        Jump(0xDD, "ended");
+        code.Token(0x28, self); // call
+        code.Jump(0xDD, "ended"); // leave
         var handler = code.Count;
-        Local(0x0E, error);
-        Jump(0xDD, "ended");
-        labels["ended"] = code.Count;
+        code.Store(error);
+        code.Jump(0xDD, "ended");
+        code.Label("ended");
+        var ended = code.Count;
         Type();
-        Local(0x0C, error);
-        code.Add(0x25);
-        Jump(0x3A, "failed");
-        code.Add(0x26);
-        Token(0x72, UserString(""));
-        labels["failed"] = code.Count;
-        Token(0x6F, invoked);
-        Local(0x0E, error);
-        Local(0x0C, error);
-        Jump(0x39, "done");
-        Local(0x0C, error);
-        Token(0x74, CoreTypeRef("System", "Exception"));
-        code.Add(0x7A);
-        labels["done"] = code.Count;
-        code.Add(0x2A);
-        labels["own"] = code.Count;
+        code.Load(error);
+        code.Op(0x25); // dup
+        code.Jump(0x3A, "failed"); // brtrue
+        code.Op(0x26); // pop
+        code.Token(0x72, UserString(""));
+        code.Label("failed");
+        code.Token(0x6F, invoked);
+        code.Store(error);
+        code.Load(error);
+        code.Jump(0x39, "done");
+        // 던진 자리를 지킨다: throw로 다시 던지면 사용자가 보는 스택에서 그 정적 생성자의 안쪽이 사라진다.
+        code.Load(error);
+        code.Token(0x74, CoreTypeRef("System", "Exception"));
+        code.Token(0x28, MemberRef(CoreTypeRef("System.Runtime.ExceptionServices", "ExceptionDispatchInfo"), "Throw", [0x00, 1, 0x01, .. thrown]));
+        code.Label("done");
+        code.Op(0x2A); // ret
+        code.Label("own");
         var by = code.Count;
-        foreach (var (at, to) in jumps) BitConverter.GetBytes(labels[to] - at - 4).CopyTo(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(code)[at..]);
-        code.AddRange(body.GetILBytes()!);
+        code.Op(body.GetILBytes());
         byte[] signature = [0x07, .. StubBody.Compressed(countBefore + 2), .. localsBefore, .. function, 0x1C];
-        bodies.Add((MetadataTokens.GetRowNumber(method), [.. code], Row(17, [Blob(signature)]), Math.Max(8, body.MaxStack), Regions([(from, handler - from, handler, labels["ended"] - handler)], body, by)));
+        bodies.Add((MetadataTokens.GetRowNumber(method), code.Done(), Row(17, [Blob(signature)]), Math.Max(8, body.MaxStack), Regions([(from, handler - from, handler, ended - handler)], body, by)));
+    }
+
+    /// <summary>IL 한 토막. 뛰어갈 곳은 이름으로 적고, 다 쓴 뒤에 거리로 바꾼다.</summary>
+    sealed class Il
+    {
+        readonly List<byte> bytes = [];
+        readonly List<(int At, string To)> jumps = [];
+        readonly Dictionary<string, int> labels = [with(StringComparer.Ordinal)];
+
+        public int Count => bytes.Count;
+
+        public void Op(params ReadOnlySpan<byte> operation) => bytes.AddRange(operation);
+
+        public void Token(byte operation, int token)
+        {
+            bytes.Add(operation);
+            Span<byte> written = stackalloc byte[4];
+            BinaryPrimitives.WriteInt32LittleEndian(written, token);
+            bytes.AddRange(written);
+        }
+
+        /// <summary>긴 형태의 갈림.</summary>
+        public void Jump(byte operation, string to)
+        {
+            jumps.Add((bytes.Count + 1, to));
+            Token(operation, 0);
+        }
+
+        public void Label(string name) => labels.Add(name, bytes.Count);
+
+        /// <summary>ldc.i4.0부터 ldc.i4.8까지.</summary>
+        public void Number(int value) => bytes.Add((byte)(0x16 + value));
+
+        public void Argument(int at) => Op(0xFE, 0x09, (byte)at, (byte)(at >> 8));
+
+        public void Load(int local) => Op(0xFE, 0x0C, (byte)local, (byte)(local >> 8));
+
+        public void Store(int local) => Op(0xFE, 0x0E, (byte)local, (byte)(local >> 8));
+
+        public byte[] Done()
+        {
+            byte[] done = [.. bytes];
+            foreach (var (at, to) in jumps) BinaryPrimitives.WriteInt32LittleEndian(done.AsSpan(at), labels[to] - at - 4);
+            return done;
+        }
     }
 
     /// <summary>예외 영역의 표(II.25.4.6). 앞에 붙인 <paramref name="own"/>과, <paramref name="by"/>만큼 밀린 원래 것이다.</summary>
@@ -684,7 +696,9 @@ internal sealed class StubImage
         written[tables] = ("#~", WriteRows(Size("#Strings"), Size("#GUID"), Size("#Blob")));
 
         var metadata = new BlobBuilder();
-        metadata.WriteBytes(root);
+        // 문자열이 하나도 없던 어셈블리에는 #US를 더했을 수 있다.
+        metadata.WriteBytes(root, 0, root.Length - 2);
+        metadata.WriteUInt16((ushort)written.Count);
         var offset = root.Length + written.Sum(s => 8 + Align(s.Name.Length + 1, 4));
         foreach (var (name, bytes) in written)
         {
