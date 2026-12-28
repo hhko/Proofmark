@@ -433,6 +433,7 @@
 **관계**
 
 - 참고한 결정: [Q577](evidence.md#q577)
+- 이 결정을 참고한 것: [Q597](evidence.md#q597)
 - 이슈와 PR: [#246](https://github.com/hhko/Proofmark/issues/246), [#275](https://github.com/hhko/Proofmark/issues/275)
 
 [색인으로](README.md)

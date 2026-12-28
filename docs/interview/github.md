@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # GitHub와 협업
 
-결정 79개입니다. [색인으로](README.md)
+결정 80개입니다. [색인으로](README.md)
 
 <a name="q21"></a>
 ## Q21. 커밋은 Conventional Commits와 일곱 규칙
@@ -1901,5 +1901,33 @@
 - 참고한 결정: [Q573](#q573)
 - 이슈와 PR: [#236](https://github.com/hhko/Proofmark/issues/236), [#268](https://github.com/hhko/Proofmark/issues/268), [#273](https://github.com/hhko/Proofmark/issues/273), [#275](https://github.com/hhko/Proofmark/issues/275), [#276](https://github.com/hhko/Proofmark/issues/276), [#277](https://github.com/hhko/Proofmark/issues/277), [#279](https://github.com/hhko/Proofmark/issues/279), [#303](https://github.com/hhko/Proofmark/issues/303)
 - 인용한 파일: [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q598"></a>
+## Q598. 시험에 쓰는 테스트 도구의 판
+
+`지금 유효` · 2026-12-28 · 0.1.0 · 위임받아 에이전트가 정함(메인테이너가 최신판인지 확인해 달라고 했다. 어떻게 할지는 위임받은 대로 정했다.)
+
+**질문:** xUnit, TUnit, NUnit, MSTest의 어느 판에서 시험할까?
+
+**결정:** 네 도구와 Npgsql의 최신 안정판에서 시험한다. NUnit은 쓰는 사람이 많은 4의 마지막 판에서도 시험한다. 판은 한 파일에 모으고, 새 안정판이 나오면 저절로 알린다. README에는 시험한 판을 적는다.
+
+**이유:** 새로 받는 사람은 최신판을 쓴다. 거기서 판정이 맞는지를 사용자보다 먼저 알려면, 새 판이 나올 때마다 시험이 저절로 돌아야 한다.
+
+**배경:** 시험용 앱의 판이 시험을 처음 쓴 날의 것에 머물러 있었다. xUnit v3 4.0.2, TUnit 1.90.3, NUnit 4.6.1, Npgsql 9.0.3에서만 시험했는데 최신 안정판은 4.0.4, 1.95.10, 5.0.0, 11.0.0이다. 우리는 이 도구들의 안쪽 동작에 기댄다.
+
+**검토한 안**
+
+- **택함:** 최신 안정판에서 시험하고, 새 판이 나오면 저절로 알린다
+- **버림:** 출시하기 전에 손으로 올린다
+  - 이유: 그 사이에 나온 판의 문제를 사용자에게서 듣는다
+- **버림:** 지금 판에 두고 README에만 적는다
+  - 이유: 받는 사람은 대개 다른 판을 쓴다
+
+**관계**
+
+- 이슈와 PR: [#305](https://github.com/hhko/Proofmark/issues/305)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
 [색인으로](README.md)
