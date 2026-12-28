@@ -185,7 +185,7 @@ internal sealed class StandingHosts : IDisposable
             rows.AddRange(end.Rows);
             left.ExceptWith(end.Rows.Select(static row => row.Outcome.Id));
             // 골라서 부른 실행이 그냥 끝났는데 닿지 않은 것이 있으면 이름이 다른 것이다. 준비가 막힌 것은 모두 불러도 시작하지 못한다.
-            if (!isNarrow || end is not { IsDone: true, Changed: null } || end.Blocks.Any(static b => b.Id is null)) break;
+            if (!isNarrow || end is not { IsDone: true, Changed: null } || end.Blocks.Any(static b => b is { Id: null, IsStopped: true })) break;
             all = true;
         }
 

@@ -270,11 +270,12 @@ internal sealed class StubRuns(StubSession session, ThisBuild? build, IReadOnlyL
     }
 
     /// <summary>
-    /// 픽스처나 초기화가 막혀 시작하지 못한 property에 그 까닭을 결과로 적는다. 막힘 말고 다른 까닭으로 호스트가 죽었을 수 있으면 적지 않는다.
+    /// 픽스처나 초기화가 막혀 시작하지 못한 property에 그 까닭을 결과로 적는다. 막힘 말고 다른 까닭으로 호스트가 죽었을 수 있으면 적지 않는다. 막힌 것이 없으면, 읽으려던 것이 이 실행에 없던 일이
+    /// 까닭이다.
     /// </summary>
     bool Blame(StubYield one, HashSet<(Guid Build, string Id)> silent)
     {
-        if (silent.Count == 0 || one.Ends.SelectMany(static end => end.Blocks).FirstOrDefault(static b => b.Id is null) is not { } first) return false;
+        if (silent.Count == 0 || one.Ends.SelectMany(static end => end.Blocks).Where(static b => b.Id is null).OrderByDescending(static b => b.IsStopped).FirstOrDefault() is not { } first) return false;
         // 초기화에서 막힌 예외를 앱이 잡지 않으면 호스트가 그 예외로 죽는다.
         if (one.Ends.Any(static end => !end.IsDone && (end.Code is null || end.Rows.Count > 0 || !end.Output.Any(static line => line.Contains("StubBlockedException", StringComparison.Ordinal))))) return false;
         foreach (var (of, id) in silent) StubDeclarations.WriteBlocked(session.Results, session.Id, of, id, one.Stub, first);

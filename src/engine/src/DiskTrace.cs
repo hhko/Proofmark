@@ -117,7 +117,12 @@ internal static class DiskTrace
                     break;
                 case ResultFormat.DiskList or ResultFormat.DiskTree:
                     See(path);
-                    if (StubShadow.Of(path) is null && (NewIn(path, kind == ResultFormat.DiskTree) ?? StubShadow.HiddenIn(path, kind == ResultFormat.DiskTree)) is { } entry && !StubShadow.Ask(path)) StubRun.Left(entry);
+                    if (StubShadow.Of(path) is null && (NewIn(path, kind == ResultFormat.DiskTree) ?? StubShadow.HiddenIn(path, kind == ResultFormat.DiskTree)) is { } entry)
+                    {
+                        if (StubShadow.Ask(path)) StubRun.Withhold(entry);
+                        else StubRun.Left(entry);
+                    }
+
                     break;
                 default:
                     See(path);
@@ -168,14 +173,21 @@ internal static class DiskTrace
     /// <summary><paramref name="shadows"/>가 거짓이면 부르는 쪽이 경로를 바꿀 수 없다.</summary>
     public static void See(string path, bool shadows = true)
     {
-        if (StubShadow.Of(path) is not null || !First(path)) return;
-        if (!shadows || !StubShadow.Ask(path)) StubRun.Left(path);
+        if (StubShadow.Of(path) is not null)
+        {
+            if (StubShadow.Lacks(path)) StubRun.Withhold(path);
+            return;
+        }
+
+        if (!First(path)) return;
+        if (shadows && StubShadow.Ask(path)) StubRun.Withhold(path);
+        else StubRun.Left(path);
     }
 
     /// <summary>이 명령 안에 생기거나 바뀌었는가. 구현 실행이 끝난 뒤에 다른 프로그램이 더 썼어도 그렇다.</summary>
     public static bool IsWritten(string path) => OutsideGuard.LeftAt(path) is not null || (window is var (from, _, _, _) && (File.GetCreationTimeUtc(path) >= from || File.GetLastWriteTimeUtc(path) >= from));
 
-    /// <summary>폴더가 이 명령 안에 생겼는가. 고친 시각은 안의 것이 바뀔 때마다 바뀐다.</summary>
+    /// <summary>폴더나 파일이 이 명령 안에 생겼는가. 고친 시각은 안의 것이 바뀔 때마다 바뀐다.</summary>
     public static bool IsBorn(string folder) => window is var (from, _, _, _) && (LinuxFile.Born(folder) >= from || OutsideGuard.LeftAt(folder) is not null);
 
     /// <summary>원래 출력 폴더나 그 사본이 그 안에 있는가.</summary>

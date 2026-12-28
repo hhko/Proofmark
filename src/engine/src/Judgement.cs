@@ -80,6 +80,7 @@ internal sealed class Judgement
             Try();
             BodySwitch.Settle();
             CompareRest();
+            Ask();
             // 거기서 갈리지 않은 것은 새 상태마다 혼자 돌려 본다.
             var left = failed.Values.Where(static one => one is { IsRefuted: true, IsBroken: false, IsEndless: false, IsWeak: false, Misfit: not null }).ToList();
             foreach (var id in failed.Keys.Union(passed.Keys, StringComparer.Ordinal).Except(left.Select(static one => one.Id)).ToList()) Write(id);
@@ -310,6 +311,27 @@ internal sealed class Judgement
         var missing = rest.FindAll(static one => one.Misfit == ResultFormat.NotRunAgain);
         Reopen(missing);
         Compare(missing);
+    }
+
+    /// <summary>
+    /// 단언에 닿지 못한 것 가운데, 원본에는 있지만 이 실행에는 없는 파일을 읽으려던 것을 원래 코드에서 한 번 돌린다. 거기서도 통과하지 못하면 틀린 답이 아니라 그 파일이 까닭이다. 단언으로 실패한
+    /// 것은 견주면서 이미 원래 코드에서 돌았다.
+    /// </summary>
+    void Ask()
+    {
+        List<(HeldFailure One, string? Why)> some = [.. failed.Values.Where(static one => one is { IsRefuted: false, IsBroken: false, IsWeak: false, IsLacking: true, Seen.Blocked: null }).Select(static one => (one, one.Misfit))];
+        if (some.Count == 0) return;
+        Reopen([.. some.Select(static at => at.One)]);
+        foreach (var (one, _) in some) StubRun.SightOf(one.Id)!.Traces = one.Seen;
+        BodySwitch.Pair();
+        replays.Renew();
+        StubRun.ForgetUnowned();
+        replays.Repeat([.. some.Select(static at => at.One)], static _ => [new(StepCode.Original, 1)]);
+        foreach (var (one, why) in some)
+        {
+            one.Around = StubRun.Unowned.Traces;
+            one.Answer(why);
+        }
     }
 
     /// <summary>앞에서 가린 것을 잊고 새 상태에서 다시 보게 한다.</summary>

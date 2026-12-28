@@ -634,7 +634,13 @@ internal static class OutsideGuard
 
     static bool Same(System.Net.IPAddress one, System.Net.IPAddress other) => (one.IsIPv4MappedToIPv6 ? one.MapToIPv4() : one).Equals(other.IsIPv4MappedToIPv6 ? other.MapToIPv4() : other);
 
-    static void BlockPath(string path, string what) => Block(what, StubAllowed.RootOf(path) is null && Path.GetDirectoryName(path) is { } folder ? ResultFormat.StubFolders + "=" + folder : null);
+    static void BlockPath(string path, string what) => Block(what, PlaceOf(path));
+
+    /// <summary>그 경로를 허락하려면 적을 속성.</summary>
+    static string? PlaceOf(string path) => StubAllowed.RootOf(path) is null && Path.GetDirectoryName(path) is { } folder ? ResultFormat.StubFolders + "=" + folder : null;
+
+    /// <summary>이 실행에 없는 것을 읽으려 했다는 말과, 있게 하는 속성. 이 명령 안에 생긴 것은 허락한 폴더의 사본에도 넣지 않는다.</summary>
+    public static (string What, string? Place) Withheld(string path) => ("read " + path + ResultFormat.Withheld, DiskTrace.IsBorn(path) ? null : PlaceOf(Real(path)));
 
     /// <summary>이 호스트만의 것인가: 스스로 만든 것, 사본, 제 임시 폴더, 제 사본으로 가는 경로.</summary>
     public static bool IsOwn(string path)

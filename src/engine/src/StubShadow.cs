@@ -150,6 +150,15 @@ internal static class StubShadow
         }
     }
 
+    /// <summary>
+    /// 보낸 경로에서 읽으려는 것이 원본에는 있는데 여기에는 없는가. 비우고 시작했고 원본은 이 명령 전부터 있었으면, 여기에 새로 쓴 것이 있어도 옛 내용은 없다. 링크를 풀지 않은 경로를 받는다.
+    /// </summary>
+    public static bool Lacks(string path)
+    {
+        path = OutsideGuard.Real(path);
+        return Path.Exists(path) && EntryOf(path) is { } entry && (!Path.Exists(Place(path)) || (entry.Source is null && !DiskTrace.IsBorn(path)));
+    }
+
     /// <summary>그 경로가 가는 곳. 보내지 않으면 null. 링크를 풀지 않은 경로를 받는다.</summary>
     public static string? Of(string path)
     {

@@ -163,6 +163,11 @@ internal static class ResultFormat
     /// <summary>찾는 것을 막았을 때 하려던 일의 앞부분. 뒤에 이름이나 주소가 온다. 리포트가 허락하는 방법을 이것으로 가른다.</summary>
     public const string LookUp = "ask the network for the computer ";
 
+    /// <summary>
+    /// 읽으려던 것이 이 실행에 없을 때 하려던 일의 끝부분. 앞에 경로가 온다. stub 실행은 이 명령 안에 바뀐 파일을 비운 채로 시작한다: 앞 실행이 남긴 것이 판정에 닿지 않는다.
+    /// </summary>
+    public const string Withheld = ", which changed during this command";
+
     /// <summary>System.Net의 Dns와 DnsResolver의 메서드가 하는 일. 묻지 않는 것이면 null이다. 모르는 Get은 묻는 것으로 친다.</summary>
     public static string? LooksUp(string method)
     {

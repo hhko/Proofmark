@@ -18,6 +18,11 @@ internal sealed class Traces
     public string? Place { get; private set; }
 
     /// <summary>
+    /// 처음 읽으려 한, 원본에는 있지만 이 실행에는 없는 것의 경로(<see cref="StubShadow.Lacks"/>). 그것 없이도 원래 코드가 통과하면 견주는 데 지장이 없다. 통과하지 못할 때만 까닭이 된다.
+    /// </summary>
+    public string? Withheld { get; private set; }
+
+    /// <summary>
     /// 런타임이 코드를 불러오거나 컴파일하지 못해 던진 예외의 형식 이름. stub의 IL이 잘못됐으면 이것이 나오고, 테스트가 잡으면 단언의 실패로만 보인다.
     /// </summary>
     public ConcurrentDictionary<string, byte> Faults { get; } = [with(StringComparer.Ordinal)];
@@ -25,6 +30,8 @@ internal sealed class Traces
     public bool IsClean => Leftover is null && Blocked is null && Faults.IsEmpty;
 
     public void Left(string path) => Leftover ??= path;
+
+    public void Withhold(string path) => Withheld ??= path;
 
     public void Block(string what, string? place)
     {
@@ -35,11 +42,12 @@ internal sealed class Traces
     /// <summary>여기에 다른 데서 본 것을 더한 새것. <paramref name="blocks"/>가 거짓이면 다른 데서 막힌 일은 뺀다.</summary>
     public Traces With(bool blocks, params ReadOnlySpan<Traces> others)
     {
-        Traces all = new() { Leftover = Leftover, Blocked = Blocked, Place = Place };
+        Traces all = new() { Leftover = Leftover, Blocked = Blocked, Place = Place, Withheld = Withheld };
         foreach (var fault in Faults.Keys) all.Faults[fault] = 0;
         foreach (var other in others)
         {
             all.Leftover ??= other.Leftover;
+            all.Withheld ??= other.Withheld;
             if (blocks && other.Blocked is { } what) all.Block(what, other.Place);
             foreach (var fault in other.Faults.Keys) all.Faults[fault] = 0;
         }

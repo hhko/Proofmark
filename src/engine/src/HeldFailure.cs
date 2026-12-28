@@ -90,8 +90,11 @@ internal sealed class HeldFailure(PropertyRun run, PropertyFailedException throw
     /// <summary>틀린 코드에서 끝나지 않는다. 되풀이하면 그때마다 한도만큼 기다린다.</summary>
     public bool IsEndless => thrown.InnerException is EndlessCaseException || Misfit == ResultFormat.Endless;
 
-    /// <summary>되풀이하는 사례 하나의 한도.</summary>
-    public TimeSpan Limit => run.Took * 5 is var scaled && scaled > LeastLimit ? scaled : LeastLimit;
+    /// <summary>되풀이하는 사례 하나의 한도. 끝나지 않아 끊은 것은 걸린 시간을 모르므로 끊을 때의 한도를 쓴다.</summary>
+    public TimeSpan Limit => thrown.InnerException is EndlessCaseException ? Endless.First : run.Took * 5 is var scaled && scaled > LeastLimit ? scaled : LeastLimit;
+
+    /// <summary>이것이나 픽스처가, 원본에는 있지만 이 실행에는 없는 것을 읽으려 했는가(<see cref="Traces.Withheld"/>).</summary>
+    public bool IsLacking => (Seen.Withheld ?? shared.Withheld) is not null;
 
     /// <summary>한 자리가 많아야 몇 번 도는가. 토막들에, 어긋났을 때 더 도는 둘(<see cref="Visit"/>)과 자리를 만드는 몫 하나를 더한다.</summary>
     public int Runs
@@ -171,6 +174,14 @@ internal sealed class HeldFailure(PropertyRun run, PropertyFailedException throw
     /// <summary>답만 틀리고 걸리는 시간은 원래와 같은 코드에서 통과했다. 그 까닭을 적는다.</summary>
     public void Pass(string why) => (Misfit, HasPassed) = (why, true);
 
+    /// <summary>
+    /// 단언에 닿지 못한 것을 원래 코드에서 한 번 돌린 끝을 본다(<see cref="Judgement"/>의 Ask). 거기서도 통과하지 못했으면 그것이 까닭이고, 아니면 앞의 까닭(<paramref name="before"/>)이 남는다.
+    /// </summary>
+    public void Answer(string? before)
+    {
+        if (!Ignores) (Misfit, HasPassed) = (Misfit is ResultFormat.FailsOnOriginal or ResultFormat.Endless ? ResultFormat.FailsOnOriginal : before, false);
+    }
+
     /// <summary>틀린 답을 보지 않는 것으로 가린다.</summary>
     public void Ignore() => IsWeak = Ignores = true;
 
@@ -190,6 +201,12 @@ internal sealed class HeldFailure(PropertyRun run, PropertyFailedException throw
         {
             run.Write(run.Success with { Runs = places, Seen = seen });
             return;
+        }
+
+        if (Misfit == ResultFormat.FailsOnOriginal && seen.Withheld is { } gone)
+        {
+            var (what, place) = OutsideGuard.Withheld(gone);
+            seen.Block(what, place);
         }
 
         var why = IsEndless ? ResultFormat.Endless : IsBroken ? ResultFormat.NotRenewed : IsRefuted ? Misfit : null;

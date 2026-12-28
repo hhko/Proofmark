@@ -162,7 +162,23 @@ internal static class StubRun
     /// <summary>
     /// 바깥 상태에 닿으려다 막혔다. 정적 생성자는 준비다. 처음 닿은 property가 어느 것이냐에 따라 판정이 달라지지 않게, 그 property의 것으로 적지 않는다.
     /// </summary>
-    public static void Blocked(string what, string? place) => (Statics.IsRunning ? Current.Value is { Id.Length: 0 } aside ? aside : Unowned : Owner).Traces.Block(what, place);
+    public static void Blocked(string what, string? place) => Doer.Traces.Block(what, place);
+
+    /// <summary>지금 문맥에서 일을 하는 것. 정적 생성자는 준비다.</summary>
+    static PropertySight Doer => Statics.IsRunning ? Current.Value is { Id.Length: 0 } aside ? aside : Unowned : Owner;
+
+    /// <summary>
+    /// 원본에는 있지만 이 실행에는 없는 것을 읽으려 했다. 준비가 그랬으면 CLI에도 알린다: 준비가 실패해 property가 시작하지 못하면 여기서는 적을 데가 없다.
+    /// </summary>
+    public static void Withhold(string path)
+    {
+        var doer = Doer;
+        if (doer.Traces.Withheld is not null) return;
+        doer.Traces.Withhold(path);
+        if (doer != Unowned) return;
+        var (what, place) = OutsideGuard.Withheld(path);
+        OutsideGuard.Record(new(null, what, place, IsStopped: false));
+    }
 
     /// <summary>
     /// 런타임이 코드를 불러오거나 컴파일하지 못해 던진 예외면 적는다. stub의 IL이 잘못됐으면 이것이 나오고, 테스트가 잡으면 단언의 실패로만 보인다.

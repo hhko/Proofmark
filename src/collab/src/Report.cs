@@ -237,6 +237,9 @@ internal static class Report
                 StubEnd.Cancelled => "the run was cancelled there.",
                 StubEnd.Broken => $".NET could not load or compile code there ({stub.Exception}), which did not happen on your code. So the failure may come from how the stub was made. "
                     + "Nothing is wrong with the property; please report this to Proofmark.",
+                StubEnd.Blocked when stub.Leftover!.EndsWith(ResultFormat.Withheld, StringComparison.Ordinal) =>
+                    $"the tests there tried to {stub.Leftover}. A run on a stub starts without what changed, so that nothing the tests left can decide a verdict, and this property cannot do its work without it. Let the test make the file itself."
+                    + Permit(stub.Leftover, stub.Exception),
                 StubEnd.Blocked => $"the tests there tried to {stub.Leftover}, and Proofmark stopped them before it happened, because a stub gives wrong values that could damage data outside the tests. "
                     + "Use a fake in this property, or files that the test itself makes." + Permit(stub.Leftover, stub.Exception),
                 StubEnd.Leftover => $"it failed there, but the tests had looked at {stub.Leftover}, which an earlier run of the tests made or changed. "
