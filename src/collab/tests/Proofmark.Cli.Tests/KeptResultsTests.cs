@@ -204,9 +204,10 @@ public sealed class KeptResultsTests
 
     /// <summary>
     /// proofmark test가 구현을 돌린 뒤 하는 일: 이번 세션에 구현이 불러온 빌드 가운데 <see cref="proving"/>에 있는 것마다 stub "default"를 적고, 그 빌드의
-    /// stub 실행에서 모든 property를 단언으로 실패시킨다. 망가지거나 잠긴(다른 세션의) 목록은 건너뛴다(그 판정은 테스트가 본다).
+    /// stub 실행에서 모든 property를 단언으로 실패시킨다. 망가지거나 잠긴(다른 세션의) 목록은 건너뛴다(그 판정은 테스트가 본다). <paramref name="calls"/>는 한 프로세스가 property마다 부르는 횟수다: 구현 실행의 프로세스보다 적으면 세지
+    /// 않는다(Q578).
     /// </summary>
-    static void RejectStubs(string results)
+    static void RejectStubs(string results, int calls = 1)
     {
         HashSet<Guid> loaded = [];
         foreach (var file in Directory.GetFiles(results, "*" + ResultFormat.ListSuffix))
@@ -229,7 +230,7 @@ public sealed class KeptResultsTests
             {
                 DeclareStubs(results, build, EngineStubs.Default);
                 Dictionary<string, Exception?> outcomes = null!;
-                With((_, _, _) => Assert.Fail("refuted by the stub"), () => outcomes = build.RunStubInto(results, EngineStubs.Default));
+                With((_, _, _) => Assert.Fail("refuted by the stub"), () => outcomes = build.RunStubInto(results, EngineStubs.Default, which: Enumerable.Repeat(build.Ids, calls).SelectMany(ids => ids)));
                 foreach (var (id, outcome) in outcomes) Assert.IsInstanceOfType<PropertyFailedException>(outcome, $"Precondition: {id} fails on the stub.");
             });
         }
@@ -459,11 +460,27 @@ public sealed class KeptResultsTests
         foreach (var id in Net.Ids) Go(first, results, "passes", id);
         var next = Next(first, results, where);
         foreach (var id in Net.Ids) Go(next, results, "passes", id);
+        RejectStubs(results, calls: where == SameProcess ? 2 : 1);
 
-        var run = JudgeRejecting(results, project);
+        var run = Judge(results, project);
 
         foreach (var id in Net.Ids) AssertVerdict(run, id, (Proven, 0), $"{id} passes twice, the second time in {where}.");
         CollectionAssert.AreEqual((string[])[P, Q], run.Ids, run.Stdout);
+    });
+
+    /// <summary>한 프로세스에서 두 번 불린 property를 stub 실행이 한 번만 불렀으면 그 stub은 거부로 세지 않는다(Q578). 빠진 한 번은 틀린 코드에서 통과했을 수 있다. 한 번씩만 불린 이웃은 그대로 증명됨이다.</summary>
+    [TestMethod]
+    public void Stub_run_that_calls_a_property_less_often_is_not_counted() => InProject((results, project) =>
+    {
+        using var process = Load(Net, results);
+        foreach (var id in (string[])[P, P, Q]) Go(process, results, "passes", id);
+        RejectStubs(results);
+
+        var run = Judge(results, project);
+
+        AssertVerdict(run, P, (NotProven, 2), "P was called twice on the implementation and once on the stub.");
+        CollectionAssert.AreEqual((string[])["not-compared"], RejectionTests.Reasons(run, P).Select(r => r.Reason).ToArray(), run.Stdout);
+        Assert.AreEqual(Proven, run.Verdict(Q), run.Stdout);
     });
 
     // ---- 2. 불러온 어셈블리의 property는 모두 리포트에 있다(Q490) ----

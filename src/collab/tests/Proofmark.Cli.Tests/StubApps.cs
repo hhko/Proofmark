@@ -34,7 +34,7 @@ internal sealed record AppsRun(CliRun Cli, IReadOnlyList<string> Notes)
     public void AssertProven(string id)
     {
         Assert.Contains(id, Cli.Ids, About(id));
-        Assert.AreEqual(Proven, Cli.Verdict(id), $"{id} notices a wrong product, but it is not proven.\n{About(id)}");
+        if (Cli.Verdict(id) != Proven) Assert.Fail($"{id} notices a wrong product, but it is not proven.\n{About(id)}\n{Cli.WholeStderr()}");
     }
 
     /// <summary>
@@ -45,7 +45,7 @@ internal sealed record AppsRun(CliRun Cli, IReadOnlyList<string> Notes)
     {
         Assert.IsNotEmpty(ids);
         Assert.IsTrue(Notes.Any(n => n.StartsWith($"copy_{app}_", StringComparison.Ordinal)), $"Precondition: {app}.Tests ran outside its build output: {string.Join(" ", Notes)}");
-        Assert.AreEqual(Proven, Cli.Verdict(right), $"Precondition: the stubs of {app}.Tests ran.\n{About(right)}");
+        if (Cli.Verdict(right) != Proven) Assert.Fail($"Precondition: the stubs of {app}.Tests ran.\n{About(right)}\n{Cli.WholeStderr()}");
         string[] broken = [.. ids.Where(id => !Cli.Ids.Contains(id) || Cli.Verdict(id) is not (Proven or NotProven))];
         Assert.IsEmpty(broken, $"Precondition: a weak property passes on the implementation.\n{string.Join("\n", broken.Select(About))}");
         string[] rejecting = [.. from id in ids let counts = RejectionTests.Counts(Cli, id) where counts.Rejected > 0 select $"{id} is {Cli.Verdict(id)} ({counts.Rejected} of {counts.Total} stubs)"];

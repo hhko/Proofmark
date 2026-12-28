@@ -36,6 +36,38 @@ public sealed class HarnessTests
         Assert.IsLessThan(TimeSpan.FromSeconds(60), clock.Elapsed, "The harness waited far past its limit.");
     }
 
+    /// <summary>이 프로세스가 스스로 멈춘 준비도 한도에서 끝난다. 취소를 듣지 않는 것(여기서는 잠)도 그렇다.</summary>
+    [TestMethod]
+    [Timeout(120_000, CooperativeCancellation = true)]
+    public void Setup_that_is_stuck_in_this_process_is_left_behind()
+    {
+        using var never = new ManualResetEventSlim();
+        var clock = Stopwatch.StartNew();
+
+        var failure = Assert.ThrowsExactly<AssertFailedException>(() => Within(TimeSpan.FromSeconds(1), never.Wait));
+
+        Assert.Contains("did not end within", failure.Message);
+        Assert.IsLessThan(TimeSpan.FromSeconds(60), clock.Elapsed, "The harness waited far past its limit.");
+        never.Set();
+    }
+
+    /// <summary>한도 안에 끝난 준비의 실패는 그대로 나온다. 한도 안에서 띄운 자식은 그 한도를 받는다.</summary>
+    [TestMethod]
+    public void Setup_that_fails_in_time_tells_its_own_failure()
+    {
+        var left = TimeSpan.Zero;
+
+        var failure = Assert.ThrowsExactly<InvalidOperationException>(() => Within(TimeSpan.FromMinutes(1), () =>
+        {
+            left = ChildTime;
+            throw new InvalidOperationException("the setup failed");
+        }));
+
+        Assert.AreEqual("the setup failed", failure.Message);
+        Assert.IsTrue(left > TimeSpan.Zero && left <= TimeSpan.FromMinutes(1), left.ToString());
+        Assert.IsGreaterThan(TimeSpan.FromMinutes(1), ChildTime, "The limit ends with the setup.");
+    }
+
     /// <summary>한도 안에 끝나는 자식의 출력과 종료 코드는 그대로다.</summary>
     [TestMethod]
     public void Child_that_ends_in_time_returns_its_output()

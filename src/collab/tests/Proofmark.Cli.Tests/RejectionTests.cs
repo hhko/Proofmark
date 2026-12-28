@@ -229,6 +229,27 @@ public sealed class RejectionTests
         Assert.AreEqual(2, run.ExitCode, run.Stderr);
     });
 
+    /// <summary>
+    /// 원래 코드와 견주지 않은 실패는 거부로 세지 않는다(Q584). 이 파일의 다른 테스트가 보는 거부는 작업대가 제 stub을 믿으라고 말한 덕분이다(<see cref="OnStub"/>). 그 말이 없으면 단언으로 실패해도 까닭은 견주지 않음이다.
+    /// </summary>
+    [TestMethod]
+    public void Failure_that_nobody_compared_with_the_original_is_not_counted() => InFolder(results =>
+    {
+        using var impl = Compile((Sum, SumBody));
+        impl.RunInto(results);
+        DeclareStubs(results, impl, EngineStubs.Default, EngineStubs.Negative);
+        impl.RunStubInto(results, EngineStubs.Default, Stub(Zero), trusted: false);
+        AssertStubRunLeft(results, Sum, EngineStubs.Default);
+        impl.RunStubInto(results, EngineStubs.Negative, Stub(Minus));
+
+        var run = Report(results);
+
+        Assert.AreEqual(NotProven, run.Verdict(Sum), run.Stdout + run.Stderr);
+        Assert.AreEqual((1, 2), Counts(run, Sum));
+        CollectionAssert.AreEqual(new[] { (EngineStubs.Default, (string?)"not-compared") }, Reasons(run, Sum).Select(r => (r.Stub, r.Reason)).ToArray(), run.Stdout);
+        Assert.AreEqual(2, run.ExitCode, run.Stderr);
+    });
+
     /// <summary>적힌 stub인데 stub 실행의 결과가 없으면(돌지 않았거나 결과를 남기기 전에 죽었다) 거부하지 못한 것이다. 결과가 사라졌다고 묶음이 작아지지 않는다.</summary>
     [TestMethod]
     public void Declared_stub_without_a_run_is_not_rejected() => InFolder(results =>

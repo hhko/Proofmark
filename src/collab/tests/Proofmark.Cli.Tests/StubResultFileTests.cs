@@ -285,7 +285,7 @@ public sealed partial class StubResultFileTests
 
         try
         {
-            WithBody(Body, () => WithVariable(StubVariable, EngineStubs.Default, () =>
+            WithBody(Body, () => OnStub(EngineStubs.Default, () =>
             {
                 using var process = build.Rerun();
                 var first = process.RunInto(results, [First])[First];
@@ -320,7 +320,7 @@ public sealed partial class StubResultFileTests
         using var build = Properties();
         Implement(build, results);
         List<string> ran = [];
-        WithBody(ran.Add, () => WithVariable(StubVariable, EngineStubs.Default, () =>
+        WithBody(ran.Add, () => OnStub(EngineStubs.Default, () =>
         {
             using var process = build.Rerun();
             if (wrote) Assert.IsNull(process.RunInto(results, [First])[First], "Precondition: a property that does nothing passes.");
@@ -568,7 +568,7 @@ public sealed partial class StubResultFileTests
         for (var round = 0; round < Rounds; round++)
         {
             var session = RaceSession(round);
-            WithBody(Refuted, () => WithVariable(SessionVariable, session, () => WithVariable(StubVariable, EngineStubs.Default, () =>
+            WithBody(Refuted, () => WithVariable(SessionVariable, session, () => OnStub(EngineStubs.Default, () =>
             {
                 using var process = build.Rerun();
                 File.WriteAllText(Path.Combine(meeting, $"{session}.{me}"), "");

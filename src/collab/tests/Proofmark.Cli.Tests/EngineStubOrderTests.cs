@@ -10,15 +10,14 @@ namespace Proofmark.Cli.Tests;
 /// <summary>
 /// stub 실행은 사용자의 테스트를 방해하지 않는다(#275). 하나뿐인 것을 쥐는 앱이 넷 있다: 고정 포트(Port), 이름 있는 뮤텍스(Mutex), 혼자 쓰는 파일(Lock), DB(Db). 준비에서 쥐고 정리에서 놓으며, 얻고 놓을 때 쪽지를 남긴다. 쪽지는 받아 갈
 /// 때까지 기다리므로, 바깥은 stub이 무엇을 얻은 바로 그때 사용자의 테스트가 살아 있는지 운영체제에 묻는다. DB의 서버는 이 테스트다(<see cref="FakePostgres"/>).
-/// Old는 옛 엔진을 참조하는 앱이고 파일 하나를 쥔다. Watch는 아무것도 쥐지 않지만 제 테스트가 둘레를 본다: 앱들의 프로세스가 몇인지, 제가 일하는 데 얼마나 걸리는지, 앱 옆의 파일을 혼자 쓸 수 있는지. 앱들을 <c>dotnet test</c>만으로도 돌려(<see cref="alone"/>) 견준다.
-/// 솔루션 하나(Order.slnx)를 클래스에서 한 번 빌드한다. 도구가 프로세스를 나열하는 앱을 보고 stub 실행을 모두 미루면 다른 앱의 방해가 가려지므로, 쥐는 앱만 든 솔루션(Holding.slnx)도 따로 돌린다. 환경 변수를 바꾸는 명령을 부르므로 병렬로 돌리지 않는다.
+/// Old는 옛 엔진을 참조하는 앱이고 파일 하나를 쥔다. Watch는 아무것도 쥐지 않지만 제 테스트가 둘레를 본다: 제가 일하는 데 얼마나 걸리는지, 앱 옆의 파일을 혼자 쓸 수 있는지. 이 앱들(Order.slnx)을 <c>dotnet test</c>만으로도 돌려(<see cref="alone"/>) 견준다.
+/// List는 앱들의 프로세스가 몇인지 본다. 프로세스를 나열하는 앱이 하나라도 있으면 도구는 stub 실행을 모두 미루어(Q592) 다른 앱의 방해가 가려진다. 그래서 따로 둔 솔루션(Listing.slnx)에만 넣는다. 그 판단은 명령이 빌드하며 남긴 기록에서
+/// 나오므로, 이것만 빌드하는 진짜 명령으로 부른다. 앱은 모두 클래스에서 한 번 빌드한다. 환경 변수를 바꾸는 명령을 부르므로 병렬로 돌리지 않는다.
 /// </summary>
 [TestClass]
 [DoNotParallelize]
 public sealed class EngineStubOrderTests
 {
-    static readonly string[] Holding = ["Port", "Mutex", "Lock", "Db"];
-
     /// <summary>
     /// stub 실행을 모르던 엔진의 커밋(#275 앞). Old가 이것을 참조한다. 얕은 복제에는 없을 수 있고, 그러면 Old를 만들지 않는다. 이런 엔진과 만난 stub 실행은 잡지 않은 예외로 끝날 수 있고 Windows는 그것을 알리는 창을
     /// 띄울 수 있으므로, 거기서는 CI에서만 만든다.
@@ -26,7 +25,11 @@ public sealed class EngineStubOrderTests
     const string OldEngine = "8595279";
     static readonly Lazy<byte[]?> oldEngine = new(() => StubApps.Unattended && Harness.Process("git", ["-C", RepositoryRoot(), "archive", "--format=tar", OldEngine, "--", "src/engine/src", "src/engine/gen"]) is (0, var tar, _) ? tar : null);
 
-    static string[] Apps => [.. Holding, .. oldEngine.Value is null ? (string[])[] : ["Old"], "Watch"];
+    /// <summary>Order.slnx의 앱.</summary>
+    static string[] Apps => ["Port", "Mutex", "Lock", "Db", .. oldEngine.Value is null ? (string[])[] : ["Old"], "Watch"];
+
+    /// <summary>프로세스를 나열하는 앱과, 그 곁에서 도는 앱 하나.</summary>
+    static readonly string[] Listing = ["List", "Lock"];
 
     /// <summary>바깥에서 본 일 하나. Copy는 빌드의 출력 폴더가 아닌 곳에서 돌았다는 뜻이고, Beside는 그때 사용자의 테스트가 아직 살아 있었다는 뜻이다.</summary>
     sealed record Seen(TimeSpan At, bool Copy, string App, int Process, bool Beside, string What)
@@ -41,7 +44,7 @@ public sealed class EngineStubOrderTests
 
     static IReadOnlyList<Seen> alone = [];
     static Command all = null!;
-    static Command holding = null!;
+    static Command listing = null!;
     static DirectoryInfo root = null!;
     static FakePostgres database = null!;
 
@@ -56,14 +59,14 @@ public sealed class EngineStubOrderTests
         using var limit = Deadline(SetupLimit);
         root = Directory.CreateTempSubdirectory("proofmark-order-");
         database = new((who, what) => watching?.Add(!who.StartsWith("build_", StringComparison.Ordinal), "database", int.TryParse(who.Split('_')[^1], CultureInfo.InvariantCulture, out var id) ? id : 0, what));
-        StubApps.Solution(root.FullName, "Order.slnx", Apps);
+        StubApps.Solution(root.FullName, "Every.slnx", Apps.Union(Listing));
         Create(root.FullName);
-        var (exit, stdout, stderr) = Harness.Process("dotnet", ["build", Path.Combine(root.FullName, "Order.slnx"), "-v", "q", "--nologo"], workingDirectory: root.FullName);
+        var (exit, stdout, stderr) = Harness.Process("dotnet", ["build", Path.Combine(root.FullName, "Every.slnx"), "-v", "q", "--nologo"], workingDirectory: root.FullName);
         Assert.AreEqual(0, exit, System.Text.Encoding.UTF8.GetString(stdout) + stderr);
 
         alone = Alone();
-        all = Test("Order.slnx");
-        holding = Test("Holding.slnx");
+        all = All();
+        listing = Test(() => RunCli("test", "--", "--solution", Path.Combine(root.FullName, "Listing.slnx")));
     }
 
     static IReadOnlyList<Seen> Alone() => Watched(() =>
@@ -72,10 +75,12 @@ public sealed class EngineStubOrderTests
         Assert.AreEqual(0, exit, System.Text.Encoding.UTF8.GetString(stdout) + stderr);
     });
 
-    static Command Test(string solution)
+    static Command All() => Test(() => TestBuilt(root.FullName, [], "--", "--solution", Path.Combine(root.FullName, "Order.slnx")));
+
+    static Command Test(Func<CliRun> command)
     {
         CliRun cli = null!;
-        var seen = Watched(() => cli = TestBuilt(root.FullName, [], "--", "--solution", Path.Combine(root.FullName, solution)));
+        var seen = Watched(() => cli = command());
         return new(new(cli, [.. seen.Select(s => $"{(s.Copy ? "copy" : "build")}_{s.App}_{s.Process}")]), seen);
     }
 
@@ -98,7 +103,7 @@ public sealed class EngineStubOrderTests
         {
             do
             {
-                foreach (var app in Apps)
+                foreach (var app in Apps.Union(Listing))
                     foreach (var one in System.Diagnostics.Process.GetProcessesByName(app + ".Tests"))
                         if (held.ContainsKey(one.Id) || !Hold(one)) one.Dispose();
                         else held.Add(one.Id, (app, one));
@@ -202,12 +207,9 @@ public sealed class EngineStubOrderTests
     [DataRow("Db")]
     public void Stub_run_takes_what_exists_once_only_after_the_tests_of_the_user(string app)
     {
-        foreach (var command in (Command[])[holding, all])
-        {
-            var took = command.Seen.Where(s => s.Copy && s.App == app && s.What == "took").ToList();
-            Assert.IsNotEmpty(took, $"Precondition: a stub run took it.\n{command.Told(app + ".Right")}");
-            Assert.IsFalse(took.Any(s => s.Beside), command.Told(app + ".Right"));
-        }
+        var took = all.Seen.Where(s => s.Copy && s.App == app && s.What == "took").ToList();
+        Assert.IsNotEmpty(took, $"Precondition: a stub run took it.\n{all.Told(app + ".Right")}");
+        Assert.IsFalse(took.Any(s => s.Beside), all.Told(app + ".Right"));
     }
 
     /// <summary>사용자의 테스트는 하나뿐인 것을 언제나 얻는다. 먼저 쥔 stub 실행 때문에 실패하지 않는다.</summary>
@@ -216,11 +218,8 @@ public sealed class EngineStubOrderTests
     [DataRow("Mutex")]
     [DataRow("Lock")]
     [DataRow("Db")]
-    public void Test_of_the_user_gets_what_exists_once(string app)
-    {
-        foreach (var command in (Command[])[holding, all])
-            CollectionAssert.AreEqual((string[])["starts", "took", "left"], command.Seen.Where(s => !s.Copy && s.App == app).Select(s => s.What).ToArray(), command.Told(app + ".Right"));
-    }
+    public void Test_of_the_user_gets_what_exists_once(string app) =>
+        CollectionAssert.AreEqual((string[])["starts", "took", "left"], all.Seen.Where(s => !s.Copy && s.App == app).Select(s => s.What).ToArray(), all.Told(app + ".Right"));
 
     /// <summary>하나뿐인 것을 쥐는 앱의 맞는 property는 증명된다. stub 실행끼리도 부딪히지 않는다.</summary>
     [TestMethod]
@@ -228,37 +227,27 @@ public sealed class EngineStubOrderTests
     [DataRow("Mutex")]
     [DataRow("Lock")]
     [DataRow("Db")]
-    public void App_that_holds_what_exists_once_is_proven(string app)
-    {
-        holding.Run.AssertProven(app + ".Right");
-        all.Run.AssertProven(app + ".Right");
-    }
+    public void App_that_holds_what_exists_once_is_proven(string app) => all.Run.AssertProven(app + ".Right");
 
     /// <summary>DB에는 잇는 것부터 사용자의 테스트가 끝난 뒤다. 도구가 DB의 사본을 만들려고 잇는 것도 같다. 서버가 본 때로 확인한다.</summary>
     [TestMethod]
     public void Stub_run_connects_to_the_database_only_after_the_tests_of_the_user()
     {
-        foreach (var command in (Command[])[holding, all])
-        {
-            var reached = command.Seen.Where(s => s.Copy && s.App == "database").ToList();
-            Assert.IsNotEmpty(reached, $"Precondition: a stub run connected.\n{command.Told("Db.Right")}");
-            Assert.IsFalse(reached.Any(s => s.Beside), command.Told("Db.Right"));
-        }
+        var reached = all.Seen.Where(s => s.Copy && s.App == "database").ToList();
+        Assert.IsNotEmpty(reached, $"Precondition: a stub run connected.\n{all.Told("Db.Right")}");
+        Assert.IsFalse(reached.Any(s => s.Beside), all.Told("Db.Right"));
     }
 
     /// <summary>stub 실행은 원본 DB에 잇지 않는다. 제가 만든 사본만 쓰고, 끝나기 전에 모두 지운다.</summary>
     [TestMethod]
     public void Stub_run_uses_copies_of_the_database_and_drops_them()
     {
-        foreach (var command in (Command[])[holding, all])
-        {
-            string[] did = [.. command.Seen.Where(s => s.Copy && s.App == "database").Select(s => s.What)];
-            string[] made = [.. did.Where(w => w.StartsWith("runs create database ", StringComparison.Ordinal)).Select(Name)];
-            Assert.IsNotEmpty(made, $"Precondition: a stub run made a copy.\n{command.Told("Db.Right")}");
-            Assert.DoesNotContain("connects to shop", did, command.Told("Db.Right"));
-            string[] dropped = [.. did.Where(w => w.StartsWith("runs drop database ", StringComparison.Ordinal)).Select(Name)];
-            Assert.IsEmpty(made.Except(dropped).ToArray(), command.Told("Db.Right"));
-        }
+        string[] did = [.. all.Seen.Where(s => s.Copy && s.App == "database").Select(s => s.What)];
+        string[] made = [.. did.Where(w => w.StartsWith("runs create database ", StringComparison.Ordinal)).Select(Name)];
+        Assert.IsNotEmpty(made, $"Precondition: a stub run made a copy.\n{all.Told("Db.Right")}");
+        Assert.DoesNotContain("connects to shop", did, all.Told("Db.Right"));
+        string[] dropped = [.. did.Where(w => w.StartsWith("runs drop database ", StringComparison.Ordinal)).Select(Name)];
+        Assert.IsEmpty(made.Except(dropped).ToArray(), all.Told("Db.Right"));
 
         static string Name(string what) => what.Split('"')[1];
     }
@@ -300,15 +289,18 @@ public sealed class EngineStubOrderTests
         Assert.IsEmpty(crashed, $"{string.Join("\n", crashed)}\n{all.Run.Cli.Stderr}");
     }
 
-    /// <summary>Watch의 테스트가 본 것. 앞말이 <paramref name="what"/>인 쪽지 하나의 나머지다.</summary>
-    static string Looked(IReadOnlyList<Seen> seen, string what) => seen.Single(s => !s.Copy && s.App == "Watch" && s.What.StartsWith(what + " ", StringComparison.Ordinal)).What[(what.Length + 1)..];
+    /// <summary>둘레를 보는 테스트가 본 것. 앞말이 <paramref name="what"/>인 쪽지 하나의 나머지다.</summary>
+    static string Looked(IReadOnlyList<Seen> seen, string what, string app = "Watch") => seen.Single(s => !s.Copy && s.App == app && s.What.StartsWith(what + " ", StringComparison.Ordinal)).What[(what.Length + 1)..];
 
-    /// <summary>프로세스를 나열하는 사용자의 테스트는 <c>dotnet test</c>만 돌릴 때와 같은 것을 본다. 솔루션의 어느 앱도 프로세스가 둘이 되지 않는다. 기다리기만 하는 stub 실행도 목록에는 보인다.</summary>
+    /// <summary>
+    /// 프로세스를 나열하는 사용자의 테스트는 <c>dotnet test</c>만 돌릴 때와 같은 것을 본다: 솔루션의 어느 앱도 프로세스가 둘이 되지 않는다. 기다리기만 하는 stub 실행도 목록에는 보이므로, 나열하는 앱이 하나라도 있으면 어느 앱의
+    /// stub 실행도 테스트 곁에 서지 않는다. 그래도 두 앱 모두 판정을 받는다.
+    /// </summary>
     [TestMethod]
     public void Test_that_lists_processes_sees_no_second_process_of_an_app()
     {
-        Assert.AreEqual("0", Looked(alone, "doubled"), "Precondition: dotnet test runs one process for each app.");
-        Assert.AreEqual("0", Looked(all.Seen, "doubled"), all.Told("Watch.Right"));
+        Assert.AreEqual("0", Looked(listing.Seen, "doubled", "List"), listing.Told("List.Right"));
+        foreach (var app in Listing) listing.Run.AssertProven(app + ".Right");
     }
 
     /// <summary>
@@ -320,7 +312,7 @@ public sealed class EngineStubOrderTests
     public void Test_with_a_tight_time_limit_takes_no_longer_than_without_stubs()
     {
         var (without, with) = (Worked(alone), Worked(all.Seen));
-        if (with >= without * 1.5) (without, with) = (Worked(Alone()), Worked(Test("Order.slnx").Seen));
+        if (with >= without * 1.5) (without, with) = (Worked(Alone()), Worked(All().Seen));
         Assert.IsLessThan(without * 1.5, with, $"{without} ms without stubs, {with} ms with them.\n{all.Told("Watch.Right")}");
 
         static int Worked(IReadOnlyList<Seen> seen) => int.Parse(Looked(seen, "worked"), CultureInfo.InvariantCulture);
@@ -344,7 +336,7 @@ public sealed class EngineStubOrderTests
 
     // ---- 앱 ----
 
-    /// <summary>사용자의 테스트를 끝낸 앱이 제 이름의 파일을 두는 폴더. Watch가 기다린다.</summary>
+    /// <summary>사용자의 테스트를 끝낸 앱이 제 이름의 파일을 두는 폴더. Watch와 List가 기다린다.</summary>
     static string Ended(string root) => Path.Combine(root, "ended");
 
     static int FreePort()
@@ -388,11 +380,13 @@ public sealed class EngineStubOrderTests
             """);
         if (oldEngine.Value is { } tar) CreateOld(root, tar);
         CreateWatch(root);
-        Write(root, "Holding.slnx", $"""
-            <Solution>
-              {string.Join("\n  ", Holding.Select(app => $"<Project Path=\"tests/{app}.Tests/{app}.Tests.csproj\" />"))}
-            </Solution>
-            """);
+        CreateList(root);
+        foreach (var (name, apps) in ((string, string[])[])[("Order.slnx", Apps), ("Listing.slnx", Listing)])
+            Write(root, name, $"""
+                <Solution>
+                  {string.Join("\n  ", apps.Select(app => $"<Project Path=\"tests/{app}.Tests/{app}.Tests.csproj\" />"))}
+                </Solution>
+                """);
     }
 
     /// <summary>파일 하나를 혼자 쥔다.</summary>
@@ -485,11 +479,87 @@ public sealed class EngineStubOrderTests
             """);
     }
 
+    /// <summary>다른 앱들(<paramref name="others"/>)의 테스트가 모두 끝나고도 얼마쯤 지났는지 아는 코드. 끝난 앱의 stub 실행이 그 뒤에 곁에서 시작하는 것까지 보게 한다.</summary>
+    static string Others(string root, IEnumerable<string> others) => $$"""
+        using System.Diagnostics;
+
+        internal static class Others
+        {
+            static readonly string[] Ended = [.. ((string[])["{{string.Join("\", \"", others)}}"]).Select(app => Path.Combine(@"{{Ended(root)}}", app))];
+            static readonly Stopwatch Clock = Stopwatch.StartNew();
+            static DateTime? until;
+
+            /// 모두 끝난 뒤(길어도 1분을 기다린다), 이 앱이 뜨고서 그때까지 걸린 만큼 더 지났는가(길어도 10초). stub 실행도 앱이므로 뜨는 데 그보다 오래 걸리지 않는다.
+            public static bool Settled
+            {
+                get
+                {
+                    if (until is null && (Clock.Elapsed > TimeSpan.FromMinutes(1) || Ended.All(File.Exists)))
+                    {
+                        using var self = Process.GetCurrentProcess();
+                        var rest = DateTime.Now - self.StartTime;
+                        until = DateTime.Now + (rest < TimeSpan.FromSeconds(10) ? rest : TimeSpan.FromSeconds(10));
+                    }
+
+                    return DateTime.Now > until;
+                }
+            }
+        }
+        """;
+
+    /// <summary>앱들의 프로세스를 나열하는 앱.</summary>
+    static void CreateList(string root)
+    {
+        Write(root, "tests/List.Tests/List.Tests.csproj", TestProject("""<ProjectReference Include="../../src/Calc/Calc.csproj" />""", properties: StubApps.NoExtensions));
+        Write(root, "tests/List.Tests/Others.cs", Others(root, Listing.Where(app => app != "List")));
+        Write(root, "tests/List.Tests/Tests.cs", $$"""
+            using System.Diagnostics;
+            using Arith;
+            using Microsoft.VisualStudio.TestTools.UnitTesting;
+            using Proofmark;
+
+            namespace ListTests;
+
+            [TestClass]
+            public sealed class Tests
+            {
+                [TestMethod, Proposition(Id = "List.Right")]
+                public void Right() => Prop.Check(d =>
+                {
+                    var a = d.Draw(Gen.Int(1, 100));
+                    Assert.AreEqual(a + 1, Calc.Add(a, 1));
+                }, new PropertyOptions { Examples = 5 });
+
+                /// 이 솔루션의 앱 가운데 프로세스가 한때 둘 이상이던 것의 수와 이름을 알린다. 다른 앱의 테스트가 모두 끝난 뒤에도 더 본다.
+                [TestMethod]
+                public void Lists_processes()
+                {
+                    if (Here.Copy) return;
+                    HashSet<string> doubled = [];
+                    while (!Others.Settled)
+                    {
+                        foreach (var app in (string[])["{{string.Join("\", \"", Listing)}}"])
+                        {
+                            var found = Process.GetProcessesByName(app + ".Tests");
+                            if (found.Length > 1) doubled.Add($"{app}={found.Length}");
+                            foreach (var one in found) one.Dispose();
+                        }
+
+                        Thread.Sleep(20);
+                    }
+
+                    StubNote.Leave(@"{{StubApps.Telling(root)}}", $"build_List_{Environment.ProcessId}_doubled {string.Join(" ", doubled.Order().Prepend($"{doubled.Count}"))}");
+                }
+            }
+            """);
+    }
+
     /// <summary>
     /// 둘레를 보는 앱. Heavy는 모든 코어를 1초쯤 쓰는 약한 property이고 맨 앞에 있다. stub 실행이 곁에서 돌면, 구현 실행이 Looks_around를 하는 동안 Heavy를 하게 된다.
     /// </summary>
     static void CreateWatch(string root)
     {
+        Write(root, "tests/Watch.Tests/Others.cs", Others(root, Apps.Where(app => app != "Watch")));
         Write(root, "tests/Watch.Tests/Watch.Tests.csproj", TestProject("""<ProjectReference Include="../../src/Calc/Calc.csproj" />""", properties: StubApps.NoExtensions));
         Write(root, "tests/Watch.Tests/Tests.cs", $$"""
             using System.Diagnostics;
@@ -520,14 +590,12 @@ public sealed class EngineStubOrderTests
                     Assert.AreEqual(a + 1, Calc.Add(a, 1));
                 }, new PropertyOptions { Examples = 5 });
 
-                /// 모든 코어로 같은 양의 일을 30번 하면서, 그동안 다른 두 스레드가 프로세스를 나열하고 앱 옆의 파일을 쓴다. 두 스레드는 다른 앱의 테스트가 모두 끝난 뒤에도 더 본다:
-                /// 끝난 앱의 stub 실행이 이 테스트 곁에서 시작하면 그때 보인다.
+                /// 모든 코어로 같은 양의 일을 30번 하면서, 그동안 다른 스레드가 앱 옆의 파일을 쓴다. 그 스레드는 다른 앱의 테스트가 모두 끝난 뒤에도 더 본다: 도구가 그때 이 앱을 베끼기 시작하면 막힌다.
                 [TestMethod]
                 public void Looks_around()
                 {
                     if (Here.Copy) return;
                     using var stop = new CancellationTokenSource();
-                    var listing = Task.Factory.StartNew(() => Doubled(stop.Token), TaskCreationOptions.LongRunning);
                     var moving = Task.Factory.StartNew(() => Troubles(stop.Token), TaskCreationOptions.LongRunning);
                     List<long> times = [];
                     for (var i = 0; i < 30; i++)
@@ -538,41 +606,9 @@ public sealed class EngineStubOrderTests
                     }
 
                     Tell($"worked {times.Order().ElementAt(25)}");
-                    Wait();
+                    while (!Others.Settled) Thread.Sleep(20);
                     stop.Cancel();
-                    Tell($"doubled {listing.Result}");
                     Tell($"troubles {moving.Result}");
-                }
-
-                /// 다른 앱의 테스트가 모두 끝나기를 기다린다(길어도 1분). 그 뒤로, 이 앱이 뜨고서 그때까지 걸린 만큼은 지나게 한다(길어도 10초). stub 실행도 앱이므로 뜨는 데 그보다 오래 걸리지 않는다.
-                static void Wait()
-                {
-                    string[] ended = [.. ((string[])["{{string.Join("\", \"", Apps.Where(a => a != "Watch"))}}"]).Select(app => Path.Combine(@"{{Ended(root)}}", app))];
-                    var clock = Stopwatch.StartNew();
-                    while (clock.Elapsed < TimeSpan.FromMinutes(1) && !ended.All(File.Exists)) Thread.Sleep(20);
-                    using var self = Process.GetCurrentProcess();
-                    var last = ended.Max(File.GetLastWriteTime);
-                    var rest = last + (last - self.StartTime) - DateTime.Now;
-                    if (rest > TimeSpan.Zero) Thread.Sleep(rest < TimeSpan.FromSeconds(10) ? rest : TimeSpan.FromSeconds(10));
-                }
-
-                /// 이 솔루션의 앱 가운데 프로세스가 한때 둘 이상이던 것의 수와 이름.
-                static string Doubled(CancellationToken stop)
-                {
-                    HashSet<string> doubled = [];
-                    while (!stop.IsCancellationRequested)
-                    {
-                        foreach (var app in (string[])["{{string.Join("\", \"", Apps)}}"])
-                        {
-                            var found = Process.GetProcessesByName(app + ".Tests");
-                            if (found.Length > 1) doubled.Add($"{app}={found.Length}");
-                            foreach (var one in found) one.Dispose();
-                        }
-
-                        Thread.Sleep(20);
-                    }
-
-                    return string.Join(" ", doubled.Order().Prepend($"{doubled.Count}"));
                 }
 
                 /// 앱 옆의 폴더와 파일을 만들고, 혼자 쓰고, 옮기고, 지우다가 막힌 횟수와 까닭.

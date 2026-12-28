@@ -6,7 +6,7 @@ using static Proofmark.Cli.Tests.Harness;
 namespace Proofmark.Cli.Tests;
 
 /// <summary>
-/// 도구가 만든 폴더(앱 옆의 사본, 임시 폴더의 <c>pm-*</c>와 <c>proofmark-*</c>)는 명령이 끝나면 남지 않는다. 도중에 죽은 명령이 남긴 것은 다음 명령이 치운다(#275).
+/// 도구가 임시 폴더에 만든 것(<c>pm-*</c>, <c>proofmark-*</c>)은 명령이 끝나면 남지 않는다. 도중에 죽은 명령이 남긴 것은 다음 명령이 치운다(#275). 앱 옆에는 다음 명령이 다시 쓸 사본만 남는다(Q540).
 /// 앱 하나(Tidy)를 한 번 빌드하고 명령을 차례로 부른다: 끝까지 간 것, 사용자의 테스트가 도는 동안 죽인 것, stub이 도는 동안 죽인 것, 그것이 남긴 파일을 누가 쥐고 있는 동안의 것,
 /// 놓은 뒤에 함께 부른 둘. 명령마다 무엇이 남았는지 적어 두고 테스트마다 나눠 본다.
 /// 도구의 임시 폴더는 따로 준다. 끝까지 가는 명령은 이 프로세스 안에서 다시 빌드하지 않고 부르고, 죽일 명령은 프로세스로 띄운다. 죽일 때는 제가 띄운 것과 그 자식만 죽인다. 함께 쓰는
@@ -22,7 +22,7 @@ public sealed class EngineStubLeftoverTests
     static Ran killedInTests = null!;
     static Ran killedInStubs = null!;
 
-    /// <summary>stub이 도는 동안 죽은 명령이 남긴 폴더마다 파일 하나. <see cref="whileHeld"/>가 도는 동안 이 테스트가 쥔다. 그 앞에 죽은 명령의 것은 쥐지 않는다.</summary>
+    /// <summary>stub이 도는 동안 죽은 명령이 남긴 폴더와 앱 옆의 사본마다 파일 하나. <see cref="whileHeld"/>가 도는 동안 이 테스트가 쥔다. 그 앞에 죽은 명령의 것은 쥐지 않는다.</summary>
     static string[] held = [];
     static Ran whileHeld = null!;
     static Ran[] together = [];
@@ -30,15 +30,26 @@ public sealed class EngineStubLeftoverTests
     /// <summary>명령 하나. During은 앱이 도는 동안 있던 도구의 폴더와 파일, Left는 명령이 끝난 뒤에 남은 것, Places는 앱이 돈 폴더다.</summary>
     sealed record Ran(CliRun Cli, IReadOnlyCollection<string> During, IReadOnlyList<string> Left, IReadOnlyList<string> Places, TimeSpan Took)
     {
-        public override string ToString() => $"exit {Cli.ExitCode}, left:\n{string.Join("\n", Left)}\n{Cli.Stdout}\n{Cli.Stderr}";
+        /// <summary>남은 폴더마다 그 안에 있던 것 몇 개. 뒤의 명령이 치우기 전에 적어 둔다.</summary>
+        readonly string[] inside = [.. Left.Select(path => path + (Directory.Exists(path) ? ": " + string.Join(", ", Directory.EnumerateFileSystemEntries(path, "*", SearchOption.AllDirectories).Take(8).Select(entry => Path.GetRelativePath(path, entry))) : ""))];
+
+        public override string ToString() => $"exit {Cli.ExitCode}, left:\n{string.Join("\n", inside)}\n{Cli.Stdout}\n{Cli.Stderr}";
     }
 
+    /// <summary>준비의 한도. 이 컴퓨터에서 길어야 1분 43초였다. 그 세 배를 조금 못 미치는 5분은 가설이다.</summary>
+    static readonly TimeSpan Limit = TimeSpan.FromMinutes(5);
+
+    /// <summary>준비가 스스로 멈춘 적이 있다: Linux에서 죽은 앱이 남긴 이름 있는 파이프를 열어 CI가 세 번 30분을 다 썼다. 그래서 정말로 끊는 한도를 둔다(<see cref="Within"/>).</summary>
     [ClassInitialize]
     [Timeout(900_000, CooperativeCancellation = true)]
     public static void Run_the_commands_one_after_another(TestContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        using var limit = Deadline(SetupLimit);
+        Within(Limit, RunTheCommands);
+    }
+
+    static void RunTheCommands()
+    {
         root = Directory.CreateTempSubdirectory("proofmark-tidy-");
         // macOS의 임시 폴더는 길어서, 그 아래에 하나 더 만들면 이름 있는 파이프의 경로가 한도(104자)를 넘는다.
         temporary = OperatingSystem.IsMacOS() ? Directory.CreateDirectory("/tmp/" + Path.GetRandomFileName()) : Directory.CreateTempSubdirectory("tidy-");
@@ -51,8 +62,8 @@ public sealed class EngineStubLeftoverTests
         whole = Watched("whole", _ => Here("whole"));
         killedInTests = Watched("killed-in-tests", killing => Apart("killed-in-tests", killing), killAt: "build");
         killedInStubs = Watched("killed-in-stubs", killing => Apart("killed-in-stubs", killing), killAt: "copy");
-        // 읽기로 연 파일은 Windows에서는 닫을 때까지 지워지지 않는다.
-        held = [.. LeftInStubs.Where(Directory.Exists).Select(folder => Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).FirstOrDefault()).OfType<string>()];
+        // 읽기로 연 파일은 Windows에서는 닫을 때까지 지워지지 않는다. Unix에서 죽은 앱은 이름 있는 파이프와 소켓도 남긴다. 파이프를 열면 상대가 올 때까지 멈추므로, 내용이 있는 보통 파일만 연다.
+        held = [.. killedInStubs.Left.Except(LeftInTests).Where(Directory.Exists).Select(folder => new DirectoryInfo(folder).EnumerateFiles("*", SearchOption.AllDirectories).FirstOrDefault(file => file.Length > 0)?.FullName).OfType<string>()];
         var holding = held.Select(file => new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)).ToList();
         try
         {
@@ -75,7 +86,7 @@ public sealed class EngineStubLeftoverTests
 
     static IEnumerable<string> LeftInTests => killedInTests.Left.Except(whole.Left);
 
-    static IEnumerable<string> LeftInStubs => killedInStubs.Left.Except(LeftInTests);
+    static IEnumerable<string> LeftInStubs => killedInStubs.Left.Except(LeftInTests).Except(whole.Left);
 
     static string Output => Path.Combine(root.FullName, "tests", "Tidy.Tests", "bin", "Debug", "net11.0");
 
@@ -187,10 +198,11 @@ public sealed class EngineStubLeftoverTests
         started(process.Id);
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();
-        if (!process.WaitForExit(TimeSpan.FromMinutes(10)))
+        var limit = ChildTime;
+        if (!process.WaitForExit(limit))
         {
             process.Kill(entireProcessTree: true);
-            Assert.Fail("The command did not end within 10 minutes.");
+            Assert.Fail(string.Create(CultureInfo.InvariantCulture, $"The command {name} did not end within {limit}."));
         }
 
         return new(process.ExitCode, stdout.GetAwaiter().GetResult(), stderr.GetAwaiter().GetResult());
@@ -203,12 +215,17 @@ public sealed class EngineStubLeftoverTests
         Assert.IsTrue(ran.During.Any(path => path.StartsWith(temporary.FullName, StringComparison.Ordinal)), $"Precondition: the tool uses the temporary folder of this test.\n{ran}");
     }
 
-    /// <summary>끝까지 간 명령은 아무것도 남기지 않는다.</summary>
+    /// <summary>
+    /// 끝까지 간 명령은 임시 폴더에 아무것도 남기지 않는다. 앱 옆에는 다음 명령이 다시 쓸 사본만 남고(Q540), 그 사본은 늘지 않는다: 도중에 죽은 명령, 그 뒤의 명령, 함께 부른 둘이 모두 끝나도 처음과 같다.
+    /// </summary>
     [TestMethod]
-    public void Command_leaves_nothing_behind()
+    public void Command_leaves_only_the_copies_that_the_next_one_uses()
     {
         AssertJudged(whole);
-        Assert.IsEmpty(whole.Left, whole.ToString());
+        Assert.IsEmpty(whole.Left.Where(IsTemporary).ToArray(), whole.ToString());
+        Assert.IsEmpty(together[0].Left.Where(path => !IsTemporary(path)).Except(whole.Left).ToArray(), $"{whole}\n{together[0]}");
+
+        static bool IsTemporary(string path) => path.StartsWith(temporary.FullName, StringComparison.Ordinal);
     }
 
     /// <summary>사용자의 테스트가 도는 동안 죽은 명령이 남긴 것은 뒤의 명령이 치운다.</summary>
@@ -228,6 +245,7 @@ public sealed class EngineStubLeftoverTests
     public void What_a_command_killed_in_a_stub_run_left_is_cleaned_up_once_nobody_holds_it()
     {
         Assert.IsTrue(killedInStubs.Places.Any(place => place != Output), $"Precondition: the command was killed while a stub ran.\n{killedInStubs}");
+        Assert.IsNotEmpty(held, $"Precondition: a file that it left was held.\n{killedInStubs}");
         AssertJudged(whileHeld);
         Assert.IsEmpty(together[0].Left.Intersect(LeftInStubs).ToArray(), together[0].ToString());
     }

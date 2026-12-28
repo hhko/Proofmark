@@ -50,6 +50,13 @@ internal sealed record CliRun(int ExitCode, string Stdout, string Stderr)
     }
 
     public string Verdict(string id) => Entry(id).GetProperty("verdict").GetString()!;
+
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<CliRun, object> Shown = [];
+
+    /// <summary>
+    /// 표준 오류 전체. 같은 실행에서 처음 부를 때만 모두 주고, 그 뒤에는 앞에 있다고만 말한다: 한 실행을 나눠 보는 행 수백 개가 함께 떨어지면 기록이 수십 MB가 된다. 떨어질 때만 부른다.
+    /// </summary>
+    public string WholeStderr() => Shown.TryAdd(this, this) ? "The whole standard error of the command:\n" + Stderr : "The whole standard error of the command is in the first failure that uses this run.";
 }
 
 /// <summary>
@@ -217,17 +224,20 @@ internal sealed class Build : IDisposable
     /// stub 실행 하나(#226): 같은 테스트 빌드(같은 바이트, 같은 MVID)의 새 실행에 제품 <paramref name="productImage"/>(없으면 이 빌드의 제품)를 싣고,
     /// PROOFMARK_STUB(<see cref="Harness.StubVariable"/>)을 <paramref name="stub"/>으로 둔 채 고른 property들(없으면 전부)을 이 폴더의 세션으로 돌린다.
     /// proofmark test가 제품을 엔진 stub으로 바꿔 넣고 테스트를 다시 돌리는 것과 같다. 사람이 쓴 stub(<see cref="Product"/>)을 넣으면 IL 변환과 상관없이
-    /// 판정만 본다. 묶음은 따로 적는다(<see cref="Harness.DeclareStubs"/>).
+    /// 판정만 본다. 묶음은 따로 적는다(<see cref="Harness.DeclareStubs"/>). <paramref name="trusted"/>를 끄면 제 stub을 믿으라고 말하지 않는다(<see cref="Harness.OnStub"/>).
     /// </summary>
-    public Dictionary<string, Exception?> RunStubInto(string directory, string stub, byte[]? productImage = null, IEnumerable<string>? which = null, int parallelism = 1, bool reverse = false)
+    public Dictionary<string, Exception?> RunStubInto(string directory, string stub, byte[]? productImage = null, IEnumerable<string>? which = null, int parallelism = 1, bool reverse = false, bool trusted = true)
     {
         Dictionary<string, Exception?> outcomes = null!;
-        Harness.WithVariable(Harness.StubVariable, stub, () =>
+        if (trusted) Harness.OnStub(stub, Go);
+        else Harness.WithVariable(Harness.StubVariable, stub, Go);
+        return outcomes;
+
+        void Go()
         {
             using var run = new Build(image, ids, name, productImage ?? this.productImage);
             outcomes = run.RunInto(directory, which, parallelism, reverse);
-        });
-        return outcomes;
+        }
     }
 
     /// <summary>
@@ -266,8 +276,26 @@ internal static class Harness
     /// </summary>
     public const string SessionVariable = "PROOFMARK_SESSION";
 
-    /// <summary>stub 실행의 stub 이름(#226, <see cref="ResultFormat.StubVariable"/>). 작업대는 <see cref="Build.RunStubInto"/> 안에서만 정한다.</summary>
+    /// <summary>stub 실행의 stub 이름(#226, <see cref="ResultFormat.StubVariable"/>). 작업대는 <see cref="OnStub"/> 안에서만 정한다.</summary>
     public const string StubVariable = "PROOFMARK_STUB";
+
+    /// <summary>
+    /// 이 프로세스에서 <paramref name="stub"/>의 stub 실행으로 돌린다. 엔진은 같은 프로세스에서 원래 코드와 견준 실패만 거부로 센다. 사람이 쓴 틀린 제품을 싣는 이 길에는 견줄 원래 코드가 없으므로, 작업대가 제 stub을
+    /// 믿으라고 말한다(<see cref="StubRun.IsTrusted"/>, Q584). 프로세스 전체의 값이라 병렬로 돌리지 않는 테스트만 쓴다.
+    /// </summary>
+    public static void OnStub(string? stub, Action action)
+    {
+        var saved = StubRun.IsTrusted;
+        StubRun.IsTrusted = true;
+        try
+        {
+            WithVariable(StubVariable, stub, action);
+        }
+        finally
+        {
+            StubRun.IsTrusted = saved;
+        }
+    }
 
     /// <summary>
     /// 이 결과 폴더의 지금 세션에 빌드 <paramref name="build"/>가 거부해야 할 stub 묶음을 적는다(<see cref="HarnessEntry.DeclareStubs"/>). proofmark test가
@@ -512,6 +540,42 @@ internal static class Harness
         public void Dispose() => restore();
     }
 
+    /// <summary>자식 프로세스 하나를 지금부터 기다릴 수 있는 시간. <see cref="Process"/>를 거치지 않고 띄운 것도 이만큼만 기다린다.</summary>
+    public static TimeSpan ChildTime
+    {
+        get
+        {
+            var left = Due.Value is { } due && due - DateTime.UtcNow < ChildLimit ? due - DateTime.UtcNow : ChildLimit;
+            return left > TimeSpan.Zero ? left : TimeSpan.Zero;
+        }
+    }
+
+    /// <summary>
+    /// <paramref name="setup"/>을 제 스레드에서 돌리고, <paramref name="limit"/> 안에 끝나지 않으면 두고 실패한다. <see cref="Deadline"/>은 자식 프로세스만 끊고 [Timeout]은 취소를 듣는 코드만 끊는다. 이 프로세스가 스스로 멈추면
+    /// (상대가 없는 이름 있는 파이프를 여는 것 등) 둘 다 듣지 않아 CI가 제 한도까지 기다린다. 두고 가는 스레드는 배경이라 테스트 프로세스가 끝나는 것을 막지 않는다. 그것이 바꾼 환경 변수와 현재 폴더는 되돌아오지 않을 수
+    /// 있으므로, 이렇게 끝난 뒤의 다른 실패는 믿지 않는다.
+    /// </summary>
+    public static void Within(TimeSpan limit, Action setup)
+    {
+        System.Runtime.ExceptionServices.ExceptionDispatchInfo? thrown = null;
+        var thread = new Thread(() =>
+        {
+            using var _ = Deadline(limit);
+            try
+            {
+                setup();
+            }
+            catch (Exception error)
+            {
+                thrown = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error);
+            }
+        }) { IsBackground = true, Name = "setup" };
+        thread.Start();
+        // 자식이 한도에서 끊기면 그때까지의 출력과 함께 실패한다. 그것을 볼 수 있게 조금 더 기다린다.
+        if (!thread.Join(limit + TimeSpan.FromSeconds(20))) Assert.Fail(string.Create(CultureInfo.InvariantCulture, $"The setup did not end within {limit}. This process itself or a command that it called without a process of its own is stuck."));
+        thrown?.Throw();
+    }
+
     /// <summary>
     /// 자식 프로세스를 돌리고 표준 출력의 바이트와, 콘솔의 코드 페이지와 관계없이 UTF-8로 읽은 표준 오류를 받는다(#221). <see cref="ChildLimit"/>(<see cref="Deadline"/>이 더 이르면 그것) 안에 끝나지 않으면,
     /// 그 자식과 손자를 모두 끝내고 그때까지 받은 출력과 함께 실패한다.
@@ -543,8 +607,7 @@ internal static class Harness
             else start.Environment[name] = value;
         }
 
-        var limit = Due.Value is { } due && due - DateTime.UtcNow < ChildLimit ? due - DateTime.UtcNow : ChildLimit;
-        if (limit < TimeSpan.Zero) limit = TimeSpan.Zero;
+        var limit = ChildTime;
         var clock = Stopwatch.StartNew();
         using var process = System.Diagnostics.Process.Start(start)!;
         var stdout = new MemoryStream();

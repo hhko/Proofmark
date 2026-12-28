@@ -1957,6 +1957,7 @@
 **관계**
 
 - 이슈와 PR: [#236](https://github.com/hhko/Proofmark/issues/236), [#226](https://github.com/hhko/Proofmark/issues/226)
+- 인용한 파일: [`src/collab/tests/Proofmark.Cli.Tests/EngineStubLeftoverTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/EngineStubLeftoverTests.cs)
 
 [색인으로](README.md)
 
@@ -2552,6 +2553,7 @@
 
 - 참고한 결정: [Q577](#q577)
 - 이슈와 PR: [#268](https://github.com/hhko/Proofmark/issues/268), [#275](https://github.com/hhko/Proofmark/issues/275)
+- 인용한 파일: [`src/collab/tests/Proofmark.Cli.Tests/KeptResultsTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/KeptResultsTests.cs)
 
 [색인으로](README.md)
 
@@ -2630,7 +2632,7 @@
 
 - 참고한 결정: [Q579](cli.md#q579)
 - 이슈와 PR: [#275](https://github.com/hhko/Proofmark/issues/275)
-- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/tests/Proofmark.Cli.Tests/Harness.cs`](../../src/collab/tests/Proofmark.Cli.Tests/Harness.cs), [`src/collab/tests/Proofmark.Cli.Tests/RejectionTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/RejectionTests.cs)
 
 [색인으로](README.md)
 

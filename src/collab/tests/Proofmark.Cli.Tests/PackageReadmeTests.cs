@@ -230,7 +230,7 @@ public sealed partial class PackageReadmeTests
     static Exception? RunExample(byte[] productImage, byte[] testImage, string results, string? stub = null)
     {
         Exception? thrown = null;
-        WithVariable(StubVariable, stub, () => thrown = RunLoaded(productImage, testImage, results));
+        OnStub(stub, () => thrown = RunLoaded(productImage, testImage, results));
         return thrown;
     }
 

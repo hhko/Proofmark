@@ -66,7 +66,7 @@ public sealed class EngineStubWeakTests
         var right = app switch { "Weak" => "Plain", "Time" => "Time.AnswerFirst", "Xml" => "Xml.Right", _ => $"Runs.{app}.Right.Once" };
         Assert.IsNotEmpty(ids);
         Assert.IsTrue(notes.Exists(n => n.StartsWith($"copy_{app}_", StringComparison.Ordinal)), $"Precondition: {app}.Tests ran outside its build output: {string.Join(" ", notes)}");
-        Assert.AreEqual(Proven, run.Verdict(right), $"Precondition: the stubs of {app}.Tests ran.\n{About(right)}");
+        if (run.Verdict(right) != Proven) Assert.Fail($"Precondition: the stubs of {app}.Tests ran.\n{About(right)}\n{run.WholeStderr()}");
         string[] broken = [.. ids.Where(id => run.Verdict(id) is not (Proven or NotProven))];
         Assert.IsEmpty(broken, $"Precondition: a weak property passes on the implementation.\n{string.Join("\n", broken.Select(About))}");
         string[] rejecting = [.. from id in ids let counts = RejectionTests.Counts(run, id) where counts.Rejected > 0 select $"{id} is {run.Verdict(id)} ({counts.Rejected} of {counts.Total} stubs)"];
@@ -76,10 +76,13 @@ public sealed class EngineStubWeakTests
     static void AssertAllProven(string[] ids)
     {
         string[] lost = [.. ids.Where(id => run.Verdict(id) != Proven)];
-        Assert.IsEmpty(lost, $"These notice a wrong product, but they are not proven:\n{string.Join("\n", lost.Select(About))}");
+        if (lost.Length > 0) Assert.Fail($"These notice a wrong product, but they are not proven:\n{string.Join("\n", lost.Select(About))}\n{run.WholeStderr()}");
     }
 
-    static void AssertProven(string id) => Assert.AreEqual(Proven, run.Verdict(id), $"{id} notices a wrong product, but it is not proven.\n{About(id)}");
+    static void AssertProven(string id)
+    {
+        if (run.Verdict(id) != Proven) Assert.Fail($"{id} notices a wrong product, but it is not proven.\n{About(id)}\n{run.WholeStderr()}");
+    }
 
     // ---- Weak.Tests와 Time.Tests의 property ----
 
