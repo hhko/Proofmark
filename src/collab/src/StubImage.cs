@@ -307,7 +307,7 @@ internal sealed class StubImage
 
     /// <summary>
     /// 정적 생성자가 시작과 끝을 엔진에 알리게 한다. 엔진이 바깥 부름이라고 하면 자신을 한 번 더 불러 원래 본문을 돌리고(ECMA-335 II.10.5.3.1은 코드가 직접 부르는 것을 허용한다),
-    /// 예외도 엔진에 넘긴다. 런타임이 예외를 보면 그 형식은 프로세스가 끝날 때까지 쓸 수 없다. <paramref name="self"/>는 이 정적 생성자의 토큰, <paramref name="type"/>은 그 형식의 토큰이다.
+    /// 예외도 엔진에 넘긴다. 런타임이 예외를 보면 그 형식은 프로세스가 끝날 때까지 쓸 수 없다. 엔진이 예외를 돌려주면 그래야 하는 것이므로 던진다. <paramref name="self"/>는 이 정적 생성자의 토큰, <paramref name="type"/>은 그 형식의 토큰이다.
     /// </summary>
     public void WatchInitializer(MethodDefinitionHandle method, MethodBodyBlock body, byte[] localsBefore, int countBefore, int type, int self)
     {
@@ -360,7 +360,14 @@ internal sealed class StubImage
         Token(0x72, UserString(""));
         labels["failed"] = code.Count;
         Token(0x6F, invoked);
-        code.AddRange([0x26, 0x2A]);
+        Local(0x0E, error);
+        Local(0x0C, error);
+        Jump(0x39, "done");
+        Local(0x0C, error);
+        Token(0x74, CoreTypeRef("System", "Exception"));
+        code.Add(0x7A);
+        labels["done"] = code.Count;
+        code.Add(0x2A);
         labels["own"] = code.Count;
         var by = code.Count;
         foreach (var (at, to) in jumps) BitConverter.GetBytes(labels[to] - at - 4).CopyTo(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(code)[at..]);

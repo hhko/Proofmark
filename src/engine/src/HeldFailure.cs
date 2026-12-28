@@ -26,6 +26,9 @@ internal sealed class HeldFailure(PropertyRun run, PropertyFailedException throw
     IReadOnlyList<Step>? expected;
     bool isStaged;
 
+    /// <summary>원래 코드에서 되풀이했더니 통과했다. 준비가 막혔더라도 그것은 까닭이 아니다.</summary>
+    bool isCleared;
+
     /// <summary>원래 코드에서 되풀이할 때마다 몇 자리가 있었는지, 가장 적은 것. 되풀이한 적이 없으면 0이다.</summary>
     int places;
 
@@ -59,8 +62,14 @@ internal sealed class HeldFailure(PropertyRun run, PropertyFailedException throw
     /// <summary>마지막으로 되풀이한 때 픽스처와 정적 초기화가 본 것.</summary>
     public Traces Around { get; set; } = new();
 
-    /// <summary>이 실패가 나기 전에 앱의 정적 생성자 하나가 예외로 끝났다(<see cref="Statics.IsBroken"/>). 증거로 쓰지 않는다.</summary>
-    public bool IsBroken { get; } = Statics.IsBroken;
+    /// <summary>이 실패가 나기 전에 앱의 정적 생성자 하나가 예외로 끝났다(<see cref="Statics.IsBroken"/>). 새 상태에서 다시 보지 않으면 증거로 쓰지 않는다.</summary>
+    public bool IsBroken { get; private set; } = Statics.IsBroken;
+
+    /// <summary>이 property의 사례가 깨운 정적 생성자를 끝낸 예외. 진짜 프로그램이면 이 사례도 거기서 <see cref="TypeInitializationException"/>으로 끝났을 것이다.</summary>
+    Exception? fault = StubRun.SightOf(run.PropertyId)!.Fault;
+
+    /// <inheritdoc cref="fault"/>
+    public bool IsWaker => fault is not null;
 
     /// <summary>단언의 실패인가. 아니면 되풀이해도 거부가 되지 않는다.</summary>
     public bool IsRefuted => result.Assertion;
@@ -93,8 +102,17 @@ internal sealed class HeldFailure(PropertyRun run, PropertyFailedException throw
     /// <summary>되풀이하는 사례 하나의 한도. 끝나지 않아 끊은 것은 걸린 시간을 모르므로 끊을 때의 한도를 쓴다.</summary>
     public TimeSpan Limit => thrown.InnerException is EndlessCaseException ? Endless.First : run.Took * 5 is var scaled && scaled > LeastLimit ? scaled : LeastLimit;
 
-    /// <summary>이것이나 픽스처가, 원본에는 있지만 이 실행에는 없는 것을 읽으려 했는가(<see cref="Traces.Withheld"/>).</summary>
-    public bool IsLacking => (Seen.Withheld ?? shared.Withheld) is not null;
+    /// <summary>
+    /// 이것을 끝낸 예외나, 이것이 깨운 정적 생성자를 끝낸 예외 안에 든, 막힌 일. 정적 생성자가 막히면 그 형식을 쓰는 것마다 같은 예외를 받는다. 막힌 일은 그때 돌던 것이 아니라 준비의 것으로 적으므로(<see cref="StubRun.Blocked"/>), 그것에 걸린
+    /// property는 이것으로 안다.
+    /// </summary>
+    StubBlockedException? Stopped => StubBlockedException.In(thrown.InnerException) ?? StubBlockedException.In(fault);
+
+    /// <summary>
+    /// 원래 코드에서 한 번 돌려 보아야 까닭을 아는가: 원본에는 있지만 이 실행에는 없는 것을 읽으려 했거나(<see cref="Traces.Withheld"/>), 이것이 아니라 준비가 막혔다. 막힌 준비는 이것과 상관없는
+    /// 클래스의 것일 수 있다.
+    /// </summary>
+    public bool IsInDoubt => Seen.Blocked is null && Stopped is null && (Seen.Withheld ?? shared.Withheld ?? shared.Blocked) is not null;
 
     /// <summary>한 자리가 많아야 몇 번 도는가. 토막들에, 어긋났을 때 더 도는 둘(<see cref="Visit"/>)과 자리를 만드는 몫 하나를 더한다.</summary>
     public int Runs
@@ -162,6 +180,7 @@ internal sealed class HeldFailure(PropertyRun run, PropertyFailedException throw
                 return;
             }
 
+            isCleared |= visits.Exists(static v => v.HasOriginal);
             // 틀린 코드에서는 한 자리라도 늘 실패하면 된다.
             if (visits.Exists(static v => v.Misfit is null)) return;
             var wrong = visits.Find(static v => v.Ignores) ?? visits[0];
@@ -186,31 +205,46 @@ internal sealed class HeldFailure(PropertyRun run, PropertyFailedException throw
     public void Ignore() => IsWeak = Ignores = true;
 
     /// <summary>앞에서 가린 것을 잊는다. 새 상태에서 다시 본다.</summary>
-    public void Reset() => (Misfit, HasPassed, IsWeak, Ignores) = (null, false, false, false);
+    public void Reset() => (Misfit, HasPassed, IsWeak, Ignores, IsBroken, isCleared) = (null, false, false, false, false, false);
 
     /// <summary>상태를 처음으로 되돌리지 못한 채 돌았다.</summary>
-    public void Break() => Misfit ??= ResultFormat.NotRenewed;
+    public void Break()
+    {
+        Misfit ??= ResultFormat.NotRenewed;
+        fault ??= StubRun.SightOf(Id)!.Fault;
+    }
 
     /// <summary>
-    /// 이것을 결과로 적는다. 거부로 가려졌으면 픽스처가 막힌 일은 적지 않는다: 원래 코드에서는 통과했으므로 그 탓이 아니다. 다른 클래스의 픽스처일 수도 있다.
+    /// 이것을 결과로 적는다. 스스로 하려다 막힌 일이 먼저고, 그다음이 이것을 끝낸 예외를 낳은 막힌 일이다. 그 밖의 막힌 준비는 원래 코드에서도 통과하지 못했을 때만, 거기서 본 것을 적는다. 통과했으면 그 탓이 아니고,
+    /// 다른 클래스의 픽스처일 수도 있다.
     /// </summary>
     public void Write()
     {
-        var seen = Seen.With(blocks: !Holds, shared, Around);
+        var seen = Seen.With(blocks: false, shared);
         if (Ignores)
         {
             run.Write(run.Success with { Runs = places, Seen = seen });
             return;
         }
 
-        if (Misfit == ResultFormat.FailsOnOriginal && seen.Withheld is { } gone)
+        if (!Holds && Stopped is { } stopped) seen.Block(stopped.What, stopped.Place);
+        if (!Holds && !isCleared)
         {
-            var (what, place) = OutsideGuard.Withheld(gone);
-            seen.Block(what, place);
+            Lack(Seen.Withheld);
+            seen = seen.With(blocks: true, Around);
+            Lack(seen.Withheld);
         }
 
-        var why = IsEndless ? ResultFormat.Endless : IsBroken ? ResultFormat.NotRenewed : IsRefuted ? Misfit : null;
-        run.Write(result with { Assertion = Holds, Compared = Holds, Misfit = why, Runs = places, Seen = seen });
+        var ended = !Holds && IsWaker ? result with { Exception = typeof(TypeInitializationException).FullName } : result;
+        var why = IsEndless ? ResultFormat.Endless : ended != result ? null : IsBroken ? ResultFormat.NotRenewed : IsRefuted ? Misfit : null;
+        run.Write(ended with { Assertion = Holds, Compared = Holds, Misfit = why, Runs = places, Seen = seen });
+
+        void Lack(string? path)
+        {
+            if (path is null) return;
+            var (what, place) = OutsideGuard.Withheld(path);
+            seen.Block(what, place);
+        }
     }
 }
 
@@ -219,9 +253,19 @@ internal sealed record HeldPass(PropertyRun Run, PropertyResult Result, bool Cou
 {
     readonly Traces seen = StubRun.SightOf(Run.PropertyId)!.Traces, shared = StubRun.Unowned.Traces;
 
+    /// <summary>이 property의 사례가 깨운 정적 생성자가 예외로 끝났다. 진짜 프로그램이면 이것도 거기서 실패했을 것이다(<see cref="HeldFailure.IsWaker"/>).</summary>
+    public bool IsWaker { get; } = StubRun.SightOf(Run.PropertyId)!.Fault is not null;
+
     /// <summary>검사한 사례가 있는가. 틀린 답이 모든 사례를 버리게 했으면, 그 답을 보지 않는 약한 것이 아니다. 다른 틀린 코드에서는 거부할 수 있다.</summary>
     public bool HasPassed => Result.Outcome == PropertyResult.Passed;
 
     /// <summary>이것을 결과로 적는다. <paramref name="called"/>가 거짓이면 바뀐 메서드를 하나도 지나지 않았다.</summary>
     public void Write(bool called) => Run.Write(Result with { NotCalled = HasPassed && !called, Seen = seen.With(blocks: true, shared) });
+
+    /// <summary>쓸 수 있는 결과가 하나도 없다. 그 까닭을 적는다.</summary>
+    public void Lose()
+    {
+        var lost = Result with { Outcome = PropertyResult.Failed, Seen = seen.With(blocks: true, shared) };
+        Run.Write(IsWaker ? lost with { Exception = typeof(TypeInitializationException).FullName } : lost with { Misfit = ResultFormat.NotRenewed });
+    }
 }

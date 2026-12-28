@@ -262,6 +262,7 @@ internal static class BodySwitch
     /// <summary>버리는 상태를 치운다. 여기서 부르는 제품 메서드는 모두 원래 본문이 돈다.</summary>
     public static void Clean(Action work)
     {
+        var before = Cleaning.Value;
         Cleaning.Value = true;
         try
         {
@@ -269,7 +270,7 @@ internal static class BodySwitch
         }
         finally
         {
-            Cleaning.Value = false;
+            Cleaning.Value = before;
         }
     }
 

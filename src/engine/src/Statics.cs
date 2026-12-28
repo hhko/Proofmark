@@ -5,6 +5,7 @@ using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using System.Runtime.CompilerServices;
+using System.Runtime.Loader;
 
 namespace Proofmark;
 
@@ -44,6 +45,14 @@ internal static class Statics
     [ThreadStatic]
     static int depth;
 
+    /// <summary>이 스레드가 되돌리면서 제 손으로 다시 부르는 정적 생성자의 형식.</summary>
+    [ThreadStatic]
+    static Type? renewed;
+
+    /// <summary>이 스레드가 새 문맥에서 정적 생성자를 시험해 보는 중인가(<see cref="IsHopeless"/>).</summary>
+    [ThreadStatic]
+    static bool isProbing;
+
     /// <summary>
     /// 되돌린 뒤에 정적 생성자 하나가 예외로 끝났는가. 진짜 프로그램이면 그 형식에 닿는 것은 모두 예외인데, 여기서는 빈 필드가 보인다. 그 상태에서 나온 결과는 쓰지 않는다.
     /// </summary>
@@ -74,11 +83,12 @@ internal static class Statics
 
     /// <summary>
     /// 정적 생성자 하나가 시작했거나(<paramref name="ended"/>가 null) 끝났다(예외나 빈 문자열). 시작할 때 null이 아닌 것을 돌려주면 그 생성자는 제 본문을 스스로 한 번 부르고 끝을 알린다. 그
-    /// 안쪽 부름의 시작에는 null을 돌려주어 본문을 돌게 한다.
+    /// 안쪽 부름의 시작에는 null을 돌려주어 본문을 돌게 한다. 끝에 예외를 돌려주면 그 생성자는 그것을 런타임에 던진다.
     /// </summary>
     static object? Told(object type, object? ended)
     {
         var which = (Type)type;
+        var error = ended as Exception;
         if (ended is null)
         {
             if (inner == which)
@@ -91,15 +101,36 @@ internal static class Statics
             return inner = which;
         }
 
+        var isLost = isProbing || (error is not null && IsHopeless(which, error));
         depth--;
+        if (isLost) return error;
         lock (Gate)
         {
             Settled.Remove(which);
             Settled.Add(which);
-            if (ended is Exception) broken = true;
+            if (error is not null) broken = true;
         }
 
+        if (error is not null && StubRun.Sight is { } waker) waker.Fault ??= error;
         return null;
+    }
+
+    /// <summary>
+    /// 이 정적 생성자가 바깥에 닿으려다 막혔는데, 원래 코드에서도 똑같이 막히는가. 그러면 예외를 런타임에 넘긴다: 진짜 프로그램처럼 그 형식을 쓰는 것만 예외를 받고, 상관없는 property는 증명을 잃지 않는다. 넘기면 되돌릴 수 없으므로,
+    /// 앱을 새로 불러온 문맥에서 원래 코드로 돌려 보고 정한다. 여기서 바로 다시 돌리면 틀린 코드가 정적 필드에 남긴 답을 본다.
+    /// </summary>
+    static bool IsHopeless(Type type, Exception error)
+    {
+        if (type == renewed || type.IsGenericType || StubBlockedException.In(error) is not { } blocked || AssemblyLoadContext.GetLoadContext(type.Assembly) != AssemblyLoadContext.Default) return false;
+        isProbing = true;
+        try
+        {
+            return StubBlockedException.In(DirectCalls.Initialize(type))?.What == blocked.What;
+        }
+        finally
+        {
+            isProbing = false;
+        }
     }
 
     /// <summary>
@@ -122,8 +153,14 @@ internal static class Statics
         ForgetData();
         ForgetProcess();
         ForgetThreads();
-        // Invoke로 부르면 런타임이 이미 돈 것으로 알고 넘긴다.
-        foreach (var type in again) ((delegate*<void>)type.TypeInitializer!.MethodHandle.GetFunctionPointer())();
+        foreach (var type in again)
+        {
+            renewed = type;
+            // Invoke로 부르면 런타임이 이미 돈 것으로 알고 넘긴다.
+            ((delegate*<void>)type.TypeInitializer!.MethodHandle.GetFunctionPointer())();
+        }
+
+        renewed = null;
     }
 
     /// <summary>

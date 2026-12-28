@@ -784,7 +784,7 @@ internal static class OutsideGuard
     public static void Block(string what, string? place = null)
     {
         Note(what, place);
-        throw new StubBlockedException(what);
+        throw new StubBlockedException(what, place);
     }
 
     /// <summary>이 호스트만의 임시 폴더.</summary>
@@ -935,5 +935,21 @@ internal sealed class GuardedBinder(CallSiteBinder inner) : CallSiteBinder
 }
 
 /// <summary>stub 실행이 바깥 상태에 닿으려 해서 막았다.</summary>
-internal sealed class StubBlockedException(string what) : InvalidOperationException(
-    $"Proofmark stopped this test from trying to {what}. The tests run here on a stub, wrong code that Proofmark made, so a wrong value could have damaged data outside the tests.");
+internal sealed class StubBlockedException(string what, string? place) : InvalidOperationException(
+    $"Proofmark stopped this test from trying to {what}. The tests run here on a stub, wrong code that Proofmark made, so a wrong value could have damaged data outside the tests.")
+{
+    /// <summary>하려던 일.</summary>
+    public string What => what;
+
+    /// <summary>허락하려면 테스트 프로젝트에 적을 속성. 허락할 수 없는 일이면 null이다.</summary>
+    public string? Place => place;
+
+    /// <summary>이 예외이거나 그 안에 든, 막힌 일. 없으면 null이다.</summary>
+    public static StubBlockedException? In(Exception? error) => error switch
+    {
+        null => null,
+        StubBlockedException blocked => blocked,
+        AggregateException many => many.InnerExceptions.Select(In).FirstOrDefault(static one => one is not null),
+        _ => In(error.InnerException),
+    };
+}

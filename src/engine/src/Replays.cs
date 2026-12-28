@@ -156,6 +156,7 @@ internal sealed class Replays
         foreach (var code in Repeats.Orders(one))
         {
             StubRun.ForgetUnowned();
+            StubRun.SightOf(one.Id)!.Fault = null;
             if (isAmong) StubRun.Strays = code == StepCode.Original ? original : wrong;
             for (var shifts = 0; !Alone(one, code); shifts++)
             {
@@ -174,6 +175,9 @@ internal sealed class Replays
         if (wrong.Exceeds(original)) one.Break();
     }
 
+    /// <summary>메모리만 쓰므로, 앱의 어셈블리를 새로 불러온 문맥에서 이웃과 따로 돌릴 수 있는가.</summary>
+    public bool IsSeparate(HeldFailure one) => one is { IsClosed: true, Test: not null } && calls.ContainsKey(one.Id);
+
     /// <summary>새 상태 하나. 도중에 보낸 것의 자리가 바뀌었으면 거짓이고, 여기서 본 것은 쓰지 않는다.</summary>
     bool Alone(HeldFailure one, StepCode code)
     {
@@ -181,13 +185,13 @@ internal sealed class Replays
         if (code == StepCode.Original) BodySwitch.Pair();
         else BodySwitch.Use(one.Under, one.IsTimed ? ResultFormat.WaySwapped : ResultFormat.WayBlank);
         IReadOnlyList<Step> steps = [new(code, 1)];
-        if (one is { IsClosed: true, Test: { } test } && calls.ContainsKey(one.Id))
+        if (IsSeparate(one))
         {
             // 메모리만 쓰는 것은 앱의 어셈블리를 새 문맥에 새로 불러와 돌린다.
             Statics.Begin();
             replayed = new() { [one.Id] = one };
             one.Expect(steps, staged: BodySwitch.IsPaired);
-            using (DirectCalls.InWorld(test, one.Id, out var call))
+            using (DirectCalls.InWorld(one.Test!, one.Id, out var call))
                 if (call is not null) Call(one.Id, call, one.Limit * one.Runs);
             one.Close();
             replayed = [];

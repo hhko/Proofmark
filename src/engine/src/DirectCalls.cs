@@ -10,6 +10,7 @@ namespace Proofmark;
 /// 하는 일과 다른 데가 있어도 틀리게 증명하지는 않는다: 그 때문에 난 실패는 원래 코드에서도 난다.
 /// </summary>
 [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = StubRun.NotTrimmed)]
+[UnconditionalSuppressMessage("Trimming", "IL2059", Justification = StubRun.NotTrimmed)]
 [UnconditionalSuppressMessage("Trimming", "IL2072", Justification = StubRun.NotTrimmed)]
 [UnconditionalSuppressMessage("SingleFile", "IL3000", Justification = StubRun.NotTrimmed)]
 internal static class DirectCalls
@@ -61,6 +62,22 @@ internal static class DirectCalls
         World world = new(Path.GetDirectoryName(test.Location)!);
         call = In(world.LoadFromAssemblyName(new(test.GetName().Name!)), id).Select(static p => p.Call).FirstOrDefault();
         return world;
+    }
+
+    /// <summary>앱의 어셈블리를 새로 불러온 문맥에서 이 형식의 정적 생성자를 원래 코드로 돌리고, 그것을 끝낸 예외를 돌려준다.</summary>
+    public static Exception? Initialize(Type type)
+    {
+        using World world = new(Path.GetDirectoryName(type.Assembly.Location)!);
+        try
+        {
+            var copy = world.LoadFromAssemblyName(new(type.Assembly.GetName().Name!)).ManifestModule.ResolveType(type.MetadataToken);
+            BodySwitch.Clean(() => RuntimeHelpers.RunClassConstructor(copy.TypeHandle));
+            return null;
+        }
+        catch (Exception error)
+        {
+            return error;
+        }
     }
 
     sealed class World(string folder) : AssemblyLoadContext("world"), IDisposable

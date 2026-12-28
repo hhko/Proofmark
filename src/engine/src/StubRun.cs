@@ -247,8 +247,11 @@ internal sealed class PropertySight(string id)
     /// <summary>견주는 때에 이번 사례가 틀린 답을 받았는가. 답이 없는 메서드가 아무 일도 하지 않은 것은 들지 않는다.</summary>
     public bool IsAnswered { get; set; }
 
+    /// <summary>지금 도는 코드에서, 사례가 깨운 정적 생성자를 끝낸 예외. 진짜 프로그램이면 사례도 거기서 끝난다.</summary>
+    public Exception? Fault { get; set; }
+
     /// <summary>다른 틀린 코드에서 처음부터 돈다. 앞의 코드에서 본 것은 앞의 결과가 가지고 있다.</summary>
-    public void Forget() => (Traces, IsBlanked) = (new(), false);
+    public void Forget() => (Traces, IsBlanked, Fault) = (new(), false, null);
 
     /// <summary>닿은, 허락한 곳.</summary>
     public ConcurrentDictionary<string, byte> Places { get; } = [with(StringComparer.Ordinal)];

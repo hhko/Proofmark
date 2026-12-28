@@ -36,8 +36,15 @@ internal sealed class Judgement
     /// <summary>property마다 지금까지 얻은 가장 나은 실패.</summary>
     readonly Dictionary<string, HeldFailure> failed = [with(StringComparer.Ordinal)];
 
-    /// <summary>property마다 마지막 통과와 그 틀린 코드. Called는 그때까지 바뀐 메서드를 지나간 통과가 있었는가다. 그러면 약한 것이다.</summary>
-    readonly Dictionary<string, (HeldPass Pass, WrongCode Under, bool Called)> passed = [with(StringComparer.Ordinal)];
+    /// <summary>
+    /// property마다 마지막 통과와 그 틀린 코드. Called는 그때까지 바뀐 메서드를 지나간 통과가 있었는가다. 그러면 약한 것이다. Tells는 그 가운데 본문이 부르는 것이 다 틀린 데서 통과한 것이 있었는가다(<see cref="IsWhole"/>).
+    /// </summary>
+    readonly Dictionary<string, (HeldPass Pass, WrongCode Under, bool Called, bool Tells)> passed = [with(StringComparer.Ordinal)];
+
+    /// <summary>
+    /// 앱의 정적 생성자 하나가 예외로 끝난 상태에서 통과한 것과, 거기서 바뀐 메서드를 지나갔는가. 실패도 없고 다른 상태에서 바뀐 메서드를 지나간 통과도 없을 때만 까닭으로 쓴다.
+    /// </summary>
+    readonly Dictionary<string, (HeldPass Pass, bool Called)> lost = [with(StringComparer.Ordinal)];
 
     /// <summary>원래 코드와 견준 것. 갈린 까닭이 무엇이든 다른 틀린 코드를 더 시험하지 않는다.</summary>
     readonly HashSet<string> compared = [with(StringComparer.Ordinal)];
@@ -82,8 +89,8 @@ internal sealed class Judgement
             CompareRest();
             Ask();
             // 거기서 갈리지 않은 것은 새 상태마다 혼자 돌려 본다.
-            var left = failed.Values.Where(static one => one is { IsRefuted: true, IsBroken: false, IsEndless: false, IsWeak: false, Misfit: not null }).ToList();
-            foreach (var id in failed.Keys.Union(passed.Keys, StringComparer.Ordinal).Except(left.Select(static one => one.Id)).ToList()) Write(id);
+            var left = failed.Values.Where(one => one is { IsRefuted: true, IsEndless: false, IsWeak: false } && (one.IsBroken ? !one.IsWaker && replays.IsSeparate(one) : one.Misfit is not null)).ToList();
+            foreach (var id in failed.Keys.Union(passed.Keys, StringComparer.Ordinal).Union(lost.Keys, StringComparer.Ordinal).Except(left.Select(static one => one.Id)).ToList()) Write(id);
             // 하나에 앱을 여러 번 돌 수 있다. 도중에 호스트가 끝나도 앞에서 가린 것은 이미 적혀 있다.
             foreach (var one in left)
             {
@@ -189,6 +196,16 @@ internal sealed class Judgement
     /// <summary>바뀐 메서드를 지나가고도 통과했는가.</summary>
     bool IsWeak(string id) => (passed.TryGetValue(id, out var pass) && pass.Called) || (failed.TryGetValue(id, out var held) && held.IsWeak);
 
+    /// <summary>
+    /// 지금의 틀린 코드에서 이 property의 본문이 곧장 부르는 것이 다 틀렸는가. 물건을 만드는 것, 준비가 부르는 것, 끝나지 않는 반복이 부르던 것은 온전해도 된다: 그것까지 틀리면 단언에 닿지 못한다. 하나만 비운 데서
+    /// 통과한 것은 그 메서드의 답을 보지 않는다는 뜻일 뿐이다.
+    /// </summary>
+    bool IsWhole(string id)
+    {
+        var hot = Hot();
+        return WrongCode.CalledBy(id).All(at => code.Has(at.Assembly, at.Row) || WrongCode.IsObject(at) || WrongCode.IsEnd(at) || BodySwitch.InSetup(at) || hot.Contains(at));
+    }
+
     /// <summary>끝나지 않는 반복이 부르던 메서드.</summary>
     HashSet<(string Assembly, int Row)> Hot() => [.. cuts.Keys.SelectMany(static id => StubRun.SightOf(id)?.Hot ?? [])];
 
@@ -256,20 +273,24 @@ internal sealed class Judgement
         foreach (var pass in passes)
         {
             var id = pass.Run.PropertyId;
-            // 정적 생성자 하나가 예외로 끝난 상태에서 통과한 것은 아무 까닭도 되지 않는다.
+            var called = pass.HasPassed && StubRun.SightOf(id)!.IsBlanked;
+            // 정적 생성자 하나가 예외로 끝난 상태에서 통과한 것은 약하다는 증거가 아니다.
             if (!pass.Counts)
             {
-                others.Add(pass.Run);
+                // 스스로 깨운 것이면 무엇 때문인지 안다.
+                var isBetter = !lost.TryGetValue(id, out var old) || (called, pass.IsWaker).CompareTo((old.Called, old.Pass.IsWaker)) > 0;
+                if ((isBetter ? old.Pass : pass) is { } other) others.Add(other.Run);
+                if (isBetter) lost[id] = (pass, called);
                 continue;
             }
 
             var known = passed.TryGetValue(id, out var before);
             if (known) others.Add(before.Pass.Run);
             // 모두 비운 것에 메서드를 더해도 그대로이므로, 그 앞의 틀린 코드를 기억한다.
-            passed[id] = (pass, known && code == WrongCode.All ? before.Under : code, before.Called || (pass.HasPassed && StubRun.SightOf(id)!.IsBlanked));
+            passed[id] = (pass, known && code == WrongCode.All ? before.Under : code, before.Called || called, before.Tells || (called && IsWhole(id)));
         }
 
-        static int RankOf(HeldFailure held) => held.Counts ? 2 : held.Holds ? 1 : 0;
+        static int RankOf(HeldFailure held) => held.Counts ? 3 : held.Holds ? 2 : held.IsBroken ? 0 : 1;
     }
 
     /// <summary>
@@ -314,12 +335,12 @@ internal sealed class Judgement
     }
 
     /// <summary>
-    /// 단언에 닿지 못한 것 가운데, 원본에는 있지만 이 실행에는 없는 파일을 읽으려던 것을 원래 코드에서 한 번 돌린다. 거기서도 통과하지 못하면 틀린 답이 아니라 그 파일이 까닭이다. 단언으로 실패한
+    /// 단언에 닿지 못한 것 가운데, 원본에는 있지만 이 실행에는 없는 파일을 읽으려 했거나 준비가 막힌 것을 원래 코드에서 한 번 돌린다. 거기서도 통과하지 못하면 틀린 답이 아니라 그것이 까닭이다. 단언으로 실패한
     /// 것은 견주면서 이미 원래 코드에서 돌았다.
     /// </summary>
     void Ask()
     {
-        List<(HeldFailure One, string? Why)> some = [.. failed.Values.Where(static one => one is { IsRefuted: false, IsBroken: false, IsWeak: false, IsLacking: true, Seen.Blocked: null }).Select(static one => (one, one.Misfit))];
+        List<(HeldFailure One, string? Why)> some = [.. failed.Values.Where(static one => one is { IsRefuted: false, IsBroken: false, IsWeak: false, IsInDoubt: true }).Select(static one => (one, one.Misfit))];
         if (some.Count == 0) return;
         Reopen([.. some.Select(static at => at.One)]);
         foreach (var (one, _) in some) StubRun.SightOf(one.Id)!.Traces = one.Seen;
@@ -371,7 +392,8 @@ internal sealed class Judgement
     }
 
     /// <summary>
-    /// property마다 하나만 적는다. 거부가 아니면 틀린 코드에서 통과했다는 것이 가장 쓸모 있는 까닭이다. 바뀐 메서드를 하나도 지나지 않은 통과는, 실패한 것이 없을 때만 까닭이다.
+    /// property마다 하나만 적는다. 거부가 아니면 틀린 코드에서 통과했다는 것이 가장 쓸모 있는 까닭이다. 바뀐 메서드를 하나도 지나지 않은 통과와, 부르는 것 가운데 하나만 틀린 데서 통과한 것은, 실패한 것이 없을
+    /// 때만 까닭이다.
     /// </summary>
     void Write(string id)
     {
@@ -380,7 +402,19 @@ internal sealed class Judgement
         var known = passed.TryGetValue(id, out var pass);
         // 가장 나쁜 결과가 남으므로, 고르지 않은 것은 통과로 끝내 둔다. 통과끼리는 마지막 것이 남는다.
         foreach (var other in others.Where(run => run.PropertyId == id)) other.Forget();
-        if (held is null || (!held.Holds && known && pass.Called))
+        if (lost.TryGetValue(id, out var last))
+        {
+            if (held is null && (!known || (last.Called && !pass.Called)))
+            {
+                if (known) pass.Pass.Run.Forget();
+                last.Pass.Lose();
+                return;
+            }
+
+            last.Pass.Run.Forget();
+        }
+
+        if (held is null || (!held.Holds && known && pass.Tells))
         {
             held?.Run.Forget();
             pass.Pass.Write(pass.Called);
