@@ -4,8 +4,8 @@ using System.Security.Cryptography;
 
 namespace Proofmark.Cli;
 
-/// <summary>PDB가 적은 소스 하나: 경로를 뺀 파일 이름, 체크섬의 알고리즘(HashAlgorithmName의 이름)과 16진수 값, 내용째 실렸는지(소스 생성기의 출력).</summary>
-internal sealed record CompiledSource(string Name, string Algorithm, string Checksum, bool Embedded);
+/// <summary>PDB가 적은 소스 하나: 경로를 뺀 파일 이름, 체크섬의 알고리즘(HashAlgorithmName의 이름)과 16진수 값, 내용째 실렸는지(소스 생성기의 출력), 적힌 경로.</summary>
+internal sealed record CompiledSource(string Name, string Algorithm, string Checksum, bool Embedded, string Path);
 
 /// <summary>
 /// 어셈블리 파일 하나의 MVID와, 그것과 짝이 맞는 이동식 PDB가 적은 소스(#188). 어셈블리를 불러오지 않고 메타데이터만 읽는다. 어셈블리를 읽지 못하면 Mvid가,
@@ -86,7 +86,7 @@ internal sealed record PortableBuild(Guid? Mvid, IReadOnlyList<CompiledSource>? 
             var path = reader.GetString(document.Name);
             var embedded = reader.GetCustomDebugInformation(handle).Any(h => reader.GetGuid(reader.GetCustomDebugInformation(h).Kind) == EmbeddedSource);
             // 다른 OS에서 빌드한 경로일 수도 있어 두 구분자를 모두 본다.
-            sources.Add(new(path[(path.LastIndexOfAny(['/', '\\']) + 1)..], algorithm, Convert.ToHexString(reader.GetBlobBytes(document.Hash)), embedded));
+            sources.Add(new(path[(path.LastIndexOfAny(['/', '\\']) + 1)..], algorithm, Convert.ToHexString(reader.GetBlobBytes(document.Hash)), embedded, path));
         }
 
         return sources;

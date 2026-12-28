@@ -23,6 +23,8 @@
     <Compile Include="../../engine/src/ResultFormat.cs" Link="ResultFormat.cs" />
     <Compile Include="../../engine/src/StubBlock.cs" Link="StubBlock.cs" />
     <Compile Include="../../engine/src/FolderCopy.cs" Link="FolderCopy.cs" />
+    <Compile Include="../../engine/src/ProcessStart.cs" Link="ProcessStart.cs" />
+    <Compile Include="../../engine/src/LinuxFile.cs" Link="LinuxFile.cs" />
   </ItemGroup>
   <!-- 링크한 ResultFormat을 CLI의 네임스페이스로 컴파일한다. 엔진과 CLI의 internal을 모두 보는 테스트 어셈블리에서 이름이 겹치지 않게 한다. -->
   <PropertyGroup>

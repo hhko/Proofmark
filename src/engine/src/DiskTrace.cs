@@ -180,7 +180,7 @@ internal static class DiskTrace
     public static bool IsWritten(string path) => OutsideGuard.LeftAt(path) is not null || (window is var (from, _, _, _) && (File.GetCreationTimeUtc(path) >= from || File.GetLastWriteTimeUtc(path) >= from));
 
     /// <summary>폴더가 이 명령 안에 생겼는가. 고친 시각은 안의 것이 바뀔 때마다 바뀐다.</summary>
-    public static bool IsBorn(string folder) => window is var (from, _, _, _) && (Directory.GetCreationTimeUtc(folder) >= from || OutsideGuard.LeftAt(folder) is not null);
+    public static bool IsBorn(string folder) => window is var (from, _, _, _) && (LinuxFile.Born(folder) >= from || OutsideGuard.LeftAt(folder) is not null);
 
     /// <summary>원래 출력 폴더나 그 사본이 그 안에 있는가.</summary>
     public static bool HoldsOutput(string folder) => window is not var (_, _, copy, original) || OutsideGuard.IsIn(OutsideGuard.Real(copy), folder) || OutsideGuard.IsIn(OutsideGuard.Real(original), folder);
@@ -202,7 +202,7 @@ internal static class DiskTrace
         if (OutsideGuard.LeftAt(path) is not null && Path.Exists(path)) return true;
         path = Counterpart(path);
         // 폴더의 고친 시각은 안의 파일이 생기고 지워질 때마다 바뀐다. 폴더가 있는지만 본 것이므로 생긴 시각만 본다.
-        return Directory.Exists(path) ? IsNew(Directory.GetCreationTimeUtc(path)) : File.Exists(path) && (IsNew(File.GetCreationTimeUtc(path)) || IsNew(File.GetLastWriteTimeUtc(path)));
+        return Directory.Exists(path) ? IsNew(LinuxFile.Born(path)) : File.Exists(path) && (IsNew(File.GetCreationTimeUtc(path)) || IsNew(File.GetLastWriteTimeUtc(path)));
     }
 
     /// <summary>목록을 본 폴더에 새로 생긴 것 하나.</summary>
@@ -213,7 +213,7 @@ internal static class DiskTrace
         if (!Directory.Exists(folder)) return null;
         var options = new EnumerationOptions { RecurseSubdirectories = deep, IgnoreInaccessible = true, AttributesToSkip = 0 };
         return Directory.EnumerateFileSystemEntries(folder, "*", options).FirstOrDefault(entry =>
-            (IsNew(File.GetCreationTimeUtc(entry)) || OutsideGuard.LeftAt(entry) is not null) && !entry.Contains(ResultFormat.CopyMark, StringComparison.Ordinal) && !(Known.TryGetValue(entry, out var left) && !left));
+            (IsNew(Directory.Exists(entry) ? LinuxFile.Born(entry) : File.GetCreationTimeUtc(entry)) || OutsideGuard.LeftAt(entry) is not null) && !entry.Contains(ResultFormat.CopyMark, StringComparison.Ordinal) && !(Known.TryGetValue(entry, out var left) && !left));
     }
 
     static bool IsNew(DateTime time) => window is var (from, to, _, _) && time >= from && time < to;

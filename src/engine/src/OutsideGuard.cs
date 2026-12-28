@@ -719,6 +719,12 @@ internal static class OutsideGuard
     {
         public Backstop() => DiagnosticListener.AllListeners.Subscribe(this);
 
+        /// <summary>
+        /// 지금도 stub 실행인가. 한 번 듣기 시작하면 프로세스가 끝날 때까지 듣는다. 손으로 정한 PROOFMARK_STUB는 도는 동안 지울 수 있고(<see cref="RunVariables"/>), 그 뒤의 연결은 막을 까닭이
+        /// 없다. Unix에서는 이름 있는 파이프도 소켓이라 여기에 걸린다.
+        /// </summary>
+        static bool IsOnStub => ResultFiles.Stub() is not null;
+
         protected override void OnEventSourceCreated(EventSource source)
         {
             if (source.Name == "System.Net.Sockets") EnableEvents(source, EventLevel.Informational);
@@ -726,7 +732,7 @@ internal static class OutsideGuard
 
         protected override void OnEventWritten(EventWrittenEventArgs written)
         {
-            if (own || written.EventName is not ("ConnectStart" or "AcceptStart")) return;
+            if (own || written.EventName is not ("ConnectStart" or "AcceptStart") || !IsOnStub) return;
             var point = StubAllowed.EndPoint(written.Payload is [string text, ..] ? text : null);
             if (written.EventName == "ConnectStart")
             {
@@ -755,7 +761,7 @@ internal static class OutsideGuard
         [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "A stub run is never trimmed: the CLI starts it from a copy of the build output.")]
         public void OnNext(KeyValuePair<string, object?> written)
         {
-            if (written.Key != "System.Net.Http.HttpRequestOut.Start") return;
+            if (written.Key != "System.Net.Http.HttpRequestOut.Start" || !IsOnStub) return;
             var to = (written.Value?.GetType().GetProperty("Request")?.GetValue(written.Value) as HttpRequestMessage)?.RequestUri;
             if (to is { IsAbsoluteUri: true } && IsOurs(to.IdnHost, to.Port)) return;
             Block("send an HTTP request" + (to is { IsAbsoluteUri: true } ? $" to {to.IdnHost}:{to.Port}" + (StubAllowed.Host(to.IdnHost, to.Port) ? NoCopy : "") : ""));

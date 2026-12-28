@@ -30,7 +30,7 @@ namespace Proofmark.Cli;
 /// stub은 틀린 값을 돌려주므로, 바깥 상태를 바꾸는 호출은 닿기 전에 막는다(엔진의 OutsideGuard). 감쌀 수 없는 어셈블리가 있으면 그 앱의 stub은 돌리지 않는다.
 /// .NET이나 테스트 프레임워크가 스스로 하는 일처럼 감싼 호출을 거치지 않는 것은 막지도 가리지도 못한다.
 /// </summary>
-internal sealed class StubRuns(string session, string results, string workspace, string? project, IReadOnlyCollection<string> left, IReadOnlyList<string> testArgs, TimeSpan implementation, TextWriter stderr)
+internal sealed class StubRuns(string session, string results, string workspace, string? project, IReadOnlyCollection<string> left, IReadOnlyList<string> testArgs, TimeSpan implementation, ThisBuild? thisBuild, TextWriter stderr)
 {
     /// <summary>
     /// stub 실행 한 번의 시간 한도: 이 세션의 dotnet test가 걸린 시간의 배수이고 적어도 <see cref="LeastLimit"/>. stub은 제품의 반복을 끝나지 않게 할 수 있다(늘 false를
@@ -70,6 +70,11 @@ internal sealed class StubRuns(string session, string results, string workspace,
         foreach (var app in hosts.Where(h => h.IsVsTest)) stderr.Write($"proofmark: {app.App} {TestRunner.Unsupported}\n");
         foreach (var app in hosts.Where(h => !h.IsVsTest && h.StubRunFormat != ResultFormat.StubRunFormat))
             stderr.Write($"proofmark: {app.App} uses a version of the Proofmark package that this proofmark tool cannot run on stubs, so none of its properties is proven. Update the package and the tool to the same version.\n");
+        // 엔진은 자신을 알리지 못해도 테스트를 그대로 돌린다. 그런 호스트는 다시 띄울 수 없으므로 결과만 있는 실행을 찾아 알린다.
+        HashSet<Guid> told = [.. hosts.SelectMany(h => h.Runs.Keys)];
+        if (evidence.Lists.Where(l => !told.Contains(l.Run)).ToList() is { Count: > 0 } silent && evidence.PassedIn(told) is var reached)
+            foreach (var assembly in silent.Where(l => !evidence.PassedIn([l.Run]).IsSubsetOf(reached)).Select(l => l.Assembly).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
+                stderr.Write($"proofmark: the process that ran {assembly} did not tell proofmark test how to start it again, so its properties got no stub and are not proven. Run proofmark test again. If this line stays, update the Proofmark package and the tool to the same version.\n");
         List<(TestHost Host, HashSet<(Guid Build, string Id)> Wanted)> targets = [.. hosts.Where(h => !h.IsVsTest && h.StubRunFormat == ResultFormat.StubRunFormat).Select(h => (h, evidence.PassedIn(h.Runs.Keys))).Where(t => t.Item2.Count > 0)];
         if (targets.Count == 0) return;
 
@@ -229,8 +234,8 @@ internal sealed class StubRuns(string session, string results, string workspace,
         {
             var clock = Stopwatch.StartNew();
             DeleteAbandoned(host.Folder);
-            var product = ProductAssemblies.Of(host.Folder, host.App);
             var (tools, drivers) = TestTools.In(host.Folder, host.App);
+            var (product, others) = ProductAssemblies.Of(host.Folder, host.App, tools, thisBuild);
             app = new(host, prefix, [.. product.Select(p => p.File)], Others(host, [.. product.Select(p => p.File)], tools)) { Allowed = AllowedIn(host), Drivers = drivers, Frameworks = FrameworksOf(host), Hooks = AppHooks.Of(host) };
             var (made, first) = (app, CopyOf(app, 0));
             app.Image = StubHost.CanPark(host) ? AppImage.Open(host.Folder) : null;
@@ -244,7 +249,12 @@ internal sealed class StubRuns(string session, string results, string workspace,
 
             foreach (var build in wanted.Select(w => w.Build).Distinct()) StubDeclarations.Write(results, session, build, [.. stubs.Select(s => s.Name)]);
             Add(ref making, clock.Elapsed);
-            if (stubs.Count == 0) return;
+            if (stubs.Count == 0)
+            {
+                var why = product.Count > 0 ? "no method in " + string.Join(", ", product.Select(p => p.File)) + " has a body that a stub can change" : others.Count > 0 ? string.Join("; ", others) : "it references no project";
+                lock (gate) stderr.Write($"proofmark: {host.App} got no stub, so none of its properties is proven: {why}.\n");
+                return;
+            }
 
             var own = Load().Evidence;
             foreach (var id in wanted.Select(w => w.Id).Distinct(StringComparer.Ordinal))

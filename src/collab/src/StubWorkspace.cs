@@ -1,5 +1,6 @@
-using System.Diagnostics;
+using System.Collections.Concurrent;
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 
 namespace Proofmark.Cli;
@@ -17,6 +18,11 @@ internal static class StubWorkspace
     /// </summary>
     static readonly TimeSpan Slack = TimeSpan.FromSeconds(3);
 
+    /// <summary>
+    /// 이 프로세스가 만든 폴더의 임자 파일. 지울 때까지 혼자 연 채로 둔다. 죽으면 커널이 놓는다. 프로세스의 번호만으로는 임시 폴더를 나눠 쓰는 다른 컨테이너의 명령이 죽은 것으로 보인다.
+    /// </summary>
+    static readonly ConcurrentDictionary<string, FileStream> Held = [with(StringComparer.Ordinal)];
+
     public static string PathFor(string session) => Path.Combine(Path.GetTempPath(), Prefix + session);
 
     /// <summary>만들고 임자를 적는다. 다른 사용자와 임시 폴더를 나눠 쓰는 운영체제에서는 나만 볼 수 있게 한다.</summary>
@@ -24,8 +30,9 @@ internal static class StubWorkspace
     {
         if (OperatingSystem.IsWindows()) Directory.CreateDirectory(path);
         else Directory.CreateDirectory(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        using var self = Process.GetCurrentProcess();
-        File.WriteAllText(Path.Combine(path, Owner), string.Create(CultureInfo.InvariantCulture, $"{self.Id}\n{self.StartTime.ToUniversalTime().Ticks}"));
+        var owner = Held[path] = new FileStream(Path.Combine(path, Owner), FileMode.Create, FileAccess.Write, FileShare.None);
+        owner.Write(Encoding.ASCII.GetBytes(string.Create(CultureInfo.InvariantCulture, $"{Environment.ProcessId}\n{ProcessStart.Of(Environment.ProcessId)}")));
+        owner.Flush();
         File.WriteAllText(Path.Combine(path, For), project);
     }
 
@@ -92,6 +99,7 @@ internal static class StubWorkspace
     /// <summary>다 쓴 폴더를 지운다. 지우지 못한 파일의 기록이 있으면 그것과 임자, 프로젝트의 자리만 남긴다.</summary>
     public static void Close(string folder)
     {
+        if (Held.TryRemove(folder, out var owner)) owner.Dispose();
         if (!File.Exists(Path.Combine(folder, Left)))
         {
             TestCommand.TryDelete(folder);
@@ -132,26 +140,29 @@ internal static class StubWorkspace
         return found;
     }
 
-    /// <summary>남이 만들어 둔 목록을 따라 지우지 않는다. 나만 볼 수 있는 폴더인데 읽히면 내 것이다. Windows의 임시 폴더는 사용자마다 따로다.</summary>
-    static bool IsPrivate(string folder) => OperatingSystem.IsWindows() || File.GetUnixFileMode(folder) == (UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+    /// <summary>남이 만들어 둔 목록을 따라 지우지 않는다. 나만 볼 수 있는 폴더인데 읽히면 내 것이다. root는 모두 읽으므로 임자도 본다. Windows의 임시 폴더는 사용자마다 따로다.</summary>
+    static bool IsPrivate(string folder) => OperatingSystem.IsWindows()
+        || (File.GetUnixFileMode(folder) == (UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute) && LinuxFile.IsMine(folder));
 
     static bool IsAbandoned(string folder)
     {
         var file = Path.Combine(folder, Owner);
-        if (!File.Exists(file) || File.ReadAllText(file).Split('\n') is not [var id, var started] || !int.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var number)) return false;
+        // 비었으면 임자가 만들고 아직 쥐지 않은 것일 수 있다. Unix는 여는 것과 쥐는 것이 따로라, 열어 보면 임자가 쥐지 못한다.
+        if (new FileInfo(file) is not { Exists: true, Length: > 0 }) return false;
+        string text;
         try
         {
-            using var process = Process.GetProcessById(number);
-            return process.StartTime.ToUniversalTime().Ticks.ToString(CultureInfo.InvariantCulture) != started;
+            text = File.ReadAllText(file);
         }
-        catch (ArgumentException)
+        catch (IOException)
         {
-            return true;
-        }
-        catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception)
-        {
+            // 임자가 쥐고 있다.
             return false;
         }
+
+        // 잠그지 못하는 파일 시스템에서는 읽히므로 번호도 본다.
+        return text.Split('\n') is [var id, { Length: > 0 } started] && int.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var number)
+            && ProcessStart.Of(number) is { } now && now.ToString(CultureInfo.InvariantCulture) != started;
     }
 
     /// <summary>엔진이 적은 경로들. 호스트가 죽어 쓰다 만 줄은 뺀다. 그 경로의 것은 아직 만들어지지 않았다: 엔진은 적은 뒤에 만들게 한다.</summary>

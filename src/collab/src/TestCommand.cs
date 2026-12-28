@@ -59,7 +59,7 @@ internal static class TestCommand
             {
                 var (ran, unknown) = hosts.Finish();
                 foreach (var problem in unknown) stderr.Write($"proofmark: a test host did not say how it was started, so its properties get no stub: {problem}\n");
-                new StubRuns(session, results, workspace, project, left, options.TestArgs, took, stderr).Run(ran);
+                new StubRuns(session, results, workspace, project, left, options.TestArgs, took, build, stderr).Run(ran);
                 Seal(results, session);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)

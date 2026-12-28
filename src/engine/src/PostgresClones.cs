@@ -1,5 +1,4 @@
 using System.Data.Common;
-using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Reflection;
@@ -173,7 +172,7 @@ internal static class PostgresClones
                 server.Rights[(text, database)] = failure = Try(server, () => server.With(text, "postgres", admin => Ask(server, admin, database)));
             if (failure is not null) OutsideGuard.Block(failure);
             if (server.Clones.TryGetValue(database, out var known)) return known;
-            var name = $"{Prefix}{Machine}_{Environment.ProcessId.ToString(CultureInfo.InvariantCulture)}_{Started(Environment.ProcessId)?.ToString(CultureInfo.InvariantCulture)}_{(++count).ToString(CultureInfo.InvariantCulture)}";
+            var name = $"{Prefix}{Machine}_{Environment.ProcessId.ToString(CultureInfo.InvariantCulture)}_{ProcessStart.Of(Environment.ProcessId)?.ToString(CultureInfo.InvariantCulture)}_{(++count).ToString(CultureInfo.InvariantCulture)}";
             // 만들기 전에 적는다. 만드는 도중에 끊겨도 CLI가 이름을 안다.
             OutsideGuard.Record(new(null, "", ResultFormat.CloneMade, false, name + " on " + server.Name));
             server.Made.Add((name, text));
@@ -333,30 +332,12 @@ internal static class PostgresClones
                 || !int.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var process) || !long.TryParse(started, NumberStyles.None, CultureInfo.InvariantCulture, out var ticks) || number.Length == 0) continue;
             try
             {
-                if (Started(process) is not { } now || now == ticks) continue;
+                if (ProcessStart.Of(process) is not { } now || now == ticks) continue;
                 Run(admin, $"drop database if exists \"{name}\"");
             }
             catch (DbException)
             {
             }
-        }
-    }
-
-    /// <summary>그 프로세스가 시작한 시각. 없으면 0, 알 수 없으면 null.</summary>
-    static long? Started(int id)
-    {
-        try
-        {
-            using var process = Process.GetProcessById(id);
-            return process.StartTime.ToUniversalTime().Ticks;
-        }
-        catch (ArgumentException)
-        {
-            return 0;
-        }
-        catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception)
-        {
-            return null;
         }
     }
 
