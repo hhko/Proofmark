@@ -2166,6 +2166,7 @@
 
 - 참고한 결정: [Q543](#q543)
 - 이슈와 PR: [#273](https://github.com/hhko/Proofmark/issues/273), [#246](https://github.com/hhko/Proofmark/issues/246)
+- 인용한 파일: [`src/collab/tests/Proofmark.Cli.Tests/EngineStubAppTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/EngineStubAppTests.cs)
 
 [색인으로](README.md)
 
@@ -2316,6 +2317,7 @@
 
 - 이 결정을 참고한 것: [Q579](cli.md#q579)
 - 이슈와 PR: [#226](https://github.com/hhko/Proofmark/issues/226), [#239](https://github.com/hhko/Proofmark/issues/239)
+- 인용한 파일: [`src/collab/tests/Proofmark.Cli.Tests/EngineStubOrderTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/EngineStubOrderTests.cs)
 
 [색인으로](README.md)
 

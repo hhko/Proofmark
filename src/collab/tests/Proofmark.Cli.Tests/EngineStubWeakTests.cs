@@ -290,13 +290,19 @@ public sealed class EngineStubWeakTests
     [DynamicData(nameof(RightIds))]
     public void Property_that_sees_a_wrong_answer_is_proven(string id) => AssertProven(id);
 
-    /// <summary>까닭이 하나로 정해지는 것은 두 stub 모두에서 그 까닭을 듣는다. Count.Memory.From.1은 원래 코드에서도 늘 실패한다.</summary>
+    /// <summary>
+    /// 까닭이 하나로 정해지는 것은 두 stub 모두에서 그 까닭을 듣는다. Count.Memory.From.1은 원래 코드에서도 늘 실패한다. 시간만 보는 것은 컴퓨터가 바빠 그 stub에서도 기준보다 오래 걸렸으면 통과한다: 이 컴퓨터에서 파일 둘을 쓰는
+    /// 데 50ms가 넘게 걸린 적이 있다. 그래도 한 stub에서는 제 까닭을 듣는다.
+    /// </summary>
     [TestMethod]
     [DynamicData(nameof(Told))]
     public void Property_that_does_not_see_a_wrong_answer_is_told_why(string id, string reason)
     {
         Assert.AreEqual(NotProven, run.Verdict(id), About(id));
-        CollectionAssert.AreEqual((string[])[reason, reason], Reasons(id), About(id));
+        var reasons = Reasons(id);
+        Assert.HasCount(2, reasons, About(id));
+        Assert.Contains(reason, reasons, About(id));
+        Assert.IsEmpty(reasons.Except(reason == "only-time" ? [reason, "passed"] : (string[])[reason]).ToArray(), About(id));
     }
 
     // ---- 부른 횟수 ----

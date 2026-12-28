@@ -11,6 +11,9 @@ internal sealed class StubNotes : IDisposable
 {
     const string Suffix = ".note";
 
+    /// <summary>쪽지의 끝. 이것으로 끝나지 않은 쪽지는 앱이 아직 쓰는 중이다.</summary>
+    public const char End = '\u0004';
+
     /// <summary>폴더를 읽는 간격(밀리초). 앱이 기다리므로 길면 느려질 뿐 놓치지 않는다.</summary>
     const int Interval = 10;
 
@@ -30,7 +33,7 @@ internal sealed class StubNotes : IDisposable
     }
 
     /// <summary>
-    /// 앱에 넣을 소스: <c>StubNote.Leave(폴더, 이름, 내용)</c>. 쪽지는 제가 만든 새 파일이라 stub 실행에서도 막히지 않고, 있는지 보아도 앞 실행의 흔적이 아니다.
+    /// 앱에 넣을 소스: <c>StubNote.Leave(폴더, 이름, 내용)</c>. 쪽지는 제가 만든 새 파일이라 stub 실행에서도 막히지 않고, 있는지 보아도 앞 실행의 흔적이 아니다. 내용 뒤에 끝(<see cref="End"/>)을 적는다.
     /// 1분은 가설이다. 받는 쪽이 살아 있으면 수십 밀리초에 끝난다.
     /// </summary>
     public const string AppSource = """
@@ -40,7 +43,7 @@ internal sealed class StubNotes : IDisposable
             public static void Leave(string folder, string name, string content = "")
             {
                 var note = System.IO.Path.Combine(folder, name + ".note");
-                System.IO.File.WriteAllText(note, content);
+                System.IO.File.WriteAllText(note, content + "\u0004");
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 while (System.IO.File.Exists(note))
                 {
@@ -65,19 +68,19 @@ internal sealed class StubNotes : IDisposable
         {
             // 멈추라는 말을 읽기 전에 본다. 그래야 그 전에 남은 쪽지를 모두 받는다.
             var last = stop.IsCancellationRequested;
-            foreach (var file in Directory.GetFiles(folder, "*" + Suffix).Order(StringComparer.Ordinal)) Take(file);
+            foreach (var file in Directory.GetFiles(folder, "*" + Suffix).Order(StringComparer.Ordinal)) Take(file, last);
             if (last) return;
             stop.Token.WaitHandle.WaitOne(Interval);
         }
     }
 
-    void Take(string file)
+    void Take(string file, bool last)
     {
         string content;
         try
         {
-            // 앱이 아직 쓰는 중이면 열리지 않는다. 다음에 받는다.
-            using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None);
+            // 앱이 여는 것을 막지 않게 모두와 나눠 연다. Unix에서는 파일이 생긴 다음에 앱이 그것을 잠그므로, 그 사이에 혼자 쥐면 앱이 쪽지를 쓰지 못하고 떨어진다.
+            using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var reader = new StreamReader(stream);
             content = reader.ReadToEnd();
         }
@@ -85,6 +88,10 @@ internal sealed class StubNotes : IDisposable
         {
             return;
         }
+
+        // 끝이 없으면 앱이 아직 쓰는 중이다. 다음에 받는다. 마지막에는 쓰다가 죽은 앱의 것과 셸이 남긴 빈 것도 받는다.
+        if (content.EndsWith(End)) content = content[..^1];
+        else if (!last) return;
 
         var name = Path.GetFileNameWithoutExtension(file);
         taking?.Invoke(name, content);
@@ -171,6 +178,32 @@ public sealed class StubNotesTests
     public void Run_that_breaks_a_rule_is_told(string problem, string notes) =>
         CollectionAssert.Contains(StubNotes.Problems(notes.Split(' ', StringSplitOptions.RemoveEmptyEntries), stubs: 2).ToArray(), problem);
 
+    /// <summary>앱이 아직 쓰는 중인 쪽지는 받지 않고, 앱이 그것을 여는 것도 막지 않는다. 앱은 0.3초 동안 되풀이해 열고 끝을 맨 나중에 적는다.</summary>
+    [TestMethod]
+    [Timeout(60_000, CooperativeCancellation = true)]
+    public void Note_is_left_alone_until_the_app_ended_it()
+    {
+        var folder = Directory.CreateTempSubdirectory("proofmark-notes-");
+        try
+        {
+            List<string> contents = [];
+            using var notes = new StubNotes(folder.FullName, (_, content) => contents.Add(content));
+            var file = Path.Combine(folder.FullName, "slow.note");
+
+            for (var clock = Stopwatch.StartNew(); clock.ElapsedMilliseconds < 300;) File.WriteAllText(file, "half");
+            Assert.IsTrue(File.Exists(file), "The note was taken before its end.");
+            File.WriteAllText(file, $"whole{StubNotes.End}");
+
+            Assert.IsTrue(SpinWait.SpinUntil(() => !File.Exists(file), TimeSpan.FromSeconds(30)), "The note was not taken.");
+            notes.Finish();
+            CollectionAssert.AreEqual((string[])["whole"], contents);
+        }
+        finally
+        {
+            Harness.Delete(folder);
+        }
+    }
+
     /// <summary>두 스레드가 앱처럼 쪽지를 쓰고 사라질 때까지 기다린다. 모두 한 번씩, 다 쓴 내용으로 받는다.</summary>
     [TestMethod]
     [Timeout(120_000, CooperativeCancellation = true)]
@@ -187,7 +220,7 @@ public sealed class StubNotesTests
                 for (var i = 0; i < 20; i++)
                 {
                     var file = Path.Combine(folder.FullName, $"{writer}-{i}.note");
-                    File.WriteAllText(file, $"content {i}");
+                    File.WriteAllText(file, $"content {i}{StubNotes.End}");
                     Assert.IsTrue(SpinWait.SpinUntil(() => !File.Exists(file), TimeSpan.FromSeconds(30)), file + " was not taken.");
                 }
             })));

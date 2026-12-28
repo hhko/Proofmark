@@ -259,7 +259,7 @@ public sealed class EngineStubOrderTests
     }
 
     /// <summary>
-    /// 판이 다른 엔진을 참조하는 앱도 방해받지 않는다. 그 엔진은 도구가 건네는 새 말을 모르므로, 기다리라고 띄운 프로세스가 곧바로 사용자의 코드를 돌릴 수 있다. 그 앱의 property는 증명되지 않고 까닭이 나온다. 이웃 앱은 제 판정을 받는다.
+    /// 판이 다른 엔진을 참조하는 앱도 방해받지 않는다. 그 엔진은 도구가 건네는 새 말을 모르므로, 기다리라고 띄운 프로세스가 곧바로 사용자의 코드를 돌릴 수 있다. 그 앱에서는 stub을 돌리지 않고(Q556) property는 증명되지 않는다. 까닭은 표준 오류가 말한다(아래 테스트). 이웃 앱은 제 판정을 받는다.
     /// </summary>
     [TestMethod]
     public void App_with_an_engine_of_another_version_is_left_alone_and_told_why()
@@ -268,17 +268,16 @@ public sealed class EngineStubOrderTests
         CollectionAssert.AreEqual((string[])["starts", "took", "left"], all.Seen.Where(s => !s.Copy && s.App == "Old").Select(s => s.What).ToArray(), all.Told("Old.Right"));
         Assert.IsFalse(all.Seen.Any(s => s.Copy && s.App == "Old" && s.What != "starts" && s.Beside), all.Told("Old.Right"));
         Assert.AreEqual(NotProven, all.Run.Cli.Verdict("Old.Right"), all.Told("Old.Right"));
-        Assert.IsNotEmpty(all.Run.Reasons("Old.Right"), all.Told("Old.Right"));
+        Assert.AreEqual(0, RejectionTests.Counts(all.Run.Cli, "Old.Right").Rejected, all.Told("Old.Right"));
         all.Run.AssertProven("Lock.Right");
     }
 
-    /// <summary>그 까닭은 판이다: 표준 오류나 리포트의 한 줄이 그 앱의 이름과 판(version)을 함께 말한다.</summary>
+    /// <summary>그 까닭은 판이다: 표준 오류의 한 줄이 그 앱의 이름과 판(version)을 함께 말한다.</summary>
     [TestMethod]
     public void App_with_an_engine_of_another_version_is_told_that_the_versions_differ()
     {
         SkipWithoutOld();
-        string[] lines = [.. all.Run.Cli.Stderr.Split('\n'), .. all.Run.Cli.Entry("Old.Right").GetRawText().Split('\n')];
-        Assert.IsTrue(lines.Any(l => l.Contains("Old", StringComparison.Ordinal) && l.Contains("version", StringComparison.OrdinalIgnoreCase)), $"{all.Told("Old.Right")}\n{all.Run.Cli.Stderr}");
+        Assert.IsTrue(all.Run.Cli.Stderr.Split('\n').Any(l => l.Contains("Old", StringComparison.Ordinal) && l.Contains("version", StringComparison.OrdinalIgnoreCase)), $"{all.Told("Old.Right")}\n{all.Run.Cli.Stderr}");
     }
 
     /// <summary>앱의 프로세스는 하나도 잡지 않은 예외로 죽지 않는다. 판이 다른 엔진과 만난 stub 실행도 같다. Windows는 그런 끝을 이벤트 로그에 적고 알리는 창을 띄울 수 있다.</summary>
@@ -290,7 +289,8 @@ public sealed class EngineStubOrderTests
     }
 
     /// <summary>둘레를 보는 테스트가 본 것. 앞말이 <paramref name="what"/>인 쪽지 하나의 나머지다.</summary>
-    static string Looked(IReadOnlyList<Seen> seen, string what, string app = "Watch") => seen.Single(s => !s.Copy && s.App == app && s.What.StartsWith(what + " ", StringComparison.Ordinal)).What[(what.Length + 1)..];
+    static string Looked(IReadOnlyList<Seen> seen, string what, string app = "Watch") =>
+        Assert.ContainsSingle(s => !s.Copy && s.App == app && s.What.StartsWith(what + " ", StringComparison.Ordinal), seen, $"{app} told once what it {what}:\n{string.Join("\n", seen)}").What[(what.Length + 1)..];
 
     /// <summary>
     /// 프로세스를 나열하는 사용자의 테스트는 <c>dotnet test</c>만 돌릴 때와 같은 것을 본다: 솔루션의 어느 앱도 프로세스가 둘이 되지 않는다. 기다리기만 하는 stub 실행도 목록에는 보이므로, 나열하는 앱이 하나라도 있으면 어느 앱의
@@ -312,6 +312,7 @@ public sealed class EngineStubOrderTests
     public void Test_with_a_tight_time_limit_takes_no_longer_than_without_stubs()
     {
         var (without, with) = (Worked(alone), Worked(all.Seen));
+        Console.WriteLine($"{without} ms without stubs, {with} ms with them at first.");
         if (with >= without * 1.5) (without, with) = (Worked(Alone()), Worked(All().Seen));
         Assert.IsLessThan(without * 1.5, with, $"{without} ms without stubs, {with} ms with them.\n{all.Told("Watch.Right")}");
 
@@ -489,7 +490,7 @@ public sealed class EngineStubOrderTests
             static readonly Stopwatch Clock = Stopwatch.StartNew();
             static DateTime? until;
 
-            /// 모두 끝난 뒤(길어도 1분을 기다린다), 이 앱이 뜨고서 그때까지 걸린 만큼 더 지났는가(길어도 10초). stub 실행도 앱이므로 뜨는 데 그보다 오래 걸리지 않는다.
+            /// 모두 끝나고(길어도 1분을 기다린다), 이 앱이 뜨고서 마지막 앱이 끝나기까지 걸린 만큼 더 지났는가(길어도 10초). stub 실행도 앱이므로 뜨는 데 그보다 오래 걸리지 않는다.
             public static bool Settled
             {
                 get
@@ -497,8 +498,9 @@ public sealed class EngineStubOrderTests
                     if (until is null && (Clock.Elapsed > TimeSpan.FromMinutes(1) || Ended.All(File.Exists)))
                     {
                         using var self = Process.GetCurrentProcess();
-                        var rest = DateTime.Now - self.StartTime;
-                        until = DateTime.Now + (rest < TimeSpan.FromSeconds(10) ? rest : TimeSpan.FromSeconds(10));
+                        var last = Ended.Max(File.GetLastWriteTime);
+                        var more = last - self.StartTime;
+                        until = last + (more < TimeSpan.FromSeconds(10) ? more : TimeSpan.FromSeconds(10));
                     }
 
                     return DateTime.Now > until;

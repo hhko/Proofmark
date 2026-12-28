@@ -43,6 +43,12 @@ public sealed class EngineStubAppTests
     /// </summary>
     const int LongestMeeting = 30;
 
+    /// <summary>
+    /// Meets의 사례 하나가 기다리는 가장 긴 시간(밀리초). 한 사례가 3초를 넘으면 엔진이 그 사례를 끊고, 끊긴 실행은 거부로 세지 않는다(Q548). 그래서 쪽지가 남아 있는 동안의 사례는 이만큼만 기다리고 단언 없이 돌아가며,
+    /// 쪽지가 사라진 뒤의 사례가 단언한다. 사례 100개로 <see cref="LongestMeeting"/>을 넉넉히 채운다.
+    /// </summary>
+    const int LongestCase = 500;
+
     static DirectoryInfo root = null!;
     static CliRun first = null!;
 
@@ -215,7 +221,7 @@ public sealed class EngineStubAppTests
     sealed record Overlap(CliRun First, CliRun Second, bool Held);
 
     /// <summary>
-    /// 첫째는 따로 띄운 프로세스다. stub 실행에서 쪽지를 남기고 그것이 사라지기를 기다린다. 쪽지를 받으면 첫째의 stub 폴더가 있는 것을 보고 둘째(다른 앱)를 처음부터 끝까지 돌리고, 끝난 뒤에 쪽지를 지운다.
+    /// 첫째는 따로 띄운 프로세스다. stub 실행에서 쪽지를 남기고, 그것이 사라질 때까지 사례를 이어 가며 기다린다. 쪽지를 받으면 첫째의 stub 폴더가 있는 것을 보고 둘째(다른 앱)를 처음부터 끝까지 돌리고, 끝난 뒤에 쪽지를 지운다.
     /// 차례는 쪽지가 정하고 시간은 정하지 않는다: 남의 폴더를 치우는 것은 둘째가 맨 먼저 하는 일이라 늘 겹치고, 둘째가 느려 첫째가 먼저 지나가도(<see cref="LongestMeeting"/>) 실패하지 않는다.
     /// 이 컴퓨터에서 도는 다른 명령과 얽히지 않게 둘이 함께 쓰는 임시 폴더를 따로 준다. 두 테스트가 나눠 보며, 먼저 쓰는 쪽이 한 번 돌린다.
     /// </summary>
@@ -348,13 +354,13 @@ public sealed class EngineStubAppTests
             + Property(SeesFolder, "Sees_the_folder", "Assert.IsTrue(Directory.Exists(AppContext.BaseDirectory));\n        Assert.AreEqual(a + 1, Arith.Calc.Add(a, 1));")
             + Property(ListsFolder, "Lists_the_folder", "Assert.IsNotEmpty(Directory.GetFiles(AppContext.BaseDirectory, \"*.json\"));\n        Assert.AreEqual(a + 1, Arith.Calc.Add(a, 1));")
             + Property(NoFile, "Adds_one", "Assert.AreEqual(a + 1, Arith.Calc.Add(a, 1));"));
-        App("Meet.Tests", calc, "    static bool met;\n\n" + Property(Meets, "Adds_one", $$"""
-            if (!met && Arith.Calc.Add(1, 1) != 2 && Environment.GetEnvironmentVariable("{{MeetVariable}}") is { Length: > 0 } folder)
+        App("Meet.Tests", calc, "    static string? note;\n    static System.Diagnostics.Stopwatch? meeting;\n\n" + Property(Meets, "Adds_one", $$"""
+            if (Arith.Calc.Add(1, 1) != 2 && Environment.GetEnvironmentVariable("{{MeetVariable}}") is { Length: > 0 } folder)
                     {
-                        met = true;
-                        var note = Path.Combine(folder, $"stub-{Environment.ProcessId}.note");
-                        File.WriteAllText(note, "");
-                        for (var clock = System.Diagnostics.Stopwatch.StartNew(); File.Exists(note) && clock.Elapsed < TimeSpan.FromSeconds({{LongestMeeting}});) Thread.Sleep(20);
+                        if (note is null) File.WriteAllText(note = Path.Combine(folder, $"stub-{Environment.ProcessId}.note"), "\u0004");
+                        meeting ??= System.Diagnostics.Stopwatch.StartNew();
+                        for (var clock = System.Diagnostics.Stopwatch.StartNew(); File.Exists(note) && clock.ElapsedMilliseconds < {{LongestCase}};) Thread.Sleep(20);
+                        if (File.Exists(note) && meeting.Elapsed < TimeSpan.FromSeconds({{LongestMeeting}})) return;
                     }
 
                     Assert.AreEqual(a + 1, Arith.Calc.Add(a, 1));
