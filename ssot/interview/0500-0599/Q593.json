@@ -1,0 +1,36 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 593,
+  "date": "2026-12-28",
+  "milestone": "0.1.0",
+  "title": "엔진이 다시 돌린 준비 코드가 막혔을 때",
+  "question": "엔진이 앱의 준비 코드를 스스로 다시 돌리다가 바깥에 닿는 일이 막히면, 누구의 것으로 볼까?",
+  "decision": "아무 property의 것도 아닌 것으로 적는다. 그때 돌던 property의 증명은 그대로다.",
+  "by": "delegated",
+  "topic": "증거와 판정",
+  "related": [
+    546
+  ],
+  "background": "틀린 코드를 바꾸면 패키지가 담아 둔 답을 비우고 모듈 초기화를 다시 부른다. 거기서 서버에 접속하려다 막힌 일이 그때 차례이던 property의 탓이 되어, 맞는 property가 증명을 잃었다.",
+  "reason": "그 접속은 property가 시킨 일이 아니라 엔진이 되풀이한 일이다. 준비가 정말 접속해야 하는 property는 원래 코드에서도 실패하므로 틀리게 증명되지 않는다.",
+  "options": [
+    {
+      "text": "아무 property의 것도 아니다",
+      "chosen": true
+    },
+    {
+      "text": "그때 돌던 property의 것이다",
+      "chosen": false,
+      "why": "맞는 property가 증명을 잃는다"
+    },
+    {
+      "text": "준비 코드를 다시 부르지 않는다",
+      "chosen": false,
+      "why": "앞의 틀린 코드가 남긴 답이 섞인다"
+    }
+  ],
+  "issues": [
+    236,
+    303
+  ]
+}

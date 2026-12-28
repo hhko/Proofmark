@@ -1,0 +1,30 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 578,
+  "date": "2026-12-28",
+  "milestone": "0.1.0",
+  "title": "여러 번 불리는 property",
+  "question": "재시도, 반복, 인자가 있는 테스트 클래스처럼 한 property가 여러 번 불리면 어떻게 견줄까?",
+  "decision": "불린 때마다 따로 견준다. 모든 때에 원래 코드에서 통과하고, 한 번이라도 틀린 코드에서 늘 실패한 때가 있어야 거부로 센다. 구현 실행보다 적게 불린 stub 실행의 결과는 세지 않는다.",
+  "by": "delegated",
+  "topic": "증거와 판정",
+  "related": [
+    577
+  ],
+  "background": "시제품은 여러 번 불리는 property를 견주지 못해 맞는 것이 증명을 잃었다. 인자가 다른 인스턴스의 결과가 섞여 약한 것이 증명될 수도 있었다.",
+  "options": [
+    {
+      "text": "불린 때마다 따로 견준다",
+      "chosen": true
+    },
+    {
+      "text": "마지막 결과만 본다",
+      "chosen": false,
+      "why": "한 인자에서만 늘 실패하는 약한 property가 증명된다"
+    }
+  ],
+  "issues": [
+    268,
+    275
+  ]
+}

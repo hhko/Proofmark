@@ -1,0 +1,22 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 579,
+  "date": "2026-12-28",
+  "milestone": "0.1.0",
+  "title": "증명하지 않은 까닭의 이름",
+  "question": "새 방법이 거르는 실패를 리포트에 어떤 까닭으로 적을까?",
+  "decision": "JSON의 `reason`에 다섯을 더한다: `not-called`(제품을 부르지 않았다), `only-time`(걸린 시간만 보고 실패했다), `endless`(끝나지 않아 끊었다), `crashed`(프로세스를 끝냈다), `not-compared`(원래 코드와 견주지 못했다). 견줬다는 표시가 없는 실패는 세지 않는다.",
+  "by": "delegated",
+  "topic": "CLI와 리포트",
+  "related": [
+    556
+  ],
+  "background": "있던 이름으로는 약한 테스트와 도구가 견주지 못한 것을 가를 수 없었다. 사용자는 까닭에 따라 고칠 곳이 다르다.",
+  "issues": [
+    237,
+    245,
+    246,
+    268,
+    273
+  ]
+}
