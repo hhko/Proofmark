@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 증거와 판정
 
-결정 105개입니다. [색인으로](README.md)
+결정 107개입니다. [색인으로](README.md)
 
 <a name="q8"></a>
 ## Q8. 요구사항은 EARS 문장과 이름 기반 ID
@@ -2104,7 +2104,7 @@
 **관계**
 
 - 참고한 결정: [Q536](#q536), [Q543](#q543)
-- 이 결정을 참고한 것: [Q577](#q577)
+- 이 결정을 참고한 것: [Q577](#q577), [Q593](#q593)
 - 이슈와 PR: [#268](https://github.com/hhko/Proofmark/issues/268), [#277](https://github.com/hhko/Proofmark/issues/277)
 
 [색인으로](README.md)
@@ -2496,6 +2496,7 @@
 
 - 이 결정이 일부를 바꾼 것: [Q545](#q545)
 - 참고한 결정: [Q549](#q549)
+- 이 결정을 참고한 것: [Q594](#q594)
 - 이슈와 PR: [#275](https://github.com/hhko/Proofmark/issues/275), [#279](https://github.com/hhko/Proofmark/issues/279)
 
 [색인으로](README.md)
@@ -2525,7 +2526,7 @@
 
 - 이 결정이 일부를 바꾼 것: [Q543](#q543)
 - 참고한 결정: [Q546](#q546)
-- 이 결정을 참고한 것: [Q578](#q578), [Q582](#q582), [Q585](#q585), [Q586](#q586), [Q587](cli.md#q587), [Q588](github.md#q588), [Q589](cli.md#q589)
+- 이 결정을 참고한 것: [Q578](#q578), [Q582](#q582), [Q585](#q585), [Q586](#q586), [Q587](cli.md#q587), [Q588](github.md#q588), [Q589](cli.md#q589), [Q590](cli.md#q590)
 - 이슈와 PR: [#268](https://github.com/hhko/Proofmark/issues/268), [#275](https://github.com/hhko/Proofmark/issues/275)
 
 [색인으로](README.md)
@@ -2683,6 +2684,65 @@
 **관계**
 
 - 참고한 결정: [Q577](#q577), [Q579](cli.md#q579)
+- 이 결정을 참고한 것: [Q590](cli.md#q590)
 - 이슈와 PR: [#268](https://github.com/hhko/Proofmark/issues/268), [#276](https://github.com/hhko/Proofmark/issues/276), [#303](https://github.com/hhko/Proofmark/issues/303)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q593"></a>
+## Q593. 엔진이 다시 돌린 준비 코드가 막혔을 때
+
+`지금 유효` · 2026-12-28 · 0.1.0 · 위임받아 에이전트가 정함
+
+**질문:** 엔진이 앱의 준비 코드를 스스로 다시 돌리다가 바깥에 닿는 일이 막히면, 누구의 것으로 볼까?
+
+**결정:** 아무 property의 것도 아닌 것으로 적는다. 그때 돌던 property의 증명은 그대로다.
+
+**이유:** 그 접속은 property가 시킨 일이 아니라 엔진이 되풀이한 일이다. 준비가 정말 접속해야 하는 property는 원래 코드에서도 실패하므로 틀리게 증명되지 않는다.
+
+**배경:** 틀린 코드를 바꾸면 패키지가 담아 둔 답을 비우고 모듈 초기화를 다시 부른다. 거기서 서버에 접속하려다 막힌 일이 그때 차례이던 property의 탓이 되어, 맞는 property가 증명을 잃었다.
+
+**검토한 안**
+
+- **택함:** 아무 property의 것도 아니다
+- **버림:** 그때 돌던 property의 것이다
+  - 이유: 맞는 property가 증명을 잃는다
+- **버림:** 준비 코드를 다시 부르지 않는다
+  - 이유: 앞의 틀린 코드가 남긴 답이 섞인다
+
+**관계**
+
+- 참고한 결정: [Q546](#q546)
+- 이슈와 PR: [#236](https://github.com/hhko/Proofmark/issues/236), [#303](https://github.com/hhko/Proofmark/issues/303)
+
+[색인으로](README.md)
+
+<a name="q594"></a>
+## Q594. 이름 찾기와 새 프로세스 API를 막는 기준
+
+`지금 유효` · 2026-12-28 · 0.1.0 · 위임받아 에이전트가 정함
+
+**질문:** stub 실행에서 다른 컴퓨터의 이름을 묻는 일과 .NET 11에 새로 생긴 프로세스 API를 어디까지 막을까?
+
+**결정:** 보내기 전에 막는다. 이 컴퓨터의 이름과 주소, 허락한 서버의 이름만 물을 수 있고, DNS 레코드를 묻는 일은 늘 허락이 필요하다. `Process`와 `SafeProcessHandle`의 새 메서드는 띄우기와 끄기로 나눠 막고, 모르는 정적 메서드도 막는다.
+
+**이유:** 틀린 값으로 만든 이름을 물으면 그 값이 바깥의 DNS 서버에 간다. .NET 10과 11의 공개 API 차이를 모두 읽어 바깥에 닿는 것을 목록에 더했다. 이벤트로 나중에 끊는 장치는 이 컴퓨터의 주소를 묻는 앱까지 죽여서 쓰지 않는다.
+
+**배경:** 막는 목록이 .NET 10의 API로 만들어져 있어, 시험 앱의 stub 실행이 진짜로 프로그램을 띄웠다. 이름을 묻는 일은 접속이 아니어서 아예 막지 않았다.
+
+**검토한 안**
+
+- **택함:** 보내기 전에 막고, 이 컴퓨터와 허락한 이름만 남긴다
+- **버림:** 이름 찾기는 막지 않는다
+  - 이유: 틀린 값이 바깥에 나간다
+- **버림:** 프레임워크의 이벤트를 듣고 끊는다
+  - 이유: 이 컴퓨터의 주소를 묻는 맞는 앱도 죽는다
+
+**관계**
+
+- 참고한 결정: [Q576](#q576)
+- 이슈와 PR: [#236](https://github.com/hhko/Proofmark/issues/236)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
 [색인으로](README.md)

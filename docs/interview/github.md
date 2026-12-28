@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # GitHub와 협업
 
-결정 78개입니다. [색인으로](README.md)
+결정 79개입니다. [색인으로](README.md)
 
 <a name="q21"></a>
 ## Q21. 커밋은 Conventional Commits와 일곱 규칙
@@ -1761,6 +1761,7 @@
 **관계**
 
 - 참고한 결정: [Q560](#q560)
+- 이 결정을 참고한 것: [Q591](#q591)
 
 [색인으로](README.md)
 
@@ -1843,7 +1844,9 @@
 <a name="q588"></a>
 ## Q588. PR #274와 PR #294를 병합하는 차례
 
-`지금 유효` · 2026-12-28 · 0.1.0 · 위임받아 에이전트가 정함
+`일부 바뀜` · 2026-12-28 · 0.1.0 · 위임받아 에이전트가 정함
+
+> **일부를 바꾼 결정:** [Q591](#q591) 커진 PR을 나눠 병합하기
 
 **질문:** 보호된 테스트 호스트(PR #274)와 그것을 새 방법으로 바꾼 PR #294를 어떤 차례로 병합할까?
 
@@ -1866,5 +1869,37 @@
 - 참고한 결정: [Q577](evidence.md#q577)
 - 이슈와 PR: [#236](https://github.com/hhko/Proofmark/issues/236), [#275](https://github.com/hhko/Proofmark/issues/275)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q591"></a>
+## Q591. 커진 PR을 나눠 병합하기
+
+`지금 유효` · 2026-12-28 · 0.1.0 · 위임받아 에이전트가 정함(메인테이너가 PR이 너무 크다고 짚고 의견을 물었다.)
+
+**질문:** 새 판정의 코드가 PR #294 하나에 모두 모였다. 그대로 승인을 요청할까?
+
+**결정:** 요청하지 않는다. 고치는 일이 끝나면 부품마다 작은 PR로 나눠, 새 판정을 꺼 둔 채 하나씩 병합한다. 마지막 작은 PR이 새 판정을 켜고 이슈들을 닫는다. PR마다 이 코드를 쓰지 않은 에이전트가 검토하고, 이슈별로 바뀐 점과 근거와 남는 한계를 표로 붙인다.
+
+**이유:** 약속의 뜻은 사용자에게 켜지 않는다는 것이지, 코드를 병합하지 않는다는 것이 아니다. 둘을 나누면 PR마다 한 가지만 검토하고, 문제가 나왔을 때 켜는 PR 하나만 되돌리면 된다.
+
+**배경:** 속도 문제가 풀릴 때까지 병합하지 않겠다고 약속했고, 그 뒤에 찾은 문제를 모두 병합되지 않은 코드 위에서 고쳤다. 나흘 만에 파일 177개, 29,604줄이 되었다. 그때까지 병합한 PR 97개의 가운데값은 155줄이다. 메인테이너가 여덟 이슈를 한꺼번에 검토하게 된다고 짚었다.
+
+**검토한 안**
+
+- **택함:** 부품마다 나눠 꺼 둔 채로 병합하고 마지막에 켠다
+- **버림:** PR #294 하나로 병합한다([Q588](#q588))
+  - 이유: 한꺼번에 검토하면 문제를 놓치기 쉽고 통째로 되돌려야 한다
+- **버림:** 이슈마다 나눈다
+  - 이유: 이슈 여섯이 같은 판정 코드를 함께 써서, 나누려면 출시하지 않을 중간 코드를 새로 써야 한다
+- **버림:** 쌓은 PR로 연다
+  - 이유: 0.1.0에서는 쓰지 않기로 했다([Q573](#q573))
+
+**관계**
+
+- 이 결정이 일부를 바꾼 것: [Q588](#q588)
+- 참고한 결정: [Q573](#q573)
+- 이슈와 PR: [#236](https://github.com/hhko/Proofmark/issues/236), [#268](https://github.com/hhko/Proofmark/issues/268), [#273](https://github.com/hhko/Proofmark/issues/273), [#275](https://github.com/hhko/Proofmark/issues/275), [#276](https://github.com/hhko/Proofmark/issues/276), [#277](https://github.com/hhko/Proofmark/issues/277), [#279](https://github.com/hhko/Proofmark/issues/279), [#303](https://github.com/hhko/Proofmark/issues/303)
+- 인용한 파일: [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
 [색인으로](README.md)
