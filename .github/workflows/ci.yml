@@ -84,34 +84,43 @@ jobs:
 
       # 추적되는 모든 프로젝트를 빌드한다. 빌드하지 않는 프로젝트 파일은 깨져도 아무 검사도 알리지 않는다(layout check#projects-built).
       - name: 솔루션 빌드
+        id: build
         run: dotnet build Proofmark.slnx
 
+      # 여기부터는 앞의 시험이 떨어져도 끝까지 돌려 결과를 모두 보입니다. 한 번에 하나씩만 알면 고칠 때마다 CI를 다시 돌려야 합니다.
       - name: 도구 테스트
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: dotnet test --project tools/RepoTools.Tests
 
       # 엔진과 패키지 구성의 테스트. 패키지 테스트는 dotnet pack을 실제로 돌려 nupkg를 연다.
       - name: 엔진 테스트
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: dotnet test --project src/engine/tests/Proofmark.Tests
 
       # 결과 파일을 모아 JSON 리포트와 종료 코드를 내는 CLI의 테스트. 사용자 테스트 어셈블리를 컴파일해 따로 띄운다.
       - name: CLI 테스트
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: dotnet test --project src/collab/tests/Proofmark.Cli.Tests
 
       # 세 판정과 stub 거부의 측정 장비(crit:flow.thin-verdict). 사용자 테스트 어셈블리를 컴파일해 돌리고 CLI로 판정한다.
       - name: 판정 장비
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: dotnet test --project src/engine/tests/verdict
 
       # 튜토리얼 측정 장비(crit:ux.tutorial-runs). 코드 조각이 폴더의 코드와 같은지 보고(doctor에도 든다),
       # 튜토리얼과 예제의 테스트 프로젝트를 stub과 구현으로 돌려 property마다 어느 stub에서 실패하고, 구현에서 모두 증명됨인지 본다.
       - name: 튜토리얼 코드 조각
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: dotnet tasks.cs -- tutorial check
 
       - name: 튜토리얼 실행
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: dotnet tasks.cs -- tutorial run
 
       # 사용자가 튜토리얼의 red 단계에서 보는 실패 메시지를 실제 dotnet test로 띄워 로그에 보이고, 그 반례가 README의 줄인 반례와
       # 같은지 봅니다(Q417). 단위 테스트(ShrinkTests)는 같은 비교를 엔진 안에서 하지만 테스트 러너가 더하는 것을 보지 못합니다.
       - name: 튜토리얼 줄인 반례
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: bash
         env:
           PROOFMARK_RESULTS: ${{ runner.temp }}/tutorial-shrink
@@ -132,18 +141,20 @@ jobs:
       # 깨끗한 실행의 증거(Q439, Q441, Q444). proofmark test가 새 세션과 빈 결과 폴더로 예제를 돌리고 그 세션만 판정합니다. 0만 받습니다.
       # 세션은 이 명령이 자식 dotnet test에만 겁니다. 잡의 다른 단계(세션 없는 바이트를 고정한 테스트, 결정성 장비)는 영향을 받지 않습니다.
       - name: 세션 증거 (예제)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: dotnet run --project src/collab/src/Proofmark.Cli.csproj --no-build -- test -- --project examples/order-service/tests/OrderService.Tests
 
       # 결정성 측정 장비(crit:det.same-seed, det.replay-token, det.no-ambient). 고정 seed의 출력 파일을 런타임마다 쓰고, 커밋한 재현 토큰을
       # 재생하고, 주변 상태를 바꿔 다시 돌립니다. 실제 호스트(hosts/의 xUnit v3와 MSTest 프로젝트)를 dotnet test로 병렬과 순서를 바꿔 돌려
       # 결과 폴더와 리포트를 바이트로 비교합니다(Q436). 출력 파일은 마지막 잡이 OS끼리 바이트로 비교합니다(Q432).
       - name: 결정성 장비
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: dotnet run --project src/engine/benchmarks/determinism -- runtimes --out-dir "${{ runner.temp }}/determinism" --label ${{ matrix.os }}
 
       # 축소 과제 장비(crit:shrink.minimal). 13과제를 Proofmark와 CsCheck로 돌려 결과 한 줄을 냅니다. 출력은 OS와 무관하게 같으므로
       # 한 OS에서만 돌립니다(#127).
       - name: 축소 과제 장비
-        if: ${{ matrix.os == 'ubuntu-24.04' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.os == 'ubuntu-24.04' }}
         run: dotnet run -c Release --project src/engine/benchmarks/shrink-challenge -- run --commit ${{ github.sha }}
 
       - name: 결정성 출력 올리기
