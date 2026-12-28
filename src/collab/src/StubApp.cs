@@ -167,7 +167,7 @@ internal sealed class StubApp : IDisposable
             () => rest = Rest(),
             () =>
             {
-                Stubs = EngineStubs.Of([.. product.Select(static p => p.Image), .. Loads.Builds]);
+                Stubs = EngineStubs.Of([.. product.Select(static p => p.Image), .. Loads.Builds], definitions);
                 swapped = Together.Make(Stubs, Swapped);
             });
         common = plain!.With(rest);

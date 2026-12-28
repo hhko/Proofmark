@@ -21,9 +21,9 @@ internal static class AnswerLater
     {
         if (type == typeof(ValueTask)) return static (own, _, swaps) => new ValueTask(Plain(((ValueTask)own).AsTask(), swaps));
         if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(ValueTask<>)) return Make(nameof(Value), type);
-        // async 메서드의 작업은 Task<T>에서 갈라진 숨은 형식이다.
+        // async 메서드의 작업은 Task<T>에서 갈라진 숨은 형식이다. 답이 없는 것은 T가 .NET 안의 VoidTaskResult이고, stub이 주는 것은 그런 Task<T>가 아니다.
         for (var at = type; at is not null; at = at.BaseType)
-            if (at.IsGenericType && at.GetGenericTypeDefinition() == typeof(Task<>) && at.GetGenericArguments()[0].IsVisible) return Make(nameof(Full), at);
+            if (at.IsGenericType && at.GetGenericTypeDefinition() == typeof(Task<>) && at.GetGenericArguments()[0] is not { Name: "VoidTaskResult", Namespace: "System.Threading.Tasks" }) return Make(nameof(Full), at);
         return static (own, _, swaps) => Plain((Task)own, swaps);
     })(own, stub, swaps);
 
