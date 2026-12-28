@@ -758,6 +758,7 @@
 **관계**
 
 - 참고한 결정: [Q551](#q551), [Q570](#q570)
-- 이슈와 PR: [#295](https://github.com/hhko/Proofmark/issues/295)
+- 이슈와 PR: [#295](https://github.com/hhko/Proofmark/issues/295), [#301](https://github.com/hhko/Proofmark/issues/301)
+- 인용한 파일: [`docs/how-we-work.md`](../../docs/how-we-work.md)
 
 [색인으로](README.md)
