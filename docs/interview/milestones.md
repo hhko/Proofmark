@@ -427,6 +427,8 @@
 - [Q582](evidence.md#q582) 약한 property의 시험 기준
 - [Q583](github.md#q583) 창을 띄울 수 있는 시험은 CI에서만
 - [Q584](evidence.md#q584) 손으로 쓴 stub을 돌리는 시험 틀
+- [Q585](evidence.md#q585) 느리고 매번 달라지는 property의 되풀이
+- [Q586](evidence.md#q586) 다른 테스트가 도중에 멈춘 때의 실패
 
 바뀌거나 거둔 결정:
 
