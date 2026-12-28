@@ -8,13 +8,18 @@ namespace Proofmark.Cli;
 /// </summary>
 internal sealed class StubHost : IDisposable
 {
-    /// <summary>오류에 보여 줄 출력의 줄 수.</summary>
-    const int KeptLines = 20;
+    /// <summary>오류에 보여 줄 출력의 줄 수. 끝의 줄들과, 런타임이 프로세스를 끝내는 까닭을 말하기 시작한 줄부터의 줄들이다: 스택이 길면 끝에는 까닭이 없다.</summary>
+    const int KeptLines = 20, KeptReason = 8;
+
+    /// <summary>.NET이 프로세스를 끝내며 까닭을 말하는 줄의 앞부분.</summary>
+    static readonly string[] Reasons = ["Unhandled exception. ", "Stack overflow.", "Process terminated. ", "Fatal error. ", "Out of memory."];
 
     readonly Process process;
     readonly NamedPipeServerStream gate;
     readonly Task connected;
     readonly Queue<string> output = [];
+    readonly List<string> reason = [];
+    long lines, reasonAt = -KeptReason;
     ProcessPriorityClass? before;
     bool disposed;
 
@@ -54,7 +59,12 @@ internal sealed class StubHost : IDisposable
     {
         get
         {
-            lock (output) return [.. output];
+            lock (output)
+            {
+                // 까닭의 줄 가운데, 끝의 줄들보다 앞에 있는 것의 수.
+                var lost = reason.Count == 0 ? 0 : Math.Max(0, lines - output.Count - reasonAt);
+                return [.. reason.Take((int)Math.Min(lost, reason.Count)), .. lost > reason.Count ? ["..."] : (string[])[], .. output];
+            }
         }
     }
 
@@ -195,6 +205,14 @@ internal sealed class StubHost : IDisposable
         if (line.Data is null) return;
         lock (output)
         {
+            if (Reasons.Any(start => line.Data.StartsWith(start, StringComparison.Ordinal)))
+            {
+                reason.Clear();
+                reasonAt = lines;
+            }
+
+            if (lines < reasonAt + KeptReason) reason.Add(line.Data);
+            lines++;
             output.Enqueue(line.Data);
             if (output.Count > KeptLines) output.Dequeue();
         }
