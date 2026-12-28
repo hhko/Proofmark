@@ -8,7 +8,7 @@ namespace Proofmark.Cli.Tests;
 /// 깨끗한 실행의 증거(#80). Q439: 환경 변수 PROOFMARK_SESSION이 있으면 엔진은 그 값을 ID 목록과 결과 파일에 적고, report --session &lt;값&gt;은 그 값이
 /// 적힌 파일만 증거로 센다. ID 목록이나 결과가 다른 세션의 것이거나 세션이 없으면 그 property는 not-run이다. 이번에 돌지 않은 어셈블리와, 쓸 수 없게
 /// 된 폴더에 남은 지난 결과가 그렇다. Q444(Q440을 대체): --session 없는 report는 판정하지 않고 사용법 오류(64)로 proofmark test나 --session을 알린다.
-/// Q441: report는 폴더 하나만 판정하고 조각을 합치지 않는다. 같은 어셈블리의 두 프로세스가 한 폴더에 쓰면 ID 목록의 run과 다른 결과는 not-run이다.
+/// Q441: report는 폴더 하나만 판정하고 다른 폴더의 조각을 합치지 않는다. 같은 세션으로 한 폴더에 쓴 두 프로세스의 통과는 모두 센다(Q504).
 /// 초안 밖 가정(#80): 파일의 멤버 이름은 리포트와 같은 "session"이고, 값은 받은 글자 그대로이며 서수로 비교한다. 리포트 JSON의 "session"은 맨 앞
 /// 멤버이고 "gates"보다 앞선다. 환경 변수가 없거나 비었거나 공백뿐이면 파일에 세션 멤버가 없고, 바이트는 이 기능 전과 같다(결정성 장비가 결과 파일을
 /// "run"만 빼고 바이트로 비교한다).
@@ -37,7 +37,7 @@ public sealed class SessionTests
 
     static readonly Regex RunField = new("\"run\":\"[0-9a-f-]{36}\"", RegexOptions.CultureInvariant);
 
-    static CliRun ReportIn(string directory, string session, params string[] flags) => RunCli(["report", "--results", directory, "--session", session, .. flags]);
+    static CliRun ReportIn(string directory, string session, params string[] flags) => Judge(["--results", directory, "--session", session, .. flags]);
 
     /// <summary>세션을 정하고 고른 property들을 돌린다. null이면 환경 변수를 지운다.</summary>
     static void RunIn(string? session, Build build, string directory, IEnumerable<string>? which = null) =>
@@ -125,7 +125,8 @@ public sealed class SessionTests
         static string WithoutRun(string path) => RunField.Replace(File.ReadAllText(path), "\"run\":\"(excluded)\"");
     }
 
-    /// <summary>세션은 멤버 하나만 더한다. 다른 멤버의 이름, 순서, 값은 세션이 없는 실행과 같다("run"만 실행마다 다르다).</summary>
+    /// <summary>세션은 멤버 하나만 더한다. 다른 멤버의 이름, 순서, 값은 세션이 없는 실행과 같다("run"만 실행마다 다르다). 파일은 이름이 아니라
+    /// 안에 적은 어셈블리나 ID로 짝짓는다. 망가진 파일도 어느 세션의 것인지 알려면 이름에 세션이 드러날 수 있어야 하기 때문이다(#187).</summary>
     [TestMethod]
     public void Session_adds_one_member_and_changes_nothing_else()
     {
@@ -140,13 +141,13 @@ public sealed class SessionTests
             var before = EngineFiles(unset.FullName);
             var after = EngineFiles(stamped.FullName);
 
-            CollectionAssert.AreEqual(before.Keys.ToList(), after.Keys.ToList());
-            foreach (var (name, file) in before)
+            var keys = after.Values.ToDictionary(Key, StringComparer.Ordinal);
+            CollectionAssert.AreEquivalent(before.Values.Select(Key).ToList(), keys.Keys.ToList());
+            foreach (var file in before.Values)
             {
-                var members = Members(file);
-                var stampedMembers = Members(after[name]);
-                Assert.AreEqual(This, SessionOf(after[name]), $"{name}: {after[name]}");
-                CollectionAssert.AreEqual(members, stampedMembers.Where(m => !m.StartsWith("session=", StringComparison.Ordinal)).ToList(), $"{name}:\n{file}\n{after[name]}");
+                var same = keys[Key(file)];
+                Assert.AreEqual(This, SessionOf(same), $"{same}");
+                CollectionAssert.AreEqual(Members(file), Members(same).Where(m => !m.StartsWith("session=", StringComparison.Ordinal)).ToList(), $"{file}\n{same}");
             }
         }
         finally
@@ -154,6 +155,8 @@ public sealed class SessionTests
             Delete(unset);
             Delete(stamped);
         }
+
+        static string Key(JsonElement file) => file.TryGetProperty("id", out var id) ? "result " + id.GetString() : "list " + file.GetProperty("assembly").GetString();
 
         static List<string> Members(JsonElement file) => [.. file.EnumerateObject().Where(m => m.Name != "run").Select(m => m.Name + "=" + m.Value.GetRawText())];
     }
@@ -285,8 +288,8 @@ public sealed class SessionTests
 
     /// <summary>
     /// Q439: 결과 폴더가 쓸 수 없게 되면 엔진은 지난 실행의 파일을 바꾸지 못한다. 기본 폴더(PROOFMARK_RESULTS 없음)는 쓰지 못해도 property를 통과시키므로
-    /// (Q390), 지난 세션의 결과가 그대로 남는다. 이번 세션의 리포트는 그것을 세지 않는다. Windows는 파일을 지우지 못하게 열어 두고, 그 밖의 OS는 폴더의
-    /// 쓰기 권한을 뺀다. 그래도 쓸 수 있으면(root) 이 조건을 만들 수 없으므로 판정을 보류한다.
+    /// (Q390), 지난 세션의 결과가 그대로 남는다. 이번 세션의 리포트는 그것을 세지 않는다. Windows는 파일을 지우지 못하게 열어 두고 폴더에 파일을 만들지
+    /// 못하게 하는 거부 항목을 더한다(엔진은 세션마다 새 이름의 파일을 만든다). 그 밖의 OS는 폴더의 쓰기 권한을 뺀다. 그래도 쓸 수 있으면(root) 이 조건을 만들 수 없으므로 판정을 보류한다.
     /// </summary>
     [TestMethod]
     public void Old_files_in_a_folder_that_became_unwritable_are_not_evidence()
@@ -342,10 +345,37 @@ public sealed class SessionTests
         if (OperatingSystem.IsWindows())
         {
             List<FileStream> held = [.. Directory.GetFiles(directory).Select(f => new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.Read))];
-            return new Undo(() => held.ForEach(h => h.Dispose()));
+            var denied = DenyCreatingFiles(directory);
+            return new Undo(() =>
+            {
+                denied.Dispose();
+                held.ForEach(h => h.Dispose());
+            });
         }
 
         return UnwritableOnUnix(directory);
+    }
+
+    /// <summary>이 사용자가 폴더에 파일을 만들거나 쓰지 못하게 하는 거부 항목을 더한다. 돌려준 값을 버리면 그 항목을 뺀다.</summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    static Undo DenyCreatingFiles(string directory)
+    {
+        var folder = new DirectoryInfo(directory);
+        var user = System.Security.Principal.WindowsIdentity.GetCurrent().User!;
+        var rule = new System.Security.AccessControl.FileSystemAccessRule(user,
+            System.Security.AccessControl.FileSystemRights.CreateFiles | System.Security.AccessControl.FileSystemRights.CreateDirectories
+            | System.Security.AccessControl.FileSystemRights.WriteData | System.Security.AccessControl.FileSystemRights.AppendData
+            | System.Security.AccessControl.FileSystemRights.DeleteSubdirectoriesAndFiles,
+            System.Security.AccessControl.AccessControlType.Deny);
+        var security = folder.GetAccessControl();
+        security.AddAccessRule(rule);
+        folder.SetAccessControl(security);
+        return new Undo(() =>
+        {
+            var restored = folder.GetAccessControl();
+            restored.RemoveAccessRule(rule);
+            folder.SetAccessControl(restored);
+        });
     }
 
     [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
@@ -364,11 +394,12 @@ public sealed class SessionTests
     // ---- 조각(Q441) ----
 
     /// <summary>
-    /// Q441: 같은 어셈블리의 두 프로세스(조각)가 같은 세션으로 한 폴더에 쓰면, ID 목록은 나중 조각의 것이고 앞 조각의 결과는 run이 달라 not-run이다.
-    /// 리포트는 조각을 합치지 않는다.
+    /// Q504: 같은 어셈블리의 두 프로세스가 같은 세션으로 한 폴더에 쓰면 둘의 통과를 모두 센다. Q441은 앞 조각을 not-run으로 보았다. 그런데 실패한
+    /// 테스트만 다시 돌리는 재시도가 남기는 파일은 두 조각이 남기는 파일과 같다. 앞의 통과를 버리면 모두 통과한 사용자가 0을 보지 못하고, 함께 도는 두
+    /// 프로세스의 판정이 불러온 순서에 달린다. 같은 세션, 같은 빌드이므로 그 사이에 코드가 바뀌지 않았다. 폴더가 다르면 여전히 합치지 않는다(아래).
     /// </summary>
     [TestMethod]
-    public void Shards_of_one_assembly_in_one_folder_leave_the_earlier_shard_not_run() => InFolder(directory =>
+    public void Shards_of_one_assembly_in_one_session_and_folder_both_count() => InFolder(directory =>
     {
         using var shard1 = Build.Of([PassingP, PassingQ]);
         using var shard2 = shard1.Rerun();
@@ -377,7 +408,8 @@ public sealed class SessionTests
 
         var run = ReportIn(directory, This);
 
-        Assert.AreEqual(NotRun, run.Verdict(P), run.Stdout);
+        // Q383: red 기록이 없는 통과는 증명 아님이라 2다.
+        Assert.AreEqual(NotProven, run.Verdict(P), run.Stdout + run.Stderr);
         Assert.AreEqual(NotProven, run.Verdict(Q), run.Stdout + run.Stderr);
         Assert.AreEqual(2, run.ExitCode);
     });
@@ -508,7 +540,7 @@ public sealed class SessionTests
         using var build = Build.Of([PassingP]);
         RunIn(This, build, directory);
 
-        var run = RunCli("report", "--session", This, "--results", directory);
+        var run = Judge("--session", This, "--results", directory);
 
         Assert.AreEqual(NotProven, run.Verdict(P), run.Stdout + run.Stderr);
         Assert.AreEqual(This, run.Root.GetProperty("session").GetString());

@@ -218,7 +218,10 @@ internal sealed record SampleBuild(Compilation Input, Compilation Output, IReadO
         image.Position = 0;
         pdb?.Position = 0;
         var context = new AssemblyLoadContext($"proofmark-sample-{Output.AssemblyName}", isCollectible: true);
-        return new(context, context.LoadFromStream(image, pdb));
+        var assembly = context.LoadFromStream(image, pdb);
+        // 빌드가 배포하는 것과 같이, 이 앱 하나를 실었다고 모듈 초기화 전에 엔진에 알린다.
+        DeployedLibraries.Declare(assembly, image.ToArray());
+        return new(context, assembly);
     }
 }
 

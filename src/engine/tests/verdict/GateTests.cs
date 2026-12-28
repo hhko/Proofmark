@@ -71,7 +71,7 @@ public sealed class GateTests
         using var green = Of(Impl, (SumId, SumBody));
         green.RunInto(results.FullName);
 
-        var off = RunCli("report", "--results", results.FullName, "--no-gates", "--session", Session);
+        var off = Judge("--results", results.FullName, "--no-gates", "--session", Session);
 
         Assert.AreEqual("off", off.Root.TryGetProperty("gates", out var gates) ? gates.GetString() : null, off.Stdout);
         Assert.AreNotEqual(Proven, off.Verdict(SumId));

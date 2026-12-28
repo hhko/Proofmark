@@ -596,6 +596,8 @@ public sealed class PublicApiTests
             WorkingDirectory = InCopy("."),
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
         };
         // 오류 줄을 읽으므로 SDK 메시지를 영어로 고정한다. 사본은 git 저장소가 아니므로 MinVer가 버전을 찾지 않게 한다.
         start.Environment["DOTNET_CLI_UI_LANGUAGE"] = "en";

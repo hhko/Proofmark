@@ -1,0 +1,36 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 517,
+  "date": "2026-12-22",
+  "milestone": "0.1.0",
+  "title": "증명에 쓰는 실행의 단위",
+  "question": "다른 테스트가 남긴 상태에 기대 통과한 property의 증명을 어떻게 막을까?",
+  "decision": "red 기록과 proofmark test의 증명 판정은 property마다 새 프로세스(새 TEMP, 작업 폴더는 테스트 출력 폴더)에서 그 property 하나만 돌려 얻는다. 평소 실행은 통과하고 혼자 실패하면 다른 테스트에 기대 통과했다는 까닭으로 증명하지 않는다. 평소 dotnet test는 바꾸지 않는다.",
+  "by": "maintainer",
+  "topic": "증거와 판정",
+  "background": "다른 테스트에 기대는지를 직접 가리는 일은 일반적으로 결정할 수 없고, 순서를 바꿔 보는 탐지는 놓칠 수 있다. 실험한 여섯 공유 상태(정적 필드, 싱글턴, 환경 변수, 임시 파일, 문화권, 클래스 공유 객체)를 property마다 새 프로세스는 모두 잡았고, ALC는 셋을 놓쳤다. 기대지 않는 property 200개의 판정은 그대로였고, 비용은 8병렬에서 property당 약 0.4초(평소의 28~35배)였다.",
+  "options": [
+    {
+      "text": "property마다 새 프로세스",
+      "chosen": true
+    },
+    {
+      "text": "property마다 새 AssemblyLoadContext",
+      "chosen": false
+    },
+    {
+      "text": "같은 프로세스에서 두 순서로 비교",
+      "chosen": false
+    }
+  ],
+  "recommended": "property마다 새 프로세스",
+  "followed": true,
+  "reason": "기대는지를 묻는 대신 같은 프로세스의 앞선 테스트라는 이름 없는 입력을 상수로 고정하면, 그 입력에 대해서는 판정이 정의상 코드, 빌드, seed만의 함수가 된다. 프로세스 밖 입력(시계, 문화권, 파일, 네트워크 등)은 이 결정이 맡지 않는다. crit:det.no-ambient는 엔진 자신의 결정성만 재고 #212는 제품의 합격선만 보므로, 사용자 코드의 주변 입력은 따로 정해야 한다.",
+  "related": [
+    510,
+    512
+  ],
+  "issues": [
+    211
+  ]
+}

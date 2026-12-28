@@ -360,7 +360,7 @@ public sealed class NUnitVerdictTests
     static IReadOnlyDictionary<string, NUnitResult> RunInto(NUnitSample sample, DirectoryInfo results)
     {
         IReadOnlyDictionary<string, NUnitResult>? outcomes = null;
-        WithVariable(ResultsVariable, results.FullName, () => outcomes = sample.Run());
+        InSession(results.FullName, () => WithVariable(ResultsVariable, results.FullName, () => outcomes = sample.Run()));
         return outcomes!;
     }
 }

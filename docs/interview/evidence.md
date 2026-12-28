@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 증거와 판정
 
-결정 40개입니다. [색인으로](README.md)
+결정 71개입니다. [색인으로](README.md)
 
 <a name="q8"></a>
 ## Q8. 요구사항은 EARS 문장과 이름 기반 ID
@@ -288,7 +288,9 @@
 <a name="q265"></a>
 ## Q265. red 증거를 커밋하는 기록으로
 
-`지금 유효` · 2026-12-14 · 0.1.0 · 메인테이너가 정함
+`일부 바뀜` · 2026-12-14 · 0.1.0 · 메인테이너가 정함
+
+> **일부를 바꾼 결정:** [Q525](#q525) 판정마다 엔진 stub으로 다시 확인
 
 **질문:** red 증거를 어떻게 남길까?
 
@@ -316,7 +318,9 @@
 <a name="q266"></a>
 ## Q266. 단언으로 반증된 실패만 red로
 
-`지금 유효` · 2026-12-14 · 0.1.0 · 메인테이너가 정함
+`일부 바뀜` · 2026-12-14 · 0.1.0 · 메인테이너가 정함
+
+> **일부를 바꾼 결정:** [Q528](#q528) 약속 3은 거부에 대한 사실
 
 **질문:** 어떤 실패를 red로 셀까?
 
@@ -421,7 +425,9 @@
 <a name="q387"></a>
 ## Q387. 이번 실행의 결과만 증거로 세기
 
-`지금 유효` · 2026-12-17 · 0.1.0 · 메인테이너가 정함
+`일부 바뀜` · 2026-12-17 · 0.1.0 · 메인테이너가 정함
+
+> **일부를 바꾼 결정:** [Q504](#q504) 한 세션 안의 여러 실행
 
 **질문:** 지난 실행의 결과를 증거로 셀까?
 
@@ -442,7 +448,7 @@
 
 - 이 결정이 일부를 바꾼 것: [Q384](#q384)
 - 이슈와 PR: [PR #79](https://github.com/hhko/Proofmark/pull/79)
-- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/src/Report.cs`](../../src/collab/src/Report.cs), [`src/collab/tests/Proofmark.Cli.Tests/EvidenceTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/EvidenceTests.cs), [`src/engine/src/Prop.cs`](../../src/engine/src/Prop.cs), [`src/engine/src/PropertyRegistry.cs`](../../src/engine/src/PropertyRegistry.cs), [`src/engine/tests/verdict/RecordTrustTests.cs`](../../src/engine/tests/verdict/RecordTrustTests.cs), [`src/engine/tests/verdict/RedRecordTests.cs`](../../src/engine/tests/verdict/RedRecordTests.cs)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/tests/Proofmark.Cli.Tests/EvidenceTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/EvidenceTests.cs), [`src/engine/src/PropertyRegistry.cs`](../../src/engine/src/PropertyRegistry.cs), [`src/engine/tests/verdict/RecordTrustTests.cs`](../../src/engine/tests/verdict/RecordTrustTests.cs)
 
 [색인으로](README.md)
 
@@ -494,7 +500,7 @@
 
 - 이 결정을 참고한 것: [Q392](#q392)
 - 이슈와 PR: [PR #79](https://github.com/hhko/Proofmark/pull/79)
-- 인용한 파일: [`src/collab/tests/Proofmark.Cli.Tests/EvidenceTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/EvidenceTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/SessionTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/SessionTests.cs), [`src/engine/src/Prop.cs`](../../src/engine/src/Prop.cs)
+- 인용한 파일: [`src/collab/tests/Proofmark.Cli.Tests/EvidenceTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/EvidenceTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/KeptResultsTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/KeptResultsTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/SessionTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/SessionTests.cs), [`src/engine/src/Prop.cs`](../../src/engine/src/Prop.cs), [`src/engine/src/ResultFiles.cs`](../../src/engine/src/ResultFiles.cs)
 
 [색인으로](README.md)
 
@@ -600,7 +606,7 @@
 
 - 참고한 결정: [Q396](#q396)
 - 이슈와 PR: [PR #79](https://github.com/hhko/Proofmark/pull/79)
-- 인용한 파일: [`src/collab/tests/Proofmark.Cli.Tests/EvidenceTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/EvidenceTests.cs), [`src/engine/src/Prop.cs`](../../src/engine/src/Prop.cs), [`src/engine/src/PropertyRegistry.cs`](../../src/engine/src/PropertyRegistry.cs)
+- 인용한 파일: [`src/collab/tests/Proofmark.Cli.Tests/EvidenceTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/EvidenceTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/KeptResultsTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/KeptResultsTests.cs), [`src/engine/src/ResultFiles.cs`](../../src/engine/src/ResultFiles.cs)
 
 [색인으로](README.md)
 
@@ -708,7 +714,7 @@
 
 - 이 결정을 참고한 것: [Q444](#q444), [Q448](#q448)
 - 이슈와 PR: [#80](https://github.com/hhko/Proofmark/issues/80), [PR #109](https://github.com/hhko/Proofmark/pull/109)
-- 인용한 파일: [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml), [`src/collab/src/Program.cs`](../../src/collab/src/Program.cs), [`src/collab/src/Report.cs`](../../src/collab/src/Report.cs), [`src/collab/src/TestCommand.cs`](../../src/collab/src/TestCommand.cs), [`src/collab/tests/Proofmark.Cli.Tests/Harness.cs`](../../src/collab/tests/Proofmark.Cli.Tests/Harness.cs), [`src/collab/tests/Proofmark.Cli.Tests/SessionTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/SessionTests.cs), [`src/engine/src/ResultFiles.cs`](../../src/engine/src/ResultFiles.cs), [`src/engine/src/ResultFormat.cs`](../../src/engine/src/ResultFormat.cs), [`src/engine/tests/verdict/CleanRunTests.cs`](../../src/engine/tests/verdict/CleanRunTests.cs)
+- 인용한 파일: [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml), [`src/collab/src/Program.cs`](../../src/collab/src/Program.cs), [`src/collab/src/Report.cs`](../../src/collab/src/Report.cs), [`src/collab/src/TestCommand.cs`](../../src/collab/src/TestCommand.cs), [`src/collab/tests/Proofmark.Cli.Tests/Harness.cs`](../../src/collab/tests/Proofmark.Cli.Tests/Harness.cs), [`src/collab/tests/Proofmark.Cli.Tests/SessionTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/SessionTests.cs), [`src/engine/src/ResultFiles.cs`](../../src/engine/src/ResultFiles.cs), [`src/engine/src/ResultFormat.cs`](../../src/engine/src/ResultFormat.cs), [`src/engine/tests/verdict/CleanRunTests.cs`](../../src/engine/tests/verdict/CleanRunTests.cs), [`src/engine/tests/verdict/RedRecordTests.cs`](../../src/engine/tests/verdict/RedRecordTests.cs)
 
 [색인으로](README.md)
 
@@ -739,7 +745,9 @@
 <a name="q441"></a>
 ## Q441. 나눠 돌린 실행의 판정 단위
 
-`지금 유효` · 2026-12-19 · 0.1.0 · 위임받아 에이전트가 정함
+`바뀜` · 2026-12-19 · 0.1.0 · 위임받아 에이전트가 정함
+
+> **이 결정을 바꾼 결정:** [Q511](#q511) 나눠 돌린 CI의 판정
 
 **질문:** 여러 조각으로 나눈 실행(CI 매트릭스)을 어떻게 판정할까?
 
@@ -756,7 +764,7 @@
 
 - 이 결정을 참고한 것: [Q448](#q448)
 - 이슈와 PR: [#80](https://github.com/hhko/Proofmark/issues/80), [PR #109](https://github.com/hhko/Proofmark/pull/109)
-- 인용한 파일: [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml), [`src/collab/src/Report.cs`](../../src/collab/src/Report.cs), [`src/collab/src/TestCommand.cs`](../../src/collab/src/TestCommand.cs), [`src/collab/tests/Proofmark.Cli.Tests/SessionTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/SessionTests.cs)
+- 인용한 파일: [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/src/Report.cs`](../../src/collab/src/Report.cs), [`src/collab/src/TestCommand.cs`](../../src/collab/src/TestCommand.cs), [`src/collab/tests/Proofmark.Cli.Tests/KeptResultsCommandTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/KeptResultsCommandTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/SessionTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/SessionTests.cs)
 
 [색인으로](README.md)
 
@@ -781,7 +789,7 @@
 **관계**
 
 - 이슈와 PR: [#80](https://github.com/hhko/Proofmark/issues/80), [PR #109](https://github.com/hhko/Proofmark/pull/109)
-- 인용한 파일: [`src/collab/src/Report.cs`](../../src/collab/src/Report.cs), [`src/engine/gen/PropositionGenerator.cs`](../../src/engine/gen/PropositionGenerator.cs), [`src/engine/src/PropertyRegistry.cs`](../../src/engine/src/PropertyRegistry.cs), [`src/engine/src/ResultFiles.cs`](../../src/engine/src/ResultFiles.cs), [`src/engine/src/build/Proofmark.targets`](../../src/engine/src/build/Proofmark.targets), [`src/engine/tests/Proofmark.Tests/GeneratorDiagnosticTests.cs`](../../src/engine/tests/Proofmark.Tests/GeneratorDiagnosticTests.cs), [`src/engine/tests/Proofmark.Tests/PackageTests.cs`](../../src/engine/tests/Proofmark.Tests/PackageTests.cs), [`src/engine/tests/verdict/CleanRunTests.cs`](../../src/engine/tests/verdict/CleanRunTests.cs)
+- 인용한 파일: [`src/collab/src/Evidence.cs`](../../src/collab/src/Evidence.cs), [`src/collab/src/Report.cs`](../../src/collab/src/Report.cs), [`src/engine/gen/PropositionGenerator.cs`](../../src/engine/gen/PropositionGenerator.cs), [`src/engine/src/PropertyRegistry.cs`](../../src/engine/src/PropertyRegistry.cs), [`src/engine/src/ResultFiles.cs`](../../src/engine/src/ResultFiles.cs), [`src/engine/src/build/Proofmark.targets`](../../src/engine/src/build/Proofmark.targets), [`src/engine/tests/Proofmark.Tests/GeneratorDiagnosticTests.cs`](../../src/engine/tests/Proofmark.Tests/GeneratorDiagnosticTests.cs), [`src/engine/tests/Proofmark.Tests/PackageTests.cs`](../../src/engine/tests/Proofmark.Tests/PackageTests.cs), [`src/engine/tests/verdict/CleanRunTests.cs`](../../src/engine/tests/verdict/CleanRunTests.cs)
 
 [색인으로](README.md)
 
@@ -811,8 +819,9 @@
 
 - 이 결정이 바꾼 것: [Q440](#q440)
 - 참고한 결정: [Q439](#q439)
+- 이 결정을 참고한 것: [Q507](#q507)
 - 이슈와 PR: [#80](https://github.com/hhko/Proofmark/issues/80)
-- 인용한 파일: [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml), [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/src/Program.cs`](../../src/collab/src/Program.cs), [`src/collab/src/Report.cs`](../../src/collab/src/Report.cs), [`src/collab/src/TestCommand.cs`](../../src/collab/src/TestCommand.cs), [`src/collab/tests/Proofmark.Cli.Tests/CoversTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/CoversTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/ExitCodeTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ExitCodeTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/Harness.cs`](../../src/collab/tests/Proofmark.Cli.Tests/Harness.cs), [`src/collab/tests/Proofmark.Cli.Tests/SessionTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/SessionTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/TestCommandTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/TestCommandTests.cs), [`src/engine/benchmarks/determinism/Hosts.cs`](../../src/engine/benchmarks/determinism/Hosts.cs), [`src/engine/benchmarks/determinism/Measurement.cs`](../../src/engine/benchmarks/determinism/Measurement.cs), [`src/engine/tests/verdict/CleanRunTests.cs`](../../src/engine/tests/verdict/CleanRunTests.cs), [`ssot/release-criteria.json`](../../ssot/release-criteria.json), [`tools/RepoTools.Tests/RuleCases.cs`](../../tools/RepoTools.Tests/RuleCases.cs), [`tools/RepoTools.Tests/TutorialTests.cs`](../../tools/RepoTools.Tests/TutorialTests.cs), [`tools/RepoTools/Tutorials/TutorialCommands.cs`](../../tools/RepoTools/Tutorials/TutorialCommands.cs), [`tools/RepoTools/Tutorials/Tutorials.cs`](../../tools/RepoTools/Tutorials/Tutorials.cs)
+- 인용한 파일: [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml), [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/src/Program.cs`](../../src/collab/src/Program.cs), [`src/collab/src/Report.cs`](../../src/collab/src/Report.cs), [`src/collab/src/TestCommand.cs`](../../src/collab/src/TestCommand.cs), [`src/collab/tests/Proofmark.Cli.Tests/CoversTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/CoversTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/ExitCodeTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ExitCodeTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/Harness.cs`](../../src/collab/tests/Proofmark.Cli.Tests/Harness.cs), [`src/collab/tests/Proofmark.Cli.Tests/PackageReadmeTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/PackageReadmeTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/SessionTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/SessionTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/TestCommandTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/TestCommandTests.cs), [`src/engine/benchmarks/determinism/Hosts.cs`](../../src/engine/benchmarks/determinism/Hosts.cs), [`src/engine/benchmarks/determinism/Measurement.cs`](../../src/engine/benchmarks/determinism/Measurement.cs), [`src/engine/tests/verdict/CleanRunTests.cs`](../../src/engine/tests/verdict/CleanRunTests.cs), [`ssot/release-criteria.json`](../../ssot/release-criteria.json), [`tools/RepoTools.Tests/RuleCases.cs`](../../tools/RepoTools.Tests/RuleCases.cs), [`tools/RepoTools.Tests/TutorialTests.cs`](../../tools/RepoTools.Tests/TutorialTests.cs), [`tools/RepoTools/Tutorials/TutorialCommands.cs`](../../tools/RepoTools/Tutorials/TutorialCommands.cs), [`tools/RepoTools/Tutorials/Tutorials.cs`](../../tools/RepoTools/Tutorials/Tutorials.cs)
 
 [색인으로](README.md)
 
@@ -840,7 +849,7 @@
 
 - 참고한 결정: [Q439](#q439), [Q441](#q441)
 - 이슈와 PR: [#80](https://github.com/hhko/Proofmark/issues/80), [PR #109](https://github.com/hhko/Proofmark/pull/109)
-- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/src/Report.cs`](../../src/collab/src/Report.cs)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/src/Evidence.cs`](../../src/collab/src/Evidence.cs), [`src/collab/src/Report.cs`](../../src/collab/src/Report.cs)
 
 [색인으로](README.md)
 
@@ -861,7 +870,9 @@
 <a name="q475"></a>
 ## Q475. 구현 뒤에 다시 얻은 red의 표시
 
-`지금 유효` · 2026-12-20 · 0.1.0 · 위임받아 에이전트가 정함
+`일부 바뀜` · 2026-12-20 · 0.1.0 · 위임받아 에이전트가 정함
+
+> **일부를 바꾼 결정:** [Q528](#q528) 약속 3은 거부에 대한 사실
 
 **질문:** 무효가 된 뒤 stub으로 되돌려 다시 얻은 red를 무엇으로 기록할까?
 
@@ -875,7 +886,7 @@
 
 - 이슈와 PR: [#143](https://github.com/hhko/Proofmark/issues/143)
 - ADR: [`ADR 0023`](../../ssot/adr/0023-evidence-record.md)
-- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/src/Program.cs`](../../src/collab/src/Program.cs), [`src/collab/src/Report.cs`](../../src/collab/src/Report.cs), [`src/collab/src/TestCommand.cs`](../../src/collab/src/TestCommand.cs), [`src/collab/tests/Proofmark.Cli.Tests/OutdatedRedTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/OutdatedRedTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/TestCommandTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/TestCommandTests.cs)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/src/Program.cs`](../../src/collab/src/Program.cs), [`src/collab/src/Report.cs`](../../src/collab/src/Report.cs), [`src/collab/src/TestCommand.cs`](../../src/collab/src/TestCommand.cs), [`src/collab/tests/Proofmark.Cli.Tests/OutdatedRedTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/OutdatedRedTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/TestCommandTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/TestCommandTests.cs), [`ssot/adr/draft-evidence-by-rejection.md`](../../ssot/adr/draft-evidence-by-rejection.md)
 
 [색인으로](README.md)
 
@@ -897,6 +908,60 @@
 
 [색인으로](README.md)
 
+<a name="q485"></a>
+## Q485. 보이지 않는 단언 도우미
+
+`지금 유효` · 2026-12-20 · 0.1.0 · 위임받아 에이전트가 정함
+
+**질문:** 단언을 담은 도우미가 다른 프로젝트에 있어 red 기록이 보지 못하면 어떻게 할까?
+
+**결정:** 그 도우미에 기댄 property는 증명하지 않는다.
+
+**배경:** 다른 프로젝트의 도우미에서 단언을 지우자 틀린 구현이 "증명됨"을 받는 것을 실제 프로젝트에서 확인했다.
+
+**관계**
+
+- 이슈와 PR: [#178](https://github.com/hhko/Proofmark/issues/178), [#164](https://github.com/hhko/Proofmark/issues/164)
+
+[색인으로](README.md)
+
+<a name="q489"></a>
+## Q489. 한 세션의 실패는 남는다
+
+`지금 유효` · 2026-12-20 · 0.1.0 · 위임받아 에이전트가 정함
+
+**질문:** 한 세션에서 실패한 property가 다시 돌아 통과하면 무엇으로 판정할까?
+
+**결정:** 한 세션에서 한 번 실패한 property는 실패로 남는다.
+
+**배경:** `--retry-failed-tests`는 새 프로세스를 띄운다. 처음에 실패한 결과를 다시 돌린 결과가 덮어써 "증명됨"이 나왔다.
+
+**관계**
+
+- 이슈와 PR: [#187](https://github.com/hhko/Proofmark/issues/187)
+- 인용한 파일: [`src/collab/src/Evidence.cs`](../../src/collab/src/Evidence.cs), [`src/collab/tests/Proofmark.Cli.Tests/Harness.cs`](../../src/collab/tests/Proofmark.Cli.Tests/Harness.cs), [`src/collab/tests/Proofmark.Cli.Tests/KeptResultsTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/KeptResultsTests.cs), [`src/engine/src/ResultFiles.cs`](../../src/engine/src/ResultFiles.cs)
+
+[색인으로](README.md)
+
+<a name="q491"></a>
+## Q491. 결과가 여럿이면 가장 나쁜 것
+
+`지금 유효` · 2026-12-20 · 0.1.0 · 위임받아 에이전트가 정함
+
+**질문:** 이름이 같은 두 빌드처럼 한 세션에 같은 ID의 결과가 여럿이면 어느 것을 쓸까?
+
+**결정:** 가장 나쁜 것을 쓴다. 나쁜 순서는 실패, 거부, 취소, 실행 안 됨, 통과다.
+
+**배경:** 이름이 같은 두 테스트 프로젝트나 두 프레임워크의 빌드가 같은 파일에 써서, 나중에 쓴 쪽의 결과만 남았다.
+
+**관계**
+
+- 이 결정을 참고한 것: [Q516](#q516)
+- 이슈와 PR: [#187](https://github.com/hhko/Proofmark/issues/187)
+- 인용한 파일: [`src/collab/src/Evidence.cs`](../../src/collab/src/Evidence.cs), [`src/collab/src/Report.cs`](../../src/collab/src/Report.cs), [`src/collab/tests/Proofmark.Cli.Tests/KeptResultsCommandTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/KeptResultsCommandTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/KeptResultsTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/KeptResultsTests.cs)
+
+[색인으로](README.md)
+
 <a name="q494"></a>
 ## Q494. red 기록이 덮는 범위
 
@@ -912,7 +977,9 @@
 
 **관계**
 
+- 이 결정을 참고한 것: [Q510](#q510), [Q513](#q513)
 - 이슈와 PR: [#189](https://github.com/hhko/Proofmark/issues/189)
+- 인용한 파일: [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
 [색인으로](README.md)
 
@@ -964,5 +1031,769 @@
 **관계**
 
 - 이슈와 PR: [#191](https://github.com/hhko/Proofmark/issues/191)
+
+[색인으로](README.md)
+
+<a name="q504"></a>
+## Q504. 한 세션 안의 여러 실행
+
+`지금 유효` · 2026-12-21 · 0.1.0 · 메인테이너가 정함
+
+**질문:** 한 세션 안에서 프로세스가 여럿이면 어느 실행의 통과를 셀까?
+
+**결정:** 세션을 다시 쓰지 못하게 막은 뒤, 한 세션의 통과는 어느 실행의 것이든 센다. 한 번이라도 실패하면 실패이고, 다른 세션의 통과는 세지 않는다.
+
+**이유:** 지금 판정하려는 코드의 증거는 그 코드로 돌려서 나온 통과뿐이다.
+
+**배경:** "마지막 실행만" 규칙([Q387](#q387))은 세션([Q439](#q439))이 없던 때의 대용이었다. 재시도가 실패한 테스트만 다시 돌리면 먼저 통과한 property가 돌지 않음이 되었다. 규칙만 없애면 손으로 정한 세션 값을 다시 쓸 때 고치기 전의 통과가 섞인다.
+
+**검토한 안**
+
+- **버림:** 그대로 둔다
+- **버림:** 규칙만 없앤다
+- **택함:** 세션을 다시 쓰지 못하게 막고 규칙을 없앤다
+
+**관계**
+
+- 이 결정이 일부를 바꾼 것: [Q387](#q387)
+- 이 결정을 참고한 것: [Q507](#q507)
+- 이슈와 PR: [#187](https://github.com/hhko/Proofmark/issues/187), [#193](https://github.com/hhko/Proofmark/issues/193)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/src/Evidence.cs`](../../src/collab/src/Evidence.cs), [`src/collab/tests/Proofmark.Cli.Tests/EvidenceTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/EvidenceTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/ReusedSessionTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ReusedSessionTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/SessionTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/SessionTests.cs)
+
+[색인으로](README.md)
+
+<a name="q505"></a>
+## Q505. 라이브러리의 ID 얻기
+
+`지금 유효` · 2026-12-21 · 0.1.0 · 위임받아 에이전트가 정함
+
+**질문:** 참조한 라이브러리의 property ID를 어떻게 알까?
+
+**결정:** 라이브러리의 ID를 알려고 그 라이브러리를 불러오거나 실행하지 않는다. 테스트 어셈블리의 메타데이터에 빌드 때 적은 목록을 읽는다.
+
+**배경:** 라이브러리의 목록을 얻으려고 테스트를 불러올 때 라이브러리도 불러왔다. 그러면 라이브러리의 준비 코드가 돌아 공유 상태를 바꿀 수 있었다.
+
+**관계**
+
+- 이슈와 PR: [#187](https://github.com/hhko/Proofmark/issues/187)
+- 인용한 파일: [`src/collab/src/Evidence.cs`](../../src/collab/src/Evidence.cs), [`src/collab/tests/Proofmark.Cli.Tests/KeptResultsLibraryTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/KeptResultsLibraryTests.cs), [`src/engine/gen/LibraryBlocks.cs`](../../src/engine/gen/LibraryBlocks.cs), [`src/engine/src/DeployedLibraries.cs`](../../src/engine/src/DeployedLibraries.cs), [`src/engine/src/PropertyRegistry.cs`](../../src/engine/src/PropertyRegistry.cs), [`src/engine/src/ReferencedLibrary.cs`](../../src/engine/src/ReferencedLibrary.cs), [`src/engine/src/ResultFiles.cs`](../../src/engine/src/ResultFiles.cs)
+
+[색인으로](README.md)
+
+<a name="q506"></a>
+## Q506. 본문마다 red 기록
+
+`바뀜` · 2026-12-20 · 0.1.0 · 위임받아 에이전트가 정함
+
+> **이 결정을 바꾼 결정:** [Q525](#q525) 판정마다 엔진 stub으로 다시 확인
+
+**질문:** 대상 프레임워크마다 본문이 다르면 red 기록을 어떻게 담을까?
+
+**결정:** red 기록은 property의 본문마다 하나씩 담는다.
+
+**배경:** 기록이 본문 하나의 해시만 담아, 대상마다 #if로 본문이 갈리면 둘 다 red를 거쳐도 증명되지 않고 다시 기록해도 벗어날 수 없었다.
+
+**관계**
+
+- 이슈와 PR: [#203](https://github.com/hhko/Proofmark/issues/203)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q507"></a>
+## Q507. 봉인한 세션
+
+`지금 유효` · 2026-12-21 · 0.1.0 · 메인테이너가 정함
+
+**질문:** 손으로 정한 세션 값을 다시 써서 고치기 전의 통과를 증거로 삼는 길을 어떻게 막을까?
+
+**결정:** 증명됨과 종료 코드 0은 `proofmark test`만 낸다. 새 세션을 열어 실행하고 봉인한 뒤 판정한다. report는 봉인한 세션만 다시 보고, 증명됨과 0은 내지 않는다. 엔진은 봉인한 세션에 결과를 더하지 않고 크게 실패한다.
+
+**이유:** 이번 실행의 경계는 테스트를 돌린 쪽만 알고, 봉인하면 그 경계를 엔진도 지킨다.
+
+**배경:** 세션 값을 손으로 정하면 고친 뒤에도 고치기 전의 통과가 섞여 0이 나오는 경우가 넷 있었다. 처음 권고는 report를 없애는 것이었는데, 메인테이너가 그 대가를 받아들이지 말고 돌파하라고 했다.
+
+**검토한 안**
+
+- **버림:** report를 없앤다
+- **택함:** 봉인한 세션만 report가 다시 본다
+- **버림:** 그대로 둔다
+
+**관계**
+
+- 참고한 결정: [Q444](#q444), [Q504](#q504)
+- 이슈와 PR: [#187](https://github.com/hhko/Proofmark/issues/187), [#208](https://github.com/hhko/Proofmark/issues/208), [#209](https://github.com/hhko/Proofmark/issues/209)
+- 인용한 파일: [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/src/Evidence.cs`](../../src/collab/src/Evidence.cs), [`src/collab/src/HarnessEntry.cs`](../../src/collab/src/HarnessEntry.cs), [`src/collab/src/Program.cs`](../../src/collab/src/Program.cs), [`src/collab/src/Proofmark.Cli.csproj`](../../src/collab/src/Proofmark.Cli.csproj), [`src/collab/src/Report.cs`](../../src/collab/src/Report.cs), [`src/collab/src/TestCommand.cs`](../../src/collab/src/TestCommand.cs), [`src/collab/tests/Proofmark.Cli.Tests/EvidenceTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/EvidenceTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/ExitCodeTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ExitCodeTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/Harness.cs`](../../src/collab/tests/Proofmark.Cli.Tests/Harness.cs), [`src/collab/tests/Proofmark.Cli.Tests/PackagedCliTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/PackagedCliTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/ReportBytesTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ReportBytesTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/ReusedSessionTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ReusedSessionTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/SealedSessionTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/SealedSessionTests.cs), [`src/engine/benchmarks/determinism/Hosts.cs`](../../src/engine/benchmarks/determinism/Hosts.cs), [`src/engine/benchmarks/determinism/Measurement.cs`](../../src/engine/benchmarks/determinism/Measurement.cs), [`src/engine/src/Prop.cs`](../../src/engine/src/Prop.cs), [`src/engine/src/PropertyRegistry.cs`](../../src/engine/src/PropertyRegistry.cs), [`src/engine/src/ResultFiles.cs`](../../src/engine/src/ResultFiles.cs), [`src/engine/src/ResultFormat.cs`](../../src/engine/src/ResultFormat.cs), [`src/engine/tests/verdict/CleanRunTests.cs`](../../src/engine/tests/verdict/CleanRunTests.cs), [`src/engine/tests/verdict/ThreeCaseTests.cs`](../../src/engine/tests/verdict/ThreeCaseTests.cs)
+
+[색인으로](README.md)
+
+<a name="q508"></a>
+## Q508. 라이브러리 목록의 키
+
+`지금 유효` · 2026-12-21 · 0.1.0 · 메인테이너가 정함
+
+**질문:** 테스트 어셈블리에 적는 라이브러리 목록의 메타데이터 키를 어떻게 쓸까?
+
+**결정:** 자기 목록은 `Proofmark.Propositions`, 옮겨 적은 라이브러리 목록은 그 이름으로 시작하는 서로 다른 키를 쓴다.
+
+**배경:** 자기 목록과 옮겨 적은 목록이 같은 키를 써서, 메타데이터를 읽는 도구가 하나만 보거나 순서에 기대야 했다.
+
+**검토한 안**
+
+- **택함:** 키를 각각 다르게 쓴다
+- **버림:** 같은 키를 여러 번 쓴다
+
+**관계**
+
+- 이 결정을 참고한 것: [Q516](#q516)
+- 이슈와 PR: [#187](https://github.com/hhko/Proofmark/issues/187)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/tests/Proofmark.Cli.Tests/KeptResultsCommandTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/KeptResultsCommandTests.cs), [`src/engine/gen/LibraryBlocks.cs`](../../src/engine/gen/LibraryBlocks.cs), [`src/engine/gen/PropositionGenerator.cs`](../../src/engine/gen/PropositionGenerator.cs), [`src/engine/src/DeployedLibraries.cs`](../../src/engine/src/DeployedLibraries.cs)
+
+[색인으로](README.md)
+
+<a name="q509"></a>
+## Q509. 다른 명령을 감싸는 판정
+
+`지금 유효` · 2026-12-20 · 0.1.0 · 메인테이너가 정함
+
+**질문:** proofmark test가 dotnet test 대신 아무 명령을 감싸 판정하는 기능은 언제 할까?
+
+**결정:** v0.2.0에서 한다.
+
+**배경:** 지금은 dotnet test만 감싸므로 dotnet-coverage collect로 감싼 실행이나 테스트 실행 파일을 직접 돌린 실행은 판정을 받지 못한다.
+
+**검토한 안**
+
+- **택함:** v0.2.0 이슈로
+
+**관계**
+
+- 이슈와 PR: [#208](https://github.com/hhko/Proofmark/issues/208)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q510"></a>
+## Q510. red 기록이 지키는 경계
+
+`일부 바뀜` · 2026-12-21 · 0.1.0 · 메인테이너가 정함
+
+> **일부를 바꾼 결정:** [Q522](#q522) 증명됨은 코드에 대한 주장
+
+> **일부를 바꾼 결정:** [Q525](#q525) 판정마다 엔진 stub으로 다시 확인
+
+**질문:** 다른 테스트가 바꾼 상태와 제품 상태를 red 기록의 해시가 지켜야 할까?
+
+**결정:** 해시는 property 자신의 코드만 덮는다. 다른 테스트가 남긴 상태는 떼어 놓고 돌려도 같은 판정인지로 보고, 제품 상태를 판정 기준으로 읽는 property는 경고한다.
+
+**이유:** 테스트 사이의 상태는 실행 순서의 문제이고 결정성(약속 1)이 이미 0.1.0에서 다룬다. 테스트 영향 분석 도구들도 테스트 사이의 공유 객체를 추적하지 않고 격리를 가정하거나 강제한다.
+
+**배경:** #189의 공격 세 바퀴마다 해시를 그대로 두고 판정을 바꾸는 새 모양이 나왔다. 모두 다른 테스트가 공유 상태나 제품 상태를 바꾸는 경우였다. 해시는 바뀐 코드만 알아채므로 red 전부터 있던 오염과 순서 바꾸기는 잡지 못하고, 제품 코드는 설계상 해시 밖이다.
+
+**검토한 안**
+
+- **택함:** 해시는 자기 코드만, 다른 테스트의 상태는 격리 실행, 제품 상태 기준은 경고
+- **버림:** 해시가 다른 테스트의 상태까지 계속 덮는다
+
+**관계**
+
+- 참고한 결정: [Q494](#q494)
+- 이 결정을 참고한 것: [Q512](#q512), [Q513](#q513), [Q515](#q515), [Q517](#q517), [Q518](#q518)
+- 이슈와 PR: [#189](https://github.com/hhko/Proofmark/issues/189), [#211](https://github.com/hhko/Proofmark/issues/211), [#212](https://github.com/hhko/Proofmark/issues/212)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q511"></a>
+## Q511. 나눠 돌린 CI의 판정
+
+`지금 유효` · 2026-12-22 · 0.1.0 · 메인테이너가 정함
+
+**질문:** 여러 머신에 나눠 돌린 CI가 증명됨을 받지 못하는 한계를 어떻게 할까?
+
+**결정:** Proofmark가 직접 나누고 합치는 기능을 v0.2.0에서 #208과 함께 만들고, v0.1.0 출시 노트에는 나눠 돌릴 수 있는 단위를 적는다.
+
+**이유:** v0.1.0의 목표 기준에 나눠 돌리는 실행이 없고, 흔한 방법인 다른 실행기로 나누기는 #208과 함께 설계해야 한다.
+
+**배경:** [Q441](#q441)(위임 결정)은 조각을 합치지 않기로 했고, 봉인([Q507](#q507)) 뒤에는 결과를 한 폴더에 모아 판정하던 우회로도 막혔다. 이 한계는 에이전트 보고 끝에만 있었고 이슈나 출시 노트에 없었다.
+
+**검토한 안**
+
+- **택함:** v0.2.0 이슈로 만들고 출시 노트에 적는다
+- **버림:** v0.1.0에서 지금 푼다
+- **버림:** 출시 노트에만 적는다
+
+**관계**
+
+- 이 결정이 바꾼 것: [Q441](#q441)
+- 이슈와 PR: [#213](https://github.com/hhko/Proofmark/issues/213)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q512"></a>
+## Q512. 구현이 정하는 합격선
+
+`일부 바뀜` · 2026-12-22 · 0.1.0 · 메인테이너가 정함
+
+> **일부를 바꾼 결정:** [Q532](#q532) 0.1.0의 범위를 다시 얇게
+
+**질문:** 단언의 합격선을 제품의 바뀌는 상태에서 읽는 property를 언제 어떻게 막을까?
+
+**결정:** v0.1.0에서 판정으로 막는다. property 자신의 코드에서 합격선이 제품의 바뀌는 정적 상태에서 오면 증명하지 않고, 제품 메서드가 돌려주는 합격선은 v0.5.0 변이 검사가 맡는다.
+
+**이유:** 합격선은 요구사항, 곧 테스트가 정한다. 구현이 정하면 구현이 언제든 스스로 통과할 수 있다.
+
+**배경:** [Q510](#q510)으로 이 경우를 v0.5.0 경고(#212)로 옮기면서 에이전트가 v0.1.0에 새 구멍이 생기지 않는다고 했지만, 구현이 자기 허용 오차를 느슨하게 바꾸면 틀린 구현이 증명되는 구멍은 v0.1.0에 그대로 남아 있었다.
+
+**검토한 안**
+
+- **택함:** v0.1.0에서 판정으로 막는다
+- **버림:** v0.5.0 경고로 두고 출시 노트에 적는다
+
+**관계**
+
+- 참고한 결정: [Q510](#q510)
+- 이 결정을 참고한 것: [Q517](#q517)
+- 이슈와 PR: [#212](https://github.com/hhko/Proofmark/issues/212)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q513"></a>
+## Q513. 해시가 따르는 규칙
+
+`바뀜` · 2026-12-22 · 0.1.0 · 메인테이너가 정함
+
+> **이 결정을 바꾼 결정:** [Q525](#q525) 판정마다 엔진 stub으로 다시 확인
+
+**질문:** 코드 해시에 넣을 코드를 무엇으로 정할까?
+
+**결정:** property의 실행이 돌 수 있는 소스 코드를 모두 넣고, 그 코드가 무엇을 하는지(쓰기, 읽기, 바뀌는지)는 판단하지 않는다.
+
+**이유:** 모를 때 '돌 수 있다'는 안전한 쪽으로, '쓰지 않는다'는 위험한 쪽으로 틀린다. 대가는 구현 뒤 실제 프로젝트 이력으로 잰다.
+
+**배경:** [Q510](#q510) 뒤의 공격에서 필드 초기화 식이 제품의 허용 오차를 느슨하게 바꿔도 해시가 그대로였다. 생성기는 초기화 식이 property가 읽는 상태를 쓸 때만 해시에 넣었는데, 같은 코드를 준비 메서드에 쓰면 늘 넣었다. 실행으로 정한 경계를 영향으로 판단해 왔고, 영향은 소스로 끝까지 가릴 수 없어 바퀴마다 새 모양이 나왔다.
+
+**검토한 안**
+
+- **택함:** 실행 규칙으로 바꾸고 영향 판단 코드를 지운다
+- **버림:** 대가를 먼저 재고 정한다
+
+**관계**
+
+- 참고한 결정: [Q494](#q494), [Q510](#q510)
+- 이 결정을 참고한 것: [Q514](#q514), [Q515](#q515)
+- 이슈와 PR: [#189](https://github.com/hhko/Proofmark/issues/189)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q514"></a>
+## Q514. 테스트 데이터 파일
+
+`바뀜` · 2026-12-22 · 0.1.0 · 메인테이너가 정함
+
+> **이 결정을 바꾼 결정:** [Q525](#q525) 판정마다 엔진 stub으로 다시 확인
+
+**질문:** red 뒤에 테스트의 데이터 파일이나 설정 파일을 고쳐도 기록이 낡지 않는 구멍을 언제 어떻게 막을까?
+
+**결정:** v0.1.0에서 테스트 프로젝트가 출력에 복사하는 파일을 프로젝트 단위로 red 기록에 넣는다. 하나라도 바뀌면 그 프로젝트의 기록이 모두 무효가 된다.
+
+**이유:** 어느 property가 어느 파일을 읽는지 소스로 알 수 없으므로 거칠지만 안전한 단위를 쓴다.
+
+**배경:** 해시 규칙을 실행으로 정하면서 코드 밖의 입력을 확인했다. 데이터 파일은 컴파일에 없어 해시가 보지 못하고, #193(v0.6.0)은 그런 red를 구분할 뿐 틀린 증명을 막지 않았다.
+
+**검토한 안**
+
+- **택함:** v0.1.0에서 프로젝트 단위로 막는다
+- **버림:** #193에 두고 출시 노트에 적는다
+
+**관계**
+
+- 참고한 결정: [Q513](#q513)
+- 이슈와 PR: [#217](https://github.com/hhko/Proofmark/issues/217)
+
+[색인으로](README.md)
+
+<a name="q515"></a>
+## Q515. 해시를 구하는 자리
+
+`바뀜` · 2026-12-22 · 0.1.0 · 메인테이너가 정함
+
+> **이 결정을 바꾼 결정:** [Q525](#q525) 판정마다 엔진 stub으로 다시 확인
+
+**질문:** 코드 해시를 소스에서 기능마다 다시 짓는 대신 컴파일된 IL에서 구할까?
+
+**결정:** 코드 해시는 컴파일된 테스트 어셈블리의 IL에서 property가 돌 수 있는 메서드를 따라가 구한다. 기록에 빌드 구성을 적어 같은 구성끼리만 비교한다.
+
+**이유:** C# 기능은 열린 집합이고 IL은 컴파일러가 이미 낮춘 닫힌 기록이다. 남는 구멍은 CLR 디스패치 규칙과 프레임워크 진입점처럼 닫힌 목록으로 옮겨 간다. 빌드 구성, SDK 버전, 제품 시그니처가 바뀌면 기록이 무효가 되는 대가는 ADR 0023이 정한 red 다시 얻기로 푼다.
+
+**배경:** [Q513](#q513) 뒤의 공격에서 실행되는 코드인데 해시가 그대로인 경우가 8개 더 나왔다(확장 블록, 스프레드, 비동기 빌더, 부분 이벤트 등). 생성기는 컴파일러가 숨겨 넣는 호출을 C# 기능마다 손으로 다시 지어, 새 기능이 나올 때마다 구멍이 열렸다. 프로토타입은 IL 닫힘으로 이번 10개 행과 기존 바뀜 232행을 모두 잡았고, 1000개 property에 0.3초가 걸렸다.
+
+**검토한 안**
+
+- **택함:** IL 해시로 바꾼다
+- **버림:** 지금 방식에 8개 구멍을 막는다
+- **버림:** v0.1.0은 막고 v0.2.0에서 IL로 바꾼다
+
+**관계**
+
+- 참고한 결정: [Q510](#q510), [Q513](#q513)
+- 이 결정을 참고한 것: [Q518](#q518)
+- 이슈와 PR: [#189](https://github.com/hhko/Proofmark/issues/189)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q516"></a>
+## Q516. 실을 수 있는 라이브러리의 원본
+
+`지금 유효` · 2026-12-22 · 0.1.0 · 위임받아 에이전트가 정함
+
+**질문:** 테스트 실행이 실을 수 있는 라이브러리를 무엇으로 정할까?
+
+**결정:** 테스트 실행이 실을 수 있는 라이브러리는 컴파일러에 넘긴 참조가 아니라 빌드가 배포한 집합으로 정하고, 엔진이 런타임에 deps.json에서 읽는다. Content로만 복사한 dll은 넣지 않고, deps.json이 없는 실행은 0으로 끝내지 않는다.
+
+**이유:** 컴파일 참조는 대리 지표라 빌드 설정과 경로에 따라 빠진다. deps.json은 런타임이 실제로 쓰는 배포 집합이고 어셈블리를 불러오지 않고 메타데이터만 읽는다. 0이 덮는 범위는 그 집합이며, 집합을 알 수 없는 실행은 0을 주장하지 않는다.
+
+**배경:** macOS CI에서만 Far → Middle → Contract의 Contract가 돌지 않음으로 나오지 않았다. 경로가 심볼릭 링크를 지나면 NuGet이 참조 하나를 떨어뜨려 Contract가 컴파일러에 가지 않았고, 출력 폴더에는 있었다. Windows에서도 DisableTransitiveProjectReferences, PrivateAssets, 런타임만 흐르는 참조로 같은 틀린 0이 났다.
+
+**검토한 안**
+
+- **택함:** 런타임에 deps.json을 읽는다
+- **버림:** 빌드 타깃이 배포 집합을 생성기에 넘긴다
+  - 이유: 프로젝트 참조로 쓰면 패키지의 빌드 타깃이 돌지 않아 튜토리얼, 벤치마크, 테스트 픽스처에서 구멍이 그대로 남는다
+- **버림:** 배포 집합과 Content로 복사한 dll을 센다
+  - 이유: 아무도 돌릴 수 없는 dll이 끝없이 2를 만들고, 출력 폴더를 훑으면 지난 빌드의 dll이 판정을 바꾼다
+
+**관계**
+
+- 참고한 결정: [Q491](#q491), [Q508](#q508)
+- 이 결정을 참고한 것: [Q518](#q518), [Q522](#q522)
+- 이슈와 PR: [#187](https://github.com/hhko/Proofmark/issues/187)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/src/Report.cs`](../../src/collab/src/Report.cs), [`src/collab/tests/Proofmark.Cli.Tests/DeployedLibrariesCommandTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/DeployedLibrariesCommandTests.cs), [`src/engine/gen/PropositionGenerator.cs`](../../src/engine/gen/PropositionGenerator.cs), [`src/engine/src/DeployedLibraries.cs`](../../src/engine/src/DeployedLibraries.cs), [`src/engine/src/Proofmark.csproj`](../../src/engine/src/Proofmark.csproj), [`src/engine/src/PropertyRegistry.cs`](../../src/engine/src/PropertyRegistry.cs), [`src/engine/src/ResultFiles.cs`](../../src/engine/src/ResultFiles.cs)
+
+[색인으로](README.md)
+
+<a name="q517"></a>
+## Q517. 증명에 쓰는 실행의 단위
+
+`바뀜` · 2026-12-22 · 0.1.0 · 메인테이너가 정함
+
+> **이 결정을 바꾼 결정:** [Q522](#q522) 증명됨은 코드에 대한 주장
+
+**질문:** 다른 테스트가 남긴 상태에 기대 통과한 property의 증명을 어떻게 막을까?
+
+**결정:** red 기록과 proofmark test의 증명 판정은 property마다 새 프로세스(새 TEMP, 작업 폴더는 테스트 출력 폴더)에서 그 property 하나만 돌려 얻는다. 평소 실행은 통과하고 혼자 실패하면 다른 테스트에 기대 통과했다는 까닭으로 증명하지 않는다. 평소 dotnet test는 바꾸지 않는다.
+
+**이유:** 기대는지를 묻는 대신 같은 프로세스의 앞선 테스트라는 이름 없는 입력을 상수로 고정하면, 그 입력에 대해서는 판정이 정의상 코드, 빌드, seed만의 함수가 된다. 프로세스 밖 입력(시계, 문화권, 파일, 네트워크 등)은 이 결정이 맡지 않는다. crit:det.no-ambient는 엔진 자신의 결정성만 재고 #212는 제품의 합격선만 보므로, 사용자 코드의 주변 입력은 따로 정해야 한다.
+
+**배경:** 다른 테스트에 기대는지를 직접 가리는 일은 일반적으로 결정할 수 없고, 순서를 바꿔 보는 탐지는 놓칠 수 있다. 실험한 여섯 공유 상태(정적 필드, 싱글턴, 환경 변수, 임시 파일, 문화권, 클래스 공유 객체)를 property마다 새 프로세스는 모두 잡았고, ALC는 셋을 놓쳤다. 기대지 않는 property 200개의 판정은 그대로였고, 비용은 8병렬에서 property당 약 0.4초(평소의 28\~35배)였다.
+
+**검토한 안**
+
+- **택함:** property마다 새 프로세스
+- **버림:** property마다 새 AssemblyLoadContext
+- **버림:** 같은 프로세스에서 두 순서로 비교
+
+**관계**
+
+- 참고한 결정: [Q510](#q510), [Q512](#q512)
+- 이 결정을 참고한 것: [Q518](#q518)
+- 이슈와 PR: [#211](https://github.com/hhko/Proofmark/issues/211)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q518"></a>
+## Q518. 주변 입력과 증명의 증거
+
+`일부 바뀜` · 2026-12-22 · 0.1.0 · 메인테이너가 정함
+
+> **일부를 바꾼 결정:** [Q522](#q522) 증명됨은 코드에 대한 주장
+
+**질문:** 사용자 코드가 주변 입력(시계, 환경, 문화권, 기계, 실행 시점 등)에 기대 통과한 property의 증명을 어떻게 막을까?
+
+**결정:** 증명됨은 닫힌 조건 C에서의 증명이다. C(코드와 빌드 해시, seed, 런타임 이미지, 고정한 생성 매개변수)는 기계가 판정 기록에 적고, 다시 볼 때 C가 다르면 증명됨으로 보이지 않는다. 통제할 수 있는 축은 모두 탐지에서 통제로 옮긴다. 통제하지 못하는 축(시계, 스케줄, 네트워크, 해시 seed)은 판정마다 통제하지 않았다고 보이고, 조건을 바꾼 실행은 반증 시험으로만 두어 판정이 달라지면 불안정으로 둔다. README 약속 1은 '같은 seed와 같은 기록 조건이면 어디서든 같은 판정'으로 바꾼다.
+
+**이유:** 본질 문제는 증명됨이 주장하는 입력 범위와 판정이 실제로 읽는 입력 범위가 다르다는 것이다. 간극을 없애는 길은 통제를 넓히거나 주장을 좁히는 것뿐이고, 바꿔 돌려 비교하는 것은 의존을 반증만 할 뿐 없음을 증명하지 못한다. 결정적 가상 기계 없이는 모든 입력을 통제할 수 없으므로, 통제한 것은 통제하고 나머지는 사람이 보는 판정 안에 드러내 주장이 정의상 증거와 같게 한다. 처음 고른 안(문서로 범위 명시)은 독립 판단에서 판정 밖에 한계를 둔 회피로 드러나 메인테이너가 바꿨다.
+
+**배경:** 판정이 주변 입력에 기대는지를 정적으로 가리려던 가설은 실험에서 무너졌다. 목록 정렬이나 문자열 연결만 하는 property도 DateTime.Now를 읽는 property와 같은 OS 호출 집합에 닿았다. 기대는지를 가리는 일은 일반적으로 결정할 수 없다. 대신 프로세스에 정보가 들어오는 길은 다섯 닫힌 부류(생성 매개변수, 프로세스 이미지, 기계와 JIT, 런타임 시점, OS 호출)로 정해진다. 또 crit:det.no-ambient는 엔진 자신의 결정성만 재므로, 사용자 코드의 주변 입력을 맡는 곳이 없었다. 독립 판단은 첫 안을 절반만 돌파로 보았다(고정과 기록은 돌파, 바꿔 비교는 탐지, 문서 범위 명시는 회피).
+
+**검토한 안**
+
+- **택함:** 닫힌 조건 C에서의 증명됨: C를 판정에 기록하고, 통제를 최대로 넓히고, 통제 못 한 축은 판정에 보인다
+- **버림:** 경계마다 고정, 기록, 바꿔 비교, 문서로 범위 명시
+- **버림:** 닿는 OS 호출로 정적으로 막는다
+
+**관계**
+
+- 참고한 결정: [Q510](#q510), [Q515](#q515), [Q516](#q516), [Q517](#q517)
+- 이 결정을 참고한 것: [Q519](#q519), [Q520](#q520), [Q521](#q521)
+- 이슈와 PR: [#211](https://github.com/hhko/Proofmark/issues/211)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q519"></a>
+## Q519. 기계 갈래 지점을 찾는 법
+
+`바뀜` · 2026-12-23 · 0.1.0 · 메인테이너가 정함
+
+> **이 결정을 바꾼 결정:** [Q522](#q522) 증명됨은 코드에 대한 주장
+
+**질문:** 기계가 다르면 코드 경로가 달라지는 지점을 어떻게 찾을까?
+
+**결정:** 하드웨어를 읽는 근원(IsSupported, Vector\<T>.Count, ProcessorCount, 전역화 모드, FCall과 P/Invoke 말단)에서 런타임 이미지의 BCL IL을 거슬러 올라가 닫힌 지점 집합을 기계로 구한다. 모르는 지점은 갈린다(열거)로 둔다. 사람은 문서 계약상 결과가 같다는 허용 목록만 정하고, 그 가정을 C에 적는다.
+
+**이유:** 목록을 사람이 아니라 런타임 이미지에서 뽑아 닫고, 모르는 것은 안전한 쪽(열거)으로 틀리게 한다. 틀려도 느려질 뿐 틀린 증명됨은 나오지 않는다. 허용 목록이 자라기 전에는 비용이 클 수 있어 실제 코드에서 먼저 잰다.
+
+**배경:** SIMD는 이 머신에서 12개 상태의 곱공간이었고 4수준 열거는 AVX만 있는 갈래의 버그를 놓쳤다. CRT 수학의 FMA 선택처럼 노브로 바뀌지 않는 갈래도 있었다. 사용자 IL을 손으로 만든 API 목록에 대조하는 스캔은 독립 판단에서 회피(빠뜨리면 틀린 증명됨)로 드러났다.
+
+**검토한 안**
+
+- **택함:** 런타임 이미지에서 닫힌 목록, 모르면 열거
+- **버림:** 모든 property를 모든 상태로 열거
+- **버림:** 사용자 IL을 손 목록에 대조
+
+**관계**
+
+- 참고한 결정: [Q518](#q518)
+- 이 결정을 참고한 것: [Q520](#q520), [Q521](#q521)
+- 이슈와 PR: [#222](https://github.com/hhko/Proofmark/issues/222)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q520"></a>
+## Q520. 프로세서 수
+
+`바뀜` · 2026-12-23 · 0.1.0 · 메인테이너가 정함
+
+> **이 결정을 바꾼 결정:** [Q522](#q522) 증명됨은 코드에 대한 주장
+
+**질문:** 증명 실행의 프로세서 수를 어떻게 다룰까?
+
+**결정:** 프로세서 수 지점에 닿는 property만 1과 2로 열거한다. 앞서 정한 2 고정을 바꾼다.
+
+**이유:** 유한하게 갈리는 지점은 고정하지 않고 열거해야 갈래 하나가 증명 밖으로 빠지지 않는다.
+
+**배경:** 2 고정으로 정한 뒤, 프로세서가 1일 때만 나는 버그(S6)를 2 고정이 놓치는 것이 시제품에서 드러났다. 프로세서 수는 무한 축이 아니라 1과 2 이상으로 갈리는 지점이다.
+
+**검토한 안**
+
+- **택함:** 닿는 property만 {1, 2} 열거
+- **버림:** 2 고정과 1 확인 안 함 표시
+
+**관계**
+
+- 참고한 결정: [Q518](#q518), [Q519](#q519)
+- 이슈와 PR: [#222](https://github.com/hhko/Proofmark/issues/222)
+
+[색인으로](README.md)
+
+<a name="q521"></a>
+## Q521. 증명됨의 기계 범위
+
+`바뀜` · 2026-12-23 · 0.1.0 · 메인테이너가 정함
+
+> **이 결정을 바꾼 결정:** [Q522](#q522) 증명됨은 코드에 대한 주장
+
+**질문:** 한 머신이 다른 머신의 경로를 확인할 수 없을 때 증명됨은 무엇을 주장할까?
+
+**결정:** 증명됨은 C에 적힌 기계 클래스 집합 M에서의 증명이고, M 밖의 값은 지점별로 확인 안 함이라고 보인다. 같은 빌드에 대한 CI 기록의 합집합이 M을 넓히고, 사용자 머신은 실행 중에 자기가 M 안인지 확인할 수 있다.
+
+**이유:** 주장을 증거가 덮는 기계 범위와 정의상 같게 하고, 범위를 넓히는 길(CI)과 받는 쪽이 검사하는 길을 함께 둔다.
+
+**배경:** 없는 ISA, 다른 CRT 수학 구현, 다른 제조사의 경로는 한 머신에서 원리상 열거할 수 없다.
+
+**검토한 안**
+
+- **택함:** 기계 클래스 집합 M과 CI 합집합
+- **버림:** 실행한 머신의 클래스만
+
+**관계**
+
+- 참고한 결정: [Q518](#q518), [Q519](#q519)
+- 이슈와 PR: [#222](https://github.com/hhko/Proofmark/issues/222)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q522"></a>
+## Q522. 증명됨은 코드에 대한 주장
+
+`지금 유효` · 2026-12-23 · 0.1.0 · 메인테이너가 정함
+
+**질문:** 증명됨은 실행 세계를 통제해 얻는 결정성인가, 코드에 대한 주장인가?
+
+**결정:** 증명됨은 property가 돌 수 있는 코드가 생성되지 않은 입력(시계, 환경, 문화권, 가변 정적 상태, 스레드, 기계 의존 API)을 읽지 않는다는 코드에 대한 주장이다. 빌드 뒤 IL 닫힘을 분석해 런타임 이미지에서 기계로 확인한 멤버별 닫힌 허용 목록 밖에 닿으면 통과(증명 아님)와 위치, 고칠 길을 보인다. red와 green의 재실행 감지와 세계를 바꾼 한 번 더 실행을 보조로 둔다.
+
+**이유:** PBT의 전제(property는 생성 입력만의 함수)를 코드에서 확인하므로 축을 열거하지 않고, 모르면 증명하지 않아 빠뜨림이 틀린 증명됨이 아닌 마찰로 끝난다. 손 목록이 빠뜨리고(Coyote) 검사 없는 목록이 썩는(.NET Pure) 선례 때문에 목록은 닫고 기계로 확인한다.
+
+**배경:** 축마다 세계 통제 장치(새 프로세스, 문화권 고정, SIMD와 프로세서 열거, 기계 클래스)를 더했으나 축이 끝없이 나왔다. 참고 오픈소스는 통과를 증명한다고 할 때 범위에 이름을 붙였고(CsCheck 모델, QuickCheck 순수 타입), 세계 통제(DST, Coyote)는 재현만 약속했다. 시제품은 증명 가능 217개를 일곱 조건에서 돌려 뒤집힘 0, 1000개당 0.5초였고, 와일드카드 허용 목록은 위험 오류 2건을 냈다.
+
+**검토한 안**
+
+- **택함:** 코드에 대한 주장과 보조 감지
+- **버림:** 읽은 것에 판정 묶기(Go 방식)
+- **버림:** 업계처럼 재현만 주장
+- **버림:** 세계 통제 유지
+
+**관계**
+
+- 이 결정이 바꾼 것: [Q517](#q517), [Q519](#q519), [Q520](#q520), [Q521](#q521)
+- 이 결정이 일부를 바꾼 것: [Q510](#q510), [Q518](#q518)
+- 참고한 결정: [Q516](#q516)
+- 이 결정을 참고한 것: [Q523](#q523), [Q524](#q524)
+- 이슈와 PR: [#222](https://github.com/hhko/Proofmark/issues/222), [#211](https://github.com/hhko/Proofmark/issues/211)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q523"></a>
+## Q523. 코드 주장을 v0.1.0에서
+
+`일부 바뀜` · 2026-12-23 · 0.1.0 · 메인테이너가 정함
+
+> **일부를 바꾼 결정:** [Q532](#q532) 0.1.0의 범위를 다시 얇게
+
+**질문:** 코드에 대한 증명 주장을 어느 마일스톤에서 할까?
+
+**결정:** v0.1.0에서 최소 형태를 한다: 빌드 뒤 분석, 멤버별 허용 목록과 항목마다 교란 테스트, 증명됨과 통과(증명 아님)의 분리, 무결성 검사에 걸리면 증명 보류, 고정 스택 스레드.
+
+**이유:** v0.1.0부터 세계를 읽는 코드의 틀린 증명됨을 구조로 막는다. #189의 닫힘을 재사용해 비용이 작다.
+
+**배경:** roadmap은 v0.1.0을 새 설계 0으로 적었고 조사는 선례 없는 새 설계라 0.6.0(red.proof)이 근거와 맞는다고 봤다. 반면 #212에서 틀린 증명됨을 v0.1.0에서 막기로 했고, #189가 이미 도달 코드 닫힘을 구한다.
+
+**검토한 안**
+
+- **택함:** v0.1.0에 최소 형태
+- **버림:** v0.1.0은 표시만, 분석은 0.6.0
+
+**관계**
+
+- 참고한 결정: [Q522](#q522)
+- 이 결정을 참고한 것: [Q524](#q524)
+- 이슈와 PR: [#222](https://github.com/hhko/Proofmark/issues/222), [#211](https://github.com/hhko/Proofmark/issues/211)
+
+[색인으로](README.md)
+
+<a name="q524"></a>
+## Q524. 순차 async의 증명
+
+`지금 유효` · 2026-12-23 · 0.1.0 · 메인테이너가 정함
+
+**질문:** async와 Task를 쓰는 코드를 v0.1.0에서 증명 안에 넣을까?
+
+**결정:** 엔진이 property 본문을 자기 단일 스레드 스케줄러에서 사례마다 빈 실행 문맥으로 돌리고, 스케줄러 밖으로 새는 길(Task.Run, 타이머, 실제 I/O, 다른 스레드가 완료하는 작업)은 정적 분석이 막고 런타임 감지가 돕는다. 그 위에서 순차 async는 동기 코드와 같은 주장으로 증명한다.
+
+**이유:** async라는 이유로 막을 근거가 사라지고 주장은 동기 코드와 같다. .NET 서비스 코드의 async 비중이 크다.
+
+**배경:** async 자체는 세계를 읽지 않고, 비결정은 await 대상을 누가 완료하는지와 실제 동시성에서만 들어온다. 시제품에서 순차 사례 8개를 조건 8개로 돌려 뒤집힘 0이었고, 런타임 감지만으로는 타이밍에 따라 놓쳐 정적 층이 필요했다. 실제 저장소 세 곳의 302개 멤버에서 증명 가능 비율이 59%에서 68%로 올랐다.
+
+**검토한 안**
+
+- **택함:** 순차 async 증명
+- **버림:** async는 증명 아님 유지
+
+**관계**
+
+- 참고한 결정: [Q522](#q522), [Q523](#q523)
+- 이슈와 PR: [#222](https://github.com/hhko/Proofmark/issues/222)
+
+[색인으로](README.md)
+
+<a name="q525"></a>
+## Q525. 판정마다 엔진 stub으로 다시 확인
+
+`지금 유효` · 2026-12-23 · 0.1.0 · 메인테이너가 정함
+
+**질문:** red 증거를 커밋한 기록으로 둘까, 판정마다 엔진이 만든 stub으로 다시 확인할까?
+
+**결정:** v0.1.0에서 판정마다 엔진이 제품 IL로 본문을 비운 stub(기본값, 음수 반환)을 만들어 property가 단언으로 거부하는지 다시 확인한다. 커밋한 red 기록과 코드 해시로 증거를 대신하지 않는다.
+
+**이유:** 저장한 기록은 코드, 빌드, 데이터가 바뀔 때마다 낡고 그 낡음을 해시로 열거하면 빠뜨린다. 매번 다시 보면 낡을 기록이 없다.
+
+**배경:** 코드 해시로 기록을 묶은 #189는 독립 공격에서 해시가 그대로인 채 판정이 뒤집히는 길 11개를 냈고 ASP.NET 테스트의 73%에서 범위를 넓혀야 해 기록이 계속 낡았다. 시제품의 엔진 stub은 사람 stub과 66건 중 65건이 같았고 비용은 약 3배였다.
+
+**검토한 안**
+
+- **택함:** 판정마다 엔진 stub
+- **버림:** 저장한 red와 코드 해시 유지
+
+**관계**
+
+- 이 결정이 바꾼 것: [Q506](#q506), [Q513](#q513), [Q514](#q514), [Q515](#q515)
+- 이 결정이 일부를 바꾼 것: [Q265](#q265), [Q510](#q510)
+- 이 결정을 참고한 것: [Q526](#q526), [Q527](#q527), [Q528](#q528)
+- 이슈와 PR: [#226](https://github.com/hhko/Proofmark/issues/226), [#189](https://github.com/hhko/Proofmark/issues/189)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
+
+[색인으로](README.md)
+
+<a name="q526"></a>
+## Q526. #189를 병합하지 않음
+
+`지금 유효` · 2026-12-23 · 0.1.0 · 메인테이너가 정함
+
+**질문:** IL 코드 해시를 구현한 #189를 병합할까?
+
+**결정:** 병합하지 않는다. 제품 코드에서 property가 닿는 호출 닫힘을 구하는 읽기 부분만 stub 범위와 [Q522](#q522) 분석, 리포트에 옮겨 쓴다.
+
+**이유:** 해시 접근이 놓침과 과잉 넓힘 양쪽으로 실패하므로 그 위에 쌓지 않고, 재사용할 수 있는 조각만 쓴다.
+
+**배경:** #189 브랜치는 해시 545개 테스트를 통과했지만 공격에서 위험한 길 11개가 재현되었다.
+
+**검토한 안**
+
+- **택함:** 병합하지 않고 필요한 조각만 옮김
+- **버림:** 병합하고 구멍을 하나씩 막음
+
+**관계**
+
+- 참고한 결정: [Q525](#q525)
+- 이슈와 PR: [#189](https://github.com/hhko/Proofmark/issues/189)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q527"></a>
+## Q527. 기존 코드 고침의 기준도 v0.1.0
+
+`일부 바뀜` · 2026-12-23 · 0.1.0 · 메인테이너가 정함
+
+> **일부를 바꾼 결정:** [Q529](#q529) 조항마다 기준을 고름
+
+> **일부를 바꾼 결정:** [Q532](#q532) 0.1.0의 범위를 다시 얇게
+
+**질문:** 기존 코드를 고칠 때 이전 판을 기준으로 거부를 보는 일을 언제 할까?
+
+**결정:** v0.1.0에서 함께 한다.
+
+**이유:** 실제 .NET 작업은 대부분 기존 코드 고침이라 첫 출시에서 약속이 닿아야 한다.
+
+**배경:** 빈 stub은 바뀌지 않은 동작에서도 실패하므로 기존 코드 고침에서는 고친 요구사항을 잡는지 보이지 못한다.
+
+**검토한 안**
+
+- **택함:** v0.1.0에 함께
+- **버림:** 0.6.0(#81)
+
+**관계**
+
+- 참고한 결정: [Q525](#q525)
+- 이 결정을 참고한 것: [Q528](#q528)
+- 이슈와 PR: [#228](https://github.com/hhko/Proofmark/issues/228)
+
+[색인으로](README.md)
+
+<a name="q528"></a>
+## Q528. 약속 3은 거부에 대한 사실
+
+`지금 유효` · 2026-12-23 · 0.1.0 · 위임받아 에이전트가 정함
+
+**질문:** 약속 3의 증거는 property가 쓰인 순서에 대한 사실인가, property가 어떤 코드를 거부하는가에 대한 사실인가?
+
+**결정:** property가 지금 틀린 코드(엔진 stub과 변이, 고친 조항은 이전 판)를 단언으로 거부하고, 승인 때 거부하던 것을 지금도 모두 거부해야 증거로 인정한다. 구현 전에 썼는지와 요구사항을 옳게 옮겼는지는 주장하지 않고 README에 밝힌다.
+
+**이유:** 순서는 git 상태에서 다시 계산할 수 없어 약속 1과 맞지 않고, 거부는 누가 다시 돌려도 같다. 약화를 해시가 아니라 동작으로 비교하므로 우회 경로와 관계없이 잡는다.
+
+**배경:** 문장은 구현 전 실패를 말하지만 판정은 retrofit도 같게 보아([Q475](#q475)) 순서를 보지 않는다. 막으려는 실패 여섯 가지 가운데 기계가 LLM 없이 결정적으로 볼 수 있는 것은 모두 property가 어떤 프로그램을 거부하는가였다. 엔진 stub만 두면 승인 뒤 느슨하게 고친 property가 빈 구현을 여전히 거부해 약화를 놓친다. 독립 에이전트도 같은 답을 냈다. rattle도 버그를 심어 증명이 실패하는지로 주장의 강도를 본다.
+
+**검토한 안**
+
+- **택함:** 거부와 거부력 보존
+- **버림:** 바뀌기 전 코드를 거부만
+- **버림:** 구현 전에 실패한 과정 유지
+
+**관계**
+
+- 이 결정이 일부를 바꾼 것: [Q266](#q266), [Q475](#q475)
+- 참고한 결정: [Q525](#q525), [Q527](#q527)
+- 이 결정을 참고한 것: [Q529](#q529), [Q530](#q530)
+- 이슈와 PR: [#225](https://github.com/hhko/Proofmark/issues/225)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
+
+[색인으로](README.md)
+
+<a name="q529"></a>
+## Q529. 조항마다 기준을 고름
+
+`지금 유효` · 2026-12-23 · 0.1.0 · 위임받아 에이전트가 정함
+
+**질문:** 기존 코드를 고칠 때 이전 판 전체를 기준으로 삼을까?
+
+**결정:** 요구사항 조항마다 고른다. 잠금 해시가 바뀐 조항의 property는 이전 판을, 그대로인 조항의 property는 빈 stub을 거부해야 한다.
+
+**이유:** 잠금 해시(ADR 0004)로 바뀐 조항을 결정적으로 알 수 있어, 바뀐 동작에만 이전 판과의 구별을 요구한다.
+
+**배경:** 이전 판 전체를 stub으로 쓰자 9건 중 1건만 실패했고 빈 stub은 8건이 실패했다. 대부분의 property가 바뀌지 않은 동작을 지키기 때문이다.
+
+**검토한 안**
+
+- **택함:** 조항마다 기준
+- **버림:** 이전 판 전체
+
+**관계**
+
+- 이 결정이 일부를 바꾼 것: [Q527](#q527)
+- 참고한 결정: [Q528](#q528)
+- 이슈와 PR: [#228](https://github.com/hhko/Proofmark/issues/228)
+
+[색인으로](README.md)
+
+<a name="q530"></a>
+## Q530. 약화 탐지를 v0.1.0에
+
+`일부 바뀜` · 2026-12-23 · 0.1.0 · 위임받아 에이전트가 정함
+
+> **일부를 바꾼 결정:** [Q532](#q532) 0.1.0의 범위를 다시 얇게
+
+**질문:** 승인 뒤의 약화를 v0.1.0에서 잡을까?
+
+**결정:** 잡는다. 제품 IL에서 결정적인 최소 변이 묶음을 만들어 승인 판 property(git에서 꺼냄)와 지금 판을 함께 돌리고, 승인 판이 거부한 변이를 지금 판이 모두 거부하는지 본다. guard.weakening을 0.1.0으로 옮기고 규칙은 잰 기준선에 대한 상대 규칙으로 둔다.
+
+**이유:** 약화를 놓치면 약속 3이 막으려는 거짓 green이 남는다. 같은 현재 변이 묶음에 두 판을 돌리면 저장할 것이 승인 커밋뿐이라 낡지 않는다.
+
+**배경:** 해시로 약화를 막던 시제품은 26건 중 25건을 잡았다. 엔진 stub만으로 바꾸면 이 탐지가 사라져 퇴보한다. 승인 때 저장한 변이 ID는 제품 코드가 바뀌면 함께 바뀌어 쓸 수 없다.
+
+**검토한 안**
+
+- **택함:** v0.1.0에서 승인 판과 비교
+- **버림:** 0.6.0으로 미루고 README에 못 잡는다고 적음
+
+**관계**
+
+- 참고한 결정: [Q528](#q528)
+- 이슈와 PR: [#227](https://github.com/hhko/Proofmark/issues/227)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
+
+[색인으로](README.md)
+
+<a name="q532"></a>
+## Q532. 0.1.0의 범위를 다시 얇게
+
+`지금 유효` · 2026-12-24 · 0.1.0 · 메인테이너가 정함
+
+**질문:** 0.1.0에서 #227, #228, #222, #211, #212, #194, #195를 빼서 뒤 마일스톤으로 옮길까?
+
+**결정:** 옮긴다. #222, #211, #194, #195는 0.2.0, #212는 0.5.0, #227과 #228은 0.6.0이 맡는다. 남는 구멍은 README와 출시 노트의 한계에 적는다.
+
+**이유:** 골격의 목표는 길이 끝까지 열리는 것이다. 미루기는 해결이 아니므로 0.1.0이 막지 못하는 경우를 밝힌다.
+
+**배경:** 0.1.0의 열린 이슈가 32개였고, 약화 탐지([Q530](#q530))는 에이전트가 묻지 않고 0.6.0에서 당겨 왔다. 0.1.0은 전체 흐름을 얇게 한 번 잇는 마일스톤이다.
+
+**검토한 안**
+
+- **택함:** 7개를 옮기고 한계에 적음
+- **버림:** 모두 0.1.0에 둠
+
+**관계**
+
+- 이 결정이 일부를 바꾼 것: [Q512](#q512), [Q523](#q523), [Q527](#q527), [Q530](#q530)
+- 이슈와 PR: [#227](https://github.com/hhko/Proofmark/issues/227), [#228](https://github.com/hhko/Proofmark/issues/228), [#222](https://github.com/hhko/Proofmark/issues/222), [#211](https://github.com/hhko/Proofmark/issues/211), [#212](https://github.com/hhko/Proofmark/issues/212), [#194](https://github.com/hhko/Proofmark/issues/194), [#195](https://github.com/hhko/Proofmark/issues/195)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
 [색인으로](README.md)

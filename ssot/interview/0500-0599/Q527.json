@@ -1,0 +1,31 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "date": "2026-12-23",
+  "milestone": "0.1.0",
+  "topic": "증거와 판정",
+  "followed": true,
+  "id": 527,
+  "by": "maintainer",
+  "issues": [
+    228
+  ],
+  "title": "기존 코드 고침의 기준도 v0.1.0",
+  "question": "기존 코드를 고칠 때 이전 판을 기준으로 거부를 보는 일을 언제 할까?",
+  "decision": "v0.1.0에서 함께 한다.",
+  "background": "빈 stub은 바뀌지 않은 동작에서도 실패하므로 기존 코드 고침에서는 고친 요구사항을 잡는지 보이지 못한다.",
+  "reason": "실제 .NET 작업은 대부분 기존 코드 고침이라 첫 출시에서 약속이 닿아야 한다.",
+  "related": [
+    525
+  ],
+  "options": [
+    {
+      "text": "v0.1.0에 함께",
+      "chosen": true
+    },
+    {
+      "text": "0.6.0(#81)",
+      "chosen": false
+    }
+  ],
+  "recommended": "v0.1.0에 함께"
+}

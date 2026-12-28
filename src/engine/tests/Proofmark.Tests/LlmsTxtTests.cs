@@ -239,6 +239,8 @@ public sealed class LlmsTxtTests
             WorkingDirectory = PackageTests.RepositoryRoot(),
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
         };
         // 오류 줄을 읽으므로 SDK 메시지를 영어로 고정한다.
         start.Environment["DOTNET_CLI_UI_LANGUAGE"] = "en";

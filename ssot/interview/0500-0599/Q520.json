@@ -1,0 +1,32 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "date": "2026-12-23",
+  "milestone": "0.1.0",
+  "by": "maintainer",
+  "topic": "증거와 판정",
+  "followed": true,
+  "issues": [
+    222
+  ],
+  "id": 520,
+  "title": "프로세서 수",
+  "question": "증명 실행의 프로세서 수를 어떻게 다룰까?",
+  "decision": "프로세서 수 지점에 닿는 property만 1과 2로 열거한다. 앞서 정한 2 고정을 바꾼다.",
+  "background": "2 고정으로 정한 뒤, 프로세서가 1일 때만 나는 버그(S6)를 2 고정이 놓치는 것이 시제품에서 드러났다. 프로세서 수는 무한 축이 아니라 1과 2 이상으로 갈리는 지점이다.",
+  "options": [
+    {
+      "text": "닿는 property만 {1, 2} 열거",
+      "chosen": true
+    },
+    {
+      "text": "2 고정과 1 확인 안 함 표시",
+      "chosen": false
+    }
+  ],
+  "recommended": "닿는 property만 {1, 2} 열거",
+  "reason": "유한하게 갈리는 지점은 고정하지 않고 열거해야 갈래 하나가 증명 밖으로 빠지지 않는다.",
+  "related": [
+    518,
+    519
+  ]
+}

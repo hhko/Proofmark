@@ -1,0 +1,15 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 492,
+  "date": "2026-12-20",
+  "milestone": "0.1.0",
+  "title": "판정을 흐리는 인자",
+  "question": "`proofmark test`에 옛 빌드를 쓰거나 실패를 숨기는 인자를 주면 어떻게 할까?",
+  "decision": "지금 빌드하지 않거나 실패를 숨기는 인자를 거부한다.",
+  "by": "delegated",
+  "topic": "CLI와 리포트",
+  "background": "`--no-build`로 옛 빌드를 판정하거나 종료 코드를 무시하게 해 실패를 숨겨도 \"증명됨\"이 나왔다.",
+  "issues": [
+    188
+  ]
+}
