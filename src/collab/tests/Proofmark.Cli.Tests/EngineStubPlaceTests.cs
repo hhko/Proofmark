@@ -309,11 +309,13 @@ public sealed class EngineStubPlaceTests
     /// 앞 property(Dies)가 stub의 틀린 답에서 테스트 호스트를 끝내므로, 도구는 남은 property를 새 호스트에서 따로 돌린다. NeedsFirst는 제품을 보지 않고 앞 property가 먼저 돌았는지만
     /// 단언한다: 구현 실행에서는 통과하고, 따로 돌면 stub과 상관없이 실패한다. 그 실패는 거부가 아니다. 같은 앱의 맞는 property는 따로 돌아도 증명됨이고, 호스트를 끝낸 property는
     /// 결과가 없으므로 증명됨이 아니다. 호스트를 끝내는 property는 다른 property의 실행을 바꾸므로 앱을 따로 둔다.
+    /// Windows는 이렇게 끝난 프로그램을 알리는 창을 띄울 수 있으므로, 거기서는 CI에서만 돌린다.
     /// </summary>
     [TestMethod]
     [Timeout(900_000, CooperativeCancellation = true)]
     public void Property_that_needs_an_earlier_one_is_not_proven_when_that_one_ends_the_host()
     {
+        if (!StubApps.Unattended) Assert.Inconclusive("On Windows such an end can open an error window, so this runs there only in CI.");
         var folder = Directory.CreateTempSubdirectory("proofmark-engine-stubs-");
         try
         {
