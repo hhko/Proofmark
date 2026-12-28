@@ -11,7 +11,7 @@ namespace Proofmark;
 /// 앱의 정적 상태를 처음으로 되돌린다(#268, #277). 틀린 코드를 바꿀 때마다 새 상태에서 시작해야, 앞에서 받아 둔 답이 뒤의 결과를 정하지 않는다.
 /// CLI가 고쳐 쓴 정적 생성자가 시작과 끝을 알려 오므로(<see cref="ResultFormat.StaticKey"/>), 돈 적이 있는 것만 끝난 차례대로 다시 돌린다. 돈 적 없는 것까지 돌리면 앱이 하지 않던 일(서버에
 /// 접속하기)을 하고, 끝난 차례가 아니면 아직 새로 하지 않은 형식의 옛 답을 받아 둔다.
-/// 되돌리지 못한 상태가 있어도 틀리게 증명하지는 않는다. 틀린 코드가 모두 앞에, 원래 코드가 뒤에 돌므로 맞는 답이 뒤의 틀린 코드에 보일 일이 없고, 틀린 답이 원래 코드에 보이면 증명을 잃는다.
+/// 되돌리지 못한 상태가 있어도 틀리게 증명하지는 않는다. 준비가 틀리지 않은 데서 원래, 틀림, 원래의 차례로 이어 돌려 견주므로(<see cref="Repeats"/>), 남은 것이 정한 결과는 셋에서 같다. 증명을 잃을 뿐이다.
 /// </summary>
 [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = StubRun.NotTrimmed)]
 [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = StubRun.NotTrimmed)]
@@ -44,7 +44,7 @@ internal static class Statics
     /// </summary>
     public static bool IsBroken => broken;
 
-    /// <summary>이 스레드가 정적 생성자 안에 있는가.</summary>
+    /// <summary>이 스레드가 정적 생성자나, 다시 부른 모듈 초기화 안에 있는가.</summary>
     public static bool IsRunning => depth > 0;
 
     /// <summary>앱의 코드가 돌기 전에 부른다. 그때 AppContext에 있던 것은 앱이 담은 것이 아니므로 되돌릴 때 지우지 않는다.</summary>
@@ -118,12 +118,18 @@ internal static class Statics
         foreach (var method in own.SelectMany(static a => a.GetTypes()).Where(static t => !t.ContainsGenericParameters && !IsGenerated(t)).SelectMany(static t => t.GetMethods(Own))
             .Where(static m => m.IsDefined(typeof(ModuleInitializerAttribute), false) && !IsGenerated(m)))
         {
+            // 정적 생성자처럼 준비다. 견주는 때에는 원래 코드로 돈다.
+            depth++;
             try
             {
                 method.Invoke(null, null);
             }
             catch (TargetInvocationException)
             {
+            }
+            finally
+            {
+                depth--;
             }
         }
     }

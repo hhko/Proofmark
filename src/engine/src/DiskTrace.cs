@@ -186,8 +186,7 @@ internal static class DiskTrace
 
     static bool IsLeftover(string path)
     {
-        // 문이 있는 호스트의 사본과 임시 폴더는 구현 실행이 시작하기 전에 만들었거나 이 호스트가 만든 것이다.
-        if (Judge.On && OutsideGuard.IsOwn(path)) return false;
+        if (Judge.On && OutsideGuard.IsOwn(path)) return IsLate(path);
         // 이어 붙인 폴더 안의 링크는 원본으로 나간다.
         if (StubShadow.Holds(path)) path = OutsideGuard.Real(path);
         if (StubShadow.Holds(path)) return false;
@@ -195,6 +194,20 @@ internal static class DiskTrace
         path = Counterpart(path);
         // 폴더의 고친 시각은 안의 파일이 생기고 지워질 때마다 바뀐다. 폴더가 있는지만 본 것이므로 생긴 시각만 본다.
         return Directory.Exists(path) ? IsNew(LinuxFile.Born(path)) : File.Exists(path) && (IsNew(File.GetCreationTimeUtc(path)) || IsNew(File.GetLastWriteTimeUtc(path)));
+    }
+
+    /// <summary>
+    /// 이 호스트의 사본에 있지만, 구현 실행이 고친 뒤에 베껴진 파일인가. 사본은 사용자의 테스트가 도는 동안 만들므로 그 답이 들어올 수 있다. 전부터 있던 파일만 여기에 온다: 그동안 생긴 것은 CLI가
+    /// 사본에 넣지 않는다(StubApp). CLI가 고쳐 쓴 파일도 새것이지만 그 원본은 옛것이다.
+    /// </summary>
+    static bool IsLate(string path)
+    {
+        if (window is not var (from, to, copy, _) || copy.Length == 0 || !OutsideGuard.IsIn(OutsideGuard.Real(path), OutsideGuard.Real(copy)) || !File.Exists(path)) return false;
+        // SQLite는 고친 것을 옆의 파일에만 두고 끝날 수 있다.
+        return IsLate(path) || FolderCopy.SqliteParts.Any(part => IsLate(path + part));
+
+        // 사본은 이 호스트가 시작하기 전에 다 만들었다. 문(Turn)이 열린 때와는 상관없다.
+        bool IsLate(string file) => File.GetLastWriteTimeUtc(file) is var written && written >= from && written < to && File.GetLastWriteTimeUtc(Counterpart(file)) >= from;
     }
 
     /// <summary>목록을 본 폴더에 새로 생긴 것 하나.</summary>

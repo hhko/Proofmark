@@ -54,12 +54,13 @@ internal sealed class ClosedCode : IDisposable
     /// <summary>다 본 것. 닫혔으면 null이고, 아니면 까닭이다.</summary>
     readonly Dictionary<Node, string?> known = [];
 
-    /// <summary>본 것마다 곧장 가리키는 것과, 실행마다 달라지는 것 가운데 곧장 쓰는 것(<see cref="Closed.Varies"/>).</summary>
-    readonly Dictionary<Node, (List<Node> Next, PropertyReach Varies)> seen = [];
+    /// <summary>본 것마다 곧장 가리키는 것과, 거기서 곧장 쓰는 것 가운데 시간이거나 실행마다 달라지거나(<see cref="Closed.Varies"/>) 함께 쓰는 것(<see cref="SharedFields"/>).</summary>
+    readonly Dictionary<Node, (List<Node> Next, PropertyReach Kinds)> seen = [];
 
     readonly Dictionary<Node, (List<Node> Next, bool Timed)> looked = [];
     readonly Dictionary<(Code, TypeReferenceHandle), Node?> resolved = [];
-    readonly Dictionary<(Code, int, bool, Scan), PropertyReach> kinds = [];
+    readonly Dictionary<(Code, int, bool, Scan), PropertyReach> kindsAt = [];
+    readonly Dictionary<(Code, int), bool> sharedAt = [];
 
     /// <summary>다른 클래스가 물려받은 클래스. 그 안의 테스트는 물려받은 것마다 한 번씩 돈다.</summary>
     readonly HashSet<Node> inherited = [];
@@ -180,17 +181,19 @@ internal sealed class ClosedCode : IDisposable
         var type = code.Reader.GetMethodDefinition(test).GetDeclaringType();
         var direct = IsPlain(code, type, test) ? PropertyReach.Direct : PropertyReach.None;
         if (Walk(new(code, test)) is null && Walk(new(code, type)) is null) return direct | PropertyReach.Closed | KindsOf(new(code, test), new(code, type));
-        // 닫히지 않은 것은 어디에 닿는지 다 알지 못하므로 늘 실행마다 달라질 수 있다.
-        return direct | PropertyReach.Varies | (IsTimed(new(code, test), new(code, type)) ? PropertyReach.Timed : PropertyReach.None);
+        // 닫히지 않은 것은 어디에 닿는지 다 알지 못하므로 늘 실행마다 달라질 수 있고, 이웃과 함께 쓰는 것이 있을 수 있다.
+        return direct | PropertyReach.Varies | PropertyReach.Shares | (IsTimed(new(code, test), new(code, type)) ? PropertyReach.Timed : PropertyReach.None);
     }
 
-    /// <summary>닫힌 property가 닿는 것 가운데 실행마다 달라지는 것. 제품이 아닌 코드가 시간을 볼 수 있으면 시간도 보는 것이다.</summary>
+    /// <summary>닫힌 property가 닿는 것 가운데 실행마다 달라지거나 함께 쓰는 것. 시간은 제품이 아닌 코드가 볼 수 있을 때만 보는 것이고, 제품만 보면 실행마다 달라질 뿐이다.</summary>
     PropertyReach KindsOf(params Node[] roots)
     {
         var kinds = PropertyReach.None;
         foreach (var node in Reached(roots, node => seen[node].Next))
         {
-            if (seen[node].Varies is not PropertyReach.None and var one) kinds |= PropertyReach.Varies | (products.Contains(node.Code.Name) ? PropertyReach.None : one);
+            var one = seen[node].Kinds;
+            if (one.HasFlag(PropertyReach.Timed)) one = (one | PropertyReach.Varies) & ~(products.Contains(node.Code.Name) ? PropertyReach.Timed : PropertyReach.None);
+            kinds |= one;
         }
 
         return kinds;
@@ -217,8 +220,8 @@ internal sealed class ClosedCode : IDisposable
     {
         if (looked.TryGetValue(node, out var before)) return before;
         List<Node> next = [];
-        Look(node, next, Scan.Own, out var varies);
-        return looked[node] = (next, varies == PropertyReach.Timed);
+        Look(node, next, Scan.Own, out var kinds);
+        return looked[node] = (next, kinds.HasFlag(PropertyReach.Timed));
     }
 
     /// <summary>테스트 쪽의 코드인가: 테스트 앱이나, 제품이 아닌 프로젝트나, property가 있는 어셈블리.</summary>
@@ -554,17 +557,19 @@ internal sealed class ClosedCode : IDisposable
             known[node] = null;
             now.Add(node);
             List<Node> next = [];
-            reason = Look(node, next, Scan.Reachable, out var varies);
-            seen[node] = (next, varies);
+            reason = Look(node, next, Scan.Reachable, out var kinds);
+            seen[node] = (next, kinds);
             path.Add((node, next, 0));
         }
     }
 
-    /// <summary>한 메서드나 형식이 곧장 가리키는 것. 닫히지 않은 것이면 까닭을 돌려준다. <paramref name="varies"/>는 실행마다 달라지는 것 가운데 곧장 쓰는 것이다.</summary>
-    string? Look(Node node, List<Node> next, Scan scan, out PropertyReach varies)
+    /// <summary>
+    /// 한 메서드나 형식이 곧장 가리키는 것. 닫히지 않은 것이면 까닭을 돌려준다. <paramref name="kinds"/>는 곧장 쓰는 것 가운데 시간이거나 실행마다 달라지거나 함께 쓰는 것이다.
+    /// </summary>
+    string? Look(Node node, List<Node> next, Scan scan, out PropertyReach kinds)
     {
         var (code, reader) = (node.Code, node.Code.Reader);
-        varies = PropertyReach.None;
+        kinds = PropertyReach.None;
         if (node.Handle.Kind == HandleKind.TypeDefinition)
         {
             var type = reader.GetTypeDefinition((TypeDefinitionHandle)node.Handle);
@@ -577,7 +582,7 @@ internal sealed class ClosedCode : IDisposable
             foreach (var above in type.GetInterfaceImplementations().Select(i => reader.GetInterfaceImplementation(i).Interface).Append(type.BaseType))
                 if (!above.IsNil && Touch(code, above, next) is { } wrong) return wrong;
             // 종료자는 언제 돌지 모른다.
-            if (type.GetMethods().Any(m => reader.StringComparer.Equals(reader.GetMethodDefinition(m).Name, "Finalize"))) varies = PropertyReach.Timed;
+            if (type.GetMethods().Any(m => reader.StringComparer.Equals(reader.GetMethodDefinition(m).Name, "Finalize"))) kinds = PropertyReach.Timed;
             // 그 어셈블리의 모듈 초기화도 돈다.
             var module = MetadataTokens.TypeDefinitionHandle(1);
             if (reader.GetTypeDefinition(module).GetMethods().Count > 0 && node.Handle != (EntityHandle)module) next.Add(new(code, module));
@@ -593,7 +598,7 @@ internal sealed class ClosedCode : IDisposable
             // 대리자의 Invoke처럼 런타임이 채우는 것.
             if (method.RelativeVirtualAddress == 0 && (method.ImplAttributes & MethodImplAttributes.CodeTypeMask) == MethodImplAttributes.Runtime) return null;
             // 네이티브 코드로는 무엇이든 알 수 있다. 시간도 그렇다.
-            varies = PropertyReach.Timed;
+            kinds = PropertyReach.Timed;
             return "has no IL body" + Here();
         }
 
@@ -605,12 +610,14 @@ internal sealed class ClosedCode : IDisposable
             var operation = il[at++] is 0xFE ? 0xFE00 | il[at++] : il[at - 1];
             if (operation == 0x29 && scan == Scan.Reachable) return "calls through a function pointer" + Here();
             // 비우지 않은 스택의 메모리
-            if (operation == 0xFE0F && !body.LocalVariablesInitialized && varies == PropertyReach.None) varies = PropertyReach.Varies;
+            if (operation == 0xFE0F && !body.LocalVariablesInitialized) kinds |= PropertyReach.Varies;
             if (IsToken(operation))
             {
                 var token = BitConverter.ToInt32(il, at);
                 if (Follow(code, token, next, scan) is { } wrong && scan == Scan.Reachable) return wrong + Here();
-                if (varies != PropertyReach.Timed && VariesAt(code, token, hashes, scan) is not PropertyReach.None and var one) varies = one;
+                kinds |= VariesAt(code, token, hashes, scan);
+                // ldsfld, ldsflda, stsfld
+                if (operation is 0x7E or 0x7F or 0x80 && scan == Scan.Reachable && IsShared(code, token)) kinds |= PropertyReach.Shares;
             }
 
             at += SizeOf(il, at, operation);
@@ -663,7 +670,7 @@ internal sealed class ClosedCode : IDisposable
 
     PropertyReach VariesAt(Code code, int token, bool hashes, Scan scan)
     {
-        if (kinds.TryGetValue((code, token, hashes, scan), out var before)) return before;
+        if (kindsAt.TryGetValue((code, token, hashes, scan), out var before)) return before;
         var reader = code.Reader;
         var handle = MetadataTokens.EntityHandle(token);
         if (handle.Kind == HandleKind.MethodSpecification) handle = reader.GetMethodSpecification((MethodSpecificationHandle)handle).Method;
@@ -676,7 +683,32 @@ internal sealed class ClosedCode : IDisposable
             if (kind == PropertyReach.None && scan == Scan.Own && (found is { } other ? !IsOwn(other.Code) && !products.Contains(other.Code.Name) : Closed.TellsTime(reader, (TypeReferenceHandle)parent)) && HasTime(reader, member)) kind = PropertyReach.Timed;
         }
 
-        return kinds[(code, token, hashes, scan)] = kind;
+        return kindsAt[(code, token, hashes, scan)] = kind;
+    }
+
+    /// <summary>바뀔 수 있는 정적 필드인가. .NET이 내놓은 정적 필드는 모두 읽기 전용이다.</summary>
+    bool IsShared(Code code, int token)
+    {
+        if (!sharedAt.TryGetValue((code, token), out var known)) sharedAt[(code, token)] = known = IsShared(code, MetadataTokens.EntityHandle(token));
+        return known;
+    }
+
+    bool IsShared(Code code, EntityHandle handle)
+    {
+        var reader = code.Reader;
+        if (handle.Kind == HandleKind.FieldDefinition) return SharedFields.IsShared(reader, reader.GetFieldDefinition((FieldDefinitionHandle)handle), Find);
+        if (handle.Kind != HandleKind.MemberReference) return true;
+        var member = reader.GetMemberReference((MemberReferenceHandle)handle);
+        if (ParentOf(reader, member) is not { } parent || Find(reader, parent) is not var (other, type)) return false;
+        var name = reader.GetString(member.Name);
+        return other.GetTypeDefinition(type).GetFields().Select(other.GetFieldDefinition).FirstOrDefault(f => other.StringComparer.Equals(f.Name, name)) is { Name.IsNil: false } field && SharedFields.IsShared(other, field, Find);
+    }
+
+    /// <summary>우리가 보는 어셈블리의 형식이면 그 정의.</summary>
+    (MetadataReader Reader, TypeDefinitionHandle Type)? Find(MetadataReader reader, EntityHandle type)
+    {
+        if (type.Kind == HandleKind.TypeDefinition) return (reader, (TypeDefinitionHandle)type);
+        return type.Kind == HandleKind.TypeReference && codes.Values.FirstOrDefault(c => c?.Reader == reader) is { } code && Resolve(code, (TypeReferenceHandle)type) is { } found ? (found.Code.Reader, (TypeDefinitionHandle)found.Handle) : null;
     }
 
     /// <summary>시각이나 시간의 길이를 주고받는 메서드인가.</summary>

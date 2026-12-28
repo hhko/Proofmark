@@ -3,12 +3,18 @@ using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
+using System.Runtime.Loader;
 
 namespace Proofmark;
 
 /// <summary>
 /// 제품 메서드마다 원래 본문과 stub 가운데 무엇을 돌릴지 정한다(#268, #275). CLI가 stub을 넣은 제품 어셈블리에는 원래 본문도 남아 있고, 메서드가 시작할 때마다 여기에 묻는다. 그래서 한 프로세스에서
-/// 틀린 코드(<see cref="WrongCode"/>)를 바꾸어 가며 돌리고, 마지막에 원래 코드로 되돌려 견줄 수 있다. 상태는 프로세스에 하나이고, 차례는 <see cref="Judge"/>가 정한다.
+/// 틀린 코드(<see cref="WrongCode"/>)를 바꾸어 가며 돌리고, 원래 코드와 견줄 수 있다. 상태는 프로세스에 하나이고, 차례는 <see cref="Judge"/>가 정한다. 답하는 법은 둘이다.
+/// <list type="bullet">
+/// <item>온 프로그램이 틀렸다(<see cref="Use"/>): 누가 부르든 그 메서드는 틀리다.</item>
+/// <item>견주는 때(<see cref="Pair"/>): 준비, 보통의 테스트, 정적 생성자는 늘 원래 코드이고, 틀린 토막을 도는 property의 사례가 부르는 것만 틀리다. 사례에서 떨어져 나간 흐름(웹 서버가 처리하는 요청)은
+/// 지금 차례인 property의 것으로 본다.</item>
+/// </list>
 /// </summary>
 [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = StubRun.NotTrimmed)]
 [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = StubRun.NotTrimmed)]
@@ -48,9 +54,27 @@ internal static class BodySwitch
     static readonly Dictionary<string, Table> Tables = [with(StringComparer.Ordinal)];
     static readonly string Shared = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
     static readonly AsyncLocal<bool> Rooted = new(), Answering = new();
+    static readonly Dictionary<(WrongCode Code, int Way), byte[][]> Made = [];
     static int mode = ResultFormat.ModeOriginal;
-    static volatile bool looks = true;
+    static volatile bool looks = true, paired;
+    static volatile PropertySight? holder;
+    static List<(string Assembly, int Row)>? throughs;
     static WrongCode? worn;
+
+    /// <summary>
+    /// 견주는 때의 차례. 정적 상태나 바깥을 함께 쓰는 property는 한 번에 하나만 돈다: 이웃이 하던 일의 도중을 보지 않고, 떨어져 나간 흐름의 주인을 안다.
+    /// </summary>
+    public static SemaphoreSlim Stage { get; } = new(1);
+
+    /// <summary>지금 차례인 property.</summary>
+    public static PropertySight? Holder
+    {
+        get => holder;
+        set => holder = value;
+    }
+
+    /// <summary>견주는 때인가.</summary>
+    public static bool IsPaired => paired;
 
     /// <summary>답만 바꾸는 메서드의 원래 본문이 끝났다.</summary>
     static readonly Action<int> Leave = static _ => Answering.Value = false;
@@ -68,8 +92,6 @@ internal static class BodySwitch
     /// </summary>
     public static void Watch()
     {
-        // 앱의 시작점에서 이어진 흐름의 표시다. 웹 서버는 요청을 이 흐름에서 떼어 돌린다.
-        Rooted.Value = true;
         Statics.Watch();
         AppContext.SetData(ResultFormat.SwitchKey, (Action<object>)(static type => Add((Type)type)));
         Use(WrongCode.First, ResultFormat.WayBlank);
@@ -107,24 +129,77 @@ internal static class BodySwitch
     /// </summary>
     public static void Use(WrongCode? code, int way)
     {
+        // 앱의 시작점에서 이어진 흐름의 표시다. 웹 서버는 요청을 이 흐름에서 떼어 돌린다. 앱이 스스로 프로세스를 끝내면 그 뒤로는 다른 흐름에서 앱을 다시 돌리므로, 부를 때마다 새로 표시한다.
+        Rooted.Value = true;
+        paired = false;
         if (code is not null)
         {
+            var ways = WaysOf(code, way);
             foreach (var name in StubPlan.Current!.Products.Keys)
             {
                 var table = TableOf(name);
-                var ways = new byte[table.Ways.Length];
-                for (var row = 1; row < ways.Length; row++) ways[row] = code.Has(name, row) ? (byte)way : (byte)ResultFormat.WayOriginal;
-                table.Ways = ways;
+                table.Ways = ways[table.Index];
             }
         }
 
+        SetMode(code is null ? ResultFormat.ModeOriginal : ResultFormat.ModeAsk);
+        Renew(way == ResultFormat.WayKept ? null : code);
+    }
+
+    /// <summary>이제부터 견준다. 틀린 토막을 도는 property가 없는 동안은 모두 원래 코드다.</summary>
+    public static void Pair()
+    {
+        Use(null, ResultFormat.WayOriginal);
+        paired = true;
+    }
+
+    /// <summary>
+    /// 견주는 때에 그 property의 다음 사례가 만날 코드. <paramref name="code"/>가 없으면 원래 코드다. <paramref name="staged"/>면 그 property의 차례이므로 떨어져 나간 흐름과 패키지가 담아 둔 답도
+    /// 함께 바꾼다.
+    /// </summary>
+    public static void Wear(PropertySight sight, WrongCode? code, int way, bool staged)
+    {
+        sight.Ways = code is null ? null : WaysOf(code, way);
+        if (!staged) return;
+        SetMode(code is null ? ResultFormat.ModeOriginal : ResultFormat.ModeAsk);
+        Renew(way == ResultFormat.WayKept ? null : code);
+    }
+
+    /// <summary>견주는 때에, 나란히 도는 property들이 저마다 제 코드를 만나게 한다. 돌려준 것을 버리면 모두 원래 코드로 돌아간다.</summary>
+    public static IDisposable? Share()
+    {
+        if (!paired) return null;
+        SetMode(ResultFormat.ModeAsk);
+        return new Sharing();
+    }
+
+    /// <summary>제품 어셈블리마다 그 메서드들이 할 일. 차례는 <see cref="Table.Index"/>다.</summary>
+    static byte[][] WaysOf(WrongCode code, int way)
+    {
+        lock (Made)
+        {
+            if (Made.TryGetValue((code, way), out var known)) return known;
+            List<Table> tables = [.. StubPlan.Current!.Products.Keys.Select(TableOf)];
+            var ways = new byte[tables.Max(static t => (int?)t.Index) + 1 ?? 0][];
+            foreach (var table in tables)
+            {
+                var own = new byte[table.Ways.Length];
+                for (var row = 1; row < own.Length; row++) own[row] = code.Has(table.Name, row) ? (byte)way : (byte)ResultFormat.WayOriginal;
+                ways[table.Index] = own;
+            }
+
+            return Made[(code, way)] = ways;
+        }
+    }
+
+    static void SetMode(int value)
+    {
         lock (Gate)
         {
-            mode = code is null ? ResultFormat.ModeOriginal : ResultFormat.ModeAsk;
+            if (mode == value) return;
+            mode = value;
             foreach (var field in Modes) field.SetValue(null, mode);
         }
-
-        Renew(way == ResultFormat.WayKept ? null : code);
     }
 
     /// <summary>패키지를 거쳐 불리는 메서드의 본문이 달라졌으면, 패키지가 담아 둔 답은 앞 프로그램의 것이다.</summary>
@@ -132,7 +207,7 @@ internal static class BodySwitch
     {
         var before = worn;
         worn = code;
-        if (!PackageCaches.Any || Where((t, row) => (t.Packages[row] & Through) != 0 && (before?.Has(t.Name, row) == true) != (code?.Has(t.Name, row) == true)).Count == 0) return;
+        if (before == code || !PackageCaches.Any || !(throughs ?? Throughs).Exists(at => (before?.Has(at.Assembly, at.Row) == true) != (code?.Has(at.Assembly, at.Row) == true))) return;
         PackageCaches.Clear();
         Statics.Initialize(Products.Append(Assembly.GetEntryAssembly()).OfType<Assembly>().Distinct());
     }
@@ -141,11 +216,21 @@ internal static class BodySwitch
     static int Enter(Table table, int row)
     {
         var way = WayOf(table, row);
-        if (way is not (ResultFormat.WayKept or ResultFormat.WaySwapped)) return way;
-        // 답만 바꾸는 메서드의 본문이 다시 부르는 것은 원래대로다. 바깥의 답이 어차피 바뀐다.
-        if (Answering.Value) return ResultFormat.WayOriginal;
-        Answering.Value = true;
+        if (way is ResultFormat.WayKept or ResultFormat.WaySwapped)
+        {
+            // 답만 바꾸는 메서드의 본문이 다시 부르는 것은 원래대로다. 바깥의 답이 어차피 바뀐다.
+            if (Answering.Value) return ResultFormat.WayOriginal;
+            Answering.Value = true;
+        }
+
+        if (way is ResultFormat.WaySwapped or ResultFormat.WayBlank) Answered();
         return way;
+    }
+
+    /// <summary>틀린 답을 준다. 그러고도 통과하면 그 property는 답을 보지 않는다(<see cref="PropertySight.IsAnswered"/>).</summary>
+    static void Answered()
+    {
+        if (paired && Asking is { } sight) sight.IsAnswered = true;
     }
 
     /// <summary>답이 없는 메서드가 시작한다. 답만 바꾸는 것은 아무 일도 하지 않는 것이고, 그 대조군은 원래 본문이다.</summary>
@@ -157,10 +242,31 @@ internal static class BodySwitch
     };
 
     /// <summary>답만 바꿀 수 없는 메서드(인터페이스의 정적 가상 메서드)가 시작한다. 답만 바꿀 차례에는 원래대로이므로, 시간을 보는 property는 그것으로 증명되지 않는다.</summary>
-    static int EnterWhole(Table table, int row) => WayOf(table, row) == ResultFormat.WayBlank ? ResultFormat.WayBlank : ResultFormat.WayOriginal;
+    static int EnterWhole(Table table, int row)
+    {
+        if (WayOf(table, row) != ResultFormat.WayBlank) return ResultFormat.WayOriginal;
+        Answered();
+        return ResultFormat.WayBlank;
+    }
+
+    /// <summary>
+    /// 견주는 때에 이 호출이 딸린 property. 앱의 시작점에서 이어진 흐름(픽스처, 보통의 테스트)과 정적 생성자는 어느 것의 것도 아니다. 거기서 떨어져 나간 흐름은 지금 차례인 것의 것이다.
+    /// </summary>
+    static PropertySight? Asking => Statics.IsRunning ? null : StubRun.Sight ?? (Rooted.Value ? null : holder);
 
     static int WayOf(Table table, int row)
     {
+        if (paired)
+        {
+            if (Asking is not { Ways: { } own } sight || table.Index >= own.Length) return ResultFormat.WayOriginal;
+            int given = own[table.Index][row];
+            if (given == ResultFormat.WayOriginal) return given;
+            // 준비가 온전하면 처음에는 끝나던 반복도 끝나지 않을 수 있다.
+            sight.Call(table.Name, row);
+            RuntimeHelpers.EnsureSufficientExecutionStack();
+            return given;
+        }
+
         int way = table.Ways[row];
         if (looks) Look(table, row, way is ResultFormat.WaySwapped or ResultFormat.WayBlank);
         // 틀린 답 때문에 끝나지 않는 재귀는 프로세스를 죽인다. 그 전에 예외로 끊는다.
@@ -270,6 +376,24 @@ internal static class BodySwitch
     /// <summary>지금까지 불린 횟수(<see cref="MostLooks"/>까지). 끝나지 않는 반복을 도는 메서드는 많이 불린다.</summary>
     public static int CallsOf((string Assembly, int Row) method) => TableOf(method.Assembly).Looks[method.Row];
 
+    /// <summary>패키지를 거쳐 불리는 메서드.</summary>
+    static List<(string Assembly, int Row)> Throughs => Where(static (t, row) => (t.Packages[row] & Through) != 0);
+
     /// <summary>시험할 틀린 코드를 다 정했다. 더 보지 않는다.</summary>
-    public static void Settle() => looks = false;
+    public static void Settle()
+    {
+        looks = false;
+        throughs = Throughs;
+    }
+
+    /// <summary>새 문맥에 불러왔던 앱의 어셈블리를 더 돌리지 않는다.</summary>
+    public static void Drop(AssemblyLoadContext world)
+    {
+        lock (Gate) Modes.RemoveAll(field => AssemblyLoadContext.GetLoadContext(field.Module.Assembly) == world);
+    }
+
+    sealed class Sharing : IDisposable
+    {
+        public void Dispose() => SetMode(ResultFormat.ModeOriginal);
+    }
 }

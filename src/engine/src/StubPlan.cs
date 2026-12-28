@@ -24,6 +24,9 @@ internal enum PropertyReach
 
     /// <summary>돌 때마다 다른 값(난수, 시각, 해시, 주소)을 볼 수 있다. 제품과 상관없이 가끔 실패할 수 있다.</summary>
     Varies = 8,
+
+    /// <summary>바뀔 수 있는 정적 상태에 닿는다. 다른 property와 나란히 돌면 서로를 볼 수 있다.</summary>
+    Shares = 16,
 }
 
 /// <summary>제품 어셈블리 하나의 메서드 수와, 값이 아니라 물건(서비스 모음, DB 문맥, 호스트)을 돌려주는 메서드들. 메서드는 MethodDef의 행 번호다.</summary>
@@ -38,14 +41,13 @@ internal sealed record PlannedProperty(string? Id, string Assembly, int Token, P
 /// <summary>
 /// stub 호스트 하나가 할 일. CLI가 호스트마다 파일 하나로 주고(<see cref="ResultFormat.StubPlanVariable"/>), 엔진은 이것이 있을 때만 property를 틀린 코드와 원래 코드에서 번갈아 돌려 견준다.
 /// </summary>
-/// <param name="Flip">되풀이를 틀린 코드에서 원래 코드로 바꾸는 자리를 정하는 수. 호스트마다 다르다.</param>
 /// <param name="Single">property를 하나씩만 돌리는가. 여럿이 함께 돌다 호스트가 죽어, 어느 것 때문인지 모를 때다.</param>
 /// <param name="Only">돌릴 property. 구현의 결과를 아직 모르면 null이고 모두 돌린다.</param>
 /// <param name="Without">돌리지 않을 property. 앞의 호스트를 죽인 것이다.</param>
 /// <param name="Products">제품 어셈블리의 이름마다 그 메서드들.</param>
 /// <param name="Properties">앱이 불러올 수 있는 어셈블리들의 property.</param>
 internal sealed record StubPlan(
-    int Flip, bool Single, IReadOnlyCollection<string>? Only, IReadOnlyCollection<string> Without, IReadOnlyDictionary<string, PlannedProduct> Products, IReadOnlyList<PlannedProperty> Properties)
+    bool Single, IReadOnlyCollection<string>? Only, IReadOnlyCollection<string> Without, IReadOnlyDictionary<string, PlannedProduct> Products, IReadOnlyList<PlannedProperty> Properties)
 {
 #if !PROOFMARK_CLI
     /// <summary>이 호스트의 계획. 구현 실행과, 엔진만 stub의 이름을 받은 실행에는 없다.</summary>
@@ -55,16 +57,16 @@ internal sealed record StubPlan(
         .ToDictionary(static g => g.Key, static g => g.First().Reach, StringComparer.Ordinal);
 
     /// <summary>
-    /// 그 property의 코드가 닿을 수 있는 것. CLI가 알아보지 못한 것은 시간을 볼 수 있고 실행마다 달라지는 것으로 본다. 그 반대로 보면 시간만 보는 약한 property가 증명된다.
+    /// 그 property의 코드가 닿을 수 있는 것. CLI가 알아보지 못한 것은 시간을 볼 수 있고, 실행마다 달라지고, 남과 함께 쓰는 것으로 본다. 그 반대로 보면 시간만 보는 약한 property가 증명된다.
     /// </summary>
-    public PropertyReach ReachOf(string id) => reaches.GetValueOrDefault(id, PropertyReach.Timed | PropertyReach.Varies);
+    public PropertyReach ReachOf(string id) => reaches.GetValueOrDefault(id, PropertyReach.Timed | PropertyReach.Varies | PropertyReach.Shares);
 #endif
 
     public static StubPlan Read(ReadOnlyMemory<byte> json)
     {
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
-        return new(root.GetProperty("flip").GetInt32(), root.GetProperty("single").GetBoolean(), root.TryGetProperty("only", out var only) ? Texts(only) : null, Texts(root.GetProperty("without")),
+        return new(root.GetProperty("single").GetBoolean(), root.TryGetProperty("only", out var only) ? Texts(only) : null, Texts(root.GetProperty("without")),
             root.GetProperty("products").EnumerateObject().ToDictionary(static p => p.Name, static p => new PlannedProduct(p.Value.GetProperty("methods").GetInt32(), Rows(p.Value.GetProperty("objects"))), StringComparer.Ordinal),
             [.. root.GetProperty("properties").EnumerateArray().Select(static p => new PlannedProperty(
                 p.TryGetProperty("id", out var id) ? id.GetString() : null, p.GetProperty("assembly").GetString()!, p.GetProperty("token").GetInt32(), (PropertyReach)p.GetProperty("reach").GetInt32(),
@@ -79,7 +81,6 @@ internal sealed record StubPlan(
     {
         using var writer = new Utf8JsonWriter(to);
         writer.WriteStartObject();
-        writer.WriteNumber("flip", Flip);
         writer.WriteBoolean("single", Single);
         if (Only is not null) Texts("only", Only);
         Texts("without", Without);

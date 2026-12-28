@@ -14,15 +14,15 @@ namespace Proofmark;
 [UnconditionalSuppressMessage("SingleFile", "IL3000", Justification = StubRun.NotTrimmed)]
 internal static class DirectCalls
 {
-    /// <summary>이 어셈블리에서 바로 불러도 되는 property와, 그 메서드를 처음부터 부르는 것.</summary>
-    public static IEnumerable<(string Id, Action Call)> In(Assembly test)
+    /// <summary>이 어셈블리에서 바로 불러도 되는 property와, 그 메서드를 처음부터 부르는 것. <paramref name="only"/>를 주면 그것만이다.</summary>
+    public static IEnumerable<(string Id, Action Call)> In(Assembly test, string? only = null)
     {
         RuntimeHelpers.RunModuleConstructor(test.ManifestModule.ModuleHandle);
         if (PropertyRegistry.Owner(test) is not { } owner) return [];
         // 만들어진 등록부의 ID와 CLI가 메타데이터에서 읽은 ID가 같을 때만 부른다.
         HashSet<string> ids = [with(StringComparer.Ordinal), .. PropertyRegistry.IdsOf(owner)];
         var name = test.GetName().Name;
-        return StubPlan.Current!.Properties.Where(p => p is { Id: { } id } && p.Assembly == name && p.Reach.HasFlag(PropertyReach.Direct) && ids.Contains(id) && !StubRun.IsLeftOut(id))
+        return StubPlan.Current!.Properties.Where(p => p is { Id: { } id } && p.Assembly == name && (only is null || id == only) && p.Reach.HasFlag(PropertyReach.Direct) && ids.Contains(id) && !StubRun.IsLeftOut(id))
             .Select(p => (Id: p.Id!, Method: MethodOf(test.ManifestModule, p))).Where(static p => p.Method is not null).Select(static p => (p.Id, (Action)(() => Call(p.Method!))));
     }
 
@@ -53,14 +53,22 @@ internal static class DirectCalls
     }
 
     /// <summary>
-    /// 앱의 어셈블리를 새로 불러온 문맥에서 부르는 것. 정적 상태가 모두 새것이다. 엔진과 테스트 프레임워크와 .NET은 프로세스에 하나다: 닫힌 property(<see cref="PropertyReach.Closed"/>)는 그것들의
-    /// 상태를 바꾸지 않는다.
+    /// 앱의 어셈블리를 새로 불러온 문맥에서 그 property를 부르는 것. 정적 상태가 모두 새것이다. 엔진과 테스트 프레임워크와 .NET은 프로세스에 하나다: 닫힌 property(<see cref="PropertyReach.Closed"/>)는
+    /// 그것들의 상태를 바꾸지 않는다. 다 불렀으면 돌려준 것을 버린다.
     /// </summary>
-    public static IReadOnlyDictionary<string, Action> InWorld(Assembly test) =>
-        In(new World(Path.GetDirectoryName(test.Location)!).LoadFromAssemblyName(new(test.GetName().Name!))).ToDictionary(static p => p.Id, static p => p.Call, StringComparer.Ordinal);
-
-    sealed class World(string folder) : AssemblyLoadContext("world")
+    public static IDisposable InWorld(Assembly test, string id, out Action? call)
     {
+        World world = new(Path.GetDirectoryName(test.Location)!);
+        call = In(world.LoadFromAssemblyName(new(test.GetName().Name!)), id).Select(static p => p.Call).FirstOrDefault();
+        return world;
+    }
+
+    sealed class World(string folder) : AssemblyLoadContext("world"), IDisposable
+    {
+        /// <summary>여기에 불러온 제품에는 더 알리지 않는다.</summary>
+        public void Dispose() => BodySwitch.Drop(this);
+
+
         protected override Assembly? Load(AssemblyName name) =>
             name.Name is not { } own || own == "Proofmark" || IsFramework(own) || Path.Combine(folder, own + ".dll") is not { } file || !File.Exists(file) ? null : LoadFromAssemblyPath(file);
     }

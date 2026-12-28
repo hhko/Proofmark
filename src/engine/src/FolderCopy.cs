@@ -12,6 +12,18 @@ internal static class FolderCopy
 {
     static readonly EnumerationOptions All = new() { AttributesToSkip = 0, IgnoreInaccessible = false };
 
+    /// <summary>SQLite가 DB의 이름에 붙여 쓰는 파일들. DB와 함께 간다: 따로 떼면 DB의 내용이 달라지거나 깨진다.</summary>
+    public static readonly string[] SqliteParts = ["-journal", "-wal", "-shm"];
+
+    /// <summary>
+    /// 그 시각(UTC) 뒤에 생긴 것인가. 구현 실행이 시작된 뒤에 생긴 것에는 구현의 답이 들어 있을 수 있어, stub의 사본에 넣지 않는다. 처음부터 없던 것이므로 구현이 처음 돈 때와 같은 상태다.
+    /// </summary>
+    public static bool IsBornSince(FileSystemInfo entry, DateTime time)
+    {
+        if (entry is FileInfo && Array.Find(SqliteParts, part => entry.Name.EndsWith(part, StringComparison.Ordinal)) is { } end && new FileInfo(entry.FullName[..^end.Length]) is { Exists: true } database) return IsBornSince(database, time);
+        return (OperatingSystem.IsLinux() ? LinuxFile.Born(entry.FullName) : entry.CreationTimeUtc) >= time;
+    }
+
     /// <summary>통째로 베낀다. 시각과 속성도 따라간다.</summary>
     public static void Make(string from, string to)
     {
@@ -29,16 +41,16 @@ internal static class FolderCopy
 
     /// <summary>
     /// 다른 프로그램이 쓰고 있을 수 있는 폴더를 베낀다. 모두 베낀 뒤에 원본을 처음부터 다시 읽어 바이트까지 견주고, 다르면 던진다. 같으면 모든 파일이 한때 함께 그 내용이었다(DB와 그 -wal도). 시각은 믿을 수 없다: Windows는 열어 둔 파일의 고친 시각을 늦게
-    /// 적는다. SQLite의 -shm은 뺀다: 여러 프로세스가 나눠 쓰는 메모리라 읽기만 해도 바뀌고, 처음 여는 연결이 다시 만든다.
+    /// 적는다. SQLite의 -shm은 뺀다: 여러 프로세스가 나눠 쓰는 메모리라 읽기만 해도 바뀌고, 처음 여는 연결이 다시 만든다. <paramref name="since"/> 뒤에 생긴 것도 뺀다(<see cref="IsBornSince"/>).
     /// </summary>
-    public static void MakeStable(string from, string to)
+    public static void MakeStable(string from, string to, DateTime since)
     {
-        var before = List(from);
+        var before = List(from, since);
         Directory.CreateDirectory(to);
         foreach (var (name, isFolder) in before)
             if (isFolder) Directory.CreateDirectory(Path.Combine(to, name));
         Parallel.ForEach(before.Where(entry => !entry.IsFolder), entry => CopyShared(Path.Combine(from, entry.Name), Path.Combine(to, entry.Name)));
-        if (!List(from).SequenceEqual(before) || before.AsParallel().Any(entry => !entry.IsFolder && !IsSame(Path.Combine(from, entry.Name), Path.Combine(to, entry.Name))))
+        if (!List(from, since).SequenceEqual(before) || before.AsParallel().Any(entry => !entry.IsFolder && !IsSame(Path.Combine(from, entry.Name), Path.Combine(to, entry.Name))))
             throw new IOException("another program changed it while it was being copied.");
         // 안의 것을 놓을 때마다 바뀌므로 끝에, 안쪽부터.
         foreach (var name in before.Where(entry => entry.IsFolder).Select(entry => entry.Name).OrderByDescending(name => name.Length).Append(""))
@@ -47,13 +59,14 @@ internal static class FolderCopy
             Directory.SetLastWriteTimeUtc(Path.Combine(to, name), Directory.GetLastWriteTimeUtc(Path.Combine(from, name)));
         }
 
-        static List<(string Name, bool IsFolder)> List(string root)
+        static List<(string Name, bool IsFolder)> List(string root, DateTime since)
         {
             List<(string, bool)> found = [];
             void Walk(DirectoryInfo folder)
             {
                 foreach (var entry in folder.EnumerateFileSystemInfos("*", All))
                 {
+                    if (IsBornSince(entry, since)) continue;
                     if (entry.LinkTarget is not null) throw new IOException($"it holds a link, {entry.FullName}.");
                     if (entry.Name.EndsWith("-shm", StringComparison.Ordinal) && File.Exists(entry.FullName[..^4])) continue;
                     found.Add((Path.GetRelativePath(root, entry.FullName), entry is DirectoryInfo));

@@ -53,15 +53,16 @@ internal static class Judge
     {
         visit = null;
         if (judgement is not { } now || now.IsFresh(id)) return false;
-        visit = now.Arrive(id);
+        // 되풀이하는 사례 안에서 부른 검사는 돌리지 않는다. 바깥 것이 차례를 가지고 있다.
+        visit = StubRun.Sight is null ? now.Arrive(id) : null;
         return true;
     }
 
     /// <summary>
     /// 틀린 코드에서 실패했다. 한 틀린 코드에서 여러 번 실패하면(프레임워크가 되풀이함) 처음 것만 견준다.
     /// <para>
-    /// 픽스처가 있어 바로 부를 수 없는 것은, 픽스처가 살아 있는 지금 틀린 코드에서 되풀이한다. 그러면 앱은 원래 코드에서 한 번만 더 돌면 된다. 그럴 것이면 그 자리를 준다. 시간을 볼 수 있는 것은 나중에, 답만
-    /// 바꾼 코드로 되풀이한다.
+    /// 늘 그렇게 실패하는지는 픽스처가 살아 있는 지금 바로 되풀이해 본다. 그러면 앱을 원래 코드와 견줄 때 한 번만 더 돌면 된다. 그럴 것이면 그 자리를 준다. 두 가지는 나중에 한다: 이웃과 나누는 것이 없는 것은 앱이
+    /// 끝난 뒤 나란히, 시간을 볼 수 있는 것은 답만 바꾼 코드로.
     /// </para>
     /// </summary>
     public static Visit? Add(HeldFailure held)
@@ -72,17 +73,16 @@ internal static class Judge
             return null;
         }
 
-        if (!held.IsRefuted || (held.Reach & (PropertyReach.Direct | PropertyReach.Timed)) != 0) return null;
-        var count = Repeats.On(held);
-        held.Expect(off: false, count, Repeats.Luck(held, count), direct: false);
+        if (!held.IsRefuted || held.IsFree || held.IsTimed) return null;
+        held.Expect([Repeats.On(held)], staged: false);
         return held.Arrive();
     }
 
-    /// <summary>틀린 코드에서 통과했다.</summary>
-    public static void Add(PropertyRun run, PropertyResult passed)
+    /// <summary>틀린 코드에서 실패하지 않고 끝났다: 통과했거나, 모든 사례를 버려 검사한 것이 없다(<see cref="PropertyResult.Rejected"/>).</summary>
+    public static void Add(PropertyRun run, PropertyResult ended)
     {
         if (run.IsLate) run.Forget();
-        else Passes.Enqueue(new(run, passed, !Statics.IsBroken));
+        else Passes.Enqueue(new(run, ended, !Statics.IsBroken));
     }
 
     /// <summary>이 차례를 마치고, 방금 돈 틀린 코드에서 나온 것을 모두 꺼낸다. 프레임워크가 버린 검사가 아직 돌면 끝나기를 기다린다. 그 사례는 <see cref="Endless.First"/>에 끊긴다.</summary>

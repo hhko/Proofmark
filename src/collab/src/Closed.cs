@@ -54,7 +54,7 @@ internal static class Closed
     }
 
     /// <summary>
-    /// 같은 코드를 다시 돌려도 결과가 달라질 수 있는 멤버인가. <see cref="PropertyReach.Timed"/>는 시간이나 함께 도는 것에서 알 수 있는 것, <see cref="PropertyReach.Varies"/>는 난수와 해시처럼 시간은 아닌 것이다.
+    /// 같은 코드를 다시 돌려도 결과가 달라질 수 있거나, 나란히 도는 다른 property가 볼 수 있는 멤버인가. <see cref="PropertyReach.Timed"/>는 시간이나 함께 도는 것에서 알 수 있는 것, <see cref="PropertyReach.Varies"/>는 난수와 해시처럼 시간은 아닌 것이다. 잠들기만 하는 것(Thread.Sleep)은 들지 않는다: 잠든 시간은 시계나 다른 것과의 경주로만 드러나고, 그것은 따로 센다.
     /// 해시는 <c>GetHashCode</c>를 정의하는 데 쓰면 세지 않는다(<paramref name="hashes"/>): 그 값은 표를 찾는 데만 쓰이고, 표의 순서에 드러나는 형식은 따로 센다.
     /// </summary>
     public static PropertyReach Varies(MetadataReader reader, MemberReference member, TypeReferenceHandle parent, bool hashes)
@@ -68,7 +68,17 @@ internal static class Closed
             ("System.Diagnostics", "Stopwatch" or "Activity" or "ActivitySource", _) => PropertyReach.Timed,
             ("System", "DateTime" or "DateTimeOffset", "get_Now" or "get_UtcNow" or "get_Today") => PropertyReach.Timed,
             ("System", "TimeProvider" or "GC" or "WeakReference" or "WeakReference`1" or "Progress`1", _) => PropertyReach.Timed,
-            ("System", "Environment", "get_TickCount" or "get_TickCount64" or "get_CurrentManagedThreadId") => PropertyReach.Timed,
+            ("System", "Environment", "get_TickCount" or "get_TickCount64" or "get_CurrentManagedThreadId" or "get_CpuUsage") => PropertyReach.Timed,
+            // 쓴 CPU 시간과 메모리
+            ("System", "AppDomain", "get_MonitoringTotalProcessorTime" or "get_MonitoringTotalAllocatedMemorySize" or "get_MonitoringSurvivedMemorySize") => PropertyReach.Timed,
+            ("System.Diagnostics", "Process" or "PerformanceCounter", _) or ("System.Timers", _, _) => PropertyReach.Timed,
+            // 때가 되면 돌아오거나 알리는 것
+            ("System.Net.Sockets", "Socket", "Poll" or "Select") or ("System.Net.NetworkInformation", "Ping", _) or ("System.IO", "FileSystemWatcher", _) => PropertyReach.Timed,
+            // 출력을 바꿔치기하면 나란히 도는 것의 글까지 거기로 간다.
+            ("System", "Console", _) => PropertyReach.Shares,
+            ("System.Threading", "Thread", "Sleep") => PropertyReach.None,
+            // 여럿을 함께 기다리면 깨어나는 차례가 그때그때 다르다.
+            ("System.Threading.Tasks", "Task", "Delay") => PropertyReach.Varies,
             ("System", "Random", ".ctor") when Empty() => PropertyReach.Varies,
             ("System", "Random", "get_Shared") => PropertyReach.Varies,
             ("System", "Guid", "NewGuid" or "CreateVersion7") => PropertyReach.Varies,

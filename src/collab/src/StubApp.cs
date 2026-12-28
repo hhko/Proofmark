@@ -47,10 +47,9 @@ internal sealed class StubApp : IDisposable
     readonly AppImage?[] images = new AppImage?[Images.Length];
     readonly ConcurrentDictionary<string, (CodeLock Lock, FileStream Owner)> copies = [with(StringComparer.Ordinal)];
     readonly ConcurrentQueue<Task> deleting = [];
-    readonly string notProduct;
 
     /// <summary>제품 말고 사본에 있어야 할 것과, 그 가운데 출력 폴더의 것과 다른 것.</summary>
-    AppImage.Content common = new(new Dictionary<string, AppImage.Part>(), new HashSet<string>());
+    AppImage.Content common = new((Dictionary<string, AppImage.Part>)[with(AppImage.Names)], (HashSet<string>)[with(AppImage.Names)]);
     KeyValuePair<string, AppImage.Part>[] rest = [];
 
     /// <summary>stub마다, 사본에 놓을 제품.</summary>
@@ -66,7 +65,8 @@ internal sealed class StubApp : IDisposable
         (tools, drivers) = TestTools.In(host.Folder, host.App);
         (projects, var files) = ProductAssemblies.Projects(host.Folder, host.App, tools, build);
         (product, var unfit) = ProductAssemblies.Of(host.Folder, host.App, projects, tools);
-        notProduct = string.Join("; ", files.Concat(unfit));
+        string[] why = [.. files, .. unfit];
+        WhyNoStub = product.Count > 0 ? $"no method in {string.Join(", ", product.Select(static p => p.File))} has a body that a stub can change" : why.Length > 0 ? string.Join("; ", why) : "it references no project";
         others = Others();
         frameworks = FrameworksOf(host);
         definitions = new([host.Folder, .. Definitions.Shared]);
@@ -84,7 +84,7 @@ internal sealed class StubApp : IDisposable
     public IReadOnlyList<EngineStub> Stubs { get; private set; } = [];
 
     /// <summary>stub이 없을 때, 그 까닭.</summary>
-    public string WhyNoStub => product.Count > 0 ? $"no method in {string.Join(", ", product.Select(p => p.File))} has a body that a stub can change" : notProduct.Length > 0 ? notProduct : "it references no project";
+    public string WhyNoStub { get; }
 
     public IReadOnlyDictionary<string, PlannedProduct> Products { get; private set; } = System.Collections.Frozen.FrozenDictionary<string, PlannedProduct>.Empty;
 
@@ -263,17 +263,20 @@ internal sealed class StubApp : IDisposable
         }
     }
 
-    /// <summary>출력 폴더에서 그대로 옮길 것. 결과를 쓰는 폴더와 링크는 뺀다.</summary>
+    /// <summary>
+    /// 출력 폴더에서 그대로 옮길 것. 결과를 쓰는 폴더와 링크는 뺀다. 구현 실행이 시작된 뒤에 생긴 것도 뺀다: 거기에 구현의 답이 들어 있으면, 그것과 견주기만 하는 약한 property가 틀린 코드에서 실패한다. 전부터 있던
+    /// 파일을 고친 것은 옮기고, 읽으면 엔진이 앞 실행의 흔적으로 센다(DiskTrace).
+    /// </summary>
     AppImage.Content Plain()
     {
         List<string> files = [];
         HashSet<string> folders = [with(AppImage.Names)], elsewhere = [with(StringComparer.OrdinalIgnoreCase), .. others, .. product.Select(static p => p.File), .. Hooks.Configs.Select(static c => c.Name)];
         void Collect(DirectoryInfo from)
         {
-            files.AddRange(from.EnumerateFiles().Select(file => Path.GetRelativePath(Host.Folder, file.FullName)).Where(name => !elsewhere.Contains(name)));
+            files.AddRange(from.EnumerateFiles().Where(file => !FolderCopy.IsBornSince(file, started)).Select(file => Path.GetRelativePath(Host.Folder, file.FullName)).Where(name => !elsewhere.Contains(name)));
             foreach (var child in from.EnumerateDirectories())
             {
-                if (child.Name is AppImage.Results or "proofmark" || child.LinkTarget is not null || string.Equals(child.FullName, results, StringComparison.OrdinalIgnoreCase)) continue;
+                if (child.Name is AppImage.Results or "proofmark" || child.LinkTarget is not null || string.Equals(child.FullName, results, StringComparison.OrdinalIgnoreCase) || FolderCopy.IsBornSince(child, started)) continue;
                 folders.Add(Path.GetRelativePath(Host.Folder, child.FullName));
                 Collect(child);
             }

@@ -9,7 +9,7 @@ namespace Proofmark;
 /// <list type="bullet">
 /// <item>이 명령의 구현 실행이 쓴 고정 경로: 아무것도 없는 데서 시작한다. 구현이 처음 돈 때의 상태이고, 앞 실행이 남긴 것이 판정에 닿지 않는다. 처음 닿을 때 찾는다(<see cref="Ask"/>). 쓴 것인지는 시각으로
 /// 안다. 전부터 있던 파일도 구현이 고쳤으면 보낸다: 빈 곳에서 원래 코드가 통과하면 옛 내용에 기대지 않는 것이고, 통과하지 못하면 거부로 세지 않는다. 고치지 않은 것은 막는다.</item>
-/// <item>테스트 프로젝트가 허락한 폴더(<see cref="StubAllowed"/>): 구현 실행이 끝난 뒤의 내용으로 시작한다. CLI가 한 번 베껴 둔 것을 호스트마다, 처음 닿을 때 다시 베낀다.</item>
+/// <item>테스트 프로젝트가 허락한 폴더(<see cref="StubAllowed"/>): 지금의 내용으로 시작한다. 구현 실행이 만든 파일은 뺀다. CLI가 한 번 베껴 둔 것을 호스트마다, 처음 닿을 때 다시 베낀다.</item>
 /// </list>
 /// CLI의 DiskProbe가 감싼 호출에 넘기는 경로를 바꾼다(<see cref="Redirect"/>). 감싸지 않은 ASP.NET Core에 보낸 것이 든 폴더를 넘기면, 보낸 것만 여기의 것이고 나머지는 원본으로 이어지는
 /// 폴더를 대신 넘긴다(<see cref="Hand"/>).
@@ -18,9 +18,6 @@ internal static class StubShadow
 {
     /// <summary>감싼 코드가 AppContext에서 이 이름으로 <c>Func&lt;object, object&gt;</c>를 찾는다.</summary>
     const string Key = "Proofmark.Path";
-
-    /// <summary>SQLite가 DB의 이름에 붙여 쓰는 파일들. DB와 함께 간다.</summary>
-    static readonly string[] Parts = ["-journal", "-wal", "-shm"];
 
     static readonly Lock Gate = new();
     static readonly HashSet<string> Used = [with(Paths)];
@@ -48,7 +45,7 @@ internal static class StubShadow
     /// <summary>보내는 경로 하나. <paramref name="Source"/>는 시작할 내용이 있는 곳이고, 없으면 비어 있다.</summary>
     sealed record Entry(string Path, string? Source)
     {
-        public bool Has(string path) => OutsideGuard.IsIn(path, Path) || (path.Length > Path.Length && OutsideGuard.IsIn(path[..Path.Length], Path) && Parts.Contains(path[Path.Length..]));
+        public bool Has(string path) => OutsideGuard.IsIn(path, Path) || (path.Length > Path.Length && OutsideGuard.IsIn(path[..Path.Length], Path) && FolderCopy.SqliteParts.Contains(path[Path.Length..]));
     }
 
     static StringComparer Paths => OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
@@ -259,7 +256,7 @@ internal static class StubShadow
         if (OutsideGuard.IsMine(path)) return null;
         if (StubAllowed.RootOf(path) is { } folder) return folder;
         if (!DiskTrace.IsWritten(path)) return null;
-        if (!Directory.Exists(path)) return Parts.All(part => !File.Exists(path + part) || DiskTrace.IsWritten(path + part)) ? path : null;
+        if (!Directory.Exists(path)) return FolderCopy.SqliteParts.All(part => !File.Exists(path + part) || DiskTrace.IsWritten(path + part)) ? path : null;
         if (DiskTrace.HoldsOutput(path) || StubAllowed.IsInside(path)) return null;
         return new DirectoryInfo(path).EnumerateFileSystemInfos("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0, IgnoreInaccessible = false })
             .All(entry => entry.LinkTarget is null && (entry is DirectoryInfo || DiskTrace.IsWritten(entry.FullName))) ? path : null;

@@ -136,13 +136,15 @@ public static class Prop
 
                 var unthrown = rejoin?.Invoke();
                 if (run.Settle(error ?? unthrown, watch, cancelled: false) is not { } failure) continue;
-                if (run.Held is { } held && Judge.Add(held) is { } here)
+                if (run.Held is not { } held) throw failure;
+                if (Judge.Add(held) is { } here)
                 {
                     here.Repeat(body);
-                    held.Close(timed: false);
+                    held.Close();
                 }
 
-                throw failure;
+                if (outer is not null) throw failure;
+                return;
             }
         }
         finally
@@ -151,7 +153,7 @@ public static class Prop
             StubRun.Leave(outer);
         }
 
-        run.Finish();
+        run.Finish(isNested: outer is not null);
     }
 
     [StackTraceHidden]
@@ -171,7 +173,7 @@ public static class Prop
         using var turn = await Judge.TakeTurnAsync().ConfigureAwait(false);
         var run = PropertyRun.Start(propertyId, options, owner);
         // async 메서드 안의 AsyncLocal은 부른 쪽으로 나가지 않으므로 되돌리지 않는다.
-        StubRun.Enter(propertyId);
+        var outer = StubRun.Enter(propertyId);
         try
         {
             while (true)
@@ -213,13 +215,15 @@ public static class Prop
                 watch.Detach();
                 var unthrown = rejoin?.Invoke();
                 if (run.Settle(error ?? unthrown, watch, cancellationToken.IsCancellationRequested) is not { } failure) continue;
-                if (run.Held is { } held && Judge.Add(held) is { } here)
+                if (run.Held is not { } held) throw failure;
+                if (Judge.Add(held) is { } here)
                 {
                     await here.RepeatAsync(body, cancellationToken).ConfigureAwait(false);
-                    held.Close(timed: false);
+                    held.Close();
                 }
 
-                throw failure;
+                if (outer is not null) throw failure;
+                return;
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -236,7 +240,7 @@ public static class Prop
             StubRun.Ended(StubRun.Sight);
         }
 
-        run.Finish();
+        run.Finish(isNested: outer is not null);
     }
 
     /// <summary>
@@ -669,10 +673,10 @@ internal sealed class PropertyRun
 
     /// <summary>
     /// 실패 없이 사례를 다 돌았다(찾은 실패는 <see cref="Settle"/>이 맺는다). 검사한 사례가 있으면 통과를 적는다. 검사한 사례가 하나도 없으면 증거가
-    /// 없으므로 테스트를 실패시키고, 결과에는 거부(rejected)로 적는다.
+    /// 없으므로 테스트를 실패시키고, 결과에는 거부(rejected)로 적는다. 견주는 stub 호스트에서는 던지지 않고 붙잡아 둔다(<see cref="Prop.Check(string, Action{Drawer}, PropertyOptions?, Assembly?)"/>).
     /// </summary>
     [StackTraceHidden]
-    public void Finish()
+    public void Finish(bool isNested)
     {
         if (passed > 0 || IsLate)
         {
@@ -685,11 +689,13 @@ internal sealed class PropertyRun
         var failure = new PropertyFailedException(PropertyId, Seed, -1,
             string.Create(CultureInfo.InvariantCulture, $"Property {PropertyId} checked no case (seed {Seed}): all {attempts} cases were discarded ({reasons})."),
             null);
-        RecordQuietly(new(PropertyId, PropertyResult.Rejected, Stale: stale, Seed: RecordedSeed));
-        throw failure;
+        PropertyResult result = new(PropertyId, PropertyResult.Rejected, Stale: stale, Seed: RecordedSeed);
+        if (Judge.On) Judge.Add(this, result);
+        else RecordQuietly(result);
+        if (!Judge.On || isNested) throw failure;
     }
 
-    PropertyResult Success => new(PropertyId, PropertyResult.Passed, Stale: stale, Seed: RecordedSeed, CodeHash: codeHash);
+    public PropertyResult Success => new(PropertyId, PropertyResult.Passed, Stale: stale, Seed: RecordedSeed, CodeHash: codeHash);
 
     /// <summary>붙잡아 둔 것을 견준 결과를 적는다.</summary>
     public void Write(PropertyResult result) => RecordQuietly(result);

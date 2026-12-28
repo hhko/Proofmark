@@ -60,14 +60,15 @@ internal sealed class AllowedPlaces : IDisposable
     /// <summary>
     /// 폴더마다 지금의 내용을 <paramref name="to"/>에 베껴 둔다(<see cref="FolderCopy.MakeStable"/>). 베끼지 못한 폴더는 보내지 않고, 그 폴더를 바꾸는 property는 막힌 채로 둔다.
     /// </summary>
-    public void Copy(string to)
+    /// <param name="started">구현 실행이 시작된 때. 그 뒤에 생긴 것은 베끼지 않는다.</param>
+    public void Copy(string to, DateTime started)
     {
         masters = to;
         // 위의 폴더부터면 그 안의 것은 이미 담겼다.
         foreach (var path in folders.Select(FolderCopy.Real).Order(StringComparer.Ordinal))
         {
             if (Covers(path) || File.Exists(path)) continue;
-            if (!Directory.Exists(path))
+            if (!Directory.Exists(path) || FolderCopy.IsBornSince(new DirectoryInfo(path), started))
             {
                 sent[path] = null;
                 continue;
@@ -76,7 +77,7 @@ internal sealed class AllowedPlaces : IDisposable
             var source = Path.Combine(to, sent.Count.ToString(CultureInfo.InvariantCulture));
             try
             {
-                CopyPatiently(path, source);
+                CopyPatiently(path, source, started);
                 sent[path] = source;
             }
             catch (Exception error) when (IsAccess(error))
@@ -87,13 +88,13 @@ internal sealed class AllowedPlaces : IDisposable
         }
     }
 
-    static void CopyPatiently(string path, string source)
+    static void CopyPatiently(string path, string source, DateTime started)
     {
         for (var left = MostCopies - 1; ; left--)
         {
             try
             {
-                FolderCopy.MakeStable(path, source);
+                FolderCopy.MakeStable(path, source, started);
                 return;
             }
             catch (Exception error) when (left > 0 && IsAccess(error))

@@ -108,6 +108,14 @@ internal static class StubRun
     /// <summary>지금 도는 property들.</summary>
     public static PropertySight[] Running => running;
 
+    static volatile Strays? strays;
+
+    /// <summary>어느 property의 것도 아닌 예외를 모을 곳. null이면 모으지 않는다.</summary>
+    public static Strays? Strays
+    {
+        set => strays = value;
+    }
+
     /// <summary>지금 문맥의 property가 본 것을 담는 곳. 어느 property의 것도 아니면(픽스처, 정적 초기화) null이다.</summary>
     public static PropertySight? Sight => Current.Value;
 
@@ -140,6 +148,7 @@ internal static class StubRun
     /// </summary>
     public static void Observe(Exception exception)
     {
+        if (Current.Value is null) strays?.See(exception);
         if (listens != 0 && Current.Value is { } thrower) Thrown.AddOrUpdate(exception, thrower);
         // 스택 추적의 줄 번호를 읽는 .NET의 코드가 던진 것은 PDB에 없는 감싼 메서드 때문이고 stub과 상관없다.
         if (exception is BadImageFormatException && exception.StackTrace?.Contains("System.Reflection.", StringComparison.Ordinal) == true) return;
@@ -173,6 +182,7 @@ internal sealed class PropertySight(string id)
     static readonly TimeSpan Long = TimeSpan.FromMilliseconds(200);
 
     volatile Traces traces = new();
+    volatile byte[][]? ways;
     byte[]?[] covers = [];
     long calls, began, waited;
 
@@ -187,6 +197,16 @@ internal sealed class PropertySight(string id)
 
     /// <summary>지금 도는 틀린 코드에서 바뀐 메서드를 지나갔는가. 그러고도 통과하면 약한 것이다.</summary>
     public bool IsBlanked { get; set; }
+
+    /// <summary>견주는 때에 이 property의 사례가 만나는 코드(<see cref="BodySwitch.Wear"/>). 원래 코드면 null이다.</summary>
+    public byte[][]? Ways
+    {
+        get => ways;
+        set => ways = value;
+    }
+
+    /// <summary>견주는 때에 이번 사례가 틀린 답을 받았는가. 답이 없는 메서드가 아무 일도 하지 않은 것은 들지 않는다.</summary>
+    public bool IsAnswered { get; set; }
 
     /// <summary>다른 틀린 코드에서 처음부터 돈다. 앞의 코드에서 본 것은 앞의 결과가 가지고 있다.</summary>
     public void Forget() => (Traces, IsBlanked) = (new(), false);
@@ -207,7 +227,7 @@ internal sealed class PropertySight(string id)
     public bool IsCut { get; private set; }
 
     /// <summary>사례 하나를 시작한다.</summary>
-    public void Begin() => (calls, began, IsCut, Background) = (0, Stopwatch.GetTimestamp(), false, null);
+    public void Begin() => (calls, began, IsCut, Background, IsAnswered) = (0, Stopwatch.GetTimestamp(), false, null, false);
 
     /// <summary>제품의 메서드 하나를 불렀다. 여러 스레드가 부르면 덜 셀 수 있다: 늦게 알아챌 뿐이다.</summary>
     public void Call(string assembly, int row)

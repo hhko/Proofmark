@@ -1,11 +1,13 @@
 namespace Proofmark;
 
 /// <summary>
-/// 앱이 끝난 뒤, 이 호스트에서 돈 property마다 틀린 코드를 거부하는지 가린다(#268, #277, 약속 3). 틀린 코드를 차례로 시험해 단언으로 실패하는 것을 찾고, 마지막에 원래 코드로 되돌려 견준다.
-/// <para>
-/// 틀린 코드는 모두 앞에, 원래 코드는 모두 뒤에 돈다. 섞으면 원래 코드가 낸 맞는 답이 되돌리지 못한 상태(정적 필드, 파일)에 남고, 약한 property가 뒤의 틀린 답을 그것과 견주다 실패해 증명된다. 이 차례에서는 남은 것이
-/// 증명을 잃게 할 수는 있어도 틀리게 증명하지 않는다.
-/// </para>
+/// 앱이 끝난 뒤, 이 호스트에서 돈 property마다 틀린 코드를 거부하는지 가린다(#268, #277, #303, 약속 3). 틀린 코드를 차례로 시험해 단언으로 실패하는 것을 찾고(<see cref="Try"/>), 그 실패가 틀린 답
+/// 때문인지 원래 코드와 견준다(<see cref="Compare"/>). 둘은 서로 다른 약한 property를 거른다.
+/// <list type="bullet">
+/// <item>찾을 때는 온 프로그램이 틀리고, 원래 코드는 한 번도 돌지 않는다. 앞에서 받아 둔 답과 지금의 답이 같은지만 보는 property는 둘 다 틀리므로 통과한다.</item>
+/// <item>견줄 때는 준비와 이웃이 모두 원래 코드에서 돌고, 이 property의 사례가 부르는 것만 잠깐 틀렸다가 돌아온다. 준비가 틀려서 난 실패, 이웃이 남긴 것 때문에 난 실패, 몇 번째 호출부터 늘 나는 실패는 틀린
+/// 때에만 나지 않는다.</item>
+/// </list>
 /// 틀린 코드는 모두 제품의 몇 메서드를 비운 실제 프로그램이므로, 어느 것이든 단언으로 거부하면 증거다. 시험하는 차례는 이렇다.
 /// <list type="number">
 /// <item>property의 본문이 곧장 부르는 메서드를 모두 비운 것(<see cref="WrongCode.First"/>). 앱이 평소처럼 돈 첫 실행이 이것이다. 대부분은 여기서 끝난다.</item>
@@ -66,8 +68,14 @@ internal sealed class Judgement
         {
             Try();
             BodySwitch.Settle();
-            var last = Compare();
-            Write(last);
+            var left = Compare();
+            foreach (var id in failed.Keys.Union(passed.Keys, StringComparer.Ordinal).Except(left.Select(static one => one.Id)).ToList()) Write(id);
+            // 하나에 앱을 여러 번 돌 수 있다. 도중에 호스트가 끝나도 앞에서 가린 것은 이미 적혀 있다.
+            foreach (var one in left)
+            {
+                replays.RepeatAlone(one);
+                Write(one.Id);
+            }
         }
         finally
         {
@@ -194,10 +202,16 @@ internal sealed class Judgement
     /// <summary>방금 돈 틀린 코드에서 나온 것을 거둔다. 실패한 것은 그 틀린 코드에서 되풀이해 늘 실패하는지 본다.</summary>
     void Take(List<HeldFailure> failures, List<HeldPass> passes)
     {
-        // 픽스처가 있는 것은 처음 실패한 자리에서 이미 했다(Judge.RepeatsHere).
+        // 나머지는 처음 실패한 자리에서 이미 했다(Judge.Add).
         List<HeldFailure> open = [.. failures.Where(static one => one.Holds)];
-        replays.Repeat(open.FindAll(static one => !Replays.IsTimed(one) && one.Reach.HasFlag(PropertyReach.Direct)), off: false, timed: false, Repeats.On);
-        replays.Repeat(open.FindAll(Replays.IsTimed), off: false, timed: true, Repeats.On);
+        replays.Repeat(open.FindAll(static one => one.IsFree), static one => [Repeats.On(one)]);
+        if (open.FindAll(static one => one.IsTimed) is { Count: > 0 } timed)
+        {
+            // 비어 있는 메서드는 빨리 끝난다. 답이 아니라 그것 때문에 실패했으면, 원래만큼 일하고 답만 틀린 코드에서는 통과한다.
+            BodySwitch.Use(code, ResultFormat.WaySwapped);
+            replays.Repeat(timed, static one => [Repeats.On(one)]);
+        }
+
         foreach (var held in failures)
         {
             held.IsWeak = held.HasPassed;
@@ -221,7 +235,7 @@ internal sealed class Judgement
             var known = passed.TryGetValue(id, out var before);
             if (known) others.Add(before.Pass.Run);
             // 모두 비운 것에 메서드를 더해도 그대로이므로, 그 앞의 틀린 코드를 기억한다.
-            passed[id] = (pass, known && code == WrongCode.All ? before.Under : code, before.Called || StubRun.SightOf(id)!.IsBlanked);
+            passed[id] = (pass, known && code == WrongCode.All ? before.Under : code, before.Called || (pass.HasPassed && StubRun.SightOf(id)!.IsBlanked));
         }
 
         static int RankOf(HeldFailure held) => held.Counts ? 2 : held.Holds ? 1 : 0;
@@ -231,83 +245,66 @@ internal sealed class Judgement
     void Drop(List<HeldFailure> failures, List<HeldPass> passes) => others.AddRange([.. failures.Select(static one => one.Run), .. passes.Select(static one => one.Run)]);
 
     /// <summary>
-    /// 원래 코드로 되돌려 견준다. 거기서 본 것(픽스처와 정적 초기화의 것)을 돌려준다.
+    /// 붙잡은 실패가 틀린 답 때문인지 원래 코드와 견준다. 모두를 한 상태에서 원래, 틀림, 원래의 차례로 이어 돌린다. 거기서 갈리지 않은 것을 돌려준다. 그것은 새 상태마다 혼자 돌려 본다.
     /// </summary>
-    Traces Compare()
+    List<HeldFailure> Compare()
     {
-        StubRun.ForgetUnowned();
+        // 되풀이하면서 보는 것은 그 실패가 본 것에 더한다. 다른 틀린 코드에서 본 것과 섞지 않는다.
         foreach (var held in failed.Values) StubRun.SightOf(held.Id)!.Traces = held.Seen;
-        // 앞의 되풀이에서 보낸 것의 자리가 바뀌었어도 새 상태에서 견준다.
+        // 앞의 되풀이에서 보낸 것의 자리가 바뀌었으면 새 상태에서 견준다.
         isRenewed |= StubShadow.TakeShift();
         List<HeldFailure> open = [.. failed.Values.Where(static one => one.Holds)];
-        for (var shifts = 0; !TurnBack(open); shifts++)
+        Pair(open);
+        if (!isRenewed && open.FindAll(static one => one.Misfit == ResultFormat.FailsOnOriginal) is { Count: > 0 } stuck)
         {
+            // 틀린 코드로 돈 첫 실행이 정적 필드나 파일에 남긴 것 때문일 수 있다. 상태를 되돌리고 한 번 더 함께 본다. 하나씩 새 상태에서 돌리는 것보다 싸다.
             isRenewed = true;
-            foreach (var one in open) one.Reset();
-            if (shifts < StubShadow.MostShifts) continue;
-            foreach (var one in open) one.Break();
-            break;
+            foreach (var one in stuck) one.Reset();
+            Pair(stuck);
         }
 
-        foreach (var group in ByCode([.. failed.Values.Where(static one => one is { IsRefuted: true, IsBroken: false, IsWeak: false, IsEndless: false, Misfit: not null })])) replays.RepeatInNewStates(group);
-        return StubRun.Unowned.Traces;
+        return [.. failed.Values.Where(static one => one is { IsRefuted: true, IsBroken: false, IsEndless: false, IsWeak: false, Misfit: not null })];
     }
 
     /// <summary>
-    /// 틀린 코드에서 원래 코드로 한 번 되돌린다. 한 상태(정적 필드, 파일) 안에서 해야 한다. 틀린 코드를 바꾸느라 그 사이에 상태가 새것이 되었으면 새 상태에서 틀린 코드부터 다시 본다: 그러지 않으면 상태가 새것이라
-    /// 통과한 것이 원래 코드라서 통과한 것으로 보인다. 도중에 보낸 것의 자리가 바뀌었으면 거짓이고, 여기서 본 것은 쓰지 않는다.
+    /// 한 상태에서 이어 돌려 견준다(<see cref="Repeats.Pair"/>). 준비와 이웃과 보통의 테스트는 모두 원래 코드에서 돈다. 도중에 보낸 것의 자리가 바뀌었으면 거기서 본 것을 버리고 새 상태에서 다시 한다.
     /// </summary>
-    bool TurnBack(List<HeldFailure> held)
+    void Pair(List<HeldFailure> held)
     {
-        if (isRenewed)
+        for (var shifts = 0; ; shifts++)
         {
-            BodySwitch.Use(null, ResultFormat.WayOriginal);
-            replays.Renew();
-            Again(static _ => true);
+            BodySwitch.Pair();
+            if (isRenewed) replays.Renew();
+            StubRun.ForgetUnowned();
+            replays.Repeat(held.FindAll(static one => one.Holds), Repeats.Pair);
+            foreach (var one in held) one.Around = StubRun.Unowned.Traces;
+            if (!StubShadow.TakeShift()) return;
+            isRenewed = true;
+            foreach (var one in held) one.Reset();
+            if (shifts < StubShadow.MostShifts) continue;
+            foreach (var one in held) one.Break();
+            return;
         }
-
-        replays.Repeat(Open(static one => !Replays.IsTimed(one)), off: true, timed: false, Repeats.Off);
-        foreach (var group in ByCode(Open(Replays.IsTimed))) replays.Repeat(group, off: true, timed: true, Repeats.Off);
-        // 늦게 돌아서 통과한 것이면 지금은 틀린 코드에서도 통과한다: 데워지기를 기다리다 실패했거나, 함께 도느라 느려서 실패했다. 메모리만 쓰는 것은 저절로 바뀌지 않는다.
-        Again(static one => Replays.IsTimed(one) || !Replays.IsClosed(one));
-        return !StubShadow.TakeShift();
-
-        void Again(Func<HeldFailure, bool> which)
-        {
-            foreach (var group in ByCode(Open(which)))
-            {
-                replays.Repeat(group.FindAll(Replays.IsTimed), off: false, timed: true, Repeats.Again);
-                replays.Repeat(group.FindAll(static one => !Replays.IsTimed(one)), off: false, timed: false, Repeats.Again);
-            }
-        }
-
-        List<HeldFailure> Open(Func<HeldFailure, bool> which) => held.FindAll(one => one.Holds && which(one));
     }
-
-    static List<List<HeldFailure>> ByCode(List<HeldFailure> held) => [.. held.GroupBy(static one => one.Under).Select(static g => g.ToList())];
 
     /// <summary>
     /// property마다 하나만 적는다. 거부가 아니면 틀린 코드에서 통과했다는 것이 가장 쓸모 있는 까닭이다. 바뀐 메서드를 하나도 지나지 않은 통과는, 실패한 것이 없을 때만 까닭이다.
     /// </summary>
-    void Write(Traces last)
+    void Write(string id)
     {
-        foreach (var id in failed.Keys.Union(passed.Keys, StringComparer.Ordinal).ToList())
+        var held = failed.GetValueOrDefault(id);
+        var known = passed.TryGetValue(id, out var pass);
+        // 가장 나쁜 결과가 남으므로, 고르지 않은 것은 통과로 끝내 둔다. 통과끼리는 마지막 것이 남는다.
+        foreach (var other in others.Where(run => run.PropertyId == id)) other.Forget();
+        if (held is null || (!held.Holds && known && pass.Called))
         {
-            var held = failed.GetValueOrDefault(id);
-            var known = passed.TryGetValue(id, out var pass);
-            if (held is null || (!held.Holds && known && pass.Called))
-            {
-                // 가장 나쁜 결과가 남으므로, 고르지 않은 것은 통과로 끝내 둔다. 통과끼리는 마지막 것이 남는다.
-                held?.Run.Forget();
-                foreach (var other in others.Where(run => run.PropertyId == id)) other.Forget();
-                pass.Pass.Write(pass.Called);
-            }
-            else
-            {
-                if (known) pass.Pass.Run.Forget();
-                foreach (var other in others.Where(run => run.PropertyId == id)) other.Forget();
-                held.Write(last);
-            }
+            held?.Run.Forget();
+            pass.Pass.Write(pass.Called);
+        }
+        else
+        {
+            if (known) pass.Pass.Run.Forget();
+            held.Write();
         }
     }
 }
