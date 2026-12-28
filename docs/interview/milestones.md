@@ -429,6 +429,8 @@
 - [Q584](evidence.md#q584) 손으로 쓴 stub을 돌리는 시험 틀
 - [Q585](evidence.md#q585) 느리고 매번 달라지는 property의 되풀이
 - [Q586](evidence.md#q586) 다른 테스트가 도중에 멈춘 때의 실패
+- [Q587](cli.md#q587) 멈춘 stub 호스트를 알아보는 기준
+- [Q588](github.md#q588) PR #274와 PR #294를 병합하는 차례
 
 바뀌거나 거둔 결정:
 

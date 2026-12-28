@@ -2525,7 +2525,7 @@
 
 - 이 결정이 일부를 바꾼 것: [Q543](#q543)
 - 참고한 결정: [Q546](#q546)
-- 이 결정을 참고한 것: [Q578](#q578), [Q582](#q582), [Q585](#q585), [Q586](#q586)
+- 이 결정을 참고한 것: [Q578](#q578), [Q582](#q582), [Q585](#q585), [Q586](#q586), [Q587](cli.md#q587), [Q588](github.md#q588)
 - 이슈와 PR: [#268](https://github.com/hhko/Proofmark/issues/268), [#275](https://github.com/hhko/Proofmark/issues/275)
 
 [색인으로](README.md)

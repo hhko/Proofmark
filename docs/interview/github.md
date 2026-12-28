@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # GitHub와 협업
 
-결정 77개입니다. [색인으로](README.md)
+결정 78개입니다. [색인으로](README.md)
 
 <a name="q21"></a>
 ## Q21. 커밋은 Conventional Commits와 일곱 규칙
@@ -1837,5 +1837,34 @@
 
 - 참고한 결정: [Q549](evidence.md#q549)
 - 이슈와 PR: [#236](https://github.com/hhko/Proofmark/issues/236), [#275](https://github.com/hhko/Proofmark/issues/275)
+
+[색인으로](README.md)
+
+<a name="q588"></a>
+## Q588. PR #274와 PR #294를 병합하는 차례
+
+`지금 유효` · 2026-12-28 · 0.1.0 · 위임받아 에이전트가 정함
+
+**질문:** 보호된 테스트 호스트(PR #274)와 그것을 새 방법으로 바꾼 PR #294를 어떤 차례로 병합할까?
+
+**결정:** PR #294가 PR #274의 커밋을 모두 담고, PR #294 하나만 병합한다. 그때 PR #274도 병합된 것으로 표시된다. 이슈 #236의 완료 조건은 그 전에 하나씩 확인한다.
+
+**이유:** GitHub는 한 PR의 마지막 커밋이 다른 PR의 병합 커밋으로 main에 들어가면 그 PR도 병합된 것으로 표시한다(GitHub 문서의 indirect merges). PR 하나가 이슈 하나를 닫는 규칙도 그대로다. 이슈 #236이 저절로 닫히는지는 문서에 없으므로, 닫히지 않으면 손으로 닫는다.
+
+**배경:** PR #274에서 찾은 버그는 PR #294의 새 코드에서 고쳤다. 따로 병합하려면 곧 없어질 코드에서 같은 버그를 한 번 더 고쳐야 한다.
+
+**검토한 안**
+
+- **택함:** PR #294만 병합한다
+- **버림:** PR #274를 먼저 병합한다
+  - 이유: 약한 property를 증명하는 버그를 안은 채 main에 들어간다
+- **버림:** PR #274를 닫고 PR #294가 두 이슈를 닫는다
+  - 이유: PR 하나가 이슈 하나를 닫는다는 규칙에 예외가 생긴다
+
+**관계**
+
+- 참고한 결정: [Q577](evidence.md#q577)
+- 이슈와 PR: [#236](https://github.com/hhko/Proofmark/issues/236), [#275](https://github.com/hhko/Proofmark/issues/275)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
 [색인으로](README.md)

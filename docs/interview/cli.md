@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # CLI와 리포트
 
-결정 17개입니다. [색인으로](README.md)
+결정 18개입니다. [색인으로](README.md)
 
 <a name="q10"></a>
 ## Q10. 협업 계층은 CLI부터 제공
@@ -406,5 +406,33 @@
 - 참고한 결정: [Q556](evidence.md#q556)
 - 이 결정을 참고한 것: [Q582](evidence.md#q582), [Q584](evidence.md#q584), [Q586](evidence.md#q586)
 - 이슈와 PR: [#237](https://github.com/hhko/Proofmark/issues/237), [#245](https://github.com/hhko/Proofmark/issues/245), [#246](https://github.com/hhko/Proofmark/issues/246), [#268](https://github.com/hhko/Proofmark/issues/268), [#273](https://github.com/hhko/Proofmark/issues/273)
+
+[색인으로](README.md)
+
+<a name="q587"></a>
+## Q587. 멈춘 stub 호스트를 알아보는 기준
+
+`지금 유효` · 2026-12-28 · 0.1.0 · 위임받아 에이전트가 정함(배수와 1분은 가설이다. Q577과 함께 확정한다)
+
+**질문:** stub 호스트가 끝나지 않을 때, 멈춘 것인지 오래 걸리는 것인지를 무엇으로 가릴까?
+
+**결정:** property가 하나도 시작하거나 끝나지 않은 시간으로 가린다. 그 시간이 `dotnet test`가 걸린 시간의 세 배(적어도 1분)를 넘으면 끊는다.
+
+**이유:** 나아가는 동안에는 결과가 나온다. 틀린 코드가 만든 끝없는 반복은 나아가지 않으므로 그대로 걸린다. 조금씩 나아가기만 하는 호스트의 전체 시간에는 한도가 없다. 시간 표에서 확인한다.
+
+**배경:** 새 방법은 느린 property를 여러 번 되풀이한다. 전체 시간으로 끊으면 잘 나아가던 호스트도 끊겨, 맞는 property가 증명을 잃는다.
+
+**검토한 안**
+
+- **택함:** 나아가지 않은 시간으로 가린다
+- **버림:** 전체 시간으로 가린다
+  - 이유: 느린 앱에서 맞는 property가 판정 없이 끝난다
+- **버림:** 끊지 않는다
+  - 이유: 준비 코드가 끝없이 돌면 명령이 끝나지 않는다
+
+**관계**
+
+- 참고한 결정: [Q577](evidence.md#q577)
+- 이슈와 PR: [#246](https://github.com/hhko/Proofmark/issues/246), [#275](https://github.com/hhko/Proofmark/issues/275)
 
 [색인으로](README.md)
