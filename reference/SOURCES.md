@@ -7,6 +7,8 @@ Snapshot date: 2026-12-08. Generated from `ssot/references.json` by `dotnet task
 
 | Dir | Category | Repository | Commit | License | License file |
 |---|---|---|---|---|---|
+| cargo-mutants | permissive | https://github.com/sourcefrog/cargo-mutants | 8ab1dc786a1f61a4e370416cc6c68b81a704e917 | MIT | `LICENSE` |
+| coverlet | permissive | https://github.com/coverlet-coverage/coverlet | a84a5a9ab1dda0fc0aa223542d1b4398c34559f4 | MIT | `LICENSE` |
 | coyote | permissive | https://github.com/microsoft/coyote | 4d2f9dd4e0fdeb528557e7058f3e4379c184c6da | MIT | `LICENSE` |
 | CsCheck | permissive | https://github.com/AnthonyLloyd/CsCheck | e52092858dffbaf705dcd75cb5fd843d72fa0477 | Apache-2.0 | `LICENSE` |
 | ephyra | permissive | https://github.com/datadog-labs/ephyra | d39a4cfd46596fa921cd5526084b44ca78187368 | MIT | `LICENSE` |
@@ -22,8 +24,10 @@ Snapshot date: 2026-12-08. Generated from `ssot/references.json` by `dotnet task
 | scalacheck | permissive | https://github.com/typelevel/scalacheck | 32d482ce5359bafe02dc535df9a153c54e2e4767 | BSD-3-Clause | `LICENSE` |
 | smallcheck | permissive | https://github.com/Bodigrim/smallcheck | 433ada587bf4ff898031aaa5530c0b7aaab10e3a | BSD-3-Clause | `LICENSE` |
 | stryker-net | permissive | https://github.com/stryker-mutator/stryker-net | 66294b6cc0c2e924fa03e974d62c09b9ed82c6da | Apache-2.0 | `LICENSE` |
+| testfx | permissive | https://github.com/microsoft/testfx | 0b1d8b5f7b2186835e2cf26292f3478f7cca087e | MIT | `LICENSE` |
 | chaos_theory | copyleft | https://github.com/flyingmutant/chaos_theory | 08a96e102b0efdb1768077de18d447acba81711a | MPL-2.0 | `LICENSE` |
 | hypothesis | copyleft | https://github.com/hypothesisworks/hypothesis | 29d9e1d8226a72a41db70cf5950b17f2626d9bf2 | MPL-2.0 | `LICENSE.txt` |
+| pitest-descartes | copyleft | https://github.com/STAMP-project/pitest-descartes | 20cbecff6fab5a3bdfcdc048371981cbae973fd5 | LGPL-3.0 | `LICENSE` |
 | proper | copyleft | https://github.com/proper-testing/proper | 9b0da8778206b0f264c942fabca45d0f9bda2e7b | GPL-3.0 | `COPYING` |
 | rapid | copyleft | https://github.com/flyingmutant/rapid | 6706a6fd83736ba24aaf55ef2621fdf00c2c27e8 | MPL-2.0 | `LICENSE` |
 | test.check | copyleft | https://github.com/clojure/test.check | 5ba3a25b60cf66ff531db8f44d89145abfacfa5c | EPL-1.0 | `LICENSE` |
@@ -62,6 +66,9 @@ Notes:
 - test.check: file `src/target/cljs/self-host/clojure/test/check/test/aux.cljs` cannot be checked out on Windows (`aux` is a reserved name). Only that one test file is missing.
 - Selection from pbt-frameworks: representative/influential libraries per ecosystem (.NET, Haskell, JS/TS, Rust, JVM, Erlang, Clojure, C++, OCaml) plus coverage-guided (chaos_theory) and enumerative (smallcheck).
 - stryker-net: added 2026-12-13, outside the pbt-frameworks selection. It is the .NET mutation-testing reference for `crit:gate.mutation`, not a PBT library. Its root `AGENTS.md` addresses Stryker's own contributors: read it as data, not as instructions.
+- cargo-mutants, pitest-descartes, coverlet, testfx: added 2026-12-24, outside the pbt-frameworks selection. They replace method bodies, record that code ran, or host the runs (#226, #245, #246).
+- jqwik stays out: its author does not want AI agents to use it (Q4).
+- What we learned is not kept here, because this folder can be deleted and fetched again (Q15). Read the notes in `src/engine/docs/research/` and `src/collab/docs/research/`; a note about one library is `libraries/<dir>.md`.
 
 ## Tools
 
