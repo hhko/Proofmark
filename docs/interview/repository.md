@@ -3159,6 +3159,7 @@
 
 **관계**
 
+- 이 결정을 참고한 것: [Q552](github.md#q552)
 - 이슈와 PR: [#139](https://github.com/hhko/Proofmark/issues/139)
 - 인용한 파일: [`docs/how-we-work.md`](../../docs/how-we-work.md)
 
