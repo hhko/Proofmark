@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.IO.Pipes;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 
 namespace Proofmark.Cli;
@@ -48,9 +49,16 @@ internal sealed class TestHosts : IDisposable
     readonly ConcurrentQueue<string> problems = [];
     readonly Task listening;
 
-    readonly Action<string, TestHost>? arrived;
+    readonly Action<TestHost> arrived;
 
-    public TestHosts(Action<string, TestHost>? arrived = null)
+    /// <summary>끝 표시(<see cref="SendEnd"/>)를 잇고 받는 한도(밀리초). 듣는 것이 늘 있으므로 보통 바로 끝난다. 가설이다.</summary>
+    const int EndLimit = 10_000;
+
+    /// <summary>소켓 경로의 한도(바이트). macOS의 것이고 Linux는 조금 더 길다.</summary>
+    const int SocketPathLimit = 103;
+
+    /// <param name="arrived">호스트가 처음 알려 오면 부른다. 구현 실행이 아직 도는 때다.</param>
+    public TestHosts(Action<TestHost> arrived)
     {
         this.arrived = arrived;
         listening = Listen();
@@ -58,13 +66,22 @@ internal sealed class TestHosts : IDisposable
 
     public string Pipe { get; } = NewPipe();
 
-    /// <summary>Unix에서 파이프는 임시 폴더의 소켓이고 경로가 104바이트를 넘지 못하므로 이름이 짧다.</summary>
-    public static string NewPipe() => "pm-" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8));
+    /// <summary>
+    /// Unix에서 파이프는 소켓 파일이다. 이름만 주면 저마다 제 임시 폴더에서 찾으므로, 테스트가 다른 TMPDIR로 돌면(-e, launchSettings) 만나지 못한다. 그래서 전체 경로를 준다. 임시 폴더의
+    /// 경로가 길어 한도를 넘으면 /tmp에 둔다.
+    /// </summary>
+    public static string NewPipe()
+    {
+        var name = "pm-" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8));
+        if (OperatingSystem.IsWindows()) return name;
+        var path = Path.GetFullPath(Path.Combine(Path.GetTempPath(), name));
+        return Encoding.UTF8.GetByteCount(path) <= SocketPathLimit ? path : "/tmp/" + name;
+    }
 
     /// <summary>그만 듣고, 이미 이어진 것을 다 읽은 뒤 알려 온 호스트를 돌려준다. 같은 앱이 여러 번 돌았으면(재시도) 하나로 합친다.</summary>
     public (IReadOnlyList<TestHost> Hosts, IReadOnlyList<string> Problems) Finish()
     {
-        stop.Cancel();
+        SendEnd();
         listening.GetAwaiter().GetResult();
         List<TestHost> apps = [];
         foreach (var app in hosts.Values.GroupBy(h => (h.Folder, h.App)).OrderBy(g => g.Key.Folder, StringComparer.Ordinal).ThenBy(g => g.Key.App, StringComparer.Ordinal))
@@ -78,19 +95,45 @@ internal sealed class TestHosts : IDisposable
         return (apps, [.. problems]);
     }
 
+    /// <summary>
+    /// 끝 표시를 같은 파이프로 보낸다. 이은 순서대로 받으므로, 그것을 받았으면 앞서 이은 호스트는 모두 받았다. 바로 취소하면 Unix에서는 잇고 쓰고 이미 끝난 호스트를 받지 않은 채 버린다.
+    /// 보내지 못하면(누가 소켓 파일을 지웠다) 취소한다.
+    /// </summary>
+    void SendEnd()
+    {
+        if (listening.IsCompleted) return;
+        // 보냈는데도 받지 못하는 일이 있어도 끝없이 기다리지 않는다.
+        stop.CancelAfter(EndLimit);
+        try
+        {
+            using var last = new NamedPipeClientStream(".", Pipe, PipeDirection.Out, PipeOptions.CurrentUserOnly);
+            last.Connect(EndLimit);
+            last.Write("""{"end":true}"""u8);
+        }
+        catch (Exception error) when (error is IOException or TimeoutException or UnauthorizedAccessException)
+        {
+            stop.Cancel();
+        }
+    }
+
+    NamedPipeServerStream Open() => new(Pipe, PipeDirection.In, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+
     async Task Listen()
     {
         List<Task> reading = [];
+        // Unix에서는 이름이 같은 서버들이 듣는 소켓 하나를 나눠 쓰고, 마지막 서버가 닫히면 그 소켓도 닫힌다. 그때 이어 두고 차례를 기다리던 호스트는 끊기지만 그 호스트도 모른다. 그래서 끝까지
+        // 하나를 열어 둔다. Windows에서는 호스트가 서버 하나하나에 이으므로, 기다리지 않는 서버를 열어 두면 거기 이은 호스트가 멈춘다.
+        using var held = OperatingSystem.IsWindows() ? null : Open();
         while (true)
         {
-            var server = new NamedPipeServerStream(Pipe, PipeDirection.In, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte,
-                PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+            var server = Open();
             try
             {
                 await server.WaitForConnectionAsync(stop.Token).ConfigureAwait(false);
             }
-            catch (Exception error) when (error is OperationCanceledException or IOException)
+            catch (Exception error) when (error is OperationCanceledException or IOException or UnauthorizedAccessException)
             {
+                // 다른 사용자의 프로세스가 이으면 UnauthorizedAccessException이다(Unix). 그것 때문에 그만 듣지 않는다.
                 await server.DisposeAsync().ConfigureAwait(false);
                 if (error is OperationCanceledException) break;
                 continue;
@@ -109,6 +152,12 @@ internal sealed class TestHosts : IDisposable
             await using (server.ConfigureAwait(false))
             {
                 using var notice = await JsonDocument.ParseAsync(server).ConfigureAwait(false);
+                if (notice.RootElement.TryGetProperty("end", out _))
+                {
+                    stop.Cancel();
+                    return;
+                }
+
                 if (notice.RootElement.TryGetProperty("loaded", out var files))
                 {
                     foreach (var file in files.EnumerateArray()) loads.GetOrAdd(notice.RootElement.GetProperty("host").GetString()!, static _ => []).Enqueue(file.GetString()!);
@@ -118,7 +167,7 @@ internal sealed class TestHosts : IDisposable
                 var host = TestHost.Read(notice.RootElement);
                 var name = notice.RootElement.GetProperty("host").GetString()!;
                 var known = hosts.GetOrAdd(name, host);
-                if (ReferenceEquals(known, host)) arrived?.Invoke(name, host);
+                if (ReferenceEquals(known, host)) arrived(host);
                 foreach (var (run, assembly) in host.Runs) known.Runs.TryAdd(run, assembly);
             }
         }

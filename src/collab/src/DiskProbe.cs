@@ -267,7 +267,6 @@ internal static class DiskProbe
             if (isStruct && creates) self[0] = 0x11;
         }
 
-        Note($"{space}.{owner}.{name} -> {string.Join(", ", probes.Select(p => p.Kind))}");
         var action = image.TypeSpec([0x15, 0x12, .. StubBody.Coded(image.CoreTypeRef("System", "Action`2")), 2, Text, 0x1C]);
         var invoke = image.MemberRef(action, "Invoke", [This, 2, 0x01, 0x13, 0, 0x13, 1]);
         var data = image.MemberRef(image.CoreTypeRef("System", "AppContext"), "GetData", [0, 1, 0x1C, Text]);
@@ -539,111 +538,6 @@ internal static class DiskProbe
             ("Microsoft.Extensions.DependencyInjection", _) when name == "AddW3CLogging" => Block("write W3C log files"),
             _ => [],
         };
-    }
-
-    [ThreadStatic]
-    internal static SortedDictionary<string, int>? Noted;
-
-    static void Note(string what)
-    {
-        if (Noted is not { } noted) return;
-        noted[what] = noted.GetValueOrDefault(what) + 1;
-    }
-
-    // 조사용(시제품): 이름이 같은 멤버를 부르는 메서드와 그것을 부르는 메서드들.
-    public static void Where(string file, string wanted, TextWriter output)
-    {
-        using var pe = new PEReader(File.OpenRead(file));
-        var reader = pe.GetMetadataReader();
-        Dictionary<int, HashSet<int>> callers = [];
-        HashSet<int> found = [];
-        string Name(int row) => reader.GetMethodDefinition(MetadataTokens.MethodDefinitionHandle(row)) is var m ? Outer(reader, m.GetDeclaringType()) + "::" + reader.GetString(reader.GetTypeDefinition(m.GetDeclaringType()).Name) + "." + reader.GetString(m.Name) : "";
-        foreach (var handle in reader.MethodDefinitions)
-        {
-            var method = reader.GetMethodDefinition(handle);
-            if (method.RelativeVirtualAddress == 0) continue;
-            var row = MetadataTokens.GetRowNumber(handle);
-            foreach (var (_, _, token) in Calls(pe.GetMethodBody(method.RelativeVirtualAddress).GetILBytes()!))
-            {
-                var called = MetadataTokens.EntityHandle(token);
-                if (called.Kind == HandleKind.MethodSpecification) called = reader.GetMethodSpecification((MethodSpecificationHandle)called).Method;
-                if (called.Kind == HandleKind.MemberReference && reader.GetMemberReference((MemberReferenceHandle)called) is var member && reader.StringComparer.Equals(member.Name, wanted)) found.Add(row);
-                if (called.Kind != HandleKind.MethodDefinition) continue;
-                if (!callers.TryGetValue(MetadataTokens.GetRowNumber(called), out var set)) callers[MetadataTokens.GetRowNumber(called)] = set = [];
-                set.Add(row);
-            }
-        }
-
-        foreach (var start in found)
-        {
-            output.WriteLine(Name(start));
-            HashSet<int> seen = [start];
-            for (Queue<(int, int)> left = new([(start, 1)]); left.TryDequeue(out var next);)
-                foreach (var caller in callers.GetValueOrDefault(next.Item1) ?? [])
-                    if (seen.Add(caller))
-                    {
-                        output.WriteLine(new string(' ', next.Item2 * 2) + "<- " + Name(caller));
-                        left.Enqueue((caller, next.Item2 + 1));
-                    }
-        }
-    }
-
-    // 조사용(시제품): 감쌀 규칙이 고르지만 감쌀 수 없는 멤버.
-    public static void Unwrappable(string folder, TextWriter output)
-    {
-        foreach (var file in Directory.EnumerateFiles(folder, "*.dll").Order(StringComparer.Ordinal))
-        {
-            using var pe = new PEReader(File.OpenRead(file));
-            if (!pe.HasMetadata) continue;
-            var reader = pe.GetMetadataReader();
-            foreach (var type in reader.TypeDefinitions.Select(reader.GetTypeDefinition))
-            {
-                if ((type.Attributes & TypeAttributes.VisibilityMask) != TypeAttributes.Public) continue;
-                var (space, name) = (reader.GetString(type.Namespace), reader.GetString(type.Name));
-                var web = !space.StartsWith("Microsoft.Extensions.Logging", StringComparison.Ordinal) && (space.StartsWith("Microsoft.AspNetCore", StringComparison.Ordinal) || space.StartsWith("Microsoft.Extensions", StringComparison.Ordinal));
-                if (!web && !Readers.Any(r => space == r || space.StartsWith(r + ".", StringComparison.Ordinal)) && !(space == "System" && name is "Environment" or "Activator" or "Type" or "Delegate")) continue;
-                var based = type.BaseType.IsNil ? "" : type.BaseType.Kind switch { HandleKind.TypeReference => reader.GetString(reader.GetTypeReference((TypeReferenceHandle)type.BaseType).Name), HandleKind.TypeDefinition => reader.GetString(reader.GetTypeDefinition((TypeDefinitionHandle)type.BaseType).Name), _ => "" };
-                var value = based == "ValueType";
-                if (type.GetGenericParameters().Count > 0) continue;
-                foreach (var method in type.GetMethods().Select(reader.GetMethodDefinition))
-                {
-                    var access = method.Attributes & MethodAttributes.MemberAccessMask;
-                    var hidden = access is MethodAttributes.Family or MethodAttributes.FamORAssem;
-                    if (access != MethodAttributes.Public && !hidden) continue;
-                    if (!hidden && !value) continue;
-                    var signature = reader.GetBlobBytes(method.Signature);
-                    if (signature[0] is not (0 or This)) continue;
-                    var instance = signature[0] == This;
-                    var at = 1;
-                    var count = StubBody.Number(signature, ref at);
-                    var returns = Next(signature, ref at);
-                    List<byte[]> arguments = [.. Enumerable.Range(0, count).Select(_ => Next(signature, ref at))];
-                    var called = reader.GetString(method.Name);
-                    if (called == ".cctor") continue;
-                    var self = MetadataTokens.GetToken(type.GetMethods().Count > 0 ? method.GetDeclaringType() : default);
-                    string? NameOf(byte[] a) => a[0] is 0x11 or 0x12 ? StubBody.Named(a.AsSpan(1)) switch { { Kind: HandleKind.TypeReference } r => reader.GetString(reader.GetTypeReference((TypeReferenceHandle)r).Name), { Kind: HandleKind.TypeDefinition } d => reader.GetString(reader.GetTypeDefinition((TypeDefinitionHandle)d).Name), _ => null } : null;
-                    foreach (var (creates, virtually) in called == ".ctor" ? ((bool, bool)[])[(value, false), (false, false)] : instance && !value ? [(false, false), (false, true)] : [(false, false)])
-                    {
-                        List<byte[]> given = [.. arguments];
-                        if (instance && !creates) given.Insert(0, [0x12, .. Coded(self)]);
-                        var direct = instance && !creates && !virtually;
-                        List<(int Index, string Kind)> probes;
-                        try
-                        {
-                            probes = [.. Reaches(space, name, called, instance && !creates && called != ".ctor", returns is not [0x01], given, NameOf, DriverPart.None),
-                                .. direct && space != Io ? [] : Probes(space, name, called, instance && !creates && called != ".ctor", given, NameOf)];
-                            if (web && !direct) probes.AddRange(Enumerable.Range(0, given.Count).Where(i => given[i][0] == Text || NameOf(given[i]) is "FileInfo" or "DirectoryInfo" or "FileSystemInfo").Select(i => (i, ResultFormat.DiskUnseen)));
-                        }
-                        catch (ArgumentOutOfRangeException)
-                        {
-                            probes = [(None, "?")];
-                        }
-
-                        if (probes.Count > 0) output.WriteLine($"{(value ? "struct" : "class")} {(creates ? "new" : direct ? "base/call" : virtually ? "callvirt" : "static")} {access} {space}.{name}.{called}({string.Join(", ", given.Select(g => NameOf(g) ?? "0x" + g[0].ToString("X2", System.Globalization.CultureInfo.InvariantCulture)))}) -> {string.Join(", ", probes)}");
-                    }
-                }
-            }
-        }
     }
 
     /// <summary>서명의 다음 형식 하나를 수식자까지 그대로.</summary>

@@ -7,8 +7,8 @@ namespace Proofmark;
 /// 원본을 바꾸지 않고 stub을 돌리려고 경로를 이 호스트만의 폴더로 보낸다(#226). 막기만 하면 고정 로그나 테스트용 DB 하나가 앱 전체의 증명을 막는다. 바꾸지 않은 제품도 같은 상태에서
 /// 통과해야 stub의 실패를 센다. 두 가지다.
 /// <list type="bullet">
-/// <item>이 명령의 구현 실행이 쓴 고정 경로: 아무것도 없는 데서 시작한다. 구현이 처음 돈 때의 상태이고, 앞 실행이 남긴 것이 판정에 닿지 않는다. 쓴 것인지는 시각으로 안다. 전부터 있던
-/// 파일도 구현이 고쳤으면 보낸다: 빈 곳에서 바꾸지 않은 제품이 통과하면 옛 내용에 기대지 않는 것이고, 통과하지 못하면 그 실행을 세지 않아 막힌 채로 남는다. 고치지 않은 것은 막는다.</item>
+/// <item>이 명령의 구현 실행이 쓴 고정 경로: 아무것도 없는 데서 시작한다. 구현이 처음 돈 때의 상태이고, 앞 실행이 남긴 것이 판정에 닿지 않는다. 처음 닿을 때 찾는다(<see cref="Ask"/>). 쓴 것인지는 시각으로
+/// 안다. 전부터 있던 파일도 구현이 고쳤으면 보낸다: 빈 곳에서 원래 코드가 통과하면 옛 내용에 기대지 않는 것이고, 통과하지 못하면 거부로 세지 않는다. 고치지 않은 것은 막는다.</item>
 /// <item>테스트 프로젝트가 허락한 폴더(<see cref="StubAllowed"/>): 구현 실행이 끝난 뒤의 내용으로 시작한다. CLI가 한 번 베껴 둔 것을 호스트마다, 처음 닿을 때 다시 베낀다.</item>
 /// </list>
 /// CLI의 DiskProbe가 감싼 호출에 넘기는 경로를 바꾼다(<see cref="Redirect"/>). 감싸지 않은 ASP.NET Core에 보낸 것이 든 폴더를 넘기면, 보낸 것만 여기의 것이고 나머지는 원본으로 이어지는
@@ -26,11 +26,20 @@ internal static class StubShadow
     static readonly HashSet<string> Used = [with(Paths)];
     static readonly HashSet<string> Built = [with(Paths)];
     static volatile Entry[] entries = [];
-    static string[] views = [];
+
+    /// <summary>ASP.NET Core에 넘긴, 보낸 것이 든 폴더들. 겹친 것은 가장 위의 것이 모두 담는다.</summary>
+    static volatile string[] views = [];
     static string? root;
     static string? failure;
-    static bool notes;
-    static bool finds;
+    static int world;
+
+    /// <summary>
+    /// 감싸지 않은 코드가 구현 실행이 남긴 원본을 언제 읽는지 모르는 앱이다(CLI의 StubApp). 보내는 원본을 아무도 읽지 못하게 열어 둔다. 읽히면 stub이 쓴 것과 달라서 약한 property가 떨어질 수 있다. 다른
+    /// 프로그램이 거기에 쓰는 것은 Windows에서는 막지 않는다. 다른 운영체제에는 그런 구별이 없어 배타로 연다(.NET끼리만 지키는 flock이다). 프로세스가 끝나면 운영체제가 푼다.
+    /// </summary>
+    static bool locks;
+    static readonly Dictionary<string, List<FileStream>> Held = [with(Paths)];
+    static volatile bool shifted;
 
     /// <summary>바로 뒤의 <see cref="Redirect"/>가 이 인자(같은 객체)를 무엇으로 바꿀지. 감싼 코드가 같은 스레드에서 바로 앞에 알린 것이다.</summary>
     [ThreadStatic]
@@ -49,22 +58,16 @@ internal static class StubShadow
 
     public static void Watch()
     {
-        if (RunVariables.Get(ResultFormat.StubShadowVariable)?.Split('\n') is not [var how, { Length: > 0 } folder, var list]) return;
-        finds = how == "find";
-        notes = how is "note" or "find";
+        if (RunVariables.Get(ResultFormat.StubShadowVariable)?.Split('\n') is not [{ Length: > 0 } folder, var list, var held]) return;
         root = OutsideGuard.Real(Path.GetFullPath(folder));
+        locks = held.Length > 0;
         List<Entry> given = [];
-        List<string> handed = [];
         foreach (var line in File.ReadLines(list))
         {
             using var json = JsonDocument.Parse(line);
-            var (path, source) = (json.RootElement[0].GetString()!, json.RootElement[1].GetString());
-            if (source == ResultFormat.ShadowHanded) handed.Add(path);
-            else given.Add(new(path, source));
+            given.Add(new(json.RootElement[0].GetString()!, json.RootElement[1].GetString()));
         }
 
-        // 겹친 것은 가장 위의 것이 모두 담는다.
-        views = [.. handed.Where(view => !handed.Any(other => other.Length < view.Length && OutsideGuard.IsIn(view, other)))];
         entries = [.. given];
         AppContext.SetData(Key, (Func<object?, object?>)Redirect);
     }
@@ -80,11 +83,12 @@ internal static class StubShadow
     /// <summary>보낸 것이나 이어 붙인 폴더 안의 경로가 이 호스트에서 있는 자리.</summary>
     static string Place(string path)
     {
-        var view = Array.FindIndex(views, view => OutsideGuard.IsIn(path, view));
-        var entry = EntryOf(path)?.Path;
-        var from = view >= 0 ? views[view] : entry!;
-        var name = (world > 0 ? "w" + world.ToString(CultureInfo.InvariantCulture) + "-" : "") + (view >= 0 ? "v" + view.ToString(CultureInfo.InvariantCulture) : Array.FindIndex(entries, e => e.Path == entry).ToString(CultureInfo.InvariantCulture));
-        return Path.Combine(root!, name, Path.GetFileName(from) is { Length: > 0 } last ? last : "root") + path[from.Length..];
+        var handed = views;
+        var index = Array.FindIndex(handed, view => OutsideGuard.IsIn(path, view));
+        var from = index >= 0 ? handed[index] : EntryOf(path)!.Path;
+        // 보낼 것은 뒤에만 더해지므로 번호가 바뀌지 않는다.
+        var name = index >= 0 ? "v" + index.ToString(CultureInfo.InvariantCulture) : Array.FindIndex(entries, entry => entry.Path == from).ToString(CultureInfo.InvariantCulture);
+        return Path.Combine(root!, "w" + world.ToString(CultureInfo.InvariantCulture) + "-" + name, Path.GetFileName(from) is { Length: > 0 } last ? last : "root") + path[from.Length..];
     }
 
     /// <summary><paramref name="path"/>는 링크를 푼 것이다.</summary>
@@ -95,10 +99,14 @@ internal static class StubShadow
         return Place(path);
     }
 
-    static int world;
-    static volatile bool shifted;
+    /// <summary>
+    /// 자리가 바뀌어(<see cref="TakeShift"/>) 처음부터 다시 하는 횟수의 한도. 가설이다: 보낼 폴더가 여러 번에 걸쳐 위로 넓어지는 앱은 드물다.
+    /// </summary>
+    public const int MostShifts = 3;
 
-    /// <summary>지난번에 물은 뒤로, 이미 쓰던 자리를 담은 더 위의 폴더를 보내게 되었는가. 그러면 앞에 쓴 것이 그 세계에서 보이지 않는다.</summary>
+    /// <summary>
+    /// 지난번에 물은 뒤로 보낸 것의 자리가 바뀌었는가: 이미 쓰던 것을 담은 더 위의 폴더를 보내게 되었다. 그러면 앞에 쓴 것이 보이지 않으므로 그 실행은 앞뒤가 맞지 않는다. 처음부터 다시 한다(<see cref="Renew"/>).
+    /// </summary>
     public static bool TakeShift()
     {
         if (!shifted) return false;
@@ -106,7 +114,7 @@ internal static class StubShadow
         return true;
     }
 
-    /// <summary>시제품(성능): 이 호스트가 고친 것을 버리고 처음 내용에서 다시 시작한다. 앞의 것은 아직 열려 있을 수 있으므로 지우지 않고 새 자리에 놓는다. 이 호스트의 임시 폴더도 새것이다.</summary>
+    /// <summary>이 호스트가 고친 것을 버리고 처음 내용에서 다시 시작한다. 앞의 것은 아직 열려 있을 수 있으므로 지우지 않고 새 자리에 놓는다. 이 호스트의 임시 폴더도 새것이다.</summary>
     public static void Renew()
     {
         lock (Gate)
@@ -116,7 +124,7 @@ internal static class StubShadow
             Built.Clear();
         }
 
-        if (Environment.GetEnvironmentVariable("PM_OWNTMP") is not { Length: > 0 } own) return;
+        if (RunVariables.Get(ResultFormat.StubTemporaryVariable) is not { Length: > 0 } own) return;
         var folder = Directory.CreateDirectory(Path.Combine(own, "w" + world.ToString(CultureInfo.InvariantCulture))).FullName;
         foreach (var name in OperatingSystem.IsWindows() ? (string[])["TEMP", "TMP"] : ["TMPDIR"]) Environment.SetEnvironmentVariable(name, OperatingSystem.IsWindows() ? folder : folder + "/");
     }
@@ -142,8 +150,6 @@ internal static class StubShadow
                 failure = $"use {entry.Path}, which could not be copied for this run ({error.Message})";
                 OutsideGuard.Block(failure);
             }
-
-            if (finds) OutsideGuard.Record(new(StubRun.CurrentId, "", ResultFormat.ShadowUsed, false, entry.Path));
         }
     }
 
@@ -260,8 +266,8 @@ internal static class StubShadow
     }
 
     /// <summary>
-    /// 감싸지 않은 프레임워크(ASP.NET)에 글자나 경로를 넘긴다. 보낸 것이면 그 자리를, 보낸 것이 든 폴더면 이어 붙인 폴더를 대신 넘기게 한다. 이어 붙일지는 CLI가 처음부터 정해 주어야
-    /// 한다(보낸 것의 자리가 달라진다). 정해 주지 않았으면 알리고, 바꾸지 않은 제품이 아니면 막는다.
+    /// 감싸지 않은 프레임워크(ASP.NET)에 글자나 경로를 넘긴다. 보낸 것이면 그 자리를, 보낸 것이 든 폴더면 이어 붙인 폴더를 대신 넘기게 한다. 이어 붙이면 보낸 것의 자리가 달라지므로, 그런 폴더를 처음 만나면
+    /// 막고 처음부터 다시 하게 한다.
     /// </summary>
     public static void Hand(object? value)
     {
@@ -286,8 +292,13 @@ internal static class StubShadow
             if (!entries.Any(entry => OutsideGuard.IsIn(entry.Path, path))) return;
             if (views.FirstOrDefault(view => OutsideGuard.IsIn(path, view)) is not { } view)
             {
-                OutsideGuard.Record(new(StubRun.CurrentId, "", ResultFormat.ShadowHanded, false, path));
-                if (!finds) OutsideGuard.Block("let ASP.NET Core read " + path + ", which the property on the implementation did not"); // glossary-ignore: 제품 이름
+                lock (Gate)
+                {
+                    views = [.. views.Where(known => !OutsideGuard.IsIn(known, path)), path];
+                    shifted = true;
+                }
+
+                OutsideGuard.Block("let ASP.NET Core read " + path + ", which holds files of this run"); // glossary-ignore: 제품 이름
                 return;
             }
 
@@ -338,32 +349,47 @@ internal static class StubShadow
     }
 
     /// <summary>
-    /// 앞 실행이 남긴 것이나 허락한 폴더에 닿으려 한다. 보낼 것을 찾는 실행(바꾸지 않은 제품)이면 지금부터 보내고 참이다. 그 실행은 CLI가 버리고, 처음부터 보내는 새 실행으로 다시 한다.
-    /// 다른 실행이면 CLI가 보고 그런 실행을 할지 정하게 적기만 한다.
+    /// 구현 실행이 남긴 것에 처음 닿으려 한다. 보낼 수 있으면 지금부터 보내고 참이다. 이 호스트는 구현 실행이 끝난 뒤에야 여기에 닿으므로(<see cref="Turn"/>), 처음 닿는 때부터 보내면 늘 보낸 것과 같다. 허락한
+    /// 폴더는 CLI가 베껴 두고 처음부터 보내게 하므로 여기에 오지 않는다.
     /// </summary>
     public static bool Ask(string path)
     {
-        if (!notes || Candidate(path) is not { } found) return false;
-        // 문이 있는 호스트는 구현 실행이 끝난 뒤에야 여기에 닿으므로, 처음 닿는 때부터 보내면 늘 보낸 것과 같다. 도중에 더 위의 폴더를 보내게 되면 그 세계는 어긋나지만, 원래 제품과 마지막의 켬은 새 세계에서 돈다.
-        if (Turn.Exists)
+        if (Candidate(path) is not { } found || StubAllowed.RootOf(found) is not null) return false;
+        lock (Gate)
         {
-            if (StubAllowed.RootOf(found) is not null) return false;
-            lock (Gate)
-                if (!entries.Any(entry => Paths.Equals(entry.Path, found)))
-                {
-                    if (Used.Any(used => used.Length > found.Length && OutsideGuard.IsIn(used, found))) shifted = true;
-                    entries = [.. entries, new(found, null)];
-                }
-
-            return true;
+            if (entries.Any(entry => Paths.Equals(entry.Path, found))) return true;
+            if (locks && !Hold(found)) return false;
+            if (Used.Any(used => used.Length > found.Length && OutsideGuard.IsIn(used, found))) shifted = true;
+            entries = [.. entries, new(found, null)];
         }
 
-        OutsideGuard.Record(new(StubRun.CurrentId, "", path, false, found));
-        if (!finds) return false;
-        // 허락한 폴더의 내용은 CLI가 베껴 두어야 보낼 수 있다.
-        if (StubAllowed.RootOf(found) is not null) OutsideGuard.Block("use " + path, shadow: found);
-        lock (Gate)
-            if (!entries.Any(entry => Paths.Equals(entry.Path, found))) entries = [.. entries, new(found, null)];
         return true;
+    }
+
+    /// <summary>원본을 아무도 읽지 못하게 연다. 다른 프로그램이 읽는 중이라 열지 못하면 보내지 않는다. 안쪽을 먼저 열어 두었으면 놓고 함께 연다.</summary>
+    static bool Hold(string path)
+    {
+        List<string> inside = [.. Held.Keys.Where(known => OutsideGuard.IsIn(known, path))];
+        foreach (var known in inside)
+        {
+            foreach (var file in Held[known]) file.Dispose();
+            Held.Remove(known);
+        }
+
+        List<FileStream> open = [];
+        try
+        {
+            foreach (var file in Directory.Exists(path) ? Directory.EnumerateFiles(path, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0, IgnoreInaccessible = false }) : File.Exists(path) ? [path] : [])
+                open.Add(new(file, FileMode.Open, FileAccess.Read, OperatingSystem.IsWindows() ? FileShare.Write | FileShare.Delete : FileShare.None, 1));
+            Held[path] = open;
+            return true;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            foreach (var file in open) file.Dispose();
+            // 이미 보내던 것의 원본을 다시 읽을 수 있게 되었다.
+            if (inside.Count > 0) failure = $"use {path}, which another program is reading ({error.Message})";
+            return false;
+        }
     }
 }

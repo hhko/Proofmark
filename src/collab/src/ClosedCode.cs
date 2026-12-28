@@ -1,146 +1,234 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
+using System.Text;
 
 namespace Proofmark.Cli;
 
 /// <summary>
-/// 시제품(성능): property 하나가 닿을 수 있는 코드가 모두 메모리 안의 일인가. 본문의 토큰을 따라가며 넉넉하게 잡는다.
+/// 앱의 property마다 그 코드가 닿을 수 있는 것과, 본문이 곧장 부르는 제품 메서드(#275, #277). stub 호스트의 엔진은 이것을 보고 무엇을 비우고 어떻게 되풀이할지 정한다(<see cref="StubPlan"/>).
+/// 닿을 수 있는 것은 본문의 토큰을 따라가며 넉넉하게 잡는다.
 /// <list type="bullet">
 /// <item>부르거나 대리자로 만든 메서드. 다른 어셈블리의 것은 이름이 같은 것을 모두.</item>
 /// <item>코드가 가리킨 형식마다 정적 생성자, 인자 없는 생성자, 가상 메서드 전부(기반 형식과 인터페이스의 것도). 누가 언제 부르는지는 따지지 않는다.</item>
-/// <item>리플렉션, 네이티브, 함수 포인터, 목록에 없는 .NET의 멤버를 만나면 닫히지 않은 것이다.</item>
+/// <item>리플렉션, 네이티브, 함수 포인터, 목록에 없는 .NET의 멤버(<see cref="Closed"/>)를 만나면 닫히지 않은 것이다.</item>
 /// </list>
+/// 읽지 못한 것은 계획에 넣지 않는다. 엔진은 계획에 없는 property를 가장 조심스럽게 다룬다.
 /// </summary>
-internal sealed class ClosedCode(string folder, string app, IReadOnlySet<string>? products = null) : IDisposable
+internal sealed class ClosedCode : IDisposable
 {
+    /// <summary>어셈블리 하나. Name은 확장자를 뺀 파일 이름이다.</summary>
     sealed class Code(string name, PEReader pe)
     {
         public string Name => name;
+
         public PEReader Pe => pe;
+
         public MetadataReader Reader { get; } = pe.GetMetadataReader();
+
         public Dictionary<string, TypeDefinitionHandle> Types { get; } = [with(StringComparer.Ordinal)];
+
+        /// <summary>.NET의 멤버를 가리키는 토큰마다 허락한 것이면 null, 아니면 까닭.</summary>
         public Dictionary<int, string?> Members { get; } = [];
+
+        /// <summary>테스트 프레임워크가 테스트에 더하는 일이 있는 곳: 어셈블리 전체면 그 까닭, 아니면 형식이나 메서드마다의 까닭.</summary>
+        public (string? All, Dictionary<EntityHandle, string> Some)? Fixtures { get; set; }
     }
 
     readonly record struct Node(Code Code, EntityHandle Handle);
 
+    /// <summary>본문을 훑는 방식. 닿을 수 있는 것을 볼 때는 닫히지 않은 것을 만나면 멈추고, 테스트 쪽 코드만 볼 때는 끝까지 본다.</summary>
+    enum Scan
+    {
+        Reachable,
+        Own,
+    }
+
+    readonly List<string> folders;
+    readonly HashSet<string> tools, products, own;
     readonly Dictionary<string, Code?> codes = [with(StringComparer.OrdinalIgnoreCase)];
-    readonly HashSet<string> tools = [with(StringComparer.OrdinalIgnoreCase), .. TestTools.In(folder, app).Tools.Select(f => Path.GetFileNameWithoutExtension(f))];
+
+    /// <summary>다 본 것. 닫혔으면 null이고, 아니면 까닭이다.</summary>
     readonly Dictionary<Node, string?> known = [];
 
-    /// <summary>본 것마다 곧장 가리키는 것과, 실행마다 달라지는 것을 곧장 쓰는가(L, T).</summary>
-    readonly Dictionary<Node, (List<Node> Next, char? Varies)> seen = [];
-    char? varies;
+    /// <summary>본 것마다 곧장 가리키는 것과, 실행마다 달라지는 것 가운데 곧장 쓰는 것(<see cref="Closed.Varies"/>).</summary>
+    readonly Dictionary<Node, (List<Node> Next, PropertyReach Varies)> seen = [];
 
-    public int Seen => known.Count;
+    readonly Dictionary<Node, (List<Node> Next, bool Timed)> looked = [];
+    readonly Dictionary<(Code, TypeReferenceHandle), Node?> resolved = [];
+    readonly Dictionary<(Code, int, bool, Scan), PropertyReach> kinds = [];
+
+    /// <summary>다른 클래스가 물려받은 클래스. 그 안의 테스트는 물려받은 것마다 한 번씩 돈다.</summary>
+    readonly HashSet<Node> inherited = [];
+
+    ClosedCode(string folder, IEnumerable<string> tools, IEnumerable<string> projects, IEnumerable<string> products)
+    {
+        folders = [folder];
+        this.tools = Names(tools);
+        this.products = Names(products);
+        own = Names(projects);
+
+        static HashSet<string> Names(IEnumerable<string> files) => [with(StringComparer.OrdinalIgnoreCase), .. files.Select(f => Path.GetFileNameWithoutExtension(f))];
+    }
+
+    /// <summary>
+    /// 앱 하나의 계획. <paramref name="tools"/>와 <paramref name="projects"/>와 <paramref name="products"/>는 출력 폴더의 파일이고(<see cref="ProductAssemblies"/>), <paramref name="loaded"/>는 구현 실행이 다른 폴더에서 불러온 어셈블리의 파일이다.
+    /// </summary>
+    public static (IReadOnlyDictionary<string, PlannedProduct> Products, IReadOnlyList<PlannedProperty> Properties) Of(
+        string folder, IEnumerable<string> tools, IEnumerable<string> projects, IEnumerable<string> products, IReadOnlyCollection<string> loaded)
+    {
+        using var code = new ClosedCode(folder, tools, projects, products);
+        List<PlannedProperty> properties = [];
+        foreach (var test in code.Tests(loaded))
+        {
+            try
+            {
+                properties.AddRange([.. code.Properties(test)]);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or BadImageFormatException or InvalidOperationException or ArgumentException or KeyNotFoundException or OverflowException)
+            {
+                // 이 어셈블리의 property는 계획에 없다.
+            }
+        }
+
+        return (code.Products(loaded), properties);
+    }
 
     public void Dispose()
     {
         foreach (var code in codes.Values) code?.Pe.Dispose();
     }
 
-    /// <summary>
-    /// test 어셈블리의 [Proposition] 메서드마다 ID와, 닫히지 않은 까닭(닫혔으면 null)과, 닿을 수 있는 것의 종류. T는 제품이 아닌 코드가 시간을 알 수 있다, L은 어디서든 실행마다 달라지는 값에 닿는다.
-    /// </summary>
-    public List<(string Id, string? Reason, string Kinds, int Token)> Properties(string test)
+    /// <summary>property가 있는 어셈블리들: 앱, 앱이 참조한 테스트 라이브러리, 나중에 불러온 플러그인.</summary>
+    List<Code> Tests(IReadOnlyCollection<string> loaded)
     {
-        var code = Load(test)!;
-        var reader = code.Reader;
-        List<(string, string?, string, int)> all = [];
-        foreach (var handle in reader.MethodDefinitions)
+        List<string> files = [.. Directory.EnumerateFiles(folders[0], "*.dll", SearchOption.AllDirectories).Where(f => !f.EndsWith(".resources.dll", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal), .. loaded];
+        List<Code> tests = [];
+        foreach (var file in files.AsParallel().AsOrdered().Where(HasProperties).ToList())
         {
-            var method = reader.GetMethodDefinition(handle);
-            CustomAttributeHandle mark = method.GetCustomAttributes().FirstOrDefault(a => AttributeName(reader, a) is "PropositionAttribute");
-            if (mark.IsNil) continue;
-            var type = method.GetDeclaringType();
-            // 메서드의 인자와 제네릭은 ID의 문법이 다르다. 그런 것은 바로 부르지도 않으므로 여기서 빼고, 엔진이 가장 조심스럽게 다룬다.
-            if (GivenId(reader, mark) is not { } id)
+            var name = Path.GetFileNameWithoutExtension(file);
+            if (tools.Contains(name) || products.Contains(name)) continue;
+            // 그 폴더에만 있는 것을 참조할 수 있다. 앱의 폴더를 먼저 본다.
+            if (Path.GetDirectoryName(file)! is var at && !folders.Contains(at, StringComparer.Ordinal)) folders.Add(at);
+            own.Add(name);
+            if (Load(name) is { } test && !tests.Contains(test)) tests.Add(test);
+        }
+
+        foreach (var test in tests)
+            foreach (var above in test.Reader.TypeDefinitions.Select(t => test.Reader.GetTypeDefinition(t).BaseType))
+                if (BaseOf(test, above) is { } type) inherited.Add(type);
+        return tests;
+    }
+
+    static bool HasProperties(string file)
+    {
+        try
+        {
+            using var pe = new PEReader(File.OpenRead(file));
+            if (!pe.HasMetadata) return false;
+            var reader = pe.GetMetadataReader();
+            return reader.AssemblyReferences.Any(r => reader.StringComparer.Equals(reader.GetAssemblyReference(r).Name, "Proofmark"))
+                && reader.CustomAttributes.Any(a => EngineStubs.AttributeType(reader, reader.GetCustomAttribute(a)) == ("Proofmark", "PropositionAttribute"));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or BadImageFormatException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>제품 어셈블리의 이름마다. 다른 폴더에서 불러온 빌드도 같은 이름으로 물으므로 메서드의 수는 가장 큰 것이다.</summary>
+    Dictionary<string, PlannedProduct> Products(IReadOnlyCollection<string> loaded)
+    {
+        Dictionary<string, PlannedProduct> all = [with(StringComparer.Ordinal)];
+        foreach (var name in products)
+        {
+            if (Load(name) is not { Reader: var reader }) continue;
+            var most = reader.MethodDefinitions.Count;
+            foreach (var file in loaded.Where(f => string.Equals(Path.GetFileNameWithoutExtension(f), name, StringComparison.OrdinalIgnoreCase)))
             {
-                if (method.GetGenericParameters().Count > 0 || method.GetParameters().Any(p => reader.GetParameter(p).SequenceNumber > 0)) continue;
-                id = NameOf(reader, type) + "." + reader.GetString(method.Name);
+                using var other = new PEReader(File.OpenRead(file));
+                if (other.HasMetadata) most = Math.Max(most, other.GetMetadataReader().MethodDefinitions.Count);
             }
-            var fixture = Plain(code, type, handle);
-            var reason = fixture ?? Walk(new(code, handle)) ?? Walk(new(code, type));
-            // C는 닫힌 것, D는 바로 불러도 되는 것이다. 닫히지 않은 것은 어디에 닿는지 다 알지 못하므로 늘 L이다.
-            all.Add((id, reason, (fixture is null ? "D" : "") + (reason is null ? "C" + KindsOf(new(code, handle), new(code, type)) : IsTimed(new(code, handle), new(code, type)) ? "TL" : "L"), MetadataTokens.GetToken(handle)));
+
+            all[AssemblyName(reader)] = new(most, [.. reader.MethodDefinitions.Where(h => IsObject(reader, reader.GetBlobBytes(reader.GetMethodDefinition(h).Signature))).Select(h => MetadataTokens.GetRowNumber(h))]);
         }
 
         return all;
     }
 
-    readonly Dictionary<Node, (List<Node> Next, bool Timed)> own = [];
-    bool through, timely;
+    static string AssemblyName(MetadataReader reader) => reader.GetString(reader.GetAssemblyDefinition().Name);
 
-    /// <summary>
-    /// 닫히지 않은 property의 테스트 쪽 코드가 시간을 알 수 있는가: .NET의 시계나 스레드를 쓰거나, 패키지에 시간의 길이나 시각을 넘기거나 받는다. 제품과 패키지의 본문은 보지 않는다. 드라이버가 안에서
-    /// 시계를 쓴다고 그것을 쓰는 테스트가 시간을 아는 것은 아니다.
-    /// </summary>
-    bool IsTimed(params Node[] roots)
+    /// <summary>한 어셈블리의 property들.</summary>
+    IEnumerable<PlannedProperty> Properties(Code code)
     {
-        HashSet<Node> met = [.. roots];
-        Stack<Node> left = new(roots);
-        while (left.TryPop(out var node))
+        var reader = code.Reader;
+        var name = AssemblyName(reader);
+        foreach (var handle in reader.MethodDefinitions)
         {
-            if (!IsOwn(node.Code.Name)) continue;
-            var look = InOwn(node);
-            if (look.Timed) return true;
-            foreach (var to in look.Next) if (met.Add(to)) left.Push(to);
+            var method = reader.GetMethodDefinition(handle);
+            var mark = method.GetCustomAttributes().FirstOrDefault(a => EngineStubs.AttributeType(reader, reader.GetCustomAttribute(a)) == ("Proofmark", "PropositionAttribute"));
+            if (mark.IsNil) continue;
+            yield return new(IdOf(reader, method, mark), name, MetadataTokens.GetToken(handle), ReachOf(code, handle), CallsOf(new(code, handle)));
+        }
+    }
+
+    PropertyReach ReachOf(Code code, MethodDefinitionHandle test)
+    {
+        var type = code.Reader.GetMethodDefinition(test).GetDeclaringType();
+        var direct = IsPlain(code, type, test) ? PropertyReach.Direct : PropertyReach.None;
+        if (Walk(new(code, test)) is null && Walk(new(code, type)) is null) return direct | PropertyReach.Closed | KindsOf(new(code, test), new(code, type));
+        // 닫히지 않은 것은 어디에 닿는지 다 알지 못하므로 늘 실행마다 달라질 수 있다.
+        return direct | PropertyReach.Varies | (IsTimed(new(code, test), new(code, type)) ? PropertyReach.Timed : PropertyReach.None);
+    }
+
+    /// <summary>닫힌 property가 닿는 것 가운데 실행마다 달라지는 것. 제품이 아닌 코드가 시간을 볼 수 있으면 시간도 보는 것이다.</summary>
+    PropertyReach KindsOf(params Node[] roots)
+    {
+        var kinds = PropertyReach.None;
+        foreach (var node in Reached(roots, node => seen[node].Next))
+        {
+            if (seen[node].Varies is not PropertyReach.None and var one) kinds |= PropertyReach.Varies | (products.Contains(node.Code.Name) ? PropertyReach.None : one);
         }
 
-        return false;
+        return kinds;
+    }
+
+    /// <summary>
+    /// 닫히지 않은 property의 테스트 쪽 코드가 시간을 알 수 있는가: .NET의 시계나 스레드나 네이티브를 쓰거나, 패키지에 시간의 길이나 시각을 넘기거나 받는다. 제품과 패키지의 본문은 보지 않는다. 드라이버가 안에서
+    /// 시계를 쓴다고 그것을 쓰는 테스트가 시간을 아는 것은 아니다.
+    /// </summary>
+    bool IsTimed(params Node[] roots) => Reached(roots, node => IsOwn(node.Code) ? InOwn(node).Next : []).Any(node => IsOwn(node.Code) && InOwn(node).Timed);
+
+    static IEnumerable<Node> Reached(Node[] roots, Func<Node, List<Node>> next)
+    {
+        HashSet<Node> met = [.. roots];
+        Stack<Node> left = new(met);
+        while (left.TryPop(out var node))
+        {
+            yield return node;
+            foreach (var to in next(node)) if (met.Add(to)) left.Push(to);
+        }
     }
 
     (List<Node> Next, bool Timed) InOwn(Node node)
     {
-        if (own.TryGetValue(node, out var look)) return look;
+        if (looked.TryGetValue(node, out var before)) return before;
         List<Node> next = [];
-        (varies, through, timely) = (null, true, false);
-        Look(node, next);
-        through = false;
-        return own[node] = (next, varies == 'T' || timely);
+        Look(node, next, Scan.Own, out var varies);
+        return looked[node] = (next, varies == PropertyReach.Timed);
     }
+
+    /// <summary>테스트 쪽의 코드인가: 테스트 앱이나, 제품이 아닌 프로젝트나, property가 있는 어셈블리.</summary>
+    bool IsOwn(Code code) => own.Contains(code.Name) && !products.Contains(code.Name);
 
     /// <summary>
-    /// property마다 그 본문(과 거기서 부르는 테스트 코드)이 곧장 부르는 제품 메서드의 행. 엔진이 읽을 줄로 낸다(엔진의 Mutant). 정적 생성자와 픽스처만 부르는 것, 패키지만 부르는 것
-    /// (모델 설정, 마이그레이션)은 없다. 가상 메서드는 이름이 같은 것을 모두 넣는다: 어느 것이 불릴지 여기서 알 수 없다.
+    /// 한 property의 본문과 거기서 부르는 테스트 코드가 곧장 부르는 제품 메서드. 정적 생성자와 픽스처만 부르는 것, 패키지만 부르는 것(모델 설정, 마이그레이션)은 없다. 가상 메서드는 이름이 같은 것을
+    /// 모두 넣는다: 어느 것이 불릴지 여기서 알 수 없다.
     /// </summary>
-    public List<string> Faces(string test)
-    {
-        var code = Load(test)!;
-        List<string> lines = [];
-        Dictionary<string, List<(string Name, int Row)>> overridable = [with(StringComparer.OrdinalIgnoreCase)];
-        foreach (string product in (IEnumerable<string>?)products ?? [])
-            if (Load(product) is { Reader: var reader })
-            {
-                lines.Add($"{reader.GetString(reader.GetAssemblyDefinition().Name)}\t={reader.MethodDefinitions.Count}");
-                lines.Add($"{reader.GetString(reader.GetAssemblyDefinition().Name)}\t!{string.Join(',', reader.MethodDefinitions.Where(h => IsObject(reader, reader.GetBlobBytes(reader.GetMethodDefinition(h).Signature))).Select(h => MetadataTokens.GetRowNumber(h)))}");
-                overridable[product] = [.. reader.MethodDefinitions.Where(h => (reader.GetMethodDefinition(h).Attributes & MethodAttributes.Virtual) != 0)
-                    .Select(h => (reader.GetString(reader.GetMethodDefinition(h).Name) is var name ? name[(name.LastIndexOf('.') + 1)..] : "", MetadataTokens.GetRowNumber(h)))];
-            }
-
-        foreach (var handle in code.Reader.MethodDefinitions)
-        {
-            var method = code.Reader.GetMethodDefinition(handle);
-            var mark = method.GetCustomAttributes().FirstOrDefault(a => AttributeName(code.Reader, a) is "PropositionAttribute");
-            if (mark.IsNil) continue;
-            // 인자나 제네릭이 있는 메서드의 ID는 여기서 모른다. 부르는 것은 모두의 것에 넣는다.
-            var id = GivenId(code.Reader, mark) ?? (method.GetGenericParameters().Count > 0 || method.GetParameters().Any(p => code.Reader.GetParameter(p).SequenceNumber > 0) ? "?" + MetadataTokens.GetRowNumber(handle)
-                : NameOf(code.Reader, method.GetDeclaringType()) + "." + code.Reader.GetString(method.Name));
-            var (rows, names) = Direct(new(code, handle));
-            foreach (var (product, some) in overridable)
-                if (some.Where(v => names.Contains(v.Name)).Select(v => v.Row).ToList() is { Count: > 0 } more) (rows.TryGetValue(product, out var set) ? set : rows[product] = []).UnionWith(more);
-            if (rows.Count == 0) lines.Add($"\t\t{id}");
-            foreach (var (product, some) in rows) lines.Add($"{Load(product)!.Reader.GetString(Load(product)!.Reader.GetAssemblyDefinition().Name)}\t{string.Join(',', some.Order())}\t{id}");
-        }
-
-        return lines;
-    }
-
-    /// <summary>한 테스트 메서드에서 테스트 코드만 따라가며 닿는 제품 메서드와, 부르는 이름 전부.</summary>
-    (Dictionary<string, HashSet<int>> Rows, HashSet<string> Names) Direct(Node root)
+    Dictionary<string, IReadOnlyList<int>> CallsOf(Node root)
     {
         Dictionary<string, HashSet<int>> rows = [with(StringComparer.OrdinalIgnoreCase)];
         HashSet<string> names = [with(StringComparer.Ordinal)];
@@ -149,23 +237,62 @@ internal sealed class ClosedCode(string folder, string app, IReadOnlySet<string>
         while (left.TryPop(out var node))
         {
             var reader = node.Code.Reader;
-            if (node.Handle.Kind != HandleKind.MethodDefinition)
+            if (node.Handle.Kind == HandleKind.TypeDefinition)
             {
-                if (!IsOwn(node.Code.Name) || node.Handle.Kind != HandleKind.TypeDefinition) continue;
+                if (!IsOwn(node.Code)) continue;
                 // 상태 기계만 따라간다. 람다의 형식에는 정적 생성자의 람다도 들어 있다.
                 foreach (var step in reader.GetTypeDefinition((TypeDefinitionHandle)node.Handle).GetMethods())
                     if (reader.StringComparer.Equals(reader.GetMethodDefinition(step).Name, "MoveNext") && met.Add(new(node.Code, step))) left.Push(new(node.Code, step));
             }
-            else if (IsOwn(node.Code.Name))
+            else if (IsOwn(node.Code))
             {
                 foreach (var to in InOwn(node).Next) if (met.Add(to)) left.Push(to);
                 names.UnionWith(Called(node));
             }
-            else if (products?.Contains(node.Code.Name) == true) (rows.TryGetValue(node.Code.Name, out var set) ? set : rows[node.Code.Name] = []).Add(MetadataTokens.GetRowNumber(node.Handle));
+            else if (products.Contains(node.Code.Name)) RowsOf(node.Code.Name).Add(MetadataTokens.GetRowNumber(node.Handle));
         }
 
-        return (rows, names);
+        foreach (var product in products)
+            if (Load(product) is { } code) RowsOf(product).UnionWith(OverridableOf(code).Where(v => names.Contains(v.Name)).Select(static v => v.Row));
+        return rows.Where(static r => r.Value.Count > 0).ToDictionary(r => AssemblyName(Load(r.Key)!.Reader), static r => (IReadOnlyList<int>)[.. r.Value.Order()], StringComparer.Ordinal);
+
+        HashSet<int> RowsOf(string product) => rows.TryGetValue(product, out var some) ? some : rows[product] = [];
     }
+
+    readonly Dictionary<Code, List<(string Name, int Row)>> overridable = [];
+
+    /// <summary>제품의 가상 메서드. 이름은 명시적으로 구현한 인터페이스의 이름을 뺀 것이다.</summary>
+    List<(string Name, int Row)> OverridableOf(Code code) => overridable.TryGetValue(code, out var known) ? known : overridable[code] =
+    [
+        .. code.Reader.MethodDefinitions.Select(h => (Handle: h, Method: code.Reader.GetMethodDefinition(h))).Where(static m => (m.Method.Attributes & MethodAttributes.Virtual) != 0)
+            .Select(m => (code.Reader.GetString(m.Method.Name) is var name ? name[(name.LastIndexOf('.') + 1)..] : "", MetadataTokens.GetRowNumber(m.Handle))),
+    ];
+
+    /// <summary>이 메서드가 부르는 메서드의 이름.</summary>
+    static IEnumerable<string> Called(Node node)
+    {
+        var reader = node.Code.Reader;
+        var method = reader.GetMethodDefinition((MethodDefinitionHandle)node.Handle);
+        if (method.RelativeVirtualAddress == 0) yield break;
+        var il = node.Code.Pe.GetMethodBody(method.RelativeVirtualAddress).GetILBytes()!;
+        for (var at = 0; at < il.Length;)
+        {
+            var operation = il[at++] is 0xFE ? 0xFE00 | il[at++] : il[at - 1];
+            // call, callvirt, ldftn, ldvirtftn
+            if (operation is 0x28 or 0x6F or 0xFE06 or 0xFE07)
+            {
+                var handle = MetadataTokens.EntityHandle(BitConverter.ToInt32(il, at));
+                if (handle.Kind == HandleKind.MethodSpecification) handle = reader.GetMethodSpecification((MethodSpecificationHandle)handle).Method;
+                if (handle.Kind == HandleKind.MemberReference) yield return reader.GetString(reader.GetMemberReference((MemberReferenceHandle)handle).Name);
+                else if (handle.Kind == HandleKind.MethodDefinition) yield return reader.GetString(reader.GetMethodDefinition((MethodDefinitionHandle)handle).Name);
+            }
+
+            at += SizeOf(il, at, operation);
+        }
+    }
+
+    /// <summary>명령의 인자가 차지하는 바이트. switch만 길이가 다르다.</summary>
+    static int SizeOf(byte[] il, int at, int operation) => operation == 0x45 ? 4 + 4 * BitConverter.ToInt32(il, at) : DiskProbe.OperandSize(operation);
 
     /// <summary>값이 아니라 물건을 돌려주는 서명인가: 서비스 모음, DB 문맥, 호스트. 그런 것이 비면 본문이 단언에 닿기 전에 예외로 끝나기 쉽다. 모음과 문자열은 빈 값이 있다.</summary>
     static bool IsObject(MetadataReader reader, byte[] blob)
@@ -184,15 +311,17 @@ internal sealed class ClosedCode(string folder, string app, IReadOnlySet<string>
             }
 
             var kind = blob[at++];
-            if (kind == 0x15)
+            var generic = kind == 0x15;
+            if (generic) kind = blob[at++];
+            if (kind is not (0x11 or 0x12)) return false;
+            var (space, name) = Name();
+            if (generic)
             {
-                kind = blob[at++];
-                var (space, name) = Name();
                 StubBody.Number(blob, ref at);
-                return space == "System.Threading.Tasks" && name is "Task`1" or "ValueTask`1" ? One() : kind == 0x12 && !space.StartsWith("System.Collections", StringComparison.Ordinal);
+                if (space == "System.Threading.Tasks" && name is "Task`1" or "ValueTask`1") return One();
             }
 
-            return kind == 0x12 && Name() is var (at1, name1) && !at1.StartsWith("System.Collections", StringComparison.Ordinal) && !(at1 == "System.Threading.Tasks" && name1 == "Task");
+            return kind == 0x12 && !space.StartsWith("System.Collections", StringComparison.Ordinal) && (space, name) != ("System.Threading.Tasks", "Task");
         }
 
         (string Space, string Name) Name()
@@ -204,161 +333,187 @@ internal sealed class ClosedCode(string folder, string app, IReadOnlySet<string>
         }
     }
 
-    /// <summary>이 메서드가 부르는 메서드의 이름.</summary>
-    static IEnumerable<string> Called(Node node)
+    /// <summary>
+    /// 생성기가 이 property에 붙인 ID(`ADR 0022`의 문법, 생성기의 PropertyIds). 메타데이터만으로 정할 수 없는 모양이면 null이다.
+    /// </summary>
+    static string? IdOf(MetadataReader reader, MethodDefinition method, CustomAttributeHandle mark)
     {
-        var reader = node.Code.Reader;
-        var method = reader.GetMethodDefinition((MethodDefinitionHandle)node.Handle);
-        if (method.RelativeVirtualAddress == 0) yield break;
-        var il = node.Code.Pe.GetMethodBody(method.RelativeVirtualAddress).GetILBytes()!;
-        for (var at = 0; at < il.Length;)
-        {
-            var operation = il[at++] is 0xFE ? 0xFE00 | il[at++] : il[at - 1];
-            if (operation is 0x28 or 0x6F or 0xFE06 or 0xFE07)
-            {
-                var handle = MetadataTokens.EntityHandle(BitConverter.ToInt32(il, at));
-                if (handle.Kind == HandleKind.MethodSpecification) handle = reader.GetMethodSpecification((MethodSpecificationHandle)handle).Method;
-                if (handle.Kind == HandleKind.MemberReference) yield return reader.GetString(reader.GetMemberReference((MemberReferenceHandle)handle).Name);
-                else if (handle.Kind == HandleKind.MethodDefinition) yield return reader.GetString(reader.GetMethodDefinition((MethodDefinitionHandle)handle).Name);
-            }
-
-            at += operation == 0x45 ? 4 + 4 * BitConverter.ToInt32(il, at) : DiskProbe.OperandSize(operation);
-        }
-    }
-
-    readonly HashSet<string> projects = [with(StringComparer.OrdinalIgnoreCase), app, .. ProductAssemblies.Projects(Path.Combine(folder, app + ".deps.json")).Select(f => Path.GetFileNameWithoutExtension(f))];
-
-    /// <summary>테스트 쪽의 코드인가: 테스트 앱이나, 제품이 아닌 프로젝트.</summary>
-    bool IsOwn(string name) => projects.Contains(name) && products?.Contains(name) != true;
-
-    /// <summary>패키지의 것을 부르면서 시간을 주고받는가.</summary>
-    static bool HasTime(MetadataReader reader, MemberReference member) => member.GetKind() == MemberReferenceKind.Method
-        && Types(reader, reader.GetBlobBytes(member.Signature), method: true).Any(t => t.Kind == HandleKind.TypeReference && reader.GetTypeReference((TypeReferenceHandle)t) is var type && reader.StringComparer.Equals(type.Namespace, "System")
-            && reader.GetString(type.Name) is "TimeSpan" or "DateTime" or "DateTimeOffset" or "TimeProvider");
-
-    string KindsOf(params Node[] roots)
-    {
-        HashSet<Node> met = [.. roots];
-        Stack<Node> left = new(roots);
-        var (timed, lucky) = (false, false);
-        while (left.TryPop(out var node))
-        {
-            var (next, one) = seen[node];
-            if (one is not null)
-            {
-                lucky = true;
-                timed |= one == 'T' && products?.Contains(node.Code.Name) != true;
-            }
-
-            foreach (var to in next) if (met.Add(to)) left.Push(to);
-        }
-
-        return (timed ? "T" : "") + (lucky ? "L" : "");
-    }
-
-    /// <summary>특성에 직접 적은 ID. 없으면 null이고, 읽지 못하는 모양이면 빈 문자열이라 어느 property와도 맞지 않는다.</summary>
-    static string? GivenId(MetadataReader reader, CustomAttributeHandle handle)
-    {
-        var blob = reader.GetBlobReader(reader.GetCustomAttribute(handle).Value);
-        if (blob.ReadUInt16() != 1) return "";
-        string? id = null;
+        var blob = reader.GetBlobReader(reader.GetCustomAttribute(mark).Value);
+        if (blob.ReadUInt16() != 1) return null;
         for (var left = blob.ReadUInt16(); left > 0; left--)
         {
             // 이름 있는 인자: 속성(0x54), 문자열(0x0E), 이름, 값
-            if ((blob.ReadByte(), blob.ReadByte()) is not (0x54, 0x0E)) return "";
+            if ((blob.ReadByte(), blob.ReadByte()) is not (0x54, 0x0E)) return null;
             var name = blob.ReadSerializedString();
-            var value = blob.ReadSerializedString();
-            if (name == "Id") id = value;
+            if (blob.ReadSerializedString() is { } given && name == "Id") return given;
         }
 
-        return id;
+        var id = new StringBuilder(SourceName(reader, method.GetDeclaringType())).Append('.').Append(reader.GetString(method.Name));
+        if (method.GetGenericParameters().Count is > 0 and var arity) id.Append(CultureInfo.InvariantCulture, $"`{arity}");
+        var types = method.DecodeSignature(IdTypes.Instance, null).ParameterTypes;
+        if (types.Contains(null)) return null;
+        return types.Length == 0 ? id.ToString() : id.Append('(').AppendJoin(',', types).Append(')').ToString();
     }
 
-    static string? AttributeName(MetadataReader reader, CustomAttributeHandle handle) => TypeOf(reader, reader.GetCustomAttribute(handle).Constructor) is { IsNil: false } type
-        ? type.Kind == HandleKind.TypeReference ? reader.GetString(reader.GetTypeReference((TypeReferenceHandle)type).Name) : type.Kind == HandleKind.TypeDefinition ? "+" + reader.GetString(reader.GetTypeDefinition((TypeDefinitionHandle)type).Name) : "?" : "?";
+    /// <summary>네임스페이스와 바깥 형식까지의 이름. 중첩은 +로 잇는다.</summary>
+    static string NameOf(MetadataReader reader, TypeDefinitionHandle handle) => reader.GetTypeDefinition(handle) is var type && type.GetDeclaringType() is { IsNil: false } outer
+        ? NameOf(reader, outer) + "+" + reader.GetString(type.Name) : (type.Namespace.IsNil ? "" : reader.GetString(type.Namespace) + ".") + reader.GetString(type.Name);
 
-    static EntityHandle TypeOf(MetadataReader reader, EntityHandle constructor) => constructor.Kind == HandleKind.MemberReference ? reader.GetMemberReference((MemberReferenceHandle)constructor).Parent : reader.GetMethodDefinition((MethodDefinitionHandle)constructor).GetDeclaringType();
+    /// <summary>소스에 적은 이름. 파일 전용 형식의 메타데이터 이름은 "&lt;파일&gt;F해시__이름"이다.</summary>
+    static string SourceName(MetadataReader reader, TypeDefinitionHandle handle)
+    {
+        var type = reader.GetTypeDefinition(handle);
+        var name = reader.GetString(type.Name);
+        if (name.StartsWith('<') && name.IndexOf(">F", StringComparison.Ordinal) is > 0 and var mark && name.IndexOf("__", mark, StringComparison.Ordinal) is > 0 and var end) name = name[(end + 2)..];
+        return type.GetDeclaringType() is { IsNil: false } outer ? SourceName(reader, outer) + "+" + name : (type.Namespace.IsNil ? "" : reader.GetString(type.Namespace) + ".") + name;
+    }
 
-    /// <summary>테스트 프레임워크의 것인데 하는 일이 "이 메서드가 테스트다"뿐인 특성.</summary>
-    static readonly HashSet<string> Markers = ["TestClassAttribute", "TestMethodAttribute", "TestCategoryAttribute", "FactAttribute", "TraitAttribute", "TestAttribute", "TestFixtureAttribute", "CategoryAttribute", "ParallelizeAttribute", "DoNotParallelizeAttribute",
-        // 만들어진 코드와 어셈블리의 표시
-        "ParallelizableAttribute", "LevelOfParallelismAttribute"];
+    /// <summary>서명의 형식을 ID에 적는 이름으로. 리플렉션의 Type.ToString과 같은 표기다. 그렇게 정할 수 없으면 null이다.</summary>
+    sealed class IdTypes : ISignatureTypeProvider<string?, object?>
+    {
+        public static IdTypes Instance { get; } = new();
+
+        public string GetPrimitiveType(PrimitiveTypeCode typeCode) => "System." + typeCode;
+
+        public string GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle handle, byte rawTypeKind) => SourceName(reader, handle);
+
+        public string GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind) => reader.GetTypeReference(handle) is var type && type.ResolutionScope.Kind == HandleKind.TypeReference
+            ? GetTypeFromReference(reader, (TypeReferenceHandle)type.ResolutionScope, 0) + "+" + reader.GetString(type.Name) : (type.Namespace.IsNil ? "" : reader.GetString(type.Namespace) + ".") + reader.GetString(type.Name);
+
+        public string? GetTypeFromSpecification(MetadataReader reader, object? genericContext, TypeSpecificationHandle handle, byte rawTypeKind) => reader.GetTypeSpecification(handle).DecodeSignature(this, genericContext);
+
+        public string? GetSZArrayType(string? elementType) => elementType is null ? null : elementType + "[]";
+
+        public string? GetArrayType(string? elementType, ArrayShape shape) => elementType is null ? null : elementType + (shape.Rank == 1 ? "[*]" : "[" + new string(',', shape.Rank - 1) + "]");
+
+        public string? GetByReferenceType(string? elementType) => elementType is null ? null : elementType + "&";
+
+        public string? GetPointerType(string? elementType) => elementType is null ? null : elementType + "*";
+
+        public string? GetPinnedType(string? elementType) => elementType;
+
+        public string? GetModifiedType(string? modifier, string? unmodifiedType, bool isRequired) => unmodifiedType;
+
+        public string? GetGenericInstantiation(string? genericType, ImmutableArray<string?> typeArguments) => genericType is null || typeArguments.Contains(null) ? null : genericType + "[" + string.Join(',', typeArguments) + "]";
+
+        /// <summary>ID는 형식 인자의 번호를 형식마다 따로 세고, 메타데이터는 바깥 형식의 것부터 이어서 센다.</summary>
+        public string? GetGenericTypeParameter(object? genericContext, int index) => null;
+
+        public string GetGenericMethodParameter(object? genericContext, int index) => "!!" + index.ToString(CultureInfo.InvariantCulture);
+
+        public string? GetFunctionPointerType(MethodSignature<string?> signature) => null;
+    }
+
+    /// <summary>테스트 프레임워크의 것인데 하는 일이 "이 메서드가 테스트다"뿐이거나, 다른 테스트와 함께 돌지를 정할 뿐인 특성.</summary>
+    static readonly HashSet<string> Markers =
+    [
+        "TestClassAttribute", "TestMethodAttribute", "TestCategoryAttribute", "OwnerAttribute", "PriorityAttribute", "DescriptionAttribute", "WorkItemAttribute", "GitHubWorkItemAttribute", "TestPropertyAttribute",
+        "FactAttribute", "TraitAttribute", "CollectionAttribute", "CollectionBehaviorAttribute",
+        "TestAttribute", "TestFixtureAttribute", "CategoryAttribute", "AuthorAttribute", "PropertyAttribute", "OrderAttribute", "DisplayNameAttribute",
+        "ParallelizeAttribute", "DoNotParallelizeAttribute", "ParallelizableAttribute", "NonParallelizableAttribute", "LevelOfParallelismAttribute", "NotInParallelAttribute",
+    ];
+
+    /// <summary>붙은 메서드나 형식의 테스트에만 걸리는 특성: 인자, 되풀이, 건너뛰기, 시간 한도.</summary>
+    static readonly HashSet<string> Locals =
+    [
+        "DataRowAttribute", "DynamicDataAttribute", "DataTestMethodAttribute", "DataSourceAttribute", "IgnoreAttribute", "TimeoutAttribute", "RetryAttribute", "OSConditionAttribute", "CIConditionAttribute", "ExpectedExceptionAttribute",
+        "TheoryAttribute", "InlineDataAttribute", "MemberDataAttribute", "ClassDataAttribute",
+        "TestCaseAttribute", "TestCaseSourceAttribute", "CombinatorialAttribute", "PairwiseAttribute", "SequentialAttribute", "ExplicitAttribute", "MaxTimeAttribute", "CancelAfterAttribute", "RepeatAttribute", "PlatformAttribute",
+        "ArgumentsAttribute", "MethodDataSourceAttribute", "SkipAttribute", "DependsOnAttribute",
+    ];
+
+    /// <summary>메서드에 붙고 그 형식의 테스트에만 걸리는 준비와 뒷정리.</summary>
+    static readonly HashSet<string> Setups =
+        ["SetUpAttribute", "TearDownAttribute", "OneTimeSetUpAttribute", "OneTimeTearDownAttribute", "TestInitializeAttribute", "TestCleanupAttribute", "ClassInitializeAttribute", "ClassCleanupAttribute"];
 
     /// <summary>
-    /// 직접 불러도 테스트 프레임워크가 부르는 것과 같은가. 이 어셈블리 전체에 픽스처가 없고(그 특성은 어디에 있든 이 테스트에 걸릴 수 있다), 형식은 인자 없는 생성자를 가지며 인터페이스와 다른 어셈블리의 기반 형식이 없다.
+    /// 새 인스턴스로 그 메서드만 부르는 것이 테스트 프레임워크가 부르는 것과 같은가. 준비, 뒷정리, 되풀이, 인자가 없고, 형식은 인자 없는 생성자를 가지며 인터페이스와 다른 어셈블리의 기반 형식이 없고, 다른 클래스가
+    /// 물려받지 않는다. 모르는 특성이 하나라도 있으면 그 어셈블리의 것은 모두 아니다.
     /// </summary>
-    string? Plain(Code code, TypeDefinitionHandle handle, MethodDefinitionHandle test)
+    bool IsPlain(Code code, TypeDefinitionHandle handle, MethodDefinitionHandle test)
     {
         var reader = code.Reader;
-        if (!code.Members.TryGetValue(-1, out var fixture))
-        {
-            fixture = null;
-            foreach (var a in reader.CustomAttributes)
-            {
-                var type = TypeOf(reader, reader.GetCustomAttribute(a).Constructor);
-                // 사용자가 만든 특성은 프레임워크의 것을 물려받아 테스트를 감쌀 수 있다. 어느 것인지 가리지 않고 모두 뺀다.
-                if (type.Kind == HandleKind.TypeDefinition)
-                {
-                    if (Bases(code, (TypeDefinitionHandle)type).Any(b => b is not "System.Attribute" and not "System.Object")) fixture ??= "has the attribute " + NameOf(reader, (TypeDefinitionHandle)type);
-                    continue;
-                }
-
-                if (type.Kind != HandleKind.TypeReference) continue;
-                var at = reader.GetTypeReference((TypeReferenceHandle)type);
-                if (at.ResolutionScope.Kind != HandleKind.AssemblyReference) continue;
-                var assembly = reader.GetString(reader.GetAssemblyReference((AssemblyReferenceHandle)at.ResolutionScope).Name);
-                if (assembly != "Proofmark" && tools.Contains(assembly) && !Markers.Contains(reader.GetString(at.Name))) fixture ??= "has the attribute " + reader.GetString(at.Name);
-            }
-
-            code.Members[-1] = fixture;
-        }
-
-        if (fixture is not null) return fixture;
+        var (all, some) = code.Fixtures ??= FixturesOf(code);
+        if (all is not null || some.ContainsKey(test) || inherited.Contains(new(code, handle)) || (reader.GetTypeDefinition(handle).Attributes & TypeAttributes.Abstract) != 0) return false;
         var method = reader.GetMethodDefinition(test);
-        if (method.GetParameters().Any(p => reader.GetParameter(p).SequenceNumber > 0)) return "takes arguments";
+        if (method.GetGenericParameters().Count > 0 || method.DecodeSignature(IdTypes.Instance, null).ParameterTypes.Length > 0) return false;
         for (var at = handle; ;)
         {
             var type = reader.GetTypeDefinition(at);
-            if (type.GetInterfaceImplementations().Count > 0) return "has a test class with an interface";
-            if (type.GetGenericParameters().Count > 0) return "has a generic test class";
+            if (some.ContainsKey(at) || type.GetInterfaceImplementations().Count > 0 || type.GetGenericParameters().Count > 0) return false;
             // 프레임워크가 채워 넣는 속성(TestContext)
-            foreach (var p in type.GetProperties())
-                if (Types(reader, reader.GetBlobBytes(reader.GetPropertyDefinition(p).Signature), property: true).Any(t => IsTool(reader, t))) return "has a member of the test framework's type";
+            if (type.GetProperties().Any(p => Types(reader, reader.GetBlobBytes(reader.GetPropertyDefinition(p).Signature), Blob.Property).Any(t => IsTool(reader, t)))) return false;
             if (type.BaseType.Kind == HandleKind.TypeDefinition) at = (TypeDefinitionHandle)type.BaseType;
-            else if (type.BaseType.Kind == HandleKind.TypeReference && reader.GetTypeReference((TypeReferenceHandle)type.BaseType) is var above && reader.GetString(above.Name) == "Object") break;
-            else return "has a test class with a base type from another assembly";
+            else if (type.BaseType.Kind == HandleKind.TypeReference && reader.GetTypeReference((TypeReferenceHandle)type.BaseType) is var above && reader.StringComparer.Equals(above.Name, "Object") && reader.StringComparer.Equals(above.Namespace, "System")) break;
+            else return false;
         }
 
-        return reader.GetTypeDefinition(handle).GetMethods().Any(m => reader.GetMethodDefinition(m) is var made && reader.StringComparer.Equals(made.Name, ".ctor") && made.GetParameters().Count == 0) ? null : "has a test class without a constructor that takes no arguments";
+        return reader.GetTypeDefinition(handle).GetMethods().Any(m => reader.GetMethodDefinition(m) is var made && reader.StringComparer.Equals(made.Name, ".ctor") && made.DecodeSignature(IdTypes.Instance, null).ParameterTypes.Length == 0);
     }
 
-    bool IsTool(MetadataReader reader, EntityHandle type) => type.Kind == HandleKind.TypeReference && reader.GetTypeReference((TypeReferenceHandle)type) is { ResolutionScope.Kind: HandleKind.AssemblyReference } at
-        && reader.GetString(reader.GetAssemblyReference((AssemblyReferenceHandle)at.ResolutionScope).Name) is not "Proofmark" and var name && tools.Contains(name);
-
-    IEnumerable<string> Bases(Code code, TypeDefinitionHandle handle)
+    (string? All, Dictionary<EntityHandle, string> Some) FixturesOf(Code code)
     {
         var reader = code.Reader;
-        for (EntityHandle at = handle; at.Kind == HandleKind.TypeDefinition && !at.IsNil;)
+        Dictionary<EntityHandle, string> some = [];
+        foreach (var attribute in reader.CustomAttributes.Select(reader.GetCustomAttribute))
         {
-            var type = reader.GetTypeDefinition((TypeDefinitionHandle)at);
-            foreach (var i in type.GetInterfaceImplementations()) yield return "interface";
-            at = type.BaseType;
-            if (!at.IsNil) yield return at.Kind == HandleKind.TypeDefinition ? "System.Object" : at.Kind == HandleKind.TypeReference ? reader.GetString(reader.GetTypeReference((TypeReferenceHandle)at).Namespace) + "." + reader.GetString(reader.GetTypeReference((TypeReferenceHandle)at).Name) : "?";
+            var (made, parent) = (attribute.Constructor, attribute.Parent);
+            // 인자가 있는 메서드는 어차피 아니다.
+            if (parent.Kind == HandleKind.Parameter) continue;
+            var type = made.Kind == HandleKind.MemberReference ? reader.GetMemberReference((MemberReferenceHandle)made).Parent : reader.GetMethodDefinition((MethodDefinitionHandle)made).GetDeclaringType();
+            if (type.Kind == HandleKind.TypeSpecification) type = StubBody.Named(reader.GetBlobBytes(reader.GetTypeSpecification((TypeSpecificationHandle)type).Signature).AsSpan(2));
+            // 사용자나 패키지가 만든 특성은 프레임워크의 것을 물려받아 테스트를 감쌀 수 있다. 어느 것인지 가리지 않고 모두 뺀다.
+            if (type.Kind == HandleKind.TypeDefinition || (type.Kind == HandleKind.TypeReference && Resolve(code, (TypeReferenceHandle)type) is not null))
+            {
+                var node = type.Kind == HandleKind.TypeDefinition ? new Node(code, type) : Resolve(code, (TypeReferenceHandle)type)!.Value;
+                if (!IsPlainAttribute(node)) return (NameOf(node.Code.Reader, (TypeDefinitionHandle)node.Handle), some);
+                continue;
+            }
+
+            if (type.Kind != HandleKind.TypeReference || !IsTool(reader, type)) continue;
+            var name = reader.GetString(reader.GetTypeReference((TypeReferenceHandle)type).Name);
+            // 인자가 있는 픽스처는 인자마다 한 번씩 돈다.
+            if (Markers.Contains(name) && (name != "TestFixtureAttribute" || reader.GetBlobBytes(attribute.Value) is [1, 0, 0, 0])) continue;
+            if ((Locals.Contains(name) || name == "TestFixtureAttribute") && parent.Kind is HandleKind.MethodDefinition or HandleKind.TypeDefinition) some[parent] = name;
+            else if (Setups.Contains(name) && parent.Kind == HandleKind.MethodDefinition) some[reader.GetMethodDefinition((MethodDefinitionHandle)parent).GetDeclaringType()] = name;
+            else return (name, some);
+        }
+
+        return (null, some);
+    }
+
+    /// <summary>System.Attribute만 물려받고 인터페이스가 없는 특성인가.</summary>
+    bool IsPlainAttribute(Node node)
+    {
+        while (true)
+        {
+            var reader = node.Code.Reader;
+            var type = reader.GetTypeDefinition((TypeDefinitionHandle)node.Handle);
+            if (type.GetInterfaceImplementations().Count > 0) return false;
+            if (BaseOf(node.Code, type.BaseType) is { } above) node = above;
+            else return type.BaseType.Kind == HandleKind.TypeReference && reader.GetTypeReference((TypeReferenceHandle)type.BaseType) is var end && reader.StringComparer.Equals(end.Name, "Attribute") && reader.StringComparer.Equals(end.Namespace, "System");
         }
     }
 
-    static string NameOf(MetadataReader reader, TypeDefinitionHandle handle)
+    bool IsTool(MetadataReader reader, EntityHandle type)
     {
-        var type = reader.GetTypeDefinition(handle);
-        if (type.GetDeclaringType() is { IsNil: false } outer) return NameOf(reader, outer) + "+" + reader.GetString(type.Name);
-        return (type.Namespace.IsNil ? "" : reader.GetString(type.Namespace) + ".") + reader.GetString(type.Name);
+        while (type.Kind == HandleKind.TypeReference) type = reader.GetTypeReference((TypeReferenceHandle)type).ResolutionScope;
+        return type.Kind == HandleKind.AssemblyReference && reader.GetString(reader.GetAssemblyReference((AssemblyReferenceHandle)type).Name) is not "Proofmark" and var name && tools.Contains(name);
+    }
+
+    /// <summary>기반 형식이 우리가 보는 어셈블리의 것이면 그것.</summary>
+    Node? BaseOf(Code code, EntityHandle above)
+    {
+        if (above.IsNil) return null;
+        if (above.Kind == HandleKind.TypeSpecification) above = StubBody.Named(code.Reader.GetBlobBytes(code.Reader.GetTypeSpecification((TypeSpecificationHandle)above).Signature).AsSpan(2));
+        return above.Kind == HandleKind.TypeDefinition ? new(code, above) : above.Kind == HandleKind.TypeReference ? Resolve(code, (TypeReferenceHandle)above) : null;
     }
 
     Code? Load(string name)
     {
         if (codes.TryGetValue(name, out var code)) return code;
-        var file = Path.Combine(folder, name + ".dll");
-        if (tools.Contains(name) || !File.Exists(file)) return codes[name] = null;
+        var file = folders.Select(folder => Path.Combine(folder, name + ".dll")).FirstOrDefault(File.Exists);
+        if (tools.Contains(name) || file is null) return codes[name] = null;
         var pe = new PEReader(new MemoryStream(File.ReadAllBytes(file), writable: false));
         if (!pe.HasMetadata) return codes[name] = null;
         code = new(name, pe);
@@ -374,17 +529,6 @@ internal sealed class ClosedCode(string folder, string app, IReadOnlySet<string>
         // 다 본 것은 닫혔다고 적어 둔다. 고리는 뿌리까지 다 본 뒤에야 확실하므로, 닫히지 않은 것을 만나면 이번에 본 것을 지운다.
         List<Node> now = [];
         string? reason = null;
-        void Enter(Node node)
-        {
-            known[node] = null;
-            now.Add(node);
-            List<Node> next = [];
-            varies = null;
-            reason = Look(node, next);
-            seen[node] = (next, varies);
-            path.Add((node, next, 0));
-        }
-
         Enter(root);
         while (path.Count > 0 && reason is null)
         {
@@ -404,12 +548,23 @@ internal sealed class ClosedCode(string folder, string app, IReadOnlySet<string>
         foreach (var node in now) known.Remove(node);
         foreach (var (node, _, _) in path) known[node] = reason;
         return reason;
+
+        void Enter(Node node)
+        {
+            known[node] = null;
+            now.Add(node);
+            List<Node> next = [];
+            reason = Look(node, next, Scan.Reachable, out var varies);
+            seen[node] = (next, varies);
+            path.Add((node, next, 0));
+        }
     }
 
-    /// <summary>한 메서드나 형식이 곧장 가리키는 것. 닫히지 않은 것이면 까닭을 돌려준다.</summary>
-    string? Look(Node node, List<Node> next)
+    /// <summary>한 메서드나 형식이 곧장 가리키는 것. 닫히지 않은 것이면 까닭을 돌려준다. <paramref name="varies"/>는 실행마다 달라지는 것 가운데 곧장 쓰는 것이다.</summary>
+    string? Look(Node node, List<Node> next, Scan scan, out PropertyReach varies)
     {
         var (code, reader) = (node.Code, node.Code.Reader);
+        varies = PropertyReach.None;
         if (node.Handle.Kind == HandleKind.TypeDefinition)
         {
             var type = reader.GetTypeDefinition((TypeDefinitionHandle)node.Handle);
@@ -422,9 +577,10 @@ internal sealed class ClosedCode(string folder, string app, IReadOnlySet<string>
             foreach (var above in type.GetInterfaceImplementations().Select(i => reader.GetInterfaceImplementation(i).Interface).Append(type.BaseType))
                 if (!above.IsNil && Touch(code, above, next) is { } wrong) return wrong;
             // 종료자는 언제 돌지 모른다.
-            if (type.GetMethods().Any(m => reader.StringComparer.Equals(reader.GetMethodDefinition(m).Name, "Finalize"))) varies = 'T';
+            if (type.GetMethods().Any(m => reader.StringComparer.Equals(reader.GetMethodDefinition(m).Name, "Finalize"))) varies = PropertyReach.Timed;
             // 그 어셈블리의 모듈 초기화도 돈다.
-            if (reader.GetTypeDefinition(MetadataTokens.TypeDefinitionHandle(1)).GetMethods().Count > 0 && node.Handle != (EntityHandle)MetadataTokens.TypeDefinitionHandle(1)) next.Add(new(code, MetadataTokens.TypeDefinitionHandle(1)));
+            var module = MetadataTokens.TypeDefinitionHandle(1);
+            if (reader.GetTypeDefinition(module).GetMethods().Count > 0 && node.Handle != (EntityHandle)module) next.Add(new(code, module));
             return null;
         }
 
@@ -432,34 +588,42 @@ internal sealed class ClosedCode(string folder, string app, IReadOnlySet<string>
         var owner = method.GetDeclaringType();
         next.Add(new(code, owner));
         if ((method.Attributes & MethodAttributes.Abstract) != 0) return null;
-        string Here() => " in " + NameOf(reader, owner) + "." + reader.GetString(method.Name);
-        if (method.RelativeVirtualAddress == 0) return (method.ImplAttributes & MethodImplAttributes.CodeTypeMask) == MethodImplAttributes.Runtime ? null : "has no IL body" + Here();
-        if ((method.ImplAttributes & MethodImplAttributes.CodeTypeMask) != MethodImplAttributes.IL) return "has native code" + Here();
+        if (method.RelativeVirtualAddress == 0 || (method.ImplAttributes & MethodImplAttributes.CodeTypeMask) != MethodImplAttributes.IL)
+        {
+            // 대리자의 Invoke처럼 런타임이 채우는 것.
+            if (method.RelativeVirtualAddress == 0 && (method.ImplAttributes & MethodImplAttributes.CodeTypeMask) == MethodImplAttributes.Runtime) return null;
+            // 네이티브 코드로는 무엇이든 알 수 있다. 시간도 그렇다.
+            varies = PropertyReach.Timed;
+            return "has no IL body" + Here();
+        }
+
         var body = code.Pe.GetMethodBody(method.RelativeVirtualAddress);
         var il = body.GetILBytes()!;
         var hashes = reader.StringComparer.Equals(method.Name, "GetHashCode");
         for (var at = 0; at < il.Length;)
         {
             var operation = il[at++] is 0xFE ? 0xFE00 | il[at++] : il[at - 1];
-            if (operation == 0x29) return "calls through a function pointer" + Here();
+            if (operation == 0x29 && scan == Scan.Reachable) return "calls through a function pointer" + Here();
             // 비우지 않은 스택의 메모리
-            if (operation == 0xFE0F && !body.LocalVariablesInitialized) varies ??= 'L';
+            if (operation == 0xFE0F && !body.LocalVariablesInitialized && varies == PropertyReach.None) varies = PropertyReach.Varies;
             if (IsToken(operation))
             {
                 var token = BitConverter.ToInt32(il, at);
-                if (Follow(code, token, next) is { } wrong && !through) return wrong + Here();
-                if (varies != 'T' && Varies(code, token, hashes) is { } one) varies = one;
+                if (Follow(code, token, next, scan) is { } wrong && scan == Scan.Reachable) return wrong + Here();
+                if (varies != PropertyReach.Timed && VariesAt(code, token, hashes, scan) is not PropertyReach.None and var one) varies = one;
             }
 
-            at += operation == 0x45 ? 4 + 4 * BitConverter.ToInt32(il, at) : DiskProbe.OperandSize(operation);
+            at += SizeOf(il, at, operation);
         }
 
         return null;
+
+        string Here() => " in " + NameOf(reader, owner) + "." + reader.GetString(method.Name);
     }
 
     static bool IsToken(int operation) => operation is 0x27 or 0x28 or >= 0x6F and <= 0x71 or 0x73 or 0x74 or 0x75 or 0x79 or >= 0x7B and <= 0x81 or 0x8C or 0x8D or 0x8F or >= 0xA3 and <= 0xA5 or 0xC2 or 0xC6 or 0xD0 or 0xFE06 or 0xFE07 or 0xFE15 or 0xFE16 or 0xFE1C;
 
-    string? Follow(Code code, int token, List<Node> next)
+    string? Follow(Code code, int token, List<Node> next, Scan scan)
     {
         var reader = code.Reader;
         var handle = MetadataTokens.EntityHandle(token);
@@ -475,55 +639,50 @@ internal sealed class ClosedCode(string folder, string app, IReadOnlySet<string>
                 return Touch(code, handle, next);
             case HandleKind.MethodSpecification:
                 var made = reader.GetMethodSpecification((MethodSpecificationHandle)handle);
-                foreach (var type in Types(reader, reader.GetBlobBytes(made.Signature), generic: true)) if (Touch(code, type, next) is { } bad) return bad;
-                return Follow(code, MetadataTokens.GetToken(made.Method), next);
+                foreach (var type in Types(reader, reader.GetBlobBytes(made.Signature), Blob.Arguments)) if (Touch(code, type, next) is { } bad) return bad;
+                return Follow(code, MetadataTokens.GetToken(made.Method), next, scan);
             case HandleKind.MemberReference:
                 var member = reader.GetMemberReference((MemberReferenceHandle)handle);
-                var parent = member.Parent;
-                if (parent.Kind == HandleKind.MethodDefinition) return Follow(code, MetadataTokens.GetToken(parent), next);
-                if (Touch(code, parent, next) is { } wrong) return wrong;
-                if (parent.Kind == HandleKind.TypeSpecification)
-                {
-                    var blob = reader.GetBlobBytes(reader.GetTypeSpecification((TypeSpecificationHandle)parent).Signature);
-                    // 배열과 형식 매개 변수의 멤버는 런타임의 것이다.
-                    if (blob[0] != 0x15) return null;
-                    parent = StubBody.Named(blob.AsSpan(2));
-                }
-
+                if (member.Parent.Kind == HandleKind.MethodDefinition) return Follow(code, MetadataTokens.GetToken(member.Parent), next, scan);
+                if (Touch(code, member.Parent, next) is { } wrong) return wrong;
                 var name = reader.GetString(member.Name);
+                // 배열과 형식 매개 변수의 멤버는 런타임의 것이다.
+                if (ParentOf(reader, member) is not { } parent) return null;
                 if (parent.Kind == HandleKind.TypeDefinition) return Own(new(code, parent), name, next);
                 if (parent.Kind != HandleKind.TypeReference) return "refers to " + name + " in a way that is not known";
-                if (Resolve(code, (TypeReferenceHandle)parent) is { } found)
-                {
-                    if (through && !timely && !projects.Contains(found.Code.Name)) timely = HasTime(reader, member);
-                    return member.GetKind() == MemberReferenceKind.Field ? null : Own(found, name, next);
-                }
-
+                if (Resolve(code, (TypeReferenceHandle)parent) is { } found) return member.GetKind() == MemberReferenceKind.Field ? null : Own(found, name, next);
                 return code.Members.TryGetValue(token, out var verdict) ? verdict : code.Members[token] = Closed.OfFramework(reader, member, (TypeReferenceHandle)parent, tools);
             default:
                 return "refers to " + handle.Kind;
         }
     }
 
-    readonly Dictionary<(Code, int, bool), char?> kinds = [];
+    /// <summary>멤버가 있는 형식의 정의나 참조. 이름 있는 형식의 것이 아니면 null이다.</summary>
+    static EntityHandle? ParentOf(MetadataReader reader, MemberReference member) => member.Parent.Kind != HandleKind.TypeSpecification ? member.Parent
+        : reader.GetBlobBytes(reader.GetTypeSpecification((TypeSpecificationHandle)member.Parent).Signature) is [0x15, ..] blob ? StubBody.Named(blob.AsSpan(2)) : null;
 
-    char? Varies(Code code, int token, bool hashes)
+    PropertyReach VariesAt(Code code, int token, bool hashes, Scan scan)
     {
-        if (kinds.TryGetValue((code, token, hashes), out var before)) return before;
+        if (kinds.TryGetValue((code, token, hashes, scan), out var before)) return before;
         var reader = code.Reader;
         var handle = MetadataTokens.EntityHandle(token);
         if (handle.Kind == HandleKind.MethodSpecification) handle = reader.GetMethodSpecification((MethodSpecificationHandle)handle).Method;
-        char? kind = null;
-        if (handle.Kind == HandleKind.MemberReference)
+        var kind = PropertyReach.None;
+        if (handle.Kind == HandleKind.MemberReference && reader.GetMemberReference((MemberReferenceHandle)handle) is var member && ParentOf(reader, member) is { Kind: HandleKind.TypeReference } parent)
         {
-            var member = reader.GetMemberReference((MemberReferenceHandle)handle);
-            var parent = member.Parent;
-            if (parent.Kind == HandleKind.TypeSpecification && reader.GetBlobBytes(reader.GetTypeSpecification((TypeSpecificationHandle)parent).Signature) is [0x15, ..] blob) parent = StubBody.Named(blob.AsSpan(2));
-            if (parent.Kind == HandleKind.TypeReference && Resolve(code, (TypeReferenceHandle)parent) is null) kind = Closed.Varies(reader, member, (TypeReferenceHandle)parent, hashes);
+            var found = Resolve(code, (TypeReferenceHandle)parent);
+            if (found is null) kind = Closed.Varies(reader, member, (TypeReferenceHandle)parent, hashes);
+            // 닫힌 코드에서는 패키지의 본문까지 따라가 보므로 시계를 직접 만난다.
+            if (kind == PropertyReach.None && scan == Scan.Own && (found is { } other ? !IsOwn(other.Code) && !products.Contains(other.Code.Name) : Closed.TellsTime(reader, (TypeReferenceHandle)parent)) && HasTime(reader, member)) kind = PropertyReach.Timed;
         }
 
-        return kinds[(code, token, hashes)] = kind;
+        return kinds[(code, token, hashes, scan)] = kind;
     }
+
+    /// <summary>시각이나 시간의 길이를 주고받는 메서드인가.</summary>
+    static bool HasTime(MetadataReader reader, MemberReference member) => member.GetKind() == MemberReferenceKind.Method
+        && Types(reader, reader.GetBlobBytes(member.Signature), Blob.Method).Any(t => t.Kind == HandleKind.TypeReference && reader.GetTypeReference((TypeReferenceHandle)t) is var type && reader.StringComparer.Equals(type.Namespace, "System")
+            && reader.GetString(type.Name) is "TimeSpan" or "DateTime" or "DateTimeOffset" or "TimeProvider");
 
     /// <summary>이름이 같은 메서드 전부. 그 형식에 없으면 기반 형식의 것이다.</summary>
     string? Own(Node type, string name, List<Node> next)
@@ -539,14 +698,16 @@ internal sealed class ClosedCode(string folder, string app, IReadOnlySet<string>
                 return null;
             }
 
-            if (definition.GetFields().Any(f => reader.StringComparer.Equals(reader.GetFieldDefinition(f).Name, name))) return null;
-            var above = definition.BaseType;
-            if (above.IsNil) return null;
-            if (above.Kind == HandleKind.TypeSpecification) above = StubBody.Named(reader.GetBlobBytes(reader.GetTypeSpecification((TypeSpecificationHandle)above).Signature).AsSpan(2));
-            if (above.Kind == HandleKind.TypeDefinition) at = new(at.Code, above);
-            else if (above.Kind == HandleKind.TypeReference && Resolve(at.Code, (TypeReferenceHandle)above) is { } found) at = found;
+            if (definition.GetFields().Any(f => reader.StringComparer.Equals(reader.GetFieldDefinition(f).Name, name)) || definition.BaseType.IsNil) return null;
+            if (BaseOf(at.Code, definition.BaseType) is { } above)
+            {
+                at = above;
+                continue;
+            }
+
             // .NET의 기반 형식이 물려준 멤버. 그 형식이 허락한 것이어야 한다.
-            else return above.Kind == HandleKind.TypeReference && Closed.IsAllowed(reader, (TypeReferenceHandle)above, name) ? null : "uses " + name + " of a base type that is not known";
+            var framework = definition.BaseType.Kind == HandleKind.TypeSpecification ? StubBody.Named(reader.GetBlobBytes(reader.GetTypeSpecification((TypeSpecificationHandle)definition.BaseType).Signature).AsSpan(2)) : definition.BaseType;
+            return framework.Kind == HandleKind.TypeReference && Closed.IsAllowed(reader, (TypeReferenceHandle)framework, name) ? null : "uses " + name + " of a base type that is not known";
         }
     }
 
@@ -563,29 +724,23 @@ internal sealed class ClosedCode(string folder, string app, IReadOnlySet<string>
                 else if (IsLost(code, (TypeReferenceHandle)type)) return "uses a type that is not in the output folder";
                 return null;
             case HandleKind.TypeSpecification:
-                foreach (var inner in Types(code.Reader, code.Reader.GetBlobBytes(code.Reader.GetTypeSpecification((TypeSpecificationHandle)type).Signature))) if (Touch(code, inner, next) is { } wrong) return wrong;
+                foreach (var inner in Types(code.Reader, code.Reader.GetBlobBytes(code.Reader.GetTypeSpecification((TypeSpecificationHandle)type).Signature), Blob.Type)) if (Touch(code, inner, next) is { } wrong) return wrong;
                 return null;
             default:
                 return null;
         }
     }
 
-    readonly Dictionary<(Code, TypeReferenceHandle), Node?> resolved = [];
-
     Node? Resolve(Code code, TypeReferenceHandle handle)
     {
         if (resolved.TryGetValue((code, handle), out var before)) return before;
         var reader = code.Reader;
         var type = reader.GetTypeReference(handle);
-        var name = reader.GetString(type.Name);
-        EntityHandle scope = type.ResolutionScope;
-        var space = type.Namespace.IsNil ? "" : reader.GetString(type.Namespace);
+        var (name, space, scope) = (reader.GetString(type.Name), reader.GetString(type.Namespace), type.ResolutionScope);
         while (scope.Kind == HandleKind.TypeReference)
         {
             var above = reader.GetTypeReference((TypeReferenceHandle)scope);
-            name = reader.GetString(above.Name) + "+" + name;
-            space = above.Namespace.IsNil ? "" : reader.GetString(above.Namespace);
-            scope = above.ResolutionScope;
+            (name, space, scope) = (reader.GetString(above.Name) + "+" + name, reader.GetString(above.Namespace), above.ResolutionScope);
         }
 
         Node? found = null;
@@ -601,28 +756,23 @@ internal sealed class ClosedCode(string folder, string app, IReadOnlySet<string>
         return scope.Kind != HandleKind.AssemblyReference || Load(code.Reader.GetString(code.Reader.GetAssemblyReference((AssemblyReferenceHandle)scope).Name)) is not null;
     }
 
+    /// <summary>서명 blob의 종류: 형식 하나, 제네릭 메서드의 형식 인자, 메서드, 속성.</summary>
+    enum Blob
+    {
+        Type,
+        Arguments,
+        Method,
+        Property,
+    }
+
     /// <summary>서명 안의 형식 토큰 전부.</summary>
-    static List<EntityHandle> Types(MetadataReader reader, byte[] blob, bool generic = false, bool property = false, bool method = false)
+    static List<EntityHandle> Types(MetadataReader reader, byte[] blob, Blob kind)
     {
         List<EntityHandle> found = [];
-        var at = 0;
-        if (generic)
-        {
-            at = 1;
-            for (var left = StubBody.Number(blob, ref at); left > 0; left--) One();
-        }
-        else if (method)
-        {
-            at = 1;
-            if ((blob[0] & 0x10) != 0) StubBody.Number(blob, ref at);
-            for (var left = StubBody.Number(blob, ref at) + 1; left > 0; left--) One();
-        }
-        else if (property)
-        {
-            at = 1;
-            for (var left = StubBody.Number(blob, ref at) + 1; left > 0; left--) One();
-        }
-        else One();
+        var at = kind == Blob.Type ? 0 : 1;
+        if (kind == Blob.Method && (blob[0] & 0x10) != 0) StubBody.Number(blob, ref at);
+        // 메서드와 속성은 인자 앞에 돌려주는 형식이 하나 있다.
+        for (var left = kind == Blob.Type ? 1 : StubBody.Number(blob, ref at) + (kind == Blob.Arguments ? 0 : 1); left > 0; left--) One();
         return found;
 
         void One()
@@ -666,17 +816,5 @@ internal sealed class ClosedCode(string folder, string app, IReadOnlySet<string>
             var row = coded >> 2;
             found.Add((coded & 3) switch { 0 => MetadataTokens.TypeDefinitionHandle(row), 1 => MetadataTokens.TypeReferenceHandle(row), _ => MetadataTokens.TypeSpecificationHandle(row) });
         }
-    }
-
-    public static int Show(IReadOnlyList<string> args, TextWriter stdout)
-    {
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        using var code = new ClosedCode(args[1], args[2]);
-        var all = code.Properties(args[2]);
-        var took = clock.ElapsedMilliseconds;
-        stdout.Write($"{args[2]}: {all.Count(p => p.Reason is null)} of {all.Count} closed ({took} ms, {code.Seen} methods and types)\n");
-        foreach (var group in all.Where(p => p.Reason is null).GroupBy(p => p.Kinds)) stdout.Write($"  kind '{group.Key}' {group.Count()}: {string.Join(' ', group.Take(60).Select(p => p.Id[(p.Id.LastIndexOf('.') + 1)..]))}\n");
-        foreach (var group in all.Where(p => p.Reason is not null).GroupBy(p => p.Reason).OrderByDescending(g => g.Count())) stdout.Write($"  {group.Count()} {group.Key} ({group.First().Id})\n");
-        return 0;
     }
 }

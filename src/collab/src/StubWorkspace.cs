@@ -1,5 +1,6 @@
-using System.Diagnostics;
+using System.Collections.Concurrent;
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text.Json;
 
 namespace Proofmark.Cli;
@@ -10,12 +11,28 @@ namespace Proofmark.Cli;
 /// </summary>
 internal static class StubWorkspace
 {
-    const string Prefix = "proofmark-stubs-", Owner = "owner", Made = ".made", Left = "left", For = "project";
+    const string Prefix = "proofmark-stubs-", Owner = "owner", Left = "left", For = "project";
+
+    /// <summary>호스트가 새로 만든 파일의 목록.</summary>
+    public const string Made = ".made";
+
+    /// <summary>호스트가 제 임시 폴더로 쓰는 것의 이름 앞부분과, 그 경로를 적어 둔 파일의 꼬리(<see cref="MakeTemporary"/>).</summary>
+    const string TemporaryPrefix = "pm-", TemporarySuffix = ".tmp";
+
+    /// <summary>
+    /// 호스트의 임시 폴더를 두는 곳. Unix의 소켓은 이름이 103바이트까지이고 .NET의 명명된 파이프는 임시 폴더에 소켓을 만든다. macOS는 임시 폴더의 경로가 이미 49자라, 그 안에 폴더를 더 두면
+    /// 테스트가 여는 파이프의 이름이 한도를 넘는다. 거기서는 짧은 /tmp를 쓴다.
+    /// </summary>
+    static readonly string TemporaryRoot = Path.TrimEndingDirectorySeparator(
+        OperatingSystem.IsMacOS() && Path.GetTempPath().StartsWith("/var/folders/", StringComparison.Ordinal) ? "/tmp" : Path.GetFullPath(Path.GetTempPath()));
 
     /// <summary>
     /// 엔진이 목록에 적은 뒤 파일이 생기고 마지막으로 쓰일 때까지의 여유. 목록을 마지막으로 쓴 때에서 이보다 늦은 것은 그 뒤의 테스트나 사용자가 만든 것일 수 있어 지우지 않고 알린다. 가설이다.
     /// </summary>
     static readonly TimeSpan Slack = TimeSpan.FromSeconds(3);
+
+    /// <summary>이 프로세스가 만든 폴더마다, 쥐고 있는 임자 파일(<see cref="OwnerFile"/>).</summary>
+    static readonly ConcurrentDictionary<string, FileStream> Held = [with(StringComparer.Ordinal)];
 
     public static string PathFor(string session) => Path.Combine(Path.GetTempPath(), Prefix + session);
 
@@ -23,10 +40,48 @@ internal static class StubWorkspace
     public static void Create(string path, string? project)
     {
         if (OperatingSystem.IsWindows()) Directory.CreateDirectory(path);
-        else Directory.CreateDirectory(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        using var self = Process.GetCurrentProcess();
-        File.WriteAllText(Path.Combine(path, Owner), string.Create(CultureInfo.InvariantCulture, $"{self.Id}\n{self.StartTime.ToUniversalTime().Ticks}"));
+        else Directory.CreateDirectory(path, Mine);
+        Held[path] = OwnerFile.Take(Path.Combine(path, Owner));
         File.WriteAllText(Path.Combine(path, For), project);
+    }
+
+    /// <summary>
+    /// 호스트 하나의 새 임시 폴더. 이름이 짧아야 하므로 작업 폴더 밖에 두고, 만들기 전에 그 경로를 작업 폴더의 <paramref name="record"/>.tmp에 적는다. 명령이 끊겨도 다음 명령이 그것을 보고 지운다.
+    /// </summary>
+    public static string MakeTemporary(string record)
+    {
+        while (true)
+        {
+            var path = Path.Combine(TemporaryRoot, TemporaryPrefix + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(4)));
+            if (Path.Exists(path)) continue;
+            File.WriteAllText(record + TemporarySuffix, path);
+            if (OperatingSystem.IsWindows()) Directory.CreateDirectory(path);
+            else Directory.CreateDirectory(path, Mine);
+            return path;
+        }
+    }
+
+    /// <summary>그 호스트의 임시 폴더를 지운다. 지우지 못하면 적어 둔 것을 남겨 <see cref="Close"/>가 다시 해 본다.</summary>
+    public static void DeleteTemporary(string record)
+    {
+        var file = record.EndsWith(TemporarySuffix, StringComparison.Ordinal) ? record : record + TemporarySuffix;
+        try
+        {
+            if (!File.Exists(file)) return;
+            var path = File.ReadAllText(file);
+            // 적힌 것이 우리가 만든 모양이 아니면 지우지 않는다.
+            if (Path.GetFileName(path).StartsWith(TemporaryPrefix, StringComparison.Ordinal) && Path.GetDirectoryName(path) == TemporaryRoot && Directory.Exists(path)
+                && new DirectoryInfo(path).LinkTarget is null && IsPrivate(path))
+            {
+                FolderCopy.Delete(path);
+                if (Directory.Exists(path)) return;
+            }
+
+            File.Delete(file);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+        }
     }
 
     /// <summary>
@@ -44,7 +99,7 @@ internal static class StubWorkspace
                 {
                     if (new DirectoryInfo(folder).LinkTarget is not null || !IsPrivate(folder)) continue;
                     var record = Path.Combine(folder, Left);
-                    if (!IsAbandoned(folder))
+                    if (!OwnerFile.IsAbandoned(Path.Combine(folder, Owner)))
                     {
                         // 지금 도는 다른 명령이 남긴 것이다. 지우는 것은 그 명령이 끝난 뒤의 일이다.
                         if (File.Exists(record)) remaining.UnionWith(Records(record).Select(r => r.Path));
@@ -89,18 +144,20 @@ internal static class StubWorkspace
         return remaining;
     }
 
-    /// <summary>다 쓴 폴더를 지운다. 지우지 못한 파일의 기록이 있으면 그것과 임자, 프로젝트의 자리만 남긴다.</summary>
+    /// <summary>다 쓴 폴더를 지운다. 지우지 못한 파일이나 호스트의 임시 폴더가 있으면 그 기록과 임자, 프로젝트의 자리만 남긴다.</summary>
     public static void Close(string folder)
     {
-        if (!File.Exists(Path.Combine(folder, Left)))
-        {
-            TestCommand.TryDelete(folder);
-            return;
-        }
-
+        if (Held.TryRemove(folder, out var owner)) owner.Dispose();
         try
         {
-            foreach (var entry in new DirectoryInfo(folder).EnumerateFileSystemInfos().Where(e => e.Name is not (Left or Owner or For)).ToList())
+            foreach (var record in Directory.GetFiles(folder, "*" + TemporarySuffix)) DeleteTemporary(record);
+            if (!File.Exists(Path.Combine(folder, Left)) && Directory.GetFiles(folder, "*" + TemporarySuffix).Length == 0)
+            {
+                TestCommand.TryDelete(folder);
+                return;
+            }
+
+            foreach (var entry in new DirectoryInfo(folder).EnumerateFileSystemInfos().Where(e => e.Name is not (Left or Owner or For) && !e.Name.EndsWith(TemporarySuffix, StringComparison.Ordinal)).ToList())
                 if (entry is DirectoryInfo) FolderCopy.Delete(entry.FullName);
                 else entry.Delete();
         }
@@ -132,27 +189,10 @@ internal static class StubWorkspace
         return found;
     }
 
-    /// <summary>남이 만들어 둔 목록을 따라 지우지 않는다. 나만 볼 수 있는 폴더인데 읽히면 내 것이다. Windows의 임시 폴더는 사용자마다 따로다.</summary>
-    static bool IsPrivate(string folder) => OperatingSystem.IsWindows() || File.GetUnixFileMode(folder) == (UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+    /// <summary>남이 만들어 둔 목록을 따라 지우지 않는다. 나만 볼 수 있는 폴더인데 읽히면 내 것이다. root는 모두 읽으므로 임자도 본다. Windows의 임시 폴더는 사용자마다 따로다.</summary>
+    static bool IsPrivate(string folder) => OperatingSystem.IsWindows() || (File.GetUnixFileMode(folder) == Mine && LinuxFile.IsMine(folder));
 
-    static bool IsAbandoned(string folder)
-    {
-        var file = Path.Combine(folder, Owner);
-        if (!File.Exists(file) || File.ReadAllText(file).Split('\n') is not [var id, var started] || !int.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var number)) return false;
-        try
-        {
-            using var process = Process.GetProcessById(number);
-            return process.StartTime.ToUniversalTime().Ticks.ToString(CultureInfo.InvariantCulture) != started;
-        }
-        catch (ArgumentException)
-        {
-            return true;
-        }
-        catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception)
-        {
-            return false;
-        }
-    }
+    const UnixFileMode Mine = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
 
     /// <summary>엔진이 적은 경로들. 호스트가 죽어 쓰다 만 줄은 뺀다. 그 경로의 것은 아직 만들어지지 않았다: 엔진은 적은 뒤에 만들게 한다.</summary>
     static HashSet<string> Paths(string file)

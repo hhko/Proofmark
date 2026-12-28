@@ -4,53 +4,57 @@ using System.Reflection;
 
 namespace Proofmark;
 
-/// <summary>시제품(#268): 끝난 뒤에 값을 바꾸는 작업. 끔도 같은 포장을 지난다.</summary>
-[UnconditionalSuppressMessage("Trimming", "IL2026")]
-[UnconditionalSuppressMessage("Trimming", "IL2060")]
-[UnconditionalSuppressMessage("Trimming", "IL2070")]
-[UnconditionalSuppressMessage("Trimming", "IL2075")]
-[UnconditionalSuppressMessage("AOT", "IL3050")]
+/// <summary>
+/// 작업(Task, ValueTask)을 돌려주는 메서드의 답을, 원래 작업이 끝난 뒤에 바꾼다. 바로 끝난 작업을 돌려주면 답이 아니라 걸린 시간이 달라진다. 답을 바꾸지 않을 때도 같은 포장을 지나므로 드는 일이 같다.
+/// </summary>
+[UnconditionalSuppressMessage("Trimming", "IL2026", Justification = StubRun.NotTrimmed)]
+[UnconditionalSuppressMessage("Trimming", "IL2060", Justification = StubRun.NotTrimmed)]
+[UnconditionalSuppressMessage("AOT", "IL3050", Justification = StubRun.NotTrimmed)]
 internal static class AnswerLater
 {
-    static readonly ConcurrentDictionary<Type, Func<object, object?, int, object>> Known = [];
+    static readonly ConcurrentDictionary<Type, Func<object, object?, bool, object>> Known = [];
 
-    public static object Of(object own, object? stub, int way) => Known.GetOrAdd(own.GetType(), static type =>
+    /// <summary>
+    /// <paramref name="own"/>이 끝나기를 기다렸다가 <paramref name="swaps"/>면 <paramref name="stub"/>의 답으로 끝나는 작업. 원래 작업이 던진 예외도 답이므로 함께 바꾼다.
+    /// </summary>
+    public static object Of(object own, object? stub, bool swaps) => Known.GetOrAdd(own.GetType(), static type =>
     {
-        if (type == typeof(ValueTask)) return static (own, _, way) => new ValueTask(Plain(((ValueTask)own).AsTask(), way));
+        if (type == typeof(ValueTask)) return static (own, _, swaps) => new ValueTask(Plain(((ValueTask)own).AsTask(), swaps));
         if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(ValueTask<>)) return Make(nameof(Value), type);
+        // async 메서드의 작업은 Task<T>에서 갈라진 숨은 형식이다.
         for (var at = type; at is not null; at = at.BaseType)
             if (at.IsGenericType && at.GetGenericTypeDefinition() == typeof(Task<>) && at.GetGenericArguments()[0].IsVisible) return Make(nameof(Full), at);
-        return static (own, _, way) => Plain((Task)own, way);
-    })(own, stub, way);
+        return static (own, _, swaps) => Plain((Task)own, swaps);
+    })(own, stub, swaps);
 
-    static Func<object, object?, int, object> Make(string name, Type type) =>
-        typeof(AnswerLater).GetMethod(name, BindingFlags.Static | BindingFlags.NonPublic)!.MakeGenericMethod(type.GetGenericArguments()[0]).CreateDelegate<Func<object, object?, int, object>>();
+    static Func<object, object?, bool, object> Make(string name, Type type) =>
+        typeof(AnswerLater).GetMethod(name, BindingFlags.Static | BindingFlags.NonPublic)!.MakeGenericMethod(type.GetGenericArguments()[0]).CreateDelegate<Func<object, object?, bool, object>>();
 
-    static async Task Plain(Task own, int way)
+    static async Task Plain(Task own, bool swaps)
     {
         try
         {
             await own.ConfigureAwait(false);
         }
-        catch (Exception) when (way == 2)
+        catch (Exception) when (swaps)
         {
         }
     }
 
-    static async Task<T> Swap<T>(Task<T> own, Task<T>? stub, int way)
+    static async Task<T> Swap<T>(Task<T> own, Task<T>? stub, bool swaps)
     {
         try
         {
             var value = await own.ConfigureAwait(false);
-            return way == 2 ? stub!.Result : value;
+            return swaps ? stub!.Result : value;
         }
-        catch (Exception) when (way == 2)
+        catch (Exception) when (swaps)
         {
             return stub!.Result;
         }
     }
 
-    static object Full<T>(object own, object? stub, int way) => Swap((Task<T>)own, (Task<T>?)stub, way);
+    static object Full<T>(object own, object? stub, bool swaps) => Swap((Task<T>)own, (Task<T>?)stub, swaps);
 
-    static object Value<T>(object own, object? stub, int way) => new ValueTask<T>(Swap(((ValueTask<T>)own).AsTask(), stub is ValueTask<T> known ? known.AsTask() : null, way));
+    static object Value<T>(object own, object? stub, bool swaps) => new ValueTask<T>(Swap(((ValueTask<T>)own).AsTask(), stub is ValueTask<T> known ? known.AsTask() : null, swaps));
 }

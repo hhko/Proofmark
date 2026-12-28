@@ -1,5 +1,4 @@
 using System.Data.Common;
-using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Reflection;
@@ -78,7 +77,7 @@ internal static class PostgresClones
         }
     }
 
-    [UnconditionalSuppressMessage("Trimming", "IL2067", Justification = "A stub run is never trimmed: the CLI starts it from a copy of the build output.")]
+    [UnconditionalSuppressMessage("Trimming", "IL2067", Justification = StubRun.NotTrimmed)]
     static DbConnection Make(Type type, string text) => (DbConnection)Activator.CreateInstance(type, text)!;
 
     public static bool IsPostgres(object connection) => connection.GetType() is { Namespace: "Npgsql" } type && type.Assembly.GetName().Name == "Npgsql";
@@ -135,7 +134,7 @@ internal static class PostgresClones
     }
 
     /// <summary>접속이나 커넥터의 설정. 암호까지 있다. DataSource가 만든 접속의 ConnectionString에는 암호가 없어 이것을 쓴다.</summary>
-    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "A stub run is never trimmed: the CLI starts it from a copy of the build output.")]
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = StubRun.NotTrimmed)]
     static DbConnectionStringBuilder Settings(object from)
     {
         if (from.GetType().GetProperty("Settings", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(from) is DbConnectionStringBuilder settings) return settings;
@@ -156,13 +155,8 @@ internal static class PostgresClones
         lock (Gate)
         {
             if (Servers.TryGetValue(key, out var known)) return known;
-            if (Servers.Count == 0) AppDomain.CurrentDomain.ProcessExit += static (_, _) =>
-            {
-                // 다시 돌리기는 복제한 DB를 지우기 전에 한다.
-                Later.Finish();
-                Reruns.Finish();
-                Drop();
-            };
+            // Judge가 먼저 걸어 둔 것이 되풀이를 모두 마친 뒤에 돈다.
+            if (Servers.Count == 0) AppDomain.CurrentDomain.ProcessExit += static (_, _) => Drop();
             return Servers[key] = new(key, connection);
         }
     }
@@ -179,9 +173,9 @@ internal static class PostgresClones
                 server.Rights[(text, database)] = failure = Try(server, () => server.With(text, "postgres", admin => Ask(server, admin, database)));
             if (failure is not null) OutsideGuard.Block(failure);
             if (server.Clones.TryGetValue(database, out var known)) return known;
-            var name = $"{Prefix}{Machine}_{Environment.ProcessId.ToString(CultureInfo.InvariantCulture)}_{Started(Environment.ProcessId)?.ToString(CultureInfo.InvariantCulture)}_{(++count).ToString(CultureInfo.InvariantCulture)}";
+            var name = $"{Prefix}{Machine}_{Environment.ProcessId.ToString(CultureInfo.InvariantCulture)}_{ProcessStart.Of(Environment.ProcessId)?.ToString(CultureInfo.InvariantCulture)}_{(++count).ToString(CultureInfo.InvariantCulture)}";
             // 만들기 전에 적는다. 만드는 도중에 끊겨도 CLI가 이름을 안다.
-            OutsideGuard.Record(new(null, "", ResultFormat.CloneMade, false, name + " on " + server.Name));
+            OutsideGuard.Record(new(null, "", ResultFormat.CloneMade, name + " on " + server.Name));
             server.Made.Add((name, text));
             failure = Try(server, () =>
             {
@@ -208,7 +202,7 @@ internal static class PostgresClones
                 });
                 if (made) server.With(text, name, Inspect);
             }, () => SizeOf(server, text, database));
-            OutsideGuard.Record(new(null, "", ResultFormat.CloneReady, false, name + " on " + server.Name));
+            OutsideGuard.Record(new(null, "", ResultFormat.CloneReady, name + " on " + server.Name));
             if (failure is not null)
             {
                 server.Rights[(text, database)] = failure;
@@ -339,30 +333,12 @@ internal static class PostgresClones
                 || !int.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var process) || !long.TryParse(started, NumberStyles.None, CultureInfo.InvariantCulture, out var ticks) || number.Length == 0) continue;
             try
             {
-                if (Started(process) is not { } now || now == ticks) continue;
+                if (ProcessStart.Of(process) is not { } now || now == ticks) continue;
                 Run(admin, $"drop database if exists \"{name}\"");
             }
             catch (DbException)
             {
             }
-        }
-    }
-
-    /// <summary>그 프로세스가 시작한 시각. 없으면 0, 알 수 없으면 null.</summary>
-    static long? Started(int id)
-    {
-        try
-        {
-            using var process = Process.GetProcessById(id);
-            return process.StartTime.ToUniversalTime().Ticks;
-        }
-        catch (ArgumentException)
-        {
-            return 0;
-        }
-        catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception)
-        {
-            return null;
         }
     }
 
@@ -388,7 +364,7 @@ internal static class PostgresClones
                         Run(admin, $"drop database if exists \"{name}\"");
                     }
                 });
-                OutsideGuard.Record(new(null, "", ResultFormat.CloneDropped, false, name + " on " + server.Name));
+                OutsideGuard.Record(new(null, "", ResultFormat.CloneDropped, name + " on " + server.Name));
             }
             catch (Exception error) when (error is DbException or InvalidOperationException or IOException or System.Net.Sockets.SocketException or TimeoutException)
             {

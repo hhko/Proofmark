@@ -10,8 +10,7 @@ namespace Proofmark;
 /// <list type="bullet">
 /// <item>이 프로세스가 통째로 새로 쓴 파일은 제 것이다. 그 전에 있던 내용은 읽을 수 없다.</item>
 /// <item>덧붙이거나 고치려고 열기만 한 파일은 읽을 때 센다. 적기만 하는 로그는 판정에 닿지 않는다.</item>
-/// <item>한 번 보면 그 뒤에 끝난 이 프로세스의 실패 모두에 적는다. 정적 필드에 담아 두면 다른 property에도 닿기 때문이다. 누가 보았는지도 적어 두어
-/// (<see cref="StubRun.Looked"/>), CLI가 그것을 빼고 나머지를 다시 돌린다.</item>
+/// <item>본 property의 결과에 적는다(<see cref="StubRun.Left"/>). 정적 필드에 담아 두어 다른 property가 보게 되면 여기서는 모르지만, 원래 코드로 되돌려도 같은 것이 보이므로 그것을 거부로 세지 않는다.</item>
 /// </list>
 /// 보지 못하는 것은 CLI README의 한계에 있다.
 /// </summary>
@@ -24,7 +23,6 @@ internal static class DiskTrace
     static readonly ConcurrentDictionary<string, bool> Known = [with(Paths)];
     static readonly Lock Gate = new();
     static (DateTime From, DateTime To, string Copy, string Original)? window;
-    static string? leftover;
 
     /// <summary>다음에 여는 파일의 FileMode나 append. 감싼 코드가 같은 스레드에서 바로 앞에 넘긴다.</summary>
     [ThreadStatic]
@@ -33,9 +31,6 @@ internal static class DiskTrace
     /// <summary>다음에 여는 파일의 FileAccess. <see cref="mode"/>와 같다.</summary>
     [ThreadStatic]
     static FileAccess? access;
-
-    /// <summary>이 프로세스가 본, 앞 실행이 남긴 것의 경로. 보지 않았으면 null.</summary>
-    public static string? Leftover => Volatile.Read(ref leftover);
 
     /// <summary>
     /// 지켜보기 시작한다. 세워 둔 호스트에서는 Main 전에 CLI의 훅이 부르고, 아니면 생성된 모듈 초기화가 부른다. 여러 번 불러도 된다.
@@ -51,7 +46,6 @@ internal static class DiskTrace
             window = (began, DateTime.UtcNow, copy, original);
             StubShadow.Watch();
             AppContext.SetData(Key, (Action<string, object?>)Note);
-            Later.Say("watch");
         }
     }
 
@@ -123,12 +117,12 @@ internal static class DiskTrace
                     break;
                 case ResultFormat.DiskList or ResultFormat.DiskTree:
                     See(path);
-                    if (StubShadow.Of(path) is null && (NewIn(path, kind == ResultFormat.DiskTree) ?? StubShadow.HiddenIn(path, kind == ResultFormat.DiskTree)) is { } entry && !(Turn.Exists && StubShadow.Ask(path))) Found(entry);
+                    if (StubShadow.Of(path) is null && (NewIn(path, kind == ResultFormat.DiskTree) ?? StubShadow.HiddenIn(path, kind == ResultFormat.DiskTree)) is { } entry && !StubShadow.Ask(path)) StubRun.Left(entry);
                     break;
                 default:
                     See(path);
                     // 폴더를 받아 안의 파일을 읽는 것(압축하기)이다. 보낸 것은 거기에 없고, 앞 실행이 남긴 것이 있다.
-                    if (kind == ResultFormat.DiskAny && StubShadow.Of(path) is null && StubShadow.HiddenIn(path, deep: true) is { } hidden) Found(hidden);
+                    if (kind == ResultFormat.DiskAny && StubShadow.Of(path) is null && StubShadow.HiddenIn(path, deep: true) is { } hidden) StubRun.Left(hidden);
                     break;
             }
         }
@@ -175,23 +169,17 @@ internal static class DiskTrace
     public static void See(string path, bool shadows = true)
     {
         if (StubShadow.Of(path) is not null || !First(path)) return;
-        if (!shadows || !StubShadow.Ask(path)) Found(path);
+        if (!shadows || !StubShadow.Ask(path)) StubRun.Left(path);
     }
 
     /// <summary>이 명령 안에 생기거나 바뀌었는가. 구현 실행이 끝난 뒤에 다른 프로그램이 더 썼어도 그렇다.</summary>
     public static bool IsWritten(string path) => OutsideGuard.LeftAt(path) is not null || (window is var (from, _, _, _) && (File.GetCreationTimeUtc(path) >= from || File.GetLastWriteTimeUtc(path) >= from));
 
     /// <summary>폴더가 이 명령 안에 생겼는가. 고친 시각은 안의 것이 바뀔 때마다 바뀐다.</summary>
-    public static bool IsBorn(string folder) => window is var (from, _, _, _) && (Directory.GetCreationTimeUtc(folder) >= from || OutsideGuard.LeftAt(folder) is not null);
+    public static bool IsBorn(string folder) => window is var (from, _, _, _) && (LinuxFile.Born(folder) >= from || OutsideGuard.LeftAt(folder) is not null);
 
     /// <summary>원래 출력 폴더나 그 사본이 그 안에 있는가.</summary>
     public static bool HoldsOutput(string folder) => window is not var (_, _, copy, original) || OutsideGuard.IsIn(OutsideGuard.Real(copy), folder) || OutsideGuard.IsIn(OutsideGuard.Real(original), folder);
-
-    static void Found(string path)
-    {
-        Interlocked.CompareExchange(ref leftover, path, null);
-        StubRun.Looked(leftover: path);
-    }
 
     /// <summary>이 프로세스가 그 경로를 처음 만났을 때 앞 실행의 것이었는가. 그 뒤에 이 프로세스가 덧붙여도 바뀌지 않는다.</summary>
     static bool First(string path) => Known.GetOrAdd(path, static path => IsLeftover(path));
@@ -199,25 +187,25 @@ internal static class DiskTrace
     static bool IsLeftover(string path)
     {
         // 문이 있는 호스트의 사본과 임시 폴더는 구현 실행이 시작하기 전에 만들었거나 이 호스트가 만든 것이다.
-        if (Turn.Exists && OutsideGuard.IsOwn(path)) return false;
+        if (Judge.On && OutsideGuard.IsOwn(path)) return false;
         // 이어 붙인 폴더 안의 링크는 원본으로 나간다.
         if (StubShadow.Holds(path)) path = OutsideGuard.Real(path);
         if (StubShadow.Holds(path)) return false;
         if (OutsideGuard.LeftAt(path) is not null && Path.Exists(path)) return true;
         path = Counterpart(path);
         // 폴더의 고친 시각은 안의 파일이 생기고 지워질 때마다 바뀐다. 폴더가 있는지만 본 것이므로 생긴 시각만 본다.
-        return Directory.Exists(path) ? IsNew(Directory.GetCreationTimeUtc(path)) : File.Exists(path) && (IsNew(File.GetCreationTimeUtc(path)) || IsNew(File.GetLastWriteTimeUtc(path)));
+        return Directory.Exists(path) ? IsNew(LinuxFile.Born(path)) : File.Exists(path) && (IsNew(File.GetCreationTimeUtc(path)) || IsNew(File.GetLastWriteTimeUtc(path)));
     }
 
     /// <summary>목록을 본 폴더에 새로 생긴 것 하나.</summary>
     static string? NewIn(string folder, bool deep)
     {
-        if (StubShadow.Holds(OutsideGuard.Real(folder)) || (Turn.Exists && OutsideGuard.IsOwn(folder))) return null;
+        if (StubShadow.Holds(OutsideGuard.Real(folder)) || (Judge.On && OutsideGuard.IsOwn(folder))) return null;
         folder = Counterpart(folder);
         if (!Directory.Exists(folder)) return null;
         var options = new EnumerationOptions { RecurseSubdirectories = deep, IgnoreInaccessible = true, AttributesToSkip = 0 };
         return Directory.EnumerateFileSystemEntries(folder, "*", options).FirstOrDefault(entry =>
-            (IsNew(File.GetCreationTimeUtc(entry)) || OutsideGuard.LeftAt(entry) is not null) && !entry.Contains(ResultFormat.CopyMark, StringComparison.Ordinal) && !(Known.TryGetValue(entry, out var left) && !left));
+            (IsNew(Directory.Exists(entry) ? LinuxFile.Born(entry) : File.GetCreationTimeUtc(entry)) || OutsideGuard.LeftAt(entry) is not null) && !entry.Contains(ResultFormat.CopyMark, StringComparison.Ordinal) && !(Known.TryGetValue(entry, out var left) && !left));
     }
 
     static bool IsNew(DateTime time) => window is var (from, to, _, _) && time >= from && time < Turn.SeenFrom(to);

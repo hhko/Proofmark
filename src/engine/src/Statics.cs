@@ -1,33 +1,66 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
+using System.Runtime.CompilerServices;
 
 namespace Proofmark;
 
 /// <summary>
-/// 시제품: 앱의 정적 상태를 새로 한다. CLI가 고쳐 쓴 정적 생성자가 시작과 끝을 알려 오므로(AppContext의 "Proofmark.Static"), 돈 적이 있는 것만 끝난 차례대로 다시 돌린다.
-/// 끝난 차례이면 남의 정적 필드를 읽는 것은 그 형식보다 늘 뒤다.
+/// 앱의 정적 상태를 처음으로 되돌린다(#268, #277). 틀린 코드를 바꿀 때마다 새 상태에서 시작해야, 앞에서 받아 둔 답이 뒤의 결과를 정하지 않는다.
+/// CLI가 고쳐 쓴 정적 생성자가 시작과 끝을 알려 오므로(<see cref="ResultFormat.StaticKey"/>), 돈 적이 있는 것만 끝난 차례대로 다시 돌린다. 돈 적 없는 것까지 돌리면 앱이 하지 않던 일(서버에
+/// 접속하기)을 하고, 끝난 차례가 아니면 아직 새로 하지 않은 형식의 옛 답을 받아 둔다.
+/// 되돌리지 못한 상태가 있어도 틀리게 증명하지는 않는다. 틀린 코드가 모두 앞에, 원래 코드가 뒤에 돌므로 맞는 답이 뒤의 틀린 코드에 보일 일이 없고, 틀린 답이 원래 코드에 보이면 증명을 잃는다.
 /// </summary>
+[UnconditionalSuppressMessage("Trimming", "IL2026", Justification = StubRun.NotTrimmed)]
+[UnconditionalSuppressMessage("Trimming", "IL2070", Justification = StubRun.NotTrimmed)]
+[UnconditionalSuppressMessage("Trimming", "IL2072", Justification = StubRun.NotTrimmed)]
+[UnconditionalSuppressMessage("Trimming", "IL2075", Justification = StubRun.NotTrimmed)]
+[UnconditionalSuppressMessage("SingleFile", "IL3000", Justification = StubRun.NotTrimmed)]
 internal static class Statics
 {
+    const BindingFlags Own = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+
     static readonly Lock Gate = new();
     static readonly List<Type> Settled = [];
+    static readonly HashSet<FieldInfo> PerThread = [];
+    static readonly Dictionary<Assembly, List<Type>> Closed = [];
+
+    /// <summary>AppDomain.SetData와 AppContext.SetData가 담는 곳. 지우는 공개 API는 없다.</summary>
+    static readonly FieldInfo? Data = typeof(AppContext).GetField("s_dataStore", BindingFlags.Static | BindingFlags.NonPublic);
+
+    static HashSet<string> given = [];
     static volatile bool broken;
 
-    [ThreadStatic] static Type? inner;
-    [ThreadStatic] static int depth;
+    [ThreadStatic]
+    static Type? inner;
 
-    /// <summary>이 세계에서 정적 생성자 하나가 예외로 끝났다. 진짜 프로그램이면 그 형식에 닿는 것은 모두 예외인데, 여기서는 빈 필드가 보인다. 그 뒤의 결과는 쓰지 않는다.</summary>
+    [ThreadStatic]
+    static int depth;
+
+    /// <summary>
+    /// 되돌린 뒤에 정적 생성자 하나가 예외로 끝났는가. 진짜 프로그램이면 그 형식에 닿는 것은 모두 예외인데, 여기서는 빈 필드가 보인다. 그 상태에서 나온 결과는 쓰지 않는다.
+    /// </summary>
     public static bool IsBroken => broken;
 
     /// <summary>이 스레드가 정적 생성자 안에 있는가.</summary>
     public static bool IsRunning => depth > 0;
 
-    public static void Listen() => AppContext.SetData("Proofmark.Static", (Func<object, object?, object?>)Told);
+    /// <summary>앱의 코드가 돌기 전에 부른다. 그때 AppContext에 있던 것은 앱이 담은 것이 아니므로 되돌릴 때 지우지 않는다.</summary>
+    public static void Watch()
+    {
+        given = [with(StringComparer.Ordinal), .. (Data?.GetValue(null) as Dictionary<string, object?>)?.Keys ?? Enumerable.Empty<string>()];
+        AppContext.SetData(ResultFormat.StaticKey, (Func<object, object?, object?>)Told);
+    }
 
-    /// <summary>새 세계다. 불러온 문맥이 새것이라 정적 생성자를 여기서 돌리지 않을 때 쓴다.</summary>
+    /// <summary>앱의 어셈블리를 새 문맥에 불러오려 한다. 정적 생성자는 거기서 저절로 다시 돈다.</summary>
     public static void Begin() => broken = false;
 
-    /// <summary><paramref name="ended"/>가 null이면 시작이고, 바깥 부름이면 null이 아닌 것을 돌려준다. 끝이면 예외나 빈 문자열이 온다.</summary>
+    /// <summary>
+    /// 정적 생성자 하나가 시작했거나(<paramref name="ended"/>가 null) 끝났다(예외나 빈 문자열). 시작할 때 null이 아닌 것을 돌려주면 그 생성자는 제 본문을 스스로 한 번 부르고 끝을 알린다. 그
+    /// 안쪽 부름의 시작에는 null을 돌려주어 본문을 돌게 한다.
+    /// </summary>
     static object? Told(object type, object? ended)
     {
         var which = (Type)type;
@@ -54,9 +87,9 @@ internal static class Statics
         return null;
     }
 
-    [UnconditionalSuppressMessage("Trimming", "IL2026")]
-    [UnconditionalSuppressMessage("Trimming", "IL2072")]
-    [UnconditionalSuppressMessage("Trimming", "IL2075")]
+    /// <summary>
+    /// 이 어셈블리들의 정적 필드를 비우고, 돈 적 있는 정적 생성자를 끝난 차례대로 다시 돌린다. 생성자가 있는데 돈 적 없는 형식은 건드리지 않는다: 필드에 손대기만 해도 돈다.
+    /// </summary>
     public static unsafe void Renew(IReadOnlyCollection<Assembly> own)
     {
         List<Type> again;
@@ -67,10 +100,99 @@ internal static class Statics
             broken = false;
         }
 
-        // 정적 생성자가 있는데 돈 적 없는 형식은 건드리지 않는다. 필드에 손대기만 해도 돈다.
-        foreach (var type in own.SelectMany(static a => a.GetTypes().Concat(Reruns.ClosedIn(a))))
-            if (!type.ContainsGenericParameters && type.TypeInitializer is null && type.Name is not ("<Module>" or "<ProofmarkSwitch>") && !Reruns.IsGenerated(type)) Reruns.ClearAll(type);
-        foreach (var type in again) Reruns.ClearAll(type);
+        foreach (var type in own.SelectMany(static a => a.GetTypes().Concat(ClosedIn(a))))
+            if (!type.ContainsGenericParameters && type.TypeInitializer is null && type.Name is not ("<Module>" or ResultFormat.SwitchType) && !IsGenerated(type)) Clear(type);
+        foreach (var type in again) Clear(type);
+        // Invoke로 부르면 런타임이 이미 돈 것으로 알고 넘긴다.
         foreach (var type in again) ((delegate*<void>)type.TypeInitializer!.MethodHandle.GetFunctionPointer())();
+        ForgetData();
+        ForgetThreads();
     }
+
+    /// <summary>
+    /// 앱의 모듈 초기화 메서드([ModuleInitializer])를 다시 부른다. 거기서 패키지에 등록한 것(매핑, 형식 처리기)은 패키지의 캐시를 비울 때(<see cref="PackageCaches"/>) 함께 없어지고, 런타임은 다시
+    /// 부르지 않는다. 두 번 등록하지 못해 난 예외는 넘긴다: 비우지 않은 곳에는 처음 등록한 것이 그대로 있다.
+    /// </summary>
+    public static void Initialize(IEnumerable<Assembly> own)
+    {
+        foreach (var method in own.SelectMany(static a => a.GetTypes()).Where(static t => !t.ContainsGenericParameters && !IsGenerated(t)).SelectMany(static t => t.GetMethods(Own))
+            .Where(static m => m.IsDefined(typeof(ModuleInitializerAttribute), false) && !IsGenerated(m)))
+        {
+            try
+            {
+                method.Invoke(null, null);
+            }
+            catch (TargetInvocationException)
+            {
+            }
+        }
+    }
+
+    /// <summary>생성기가 넣은 것에는 앱의 답이 없다. 프레임워크에 테스트를 등록하는 것(TUnit)을 다시 돌리면 같은 테스트가 거듭 등록된다.</summary>
+    static bool IsGenerated(MemberInfo member) => member.IsDefined(typeof(System.CodeDom.Compiler.GeneratedCodeAttribute), false)
+        || member.IsDefined(typeof(CompilerGeneratedAttribute), false) || member.IsDefined(typeof(ExcludeFromCodeCoverageAttribute), false);
+
+    static void ForgetData()
+    {
+        if (Data?.GetValue(null) is not Dictionary<string, object?> all) return;
+        lock (all)
+            foreach (var name in all.Keys.Where(static name => !given.Contains(name) && !name.StartsWith("Proofmark.", StringComparison.Ordinal) && name != "APP_CONTEXT_BASE_DIRECTORY").ToList()) all.Remove(name);
+    }
+
+    /// <summary>
+    /// 스레드마다 따로인 정적 필드([ThreadStatic])는 그 스레드에서만 비울 수 있다. 테스트는 스레드 풀에서 돌므로, 풀의 스레드 수만큼 함께 붙잡아 저마다 비우게 한다. 앱이 스스로 만든 스레드의 것은
+    /// 비우지 못한다.
+    /// </summary>
+    static void ForgetThreads()
+    {
+        if (PerThread.Count == 0) return;
+        var count = Math.Max(1, ThreadPool.ThreadCount);
+        using var together = new CountdownEvent(count);
+        using var done = new CountdownEvent(count);
+        for (var i = 0; i < count; i++)
+            ThreadPool.UnsafeQueueUserWorkItem(_ =>
+            {
+                together.Signal();
+                together.Wait(TimeSpan.FromMilliseconds(100));
+                foreach (var field in PerThread) Clear(field);
+                done.Signal();
+            }, null);
+        done.Wait();
+    }
+
+    /// <summary>
+    /// 이 어셈블리의 코드가 쓰는, 인자가 정해진 제네릭 형식(Memo&lt;int&gt;). 인자마다 정적 필드가 따로 있는데 형식의 목록에는 열린 것만 있어서 메타데이터의 TypeSpec에서 찾는다. 제네릭 메서드
+    /// 안에서만 인자가 정해지는 것은 알지 못한다.
+    /// </summary>
+    static List<Type> ClosedIn(Assembly assembly)
+    {
+        if (Closed.TryGetValue(assembly, out var known)) return known;
+        HashSet<Type> found = [];
+        using var pe = new PEReader(File.OpenRead(assembly.Location));
+        var reader = pe.GetMetadataReader();
+        for (var row = 1; row <= reader.GetTableRowCount(TableIndex.TypeSpec); row++)
+        {
+            var handle = MetadataTokens.TypeSpecificationHandle(row);
+            var signature = reader.GetBlobBytes(reader.GetTypeSpecification(handle).Signature);
+            // 0x15는 제네릭 인스턴스, 0x13과 0x1E는 열린 인자다. 다른 뜻의 바이트일 수도 있지만, 그러면 하나를 놓칠 뿐이다.
+            if (signature[0] != 0x15 || signature.Contains((byte)0x13) || signature.Contains((byte)0x1E)) continue;
+            if (assembly.ManifestModule.ResolveType(MetadataTokens.GetToken(handle)) is { ContainsGenericParameters: false } type && (type.Assembly == assembly || BodySwitch.Products.Contains(type.Assembly))
+                && type.GetFields(Own).Length > 0) found.Add(type);
+        }
+
+        return Closed[assembly] = [.. found];
+    }
+
+    static void Clear(Type type)
+    {
+        foreach (var field in type.GetFields(Own))
+        {
+            // readonly는 생성자가 다시 채운다. 런타임은 리플렉션으로 쓰는 것을 막는다.
+            if (field.IsLiteral || field.IsInitOnly || (field.Attributes & FieldAttributes.HasFieldRVA) != 0) continue;
+            Clear(field);
+            if (field.IsDefined(typeof(ThreadStaticAttribute), false)) PerThread.Add(field);
+        }
+    }
+
+    static void Clear(FieldInfo field) => field.SetValue(null, field.FieldType.IsValueType ? Activator.CreateInstance(field.FieldType) : null);
 }

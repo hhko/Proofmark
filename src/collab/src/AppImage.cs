@@ -8,14 +8,14 @@ namespace Proofmark.Cli;
 /// <list type="bullet">
 /// <item>판정이나 거부를 담지 않는다. 있어야 할 내용(<see cref="Part"/>)은 명령마다 출력 폴더에서 처음부터 다시 만들고, 여기서는 디스크의 바이트가 그것과 다른 파일만 쓴다. 그래서 무엇이
 /// 바뀌었는지 적어 둔 목록이 없고, 이 도구의 판이나 설정이 바뀌거나 누가 고치거나 반쯤 만들다 끊겨도 다음 명령이 바로잡는다.</item>
-/// <item>호스트마다 앞 호스트가 쓴 것을 되돌린다(<see cref="Sync"/>). 내용의 해시로 본다: 메모리에 붙여 쓴 파일은 크기도 시각도 바뀌지 않은 것으로 보일 수 있다.</item>
+/// <item>호스트를 띄우기 전에 앞 호스트가 쓴 것을 되돌린다(<see cref="Sync"/>). 내용의 해시로 본다: 메모리에 붙여 쓴 파일은 크기도 시각도 바뀌지 않은 것으로 보일 수 있다.</item>
 /// <item>한 번에 한 명령만 쓴다. 끊긴 명령의 호스트가 아직 살아 있어도 쓰지 않는다(<see cref="Holders"/>). 쓰지 못하면 부르는 쪽이 호스트마다 새 사본을 만든다. 판정은 같고 느릴 뿐이다.</item>
 /// <item>출력 폴더 옆에 둔다. 거기서 위로 올라가 파일을 찾는 테스트가 같은 자리를 보아야 하므로 obj 아래에 둘 수 없다.</item>
 /// </list>
 /// </summary>
 internal sealed class AppImage : IDisposable
 {
-    /// <summary>플랫폼이 결과를 쓰는 폴더. 이 도구가 정한 자리라, 여기 생긴 것은 테스트가 바꾼 것으로 보지 않는다.</summary>
+    /// <summary>플랫폼이 결과를 쓰는 폴더. 이 도구가 정한 자리다.</summary>
     public const string Results = "TestResults";
 
     public static readonly StringComparer Names = OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
@@ -93,17 +93,13 @@ internal sealed class AppImage : IDisposable
         return new(HashOf(from.FullName), null, from.LastWriteTimeUtc, from.IsReadOnly);
     }
 
-    /// <summary>
-    /// 폴더를 <paramref name="want"/>와 똑같게 한다: 더 있는 것은 지우고, 다른 것만 다시 쓴다. 앞에서 맞춰 둔 뒤로 아무것도 바뀌지 않았으면 참이다. 호스트가 도는 동안 부르지 않는다. 맞추지 못하면
-    /// 던진다.
-    /// </summary>
-    public bool Sync(Content want, DateTime started)
+    /// <summary>폴더를 <paramref name="want"/>와 똑같게 한다: 더 있는 것은 지우고, 다른 것만 다시 쓴다. 호스트가 도는 동안 부르지 않는다. 맞추지 못하면 던진다.</summary>
+    public void Sync(Content want, DateTime started)
     {
         Lock.Keep(want);
         if (new DirectoryInfo(Folder).LinkTarget is not null) throw new IOException($"{Folder} is a link.");
         Directory.CreateDirectory(Folder);
-        var (files, folders, strange) = Look(want.Files.Keys.Concat(current.Files.Keys));
-        var same = Differs(files, folders, strange, current) is null;
+        var (files, folders, strange) = Look(want.Files.Keys);
         foreach (var link in strange) link.Delete();
         foreach (var (name, found) in files)
             if (!want.Files.ContainsKey(name)) Remove(found.Info);
@@ -146,14 +142,6 @@ internal sealed class AppImage : IDisposable
         if (!moved.IsEmpty) want = want.With(moved);
         current = want;
         if (Lock.Take(Folder, want, started) is { } changed) throw new IOException($"{changed} was changed while the copy was being prepared.");
-        return same;
-    }
-
-    /// <summary>맞춰 둔 그대로인가. 호스트를 풀어 주기 직전에 본다.</summary>
-    public bool IsIntact()
-    {
-        var (files, folders, strange) = Look(current.Files.Keys);
-        return new DirectoryInfo(Folder).LinkTarget is null && Differs(files, folders, strange, current) is null;
     }
 
     /// <summary>
@@ -234,17 +222,6 @@ internal sealed class AppImage : IDisposable
 
     static bool Is((FileInfo? Info, byte[]? Hash) found, Part part) =>
         found.Info is { } info && found.Hash is { } hash && hash.AsSpan().SequenceEqual(part.Hash) && info.LastWriteTimeUtc == part.Written && info.IsReadOnly == part.IsReadOnly;
-
-    /// <summary><paramref name="content"/>와 다른 것 하나. 없으면 null.</summary>
-    static string? Differs(ConcurrentDictionary<string, (FileInfo Info, byte[]? Hash)> files, List<string> folders, List<FileSystemInfo> strange, Content content)
-    {
-        static bool IsResult(string name) => Names.Equals(name.Split(Path.DirectorySeparatorChar)[0], Results);
-        return strange.FirstOrDefault()?.FullName
-            ?? files.Keys.FirstOrDefault(name => !content.Files.ContainsKey(name) && !IsResult(name))
-            ?? folders.Find(name => !content.Folders.Contains(name) && !IsResult(name))
-            ?? content.Folders.Except(folders, Names).FirstOrDefault()
-            ?? content.Files.Where(entry => !Is(files.GetValueOrDefault(entry.Key), entry.Value)).Select(entry => entry.Key).FirstOrDefault();
-    }
 
     /// <summary>지금 있는 것. 링크는 따라가지 않고 따로 돌려준다. <paramref name="hashed"/>의 것만 내용을 읽는다.</summary>
     (ConcurrentDictionary<string, (FileInfo Info, byte[]? Hash)> Files, List<string> Folders, List<FileSystemInfo> Strange) Look(IEnumerable<string> hashed)

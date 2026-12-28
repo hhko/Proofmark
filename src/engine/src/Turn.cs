@@ -3,7 +3,7 @@ using System.Diagnostics;
 namespace Proofmark;
 
 /// <summary>
-/// 시제품(성능): 구현 실행이 아직 도는 동안 함께 도는 stub 호스트의 문. 이 호스트만의 것(메모리, 출력 폴더의 사본, 제 임시 폴더, 허락한 폴더의 사본)만 쓰는 동안은 기다리지 않는다.
+/// 구현 실행이 아직 도는 동안 함께 도는 stub 호스트의 문(#275). 이 호스트만의 것(메모리, 출력 폴더의 사본, 제 임시 폴더, 허락한 폴더의 사본)만 쓰는 동안은 기다리지 않는다.
 /// 그 밖의 것에는 처음 닿기 직전에 멈춘다. 문은 둘이다.
 /// <list type="bullet">
 /// <item>첫 문(<see cref="Wait(string)"/>)은 구현 실행이 모두 끝나면 열린다. 그래서 사용자의 테스트가 이 호스트 때문에 달라지지 않고, 이 호스트도 도는 중인 구현이 바꾸는 것을 보지 않는다.</item>
@@ -17,8 +17,6 @@ internal static class Turn
     static int waiting;
     static long passed;
     static long total;
-
-    public static bool Exists => Gates is not null;
 
     /// <summary>구현 실행이 아직 끝나지 않았는가.</summary>
     public static bool IsClosed => Gates is [{ IsSet: false }, ..];
@@ -39,23 +37,20 @@ internal static class Turn
     /// <summary>스레드들이 기다린 시간의 합. 되풀이에 거는 한도는 그만큼 늘린다.</summary>
     public static TimeSpan Total => Stopwatch.GetElapsedTime(0, Interlocked.Read(ref total));
 
-    /// <summary>이 호스트만의 것이 아닌 <paramref name="what"/>에 닿으려 한다.</summary>
-    public static void Wait(string what) => Wait(0, what);
+    /// <summary>이 호스트만의 것이 아닌 것에 닿으려 한다.</summary>
+    public static void Wait() => Wait(0);
 
-    /// <summary>프로세스끼리 서로 보이는 <paramref name="what"/>에 닿으려 한다.</summary>
-    public static void Alone(string what) => Wait(1, what);
+    /// <summary>프로세스끼리 서로 보이는 것에 닿으려 한다.</summary>
+    public static void Alone() => Wait(1);
 
-    static void Wait(int level, string what)
+    static void Wait(int level)
     {
         if (Gates is null || Gates[level].IsSet) return;
         var from = Stopwatch.GetTimestamp();
         Interlocked.Increment(ref waiting);
         try
         {
-            using (var error = Console.OpenStandardError()) error.Write(System.Text.Encoding.UTF8.GetBytes($"proofmark: PMWAIT{level} {StubRun.CurrentId ?? "(setup)"} {what}\n"));
-            Later.Say($"wait{level} {StubRun.CurrentId ?? "(setup)"} {what}");
             Gates[level].Wait();
-            Later.Say($"passed{level} {StubRun.CurrentId ?? "(setup)"} {what}");
         }
         finally
         {
@@ -70,7 +65,7 @@ internal static class Turn
     /// <summary>경로에 닿으려 한다. 이 호스트의 것이면 지나간다.</summary>
     public static void Pass(string path)
     {
-        if (IsClosed && !OutsideGuard.IsOwn(path)) Wait(path);
+        if (IsClosed && !OutsideGuard.IsOwn(path)) Wait();
     }
 
     /// <summary>감싼 호출 하나가 알린 것. 막을 일은 여기서 기다리지 않는다: 닿기 전에 던진다.</summary>

@@ -40,8 +40,6 @@ internal static class OutsideGuard
     static string? copy;
     static string? events;
     static FileStream? made;
-    static string? blocked;
-    static string? blockedPlace;
 
     /// <summary>바로 뒤의 "block:"이 이으려는 곳. 감싼 코드가 같은 스레드에서 바로 앞에 넘긴다.</summary>
     [ThreadStatic]
@@ -77,12 +75,6 @@ internal static class OutsideGuard
     /// <summary>이 스레드가 지금 여러 파일을 푸는 폴더. 풀기 전에 비어 있었거나 안의 것이 모두 제 것일 때만 있다.</summary>
     [ThreadStatic]
     static string? filling;
-
-    /// <summary>이 프로세스가 막은 첫 일. 없으면 null.</summary>
-    public static string? Blocked => Volatile.Read(ref blocked) ?? AppContext.GetData(ResultFormat.MissedKey) as string;
-
-    /// <summary><see cref="Blocked"/>을 허락하려면 테스트 프로젝트에 적을 속성.</summary>
-    public static string? BlockedPlace => Volatile.Read(ref blockedPlace);
 
     /// <summary>사본 밖의 어셈블리를 지켜보기 시작한다. 만든 것을 적을 파일을 열지 못하면 던진다.</summary>
     public static void Watch(string folder, string original)
@@ -128,7 +120,7 @@ internal static class OutsideGuard
                 case ResultFormat.DiskMake when PathOf(value) is { } path:
                     if (StubShadow.Of(path) is not null) break;
                     if (!Directory.Exists(path)) Write(path);
-                    else if (Turn.Exists && !IsOwn(path)) StubShadow.Ask(path);
+                    else if (!IsOwn(path)) StubShadow.Ask(path);
                     break;
                 case ResultFormat.DiskRemove when PathOf(value) is { } path:
                     Remove(path);
@@ -165,16 +157,15 @@ internal static class OutsideGuard
                     Block("load native code into SQLite");
                     break;
                 case ResultFormat.PostgresOpen:
-                    if (!StubAllowed.IsOn) break;
+                    if (!StubAllowed.HasHosts) break;
                     // 복제하려면 원본에 붙은 접속이 없어야 한다.
-                    Turn.Wait("PostgreSQL");
+                    Turn.Wait();
                     PostgresClones.Open(value!);
                     break;
                 case ResultFormat.PostgresSocket:
                     var server = value as System.Net.IPEndPoint;
-                    var listed = server is not null && StubAllowed.Address(server.Address, server.Port);
-                    if (listed && StubAllowed.IsOn) Servers[server!] = 0;
-                    else Block("connect a socket" + (value is System.Net.EndPoint named ? " to " + named : ""), server is null ? null : HostPlace(server.Address.ToString(), server.Port), allowed: listed);
+                    if (server is not null && StubAllowed.Address(server.Address, server.Port)) Servers[server] = 0;
+                    else Block("connect a socket" + (value is System.Net.EndPoint named ? " to " + named : ""), server is null ? null : HostPlace(server.Address.ToString(), server.Port));
                     break;
                 case ResultFormat.PostgresName:
                     StubShadow.Tell(value!, PostgresClones.Startup(value!));
@@ -215,7 +206,7 @@ internal static class OutsideGuard
                     break;
                 case ResultFormat.OutsideNamed when value is string { Length: > 0 } name:
                     if (Names.ContainsKey(name)) break;
-                    Touch("name " + name);
+                    Turn.Alone();
                     if (IsNamed(name)) Block("use " + name + ", a synchronization object that another process made");
                     Names[name] = 0;
                     break;
@@ -255,23 +246,23 @@ internal static class OutsideGuard
                         break;
                     }
 
-                    var known = local is { Port: > 0 };
-                    var open = known && StubAllowed.Address(local!.Address, local.Port);
-                    if (open && StubAllowed.IsOn)
+                    if (local is not { Port: > 0 } end)
                     {
-                        Touch("port " + local!.Port);
-                        Listening[(local.Address, local.Port)] = by;
+                        Block("listen on a socket");
+                        break;
                     }
-                    else
-                        Block("listen on a socket" + (known ? " at " + local : ""), known ? HostPlace(System.Net.IPAddress.IsLoopback(local!.Address) ? "localhost" : local.Address.ToString(), local.Port) : null, open);
+
+                    if (!StubAllowed.Address(end.Address, end.Port)) Block("listen on a socket at " + end, HostPlace(System.Net.IPAddress.IsLoopback(end.Address) ? "localhost" : end.Address.ToString(), end.Port));
+                    Turn.Alone();
+                    Listening[(end.Address, end.Port)] = by;
                     break;
                 case ResultFormat.OutsideEnd:
                     if (StubRun.CurrentId is not null || StubRun.Running.Length > 0) Block("end the test process");
                     break;
                 case var _ when kind.StartsWith(ResultFormat.OutsideWait, StringComparison.Ordinal):
                     // 읽기만 하면 함께 도는 stub끼리는 서로 보이지 않는다.
-                    if (kind[ResultFormat.OutsideWait.Length..] is "registry" or "event log") Turn.Wait(kind);
-                    else Touch(kind);
+                    if (kind[ResultFormat.OutsideWait.Length..] is "registry" or "event log") Turn.Wait();
+                    else Turn.Alone();
                     break;
                 case var _ when kind.StartsWith(ResultFormat.OutsideBlock, StringComparison.Ordinal):
                     Block(kind[ResultFormat.OutsideBlock.Length..]);
@@ -304,7 +295,7 @@ internal static class OutsideGuard
         // 허락한 폴더에는 새 파일도 만들지 않는다. 사본에 만든다.
         if (Path.Exists(path) || StubAllowed.RootOf(path) is not null)
         {
-            if (!(shadows && StubShadow.Ask(path))) BlockPath(path, "change " + path, shadows ? path : null);
+            if (!(shadows && StubShadow.Ask(path))) BlockPath(path, "change " + path);
             return;
         }
 
@@ -320,26 +311,14 @@ internal static class OutsideGuard
     static void Make(string path)
     {
         if (!Mine.TryAdd(path, 0) || made is null || (copy is not null && IsIn(path, copy))) return;
-        if (temporary is null || !IsIn(path, temporary)) Touch("file " + path);
+        // 다른 stub 호스트가 볼 수 있는 것이다.
+        if (temporary is null || !IsIn(path, temporary)) Turn.Alone();
         var line = System.Text.Encoding.UTF8.GetBytes("\"" + JsonEncodedText.Encode(path) + "\"\n");
         lock (made)
         {
             made.Write(line);
             made.Flush();
         }
-    }
-
-    /// <summary>시제품(#268): 다른 프로세스가 볼 수 있는 것을 만들었거나 만들려 한다. 나란히 돈 호스트의 결과는 버리고 하나씩 다시 돌린다.</summary>
-    static void Touch(string what)
-    {
-        if (Turn.Exists)
-        {
-            Turn.Alone(what);
-            return;
-        }
-
-        if (made is null) return;
-        lock (made) File.AppendAllText(made.Name + ".touch", what + "\n");
     }
 
     static void Remove(string path)
@@ -357,7 +336,7 @@ internal static class OutsideGuard
         if (!IsMine(path))
         {
             if (StubShadow.Ask(path)) return;
-            BlockPath(path, "delete or move " + path, path);
+            BlockPath(path, "delete or move " + path);
         }
 
         if (!Directory.Exists(path) || new DirectoryInfo(path).LinkTarget is not null) return;
@@ -365,7 +344,7 @@ internal static class OutsideGuard
             if (!IsMine(entry))
             {
                 if (StubShadow.Ask(path)) return;
-                BlockPath(entry, $"delete or move {path}, which holds {entry}", path);
+                BlockPath(entry, $"delete or move {path}, which holds {entry}");
             }
 
         moved = [.. Mine.Keys.Where(mine => mine != path && IsIn(mine, path)).Select(mine => mine[path.Length..])];
@@ -381,7 +360,15 @@ internal static class OutsideGuard
         if (Directory.Exists(path))
         {
             if (Inside(path).FirstOrDefault(entry => !IsMine(entry)) is { } other)
-                Block($"write many files into {path}, which holds {other}", ResultFormat.StubFolders + "=" + path, shadow: StubShadow.Candidate(path));
+            {
+                if (StubShadow.Ask(path))
+                {
+                    filling = StubShadow.Of(path);
+                    return;
+                }
+
+                Block($"write many files into {path}, which holds {other}", ResultFormat.StubFolders + "=" + path);
+            }
         }
         else Write(path);
         filling = path;
@@ -469,9 +456,9 @@ internal static class OutsideGuard
     /// <summary>
     /// 연 DB에 authorizer를 건다. SQL이 다른 파일을 여는 길(ATTACH, VACUUM INTO)은 모두 이것을 거친다. 드라이버를 참조하지 않으므로 리플렉션으로 부르고, 걸지 못하면 막는다.
     /// </summary>
-    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "A stub run is never trimmed: the CLI starts it from a copy of the build output.")]
-    [UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "A stub run is never trimmed: the CLI starts it from a copy of the build output.")]
-    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "A stub run is never trimmed: the CLI starts it from a copy of the build output.")]
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = StubRun.NotTrimmed)]
+    [UnconditionalSuppressMessage("Trimming", "IL2072", Justification = StubRun.NotTrimmed)]
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = StubRun.NotTrimmed)]
     static void WatchDatabase(object database)
     {
         var provider = database.GetType().Assembly;
@@ -501,7 +488,7 @@ internal static class OutsideGuard
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or System.Security.SecurityException)
         {
-            Note($"attach a SQLite database whose path could not be checked ({error.GetType().Name})");
+            Note($"attach a SQLite database whose path could not be checked ({error.GetType().Name})", null);
             return 1;
         }
     }
@@ -540,7 +527,7 @@ internal static class OutsideGuard
             at ??= int.TryParse(Part("Port"), out var given) ? given : null;
             var allowed = StubAllowed.Host(name, at);
             if (!PostgresClones.IsPostgres(connection)) Block(what + " on " + name + (allowed ? NoCopy : ""));
-            else if (!allowed || !StubAllowed.IsOn) Block(what + " on " + name + (at is null ? "" : ":" + at), HostPlace(name, at), allowed: allowed);
+            else if (!allowed) Block(what + " on " + name + (at is null ? "" : ":" + at), HostPlace(name, at));
         }
     }
 
@@ -603,9 +590,7 @@ internal static class OutsideGuard
 
     static bool Same(System.Net.IPAddress one, System.Net.IPAddress other) => (one.IsIPv4MappedToIPv6 ? one.MapToIPv4() : one).Equals(other.IsIPv4MappedToIPv6 ? other.MapToIPv4() : other);
 
-    /// <summary><paramref name="shadow"/>는 호스트마다의 폴더로 보내면 풀릴 수 있는 것. 정말 보낼 수 있는지는 <see cref="StubShadow.Candidate"/>가 정한다.</summary>
-    static void BlockPath(string path, string what, string? shadow) =>
-        Block(what, StubAllowed.RootOf(path) is null && Path.GetDirectoryName(path) is { } folder ? ResultFormat.StubFolders + "=" + folder : null, shadow: shadow is null ? null : StubShadow.Candidate(shadow));
+    static void BlockPath(string path, string what) => Block(what, StubAllowed.RootOf(path) is null && Path.GetDirectoryName(path) is { } folder ? ResultFormat.StubFolders + "=" + folder : null);
 
     /// <summary>이 호스트만의 것인가: 스스로 만든 것, 사본, 제 임시 폴더, 제 사본으로 가는 경로.</summary>
     public static bool IsOwn(string path)
@@ -655,7 +640,7 @@ internal static class OutsideGuard
     }
 
     /// <summary>리플렉션으로 부르거나 대리자로 만드는 메서드. 감싼 것은 이 호출이지 그 메서드가 아니므로, 막을 수 있는 일이면 값과 상관없이 막는다.</summary>
-    [UnconditionalSuppressMessage("SingleFile", "IL3000", Justification = "A stub run is never a single file: the CLI starts it from a copy of the build output.")]
+    [UnconditionalSuppressMessage("SingleFile", "IL3000", Justification = StubRun.NotTrimmed)]
     static void Invoke(object? value)
     {
         if (value is not MemberInfo member || (member as Type ?? member.DeclaringType) is not { } type) return;
@@ -663,10 +648,7 @@ internal static class OutsideGuard
         if (typeof(IDbConnection).IsAssignableFrom(type) && !type.IsAbstract && member.Name.StartsWith("Open", StringComparison.Ordinal)) Block($"open the database connection {type.FullName} through reflection");
         if (OpensSqlite(type, member.Name)) Block($"use {type.FullName}.{member.Name} through reflection");
         if (type.Assembly.Location is { Length: > 0 } file && copy is not null && IsIn(Path.GetFullPath(file), copy)) return;
-        if (Turn.Exists && (type.Namespace, type.Name) is ("Microsoft.Win32" or "System.IO.Pipes" or "System.IO.MemoryMappedFiles" or "System.Net.NetworkInformation", _) or ("System.Diagnostics", "Process" or "EventLog"))
-        {
-            Touch("reflection " + type.FullName);
-        }
+        if ((type.Namespace, type.Name) is ("Microsoft.Win32" or "System.IO.Pipes" or "System.IO.MemoryMappedFiles" or "System.Net.NetworkInformation", _) or ("System.Diagnostics", "Process" or "EventLog")) Turn.Alone();
 
         var name = member is Type ? "" : member.Name;
         var reads = name is "Exists" or "OpenRead" or "OpenText" or "ToString" or "Refresh" or "GetType" || ((string[])["Read", "Get", "get_", "Enumerate"]).Any(prefix => name.StartsWith(prefix, StringComparison.Ordinal));
@@ -685,7 +667,7 @@ internal static class OutsideGuard
         if (reaches && member is not Type { IsInterface: true }) Block($"use {type.FullName}{(name.Length == 0 ? "" : "." + name)} through reflection");
     }
 
-    [UnconditionalSuppressMessage("SingleFile", "IL3000", Justification = "A stub run is never a single file: the CLI starts it from a copy of the build output.")]
+    [UnconditionalSuppressMessage("SingleFile", "IL3000", Justification = StubRun.NotTrimmed)]
     static void Loaded(Assembly assembly)
     {
         if (assembly.IsDynamic || copy is null || assembly.Location is not { Length: > 0 } file || IsIn(Path.GetFullPath(file), copy)) return;
@@ -711,7 +693,7 @@ internal static class OutsideGuard
         if (member is not null && IsNative(type, member)) Block($"call native code through dynamic ({type.FullName}.{member})");
     }
 
-    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "A stub run is never trimmed: the CLI starts it from a copy of the build output.")]
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = StubRun.NotTrimmed)]
     static bool IsNative(Type type, string member) =>
         type.GetMember(member, MemberTypes.Method, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.FlattenHierarchy).OfType<MethodBase>().Any(m => (m.Attributes & MethodAttributes.PinvokeImpl) != 0);
 
@@ -743,13 +725,17 @@ internal static class OutsideGuard
         _ => false,
     };
 
-    public static void Block(string what, string? place = null, bool allowed = false, string? shadow = null)
+    /// <param name="what">하려던 일. "stopped this test from trying to" 뒤에 온다.</param>
+    /// <param name="place">허락하려면 테스트 프로젝트에 적을 속성("이름=값"). 허락할 수 없는 일이면 null이다.</param>
+    [DoesNotReturn]
+    public static void Block(string what, string? place = null)
     {
-        Note(what, place, allowed, shadow);
+        Note(what, place);
         throw new StubBlockedException(what);
     }
 
-    static readonly string? temporary = Environment.GetEnvironmentVariable("PM_OWNTMP") is { Length: > 0 } own ? Real(own) : null;
+    /// <summary>이 호스트만의 임시 폴더.</summary>
+    static readonly string? temporary = RunVariables.Get(ResultFormat.StubTemporaryVariable) is { Length: > 0 } folder ? Real(folder) : null;
     static readonly HashSet<string> Noted = [];
     static readonly ConcurrentDictionary<string, byte> Names = [with(StringComparer.Ordinal)];
 
@@ -784,11 +770,10 @@ internal static class OutsideGuard
         return true;
     }
 
-    static void Note(string what, string? place = null, bool allowed = false, string? shadow = null)
+    static void Note(string what, string? place)
     {
-        if (Interlocked.CompareExchange(ref blocked, what, null) is null) Volatile.Write(ref blockedPlace, place);
-        StubRun.Looked(blocked: what, place: place);
-        Record(new(StubRun.CurrentId, what, place, allowed, shadow));
+        StubRun.Blocked(what, place);
+        Record(new(StubRun.CurrentId, what, place));
     }
 
     /// <summary>CLI가 읽을 줄 하나. 같은 것은 한 번만 적는다.</summary>
@@ -800,9 +785,9 @@ internal static class OutsideGuard
     }
 
     /// <summary>던져서 막을 수 없는 자리에서, 일이 일어나기 전에 이 호스트를 끝낸다. 끝나지 않은 property는 거부가 아니다. 테스트 프레임워크가 가로채지 않는 표준 오류에 까닭을 적는다.</summary>
-    static void Stop(string what, string? place = null, bool allowed = false)
+    static void Stop(string what, string? place = null)
     {
-        Note(what, place, allowed: allowed);
+        Note(what, place);
         using (var error = Console.OpenStandardError()) error.Write(System.Text.Encoding.UTF8.GetBytes($"\n{ResultFormat.StoppedMark}{what}\n"));
         using var self = Process.GetCurrentProcess();
         self.Kill();
@@ -814,6 +799,12 @@ internal static class OutsideGuard
     {
         public Backstop() => DiagnosticListener.AllListeners.Subscribe(this);
 
+        /// <summary>
+        /// 지금도 stub 실행인가. 한 번 듣기 시작하면 프로세스가 끝날 때까지 듣는다. 손으로 정한 PROOFMARK_STUB는 도는 동안 지울 수 있고(<see cref="RunVariables"/>), 그 뒤의 연결은 막을 까닭이
+        /// 없다. Unix에서는 이름 있는 파이프도 소켓이라 여기에 걸린다.
+        /// </summary>
+        static bool IsOnStub => ResultFiles.Stub() is not null;
+
         protected override void OnEventSourceCreated(EventSource source)
         {
             if (source.Name == "System.Net.Sockets") EnableEvents(source, EventLevel.Informational);
@@ -821,7 +812,7 @@ internal static class OutsideGuard
 
         protected override void OnEventWritten(EventWrittenEventArgs written)
         {
-            if (own || written.EventName is not ("ConnectStart" or "AcceptStart")) return;
+            if (own || written.EventName is not ("ConnectStart" or "AcceptStart") || !IsOnStub) return;
             var point = StubAllowed.EndPoint(written.Payload is [string text, ..] ? text : null);
             if (written.EventName == "ConnectStart")
             {
@@ -832,16 +823,14 @@ internal static class OutsideGuard
 
             // 시스템이 정한 포트로 듣는 소켓은 사건에 처음 청한 0을 적는다.
             if (point is not null && ((point.Port == 0 && System.Net.IPAddress.IsLoopback(point.Address)) || Open(point.Port).Exists(at => Same(at, point.Address)))) return;
-            var allowed = point is not null && StubAllowed.Address(point.Address, point.Port);
-            if (allowed && StubAllowed.IsOn)
+            if (point is not null && StubAllowed.Address(point.Address, point.Port))
             {
-                Listening[(point!.Address, point.Port)] = null;
+                Listening[(point.Address, point.Port)] = null;
                 return;
             }
 
             // 모르는 주소에는 무엇을 적으라고 할 수 없다.
-            Stop("listen on a socket" + (point is null ? "" : " at " + point),
-                point is null ? null : HostPlace(System.Net.IPAddress.IsLoopback(point.Address) ? "localhost" : point.Address.ToString(), point.Port), allowed);
+            Stop("listen on a socket" + (point is null ? "" : " at " + point), point is null ? null : HostPlace(System.Net.IPAddress.IsLoopback(point.Address) ? "localhost" : point.Address.ToString(), point.Port));
         }
 
         public void OnNext(DiagnosticListener listener)
@@ -849,10 +838,10 @@ internal static class OutsideGuard
             if (listener.Name == "HttpHandlerDiagnosticListener") listener.Subscribe(this);
         }
 
-        [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "A stub run is never trimmed: the CLI starts it from a copy of the build output.")]
+        [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = StubRun.NotTrimmed)]
         public void OnNext(KeyValuePair<string, object?> written)
         {
-            if (written.Key != "System.Net.Http.HttpRequestOut.Start") return;
+            if (written.Key != "System.Net.Http.HttpRequestOut.Start" || !IsOnStub) return;
             var to = (written.Value?.GetType().GetProperty("Request")?.GetValue(written.Value) as HttpRequestMessage)?.RequestUri;
             if (to is { IsAbsoluteUri: true } && IsOurs(to.IdnHost, to.Port)) return;
             Block("send an HTTP request" + (to is { IsAbsoluteUri: true } ? $" to {to.IdnHost}:{to.Port}" + (StubAllowed.Host(to.IdnHost, to.Port) ? NoCopy : "") : ""));

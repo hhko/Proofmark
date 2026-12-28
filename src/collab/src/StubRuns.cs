@@ -81,6 +81,7 @@ internal sealed class StubRuns(string session, string results, string workspace,
     }
 
     readonly ConcurrentDictionary<(string Folder, string App), Task<Early?>> foreseen = [];
+    int apps;
 
     /// <summary>메모리가 모자랐던 앱. stub을 하나씩 돌린다.</summary>
     readonly ConcurrentDictionary<(string Folder, string App), byte> tight = [];
@@ -292,6 +293,26 @@ internal sealed class StubRuns(string session, string results, string workspace,
         return yields;
     }
 
+    /// <summary>결과 폴더에서 아직 쓰지 않은 번호의 이름으로 적는다. 호스트는 저마다 제 폴더에 쓰므로 앱이 둘이면 이름이 같다.</summary>
+    void Store(string name, string[] lines)
+    {
+        var (stem, tag, _) = ResultFormat.PartsOf(name, ResultFormat.StubResultsSuffix);
+        for (var number = 1;; number++)
+        {
+            var path = Path.Combine(results, stem + "." + tag + (number == 1 ? "" : "." + number.ToString(CultureInfo.InvariantCulture)) + ResultFormat.StubResultsSuffix);
+            try
+            {
+                using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+                file.Write(System.Text.Encoding.UTF8.GetBytes(string.Concat(lines.Select(static line => line + "\n"))));
+                return;
+            }
+            catch (IOException) when (File.Exists(path))
+            {
+                // 다른 앱의 것이다. 다음 번호를 쓴다.
+            }
+        }
+    }
+
     /// <summary>모은 것 가운데 이 property들의 것을 결과 폴더에 적는다.</summary>
     void Keep(App app, IReadOnlyList<Yield> yields, HashSet<(Guid Build, string Id)> kept)
     {
@@ -303,11 +324,11 @@ internal sealed class StubRuns(string session, string results, string workspace,
                 foreach (var (build, id) in kept) StubDeclarations.WriteChanged(results, session, build, id, one.Job.Stub, one.Job.Round, file);
             foreach (var log in one.Rows.GroupBy(static r => r.File, static r => r.Line))
             {
-                File.WriteAllLines(Path.Combine(results, log.Key), log.Where(line =>
+                Store(log.Key, [.. log.Where(line =>
                 {
                     using var row = JsonDocument.Parse(line);
                     return ids.Contains(row.RootElement.GetProperty("id").GetString()!);
-                }));
+                })]);
             }
 
             Blame(app, one.Job, kept, one.Blocks, one.Ended, one.Output);
@@ -412,11 +433,13 @@ internal sealed class StubRuns(string session, string results, string workspace,
             return;
         }
 
+        // 이름은 여기서 정한다. 나란히 서는 앱 둘이 같은 이름을 쓰면 서로의 결과를 덮는다.
+        var prefix = Interlocked.Increment(ref apps).ToString(CultureInfo.InvariantCulture) + "e";
         foreseen.GetOrAdd((host.Folder, host.App), _ => Task.Run(() =>
         {
             try
             {
-                var early = Start(host, foreseen.Count.ToString(CultureInfo.InvariantCulture) + "e", late: false);
+                var early = Start(host, prefix, late: false);
                 if (early is not null) new Thread(() => WatchMemory(host, early)) { IsBackground = true, Name = "Proofmark memory" }.Start();
                 return early;
             }

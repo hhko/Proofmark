@@ -146,7 +146,8 @@ internal static class FolderCopy
                     continue;
                 }
 
-                if (entry is FileInfo { LinkTarget: null, IsReadOnly: true } file) file.IsReadOnly = false;
+                // Unix에서는 그새 없어진 파일도 읽기 전용으로 보인다.
+                if (entry is FileInfo { LinkTarget: null, Exists: true, IsReadOnly: true } file) file.IsReadOnly = false;
                 entry.Delete();
             }
 

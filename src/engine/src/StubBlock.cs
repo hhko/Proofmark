@@ -1,14 +1,18 @@
 using System.Text.Json;
 
+// CLI는 이 파일을 링크해 제 네임스페이스로 컴파일한다(ResultFormat.cs와 같다). 쓰는 쪽은 엔진, 읽는 쪽은 CLI다.
+#if PROOFMARK_CLI
+namespace Proofmark.Cli;
+#else
 namespace Proofmark;
+#endif
 
 /// <summary>
-/// stub 실행에서 막은 일 하나. 엔진이 한 줄씩 적고(<see cref="ResultFormat.StubPathsVariable"/>의 셋째 파일) CLI가 읽는다. Id는 그때 돌던 property이고, 픽스처나 초기화처럼
-/// 어느 property의 것도 아니면 null이다. Place는 허락하려면 적을 속성("이름=값"), Allowed는 테스트 프로젝트가 이미 적은 곳이다.
-/// Shadow는 이 명령의 구현 실행이 쓴 것이라 호스트마다의 폴더로 보내면 풀리는 경로다(<see cref="StubShadow"/>). What이 비면 막은 것이 아니다: Place가
-/// <see cref="ResultFormat.ShadowUsed"/>면 보낸 것에 닿았다는 뜻이고, 아니면 앞 실행의 흔적을 본 경로(링크를 풀지 않은 것)다.
+/// stub 실행에서 막은 일 하나. 엔진이 한 줄씩 적고(<see cref="ResultFormat.StubPathsVariable"/>의 첫째 파일) CLI가 읽는다. 호스트가 결과를 남기지 못하고 끝나도 까닭을 안다. Id는 그때 돌던
+/// property이고, 픽스처나 초기화처럼 어느 property의 것도 아니면 null이다. Place는 허락하려면 적을 속성("이름=값")이다.
+/// What이 비면 막은 것이 아니라 PostgreSQL의 복제본에 일어난 일이다: Place가 무엇인지(<see cref="ResultFormat.CloneMade"/> 등), Database가 어느 것인지다.
 /// </summary>
-internal sealed record StubBlock(string? Id, string What, string? Place, bool Allowed, string? Shadow = null)
+internal sealed record StubBlock(string? Id, string What, string? Place, string? Database = null)
 {
     public static string Line(StubBlock block)
     {
@@ -19,8 +23,7 @@ internal sealed record StubBlock(string? Id, string What, string? Place, bool Al
             writer.WriteStringValue(block.Id);
             writer.WriteStringValue(block.What);
             writer.WriteStringValue(block.Place);
-            writer.WriteBooleanValue(block.Allowed);
-            writer.WriteStringValue(block.Shadow);
+            writer.WriteStringValue(block.Database);
             writer.WriteEndArray();
         }
 
@@ -33,7 +36,7 @@ internal sealed record StubBlock(string? Id, string What, string? Place, bool Al
         try
         {
             using var json = JsonDocument.Parse(line);
-            return json.RootElement.EnumerateArray().ToArray() is [var id, var what, var place, var allowed, var shadow] ? new(id.GetString(), what.GetString()!, place.GetString(), allowed.GetBoolean(), shadow.GetString()) : null;
+            return json.RootElement.EnumerateArray().ToArray() is [var id, var what, var place, var database] ? new(id.GetString(), what.GetString()!, place.GetString(), database.GetString()) : null;
         }
         catch (JsonException)
         {

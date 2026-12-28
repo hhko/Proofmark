@@ -38,10 +38,41 @@ internal static class ResultFormat
     public const string HostVariable = "PROOFMARK_HOST";
 
     /// <summary>
-    /// stub 실행에서 돌릴 property ID의 목록 파일. 한 줄이 JSON 배열이고 처음이 ID다. 그 뒤는 구현 실행이 새로 고른 시드들이며, 탐색 모드의 실행이 차례로 쓴다. 구현에서 통과하지 못한 property는 판정이 이미 정해져 stub에 돌리지 않는다.
-    /// 없으면 모두 돌린다. <see cref="StubVariable"/>이 있을 때만 본다.
+    /// 이 stub 호스트가 할 일을 적은 파일(<see cref="StubPlan"/>). 있으면 엔진이 property마다 틀린 코드와 원래 코드에서 되풀이해 견주고, 그렇게 가린 결과만 거부로 센다
+    /// (<see cref="Compared"/>). <see cref="StubVariable"/>이 있을 때만 본다.
     /// </summary>
-    public const string StubOnlyVariable = "PROOFMARK_STUB_ONLY";
+    public const string StubPlanVariable = "PROOFMARK_STUB_PLAN";
+
+    /// <summary>계획 옆에 두는, 지금 도는 property를 적는 파일의 꼬리(엔진의 Alive). 호스트가 도중에 죽어도 남아서, CLI가 무엇을 돌다 죽었는지 안다.</summary>
+    public const string RunningSuffix = ".running";
+
+    /// <summary>그 파일의 자리 하나의 바이트 수. 첫 바이트가 상태이고 나머지가 ID의 UTF-8이다. 첫 자리의 상태는 호스트가 일을 모두 마쳤으면 <see cref="RunningDone"/>이다.</summary>
+    public const int RunningSize = 1024;
+
+    /// <inheritdoc cref="RunningSize"/>
+    public const byte RunningNow = 1, RunningDone = 2;
+
+    /// <summary>
+    /// 결과 파일의 멤버. compared는 이 실패를 같은 호스트에서 원래 코드와 견주어 가렸다는 뜻이고, 그것이 없는 stub의 실패는 거부로 세지 않는다. runs는 한 프로세스에서 그 property가 몇 번
+    /// 돌았는가다(테스트 프레임워크의 되풀이, 인자가 있는 테스트 클래스). 한 번이면 적지 않는다.
+    /// </summary>
+    public const string Compared = "compared", Runs = "runs";
+
+    /// <summary>
+    /// 결과 파일의 멤버 misfit: 틀린 코드에서 실패했지만 틀린 답 때문이라고 할 수 없는 까닭. 있으면 거부로 세지 않는다.
+    /// </summary>
+    public const string Misfit = "misfit";
+
+    /// <summary>
+    /// <see cref="Misfit"/>의 값. 원래 코드에서도 실패했다, 틀린 코드에서 다시 하니 같은 실패가 나지 않았다, 걸린 시간은 그대로 두고 답만 바꾸니 통과했다, 끝나지 않는다, 다시 돌지 않았다, 앱의
+    /// 상태(정적 필드, 파일)를 처음으로 되돌리지 못했다.
+    /// </summary>
+    public const string FailsOnOriginal = "fails-on-original", NotRepeated = "not-repeated", OnlyTime = "only-time", Endless = "endless", NotRunAgain = "not-run-again", NotRenewed = "not-renewed";
+
+    /// <summary>
+    /// 결과 파일의 멤버 called: 거짓이면, 틀린 코드에서 통과했지만 바뀐 메서드를 하나도 지나지 않았다(#245). 그 밖에는 적지 않는다.
+    /// </summary>
+    public const string Called = "called";
 
     /// <summary>
     /// stub 실행의 AppContext.BaseDirectory. stub 실행은 출력 폴더의 사본에서 돈다. 앱을 실행 파일로 띄우지 않으면 이 값이 없을 때 다른 폴더가 나올 수 있다.
@@ -64,34 +95,23 @@ internal static class ResultFormat
     public const string TakenVariables = "Proofmark.Variables";
 
     /// <summary>
-    /// 앞 실행의 흔적을 본 property를 빼고 다시 돌리는 실행의 번호(1부터). 처음 stub 실행에는 없다. 엔진은 결과 파일에 "round"로 적는다. <see cref="StubVariable"/>이 있을 때만 본다.
-    /// </summary>
-    public const string StubRoundVariable = "PROOFMARK_STUB_ROUND";
-
-    /// <summary>
     /// 엔진이 적을 파일 둘과 읽을 파일 하나(세 줄). 첫째에는 막은 일(<see cref="StubBlock"/>), 둘째에는 이 실행이 만든 파일과 폴더의 경로를 한 줄에 하나씩 JSON 문자열로 적는다. CLI는 호스트가 끝난 뒤
     /// 둘째의 것을 지운다: stub이 만든 파일이 남으면 다음 명령의 판정을 바꾼다. 셋째는 앞 명령의 stub이 남겼고 아직 지우지 못한 경로들이다. 시각과 상관없이 앞 실행의 흔적으로 본다.
     /// </summary>
     public const string StubPathsVariable = "PROOFMARK_STUB_PATHS";
 
     /// <summary>
-    /// stub이 사본을 쓰게 하려고 테스트 프로젝트가 적은 곳(#236). 세 줄: 이 실행에서 정말 여는가("on"이나 "off"), 호스트들, 폴더들(세미콜론으로 나눈다).
+    /// stub이 사본을 쓰게 하려고 테스트 프로젝트가 적은 곳(#236). 두 줄: 호스트들, 폴더들(세미콜론으로 나눈다).
     /// </summary>
     public const string StubAllowVariable = "PROOFMARK_STUB_ALLOW";
 
     /// <summary>
-    /// 원본 대신 이 호스트만의 폴더로 보내는 방법(엔진의 StubShadow). 세 줄: 하는 일, 보낼 폴더, 보낼 경로들을 적은 파일. 하는 일은 "note"(흔적을 본 경로를 적는다), "find"(바꾸지 않은
-    /// 제품의 실행: 보낼 것을 새로 찾으면 적고 보낸다)다. 파일에는 한 줄에 하나씩 JSON 배열 [경로, 시작할 내용이 있는 곳]을 적는다. 비어 있는 데서 시작하면 둘째가 null이고, 보낼 것이
-    /// 아니라 이어 붙일 폴더면 <see cref="ShadowHanded"/>다.
+    /// 원본 대신 이 호스트만의 폴더로 보내는 방법(엔진의 StubShadow). 세 줄: 보낼 폴더, 처음부터 보낼 경로들을 적은 파일, 보내는 원본을 아무도 읽지 못하게 열어 둘지(그러면 "hold", 아니면 빈 줄).
+    /// 파일에는 한 줄에 하나씩 JSON 배열 [경로, 시작할 내용이 있는 곳]을 적는다. 비어 있는 데서 시작하면 둘째가 null이다. 구현 실행이 쓴 고정 경로는 여기 없다: 엔진이 처음 닿을 때 찾아 보낸다.
     /// </summary>
     public const string StubShadowVariable = "PROOFMARK_STUB_SHADOW";
 
-    /// <summary>
-    /// 보낸 것에 대해 적는 <see cref="StubBlock"/>의 Place: 닿았다, 그것이 든 폴더를 감싸지 않은 코드에 넘겼다(그러면 CLI가 그 폴더를 이어 붙이게 하고 다시 한다).
-    /// </summary>
-    public const string ShadowUsed = "used", ShadowHanded = "handed";
-
-    /// <summary>PostgreSQL의 복제본에 대해 적는 <see cref="StubBlock"/>의 Place. Shadow는 "이름 on 서버"다. 만들려는 것(made)과 끝난 것(ready) 사이는 서버가 베끼는 시간이라 실행의 시간 한도에 들지 않는다. 지웠다고 적히지 않은 것은 서버에 남았을 수 있다.</summary>
+    /// <summary>PostgreSQL의 복제본에 대해 적는 <see cref="StubBlock"/>의 Place. Clone은 "이름 on 서버"다. 만들려는 것(made)과 끝난 것(ready) 사이는 서버가 베끼는 시간이라 실행의 시간 한도에 들지 않는다. 지웠다고 적히지 않은 것은 서버에 남았을 수 있다.</summary>
     public const string CloneMade = "clone-made", CloneReady = "clone-ready", CloneDropped = "clone-dropped";
 
     /// <summary><see cref="StubAllowVariable"/>의 곳을 적는 MSBuild 속성의 이름. 테스트 어셈블리의 AssemblyMetadata에 같은 이름으로 남는다.</summary>
@@ -137,11 +157,40 @@ internal static class ResultFormat
     /// <summary>엔진이 지켜보기 전에 감싼 코드가 그런 일을 하려 했을 때, 감싼 코드가 스스로 막고 적는 AppContext의 이름.</summary>
     public const string MissedKey = "Proofmark.Missed";
 
-    /// <summary>시제품(성능): 구현이 도는 동안 함께 도는 호스트의 문(엔진의 Turn)을 두는 AppContext의 이름과, 문을 두라고 알리는 변수.</summary>
-    public const string TurnKey = "Proofmark.Turn", StubTurnVariable = "PROOFMARK_STUB_TURN";
+    /// <summary>
+    /// 구현 실행과 함께 도는 stub 호스트의 문들(엔진의 Turn, CLI의 훅이 만들고 연다)을 두는 AppContext의 이름.
+    /// </summary>
+    public const string TurnKey = "Proofmark.Turn";
 
-    /// <summary>시제품(성능): 막지는 않지만 다른 프로세스와 함께 돌면 서로 보이는 것(프로세스 목록, 레지스트리, 이름 있는 공유 메모리). 뒤에 무엇인지 붙는다.</summary>
+    /// <summary>
+    /// 그 호스트만의 임시 폴더. TEMP(Linux, macOS는 TMPDIR)도 이곳이다. 앱의 정적 상태를 처음으로 되돌릴 때 엔진이 비운다. <see cref="StubVariable"/>이 있을 때만 본다.
+    /// </summary>
+    public const string StubTemporaryVariable = "PROOFMARK_STUB_TMP";
+
+    /// <summary>막지는 않지만 다른 프로세스와 함께 돌면 서로 보이는 것(프로세스 목록, 레지스트리, 이름 있는 공유 메모리). 뒤에 무엇인지 붙는다.</summary>
     public const string OutsideWait = "wait:";
+
+    /// <summary>
+    /// CLI가 고쳐 쓴 코드가 엔진을 찾는 AppContext의 이름. 제품 어셈블리는 처음 쓰일 때 자기 스위치의 형식(<see cref="SwitchType"/>)을 넘기고(엔진의 BodySwitch), 앱의 정적 생성자는 시작과
+    /// 끝을 알린다(엔진의 Statics).
+    /// </summary>
+    public const string SwitchKey = "Proofmark.Switch", StaticKey = "Proofmark.Static";
+
+    /// <summary>
+    /// 제품 어셈블리마다 CLI가 넣는 스위치의 형식과 그 정적 필드들. Mode가 <see cref="ModeStub"/>이면 모든 메서드가 stub의 값만 돌려주고, <see cref="ModeOriginal"/>이면 원래 본문만 돌고,
+    /// <see cref="ModeAsk"/>면 메서드마다 시작할 때 MethodDef의 행으로 묻는다. Enter는 답이 있는 메서드, EnterSilent는 답이 없는 메서드, EnterWhole은 답만 바꿀 수 없는 메서드가 부른다.
+    /// 돌려받는 수는 <see cref="WayOriginal"/>부터 <see cref="WayBlank"/>까지다. Leave와 After는 답만 바꾸는 메서드가 원래 본문을 돌린 뒤에 부른다.
+    /// </summary>
+    public const string SwitchType = "<ProofmarkSwitch>", SwitchMode = "Mode", SwitchEnter = "Enter", SwitchEnterSilent = "EnterSilent", SwitchEnterWhole = "EnterWhole", SwitchLeave = "Leave", SwitchAfter = "After";
+
+    /// <inheritdoc cref="SwitchType"/>
+    public const int ModeStub = 0, ModeOriginal = 1, ModeAsk = 2;
+
+    /// <summary>
+    /// 메서드를 한 번 부를 때 할 일. Original은 원래 본문, Kept는 답을 바꾸는 데 드는 일을 모두 하고 원래 답을 주기, Swapped는 원래 본문을 끝까지 돌리고 답만 stub의 값으로 바꾸기, Blank는 본문을 돌리지 않고
+    /// stub의 값을 주기다.
+    /// </summary>
+    public const int WayOriginal = 0, WayKept = 1, WaySwapped = 2, WayBlank = 3;
 
     /// <summary>프로세스를 끝내려 한다. 사례가 돌지 않을 때는 앱이 제 일을 마친 것이다.</summary>
     public const string OutsideEnd = "end";
@@ -175,10 +224,7 @@ internal static class ResultFormat
     /// CLI와 앱의 엔진이 stub 실행에서 주고받는 것(PROOFMARK_STUB_* 변수, 거기 적힌 파일)의 버전. 엔진이 HostNotice로 알리고, 다르면 CLI가 그 앱을 stub에 돌리지 않는다. 주고받는 것의
     /// 꼴이나 뜻을 바꾸면 올린다. 알리지 않은 엔진은 0이다.
     /// </summary>
-    public const int StubRunFormat = 1;
-
-    /// <summary>구현은 탐색 모드가 아니었는데 stub에서만 탐색 모드인 property의 결과에 적는 예외의 이름(<c>StubRun.SeedOf</c>).</summary>
-    public const string ExploredOnlyThere = "Proofmark.ExploredOnlyOnStubException";
+    public const int StubRunFormat = 2;
 
     /// <summary>
     /// 예전 판(`ADR 0023`)이 red 기록을 커밋한 폴더와 파일 이름의 꼬리. 지금은 아무것도 읽거나 쓰지 않는다(#226). 옛 기록이 있어도 판정이 바뀌지 않는지

@@ -5,8 +5,7 @@ namespace Proofmark;
 
 /// <summary>
 /// 테스트 프로젝트가 적은 시험용 자리(#236): 호스트(포트는 선택)와 폴더. 원본에 쓰게 한다는 뜻이 아니다. 전부터 있던 내용을 읽어도 된다는 뜻이고, stub은 호스트마다의 사본을 쓴다: 폴더는
-/// <see cref="StubShadow"/>, PostgreSQL은 <see cref="PostgresClones"/>. 사본을 만들 수 없는 서버는 적어도 막는다. 처음 실행에서는 여기도 막고 적힌 곳인지만 알리며, 그 뒤의 실행에서만
-/// <see cref="IsOn"/>이다. 주소로 바꾸지 못하거나 확실하지 않으면 허락하지 않은 것이다.
+/// <see cref="StubShadow"/>, PostgreSQL은 <see cref="PostgresClones"/>. 사본을 만들 수 없는 서버는 적어도 막는다. 주소로 바꾸지 못하거나 확실하지 않으면 허락하지 않은 것이다.
 /// </summary>
 internal static class StubAllowed
 {
@@ -17,12 +16,12 @@ internal static class StubAllowed
     static StubAllowed()
     {
         var lines = RunVariables.Get(ResultFormat.StubAllowVariable)?.Split('\n') ?? [];
-        IsOn = lines is ["on", ..];
-        Hosts = lines.Length < 2 ? [] : [.. lines[1].Split(';', StringSplitOptions.RemoveEmptyEntries).Select(Split)];
-        Folders = lines.Length < 3 ? [] : lines[2].Split(';', StringSplitOptions.RemoveEmptyEntries);
+        Hosts = lines.Length < 1 ? [] : [.. lines[0].Split(';', StringSplitOptions.RemoveEmptyEntries).Select(Split)];
+        Folders = lines.Length < 2 ? [] : lines[1].Split(';', StringSplitOptions.RemoveEmptyEntries);
     }
 
-    public static bool IsOn { get; }
+    /// <summary>적은 호스트가 하나라도 있는가.</summary>
+    public static bool HasHosts => Hosts.Length > 0;
 
     /// <summary>링크를 모두 푼 경로가 허락한 폴더이거나 그 안이면 그 폴더(링크를 푼 것). 겹치면 가장 위의 것이다.</summary>
     public static string? RootOf(string path) => Folders.Select(OutsideGuard.Real).Where(folder => OutsideGuard.IsIn(path, folder)).MinBy(folder => folder.Length);
@@ -30,12 +29,12 @@ internal static class StubAllowed
     /// <summary>허락한 폴더가 그 경로 안에 있는가.</summary>
     public static bool IsInside(string path) => Folders.Any(folder => OutsideGuard.IsIn(OutsideGuard.Real(folder), path));
 
-    /// <summary>정말 여는 실행에서 참이면 그곳에 닿는다고 적는다.</summary>
+    /// <summary>적은 곳인가. 참이면 그곳에 닿는다고 적는다.</summary>
     public static bool Host(string host, int? port) => Reached(Hosts.Any(h => string.Equals(h.Host, host, StringComparison.OrdinalIgnoreCase) && Port(h.Port, port)), host, port) || (IPAddress.TryParse(host, out var address) && Address(address, port));
 
     static bool Reached(bool allowed, string host, int? port)
     {
-        if (allowed && IsOn) StubRun.Reached($"{ResultFormat.StubHosts}={host}{(port is null ? "" : ":" + port)}");
+        if (allowed) StubRun.Reached($"{ResultFormat.StubHosts}={host}{(port is null ? "" : ":" + port)}");
         return allowed;
     }
 

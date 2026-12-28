@@ -66,7 +66,6 @@ internal sealed class StubImage
     readonly List<byte> newUserStrings = [];
     readonly Dictionary<string, int> userStrings = [with(StringComparer.Ordinal)];
     readonly List<(int Method, byte[] Code, int Locals, int Stack, byte[] Regions)> bodies = [];
-    int toggle, ask, invoke;
     readonly List<(int Offset, byte[] Operation, int Token)> patches = [];
     int holder;
 
@@ -110,40 +109,43 @@ internal sealed class StubImage
     public void Before(MethodDefinitionHandle method, MethodBodyBlock body, byte[] code) =>
         bodies.Add((MetadataTokens.GetRowNumber(method), [.. code, .. body.GetILBytes()!], body.LocalSignature.IsNil ? 0 : MetadataTokens.GetToken(body.LocalSignature), Math.Max(8, body.MaxStack), Regions([], body, code.Length)));
 
-    /// <summary>답만 바꾸는 켬에 쓸 것. Self는 이 메서드 자신을 부를 토큰, Values는 stub의 값을 쌓는 코드(ret 없음), Saves는 되돌릴 ref 인자(번호, 형식의 토큰, 서명)다.</summary>
+    /// <summary>
+    /// 답만 바꿀 때 쓸 것(<see cref="ResultFormat.WaySwapped"/>). Self는 이 메서드 자신을 부를 토큰, Later는 답이 작업이라 끝난 뒤에 바꾸는가, Saves는 되돌릴 ref 인자(번호, 형식의 토큰, 서명), Await는 자신이
+    /// 돌려준 작업을 기다릴 메서드의 토큰, Silent는 답이 없는가다.
+    /// </summary>
     public sealed record Answer(int Self, int Arguments, byte[] Returned, int ReturnedToken, bool Later, List<(int Argument, int Token, byte[] Type)> Saves, int Await = 0, bool Silent = false);
 
-    int NewStatic(string name, byte[] type)
+    /// <summary>스위치 형식(<see cref="ResultFormat.SwitchType"/>)의 필드와 그 Invoke의 토큰.</summary>
+    sealed record Switch(int Mode, int Enter, int EnterSilent, int EnterWhole, int Entered, int Leave, int Left, int After, int Given);
+
+    Switch? toggle;
+
+    Switch AddSwitch()
     {
-        rows[4].Add([0x16, String(name), Blob([0x06, .. type])]);
-        return 4 << 24 | rows[4].Count;
+        var self = Row(2, [0x181, String(ResultFormat.SwitchType), 0, Code("TD", CoreTypeRef("System", "Object")), (uint)rows[4].Count + 1, (uint)rows[6].Count + 1]);
+        byte[] number = Generic("Func", 0x08, 0x08), act = Generic("Action", 0x08), last = Generic("Func", 0x1C, 0x1C, 0x08, 0x1C, 0x1C);
+        var added = new Switch(Static(ResultFormat.SwitchMode, [0x08]), Static(ResultFormat.SwitchEnter, number), Static(ResultFormat.SwitchEnterSilent, number), Static(ResultFormat.SwitchEnterWhole, number),
+            MemberRef(TypeSpec(number), "Invoke", [0x20, 1, 0x13, 1, 0x13, 0]), Static(ResultFormat.SwitchLeave, act), MemberRef(TypeSpec(act), "Invoke", [0x20, 1, 0x01, 0x13, 0]),
+            Static(ResultFormat.SwitchAfter, last), MemberRef(TypeSpec(last), "Invoke", [0x20, 4, 0x13, 4, 0x13, 0, 0x13, 1, 0x13, 2, 0x13, 3]));
+        AddSwitchInitializer(self, Generic("Action", 0x1C));
+        return added;
+
+        byte[] Generic(string name, params byte[] arguments) => [0x15, 0x12, .. StubBody.Coded(CoreTypeRef("System", name + "`" + arguments.Length)), (byte)arguments.Length, .. arguments];
+
+        int Static(string name, byte[] type)
+        {
+            rows[4].Add([0x16, String(name), Blob([0x06, .. type])]);
+            return 4 << 24 | rows[4].Count;
+        }
     }
 
-    int enter, enterSilent, entered, leave, left, after, given;
-
     /// <summary>
-    /// 시제품(#268): 원래 본문 앞에 갈림을 붙인다. 스위치가 0이면 stub, 1이면 원래 본문, 2면 흐름마다 둘 가운데 하나, 3이면 답만 바꾸는 켬이다: 자신을 한 번 더 불러 원래 본문을 끝까지 돌리고, 켬이면
-    /// 돌아온 값만 stub의 값으로 바꾼다. 안쪽에서 부른 제품 메서드는 엔진이 0을 주어 원래 본문으로 간다.
+    /// 원래 본문 앞에 갈림을 붙인다. 스위치의 값(<see cref="ResultFormat.SwitchMode"/>)이 0이면 stub, 1이면 원래 본문, 2면 메서드마다 엔진에 묻는다. 엔진이 답만 바꾸라고 하면 자신을 한 번 더 불러 원래
+    /// 본문을 끝까지 돌리고, 돌아온 값만 stub의 값으로 바꾼다. 그 안에서 다시 부른 제품 메서드에는 엔진이 원래 본문을 준다. <paramref name="answer"/>가 없으면 답만 바꿀 수 없는 메서드다.
     /// </summary>
     public void Prepend(MethodDefinitionHandle method, MethodBodyBlock body, byte[] stub, List<byte[]> locals, byte[] localsBefore, int countBefore, Answer? answer)
     {
-        if (toggle == 0)
-        {
-            var self = Row(2, [0x181, String("<ProofmarkSwitch>"), 0, Code("TD", CoreTypeRef("System", "Object")), (uint)rows[4].Count + 1, (uint)rows[6].Count + 1]);
-            toggle = NewStatic("Original", [0x08]);
-            byte[] Generic(string name, params byte[] arguments) => [0x15, 0x12, .. StubBody.Coded(CoreTypeRef("System", name + "`" + arguments.Length)), (byte)arguments.Length, .. arguments];
-            var func = Generic("Func", 0x02);
-            (ask, invoke) = (NewStatic("Ask", func), MemberRef(TypeSpec(func), "Invoke", [0x20, 0, 0x13, 0]));
-            var number = Generic("Func", 0x08, 0x08);
-            (enter, entered) = (NewStatic("Enter", number), MemberRef(TypeSpec(number), "Invoke", [0x20, 1, 0x13, 1, 0x13, 0]));
-            enterSilent = NewStatic("EnterSilent", number);
-            var act = Generic("Action", 0x08);
-            (leave, left) = (NewStatic("Leave", act), MemberRef(TypeSpec(act), "Invoke", [0x20, 1, 0x01, 0x13, 0]));
-            var last = Generic("Func", 0x1C, 0x1C, 0x08, 0x1C, 0x1C);
-            (after, given) = (NewStatic("After", last), MemberRef(TypeSpec(last), "Invoke", [0x20, 4, 0x13, 4, 0x13, 0, 0x13, 1, 0x13, 2, 0x13, 3]));
-            AddSwitchInitializer(self, Generic("Action", 0x1C));
-        }
-
+        var fields = toggle ??= AddSwitch();
         List<byte> code = [];
         Dictionary<string, int> labels = [];
         List<(int At, string To)> jumps = [];
@@ -164,22 +166,32 @@ internal sealed class StubImage
         void Load(int local) => Op(0xFE, 0x0C, (byte)local, (byte)(local >> 8));
         void Store(int local) => Op(0xFE, 0x0E, (byte)local, (byte)(local >> 8));
         void Argument(int at) => Op(0xFE, 0x09, (byte)at, (byte)(at >> 8));
-        void Mode(byte is_, string to)
+        void Number(int value) => Op((byte)(0x16 + value)); // ldc.i4.0부터
+        void Mode(int value, string to)
         {
-            Op(0xFE, 0x13);
-            Token(0x7E, toggle);
-            Op(is_);
-            Jump(0x3B, to);
+            Op(0xFE, 0x13); // volatile.
+            Token(0x7E, fields.Mode); // ldsfld
+            Number(value);
+            Jump(0x3B, to); // beq
+        }
+
+        void Ask(int question)
+        {
+            Token(0x7E, question);
+            Token(0x20, MetadataTokens.GetRowNumber(method)); // ldc.i4
+            Token(0x6F, fields.Entered); // callvirt
         }
 
         List<(int From, int Length, int Handler, int HandlerLength)> own = [];
-        Op(0xFE, 0x13);
-        Token(0x7E, toggle);
-        Jump(0x39, "stub");
-        Mode(0x17, "original");
-        if (answer is not null)
+        Mode(ResultFormat.ModeStub, "stub");
+        Mode(ResultFormat.ModeOriginal, "original");
+        if (answer is null)
         {
-            Mode(0x18, "ask");
+            Ask(fields.EnterWhole);
+            Jump(0x39, "original"); // brfalse
+        }
+        else
+        {
             int Local(byte[] type)
             {
                 locals.Add(type);
@@ -189,15 +201,12 @@ internal sealed class StubImage
             var (way, error, other) = (Local([0x08]), Local([0x1C]), answer.Later ? Local([0x1C]) : 0);
             var isVoid = answer.Returned is [0x01];
             var result = isVoid ? 0 : Local(answer.Returned);
-            Token(0x7E, answer.Silent ? enterSilent : enter);
-            Token(0x20, MetadataTokens.GetRowNumber(method));
-            Token(0x6F, entered);
+            Ask(answer.Silent ? fields.EnterSilent : fields.Enter);
             Store(way);
             Load(way);
             Jump(0x39, "original");
-            // 통째로 바꾼 메서드거나, 답이 없는 메서드의 켬: 아무 일도 하지 않고 돌아온다.
             Load(way);
-            Op(0x19);
+            Number(ResultFormat.WayBlank);
             Jump(0x3B, "stub");
 
             List<(int Argument, int Token, int Local)> saves = [];
@@ -220,22 +229,23 @@ internal sealed class StubImage
             Jump(0xDD, "out");
             own.Add((from, handler - from, handler, code.Count - handler));
             labels["out"] = code.Count;
-            Token(0x7E, leave);
+            Token(0x7E, fields.Leave);
             Load(way);
-            Token(0x6F, left);
+            Token(0x6F, fields.Left);
             Load(way);
-            Op(0x18);
-            Jump(0x3B, "on");
-            Token(0x7E, after);
+            Number(ResultFormat.WaySwapped);
+            Jump(0x3B, "swapped");
+            Token(0x7E, fields.After);
             if (answer.Later)
             {
                 Load(result);
                 Token(0x8C, answer.ReturnedToken);
             }
-            else Op(0x14);
-            Op(0x14, 0x17);
+            else Op(0x14); // ldnull
+            Op(0x14);
+            Number(ResultFormat.WayKept);
             Load(error);
-            Token(0x6F, given);
+            Token(0x6F, fields.Given);
             if (answer.Later) Token(0xA5, answer.ReturnedToken);
             else
             {
@@ -244,7 +254,7 @@ internal sealed class StubImage
             }
 
             code.Add(0x2A);
-            labels["on"] = code.Count;
+            labels["swapped"] = code.Count;
             foreach (var (argument, token, local) in saves)
             {
                 Argument(argument);
@@ -257,33 +267,28 @@ internal sealed class StubImage
                 code.AddRange(stub[..^1]);
                 Token(0x8C, answer.ReturnedToken);
                 Store(other);
-                Token(0x7E, after);
+                Token(0x7E, fields.After);
                 Load(result);
                 Token(0x8C, answer.ReturnedToken);
                 Load(other);
-                Op(0x18);
+                Number(ResultFormat.WaySwapped);
                 Load(error);
-                Token(0x6F, given);
+                Token(0x6F, fields.Given);
                 Token(0xA5, answer.ReturnedToken);
                 code.Add(0x2A);
             }
             else Jump(0x38, "stub");
         }
 
-        labels["ask"] = code.Count;
-        Token(0x7E, ask);
-        Token(0x6F, invoke);
-        Jump(0x3A, "original");
         labels["stub"] = code.Count;
         code.AddRange(stub);
         labels["original"] = code.Count;
         var by = code.Count;
         foreach (var (at, to) in jumps) BitConverter.GetBytes(labels[to] - at - 4).CopyTo(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(code)[at..]);
         code.AddRange(body.GetILBytes()!);
-        var prefix = code;
         var count = countBefore + locals.Count;
         byte[] signature = count == 0 ? [] : [0x07, .. StubBody.Compressed(count), .. localsBefore, .. locals.SelectMany(l => l)];
-        bodies.Add((MetadataTokens.GetRowNumber(method), prefix.ToArray(), count == 0 ? 0 : Row(17, [Blob(signature)]), Math.Max(8 + (answer?.Arguments ?? 0), body.MaxStack), Regions(own, body, by)));
+        bodies.Add((MetadataTokens.GetRowNumber(method), [.. code], count == 0 ? 0 : Row(17, [Blob(signature)]), Math.Max(8 + (answer?.Arguments ?? 0), body.MaxStack), Regions(own, body, by)));
     }
 
     /// <summary>
@@ -294,7 +299,7 @@ internal sealed class StubImage
     {
         List<byte> code = [];
         void Token(byte op, int token) => code.AddRange([op, .. BitConverter.GetBytes(token)]);
-        Token(0x72, UserString("Proofmark.Switch"));
+        Token(0x72, UserString(ResultFormat.SwitchKey));
         Token(0x28, MemberRef(CoreTypeRef("System", "AppContext"), "GetData", [0x00, 1, 0x1C, 0x0E]));
         code.AddRange([0x25, 0x2C, 21]); // dup, brfalse.s: 엔진이 없으면 그대로 둔다
         var spec = TypeSpec(action);
@@ -337,7 +342,7 @@ internal sealed class StubImage
             Token(0x28, named);
         }
 
-        Token(0x72, UserString("Proofmark.Static"));
+        Token(0x72, UserString(ResultFormat.StaticKey));
         Token(0x28, MemberRef(CoreTypeRef("System", "AppContext"), "GetData", [0x00, 1, 0x1C, 0x0E]));
         Token(0x74, spec);
         Local(0x0E, told);

@@ -1,0 +1,124 @@
+using System.Collections.Concurrent;
+
+namespace Proofmark;
+
+/// <summary>
+/// 이 stub 호스트에서 도는 property와 그것을 가리는 일(<see cref="Judgement"/>) 사이(#268, #275). 앱은 평소처럼 한 번 돈다. 다만 제품의 몇 메서드가 비어 있다(<see cref="WrongCode.First"/>).
+/// 거기서 통과한 것과 실패한 것을 적지 않고 모아 두었다가, 앱이 끝나면 가린다. 그때는 이 프로세스에서 이 property들만 돌므로 결과가 다른 테스트에 달리지 않고, 사용자의 픽스처가 도는 시간도 늘지 않는다.
+/// </summary>
+internal static class Judge
+{
+    /// <summary>프레임워크가 버린 검사를 기다리는 간격.</summary>
+    static readonly TimeSpan Wait = TimeSpan.FromMilliseconds(50);
+
+    static readonly ConcurrentDictionary<string, HeldFailure> Failures = [with(StringComparer.Ordinal)];
+    static readonly ConcurrentQueue<HeldPass> Passes = [];
+    static readonly SemaphoreSlim Place = new(1);
+    static volatile Judgement? judgement;
+    static int started, finished, round;
+
+    /// <summary>property마다 틀린 코드와 원래 코드를 견주는 호스트인가.</summary>
+    public static bool On { get; } = StubPlan.Current is not null;
+
+    /// <summary>지금 도는 틀린 코드.</summary>
+    public static WrongCode Code => judgement?.Code ?? WrongCode.First;
+
+    /// <summary>
+    /// 지금 차례의 번호. 틀린 코드를 바꿀 때마다 는다. 테스트 프레임워크가 시간 한도로 버린 검사는 앱이 끝난 뒤에도 돈다. 앞 차례에 시작한 것은 다음 사례를 시작하지 않고, 그 결과는 쓰지 않는다: 어느 코드에서
+    /// 나온 것인지 알 수 없다.
+    /// </summary>
+    public static int Round => Volatile.Read(ref round);
+
+    /// <summary>앱의 코드가 돌기 전에 부른다. CLI의 훅이 부르고, 훅이 돌지 못한 앱에서는 생성된 모듈 초기화가 부른다.</summary>
+    public static void Start()
+    {
+        if (!On || Interlocked.Exchange(ref started, 1) != 0) return;
+        BodySwitch.Watch();
+        // 앱이 스스로 프로세스를 끝내면 시작점이 돌아오지 않는다. 먼저 걸어 두었으므로, 앱이 제 것을 치우기 전에 돈다.
+        AppDomain.CurrentDomain.ProcessExit += static (_, _) => Finish();
+    }
+
+    /// <summary>앱이 끝났다. 모아 둔 것을 가리고 결과를 적는다.</summary>
+    public static void Finish()
+    {
+        if (!On || Interlocked.Exchange(ref finished, 1) != 0) return;
+        (judgement = new()).Run();
+        Alive.Finish();
+    }
+
+    /// <summary>
+    /// 검사가 이 property에 닿았다. 처음부터 돌릴 차례면 거짓이다. 참이면 되풀이하는 차례다: 이 property를 되풀이할 것이면 그 자리를 주고, 아니면 null이고 아무것도 하지 않고 돌아간다.
+    /// </summary>
+    public static bool IsReplaying(string id, out Visit? visit)
+    {
+        visit = null;
+        if (judgement is not { } now || now.IsFresh(id)) return false;
+        visit = now.Arrive(id);
+        return true;
+    }
+
+    /// <summary>
+    /// 틀린 코드에서 실패했다. 한 틀린 코드에서 여러 번 실패하면(프레임워크가 되풀이함) 처음 것만 견준다.
+    /// <para>
+    /// 픽스처가 있어 바로 부를 수 없는 것은, 픽스처가 살아 있는 지금 틀린 코드에서 되풀이한다. 그러면 앱은 원래 코드에서 한 번만 더 돌면 된다. 그럴 것이면 그 자리를 준다. 시간을 볼 수 있는 것은 나중에, 답만
+    /// 바꾼 코드로 되풀이한다.
+    /// </para>
+    /// </summary>
+    public static Visit? Add(HeldFailure held)
+    {
+        if (held.Run.IsLate || !Failures.TryAdd(held.Id, held))
+        {
+            held.Run.Forget();
+            return null;
+        }
+
+        if (!held.IsRefuted || (held.Reach & (PropertyReach.Direct | PropertyReach.Timed)) != 0) return null;
+        var count = Repeats.On(held);
+        held.Expect(off: false, count, Repeats.Luck(held, count), direct: false);
+        return held.Arrive();
+    }
+
+    /// <summary>틀린 코드에서 통과했다.</summary>
+    public static void Add(PropertyRun run, PropertyResult passed)
+    {
+        if (run.IsLate) run.Forget();
+        else Passes.Enqueue(new(run, passed, !Statics.IsBroken));
+    }
+
+    /// <summary>이 차례를 마치고, 방금 돈 틀린 코드에서 나온 것을 모두 꺼낸다. 프레임워크가 버린 검사가 아직 돌면 끝나기를 기다린다. 그 사례는 <see cref="Endless.First"/>에 끊긴다.</summary>
+    public static (List<HeldFailure> Failures, List<HeldPass> Passes) Take()
+    {
+        Interlocked.Increment(ref round);
+        for (var left = Endless.First + TimeSpan.FromSeconds(1); left > TimeSpan.Zero && StubRun.Running.Length > 0; left -= Wait) Thread.Sleep(Wait);
+        List<HeldFailure> failures = [.. Failures.Values.OrderBy(static one => one.Id, StringComparer.Ordinal)];
+        Failures.Clear();
+        List<HeldPass> passes = [];
+        while (Passes.TryDequeue(out var pass)) passes.Add(pass);
+        return (failures, passes);
+    }
+
+    /// <summary>
+    /// 호스트를 죽이는 것이 무엇인지 가리려고 property를 하나씩 돌리는 호스트면(<see cref="StubPlan.Single"/>) 제 차례를 기다린다. 돌려준 것을 버리면 차례를 넘긴다. 검사 안에서 부른 검사는 이미 제 차례다.
+    /// </summary>
+    public static IDisposable? TakeTurn()
+    {
+        if (!TakesTurn) return null;
+        Place.Wait();
+        return new Ticket();
+    }
+
+    /// <inheritdoc cref="TakeTurn"/>
+    public static async ValueTask<IDisposable?> TakeTurnAsync()
+    {
+        if (!TakesTurn) return null;
+        await Place.WaitAsync().ConfigureAwait(false);
+        return new Ticket();
+    }
+
+    static bool TakesTurn => StubPlan.Current is { Single: true } && StubRun.Sight is null;
+
+    sealed class Ticket : IDisposable
+    {
+        public void Dispose() => Place.Release();
+    }
+}

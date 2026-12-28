@@ -10,6 +10,8 @@ namespace Proofmark;
 /// 판단)와 다른 층이다(Q409). CodeHash는 생성기가 계산한 property의 코드 해시(결과 파일의 codeHash), Assertion은 실패가 단언으로 반증된 것인지다(<see cref="Refutations"/>).
 /// 같은 값으로 한 번 더 돌려 다시 실패한 것만 그렇게 적는다. NotReproduced는 다시 실패하지 않은 실패다(Q484). 그때만 결과 파일에 "reproduced": false를 적는다.
 /// Covers는 [Covers]가 표시한 요구사항 ID(결과 파일의 covers, 서수 순)이고 판정과 관계없이 싣는다.
+/// 나머지는 stub 실행의 것이고 뜻은 <see cref="ResultFormat.Compared"/>, <see cref="ResultFormat.Misfit"/>, <see cref="ResultFormat.Called"/>에 있다. Runs는 이 프로세스에서 이 property가 돈 수다.
+/// Seen은 이 결과가 난 코드에서 본 것이고, 없으면 지금까지 본 것을 적는다.
 /// </summary>
 internal sealed record PropertyResult(
     string Id,
@@ -23,7 +25,12 @@ internal sealed record PropertyResult(
     string? CodeHash = null,
     bool Assertion = false,
     IReadOnlyList<string>? Covers = null,
-    bool NotReproduced = false)
+    bool NotReproduced = false,
+    bool Compared = false,
+    int Runs = 1,
+    string? Misfit = null,
+    bool NotCalled = false,
+    Traces? Seen = null)
 {
     public const string Passed = "passed";
     public const string Failed = "failed";
@@ -164,12 +171,7 @@ internal static class ResultFiles
         writer.WriteString("build", owner.Build.ToString("D"));
         writer.WriteString("run", owner.Run.ToString("D"));
         if (session is not null) writer.WriteString("session", session);
-        if (Stub() is { } stub)
-        {
-            writer.WriteString("stub", stub);
-            if (StubRun.Round is not 0 and var round) writer.WriteNumber("round", round);
-        }
-
+        if (Stub() is { } stub) writer.WriteString("stub", stub);
         writer.WriteString("id", result.Id);
         if (result.Covers is { Count: > 0 } covers)
         {
@@ -182,34 +184,11 @@ internal static class ResultFiles
         if (result.CodeHash is { } codeHash) writer.WriteString("codeHash", codeHash);
         if (result.Assertion) writer.WriteBoolean("assertion", true);
         if (result.NotReproduced) writer.WriteBoolean("reproduced", false);
-        // stub 실행이 앞 실행이 디스크에 남긴 것을 보았다. 리포트는 이 실패를 거부로 세지 않는다(#226). looked는 이 property가 보았다는 뜻이다.
-        // 시제품: 문이 있는 호스트는 켬과 끔으로 property마다 가리므로, 다른 property가 본 것은 적지 않는다.
-        if (result.Outcome != PropertyResult.Started && (Turn.Exists ? StubRun.Unowned.Leftover : DiskTrace.Leftover) is var any && (StubRun.SightOf(result.Id)?.Leftover ?? any) is { } leftover) writer.WriteString("leftover", leftover);
-        // 바깥 상태에 닿으려다 막혔다. 막혀서 난 실패일 수 있으므로 거부가 아니다. 온전한 호스트의 거부는 원래 코드로 다시 돌면 통과한다는 것까지 본 것이므로, 어느 property의 것도 아닌 막힘(다른 클래스의 픽스처)
-        // 탓이 아니다.
-        if (result.Outcome != PropertyResult.Started && Stub() is not null && (Turn.Exists ? StubRun.SightOf(result.Id)?.Blocked ?? (result.Assertion ? null : StubRun.Unowned.Blocked) : OutsideGuard.Blocked) is { } blocked)
-        {
-            var sight = StubRun.SightOf(result.Id);
-            writer.WriteString("blocked", sight?.Blocked ?? blocked);
-            if ((sight?.Blocked is null ? OutsideGuard.BlockedPlace : sight.Place) is { } place) writer.WriteString("allow", place);
-        }
-
-        if (result.Outcome != PropertyResult.Started && Stub() is not null && StubRun.PlacesOf(result.Id) is { Count: > 0 } places)
-        {
-            writer.WriteStartArray("reached");
-            foreach (var place in places) writer.WriteStringValue(place);
-            writer.WriteEndArray();
-        }
-
-        if (StubRun.SightOf(result.Id) is { Looked: true }) writer.WriteBoolean("looked", true);
-        // 런타임이 코드를 불러오거나 컴파일하지 못했다. 구현 실행의 것과 견주어, stub에서만 났으면 stub이 잘못 만들어진 것이다.
-        if (session is not null && StubRun.FaultsOf(result.Id) is { Count: > 0 } faults)
-        {
-            writer.WriteStartArray("faults");
-            foreach (var fault in faults) writer.WriteStringValue(fault);
-            writer.WriteEndArray();
-        }
-
+        if (result.Compared) writer.WriteBoolean(ResultFormat.Compared, true);
+        if (session is not null && result.Runs > 1) writer.WriteNumber(ResultFormat.Runs, result.Runs);
+        if (result.Misfit is { } misfit) writer.WriteString(ResultFormat.Misfit, misfit);
+        if (result.NotCalled) writer.WriteBoolean(ResultFormat.Called, false);
+        if (session is not null && result.Outcome != PropertyResult.Started) WriteSeen(writer, result.Id, result.Seen ?? StubRun.SeenBy(result.Id));
         if (result.Counterexample is { } values)
         {
             writer.WriteStartArray("counterexample");
@@ -223,6 +202,31 @@ internal static class ResultFiles
         if (result.Stale) writer.WriteBoolean("stale", true);
         if (result.Seed is { } seed) writer.WriteString("seed", seed.ToString(System.Globalization.CultureInfo.InvariantCulture));
     });
+
+    /// <summary>
+    /// 이 결과가 틀린 답 때문인지 알 수 없게 하는 것들. 앞 실행이 디스크에 남긴 것을 보았거나 바깥 상태에 닿으려다 막혔으면 리포트는 그 실패를 거부로 세지 않는다(#226). 런타임이 코드를 불러오거나 컴파일하지 못한 것은
+    /// 구현 실행의 것과 견주어, stub에서만 났으면 stub이 잘못 만들어진 것이다. reached는 테스트 프로젝트가 허락한 곳 가운데 닿은 것이다.
+    /// </summary>
+    static void WriteSeen(Utf8JsonWriter writer, string id, Traces seen)
+    {
+        if (seen.Leftover is { } leftover) writer.WriteString("leftover", leftover);
+        if (seen.Blocked is { } blocked)
+        {
+            writer.WriteString("blocked", blocked);
+            if (seen.Place is { } place) writer.WriteString("allow", place);
+        }
+
+        Texts("reached", StubRun.PlacesOf(id));
+        Texts("faults", [.. seen.Faults.Keys.Order(StringComparer.Ordinal)]);
+
+        void Texts(string name, IReadOnlyList<string> values)
+        {
+            if (values.Count == 0) return;
+            writer.WriteStartArray(name);
+            foreach (var value in values) writer.WriteStringValue(value);
+            writer.WriteEndArray();
+        }
+    }
 
     static byte[] Json(Action<Utf8JsonWriter> body)
     {
@@ -479,6 +483,8 @@ internal sealed class PropertyRecord(PropertyOwner owner, string folder, string 
     {
         public string? Session { get; } = session;
 
+        public int Begun { get; set; }
+
         public int Unfinished { get; set; }
 
         public PropertyResult? Worst { get; set; }
@@ -493,6 +499,7 @@ internal sealed class PropertyRecord(PropertyOwner owner, string folder, string 
             var session = ResultFiles.Session();
             if (latest is null || latest.Session != session) latest = new(session);
             tally = latest;
+            tally.Begun++;
             tally.Unfinished++;
             Write(tally, configured);
         }
@@ -512,6 +519,8 @@ internal sealed class PropertyRecord(PropertyOwner owner, string folder, string 
     void Write(Tally tally, bool configured)
     {
         var result = tally.Worst is { } worst && (tally.Unfinished == 0 || worst.Outcome != PropertyResult.Passed) ? worst : new(propertyId, PropertyResult.Started);
+        // 견주는 호스트는 되풀이할 때의 수를 스스로 적는다: 여기서 센 것에는 틀린 코드마다의 실행이 섞여 있다.
+        if (!Judge.On) result = result with { Runs = tally.Begun };
         ResultFiles.WriteOrSkip(folder, configured, () =>
         {
             var bytes = ResultFiles.ResultBytes(owner, result, tally.Session);
