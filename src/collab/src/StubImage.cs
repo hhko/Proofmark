@@ -3,6 +3,7 @@ using System.Collections.Immutable;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace Proofmark.Cli;
@@ -561,6 +562,17 @@ internal sealed class StubImage
 
     // ---- 쓰기 ----
 
+    /// <summary>이 컴퓨터의 기계 종류. stub 호스트는 이 CLI와 같은 컴퓨터에서 돈다.</summary>
+    static Machine Here => RuntimeInformation.ProcessArchitecture switch
+    {
+        Architecture.Arm64 => Machine.Arm64,
+        Architecture.LoongArch64 => Machine.LoongArch64,
+        Architecture.RiscV64 => Machine.RiscV64,
+        Architecture.X86 => Machine.I386,
+        Architecture.Arm => Machine.ArmThumb2,
+        _ => Machine.Amd64,
+    };
+
     public byte[] Build()
     {
         var pe = headers.PEHeader!;
@@ -632,10 +644,19 @@ internal sealed class StubImage
         if (pe.DebugTableDirectory.Size > 0 && headers.TryGetDirectoryOffset(pe.DebugTableDirectory, out var debug))
             for (var entry = 0; entry < pe.DebugTableDirectory.Size / 28; entry++) Move(debug + shift + entry * 28 + 24);
 
-        // 미리 컴파일한 네이티브 코드(ReadyToRun)가 남으면 런타임이 새 IL 대신 그것을 돌린다.
-        image.AsSpan(headers.CorHeaderStartOffset + shift + 64, 8).Clear();
-        Put(headers.CorHeaderStartOffset + shift + 8, metadataRva);
-        Put(headers.CorHeaderStartOffset + shift + 12, metadata.Length);
+        var header = headers.CorHeaderStartOffset + shift;
+        Put(header + 8, metadataRva);
+        Put(header + 12, metadata.Length);
+        if (headers.CorHeader!.ManagedNativeHeaderDirectory.Size == 0) return image;
+
+        // 미리 컴파일한 네이티브 코드(ReadyToRun)가 남으면 런타임이 새 IL 대신 그것을 돌린다. 지우고 나면 IL만 남으므로 그렇게 적는다. Windows 말고는 그 코드의 기계 종류에 OS도 섞여 있고
+        // 예외와 재배치의 표는 IL에 없는 것이라, 남겨 두면 Linux와 macOS의 런타임이 이 어셈블리를 읽지 않는다.
+        image.AsSpan(header + 64, 8).Clear();
+        if (!Enum.IsDefined(headers.CoffHeader.Machine)) BinaryPrimitives.WriteUInt16LittleEndian(image.AsSpan(headers.CoffHeaderStartOffset), (ushort)Here);
+        Put(header + 16, (int)((headers.CorHeader.Flags & ~CorFlags.ILLibrary) | CorFlags.ILOnly));
+        Put(headers.PEHeaderStartOffset + 16, 0); // AddressOfEntryPoint
+        for (var i = 0; i < pe.NumberOfRvaAndSizes; i++)
+            if (i is not (2 or 6 or 14)) image.AsSpan(directories + i * 8, 8).Clear(); // 자원, 디버그, CLI의 머리만 남긴다
         return image;
     }
 
