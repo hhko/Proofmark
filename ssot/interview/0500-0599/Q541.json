@@ -1,0 +1,32 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 541,
+  "date": "2026-12-25",
+  "milestone": "0.1.0",
+  "title": "VSTest를 지원하지 않음",
+  "question": "`proofmark test`가 VSTest로 도는 프로젝트도 지원할까?",
+  "decision": "Microsoft.Testing.Platform만 지원한다. VSTest면 테스트를 돌리기 전에 멈추고 바꿀 설정을 알린다. 엔진은 막지도 지원한다고 적지도 않는다.",
+  "by": "delegated",
+  "byNote": "메인테이너가 출시 전에 굳이 지원해야 하는지 물었고, 에이전트가 정함",
+  "topic": "CLI와 리포트",
+  "amends": [
+    232
+  ],
+  "background": "아직 출시하지 않아 지킬 사용자가 없다. MSTest, xUnit v3, NUnit, TUnit이 모두 이 플랫폼에서 돌고, Microsoft는 MSTest에 이쪽 실행기를 권한다. `dotnet test`의 기본값은 아직 VSTest다.",
+  "reason": "두 실행 방식을 계속 함께 확인하지 않아도 된다. 나중에 더하기는 쉽고 약속한 뒤 빼기는 어렵다. Q232가 플랫폼 확장을 버린 까닭(VSTest 사용자가 빠짐)은 이제 맞지 않지만, CLI가 판정을 내는 결론은 그대로다.",
+  "options": [
+    {
+      "text": "Microsoft.Testing.Platform만",
+      "chosen": true
+    },
+    {
+      "text": "둘 다 지원한다",
+      "chosen": false,
+      "why": "보호와 사본을 두 방식에서 계속 확인해야 한다"
+    }
+  ],
+  "issues": [
+    226,
+    236
+  ]
+}
