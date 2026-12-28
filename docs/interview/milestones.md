@@ -388,9 +388,9 @@
 - [Q543](evidence.md#q543) 틀린 본문을 한 번만 끄기 (일부 바뀜: [Q577](evidence.md#q577))
 - [Q544](evidence.md#q544) 시간을 보는 property
 - [Q545](evidence.md#q545) 틀린 코드는 몇 메서드만 비운 프로그램 (일부 바뀜: [Q576](evidence.md#q576))
-- [Q546](evidence.md#q546) 틀린 코드마다 새 상태
+- [Q546](evidence.md#q546) 틀린 코드마다 새 상태 (일부 바뀜: [Q603](evidence.md#q603), [Q608](evidence.md#q608))
 - [Q547](evidence.md#q547) 사용자의 테스트와 함께 돌기 (일부 바뀜: [Q581](evidence.md#q581))
-- [Q548](evidence.md#q548) 끝나지 않거나 프로세스를 죽이는 property
+- [Q548](evidence.md#q548) 끝나지 않거나 프로세스를 죽이는 property (일부 바뀜: [Q600](evidence.md#q600), [Q602](evidence.md#q602))
 - [Q549](evidence.md#q549) 같은 프로세스에 띄운 서버
 - [Q550](evidence.md#q550) 사용자의 시작 훅과 함께
 - [Q551](docs.md#q551) 튜토리얼과 예제의 글은 두 언어로
@@ -419,9 +419,9 @@
 - [Q574](github.md#q574) 빌드되는 부분부터 빌드하고 시험한다
 - [Q575](github.md#q575) 회고는 찾은 자리에서 적는다
 - [Q576](evidence.md#q576) 준비가 틀려서 난 실패
-- [Q577](evidence.md#q577) 원래, 틀림, 원래의 차례로 견준다
+- [Q577](evidence.md#q577) 원래, 틀림, 원래의 차례로 견준다 (일부 바뀜: [Q601](evidence.md#q601))
 - [Q578](evidence.md#q578) 여러 번 불리는 property
-- [Q579](cli.md#q579) 증명하지 않은 까닭의 이름
+- [Q579](cli.md#q579) 증명하지 않은 까닭의 이름 (일부 바뀜: [Q604](cli.md#q604))
 - [Q580](evidence.md#q580) property마다 볼 수 있는 것을 미리 읽는다
 - [Q581](evidence.md#q581) 차례를 지킬 수 없는 호스트는 띄우지 않는다
 - [Q582](evidence.md#q582) 약한 property의 시험 기준
@@ -442,6 +442,15 @@
 - [Q597](evidence.md#q597) 판정하는 동안 테스트 도구가 프로세스를 끝내려 할 때
 - [Q598](github.md#q598) 시험에 쓰는 테스트 도구의 판
 - [Q599](evidence.md#q599) 두 번 해도 같은 property의 증명
+- [Q600](evidence.md#q600) 끝나지 않는 사례를 끊는 세 길
+- [Q601](evidence.md#q601) 첫 실행에서 거부한 것은 바로 견준다
+- [Q602](evidence.md#q602) 죽은 호스트가 적은 거부
+- [Q603](evidence.md#q603) 환경 변수와 현재 폴더도 되돌린다
+- [Q604](cli.md#q604) 호스트를 죽이지 않은 예외의 까닭
+- [Q605](cli.md#q605) stub 실행에 없는 옛 파일을 말한다
+- [Q606](evidence.md#q606) 탐색 모드의 seed를 세션에서 정한다
+- [Q607](evidence.md#q607) 까닭이 여럿이면 그 property를 끝낸 것을 말한다
+- [Q608](evidence.md#q608) 늘 막히는 정적 생성자는 런타임에 맡긴다
 
 바뀌거나 거둔 결정:
 
