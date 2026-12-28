@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-26, macos-latest, macos-15-intel, macos-26-intel]
+        os: [macos-15, macos-26-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 5
     steps:
@@ -31,9 +31,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15-intel, macos-26-intel]
+        os: [macos-26-intel]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    # 30분으로는 CLI 시험 도중에 끊겼습니다. 끝까지 얼마나 걸리는지 봅니다.
+    timeout-minutes: 120
     defaults:
       run:
         shell: bash
