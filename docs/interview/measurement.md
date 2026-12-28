@@ -1365,7 +1365,7 @@
 **관계**
 
 - 이슈와 PR: [#56](https://github.com/hhko/Proofmark/issues/56), [PR #100](https://github.com/hhko/Proofmark/pull/100)
-- 인용한 파일: [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml), [`src/engine/benchmarks/determinism/Program.cs`](../../src/engine/benchmarks/determinism/Program.cs)
+- 인용한 파일: [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml), [`.github/workflows/mac-trial.yml`](../../.github/workflows/mac-trial.yml), [`src/engine/benchmarks/determinism/Program.cs`](../../src/engine/benchmarks/determinism/Program.cs)
 
 [색인으로](README.md)
 
@@ -1387,7 +1387,7 @@
 **관계**
 
 - 이슈와 PR: [#56](https://github.com/hhko/Proofmark/issues/56), [PR #100](https://github.com/hhko/Proofmark/pull/100)
-- 인용한 파일: [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml), [`src/engine/benchmarks/determinism/Program.cs`](../../src/engine/benchmarks/determinism/Program.cs)
+- 인용한 파일: [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml), [`.github/workflows/mac-trial.yml`](../../.github/workflows/mac-trial.yml), [`src/engine/benchmarks/determinism/Program.cs`](../../src/engine/benchmarks/determinism/Program.cs)
 
 [색인으로](README.md)
 
@@ -1461,7 +1461,7 @@
 
 - 이 결정이 바꾼 것: [Q434](#q434)
 - 이슈와 PR: [#56](https://github.com/hhko/Proofmark/issues/56), [PR #100](https://github.com/hhko/Proofmark/pull/100)
-- 인용한 파일: [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/engine/benchmarks/determinism/Hosts.cs`](../../src/engine/benchmarks/determinism/Hosts.cs), [`src/engine/benchmarks/determinism/Measurement.cs`](../../src/engine/benchmarks/determinism/Measurement.cs), [`src/engine/benchmarks/determinism/Program.cs`](../../src/engine/benchmarks/determinism/Program.cs), [`src/engine/benchmarks/determinism/Proofmark.Benchmarks.Determinism.csproj`](../../src/engine/benchmarks/determinism/Proofmark.Benchmarks.Determinism.csproj), [`src/engine/benchmarks/determinism/hosts/Properties.cs`](../../src/engine/benchmarks/determinism/hosts/Properties.cs), [`src/engine/benchmarks/determinism/hosts/mstest/Proofmark.Benchmarks.Determinism.MSTest.csproj`](../../src/engine/benchmarks/determinism/hosts/mstest/Proofmark.Benchmarks.Determinism.MSTest.csproj), [`src/engine/benchmarks/determinism/hosts/xunit/Proofmark.Benchmarks.Determinism.Xunit.csproj`](../../src/engine/benchmarks/determinism/hosts/xunit/Proofmark.Benchmarks.Determinism.Xunit.csproj)
+- 인용한 파일: [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml), [`.github/workflows/mac-trial.yml`](../../.github/workflows/mac-trial.yml), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/engine/benchmarks/determinism/Hosts.cs`](../../src/engine/benchmarks/determinism/Hosts.cs), [`src/engine/benchmarks/determinism/Measurement.cs`](../../src/engine/benchmarks/determinism/Measurement.cs), [`src/engine/benchmarks/determinism/Program.cs`](../../src/engine/benchmarks/determinism/Program.cs), [`src/engine/benchmarks/determinism/Proofmark.Benchmarks.Determinism.csproj`](../../src/engine/benchmarks/determinism/Proofmark.Benchmarks.Determinism.csproj), [`src/engine/benchmarks/determinism/hosts/Properties.cs`](../../src/engine/benchmarks/determinism/hosts/Properties.cs), [`src/engine/benchmarks/determinism/hosts/mstest/Proofmark.Benchmarks.Determinism.MSTest.csproj`](../../src/engine/benchmarks/determinism/hosts/mstest/Proofmark.Benchmarks.Determinism.MSTest.csproj), [`src/engine/benchmarks/determinism/hosts/xunit/Proofmark.Benchmarks.Determinism.Xunit.csproj`](../../src/engine/benchmarks/determinism/hosts/xunit/Proofmark.Benchmarks.Determinism.Xunit.csproj)
 
 [색인으로](README.md)
 

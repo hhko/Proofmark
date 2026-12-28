@@ -379,7 +379,7 @@
 **관계**
 
 - 이슈와 PR: [#54](https://github.com/hhko/Proofmark/issues/54), [PR #110](https://github.com/hhko/Proofmark/pull/110)
-- 인용한 파일: [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/engine/tests/Proofmark.Tests/ShrinkTests.cs`](../../src/engine/tests/Proofmark.Tests/ShrinkTests.cs)
+- 인용한 파일: [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml), [`.github/workflows/mac-trial.yml`](../../.github/workflows/mac-trial.yml), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/engine/tests/Proofmark.Tests/ShrinkTests.cs`](../../src/engine/tests/Proofmark.Tests/ShrinkTests.cs)
 
 [색인으로](README.md)
 
