@@ -452,6 +452,11 @@
 - [Q607](evidence.md#q607) 까닭이 여럿이면 그 property를 끝낸 것을 말한다
 - [Q608](evidence.md#q608) 늘 막히는 정적 생성자는 런타임에 맡긴다
 - [Q609](github.md#q609) #294를 지금부터 나눠 병합한다
+- [Q610](github.md#q610) Mac을 하루 못 받으면 Intel Mac으로 바꾼다
+- [Q611](github.md#q611) 시험 하나가 떨어져도 CI의 남은 단계를 돌린다
+- [Q612](evidence.md#q612) 시간 표는 GitHub의 컴퓨터에서 잰다
+- [Q613](evidence.md#q613) 나중에 불리는 람다도 틀리게 만든다
+- [Q614](evidence.md#q614) 막힌 서버는 사본을 만들 수 있을 때만 허락하라고 한다
 
 바뀌거나 거둔 결정:
 
