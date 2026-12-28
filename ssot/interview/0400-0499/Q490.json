@@ -1,0 +1,15 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 490,
+  "date": "2026-12-20",
+  "milestone": "0.1.0",
+  "title": "돌지 않은 property도 리포트에",
+  "question": "테스트 실행이 읽었지만 property가 하나도 돌지 않은 테스트 어셈블리를 어떻게 할까? 그 어셈블리가 참조하는 라이브러리는?",
+  "decision": "읽은 테스트 어셈블리와 그것이 참조하는(직접이든 건너서든) 라이브러리의 property는 돌지 않아도 리포트에 나온다.",
+  "by": "delegated",
+  "topic": "CLI와 리포트",
+  "background": "property가 모두 걸러지거나 무시된 테스트 프로젝트가 리포트에서 통째로 사라지고 성공으로 끝났다.",
+  "issues": [
+    187
+  ]
+}

@@ -6,11 +6,12 @@ namespace Proofmark.Benchmarks.Coverage;
 /// <summary>
 /// 커버리지 측정 장비의 진입점. 명령은 둘이다.
 /// <list type="bullet">
-/// <item><c>run [--out-dir &lt;폴더&gt;] [--commit &lt;sha&gt;]</c>: 테스트 프로젝트 셋을 커버리지를 켜고 차례로 돌리고, 결과를 합쳐 아래 파일을 쓴다.
+/// <item><c>run [--out-dir &lt;폴더&gt;] [--commit &lt;sha&gt;] [--history &lt;파일&gt;]</c>: 테스트 프로젝트 셋을 커버리지를 켜고 차례로 돌리고, 결과를 합쳐 아래 파일을 쓴다.
 /// 폴더를 주지 않으면 git이 무시하는 artifacts/coverage다.</item>
-/// <item><c>report [--out-dir &lt;폴더&gt;] [--commit &lt;sha&gt;]</c>: 테스트를 돌리지 않고, 그 폴더의 raw/에 있는 결과에서 파일만 다시 쓴다.</item>
+/// <item><c>report [--out-dir &lt;폴더&gt;] [--commit &lt;sha&gt;] [--history &lt;파일&gt;]</c>: 테스트를 돌리지 않고, 그 폴더의 raw/에 있는 결과에서 파일만 다시 쓴다.</item>
 /// </list>
-/// 쓰는 파일: site/index.html(요약과 지나가지 않은 줄), site/badge.svg, summary.md. raw/에는 테스트 프로젝트마다 cobertura 파일이 남는다.
+/// --history는 앞서 게시한 history.json이다. 커밋을 주면 그 이력에 이번 값을 더한다.
+/// 쓰는 파일: site/(요약과 이력 index.html, 소스마다 files/, history.json, badge.svg), summary.md. raw/에는 테스트 프로젝트마다 cobertura 파일이 남는다.
 /// 숫자가 낮다고 실패하지 않는다(Q502). 재지 못하면 실패한다: 테스트 실패, 빠진 어셈블리, 빠진 분기, 세지 못한 자식 프로세스.
 /// 종료 코드: 0 쟀음, 1 재지 못함, 64 사용법 오류.
 /// </summary>
@@ -36,8 +37,8 @@ public static class Program
         {
             return args switch
             {
-                ["run", .. var rest] => Run(Options(rest, "--out-dir", "--commit")),
-                ["report", .. var rest] => Write(Root(), Options(rest, "--out-dir", "--commit")),
+                ["run", .. var rest] => Run(Options(rest, "--out-dir", "--commit", "--history")),
+                ["report", .. var rest] => Write(Root(), Options(rest, "--out-dir", "--commit", "--history")),
                 _ => throw new UsageException("give one of the commands run, report"),
             };
         }
@@ -81,9 +82,15 @@ public static class Program
         string[] parts = [.. Suites.Select(s => Raw(Path.Combine(output, "raw"), s))];
         if (parts.FirstOrDefault(p => !File.Exists(p)) is { } missing) throw new NotMeasuredException($"there is no {missing}.");
         var measured = Measurement.Read(parts, root);
-        var pages = new Pages(measured, options.GetValueOrDefault("--commit"), root);
+        var pages = new Pages(measured);
+        var commit = options.GetValueOrDefault("--commit");
+        var history = History.Join(
+            History.Read(Path.Combine(root, "src", "engine", "benchmarks", "coverage", "history-seed.json")),
+            options.TryGetValue("--history", out var published) ? History.Read(published) : [],
+            commit is null ? [] : [new Point(commit, History.DateOf(commit, root), measured.All.Lines, measured.All.Branches)]);
         var site = Directory.CreateDirectory(Path.Combine(output, "site")).FullName;
-        File.WriteAllText(Path.Combine(site, "index.html"), pages.Html());
+        new Site(measured, history, commit, root).Write(site);
+        File.WriteAllText(Path.Combine(site, "history.json"), History.Json(history));
         File.WriteAllText(Path.Combine(site, "badge.svg"), pages.Badge());
         var summary = pages.Markdown();
         File.WriteAllText(Path.Combine(output, "summary.md"), summary);

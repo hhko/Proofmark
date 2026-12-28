@@ -220,7 +220,10 @@ public sealed class ExitCodeTests
         Assert.AreEqual("", run.Stdout);
     }
 
-    /// <summary>따로 띄운 CLI의 종료 코드가 프로세스 안의 것과 같다.</summary>
+    /// <summary>
+    /// 따로 띄운 CLI의 종료 코드가 프로세스 안의 것과 같다. report는 봉인한 세션만 판정하므로(Q507 수정) 작업대의 세션을 먼저 봉인한다. 다시 하는 판정이라
+    /// 0은 없고, 그대로 1과 2다.
+    /// </summary>
     [TestMethod]
     [Timeout(300_000, CooperativeCancellation = true)]
     public void CLI_process_exits_with_the_verdict_code()
@@ -236,6 +239,7 @@ public sealed class ExitCodeTests
                     build.RunInto(directory.FullName);
                 }
 
+                Seal(directory.FullName, Session);
                 var (exitCode, _, stderr) = CliProcess(["report", "--results", directory.FullName, "--session", Session]);
 
                 Assert.AreEqual(expected, exitCode, stderr);

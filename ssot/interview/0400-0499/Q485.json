@@ -1,0 +1,16 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 485,
+  "date": "2026-12-20",
+  "milestone": "0.1.0",
+  "title": "보이지 않는 단언 도우미",
+  "question": "단언을 담은 도우미가 다른 프로젝트에 있어 red 기록이 보지 못하면 어떻게 할까?",
+  "decision": "그 도우미에 기댄 property는 증명하지 않는다.",
+  "by": "delegated",
+  "topic": "증거와 판정",
+  "background": "다른 프로젝트의 도우미에서 단언을 지우자 틀린 구현이 \"증명됨\"을 받는 것을 실제 프로젝트에서 확인했다.",
+  "issues": [
+    178,
+    164
+  ]
+}

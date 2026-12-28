@@ -1,0 +1,32 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 524,
+  "date": "2026-12-23",
+  "milestone": "0.1.0",
+  "by": "maintainer",
+  "topic": "증거와 판정",
+  "followed": true,
+  "issues": [
+    222
+  ],
+  "title": "순차 async의 증명",
+  "question": "async와 Task를 쓰는 코드를 v0.1.0에서 증명 안에 넣을까?",
+  "decision": "엔진이 property 본문을 자기 단일 스레드 스케줄러에서 사례마다 빈 실행 문맥으로 돌리고, 스케줄러 밖으로 새는 길(Task.Run, 타이머, 실제 I/O, 다른 스레드가 완료하는 작업)은 정적 분석이 막고 런타임 감지가 돕는다. 그 위에서 순차 async는 동기 코드와 같은 주장으로 증명한다.",
+  "background": "async 자체는 세계를 읽지 않고, 비결정은 await 대상을 누가 완료하는지와 실제 동시성에서만 들어온다. 시제품에서 순차 사례 8개를 조건 8개로 돌려 뒤집힘 0이었고, 런타임 감지만으로는 타이밍에 따라 놓쳐 정적 층이 필요했다. 실제 저장소 세 곳의 302개 멤버에서 증명 가능 비율이 59%에서 68%로 올랐다.",
+  "options": [
+    {
+      "text": "순차 async 증명",
+      "chosen": true
+    },
+    {
+      "text": "async는 증명 아님 유지",
+      "chosen": false
+    }
+  ],
+  "recommended": "순차 async 증명",
+  "reason": "async라는 이유로 막을 근거가 사라지고 주장은 동기 코드와 같다. .NET 서비스 코드의 async 비중이 크다.",
+  "related": [
+    522,
+    523
+  ]
+}

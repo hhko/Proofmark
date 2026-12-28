@@ -3,6 +3,10 @@ amends: []
 scope: product
 ---
 
+<!-- 생성: refs render. 직접 고치지 마세요 -->
+> 초안 `ADR draft-evidence-by-rejection`이 이 결정을 바꾸려 합니다(수락 전).
+<!-- /생성 -->
+
 # 증거 기록: red 기록, 골격의 승인, 관문 끄기
 
 ## 배경

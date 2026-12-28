@@ -46,7 +46,8 @@ public sealed class ReportBytesTests
 
     /// <summary>
     /// 따로 띄운 CLI의 표준 출력은 BOM 없는 UTF-8이고, 프로세스 안에서 만든 리포트와 같은 바이트다. 콘솔의 코드 페이지(Windows의 OEM 코드 페이지),
-    /// 시간대, 문화권 설정, 프로세서 수를 바꿔도 같다. 결과 폴더 경로에 공백과 한글이 있어도 된다.
+    /// 시간대, 문화권 설정, 프로세서 수를 바꿔도 같다. 결과 폴더 경로에 공백과 한글이 있어도 된다. report는 봉인한 세션만 판정하므로(Q507 수정) 세션을 먼저
+    /// 봉인하고, 프로세스 안에서도 같은 report와 견준다.
     /// </summary>
     [TestMethod]
     [Timeout(300_000, CooperativeCancellation = true)]
@@ -57,7 +58,9 @@ public sealed class ReportBytesTests
         {
             var directory = parent.CreateSubdirectory("결과 폴더 with space").FullName;
             RunMixed(directory);
-            var expected = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(Report(directory).Stdout);
+            var session = SessionOf(directory);
+            Seal(directory, session);
+            var expected = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(RunCli("report", "--results", directory, "--session", session).Stdout);
 
             List<Dictionary<string, string?>> environments =
             [
@@ -67,7 +70,7 @@ public sealed class ReportBytesTests
             ];
             foreach (var environment in environments)
             {
-                var (exitCode, stdout, stderr) = CliProcess(["report", "--results", directory, "--session", Session], environment);
+                var (exitCode, stdout, stderr) = CliProcess(["report", "--results", directory, "--session", session], environment);
                 var described = string.Join(", ", environment.Select(e => $"{e.Key}={e.Value}"));
 
                 Assert.AreEqual(1, exitCode, $"{described}: {stderr}");

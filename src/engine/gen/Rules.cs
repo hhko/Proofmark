@@ -13,6 +13,7 @@ internal static class Rules
     /// <summary>
     /// 규칙은 끌 수 없다(Q368). NoWarn, 심각도 설정, #pragma로 PMG003을 끄면 Prop.Check 없는 property가 증거 없이 통과한다.
     /// 다른 규칙도 같이 묶어, 규칙마다 끌 수 있는지 따로 따지지 않게 한다.
+    /// SuppressMessage 특성은 이 표시와 관계없이 진단을 지우므로 <see cref="Suppressions"/>가 따로 막는다(#188).
     /// </summary>
     static readonly string[] NotConfigurable = [WellKnownDiagnosticTags.NotConfigurable];
 

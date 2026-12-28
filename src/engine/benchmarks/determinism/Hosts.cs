@@ -21,8 +21,9 @@ public sealed record HostOutcome(string Host, int Variations, int Differences, i
 
 /// <summary>
 /// det.no-ambient의 실제 호스트 단계(Q436). hosts/의 xUnit v3와 MSTest 테스트 프로젝트(같은 property 모음, 몇은 실패한다)를 dotnet test로
-/// 병렬 실행과 테스트 순서를 바꿔 돌린다. 변형마다 결과 폴더를 비우고, dotnet test를 돌리고, CLI report를 그 폴더로 돌린 뒤, 리포트 JSON과
-/// 결과 폴더의 파일(property마다의 결과 파일, ID 목록)과 두 종료 코드를 그 호스트의 첫 변형과 바이트로 비교한다. 두 호스트는 어셈블리가 달라
+/// 병렬 실행과 테스트 순서를 바꿔 돌린다. 변형마다 결과 폴더를 비우고, dotnet test를 돌리고, proofmark test가 제 세션에 내리는 판정
+/// (HarnessEntry.Judge, Q507)을 그 폴더로 받은 뒤, 리포트 JSON과 결과 폴더의 파일(property마다의 결과 파일, ID 목록)과 두 종료 코드를 그 호스트의
+/// 첫 변형과 바이트로 비교한다. 두 호스트는 어셈블리가 달라
 /// ID 목록과 빌드가 다르므로 호스트 안에서만 비교한다.
 /// 비교에서 빼는 것은 정의상 실행마다 다른 값 하나뿐이다: 결과 파일과 ID 목록의 "run"(엔진이 테스트 프로세스마다 새로 만드는 GUID,
 /// PropertyOwner.Run). "build"(어셈블리의 MVID)는 변형이 같은 빌드를 돌므로 비교한다. 리포트 JSON에서는 아무것도 빼지 않는다.
@@ -125,7 +126,7 @@ public static class Hosts
         var differences = 0;
         foreach (var variation in variations)
         {
-            // 1) 결과 폴더를 비운다. 2) dotnet test. 3) CLI report.
+            // 1) 결과 폴더를 비운다. 2) dotnet test. 3) proofmark test의 판정.
             if (Directory.Exists(results)) Directory.Delete(results, recursive: true);
             Directory.CreateDirectory(results);
             var info = Dotnet(root,
@@ -200,7 +201,7 @@ public static class Hosts
         order = string.Join(",", resultFiles.OrderBy(f => f.LastWriteTimeUtc).ThenBy(f => f.Name, StringComparer.Ordinal).Select(f => f.Name));
 
         using var report = new StringWriter(CultureInfo.InvariantCulture);
-        var reportCode = Cli.Program.Run(["report", "--results", results, "--no-gates", "--session", Measurement.Session], report, TextWriter.Null);
+        var reportCode = Cli.HarnessEntry.Judge(["--results", results, "--no-gates", "--session", Measurement.Session], report, TextWriter.Null);
         snapshot["(report JSON)"] = Utf8.GetBytes(report.ToString());
         snapshot["(exit codes)"] = Utf8.GetBytes(string.Create(CultureInfo.InvariantCulture, $"dotnet test {testCode}\nreport {reportCode}\n"));
         return snapshot;
