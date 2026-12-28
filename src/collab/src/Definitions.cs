@@ -25,23 +25,38 @@ internal sealed class Definitions(params IEnumerable<string> folders)
     public (bool IsStruct, bool IsPublic)? Of(MetadataReader user, MemberReference member)
     {
         if (member.Parent.Kind != HandleKind.TypeReference) return null;
-        var reference = user.GetTypeReference((TypeReferenceHandle)member.Parent);
+        return Find(user, user.GetTypeReference((TypeReferenceHandle)member.Parent)) is var (reader, found) ? Of(user, member, reader, reader.GetTypeDefinition(found)) : null;
+    }
+
+    (MetadataReader Reader, TypeDefinitionHandle Type)? Find(MetadataReader user, TypeReference reference)
+    {
         if (reference.ResolutionScope.Kind != HandleKind.AssemblyReference) return null;
         var assembly = user.GetString(user.GetAssemblyReference((AssemblyReferenceHandle)reference.ResolutionScope).Name);
         var name = (user.GetString(reference.Namespace), user.GetString(reference.Name));
         // 넘겨주는 어셈블리(System.Runtime 등)를 따라간다. 서로 넘겨주는 것은 없지만 끝없이 돌지는 않게 한다.
         for (var step = 0; step < 8 && Open(assembly) is { } image; step++)
         {
-            if (image.Types.TryGetValue(name, out var found)) return Of(user, member, image.Reader, image.Reader.GetTypeDefinition(found));
+            if (image.Types.TryGetValue(name, out var found)) return (image.Reader, found);
             if (!image.Forwards.TryGetValue(name, out assembly!)) return null;
         }
 
         return null;
     }
 
+    /// <summary>ref struct인가. 정의를 찾지 못하면(다른 형식 안의 형식도) null이다.</summary>
+    public bool? IsByRefLike(MetadataReader user, TypeReferenceHandle type)
+    {
+        var reference = user.GetTypeReference(type);
+        return Find(user, reference) is var (reader, found) ? IsByRefLike(reader, found) : null;
+    }
+
+    public static bool IsByRefLike(MetadataReader reader, TypeDefinitionHandle type) =>
+        reader.GetTypeDefinition(type).GetCustomAttributes().Any(a => Names.Instance.Of(reader, reader.GetCustomAttribute(a)) == "System.Runtime.CompilerServices.IsByRefLikeAttribute");
+
     static (bool IsStruct, bool IsPublic) Of(MetadataReader user, MemberReference member, MetadataReader reader, TypeDefinition type)
     {
-        var value = !type.BaseType.IsNil && Names.Instance.Of(reader, type.BaseType) is "System.ValueType" or "System.Enum";
+        // System.Enum은 System.ValueType을 물려받지만 클래스다.
+        var value = !type.BaseType.IsNil && Names.Instance.Of(reader, type.BaseType) is "System.ValueType" or "System.Enum" && !(reader.StringComparer.Equals(type.Name, "Enum") && reader.StringComparer.Equals(type.Namespace, "System"));
         var wanted = member.DecodeMethodSignature(Names.Instance, null);
         var name = user.GetString(member.Name);
         foreach (var method in type.GetMethods().Select(reader.GetMethodDefinition))
@@ -84,6 +99,10 @@ internal sealed class Definitions(params IEnumerable<string> folders)
             HandleKind.TypeDefinition => GetTypeFromDefinition(reader, (TypeDefinitionHandle)handle, 0),
             _ => "",
         };
+
+        /// <summary>특성의 형식. 특성을 정의한 어셈블리 자신이 쓴 것도 안다.</summary>
+        public string Of(MetadataReader reader, CustomAttribute attribute) => attribute.Constructor.Kind == HandleKind.MethodDefinition
+            ? Of(reader, reader.GetMethodDefinition((MethodDefinitionHandle)attribute.Constructor).GetDeclaringType()) : Of(reader, reader.GetMemberReference((MemberReferenceHandle)attribute.Constructor).Parent);
 
         public string GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind) =>
             reader.GetTypeReference(handle) is var type && type.ResolutionScope.Kind == HandleKind.TypeReference ? GetTypeFromReference(reader, (TypeReferenceHandle)type.ResolutionScope, 0) + "/" + reader.GetString(type.Name)
