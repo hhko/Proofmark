@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -35,7 +36,7 @@ internal sealed class StubApp : IDisposable
     /// <inheritdoc cref="TokenBytes"/>
     const string Owner = ".owner";
 
-    readonly string results;
+    readonly string results, data;
     readonly DateTime started;
     readonly IReadOnlySet<string> tools, projects;
     readonly IReadOnlyDictionary<string, DriverPart> drivers;
@@ -43,7 +44,18 @@ internal sealed class StubApp : IDisposable
     readonly HashSet<string> others;
     readonly List<string> frameworks;
     readonly Definitions definitions;
+
+    /// <summary>준비를 시작할 때 출력 폴더에 있던 파일과 폴더의 상대 경로.</summary>
+    readonly List<string> files = [];
+
+    /// <inheritdoc cref="files"/>
+    readonly HashSet<string> folders = [with(AppImage.Names)];
+
+    /// <summary>실행에 쓰이는 파일의 크기와 시각.</summary>
     readonly Dictionary<string, (long, DateTime)> stamps;
+
+    /// <summary>테스트가 바꿀 수 있는 자료 파일의, 준비를 시작할 때의 내용.</summary>
+    readonly Dictionary<string, AppImage.Part> kept;
     readonly AppImage?[] images = new AppImage?[Images.Length];
     readonly ConcurrentDictionary<string, (CodeLock Lock, FileStream Owner)> copies = [with(StringComparer.Ordinal)];
     readonly ConcurrentQueue<Task> deleting = [];
@@ -56,12 +68,16 @@ internal sealed class StubApp : IDisposable
     KeyValuePair<string, AppImage.Part>[][] swapped = [];
     volatile bool resolvesXml;
 
-    StubApp(TestHost host, ThisBuild? build, string results)
+    StubApp(TestHost host, ThisBuild? build, string results, string data, Action? kept)
     {
         Host = host;
         this.results = Path.TrimEndingDirectorySeparator(results);
+        this.data = data;
         started = new(host.Started, DateTimeKind.Utc);
+        Collect(new(host.Folder));
         stamps = StampsOf(host.Folder);
+        this.kept = Keep();
+        kept?.Invoke();
         (tools, drivers) = TestTools.In(host.Folder, host.App);
         (projects, var files) = ProductAssemblies.Projects(host.Folder, host.App, tools, build);
         (product, var unfit) = ProductAssemblies.Of(host.Folder, host.App, projects, tools);
@@ -111,7 +127,7 @@ internal sealed class StubApp : IDisposable
         {
             try
             {
-                return projects.Select(file => Path.Combine(Host.Folder, file)).Where(File.Exists).Any(static file => Neighbours.Counted(File.ReadAllBytes(file)));
+                return projects.Where(file => !tools.Contains(file)).Select(file => Path.Combine(Host.Folder, file)).Where(File.Exists).Any(static file => Neighbours.Counted(File.ReadAllBytes(file)));
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or BadImageFormatException)
             {
@@ -123,12 +139,14 @@ internal sealed class StubApp : IDisposable
     /// <summary>stub을 만들고 어셈블리를 감싼다. 읽거나 감싸지 못하면 던진다.</summary>
     /// <param name="build">이번 빌드의 기록(<see cref="ProductAssemblies.Projects"/>).</param>
     /// <param name="results">결과 폴더. 출력 폴더 안에 있어도 베끼지 않는다.</param>
-    public static StubApp Prepare(TestHost host, ThisBuild? build, string results)
+    /// <param name="data">자료 파일을 베껴 둘 폴더.</param>
+    /// <param name="kept">자료 파일을 다 베꼈을 때 한 번 부른다.</param>
+    public static StubApp Prepare(TestHost host, ThisBuild? build, string results, string data, Action? kept)
     {
-        DeleteAbandoned(host.Folder);
-        StubApp app = new(host, build, results);
+        StubApp app = new(host, build, results, data, kept);
         try
         {
+            DeleteAbandoned(host.Folder);
             app.Make();
             return app;
         }
@@ -156,18 +174,13 @@ internal sealed class StubApp : IDisposable
         for (var i = 0; i < Stubs.Count; i++) images[i] = AppImage.Open(Host.Folder, Images[i]);
     }
 
-    /// <summary>
-    /// 준비한 뒤로 출력 폴더의 실행에 쓰이는 파일이 그대로인가. 테스트가 자료 파일을 바꾸는 것은 흔한 일이고, 이미 선 호스트는 제 사본의 것을 본다. 다시 띄울 호스트를 위해 그것만 새로 읽는다.
-    /// </summary>
+    /// <summary>준비한 뒤로 출력 폴더의 실행에 쓰이는 파일이 그대로인가. 테스트가 자료 파일을 바꾸는 것은 흔한 일이고, 다시 띄울 호스트도 처음에 베껴 둔 것에서 시작한다.</summary>
     public bool IsCurrent()
     {
         try
         {
             var now = StampsOf(Host.Folder);
-            var changed = now.Where(f => !stamps.TryGetValue(f.Key, out var was) || was != f.Value).Select(static f => f.Key).Concat(stamps.Keys.Where(f => !now.ContainsKey(f))).ToList();
-            if (changed.Exists(AppImage.IsCode)) return false;
-            if (changed.Count > 0) common = Plain().With(rest);
-            return true;
+            return now.Count == stamps.Count && now.All(f => stamps.TryGetValue(f.Key, out var was) && was == f.Value);
         }
         catch (Exception error) when (IsAccess(error))
         {
@@ -176,7 +189,7 @@ internal sealed class StubApp : IDisposable
     }
 
     static Dictionary<string, (long, DateTime)> StampsOf(string folder) =>
-        new DirectoryInfo(folder).EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 }).ToDictionary(static f => f.FullName, static f => (f.Length, f.LastWriteTimeUtc), StringComparer.Ordinal);
+        new DirectoryInfo(folder).EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 }).Where(static f => AppImage.IsCode(f.Name)).ToDictionary(static f => f.FullName, static f => (f.Length, f.LastWriteTimeUtc), StringComparer.Ordinal);
 
     /// <summary>
     /// stub 하나의 자리를 처음 내용으로 놓는다. 거기서 돌던 호스트는 끝났어야 한다. 남겨 둔 사본을 되돌리지 못하면(디스크가 모자라거나 다른 프로그램이 파일을 쥐고 있다) 버리고 새 사본을 만든다.
@@ -209,7 +222,7 @@ internal sealed class StubApp : IDisposable
         {
             var to = Path.Combine(folder, file.Key);
             if (file.Value.Bytes is { } bytes) File.WriteAllBytes(to, bytes);
-            else FolderCopy.CopyStable(Path.Combine(Host.Folder, file.Key), to);
+            else FolderCopy.CopyStable(file.Value.Kept ?? Path.Combine(Host.Folder, file.Key), to);
         });
         return new(stub, folder, null, held, held.Take(folder, want, started));
     }
@@ -263,27 +276,40 @@ internal sealed class StubApp : IDisposable
         }
     }
 
+    /// <summary>출력 폴더에 있는 것을 적는다. 결과를 쓰는 폴더와 링크는 뺀다. 구현 실행이 시작된 뒤에 생긴 것도 뺀다: 거기에 구현의 답이 들어 있으면, 그것과 견주기만 하는 약한 property가 틀린 코드에서 떨어진다.</summary>
+    void Collect(DirectoryInfo from)
+    {
+        files.AddRange(from.EnumerateFiles().Where(file => !FolderCopy.IsBornSince(file, started)).Select(file => Path.GetRelativePath(Host.Folder, file.FullName)));
+        foreach (var child in from.EnumerateDirectories())
+        {
+            if (child.Name is AppImage.Results or "proofmark" || child.LinkTarget is not null || string.Equals(child.FullName, results, StringComparison.OrdinalIgnoreCase) || FolderCopy.IsBornSince(child, started)) continue;
+            folders.Add(Path.GetRelativePath(Host.Folder, child.FullName));
+            Collect(child);
+        }
+    }
+
     /// <summary>
-    /// 출력 폴더에서 그대로 옮길 것. 결과를 쓰는 폴더와 링크는 뺀다. 구현 실행이 시작된 뒤에 생긴 것도 뺀다: 거기에 구현의 답이 들어 있으면, 그것과 견주기만 하는 약한 property가 틀린 코드에서 실패한다. 전부터 있던
-    /// 파일을 고친 것은 옮기고, 읽으면 엔진이 앞 실행의 흔적으로 센다(DiskTrace).
+    /// 자료 파일의 내용을 지금의 것으로 정한다. 사본은 테스트가 도는 동안 만드므로, 그때 읽으면 같은 코드의 판정이 언제 읽었는지에 따라 달라진다. 남겨 둔 사본에 같은 것이 있어 보이면 해시만 적고, 아니면 베껴 둔다.
     /// </summary>
+    Dictionary<string, AppImage.Part> Keep()
+    {
+        Directory.CreateDirectory(data);
+        return files.Index().Where(static f => !AppImage.IsCode(f.Item) && !f.Item.EndsWith(".pdb", StringComparison.OrdinalIgnoreCase)).AsParallel().ToDictionary(static f => f.Item, f =>
+        {
+            FileInfo file = new(Path.Combine(Host.Folder, f.Item));
+            if (Images.All(image => new FileInfo(Path.Combine(AppImage.FolderOf(Host.Folder, image), f.Item)) is { Exists: true } copy && copy.Length == file.Length && copy.LastWriteTimeUtc == file.LastWriteTimeUtc))
+                return AppImage.PartOf(file, null);
+            var copied = Path.Combine(data, f.Index.ToString(CultureInfo.InvariantCulture));
+            FolderCopy.CopyShared(file.FullName, copied);
+            return AppImage.PartOf(new(copied), null) with { Kept = copied };
+        }, AppImage.Names);
+    }
+
+    /// <summary>출력 폴더에서 그대로 옮길 것. 처음부터 있던 파일을 구현이 고친 뒤에야 베낀 것은 옮기고, 읽으면 엔진이 앞 실행의 흔적으로 센다(DiskTrace).</summary>
     AppImage.Content Plain()
     {
-        List<string> files = [];
-        HashSet<string> folders = [with(AppImage.Names)], elsewhere = [with(StringComparer.OrdinalIgnoreCase), .. others, .. product.Select(static p => p.File), .. Hooks.Configs.Select(static c => c.Name)];
-        void Collect(DirectoryInfo from)
-        {
-            files.AddRange(from.EnumerateFiles().Where(file => !FolderCopy.IsBornSince(file, started)).Select(file => Path.GetRelativePath(Host.Folder, file.FullName)).Where(name => !elsewhere.Contains(name)));
-            foreach (var child in from.EnumerateDirectories())
-            {
-                if (child.Name is AppImage.Results or "proofmark" || child.LinkTarget is not null || string.Equals(child.FullName, results, StringComparison.OrdinalIgnoreCase) || FolderCopy.IsBornSince(child, started)) continue;
-                folders.Add(Path.GetRelativePath(Host.Folder, child.FullName));
-                Collect(child);
-            }
-        }
-
-        Collect(new(Host.Folder));
-        return new(files.AsParallel().ToDictionary(static name => name, name => AppImage.PartOf(new(Path.Combine(Host.Folder, name)), null), AppImage.Names), folders);
+        HashSet<string> elsewhere = [with(StringComparer.OrdinalIgnoreCase), .. others, .. product.Select(static p => p.File), .. Hooks.Configs.Select(static c => c.Name), .. kept.Keys];
+        return new AppImage.Content(files.AsParallel().Where(name => !elsewhere.Contains(name)).ToDictionary(static name => name, name => AppImage.PartOf(new(Path.Combine(Host.Folder, name)), null), AppImage.Names), folders).With(kept);
     }
 
     /// <summary>감싼 어셈블리(제품이 아닌 사용자의 것, 패키지, 훅, 밖에서 불러온 것, 웹 서버)와 훅을 뺀 설정. stub마다 같다.</summary>
@@ -375,5 +401,6 @@ internal sealed class StubApp : IDisposable
         }
 
         Array.Clear(images);
+        FolderCopy.Delete(data);
     }
 }

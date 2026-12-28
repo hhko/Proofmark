@@ -32,7 +32,7 @@ internal static class Neighbours
         if (reader.TypeReferences.Any(t => reader.StringComparer.StartsWith(reader.GetTypeReference(t).Namespace, "System.Management"))) return true;
         if (reader.MethodDefinitions.Select(m => reader.GetMethodDefinition(m).GetImport()).Any(import => !import.Module.IsNil && Natives.Contains(reader.GetString(import.Name)))) return true;
         for (var text = reader.GetHeapSize(HeapIndex.UserString) > 1 ? MetadataTokens.UserStringHandle(1) : default; !text.IsNil; text = reader.GetNextHandle(text))
-            if (reader.GetUserString(text).StartsWith("/proc", StringComparison.Ordinal)) return true;
+            if (reader.GetUserString(text) is var path && (path == "/proc" || path.StartsWith("/proc/", StringComparison.Ordinal))) return true;
         return false;
     }
 

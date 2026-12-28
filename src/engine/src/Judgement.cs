@@ -122,8 +122,9 @@ internal sealed class Judgement
         // 물건을 돌려주는 것까지 비우면 단언에 닿지 못할 수 있으므로, 값만 비운 것도 시험한다.
         var inCases = BodySwitch.InCases.Except(Hot()).ToList();
         var values = inCases.Where(static at => !WrongCode.IsObject(at)).ToList();
+        // 사례 안에서만 불린 것이므로, 그 가운데 하나도 지나가지 않은 property는 다시 돌려도 같다.
         foreach (var more in (List<(string, int)>[])[inCases, values])
-            if (more.Count > 0) Try(passed.Keys, id => passed[id].Under.With(more));
+            if (more.Count > 0) Try(passed.Keys.Where(id => BodySwitch.CoveredBy(id).Exists(more.Contains)), id => passed[id].Under.With(more));
 
         Singly();
         if (BodySwitch.OthersEntered) Try(passed.Keys, static _ => WrongCode.All);
@@ -142,13 +143,18 @@ internal sealed class Judgement
         for (var round = 0; round < MostRounds; round++)
         {
             List<string> left = [.. ids.Where(id => !IsOver(id) && !weak.Contains(id))];
-            var methods = left.SelectMany(static id => WrongCode.CalledBy(id).Union(BodySwitch.CoveredBy(id)).Select(at => (At: at, Id: id))).Where(one => !done.Contains(one.At)).GroupBy(static one => one.At, static one => one.Id);
+            var methods = left.SelectMany(id => Reachable(id).Select(at => (At: at, Id: id))).Where(one => !done.Contains(one.At)).GroupBy(static one => one.At, static one => one.Id);
             var ordered = left.TrueForAll(cuts.ContainsKey) ? methods.OrderBy(static g => BodySwitch.CallsOf(g.Key)).ThenByDescending(static g => g.Count()) : methods.OrderByDescending(static g => g.Count());
             if (ordered.ThenBy(static g => g.Key.Assembly, StringComparer.Ordinal).ThenBy(static g => g.Key.Row).FirstOrDefault() is not { } next) return;
             done.Add(next.Key);
             Try(next, _ => WrongCode.Only(next.Key));
         }
     }
+
+    /// <summary>
+    /// 이 property가 닿을 수 있는 메서드. 사례를 검사하고 통과한 것은 지나간 메서드뿐이다: 바뀐 메서드를 지나가지 않았으므로 원래 프로그램에서도 똑같이 돈다. 나머지는 앞에서 끊겼으므로 본문이 부르는 것을 더한다.
+    /// </summary>
+    IEnumerable<(string Assembly, int Row)> Reachable(string id) => passed.TryGetValue(id, out var pass) && pass.Pass.HasPassed ? BodySwitch.CoveredBy(id) : WrongCode.CalledBy(id).Union(BodySwitch.CoveredBy(id));
 
     /// <summary>검사가 한 번이라도 닿았는가.</summary>
     static bool HasRun(string id) => StubRun.SightOf(id) is not null;
@@ -210,6 +216,7 @@ internal sealed class Judgement
             // 비어 있는 메서드는 빨리 끝난다. 답이 아니라 그것 때문에 실패했으면, 원래만큼 일하고 답만 틀린 코드에서는 통과한다.
             BodySwitch.Use(code, ResultFormat.WaySwapped);
             replays.Repeat(timed, static one => [Repeats.On(one)]);
+            if (timed.FindAll(static one => one.HasPassed) is { Count: > 0 } weak) Explain(weak);
         }
 
         foreach (var held in failures)
@@ -239,6 +246,18 @@ internal sealed class Judgement
         }
 
         static int RankOf(HeldFailure held) => held.Counts ? 2 : held.Holds ? 1 : 0;
+    }
+
+    /// <summary>
+    /// 답만 틀리고 걸리는 시간은 원래와 같은 코드에서 통과한 것의 까닭을 가린다. 빨리 끝나는 처음의 틀린 코드에서 다시 늘 실패하면 시간만 보는 것이고, 아니면 부를 때마다 결과가 다른 것이다. 어느 쪽이든 거부가 아니다.
+    /// </summary>
+    void Explain(List<HeldFailure> weak)
+    {
+        BodySwitch.Use(code, ResultFormat.WayBlank);
+        foreach (var one in weak) one.Reset();
+        // 한 번만 보면 번갈아 실패하는 것이 시간만 보는 것으로 보인다.
+        replays.Repeat(weak, static one => [Repeats.On(one) is { Count: > 1 } on ? on : new(StepCode.Wrong, 2)]);
+        foreach (var one in weak) one.Pass(one.Misfit is null ? ResultFormat.OnlyTime : ResultFormat.NotRepeated);
     }
 
     /// <summary>앞뒤가 맞지 않는 실행에서 나온 것을 버린다.</summary>

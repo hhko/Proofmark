@@ -163,10 +163,13 @@ internal sealed class HeldFailure(PropertyRun run, PropertyFailedException throw
             if (visits.Exists(static v => v.Misfit is null)) return;
             var wrong = visits.Find(static v => v.Ignores) ?? visits[0];
             HasPassed = wrong.IsPass;
-            Misfit = HasPassed && IsTimed ? ResultFormat.OnlyTime : wrong.Misfit;
+            Misfit = wrong.Misfit;
             if (wrong.Ignores) Ignore();
         }
     }
+
+    /// <summary>답만 틀리고 걸리는 시간은 원래와 같은 코드에서 통과했다. 그 까닭을 적는다.</summary>
+    public void Pass(string why) => (Misfit, HasPassed) = (why, true);
 
     /// <summary>틀린 답을 보지 않는 것으로 가린다.</summary>
     public void Ignore() => IsWeak = Ignores = true;

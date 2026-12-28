@@ -24,11 +24,14 @@ internal static class HostNotice
 
     static int reached;
 
-    /// <summary>구현 실행이면 이 호스트를 알린다.</summary>
+    /// <summary>
+    /// 구현 실행이면 이 호스트를 알리고, CLI가 자료 파일을 베낄 때까지 기다린다. 사용자의 코드가 돌기 전이다. 테스트가 먼저 바꾸면, 같은 코드의 판정이 언제 베꼈는지에 따라 달라진다.
+    /// 기다리는 한도는 CLI가 정한다. CLI가 사라지면 파이프가 끊겨 바로 이어 간다.
+    /// </summary>
     public static void Send(PropertyOwner owner, Assembly assembly)
     {
         if (ResultFiles.Stub() is not null || Pipe() is not { } pipe) return;
-        Connect(pipe, () => Bytes(owner, assembly));
+        Connect(pipe, () => Bytes(owner, assembly), waits: true);
         if (Interlocked.Exchange(ref watching, 1) == 0) WatchLoads(pipe);
     }
 
@@ -75,13 +78,17 @@ internal static class HostNotice
 
     static string? Pipe() => RunVariables.Get(ResultFormat.HostVariable) is { Length: > 0 } pipe ? pipe : null;
 
-    static void Connect(string pipe, Func<byte[]> content)
+    static void Connect(string pipe, Func<byte[]> content, bool waits = false)
     {
         try
         {
-            using var stream = new NamedPipeClientStream(".", pipe, PipeDirection.Out, PipeOptions.CurrentUserOnly);
+            using var stream = new NamedPipeClientStream(".", pipe, waits ? PipeDirection.InOut : PipeDirection.Out, PipeOptions.CurrentUserOnly);
             OutsideGuard.Own(() => stream.Connect(ConnectLimit));
             stream.Write(content());
+            if (!waits) return;
+            // 알림은 한 줄이다. CLI는 할 일을 마치면 파이프를 닫는다.
+            stream.WriteByte((byte)'\n');
+            _ = stream.ReadByte();
         }
         catch (Exception error) when (error is IOException or TimeoutException or UnauthorizedAccessException or ArgumentException)
         {

@@ -55,12 +55,12 @@ internal sealed class StandingHosts : IDisposable
 
     /// <summary>사용자의 테스트가 방금 시작한 앱을 준비하고, 함께 돌 수 있으면 호스트까지 세운다.</summary>
     /// <param name="build">이번 빌드의 기록(<see cref="ProductAssemblies.Projects"/>).</param>
-    public static StandingHosts Foresee(StubSession session, TestHost host, ThisBuild? build)
+    /// <param name="kept">테스트가 바꿀 수 있는 것을 다 베꼈을 때 한 번 부른다. 테스트는 그때까지 시작하지 않는다.</param>
+    public static StandingHosts Foresee(StubSession session, TestHost host, ThisBuild? build, Action kept)
     {
-        var hosts = Prepare(session, host, build);
+        var hosts = Prepare(session, host, build, kept);
         try
         {
-            hosts.isUntouched = hosts.places.IsWhole && !hosts.places.IsWrittenSince(host.Started);
             if (!hosts.isUntouched || !hosts.App.CanRunBeside || hosts.runs.Length == 0) return hosts;
             hosts.Stand(null, isLow: true);
             hosts.StartWatching(host);
@@ -74,14 +74,15 @@ internal sealed class StandingHosts : IDisposable
     }
 
     /// <summary>앱을 준비한다. 호스트는 세우지 않는다.</summary>
-    public static StandingHosts Prepare(StubSession session, TestHost host, ThisBuild? build)
+    /// <param name="kept"><see cref="Foresee"/>의 것. 테스트가 끝난 뒤면 null이다.</param>
+    public static StandingHosts Prepare(StubSession session, TestHost host, ThisBuild? build, Action? kept = null)
     {
-        // 사용자의 테스트가 도는 동안이면 허락한 폴더는 구현이 쓰기 전에 베껴야 한다. 그래서 이것이 먼저다.
         var places = Copy(session, host);
         StubApp? app = null;
         try
         {
-            return new(session, app = StubApp.Prepare(host, build, session.Results), places);
+            var isUntouched = kept is not null && places.IsWhole && !places.IsWrittenSince(host.Started);
+            return new(session, app = StubApp.Prepare(host, build, session.Results, session.NewRecord() + ".data", kept), places) { isUntouched = isUntouched };
         }
         catch
         {

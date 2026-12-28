@@ -33,24 +33,37 @@ internal sealed class StubRuns(StubSession session, ThisBuild? build, IReadOnlyL
     /// <summary>읽지 못한 결과 파일을 기다리는 한도. 엔진은 이름을 빈 파일로 잡고 곧 내용을 바꿔 넣으므로 보통 한 번 더 읽으면 된다. 그 사이에 죽은 호스트의 빈 파일은 끝내 읽히지 않는다. 가설이다.</summary>
     static readonly TimeSpan UnreadLimit = TimeSpan.FromSeconds(10);
 
-    readonly ConcurrentDictionary<(string Folder, string App), Lazy<Task<StandingHosts?>>> foreseen = [];
+    readonly ConcurrentDictionary<(string Folder, string App), Lazy<(Task<StandingHosts?> Hosts, Task Kept)>> foreseen = [];
     readonly ReaderWriterLockSlim outside = new();
 
-    /// <summary>사용자의 테스트 앱이 방금 시작했다고 알렸다. 빌드는 끝났으므로 뒤에서 준비한다. 준비하지 못하면 조용히 넘기고, 테스트가 끝난 뒤에 다시 해 보고 알린다.</summary>
-    public void Foresee(TestHost host)
+    /// <summary>
+    /// 사용자의 테스트 앱이 방금 시작했다고 알렸다. 빌드는 끝났으므로 뒤에서 준비한다. 준비하지 못하면 조용히 넘기고, 테스트가 끝난 뒤에 다시 해 보고 알린다. 돌려주는 일은 테스트가 바꿀 수 있는 것을 다 베끼면 끝난다.
+    /// </summary>
+    public Task Foresee(TestHost host)
     {
-        if (host.IsVsTest || host.StubRunFormat != ResultFormat.StubRunFormat) return;
-        _ = foreseen.GetOrAdd((host.Folder, host.App), _ => new(() => Task.Run(() =>
+        if (host.IsVsTest || host.StubRunFormat != ResultFormat.StubRunFormat) return Task.CompletedTask;
+        return foreseen.GetOrAdd((host.Folder, host.App), _ => new(() =>
         {
-            try
-            {
-                return StubHost.CanPark(host) ? StandingHosts.Foresee(session, host, build) : null;
-            }
-            catch (Exception error) when (IsExpected(error))
-            {
-                return null;
-            }
-        }))).Value;
+            TaskCompletionSource kept = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            // 여러 앱이 함께 시작하면 스레드 풀의 자리를 기다리는 만큼 테스트도 기다린다. 그래서 제 스레드에서 한다.
+            var hosts = Task.Factory.StartNew(
+                () =>
+                {
+                    try
+                    {
+                        return StubHost.CanPark(host) ? StandingHosts.Foresee(session, host, build, kept.SetResult) : null;
+                    }
+                    catch (Exception error) when (IsExpected(error))
+                    {
+                        return null;
+                    }
+                    finally
+                    {
+                        kept.TrySetResult();
+                    }
+                }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            return (hosts, kept.Task);
+        })).Value.Kept;
     }
 
     /// <summary>구현 실행이 끝났다. 통과한 property가 있는 앱마다 stub에서 돌려 결과를 남긴다.</summary>
@@ -157,7 +170,7 @@ internal sealed class StubRuns(StubSession session, ThisBuild? build, IReadOnlyL
     /// <summary>미리 준비한 것. 없거나 쓸 수 없으면 null이다.</summary>
     StandingHosts? Take(TestHost host)
     {
-        if (!foreseen.TryRemove((host.Folder, host.App), out var task) || task.Value.GetAwaiter().GetResult() is not { } early) return null;
+        if (!foreseen.TryRemove((host.Folder, host.App), out var task) || task.Value.Hosts.GetAwaiter().GetResult() is not { } early) return null;
         var isTaken = false;
         try
         {
@@ -305,7 +318,7 @@ internal sealed class StubRuns(StubSession session, ThisBuild? build, IReadOnlyL
     public void Dispose()
     {
         foreach (var key in foreseen.Keys)
-            if (foreseen.TryRemove(key, out var task)) task.Value.GetAwaiter().GetResult()?.Dispose();
+            if (foreseen.TryRemove(key, out var task)) task.Value.Hosts.GetAwaiter().GetResult()?.Dispose();
         outside.Dispose();
     }
 }

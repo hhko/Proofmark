@@ -48,7 +48,7 @@ internal sealed class TestHosts : IDisposable
     readonly ConcurrentDictionary<string, ConcurrentQueue<string>> loads = [with(StringComparer.Ordinal)];
     readonly ConcurrentQueue<string> problems = [];
     readonly Task listening;
-    readonly Action<TestHost>? arrived;
+    readonly Func<TestHost, Task>? arrived;
 
     /// <summary>끝 표시(<see cref="SendEnd"/>)를 잇고 받는 한도(밀리초). 듣는 것이 늘 있으므로 보통 바로 끝난다. 가설이다.</summary>
     const int EndLimit = 10_000;
@@ -56,8 +56,11 @@ internal sealed class TestHosts : IDisposable
     /// <summary>소켓 경로의 한도(바이트). macOS의 것이고 Linux는 조금 더 길다.</summary>
     const int SocketPathLimit = 103;
 
-    /// <param name="arrived">호스트가 처음 알려 오면 부른다. 구현 실행이 아직 도는 때다.</param>
-    public TestHosts(Action<TestHost>? arrived = null)
+    /// <summary>호스트를 시작하지 못하게 잡아 두는 한도. 넘으면 테스트를 먼저 돌린다. 그 뒤에 바뀐 자료 파일은 엔진이 앞 실행의 흔적으로 센다(DiskTrace). 가설이다.</summary>
+    static readonly TimeSpan HoldLimit = TimeSpan.FromSeconds(10);
+
+    /// <param name="arrived">호스트가 처음 알려 오면 부른다. 그 일이 끝날 때까지 호스트는 테스트를 시작하지 않는다(엔진의 HostNotice).</param>
+    public TestHosts(Func<TestHost, Task>? arrived = null)
     {
         this.arrived = arrived;
         listening = Listen();
@@ -115,7 +118,7 @@ internal sealed class TestHosts : IDisposable
         }
     }
 
-    NamedPipeServerStream Open() => new(Pipe, PipeDirection.In, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+    NamedPipeServerStream Open() => new(Pipe, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
 
     async Task Listen()
     {
@@ -150,7 +153,9 @@ internal sealed class TestHosts : IDisposable
         {
             await using (server.ConfigureAwait(false))
             {
-                using var notice = await JsonDocument.ParseAsync(server).ConfigureAwait(false);
+                // 알림 하나가 한 줄이다. 기다리는 호스트는 파이프를 닫지 않는다.
+                using StreamReader reader = new(server, leaveOpen: true);
+                using var notice = JsonDocument.Parse(await reader.ReadLineAsync().ConfigureAwait(false) ?? "");
                 if (notice.RootElement.TryGetProperty("end", out _))
                 {
                     stop.Cancel();
@@ -166,8 +171,8 @@ internal sealed class TestHosts : IDisposable
                 var host = TestHost.Read(notice.RootElement);
                 var name = notice.RootElement.GetProperty("host").GetString()!;
                 var known = hosts.GetOrAdd(name, host);
-                if (ReferenceEquals(known, host)) arrived?.Invoke(host);
                 foreach (var (run, assembly) in host.Runs) known.Runs.TryAdd(run, assembly);
+                if (ReferenceEquals(known, host) && arrived is not null) await Task.WhenAny(arrived(host), Task.Delay(HoldLimit)).ConfigureAwait(false);
             }
         }
         catch (Exception error) when (error is IOException or JsonException or KeyNotFoundException or InvalidOperationException or FormatException)

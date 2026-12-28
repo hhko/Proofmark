@@ -307,12 +307,12 @@ internal static class OutsideGuard
         for (var parent = Path.GetDirectoryName(path); parent is not null && !Directory.Exists(parent); parent = Path.GetDirectoryName(parent)) Make(parent);
     }
 
-    /// <summary>제 것으로 적는다. 호스트가 바로 죽을 수 있으므로 그때마다 쓴다.</summary>
+    /// <summary>제 것으로 적는다. 호스트가 바로 죽을 수 있으므로 그때마다 쓴다. 사본과 제 임시 폴더는 CLI가 통째로 지우므로 그 안의 것은 적지 않는다.</summary>
     static void Make(string path)
     {
-        if (!Mine.TryAdd(path, 0) || made is null || (copy is not null && IsIn(path, copy))) return;
+        if (!Mine.TryAdd(path, 0) || made is null || (copy is not null && IsIn(path, copy)) || (temporary is not null && IsIn(path, temporary))) return;
         // 다른 stub 호스트가 볼 수 있는 것이다.
-        if (temporary is null || !IsIn(path, temporary)) Turn.Alone();
+        Turn.Alone();
         var line = System.Text.Encoding.UTF8.GetBytes("\"" + JsonEncodedText.Encode(path) + "\"\n");
         lock (made)
         {

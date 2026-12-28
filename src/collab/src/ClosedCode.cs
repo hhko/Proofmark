@@ -617,13 +617,16 @@ internal sealed class ClosedCode : IDisposable
                 if (Follow(code, token, next, scan) is { } wrong && scan == Scan.Reachable) return wrong + Here();
                 kinds |= VariesAt(code, token, hashes, scan);
                 // ldsfld, ldsflda, stsfld
-                if (operation is 0x7E or 0x7F or 0x80 && scan == Scan.Reachable && IsShared(code, token)) kinds |= PropertyReach.Shares;
+                if (operation is 0x7E or 0x7F or 0x80 && scan == Scan.Reachable && !IsOwnStart(token) && IsShared(code, token)) kinds |= PropertyReach.Shares;
             }
 
             at += SizeOf(il, at, operation);
         }
 
         return null;
+
+        // 정적 생성자는 한 번 돌고, 제 형식의 필드를 채우는 것은 그 필드를 쓰는 코드가 따로 있어야 보인다. 그래서 쓰지 않는 잠금이나 캐시가 있다고 함께 쓰는 것은 아니다.
+        bool IsOwnStart(int token) => reader.StringComparer.Equals(method.Name, ".cctor") && MetadataTokens.EntityHandle(token) is { Kind: HandleKind.FieldDefinition } field && reader.GetFieldDefinition((FieldDefinitionHandle)field).GetDeclaringType() == owner;
 
         string Here() => " in " + NameOf(reader, owner) + "." + reader.GetString(method.Name);
     }

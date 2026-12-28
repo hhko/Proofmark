@@ -28,7 +28,11 @@ internal sealed class AppImage : IDisposable
     AppImage(string output, string folder, FileStream gate) => (this.output, Folder, this.gate) = (output, folder, gate);
 
     /// <summary>파일 하나가 가져야 할 내용. Bytes가 null이면 출력 폴더의 것 그대로다. 고친 시각과 읽기 전용 표시는 출력 폴더의 것을 따른다.</summary>
-    public sealed record Part(byte[] Hash, byte[]? Bytes, DateTime Written, bool IsReadOnly);
+    public sealed record Part(byte[] Hash, byte[]? Bytes, DateTime Written, bool IsReadOnly)
+    {
+        /// <summary>출력 폴더의 것을 테스트가 바꾸기 전에 베껴 둔 파일. 없으면 null이고 출력 폴더에서 읽는다.</summary>
+        public string? Kept { get; init; }
+    }
 
     /// <summary>실행에 쓰이는 파일의 확장자. 테스트가 쓰는 자료 파일은 들지 않는다.</summary>
     static readonly string[] Code = [".dll", ".exe", ".so", ".dylib", ".deps.json", ".runtimeconfig.json", ".runtimeconfig.dev.json"];
@@ -61,11 +65,14 @@ internal sealed class AppImage : IDisposable
     /// <summary>여기서 도는 호스트가 끝날 때까지 여는 파일. 명령이 끊긴 뒤 아직 끝나지 않은 호스트가 있는지 다음 명령이 이것으로 안다.</summary>
     public string Holders => Folder + ".hosts";
 
+    /// <summary>남겨 두는 사본의 자리.</summary>
+    public static string FolderOf(string output, string name) => Path.TrimEndingDirectorySeparator(output) + ResultFormat.CopyMark + name;
+
     /// <summary>쓸 수 없으면 null: 다른 명령이 쓰는 중이거나, 끊긴 명령의 호스트가 남았거나, 자리가 프로젝트 폴더 바로 아래라 빌드가 소스로 여길 수 있다.</summary>
     public static AppImage? Open(string output, string name = "image")
     {
         output = Path.TrimEndingDirectorySeparator(output);
-        var folder = output + ResultFormat.CopyMark + name;
+        var folder = FolderOf(output, name);
         FileStream? gate = null;
         try
         {
@@ -129,7 +136,7 @@ internal sealed class AppImage : IDisposable
             }
             else
             {
-                FolderCopy.CopyShared(Path.Combine(output, name), path);
+                FolderCopy.CopyShared(part.Kept ?? Path.Combine(output, name), path);
                 File.SetAttributes(path, File.GetAttributes(path) & ~FileAttributes.ReadOnly);
                 // 구현의 테스트가 함께 돌며 자료 파일(로그)에 쓰고 있을 수 있다. 복사된 것이 이 호스트의 처음 상태다: 틀린 코드도 맞는 코드도 같은 것을 본다.
                 if (HashOf(path) is var copied && !copied.AsSpan().SequenceEqual(part.Hash))
