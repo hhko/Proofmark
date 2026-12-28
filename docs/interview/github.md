@@ -1590,7 +1590,7 @@
 - 참고한 결정: [Q468](repository.md#q468), [Q486](#q486), [Q535](#q535)
 - 이 결정을 참고한 것: [Q560](#q560), [Q572](#q572), [Q575](#q575)
 - 이슈와 PR: [#297](https://github.com/hhko/Proofmark/issues/297)
-- 인용한 파일: [`AGENTS.md`](../../AGENTS.md), [`docs/how-we-work.md`](../../docs/how-we-work.md)
+- 인용한 파일: [`AGENTS.md`](../../AGENTS.md), [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/how-we-work.md`](../../docs/how-we-work.md)
 
 [색인으로](README.md)
 
