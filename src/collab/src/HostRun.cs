@@ -59,6 +59,9 @@ internal sealed class HostRun : IDisposable
 
     public string Stub => app.Stubs[seat.Stub].Name;
 
+    /// <inheritdoc cref="HostStart.IsNarrow"/>
+    public bool IsNarrow { get; private init; }
+
     /// <summary>가장 많이 쓴 메모리. 끝났으면 0이다.</summary>
     public long Size => host.Size;
 
@@ -78,19 +81,20 @@ internal sealed class HostRun : IDisposable
     /// <summary>
     /// 띄워서, 앱의 코드가 첫 문(엔진의 Turn)까지 돌게 한다. 한도 안에 서지 못하면 던진다. 세우지 않고 돌리는 길은 없다: 차례를 지키지 않는 호스트는 사용자의 테스트나 다른 stub과 부딪힐 수 있다.
     /// </summary>
-    /// <param name="filter"><see cref="HostStart.Filter"/>가 준 식.</param>
+    /// <param name="tests">부를 테스트. null이면 구현 실행이 부른 것을 모두 부른다.</param>
     /// <param name="isLow">사용자의 테스트가 아직 도는가.</param>
-    public static HostRun Start(StubSession session, StubApp app, AllowedPlaces places, StubSeat seat, StubPlan plan, string? filter, bool isLow)
+    public static HostRun Start(StubSession session, StubApp app, AllowedPlaces places, StubSeat seat, StubPlan plan, IReadOnlyCollection<TestName>? tests, bool isLow)
     {
         var (record, pipe) = (session.NewRecord(), TestHosts.NewPipe());
         try
         {
             var temporary = StubWorkspace.MakeTemporary(record);
-            HostRun run = new(session, app, seat, record, HostStart.Of(app.Host, app.Hooks, seat.Folder, temporary, filter), pipe);
+            var start = HostStart.Of(app.Host, app.Hooks, seat.Folder, temporary, tests);
+            HostRun run = new(session, app, seat, record, start.Info, pipe) { IsNarrow = start.IsNarrow };
             try
             {
                 if (isLow) run.host.IsLow = true;
-                if (run.host.Release(run.Variables(places, plan, pipe, temporary), StandLimit)) return run;
+                if (run.host.Release(run.Variables(places, plan with { Filter = start.Filter }, pipe, temporary), StandLimit)) return run;
                 throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture, $"the test host of {app.Host.App} did not start in {StandLimit.TotalSeconds:F0} s.{EndOf(run.host.Output)}"));
             }
             catch

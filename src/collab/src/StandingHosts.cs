@@ -29,7 +29,6 @@ internal sealed class StandingHosts : IDisposable
     readonly ManualResetEventSlim watched = new();
     readonly HostRun?[] runs;
     AllowedPlaces places;
-    string? filter;
 
     /// <summary>허락한 폴더를, 구현이 하나도 바꾸기 전에 베꼈는가.</summary>
     bool isUntouched;
@@ -41,7 +40,7 @@ internal sealed class StandingHosts : IDisposable
     int turn = -1;
     Thread? watcher;
 
-    StandingHosts(StubSession session, StubApp app, AllowedPlaces places) => (this.session, App, this.places, filter, runs) = (session, app, places, HostStart.Filter(app.Host), new HostRun?[app.Stubs.Count]);
+    StandingHosts(StubSession session, StubApp app, AllowedPlaces places) => (this.session, App, this.places, runs) = (session, app, places, new HostRun?[app.Stubs.Count]);
 
     public StubApp App { get; }
 
@@ -115,10 +114,6 @@ internal sealed class StandingHosts : IDisposable
     {
         StopWatching();
         if (ended.Loaded.Count > 0 || App.Host.Started != ended.Started || !App.Host.Arguments.SequenceEqual(ended.Arguments) || !App.IsCurrent()) return false;
-        // 도중에 불러온 어셈블리에 property가 있으면 거를 식이 달라진다.
-        var now = HostStart.Filter(ended);
-        if (now != filter) Drop();
-        filter = now;
         if (isUntouched) return true;
         Drop();
         places.Dispose();
@@ -160,11 +155,13 @@ internal sealed class StandingHosts : IDisposable
         lock (gate) (turn, standing) = (stub, runs[stub]);
         HashSet<string> left = [with(StringComparer.Ordinal), .. wanted], crashed = [with(StringComparer.Ordinal)];
         List<HostEnd> ends = [];
-        var (single, use) = (false, filter);
+        var (single, all) = (false, false);
         for (var deaths = 0; ;)
         {
-            var end = End(stub, standing ?? Stand(stub, left, crashed, single, use, isLow: false), limit);
+            var run = standing ?? Stand(stub, left, crashed, single, all, isLow: false);
             standing = null;
+            var isNarrow = run.IsNarrow;
+            var end = End(stub, run, limit);
             if (end is { IsDone: false, Changed: null, Running.Count: > 0 })
             {
                 // 그때 돌던 것이 하나면 그것이 까닭이고, 여럿이면 하나씩 돌려 가린다. 나머지는 처음부터 다시 돈다.
@@ -176,9 +173,9 @@ internal sealed class StandingHosts : IDisposable
             ends.Add(end);
             left.ExceptWith(crashed);
             left.ExceptWith(end.Rows.Select(static row => row.Outcome.Id));
-            // 거른 실행이 그냥 끝났는데 부르지 않은 것이 있으면 필터가 놓친 것이다. 준비가 막힌 것은 거르지 않아도 시작하지 못한다.
-            if (left.Count == 0 || use is null || end is not { IsDone: true, Changed: null } || end.Blocks.Any(static b => b.Id is null)) return new(App.Stubs[stub].Name, ends, crashed);
-            use = null;
+            // 골라서 부른 실행이 그냥 끝났는데 닿지 않은 것이 있으면 이름이 다른 것이다. 준비가 막힌 것은 모두 불러도 시작하지 못한다.
+            if (left.Count == 0 || !isNarrow || end is not { IsDone: true, Changed: null } || end.Blocks.Any(static b => b.Id is null)) return new(App.Stubs[stub].Name, ends, crashed);
+            all = true;
         }
     }
 
@@ -197,17 +194,19 @@ internal sealed class StandingHosts : IDisposable
     }
 
     /// <summary>모든 stub의 호스트를 세운다. 저마다 제 사본을 놓으므로 함께 한다.</summary>
-    void Stand(IReadOnlyCollection<string>? only, bool isLow) => Parallel.For(0, runs.Length, stub => runs[stub] = Stand(stub, only, [], single: false, filter, isLow));
+    void Stand(IReadOnlyCollection<string>? only, bool isLow) => Parallel.For(0, runs.Length, stub => runs[stub] = Stand(stub, only, [], single: false, all: false, isLow));
 
     /// <param name="only">돌릴 property. 구현의 결과를 아직 모르면 null이다.</param>
     /// <param name="without">앞 호스트를 죽인 property.</param>
     /// <param name="single">하나씩만 돌리는가.</param>
-    HostRun Stand(int stub, IReadOnlyCollection<string>? only, IReadOnlyCollection<string> without, bool single, string? use, bool isLow)
+    /// <param name="all">property가 아닌 테스트까지, 구현 실행이 부른 것을 모두 부르는가.</param>
+    HostRun Stand(int stub, IReadOnlyCollection<string>? only, IReadOnlyCollection<string> without, bool single, bool all, bool isLow)
     {
         var seat = App.SeatFor(stub);
         try
         {
-            var run = HostRun.Start(session, App, places, seat, new(single, only, without, App.Products, App.Properties), use, isLow);
+            var tests = all ? null : App.Properties.Where(p => p.Id is null || ((only is null || only.Contains(p.Id)) && !without.Contains(p.Id))).SelectMany(static p => p.Tests).ToList();
+            var run = HostRun.Start(session, App, places, seat, new(single, only, without, App.Products, App.Properties), tests, isLow);
             if (!isLow) run.Open();
             return run;
         }

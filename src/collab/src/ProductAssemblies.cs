@@ -105,23 +105,6 @@ internal static class ProductAssemblies
         return (projects, references);
     }
 
-    /// <summary>테스트 어셈블리에서 [Proposition]이 있는 메서드의 이름. 읽지 못하면 비어 있다.</summary>
-    public static IEnumerable<string> PropertyMethods(string file)
-    {
-        try
-        {
-            using var pe = new PEReader(new MemoryStream(File.ReadAllBytes(file), writable: false));
-            var reader = pe.GetMetadataReader();
-            return [.. reader.MethodDefinitions.Select(reader.GetMethodDefinition)
-                .Where(m => m.GetCustomAttributes().Any(a => EngineStubs.AttributeType(reader, reader.GetCustomAttribute(a)) == ("Proofmark", "PropositionAttribute")))
-                .Select(m => reader.GetString(m.Name))];
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or BadImageFormatException or InvalidOperationException or ArgumentException)
-        {
-            return [];
-        }
-    }
-
     /// <summary>테스트 어셈블리의 AssemblyMetadata 하나의 값. 없으면 null.</summary>
     public static string? Metadata(string file, string name)
     {
@@ -138,34 +121,33 @@ internal static class ProductAssemblies
     }
 
     /// <summary>테스트 앱의 Main이 xUnit v3의 것이고, 직접 띄우면 xUnit의 명령줄로 도는가(UseMicrosoftTestingPlatformRunner를 켜지 않은 기본).</summary>
-    public static bool HasXunitConsole(string file)
-    {
-        try
-        {
-            using var pe = new PEReader(new MemoryStream(File.ReadAllBytes(file), writable: false));
-            var reader = pe.GetMetadataReader();
-            return reader.TypeReferences.Select(reader.GetTypeReference)
-                .Any(t => reader.StringComparer.Equals(t.Name, "ConsoleRunner") && reader.StringComparer.Equals(t.Namespace, "Xunit.Runner.InProc.SystemConsole"));
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or BadImageFormatException or InvalidOperationException)
-        {
-            return false;
-        }
-    }
+    static bool IsXunitConsole(MetadataReader reader) => reader.TypeReferences.Select(reader.GetTypeReference)
+        .Any(t => reader.StringComparer.Equals(t.Name, "ConsoleRunner") && reader.StringComparer.Equals(t.Namespace, "Xunit.Runner.InProc.SystemConsole"));
 
-    /// <summary>테스트 앱이 MSTest나 NUnit을 쓰는가. 둘은 Microsoft.Testing.Platform에서도 VSTest의 --filter 식을 받는다.</summary>
-    public static bool TakesFilter(string file)
+    /// <summary>테스트 앱이 테스트를 이름으로 고르는 방법. 모르는 프레임워크면 null이다.</summary>
+    public static FilterStyle? FilterOf(string file)
     {
         try
         {
             using var pe = new PEReader(new MemoryStream(File.ReadAllBytes(file), writable: false));
             var reader = pe.GetMetadataReader();
-            return reader.AssemblyReferences.Select(r => reader.GetString(reader.GetAssemblyReference(r).Name))
-                .Any(name => name is "MSTest.TestFramework" or "Microsoft.VisualStudio.TestPlatform.TestFramework" or "nunit.framework");
+            if (IsXunitConsole(reader)) return FilterStyle.Method;
+            foreach (var name in reader.AssemblyReferences.Select(r => reader.GetString(reader.GetAssemblyReference(r).Name)))
+            {
+                switch (name)
+                {
+                    // 둘은 Microsoft.Testing.Platform에서도 VSTest의 식을 받는다.
+                    case "MSTest.TestFramework" or "Microsoft.VisualStudio.TestPlatform.TestFramework" or "nunit.framework": return FilterStyle.Expression;
+                    case "xunit.v3.core": return FilterStyle.PlatformMethod;
+                    case "TUnit.Core": return FilterStyle.Path;
+                }
+            }
+
+            return null;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or BadImageFormatException or InvalidOperationException or ArgumentException)
         {
-            return false;
+            return null;
         }
     }
 }

@@ -23,6 +23,7 @@
     <Compile Include="../../engine/src/ResultFormat.cs" Link="ResultFormat.cs" />
     <Compile Include="../../engine/src/StubBlock.cs" Link="StubBlock.cs" />
     <Compile Include="../../engine/src/StubPlan.cs" Link="StubPlan.cs" />
+    <Compile Include="../../engine/src/TestFilter.cs" Link="TestFilter.cs" />
     <Compile Include="../../engine/src/FolderCopy.cs" Link="FolderCopy.cs" />
     <Compile Include="../../engine/src/ProcessStart.cs" Link="ProcessStart.cs" />
     <Compile Include="../../engine/src/LinuxFile.cs" Link="LinuxFile.cs" />

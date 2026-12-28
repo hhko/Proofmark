@@ -36,7 +36,8 @@ internal sealed record PlannedProduct(int Methods, IReadOnlyList<int> Objects);
 /// property 하나: 있는 어셈블리, 메서드의 토큰, 닿을 수 있는 것, 본문이 곧장 부르는 제품 메서드(어셈블리마다 행 번호). ID가 없으면 하나로 정할 수 없는 메서드(인자를 받거나 제네릭)이고,
 /// 부르는 것만 첫 틀린 코드에 든다.
 /// </summary>
-internal sealed record PlannedProperty(string? Id, string Assembly, int Token, PropertyReach Reach, IReadOnlyDictionary<string, IReadOnlyList<int>> Calls);
+/// <param name="Tests">프레임워크가 이 메서드를 부르는 이름들. 물려준 메서드는 물려받은 클래스마다 하나다.</param>
+internal sealed record PlannedProperty(string? Id, string Assembly, int Token, PropertyReach Reach, IReadOnlyDictionary<string, IReadOnlyList<int>> Calls, IReadOnlyList<TestName> Tests);
 
 /// <summary>
 /// stub 호스트 하나가 할 일. CLI가 호스트마다 파일 하나로 주고(<see cref="ResultFormat.StubPlanVariable"/>), 엔진은 이것이 있을 때만 property를 틀린 코드와 원래 코드에서 번갈아 돌려 견준다.
@@ -49,6 +50,9 @@ internal sealed record PlannedProperty(string? Id, string Assembly, int Token, P
 internal sealed record StubPlan(
     bool Single, IReadOnlyCollection<string>? Only, IReadOnlyCollection<string> Without, IReadOnlyDictionary<string, PlannedProduct> Products, IReadOnlyList<PlannedProperty> Properties)
 {
+    /// <summary>앱을 다시 돌 때 필요한 테스트만 부르는 방법. null이면 그때마다 처음과 똑같이 부른다.</summary>
+    public TestFilter? Filter { get; init; }
+
 #if !PROOFMARK_CLI
     /// <summary>이 호스트의 계획. 구현 실행과, 엔진만 stub의 이름을 받은 실행에는 없다.</summary>
     public static StubPlan? Current { get; } = RunVariables.Get(ResultFormat.StubPlanVariable) is { Length: > 0 } file ? Read(File.ReadAllBytes(file)) : null;
@@ -70,7 +74,13 @@ internal sealed record StubPlan(
             root.GetProperty("products").EnumerateObject().ToDictionary(static p => p.Name, static p => new PlannedProduct(p.Value.GetProperty("methods").GetInt32(), Rows(p.Value.GetProperty("objects"))), StringComparer.Ordinal),
             [.. root.GetProperty("properties").EnumerateArray().Select(static p => new PlannedProperty(
                 p.TryGetProperty("id", out var id) ? id.GetString() : null, p.GetProperty("assembly").GetString()!, p.GetProperty("token").GetInt32(), (PropertyReach)p.GetProperty("reach").GetInt32(),
-                p.GetProperty("calls").EnumerateObject().ToDictionary(static c => c.Name, static c => Rows(c.Value), StringComparer.Ordinal)))]);
+                p.GetProperty("calls").EnumerateObject().ToDictionary(static c => c.Name, static c => Rows(c.Value), StringComparer.Ordinal),
+                [.. p.GetProperty("tests").EnumerateArray().Select(static t => new TestName(t[0].GetString()!, t[1].GetString()!, t[2].GetString()!))]))])
+        {
+            Filter = root.TryGetProperty("filter", out var filter) ? new((FilterStyle)filter.GetProperty("style").GetInt32(), List(filter.GetProperty("rest")), List(filter.GetProperty("given"))) : null,
+        };
+
+        static IReadOnlyList<string> List(JsonElement array) => [.. array.EnumerateArray().Select(static e => e.GetString()!)];
 
         static HashSet<string> Texts(JsonElement array) => [with(StringComparer.Ordinal), .. array.EnumerateArray().Select(static e => e.GetString()!)];
 
@@ -105,10 +115,30 @@ internal sealed record StubPlan(
             writer.WriteStartObject("calls");
             foreach (var (product, rows) in property.Calls) Rows(product, rows);
             writer.WriteEndObject();
+            writer.WriteStartArray("tests");
+            foreach (var test in property.Tests)
+            {
+                writer.WriteStartArray();
+                writer.WriteStringValue(test.Namespace);
+                writer.WriteStringValue(test.Class);
+                writer.WriteStringValue(test.Method);
+                writer.WriteEndArray();
+            }
+
+            writer.WriteEndArray();
             writer.WriteEndObject();
         }
 
         writer.WriteEndArray();
+        if (Filter is not null)
+        {
+            writer.WriteStartObject("filter");
+            writer.WriteNumber("style", (int)Filter.Style);
+            Texts("rest", Filter.Rest);
+            Texts("given", Filter.Given);
+            writer.WriteEndObject();
+        }
+
         writer.WriteEndObject();
 
         void Texts(string name, IEnumerable<string> values)

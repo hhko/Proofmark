@@ -62,8 +62,8 @@ internal sealed class ClosedCode : IDisposable
     readonly Dictionary<(Code, int, bool, Scan), PropertyReach> kindsAt = [];
     readonly Dictionary<(Code, int), bool> sharedAt = [];
 
-    /// <summary>다른 클래스가 물려받은 클래스. 그 안의 테스트는 물려받은 것마다 한 번씩 돈다.</summary>
-    readonly HashSet<Node> inherited = [];
+    /// <summary>클래스마다, 그것을 곧장 물려받은 클래스. 그 안의 테스트는 물려받은 것마다 한 번씩 돈다.</summary>
+    readonly Dictionary<Node, List<Node>> heirs = [];
 
     ClosedCode(string folder, IEnumerable<string> tools, IEnumerable<string> projects, IEnumerable<string> products)
     {
@@ -118,9 +118,10 @@ internal sealed class ClosedCode : IDisposable
             if (Load(name) is { } test && !tests.Contains(test)) tests.Add(test);
         }
 
-        foreach (var test in tests)
-            foreach (var above in test.Reader.TypeDefinitions.Select(t => test.Reader.GetTypeDefinition(t).BaseType))
-                if (BaseOf(test, above) is { } type) inherited.Add(type);
+        // 물려받기만 하는 어셈블리에는 property가 없다.
+        foreach (var code in tests.Concat(own.Where(name => !products.Contains(name)).Select(Load).OfType<Code>()).Distinct().ToList())
+            foreach (var type in code.Reader.TypeDefinitions)
+                if (BaseOf(code, code.Reader.GetTypeDefinition(type).BaseType) is { } above) (heirs.TryGetValue(above, out var some) ? some : heirs[above] = []).Add(new(code, type));
         return tests;
     }
 
@@ -172,7 +173,26 @@ internal sealed class ClosedCode : IDisposable
             var method = reader.GetMethodDefinition(handle);
             var mark = method.GetCustomAttributes().FirstOrDefault(a => EngineStubs.AttributeType(reader, reader.GetCustomAttribute(a)) == ("Proofmark", "PropositionAttribute"));
             if (mark.IsNil) continue;
-            yield return new(IdOf(reader, method, mark), name, MetadataTokens.GetToken(handle), ReachOf(code, handle), CallsOf(new(code, handle)));
+            yield return new(IdOf(reader, method, mark), name, MetadataTokens.GetToken(handle), ReachOf(code, handle), CallsOf(new(code, handle)), NamesOf(new(code, method.GetDeclaringType()), reader.GetString(method.Name)));
+        }
+    }
+
+    /// <summary>프레임워크가 이 메서드를 부르는 이름들: 그 클래스와, 그것을 물려받은 클래스마다 하나. 인스턴스를 만들 수 없는 클래스의 것은 없다.</summary>
+    List<TestName> NamesOf(Node owner, string method)
+    {
+        return [.. Reached([owner], node => heirs.GetValueOrDefault(node, [])).Where(CanRun).Select(NameIn)];
+
+        // 정적 클래스는 추상이면서 봉인된 것이고, xUnit은 그 안의 테스트를 돌린다.
+        static bool CanRun(Node node) =>
+            (node.Code.Reader.GetTypeDefinition((TypeDefinitionHandle)node.Handle).Attributes & (TypeAttributes.Abstract | TypeAttributes.Sealed)) != TypeAttributes.Abstract;
+
+        TestName NameIn(Node node)
+        {
+            var (reader, handle) = (node.Code.Reader, (TypeDefinitionHandle)node.Handle);
+            var outer = handle;
+            while (reader.GetTypeDefinition(outer).GetDeclaringType() is { IsNil: false } next) outer = next;
+            var (space, full) = (reader.GetString(reader.GetTypeDefinition(outer).Namespace), NameOf(reader, handle));
+            return new(space, space.Length == 0 ? full : full[(space.Length + 1)..], method);
         }
     }
 
@@ -437,7 +457,7 @@ internal sealed class ClosedCode : IDisposable
     {
         var reader = code.Reader;
         var (all, some) = code.Fixtures ??= FixturesOf(code);
-        if (all is not null || some.ContainsKey(test) || inherited.Contains(new(code, handle)) || (reader.GetTypeDefinition(handle).Attributes & TypeAttributes.Abstract) != 0) return false;
+        if (all is not null || some.ContainsKey(test) || heirs.ContainsKey(new(code, handle)) || (reader.GetTypeDefinition(handle).Attributes & TypeAttributes.Abstract) != 0) return false;
         var method = reader.GetMethodDefinition(test);
         if (method.GetGenericParameters().Count > 0 || method.DecodeSignature(IdTypes.Instance, null).ParameterTypes.Length > 0) return false;
         for (var at = handle; ;)

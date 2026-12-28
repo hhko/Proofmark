@@ -7,7 +7,7 @@ namespace Proofmark;
 /// property를 다시 돌리는 길(#275). 싼 것부터 쓴다.
 /// <list type="bullet">
 /// <item>바로 부르기: 픽스처가 없으면 새 인스턴스로 그 메서드만 부른다(<see cref="DirectCalls"/>).</item>
-/// <item>앱을 다시 돌기: 앱의 시작점을 한 번 더 부른다. 프레임워크가 픽스처를 새로 만들고, 돌릴 property만 그 자리에서 돈다. 나머지는 본문을 부르지 않고 돌아간다.</item>
+/// <item>앱을 다시 돌기: 앱의 시작점을 한 번 더 부른다. 프레임워크가 픽스처를 새로 만들고, 돌릴 property만 그 자리에서 돈다. 필요한 테스트만 고르고(<see cref="TestFilter"/>), 더 골라진 것은 본문을 부르지 않고 돌아간다.</item>
 /// <item>혼자 돌기: 앞의 둘로 갈리지 않은 것을 앱의 정적 상태까지 새것인 데서 하나씩 돌린다(<see cref="RepeatAlone"/>).</item>
 /// </list>
 /// 어느 길이든 테스트 플랫폼을 새 프로세스로 띄우지 않는다.
@@ -52,7 +52,7 @@ internal sealed class Replays
     {
         List<string> direct = [.. ids.Where(id => calls.ContainsKey(id) && StubRun.SightOf(id) is not null)];
         foreach (var id in direct) Call(id, calls[id], limit: null);
-        if (direct.Count < ids.Count) Enter();
+        if (direct.Count < ids.Count) Enter([.. ids.Except(direct)]);
     }
 
     /// <summary>
@@ -94,7 +94,7 @@ internal sealed class Replays
         foreach (var one in inside) one.Expect(steps(one), staged: BodySwitch.IsPaired);
         ThreadPool.GetMinThreads(out var workers, out var ports);
         ThreadPool.SetMinThreads(Math.Max(workers, Math.Min(MostWaiting, workers + inside.Count)), ports);
-        Enter();
+        Enter([.. inside.Select(static one => one.Id)]);
         ThreadPool.SetMinThreads(workers, ports);
         // 프레임워크가 시간 한도로 버린 자리는 앱이 끝난 뒤에도 돌거나 차례를 기다릴 수 있다. 도는 것이 끝나기를 기다린다. 사례마다 한도가 있다.
         foreach (var one in inside) one.Stop();
@@ -142,17 +142,18 @@ internal sealed class Replays
     /// 이어 돌려서는 갈리지 않은 것을 혼자, 새 상태마다 한 코드에서 돌린다(<see cref="Repeats.Orders"/>). 준비가 받아 둔 답만 보는 property는 온 프로그램이 틀려야 실패하고, 이웃이 남긴 것이나 앞의
     /// 되풀이가 남긴 것 때문에 원래 코드에서 실패한 것은 새 상태에서 통과한다. 두 코드의 차이가 코드뿐이도록, 어느 쪽이든 이 property가 처음으로 돈다.
     /// <para>
-    /// 온 프로그램이 틀린 데서도 통과하면, 처음의 실패는 이웃이 남긴 것 때문이었다. 약한 것이다. 틀린 코드에서만 보통의 테스트나 픽스처가 도중에 끝났으면, 그것이 남긴 것 때문인지 갈리지 않는다.
+    /// 온 프로그램이 틀린 데서도 통과하면, 처음의 실패는 이웃이 남긴 것 때문이었다. 약한 것이다. 이 property의 테스트만 고르지 못해 이웃이 함께 돌았고 그 이웃이 틀린 코드에서만 도중에 끝났으면, 그것이 남긴 것 때문인지 갈리지 않는다.
     /// </para>
     /// </summary>
     public void RepeatAlone(HeldFailure one)
     {
+        var isAmong = !calls.ContainsKey(one.Id) && Selecting([one.Id]) is null;
         Strays wrong = new(Tests), original = new(Tests);
         one.Reset();
         foreach (var code in Repeats.Orders(one))
         {
             StubRun.ForgetUnowned();
-            StubRun.Strays = code == StepCode.Original ? original : wrong;
+            if (isAmong) StubRun.Strays = code == StepCode.Original ? original : wrong;
             for (var shifts = 0; !Alone(one, code); shifts++)
             {
                 one.Reset();
@@ -200,12 +201,20 @@ internal sealed class Replays
         return true;
     }
 
-    /// <summary>앱을 처음부터 한 번 더 돈다.</summary>
-    void Enter()
+    /// <summary>이 property들의 테스트만 부르는 인자. 이름으로 고를 수 없으면 null이다.</summary>
+    string[]? Selecting(IReadOnlyCollection<string> ids)
+    {
+        if (StubPlan.Current is not { Filter: { } filter } plan || main?.GetParameters().Length != 1) return null;
+        var tests = plan.Properties.Where(static p => p.Id is not null).ToLookup(static p => p.Id!, static p => p.Tests, StringComparer.Ordinal);
+        return ids.All(id => tests[id].Any(static some => some.Count > 0)) ? filter.Of([.. ids.SelectMany(id => tests[id]).SelectMany(static some => some)]) : null;
+    }
+
+    /// <summary>앱을 처음부터 한 번 더 돈다. 이 property들의 테스트만 부르고, 고를 수 없으면 처음과 똑같이 부른다.</summary>
+    void Enter(IReadOnlyCollection<string> ids)
     {
         try
         {
-            if (main?.Invoke(null, main.GetParameters().Length == 0 ? null : [Environment.GetCommandLineArgs()[1..]]) is Task task) task.GetAwaiter().GetResult();
+            if (main?.Invoke(null, main.GetParameters().Length == 0 ? null : [Selecting(ids) ?? Environment.GetCommandLineArgs()[1..]]) is Task task) task.GetAwaiter().GetResult();
         }
         catch (Exception)
         {
