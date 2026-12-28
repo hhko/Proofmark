@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
@@ -395,8 +396,7 @@ internal sealed class PropertyRun
 
         var replay = options.Replay is { } text ? FromOptions(propertyId, text) : FromEnvironment(propertyId);
         var explored = replay is null && options.Explore;
-        // 무작위로 탐색하는 property는 틀린 코드에서 구현 실행과 다른 seed로 돈다. 그래도 된다: 실패한 사례가 원래 코드에서 통과하는지 같은 호스트에서 본다.
-        var seed = replay?.Seed ?? options.Seed ?? (explored ? NewSeed() : Prop.SeedFor(propertyId));
+        var seed = replay?.Seed ?? options.Seed ?? (explored ? NewSeed(propertyId) : Prop.SeedFor(propertyId));
         return new(propertyId, seed, options.Examples, replay, explored, registered, owner, record, registered?.CodeHashOf(propertyId), registered?.CoversOf(propertyId));
     }
 
@@ -736,5 +736,16 @@ internal sealed class PropertyRun
         }
     }
 
-    static ulong NewSeed() => BinaryPrimitives.ReadUInt64LittleEndian(RandomNumberGenerator.GetBytes(8));
+    static readonly ConcurrentDictionary<(string Id, int Round), int> Explored = [];
+
+    /// <summary>
+    /// 탐색 모드의 실행이 쓸 새 seed. proofmark test 안에서는 세션의 이름과 property ID와 몇 번째 실행인지로 정한다(Q606). 구현 실행과 stub 실행이 같은 사례를 돌아야, 구현이 통과한 사례로 틀린 코드를 본다. 둘은
+    /// 다른 프로세스에서 나란히 돌아 서로에게 물을 수 없다. 세션의 이름은 명령마다 무작위이므로, 명령마다 새 사례를 찾는 것은 같다.
+    /// </summary>
+    static ulong NewSeed(string propertyId)
+    {
+        if (RunVariables.Get(ResultFormat.SessionVariable) is not { Length: > 0 } session) return BinaryPrimitives.ReadUInt64LittleEndian(RandomNumberGenerator.GetBytes(8));
+        var turn = Explored.AddOrUpdate((propertyId, Judge.Round), 0, static (_, last) => last + 1);
+        return BinaryPrimitives.ReadUInt64LittleEndian(SHA256.HashData(Encoding.UTF8.GetBytes(string.Create(CultureInfo.InvariantCulture, $"{session}\n{propertyId}\n{turn}"))));
+    }
 }

@@ -2992,7 +2992,7 @@
 
 - 참고한 결정: [Q108](engine.md#q108)
 - 이슈와 PR: [#226](https://github.com/hhko/Proofmark/issues/226), [#275](https://github.com/hhko/Proofmark/issues/275)
-- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/engine/src/Prop.cs`](../../src/engine/src/Prop.cs)
 
 [색인으로](README.md)
 
