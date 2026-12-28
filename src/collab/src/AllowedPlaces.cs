@@ -115,7 +115,7 @@ internal sealed class AllowedPlaces : IDisposable
             List<FileStream> open = [];
             try
             {
-                foreach (var file in Directory.EnumerateFiles(path, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0, IgnoreInaccessible = false }))
+                foreach (var file in Directory.EnumerateFiles(path, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0, IgnoreInaccessible = false }).Where(IsOpenable))
                     open.Add(new(file, FileMode.Open, FileAccess.Read, OperatingSystem.IsWindows() ? FileShare.Write | FileShare.Delete : FileShare.None, 1));
                 held.AddRange(open);
             }
@@ -127,6 +127,9 @@ internal sealed class AllowedPlaces : IDisposable
             }
         }
     }
+
+    /// <summary>열어도 되는 것인가. Unix의 이름 있는 파이프는 열면 상대가 올 때까지 멈춘다. 빈 파일과 가릴 수 없어 빈 것은 모두 뺀다.</summary>
+    static bool IsOpenable(string file) => OperatingSystem.IsWindows() || new FileInfo(file).Length > 0;
 
     /// <summary>베껴 둔 폴더에 그 시각(UTC의 Ticks) 뒤에 바뀐 것이 있는가. 있으면 무엇을 베꼈는지 모른다. 지운 것은 그것이 있던 폴더의 시각으로 안다.</summary>
     public bool IsWrittenSince(long time)

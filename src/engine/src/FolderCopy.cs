@@ -87,7 +87,13 @@ internal static class FolderCopy
     /// </summary>
     public static void CopyShared(string from, string to)
     {
-        using (FileStream source = new(from, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 0), target = new(to, FileMode.Create, FileAccess.Write, FileShare.None, 0))
+        if (Empty(from) is { } empty)
+        {
+            File.Create(to, 1).Dispose();
+            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(to, empty.UnixFileMode);
+            File.SetLastWriteTimeUtc(to, empty.LastWriteTimeUtc);
+        }
+        else using (FileStream source = new(from, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 0), target = new(to, FileMode.Create, FileAccess.Write, FileShare.None, 0))
         {
             if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(target.SafeFileHandle, File.GetUnixFileMode(source.SafeFileHandle));
             source.CopyTo(target, 1 << 20);
@@ -110,9 +116,16 @@ internal static class FolderCopy
         throw new IOException($"another program changed {from} while it was being copied.");
     }
 
+    /// <summary>
+    /// 빈 파일이면 그것. 빈 것은 열지 않고 베낀다: Unix의 이름 있는 파이프와 소켓도 길이가 0인데, 파이프는 열면 상대가 올 때까지 멈춘다(죽은 .NET 프로세스는 임시 폴더에 그런 파이프를 남긴다).
+    /// Windows의 링크는 가리키는 것과 관계없이 길이가 0이라 뺀다.
+    /// </summary>
+    static FileInfo? Empty(string path) => new FileInfo(path) is { Exists: true, Length: 0, LinkTarget: null } file ? file : null;
+
     static bool IsSame(string one, string other)
     {
         const int size = 1 << 20;
+        if (Empty(one) is not null) return new FileInfo(other).Length == 0;
         using FileStream a = new(one, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 0), b = new(other, FileMode.Open, FileAccess.Read, FileShare.Read, 0);
         var (left, right) = (new byte[size], new byte[size]);
         while (true)
