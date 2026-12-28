@@ -63,12 +63,12 @@ internal static class SharedFields
                     return Named(reader, Token(blob, ref at), kind == 0x11);
                 case 0x15:
                     var isValue = blob[at++] == 0x11;
-                    var constant = Named(reader, Token(blob, ref at), isValue, isGeneric: true);
-                    for (var left = StubBody.Number(blob, ref at); left > 0; left--) constant &= One(reader, blob, ref at);
-                    return constant;
+                    if (!Named(reader, Token(blob, ref at), isValue, isGeneric: true)) return false;
+                    for (var left = StubBody.Number(blob, ref at); left > 0; left--)
+                        if (!One(reader, blob, ref at)) return false;
+                    return true;
                 default:
-                    // 배열, object, 형식 매개 변수, 함수 포인터. 뒤의 바이트를 다 읽지 않으므로 바깥도 거짓이어야 한다.
-                    at = blob.Length;
+                    // 배열, object, 형식 매개 변수, 함수 포인터. 거짓이면 뒤의 바이트를 읽지 않고 끝낸다.
                     return false;
             }
         }

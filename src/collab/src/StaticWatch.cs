@@ -5,7 +5,7 @@ using System.Reflection.PortableExecutable;
 namespace Proofmark.Cli;
 
 /// <summary>
-/// 시제품: 앱의 정적 생성자가 시작과 끝을 엔진에 알리게 한다. 엔진은 앱의 정적 상태를 새로 할 때 돈 적이 있는 것만, 끝난 차례대로 다시 돌린다. 돈 적 없는 것까지 돌리면 앱이 하지
+/// 앱의 정적 생성자가 시작과 끝을 엔진에 알리게 한다. 엔진은 앱의 정적 상태를 새로 할 때 돈 적이 있는 것만, 끝난 차례대로 다시 돌린다. 돈 적 없는 것까지 돌리면 앱이 하지
 /// 않던 일(서버에 접속하기)을 하고, 차례를 모르면 아직 새로 하지 않은 형식의 옛 답을 받아 둔다.
 /// </summary>
 internal static class StaticWatch

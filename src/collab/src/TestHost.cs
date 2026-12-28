@@ -48,8 +48,7 @@ internal sealed class TestHosts : IDisposable
     readonly ConcurrentDictionary<string, ConcurrentQueue<string>> loads = [with(StringComparer.Ordinal)];
     readonly ConcurrentQueue<string> problems = [];
     readonly Task listening;
-
-    readonly Action<TestHost> arrived;
+    readonly Action<TestHost>? arrived;
 
     /// <summary>끝 표시(<see cref="SendEnd"/>)를 잇고 받는 한도(밀리초). 듣는 것이 늘 있으므로 보통 바로 끝난다. 가설이다.</summary>
     const int EndLimit = 10_000;
@@ -58,7 +57,7 @@ internal sealed class TestHosts : IDisposable
     const int SocketPathLimit = 103;
 
     /// <param name="arrived">호스트가 처음 알려 오면 부른다. 구현 실행이 아직 도는 때다.</param>
-    public TestHosts(Action<TestHost> arrived)
+    public TestHosts(Action<TestHost>? arrived = null)
     {
         this.arrived = arrived;
         listening = Listen();
@@ -167,7 +166,7 @@ internal sealed class TestHosts : IDisposable
                 var host = TestHost.Read(notice.RootElement);
                 var name = notice.RootElement.GetProperty("host").GetString()!;
                 var known = hosts.GetOrAdd(name, host);
-                if (ReferenceEquals(known, host)) arrived(host);
+                if (ReferenceEquals(known, host)) arrived?.Invoke(host);
                 foreach (var (run, assembly) in host.Runs) known.Runs.TryAdd(run, assembly);
             }
         }

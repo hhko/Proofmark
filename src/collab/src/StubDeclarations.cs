@@ -21,46 +21,33 @@ internal static class StubDeclarations
         writer.WriteEndArray();
     });
 
+    /// <summary>호스트를 죽인 property의 실패가 거부가 아닌 까닭. 엔진이 적는 값(<see cref="ResultFormat.Misfit"/>)과 겹치지 않는다.</summary>
+    public const string Crashed = "crashed";
+
     /// <summary>준비 코드가 막혀 시작하지 못한 property의 결과. 엔진은 시작하지 않은 것을 적지 못한다.</summary>
-    public static void WriteBlocked(string results, string session, Guid build, string id, string stub, int round, StubBlock block) => Save(results, session, id, ResultFormat.ResultSuffix, writer =>
+    public static void WriteBlocked(string results, string session, Guid build, string id, string stub, StubBlock block) => WriteFailed(results, session, build, id, stub, writer =>
     {
-        writer.WriteString("build", build.ToString("D"));
-        writer.WriteString("run", Guid.NewGuid().ToString("D"));
-        writer.WriteString("session", session);
-        writer.WriteString("stub", stub);
-        if (round != 0) writer.WriteNumber("round", round);
-        writer.WriteString("id", id);
-        writer.WriteString("outcome", "failed");
         writer.WriteString("blocked", "(in setup code that runs before the property) " + block.What);
         if (block.Place is not null) writer.WriteString("allow", block.Place);
-        writer.WriteBoolean("looked", true);
     });
 
-    /// <summary>
-    /// 도는 동안 실행에 쓰이는 파일(<paramref name="file"/>)이 바뀐 실행을 버린다. 엔진이 적은 결과는 그대로 두고, 읽는 쪽이 이것을 앞에 둔다.
-    /// </summary>
-    public static void WriteChanged(string results, string session, Guid build, string id, string stub, int round, string file) => Save(results, session, id, ResultFormat.ResultSuffix, writer =>
+    /// <summary>도는 동안 실행에 쓰이는 파일(<paramref name="file"/>)이 바뀐 실행의 결과. 그 호스트가 적은 것은 쓰지 않는다.</summary>
+    public static void WriteChanged(string results, string session, Guid build, string id, string stub, string file) =>
+        WriteFailed(results, session, build, id, stub, writer => writer.WriteString("changed", file));
+
+    /// <summary>호스트를 죽여서 빼고 돌린 property의 결과. 죽은 호스트는 적지 못한다.</summary>
+    public static void WriteCrashed(string results, string session, Guid build, string id, string stub) =>
+        WriteFailed(results, session, build, id, stub, static writer => writer.WriteString(ResultFormat.Misfit, Crashed));
+
+    static void WriteFailed(string results, string session, Guid build, string id, string stub, Action<Utf8JsonWriter> why) => Save(results, session, id, ResultFormat.ResultSuffix, writer =>
     {
         writer.WriteString("build", build.ToString("D"));
         writer.WriteString("run", Guid.NewGuid().ToString("D"));
         writer.WriteString("session", session);
         writer.WriteString("stub", stub);
-        if (round != 0) writer.WriteNumber("round", round);
         writer.WriteString("id", id);
         writer.WriteString("outcome", "failed");
-        writer.WriteString("changed", file);
-    });
-
-    /// <summary>견주는 실행에서 시작하지도 못한 property. 끝나지 않은 것으로 읽힌다.</summary>
-    public static void WriteMissing(string results, string session, Guid build, string id, string stub, int round) => Save(results, session, id, ResultFormat.ResultSuffix, writer =>
-    {
-        writer.WriteString("build", build.ToString("D"));
-        writer.WriteString("run", Guid.NewGuid().ToString("D"));
-        writer.WriteString("session", session);
-        writer.WriteString("stub", stub);
-        if (round != 0) writer.WriteNumber("round", round);
-        writer.WriteString("id", id);
-        writer.WriteString("outcome", "started");
+        why(writer);
     });
 
     /// <summary>빈 이름을 찾아 옮기는 동안. 두 앱(대상 프레임워크마다 하나)이 같은 ID를 함께 적으면 같은 이름을 고른다. 이 이름의 파일은 stub을 돌리는 동안 이 프로세스만 쓴다.</summary>

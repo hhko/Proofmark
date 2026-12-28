@@ -52,6 +52,9 @@ internal static class ResultFormat
     /// <inheritdoc cref="RunningSize"/>
     public const byte RunningNow = 1, RunningDone = 2;
 
+    /// <summary>첫 자리 안에서, 지금까지 시작하고 끝낸 property의 수(8바이트, 작은 자리부터)가 있는 곳. CLI는 이것이 늘지 않은 시간으로 호스트가 멈췄는지 본다.</summary>
+    public const int RunningCount = 8;
+
     /// <summary>
     /// 결과 파일의 멤버. compared는 이 실패를 같은 호스트에서 원래 코드와 견주어 가렸다는 뜻이고, 그것이 없는 stub의 실패는 거부로 세지 않는다. runs는 한 프로세스에서 그 property가 몇 번
     /// 돌았는가다(테스트 프레임워크의 되풀이, 인자가 있는 테스트 클래스). 한 번이면 적지 않는다.

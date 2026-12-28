@@ -39,7 +39,6 @@ internal static class Neighbours
     /// <summary>이 컴퓨터나 컨테이너에 남은 메모리. .NET은 쓰레기를 모을 때 다시 읽는다.</summary>
     public static long Free()
     {
-        if (long.TryParse(Environment.GetEnvironmentVariable("PM_AVAILABLE"), out var given)) return given << 20;
         GC.Collect(0, GCCollectionMode.Forced, blocking: true);
         var now = GC.GetGCMemoryInfo(GCKind.Any);
         return now.TotalAvailableMemoryBytes - now.MemoryLoadBytes;

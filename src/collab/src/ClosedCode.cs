@@ -701,7 +701,10 @@ internal sealed class ClosedCode : IDisposable
         var member = reader.GetMemberReference((MemberReferenceHandle)handle);
         if (ParentOf(reader, member) is not { } parent || Find(reader, parent) is not var (other, type)) return false;
         var name = reader.GetString(member.Name);
-        return other.GetTypeDefinition(type).GetFields().Select(other.GetFieldDefinition).FirstOrDefault(f => other.StringComparer.Equals(f.Name, name)) is { Name.IsNil: false } field && SharedFields.IsShared(other, field, Find);
+        foreach (var field in other.GetTypeDefinition(type).GetFields().Select(other.GetFieldDefinition))
+            if (other.StringComparer.Equals(field.Name, name)) return SharedFields.IsShared(other, field, Find);
+        // 기반 형식이 물려준 것이다. 찾아가지 않고 바뀐다고 본다.
+        return true;
     }
 
     /// <summary>우리가 보는 어셈블리의 형식이면 그 정의.</summary>

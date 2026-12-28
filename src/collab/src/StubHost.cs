@@ -15,6 +15,7 @@ internal sealed class StubHost : IDisposable
     readonly NamedPipeServerStream gate;
     readonly Task connected;
     readonly Queue<string> output = [];
+    ProcessPriorityClass? before;
     bool disposed;
 
     StubHost(ProcessStartInfo info, NamedPipeServerStream gate)
@@ -31,7 +32,7 @@ internal sealed class StubHost : IDisposable
     }
 
     /// <summary>
-    /// 사용자의 테스트가 도는 동안에는 남는 CPU만 쓴다. Linux와 macOS에서는 한 번 낮춘 것을 권한 없이 되돌리지 못한다. 그때는 끝까지 낮은 채로 돈다.
+    /// 사용자의 테스트가 도는 동안에는 남는 CPU만 쓴다. 낮추기 전의 것으로 되돌리지만, Linux와 macOS에서는 한 번 낮춘 것을 권한 없이 되돌리지 못한다. 그때는 끝까지 낮은 채로 돈다.
     /// </summary>
     public bool IsLow
     {
@@ -39,7 +40,8 @@ internal sealed class StubHost : IDisposable
         {
             try
             {
-                process.PriorityClass = value ? ProcessPriorityClass.BelowNormal : ProcessPriorityClass.Normal;
+                if (!value) process.PriorityClass = before ?? process.PriorityClass;
+                else if (process.PriorityClass is not ProcessPriorityClass.Idle and var was) (before, process.PriorityClass) = (was, ProcessPriorityClass.BelowNormal);
             }
             catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception)
             {
@@ -140,22 +142,52 @@ internal sealed class StubHost : IDisposable
         }
     }
 
-    /// <summary>프로세스가 끝나면 끝난다.</summary>
-    public Task Exited => field ??= process.WaitForExitAsync();
-
     /// <summary>복제에 주는 시간. 서버의 잠금에 걸려 끝나지 않는 것을 끊으려는 것이고, 큰 DB를 더 기다릴지는 재 본 적이 없다. 가설이다.</summary>
     static readonly TimeSpan MostPaused = TimeSpan.FromMinutes(10);
 
-    /// <summary>끝날 때까지 기다린다. 한도를 넘기면 끊고 null, 아니면 종료 코드. <paramref name="paused"/>인 동안은 한도에 들지 않는다.</summary>
-    public int? Wait(TimeSpan limit, Func<bool> paused)
+    /// <summary>나아갔는지 보는 간격. 끝나는 것은 바로 안다.</summary>
+    static readonly TimeSpan Glance = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>끝난 뒤에 출력의 남은 줄을 기다리는 한도. 테스트가 띄운 프로세스가 출력을 물려받고 남아 있으면 끝나지 않는다.</summary>
+    static readonly TimeSpan OutputLimit = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// 끝날 때까지 기다린다. <paramref name="limit"/> 동안 <paramref name="progress"/>가 달라지지 않으면 끊고 null, 아니면 종료 코드. <paramref name="paused"/>인 동안은 한도에 들지 않는다.
+    /// </summary>
+    public int? Wait(TimeSpan limit, Func<long> progress, Func<bool> paused)
     {
-        var ended = process.WaitForExit(limit);
-        // 한도를 다 쓴 때에만 묻는다. 그 전에 베낀 시간은 남은 한도에서 뺀 것이므로, 베끼기가 끝나면 한도를 처음부터 준다.
-        for (var clock = Stopwatch.StartNew(); !ended && clock.Elapsed < MostPaused && paused();)
-            if (process.WaitForExit(TimeSpan.FromSeconds(1)) || (!paused() && process.WaitForExit(limit))) ended = true;
-        if (!ended) process.Kill(entireProcessTree: true);
-        process.WaitForExit();
-        return ended ? process.ExitCode : null;
+        var (seen, clock, pause) = (progress(), Stopwatch.StartNew(), new Stopwatch());
+        while (!process.WaitForExit(Glance))
+        {
+            if (progress() is var now && now != seen)
+            {
+                seen = now;
+                clock.Restart();
+            }
+            else if (clock.Elapsed < limit)
+            {
+            }
+            else if (pause.Elapsed < MostPaused && paused())
+            {
+                // 한도를 다 쓴 때에만 묻는다.
+                pause.Start();
+            }
+            else if (pause.IsRunning)
+            {
+                // 베끼기가 끝났다. 앞에서 베낀 시간이 한도에서 빠졌으므로 처음부터 준다.
+                pause.Stop();
+                clock.Restart();
+            }
+            else
+            {
+                Stop();
+                process.WaitForExitAsync().Wait(OutputLimit);
+                return null;
+            }
+        }
+
+        process.WaitForExitAsync().Wait(OutputLimit);
+        return process.ExitCode;
     }
 
     void Keep(object sender, DataReceivedEventArgs line)
@@ -174,8 +206,8 @@ internal sealed class StubHost : IDisposable
         disposed = true;
         if (!process.HasExited)
         {
-            process.Kill(entireProcessTree: true);
-            process.WaitForExit();
+            Stop();
+            process.WaitForExitAsync().Wait(OutputLimit);
         }
 
         process.Dispose();

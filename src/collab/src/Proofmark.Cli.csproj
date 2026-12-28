@@ -15,8 +15,6 @@
     <Description>Command-line tool for Proofmark: runs your tests, checks that each property rejects wrong code, and exits 0 when every property is proven.</Description>
     <PackageTags>property-based-testing;testing;tdd;dotnet-tool</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <!-- 불러온 어셈블리의 메타데이터를 메모리에서 읽는다(Assembly.TryGetRawMetadata). -->
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
