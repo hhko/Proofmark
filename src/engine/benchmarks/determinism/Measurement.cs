@@ -229,7 +229,7 @@ public static class Measurement
         return text.ToString();
     }
 
-    /// <summary>그 seed의 결과 폴더로 측정 세션의 CLI 리포트를 만든다. 세션을 손으로 정하므로 proofmark test가 제 세션에 내리는 판정(HarnessEntry.Judge, Q507)을 받는다. 관문을 끄므로 red 기록이 필요 없다. 표준 오류는 경로를 담으므로 버린다.</summary>
+    /// <summary>그 seed의 결과 폴더로 측정 세션의 CLI 리포트를 만든다. 세션을 손으로 정하므로 proofmark test가 제 세션에 내리는 판정(HarnessEntry.Judge, Q507)을 받는다. 관문을 끄므로 stub 실행이 필요 없다. 표준 오류는 경로를 담으므로 버린다.</summary>
     static string Report(string folder, ulong seed)
     {
         using var stdout = new StringWriter(CultureInfo.InvariantCulture);

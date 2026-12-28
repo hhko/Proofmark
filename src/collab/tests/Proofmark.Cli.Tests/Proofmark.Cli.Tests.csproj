@@ -16,5 +16,29 @@
     <ProjectReference Include="../../../engine/gen/Proofmark.Generators.csproj" ReferenceOutputAssembly="true" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
     <Compile Include="../../../engine/tests/Proofmark.Tests/Sample.cs" Link="Sample.cs" />
+    <!--
+      테스트 플랫폼의 통계 전송을 등록하지 않는다. 몇 테스트(KeptResultsTests 등)는 이 프로세스 안에서 stub 실행을 흉내 내고, 그동안 엔진은 이 프로세스가 바깥으로
+      잇는 것을 모두 막는다. 전송이 그때와 겹치면 그 property가 blocked로 끝난다. 환경 변수로 끄면 그것을 정한 컴퓨터에서만 통과하므로 빌드에서 뺀다.
+      값은 Microsoft.Testing.Extensions.Telemetry.props가 더하는 항목의 이름이다. 빠졌는지는 KeptResultsTests가 본다.
+    -->
+    <TestingPlatformBuilderHook Remove="98058041-B5B6-4A75-9834-58E6DF796A22" />
+  </ItemGroup>
+  <!--
+    테스트가 만들어 빌드하는 앱(NUnit, TUnit, 일반 호스트)의 패키지와 그 의존 패키지. 그 앱들은 NuGet 캐시에서만 복원하므로, 이 프로젝트를 복원할 때 캐시에 받아 둔다. 적지 않으면 전에 받아 둔 컴퓨터에서만
+    통과한다. xUnit의 것은 저장소의 다른 프로젝트가 참조해 받는다. 참조(PackageReference)로 적지 않는 까닭: 이 프로젝트는 이것들을 쓰지 않고, 적으면 이 프로젝트의 패키지 버전까지 함께 정해진다.
+    앱의 버전을 바꾸면 여기도 바꾼다. 빠뜨리면 깨끗한 캐시(CI)에서 그 앱의 복원이 빠진 패키지의 이름을 대고 실패한다.
+  -->
+  <ItemGroup>
+    <PackageDownload Include="NUnit" Version="[4.6.1]" />
+    <PackageDownload Include="NUnit3TestAdapter" Version="[6.4.0]" />
+    <PackageDownload Include="TUnit;TUnit.Assertions;TUnit.Core;TUnit.Engine" Version="[1.90.3]" />
+    <PackageDownload Include="Microsoft.Testing.Platform;Microsoft.Testing.Platform.MSBuild;Microsoft.Testing.Extensions.Telemetry;Microsoft.Testing.Extensions.TrxReport;Microsoft.Testing.Extensions.TrxReport.Abstractions;Microsoft.Testing.Extensions.VSTestBridge" Version="[2.5.3]" />
+    <PackageDownload Include="Microsoft.Testing.Extensions.CodeCoverage;Microsoft.TestPlatform.AdapterUtilities" Version="[18.12.0]" />
+    <PackageDownload Include="Microsoft.TestPlatform.ObjectModel" Version="[18.10.2]" />
+    <PackageDownload Include="Microsoft.ApplicationInsights" Version="[2.23.0]" />
+    <PackageDownload Include="Microsoft.DiaSymReader" Version="[2.2.10]" />
+    <PackageDownload Include="Microsoft.Extensions.DependencyModel" Version="[8.0.2];[10.0.10]" />
+    <PackageDownload Include="Mono.Cecil" Version="[0.11.6]" />
+    <PackageDownload Include="Microsoft.Extensions.Hosting;Microsoft.Extensions.Configuration;Microsoft.Extensions.Configuration.Binder;Microsoft.Extensions.Configuration.CommandLine;Microsoft.Extensions.Configuration.EnvironmentVariables;Microsoft.Extensions.Configuration.FileExtensions;Microsoft.Extensions.Configuration.Json;Microsoft.Extensions.Configuration.UserSecrets;Microsoft.Extensions.DependencyInjection;Microsoft.Extensions.Diagnostics;Microsoft.Extensions.FileProviders.Physical;Microsoft.Extensions.FileSystemGlobbing;Microsoft.Extensions.Logging;Microsoft.Extensions.Logging.Configuration;Microsoft.Extensions.Logging.Console;Microsoft.Extensions.Logging.Debug;Microsoft.Extensions.Logging.EventLog;Microsoft.Extensions.Logging.EventSource;Microsoft.Extensions.Options.ConfigurationExtensions;System.Diagnostics.EventLog" Version="[11.0.0]" />
   </ItemGroup>
 </Project>

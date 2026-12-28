@@ -21,6 +21,9 @@ namespace Proofmark.Cli.Tests;
 /// <item>한 빌드에서 통과하고 다른 빌드에서 돌지 않은 property는 not-run이다. 불러온 빌드는 모두 판정하기 때문이다.</item>
 /// <item>불러오기만 한 프로세스(재시도를 부리는 부모 프로세스 등)는 같은 빌드의 다른 프로세스가 낸 결과를 무효로 하지 않는다.</item>
 /// </list>
+/// 증명됨은 이번 세션의 stub 실행이 그 빌드의 stub을 모두 단언으로 거부했을 때만이다(#226). 작업대의 판정(<see cref="Judge"/>)은 proofmark test가 하듯 판정
+/// 바로 앞에서, 이번 세션에 구현이 불러온 빌드마다 stub "default"를 적고 그 stub 실행에서 모든 property를 단언으로 실패시킨다. 그래서 여기서 보는 파일은
+/// 구현 실행의 파일이고, stub 실행의 파일은 RejectionTests가 본다. --project는 받지만 읽지도 쓰지도 않는다.
 /// 환경 변수와 AppContext를 바꾸므로 병렬로 돌리지 않는다.
 /// </summary>
 [TestClass]
@@ -170,37 +173,85 @@ public sealed class KeptResultsTests
         }
     }
 
+    /// <summary>
+    /// 이 프로세스의 테스트 플랫폼은 통계를 보내지 않는다(프로젝트 파일이 그 확장을 뺀다). 보내면 <see cref="RejectStubs"/>가 도는 동안 엔진이 그 연결을 막아, 관계없는
+    /// property가 blocked로 끝날 수 있다. 환경 변수로 껐는지와 관계없이, 확장이 등록됐으면 그 어셈블리가 이미 불려 있다.
+    /// </summary>
+    [TestMethod]
+    public void Test_platform_sends_no_telemetry_from_this_process()
+    {
+        const string extension = "Microsoft.Testing.Extensions.Telemetry";
+        Assert.IsTrue(File.Exists(Path.Combine(AppContext.BaseDirectory, extension + ".dll")), "Precondition: the package still brings the extension under this name.");
+        Assert.IsFalse(AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetName().Name == extension));
+    }
+
+    /// <summary>판정 앞에서 stub을 거부할 빌드들(<see cref="InProject"/>가 정한다).</summary>
+    static IReadOnlyList<Build> proving = [];
+
+    /// <summary>
+    /// 이번 세션(<see cref="This"/>)을 판정한다. stub 실행은 돌지 않으므로 통과는 증명 아님이다. 증명됨을 기대하지 않는 테스트(failed, not-run, 65)가 쓴다.
+    /// 그 테스트들은 stub과 무관하므로, stub을 적는 길(<see cref="HarnessEntry.DeclareStubs"/>)이 아직 없어도 제 동작을 그대로 본다.
+    /// </summary>
     static CliRun Judge(string results, string project, params string[] flags) =>
         Harness.Judge(["--results", results, "--session", This, "--project", project, .. flags]);
 
-    /// <summary>결과 폴더와, 주어진 빌드마다 모든 property의 red 기록이 있는 테스트 프로젝트. red는 저마다 다른 폴더에서 얻는다.</summary>
-    static void InProject(Action<string, string> action, params Build[] recorded)
+    /// <summary>먼저 stub 실행을 돌고(<see cref="RejectStubs"/>) 판정한다. 증명됨을 기대하는 테스트가 쓴다.</summary>
+    static CliRun JudgeRejecting(string results, string project, params string[] flags)
+    {
+        RejectStubs(results);
+        return Judge(results, project, flags);
+    }
+
+    /// <summary>
+    /// proofmark test가 구현을 돌린 뒤 하는 일: 이번 세션에 구현이 불러온 빌드 가운데 <see cref="proving"/>에 있는 것마다 stub "default"를 적고, 그 빌드의
+    /// stub 실행에서 모든 property를 단언으로 실패시킨다. 망가지거나 잠긴(다른 세션의) 목록은 건너뛴다(그 판정은 테스트가 본다).
+    /// </summary>
+    static void RejectStubs(string results)
+    {
+        HashSet<Guid> loaded = [];
+        foreach (var file in Directory.GetFiles(results, "*" + ResultFormat.ListSuffix))
+        {
+            try
+            {
+                using var list = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(file));
+                var root = list.RootElement;
+                if (root.TryGetProperty("session", out var session) && session.GetString() == This && !root.TryGetProperty("stub", out _))
+                    loaded.Add(Guid.Parse(root.GetProperty("build").GetString()!));
+            }
+            catch (Exception e) when (e is IOException or System.Text.Json.JsonException or InvalidOperationException or KeyNotFoundException or FormatException or ArgumentNullException)
+            {
+            }
+        }
+
+        foreach (var build in proving.Where(b => loaded.Contains(b.Mvid)))
+        {
+            WithVariable(SessionVariable, This, () =>
+            {
+                DeclareStubs(results, build, EngineStubs.Default);
+                Dictionary<string, Exception?> outcomes = null!;
+                With((_, _, _) => Assert.Fail("refuted by the stub"), () => outcomes = build.RunStubInto(results, EngineStubs.Default));
+                foreach (var (id, outcome) in outcomes) Assert.IsInstanceOfType<PropertyFailedException>(outcome, $"Precondition: {id} fails on the stub.");
+            });
+        }
+    }
+
+    /// <summary>
+    /// 결과 폴더와 테스트 프로젝트 폴더. 판정 앞에서 <paramref name="proven"/>(없으면 <see cref="Net"/>과 <see cref="Windows"/>)의 stub을 거부한다. 거부는 빌드마다이므로(#203) 예전에 한 red 기록이 같은 본문의 두 빌드를 증명하던 자리에서 두 빌드 모두 stub 실행을 돈다. 예전에는 빌드마다 red를 기록한
+    /// 프로젝트였다. 이제 --project는 아무것도 읽거나 쓰지 않지만 받기는 하므로 그대로 준다.
+    /// </summary>
+    static void InProject(Action<string, string> action, params Build[] proven)
     {
         var results = NewDirectory();
         var project = Directory.CreateTempSubdirectory("proofmark-project-");
+        var saved = proving;
+        proving = proven.Length > 0 ? proven : [Net, Windows];
         try
         {
-            foreach (var build in recorded.Length > 0 ? recorded : [Net])
-            {
-                var scratch = NewDirectory();
-                try
-                {
-                    using var process = Load(build, scratch.FullName);
-                    foreach (var id in build.Ids) Go(process, scratch.FullName, "fails", id);
-                    var red = Judge(scratch.FullName, project.FullName, "--record");
-                    Assert.AreEqual(1, red.ExitCode, "Precondition: the red is recorded.\n" + red.Stdout + red.Stderr);
-                    Assert.Contains("wrote ", red.Stderr, "Precondition: the red is recorded.");
-                }
-                finally
-                {
-                    Delete(scratch);
-                }
-            }
-
             action(results.FullName, project.FullName);
         }
         finally
         {
+            proving = saved;
             Delete(results);
             Delete(project);
         }
@@ -276,7 +327,7 @@ public sealed class KeptResultsTests
         using var later = Load(Net, results);
         Go(later, results, "passes", Q);
 
-        var run = Judge(results, project);
+        var run = JudgeRejecting(results, project);
 
         AssertVerdict(run, P, Expected(how), $"P {how}; the later process ran only Q.");
         Assert.AreEqual(Proven, run.Verdict(Q), run.Stdout);
@@ -304,17 +355,14 @@ public sealed class KeptResultsTests
 
     /// <summary>
     /// 앞 프로세스가 남긴 실패를 리포트가 실패로 싣고 요약에도 실패로 센다. 뒤의 프로세스는 Q만 돌렸다. 앞의 것이 옛 빌드였어도 같다. 판정의 단위는
-    /// 빌드이므로, 옛 빌드가 싣고 돌리지 않은 Q는 지금 빌드에서 통과했어도 not-run이다(Q491). --record는
-    /// 옛 본문의 실패를 지금 본문의 red로 적지 않는다. 그러면 그 사이에 약하게 고친 본문이 다음 세션에서 증명됨이 된다.
-    /// RedRecordTests.Failure_outside_this_run_is_not_recorded는 앞 세션의 실패를 보고, 여기서는 같은 세션의 실패를 본다.
+    /// 빌드이므로, 옛 빌드가 싣고 돌리지 않은 Q는 지금 빌드에서 통과하고 그 stub을 거부했어도 not-run이다(Q491).
+    /// #226으로 바뀐 것: 예전에는 --record가 옛 본문의 실패를 지금 본문의 red로 적지 않는지도 보았다. 이제 아무것도 적지 않으므로 그 단계가 없다.
     /// </summary>
     [TestMethod]
     [DataRow(true, DisplayName = "earlier process of the same build")]
     [DataRow(false, DisplayName = "earlier process of an older build")]
-    public void Failure_of_an_earlier_process_is_reported_and_proves_no_other_body(bool sameBuild)
+    public void Failure_of_an_earlier_process_is_reported(bool sameBuild)
     {
-        const string Next = "ci-1235-1";
-        using var onlyQ = Build.Of([Controlled(Q)], "Kept.Tests", "records the red of Q");
         using var other = Build.Of([Controlled(P, 5), Controlled(Q)], "Kept.Tests", "another body of P");
         InProject((results, project) =>
         {
@@ -323,18 +371,12 @@ public sealed class KeptResultsTests
             using var later = Load(now, results);
             Go(later, results, "passes", Q);
 
-            var run = Judge(results, project, "--record");
+            var run = JudgeRejecting(results, project);
 
             AssertVerdict(run, P, ("failed", 1), "P failed in the earlier process; the later one ran only Q.");
             Assert.AreEqual(sameBuild ? Proven : NotRun, run.Verdict(Q), run.Stdout);
             Assert.Contains(" 1 failed,", run.Stderr);
-            if (sameBuild) return;
-
-            using var green = Load(other, results, Next);
-            foreach (var id in other.Ids) Go(green, results, "passes", id, Next);
-            var next = Harness.Judge("--results", results, "--session", Next, "--project", project);
-            AssertVerdict(next, P, (NotProven, 2), "The body that passes now was never refuted.");
-        }, onlyQ);
+        }, Net, other);
     }
 
     // ---- 4. 시작하고 끝나지 않은 실행 ----
@@ -418,7 +460,7 @@ public sealed class KeptResultsTests
         var next = Next(first, results, where);
         foreach (var id in Net.Ids) Go(next, results, "passes", id);
 
-        var run = Judge(results, project);
+        var run = JudgeRejecting(results, project);
 
         foreach (var id in Net.Ids) AssertVerdict(run, id, (Proven, 0), $"{id} passes twice, the second time in {where}.");
         CollectionAssert.AreEqual((string[])[P, Q], run.Ids, run.Stdout);
@@ -441,7 +483,7 @@ public sealed class KeptResultsTests
         using var tests = passing ? Load(Net, results) : null;
         foreach (var id in tests?.Ids ?? []) Go(tests!, results, "passes", id);
 
-        var run = Judge(results, project);
+        var run = JudgeRejecting(results, project);
 
         CollectionAssert.AreEqual(passing ? (string[])[Ignored, P, Q] : [Ignored], run.Ids, run.Stdout + run.Stderr);
         AssertVerdict(run, Ignored, (NotRun, 2), "Ignored.Tests was loaded and none of its properties started.");
@@ -463,7 +505,7 @@ public sealed class KeptResultsTests
         foreach (var id in Net.Ids) Go(tests, results, "passes", id);
         using var last = after ? Load(Net, results) : null;
 
-        var run = Judge(results, project);
+        var run = JudgeRejecting(results, project);
 
         foreach (var id in Net.Ids) AssertVerdict(run, id, (Proven, 0), id);
     });
@@ -554,7 +596,7 @@ public sealed class KeptResultsTests
                 foreach (var id in build.Ids) Go(process, results, id == failing ? "fails" : "passes", id);
             }
 
-            var run = Judge(results, project);
+            var run = JudgeRejecting(results, project);
 
             CollectionAssert.AreEqual((string[])[OnlyNet, OnlyWindows, P], run.Ids, run.Stdout + run.Stderr);
             foreach (var id in run.Ids) AssertVerdict(run, id, (id == failing ? "failed" : Proven, failing is null ? 0 : 1), id);
@@ -562,11 +604,12 @@ public sealed class KeptResultsTests
     }
 
     /// <summary>
-    /// 같은 ID의 본문과 [Covers]가 빌드마다 다르다(본문 안의 #if). red 기록은 한쪽 본문의 것뿐이다. 둘 다 통과해도 기록이 없는 쪽이 나쁘므로 증명
-    /// 아님이고 2다. 어느 빌드가 먼저 돌았든 리포트의 바이트가 같다.
+    /// 같은 ID의 본문과 [Covers]가 빌드마다 다르다(본문 안의 #if). stub을 거부한 것은 한쪽 빌드뿐이다(다른 빌드에는 stub 실행이 없다). 둘 다 통과해도
+    /// 거부하지 않은 쪽이 나쁘므로 증명 아님이고 2다. 어느 빌드가 먼저 돌았든 리포트의 바이트가 같다. #226으로 바뀐 것: 예전에는 red 기록이 한쪽
+    /// 본문의 것뿐이라 "red": "outdated"였다. 이제 거부는 빌드마다 센다(#203).
     /// </summary>
     [TestMethod]
-    public void Build_whose_body_has_no_red_makes_the_property_not_proven()
+    public void Build_without_rejected_stubs_makes_the_property_not_proven()
     {
         using var net = Build.Of([Controlled(P, 0, "req~net~1")], "Kept.Tests", "net11.0");
         using var windows = Build.Of([Controlled(P, 5, "req~windows~1")], "Kept.Tests", "net11.0-windows");
@@ -578,45 +621,17 @@ public sealed class KeptResultsTests
                 Restore(results, []);
                 using var a = Start(first, results, "passes");
                 using var b = Start(second, results, "passes");
-                runs.Add(Judge(results, project));
+                runs.Add(JudgeRejecting(results, project));
             }
 
             foreach (var run in runs)
             {
-                AssertVerdict(run, P, (NotProven, 2), "Only one of the two bodies has a red record.");
-                Assert.AreEqual("outdated", run.Entry(P).GetProperty("red").GetString(), run.Stdout);
+                Assert.AreEqual((1, 1), RejectionTests.Counts(run, P), "Precondition: the build with a stub rejected it.\n" + run.Stdout);
+                AssertVerdict(run, P, (NotProven, 2), "Only one of the two builds rejected its stubs.");
+                Assert.IsFalse(run.Entry(P).TryGetProperty("red", out _), run.Stdout);
                 Assert.AreEqual(runs[0].Stdout, run.Stdout);
             }
         }, net);
-    }
-
-    /// <summary>두 빌드가 다른 본문으로 함께 반증되면, 어느 빌드가 먼저 돌았든 리포트와 red 기록의 바이트가 같다.</summary>
-    [TestMethod]
-    public void Record_of_two_refuted_builds_does_not_depend_on_their_order()
-    {
-        using var net = Build.Of([Controlled(P)], "Kept.Tests", "net11.0");
-        using var windows = Build.Of([Controlled(P, 5)], "Kept.Tests", "net11.0-windows");
-        List<(string Report, string Record)> seen = [];
-        foreach (var (first, second) in ((Build, Build)[])[(net, windows), (windows, net)])
-        {
-            var results = NewDirectory();
-            var project = Directory.CreateTempSubdirectory("proofmark-project-");
-            try
-            {
-                using var a = Start(first, results.FullName, "fails");
-                using var b = Start(second, results.FullName, "fails");
-                var run = Judge(results.FullName, project.FullName, "--record");
-                AssertVerdict(run, P, ("failed", 1), "Both builds fail.");
-                seen.Add((run.Stdout, File.ReadAllText(Directory.GetFiles(Path.Combine(project.FullName, ".proofmark", "red")).Single())));
-            }
-            finally
-            {
-                Delete(results);
-                Delete(project);
-            }
-        }
-
-        Assert.AreEqual(seen[0], seen[1]);
     }
 
     /// <summary>한 빌드의 통과가 낡은 재현 토큰으로 얻은 것이면 남은 작업이다. 다른 빌드의 깨끗한 통과가 그것을 가리지 않는다.</summary>
@@ -631,10 +646,11 @@ public sealed class KeptResultsTests
             foreach (var id in build.Ids) Go(process, results, "passes", id);
         }
 
-        Assert.AreEqual(0, Judge(results, project).ExitCode, "Precondition: both builds are proven.");
+        var passes = Directory.GetFiles(results, "*.result.json");
+        Assert.AreEqual(0, JudgeRejecting(results, project).ExitCode, "Precondition: both builds are proven.");
         var stale = (stalesNet ? Net : Windows).Mvid.ToString("D");
         var marked = 0;
-        foreach (var file in Directory.GetFiles(results, "*.result.json"))
+        foreach (var file in passes)
         {
             var text = File.ReadAllText(file);
             if (!text.Contains(stale, StringComparison.Ordinal) || !text.Contains($"\"{P}\"", StringComparison.Ordinal)) continue;
@@ -643,7 +659,7 @@ public sealed class KeptResultsTests
         }
 
         Assert.AreEqual(1, marked, "One result file holds the pass of that build.");
-        var run = Judge(results, project);
+        var run = JudgeRejecting(results, project);
         Assert.AreEqual(2, run.ExitCode, run.Stdout + run.Stderr);
         Assert.IsTrue(run.Entry(P).TryGetProperty("stale", out _), run.Stdout);
     });
@@ -662,7 +678,7 @@ public sealed class KeptResultsTests
         Go(b, results, "passes", Q);
         Go(a, results, "passes", Q);
 
-        var run = Judge(results, project);
+        var run = JudgeRejecting(results, project);
 
         foreach (var id in Net.Ids) AssertVerdict(run, id, (Proven, 0), $"{id} passed in both processes.");
     });
@@ -733,7 +749,7 @@ public sealed class KeptResultsTests
                 using var tests = Load(Net, results);
                 foreach (var id in Net.Ids) Go(tests, results, "passes", id);
 
-                var run = Judge(results, project);
+                var run = JudgeRejecting(results, project);
 
                 CollectionAssert.AreEqual((string[])[P, Q], run.Ids, run.Stdout);
                 foreach (var id in Net.Ids) AssertVerdict(run, id, (Proven, 0), $"{(build == Net ? "the same build" : "an older build")} {how} in the earlier session.");
@@ -761,7 +777,7 @@ public sealed class KeptResultsTests
 
             var files = Snapshot(results);
             File.WriteAllBytes(Path.Combine(results, files[0].Name + "." + Guid.NewGuid().ToString("N") + ".tmp"), files[0].Bytes[..(files[0].Bytes.Length / 2)]);
-            var whole = Judge(results, project);
+            var whole = JudgeRejecting(results, project);
             Assert.AreEqual(0, whole.ExitCode, "Precondition: the whole session is proven.\n" + whole.Stdout + whole.Stderr);
 
             List<string> wrong = [];
@@ -770,7 +786,7 @@ public sealed class KeptResultsTests
                 foreach (var (damage, left) in ((string, byte[]?)[])[("missing", null), ("cut in half", bytes[..(bytes.Length / 2)]), ("empty", [])])
                 {
                     Restore(results, left is null ? [.. files.Where(f => f.Name != name)] : [.. files.Where(f => f.Name != name), (name, left)]);
-                    if (Judge(results, project) is { ExitCode: 0 } run) wrong.Add($"{name} {damage}: {string.Join(", ", run.Ids)}");
+                    if (JudgeRejecting(results, project) is { ExitCode: 0 } run) wrong.Add($"{name} {damage}: {string.Join(", ", run.Ids)}");
                 }
             }
 
@@ -808,7 +824,7 @@ public sealed class KeptResultsTests
     {
         var earlier = LeaveEarlierSessions(results);
         RunThisSession(results);
-        var whole = Judge(results, project);
+        var whole = JudgeRejecting(results, project);
         Assert.AreEqual(0, whole.ExitCode, "Precondition: this session is proven.\n" + whole.Stdout + whole.Stderr);
         foreach (var (name, bytes) in earlier)
         {
@@ -817,7 +833,7 @@ public sealed class KeptResultsTests
             File.WriteAllBytes(path, damage switch { "cut in half" => bytes[..(bytes.Length / 2)], "empty" => [], _ => Encoding.UTF8.GetBytes("<<<<<<< HEAD") });
         }
 
-        var run = Judge(results, project);
+        var run = JudgeRejecting(results, project);
 
         Assert.AreEqual(0, run.ExitCode, run.Stdout + run.Stderr);
         Assert.AreEqual(whole.Stdout, run.Stdout);
@@ -837,7 +853,7 @@ public sealed class KeptResultsTests
         {
             RunThisSession(results);
 
-            var run = Judge(results, project);
+            var run = JudgeRejecting(results, project);
 
             foreach (var id in Net.Ids) AssertVerdict(run, id, (Proven, 0), id);
         }
@@ -864,7 +880,7 @@ public sealed class KeptResultsTests
         File.WriteAllBytes(list, File.ReadAllBytes(list)[..40]);
         RunThisSession(results);
 
-        var run = Judge(results, project);
+        var run = JudgeRejecting(results, project);
 
         foreach (var id in Net.Ids) AssertVerdict(run, id, (Proven, 2), id);
         Assert.Contains(Path.GetFileName(list), run.Stderr);

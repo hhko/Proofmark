@@ -14,4 +14,14 @@
   <ItemGroup>
     <CompilerVisibleProperty Include="RunAnalyzers;RunAnalyzersDuringBuild" />
   </ItemGroup>
+
+  <!--
+    시험용으로 마련한 곳(#236). proofmark test는 일부러 틀리게 만든 코드(stub)를 돌릴 때마다 이곳의 사본을 만들어 쓰고 원본은 바꾸지 않는다. 호스트의 것은 PostgreSQL DB만 복제한다. 테스트 어셈블리의 메타데이터로 남겨 CLI가 읽는다.
+    ProofmarkStubHosts는 "호스트"나 "호스트:포트", ProofmarkStubFolders는 폴더이고 둘 다 세미콜론으로 나눈다. 폴더는 프로젝트 폴더를 기준으로 푼다.
+  -->
+  <ItemGroup>
+    <_ProofmarkStubFolder Include="$(ProofmarkStubFolders)" />
+    <AssemblyMetadata Condition="'$(ProofmarkStubHosts)' != ''" Include="ProofmarkStubHosts" Value="$(ProofmarkStubHosts)" />
+    <AssemblyMetadata Condition="'$(ProofmarkStubFolders)' != ''" Include="ProofmarkStubFolders" Value="@(_ProofmarkStubFolder->'%(FullPath)')" />
+  </ItemGroup>
 </Project>

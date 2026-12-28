@@ -1,0 +1,390 @@
+using System.Buffers.Binary;
+using System.Collections.Immutable;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
+using System.Text;
+
+namespace Proofmark.Cli;
+
+/// <summary>
+/// 어셈블리 이미지 하나에서 메서드 본문 일부만 바꾼 새 이미지를 만든다(#226, <see cref="EngineStubs"/>와 <see cref="DiskProbe"/>가 쓴다). 형식은 ECMA-335 II.22~II.25이고 읽기는 SDK의
+/// System.Reflection.Metadata로 한다.
+/// 원래의 바이트는 거의 그대로 둔다: 새 본문과 새 메타데이터를 담은 절 하나를 뒤에 붙이고, 헤더가 그것을 가리키게 한다. 메타데이터에는 행을 테이블 끝에만
+/// 더하므로(더하는 테이블은 모두 정렬이 필요 없는 것이다) 있던 토큰, 힙의 오프셋, 바꾸지 않은 본문, 리소스, 상수 데이터가 모두 제자리에 있다. MetadataBuilder로
+/// 어셈블리를 처음부터 다시 쓰면 그것들을 하나씩 옮겨야 하고, 빠뜨린 것이 stub 실행의 예외가 되어 올바른 property가 증명되지 않는다.
+/// 행과 힙이 늘면 인덱스의 폭(2바이트나 4바이트)이 바뀔 수 있어 테이블은 다시 부호화한다. 같은 입력과 같은 순서의 호출은 늘 같은 바이트다.
+/// </summary>
+internal sealed class StubImage
+{
+    const int StringHeapFlag = 1, GuidHeapFlag = 2, BlobHeapFlag = 4, ExtraDataFlag = 0x40;
+    const int TableCount = 45;
+    const int SectionHeaderSize = 40;
+
+    /// <summary>
+    /// 테이블마다 열의 종류(II.22). 2와 4는 상수, s, g, b는 문자열, GUID, blob 힙, T번호는 그 테이블의 행 번호, 그 밖의 대문자는 부호화한 토큰(<see cref="Coded"/>)이다.
+    /// </summary>
+    static readonly string[][] Columns =
+    [
+        .. new[]
+        {
+            "2 s g g g", "RS s s", "4 s s TD T4 T6", "T4", "2 s b", "T6", "4 2 2 s b T8", "T8", "2 2 s", "T2 TD", "MP s b", "2 HC b", "CA AT b", "FM b", "2 DS b", "2 4 T2",
+            "4 T4", "b", "T2 T20", "T20", "2 s TD", "T2 T23", "T23", "2 s b", "2 T6 SE", "T2 MD MD", "s", "b", "2 MF s T26", "4 T4", "4 4", "4", "4 2 2 2 2 4 b s s", "4", "4 4 4",
+            "2 2 2 2 4 b s s b", "4 T35", "4 4 4 T35", "4 s b", "4 4 s s IM", "4 4 s IM", "T2 T2", "2 2 TM s", "MD b", "T42 TD",
+        }.Select(row => row.Split(' ')),
+    ];
+
+    /// <summary>부호화한 토큰(II.24.2.6)마다 태그의 비트 수와 태그 순서의 테이블. -1은 쓰지 않는 태그다.</summary>
+    static readonly Dictionary<string, (int Bits, int[] Tables)> Coded = new(StringComparer.Ordinal)
+    {
+        ["TD"] = (2, [2, 1, 27]),
+        ["HC"] = (2, [4, 8, 23]),
+        ["CA"] = (5, [6, 4, 1, 2, 8, 9, 10, 0, 14, 23, 20, 17, 26, 27, 32, 35, 38, 39, 40, 42, 44, 43]),
+        ["FM"] = (1, [4, 8]),
+        ["DS"] = (2, [2, 6, 32]),
+        ["MP"] = (3, [2, 1, 26, 6, 27]),
+        ["SE"] = (1, [20, 23]),
+        ["MD"] = (1, [6, 10]),
+        ["MF"] = (1, [4, 6]),
+        ["IM"] = (2, [38, 35, 39]),
+        ["AT"] = (3, [-1, -1, 6, 10]),
+        ["RS"] = (2, [0, 26, 35, 1]),
+        ["TM"] = (1, [2, 6]),
+    };
+
+    readonly byte[] original;
+    readonly PEHeaders headers;
+    readonly List<(string Name, byte[] Bytes)> streams = [];
+    readonly byte[] root;
+    readonly byte[] tablesHeader;
+    readonly List<uint[]>[] rows = new List<uint[]>[TableCount];
+    readonly Dictionary<string, uint> strings = [with(StringComparer.Ordinal)];
+    readonly Dictionary<string, uint> blobs = [with(StringComparer.Ordinal)];
+    readonly Dictionary<string, int> added = [with(StringComparer.Ordinal)];
+    readonly List<byte> newStrings = [];
+    readonly List<byte> newBlobs = [];
+    readonly List<byte> newUserStrings = [];
+    readonly Dictionary<string, int> userStrings = [with(StringComparer.Ordinal)];
+    readonly List<(int Method, byte[] Code, int Locals, int Stack)> bodies = [];
+    readonly List<(int Offset, byte[] Operation, int Token)> patches = [];
+    int holder;
+
+    public StubImage(byte[] image, PEReader pe)
+    {
+        original = image;
+        headers = pe.PEHeaders;
+        var metadata = image.AsSpan(headers.MetadataStartOffset, headers.MetadataSize);
+        var version = BinaryPrimitives.ReadInt32LittleEndian(metadata[12..]);
+        var at = 16 + version + 4;
+        root = metadata[..at].ToArray();
+        int count = BinaryPrimitives.ReadUInt16LittleEndian(metadata[(at - 2)..]);
+        for (var i = 0; i < count; i++)
+        {
+            var (offset, size) = (BinaryPrimitives.ReadInt32LittleEndian(metadata[at..]), BinaryPrimitives.ReadInt32LittleEndian(metadata[(at + 4)..]));
+            var name = metadata[(at + 8)..];
+            name = name[..name.IndexOf((byte)0)];
+            streams.Add((Encoding.ASCII.GetString(name), metadata.Slice(offset, size).ToArray()));
+            at += 8 + Align(name.Length + 1, 4);
+        }
+
+        // "#-"는 편집하며 계속하기(EnC)가 쓰는 느슨한 형식이고 빌드가 내지 않는다.
+        var tables = streams.SingleOrDefault(s => s.Name == "#~").Bytes ?? throw new BadImageFormatException("The assembly has no compressed metadata tables.");
+        tablesHeader = tables[..24];
+        ReadRows(tables, pe.GetMetadataReader());
+    }
+
+    int HeapSize(string name) => streams.FirstOrDefault(s => s.Name == name).Bytes?.Length ?? 0;
+
+    // ---- 더하기 ----
+
+    /// <summary>메서드 본문을 바꾼다. <paramref name="locals"/>는 지역 변수의 서명 blob이고, 비면 지역 변수가 없다. 지역 변수는 기본값으로 시작한다.</summary>
+    public void Replace(MethodDefinitionHandle method, byte[] code, byte[] locals)
+    {
+        bodies.Add((MetadataTokens.GetRowNumber(method), code, locals.Length == 0 ? 0 : Row(17, [Blob(locals)]), 8));
+        // 런타임이 async를 맡는 메서드(MethodImplAttributes.Async)의 본문은 Task가 아니라 그 값을 돌려준다. 새 본문은 늘 Task를 돌려주므로 표시를 지운다.
+        rows[6][MetadataTokens.GetRowNumber(method) - 1][1] &= ~0x2000u;
+    }
+
+    public int TypeSpec(ReadOnlySpan<byte> signature) => Row(27, [Blob(signature)]);
+
+    /// <summary>형식 참조 <paramref name="like"/>와 같은 곳(어셈블리)에 있는 다른 형식의 참조.</summary>
+    public int TypeRefNear(TypeReferenceHandle like, string space, string name) =>
+        Row(1, [rows[1][MetadataTokens.GetRowNumber(like) - 1][0], String(name), String(space)]);
+
+    /// <summary>
+    /// 런타임의 핵심 어셈블리(System.Private.CoreLib)에 있는 형식의 참조. 요청한 버전보다 높은 런타임은 늘 받아들이므로 버전은 .NET Core의 처음 것이다.
+    /// </summary>
+    public int CoreTypeRef(string space, string name)
+    {
+        var library = Row(35, [4, 0, 0, 0, 0, Blob([0x7C, 0xEC, 0x85, 0xD7, 0xBE, 0xA7, 0x79, 0x8E]), String("System.Private.CoreLib"), 0, 0]);
+        return Row(1, [Code("RS", library), String(name), String(space)]);
+    }
+
+    /// <summary>멤버 참조. <paramref name="parent"/>는 TypeRef나 TypeSpec의 토큰이다.</summary>
+    public int MemberRef(int parent, string name, ReadOnlySpan<byte> signature) => Row(10, [Code("MP", parent), String(name), Blob(signature)]);
+
+    public int MethodSpec(int memberRef, ReadOnlySpan<byte> instantiation) => Row(43, [Code("MD", memberRef), Blob(instantiation)]);
+
+    /// <summary>정적 메서드를 더하고 그 토큰을 돌려준다. 더한 메서드는 모두 새 형식 하나에 있다.</summary>
+    public int AddMethod(string name, ReadOnlySpan<byte> signature, byte[] code, int stack, byte[]? locals = null)
+    {
+        // 형식의 메서드는 제 시작부터 다음 형식의 시작까지이므로, 마지막에 더한 형식이 마지막에 더한 메서드를 모두 갖는다.
+        if (holder == 0) holder = Row(2, [0x180, String("<ProofmarkDisk>"), 0, Code("TD", CoreTypeRef("System", "Object")), (uint)rows[4].Count + 1, (uint)rows[6].Count + 1]);
+        rows[6].Add([0, 0, 0x93, String(name), Blob(signature), (uint)rows[8].Count + 1]);
+        bodies.Add((rows[6].Count, code, locals is { Length: > 0 } ? Row(17, [Blob(locals)]) : 0, stack));
+        return 6 << 24 | rows[6].Count;
+    }
+
+    /// <summary>ldstr에 쓸 문자열의 토큰.</summary>
+    public int UserString(string text)
+    {
+        if (userStrings.TryGetValue(text, out var token)) return token;
+        if (streams.All(s => s.Name != "#US")) streams.Add(("#US", [0, 0, 0, 0]));
+        token = 0x70 << 24 | (HeapSize("#US") + newUserStrings.Count);
+        var bytes = Encoding.Unicode.GetBytes(text);
+        var length = new BlobBuilder();
+        length.WriteCompressedInteger(bytes.Length + 1);
+        newUserStrings.AddRange([.. length.ToArray(), .. bytes, 0]);
+        return userStrings[text] = token;
+    }
+
+    /// <summary>본문의 한 자리(RVA)에서 명령의 바이트와 토큰을 같은 길이로 바꾼다.</summary>
+    public void Patch(int rva, byte[] operation, int token) => patches.Add((OffsetOf(rva), operation, token));
+
+    /// <summary>RVA가 가리키는 원래 이미지의 파일 오프셋.</summary>
+    public int OffsetOf(int rva)
+    {
+        var section = headers.SectionHeaders[headers.GetContainingSectionIndex(rva)];
+        return rva - section.VirtualAddress + section.PointerToRawData;
+    }
+
+    /// <summary>행 하나를 테이블 끝에 더하고 그 토큰을 돌려준다. 같은 행을 이미 더했으면 그것을 쓴다.</summary>
+    int Row(int table, uint[] values)
+    {
+        var key = table + ":" + string.Join(',', values);
+        if (added.TryGetValue(key, out var token)) return token;
+        rows[table].Add(values);
+        return added[key] = (table << 24) | rows[table].Count;
+    }
+
+    /// <summary>토큰을 부호화한 토큰으로.</summary>
+    public static uint Code(string kind, int token)
+    {
+        var (bits, tables) = Coded[kind];
+        return ((uint)token & 0xFFFFFF) << bits | (uint)Array.IndexOf(tables, token >>> 24);
+    }
+
+    uint String(string text)
+    {
+        if (strings.TryGetValue(text, out var offset)) return offset;
+        offset = (uint)(HeapSize("#Strings") + newStrings.Count);
+        newStrings.AddRange(Encoding.UTF8.GetBytes(text));
+        newStrings.Add(0);
+        return strings[text] = offset;
+    }
+
+    uint Blob(ReadOnlySpan<byte> bytes)
+    {
+        var key = Convert.ToHexString(bytes);
+        if (blobs.TryGetValue(key, out var offset)) return offset;
+        offset = (uint)(HeapSize("#Blob") + newBlobs.Count);
+        var length = new BlobBuilder();
+        length.WriteCompressedInteger(bytes.Length);
+        newBlobs.AddRange(length.ToArray());
+        newBlobs.AddRange(bytes);
+        return blobs[key] = offset;
+    }
+
+    // ---- 테이블 ----
+
+    /// <summary>열 하나의 폭(바이트). <paramref name="count"/>는 테이블마다 행의 수다.</summary>
+    static int Width(string column, Func<int, int> count, int heaps) => column switch
+    {
+        "2" => 2,
+        "4" => 4,
+        "s" => (heaps & StringHeapFlag) != 0 ? 4 : 2,
+        "g" => (heaps & GuidHeapFlag) != 0 ? 4 : 2,
+        "b" => (heaps & BlobHeapFlag) != 0 ? 4 : 2,
+        _ when Coded.TryGetValue(column, out var coded) => coded.Tables.Max(t => t < 0 ? 0 : count(t)) < 1 << (16 - coded.Bits) ? 2 : 4,
+        _ => count(int.Parse(column.AsSpan(1), System.Globalization.CultureInfo.InvariantCulture)) < 1 << 16 ? 2 : 4,
+    };
+
+    void ReadRows(byte[] tables, MetadataReader reader)
+    {
+        int heaps = tables[6];
+        var present = BinaryPrimitives.ReadUInt64LittleEndian(tables.AsSpan(8));
+        var counts = new int[TableCount];
+        var at = 24;
+        for (var table = 0; table < 64; table++)
+        {
+            if ((present >> table & 1) == 0) continue;
+            if (table >= TableCount) throw new BadImageFormatException("The assembly has an unknown metadata table.");
+            counts[table] = BinaryPrimitives.ReadInt32LittleEndian(tables.AsSpan(at));
+            at += 4;
+        }
+
+        if ((heaps & ExtraDataFlag) != 0) at += 4;
+        for (var table = 0; table < TableCount; table++)
+        {
+            int[] widths = [.. Columns[table].Select(column => Width(column, t => counts[t], heaps))];
+            if (counts[table] > 0 && widths.Sum() != reader.GetTableRowSize((TableIndex)table))
+                throw new BadImageFormatException($"Metadata table {table} has an unexpected row size.");
+            rows[table] = [with(counts[table])];
+            for (var row = 0; row < counts[table]; row++)
+            {
+                var values = new uint[widths.Length];
+                for (var i = 0; i < widths.Length; i++)
+                {
+                    values[i] = widths[i] == 2 ? BinaryPrimitives.ReadUInt16LittleEndian(tables.AsSpan(at)) : BinaryPrimitives.ReadUInt32LittleEndian(tables.AsSpan(at));
+                    at += widths[i];
+                }
+
+                rows[table].Add(values);
+            }
+        }
+    }
+
+    byte[] WriteRows(int strings, int guids, int blobs)
+    {
+        var heaps = (strings >= 1 << 16 ? StringHeapFlag : 0) | (guids / 16 >= 1 << 16 ? GuidHeapFlag : 0) | (blobs >= 1 << 16 ? BlobHeapFlag : 0);
+        var present = 0UL;
+        for (var table = 0; table < TableCount; table++) if (rows[table].Count > 0) present |= 1UL << table;
+        var written = new BlobBuilder();
+        written.WriteBytes(tablesHeader, 0, 6);
+        written.WriteByte((byte)heaps);
+        written.WriteByte(tablesHeader[7]);
+        written.WriteUInt64(present);
+        written.WriteBytes(tablesHeader, 16, 8);
+        foreach (var table in rows) if (table.Count > 0) written.WriteInt32(table.Count);
+        for (var table = 0; table < TableCount; table++)
+        {
+            int[] widths = [.. Columns[table].Select(column => Width(column, t => rows[t].Count, heaps))];
+            foreach (var row in rows[table])
+            {
+                for (var i = 0; i < widths.Length; i++)
+                {
+                    if (widths[i] == 2) written.WriteUInt16(checked((ushort)row[i]));
+                    else written.WriteUInt32(row[i]);
+                }
+            }
+        }
+
+        written.Align(4);
+        return written.ToArray();
+    }
+
+    // ---- 쓰기 ----
+
+    public byte[] Build()
+    {
+        var pe = headers.PEHeader!;
+        var sectionRva = Align(headers.SectionHeaders.Max(s => s.VirtualAddress + Math.Max(s.VirtualSize, s.SizeOfRawData)), pe.SectionAlignment);
+
+        // 새 절: 본문(fat 형식, II.25.4.3)이 앞이고 메타데이터가 뒤다.
+        var section = new BlobBuilder();
+        foreach (var (method, code, locals, stack) in bodies)
+        {
+            section.Align(4);
+            rows[6][method - 1][0] = (uint)(sectionRva + section.Count);
+            section.WriteUInt16(0x3013); // 머리의 크기 3(4바이트 단위), InitLocals, fat
+            section.WriteUInt16((ushort)stack);
+            section.WriteInt32(code.Length);
+            section.WriteInt32(locals);
+            section.WriteBytes(code);
+        }
+
+        section.Align(4);
+        var metadataRva = sectionRva + section.Count;
+        var metadata = Metadata();
+        section.WriteBytes(metadata);
+
+        // 절의 머리를 더할 자리가 없으면 머리 영역을 늘리고 뒤의 바이트를 그만큼 민다. RVA는 그대로다.
+        var sectionTable = headers.PEHeaderStartOffset + headers.CoffHeader.SizeOfOptionalHeader;
+        var headerEnd = sectionTable + (headers.SectionHeaders.Length + 1) * SectionHeaderSize;
+        var headerSize = Align(Math.Max(headerEnd, pe.SizeOfHeaders), pe.FileAlignment);
+        if (headerSize > headers.SectionHeaders.Min(s => s.VirtualAddress)) throw new BadImageFormatException("The assembly has no room for one more section.");
+        var shift = headerSize - pe.SizeOfHeaders;
+        var rawStart = Align(original.Length + shift, pe.FileAlignment);
+        var rawSize = Align(section.Count, pe.FileAlignment);
+        var image = new byte[rawStart + rawSize];
+        original.AsSpan(0, pe.SizeOfHeaders).CopyTo(image);
+        original.AsSpan(pe.SizeOfHeaders).CopyTo(image.AsSpan(headerSize));
+        section.ToArray().CopyTo(image, rawStart);
+        foreach (var (offset, operation, token) in patches)
+        {
+            operation.CopyTo(image, offset + shift);
+            BinaryPrimitives.WriteInt32LittleEndian(image.AsSpan(offset + shift + operation.Length), token);
+        }
+
+        void Put(int offset, int value) => BinaryPrimitives.WriteInt32LittleEndian(image.AsSpan(offset), value);
+        void Move(int offset)
+        {
+            if (BinaryPrimitives.ReadInt32LittleEndian(image.AsSpan(offset)) is > 0 and var pointer) Put(offset, pointer + shift);
+        }
+
+        BinaryPrimitives.WriteUInt16LittleEndian(image.AsSpan(headers.CoffHeaderStartOffset + 2), (ushort)(headers.SectionHeaders.Length + 1));
+        Put(headers.PEHeaderStartOffset + 56, Align(sectionRva + section.Count, pe.SectionAlignment)); // SizeOfImage
+        Put(headers.PEHeaderStartOffset + 60, headerSize); // SizeOfHeaders
+        Put(headers.PEHeaderStartOffset + 64, 0); // CheckSum
+        var directories = headers.PEHeaderStartOffset + (pe.Magic == PEMagic.PE32Plus ? 112 : 96);
+        image.AsSpan(directories + 4 * 8, 8).Clear(); // Authenticode 서명은 바뀐 파일의 것이 아니다
+        for (var i = 0; i < headers.SectionHeaders.Length; i++) Move(sectionTable + i * SectionHeaderSize + 20);
+
+        var added = image.AsSpan(sectionTable + headers.SectionHeaders.Length * SectionHeaderSize, SectionHeaderSize);
+        added.Clear();
+        ".pmstub"u8.CopyTo(added);
+        BinaryPrimitives.WriteInt32LittleEndian(added[8..], section.Count);
+        BinaryPrimitives.WriteInt32LittleEndian(added[12..], sectionRva);
+        BinaryPrimitives.WriteInt32LittleEndian(added[16..], rawSize);
+        BinaryPrimitives.WriteInt32LittleEndian(added[20..], rawStart);
+        BinaryPrimitives.WriteUInt32LittleEndian(added[36..], (uint)(SectionCharacteristics.ContainsInitializedData | SectionCharacteristics.MemRead));
+
+        // 디버그 디렉터리의 항목(28바이트)은 파일 오프셋도 담는다.
+        if (pe.DebugTableDirectory.Size > 0 && headers.TryGetDirectoryOffset(pe.DebugTableDirectory, out var debug))
+            for (var entry = 0; entry < pe.DebugTableDirectory.Size / 28; entry++) Move(debug + shift + entry * 28 + 24);
+
+        // 미리 컴파일한 네이티브 코드(ReadyToRun)가 남으면 런타임이 새 IL 대신 그것을 돌린다.
+        image.AsSpan(headers.CorHeaderStartOffset + shift + 64, 8).Clear();
+        Put(headers.CorHeaderStartOffset + shift + 8, metadataRva);
+        Put(headers.CorHeaderStartOffset + shift + 12, metadata.Length);
+        return image;
+    }
+
+    byte[] Metadata()
+    {
+        while (newStrings.Count % 4 != 0) newStrings.Add(0);
+        while (newBlobs.Count % 4 != 0) newBlobs.Add(0);
+        while (newUserStrings.Count % 4 != 0) newUserStrings.Add(0);
+        List<(string Name, byte[] Bytes)> written = [.. streams.Select(s => s.Name switch
+        {
+            "#Strings" => (s.Name, [.. s.Bytes, .. newStrings]),
+            "#Blob" => (s.Name, [.. s.Bytes, .. newBlobs]),
+            "#US" => (s.Name, [.. s.Bytes, .. newUserStrings]),
+            _ => s,
+        })];
+        int Size(string name) => written.FirstOrDefault(s => s.Name == name).Bytes?.Length ?? 0;
+        var tables = written.FindIndex(s => s.Name == "#~");
+        written[tables] = ("#~", WriteRows(Size("#Strings"), Size("#GUID"), Size("#Blob")));
+
+        var metadata = new BlobBuilder();
+        metadata.WriteBytes(root);
+        var offset = root.Length + written.Sum(s => 8 + Align(s.Name.Length + 1, 4));
+        foreach (var (name, bytes) in written)
+        {
+            metadata.WriteInt32(offset);
+            metadata.WriteInt32(bytes.Length);
+            metadata.WriteBytes(Encoding.ASCII.GetBytes(name.PadRight(Align(name.Length + 1, 4), '\0')));
+            offset += Align(bytes.Length, 4);
+        }
+
+        foreach (var (_, bytes) in written)
+        {
+            metadata.WriteBytes(bytes);
+            metadata.Align(4);
+        }
+
+        return metadata.ToArray();
+    }
+
+    static int Align(int value, int alignment) => (value + alignment - 1) / alignment * alignment;
+}

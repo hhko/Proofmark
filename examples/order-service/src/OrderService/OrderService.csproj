@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- RedStub을 주면(예: -p:RedStub=zero) 구현 대신 그 stub으로 빌드한다. tutorial run이 red 기록을 다시 만들 때 쓴다. -->
+  <!-- RedStub을 주면(예: -p:RedStub=zero) 구현 대신 그 stub으로 빌드한다. 구현 전에 property가 실패하는 모습을 볼 때와 tutorial run이 쓴다. -->
   <PropertyGroup>
     <IsPackable>false</IsPackable>
   </PropertyGroup>

@@ -1,0 +1,204 @@
+using System.Diagnostics;
+
+namespace Proofmark.Cli.Tests;
+
+/// <summary>
+/// 도는 테스트 앱이 바깥의 테스트에 말하는 길(#226). CLI는 stub 실행이 만든 파일을 그 실행이 끝나면 지우므로, 명령이 끝난 뒤에 세면 아무것도 없다. 그래서 도는 동안 받는다.
+/// 앱은 폴더에 쪽지(<c>이름.note</c>)를 만들고 그것이 사라질 때까지 기다린다(<see cref="AppSource"/>). 이쪽은 짧은 주기로 폴더를 읽어, 이름과 내용을 적은 뒤에만 지운다.
+/// 받지 못한 쪽지는 조용히 지나가지 않는다: 앱이 한도까지 기다리다 던져 테스트가 실패한다. 파일 시스템의 사건(FileSystemWatcher)은 넘치면 잃으므로 쓰지 않는다.
+/// </summary>
+internal sealed class StubNotes : IDisposable
+{
+    const string Suffix = ".note";
+
+    /// <summary>폴더를 읽는 간격(밀리초). 앱이 기다리므로 길면 느려질 뿐 놓치지 않는다.</summary>
+    const int Interval = 10;
+
+    readonly string folder;
+    readonly Action<string, string>? taking;
+    readonly List<string> taken = [];
+    readonly CancellationTokenSource stop = new();
+    readonly Task watching;
+
+    /// <summary><paramref name="taking"/>은 쪽지(이름, 내용)를 지우기 전에 불린다. 그것이 끝날 때까지 앱은 기다린다.</summary>
+    public StubNotes(string folder, Action<string, string>? taking = null)
+    {
+        this.folder = Directory.CreateDirectory(folder).FullName;
+        this.taking = taking;
+        // 다른 테스트가 스레드 풀을 다 써도 쪽지를 받는다.
+        watching = Task.Factory.StartNew(Watch, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+    }
+
+    /// <summary>
+    /// 앱에 넣을 소스: <c>StubNote.Leave(폴더, 이름, 내용)</c>. 쪽지는 제가 만든 새 파일이라 stub 실행에서도 막히지 않고, 있는지 보아도 앞 실행의 흔적이 아니다.
+    /// 1분은 가설이다. 받는 쪽이 살아 있으면 수십 밀리초에 끝난다.
+    /// </summary>
+    public const string AppSource = """
+        /// 바깥의 테스트에 쪽지를 남기고, 받아 갈 때까지 기다린다.
+        internal static class StubNote
+        {
+            public static void Leave(string folder, string name, string content = "")
+            {
+                var note = System.IO.Path.Combine(folder, name + ".note");
+                System.IO.File.WriteAllText(note, content);
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                while (System.IO.File.Exists(note))
+                {
+                    if (clock.Elapsed > System.TimeSpan.FromMinutes(1)) throw new System.TimeoutException("Nobody took the note " + name);
+                    System.Threading.Thread.Sleep(5);
+                }
+            }
+        }
+        """;
+
+    /// <summary>그만 받고, 받은 쪽지의 이름을 받은 순서로 돌려준다. 받다가 난 오류는 여기서 던진다.</summary>
+    public IReadOnlyList<string> Finish()
+    {
+        stop.Cancel();
+        watching.GetAwaiter().GetResult();
+        return taken;
+    }
+
+    void Watch()
+    {
+        while (true)
+        {
+            // 멈추라는 말을 읽기 전에 본다. 그래야 그 전에 남은 쪽지를 모두 받는다.
+            var last = stop.IsCancellationRequested;
+            foreach (var file in Directory.GetFiles(folder, "*" + Suffix).Order(StringComparer.Ordinal)) Take(file);
+            if (last) return;
+            stop.Token.WaitHandle.WaitOne(Interval);
+        }
+    }
+
+    void Take(string file)
+    {
+        string content;
+        try
+        {
+            // 앱이 아직 쓰는 중이면 열리지 않는다. 다음에 받는다.
+            using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None);
+            using var reader = new StreamReader(stream);
+            content = reader.ReadToEnd();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return;
+        }
+
+        var name = Path.GetFileNameWithoutExtension(file);
+        taking?.Invoke(name, content);
+        taken.Add(name);
+        // 다른 프로그램(백신)이 잠깐 열어 두었으면 다시 지운다. 끝내 못 지우면 던져 Finish가 알린다.
+        for (var clock = Stopwatch.StartNew(); ; Thread.Sleep(Interval))
+        {
+            try
+            {
+                File.Delete(file);
+                return;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException && clock.Elapsed < TimeSpan.FromSeconds(30))
+            {
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        stop.Cancel();
+        Task.WhenAny(watching).GetAwaiter().GetResult();
+        stop.Dispose();
+    }
+
+    /// <summary>
+    /// 쪽지의 이름으로 본 stub 실행의 프로세스에서 어긋난 점. 비어 있으면 맞다. 이름은 셋이다.
+    /// <list type="bullet">
+    /// <item><c>alone_프로세스</c>: 사용자 코드가 시작할 때 다른 프로세스의 사용자 코드가 돌고 있지 않았다. <c>overlap_프로세스</c>: 돌고 있었다.</item>
+    /// <item><c>자리_답_프로세스_property</c>: 그 property가 돌았다. 자리는 build(빌드의 출력 폴더, 구현 실행)나 copy(stub을 돌리는 사본)이고, 답은 제품이 돌려준 1 + 1이다:
+    /// 사본에서 2는 바꾸지 않은 제품으로 견주는 실행, 0은 default, -1은 negative다.</item>
+    /// </list>
+    /// 견주는 실행과 stub마다 프로세스가 다르고, 사본에서 돈 프로세스는 <paramref name="stubs"/>보다 하나 많은 수를 넘지 않고, 사용자 코드가 겹치지 않는다.
+    /// 쪽지가 모자라 이것을 말할 수 없는 것도 어긋난 점이다.
+    /// </summary>
+    public static IReadOnlyList<string> Problems(IEnumerable<string> notes, int stubs)
+    {
+        List<string[]> parts = [.. notes.Select(n => n.Split('_'))];
+        HashSet<string> alone = [with(StringComparer.Ordinal), .. parts.Where(p => p[0] == "alone").Select(p => p[1])];
+        List<(string Place, string Answer, string Process, string Property)> ran = [.. parts.Where(p => p.Length == 4).Select(p => (p[0], p[1], p[2], p[3]))];
+        var copies = ran.Where(r => r.Place == "copy").ToList();
+        var kinds = copies.GroupBy(r => r.Answer).ToDictionary(g => g.Key, g => g.Select(r => r.Process).ToHashSet(), StringComparer.Ordinal);
+
+        List<string> problems = [.. parts.Where(p => p[0] == "overlap").Select(p => $"user code of process {p[1]} overlapped with another process")];
+        if (!ran.Exists(r => r is { Place: "build", Answer: "2" })) problems.Add("no note of the run on the implementation");
+        problems.AddRange(((string[])["2", "0", "-1"]).Where(answer => !kinds.ContainsKey(answer)).Select(answer => $"no note of the run that answers {answer}"));
+        problems.AddRange(kinds.Keys.Except(["2", "0", "-1"]).Select(answer => $"unknown answer {answer}"));
+        if (copies.Select(r => r.Property).Distinct().Count() <= stubs + 1) problems.Add("too few properties left notes to tell a process for each property from a process for each stub");
+        problems.AddRange(ran.Select(r => r.Process).Distinct().Where(process => !alone.Contains(process)).Select(process => $"process {process} did not say whether it ran alone"));
+        problems.AddRange(ran.GroupBy(r => r.Process).Where(g => g.Select(r => (r.Place, r.Answer)).Distinct().Count() > 1).Select(g => $"process {g.Key} ran more than one of them"));
+        var processes = copies.Select(r => r.Process).Distinct().Count();
+        if (processes > stubs + 1) problems.Add($"{processes} processes for {stubs} stubs");
+        return problems;
+    }
+}
+
+/// <summary><see cref="StubNotes"/> 자신을 본다: 쪽지를 놓치지 않고, 어긋난 실행을 어긋났다고 말한다. dotnet을 띄우지 않는다.</summary>
+[TestClass]
+public sealed class StubNotesTests
+{
+    const string Alone = "alone_1 alone_2 alone_3 alone_4 ";
+    const string Build = "build_2_1_A build_2_1_B build_2_1_C build_2_1_D ";
+    const string Original = "copy_2_2_A copy_2_2_B copy_2_2_C copy_2_2_D ";
+    const string Default = "copy_0_3_A copy_0_3_B copy_0_3_C copy_0_3_D ";
+    const string Negative = "copy_-1_4_A copy_-1_4_B copy_-1_4_C copy_-1_4_D";
+
+    [TestMethod]
+    public void Run_with_a_process_for_each_stub_has_no_problem() =>
+        Assert.IsEmpty(StubNotes.Problems((Alone + Build + Original + Default + Negative).Split(' '), stubs: 2));
+
+    /// <summary>어긋난 실행마다 그것을 말하는 문장이 하나 있다. 프로세스는 구현 1, 견주는 실행 2, default 3, negative 4다.</summary>
+    [TestMethod]
+    [DataRow("process 3 ran more than one of them", Alone + Build + Original + Default + "copy_-1_3_A", DisplayName = "two stubs in one process")]
+    [DataRow("process 2 ran more than one of them", Alone + Build + Original + "copy_0_2_A " + Negative, DisplayName = "a stub in the process of the original")]
+    [DataRow("process 1 ran more than one of them", Alone + Build + "copy_2_1_A " + Default + Negative, DisplayName = "the original in the process of the implementation")]
+    [DataRow("4 processes for 2 stubs", Alone + "alone_5 " + Build + Original + Default + Negative + " copy_-1_5_A", DisplayName = "one process more")]
+    [DataRow("user code of process 4 overlapped with another process", "alone_1 alone_2 alone_3 overlap_4 " + Build + Original + Default + Negative, DisplayName = "overlap")]
+    [DataRow("process 4 did not say whether it ran alone", "alone_1 alone_2 alone_3 " + Build + Original + Default + Negative, DisplayName = "a process that said nothing")]
+    [DataRow("no note of the run that answers -1", Alone + Build + Original + Default, DisplayName = "a stub without notes")]
+    [DataRow("no note of the run that answers 2", Alone + Build + Default + Negative, DisplayName = "no original")]
+    [DataRow("no note of the run on the implementation", Alone + Original + Default + Negative, DisplayName = "no implementation")]
+    [DataRow("no note of the run on the implementation", "", DisplayName = "no notes at all")]
+    [DataRow("too few properties left notes to tell a process for each property from a process for each stub", Alone + "build_2_1_A copy_2_2_A copy_0_3_A copy_-1_4_A", DisplayName = "one property")]
+    public void Run_that_breaks_a_rule_is_told(string problem, string notes) =>
+        CollectionAssert.Contains(StubNotes.Problems(notes.Split(' ', StringSplitOptions.RemoveEmptyEntries), stubs: 2).ToArray(), problem);
+
+    /// <summary>두 스레드가 앱처럼 쪽지를 쓰고 사라질 때까지 기다린다. 모두 한 번씩, 다 쓴 내용으로 받는다.</summary>
+    [TestMethod]
+    [Timeout(120_000, CooperativeCancellation = true)]
+    public async Task Every_note_is_taken_once_with_its_content()
+    {
+        var folder = Directory.CreateTempSubdirectory("proofmark-notes-");
+        try
+        {
+            List<string> contents = [];
+            using var notes = new StubNotes(folder.FullName, (name, content) => contents.Add(name + "=" + content));
+
+            await Task.WhenAll(Enumerable.Range(0, 2).Select(writer => Task.Run(() =>
+            {
+                for (var i = 0; i < 20; i++)
+                {
+                    var file = Path.Combine(folder.FullName, $"{writer}-{i}.note");
+                    File.WriteAllText(file, $"content {i}");
+                    Assert.IsTrue(SpinWait.SpinUntil(() => !File.Exists(file), TimeSpan.FromSeconds(30)), file + " was not taken.");
+                }
+            })));
+
+            List<string> expected = [.. Enumerable.Range(0, 2).SelectMany(writer => Enumerable.Range(0, 20).Select(i => $"{writer}-{i}"))];
+            CollectionAssert.AreEquivalent(expected, notes.Finish().ToList());
+            CollectionAssert.AreEquivalent(expected.Select(name => $"{name}=content {name[2..]}").ToList(), contents);
+        }
+        finally
+        {
+            Harness.Delete(folder);
+        }
+    }
+}

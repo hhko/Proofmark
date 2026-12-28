@@ -64,6 +64,7 @@ internal sealed class ThisBuild : IDisposable
 
     readonly string folder;
     readonly string targets;
+    readonly Lazy<List<Built>> recorded;
     readonly ConcurrentDictionary<(string Path, string Algorithm), string?> checksums = [];
     readonly Dictionary<string, PortableBuild> builds = [with(Paths)];
 
@@ -75,6 +76,7 @@ internal sealed class ThisBuild : IDisposable
     {
         folder = Path.Combine(Path.GetTempPath(), "proofmark-build-" + session);
         targets = Path.Combine(folder, "Proofmark.ThisBuild.targets");
+        recorded = new(() => [.. Directory.EnumerateFiles(folder, "*" + RecordSuffix).Order(StringComparer.Ordinal).Select(Read)]);
         Directory.CreateDirectory(folder);
         File.WriteAllText(targets, Targets, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
         File.SetLastWriteTimeUtc(targets, new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc));
@@ -103,15 +105,45 @@ internal sealed class ThisBuild : IDisposable
         IReadOnlySet<string> Local, IReadOnlyList<string> Sources);
 
     /// <summary>
+    /// 앱의 출력 폴더 <paramref name="output"/>에 있는 <paramref name="files"/> 가운데 이번 빌드가 프로젝트 참조로(건너서도) 놓은 것. 심볼릭 링크를 지나면 한 프로젝트가 두 경로로
+    /// 보이므로, 출력과 그 사본은 경로가 아니라 이름과 MVID로 잇는다. 앱의 기록이 없으면 비었다. 그 앱은 증명되지 않고 까닭은 <see cref="Problems"/>가 알린다.
+    /// </summary>
+    public IReadOnlyList<string> ProjectsAmong(string output, string app, IReadOnlyList<string> files)
+    {
+        List<Built> records;
+        try
+        {
+            records = recorded.Value;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
+
+        if (PortableBuild.MvidOf(Path.Combine(output, app + ".dll")) is not { } own) return [];
+        var byTarget = records.ToLookup(r => r.Target, Paths);
+        Queue<string> pending = [with(records.Select(r => r.Target).Where(t => string.Equals(Path.GetFileNameWithoutExtension(t), app, StringComparison.OrdinalIgnoreCase) && PortableBuild.MvidOf(t) == own))];
+        HashSet<string> projects = [with(Paths)];
+        while (pending.TryDequeue(out var target))
+        {
+            foreach (var (reference, _) in byTarget[target].SelectMany(r => r.References))
+                if (projects.Add(reference)) pending.Enqueue(reference);
+        }
+
+        var byName = projects.ToLookup(p => Path.GetFileName(p), StringComparer.OrdinalIgnoreCase);
+        return [.. files.Where(file => PortableBuild.MvidOf(Path.Combine(output, file)) is { } copy && byName[file].Any(project => PortableBuild.MvidOf(project) == copy))];
+    }
+
+    /// <summary>
     /// 결과 폴더 <paramref name="results"/>의 세션 <paramref name="session"/>이 돌린 어셈블리와 모든 테스트 프로젝트가 지금의 소스에서 나왔는지. 아니거나 확인할 수 없으면
     /// 어셈블리마다 한 문장(끝의 마침표 없이)이고, 모두 맞으면 비었다.
     /// </summary>
     public IReadOnlyList<string> Problems(string results, string session)
     {
-        List<Built> records = [];
+        List<Built> records;
         try
         {
-            records.AddRange(Directory.EnumerateFiles(folder, "*" + RecordSuffix).Order(StringComparer.Ordinal).Select(Read));
+            records = recorded.Value;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {

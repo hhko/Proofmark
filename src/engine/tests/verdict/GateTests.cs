@@ -15,20 +15,21 @@ namespace Proofmark.Verdict.Tests;
 [DoNotParallelize]
 public sealed class GateTests
 {
-    /// <summary>유효한 red 기록과 green이 있어 관문을 켜면 증명됨(0)인 같은 결과도, 관문을 끄면 증명됨이 아니고 2다.</summary>
+    /// <summary>
+    /// 관문을 켜면 stub을 모두 거부해 증명됨(0)인 같은 결과도, 관문을 끄면 증명됨이 아니고 2다. 관문을 끈 판정의 항목에는 stub 수(stubs)도 없다.
+    /// </summary>
     [TestMethod]
     public void Gates_off_proves_nothing_and_exits_2() => WithRepository((results, project) =>
     {
-        using (var red = Of(Stub, (SumId, SumBody)))
-            Red(red, results, project);
         using var green = Of(Impl, (SumId, SumBody));
-        var gated = Green(green, results, project);
+        var gated = Proved(green, results, project);
         Assert.AreEqual(Proven, gated.Verdict(SumId), "Precondition: with the gates on, the same results are proven.\n" + gated.Stdout);
 
         var off = Report(results.FullName, project.FullName, "--no-gates");
 
         Assert.AreEqual("off", off.Root.TryGetProperty("gates", out var gates) ? gates.GetString() : null, off.Stdout);
         Assert.IsFalse(off.Properties.Any(p => p.GetProperty("verdict").GetString() == Proven), off.Stdout);
+        Assert.IsFalse(off.Properties.Any(p => p.TryGetProperty("stubs", out _) || p.TryGetProperty("notRejected", out _)), off.Stdout);
         Assert.AreEqual(2, off.ExitCode, off.Stderr);
     });
 
@@ -64,7 +65,7 @@ public sealed class GateTests
         Assert.AreEqual(1, off.ExitCode, off.Stderr);
     });
 
-    /// <summary>테스트 프로젝트 없이 관문을 끈 report도 2다. 하니스가 기록 없이 돌려도 0이 나오지 않는다.</summary>
+    /// <summary>테스트 프로젝트 없이 관문을 끈 report도 2다. 하니스가 stub 없이 돌려도 0이 나오지 않는다.</summary>
     [TestMethod]
     public void Gates_off_without_a_project_exits_2() => WithRepository((results, _) =>
     {
@@ -79,9 +80,10 @@ public sealed class GateTests
     });
 
     /// <summary>
-    /// #113: 관문을 끈 실행은 증거를 만들지 않으므로 red 기록도 쓰지 않는다. --no-gates와 --record를 함께 주면(순서, --retrofit과 관계없이)
-    /// 판정하지 않고 사용법 오류(64)로 끝나며, .proofmark/는 바이트와 수정 시각까지 그대로다. 낡은 기록을 바꿀 실패도, 기록이 없는 실패도 있다.
-    /// 표준 오류의 첫 줄(문제를 적는 줄, 사용법 줄 앞)이 두 스위치를 함께 적는다.
+    /// #113: 관문을 끈 실행은 증거를 만들지 않는다. --no-gates와 --record를 함께 주면(순서, --retrofit과 관계없이) 판정하지 않고 사용법 오류(64)로
+    /// 끝나며, 표준 출력에 아무것도 쓰지 않는다. 표준 오류의 첫 줄(문제를 적는 줄, 사용법 줄 앞)이 두 스위치를 함께 적는다. 테스트 프로젝트의
+    /// .proofmark/는 바이트와 수정 시각까지 그대로이고, 빈 프로젝트에는 아무것도 생기지 않는다.
+    /// #226: 관문을 켠 --record는 판정하지만 역시 아무것도 쓰지 않는다.
     /// 초안 밖 가정(#113): 코드는 다른 사용법 오류와 같은 64이고, 리포트를 쓰지 않으며, --project가 있을 때의 거부만 본다.
     /// </summary>
     [TestMethod]
@@ -89,16 +91,14 @@ public sealed class GateTests
     [DataRow("--record", "--no-gates", DisplayName = "--record --no-gates")]
     [DataRow("--no-gates", "--record", "--retrofit", DisplayName = "--no-gates --record --retrofit")]
     [DataRow("--record", "--retrofit", "--no-gates", DisplayName = "--record --retrofit --no-gates")]
-    public void Gates_off_with_record_is_a_usage_error_that_writes_no_record(params string[] flags) => WithRepository((results, project) =>
+    public void Gates_off_with_record_is_a_usage_error_that_writes_nothing(params string[] flags) => WithRepository((results, project) =>
     {
-        var changed = SumBody.Replace("Gen.Int(1, 100)", "Gen.Int(1, 50)", StringComparison.Ordinal);
-        using (var red = Of(Stub, (SumId, SumBody)))
-            Red(red, results, project);
         var folder = Path.Combine(project.FullName, ".proofmark");
-        foreach (var file in RecordFiles(project)) File.SetLastWriteTimeUtc(file.FullName, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        var old = Directory.CreateDirectory(Path.Combine(folder, "red"));
+        File.WriteAllText(Path.Combine(old.FullName, SumId + ".json"), $$"""{"format":1,"id":"{{SumId}}"}""");
+        foreach (var file in Directory.GetFiles(folder, "*", SearchOption.AllDirectories)) File.SetLastWriteTimeUtc(file, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
         var before = Snapshot(folder);
-        Assert.HasCount(1, RecordFiles(project), "Precondition: the gated red wrote the record.");
-        using var failing = Of(Stub, (SumId, changed), (OtherId, SumBody));
+        using var failing = Of(Stub, (SumId, SumBody), (OtherId, SumBody));
         Assert.IsTrue(failing.RunInto(results.FullName).Values.All(o => o is PropertyFailedException), "Precondition: both properties fail.");
         var fresh = NewProject();
         var control = NewProject();
@@ -118,7 +118,7 @@ public sealed class GateTests
 
             var gated = Report(results.FullName, control.FullName, Record);
             Assert.AreEqual(1, gated.ExitCode, gated.Stderr);
-            Assert.HasCount(2, RecordFiles(control), "Control: with the gates on, --record writes both records from the same results.");
+            Assert.IsEmpty(control.GetFileSystemInfos(), "Control: with the gates on, --record judges the same results and writes nothing.");
         }
         finally
         {
@@ -127,12 +127,9 @@ public sealed class GateTests
         }
     });
 
-    /// <summary>
-    /// #113의 회귀: --record 없이 관문만 끈 report는 그대로다. 테스트 프로젝트를 주고 실패가 있어도 판정하고(관문 꺼짐, 1) 기록을 쓰지 않는다.
-    /// --record만 준 실행은 RedRecordTests가 고정한다.
-    /// </summary>
+    /// <summary>#113의 회귀: --record 없이 관문만 끈 report는 그대로다. 테스트 프로젝트를 주고 실패가 있어도 판정하고(관문 꺼짐, 1) 프로젝트에 아무것도 쓰지 않는다.</summary>
     [TestMethod]
-    public void Gates_off_alone_still_judges_and_writes_no_record() => WithRepository((results, project) =>
+    public void Gates_off_alone_still_judges_and_writes_nothing() => WithRepository((results, project) =>
     {
         using var red = Of(Stub, (SumId, SumBody));
         red.RunInto(results.FullName);
@@ -142,7 +139,7 @@ public sealed class GateTests
         Assert.AreEqual(1, off.ExitCode, off.Stdout + off.Stderr);
         Assert.AreEqual("off", off.Root.TryGetProperty("gates", out var gates) ? gates.GetString() : null, off.Stdout);
         Assert.AreEqual("failed", off.Verdict(SumId), off.Stdout);
-        Assert.IsEmpty(project.GetFileSystemInfos(), "A gates-off report without --record wrote into the project.");
+        Assert.IsEmpty(project.GetFileSystemInfos(), "A gates-off report wrote into the project.");
     });
 
     /// <summary>폴더 아래 모든 항목의 상대 경로, 수정 시각, 바이트. 폴더가 없으면 빈 목록이다.</summary>

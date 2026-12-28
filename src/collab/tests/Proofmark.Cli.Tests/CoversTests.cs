@@ -88,12 +88,18 @@ public sealed class CoversTests
                     "req~주문-총액~1"
                   ],
                   "verdict": "not-proven",
-                  "red": "missing"
+                  "stubs": {
+                    "rejected": 0,
+                    "total": 0
+                  }
                 },
                 {
                   "id": "Sample.Covers.None",
                   "verdict": "not-proven",
-                  "red": "missing"
+                  "stubs": {
+                    "rejected": 0,
+                    "total": 0
+                  }
                 }
               ]
             }
@@ -486,7 +492,10 @@ public sealed class CoversTests
                 {
                   "id": "Sample.Covers.None",
                   "verdict": "not-proven",
-                  "red": "missing"
+                  "stubs": {
+                    "rejected": 0,
+                    "total": 0
+                  }
                 }
               ]
             }
