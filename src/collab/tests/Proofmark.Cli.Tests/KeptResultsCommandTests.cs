@@ -620,7 +620,7 @@ public sealed class KeptResultsCommandTests
 
     /// <summary>
     /// rates/v1과 rates/v2: 저마다 제품(Pricing), 그것을 참조하는 계약 라이브러리(Contract, 소스는 rates/Shared), 테스트(Tests)가 있다. 테스트의 property는
-    /// 제 판의 세율을 단언하므로 그 판의 제품 stub을 거부한다.
+    /// 제 판의 세율을 단언하므로 그 판의 제품 stub을 거부한다. 테스트는 부르는 제품을 바로 참조한다: 건너서 참조하면 링크 아래에서는(macOS의 임시 폴더) .NET SDK가 그 참조를 잃어 빌드되지 않는다.
     /// </summary>
     static void CreateRates()
     {
@@ -690,6 +690,7 @@ public sealed class KeptResultsCommandTests
                   <ItemGroup>
                     {engine}
                     <ProjectReference Include="../Contract/Shop.Rates.csproj" />
+                    <ProjectReference Include="../Pricing/Shop.Pricing.csproj" />
                   </ItemGroup>
                 </Project>
                 """);
