@@ -15,8 +15,11 @@ internal sealed class Definitions(params IEnumerable<string> folders)
     readonly string[] folders = [.. folders];
     readonly ConcurrentDictionary<string, Lazy<Image?>> images = [with(StringComparer.OrdinalIgnoreCase)];
 
+    /// <summary>이 CLI가 도는 .NET과 같은 판의 ASP.NET Core. 없으면 null이다.</summary>
+    public static string? Web { get; } = Path.TrimEndingDirectorySeparator(System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory()) is { } here && Path.Combine(here, "..", "..", "Microsoft.AspNetCore.App", Path.GetFileName(here)) is var folder && Directory.Exists(folder) ? Path.GetFullPath(folder) : null;
+
     /// <summary>이 CLI가 도는 .NET의 공유 프레임워크들.</summary>
-    public static IEnumerable<string> Shared { get; } = [.. ((string?[])[System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory(), WebServer.Folder]).OfType<string>()];
+    public static IEnumerable<string> Shared { get; } = [.. ((string?[])[System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory(), Web]).OfType<string>()];
 
     /// <summary>정의를 찾지 못하면 null이다.</summary>
     public (bool IsStruct, bool IsPublic)? Of(MetadataReader user, MemberReference member)

@@ -16,21 +16,18 @@ internal static class WebServer
 
     public static bool IsEventLog(string file) => Path.GetFileNameWithoutExtension(file).Equals(EventLog, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>이 CLI가 도는 .NET과 같은 판의 ASP.NET Core. 없으면 null이다.</summary>
-    public static string? Folder { get; } = Path.TrimEndingDirectorySeparator(System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory()) is { } here && Path.Combine(here, "..", "..", "Microsoft.AspNetCore.App", Path.GetFileName(here)) is var folder && Directory.Exists(folder) ? Path.GetFullPath(folder) : null;
-
-    public static bool IsKnown => Folder is not null;
+    public static bool IsKnown => Definitions.Web is not null;
 
     public static List<(string Name, string From, byte[] Image)> Of(TestHost host)
     {
         List<(string Name, string From, byte[] Image)> files = [];
-        if (Folder is null) return files;
+        if (Definitions.Web is not { } folder) return files;
         var deps = Path.Combine(host.Folder, host.App + ".deps.json");
         var root = JsonNode.Parse(File.ReadAllBytes(deps))!;
         JsonObject assets = [];
         foreach (var name in Names)
         {
-            var from = Path.Combine(Folder, name + ".dll");
+            var from = Path.Combine(folder, name + ".dll");
             if (!File.Exists(from)) continue;
             var wrapped = DiskProbe.Wrap(File.ReadAllBytes(from), definitions: new([.. Definitions.Shared]));
             files.Add((name + ".dll", from, name == EventLog ? DiskProbe.Quiet(wrapped) : wrapped));
