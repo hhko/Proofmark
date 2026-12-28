@@ -101,7 +101,7 @@
 - [Q228](repository.md#q228) tools/ 편집에 권한 프롬프트 걸기
 - [Q229](repository.md#q229) 사고 도구 없이 목록에 한 줄씩 기록
 - [Q230](mission.md#q230) 다음 PR을 첫 제품 코드로
-- [Q232](cli.md#q232) 증명 판정과 리포트는 얇은 CLI가 담당
+- [Q232](cli.md#q232) 증명 판정과 리포트는 얇은 CLI가 담당 (일부 바뀜: [Q541](cli.md#q541))
 - [Q233](evidence.md#q233) 첫 마일스톤에 얇은 증명 판정 기준 추가
 - [Q234](release.md#q234) NuGet 패키지를 라이브러리와 도구로 분리
 - [Q235](engine.md#q235) 취소 토큰 자리와 호스트 병렬 실행 명시
@@ -374,10 +374,45 @@
 - [Q529](evidence.md#q529) 조항마다 기준을 고름
 - [Q530](evidence.md#q530) 약화 탐지를 v0.1.0에 (일부 바뀜: [Q532](evidence.md#q532))
 - [Q531](engine.md#q531) 기본 사례 수 500
-- [Q532](evidence.md#q532) 0.1.0의 범위를 다시 얇게
+- [Q532](evidence.md#q532) 0.1.0의 범위를 다시 얇게 (일부 바뀜: [Q553](evidence.md#q553))
 - [Q533](cli.md#q533) CLI 출력의 인코딩
 - [Q534](evidence.md#q534) 지금 소스의 빌드인지 결과물로 확인
 - [Q535](github.md#q535) 약속이 바뀐 PR에 승인 요구
+- [Q536](evidence.md#q536) stub마다 프로세스 하나
+- [Q537](evidence.md#q537) 증명됨의 조건
+- [Q538](evidence.md#q538) stub 실행의 바깥 접근
+- [Q539](evidence.md#q539) 허락한 곳은 사본에서
+- [Q540](evidence.md#q540) 앱 사본을 다음 명령에도 쓰기
+- [Q541](cli.md#q541) VSTest를 지원하지 않음
+- [Q542](evidence.md#q542) 구현이 고쳐 쓰는 파일
+- [Q543](evidence.md#q543) 틀린 본문을 한 번만 끄기
+- [Q544](evidence.md#q544) 시간을 보는 property
+- [Q545](evidence.md#q545) 틀린 코드는 몇 메서드만 비운 프로그램
+- [Q546](evidence.md#q546) 틀린 코드마다 새 상태
+- [Q547](evidence.md#q547) 사용자의 테스트와 함께 돌기
+- [Q548](evidence.md#q548) 끝나지 않거나 프로세스를 죽이는 property
+- [Q549](evidence.md#q549) 같은 프로세스에 띄운 서버
+- [Q550](evidence.md#q550) 사용자의 시작 훅과 함께
+- [Q551](docs.md#q551) 튜토리얼과 예제의 글은 두 언어로
+- [Q552](github.md#q552) 결정은 정한 날 기록한다
+- [Q553](evidence.md#q553) #268, #269, #273도 0.1.0에
+- [Q554](evidence.md#q554) 속도를 푼 뒤에 병합한다
+- [Q555](evidence.md#q555) stub이 돌려주는 값
+- [Q556](evidence.md#q556) stub 결과의 형식
+- [Q557](github.md#q557) Project 보기의 이름
+- [Q558](docs.md#q558) 참조 아이디어의 상태는 한 파일에
+- [Q559](github.md#q559) 이슈의 마일스톤은 만들 때 정한다
+- [Q560](github.md#q560) 끝나지 않은 일도 GitHub에
+- [Q561](github.md#q561) 완료 조건은 이슈를 만들 때 정한다
+- [Q562](evidence.md#q562) 그대로 두어도 되는 한계
+- [Q563](github.md#q563) 이슈의 상태와 Project의 상태
+- [Q564](evidence.md#q564) 가리지 못하는 앱은 원래 파일을 잠근다
+- [Q565](evidence.md#q565) 서버 DB는 PostgreSQL부터
+- [Q566](github.md#q566) 승인을 묻는 대신 에이전트가 정한다
+- [Q567](evidence.md#q567) 남긴 파일 때문에 틀리는 증명도 0.1.0에서
+- [Q568](evidence.md#q568) 무엇을 제품으로 보는가
+- [Q569](evidence.md#q569) 출력 폴더 밖에서 불러온 어셈블리
+- [Q570](docs.md#q570) 0.1.0의 튜토리얼
 
 바뀌거나 거둔 결정:
 

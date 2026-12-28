@@ -191,6 +191,22 @@
       ]
     },
     {
+      "dir": "blood",
+      "category": "permissive",
+      "repo": "anomalyco/blood",
+      "commit": "66ccdc7faec4d4c32d8090fecbd659fff987db8f",
+      "license": "MIT",
+      "licenseFile": "LICENSE",
+      "note": "Early pre-alpha systems language. Read for its fail-first mutation gate and proof verdicts (pkg/verify), its tape shrinker (std/tape), and how it decides that a test result may be reused (compiler/drive/test_run). Parts of the tree come from other projects under other licenses (THIRD-PARTY-NOTICES.md): check a file's origin before copying code. skipPaths leaves out the apps, the site, the benchmarks and every package but verify.",
+      "skipPaths": [
+        "apps",
+        "bench",
+        "site",
+        "pkg/[!v]*",
+        "pkg/v[!e]*"
+      ]
+    },
+    {
       "dir": "cargo-mutants",
       "category": "permissive",
       "repo": "sourcefrog/cargo-mutants",

@@ -7,6 +7,7 @@ Snapshot date: 2026-12-08. Generated from `ssot/references.json` by `dotnet task
 
 | Dir | Category | Repository | Commit | License | License file |
 |---|---|---|---|---|---|
+| blood | permissive | https://github.com/anomalyco/blood | 66ccdc7faec4d4c32d8090fecbd659fff987db8f | MIT | `LICENSE` |
 | cargo-mutants | permissive | https://github.com/sourcefrog/cargo-mutants | 8ab1dc786a1f61a4e370416cc6c68b81a704e917 | MIT | `LICENSE` |
 | coverlet | permissive | https://github.com/coverlet-coverage/coverlet | a84a5a9ab1dda0fc0aa223542d1b4398c34559f4 | MIT | `LICENSE` |
 | coyote | permissive | https://github.com/microsoft/coyote | 4d2f9dd4e0fdeb528557e7058f3e4379c184c6da | MIT | `LICENSE` |

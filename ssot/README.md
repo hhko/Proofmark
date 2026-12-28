@@ -14,6 +14,7 @@
 | `interview` | 인터뷰에서 정한 것(질문, 결정, 정한 사람, 이유). 번호 100개마다 폴더 하나, 결정마다 Q<번호>.json 하나, 새 번호는 interview add | `docs/interview` |
 | `item-types.json` | 항목 유형 등록부: 부류, 식별자 규칙, 산문 표기, 원본 위치(이 파일의 항목을 가리킴), 용어(`ADR 0008`). ADR 동결 시점은 git에서 계산하므로 여기 적지 않음 |  |
 | `layout.json` | 폴더 정책: 위치마다 분류와 목적. ssot/ 바로 아래 항목은 저마다 여기 항목이 있어야 함(layout check) | `ssot/README.md`, `docs/repo-layout.md` |
+| `reference-ideas.json` | 참조 저장소에서 얻은 아이디어의 지금 상태: 출처, 결정(채택, 보류, 미정, 기각), 까닭이나 이슈 번호, 근거 노트. 저장소마다 읽은 커밋과 노트도 여기에 있음. 이슈의 진행은 적지 않음 |  |
 | `references.json` | 참조 저장소: 고정 커밋, 라이선스, 분류, 제외 경로, 고정한 날짜(snapshot) | `docs/feature-matrix.md`, `reference` |
 | `release-criteria.json` | 출시 기준의 단일 원천: 무엇을 왜 재고 어디까지를 통과로 보나. criteria lint가 변경 규칙을 검사 | `ssot/roadmap.md` |
 | `roadmap.json` | 약속 식별자(문장은 README.md), 고객, 마일스톤(늘리는 증거, 튜토리얼, 순서가 곧 진행 순서), 목표 지표의 연결, 설계 묶음 | `ssot/roadmap.md`, `docs/feature-matrix.md` |

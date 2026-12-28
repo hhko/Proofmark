@@ -1,0 +1,33 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 556,
+  "date": "2026-12-26",
+  "milestone": "0.1.0",
+  "title": "stub 결과의 형식",
+  "question": "stub 실행의 결과를 엔진이 CLI에 어떻게 넘길까?",
+  "decision": "프로세스마다 파일 하나에 결과를 한 줄씩 이어 쓴다. 파일이 줄 중간에서 끝났으면 앞의 온전한 줄도 세지 않고, 읽지 못하는 줄이 있으면 그 파일을 믿지 않으며, 까닭을 알린다. 보통 실행의 결과 파일은 그대로 둔다. 엔진과 CLI의 판이 달라 형식이 다르면 알리고 stub을 돌리지 않는다.",
+  "by": "delegated",
+  "topic": "증거와 판정",
+  "background": "property와 stub마다 파일을 하나씩 만들자 property가 많은 앱에서 파일을 만들고 여는 시간이 컸다.",
+  "reason": "쓰다가 죽으면 잘린 줄이 어느 property의 것인지 모른다. 빠진 결과를 거부로 잘못 세지 않으려면 통째로 버리는 쪽이 안전하다.",
+  "options": [
+    {
+      "text": "프로세스마다 파일 하나, 의심스러우면 통째로 버린다",
+      "chosen": true
+    },
+    {
+      "text": "property와 stub마다 파일 하나",
+      "chosen": false,
+      "why": "파일을 만들고 여는 시간이 크다"
+    },
+    {
+      "text": "잘린 줄만 버린다",
+      "chosen": false,
+      "why": "그 줄의 property를 몰라 결과가 없는 까닭을 알릴 수 없다"
+    }
+  ],
+  "issues": [
+    226,
+    239
+  ]
+}

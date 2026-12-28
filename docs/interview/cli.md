@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # CLI와 리포트
 
-결정 15개입니다. [색인으로](README.md)
+결정 16개입니다. [색인으로](README.md)
 
 <a name="q10"></a>
 ## Q10. 협업 계층은 CLI부터 제공
@@ -78,7 +78,9 @@
 <a name="q232"></a>
 ## Q232. 증명 판정과 리포트는 얇은 CLI가 담당
 
-`지금 유효` · 2026-12-10 · 0.1.0 · 메인테이너가 정함
+`일부 바뀜` · 2026-12-10 · 0.1.0 · 메인테이너가 정함
+
+> **일부를 바꾼 결정:** [Q541](#q541) VSTest를 지원하지 않음
 
 **질문:** 증명 판정을 테스트 프레임워크에 알릴까?
 
@@ -359,5 +361,31 @@
 **관계**
 
 - 이슈와 PR: [#221](https://github.com/hhko/Proofmark/issues/221)
+
+[색인으로](README.md)
+
+<a name="q541"></a>
+## Q541. VSTest를 지원하지 않음
+
+`지금 유효` · 2026-12-25 · 0.1.0 · 위임받아 에이전트가 정함(메인테이너가 출시 전에 굳이 지원해야 하는지 물었고, 에이전트가 정함)
+
+**질문:** `proofmark test`가 VSTest로 도는 프로젝트도 지원할까?
+
+**결정:** Microsoft.Testing.Platform만 지원한다. VSTest면 테스트를 돌리기 전에 멈추고 바꿀 설정을 알린다. 엔진은 막지도 지원한다고 적지도 않는다.
+
+**이유:** 두 실행 방식을 계속 함께 확인하지 않아도 된다. 나중에 더하기는 쉽고 약속한 뒤 빼기는 어렵다. [Q232](#q232)가 플랫폼 확장을 버린 까닭(VSTest 사용자가 빠짐)은 이제 맞지 않지만, CLI가 판정을 내는 결론은 그대로다.
+
+**배경:** 아직 출시하지 않아 지킬 사용자가 없다. MSTest, xUnit v3, NUnit, TUnit이 모두 이 플랫폼에서 돌고, Microsoft는 MSTest에 이쪽 실행기를 권한다. `dotnet test`의 기본값은 아직 VSTest다.
+
+**검토한 안**
+
+- **택함:** Microsoft.Testing.Platform만
+- **버림:** 둘 다 지원한다
+  - 이유: 보호와 사본을 두 방식에서 계속 확인해야 한다
+
+**관계**
+
+- 이 결정이 일부를 바꾼 것: [Q232](#q232)
+- 이슈와 PR: [#226](https://github.com/hhko/Proofmark/issues/226), [#236](https://github.com/hhko/Proofmark/issues/236)
 
 [색인으로](README.md)

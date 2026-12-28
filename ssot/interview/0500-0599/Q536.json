@@ -1,0 +1,27 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 536,
+  "date": "2026-12-24",
+  "milestone": "0.1.0",
+  "title": "stub마다 프로세스 하나",
+  "question": "틀린 코드 여러 종류를 한 프로세스에서 돌려도 될까?",
+  "decision": "stub 하나에 프로세스 하나를 쓴다.",
+  "by": "delegated",
+  "topic": "증거와 판정",
+  "background": "한 프로세스에서 둘을 돌리면 앞 stub이 메모리에 남긴 값을 다음 stub이 읽어 틀린 증명됨이 나왔다.",
+  "reason": "시간보다 틀린 증명됨을 막는 것이 먼저다. 시간은 다음 프로세스를 미리 세워 두고 앱 사본을 다시 써서 줄인다.",
+  "options": [
+    {
+      "text": "stub마다 프로세스 하나",
+      "chosen": true
+    },
+    {
+      "text": "한 프로세스에서 모두 돌린다",
+      "chosen": false,
+      "why": "앞 stub의 흔적이 다음 stub의 거부로 보일 수 있다"
+    }
+  ],
+  "issues": [
+    226
+  ]
+}

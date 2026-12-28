@@ -911,6 +911,7 @@
 
 **관계**
 
+- 이 결정을 참고한 것: [Q554](evidence.md#q554)
 - 이슈와 PR: [#202](https://github.com/hhko/Proofmark/issues/202), [#163](https://github.com/hhko/Proofmark/issues/163)
 - 인용한 파일: [`src/collab/tests/Proofmark.Cli.Tests/PackageReadmeTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/PackageReadmeTests.cs), [`src/engine/src/Prop.cs`](../../src/engine/src/Prop.cs), [`src/engine/tests/Proofmark.Tests/PropTests.cs`](../../src/engine/tests/Proofmark.Tests/PropTests.cs)
 
