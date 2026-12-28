@@ -1,0 +1,27 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 573,
+  "date": "2026-12-28",
+  "milestone": "0.1.0",
+  "title": "쌓은 PR은 0.1.0에서 쓰지 않는다",
+  "question": "서로 기대는 PR을 GitHub의 Stacked PRs로 묶을까?",
+  "decision": "0.1.0에서는 쓰지 않는다. PR은 모두 main을 기준으로 열고 하나씩 병합한다.",
+  "by": "delegated",
+  "topic": "GitHub와 협업",
+  "related": [
+    560
+  ],
+  "background": "메인테이너가 저장소의 stacks 화면이 무엇인지 물었다. PR을 앞 PR 위에 쌓아 함께 보고 병합하는 기능이다. #292와 #293이 #294의 코드를 기다리고 있어 쓸 자리가 있다.",
+  "reason": "필수 검사와 병합 규칙이 main을 기준으로 한 PR에 맞춰져 있다. 출시 직전에 병합하는 방식을 바꾸면 새로 확인할 것이 는다. 0.2.0을 시작할 때 다시 본다.",
+  "options": [
+    {
+      "text": "main을 기준으로 하나씩 병합한다",
+      "chosen": true
+    },
+    {
+      "text": "Stacked PRs로 묶는다",
+      "chosen": false,
+      "why": "필수 검사와 승인이 쌓은 PR에서도 같은지 확인해야 한다"
+    }
+  ]
+}

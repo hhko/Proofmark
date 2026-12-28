@@ -1,0 +1,26 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 572,
+  "date": "2026-12-28",
+  "milestone": "0.1.0",
+  "title": "매시간 정시에 재서 보고한다",
+  "question": "진행 상황을 언제, 무엇으로 보고할까?",
+  "decision": "매시간 정시에 보고한다. 진행 상황은 기억이 아니라 GitHub와 git과 파일에서 잰 값으로 말하고, 할 일은 순서대로 적고, 재다가 찾은 누락과 실수는 처리한 것과 함께 적는다.",
+  "by": "maintainer",
+  "topic": "GitHub와 협업",
+  "related": [
+    552
+  ],
+  "background": "한 일과 남은 일을 메인테이너가 그때마다 물어야 알 수 있었다. 처음 잰 날, 열 때부터 CI가 한 번도 돌지 않은 PR 넷이 바로 드러났다.",
+  "options": [
+    {
+      "text": "매시간 재서 보고한다",
+      "chosen": true
+    },
+    {
+      "text": "물을 때 보고한다",
+      "chosen": false,
+      "why": "누락이 물을 때까지 드러나지 않는다"
+    }
+  ]
+}

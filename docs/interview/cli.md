@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # CLI와 리포트
 
-결정 16개입니다. [색인으로](README.md)
+결정 17개입니다. [색인으로](README.md)
 
 <a name="q10"></a>
 ## Q10. 협업 계층은 CLI부터 제공
@@ -387,5 +387,24 @@
 
 - 이 결정이 일부를 바꾼 것: [Q232](#q232)
 - 이슈와 PR: [#226](https://github.com/hhko/Proofmark/issues/226), [#236](https://github.com/hhko/Proofmark/issues/236)
+
+[색인으로](README.md)
+
+<a name="q579"></a>
+## Q579. 증명하지 않은 까닭의 이름
+
+`지금 유효` · 2026-12-28 · 0.1.0 · 위임받아 에이전트가 정함
+
+**질문:** 새 방법이 거르는 실패를 리포트에 어떤 까닭으로 적을까?
+
+**결정:** JSON의 `reason`에 다섯을 더한다: `not-called`(제품을 부르지 않았다), `only-time`(걸린 시간만 보고 실패했다), `endless`(끝나지 않아 끊었다), `crashed`(프로세스를 끝냈다), `not-compared`(원래 코드와 견주지 못했다). 견줬다는 표시가 없는 실패는 세지 않는다.
+
+**배경:** 있던 이름으로는 약한 테스트와 도구가 견주지 못한 것을 가를 수 없었다. 사용자는 까닭에 따라 고칠 곳이 다르다.
+
+**관계**
+
+- 참고한 결정: [Q556](evidence.md#q556)
+- 이 결정을 참고한 것: [Q582](evidence.md#q582), [Q584](evidence.md#q584)
+- 이슈와 PR: [#237](https://github.com/hhko/Proofmark/issues/237), [#245](https://github.com/hhko/Proofmark/issues/245), [#246](https://github.com/hhko/Proofmark/issues/246), [#268](https://github.com/hhko/Proofmark/issues/268), [#273](https://github.com/hhko/Proofmark/issues/273)
 
 [색인으로](README.md)

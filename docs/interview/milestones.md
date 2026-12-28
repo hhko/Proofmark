@@ -385,11 +385,11 @@
 - [Q540](evidence.md#q540) 앱 사본을 다음 명령에도 쓰기
 - [Q541](cli.md#q541) VSTest를 지원하지 않음
 - [Q542](evidence.md#q542) 구현이 고쳐 쓰는 파일
-- [Q543](evidence.md#q543) 틀린 본문을 한 번만 끄기
+- [Q543](evidence.md#q543) 틀린 본문을 한 번만 끄기 (일부 바뀜: [Q577](evidence.md#q577))
 - [Q544](evidence.md#q544) 시간을 보는 property
-- [Q545](evidence.md#q545) 틀린 코드는 몇 메서드만 비운 프로그램
+- [Q545](evidence.md#q545) 틀린 코드는 몇 메서드만 비운 프로그램 (일부 바뀜: [Q576](evidence.md#q576))
 - [Q546](evidence.md#q546) 틀린 코드마다 새 상태
-- [Q547](evidence.md#q547) 사용자의 테스트와 함께 돌기
+- [Q547](evidence.md#q547) 사용자의 테스트와 함께 돌기 (일부 바뀜: [Q581](evidence.md#q581))
 - [Q548](evidence.md#q548) 끝나지 않거나 프로세스를 죽이는 property
 - [Q549](evidence.md#q549) 같은 프로세스에 띄운 서버
 - [Q550](evidence.md#q550) 사용자의 시작 훅과 함께
@@ -414,6 +414,19 @@
 - [Q569](evidence.md#q569) 출력 폴더 밖에서 불러온 어셈블리
 - [Q570](docs.md#q570) 0.1.0의 튜토리얼
 - [Q571](docs.md#q571) 튜토리얼의 문장 검토
+- [Q572](github.md#q572) 매시간 정시에 재서 보고한다
+- [Q573](github.md#q573) 쌓은 PR은 0.1.0에서 쓰지 않는다
+- [Q574](github.md#q574) 빌드되는 부분부터 빌드하고 시험한다
+- [Q575](github.md#q575) 회고는 찾은 자리에서 적는다
+- [Q576](evidence.md#q576) 준비가 틀려서 난 실패
+- [Q577](evidence.md#q577) 원래, 틀림, 원래의 차례로 견준다
+- [Q578](evidence.md#q578) 여러 번 불리는 property
+- [Q579](cli.md#q579) 증명하지 않은 까닭의 이름
+- [Q580](evidence.md#q580) property마다 볼 수 있는 것을 미리 읽는다
+- [Q581](evidence.md#q581) 차례를 지킬 수 없는 호스트는 띄우지 않는다
+- [Q582](evidence.md#q582) 약한 property의 시험 기준
+- [Q583](github.md#q583) 창을 띄울 수 있는 시험은 CI에서만
+- [Q584](evidence.md#q584) 손으로 쓴 stub을 돌리는 시험 틀
 
 바뀌거나 거둔 결정:
 

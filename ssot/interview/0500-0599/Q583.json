@@ -1,0 +1,30 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 583,
+  "date": "2026-12-28",
+  "milestone": "0.1.0",
+  "title": "창을 띄울 수 있는 시험은 CI에서만",
+  "question": "방화벽, 권한, 오류 창을 띄울 수 있는 시험을 어디서 돌릴까?",
+  "decision": "Windows에서는 CI에서만 돌린다. 제품은 듣기 시작하기 전에 막아 사용자의 화면에도 방화벽 창이 뜨지 않게 한다.",
+  "by": "delegated",
+  "topic": "GitHub와 협업",
+  "related": [
+    549
+  ],
+  "background": "다른 컴퓨터가 들어올 수 있는 주소에서 듣는 시험 앱이 메인테이너의 화면에 방화벽 창을 띄웠다. 프로세스를 잡지 않은 예외로 끝내는 시험 앱도 창을 띄울 수 있다.",
+  "options": [
+    {
+      "text": "Windows에서는 CI에서만 돌린다",
+      "chosen": true
+    },
+    {
+      "text": "방화벽 규칙을 미리 더한다",
+      "chosen": false,
+      "why": "메인테이너의 보안 설정을 바꾸게 된다"
+    }
+  ],
+  "issues": [
+    236,
+    275
+  ]
+}
