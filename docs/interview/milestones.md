@@ -433,7 +433,7 @@
 - [Q588](github.md#q588) PR #274와 PR #294를 병합하는 차례 (일부 바뀜: [Q591](github.md#q591))
 - [Q589](cli.md#q589) 사본을 뜰 때까지 테스트를 붙잡기
 - [Q590](cli.md#q590) 되풀이할 때 부를 테스트
-- [Q591](github.md#q591) 커진 PR을 나눠 병합하기
+- [Q591](github.md#q591) 커진 PR을 나눠 병합하기 (일부 바뀜: [Q609](github.md#q609))
 - [Q592](cli.md#q592) 프로세스를 나열하는 앱이 있을 때
 - [Q593](evidence.md#q593) 엔진이 다시 돌린 준비 코드가 막혔을 때
 - [Q594](evidence.md#q594) 이름 찾기와 새 프로세스 API를 막는 기준
@@ -451,6 +451,12 @@
 - [Q606](evidence.md#q606) 탐색 모드의 seed를 세션에서 정한다
 - [Q607](evidence.md#q607) 까닭이 여럿이면 그 property를 끝낸 것을 말한다
 - [Q608](evidence.md#q608) 늘 막히는 정적 생성자는 런타임에 맡긴다
+- [Q609](github.md#q609) #294를 지금부터 나눠 병합한다
+- [Q610](github.md#q610) Mac을 하루 못 받으면 Intel Mac으로 바꾼다
+- [Q611](github.md#q611) 시험 하나가 떨어져도 CI의 남은 단계를 돌린다
+- [Q612](evidence.md#q612) 시간 표는 GitHub의 컴퓨터에서 잰다
+- [Q613](evidence.md#q613) 나중에 불리는 람다도 틀리게 만든다
+- [Q614](evidence.md#q614) 막힌 서버는 사본을 만들 수 있을 때만 허락하라고 한다
 
 바뀌거나 거둔 결정:
 
