@@ -74,12 +74,14 @@ public sealed class EngineStubCommandTests
     /// FolderWeak는 증명 아님). 원본은 구현 실행이 끝난 때 그대로다: 프로세스마다 한 줄을 덧붙이므로 한 줄이라도 더 있으면 견주는 실행이나 stub이 원본에 쓴 것이다.</item>
     /// </list>
     /// dotnet test가 두 번 돈다(둘째는 --no-build).
+    /// 임시 폴더는 링크를 푼 경로로 쓴다(<see cref="CliPackageTests.RealPath"/>). 테스트 프로젝트가 건너서 참조한 제품을 부르는데, 링크 아래에서는(macOS의 임시 폴더) .NET SDK가 그 참조를 잃어 빌드되지 않는다.
+    /// 링크를 지나는 경로에서도 증명되는지는 <see cref="EngineStubAppTests"/>가 본다.
     /// </summary>
     [TestMethod]
     [Timeout(900_000, CooperativeCancellation = true)]
     public void Engine_stubs_judge_one_run_of_the_implementation()
     {
-        var root = Directory.CreateTempSubdirectory("proofmark-engine-stubs-");
+        var root = new DirectoryInfo(CliPackageTests.RealPath(Directory.CreateTempSubdirectory("proofmark-engine-stubs-").FullName));
         try
         {
             var tests = Shop(root.FullName);
@@ -981,7 +983,7 @@ public sealed class EngineStubCommandTests
     /// <summary>
     /// MSTest 말고 다른 테스트 프레임워크의 앱에서도 stub이 돌고 판정이 같다: 맞는 property(Right)는 증명됨이고 2개 가운데 2개, 0에서도 참인 property(Weak)는 증명 아님이고
     /// notRejected에 default(까닭 passed)가 있다. xUnit v3에서는 한때 stub이 아예 돌지 않았다.
-    /// 패키지는 이 컴퓨터의 NuGet 캐시에 있는 것만 쓴다: 저장소의 nuget.config가 캐시 폴더 하나만 원본으로 둔다. 없으면 restore가 실패하고 이 테스트도 실패한다.
+    /// 패키지는 NuGet 캐시에 있는 것만 쓴다(<see cref="CacheOnly"/>).
     /// </summary>
     [TestMethod]
     [Timeout(900_000, CooperativeCancellation = true)]
@@ -994,18 +996,7 @@ public sealed class EngineStubCommandTests
         try
         {
             Common(root.FullName);
-            var cache = Environment.GetEnvironmentVariable("NUGET_PACKAGES") is { Length: > 0 } given
-                ? given
-                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages");
-            Write(root.FullName, "nuget.config", $"""
-                <?xml version="1.0" encoding="utf-8"?>
-                <configuration>
-                  <packageSources>
-                    <clear />
-                    <add key="local-cache" value="{cache}" />
-                  </packageSources>
-                </configuration>
-                """);
+            CacheOnly(root.FullName);
             Write(root.FullName, "src/Calc/Calc.csproj", Library());
             Write(root.FullName, "src/Calc/Calc.cs", """
                 namespace Arith;
@@ -1559,6 +1550,25 @@ public sealed class EngineStubCommandTests
 
     internal static void Common(string root) => File.Copy(Path.Combine(RepositoryRoot(), "global.json"), Path.Combine(root, "global.json"));
 
+    /// <summary>
+    /// 그 저장소의 앱이 패키지를 NuGet 캐시에서만 복원하게 한다. 캐시에 있어야 할 것은 이 테스트 프로젝트를 복원할 때 받는다(csproj의 PackageDownload). 빠진 것이 있으면 내려받지 않고 그 이름을 대고 실패한다.
+    /// </summary>
+    internal static void CacheOnly(string root)
+    {
+        var cache = Environment.GetEnvironmentVariable("NUGET_PACKAGES") is { Length: > 0 } given
+            ? given
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages");
+        Write(root, "nuget.config", $"""
+            <?xml version="1.0" encoding="utf-8"?>
+            <configuration>
+              <packageSources>
+                <clear />
+                <add key="local-cache" value="{cache}" />
+              </packageSources>
+            </configuration>
+            """);
+    }
+
     internal static string Library(string items = "", string frameworks = "<TargetFramework>net11.0</TargetFramework>") => $"""
         <Project Sdk="Microsoft.NET.Sdk">
           <PropertyGroup>
@@ -1600,7 +1610,7 @@ public sealed class EngineStubCommandTests
         File.WriteAllText(path, text.ReplaceLineEndings("\n") + "\n", new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
     }
 
-    static string RepositoryRoot()
+    internal static string RepositoryRoot()
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
             if (File.Exists(Path.Combine(dir.FullName, "Proofmark.slnx"))) return dir.FullName;

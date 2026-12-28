@@ -140,7 +140,7 @@ public sealed class CliPackageTests
     }
 
     /// <summary>경로의 모든 폴더에서 링크(심볼릭 링크, junction)를 푼다. 링크가 가리키는 경로에도 링크가 있을 수 있어 그 경로부터 다시 푼다.</summary>
-    static string RealPath(string path)
+    internal static string RealPath(string path)
     {
         if (Path.GetDirectoryName(path) is not { } parent) return path;
         var real = Path.Combine(RealPath(parent), Path.GetFileName(path));
