@@ -731,6 +731,7 @@
 - 참고한 결정: [Q421](#q421), [Q424](#q424), [Q551](#q551)
 - 이 결정을 참고한 것: [Q571](#q571)
 - 이슈와 PR: [#295](https://github.com/hhko/Proofmark/issues/295)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
 [색인으로](README.md)
 
