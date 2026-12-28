@@ -63,10 +63,12 @@ internal sealed class Replays
     MethodInfo? MethodOf(string id) => StubPlan.Current!.Properties.FirstOrDefault(p => p.Id == id) is { } property && Tests.FirstOrDefault(t => t.GetName().Name == property.Assembly) is { } test
         ? DirectCalls.MethodOf(test.ManifestModule, property) : null;
 
-    /// <summary>앱의 정적 상태와, 이 호스트가 고친 파일을 처음으로 되돌린다.</summary>
+    /// <summary>앱이 끝에 맡긴 일을 하고, 앱의 정적 상태와 이 호스트가 고친 파일을 처음으로 되돌린다.</summary>
     public void Renew()
     {
-        Statics.Renew([.. BodySwitch.Products.Concat(Tests).Distinct()]);
+        HashSet<Assembly> own = [.. BodySwitch.Products, .. Tests];
+        BodySwitch.Clean(() => Exits.Run(own));
+        Statics.Renew(own);
         StubShadow.Renew();
     }
 

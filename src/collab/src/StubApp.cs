@@ -319,9 +319,21 @@ internal sealed class StubApp : IDisposable
         List<(string Name, string From, byte[] Image)> files =
         [
             .. Together.Make([.. others.Select(name => (Name: name, From: Path.Combine(Host.Folder, name))).Concat(Hooks.Files)], f => (f.Name, f.From, Wrap(f.Name, File.ReadAllBytes(f.From)))),
+            .. Together.Make([.. tools.Where(name => name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) && File.Exists(Path.Combine(Host.Folder, name)))], Tool).Where(static f => f.Image.Length > 0),
             .. Loads.Files, .. Hooks.Configs.Select(c => (c.Name, Path.Combine(Host.Folder, c.Name), c.Bytes)), .. IsWeb ? WebServer.Of(Host) : [],
         ];
         return Together.Make(files, static f => KeyValuePair.Create(f.Name, AppImage.PartOf(new(f.From), f.Image)));
+    }
+
+    /// <summary>
+    /// 테스트 도구에서는 프로세스를 끝내는 것만 감싼다. xUnit의 실행기는 앱이 끝나고 11초 뒤에도 프로세스가 살아 있으면 끝내는데, 그때 엔진이 가리고 있을 수 있다. 그런 호출이 없는 도구면 비어 있다.
+    /// </summary>
+    (string Name, string From, byte[] Image) Tool(string name)
+    {
+        var from = Path.Combine(Host.Folder, name);
+        var image = File.ReadAllBytes(from);
+        var wrapped = DiskProbe.Wrap(image, DriverPart.Tool);
+        return (name, from, wrapped == image ? [] : wrapped);
     }
 
     /// <summary>stub 하나의 제품 어셈블리를 감싼 것. 밖에서 불러오는 제품의 사본도 함께다.</summary>

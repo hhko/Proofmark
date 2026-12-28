@@ -15,6 +15,8 @@ namespace Proofmark;
 /// <item>견주는 때(<see cref="Pair"/>): 준비, 보통의 테스트, 정적 생성자는 늘 원래 코드이고, 틀린 토막을 도는 property의 사례가 부르는 것만 틀리다. 사례에서 떨어져 나간 흐름(웹 서버가 처리하는 요청)은
 /// 지금 차례인 property의 것으로 본다.</item>
 /// </list>
+/// 가진 것을 놓는 메서드(<see cref="WrongCode.IsEnd"/>)는 어느 때든 사례 밖에서는 온전하고, 그 안에서 부르는 것도 그렇다. 틀린 코드를 바꿀 때마다 같은 프로세스에서 앱을 다시 돌므로, 앱이 닫지 않은
+/// 파일과 포트는 다음 것이 열지 못한다. 답이 없는 메서드라, 여기서 온전해도 약한 property가 견줄 답은 생기지 않는다.
 /// </summary>
 [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = StubRun.NotTrimmed)]
 [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = StubRun.NotTrimmed)]
@@ -23,7 +25,7 @@ namespace Proofmark;
 internal static class BodySwitch
 {
     /// <summary>제품 어셈블리 하나의 메서드마다 할 일(<see cref="ResultFormat.WayOriginal"/> 등)과, 누가 지나갔는지 본 것. 열쇠는 MethodDef의 행이다.</summary>
-    sealed class Table(string name, int index, int count)
+    sealed class Table(string name, int index, int count, IReadOnlyList<int> ends)
     {
         public string Name => name;
 
@@ -39,6 +41,9 @@ internal static class BodySwitch
 
         /// <summary>패키지가 부른 것. <see cref="Straight"/>와 <see cref="Through"/>의 비트다.</summary>
         public readonly byte[] Packages = new byte[count + 1];
+
+        /// <summary>가진 것을 놓는 메서드인가. 메서드가 불릴 때마다 묻는다.</summary>
+        public readonly bool[] Ends = [.. Enumerable.Range(0, count + 1).Select(ends.Contains)];
     }
 
     /// <summary>메서드가 온전할 때 지나갔다, 비어 있을 때 지나갔다.</summary>
@@ -53,7 +58,7 @@ internal static class BodySwitch
     static readonly List<FieldInfo> Modes = [];
     static readonly Dictionary<string, Table> Tables = [with(StringComparer.Ordinal)];
     static readonly string Shared = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
-    static readonly AsyncLocal<bool> Rooted = new(), Answering = new();
+    static readonly AsyncLocal<bool> Rooted = new(), Answering = new(), Cleaning = new();
     static readonly Dictionary<(WrongCode Code, int Way), byte[][]> Made = [];
     static int mode = ResultFormat.ModeOriginal;
     static volatile bool looks = true, paired;
@@ -76,8 +81,12 @@ internal static class BodySwitch
     /// <summary>견주는 때인가.</summary>
     public static bool IsPaired => paired;
 
-    /// <summary>답만 바꾸는 메서드의 원래 본문이 끝났다.</summary>
-    static readonly Action<int> Leave = static _ => Answering.Value = false;
+    /// <summary>답만 바꾸는 메서드나, 온전히 도는 메서드의 원래 본문이 끝났다.</summary>
+    static readonly Action<int> Leave = static way =>
+    {
+        if (way == ResultFormat.WayWhole) Cleaning.Value = false;
+        else Answering.Value = false;
+    };
 
     /// <summary>답만 바꾸는 메서드가 원래 답과 stub의 답과 원래 본문의 예외를 넘기고, 돌려줄 것을 받는다. 작업이면 끝난 뒤에 바꾼다.</summary>
     static readonly Func<object?, object?, int, object?, object?> After = static (own, stub, way, error) =>
@@ -233,12 +242,36 @@ internal static class BodySwitch
     }
 
     /// <summary>답이 없는 메서드가 시작한다. 답만 바꾸는 것은 아무 일도 하지 않는 것이고, 그 대조군은 원래 본문이다.</summary>
-    static int EnterSilent(Table table, int row) => WayOf(table, row) switch
+    static int EnterSilent(Table table, int row)
     {
-        ResultFormat.WayBlank => ResultFormat.WayBlank,
-        ResultFormat.WaySwapped when !Answering.Value => ResultFormat.WayBlank,
-        _ => ResultFormat.WayOriginal,
-    };
+        if (table.Ends[row] && StubRun.Sight is null)
+        {
+            if (Cleaning.Value) return ResultFormat.WayOriginal;
+            Cleaning.Value = true;
+            return ResultFormat.WayWhole;
+        }
+
+        return WayOf(table, row) switch
+        {
+            ResultFormat.WayBlank => ResultFormat.WayBlank,
+            ResultFormat.WaySwapped when !Answering.Value => ResultFormat.WayBlank,
+            _ => ResultFormat.WayOriginal,
+        };
+    }
+
+    /// <summary>버리는 상태를 치운다. 여기서 부르는 제품 메서드는 모두 원래 본문이 돈다.</summary>
+    public static void Clean(Action work)
+    {
+        Cleaning.Value = true;
+        try
+        {
+            work();
+        }
+        finally
+        {
+            Cleaning.Value = false;
+        }
+    }
 
     /// <summary>
     /// 견주는 때에 이 호출이 딸린 property. 앱의 시작점에서 이어진 흐름(픽스처, 보통의 테스트)과 정적 생성자는 어느 것의 것도 아니다. 거기서 떨어져 나간 흐름은 지금 차례인 것의 것이다.
@@ -251,7 +284,7 @@ internal static class BodySwitch
         {
             if (Asking is not { Ways: { } own } sight || table.Index >= own.Length) return ResultFormat.WayOriginal;
             int given = own[table.Index][row];
-            if (given == ResultFormat.WayOriginal) return given;
+            if (given == ResultFormat.WayOriginal || Cleaning.Value) return ResultFormat.WayOriginal;
             // 준비가 온전하면 처음에는 끝나던 반복도 끝나지 않을 수 있다.
             sight.Call(table.Name, row);
             RuntimeHelpers.EnsureSufficientExecutionStack();
@@ -259,6 +292,7 @@ internal static class BodySwitch
         }
 
         int way = table.Ways[row];
+        if ((looks || way != ResultFormat.WayOriginal) && Cleaning.Value) return ResultFormat.WayOriginal;
         if (looks) Look(table, row, way is ResultFormat.WaySwapped or ResultFormat.WayBlank);
         // 틀린 답 때문에 끝나지 않는 재귀는 프로세스를 죽인다. 그 전에 예외로 끊는다.
         if (way != ResultFormat.WayOriginal) RuntimeHelpers.EnsureSufficientExecutionStack();
@@ -338,7 +372,12 @@ internal static class BodySwitch
 
     static Table TableOf(string assembly)
     {
-        lock (Tables) return Tables.TryGetValue(assembly, out var table) ? table : Tables[assembly] = new(assembly, Tables.Count, StubPlan.Current!.Products.TryGetValue(assembly, out var product) ? product.Methods : 0);
+        lock (Tables)
+        {
+            if (Tables.TryGetValue(assembly, out var table)) return table;
+            var product = StubPlan.Current!.Products.GetValueOrDefault(assembly);
+            return Tables[assembly] = new(assembly, Tables.Count, product?.Methods ?? 0, product?.Ends ?? []);
+        }
     }
 
     static List<(string Assembly, int Row)> Where(Func<Table, int, bool> how)
@@ -347,13 +386,13 @@ internal static class BodySwitch
     }
 
     /// <summary>사례 안에서만 돈 메서드: 웹 프레임워크가 부르는 엔드포인트가 쓰는 서비스, 패키지가 부르는 처리기.</summary>
-    public static List<(string Assembly, int Row)> InCases => Where(static (t, row) => (t.Inside[row] & Whole) != 0 && t.Setup[row] == 0);
+    public static List<(string Assembly, int Row)> InCases => Where(static (t, row) => (t.Inside[row] & Whole) != 0 && t.Setup[row] == 0 && WrongCode.All.Has(t.Name, row));
 
     /// <summary>패키지가 곧장 불렀고 아직 비워 보지 않은 메서드: 모델 설정, 마이그레이션, 처리기.</summary>
-    public static List<(string Assembly, int Row)> ByPackages => Where(static (t, row) => (t.Packages[row] & Straight) != 0 && ((t.Inside[row] | t.Setup[row]) & Blanked) == 0);
+    public static List<(string Assembly, int Row)> ByPackages => Where(static (t, row) => (t.Packages[row] & Straight) != 0 && ((t.Inside[row] | t.Setup[row]) & Blanked) == 0 && WrongCode.All.Has(t.Name, row));
 
     /// <summary>첫 틀린 코드가 바꾸지 않은 제품 메서드가 돈 적이 있는가. 없으면 모든 메서드를 바꾼 것과 같은 프로그램이다.</summary>
-    public static bool OthersEntered => Where(static (t, row) => (t.Inside[row] | t.Setup[row]) != 0 && !WrongCode.First.Has(t.Name, row)).Count > 0;
+    public static bool OthersEntered => Where(static (t, row) => (t.Inside[row] | t.Setup[row]) != 0 && !WrongCode.First.Has(t.Name, row) && WrongCode.All.Has(t.Name, row)).Count > 0;
 
     /// <summary>이 property의 사례가 지나간 메서드.</summary>
     public static List<(string Assembly, int Row)> CoveredBy(string id) => StubRun.SightOf(id) is { } sight ? Where((t, row) => sight.CoverOf(t.Index, t.Ways.Length)[row] != 0) : [];

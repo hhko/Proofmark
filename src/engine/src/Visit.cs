@@ -131,7 +131,7 @@ internal sealed class Visit(HeldFailure held, IReadOnlyList<Step> steps, bool st
                 if (paired && lost == StepCode.Wrong)
                 {
                     Ignores = IsPass && ignored;
-                    if (IsPass && !ignored && held.Under != WrongCode.All) await Expose().ConfigureAwait(false);
+                    if (IsPass && !ignored && !held.Under.IsAll) await Expose().ConfigureAwait(false);
                     // 이웃에게 틀린 코드가 남긴 것을 넘기지 않는다. 원래 코드가 한 번 더 돌면 제자리로 온다.
                     await Once(StepCode.Original, held.Under).ConfigureAwait(false);
                 }
@@ -151,7 +151,7 @@ internal sealed class Visit(HeldFailure held, IReadOnlyList<Step> steps, bool st
     /// </summary>
     async Task Expose()
     {
-        if (!(await Once(StepCode.Wrong, WrongCode.All).ConfigureAwait(false)).Passed || !sight.IsAnswered) return;
+        if (!(await Once(StepCode.Wrong, held.Under.Whole).ConfigureAwait(false)).Passed || !sight.IsAnswered) return;
         lost = StepCode.Wrong;
         IsPass = Ignores = true;
         Misfit ??= ResultFormat.NotRepeated;

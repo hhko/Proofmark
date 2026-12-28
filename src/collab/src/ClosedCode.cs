@@ -155,13 +155,22 @@ internal sealed class ClosedCode : IDisposable
                 if (other.HasMetadata) most = Math.Max(most, other.GetMetadataReader().MethodDefinitions.Count);
             }
 
-            all[AssemblyName(reader)] = new(most, [.. reader.MethodDefinitions.Where(h => IsObject(reader, reader.GetBlobBytes(reader.GetMethodDefinition(h).Signature))).Select(h => MetadataTokens.GetRowNumber(h))]);
+            all[AssemblyName(reader)] = new(most, Rows(h => IsObject(reader, reader.GetBlobBytes(reader.GetMethodDefinition(h).Signature))), Rows(h => IsEnd(reader, reader.GetMethodDefinition(h))));
+
+            List<int> Rows(Func<MethodDefinitionHandle, bool> isOne) => [.. reader.MethodDefinitions.Where(isOne).Select(h => MetadataTokens.GetRowNumber(h))];
         }
 
         return all;
     }
 
     static string AssemblyName(MetadataReader reader) => reader.GetString(reader.GetAssemblyDefinition().Name);
+
+    /// <summary>
+    /// 가진 것을 놓는 메서드인가. 이름이 그렇고(인터페이스의 것을 드러내지 않고 구현했으면 이름이 그 인터페이스로 시작한다) 답이 없다. 답이 있으면 약한 property가 그 답을 견줄 수 있다.
+    /// </summary>
+    static bool IsEnd(MetadataReader reader, MethodDefinition method) =>
+        reader.GetString(method.Name).Split('.')[^1] is "Dispose" or "DisposeAsync" or "DisposeAsyncCore" or "Close" or "CloseAsync" or "Stop" or "StopAsync" or "Shutdown" or "ShutdownAsync" or "Finalize"
+        && method.DecodeSignature(IdTypes.Instance, null).ReturnType is "System.Void" or "System.Threading.Tasks.Task" or "System.Threading.Tasks.ValueTask";
 
     /// <summary>한 어셈블리의 property들.</summary>
     IEnumerable<PlannedProperty> Properties(Code code)

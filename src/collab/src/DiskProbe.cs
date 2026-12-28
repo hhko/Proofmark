@@ -76,7 +76,7 @@ internal static class DiskProbe
         using var pe = new PEReader(new MemoryStream(image, writable: false));
         if (!pe.HasMetadata) return image;
         var reader = pe.GetMetadataReader();
-        if (!reader.IsAssembly) return image;
+        if (!reader.IsAssembly || (part == DriverPart.Tool && !reader.MemberReferences.Any(m => Ends(reader, m)))) return image;
         // 네이티브 코드가 섞인 어셈블리(C++/CLI)는 IL을 바꿔도 막을 수 없다.
         if ((pe.PEHeaders.CorHeader!.Flags & CorFlags.ILOnly) == 0 && pe.PEHeaders.CorHeader.ManagedNativeHeaderDirectory.Size == 0) throw new InvalidOperationException("it holds native code.");
         if (!reader.TypeReferences.Any(t => Readers.Any(space => In(reader, reader.GetTypeReference(t), space)) || IsEnvironment(reader, reader.GetTypeReference(t)) || (web && IsWeb(reader, reader.GetTypeReference(t))))
@@ -118,6 +118,11 @@ internal static class DiskProbe
         if (part == DriverPart.Postgres && !((string[])[ResultFormat.PostgresOpen, ResultFormat.PostgresSocket, ResultFormat.PostgresName, ResultFormat.PostgresText]).All(seen.Contains)) return Wrap(image, DriverPart.None, web, definitions);
         return found ? changed.Build() : image;
     }
+
+    /// <summary>프로세스를 끝내는 메서드인가.</summary>
+    static bool Ends(MetadataReader reader, MemberReferenceHandle handle) =>
+        reader.GetMemberReference(handle) is { Parent.Kind: HandleKind.TypeReference } member && (reader.StringComparer.Equals(member.Name, "Exit") || reader.StringComparer.Equals(member.Name, "FailFast"))
+            && IsEnvironment(reader, reader.GetTypeReference((TypeReferenceHandle)member.Parent));
 
     /// <summary>호출이 있는 자리. <see cref="DriverPart.Postgres"/>에서만 가른다.</summary>
     enum Inside
@@ -186,6 +191,7 @@ internal static class DiskProbe
     static int? Wrapper(MetadataReader reader, StubImage image, ILOpCode operation, int token, DriverPart part, bool web, Inside place, HashSet<string> seen, Definitions? definitions)
     {
         var (space, owner, name, signatureAt, parent) = ("", "", "", default(BlobHandle), 0);
+        if (part == DriverPart.Tool && (MetadataTokens.EntityHandle(token) is not { Kind: HandleKind.MemberReference } call || !Ends(reader, (MemberReferenceHandle)call))) return null;
         var (native, unseen) = (false, false);
         byte[]? closed = null;
         List<(int Index, string Kind)> own = [];
@@ -409,7 +415,8 @@ internal static class DiskProbe
     static List<(int Index, string Kind)> Reaches(string space, string type, string name, bool instance, bool returns, List<byte[]> arguments, Func<byte[], string?> nameOf, DriverPart part)
     {
         const string remove = ResultFormat.DiskRemove, own = ResultFormat.DiskOwn, into = ResultFormat.DiskInto;
-        if (name.EndsWith("Async", StringComparison.Ordinal)) name = name[..^5];
+        var isLater = name.EndsWith("Async", StringComparison.Ordinal);
+        if (isLater) name = name[..^5];
         List<int> texts = [.. Enumerable.Range(0, arguments.Count).Where(i => arguments[i][0] == Text)];
         List<(int, string)> Block(string what) => [(None, ResultFormat.OutsideBlock + what)];
         List<(int, string)> Connect() =>
@@ -487,7 +494,7 @@ internal static class DiskProbe
             ("System.Xml.Linq", "XDocument" or "XElement" or "XStreamingElement") when name == "Save" && texts.Count > 0 => At(texts[0], own),
             ("System.Xml", "XmlDocument") when name == "Save" && texts.Count > 0 => At(texts[0], own),
             ("System.Xml", "XmlWriter" or "XmlTextWriter") when name is "Create" or ".ctor" && texts.Contains(0) => At(0, own),
-            ("System", "Environment") when name is "Exit" or "FailFast" => [(None, ResultFormat.OutsideEnd)],
+            ("System", "Environment") when name is "Exit" or "FailFast" => [(None, part == DriverPart.Tool ? ResultFormat.OutsideLeave : ResultFormat.OutsideEnd)],
             _ when ResultFormat.StartsProcess(space, type, name) => Block("start another process"),
             _ when ResultFormat.StopsProcess(space, type, name) => Block("stop another process"),
             // .NET의 다음 판이 더하는 정적 메서드는 무엇을 하는지 모른다.
@@ -502,6 +509,8 @@ internal static class DiskProbe
                 Enumerable.Range(0, arguments.Count).Where(i => arguments[i][0] == Text || nameOf(arguments[i]) == "IPAddress").Take(1).Select(i => (i, asks)).ToList() is { Count: > 0 } wanted ? wanted : Block("look up a name on the network"),
             ("System.Net.Sockets", "Socket") when name is "Connect" or "BeginConnect" => Connect(),
             ("System.Net.Sockets", "Socket") when name is "Bind" or "Listen" => [(0, ResultFormat.OutsideServer), (name == "Bind" ? 1 : 0, ResultFormat.OutsideHost), .. Block("listen on a socket")],
+            // 비동기로 받는 사건에는 듣는 곳이 적히므로 그것으로 가린다.
+            ("System.Net.Sockets", "Socket" or "TcpListener") when name is "Accept" or "AcceptSocket" or "AcceptTcpClient" && !isLater => [(0, ResultFormat.OutsideAccepts)],
             ("System.Net.Sockets", "Socket") when name is "SendTo" or "BeginSendTo" => Block("send on a socket"),
             ("System.Net.Sockets", "TcpClient") when name is "Connect" or "BeginConnect" || (name == ".ctor" && arguments.Any(a => a[0] is Text or 0x12 or 0x08)) => Connect(),
             ("System.Net.Sockets", "UdpClient") when name is "Connect" or "BeginConnect" or "Send" or "BeginSend" || (name == ".ctor" && arguments.Any(a => a[0] is Text or 0x12 or 0x08)) => Block("send on a socket"),

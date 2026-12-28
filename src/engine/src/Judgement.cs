@@ -15,6 +15,7 @@ namespace Proofmark;
 /// <item>통과한 것에는, 사례 안에서만 돈 메서드(웹 프레임워크나 패키지가 불러 주는 처리기)까지 비운 것.</item>
 /// <item>그래도 단언에 닿지 못했으면, 메서드 하나씩만 비운 것.</item>
 /// <item>그래도 통과하면, 모든 메서드를 비운 것과, 패키지가 부른 메서드를 비운 것. 픽스처가 받아 둔 답과 모델 설정을 시험한다.</item>
+/// <item>끝으로, 사례가 부른 놓는 메서드(파일을 닫기, 서버를 멈추기)까지 비운 것. 앞에서는 모두 온전했다(<see cref="WrongCode.IsEnd"/>).</item>
 /// </list>
 /// </summary>
 internal sealed class Judgement
@@ -130,6 +131,9 @@ internal sealed class Judgement
         if (BodySwitch.OthersEntered) Try(passed.Keys, static _ => WrongCode.All);
         var byPackages = BodySwitch.ByPackages;
         if (byPackages.Count > 0) Try(passed.Keys, id => passed[id].Under.With(byPackages));
+        // 놓지 않은 파일이 뒤의 것에 걸릴 수 있으므로 끝에 한다.
+        var ends = passed.Keys.Where(id => !IsOver(id)).SelectMany(BodySwitch.CoveredBy).Where(WrongCode.IsEnd).ToHashSet();
+        if (ends.Count > 0) Try(passed.Keys.Where(id => BodySwitch.CoveredBy(id).Exists(ends.Contains)), id => passed[id].Under.With(ends));
     }
 
     /// <summary>
@@ -144,7 +148,8 @@ internal sealed class Judgement
         {
             List<string> left = [.. ids.Where(id => !IsOver(id) && !weak.Contains(id))];
             var methods = left.SelectMany(id => Reachable(id).Select(at => (At: at, Id: id))).Where(one => !done.Contains(one.At)).GroupBy(static one => one.At, static one => one.Id);
-            var ordered = left.TrueForAll(cuts.ContainsKey) ? methods.OrderBy(static g => BodySwitch.CallsOf(g.Key)).ThenByDescending(static g => g.Count()) : methods.OrderByDescending(static g => g.Count());
+            var by = methods.OrderBy(static g => WrongCode.IsEnd(g.Key));
+            var ordered = left.TrueForAll(cuts.ContainsKey) ? by.ThenBy(static g => BodySwitch.CallsOf(g.Key)).ThenByDescending(static g => g.Count()) : by.ThenByDescending(static g => g.Count());
             if (ordered.ThenBy(static g => g.Key.Assembly, StringComparer.Ordinal).ThenBy(static g => g.Key.Row).FirstOrDefault() is not { } next) return;
             done.Add(next.Key);
             Try(next, _ => WrongCode.Only(next.Key));
@@ -280,6 +285,16 @@ internal sealed class Judgement
             isRenewed = true;
             foreach (var one in stuck) one.Reset();
             Pair(stuck);
+        }
+
+        if (open.FindAll(static one => one.Misfit == ResultFormat.NotRunAgain) is { Count: > 0 } missing)
+        {
+            // 앞의 상태가 닫지 않은 파일이나 소켓 때문에 준비가 실패했을 수 있다. 아무도 가리키지 않는 것은 쓰레기 수집이 닫는다.
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            isRenewed = true;
+            foreach (var one in missing) one.Reset();
+            Pair(missing);
         }
 
         return [.. failed.Values.Where(static one => one is { IsRefuted: true, IsBroken: false, IsEndless: false, IsWeak: false, Misfit: not null })];

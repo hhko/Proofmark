@@ -29,8 +29,8 @@ internal enum PropertyReach
     Shares = 16,
 }
 
-/// <summary>제품 어셈블리 하나의 메서드 수와, 값이 아니라 물건(서비스 모음, DB 문맥, 호스트)을 돌려주는 메서드들. 메서드는 MethodDef의 행 번호다.</summary>
-internal sealed record PlannedProduct(int Methods, IReadOnlyList<int> Objects);
+/// <summary>제품 어셈블리 하나의 메서드 수와, 값이 아니라 물건(서비스 모음, DB 문맥, 호스트)을 돌려주는 메서드들, 가진 것을 놓는 메서드들(파일을 닫기, 서버를 멈추기). 메서드는 MethodDef의 행 번호다.</summary>
+internal sealed record PlannedProduct(int Methods, IReadOnlyList<int> Objects, IReadOnlyList<int> Ends);
 
 /// <summary>
 /// property 하나: 있는 어셈블리, 메서드의 토큰, 닿을 수 있는 것, 본문이 곧장 부르는 제품 메서드(어셈블리마다 행 번호). ID가 없으면 하나로 정할 수 없는 메서드(인자를 받거나 제네릭)이고,
@@ -71,7 +71,7 @@ internal sealed record StubPlan(
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
         return new(root.GetProperty("single").GetBoolean(), root.TryGetProperty("only", out var only) ? Texts(only) : null, Texts(root.GetProperty("without")),
-            root.GetProperty("products").EnumerateObject().ToDictionary(static p => p.Name, static p => new PlannedProduct(p.Value.GetProperty("methods").GetInt32(), Rows(p.Value.GetProperty("objects"))), StringComparer.Ordinal),
+            root.GetProperty("products").EnumerateObject().ToDictionary(static p => p.Name, static p => new PlannedProduct(p.Value.GetProperty("methods").GetInt32(), Rows(p.Value.GetProperty("objects")), Rows(p.Value.GetProperty("ends"))), StringComparer.Ordinal),
             [.. root.GetProperty("properties").EnumerateArray().Select(static p => new PlannedProperty(
                 p.TryGetProperty("id", out var id) ? id.GetString() : null, p.GetProperty("assembly").GetString()!, p.GetProperty("token").GetInt32(), (PropertyReach)p.GetProperty("reach").GetInt32(),
                 p.GetProperty("calls").EnumerateObject().ToDictionary(static c => c.Name, static c => Rows(c.Value), StringComparer.Ordinal),
@@ -100,6 +100,7 @@ internal sealed record StubPlan(
             writer.WriteStartObject(name);
             writer.WriteNumber("methods", product.Methods);
             Rows("objects", product.Objects);
+            Rows("ends", product.Ends);
             writer.WriteEndObject();
         }
 

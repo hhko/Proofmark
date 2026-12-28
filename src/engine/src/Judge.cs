@@ -16,6 +16,7 @@ internal static class Judge
     static readonly SemaphoreSlim Place = new(1);
     static volatile Judgement? judgement;
     static int started, finished, round;
+    static volatile bool judged;
 
     /// <summary>property마다 틀린 코드와 원래 코드를 견주는 호스트인가.</summary>
     public static bool On { get; } = StubPlan.Current is not null;
@@ -34,16 +35,32 @@ internal static class Judge
     {
         if (!On || Interlocked.Exchange(ref started, 1) != 0) return;
         BodySwitch.Watch();
-        // 앱이 스스로 프로세스를 끝내면 시작점이 돌아오지 않는다. 먼저 걸어 두었으므로, 앱이 제 것을 치우기 전에 돈다.
+        // 앱이 우리가 보지 못하는 길로 프로세스를 끝내도 가린다. 먼저 걸어 두었으므로, 앱이 제 것을 치우기 전에 돈다.
         AppDomain.CurrentDomain.ProcessExit += static (_, _) => Finish();
     }
 
-    /// <summary>앱이 끝났다. 모아 둔 것을 가리고 결과를 적는다.</summary>
-    public static void Finish()
+    /// <summary>가리는 중인가. 이때 도는 앱의 코드는 엔진이 다시 돌린 것이거나, 끝난 앱이 남긴 스레드다.</summary>
+    public static bool IsJudging => Volatile.Read(ref finished) != 0 && !judged;
+
+    /// <summary>
+    /// 앱이나 테스트 도구가 스스로 프로세스를 끝내려 한다. 런타임이 끝내기 시작하면 이벤트 소스가 모두 꺼져 바깥에 닿는 것을 놓치므로(<see cref="OutsideGuard"/>) 그 전에 가린다. 가리는 중이면 부른 쪽을 돌려보낸다.
+    /// </summary>
+    public static void End()
     {
-        if (!On || Interlocked.Exchange(ref finished, 1) != 0) return;
+        if (On && !judged && !Settle()) throw new StillJudgingException();
+    }
+
+    /// <summary>앱이 끝났다. 모아 둔 것을 가리고 결과를 적는다.</summary>
+    public static void Finish() => Settle();
+
+    /// <summary>처음 부른 쪽이 가리고 참을 받는다.</summary>
+    static bool Settle()
+    {
+        if (!On || Interlocked.Exchange(ref finished, 1) != 0) return false;
         (judgement = new()).Run();
         Alive.Finish();
+        judged = true;
+        return true;
     }
 
     /// <summary>

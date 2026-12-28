@@ -95,6 +95,7 @@ internal static class StubRun
         {
             ExceptionHandling.SetUnhandledExceptionHandler(static error =>
             {
+                if (error is StillJudgingException) return true;
                 foreach (var sight in Thrown.TryGetValue(error, out var owner) ? [owner] : Running) sight.Fail(error);
                 return true;
             });
@@ -167,6 +168,7 @@ internal static class StubRun
     /// </summary>
     public static void Observe(Exception exception)
     {
+        if (exception is StillJudgingException) return;
         if (Current.Value is null) strays?.See(exception);
         if (listens != 0 && Current.Value is { } thrower) Thrown.AddOrUpdate(exception, thrower);
         // 스택 추적의 줄 번호를 읽는 .NET의 코드가 던진 것은 PDB에 없는 감싼 메서드 때문이고 stub과 상관없다.

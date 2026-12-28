@@ -103,7 +103,7 @@ internal static class TestTools
         ];
 }
 
-/// <summary>드라이버에서 어셈블리 하나가 맡은 일(<see cref="TestTools"/>).</summary>
+/// <summary>어셈블리 하나가 맡은 일(<see cref="TestTools"/>). 드라이버마다 보는 곳이 다르다.</summary>
 internal enum DriverPart
 {
     None,
@@ -116,4 +116,7 @@ internal enum DriverPart
 
     /// <summary>PostgreSQL에 붙는 관리 코드. 접속하는 DB의 이름을 바꾸고 보내는 SQL을 본다.</summary>
     Postgres,
+
+    /// <summary>테스트 도구. 드라이버가 아니다. 프로세스를 끝내는 것만 본다.</summary>
+    Tool,
 }

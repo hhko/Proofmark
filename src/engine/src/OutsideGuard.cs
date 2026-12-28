@@ -112,6 +112,7 @@ internal static class OutsideGuard
     /// <summary>일 하나를 막을지 정한다. 막으면 던진다. 정하지 못하면(그 경로를 볼 수 없다) 막는다.</summary>
     public static void Check(string kind, object? value, bool writes)
     {
+        accepting = false;
         try
         {
             switch (kind)
@@ -222,6 +223,10 @@ internal static class OutsideGuard
                     if (serving is System.Net.Sockets.TcpListener { LocalEndpoint: System.Net.IPEndPoint { Port: > 0 } at2 } started) Listening[(at2.Address, at2.Port)] = started.Server;
                     serving = null;
                     break;
+                case ResultFormat.OutsideAccepts:
+                    accepting = value switch { System.Net.Sockets.Socket s => s, System.Net.Sockets.TcpListener l => l.Server, _ => null } is { LocalEndPoint: System.Net.IPEndPoint here } taking
+                        && (Free.TryGetValue(taking, out _) || Open(here.Port).Exists(at => Same(at, here.Address)) || StubAllowed.Address(here.Address, here.Port));
+                    break;
                 case ResultFormat.OutsidePort:
                     port = value as int?;
                     break;
@@ -263,7 +268,12 @@ internal static class OutsideGuard
                     if (value is not null && Elsewhere(value, kind) is { } unknown) Block(ResultFormat.LookUp + unknown, HostPlace(unknown, null));
                     break;
                 case ResultFormat.OutsideEnd:
-                    if (StubRun.CurrentId is not null || StubRun.Running.Length > 0) Block("end the test process");
+                    // 가리는 중에는 끝난 앱이 남긴 타이머일 수 있다.
+                    if (StubRun.CurrentId is not null || (StubRun.Running.Length > 0 && !Judge.IsJudging)) Block("end the test process");
+                    Judge.End();
+                    break;
+                case ResultFormat.OutsideLeave:
+                    Judge.End();
                     break;
                 case var _ when kind.StartsWith(ResultFormat.OutsideWait, StringComparison.Ordinal):
                     // 읽기만 하면 함께 도는 stub끼리는 서로 보이지 않는다.
@@ -589,6 +599,10 @@ internal static class OutsideGuard
     [ThreadStatic]
     static object? serving;
 
+    /// <summary>이 스레드가 바로 뒤에 동기로 연결을 받는 소켓이 제 것인가. 그 사건에는 듣는 곳이 아니라 빈 주소가 적힌다.</summary>
+    [ThreadStatic]
+    static bool accepting;
+
     static readonly ConcurrentDictionary<System.Net.IPEndPoint, byte> Servers = [];
 
     static bool IsOurs(string host, int port) => host == "localhost" ? Open(port).Count > 0 : System.Net.IPAddress.TryParse(host, out var address) && IsOurs(address, port);
@@ -846,6 +860,12 @@ internal static class OutsideGuard
         protected override void OnEventWritten(EventWrittenEventArgs written)
         {
             if (own || written.EventName is not ("ConnectStart" or "AcceptStart") || !IsOnStub) return;
+            if (accepting && written.EventName == "AcceptStart")
+            {
+                accepting = false;
+                return;
+            }
+
             var point = StubAllowed.EndPoint(written.Payload is [string text, ..] ? text : null);
             if (written.EventName == "ConnectStart")
             {
