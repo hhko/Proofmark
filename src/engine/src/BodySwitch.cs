@@ -113,7 +113,6 @@ internal static class BodySwitch
         {
             Set(ResultFormat.SwitchEnter, (Func<int, int>)(row => Enter(table, row)));
             Set(ResultFormat.SwitchEnterSilent, (Func<int, int>)(row => EnterSilent(table, row)));
-            Set(ResultFormat.SwitchEnterWhole, (Func<int, int>)(row => EnterWhole(table, row)));
             Set(ResultFormat.SwitchLeave, Leave);
             Set(ResultFormat.SwitchAfter, After);
             Set(ResultFormat.SwitchMode, mode);
@@ -209,7 +208,7 @@ internal static class BodySwitch
         worn = code;
         if (before == code || !PackageCaches.Any || !(throughs ?? Throughs).Exists(at => (before?.Has(at.Assembly, at.Row) == true) != (code?.Has(at.Assembly, at.Row) == true))) return;
         PackageCaches.Clear();
-        Statics.Initialize(Products.Append(Assembly.GetEntryAssembly()).OfType<Assembly>().Distinct());
+        StubRun.Aside(static () => Statics.Initialize(Products.Append(Assembly.GetEntryAssembly()).OfType<Assembly>().Distinct()));
     }
 
     /// <summary>답이 있는 메서드가 시작한다.</summary>
@@ -240,14 +239,6 @@ internal static class BodySwitch
         ResultFormat.WaySwapped when !Answering.Value => ResultFormat.WayBlank,
         _ => ResultFormat.WayOriginal,
     };
-
-    /// <summary>답만 바꿀 수 없는 메서드(인터페이스의 정적 가상 메서드)가 시작한다. 답만 바꿀 차례에는 원래대로이므로, 시간을 보는 property는 그것으로 증명되지 않는다.</summary>
-    static int EnterWhole(Table table, int row)
-    {
-        if (WayOf(table, row) != ResultFormat.WayBlank) return ResultFormat.WayOriginal;
-        Answered();
-        return ResultFormat.WayBlank;
-    }
 
     /// <summary>
     /// 견주는 때에 이 호출이 딸린 property. 앱의 시작점에서 이어진 흐름(픽스처, 보통의 테스트)과 정적 생성자는 어느 것의 것도 아니다. 거기서 떨어져 나간 흐름은 지금 차례인 것의 것이다.

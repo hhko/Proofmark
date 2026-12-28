@@ -154,6 +154,41 @@ internal static class ResultFormat
     /// </summary>
     public const string Postgres = "postgres-", PostgresOpen = Postgres + "open", PostgresSocket = Postgres + "socket", PostgresName = Postgres + "name", PostgresConnector = Postgres + "connector", PostgresText = Postgres + "sql";
 
+    /// <summary>
+    /// 이름이나 주소로 다른 컴퓨터를 찾기 전에 그것을 알리는 일. address는 이름을 주소로 풀고(글자로 적은 주소는 물을 것이 없다), entry는 주소를 받으면 그 이름을 거꾸로 묻고, record는 무엇이든 DNS 서버에 묻는다.
+    /// </summary>
+    public const string OutsideAddress = "name-address", OutsideEntry = "name-entry", OutsideRecord = "name-record";
+
+    /// <summary>찾는 것을 막았을 때 하려던 일의 앞부분. 뒤에 이름이나 주소가 온다. 리포트가 허락하는 방법을 이것으로 가른다.</summary>
+    public const string LookUp = "ask the network for the computer ";
+
+    /// <summary>System.Net의 Dns와 DnsResolver의 메서드가 하는 일. 묻지 않는 것이면 null이다. 모르는 Get은 묻는 것으로 친다.</summary>
+    public static string? LooksUp(string method)
+    {
+        if (method.StartsWith("Begin", StringComparison.Ordinal)) method = method[5..];
+        if (method.EndsWith("Async", StringComparison.Ordinal)) method = method[..^5];
+        return method switch
+        {
+            "GetHostName" or "GetType" or "GetHashCode" => null,
+            "GetHostAddresses" or "GetHostByName" => OutsideAddress,
+            "GetHostEntry" or "GetHostByAddress" or "Resolve" => OutsideEntry,
+            _ => method.StartsWith("Resolve", StringComparison.Ordinal) || method.StartsWith("Get", StringComparison.Ordinal) ? OutsideRecord : null,
+        };
+    }
+
+    /// <summary>다른 프로그램을 띄우는 메서드인가. .NET 11이 Start 말고도 여럿을 더했다. 감싸는 쪽(CLI의 DiskProbe)과 리플렉션을 보는 쪽(엔진의 OutsideGuard)이 함께 쓴다.</summary>
+    public static bool StartsProcess(string? space, string type, string method) => (space, type) switch
+    {
+        ("System.Diagnostics", "Process") => (method.StartsWith("Start", StringComparison.Ordinal) && method is not ("StartInfo" or "StartTime")) || method.StartsWith("Run", StringComparison.Ordinal),
+        ("Microsoft.Win32.SafeHandles", "SafeProcessHandle") or ("System.Runtime.InteropServices", "WindowsProcessStartArguments" or "UnixProcessStartArguments") => method == "Start",
+        ("Microsoft.VisualBasic", "Interaction") => method == "Shell",
+        _ => false,
+    };
+
+    /// <summary>다른 프로그램을 끝낼 수 있는 메서드인가. 창을 닫으라고 하는 것과 신호도 그렇다. 이름에 Kill이 든 것은 기다리다 끝내는 것도 있다.</summary>
+    public static bool StopsProcess(string? space, string type, string method) => (space, type) is ("System.Diagnostics", "Process") or ("Microsoft.Win32.SafeHandles", "SafeProcessHandle")
+        && (method.Contains("Kill", StringComparison.Ordinal) || method is "Signal" or "CloseMainWindow" or "Resume");
+
     /// <summary>SQLitePCLRaw의 메서드 가운데 파일이나 네이티브 코드를 열거나, 엔진이 건 authorizer를 떼는 것. 알려진 드라이버가 아닌 코드가 부르면 막는다.</summary>
     public static bool OpensSqlite(string method) => method.StartsWith("sqlite3_open", StringComparison.Ordinal) || method is "sqlite3_load_extension" or "sqlite3_enable_load_extension" or "sqlite3_set_authorizer";
 
@@ -181,10 +216,10 @@ internal static class ResultFormat
 
     /// <summary>
     /// 제품 어셈블리마다 CLI가 넣는 스위치의 형식과 그 정적 필드들. Mode가 <see cref="ModeStub"/>이면 모든 메서드가 stub의 값만 돌려주고, <see cref="ModeOriginal"/>이면 원래 본문만 돌고,
-    /// <see cref="ModeAsk"/>면 메서드마다 시작할 때 MethodDef의 행으로 묻는다. Enter는 답이 있는 메서드, EnterSilent는 답이 없는 메서드, EnterWhole은 답만 바꿀 수 없는 메서드가 부른다.
+    /// <see cref="ModeAsk"/>면 메서드마다 시작할 때 MethodDef의 행으로 묻는다. Enter는 답이 있는 메서드, EnterSilent는 답이 없는 메서드가 부른다.
     /// 돌려받는 수는 <see cref="WayOriginal"/>부터 <see cref="WayBlank"/>까지다. Leave와 After는 답만 바꾸는 메서드가 원래 본문을 돌린 뒤에 부른다.
     /// </summary>
-    public const string SwitchType = "<ProofmarkSwitch>", SwitchMode = "Mode", SwitchEnter = "Enter", SwitchEnterSilent = "EnterSilent", SwitchEnterWhole = "EnterWhole", SwitchLeave = "Leave", SwitchAfter = "After";
+    public const string SwitchType = "<ProofmarkSwitch>", SwitchMode = "Mode", SwitchEnter = "Enter", SwitchEnterSilent = "EnterSilent", SwitchLeave = "Leave", SwitchAfter = "After";
 
     /// <inheritdoc cref="SwitchType"/>
     public const int ModeStub = 0, ModeOriginal = 1, ModeAsk = 2;

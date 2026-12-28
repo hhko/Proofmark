@@ -34,6 +34,9 @@ internal sealed class StubRuns(StubSession session, ThisBuild? build, IReadOnlyL
     static readonly TimeSpan UnreadLimit = TimeSpan.FromSeconds(10);
 
     readonly ConcurrentDictionary<(string Folder, string App), Lazy<(Task<StandingHosts?> Hosts, Task Kept)>> foreseen = [];
+
+    /// <summary>이번에 빌드한 테스트 앱 가운데 프로세스를 나열하는 것이 있는가. 있으면 어느 앱의 호스트도 미리 세우지 않는다: 이름이 같은 프로세스가 둘이 되면 그 테스트의 결과가 달라질 수 있다.</summary>
+    readonly Lazy<Task<bool>> listed = new(() => Task.Run(() => IsListed(build)));
     readonly ReaderWriterLockSlim outside = new();
 
     /// <summary>
@@ -42,6 +45,7 @@ internal sealed class StubRuns(StubSession session, ThisBuild? build, IReadOnlyL
     public Task Foresee(TestHost host)
     {
         if (host.IsVsTest || host.StubRunFormat != ResultFormat.StubRunFormat) return Task.CompletedTask;
+        var others = listed.Value;
         return foreseen.GetOrAdd((host.Folder, host.App), _ => new(() =>
         {
             TaskCompletionSource kept = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -51,7 +55,7 @@ internal sealed class StubRuns(StubSession session, ThisBuild? build, IReadOnlyL
                 {
                     try
                     {
-                        return StubHost.CanPark(host) ? StandingHosts.Foresee(session, host, build, kept.SetResult) : null;
+                        return StubHost.CanPark(host) ? StandingHosts.Foresee(session, host, build, kept.SetResult, others) : null;
                     }
                     catch (Exception error) when (IsExpected(error))
                     {
@@ -64,6 +68,19 @@ internal sealed class StubRuns(StubSession session, ThisBuild? build, IReadOnlyL
                 }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
             return (hosts, kept.Task);
         })).Value.Kept;
+    }
+
+    /// <summary>읽지 못하면 있다고 본다. 빌드의 기록이 없는 길(<see cref="HarnessEntry.TestBuilt"/>)에서는 앱마다 저를 볼 뿐이다.</summary>
+    static bool IsListed(ThisBuild? build)
+    {
+        try
+        {
+            return build is not null && build.TestCode().Where(static file => Path.GetFileName(file) != "Proofmark.dll").AsParallel().Any(static file => Neighbours.Of(File.ReadAllBytes(file)).Lists);
+        }
+        catch (Exception error) when (IsExpected(error))
+        {
+            return true;
+        }
     }
 
     /// <summary>구현 실행이 끝났다. 통과한 property가 있는 앱마다 stub에서 돌려 결과를 남긴다.</summary>

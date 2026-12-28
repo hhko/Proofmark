@@ -122,17 +122,33 @@ internal sealed class ThisBuild : IDisposable
         }
 
         if (PortableBuild.MvidOf(Path.Combine(output, app + ".dll")) is not { } own) return [];
-        var byTarget = records.ToLookup(r => r.Target, Paths);
-        Queue<string> pending = [with(records.Select(r => r.Target).Where(t => string.Equals(Path.GetFileNameWithoutExtension(t), app, StringComparison.OrdinalIgnoreCase) && PortableBuild.MvidOf(t) == own))];
-        HashSet<string> projects = [with(Paths)];
-        while (pending.TryDequeue(out var target))
-        {
-            foreach (var (reference, _) in byTarget[target].SelectMany(r => r.References))
-                if (projects.Add(reference)) pending.Enqueue(reference);
-        }
-
+        var projects = Reached(records, records.Select(r => r.Target).Where(t => string.Equals(Path.GetFileNameWithoutExtension(t), app, StringComparison.OrdinalIgnoreCase) && PortableBuild.MvidOf(t) == own));
         var byName = projects.ToLookup(p => Path.GetFileName(p), StringComparer.OrdinalIgnoreCase);
         return [.. files.Where(file => PortableBuild.MvidOf(Path.Combine(output, file)) is { } copy && byName[file].Any(project => PortableBuild.MvidOf(project) == copy))];
+    }
+
+    /// <summary>
+    /// 이번 빌드의 테스트 프로젝트들과, 그것이 건너서도 참조한 프로젝트들의 출력. dotnet test는 다 빌드한 뒤에 테스트 앱을 띄우므로, 앱 하나가 시작했으면 함께 돌 앱의 것이 모두 있다.
+    /// </summary>
+    public IReadOnlyCollection<string> TestCode()
+    {
+        var records = Records();
+        return Reached(records, records.Where(static r => r.Test).Select(static r => r.Target));
+    }
+
+    /// <summary>이 출력들과, 거기서 프로젝트 참조를 따라가 닿는 출력들.</summary>
+    static HashSet<string> Reached(List<Built> records, IEnumerable<string> from)
+    {
+        var byTarget = records.ToLookup(static r => r.Target, Paths);
+        HashSet<string> reached = [with(Paths), .. from];
+        Queue<string> pending = [with(reached)];
+        while (pending.TryDequeue(out var target))
+        {
+            foreach (var (reference, _) in byTarget[target].SelectMany(static r => r.References))
+                if (reached.Add(reference)) pending.Enqueue(reference);
+        }
+
+        return reached;
     }
 
     /// <summary>

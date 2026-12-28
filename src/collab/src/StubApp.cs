@@ -120,14 +120,14 @@ internal sealed class StubApp : IDisposable
 
     bool IsWeb => frameworks.Contains(AspNetCore);
 
-    /// <summary>사용자가 쓴 코드가 프로세스를 세는 앱인가. 읽지 못하면 그렇다고 본다.</summary>
+    /// <summary>사용자가 쓴 코드가 프로세스를 나열하거나 다른 프로그램을 띄우는 앱인가. 읽지 못하면 그렇다고 본다.</summary>
     bool SeesNeighbours
     {
         get
         {
             try
             {
-                return projects.Where(file => !tools.Contains(file)).Select(file => Path.Combine(Host.Folder, file)).Where(File.Exists).Any(static file => Neighbours.Counted(File.ReadAllBytes(file)));
+                return projects.Where(file => !tools.Contains(file)).Select(file => Path.Combine(Host.Folder, file)).Where(File.Exists).Any(static file => Neighbours.Of(File.ReadAllBytes(file)) is (true, _) or (_, true));
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or BadImageFormatException)
             {

@@ -120,7 +120,24 @@ internal static class StubRun
     public static PropertySight? Sight => Current.Value;
 
     /// <summary>지금 문맥의 property.</summary>
-    public static string? CurrentId => Current.Value?.Id;
+    public static string? CurrentId => Current.Value is { Id.Length: > 0 } sight ? sight.Id : null;
+
+    /// <summary>
+    /// 앱의 준비를 엔진이 스스로 한 번 더 시킨다. 거기서 본 것은 아무 데도 적지 않는다: 앱이 처음 시작할 때 이미 본 것이고, 마침 차례였던 property의 탓이 아니다.
+    /// </summary>
+    public static void Aside(Action work)
+    {
+        var before = Current.Value;
+        Current.Value = new("");
+        try
+        {
+            work();
+        }
+        finally
+        {
+            Current.Value = before;
+        }
+    }
 
     public static PropertySight? SightOf(string propertyId) => Sights.GetValueOrDefault(propertyId);
 
@@ -140,8 +157,10 @@ internal static class StubRun
     /// <summary>앞 실행이 디스크에 남긴 것을 보았다.</summary>
     public static void Left(string path) => Owner.Traces.Left(path);
 
-    /// <summary>바깥 상태에 닿으려다 막혔다.</summary>
-    public static void Blocked(string what, string? place) => Owner.Traces.Block(what, place);
+    /// <summary>
+    /// 바깥 상태에 닿으려다 막혔다. 정적 생성자는 준비다. 처음 닿은 property가 어느 것이냐에 따라 판정이 달라지지 않게, 그 property의 것으로 적지 않는다.
+    /// </summary>
+    public static void Blocked(string what, string? place) => (Statics.IsRunning ? Current.Value is { Id.Length: 0 } aside ? aside : Unowned : Owner).Traces.Block(what, place);
 
     /// <summary>
     /// 런타임이 코드를 불러오거나 컴파일하지 못해 던진 예외면 적는다. stub의 IL이 잘못됐으면 이것이 나오고, 테스트가 잡으면 단언의 실패로만 보인다.

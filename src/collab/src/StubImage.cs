@@ -116,7 +116,7 @@ internal sealed class StubImage
     public sealed record Answer(int Self, int Arguments, byte[] Returned, int ReturnedToken, bool Later, List<(int Argument, int Token, byte[] Type)> Saves, int Await = 0, bool Silent = false);
 
     /// <summary>스위치 형식(<see cref="ResultFormat.SwitchType"/>)의 필드와 그 Invoke의 토큰.</summary>
-    sealed record Switch(int Mode, int Enter, int EnterSilent, int EnterWhole, int Entered, int Leave, int Left, int After, int Given);
+    sealed record Switch(int Mode, int Enter, int EnterSilent, int Entered, int Leave, int Left, int After, int Given);
 
     Switch? toggle;
 
@@ -124,7 +124,7 @@ internal sealed class StubImage
     {
         var self = Row(2, [0x181, String(ResultFormat.SwitchType), 0, Code("TD", CoreTypeRef("System", "Object")), (uint)rows[4].Count + 1, (uint)rows[6].Count + 1]);
         byte[] number = Generic("Func", 0x08, 0x08), act = Generic("Action", 0x08), last = Generic("Func", 0x1C, 0x1C, 0x08, 0x1C, 0x1C);
-        var added = new Switch(Static(ResultFormat.SwitchMode, [0x08]), Static(ResultFormat.SwitchEnter, number), Static(ResultFormat.SwitchEnterSilent, number), Static(ResultFormat.SwitchEnterWhole, number),
+        var added = new Switch(Static(ResultFormat.SwitchMode, [0x08]), Static(ResultFormat.SwitchEnter, number), Static(ResultFormat.SwitchEnterSilent, number),
             MemberRef(TypeSpec(number), "Invoke", [0x20, 1, 0x13, 1, 0x13, 0]), Static(ResultFormat.SwitchLeave, act), MemberRef(TypeSpec(act), "Invoke", [0x20, 1, 0x01, 0x13, 0]),
             Static(ResultFormat.SwitchAfter, last), MemberRef(TypeSpec(last), "Invoke", [0x20, 4, 0x13, 4, 0x13, 0, 0x13, 1, 0x13, 2, 0x13, 3]));
         AddSwitchInitializer(self, Generic("Action", 0x1C));
@@ -141,9 +141,9 @@ internal sealed class StubImage
 
     /// <summary>
     /// 원래 본문 앞에 갈림을 붙인다. 스위치의 값(<see cref="ResultFormat.SwitchMode"/>)이 0이면 stub, 1이면 원래 본문, 2면 메서드마다 엔진에 묻는다. 엔진이 답만 바꾸라고 하면 자신을 한 번 더 불러 원래
-    /// 본문을 끝까지 돌리고, 돌아온 값만 stub의 값으로 바꾼다. 그 안에서 다시 부른 제품 메서드에는 엔진이 원래 본문을 준다. <paramref name="answer"/>가 없으면 답만 바꿀 수 없는 메서드다.
+    /// 본문을 끝까지 돌리고, 돌아온 값만 stub의 값으로 바꾼다. 그 안에서 다시 부른 제품 메서드에는 엔진이 원래 본문을 준다.
     /// </summary>
-    public void Prepend(MethodDefinitionHandle method, MethodBodyBlock body, byte[] stub, List<byte[]> locals, byte[] localsBefore, int countBefore, Answer? answer)
+    public void Prepend(MethodDefinitionHandle method, MethodBodyBlock body, byte[] stub, List<byte[]> locals, byte[] localsBefore, int countBefore, Answer answer)
     {
         var fields = toggle ??= AddSwitch();
         List<byte> code = [];
@@ -185,100 +185,92 @@ internal sealed class StubImage
         List<(int From, int Length, int Handler, int HandlerLength)> own = [];
         Mode(ResultFormat.ModeStub, "stub");
         Mode(ResultFormat.ModeOriginal, "original");
-        if (answer is null)
+        int Local(byte[] type)
         {
-            Ask(fields.EnterWhole);
-            Jump(0x39, "original"); // brfalse
+            locals.Add(type);
+            return countBefore + locals.Count - 1;
         }
+
+        var (way, error, other) = (Local([0x08]), Local([0x1C]), answer.Later ? Local([0x1C]) : 0);
+        var isVoid = answer.Returned is [0x01];
+        var result = isVoid ? 0 : Local(answer.Returned);
+        Ask(answer.Silent ? fields.EnterSilent : fields.Enter);
+        Store(way);
+        Load(way);
+        Jump(0x39, "original");
+        Load(way);
+        Number(ResultFormat.WayBlank);
+        Jump(0x3B, "stub");
+
+        List<(int Argument, int Token, int Local)> saves = [];
+        foreach (var (argument, token, type) in answer.Saves)
+        {
+            saves.Add((argument, token, Local(type)));
+            Argument(argument);
+            Token(0x71, token); // ldobj
+            Store(saves[^1].Local);
+        }
+
+        var from = code.Count;
+        for (var i = 0; i < answer.Arguments; i++) Argument(i);
+        Token(0x28, answer.Self);
+        if (answer.Await != 0) Token(0x28, answer.Await);
+        if (!isVoid) Store(result);
+        Jump(0xDD, "out");
+        var handler = code.Count;
+        Store(error);
+        Jump(0xDD, "out");
+        own.Add((from, handler - from, handler, code.Count - handler));
+        labels["out"] = code.Count;
+        Token(0x7E, fields.Leave);
+        Load(way);
+        Token(0x6F, fields.Left);
+        Load(way);
+        Number(ResultFormat.WaySwapped);
+        Jump(0x3B, "swapped");
+        Token(0x7E, fields.After);
+        if (answer.Later)
+        {
+            Load(result);
+            Token(0x8C, answer.ReturnedToken);
+        }
+        else Op(0x14); // ldnull
+        Op(0x14);
+        Number(ResultFormat.WayKept);
+        Load(error);
+        Token(0x6F, fields.Given);
+        if (answer.Later) Token(0xA5, answer.ReturnedToken);
         else
         {
-            int Local(byte[] type)
-            {
-                locals.Add(type);
-                return countBefore + locals.Count - 1;
-            }
+            code.Add(0x26);
+            if (!isVoid) Load(result);
+        }
 
-            var (way, error, other) = (Local([0x08]), Local([0x1C]), answer.Later ? Local([0x1C]) : 0);
-            var isVoid = answer.Returned is [0x01];
-            var result = isVoid ? 0 : Local(answer.Returned);
-            Ask(answer.Silent ? fields.EnterSilent : fields.Enter);
-            Store(way);
-            Load(way);
-            Jump(0x39, "original");
-            Load(way);
-            Number(ResultFormat.WayBlank);
-            Jump(0x3B, "stub");
+        code.Add(0x2A);
+        labels["swapped"] = code.Count;
+        foreach (var (argument, token, local) in saves)
+        {
+            Argument(argument);
+            Load(local);
+            Token(0x81, token); // stobj
+        }
 
-            List<(int Argument, int Token, int Local)> saves = [];
-            foreach (var (argument, token, type) in answer.Saves)
-            {
-                saves.Add((argument, token, Local(type)));
-                Argument(argument);
-                Token(0x71, token); // ldobj
-                Store(saves[^1].Local);
-            }
-
-            var from = code.Count;
-            for (var i = 0; i < answer.Arguments; i++) Argument(i);
-            Token(0x28, answer.Self);
-            if (answer.Await != 0) Token(0x28, answer.Await);
-            if (!isVoid) Store(result);
-            Jump(0xDD, "out");
-            var handler = code.Count;
-            Store(error);
-            Jump(0xDD, "out");
-            own.Add((from, handler - from, handler, code.Count - handler));
-            labels["out"] = code.Count;
-            Token(0x7E, fields.Leave);
-            Load(way);
-            Token(0x6F, fields.Left);
-            Load(way);
-            Number(ResultFormat.WaySwapped);
-            Jump(0x3B, "swapped");
+        if (answer.Later)
+        {
+            code.AddRange(stub[..^1]);
+            Token(0x8C, answer.ReturnedToken);
+            Store(other);
             Token(0x7E, fields.After);
-            if (answer.Later)
-            {
-                Load(result);
-                Token(0x8C, answer.ReturnedToken);
-            }
-            else Op(0x14); // ldnull
-            Op(0x14);
-            Number(ResultFormat.WayKept);
+            Load(result);
+            Token(0x8C, answer.ReturnedToken);
+            Load(other);
+            Number(ResultFormat.WaySwapped);
             Load(error);
             Token(0x6F, fields.Given);
-            if (answer.Later) Token(0xA5, answer.ReturnedToken);
-            else
-            {
-                code.Add(0x26);
-                if (!isVoid) Load(result);
-            }
-
+            Token(0xA5, answer.ReturnedToken);
             code.Add(0x2A);
-            labels["swapped"] = code.Count;
-            foreach (var (argument, token, local) in saves)
-            {
-                Argument(argument);
-                Load(local);
-                Token(0x81, token); // stobj
-            }
-
-            if (answer.Later)
-            {
-                code.AddRange(stub[..^1]);
-                Token(0x8C, answer.ReturnedToken);
-                Store(other);
-                Token(0x7E, fields.After);
-                Load(result);
-                Token(0x8C, answer.ReturnedToken);
-                Load(other);
-                Number(ResultFormat.WaySwapped);
-                Load(error);
-                Token(0x6F, fields.Given);
-                Token(0xA5, answer.ReturnedToken);
-                code.Add(0x2A);
-            }
-            else Jump(0x38, "stub");
         }
+        else Jump(0x38, "stub");
 
         labels["stub"] = code.Count;
         code.AddRange(stub);
@@ -288,7 +280,7 @@ internal sealed class StubImage
         code.AddRange(body.GetILBytes()!);
         var count = countBefore + locals.Count;
         byte[] signature = count == 0 ? [] : [0x07, .. StubBody.Compressed(count), .. localsBefore, .. locals.SelectMany(l => l)];
-        bodies.Add((MetadataTokens.GetRowNumber(method), [.. code], count == 0 ? 0 : Row(17, [Blob(signature)]), Math.Max(8 + (answer?.Arguments ?? 0), body.MaxStack), Regions(own, body, by)));
+        bodies.Add((MetadataTokens.GetRowNumber(method), [.. code], count == 0 ? 0 : Row(17, [Blob(signature)]), Math.Max(8 + answer.Arguments, body.MaxStack), Regions(own, body, by)));
     }
 
     /// <summary>

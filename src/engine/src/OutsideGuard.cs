@@ -25,6 +25,8 @@ namespace Proofmark;
 /// 파일도 본다. 그 이름은 SQL 안에 있어 바꿀 수 없으므로, 보낼 것이면 막는다.</item>
 /// <item>PostgreSQL: 허락한 서버에서는 접속하는 DB를 호스트마다의 복제본으로 바꾸고 SQL이 그 밖에 닿는지 본다(<see cref="PostgresClones"/>). 다른 서버는 사본을 만들 수 없어 허락해도 막는다. 이
 /// 프로세스가 스스로 듣는 포트에 잇는 것은 된다.</item>
+/// <item>이름과 주소로 다른 컴퓨터를 찾는 것(DNS)도 네트워크에 묻는 일이다. 이 컴퓨터의 것과 허락한 서버의 것만 된다. 프레임워크 안에서 찾는 것은 사건으로 막지 않는다: 이 컴퓨터의 주소를 물어도 .NET이 그
+/// 주소의 이름(hosts 파일의 것)을 이어서 묻는데, 사건만으로는 그것을 가를 수 없다. 프레임워크가 스스로 이름을 찾는 일(HTTP, 메일, ping, 소켓)은 모두 그 전에 막힌다.</item>
 /// <item>dynamic 호출: 부르는 자리의 바인더를 <see cref="GuardedBinder"/>로 싸서, 받는 쪽이 막는 형식이면 멤버와 상관없이 막는다.</item>
 /// <item>감싸지 않은 프레임워크 안에서 일어나는 연결은 .NET의 진단 사건으로 안다. HttpClient의 요청은 보내기 전에 던져 막고, 소켓은 던질 수 없으므로 잇기 전에 이 호스트를 끝낸다.</item>
 /// <item>감싸지 못한 어셈블리(사본 밖에서 불러온 것)는 그 코드가 돌기 전에 이 호스트를 끝낸다.</item>
@@ -255,6 +257,10 @@ internal static class OutsideGuard
                     if (!StubAllowed.Address(end.Address, end.Port)) Block("listen on a socket at " + end, HostPlace(System.Net.IPAddress.IsLoopback(end.Address) ? "localhost" : end.Address.ToString(), end.Port));
                     Turn.Alone();
                     Listening[(end.Address, end.Port)] = by;
+                    break;
+                case ResultFormat.OutsideAddress or ResultFormat.OutsideEntry or ResultFormat.OutsideRecord:
+                    // null은 .NET이 스스로 거절한다.
+                    if (value is not null && Elsewhere(value, kind) is { } unknown) Block(ResultFormat.LookUp + unknown, HostPlace(unknown, null));
                     break;
                 case ResultFormat.OutsideEnd:
                     if (StubRun.CurrentId is not null || StubRun.Running.Length > 0) Block("end the test process");
@@ -548,6 +554,30 @@ internal static class OutsideGuard
         Block("connect a socket" + (name is null ? "" : $" to {name}{(number is null ? "" : ":" + number)}" + (StubAllowed.Host(name, number) ? NoCopy : "")));
     }
 
+    /// <summary>
+    /// 네트워크에 물어야 아는 다른 컴퓨터의 이름이나 주소이면 그것, 아니면 null. 이 컴퓨터의 것은 운영 체제가 알고, 테스트 프로젝트가 허락한 서버의 것은 물어도 된다.
+    /// DNS 기록을 묻는 것(<see cref="ResultFormat.OutsideRecord"/>)은 이 컴퓨터의 이름이어도 서버에 묻는다.
+    /// </summary>
+    static string? Elsewhere(object value, string kind)
+    {
+        var name = value.ToString()!;
+        if ((value as System.Net.IPAddress ?? (System.Net.IPAddress.TryParse(name, out var written) ? written : null)) is { } address)
+        {
+            var known = kind == ResultFormat.OutsideAddress || StubAllowed.Knows(address) || (kind == ResultFormat.OutsideEntry && (System.Net.IPAddress.IsLoopback(address) || Here.Value.Addresses.Contains(address)));
+            return known ? null : address.ToString();
+        }
+
+        return StubAllowed.Knows(name) || (kind != ResultFormat.OutsideRecord && Here.Value.Names.Contains(name.TrimEnd('.'))) || (kind != ResultFormat.OutsideRecord && name.TrimEnd('.').EndsWith(".localhost", StringComparison.OrdinalIgnoreCase)) ? null : name;
+    }
+
+    /// <summary>이 컴퓨터의 이름과 주소. 빈 이름도 이 컴퓨터다.</summary>
+    static readonly Lazy<(HashSet<string> Names, HashSet<System.Net.IPAddress> Addresses)> Here = new(static () =>
+    {
+        var network = System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties();
+        return ([with(StringComparer.OrdinalIgnoreCase), "", "localhost", System.Net.Dns.GetHostName(), Environment.MachineName, network.HostName, $"{network.HostName}.{network.DomainName}".TrimEnd('.')],
+            [.. System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces().SelectMany(static n => n.GetIPProperties().UnicastAddresses).Select(static u => u.Address), System.Net.IPAddress.Any, System.Net.IPAddress.IPv6Any]);
+    });
+
     const string NoCopy = ", which the test project allows but Proofmark cannot copy for this run (it copies only folders, SQLite files and PostgreSQL databases)";
 
     /// <summary>이 프로세스가 듣는 이 컴퓨터의 포트와, Npgsql이 이은 서버.</summary>
@@ -656,13 +686,13 @@ internal static class OutsideGuard
         {
             ("System.IO", "File" or "Directory" or "FileInfo" or "DirectoryInfo" or "FileSystemInfo" or "FileStream" or "StreamWriter") => !reads,
             ("System.Net.Sockets" or "System.Net.Mail" or "System.IO.Pipes" or "System.Net.WebSockets" or "Microsoft.Win32", _) => !reads,
-            ("System.Diagnostics", "Process") => name is "Start" or "Kill",
+            ("System.Net", "Dns" or "DnsResolver") => ResultFormat.LooksUp(name) is not null,
             ("System.Diagnostics", "EventLog" or "EventLogTraceListener") => !reads,
             // 이름을 모르므로 이름을 받는 것이면 막는다.
             ("System.Threading", "Mutex" or "Semaphore" or "EventWaitHandle" or "MutexAcl" or "SemaphoreAcl" or "EventWaitHandleAcl") =>
                 member is Type or ConstructorInfo or MethodInfo { IsStatic: true },
             ("System", "Environment") => member is MethodInfo { Name: "SetEnvironmentVariable" } set && set.GetParameters().Length == 3,
-            _ => false,
+            _ => ResultFormat.StartsProcess(type.Namespace, type.Name, name) || ResultFormat.StopsProcess(type.Namespace, type.Name, name),
         };
         if (reaches && member is not Type { IsInterface: true }) Block($"use {type.FullName}{(name.Length == 0 ? "" : "." + name)} through reflection");
     }
@@ -708,6 +738,9 @@ internal static class OutsideGuard
             or "System.Runtime.Loader" or "System.Linq.Expressions" or "System.Reflection.Emit", _) => true,
         ("System.IO.Compression", "ZipFile" or "ZipFileExtensions") => true,
         ("System.Net", "HttpListener" or "WebClient" or "WebRequest") => true,
+        ("System.Net", "Dns" or "DnsResolver") => ResultFormat.LooksUp(member) is not null,
+        ("Microsoft.Win32.SafeHandles", "SafeProcessHandle") or ("System.Runtime.InteropServices", "WindowsProcessStartArguments" or "UnixProcessStartArguments") =>
+            ResultFormat.StartsProcess(type.Namespace, type.Name, member) || ResultFormat.StopsProcess(type.Namespace, type.Name, member),
         ("System.Diagnostics", "Process" or "EventLog" or "EventLogTraceListener") => true,
         ("System.Threading", "Mutex" or "Semaphore" or "EventWaitHandle") => constructs || member.EndsWith("OpenExisting", StringComparison.Ordinal),
         ("System.Diagnostics", "TextWriterTraceListener") => constructs,

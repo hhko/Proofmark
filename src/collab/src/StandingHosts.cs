@@ -55,12 +55,13 @@ internal sealed class StandingHosts : IDisposable
     /// <summary>사용자의 테스트가 방금 시작한 앱을 준비하고, 함께 돌 수 있으면 호스트까지 세운다.</summary>
     /// <param name="build">이번 빌드의 기록(<see cref="ProductAssemblies.Projects"/>).</param>
     /// <param name="kept">테스트가 바꿀 수 있는 것을 다 베꼈을 때 한 번 부른다. 테스트는 그때까지 시작하지 않는다.</param>
-    public static StandingHosts Foresee(StubSession session, TestHost host, ThisBuild? build, Action kept)
+    /// <param name="listed">함께 도는 앱 가운데 프로세스를 나열하는 것이 있는가(<see cref="Neighbours"/>).</param>
+    public static StandingHosts Foresee(StubSession session, TestHost host, ThisBuild? build, Action kept, Task<bool> listed)
     {
         var hosts = Prepare(session, host, build, kept);
         try
         {
-            if (!hosts.isUntouched || !hosts.App.CanRunBeside || hosts.runs.Length == 0) return hosts;
+            if (!hosts.isUntouched || !hosts.App.CanRunBeside || hosts.runs.Length == 0 || listed.GetAwaiter().GetResult()) return hosts;
             hosts.Stand(null, isLow: true);
             hosts.StartWatching(host);
             return hosts;

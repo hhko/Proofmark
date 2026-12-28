@@ -403,7 +403,7 @@ internal static class DiskProbe
 
     /// <summary>엔진이 막을 수 있어야 하는 일인가. 보기만 하는 것은 아니다.</summary>
     static bool IsGuarded(string kind) => kind.StartsWith(ResultFormat.OutsideWait, StringComparison.Ordinal) || kind is ResultFormat.DiskOwn or ResultFormat.DiskOpen or ResultFormat.DiskRemove or ResultFormat.DiskInto or ResultFormat.OutsideOpen or ResultFormat.OutsideTarget
-        or ResultFormat.OutsideInvoke or ResultFormat.OutsideLoad or ResultFormat.OutsideBinder or ResultFormat.OutsideNamed or ResultFormat.SqliteOpen or ResultFormat.SqliteOpened or ResultFormat.SqliteExtensions || kind.StartsWith(ResultFormat.Postgres, StringComparison.Ordinal) || kind.StartsWith(ResultFormat.OutsideBlock, StringComparison.Ordinal);
+        or ResultFormat.OutsideAddress or ResultFormat.OutsideEntry or ResultFormat.OutsideRecord or ResultFormat.OutsideInvoke or ResultFormat.OutsideLoad or ResultFormat.OutsideBinder or ResultFormat.OutsideNamed or ResultFormat.SqliteOpen or ResultFormat.SqliteOpened or ResultFormat.SqliteExtensions || kind.StartsWith(ResultFormat.Postgres, StringComparison.Ordinal) || kind.StartsWith(ResultFormat.OutsideBlock, StringComparison.Ordinal);
 
     /// <summary>바깥 상태를 바꿀 수 있는 호출과, 부르기 전에 엔진이 막을지 볼 것. 파일을 쓰고 여는 것은 <see cref="Probes"/>의 own과 open이 함께 알린다.</summary>
     static List<(int Index, string Kind)> Reaches(string space, string type, string name, bool instance, bool returns, List<byte[]> arguments, Func<byte[], string?> nameOf, DriverPart part)
@@ -440,7 +440,8 @@ internal static class DiskProbe
         return (space, type) switch
         {
             ("Microsoft.Win32", "Registry" or "RegistryKey" or "RegistryHive") when !(changes || name.StartsWith("Create", StringComparison.Ordinal) || name.StartsWith("Delete", StringComparison.Ordinal)) => Wait("registry"),
-            ("System.Diagnostics", "Process") when name.StartsWith("GetProcess", StringComparison.Ordinal) => Wait("processes"),
+            ("System.Diagnostics", "Process") when name.StartsWith("GetProcess", StringComparison.Ordinal) || name == "TryGetProcessById" => Wait("processes"),
+            ("Microsoft.Win32.SafeHandles", "SafeProcessHandle") when name is "Open" or "TryOpen" => Wait("processes"),
             ("System.IO.MemoryMappedFiles", "MemoryMappedFile") when name is "CreateNew" or "CreateOrOpen" or "OpenExisting" && texts.Contains(0) => Wait("shared memory"),
             ("System.IO.Pipes", "NamedPipeServerStream") when name == ".ctor" => Wait("named pipe"),
             ("System.Net.NetworkInformation", "IPGlobalProperties" or "NetworkInterface" or "NetworkChange") => Wait("network"),
@@ -471,7 +472,7 @@ internal static class DiskProbe
                 "Replace" => [(0, remove), .. At(1, remove)],
                 "Create" when type != "FileInfo" => [(0, ResultFormat.DiskMake)],
                 "CreateSubdirectory" => [(Result, ResultFormat.DiskMadeInside)],
-                "CreateAsSymbolicLink" or "Encrypt" or "Decrypt" => [(0, own)],
+                "CreateAsSymbolicLink" or "CreateAsHardLink" or "Encrypt" or "Decrypt" => [(0, own)],
                 _ => changes ? [(0, own)] : [],
             },
             (Io, "FileSystemAclExtensions") => At(0, own),
@@ -487,12 +488,18 @@ internal static class DiskProbe
             ("System.Xml", "XmlDocument") when name == "Save" && texts.Count > 0 => At(texts[0], own),
             ("System.Xml", "XmlWriter" or "XmlTextWriter") when name is "Create" or ".ctor" && texts.Contains(0) => At(0, own),
             ("System", "Environment") when name is "Exit" or "FailFast" => [(None, ResultFormat.OutsideEnd)],
-            ("System.Diagnostics", "Process") when name is "Start" or "Kill" => Block(name == "Start" ? "start another process" : "stop another process"),
+            _ when ResultFormat.StartsProcess(space, type, name) => Block("start another process"),
+            _ when ResultFormat.StopsProcess(space, type, name) => Block("stop another process"),
+            // .NET의 다음 판이 더하는 정적 메서드는 무엇을 하는지 모른다.
+            ("System.Diagnostics", "Process") when !instance && name is not (".ctor" or "GetCurrentProcess" or "EnterDebugMode" or "LeaveDebugMode") => Block("use " + name + " of Process"),
             ("System.Threading", "Mutex" or "Semaphore" or "EventWaitHandle" or "MutexAcl" or "SemaphoreAcl" or "EventWaitHandleAcl") when texts.Count > 0 && (name is ".ctor" or "Create" || name.EndsWith("OpenExisting", StringComparison.Ordinal)) => At(texts[0], ResultFormat.OutsideNamed),
             ("System.Diagnostics", "EventLog") when name.StartsWith("Write", StringComparison.Ordinal) || name.StartsWith("Delete", StringComparison.Ordinal) || name is "CreateEventSource" or "Clear" or "ModifyOverflowPolicy" or "RegisterDisplayName" || changes && name == "set_MaximumKilobytes"
                 => Block("change the Windows event log"),
             ("System.Diagnostics", "EventLogTraceListener") when !instance => Block("change the Windows event log"),
             ("System.Diagnostics", "TextWriterTraceListener" or "DefaultTraceListener" or "XmlWriterTraceListener") when texts.Contains(0) && !instance => At(0, own),
+            // 이름을 푸는 것은 네트워크에 묻는 일이다. 이 컴퓨터의 것과 허락한 서버의 것만 엔진이 지나가게 한다.
+            ("System.Net", "Dns" or "DnsResolver") when ResultFormat.LooksUp(name) is { } asks =>
+                Enumerable.Range(0, arguments.Count).Where(i => arguments[i][0] == Text || nameOf(arguments[i]) == "IPAddress").Take(1).Select(i => (i, asks)).ToList() is { Count: > 0 } wanted ? wanted : Block("look up a name on the network"),
             ("System.Net.Sockets", "Socket") when name is "Connect" or "BeginConnect" => Connect(),
             ("System.Net.Sockets", "Socket") when name is "Bind" or "Listen" => [(0, ResultFormat.OutsideServer), (name == "Bind" ? 1 : 0, ResultFormat.OutsideHost), .. Block("listen on a socket")],
             ("System.Net.Sockets", "Socket") when name is "SendTo" or "BeginSendTo" => Block("send on a socket"),

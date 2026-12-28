@@ -238,7 +238,7 @@ internal static class Report
                 StubEnd.Broken => $".NET could not load or compile code there ({stub.Exception}), which did not happen on your code. So the failure may come from how the stub was made. "
                     + "Nothing is wrong with the property; please report this to Proofmark.",
                 StubEnd.Blocked => $"the tests there tried to {stub.Leftover}, and Proofmark stopped them before it happened, because a stub gives wrong values that could damage data outside the tests. "
-                    + "Use a fake in this property, or files that the test itself makes." + Permit(stub.Exception),
+                    + "Use a fake in this property, or files that the test itself makes." + Permit(stub.Leftover, stub.Exception),
                 StubEnd.Leftover => $"it failed there, but the tests had looked at {stub.Leftover}, which an earlier run of the tests made or changed. "
                     + "So the failure may come from that and not from the stub. Delete it at the end of the test, or give each test a new temporary folder.",
                 _ => "it has no finished result there: the test host did not start or stopped early, or the test did not run again. See the lines above.",
@@ -246,10 +246,12 @@ internal static class Report
         }
     }
 
-    /// <summary>막힌 곳을 허락하는 방법. 허락할 수 없는 일이면 비운다. <paramref name="allow"/>는 "속성=값"이다.</summary>
-    static string Permit(string? allow)
+    /// <summary>막힌 곳을 허락하는 방법. 허락할 수 없는 일이면 비운다. <paramref name="what"/>은 하려던 일, <paramref name="allow"/>는 "속성=값"이다.</summary>
+    static string Permit(string? what, string? allow)
     {
         if (allow?.Split('=', 2) is not [var name, var value]) return "";
+        if (what?.StartsWith(ResultFormat.LookUp, StringComparison.Ordinal) == true)
+            return $" If the tests may ask the network for this name, put <{name}>{value}</{name}> in the test project file.";
         var here = name == ResultFormat.StubHosts && value.StartsWith("localhost", StringComparison.OrdinalIgnoreCase) || value.StartsWith("127.", StringComparison.Ordinal) || value.StartsWith("[::1]", StringComparison.Ordinal);
         return name == ResultFormat.StubFolders
             ? $" If the tests may read what is already there, put <{name}>{value}</{name}> in the test project file. Proofmark then gives each run its own copy of that folder and leaves the original alone, so name a small folder made for tests."

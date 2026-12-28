@@ -32,6 +32,12 @@ internal static class StubAllowed
     /// <summary>적은 곳인가. 참이면 그곳에 닿는다고 적는다.</summary>
     public static bool Host(string host, int? port) => Reached(Hosts.Any(h => string.Equals(h.Host, host, StringComparison.OrdinalIgnoreCase) && Port(h.Port, port)), host, port) || (IPAddress.TryParse(host, out var address) && Address(address, port));
 
+    /// <summary>적은 서버의 이름인가. 이름을 푸는 것만이면 포트는 뜻이 없다.</summary>
+    public static bool Knows(string host) => Hosts.Any(h => string.Equals(h.Host, host.TrimEnd('.'), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>적은 서버의 주소인가.</summary>
+    public static bool Knows(IPAddress address) => Addresses.Value.Any(a => a.Address.Equals(address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address));
+
     static bool Reached(bool allowed, string host, int? port)
     {
         if (allowed) StubRun.Reached($"{ResultFormat.StubHosts}={host}{(port is null ? "" : ":" + port)}");

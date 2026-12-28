@@ -262,11 +262,10 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
         return [GenericInstance, value ? ValueType : Class, .. Compressed(MetadataTokens.GetRowNumber(handle) << 2), .. Variables(TypeVariable, arguments)];
     }
 
-    /// <summary>답만 바꿀 때 쓸 것. 인터페이스의 정적 가상 메서드는 어느 형식의 것인지 정해야 부를 수 있으므로 자신을 부르지 못하고, 그래서 없다.</summary>
-    StubImage.Answer? AnswerOf(MethodDefinition definition, byte[] returned, List<byte[]> types, byte[]? awaited)
+    /// <summary>답만 바꿀 때 쓸 것. 인터페이스의 정적 가상 메서드도 본문이 있으면 constrained 없이 자신을 부를 수 있다: 런타임은 추상인 것만 막는다.</summary>
+    StubImage.Answer AnswerOf(MethodDefinition definition, byte[] returned, List<byte[]> types, byte[]? awaited)
     {
         var owner = reader.GetTypeDefinition(definition.GetDeclaringType());
-        if ((owner.Attributes & TypeAttributes.Interface) != 0 && (definition.Attributes & (MethodAttributes.Static | MethodAttributes.Virtual)) == (MethodAttributes.Static | MethodAttributes.Virtual)) return null;
         var self = MetadataTokens.GetToken(handle);
         if (owner.GetGenericParameters().Count is > 0 and var outer)
             self = image.MemberRef(image.TypeSpec(Itself(reader, definition.GetDeclaringType(), outer)), reader.GetString(definition.Name), signature);
