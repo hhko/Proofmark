@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 증거와 판정
 
-결정 116개입니다. [색인으로](README.md)
+결정 117개입니다. [색인으로](README.md)
 
 <a name="q8"></a>
 ## Q8. 요구사항은 EARS 문장과 이름 기반 ID
@@ -2088,6 +2088,8 @@
 
 > **일부를 바꾼 결정:** [Q603](#q603) 환경 변수와 현재 폴더도 되돌린다
 
+> **일부를 바꾼 결정:** [Q608](#q608) 늘 막히는 정적 생성자는 런타임에 맡긴다
+
 **질문:** 앞의 틀린 코드가 메모리와 파일에 남긴 것을 다음 틀린 코드가 읽지 않게 하려면?
 
 **결정:** 틀린 코드를 바꿀 때마다 앱의 정적 상태를 처음처럼 다시 만들고, 허락한 폴더와 DB의 사본도 새로 준다. 돈 적이 있는 정적 생성자만 끝난 차례대로 다시 돌린다. 다시 만드는 동안 예외가 난 상태의 결과는 쓰지 않는다.
@@ -2109,6 +2111,7 @@
 - 참고한 결정: [Q536](#q536), [Q543](#q543)
 - 이 결정을 참고한 것: [Q577](#q577), [Q593](#q593), [Q596](#q596), [Q601](#q601)
 - 이슈와 PR: [#268](https://github.com/hhko/Proofmark/issues/268), [#277](https://github.com/hhko/Proofmark/issues/277)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
 [색인으로](README.md)
 
@@ -2724,7 +2727,7 @@
 **관계**
 
 - 참고한 결정: [Q546](#q546)
-- 이 결정을 참고한 것: [Q607](#q607)
+- 이 결정을 참고한 것: [Q607](#q607), [Q608](#q608)
 - 이슈와 PR: [#236](https://github.com/hhko/Proofmark/issues/236), [#303](https://github.com/hhko/Proofmark/issues/303)
 
 [색인으로](README.md)
@@ -3014,7 +3017,40 @@
 **관계**
 
 - 참고한 결정: [Q579](cli.md#q579), [Q593](#q593), [Q605](cli.md#q605)
+- 이 결정을 참고한 것: [Q608](#q608)
 - 이슈와 PR: [#226](https://github.com/hhko/Proofmark/issues/226), [#237](https://github.com/hhko/Proofmark/issues/237)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q608"></a>
+## Q608. 늘 막히는 정적 생성자는 런타임에 맡긴다
+
+`지금 유효` · 2026-12-29 · 0.1.0 · 위임받아 에이전트가 정함
+
+**질문:** stub 실행에서 정적 생성자가 막히면 그 형식을 쓰지 않는 property는 어떻게 할까?
+
+**결정:** 바꾸지 않은 제품에서도 같은 일이 막히는지, 앱을 새로 불러온 자리에서 확인한다. 그렇다면 예외를 .NET에 그대로 넘겨 그 형식을 쓰는 property만 증명을 잃는다. 틀린 코드 때문에만 막혔거나 다른 예외였으면, 지금처럼 그 상태의 결과를 버리고 다른 틀린 코드로 다시 시험한다.
+
+**이유:** 진짜 프로그램이 하는 대로여서 따로 지어낸 규칙이 없다. 확인하는 시간은 막힌 정적 생성자가 있는 앱에만 든다.
+
+**배경:** .NET은 정적 생성자가 한 번 실패한 형식을 프로세스가 끝날 때까지 쓰지 못하게 한다. 틀린 코드를 바꿔 가며 시험하려고 그 예외를 삼켰는데, 그러면 채우지 못한 필드가 보여서 그 상태의 결과를 모두 버려야 했다. 그래서 한 테스트가 쓰는 형식이 서버에 접속하려다 막히면, 그 뒤에 도는 상관없는 맞는 property까지 증명을 잃었다.
+
+**검토한 안**
+
+- **택함:** 늘 막히는 것이면 예외를 그대로 넘긴다
+- **버림:** 그 상태의 결과를 모두 버린다
+  - 이유: 상관없는 맞는 property가 증명을 잃는다
+- **버림:** 막힌 형식을 적어 호스트를 다시 띄운다
+  - 이유: 막힐 때마다 앱을 한 번 더 돌린다
+- **버림:** 채우지 못한 필드가 보이는 채로 판정한다
+  - 이유: 접속에 성공하면 답을 보지 않는 약한 property가 증명된다
+
+**관계**
+
+- 이 결정이 일부를 바꾼 것: [Q546](#q546)
+- 참고한 결정: [Q593](#q593), [Q607](#q607)
+- 이슈와 PR: [#226](https://github.com/hhko/Proofmark/issues/226), [#236](https://github.com/hhko/Proofmark/issues/236)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
 [색인으로](README.md)
