@@ -1,0 +1,13 @@
+using Shop.Web;using System.Net.Http.Json;using Microsoft.AspNetCore.Builder;using Microsoft.AspNetCore.Hosting;using Microsoft.AspNetCore.TestHost;using Microsoft.AspNetCore.Mvc.Testing;using Microsoft.VisualStudio.TestTools.UnitTesting;using Proofmark;
+namespace Probe;
+#pragma warning disable
+[TestClass] public sealed class A{static WebApplication app=null!;static HttpClient client=null!;[ClassInitialize] public static void Init(TestContext t){app=Site.Build([],b=>b.WebHost.UseTestServer());app.StartAsync().GetAwaiter().GetResult();client=app.GetTestClient();}[ClassCleanup] public static void Stop(){client.Dispose();app.DisposeAsync().AsTask().GetAwaiter().GetResult();}[TestMethod,Proposition] public void S_Square()=>Prop.Check(d=>{var a=d.Draw(Gen.Int(1,100));Assert.AreEqual((a*a)+"",client.GetAsync($"/square/{a}").GetAwaiter().GetResult().Content.ReadAsStringAsync().GetAwaiter().GetResult());});
+[TestMethod,Proposition] public void W_Status()=>Prop.Check(d=>{var a=d.Draw(Gen.Int(1,100));Assert.AreEqual(200,(int)client.GetAsync($"/square/{a}").GetAwaiter().GetResult().StatusCode);});
+[TestMethod,Proposition] public void W_Empty()=>Prop.Check(d=>{var a=d.Draw(Gen.Int(1,100));Assert.IsNotNull(client.GetAsync($"/square/{a}").GetAwaiter().GetResult().Content.ReadAsStringAsync().GetAwaiter().GetResult());});
+[TestMethod,Proposition] public void S_Total()=>Prop.Check(d=>{var a=d.Draw(Gen.Int(1,100));var r=client.PostAsJsonAsync("/total",new Order(a,3)).GetAwaiter().GetResult();var t=r.Content.ReadFromJsonAsync<Total>().GetAwaiter().GetResult();Assert.AreEqual(3*a,t!.Amount);});
+[TestMethod,Proposition] public void W_Total()=>Prop.Check(d=>{var a=d.Draw(Gen.Int(1,100));var r=client.PostAsJsonAsync("/total",new Order(a,3)).GetAwaiter().GetResult();Assert.IsTrue(r.IsSuccessStatusCode);});
+[TestMethod,Proposition] public void S_Basket()=>Prop.Check(d=>{var a=d.Draw(Gen.Int(1,100));client.PutAsync($"/basket/{a}/{a+1}",null).GetAwaiter().GetResult().EnsureSuccessStatusCode();Assert.AreEqual((a+1)+"",client.GetAsync($"/basket/{a}").GetAwaiter().GetResult().Content.ReadAsStringAsync().GetAwaiter().GetResult());});
+[TestMethod,Proposition] public void S_Header()=>Prop.Check(d=>{var a=d.Draw(Gen.Int(1,100));Assert.AreEqual("sss",client.GetAsync($"/square/{a}").GetAwaiter().GetResult().Headers.GetValues("x-site").Single());});
+[TestMethod,Proposition] public void W_Missing()=>Prop.Check(d=>{var a=d.Draw(Gen.Int(1,100));Assert.AreEqual(404,(int)client.GetAsync($"/nothing/{a}").GetAwaiter().GetResult().StatusCode);});
+[TestMethod,Proposition] public void S_Pure()=>Prop.Check(d=>{var a=d.Draw(Gen.Int(1,100));Assert.AreEqual(2*a,Calc.Twice(a));});
+}

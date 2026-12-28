@@ -1,0 +1,1 @@
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net11.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup><ItemGroup><Reference Include="Hub"><HintPath>@PRODUCTS@/Hub/bin/Debug/net11.0/Hub.dll</HintPath></Reference></ItemGroup></Project>

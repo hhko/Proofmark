@@ -1,0 +1,69 @@
+# 임시 측정입니다. main에 병합하지 않고, 다 재면 브랜치째 지웁니다.
+# proofmark test가 dotnet test보다 얼마나 더 걸리는지 앞 방법과 새 방법으로 잽니다(#275, #239, #276).
+name: Time table
+
+on:
+  push:
+    branches: [time-table]
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+  # 앞 방법(PR #274)과 새 방법(PR #294)의 커밋.
+  NOW: 8595279
+  NEW: 93bd0de
+  ROUNDS: 1
+
+jobs:
+  time:
+    name: time (${{ matrix.os }}, ${{ matrix.cores }}, ${{ matrix.group.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04]
+        cores: [4]
+        group:
+          - { name: trial, apps: N10 shop EF store hold webkestrel }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: .NET SDK (global.json)
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: 두 방법을 Release로 빌드
+        run: |
+          for tree in now new; do
+            if [ $tree = now ]; then commit=$NOW; else commit=$NEW; fi
+            git worktree add --detach "$RUNNER_TEMP/$tree" "$commit"
+            for project in src/engine/src/Proofmark.csproj src/engine/gen/Proofmark.Generators.csproj src/collab/src/Proofmark.Cli.csproj; do
+              dotnet build -c Release -v q "$RUNNER_TEMP/$tree/$project"
+            done
+          done
+
+      - name: 재기
+        run: |
+          python="$(command -v python3 || command -v python)"
+          PYTHONUTF8=1 "$python" -X utf8 src/engine/benchmarks/timing/time_table.py --now "$RUNNER_TEMP/now" --new "$RUNNER_TEMP/new" --work "$RUNNER_TEMP/table" \
+            --rounds $ROUNDS --cores ${{ matrix.cores }} --out "$RUNNER_TEMP/times/${{ matrix.os }}-${{ matrix.cores }}-${{ matrix.group.name }}.json" ${{ matrix.group.apps }}
+
+      - name: 잰 값 올리기
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: times-${{ matrix.os }}-${{ matrix.cores }}-${{ matrix.group.name }}
+          path: ${{ runner.temp }}/times/
+          if-no-files-found: ignore
