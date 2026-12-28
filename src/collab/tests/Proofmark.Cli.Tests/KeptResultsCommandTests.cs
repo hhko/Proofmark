@@ -54,7 +54,7 @@ public sealed class KeptResultsCommandTests
     /// <summary>값은 파일 경로다. 그 파일이 없으면 만들고, 그 프로세스에서는 Web의 보통 테스트가 실패한다.</summary>
     const string PlainFailsOnceVariable = "SHOP_PLAIN_FAILS_ONCE";
 
-    /// <summary>값은 파일 경로다. 그 파일이 없으면 만들고, 그 프로세스에서는 Shaky가 든 클래스의 준비([ClassInitialize])가 실패한다.</summary>
+    /// <summary>값은 파일 경로다. 그 파일이 없으면 만들고, 그 프로세스에서는 Shaky가 든 클래스의 준비([ClassInitialize])가 실패한다. stub 실행에서는 실패하지 않는다.</summary>
     const string SetupFailsOnceVariable = "SHOP_SETUP_FAILS_ONCE";
 
     /// <summary>값이 있으면 계약 테스트를 두 번째로 도는 픽스처가 사례를 도는 중에 프로세스를 끝낸다.</summary>
@@ -1229,9 +1229,10 @@ public sealed class KeptResultsCommandTests
             {
                 static readonly bool Fails = FirstTime("{{FailOnceVariable}}");
 
+                /// 사용자의 테스트에서만 실패한다. stub 실행에는 이 명령이 만든 표시 파일이 없어 다시 처음으로 보인다.
                 static bool FirstTime(string variable)
                 {
-                    if (Order.Add(1, 1) != 2) return false;
+                    if (AppContext.BaseDirectory.Contains("proofmark-stub", StringComparison.Ordinal)) return false;
                     if (Environment.GetEnvironmentVariable(variable) is not { } marker || File.Exists(marker)) return false;
                     File.WriteAllText(marker, "");
                     return true;

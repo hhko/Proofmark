@@ -239,6 +239,7 @@ public sealed class EngineStubsTests
 
     /// <summary>
     /// stub은 이름, 버전, 형식, 메서드 서명이 제품과 같다. 테스트 어셈블리를 다시 빌드하지 않고 바꿔 넣을 수 있어야, 판정하는 빌드가 구현을 돌린 그 빌드다.
+    /// 더한 것은 한 프로세스에서 원래 코드와 틀린 코드를 오가는 데 쓰는 형식 하나(<see cref="ResultFormat.SwitchType"/>)뿐이다.
     /// </summary>
     [TestMethod]
     public void Stubs_keep_the_identity_and_every_signature()
@@ -251,9 +252,12 @@ public sealed class EngineStubsTests
             var assembly = loaded.Type("Shop.Calc").Assembly;
 
             Assert.AreEqual(original.Type("Shop.Calc").Assembly.GetName().FullName, assembly.GetName().FullName, stub.Name);
-            CollectionAssert.AreEqual(before, Signatures(loaded), $"{stub.Name} changed a type or a signature.");
+            CollectionAssert.AreEquivalent((string[])[.. Types(original), ResultFormat.SwitchType], Types(loaded), $"{stub.Name} added or removed another type.");
+            CollectionAssert.AreEqual(before, Signatures(loaded).Where(s => !s.StartsWith(ResultFormat.SwitchType + "::", StringComparison.Ordinal)).ToArray(), $"{stub.Name} changed a type or a signature.");
         }
     }
+
+    static string[] Types(Loaded loaded) => [.. loaded.Type("Shop.Calc").Assembly.GetTypes().Select(t => t.FullName!)];
 
     static List<string> Signatures(Loaded loaded) =>
     [

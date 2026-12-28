@@ -184,6 +184,41 @@ public sealed class RejectionTests
         Assert.DoesNotContain("before an assertion refuted it", line, line);
     }
 
+    /// <summary>제품을 부르지 않아 거부하지 못한 까닭(Q579): 리포트는 "not-called"이고 예외가 없다. 표준 오류도 한 줄로 알린다. 그 줄의 말은 고정하지 않는다.</summary>
+    internal static void AssertNotCalledThere(CliRun run, string id, string stub)
+    {
+        CollectionAssert.Contains(Reasons(run, id), (stub, (string?)"not-called", (string?)null), $"{id} on {stub}:\n{run.Stdout}");
+        _ = ExplainLine(run, id, stub);
+    }
+
+    /// <summary>
+    /// 읽으려던 파일이 stub 실행에 없어 거부하지 못한 까닭: 리포트는 "blocked"이고 attempt에 <paramref name="file"/>이 있다. allow는 그 파일이 든 폴더를 허락하는 설정이다. <paramref name="folder"/>는 그 폴더의
+    /// 경로 끝이고, null이면 allow가 없다: 허락해도 넣어 주지 않는 파일이다. 표준 오류의 한 줄도 같은 것을 말한다.
+    /// </summary>
+    internal static void AssertMissesFileThere(CliRun run, string id, string stub, string file, string? folder)
+    {
+        var told = $"{id} on {stub}:\n{run.Entry(id).GetRawText()}";
+        var line = ExplainLine(run, id, stub);
+        var item = run.Entry(id).GetProperty("notRejected").EnumerateArray().Single(n => n.GetProperty("stub").GetString() == stub);
+
+        Assert.AreEqual("blocked", Text("reason"), told);
+        Assert.Contains(file, Text("attempt") ?? "", told);
+        Assert.Contains(file, line, line);
+        if (folder is null)
+        {
+            Assert.IsNull(Text("allow"), told);
+            Assert.DoesNotContain("ProofmarkStubFolders", line, line);
+            return;
+        }
+
+        var allow = Text("allow") ?? "";
+        Assert.StartsWith("ProofmarkStubFolders=", allow, told);
+        Assert.EndsWith(folder, allow, told);
+        Assert.Contains(allow["ProofmarkStubFolders=".Length..], line, line);
+
+        string? Text(string name) => item.TryGetProperty(name, out var value) ? value.GetString() : null;
+    }
+
     /// <summary>단언 전에 예외로 끝나 거부하지 못한 까닭: 리포트는 "threw"와 예외 형식이다. 표준 오류는 "it ended with 형식 before an assertion refuted it"이라고 한다.</summary>
     internal static void AssertThrewThere(CliRun run, string id, string stub, string exception)
     {

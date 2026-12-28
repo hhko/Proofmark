@@ -12,7 +12,7 @@ namespace Proofmark.Cli.Tests;
 /// <item>답이 없는 메서드(void, Task)는 일을 하지 않은 것을 보고 실패하면 거부다. 상태를 보든 시간을 보든 같다.</item>
 /// <item>먼저 온 몇 개가 실패하는 것은 답이 있든 없든 거부가 아니다. 본문이 아니라 온 순서 때문이다.</item>
 /// </list>
-/// 되풀이하는 횟수와 우연의 확률은 여기서 정하지 않고 보이는 동작만 본다. 다시 돌린 수에는 위쪽 한계가 있다: 구현에서 돈 사례 수를 넘지 않는다.
+/// 되풀이하는 횟수와 우연의 확률은 여기서 정하지 않고 보이는 동작만 본다. 다시 돌린 수에는 위쪽 한계가 있다: property마다 stub 하나에 구현에서 돈 사례 수만큼이다.
 /// 앱은 둘이고 각각 <c>proofmark test</c>를 한 번만 돌린 결과를 나눠 본다. 증명되면 안 되는 것(<see cref="Weak"/>)과 증명을 잃으면 안 되는 것(<see cref="Right"/>)이다.
 /// 까닭의 정확한 문장이나 이름은 고정하지 않는다.
 /// </summary>
@@ -20,7 +20,7 @@ namespace Proofmark.Cli.Tests;
 [DoNotParallelize]
 public sealed class EngineStubCauseTests
 {
-    /// <summary>프로세스가 시작할 때 정해지는 값의 종류마다 두는 property의 수. 우연을 명령 하나로 많이 잰다.</summary>
+    /// <summary>정적 필드가 처음 쓰일 때 정해지는 값의 종류마다 두는 property의 수. 우연을 명령 하나로 많이 잰다.</summary>
     const int Copies = 40;
 
     /// <summary>드물게 실패하는 property의 수. 하나가 증명될 확률이 작아 더 많이 둔다.</summary>
@@ -66,17 +66,20 @@ public sealed class EngineStubCauseTests
     const string WeakPlain = "Cause.Tests.Plain";
 
     /// <summary>
-    /// 구현 실행이 끝난 뒤 언제부터 실패하는가. After는 구현 실행 뒤의 모든 프로세스, Late는 그 가운데 첫째를 뺀 나머지다. 견주는 실행이 있으면 After는 거기서도 실패하고, Late는 거기서
-    /// 통과하고 stub에서만 실패한다. 견주는 실행이 없으면 After가 모든 stub에서 실패한다. 그래서 견주는 실행이 있든 없든 둘 가운데 하나는 stub마다 실패한다.
+    /// 구현 실행이 끝난 뒤 언제부터 실패하는가. stub 호스트는 정적 상태를 여러 번 새로 만들고(Q546), 앱은 그때마다 새로 시작한 것으로 안다(<see cref="MakeWeak"/>). After는 구현 실행 뒤의 모든 상태이고,
+    /// Late는 그 가운데 처음 것을 뺀 나머지다. 같은 상태에서는 틀린 코드든 원래 코드든 결과가 같다. 앞 상태의 원래 코드(통과)와 뒤 상태의 틀린 코드(실패)를 견주면 Late에 속는다.
     /// </summary>
     static readonly string[] Gates = ["After", "Late"];
 
-    /// <summary>Processes는 테스트 코드가 돈 프로세스의 수다.</summary>
-    sealed record WeakRun(CliRun Run, int Processes);
+    /// <summary>States는 앱이 정적 상태를 새로 만든 횟수다. 구현 실행의 것이 처음이다.</summary>
+    sealed record WeakRun(CliRun Run, int States);
 
     static readonly Lazy<WeakRun> Weak = new(MakeWeak, LazyThreadSafetyMode.ExecutionAndPublication);
-    /// <summary>Calls는 (자리, 프로세스, property, 그 호출에서 제품이 1 + 1에 준 답)마다 본문을 부른 횟수다. Started와 Ended는 시작했다고, 끝났다고 알린 프로세스의 수다.</summary>
-    sealed record RightRun(CliRun Run, List<(string Place, string Process, string Property, string Answer, int Count)> Calls, int Started, int Ended);
+    /// <summary>
+    /// Calls는 (자리, property, 본문을 부른 횟수)다. 앱은 정적 상태마다 따로 세어 끝날 때 알리므로, 한 호스트가 상태를 다시 만들면 같은 property가 여러 번 나온다. Started와 Ended는 세기 시작했다고,
+    /// 다 세었다고 알린 수다.
+    /// </summary>
+    sealed record RightRun(CliRun Run, List<(string Place, string Property, int Count)> Calls, int Started, int Ended);
 
     static readonly Lazy<RightRun> Right = new(MakeRight, LazyThreadSafetyMode.ExecutionAndPublication);
 
@@ -123,6 +126,16 @@ public sealed class EngineStubCauseTests
                 public void Dispose() => closed();
             }
 
+            /// 여는 것까지 틀리면 쓸 수 없다.
+            public sealed class Till
+            {
+                int held;
+
+                public static Till Open() => new();
+
+                public int Put(int a) => held += a;
+            }
+
             public sealed class Bell
             {
                 public event Action<int>? Rang;
@@ -151,8 +164,8 @@ public sealed class EngineStubCauseTests
 
     /// <summary>
     /// 약한 property만 있는 앱. 제품을 부르더라도 답을 보지 않으므로, 어떤 실패도 제품의 본문 때문이 아니다.
-    /// AtStart.After와 AtStart.Late(<see cref="Gates"/>)는 바깥이 정한다. 마감이 지난 시계처럼, 구현에서는 늘 통과하고 stub에서는 틀린 코드와 상관없이 실패하게 한다.
-    /// 프로세스마다 제가 새로 만든 파일을 바깥이 지웠는지로 안다. 앞 실행이 끝난 뒤에 생긴 파일을 보게 하면 명령이 그 파일을 감추고 다시 돌려 늘 false가 된다.
+    /// AtStart.After와 AtStart.Late(<see cref="Gates"/>)는 바깥이 정한다. 마감이 지난 시계처럼, 구현에서는 늘 통과하고 stub 호스트에서는 틀린 코드와 상관없이 실패하게 한다.
+    /// 정적 상태마다 제가 새로 만든 파일을 바깥이 지웠는지로 안다. 앞 실행이 끝난 뒤에 생긴 파일을 보게 하면 명령이 그 파일을 감추고 다시 돌려 늘 false가 된다.
     /// </summary>
     static WeakRun MakeWeak()
     {
@@ -160,13 +173,13 @@ public sealed class EngineStubCauseTests
         try
         {
             var trace = Directory.CreateDirectory(Path.Combine(root.FullName, "trace")).FullName;
-            var processes = 0;
+            var states = 0;
             using var notes = new StubNotes(trace, (name, _) =>
             {
-                processes++;
-                // 처음 알린 프로세스가 구현 실행이다.
-                if (processes > 1) File.Delete(Path.Combine(trace, name + ".After"));
-                if (processes > 2) File.Delete(Path.Combine(trace, name + ".Late"));
+                states++;
+                // 처음 알린 것이 구현 실행이다.
+                if (states > 1) File.Delete(Path.Combine(trace, name + ".After"));
+                if (states > 2) File.Delete(Path.Combine(trace, name + ".Late"));
             });
 
             var fixedAtStart = string.Concat(Kinds.SelectMany(kind => Enumerable.Range(0, Copies).Select(i =>
@@ -219,7 +232,7 @@ public sealed class EngineStubCauseTests
 
                     public static readonly int[] Calls = new int[{{Gates.Length * Turns.Length}}];
 
-                    /// 이 프로세스가 끝날 때까지 바뀌지 않는다.
+                    /// 이 정적 상태가 사는 동안 바뀌지 않는다.
                     static readonly string name = Announce();
 
                     public static readonly bool After = Gone("After");
@@ -255,7 +268,7 @@ public sealed class EngineStubCauseTests
                 }
                 """);
             notes.Finish();
-            return new(run, processes);
+            return new(run, states);
         }
         finally
         {
@@ -268,14 +281,14 @@ public sealed class EngineStubCauseTests
 
     static string TurnName((int Period, int Phase) turn) => $"Turn{turn.Period}From{turn.Phase}";
 
-    /// <summary>앱이 정말 재려는 것을 쟀는가: stub이 돌았고, 맞는 property는 증명됐고, 늦은 프로세스가 있었다.</summary>
+    /// <summary>앱이 정말 재려는 것을 쟀는가: stub이 돌았고, 맞는 property는 증명됐고, 늦게 만든 상태가 있었다.</summary>
     static CliRun WeakResult()
     {
-        var (run, processes) = Weak.Value;
+        var (run, states) = Weak.Value;
         var output = run.Stdout + run.Stderr;
         Assert.AreEqual(3 + Kinds.Length * Copies + Gates.Length * (Copies + Turns.Length + 2) + OrdinaryHalves + RareCopies + Copies + TimedBodies.Length + FirstComers().Count(), run.Ids.Count(), "Precondition: every property ran.\n" + output);
         Assert.AreEqual(Proven, run.Verdict(WeakPlain), "Precondition: the stubs ran.\n" + output);
-        Assert.IsGreaterThan(2, processes, "Precondition: more than one process started after the run on your own code.\n" + output);
+        Assert.IsGreaterThan(2, states, "Precondition: the app started more than once after the run on your own code.\n" + output);
         return run;
     }
 
@@ -286,9 +299,9 @@ public sealed class EngineStubCauseTests
     }
 
     /// <summary>
-    /// 프로세스가 시작할 때 정해지는 정적 필드의 난수, 시계, GUID에 기대어 절반의 확률로 실패하는 property. 구현 실행에서도 절반은 실패한다(그것은 증명 아님이 아니라 실패다).
-    /// #268 전의 코드: 하나가 증명될 확률은 구현 1/2, 견주는 실행 1/2, stub 둘에서 실패 1/4로 1/16이다. 120개 가운데 하나라도 증명될 확률은 1 - (15/16)^120, 약 99.96%다.
-    /// 고친 뒤: 한 프로세스에서는 값이 같으므로 본문을 되돌려도 실패한다. 우연히 증명될 확률은 0이다.
+    /// 정적 필드가 처음 쓰일 때 정해지는 난수, 시계, GUID에 기대어 절반의 확률로 실패하는 property. 구현 실행에서도 절반은 실패한다(그것은 증명 아님이 아니라 실패다).
+    /// 다른 상태의 결과와 한 번씩만 견주면 하나가 증명될 확률은 구현 1/2, 견주는 실행 1/2, stub 둘에서 실패 1/4로 1/16이다. 120개 가운데 하나라도 증명될 확률은 1 - (15/16)^120, 약 99.96%다.
+    /// 같은 상태에서는 값이 같으므로 본문을 되돌려도 실패한다. 같은 상태의 것끼리만 견주면 우연히 증명될 확률은 0이다.
     /// </summary>
     [TestMethod]
     [Timeout(1_800_000, CooperativeCancellation = true)]
@@ -304,12 +317,12 @@ public sealed class EngineStubCauseTests
     }
 
     /// <summary>
-    /// 구현에서는 통과하고, stub의 프로세스에서는 부를 때마다 절반이 실패하는 property. 구현에서 100번 통과한 것이 증거가 되지 않게 일부러 만든, 가장 나쁜 모양이다.
+    /// 구현에서는 통과하고, stub 호스트에서는 부를 때마다 절반이 실패하는 property. 구현에서 100번 통과한 것이 증거가 되지 않게 일부러 만든, 가장 나쁜 모양이다.
     /// 첫 실패는 거의 반드시 나오고, 한 번 더 해 보는 것만으로는 절반이 다시 실패한다.
     /// #268 전의 코드: Late 모양 하나가 증명될 확률은 1/4이고, 40개 가운데 하나라도 증명될 확률은 1 - (3/4)^40, 약 99.999%다.
     /// 고친 뒤: stub 하나를 거부로 세려면 다시 돌린 n번의 결과가 모두 맞아야 하고 stub마다 사례 하나만 확인한다면, 40개 가운데 하나라도 우연히 증명될 확률은 약 40 × 2^-2n이다.
     /// n이 4면 약 15%, 5면 약 4%, 6이면 약 1%, 8이면 약 1,600분의 1, 10이면 약 2만 6천분의 1, 12면 약 42만분의 1, 20이면 약 275억분의 1이다. 사례를 여럿 확인하면 더 크다.
-    /// 견주는 실행이 있으면 Late 40개가, 없으면 After 40개가 stub마다 실패한다. 다른 40개는 거의 더하지 않는다.
+    /// After 40개는 두 stub 호스트에서 모두 그렇고, Late 40개는 처음 만든 상태에서만 늘 통과한다.
     /// 횟수가 정해질 때까지 떼어 둔다. 정해지면 위의 확률을 보고 개수를 고르고 켠다.
     /// </summary>
     [TestMethod]
@@ -331,7 +344,7 @@ public sealed class EngineStubCauseTests
     }
 
     /// <summary>
-    /// 구현에서는 통과하고, stub의 프로세스에서는 부른 횟수에 따라 번갈아 실패하고 통과하는 property. 되풀이의 순서가 고정되어 있으면 어느 모양은 그 순서와 늘 맞아 증명된다.
+    /// 구현에서는 통과하고, stub 호스트에서는 부른 횟수에 따라 번갈아 실패하고 통과하는 property. 되풀이의 순서가 고정되어 있으면 어느 모양은 그 순서와 늘 맞아 증명된다.
     /// #268 전의 코드: 첫 실패 바로 뒤에 또 실패하는 모양이 반드시 증명된다(우연이 아니다).
     /// 고친 뒤: 고를 수 있는 순서가 m가지면, 12개 가운데 하나라도 우연히 증명될 확률은 12 / m^2 이하다. 틀린 코드와 본문을
     /// 같은 수로 섞으면 m은 3번씩에 20(약 3%), 4번씩에 70(약 0.2%), 5번씩에 252(약 5천분의 1), 6번씩에 924(약 7만분의 1)다.
@@ -342,7 +355,7 @@ public sealed class EngineStubCauseTests
         AssertNoneProven(WeakResult(), Gates.SelectMany(gate => Turns.Select(t => gate + TurnName(t))));
 
     /// <summary>
-    /// 드물게 실패하여 구현에서 사례 100개를 통과하기도 하는 약한 property. 구현에서 많이 통과했다는 것만으로 stub의 실패를 본문 탓으로 돌리지 않는다. 늦은 프로세스를 쓰지 않는다.
+    /// 드물게 실패하여 구현에서 사례 100개를 통과하기도 하는 약한 property. 구현에서 많이 통과했다는 것만으로 stub의 실패를 본문 탓으로 돌리지 않는다. After와 Late를 쓰지 않는다.
     /// RareValue는 뽑은 값과 프로세스마다 다른 문자열 해시로 100번에 한 번꼴로 실패하고, 같은 값으로는 다시 실패한다. RareCall은 부를 때마다 1/100로 실패한다.
     /// #268 전의 코드: RareValue 하나가 증명될 확률은 통과 0.366(구현), 0.366(견주는 실행), 실패 0.634(stub마다)를 곱한 약 5.4%이고, 120개 가운데 하나라도 증명될 확률은 약 99.9%다.
     /// RareCall은 지금도 거의 증명되지 않는다(하나에 약 20만분의 1, 40개에 약 5천분의 1).
@@ -405,7 +418,7 @@ public sealed class EngineStubCauseTests
     }
 
     /// <summary>
-    /// 구현 실행 뒤의 프로세스에서, 제품을 부르고 온 순서가 K번째까지면 실패하는 property(K는 1부터 <see cref="MostFirst"/>까지). 답은 보지 않는다. 부르기 전에 잠깐 기다리므로, 여럿을 함께
+    /// stub 호스트에서, 제품을 부르고 온 순서가 K번째까지면 실패하는 property(K는 1부터 <see cref="MostFirst"/>까지). 답은 보지 않는다. 부르기 전에 잠깐 기다리므로, 여럿을 함께
     /// 돌리면 모두 시작한 뒤에 부른다. stub의 본문이 더 빨라 먼저 오므로, 다시 돌린 것을 함께 돌리면 stub만 실패하고 되돌린 본문은 통과한 것처럼 보인다. stub을 먼저, 되돌린 본문을 나중에
     /// 차례로 돌려도 그렇다.
     /// #268 전의 코드: 사례를 다시 한 번만 돌리므로, 두 번 이상 실패하는 K의 Late 모양은 늘 증명된다(우연이 아니다).
@@ -418,7 +431,7 @@ public sealed class EngineStubCauseTests
 
     /// <summary>
     /// 본문을 되돌려도 늘 실패하는 property는 stub을 하나도 거부하지 않은 것이고, 까닭을 알린다. 단언 전에 던졌다거나 다시 실패하지 않았다고 하지 않는다. 우연에 기대지 않는다.
-    /// WithoutProduct는 제품을 한 번도 부르지 않는다(#245). Late는 견주는 실행이 없으면 첫 stub에서 정말 통과하므로, 그 stub의 까닭은 "passed"여도 된다.
+    /// WithoutProduct는 제품을 한 번도 부르지 않는다(#245). Late는 처음 만든 상태에서 정말 통과하므로, 그 상태가 든 stub의 까닭은 "passed"여도 된다.
     /// 초안 밖 가정(테스트 에이전트): 까닭의 이름과 문장은 고정하지 않고, 이미 다른 뜻으로 쓰는 이름이 아닌지만 본다.
     /// </summary>
     [TestMethod]
@@ -449,8 +462,8 @@ public sealed class EngineStubCauseTests
 
     /// <summary>
     /// 제품을 부르지 않은 property는 부른 property와 다른 말을 듣는다(#245): 단언이 약하다거나 네 코드로도 실패했다는 말이 아니라, 제품을 부르지 않았다는 말이다. 까닭의 이름이나 문장
-    /// 가운데 하나가 다르면 된다. 짝의 둘은 제품을 부르는가만 다르다. 첫 짝은 stub에서 통과하고, 둘째 짝은 stub에서 실패한다. After 짝은 보지 않는다: 견주는 실행이 있으면 거기서
-    /// 실패해 stub까지 가지 않는다.
+    /// 가운데 하나가 다르면 된다. 짝의 둘은 제품을 부르는가만 다르다. 첫 짝은 stub에서 통과하고, 둘째 짝은 stub에서 실패한다. After 짝은 보지 않는다: 원래 코드에서도 늘 실패하므로
+    /// 도구가 틀린 코드까지 가지 않을 수 있다.
     /// </summary>
     [TestMethod]
     [DataRow("Ignores", "WithoutProduct", DisplayName = "passes on the stubs")]
@@ -480,7 +493,8 @@ public sealed class EngineStubCauseTests
     /// <summary>
     /// 맞는 property만 있는 앱. 메서드를 4개까지 함께 돌린다. Held, Later, Prepared, Cached는 stub의 답을 property보다 먼저, 또는 첫 사례에서 받아 두므로 한 프로세스에서 본문만
     /// 되돌리면 여전히 실패한다. 그래도 그 값은 제품의 본문이 정한 것이다.
-    /// Waits와 Waited는 첫 사례에서 서로가 시작할 때까지 기다린다. 하나씩 따로 돌리면 단언이 아닌 예외로 끝나 증명을 잃는다.
+    /// Waits와 Waited는 첫 사례에서 서로가 시작할 때까지 기다린다. 하나씩 따로 돌리면 단언이 아닌 예외로 끝나 증명을 잃는다. 같은 앱에 첫 틀린 코드로는 단언에 닿지 못하는 이웃(Opened, Disposed)이 있어, 도구가
+    /// 다른 틀린 코드를 더 만들어 돌려도 같다.
     /// </summary>
     static RightRun MakeRight()
     {
@@ -502,25 +516,21 @@ public sealed class EngineStubCauseTests
 
                 {{StubNotes.AppSource}}
 
-                /// 본문을 부른 횟수를 세어 프로세스가 끝날 때 쪽지 하나로 알린다.
+                /// 본문을 부른 횟수를 세어 프로세스가 끝날 때 쪽지 하나로 알린다. 제품을 부르지 않는다: 부르고 답을 버리면, 그것을 쓰는 property가 답을 보지 않는 것이 된다.
                 internal static class Calls
                 {
-                    static readonly ConcurrentDictionary<string, int> counts = new();
-                    static readonly string process = Start();
+                    static readonly ConcurrentDictionary<string, int> counts = Start();
 
-                    static string Start()
+                    static ConcurrentDictionary<string, int> Start()
                     {
+                        ConcurrentDictionary<string, int> mine = new();
                         var name = (AppContext.BaseDirectory.Contains("-proofmark-stub-", StringComparison.Ordinal) ? "copy_" : "build_") + Guid.NewGuid().ToString("N");
                         StubNote.Leave(@"{{trace}}", "start_" + name);
-                        AppDomain.CurrentDomain.ProcessExit += (_, _) => StubNote.Leave(@"{{trace}}", "end_" + name, string.Join(' ', counts.Select(c => c.Key + "=" + c.Value)));
-                        return name;
+                        AppDomain.CurrentDomain.ProcessExit += (_, _) => StubNote.Leave(@"{{trace}}", "end_" + name, string.Join(' ', mine.Select(c => c.Key + "=" + c.Value)));
+                        return mine;
                     }
 
-                    public static void Count(string property)
-                    {
-                        _ = process;
-                        counts.AddOrUpdate(property + "=" + Calc.Add(1, 1), 1, static (_, n) => n + 1);
-                    }
+                    public static void Count(string property) => counts.AddOrUpdate(property, 1, static (_, n) => n + 1);
                 }
 
                 internal static class Kept
@@ -574,8 +584,8 @@ public sealed class EngineStubCauseTests
                 """);
             notes.Finish();
             var calls = told.Where(n => n.Name.StartsWith("end_", StringComparison.Ordinal))
-                .SelectMany(n => n.Content.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(c => (Name: n.Name.Split('_'), Count: c.Split('='))))
-                .Select(c => (c.Name[1], c.Name[2], c.Count[0], c.Count[1], int.Parse(c.Count[2], CultureInfo.InvariantCulture))).ToList();
+                .SelectMany(n => n.Content.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(c => (Place: n.Name.Split('_')[1], Count: c.Split('='))))
+                .Select(c => (c.Place, c.Count[0], int.Parse(c.Count[1], CultureInfo.InvariantCulture))).ToList();
             return new(run, calls, told.Count(n => n.Name.StartsWith("start_", StringComparison.Ordinal)), told.Count(n => n.Name.StartsWith("end_", StringComparison.Ordinal)));
         }
         finally
@@ -604,6 +614,8 @@ public sealed class EngineStubCauseTests
         ("Emptied", "List<int> list = [d.Draw(Gen.Int(1, 100))]; Calc.Empty(list); Assert.IsEmpty(list);"),
         ("Sorted", "var a = d.Draw(Gen.Int(1, 100)); int[] items = [a + 1, a]; Calc.Sort(items); CollectionAssert.AreEqual(new[] { a, a + 1 }, items);"),
         ("Disposed", "var closed = d.Draw(Gen.Int(1, 100)); var before = closed; new Door(() => closed++).Dispose(); Assert.AreEqual(before + 1, closed);"),
+        // 부르는 것을 모두 틀리게 하면 단언에 닿기 전에 예외로 끝난다. 여는 것은 두고 넣는 것만 틀린 코드를 거부한다.
+        ("Opened", "var a = d.Draw(Gen.Int(1, 100)); var till = Till.Open(); Assert.AreEqual(a, till.Put(a));"),
         ("Rung", "var a = d.Draw(Gen.Int(1, 100)); var heard = 0; var bell = new Bell(); bell.Rang += times => heard = times; bell.Ring(a); Assert.AreEqual(a, heard);"),
         ("Remembered", "var a = d.Draw(Gen.Int(1, 100)); Calc.Last = 0; Calc.Keep(a); Assert.AreEqual(a, Calc.Last);"),
         // 답이 없는 메서드의 약속이 시간이다. stub은 쉬지 않는다.
@@ -642,14 +654,14 @@ public sealed class EngineStubCauseTests
 
     /// <summary>
     /// 되풀이의 비용: 사례가 100개인 property에서, stub마다 처음 실패한 사례를 뺀 나머지 호출이 구현에서 돈 사례 수를 넘지 않는다. 시간이 아니라 본문을 부른 횟수로 본다.
+    /// 한 호스트가 원래 코드와 틀린 코드를 번갈아 돌리므로(Q577) 둘을 가르지 않고, stub 호스트에서 돈 것을 모두 더해 두 stub의 몫과 견준다.
     /// 두 property는 stub에서 늘 첫 사례가 실패한다. CountedHeld는 정적 필드가 stub의 답을 미리 받아 두어, 본문만 되돌려서는 확인되지 않는다.
-    /// 초안 밖 가정(테스트 에이전트): 한계는 stub 하나마다다. 견주는 실행 한 번(많아야 100번)은 다시 돌린 것이 아니다. 그보다 많이 본문을 되돌려 따로 돌린 프로세스의 호출은 두 stub의 몫에 더한다.
     /// </summary>
     [TestMethod]
     [DataRow("Counted")]
     [DataRow("CountedHeld")]
     [Timeout(1_800_000, CooperativeCancellation = true)]
-    public void Repeated_cases_of_a_stub_never_outnumber_the_cases_on_your_own_code(string name)
+    public void Repeated_cases_of_both_stubs_never_outnumber_twice_the_cases_on_your_own_code(string name)
     {
         var (run, all, started, ended) = Right.Value;
         var calls = all.Where(c => c.Property == name).ToList();
@@ -657,18 +669,8 @@ public sealed class EngineStubCauseTests
         Assert.AreEqual(started, ended, "Precondition: every process told its calls.\n" + output);
         Assert.AreEqual(Examples, calls.Where(c => c.Place == "build").Sum(c => c.Count), "Precondition: the cases on the implementation.\n" + output);
 
-        var copies = calls.Where(c => c.Place == "copy").ToList();
-        var repeated = 0;
-        foreach (var answer in (string[])["0", "-1"])
-        {
-            var processes = copies.Where(c => c.Answer == answer).Select(c => c.Process).ToHashSet(StringComparer.Ordinal);
-            Assert.IsNotEmpty(processes, $"Precondition: the stub that answers {answer} ran.\n{output}");
-            var again = copies.Where(c => processes.Contains(c.Process)).Sum(c => c.Count) - 1;
-            Assert.IsLessThanOrEqualTo(Examples, again, $"Cases repeated for the stub that answers {answer}.\n{output}");
-            repeated += again;
-        }
-
-        var ownCode = copies.GroupBy(c => c.Process).Where(g => g.All(c => c.Answer == "2")).Sum(g => g.Sum(c => c.Count));
-        Assert.IsLessThanOrEqualTo(2 * Examples, repeated + Math.Max(0, ownCode - Examples), "Cases repeated for both stubs, with the runs on your own code.\n" + output);
+        var onStubs = calls.Where(c => c.Place == "copy").Sum(c => c.Count);
+        Assert.IsGreaterThanOrEqualTo(2, onStubs, "Precondition: each stub ran a case.\n" + output);
+        Assert.IsLessThanOrEqualTo(2 * Examples, onStubs - 2, "Cases repeated for both stubs, on your own code and on wrong code.\n" + output);
     }
 }

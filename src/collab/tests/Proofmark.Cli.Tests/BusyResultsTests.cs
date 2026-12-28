@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using static Proofmark.Cli.Tests.EngineStubCommandTests;
 using static Proofmark.Cli.Tests.Harness;
 
@@ -19,13 +20,12 @@ public sealed class BusyResultsTests
 {
     const string Works = "Disk.Tests.Works";
 
-    /// <summary>파일을 만든 순간과 지운 순간에 있던 stub 결과 파일, 그리고 만든 순간에 이미 봉인돼 있었는지(stub 실행이 끝났는지).</summary>
-    sealed record Busy(string File, string[] Before, string[] After, bool Sealed);
+    const string Tells = "Disk.Tests.Tells";
 
     /// <summary>
-    /// 다른 앱의 엔진이 목록 파일의 이름을 빈 파일로 잡고 아직 쓰지 않은 순간(EmptyResultFileTests)을 3초로 늘린다: stub 실행의 첫 결과 파일이 나타나면 같은 세션의 빈 목록 파일을 만들고
-    /// 3초 뒤 지운다. stub이 도는 동안 폴더에 읽지 못하는 파일이 있지만 곧 사라지므로, 두 stub이 모두 돌고 property는 증명된다. 도구가 폴더를 언제 읽는지, 실행을 몇 번에 나누는지는 정하지 않는다.
-    /// 어느 앱에서든 저절로도 생기는 일이다: 대상 프레임워크가 둘인 앱에서 가끔 stub이 돌지 않았다. 3초는 가설이다.
+    /// 다른 앱의 엔진이 목록 파일의 이름을 빈 파일로 잡고 아직 쓰지 않은 순간(EmptyResultFileTests)을 늘린다. stub이 도는 동안 폴더에 읽지 못하는 파일이 있지만 곧 사라지므로, 두 stub이 모두 돌고
+    /// property는 증명된다. 도구가 폴더를 언제 읽는지는 정하지 않는다. 어느 앱에서든 저절로도 생기는 일이다: 대상 프레임워크가 둘인 앱에서 가끔 stub이 돌지 않았다.
+    /// 파일을 두는 때는 시간이 아니라 일의 차례로 정한다(<see cref="Unreadable"/>). property 하나(Tells)가 프로세스마다 쪽지를 남긴다.
     /// </summary>
     [TestMethod]
     [Timeout(900_000, CooperativeCancellation = true)]
@@ -34,23 +34,44 @@ public sealed class BusyResultsTests
         var root = Directory.CreateTempSubdirectory("proofmark-engine-stubs-");
         try
         {
-            var tests = DiskRepo(root.FullName, "");
-            var results = Directory.CreateDirectory(Path.Combine(root.FullName, "results")).FullName;
-            using var stop = new CancellationTokenSource();
-            var holding = Task.Factory.StartNew(() => Hold(results, stop.Token), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            var meet = Path.Combine(root.FullName, "meet");
+            var tests = DiskRepo(root.FullName, $$"""
+                    static bool told;
 
-            var run = RunCli("test", "--results", results, "--", "--project", tests);
-            stop.Cancel();
+                    [TestMethod, Proposition(Id = "{{Tells}}")]
+                    public void Tells() => Prop.Check(d =>
+                    {
+                        if (!told)
+                        {
+                            told = true;
+                            var place = AppContext.BaseDirectory.Contains("proofmark-stub", StringComparison.Ordinal) ? "copy_" : "build_";
+                            StubNote.Leave(@"{{meet}}", place + Environment.ProcessId.ToString(CultureInfo.InvariantCulture), Environment.GetEnvironmentVariable("{{SessionVariable}}") ?? "");
+                        }
+
+                        var a = d.Draw(Gen.Int(1, 100));
+                        Assert.AreEqual(a + 1, Calc.Add(a, 1));
+                    });
+
+                """);
+            Write(root.FullName, "tests/Disk.Tests/StubNote.cs", StubNotes.AppSource);
+            var results = Directory.CreateDirectory(Path.Combine(root.FullName, "results")).FullName;
+            var file = new Unreadable(results);
+            CliRun run;
+            using (var notes = new StubNotes(meet, file.Take))
+            {
+                run = RunCli("test", "--results", results, "--", "--project", tests);
+                notes.Finish();
+            }
 
             var output = run.Stdout + run.Stderr;
-            var busy = holding.GetAwaiter().GetResult();
-            Assert.IsNotNull(busy, "Precondition: the list file was made while the command ran.\n" + output);
-            var told = $"made {busy.File} when there was [{string.Join(", ", busy.Before)}], deleted it when there was [{string.Join(", ", busy.After)}]\n{output}";
-            Assert.IsFalse(busy.Sealed, "Precondition: the stub runs were not over when the file was made.\n" + told);
+            Assert.AreEqual(true, file.WaitUntilGone(), "Precondition: the file was there when the first stub run ended.\n" + output);
+            foreach (var id in (string[])[Works, Tells])
+            {
+                Assert.AreEqual(Proven, run.Verdict(id), $"Both stubs run although one file could not be read for a moment: {id}\n{output}");
+                Assert.AreEqual((2, 2), RejectionTests.Counts(run, id), output);
+            }
 
-            Assert.AreEqual(Proven, run.Verdict(Works), "Both stubs run although one file could not be read for a moment.\n" + told);
-            Assert.AreEqual((2, 2), RejectionTests.Counts(run, Works), told);
-            Assert.AreEqual(0, run.ExitCode, told);
+            Assert.AreEqual(0, run.ExitCode, output);
         }
         finally
         {
@@ -58,34 +79,55 @@ public sealed class BusyResultsTests
         }
     }
 
-    /// <summary>stub 결과 파일이 처음 나타나면 그 세션의 목록 파일 이름에서 번호만 99인 빈 파일을 만들고 3초 뒤 지운다. 명령이 그 전에 stub 실행을 끝냈으면 바로 지운다: 마지막 판정까지
-    /// 읽히지 않으면 65라, 건너뛴 것이 보이지 않는다. 결과 파일이 나타나기 전에 멈추라고 하면 null이다.</summary>
-    static Busy? Hold(string results, CancellationToken stop)
+    /// <summary>
+    /// 세션의 다른 앱이 이름만 잡은 빈 목록 파일 하나를 두었다가 지운다. 앱은 프로세스마다 쪽지를 남기고 받아 갈 때까지 기다린다. 쪽지는 밖에서 보이는 것이므로 stub 호스트는 사용자의 테스트가 끝난 뒤 하나씩 온다(Q547).
+    /// <list type="bullet">
+    /// <item>첫 stub 호스트의 쪽지를 받을 때 만든다. 그 호스트는 아직 끝나지 않았으므로, 도구가 그 결과를 읽을 때 파일이 있다.</item>
+    /// <item>첫 호스트가 끝나고 둘째의 쪽지가 오면 지운다. 마지막 판정까지 두면 65라, 건너뛴 것이 보이지 않는다.</item>
+    /// <item>도구가 파일이 읽히기를 기다리느라 둘째를 시작하지 않을 수 있으므로, 첫 호스트가 끝나고 3초가 지나도 지운다. 3초는 가설이다.</item>
+    /// </list>
+    /// </summary>
+    sealed class Unreadable(string results)
     {
-        string[] Logs() => [.. Directory.GetFiles(results, "*" + ResultFormat.StubResultsSuffix).Select(path => Path.GetFileName(path)).Order(StringComparer.Ordinal)];
+        readonly TaskCompletionSource second = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        string session = "";
+        int first;
+        Task<bool>? holding;
 
-        while (Logs().Length == 0)
+        /// <summary>파일이 없어질 때까지 기다린다. 첫 stub 호스트가 끝났을 때 파일이 있었으면 true, 호스트가 오지 않았으면 null이다.</summary>
+        public bool? WaitUntilGone() => holding?.GetAwaiter().GetResult();
+
+        /// <summary>쪽지 하나(자리_프로세스, 구현 실행이면 세션). 이것이 끝날 때까지 그 앱은 기다린다.</summary>
+        public void Take(string note, string content)
         {
-            if (stop.IsCancellationRequested) return null;
-            Thread.Sleep(2);
+            var process = int.Parse(note.Split('_')[1], CultureInfo.InvariantCulture);
+            if (note.StartsWith("build_", StringComparison.Ordinal))
+            {
+                session = content;
+            }
+            else if (holding is null)
+            {
+                first = process;
+                var path = Path.Combine(results, ResultFormat.FileName("Another.Tests", session, 1, ResultFormat.ListSuffix));
+                File.WriteAllBytes(path, []);
+                var host = System.Diagnostics.Process.GetProcessById(process);
+                holding = Task.Factory.StartNew(() => Hold(path, host), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            }
+            else if (process != first)
+            {
+                second.TrySetResult();
+                holding.Wait(TimeSpan.FromSeconds(30));
+            }
         }
 
-        var list = Path.GetFileName(Directory.GetFiles(results, "*" + ResultFormat.ListSuffix)[0]);
-        var (stem, session, _) = ResultFormat.PartsOf(list, ResultFormat.ListSuffix);
-        var name = $"{stem}.{session}.99{ResultFormat.ListSuffix}";
-        var path = Path.Combine(results, name);
-        using (new FileStream(path, FileMode.CreateNew))
+        bool Hold(string path, Process host)
         {
+            using (host) host.WaitForExit(TimeSpan.FromMinutes(1));
+            var there = File.Exists(path);
+            second.Task.Wait(TimeSpan.FromSeconds(3));
+            File.Delete(path);
+            return there;
         }
-
-        var before = Logs();
-        // 봉인은 stub을 다 돌린 뒤, 마지막 판정 전에 생긴다. 잠들면 늦으므로 양보만 한다.
-        var seal = Path.Combine(results, session + ResultFormat.SealSuffix);
-        var over = File.Exists(seal);
-        for (var clock = Stopwatch.StartNew(); clock.Elapsed < TimeSpan.FromSeconds(3) && !File.Exists(seal);) Thread.Sleep(0);
-        var after = Logs();
-        File.Delete(path);
-        return new(name, before, after, over);
     }
 
     /// <summary>

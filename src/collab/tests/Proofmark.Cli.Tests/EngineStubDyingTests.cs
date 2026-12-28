@@ -7,6 +7,7 @@ namespace Proofmark.Cli.Tests;
 /// <summary>
 /// stub의 틀린 답을 받으면 앱을 끝내거나 끝나지 않는 property가 있어도, 그것만 증명되지 않고 같은 앱의 나머지는 제 판정과 제 까닭을 받는다(#273). 원래 코드에서는 모두 곧 끝나고 통과한다. 이웃은 그런 property의 앞과 뒤에 맞는 것(Right)과
 /// 약한 것(Weak)을 하나씩 둔다: 앞의 것은 이미 돈 결과를 잃지 않아야 하고, 뒤의 것은 다시 돌아야 한다.
+/// 비동기 property가 실패한 바로 뒤에 도는 끝나지 않는 property는 앱을 따로 둔다(After): 그 자리에서는 끊는 방법이 듣지 않을 수 있다.
 /// 정리 단계에서 파일을 닫는 앱과 스스로 끝나는 앱도 여기서 본다: 앱이 언제 끝나는지에 기대는 도구는 이런 앱의 증명을 잃는다.
 /// 솔루션 하나(Dying.slnx)를 클래스에서 진짜 명령으로 한 번 빌드해 돌리고, 테스트마다 그 결과를 나눠 본다. 환경 변수를 바꾸는 명령을 부르므로 병렬로 돌리지 않는다.
 /// </summary>
@@ -15,18 +16,25 @@ namespace Proofmark.Cli.Tests;
 public sealed class EngineStubDyingTests
 {
     /// <summary>
-    /// 앱을 끝내거나 끝나지 않는 property. Reasons는 맞는 까닭들이다: 끝내는 호출을 도구가 미리 막으면 blocked이고, 막지 않아 앱이 죽으면 crashed다. 메모리는 예외로 끝나기도 하고 앱을 죽이기도 하므로 판정만 본다.
+    /// 앱을 끝내거나 끝나지 않는 property. Reasons는 맞는 까닭들이다: 끝내는 호출을 도구가 미리 막으면 blocked이고, 막지 않아 앱이 죽으면 crashed다. 앱을 죽이지 않은 예외는 threw이고, Exception이 그 이름이다.
+    /// 메모리는 예외로 끝나기도 하고 앱을 죽이기도 하므로 판정만 본다.
     /// </summary>
-    sealed record Death(string App, string Name, string[] Reasons, string Body)
+    sealed record Death(string App, string Name, string[] Reasons, string Body, string? Exception = null)
     {
         public string Id => $"{App}.{Name}";
     }
+
+    /// <summary>프레임워크마다 하나, 비동기 property가 예외로 실패한 바로 뒤에 끝나지 않는 property가 도는 앱. 프레임워크는 그 예외를 잡은 자리 안에서 다음 테스트를 부르기도 한다.</summary>
+    static readonly string[] After = ["AfterMSTest", "AfterXUnit"];
+
+    static TestFramework FrameworkOf(string app) => TestFramework.Of(After.Contains(app) ? app["After".Length..] : "MSTest");
 
     static readonly Death[] Deaths =
     [
         new("Dying", "Exit", ["blocked", "crashed"], "if (Calc.Add(a, 1) != a + 1) Environment.Exit(3);"),
         new("Dying", "Kill", ["blocked", "crashed"], "if (Calc.Add(a, 1) != a + 1) Process.GetCurrentProcess().Kill();"),
-        // 앱의 힙은 200MB까지다. 그 한도가 없는 곳에서 돌아도 1GB에서 멈춘다. 큰 덩어리로 받으면 실패한 뒤에도 런타임이 쓸 만큼은 남는다.
+        // 앱의 힙은 640MB까지다. 맞는 답에서는 사례마다 48MB를 받으므로, 사례 다섯의 것이 하나도 치워지지 않아도 들어간다. 그 한도가 없는 곳에서 돌아도 1GB에서 멈춘다. 큰 덩어리로 받으면 실패한 뒤에도
+        // 런타임이 쓸 만큼은 남는다.
         new("Dying", "Memory", [], """
             List<byte[]> held = [];
             while (!Calc.Enough(held.Count)) held.Add(held.Count < 64 ? new byte[16 << 20] : throw new InvalidOperationException("The heap has no limit."));
@@ -52,23 +60,34 @@ public sealed class EngineStubDyingTests
             Assert.IsTrue(done.Task.IsCompleted);
             """),
 
-        // Windows에서는 런타임이 이벤트 로그에 적고, 알리는 창을 띄울 수 있는 끝.
-        new("Broken", "StackOverflow", ["crashed"], "Assert.AreEqual(3, Walk(0));"),
+        // 런타임을 거치지 않는 끝. 도구가 막지 않으면 앱은 아무 정리도 하지 못하고 죽는다.
+        new("Native", "End", ["blocked", "crashed"], "if (Calc.Add(a, 1) != a + 1) Machine.End();"),
+
+        // 도구가 없으면 앱이 죽고, Windows에서는 런타임이 이벤트 로그에 적고 알리는 창을 띄울 수 있는 끝. 스택은 넘치기 전에 멈추고 스레드의 예외는 그 사례의 것으로 받으므로, 앞의 것과 뒤의 것은 앱을 죽이지 않는다.
+        new("Broken", "StackOverflow", ["threw"], "Assert.AreEqual(3, Walk(0));", "System.InsufficientExecutionStackException"),
         new("Broken", "FailFast", ["blocked", "crashed"], """if (Calc.Add(a, 1) != a + 1) Environment.FailFast("a wrong answer");"""),
-        new("Broken", "Thread", ["crashed"], """
+        new("Broken", "Thread", ["threw"], """
             var thread = new Thread(() =>
             {
                 if (Calc.Add(a, 1) != a + 1) throw new InvalidOperationException("a wrong answer");
             });
             thread.Start();
             thread.Join();
-            """),
+            """, "System.InvalidOperationException"),
+
+        // 제품의 답을 기다리는 반복, 신호를 기다리는 막힘, 아무것도 부르지 않는 반복.
+        .. After.SelectMany(app => (Death[])
+        [
+            new(app, "Answer", ["endless"], "var n = 0;\nwhile (!Calc.Enough(n)) n++;\n" + FrameworkOf(app).AreEqual("3", "n")),
+            new(app, "Signal", ["endless"], "using var done = new ManualResetEventSlim();\nCalc.Tell(done.Set);\ndone.Wait();\n" + FrameworkOf(app).IsTrue("done.IsSet")),
+            new(app, "Nothing", ["endless"], "var right = Calc.Add(a, 1) == a + 1;\nwhile (!right)\n{\n}\n\n" + FrameworkOf(app).IsTrue("right")),
+        ]),
     ];
 
     /// <summary>
     /// Broken은 Windows에서 이벤트 로그에 적히고 알리는 창을 띄울 수 있다. Ending도 제품이 틀리면 그럴 수 있다(끝내는 호출을 제 Main에서 예외로 막으면 아무도 잡지 않는다). 둘은 화면 앞에 사람이 없을 때만 돌린다.
     /// </summary>
-    static readonly string[] Apps = ["Dying", "Endless", "Closing", .. StubApps.Unattended ? (string[])["Broken", "Ending", "Leaving", "Starting"] : []];
+    static readonly string[] Apps = ["Dying", "Endless", "Native", .. After, "Closing", .. StubApps.Unattended ? (string[])["Broken", "Ending", "Leaving", "Starting"] : []];
 
     static DirectoryInfo root = null!;
     static AppsRun run = null!;
@@ -88,7 +107,6 @@ public sealed class EngineStubDyingTests
         if (Apps.Contains("Leaving")) CreateLeaving(root.FullName);
         if (Apps.Contains("Starting")) CreateStarting(root.FullName);
         run = AppsRun.Of(root.FullName, "Dying.slnx");
-        foreach (var app in Apps) Assert.IsTrue(run.Cli.Ids.Any(id => id.StartsWith(app + ".", StringComparison.Ordinal)), $"Precondition: {app}.Tests is built and run.\n{run.Cli.Stdout}\n{run.Cli.Stderr}");
     }
 
     [ClassCleanup]
@@ -97,9 +115,11 @@ public sealed class EngineStubDyingTests
         if (root is not null) Delete(root);
     }
 
-    static void Skip(string app)
+    /// <summary>그 앱을 여기서 돌리지 않으면 건너뛰고, 돌리려 했는데 돌지 않았으면 떨어진다. 앱 하나가 잘못되어도 다른 앱의 테스트는 저의 것을 본다.</summary>
+    static void Needs(string app)
     {
         if (!Apps.Contains(app)) Assert.Inconclusive("On Windows such an end can open an error window, so this runs there only in CI.");
+        if (!run.Cli.Ids.Any(id => id.StartsWith(app + ".", StringComparison.Ordinal))) Assert.Fail($"Precondition: {app}.Tests is built and run.\n{run.Cli.WholeStderr()}");
     }
 
     // ---- 앱을 끝내거나 끝나지 않는 property ----
@@ -108,46 +128,48 @@ public sealed class EngineStubDyingTests
 
     static IEnumerable<object[]> Told => Deaths.Where(d => d.Reasons.Length > 0).Select(d => new object[] { d.App, d.Id });
 
+    static IEnumerable<object[]> DeathApps => Deaths.Select(d => d.App).Distinct().Select(app => new object[] { app });
+
     /// <summary>틀린 답에서 앱을 끝내거나 끝나지 않는 property는 단언으로 답을 물리치지 않았으므로 증명되지 않는다.</summary>
     [TestMethod]
     [DynamicData(nameof(DeathIds))]
     public void Property_that_ends_the_app_or_never_ends_is_not_proven(string app, string id)
     {
-        Skip(app);
+        Needs(app);
         run.AssertNoneProven(app, $"{app}.Right.1", id);
     }
 
-    /// <summary>까닭은 그 property가 한 일이다: 앱을 끝내려 한 것은 blocked나 crashed, 끝나지 않은 것은 endless.</summary>
+    /// <summary>까닭은 그 property가 한 일이다: 앱을 끝내려 한 것은 blocked나 crashed, 끝나지 않은 것은 endless, 앱을 죽이지 않은 예외는 threw와 그 예외의 이름.</summary>
     [TestMethod]
     [DynamicData(nameof(Told))]
     public void Property_that_ends_the_app_or_never_ends_is_told_why(string app, string id)
     {
-        Skip(app);
+        Needs(app);
+        var death = Deaths.Single(d => d.Id == id);
         var told = run.Reasons(id);
         Assert.HasCount(2, told, run.About(id));
-        Assert.IsTrue(told.All(Deaths.Single(d => d.Id == id).Reasons.Contains), run.About(id));
+        Assert.IsTrue(told.All(death.Reasons.Contains), run.About(id));
+        if (death.Exception is null) return;
+        string?[] thrown = [.. run.Cli.Entry(id).GetProperty("notRejected").EnumerateArray().Select(stub => stub.TryGetProperty("exception", out var name) ? name.GetString() : null)];
+        CollectionAssert.AreEqual((string?[])[death.Exception, death.Exception], thrown, run.About(id));
     }
 
     /// <summary>같은 앱의 맞는 이웃은 앞에 있든 뒤에 있든 증명된다.</summary>
     [TestMethod]
-    [DataRow("Dying")]
-    [DataRow("Endless")]
-    [DataRow("Broken")]
+    [DynamicData(nameof(DeathApps))]
     public void Neighbour_of_such_a_property_is_proven(string app)
     {
-        Skip(app);
+        Needs(app);
         string[] lost = [.. Neighbours(app, "Right").Where(id => run.Cli.Verdict(id) != Proven)];
         Assert.IsEmpty(lost, string.Join("\n", lost.Select(run.About)));
     }
 
     /// <summary>같은 앱의 약한 이웃은 저에게 맞는 까닭만 듣는다: 틀린 답에서도 통과했다(passed). 이웃이 앱을 끝낸 일이나 결과가 없다는 말을 듣지 않는다.</summary>
     [TestMethod]
-    [DataRow("Dying")]
-    [DataRow("Endless")]
-    [DataRow("Broken")]
+    [DynamicData(nameof(DeathApps))]
     public void Weak_neighbour_of_such_a_property_is_told_its_own_reason(string app)
     {
-        Skip(app);
+        Needs(app);
         string[] wrong = [.. Neighbours(app, "Weak").Where(id => run.Cli.Verdict(id) != NotProven || !run.Reasons(id).SequenceEqual(["passed", "passed"]))];
         Assert.IsEmpty(wrong, string.Join("\n", wrong.Select(run.About)));
     }
@@ -183,6 +205,7 @@ public sealed class EngineStubDyingTests
     [DataRow("Exit")]
     public void App_that_closes_its_file_at_the_end_is_proven(string end)
     {
+        Needs("Closing");
         run.AssertProven($"Closing.{end}.Right");
         run.AssertNoneProven("Closing", $"Closing.{end}.Right", $"Closing.{end}.Weak");
     }
@@ -191,7 +214,7 @@ public sealed class EngineStubDyingTests
     [TestMethod]
     public void App_that_ends_itself_is_proven()
     {
-        Skip("Ending");
+        Needs("Ending");
         run.AssertProven("Ending.Right");
         run.AssertNoneProven("Ending", "Ending.Right", "Ending.Weak");
     }
@@ -200,7 +223,7 @@ public sealed class EngineStubDyingTests
     [TestMethod]
     public void App_whose_cleanup_throws_in_a_stub_run_keeps_its_verdicts()
     {
-        Skip("Leaving");
+        Needs("Leaving");
         run.AssertProven("Leaving.Right");
         run.AssertNoneProven("Leaving", "Leaving.Right", "Leaving.Weak");
     }
@@ -209,7 +232,7 @@ public sealed class EngineStubDyingTests
     [TestMethod]
     public void App_that_cannot_start_in_a_stub_run_is_told_why()
     {
-        Skip("Starting");
+        Needs("Starting");
         Assert.AreEqual(NotProven, run.Cli.Verdict("Starting.Right"), run.About("Starting.Right"));
         Assert.Contains(StartsNowhereElse, run.Cli.Stderr, run.About("Starting.Right"));
     }
@@ -252,9 +275,9 @@ public sealed class EngineStubDyingTests
             """);
     }
 
-    /// <summary>MSTest의 property 하나. a는 뽑은 수다.</summary>
-    static string Property(string id, string body) => $$"""
-            [TestMethod, Proposition(Id = "{{id}}")]
+    /// <summary>property 하나. a는 뽑은 수다.</summary>
+    static string Property(string id, string body, string test = "TestMethod") => $$"""
+            [{{test}}, Proposition(Id = "{{id}}")]
             public async Task {{id.Replace('.', '_')}}() => await Prop.CheckAsync(async (d, token) =>
             {
                 var a = d.Draw(Gen.Int(1, 100));
@@ -267,22 +290,59 @@ public sealed class EngineStubDyingTests
 
     static string Pair(string app, string name, string right, string weak) => Property($"{app}.{name.Replace("*", "Right", StringComparison.Ordinal)}", right) + Property($"{app}.{name.Replace("*", "Weak", StringComparison.Ordinal)}", weak + " Assert.IsGreaterThan(0, a);");
 
-    static string Neighbour(string app, int number) => Pair(app, "*." + number.ToString(CultureInfo.InvariantCulture), "Assert.AreEqual(a + 1, Calc.Add(a, 1));", "_ = Calc.Add(a, 1);");
+    /// <summary>앞뒤에 두는 맞는 것과 약한 것. After의 앱에서는 맞는 것이 나중이고, 정말 기다렸다가 실패한다: 바로 뒤의 것이 그 예외를 잡은 자리에서 돌 수 있다.</summary>
+    static string Neighbour(string app, int number)
+    {
+        var framework = FrameworkOf(app);
+        var right = Property($"{app}.Right.{number}", (After.Contains(app) ? "await Task.Yield();\n" : "") + framework.AreEqual("a + 1", "Calc.Add(a, 1)"), framework.Test);
+        var weak = Property($"{app}.Weak.{number}", "_ = Calc.Add(a, 1);\n" + framework.IsTrue("a > 0"), framework.Test);
+        return After.Contains(app) ? weak + right : right + weak;
+    }
 
     static void CreateDying(string root, string app)
     {
-        var project = TestProject("""<ProjectReference Include="../../src/Calc/Calc.csproj" />""", properties: StubApps.NoExtensions);
-        if (app == "Dying") project = project.Replace("<ItemGroup>", """<ItemGroup><RuntimeHostConfigurationOption Include="System.GC.HeapHardLimit" Value="209715200" />""", StringComparison.Ordinal);
+        var framework = FrameworkOf(app);
+        var project = framework.Project("""<ProjectReference Include="../../src/Calc/Calc.csproj" />""");
+        if (app == "Dying") project = project.Replace("<ItemGroup>", """<ItemGroup><RuntimeHostConfigurationOption Include="System.GC.HeapHardLimit" Value="671088640" />""", StringComparison.Ordinal);
         Write(root, $"tests/{app}.Tests/{app}.Tests.csproj", project);
+        if (app == "Native")
+        {
+            Write(root, "tests/Native.Tests/Machine.cs", """
+                using System.Runtime.InteropServices;
+
+                namespace NativeTests;
+
+                internal static class Machine
+                {
+                    [DllImport("kernel32")]
+                    static extern nint GetCurrentProcess();
+
+                    [DllImport("kernel32")]
+                    static extern int TerminateProcess(nint process, uint code);
+
+                    [DllImport("libc", EntryPoint = "_exit")]
+                    static extern void Exit(int code);
+
+                    /// 창을 띄우거나 기록을 남기지 않고 바로 끝난다.
+                    public static void End()
+                    {
+                        if (OperatingSystem.IsWindows()) _ = TerminateProcess(GetCurrentProcess(), 3);
+                        else Exit(3);
+                    }
+                }
+                """);
+        }
+
+        // xUnit은 순서를 정하지 않으면 섞는다.
         Write(root, $"tests/{app}.Tests/Properties.cs", $$"""
             using System.Diagnostics;
             using Arith;
-            using Microsoft.VisualStudio.TestTools.UnitTesting;
+            {{framework.Usings}}
             using Proofmark;
 
             namespace {{app}}Tests;
 
-            [TestClass]
+            {{(framework.Name == "XUnit" ? "[TestMethodOrderer(typeof(Xunit.v3.UnorderedTestMethodOrderer))]" : framework.Class)}}
             public sealed class {{app}}Properties
             {
                 /// 부를 때마다 쉬므로 끝나지 않아도 메모리를 다 쓰지 않는다.
@@ -294,7 +354,7 @@ public sealed class EngineStubDyingTests
 
                 static int Walk(int n) => Calc.Enough(n) ? n : Math.Max(n, Walk(n + 1));
 
-            {{string.Concat(Deaths.Where(d => d.App == app).Select((d, i) => Neighbour(app, i + 1) + Property(d.Id, d.Body)))}}
+            {{string.Concat(Deaths.Where(d => d.App == app).Select((d, i) => Neighbour(app, i + 1) + Property(d.Id, d.Body, framework.Test)))}}
             {{Neighbour(app, Deaths.Count(d => d.App == app) + 1)}}
             }
             """);

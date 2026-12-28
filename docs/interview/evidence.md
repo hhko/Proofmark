@@ -1848,6 +1848,7 @@
 
 - 이 결정을 참고한 것: [Q543](#q543), [Q546](#q546)
 - 이슈와 PR: [#226](https://github.com/hhko/Proofmark/issues/226)
+- 인용한 파일: [`src/collab/tests/Proofmark.Cli.Tests/EngineStubCommandTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/EngineStubCommandTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/StubNotes.cs`](../../src/collab/tests/Proofmark.Cli.Tests/StubNotes.cs)
 
 [색인으로](README.md)
 
@@ -2111,7 +2112,7 @@
 - 참고한 결정: [Q536](#q536), [Q543](#q543)
 - 이 결정을 참고한 것: [Q577](#q577), [Q593](#q593), [Q596](#q596), [Q601](#q601)
 - 이슈와 PR: [#268](https://github.com/hhko/Proofmark/issues/268), [#277](https://github.com/hhko/Proofmark/issues/277)
-- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/tests/Proofmark.Cli.Tests/EngineStubCauseTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/EngineStubCauseTests.cs)
 
 [색인으로](README.md)
 
@@ -2143,6 +2144,7 @@
 - 참고한 결정: [Q539](#q539), [Q543](#q543)
 - 이 결정을 참고한 것: [Q550](#q550)
 - 이슈와 PR: [#275](https://github.com/hhko/Proofmark/issues/275)
+- 인용한 파일: [`src/collab/tests/Proofmark.Cli.Tests/BusyResultsTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/BusyResultsTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/EngineStubCommandTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/EngineStubCommandTests.cs)
 
 [색인으로](README.md)
 
@@ -2543,6 +2545,7 @@
 - 참고한 결정: [Q546](#q546)
 - 이 결정을 참고한 것: [Q578](#q578), [Q582](#q582), [Q585](#q585), [Q586](#q586), [Q587](cli.md#q587), [Q588](github.md#q588), [Q589](cli.md#q589), [Q590](cli.md#q590), [Q596](#q596), [Q597](#q597)
 - 이슈와 PR: [#268](https://github.com/hhko/Proofmark/issues/268), [#275](https://github.com/hhko/Proofmark/issues/275)
+- 인용한 파일: [`src/collab/tests/Proofmark.Cli.Tests/EngineStubCauseTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/EngineStubCauseTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/EngineStubCommandTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/EngineStubCommandTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/StubNotes.cs`](../../src/collab/tests/Proofmark.Cli.Tests/StubNotes.cs)
 
 [색인으로](README.md)
 
@@ -2817,7 +2820,7 @@
 
 - 참고한 결정: [Q577](#q577), [Q587](cli.md#q587)
 - 이슈와 PR: [#273](https://github.com/hhko/Proofmark/issues/273), [#275](https://github.com/hhko/Proofmark/issues/275)
-- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/tests/Proofmark.Cli.Tests/EngineStubPlaceTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/EngineStubPlaceTests.cs)
 
 [색인으로](README.md)
 

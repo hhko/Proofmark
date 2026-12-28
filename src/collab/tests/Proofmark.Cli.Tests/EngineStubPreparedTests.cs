@@ -194,6 +194,24 @@ public sealed class EngineStubPreparedTests
         run.AssertNoneProven(framework, $"Ready.{framework}.Plain.Right", $"Ready.{framework}.{place}.There");
     }
 
+    /// <summary>
+    /// 준비 단계가 명령 전부터 있던 파일을 읽고 고친다. 이번 명령에 바뀐 파일은 stub 실행에 없으므로 준비가 예외로 끝나고 property는 시작하지 못한다. 그래도 까닭은 그 파일이다: 이름과 허락할 폴더를 말한다.
+    /// 같은 앱의 다른 클래스는 그대로 증명된다(<see cref="Property_that_uses_a_prepared_class_or_assembly_is_proven"/>).
+    /// </summary>
+    [TestMethod]
+    [DataRow("MSTest")]
+    [DataRow("NUnit")]
+    [DataRow("TUnit")]
+    [DataRow("XUnit")]
+    public void Property_whose_preparation_reads_an_old_file_is_told_the_file(string framework)
+    {
+        var id = $"Ready.{framework}.Old.Right";
+
+        Assert.AreEqual(NotProven, run.Cli.Verdict(id), run.About(id));
+        Assert.AreEqual(0, RejectionTests.Counts(run.Cli, id).Rejected, run.About(id));
+        foreach (var stub in (string[])["default", "negative"]) RejectionTests.AssertMissesFileThere(run.Cli, id, stub, framework + ".txt", Path.Combine(root.Name, "old"));
+    }
+
     static IEnumerable<object[]> Received => from name in TestFramework.Names from place in (string[])["Class", "Assembly", "Static"] select new object[] { name, place };
 
     // ---- 프레임워크의 다른 기능 ----
@@ -676,7 +694,7 @@ public sealed class EngineStubPreparedTests
         {
             "NUnit" => ("[OneTimeSetUp]\n    public void Start() => Ready.Prepare();", "[SetUpFixture]\npublic sealed class Everything\n{\n    [OneTimeSetUp]\n    public void Start() => AssemblyReady.Prepare();\n}"),
             "TUnit" => ("[Before(Class)]\n    public static void Start() => Ready.Prepare();", "public sealed class Everything\n{\n    [Before(Assembly)]\n    public static void Start() => AssemblyReady.Prepare();\n}"),
-            "XUnit" => ("", "public sealed class ClassFixture\n{\n    public ClassFixture() => ClassReady.Prepare();\n}\n\npublic sealed class CheckedFixture\n{\n    public CheckedFixture() => CheckedReady.Prepare();\n}\n\npublic sealed class Everything\n{\n    public Everything() => AssemblyReady.Prepare();\n}"),
+            "XUnit" => ("", "public sealed class ClassFixture\n{\n    public ClassFixture() => ClassReady.Prepare();\n}\n\npublic sealed class CheckedFixture\n{\n    public CheckedFixture() => CheckedReady.Prepare();\n}\n\npublic sealed class OldFixture\n{\n    public OldFixture() => OldReady.Prepare();\n}\n\npublic sealed class Everything\n{\n    public Everything() => AssemblyReady.Prepare();\n}"),
             _ => ("[ClassInitialize]\n    public static void Start(TestContext context) => Ready.Prepare();", "[TestClass]\npublic static class Everything\n{\n    [AssemblyInitialize]\n    public static void Start(TestContext context) => AssemblyReady.Prepare();\n}"),
         };
         // 무시하는 속성과, 취소 토큰을 매개변수로 넘기는 속성(없으면 빈 글).
@@ -692,6 +710,8 @@ public sealed class EngineStubPreparedTests
         var depending = Test("AfterPlain.Right", framework.AreEqual("a + 1", "Calc.Add(a, 1)"), "Test, DependsOn(nameof(Adds))")
             + Test("AfterProperty.Right", framework.AreEqual("a + 1", "Calc.Add(a, 1)"), "Test, DependsOn(nameof(Plain_Right))")
             + Test("AfterProperty.Kept", "_ = Calc.Add(a, 1);\n        " + framework.IsTrue("a > 0"), "Test, DependsOn(nameof(Plain_Right))");
+        // 명령 전부터 있는 파일. 이 앱의 준비 단계 하나가 읽고 고친다.
+        Write(root, $"old/{name}.txt", "5");
         Write(root, $"tests/{name}.Tests/{name}.Tests.csproj", framework.Project("""<ProjectReference Include="../../src/Depot/Depot.csproj" />"""));
         Write(root, $"tests/{name}.Tests/Properties.cs", $$"""
             {{framework.Usings}}
@@ -728,6 +748,26 @@ public sealed class EngineStubPreparedTests
                 {{inClass.Replace("Ready.Prepare", "CheckedReady.Prepare", StringComparison.Ordinal)}}
 
             {{Test("Checked.Kept", framework.AreEqual("CheckedReady.Kept", """CheckedReady.Warehouse.Volume("crate", 4)"""))}}
+            }
+
+            /// 명령 전부터 있던 파일의 수를 읽고, 그 파일을 고친다.
+            internal static class OldReady
+            {
+                public static int Size { get; private set; }
+
+                public static void Prepare()
+                {
+                    Size = int.Parse(File.ReadAllText(@"{{Path.Combine(root, "old", name + ".txt")}}"));
+                    File.WriteAllText(@"{{Path.Combine(root, "old", name + ".txt")}}", Size + " ");
+                }
+            }
+
+            {{framework.Class}}
+            public sealed class OldProperties{{(name == "XUnit" ? " : IClassFixture<OldFixture>" : "")}}
+            {
+                {{inClass.Replace("Ready.Prepare", "OldReady.Prepare", StringComparison.Ordinal)}}
+
+            {{Test("Old.Right", framework.AreEqual("a + OldReady.Size", "Calc.Add(a, OldReady.Size)"))}}
             }
 
             {{framework.Class}}

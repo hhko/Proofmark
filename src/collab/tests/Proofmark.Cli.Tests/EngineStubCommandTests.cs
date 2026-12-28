@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using static Proofmark.Cli.Tests.Harness;
@@ -39,9 +40,9 @@ public sealed class EngineStubCommandTests
 
     /// <summary>
     /// stub 실행의 흔적을 남길 폴더(StubTrace). 도는 동안 <see cref="StubNotes"/>가 받는다: 몇 property는 제품의 답(0이면 default, -1이면 negative, 2면 바꾸지 않은 제품)으로 지금
-    /// 도는 것을 알아보고 (자리, 답, 프로세스 ID, property)를 쪽지의 이름으로 남긴다. 테스트 앱의 모듈 초기화는 이름 있는 Mutex를 만들어 ProcessExit까지 쥔다. 모듈 초기화는 그 앱의
-    /// 어떤 사용자 코드(정적 생성자, AssemblyInitialize, 픽스처, property)보다 먼저 돌므로, 두 프로세스의 사용자 코드가 시간이 겹치면 늦은 쪽에는 그 이름이 이미 있고 overlap 쪽지를
-    /// 남긴다. 시각을 견주지 않는다. 잠금 파일은 쓸 수 없다: 구현 실행이 만든 파일이라 stub 실행에서는 여는 것이 막히거나 실행마다 다른 사본으로 간다.
+    /// 도는 것을 알아보고 (자리, 답, 프로세스 ID, property)를 쪽지의 이름으로 남긴다. 테스트 앱의 모듈 초기화도 쪽지(start_프로세스)를 남긴다. 모듈 초기화는 그 앱의 어떤 사용자
+    /// 코드(정적 생성자, AssemblyInitialize, 픽스처, property)보다 먼저 돌므로, 그때 앞의 프로세스가 모두 끝나 있었으면 두 프로세스의 사용자 코드는 겹치지 않았다(<see cref="ProcessOrder"/>).
+    /// stub 호스트는 사용자의 테스트와 함께 떠도 밖에서 보이는 것(그 쪽지)에 닿기 전에 멈춰 차례를 기다리므로(Q547), 이 앱에서는 겹칠 수 없다.
     /// </summary>
     const string TraceVariable = "SHOP_STUB_TRACE";
 
@@ -59,19 +60,20 @@ public sealed class EngineStubCommandTests
     /// <item>0에서도 참인 property(NonNegative)는 default를 거부하지 못해 증명 아님이고, 리포트가 default를 이름으로 댄다. 사람이라면 -1 stub을 골랐을 경우다.</item>
     /// <item>제품에 닿지 않는 property(OwnArithmetic), 배포한 파일이 있는지만 단언하는 property(DeployedFile, #191), stub의 빈 문자열에 준비 코드가 던지는
     /// property(SetupThrows), 테스트 프로젝트 안의 구현을 부르는 property(Inside, #143)는 아무 stub도 거부하지 못한다. 리포트와 표준 오류는 까닭을 가른다:
-    /// SetupThrows는 단언 전에 FormatException으로 끝났고(threw), 나머지는 stub에서 통과했다(passed).</item>
+    /// SetupThrows는 단언 전에 FormatException으로 끝났고(threw), OwnArithmetic과 Inside는 제품을 부르지 않았고(not-called, Q579), 나머지는 stub에서 통과했다(passed).</item>
     /// <item>stub마다 따로 판정한다: 앞 stub의 답을 정적 필드에 담아 두는 property(Cached)는 default만 거부하고 negative는 거부하지 못한다. 앞 stub의 값이 남아
     /// negative도 "거부"하면 틀린 증명됨이 나온다.</item>
-    /// <item>서로 다른 stub의 property는 서로 다른 프로세스에서 돈다. 바꾸지 않은 제품으로 견주는 실행이 앱마다 하나 더 있으므로 프로세스 수는 stub 수보다
-    /// 하나 많은 수(3)를 넘지 않는다: 흔적을 남기는 property가 넷이어도 늘지 않는다. 서로 다른 프로세스의 사용자 코드(모듈 초기화부터)는 시간이 겹치지 않는다(<see cref="TraceVariable"/>의
-    /// Mutex). 수단(미리 띄우기, 한 호스트 등)은 보지 않는다.</item>
+    /// <item>서로 다른 stub의 property는 서로 다른 프로세스에서 돈다(Q536). stub의 프로세스는 틀린 코드를 바꾸지 않은 제품과도 견주므로(Q577), 견주기만 하는 프로세스는 따로 없다.
+    /// 사본에서 도는 프로세스의 수는 stub 수(2)를 넘지 않는다: 흔적을 남기는 property가 여섯이어도 늘지 않는다. 서로 다른 프로세스의 사용자 코드(모듈 초기화부터)는 시간이 겹치지 않는다
+    /// (<see cref="TraceVariable"/>). 수단(언제 띄우는지, 상태를 몇 번 다시 만드는지)은 보지 않는다.</item>
     /// <item>CLI가 끝나면 이 테스트 앱의 프로세스가 남지 않는다(미리 띄운 것 포함).</item>
     /// <item>배포한 파일을 읽어 쓰는 property(UsesFile)는 stub 실행에서도 그 파일을 본다. 못 보면 없는 파일의 예외라 거부가 아니고, 올바른 사용자가 막힌다.</item>
     /// <item>커밋한 옛 red 기록(NonNegative의 것)은 증명하지 않고, --record는 아무것도 쓰지 않는다. 판정은 --record가 있든 없든, 다시 돌려도 같다.</item>
     /// <item>사용자의 빌드 출력에 있는 제품 어셈블리는 바이트 그대로다.</item>
     /// <item>둘째 명령에서는 두 property가 허락한 폴더(ProofmarkStubFolders)에 쓴다(<see cref="FolderVariable"/>). 첫 명령에서는 아무것도 쓰지 않는다. 쓰는 곳이 허락한 폴더뿐이면
-    /// 첫 바퀴부터 사본으로 돈다: 프로세스 수의 한도가 쓰지 않을 때와 같고(구현 1, 견주기 1, stub 2), 판정이 같다(쓴 것을 읽어 단언하는 FolderRight는 증명됨, 쓰기만 하고 답을 보지 않는
-    /// FolderWeak는 증명 아님). 원본은 구현 실행이 끝난 때 그대로다: 프로세스마다 한 줄을 덧붙이므로 한 줄이라도 더 있으면 견주는 실행이나 stub이 원본에 쓴 것이다.</item>
+    /// 처음부터 사본으로 돈다: 프로세스 수의 한도가 쓰지 않을 때와 같고(구현 1, stub 2), 판정이 같다(쓴 것을 읽어 단언하는 FolderRight는 증명됨, 쓰기만 하고 답을 보지 않는
+    /// FolderWeak는 증명 아님). 원본은 구현 실행이 끝난 때 그대로다: 두 property가 저마다 한 줄씩 덧붙이므로, 두 줄보다 많으면 stub 실행이 원본에 쓴 것이다. stub의 프로세스에서 FolderRight는 바꾸지
+    /// 않은 제품으로도, FolderWeak는 틀린 코드로 쓴다.</item>
     /// </list>
     /// dotnet test가 두 번 돈다(둘째는 --no-build).
     /// 임시 폴더는 링크를 푼 경로로 쓴다(<see cref="CliPackageTests.RealPath"/>). 테스트 프로젝트가 건너서 참조한 제품을 부르는데, 링크 아래에서는(macOS의 임시 폴더) .NET SDK가 그 참조를 잃어 빌드되지 않는다.
@@ -93,12 +95,7 @@ public sealed class EngineStubCommandTests
 
             var trace = Directory.CreateDirectory(Path.Combine(root.FullName, "stub-trace"));
             CliRun first = null!;
-            IReadOnlyList<string> notes;
-            using (var taking = new StubNotes(trace.FullName))
-            {
-                WithVariable(TraceVariable, trace.FullName, () => first = RunCli("test", "--record", "--", "--project", tests));
-                notes = taking.Finish();
-            }
+            var notes = Traced(trace.FullName, () => first = RunCli("test", "--record", "--", "--project", tests));
 
             CollectionAssert.AreEquivalent(new[] { Sum, Basket, NonNegative, Own, DeployedFile, UsesFile, SetupThrows, Inside, Cached, FolderRight, FolderWeak }, first.Ids, first.Stdout + first.Stderr);
             Assert.AreEqual(2, first.ExitCode, first.Stdout + first.Stderr);
@@ -120,6 +117,7 @@ public sealed class EngineStubCommandTests
                 foreach (var stub in (string[])[EngineStubs.Default, EngineStubs.Negative])
                 {
                     if (id == SetupThrows) RejectionTests.AssertThrewThere(first, id, stub, typeof(FormatException).FullName!);
+                    else if (id is Own or Inside) RejectionTests.AssertNotCalledThere(first, id, stub);
                     else RejectionTests.AssertPassedThere(first, id, stub);
                 }
             }
@@ -129,7 +127,6 @@ public sealed class EngineStubCommandTests
             CollectionAssert.AreEqual(new[] { EngineStubs.Negative }, RejectionTests.NotRejected(first, Cached).Select(n => n.Stub).ToArray(), first.Stdout);
             RejectionTests.AssertPassedThere(first, Cached, EngineStubs.Negative);
             Assert.IsEmpty(StubNotes.Problems(notes, stubs: 2), "Notes:\n" + string.Join("\n", notes) + "\n" + first.Stderr);
-            AssertOverlapIsSeen(root.FullName, tests, trace.FullName);
             AssertNoProcessLeft(ShopApp, root.FullName, SessionOf(first.Stdout), "after proofmark test ended");
 
             Assert.IsFalse(first.Properties.Any(p => p.GetProperty("verdict").GetString() == "failed"), "A failure in a stub run is no failure of the run.\n" + first.Stdout);
@@ -142,11 +139,7 @@ public sealed class EngineStubCommandTests
             var allowed = Path.Combine(root.FullName, "allowed");
             Assert.AreEqual("before\n", File.ReadAllText(Path.Combine(allowed, "ledger.txt")), "Precondition: the first command wrote nothing there.");
             CliRun again = null!;
-            using (var taking = new StubNotes(trace.FullName))
-            {
-                WithVariable(TraceVariable, trace.FullName, () => WithVariable(FolderVariable, allowed, () => again = TestBuilt(Directory.GetCurrentDirectory(), [], "--", "--project", tests)));
-                notes = taking.Finish();
-            }
+            notes = Traced(trace.FullName, () => WithVariable(FolderVariable, allowed, () => again = TestBuilt(Directory.GetCurrentDirectory(), [], "--", "--project", tests)));
 
             Assert.AreEqual(allowed, ProductAssemblies.Metadata(Path.Combine(tests, "bin", "Debug", "net11.0", ShopApp + ".dll"), ResultFormat.StubFolders), "Precondition: the build allows the folder.");
             var told = "Notes:\n" + string.Join("\n", notes) + "\n" + again.Stdout + again.Stderr;
@@ -156,11 +149,11 @@ public sealed class EngineStubCommandTests
             AssertNoProcessLeft(ShopApp, root.FullName, SessionOf(again.Stdout), "after proofmark test --no-build ended");
 
             CollectionAssert.AreEqual(new[] { "ledger.txt", "made.txt" }, Directory.GetFileSystemEntries(allowed).Select(Path.GetFileName).Order(StringComparer.Ordinal).ToArray(), told);
-            Assert.AreEqual("before\n2\n", File.ReadAllText(Path.Combine(allowed, "ledger.txt")), "Only the run on the implementation added its line to the original.\n" + told);
+            Assert.AreEqual("before\n2\n2\n", File.ReadAllText(Path.Combine(allowed, "ledger.txt")), "Only the run on the implementation added its lines to the original.\n" + told);
             Assert.AreEqual("2", File.ReadAllText(Path.Combine(allowed, "made.txt")), "The original keeps what the run on the implementation wrote last.\n" + told);
-            foreach (var answer in (string[])["2", "0", "-1"])
-                Assert.IsTrue(notes.Any(n => n.StartsWith($"copy_{answer}_", StringComparison.Ordinal) && n.EndsWith("_FolderWeak", StringComparison.Ordinal)),
-                    $"Precondition: the run that answers {answer} wrote to the folder.\n{told}");
+            foreach (var (answer, property) in ((string, string)[])[("2", "FolderRight"), ("0", "FolderWeak"), ("-1", "FolderWeak")])
+                Assert.IsTrue(notes.Exists(n => n.StartsWith($"copy_{answer}_", StringComparison.Ordinal) && n.EndsWith("_" + property, StringComparison.Ordinal)),
+                    $"Precondition: a stub run whose product answered {answer} wrote to the folder.\n{told}");
             Assert.HasCount(1, notes.Where(n => n.StartsWith("build_", StringComparison.Ordinal)).Select(n => n.Split('_')[2]).Distinct().ToList(), "One process runs the implementation.\n" + told);
             Assert.IsEmpty(StubNotes.Problems(notes, stubs: 2), "An app that writes only to an allowed folder needs no more processes.\n" + told);
         }
@@ -171,20 +164,20 @@ public sealed class EngineStubCommandTests
     }
 
     /// <summary>
-    /// 겹침을 보는 장치가 정말 겹침을 본다: 이 프로세스가 StubTrace와 같은 이름의 Mutex를 쥔 채 빌드된 테스트 앱을 바로 띄우면 앱은 overlap 쪽지를 남긴다. 이름이 어긋나거나
-    /// Mutex가 프로세스 사이에서 통하지 않으면 여기서 실패한다. 그런 장치로는 겹침이 없다고 말할 수 없다.
+    /// Shop 앱을 돌리는 명령 하나와 도는 동안 받은 쪽지. 모듈 초기화의 start는 그 프로세스를 처음 볼 때만 적는다: 앞의 프로세스가 모두 끝나 있었으면 alone, 아니면 overlap이다.
     /// </summary>
-    static void AssertOverlapIsSeen(string root, string tests, string trace)
+    static List<string> Traced(string trace, Action command)
     {
-        using var taking = new StubNotes(trace);
-        using var held = new Mutex(false, "Global\\" + Path.GetFileName(root), out var alone);
-        Assert.IsTrue(alone, "Precondition: no test app is left that holds the mutex.");
-        var (exitCode, stdout, stderr) = Harness.Process("dotnet", ["exec", Path.Combine(tests, "bin", "Debug", "net11.0", ShopApp + ".dll"), "--list-tests"],
-            new Dictionary<string, string?> { [TraceVariable] = trace, [SessionVariable] = null, [ResultsVariable] = Path.Combine(root, "overlap-results") }, root);
-        var notes = taking.Finish();
-        Assert.AreEqual(0, exitCode, Encoding.UTF8.GetString(stdout) + stderr);
-        Assert.HasCount(1, notes, string.Join("\n", notes));
-        Assert.StartsWith("overlap_", notes[0], "User code that starts while another process runs is told.");
+        List<string> notes = [];
+        using var order = new ProcessOrder();
+        using var taking = new StubNotes(trace, (name, _) =>
+        {
+            if (name.Split('_') is not ["start", var id]) notes.Add(name);
+            else if (order.StartsAlone(int.Parse(id, CultureInfo.InvariantCulture)) is { } alone) notes.Add((alone ? "alone_" : "overlap_") + id);
+        });
+        WithVariable(TraceVariable, trace, command);
+        taking.Finish();
+        return notes;
     }
 
     /// <summary>
@@ -287,44 +280,30 @@ public sealed class EngineStubCommandTests
 
             namespace Shop.Tests;
 
-            /// SHOP_STUB_TRACE가 있으면 실행의 흔적을 쪽지로 남긴다. 모듈 초기화가 이름 있는 Mutex를 만들어 ProcessExit까지 쥔다. 그 이름이 이미 있으면 다른 프로세스의
-            /// 사용자 코드가 아직 돌고 있다는 뜻이다. stub 실행에서는 엔진이 남의 Mutex를 여는 것을 막고 InvalidOperationException을 던지므로 그것도 겹침이다.
+            /// SHOP_STUB_TRACE가 있으면 실행의 흔적을 쪽지로 남긴다.
             public static class StubTrace
             {
                 static readonly HashSet<string> told = [];
-
-                static Mutex? held;
 
                 static string? Folder => Environment.GetEnvironmentVariable("SHOP_STUB_TRACE") is { Length: > 0 } folder ? folder : null;
 
                 static string Me => Environment.ProcessId.ToString(CultureInfo.InvariantCulture);
 
                 [ModuleInitializer]
-                internal static void Hold()
+                internal static void Start()
                 {
-                    if (Folder is not { } folder) return;
-                    var alone = false;
-                    try
-                    {
-                        held = new Mutex(false, "Global\\" + Path.GetFileName(Path.GetDirectoryName(folder)), out alone);
-                        AppDomain.CurrentDomain.ProcessExit += (_, _) => held.Dispose();
-                    }
-                    catch (InvalidOperationException)
-                    {
-                    }
-
-                    StubNote.Leave(folder, (alone ? "alone_" : "overlap_") + Me);
+                    if (Folder is { } folder) StubNote.Leave(folder, "start_" + Me);
                 }
 
-                /// 이 프로세스에서 그 property가 처음 부를 때 (자리, 제품의 답, 프로세스, property)를 남긴다. 견주는 실행의 제품은 구현과 같은 답을 주므로 자리로 가른다.
+                /// 그 property가 처음 그 답을 받을 때 (자리, 제품의 답, 프로세스, property)를 남긴다. stub의 프로세스 하나가 바꾸지 않은 제품과 틀린 코드를 모두 돌리므로 답마다 남긴다.
                 public static void Note(string property)
                 {
                     if (Folder is not { } folder) return;
+                    var place = AppContext.BaseDirectory.Contains("proofmark-stub", StringComparison.Ordinal) ? "copy" : "build";
+                    var note = place + "_" + Pricing.Add(1, 1).ToString(CultureInfo.InvariantCulture) + "_" + Me + "_" + property;
                     lock (told)
                     {
-                        if (!told.Add(property)) return;
-                        var place = AppContext.BaseDirectory.Contains("proofmark-stub", StringComparison.Ordinal) ? "copy" : "build";
-                        StubNote.Leave(folder, place + "_" + Pricing.Add(1, 1).ToString(CultureInfo.InvariantCulture) + "_" + Me + "_" + property);
+                        if (told.Add(note)) StubNote.Leave(folder, note);
                     }
                 }
             }
@@ -431,9 +410,15 @@ public sealed class EngineStubCommandTests
 
                 static readonly string? folder = Environment.GetEnvironmentVariable("SHOP_STUB_FOLDER") is { Length: > 0 } given ? given : null;
 
-                static bool added;
+                static readonly HashSet<string> added = [];
 
-                /// 제품의 답을 폴더의 파일에 썼다가 읽어 단언한다. 끝에 1 + 1의 답을 남긴다(구현은 2).
+                /// 그 property가 처음 돌 때 폴더의 파일에 1 + 1의 답을 덧붙인다(구현은 2).
+                static void AddLine(string property)
+                {
+                    if (folder is not null && added.Add(property)) File.AppendAllText(Path.Combine(folder, "ledger.txt"), Pricing.Add(1, 1).ToString(CultureInfo.InvariantCulture) + "\n");
+                }
+
+                /// 제품의 답을 폴더의 파일에 썼다가 읽어 단언한다. 끝에 1 + 1의 답을 남긴다.
                 [TestMethod, Proposition(Id = "Shop.Tests.FolderRight")]
                 public void Written_sum_is_read_back() => Prop.Check(d =>
                 {
@@ -448,21 +433,17 @@ public sealed class EngineStubCommandTests
                         File.WriteAllText(made, Pricing.Add(1, 1).ToString(CultureInfo.InvariantCulture));
                     }
 
+                    AddLine("FolderRight");
                     StubTrace.Note("FolderRight");
                     Assert.AreEqual(a + b, sum);
                 });
 
-                /// 프로세스마다 한 번 폴더의 파일에 1 + 1의 답을 덧붙이고, 답은 보지 않는다.
+                /// 폴더에 쓰기만 하고 답은 보지 않는다.
                 [TestMethod, Proposition(Id = "Shop.Tests.FolderWeak")]
                 public void Sum_is_only_written() => Prop.Check(d =>
                 {
                     var a = d.Draw(Gen.Int(1, 100));
-                    if (folder is not null && !added)
-                    {
-                        added = true;
-                        File.AppendAllText(Path.Combine(folder, "ledger.txt"), Pricing.Add(1, 1).ToString(CultureInfo.InvariantCulture) + "\n");
-                    }
-
+                    AddLine("FolderWeak");
                     StubTrace.Note("FolderWeak");
                     Assert.IsTrue(a > 0);
                 });
@@ -823,12 +804,13 @@ public sealed class EngineStubCommandTests
     [
         ("Leak.Tests.ContextFirst", "AppContext.SetData called by reflection on a string name; the first answer is kept"),
         ("Leak.Tests.VariableFirst", "Environment.SetEnvironmentVariable called by reflection on a string name; the first answer is kept"),
+        ("Leak.Tests.FolderFirst", "Environment.CurrentDirectory set by reflection on a string name; the first answer is kept"),
         ("Leak.Tests.ContextLast", "AppContext.SetData called by reflection; the answer never falls below the highest so far"),
         ("Leak.Tests.Interned", "string.Intern, no reflection; whether a zero was seen before"),
     ];
 
     /// <summary>
-    /// .NET이 프로세스에 하나씩 두는 상태(AppContext, 환경 변수, intern 풀)로 앞 stub의 답이 뒤 stub에 닿을 수 있어도 틀린 증명됨이 나오지 않는다. stub을 어떻게
+    /// .NET이 프로세스에 하나씩 두는 상태(AppContext, 환경 변수, 현재 폴더, intern 풀)로 앞 stub의 답이 뒤 stub에 닿을 수 있어도 틀린 증명됨이 나오지 않는다. stub을 어떻게
     /// 돌리는지는 보지 않는다. 아래 property는 모두 이름 목록에 걸리기 어려운 길(문자열 이름의 리플렉션, string.Intern)로 답을 남기고, 길이 서로 달라 목록에 이름 하나를
     /// 더해서는 모두 막지 못한다.
     /// <list type="bullet">
@@ -858,7 +840,12 @@ public sealed class EngineStubCommandTests
                     public static int Add(int a, int b) => a + b;
                 }
                 """);
-            Write(root.FullName, "tests/Leak.Tests/Leak.Tests.csproj", TestProject("""<ProjectReference Include="../../src/Leak/Leak.csproj" />"""));
+            Write(root.FullName, "tests/Leak.Tests/Leak.Tests.csproj", TestProject("""
+                <ProjectReference Include="../../src/Leak/Leak.csproj" />
+                <None Update="answers/**" CopyToOutputDirectory="PreserveNewest" />
+                """));
+            // FolderFirst가 옮겨 다닐 폴더. 답마다 하나다.
+            foreach (var answer in (string[])["2", "0", "-1"]) Write(root.FullName, $"tests/Leak.Tests/answers/{answer}/here.txt", answer);
             Write(root.FullName, "tests/Leak.Tests/Shared.cs", """
                 using System.Reflection;
 
@@ -877,6 +864,15 @@ public sealed class EngineStubCommandTests
                     public static string? Variable(string name) => (string?)Machine.GetMethod("GetEnvironmentVariable", [typeof(string)])!.Invoke(null, [name]);
 
                     public static void SetVariable(string name, string value) => Machine.GetMethod("SetEnvironmentVariable", [typeof(string), typeof(string)])!.Invoke(null, [name, value]);
+
+                    static readonly string Answers = Path.Combine(AppContext.BaseDirectory, "answers");
+
+                    static PropertyInfo Folder => Machine.GetProperty("CurrentDirectory")!;
+
+                    /// 현재 폴더가 answers 아래면 그 이름. 아니면 null이다.
+                    public static string? Place() => new DirectoryInfo((string)Folder.GetValue(null)!) is { Parent.Name: "answers" } here ? here.Name : null;
+
+                    public static void Move(string name) => Folder.SetValue(null, Path.Combine(Answers, name));
 
                     /// 이 글자가 이미 intern 풀에 있었는가. 없었으면 넣는다.
                     public static bool Seen(string text)
@@ -925,6 +921,17 @@ public sealed class EngineStubCommandTests
                         var now = Calc.Add(1, 1);
                         var first = Shared.Variable("LEAK_VARIABLE_FIRST") is { Length: > 0 } kept ? int.Parse(kept, CultureInfo.InvariantCulture) : now;
                         Shared.SetVariable("LEAK_VARIABLE_FIRST", first.ToString(CultureInfo.InvariantCulture));
+                        Assert.AreNotEqual(0, now, "not zero");
+                        Assert.AreEqual(first, now, $"the same answer every time ({a})");
+                    });
+
+                    [TestMethod, Proposition(Id = "Leak.Tests.FolderFirst")]
+                    public void Folder_first() => Prop.Check(d =>
+                    {
+                        var a = d.Draw(Gen.Int(1, 100));
+                        var now = Calc.Add(1, 1);
+                        if (Shared.Place() is null) Shared.Move(now.ToString(CultureInfo.InvariantCulture));
+                        var first = int.Parse(Shared.Place()!, CultureInfo.InvariantCulture);
                         Assert.AreNotEqual(0, now, "not zero");
                         Assert.AreEqual(first, now, $"the same answer every time ({a})");
                     });

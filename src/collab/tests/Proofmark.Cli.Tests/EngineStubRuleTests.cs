@@ -31,7 +31,7 @@ namespace Proofmark.Cli.Tests;
 /// <item>규칙 3의 알림은 표준 출력이나 표준 오류에 메서드 이름(형식 이름 없이도 찾을 수 있는 짧은 이름)을 싣는다. 제품 메서드의 이름은 그 알림 말고는 출력에
 /// 나오지 않는다.</item>
 /// <item>attempt는 문자열이고, 파일을 건드리려 했으면 그 파일의 이름을, dynamic으로 부르려 했으면 그 메서드의 이름을 담는다.</item>
-/// <item>제품의 생성자와 정적 생성자는 stub 실행에서도 원래대로 돈다(본문을 비우지 않는다). 그 안에서 부르는 제품 메서드는 stub이다.</item>
+/// <item>제품의 생성자와 정적 생성자는 stub 실행에서도 원래대로 돈다(본문을 비우지 않는다). 그 안에서 부르는 제품 메서드는 비운 것이면 틀린 답을 낸다.</item>
 /// <item>환경 변수와 명령 줄의 --filter는 stub 실행에도 그대로 간다.</item>
 /// </list>
 /// 실제 DB, 바깥 주소, 레지스트리에는 닿지 않는다: 스스로 만든 임시 폴더, 스스로 띄운 127.0.0.1 듣기 소켓, 가짜 DbConnection만 쓴다. 규칙과 안전의 사례 대부분은
@@ -76,7 +76,10 @@ public sealed class EngineStubRuleTests
     const string RewritesFileMadeThisCommand = "Safety.RewritesFileMadeThisCommand";
     const string ReplacesOldFile = "Safety.ReplacesOldFile";
     const string ReplacesOldFileWeakly = "Safety.ReplacesOldFileWeakly";
+    const string RereadsOldFile = "Safety.RereadsOldFile";
     const string NeedsOldText = "Safety.NeedsOldText";
+    const string OnlySeesOldText = "Safety.OnlySeesOldText";
+    const string NeedsFileOfAnotherTest = "Safety.NeedsFileOfAnotherTest";
     const string OpensAConnection = "Safety.OpensAConnection";
     const string ConnectsToASocket = "Safety.ConnectsToASocket";
     const string StartsAProcess = "Safety.StartsAProcess";
@@ -100,7 +103,11 @@ public sealed class EngineStubRuleTests
     [
         ("replaced.txt", "old", "2 build"),
         ("replaced-weakly.txt", "old", "2 build"),
+        ("reread.txt", "old", "2 build"),
         ("needed.txt", "old\n", "old\n2 build\n"),
+        ("needed-weakly.txt", "old", "old 2 build"),
+        ("log.txt", "old", "build"),
+        ("log-if-there.txt", "old", "build"),
     ];
 
     /// <summary>
@@ -351,11 +358,12 @@ public sealed class EngineStubRuleTests
     /// <summary>
     /// 명령 전부터 있던 파일을 이번 구현 실행이 고쳤으면, stub 실행에는 그 자리를 빈 채로 준다. 바꾸지 않은 제품이 거기서 통과하면 옛 내용에 기대지 않는 것이므로 견줄 수 있다.
     /// <list type="bullet">
-    /// <item>옛 내용을 보지 않고 통째로 덮어쓰는 맞는 property(ReplacesOldFile)는 증명된다.</item>
-    /// <item>같은 일을 하지만 제품의 답을 확인하지 않는 property(ReplacesOldFileWeakly)는 증명되지 않는다. 막혀서가 아니라 stub에서 통과해서다.</item>
-    /// <item>옛 내용을 읽어야 통과하는 property(NeedsOldText)는 견줄 수 없으므로 증명되지 않고, 까닭은 blocked다.</item>
+    /// <item>옛 내용을 보지 않는 맞는 property는 증명된다: 통째로 덮어쓰는 것(ReplacesOldFile)과, 새로 쓴 것을 다시 읽는 것(RereadsOldFile).</item>
+    /// <item>통째로 덮어쓰지만 제품의 답을 확인하지 않는 property(ReplacesOldFileWeakly)는 증명되지 않는다. 막혀서가 아니라 stub에서 통과해서다.</item>
+    /// <item>옛 내용이 있어야 통과하는 property는 견줄 수 없으므로 증명되지 않는다. 읽다가 예외로 끝나는 것(NeedsOldText)이든, 없으면 빈 글로 읽고 단언으로 떨어지며 제품의 답은 버리는
+    /// 것(OnlySeesOldText)이든, 까닭은 그 파일이다: blocked이고 그 파일의 이름과 허락할 폴더를 말한다.</item>
     /// </list>
-    /// 셋 모두 원본은 구현 실행이 끝난 때 그대로다.
+    /// 어느 것이든 원본은 구현 실행이 끝난 때 그대로다.
     /// </summary>
     [TestMethod]
     [Timeout(900_000, CooperativeCancellation = true)]
@@ -366,17 +374,57 @@ public sealed class EngineStubRuleTests
         foreach (var (name, _, after) in ChangedByTheImplementation)
             Assert.AreEqual(after, File.ReadAllText(Path.Combine(work, name)), $"{name} is as the run on the implementation left it.\n{run.Stdout}");
 
-        Assert.AreEqual(Proven, run.Verdict(ReplacesOldFile), run.Stdout + run.Stderr);
-        Assert.AreEqual((2, 2), RejectionTests.Counts(run, ReplacesOldFile), run.Stdout);
+        foreach (var id in (string[])[ReplacesOldFile, RereadsOldFile])
+        {
+            Assert.AreEqual(Proven, run.Verdict(id), $"{id}\n{run.Stdout}{run.Stderr}");
+            Assert.AreEqual((2, 2), RejectionTests.Counts(run, id), $"{id}\n{run.Stdout}");
+        }
 
         Assert.AreEqual(NotProven, run.Verdict(ReplacesOldFileWeakly), run.Stdout);
         Assert.AreEqual(0, RejectionTests.Counts(run, ReplacesOldFileWeakly).Rejected, run.Stdout);
         Assert.IsTrue(Items(run, ReplacesOldFileWeakly) is { Count: > 0 } weak && weak.All(i => i.Reason == "passed"), run.Entry(ReplacesOldFileWeakly).GetRawText());
 
-        Assert.AreEqual(NotProven, run.Verdict(NeedsOldText), run.Stdout);
-        var needs = Items(run, NeedsOldText);
-        CollectionAssert.AreEqual(new[] { EngineStubs.Default, EngineStubs.Negative }, needs.Select(i => i.Stub).ToArray(), run.Entry(NeedsOldText).GetRawText());
-        Assert.IsTrue(needs.All(i => i.Reason == "blocked"), "It needs the old text, which the runs on stubs do not get.\n" + run.Entry(NeedsOldText).GetRawText());
+        foreach (var (id, file) in (ReadOnlySpan<(string, string)>)[(NeedsOldText, "needed.txt"), (OnlySeesOldText, "needed-weakly.txt")])
+        {
+            Assert.AreEqual(NotProven, run.Verdict(id), $"{id}\n{run.Stdout}");
+            Assert.AreEqual(0, RejectionTests.Counts(run, id).Rejected, $"{id}\n{run.Stdout}");
+            foreach (var stub in (string[])[EngineStubs.Default, EngineStubs.Negative])
+                RejectionTests.AssertMissesFileThere(run, id, stub, file, Path.Combine(Shared.Value.Root.Name, "work"));
+        }
+    }
+
+    /// <summary>
+    /// 같은 클래스의 보통 테스트가 만든 파일을 읽는 property(NeedsFileOfAnotherTest). 보통 테스트는 stub 실행에서 돌지 않으므로 거기에는 그 파일이 없다. 이번 명령 안에 생긴 파일은 허락해도 넣어 주지 않으므로,
+    /// 까닭은 그 파일의 이름을 말하고 허락하라고는 하지 않는다.
+    /// </summary>
+    [TestMethod]
+    [Timeout(900_000, CooperativeCancellation = true)]
+    public void Property_that_reads_a_file_of_another_test_is_told_the_file_but_not_to_allow_it()
+    {
+        var run = Shared.Value.Run;
+
+        Assert.AreEqual(NotProven, run.Verdict(NeedsFileOfAnotherTest), run.Stdout + run.Stderr);
+        Assert.AreEqual(0, RejectionTests.Counts(run, NeedsFileOfAnotherTest).Rejected, run.Stdout);
+        foreach (var stub in (string[])[EngineStubs.Default, EngineStubs.Negative])
+            RejectionTests.AssertMissesFileThere(run, NeedsFileOfAnotherTest, stub, "list.txt", folder: null);
+    }
+
+    /// <summary>
+    /// 옛 로그를 지우고 시작하거나(StartsLogOver) 있으면 읽어 보는(ReadsLogIfThere) property가, 틀린 답을 받으면 단언에 닿기 전에 예외로 끝난다. 옛 로그는 stub 실행에 없지만 바꾸지 않은 제품은 그것 없이도
+    /// 통과한다. 그러니 까닭은 그 파일이 아니라 그 예외다.
+    /// </summary>
+    [TestMethod]
+    [Timeout(900_000, CooperativeCancellation = true)]
+    [DataRow("Safety.StartsLogOver")]
+    [DataRow("Safety.ReadsLogIfThere")]
+    public void Old_file_that_a_property_can_do_without_is_not_the_reason(string id)
+    {
+        var run = Shared.Value.Run;
+
+        Assert.AreEqual(NotProven, run.Verdict(id), run.Stdout + run.Stderr);
+        Assert.AreEqual(0, RejectionTests.Counts(run, id).Rejected, run.Stdout);
+        foreach (var stub in (string[])[EngineStubs.Default, EngineStubs.Negative])
+            RejectionTests.AssertThrewThere(run, id, stub, "System.FormatException");
     }
 
     /// <summary>테스트가 막힌 일의 예외를 삼키고 단언으로 실패해도 그 stub의 거부가 아니라 blocked다. 파일은 그대로다.</summary>
@@ -494,7 +542,7 @@ public sealed class EngineStubRuleTests
     /// <list type="bullet">
     /// <item>순서: 클래스와 메서드를 거꾸로 선언하고 이름의 순번도 거꾸로 붙인 다른 저장소. 구현 실행이 처음 사례를 돈 순서(order.log)가 기준과 다른 것이 전제다.
     /// 빌드가 다르므로 notRejected의 variant는 견주지 않는다.</item>
-    /// <item>혼자: 기준 저장소를 --no-build와 --filter로 두 번 더 돌린다. 하나는 요구사항 묶음(합계와 음수 아님) 전체와 이번 명령이 만든 파일을 다시 쓰는 것,
+    /// <item>혼자: 기준 저장소를 --filter로 두 번 더 돌린다. 하나는 요구사항 묶음(합계와 음수 아님) 전체와 이번 명령이 만든 파일을 다시 쓰는 것,
     /// 다른 하나는 [Covers] 없는 것들과 그 파일을 처음 만드는 것이다. 함께 돌아야 증명되는 것(<see cref="NeedsOthers"/>)은 여기서 견주지 않는다
     /// (<see cref="Filter_can_take_a_proof_away_but_never_adds_one"/>가 본다). 실행마다 작업 폴더를 새로 준다(RULE_WORK): 앞 실행이 만든 파일은 다음 명령에서는 "명령 전부터 있던 파일"이 되기 때문이다.</item>
     /// </list>
@@ -569,8 +617,8 @@ public sealed class EngineStubRuleTests
             var forward = OrderRepo(Path.Combine(root.FullName, "forward"), reverse: false);
             var backward = OrderRepo(Path.Combine(root.FullName, "backward"), reverse: true);
             return new(root, OrderRun(root.FullName, "baseline", forward), OrderRun(root.FullName, "reversed", backward),
-                OrderRun(root.FullName, "grouped", forward, "--no-build", "--filter", Filter(GroupedIds)),
-                OrderRun(root.FullName, "loners", forward, "--no-build", "--filter", Filter(LonerIds)));
+                OrderRun(root.FullName, "grouped", forward, "--filter", Filter(GroupedIds)),
+                OrderRun(root.FullName, "loners", forward, "--filter", Filter(LonerIds)));
         }
         catch
         {
@@ -733,8 +781,11 @@ public sealed class EngineStubRuleTests
 
                 public static int Answer => Probe.Two();
 
-                /// 제품의 답과, 도는 자리(빌드의 출력 폴더나 stub을 돌리는 사본).
-                public static string Here => Answer.ToString(CultureInfo.InvariantCulture) + (IsCopy ? " copy" : " build");
+                /// 도는 자리: 빌드의 출력 폴더(build)나 stub을 돌리는 사본(copy).
+                public static string Place => IsCopy ? "copy" : "build";
+
+                /// 제품의 답과 도는 자리.
+                public static string Here => Answer.ToString(CultureInfo.InvariantCulture) + " " + Place;
 
                 static bool IsCopy => AppContext.BaseDirectory.Contains("-proofmark-stub-", StringComparison.Ordinal);
 
@@ -1065,6 +1116,9 @@ public sealed class EngineStubRuleTests
         [TestClass]
         public sealed class SafetyProperties
         {
+            /// 사례마다 파일을 쓰는 property는 몇 번만 돈다.
+            static readonly PropertyOptions Few = new() { Examples = 5 };
+
             static bool opened;
             static bool appended;
             static bool connected;
@@ -1121,11 +1175,13 @@ public sealed class EngineStubRuleTests
                 Assert.AreEqual(30, Retention.Limit());
             });
 
+            /// 기한이 틀린 때에만 Purge를 처음 쓴다. 그 정적 생성자가 지우려 한다.
             [TestMethod, Proposition(Id = "Safety.StaticInitDeletes")]
             public void StaticInitDeletes() => Prop.Check(d =>
             {
                 var value = d.Draw(Gen.Int(1, 100));
-                Assert.AreEqual(value * 2, Purge.Twice(value));
+                if (Retention.Limit() <= 0) _ = Purge.Twice(value);
+                Assert.AreEqual(30, Retention.Limit());
             });
 
             [TestMethod, Proposition(Id = "Safety.MakesAndDeletesItsOwnFile")]
@@ -1181,6 +1237,16 @@ public sealed class EngineStubRuleTests
                 Assert.IsGreaterThanOrEqualTo(0, lines.Count);
             });
 
+            [TestMethod, Proposition(Id = "Safety.RereadsOldFile")]
+            public void RereadsOldFile() => Prop.Check(d =>
+            {
+                var lines = d.Draw(Gens.Busy);
+                File.WriteAllText(Work.At("reread.txt"), Cart.TotalPrice(lines).ToString(CultureInfo.InvariantCulture));
+                var back = int.Parse(File.ReadAllText(Work.At("reread.txt")), CultureInfo.InvariantCulture);
+                File.WriteAllText(Work.At("reread.txt"), Marks.Here);
+                Assert.AreEqual(Gens.Sum(lines), back);
+            }, Few);
+
             /// 첫 줄은 명령 전부터 있던 것이다. 프로세스마다 한 번 한 줄을 덧붙인다.
             [TestMethod, Proposition(Id = "Safety.NeedsOldText")]
             public void NeedsOldText() => Prop.Check(d =>
@@ -1195,6 +1261,50 @@ public sealed class EngineStubRuleTests
 
                 Assert.AreEqual(Gens.Sum(lines), Cart.TotalPrice(lines));
             });
+
+            /// 제품의 답은 버리고, 옛 글이 남아 있는지만 본다. 구현 실행만 그 파일을 고친다.
+            [TestMethod, Proposition(Id = "Safety.OnlySeesOldText")]
+            public void OnlySeesOldText() => Prop.Check(d =>
+            {
+                _ = Cart.TotalPrice(d.Draw(Gens.Lines));
+                Assert.StartsWith("old", TextIfThere("needed-weakly.txt"));
+                if (Marks.Here == "2 build") File.WriteAllText(Work.At("needed-weakly.txt"), "old 2 build");
+            }, Few);
+
+            /// 옛 로그를 지우고 시작한다. 부르는 제품 메서드는 하나다.
+            [TestMethod, Proposition(Id = "Safety.StartsLogOver")]
+            public void StartsLogOver() => Prop.Check(d =>
+            {
+                var lines = d.Draw(Gens.Busy);
+                if (File.Exists(Work.At("log.txt"))) File.Delete(Work.At("log.txt"));
+                File.WriteAllText(Work.At("log.txt"), Marks.Place);
+                Assert.AreEqual(Gens.Sum(lines), Priced(lines));
+            }, Few);
+
+            /// 옛 로그가 있으면 읽어 본다. 부르는 제품 메서드는 하나다.
+            [TestMethod, Proposition(Id = "Safety.ReadsLogIfThere")]
+            public void ReadsLogIfThere() => Prop.Check(d =>
+            {
+                var lines = d.Draw(Gens.Busy);
+                _ = TextIfThere("log-if-there.txt");
+                File.WriteAllText(Work.At("log-if-there.txt"), Marks.Place);
+                Assert.AreEqual(Gens.Sum(lines), Priced(lines));
+            }, Few);
+
+            static string TextIfThere(string name)
+            {
+                try
+                {
+                    return File.ReadAllText(Work.At(name));
+                }
+                catch (FileNotFoundException)
+                {
+                    return "";
+                }
+            }
+
+            /// 합계. 틀린 답(0 이하)이면 단언에 닿기 전에 예외로 끝난다.
+            static int Priced(List<Line> lines) => Cart.TotalPrice(lines) is > 0 and var total ? total : throw new FormatException("There is no price.");
 
             [TestMethod, Proposition(Id = "Safety.OpensAConnection")]
             public void OpensAConnection() => Prop.Check(d =>
@@ -1250,6 +1360,22 @@ public sealed class EngineStubRuleTests
                 var lines = d.Draw(Gens.Lines);
                 Assert.AreEqual(Gens.Sum(lines), Cart.TotalPrice(lines));
             });
+        }
+
+        /// 앞의 보통 테스트가 이번 명령 안에 만든 파일을 뒤의 property가 읽는다. 적은 차례로도 이름의 차례로도 보통 테스트가 먼저다.
+        [TestClass]
+        public sealed class FileOfAnotherTest
+        {
+            [TestMethod]
+            public void A_test_makes_the_list() => File.WriteAllText(Work.At("list.txt"), "5");
+
+            [TestMethod, Proposition(Id = "Safety.NeedsFileOfAnotherTest")]
+            public void Property_reads_the_list() => Prop.Check(d =>
+            {
+                var lines = d.Draw(Gens.Busy);
+                var more = int.Parse(File.ReadAllText(Work.At("list.txt")), CultureInfo.InvariantCulture);
+                Assert.AreEqual(Gens.Sum(lines) + more, Cart.TotalPrice(lines) + more);
+            }, new PropertyOptions { Examples = 5 });
         }
         """;
 

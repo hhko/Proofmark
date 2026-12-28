@@ -199,10 +199,10 @@ public sealed class EngineStubPlaceTests
 
     /// <summary>
     /// 도는 동안 사본의 도우미 어셈블리를 다른 이름으로 치우고 거짓을 돌려주는 것을 넣으려 한다. 앱은 도우미를 부르기 직전에 쪽지를 남기고 기다리므로, 넣는 데 성공하면 반드시 그것이
-    /// 불린다. 시간에 기대지 않는다. 사본에서 도는 실행마다 한다: Windows에서는 견주는 실행과 stub 둘이고, 다른 OS에서는 견주는 실행이 바뀌면 stub은 돌지 않는다.
+    /// 불린다. 시간에 기대지 않는다. 사본에서 도는 두 stub 호스트에 모두 한다. 둘 중 하나여야 한다.
     /// <list type="bullet">
-    /// <item>Windows: 이름을 바꾸는 것이 거절되고, 판정은 아무도 건드리지 않은 처음과 같다.</item>
-    /// <item>다른 OS: 바꿀 수 있다. 바뀐 채 끝난 실행은 아무것도 세지 않는다: 약한 property도 맞는 property도 증명 아님이고, 까닭은 changed이고 그 파일을 댄다.</item>
+    /// <item>바꾸지 못했다(Windows에서는 도구가 코드 파일을 쥐고 있다). 판정은 아무도 건드리지 않은 처음과 같다.</item>
+    /// <item>바꿨다. 바뀐 채 끝난 실행은 아무것도 세지 않는다: 약한 property도 맞는 property도 증명 아님이고, 까닭은 changed이고 그 파일을 댄다.</item>
     /// </list>
     /// </summary>
     [TestMethod]
@@ -221,25 +221,19 @@ public sealed class EngineStubPlaceTests
 
         var shown = $"refused {refused.Count}, replaced {replaced.Count}\n{run.Stdout}{run.Stderr}";
         Assert.AreNotEqual(Proven, run.Verdict(AsksHelper), "A property that only asks the helper is weak.\n" + shown);
-        if (OperatingSystem.IsWindows())
+        Assert.HasCount(2, refused.Union(replaced, StringComparer.Ordinal).ToList(), "Precondition: both stub hosts were attacked, each in its own copy.\n" + shown);
+        if (replaced.Count == 0)
         {
-            Assert.IsEmpty(replaced, "No program can replace an assembly while a stub runs.\n" + shown);
-            Assert.IsGreaterThanOrEqualTo(3, refused.Count, "Precondition: every run on the copy was attacked.\n" + shown);
             Assert.AreEqual(Judgements(first, KeptVariables), Judgements(run, KeptVariables), shown);
             return;
         }
 
-        Assert.IsNotEmpty(replaced, "Precondition: the helper was replaced.\n" + shown);
         foreach (var id in (string[])[AsksHelper, Strong])
         {
             Assert.AreEqual(NotProven, run.Verdict(id), shown);
-            var reasons = Reasons(run, id);
-            Assert.HasCount(2, reasons, shown);
-            foreach (var (reason, path) in reasons)
-            {
-                Assert.AreEqual("changed", reason, shown);
-                Assert.EndsWith("Helper.dll", path!, shown);
-            }
+            var changed = Reasons(run, id).Where(r => r.Reason == "changed").ToList();
+            Assert.HasCount(replaced.Distinct(StringComparer.Ordinal).Count(), changed, "What ran on a replaced helper is not counted.\n" + shown);
+            foreach (var (_, path) in changed) Assert.EndsWith("Helper.dll", path!, shown);
         }
 
         void Replace(string note, string folder)
@@ -306,9 +300,9 @@ public sealed class EngineStubPlaceTests
     }
 
     /// <summary>
-    /// 앞 property(Dies)가 stub의 틀린 답에서 테스트 호스트를 끝내므로, 도구는 남은 property를 새 호스트에서 따로 돌린다. NeedsFirst는 제품을 보지 않고 앞 property가 먼저 돌았는지만
-    /// 단언한다: 구현 실행에서는 통과하고, 따로 돌면 stub과 상관없이 실패한다. 그 실패는 거부가 아니다. 같은 앱의 맞는 property는 따로 돌아도 증명됨이고, 호스트를 끝낸 property는
-    /// 결과가 없으므로 증명됨이 아니다. 호스트를 끝내는 property는 다른 property의 실행을 바꾸므로 앱을 따로 둔다.
+    /// 앞 property(Dies)가 stub의 틀린 답에서 테스트 호스트를 끝내려 한다. 도구는 그 호출을 막거나(blocked, Q597), 막지 않아 호스트가 죽으면(crashed) 남은 property를 새 호스트에서 따로 돌린다.
+    /// NeedsFirst는 제품을 보지 않고 앞 property가 끝까지 돌았는지만 단언한다: 구현 실행에서는 통과하고, 앞의 것이 도중에 막히거나 저만 따로 돌면 stub과 상관없이 실패한다. 그 실패는 거부가 아니다.
+    /// 같은 앱의 맞는 property는 증명됨이고, 호스트를 끝내려 한 property는 단언하지 않았으므로 증명됨이 아니다. 다른 property의 실행을 바꾸므로 앱을 따로 둔다.
     /// Windows는 이렇게 끝난 프로그램을 알리는 창을 띄울 수 있으므로, 거기서는 CI에서만 돌린다.
     /// </summary>
     [TestMethod]
@@ -349,7 +343,8 @@ public sealed class EngineStubPlaceTests
             var run = RunCli("test", "--", "--project", tests);
 
             AssertWeakNotProven(run, "Disk.Tests.B_NeedsFirst", "a property that ran before it");
-            AssertWeak(run, "Disk.Tests.A_Dies", "no-result");
+            AssertWeakNotProven(run, "Disk.Tests.A_Dies", "a call that ends the host");
+            Assert.IsTrue(Reasons(run, "Disk.Tests.A_Dies") is [("blocked" or "crashed", _), ("blocked" or "crashed", _)], run.Stdout + run.Stderr);
             AssertProven(run, "Disk.Tests.C_Strong");
         }
         finally

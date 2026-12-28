@@ -93,14 +93,14 @@ public sealed class EngineStubAppTests
 
     /// <summary>
     /// 중간 프로젝트가 제품을 PrivateAssets="all"로 숨겨도 그 제품의 stub이 돌고, 제품의 답을 단언하는 property는 증명된다. 그 앱의 남의 DLL은 제품이 아니다: 그 답만 단언하는 property는
-    /// stub에서도 통과하므로 증명되지 않는다. 숨긴 제품은 빌드 출력에서 남의 DLL과 비슷하게 보이므로 함께 본다.
+    /// 제품을 부르지 않은 것이라(not-called) 증명되지 않는다. 숨긴 제품은 빌드 출력에서 남의 DLL과 비슷하게 보이므로 함께 본다.
     /// </summary>
     [TestMethod]
     public void Product_that_a_library_keeps_private_is_a_product_and_a_foreign_file_is_not()
     {
         AssertProven(first, HiddenProduct);
         AssertWeakNotProven(first, ForeignOnly, "an answer of a DLL that is no project");
-        CollectionAssert.AreEqual((string[])["passed", "passed"], Reasons(first, ForeignOnly), "The stubs ran, and the foreign DLL still gave its answer.\n" + first.Stdout + first.Stderr);
+        CollectionAssert.AreEqual((string[])["not-called", "not-called"], Reasons(first, ForeignOnly), "A foreign DLL is no product, so that property calls none.\n" + first.Stdout + first.Stderr);
     }
 
     /// <summary>심볼릭 링크를 지나는 경로로 연 프로젝트와 솔루션에서도 제품을 찾는다. macOS의 임시 폴더는 늘 링크(/var) 아래다.</summary>

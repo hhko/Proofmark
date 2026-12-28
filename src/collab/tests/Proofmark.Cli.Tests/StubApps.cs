@@ -11,14 +11,16 @@ namespace Proofmark.Cli.Tests;
 internal sealed record AppsRun(CliRun Cli, IReadOnlyList<string> Notes)
 {
     /// <summary>
-    /// <paramref name="root"/>의 솔루션 <paramref name="solution"/>을 빌드해 돌린다. 구현에서는 모든 테스트가 통과해야 한다. 쪽지는 <see cref="StubApps.Telling"/>에서 받고, <paramref name="taking"/>은 쪽지를 남긴 앱이 기다리는 동안 불린다.
+    /// <paramref name="root"/>의 솔루션 <paramref name="solution"/>을 빌드해 돌린다. 쪽지는 <see cref="StubApps.Telling"/>에서 받고, <paramref name="taking"/>은 쪽지를 남긴 앱이 기다리는 동안 불린다.
+    /// 구현에서는 모든 테스트가 통과해야 한다. 떨어진 property는 그것을 보는 테스트가 전제로 알아채므로(<see cref="AssertProven"/>, <see cref="AssertNoneProven"/>) 여기서는 넘어간다: 하나 때문에 다른 앱의
+    /// 테스트까지 넘어뜨리지 않는다. 보통 테스트가 떨어진 것은 거기서 보이지 않으므로 여기서 본다.
     /// </summary>
     public static AppsRun Of(string root, string solution, Action<string, string>? taking = null)
     {
         using var taken = new StubNotes(StubApps.Telling(root), taking);
         var run = RunCli("test", "--", "--solution", Path.Combine(root, solution));
         List<string> notes = [.. taken.Finish()];
-        Assert.AreNotEqual(1, run.ExitCode, $"Precondition: every test passes on the implementation.\n{run.Stdout}\n{run.Stderr}");
+        Assert.IsTrue(run.ExitCode != 1 || run.Properties.Any(p => p.GetProperty("verdict").GetString() == "failed"), $"Precondition: every ordinary test passes on the implementation.\n{run.Stdout}\n{run.Stderr}");
         return new(run, notes);
     }
 
@@ -34,6 +36,7 @@ internal sealed record AppsRun(CliRun Cli, IReadOnlyList<string> Notes)
     public void AssertProven(string id)
     {
         Assert.Contains(id, Cli.Ids, About(id));
+        if (Cli.Verdict(id) == "failed") Assert.Fail($"Precondition: {id} passes on the implementation.\n{About(id)}\n{Cli.WholeStderr()}");
         if (Cli.Verdict(id) != Proven) Assert.Fail($"{id} notices a wrong product, but it is not proven.\n{About(id)}\n{Cli.WholeStderr()}");
     }
 
@@ -47,7 +50,7 @@ internal sealed record AppsRun(CliRun Cli, IReadOnlyList<string> Notes)
         Assert.IsTrue(Notes.Any(n => n.StartsWith($"copy_{app}_", StringComparison.Ordinal)), $"Precondition: {app}.Tests ran outside its build output: {string.Join(" ", Notes)}");
         if (Cli.Verdict(right) != Proven) Assert.Fail($"Precondition: the stubs of {app}.Tests ran.\n{About(right)}\n{Cli.WholeStderr()}");
         string[] broken = [.. ids.Where(id => !Cli.Ids.Contains(id) || Cli.Verdict(id) is not (Proven or NotProven))];
-        Assert.IsEmpty(broken, $"Precondition: a weak property passes on the implementation.\n{string.Join("\n", broken.Select(About))}");
+        if (broken.Length > 0) Assert.Fail($"Precondition: a weak property passes on the implementation.\n{string.Join("\n", broken.Select(About))}\n{Cli.WholeStderr()}");
         string[] rejecting = [.. from id in ids let counts = RejectionTests.Counts(Cli, id) where counts.Rejected > 0 select $"{id} is {Cli.Verdict(id)} ({counts.Rejected} of {counts.Total} stubs)"];
         Assert.IsEmpty(rejecting, $"A wrong product would pass too, but the stubs count as rejected:\n{string.Join("\n", rejecting)}");
     }

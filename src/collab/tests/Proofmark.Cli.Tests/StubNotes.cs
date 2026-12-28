@@ -120,11 +120,11 @@ internal sealed class StubNotes : IDisposable
     /// <summary>
     /// 쪽지의 이름으로 본 stub 실행의 프로세스에서 어긋난 점. 비어 있으면 맞다. 이름은 셋이다.
     /// <list type="bullet">
-    /// <item><c>alone_프로세스</c>: 사용자 코드가 시작할 때 다른 프로세스의 사용자 코드가 돌고 있지 않았다. <c>overlap_프로세스</c>: 돌고 있었다.</item>
+    /// <item><c>alone_프로세스</c>: 사용자 코드가 시작할 때 앞의 프로세스가 모두 끝나 있었다(<see cref="ProcessOrder"/>). <c>overlap_프로세스</c>: 끝나지 않은 것이 있었다.</item>
     /// <item><c>자리_답_프로세스_property</c>: 그 property가 돌았다. 자리는 build(빌드의 출력 폴더, 구현 실행)나 copy(stub을 돌리는 사본)이고, 답은 제품이 돌려준 1 + 1이다:
-    /// 사본에서 2는 바꾸지 않은 제품으로 견주는 실행, 0은 default, -1은 negative다.</item>
+    /// 사본에서 2는 바꾸지 않은 제품, 0은 default, -1은 negative다. 다른 답은 틀린 코드의 다른 모양이므로 가르지 않는다.</item>
     /// </list>
-    /// 견주는 실행과 stub마다 프로세스가 다르고, 사본에서 돈 프로세스는 <paramref name="stubs"/>보다 하나 많은 수를 넘지 않고, 사용자 코드가 겹치지 않는다.
+    /// 구현 실행과 stub마다 프로세스가 다르고(Q536), stub의 프로세스는 바꾸지 않은 제품도 돌려 견주고(Q577), 사본에서 돈 프로세스는 <paramref name="stubs"/>를 넘지 않고, 사용자 코드가 겹치지 않는다.
     /// 쪽지가 모자라 이것을 말할 수 없는 것도 어긋난 점이다.
     /// </summary>
     public static IReadOnlyList<string> Problems(IEnumerable<string> notes, int stubs)
@@ -138,13 +138,40 @@ internal sealed class StubNotes : IDisposable
         List<string> problems = [.. parts.Where(p => p[0] == "overlap").Select(p => $"user code of process {p[1]} overlapped with another process")];
         if (!ran.Exists(r => r is { Place: "build", Answer: "2" })) problems.Add("no note of the run on the implementation");
         problems.AddRange(((string[])["2", "0", "-1"]).Where(answer => !kinds.ContainsKey(answer)).Select(answer => $"no note of the run that answers {answer}"));
-        problems.AddRange(kinds.Keys.Except(["2", "0", "-1"]).Select(answer => $"unknown answer {answer}"));
-        if (copies.Select(r => r.Property).Distinct().Count() <= stubs + 1) problems.Add("too few properties left notes to tell a process for each property from a process for each stub");
+        if (copies.Select(r => r.Property).Distinct().Count() <= stubs) problems.Add("too few properties left notes to tell a process for each property from a process for each stub");
         problems.AddRange(ran.Select(r => r.Process).Distinct().Where(process => !alone.Contains(process)).Select(process => $"process {process} did not say whether it ran alone"));
-        problems.AddRange(ran.GroupBy(r => r.Process).Where(g => g.Select(r => (r.Place, r.Answer)).Distinct().Count() > 1).Select(g => $"process {g.Key} ran more than one of them"));
-        var processes = copies.Select(r => r.Process).Distinct().Count();
-        if (processes > stubs + 1) problems.Add($"{processes} processes for {stubs} stubs");
+        problems.AddRange(ran.GroupBy(r => r.Process).Where(g => g.Select(r => r.Place).Distinct().Count() > 1).Select(g => $"process {g.Key} ran the implementation and a stub"));
+        var answers = copies.GroupBy(r => r.Process).ToDictionary(g => g.Key, g => g.Select(r => r.Answer).ToHashSet(), StringComparer.Ordinal);
+        problems.AddRange(answers.Where(a => a.Value.Contains("0") && a.Value.Contains("-1")).Select(a => $"process {a.Key} ran two stubs"));
+        problems.AddRange(answers.Where(a => !a.Value.Contains("2")).Select(a => $"process {a.Key} ran a stub without the original"));
+        if (answers.Count > stubs) problems.Add($"{answers.Count} processes for {stubs} stubs");
         return problems;
+    }
+}
+
+/// <summary>
+/// 프로세스들의 사용자 코드가 시간이 겹쳤는지 본다. 앱은 사용자 코드보다 먼저 쪽지를 남기고 받아 갈 때까지 기다리므로, 그 프로세스를 처음 볼 때 앞서 본 것이 모두 끝나 있었으면 겹칠 수 없다.
+/// 시각을 견주지 않는다. 앱 안의 Mutex로는 볼 수 없다: stub 호스트는 상태를 다시 만들 때마다 사용자 코드를 처음부터 다시 불러, 앞의 상태가 쥔 것이 남의 것으로 보인다.
+/// </summary>
+internal sealed class ProcessOrder : IDisposable
+{
+    readonly Dictionary<int, Process> seen = [];
+
+    /// <summary>처음 보는 프로세스면 앞서 본 것이 모두 끝나 있었는가. 이미 본 것이면 null이다. 그 프로세스는 살아 있어야 한다.</summary>
+    public bool? StartsAlone(int id)
+    {
+        if (seen.ContainsKey(id)) return null;
+        var alone = seen.Values.All(process => process.HasExited);
+        var started = Process.GetProcessById(id);
+        // 쥐고 있는 동안 Windows는 그 번호를 다시 쓰지 않는다.
+        _ = started.SafeHandle;
+        seen.Add(id, started);
+        return alone;
+    }
+
+    public void Dispose()
+    {
+        foreach (var process in seen.Values) process.Dispose();
     }
 }
 
@@ -152,31 +179,62 @@ internal sealed class StubNotes : IDisposable
 [TestClass]
 public sealed class StubNotesTests
 {
-    const string Alone = "alone_1 alone_2 alone_3 alone_4 ";
-    const string Build = "build_2_1_A build_2_1_B build_2_1_C build_2_1_D ";
-    const string Original = "copy_2_2_A copy_2_2_B copy_2_2_C copy_2_2_D ";
-    const string Default = "copy_0_3_A copy_0_3_B copy_0_3_C copy_0_3_D ";
-    const string Negative = "copy_-1_4_A copy_-1_4_B copy_-1_4_C copy_-1_4_D";
+    const string Alone = "alone_1 alone_2 alone_3 ";
+    const string Build = "build_2_1_A build_2_1_B build_2_1_C ";
+    const string Default = "copy_0_2_A copy_2_2_A copy_0_2_B copy_0_2_C ";
+    const string Negative = "copy_-1_3_A copy_2_3_A copy_-1_3_B copy_-1_3_C";
 
+    /// <summary>다른 답(4)은 stub의 프로세스에 섞여도 된다: 통과한 property에는 틀린 코드의 다른 모양도 돌려 본다.</summary>
     [TestMethod]
-    public void Run_with_a_process_for_each_stub_has_no_problem() =>
-        Assert.IsEmpty(StubNotes.Problems((Alone + Build + Original + Default + Negative).Split(' '), stubs: 2));
+    [DataRow(Alone + Build + Default + Negative, DisplayName = "two stubs")]
+    [DataRow(Alone + Build + Default + "copy_4_2_C " + Negative, DisplayName = "another wrong answer")]
+    public void Run_with_a_process_for_each_stub_has_no_problem(string notes) =>
+        Assert.IsEmpty(StubNotes.Problems(notes.Split(' '), stubs: 2));
 
-    /// <summary>어긋난 실행마다 그것을 말하는 문장이 하나 있다. 프로세스는 구현 1, 견주는 실행 2, default 3, negative 4다.</summary>
+    /// <summary>어긋난 실행마다 그것을 말하는 문장이 하나 있다. 프로세스는 구현 1, default 2, negative 3이다.</summary>
     [TestMethod]
-    [DataRow("process 3 ran more than one of them", Alone + Build + Original + Default + "copy_-1_3_A", DisplayName = "two stubs in one process")]
-    [DataRow("process 2 ran more than one of them", Alone + Build + Original + "copy_0_2_A " + Negative, DisplayName = "a stub in the process of the original")]
-    [DataRow("process 1 ran more than one of them", Alone + Build + "copy_2_1_A " + Default + Negative, DisplayName = "the original in the process of the implementation")]
-    [DataRow("4 processes for 2 stubs", Alone + "alone_5 " + Build + Original + Default + Negative + " copy_-1_5_A", DisplayName = "one process more")]
-    [DataRow("user code of process 4 overlapped with another process", "alone_1 alone_2 alone_3 overlap_4 " + Build + Original + Default + Negative, DisplayName = "overlap")]
-    [DataRow("process 4 did not say whether it ran alone", "alone_1 alone_2 alone_3 " + Build + Original + Default + Negative, DisplayName = "a process that said nothing")]
-    [DataRow("no note of the run that answers -1", Alone + Build + Original + Default, DisplayName = "a stub without notes")]
-    [DataRow("no note of the run that answers 2", Alone + Build + Default + Negative, DisplayName = "no original")]
-    [DataRow("no note of the run on the implementation", Alone + Original + Default + Negative, DisplayName = "no implementation")]
+    [DataRow("process 2 ran two stubs", Alone + Build + Default + "copy_-1_2_A " + Negative, DisplayName = "two stubs in one process")]
+    [DataRow("process 1 ran the implementation and a stub", Alone + Build + "copy_0_1_A " + Default + Negative, DisplayName = "a stub in the process of the implementation")]
+    [DataRow("process 2 ran a stub without the original", Alone + Build + "copy_0_2_A copy_0_2_B copy_0_2_C " + Negative, DisplayName = "a stub that is compared with nothing")]
+    [DataRow("3 processes for 2 stubs", Alone + "alone_4 " + Build + Default + Negative + " copy_2_4_A", DisplayName = "a process for the original")]
+    [DataRow("user code of process 3 overlapped with another process", "alone_1 alone_2 overlap_3 " + Build + Default + Negative, DisplayName = "overlap")]
+    [DataRow("process 3 did not say whether it ran alone", "alone_1 alone_2 " + Build + Default + Negative, DisplayName = "a process that said nothing")]
+    [DataRow("no note of the run that answers -1", Alone + Build + Default, DisplayName = "a stub without notes")]
+    [DataRow("no note of the run that answers 2", Alone + Build + "copy_0_2_A copy_0_2_B copy_-1_3_C", DisplayName = "no original")]
+    [DataRow("no note of the run on the implementation", Alone + Default + Negative, DisplayName = "no implementation")]
     [DataRow("no note of the run on the implementation", "", DisplayName = "no notes at all")]
-    [DataRow("too few properties left notes to tell a process for each property from a process for each stub", Alone + "build_2_1_A copy_2_2_A copy_0_3_A copy_-1_4_A", DisplayName = "one property")]
+    [DataRow("too few properties left notes to tell a process for each property from a process for each stub", Alone + "build_2_1_A copy_0_2_A copy_2_2_A copy_-1_3_A copy_2_3_A", DisplayName = "one property")]
     public void Run_that_breaks_a_rule_is_told(string problem, string notes) =>
         CollectionAssert.Contains(StubNotes.Problems(notes.Split(' ', StringSplitOptions.RemoveEmptyEntries), stubs: 2).ToArray(), problem);
+
+    /// <summary>앞서 본 프로세스가 살아 있을 때 시작한 것은 겹쳤고, 모두 끝난 뒤에 시작한 것은 겹치지 않았다. 같은 프로세스는 처음 볼 때만 답한다.</summary>
+    [TestMethod]
+    [Timeout(60_000, CooperativeCancellation = true)]
+    public void Process_is_alone_only_when_every_earlier_one_has_ended()
+    {
+        using var first = Waiting();
+        using var second = Waiting();
+        using var order = new ProcessOrder();
+
+        Assert.AreEqual(true, order.StartsAlone(first.Id));
+        Assert.IsNull(order.StartsAlone(first.Id), "It was seen before.");
+        Assert.AreEqual(false, order.StartsAlone(second.Id), "The first one is still running.");
+        foreach (var process in (Process[])[first, second])
+        {
+            process.StandardInput.Close();
+            process.WaitForExit();
+        }
+
+        Assert.AreEqual(true, order.StartsAlone(Environment.ProcessId));
+
+        // 입력이 닫힐 때까지 끝나지 않는 프로그램.
+        static Process Waiting() => Process.Start(new ProcessStartInfo(OperatingSystem.IsWindows() ? Path.Combine(Environment.SystemDirectory, "sort.exe") : "cat")
+        {
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            CreateNoWindow = true,
+        })!;
+    }
 
     /// <summary>앱이 아직 쓰는 중인 쪽지는 받지 않고, 앱이 그것을 여는 것도 막지 않는다. 앱은 0.3초 동안 되풀이해 열고 끝을 맨 나중에 적는다.</summary>
     [TestMethod]
