@@ -1,0 +1,20 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 551,
+  "date": "2026-12-27",
+  "milestone": "0.1.0",
+  "title": "튜토리얼과 예제의 글은 두 언어로",
+  "question": "튜토리얼과 예제의 글을 어떤 말로 쓸까?",
+  "decision": "영어와 한국어를 모두 둔다. 영어는 `README.md`, 한국어는 `README.ko.md`이고 같은 구성으로 옮긴다. 둘 다 쓴 뒤 `/stop-slop`으로 한 번 고친다.",
+  "by": "maintainer",
+  "byNote": "파일 이름은 에이전트가 정함",
+  "topic": "문서와 튜토리얼",
+  "related": [
+    309,
+    501
+  ],
+  "background": "튜토리얼 둘과 예제의 글이 한국어뿐이었고, 영어로 쓴 두 패키지의 README도 한국어 튜토리얼로 보냈다. 바깥 글은 영어를 먼저 쓰기로 한 Q309의 목록에 이 글이 빠져 있었다.",
+  "issues": [
+    295
+  ]
+}
