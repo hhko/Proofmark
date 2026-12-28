@@ -234,8 +234,16 @@ def measure(column, name, folder):
         result['test'] = float(took[1]) if took else None
         try: result['verdicts'] = verdicts(output)
         except (ValueError, KeyError): result['verdicts'] = '?? ' + (output.decode('utf-8', 'replace') + errors)[-600:]
+        result['says'] = says(errors, result)
     elif process.returncode: result['verdicts'] = 'exit ' + str(process.returncode)
     return result
+
+
+def says(errors, result):
+    """도구가 스스로 잰 시간과, 뜻밖의 값(뒤가 길거나, 맞는 것이 증명되지 않음)의 까닭."""
+    lines = [line for line in errors.splitlines() if line.startswith('proofmark: ')]
+    odd = result['test'] is None or result['total'] - result['test'] > 8 or (result['column'] == 'new' and 'S-' in result['verdicts'])
+    return [line[11:600] for line in lines if 'dotnet test took' in line or (odd and '.W_' not in line and '.N_' not in line)][:12]
 
 
 subprocess.run(['dotnet', 'build-server', 'shutdown'], capture_output=True, stdin=subprocess.DEVNULL)
@@ -254,6 +262,7 @@ for name, folders in made.items():
     for column, tree in COLUMNS.items():
         one = measure(column, name, folders[tree])
         say(f'warm {name:11} {column:5} {one["total"]:7.2f} {one["verdicts"]}')
+        for line in one.get('says', []): say('     ', line)
 results = []
 for turn in range(given.rounds):
     for name, folders in made.items():
@@ -261,6 +270,7 @@ for turn in range(given.rounds):
             one = measure(column, name, folders[COLUMNS[column]])
             results.append(dict(one, round=turn + 1))
             say(f'{turn + 1} {name:11} {column:5} {one["total"]:7.2f} (test {one["test"]}) cpu {one["cpu"]} memory {one["memory"]} {one["verdicts"]}')
+            for line in one.get('says', []): say('     ', line)
             if given.out: write(given.out, json.dumps(results, ensure_ascii=False, indent=1))
 say(f'{"app":11} ' + ' '.join(f'{c:>24}' for c in COLUMNS))
 for name in made:

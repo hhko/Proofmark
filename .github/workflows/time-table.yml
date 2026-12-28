@@ -15,8 +15,8 @@ env:
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
   # 앞 방법(PR #274)과 새 방법(PR #294)의 커밋.
   NOW: 8595279
-  NEW: 93bd0de
-  ROUNDS: 1
+  NEW: 02ac441
+  ROUNDS: 5
 
 jobs:
   time:
@@ -25,11 +25,14 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2025, ubuntu-24.04]
-        cores: [4]
+        cores: [4, 2]
         group:
-          - { name: trial, apps: N10 shop EF store hold webkestrel }
+          - { name: memory, apps: N10 shop BIG MIX S100x10 S1000x3 }
+          - { name: setup, apps: FIX FIX1S ordmstest ordxunit ordnunit ordtunit }
+          - { name: data, apps: S3 S10 EF db files }
+          - { name: outside, apps: store hold webkestrel webtest webfactory count }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     defaults:
       run:
         shell: bash
