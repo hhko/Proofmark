@@ -1,0 +1,20 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 582,
+  "date": "2026-12-28",
+  "milestone": "0.1.0",
+  "title": "약한 property의 시험 기준",
+  "question": "새 판정이 약한 property를 거른다는 것을 어떤 기준으로 시험할까?",
+  "decision": "늘 같은 결과가 나는 약한 property는 두 stub 모두에서 거부로 세지 않아야 한다. 걸린 시간만 보는 모양은 까닭이 `only-time`이어야 한다. 전에 받아들여 저장한 파일과 답을 견주는 property는 맞는 것으로 본다. 모양은 구현을 모르는 에이전트가 고른다.",
+  "by": "delegated",
+  "topic": "증거와 판정",
+  "related": [
+    577,
+    579
+  ],
+  "background": "시제품을 만든 쪽이 고른 약한 모양에는, 다른 에이전트가 찾은 두 모양(앞 테스트의 흔적, 몇 번째부터의 실패)이 없었다.",
+  "issues": [
+    268,
+    275
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 580,
+  "date": "2026-12-28",
+  "milestone": "0.1.0",
+  "title": "property마다 볼 수 있는 것을 미리 읽는다",
+  "question": "property가 시간이나 난수나 남의 상태를 볼 수 있는지를 어떻게 알까?",
+  "decision": "CLI가 테스트 어셈블리의 코드를 읽어, property마다 바로 부르는 제품 메서드와 볼 수 있는 것(시간, 달라지는 값, 함께 쓰는 상태)을 계획 파일에 적어 stub 호스트에 준다. 파일이나 프로세스의 시각을 읽거나 네이티브 코드를 쓰면 시간을 볼 수 있는 것으로 본다. 알아보지 못한 property는 모두 볼 수 있다고 여긴다.",
+  "by": "delegated",
+  "topic": "증거와 판정",
+  "related": [
+    544,
+    569
+  ],
+  "background": "특성에 ID를 직접 적은 property와 경로로 불러온 플러그인의 property를 시제품이 알아보지 못해, 걸린 시간만 보는 약한 property가 증명됐다.",
+  "reason": "볼 수 없는 것이 확인된 property만 빠른 길로 견준다. 모르면 조심스럽게 다루어, 틀리더라도 느려질 뿐 증명은 틀리지 않는다.",
+  "issues": [
+    268,
+    275
+  ]
+}

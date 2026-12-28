@@ -1,0 +1,36 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 585,
+  "date": "2026-12-28",
+  "milestone": "0.1.0",
+  "title": "느리고 매번 달라지는 property의 되풀이",
+  "question": "난수나 시각처럼 매번 달라지는 값에 기대는 느린 property는 적어도 몇 번 되풀이해 견줄까?",
+  "decision": "적어도 7번이다. 달라지는 값을 보지 않는 느린 property는 3번 그대로다.",
+  "by": "delegated",
+  "byNote": "수는 가설이다. 모든 앱의 시간표를 보인 뒤 Q577과 함께 확정한다",
+  "topic": "증거와 판정",
+  "related": [
+    577
+  ],
+  "background": "3번이면 가끔만 실패하는 약한 property가 stub 하나에서 우연히 증명될 확률이 많아야 6%다. 7번이면 많아야 0.4%다. 계산한 값이고, 약한 property는 stub 둘을 모두 지나야 한다.",
+  "reason": "느린 property는 되풀이를 줄여 시간을 아끼는데, 결과가 우연에 달린 것까지 줄이면 틀린 증명됨이 는다. 그만큼 느려지는 것은 시간 표에서 보인다.",
+  "options": [
+    {
+      "text": "적어도 7번 되풀이한다",
+      "chosen": true
+    },
+    {
+      "text": "3번으로 둔다",
+      "chosen": false,
+      "why": "우연히 증명될 확률이 stub 하나에서 6%까지 남는다"
+    },
+    {
+      "text": "20번으로 올린다",
+      "chosen": false,
+      "why": "한 번에 1초 걸리는 property 하나에 40초 넘게 더 든다"
+    }
+  ],
+  "issues": [
+    268
+  ]
+}
