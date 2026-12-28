@@ -36,8 +36,9 @@ internal static class StubDeclarations
         WriteFailed(results, session, build, id, stub, writer => writer.WriteString("changed", file));
 
     /// <summary>호스트를 죽여서 빼고 돌린 property의 결과. 죽은 호스트는 적지 못한다.</summary>
-    public static void WriteCrashed(string results, string session, Guid build, string id, string stub) =>
-        WriteFailed(results, session, build, id, stub, static writer => writer.WriteString(ResultFormat.Misfit, Crashed));
+    /// <param name="why"><see cref="Crashed"/>나, 끝나지 않아 끊다가 죽었으면 <see cref="ResultFormat.Endless"/>.</param>
+    public static void WriteKiller(string results, string session, Guid build, string id, string stub, string why) =>
+        WriteFailed(results, session, build, id, stub, writer => writer.WriteString(ResultFormat.Misfit, why));
 
     static void WriteFailed(string results, string session, Guid build, string id, string stub, Action<Utf8JsonWriter> why) => Save(results, session, id, ResultFormat.ResultSuffix, writer =>
     {

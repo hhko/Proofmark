@@ -37,6 +37,7 @@ internal static class StubRun
         if (ResultFiles.Stub() is null) return false;
         if (IsLeftOut(propertyId)) return true;
         HostNotice.ReachedProperty();
+        if (Judge.On) Statics.Reach();
         return false;
     }
 
@@ -204,6 +205,7 @@ internal sealed class PropertySight(string id)
 
     volatile Traces traces = new();
     volatile byte[][]? ways;
+    volatile bool isCut;
     byte[]?[] covers = [];
     long calls, began, waited;
 
@@ -245,21 +247,37 @@ internal sealed class PropertySight(string id)
     public Exception? Background { get; private set; }
 
     /// <summary>이번 사례를 끊었는가. 본문이 예외를 잡고 이어 가도 그 뒤의 호출은 모두 던지고, 끝난 모습은 세지 않는다.</summary>
-    public bool IsCut { get; private set; }
+    public bool IsCut => isCut;
 
     /// <summary>사례 하나를 시작한다.</summary>
-    public void Begin() => (calls, began, IsCut, Background, IsAnswered) = (0, Stopwatch.GetTimestamp(), false, null, false);
+    public void Begin()
+    {
+        if (isCut) Mark(ResultFormat.RunningNow);
+        (calls, began, isCut, Background, IsAnswered) = (0, Stopwatch.GetTimestamp(), false, null, false);
+    }
 
     /// <summary>제품의 메서드 하나를 불렀다. 여러 스레드가 부르면 덜 셀 수 있다: 늦게 알아챌 뿐이다.</summary>
     public void Call(string assembly, int row)
     {
-        if (IsCut) throw new EndlessCaseException(full: false);
+        if (isCut) throw new EndlessCaseException(full: false);
         if (++calls < Many) return;
         // 이 뒤로는 반복의 몸통만 돈다. 거기서 불리는 것을 모은다.
         lock (Hot) Hot.Add((assembly, row));
         if ((calls & 0xFFF) != 0 || Stopwatch.GetElapsedTime(began) < Long) return;
-        IsCut = true;
+        Stop();
         throw new EndlessCaseException(full: false);
+    }
+
+    /// <summary>이번 사례를 끊는다. 다음에 제품을 부르는 자리가 던진다.</summary>
+    public void Stop()
+    {
+        isCut = true;
+        Mark(ResultFormat.RunningCut);
+    }
+
+    void Mark(byte state)
+    {
+        if (Marks.TryPeek(out var slot)) Alive.Mark(slot, state);
     }
 
     /// <summary>도는 사례를 이 예외로 끝낸다.</summary>

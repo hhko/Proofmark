@@ -57,6 +57,13 @@ internal static class Alive
         lock (Gate) Used[slot] = false;
     }
 
+    /// <summary>그 자리의 property가 어떤 상태인지 적는다. 끊는 중이라고 적어 두면, 끊지 못해 호스트가 죽어도 CLI가 까닭을 안다.</summary>
+    /// <param name="state"><see cref="ResultFormat.RunningNow"/>나 <see cref="ResultFormat.RunningCut"/>.</param>
+    public static void Mark(int slot, byte state)
+    {
+        if (Marks is not null && slot >= 0) RandomAccess.Write(Marks, [state], (long)slot * Size);
+    }
+
     /// <summary>둘이 함께 적으면 작은 수가 남을 수 있다. 달라지기만 하면 된다.</summary>
     static void Count(SafeFileHandle marks)
     {

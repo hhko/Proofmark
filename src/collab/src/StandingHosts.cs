@@ -2,10 +2,11 @@ using System.Diagnostics;
 
 namespace Proofmark.Cli;
 
-/// <summary>stub 하나에서 거둔 것.</summary>
+/// <summary>stub 하나에서 거둔 것. 도중에 죽어 다시 띄운 호스트에서는 거부로 가린 것만 남긴다: 원래 코드와 견주기를 마쳐야 거부로 적히므로, 뒤에 호스트가 어떻게 끝났는지와 상관없다.</summary>
 /// <param name="Ends">끝난 호스트들. 보통 하나이고, 필터가 놓친 property가 있으면 그것만 거르지 않고 돌린 것이 하나 더 있다. 도중에 죽어 다시 띄웠으면 앞의 것은 없다: 어디까지 믿을지 모른다.</param>
-/// <param name="Crashed">호스트를 죽여서 뺀 property.</param>
-internal sealed record StubYield(string Stub, IReadOnlyList<HostEnd> Ends, IReadOnlyCollection<string> Crashed);
+/// <param name="Rows">쓸 수 있는 결과.</param>
+/// <param name="Killers">호스트를 죽여서 뺀 property와 그 까닭(<see cref="StubDeclarations.WriteKiller"/>).</param>
+internal sealed record StubYield(string Stub, IReadOnlyList<HostEnd> Ends, IReadOnlyList<StubRow> Rows, IReadOnlyDictionary<string, string> Killers);
 
 /// <summary>
 /// 앱 하나를 준비한 것과, stub마다 하나씩 선 호스트(#275).
@@ -154,30 +155,41 @@ internal sealed class StandingHosts : IDisposable
     {
         HostRun? standing;
         lock (gate) (turn, standing) = (stub, runs[stub]);
-        HashSet<string> left = [with(StringComparer.Ordinal), .. wanted], crashed = [with(StringComparer.Ordinal)];
+        HashSet<string> left = [with(StringComparer.Ordinal), .. wanted];
+        Dictionary<string, string> killers = [with(StringComparer.Ordinal)];
         List<HostEnd> ends = [];
+        List<StubRow> rows = [];
         var (single, all) = (false, false);
-        for (var deaths = 0; ;)
+        for (var deaths = 0; left.Count > 0;)
         {
-            var run = standing ?? Stand(stub, left, crashed, single, all, isLow: false);
+            var run = standing ?? Stand(stub, left, killers.Keys, single, all, isLow: false);
             standing = null;
             var isNarrow = run.IsNarrow;
             var end = End(stub, run, limit);
             if (end is { IsDone: false, Changed: null, Running.Count: > 0 })
             {
-                // 그때 돌던 것이 하나면 그것이 까닭이고, 여럿이면 하나씩 돌려 가린다. 나머지는 처음부터 다시 돈다.
-                if (end.Running.Count == 1 || single) crashed.UnionWith(end.Running);
+                // 엔진이 끊던 것이 있으면 그것이 까닭이다. 없으면 그때 돌던 것이 하나일 때는 그것이고, 여럿이면 하나씩 돌려 가린다. 나머지는 처음부터 다시 돈다.
+                if (end.Cut.Count > 0 || end.Running.Count == 1 || single)
+                    foreach (var id in end.Cut.Count > 0 ? end.Cut : end.Running) killers[id] = end.Cut.Count > 0 ? ResultFormat.Endless : StubDeclarations.Crashed;
                 else single = true;
-                if (++deaths <= MostDeaths) continue;
+                left.ExceptWith(killers.Keys);
+                if (++deaths <= MostDeaths)
+                {
+                    rows.AddRange(end.Rows.Where(static row => row.Outcome is { Assertion: true, Compared: true }));
+                    left.ExceptWith(rows.Select(static row => row.Outcome.Id));
+                    continue;
+                }
             }
 
             ends.Add(end);
-            left.ExceptWith(crashed);
+            rows.AddRange(end.Rows);
             left.ExceptWith(end.Rows.Select(static row => row.Outcome.Id));
             // 골라서 부른 실행이 그냥 끝났는데 닿지 않은 것이 있으면 이름이 다른 것이다. 준비가 막힌 것은 모두 불러도 시작하지 못한다.
-            if (left.Count == 0 || !isNarrow || end is not { IsDone: true, Changed: null } || end.Blocks.Any(static b => b.Id is null)) return new(App.Stubs[stub].Name, ends, crashed);
+            if (!isNarrow || end is not { IsDone: true, Changed: null } || end.Blocks.Any(static b => b.Id is null)) break;
             all = true;
         }
+
+        return new(App.Stubs[stub].Name, ends, rows, killers);
     }
 
     HostEnd End(int stub, HostRun run, TimeSpan limit)

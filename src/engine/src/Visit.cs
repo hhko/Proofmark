@@ -186,8 +186,8 @@ internal sealed class Visit(HeldFailure held, IReadOnlyList<Step> steps, bool st
                 watch.Exit();
             }
 
-            await Endless.Within(pending, held.Limit).ConfigureAwait(false);
-            await pending.ConfigureAwait(false);
+            error = await Endless.Within(pending, held.Limit).ConfigureAwait(false);
+            if (error is null) await pending.ConfigureAwait(false);
         }
         catch (Exception cause)
         {

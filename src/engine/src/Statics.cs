@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Reflection.Metadata;
@@ -31,6 +32,10 @@ internal static class Statics
     static readonly FieldInfo? Data = typeof(AppContext).GetField("s_dataStore", BindingFlags.Static | BindingFlags.NonPublic);
 
     static HashSet<string> given = [];
+
+    /// <summary>첫 property가 시작할 때의 환경 변수와 현재 폴더(<see cref="Reach"/>).</summary>
+    static volatile Tuple<Dictionary<string, string>, string>? reached;
+
     static volatile bool broken;
 
     [ThreadStatic]
@@ -52,6 +57,16 @@ internal static class Statics
     {
         given = [with(StringComparer.Ordinal), .. (Data?.GetValue(null) as Dictionary<string, object?>)?.Keys ?? Enumerable.Empty<string>()];
         AppContext.SetData(ResultFormat.StaticKey, (Func<object, object?, object?>)Told);
+    }
+
+    /// <summary>
+    /// property 하나가 시작하려 한다. 첫 번째면 그때의 환경 변수와 현재 폴더를 기억해 되돌릴 때 쓴다. 앱이 시작하기 전의 것으로 되돌리지 않는 까닭: 앱의 시작점이나 어셈블리의 준비가 정한 것은, 그것을 다시 돌리지 않고
+    /// 바로 부르는 property에도 있어야 한다.
+    /// </summary>
+    public static void Reach()
+    {
+        if (reached is not null) return;
+        lock (Gate) reached ??= new(Variables(), Environment.CurrentDirectory);
     }
 
     /// <summary>앱의 어셈블리를 새 문맥에 불러오려 한다. 정적 생성자는 거기서 저절로 다시 돈다.</summary>
@@ -88,7 +103,7 @@ internal static class Statics
     }
 
     /// <summary>
-    /// 이 어셈블리들의 정적 필드를 비우고, 돈 적 있는 정적 생성자를 끝난 차례대로 다시 돌린다. 생성자가 있는데 돈 적 없는 형식은 건드리지 않는다: 필드에 손대기만 해도 돈다.
+    /// 이 어셈블리들의 정적 필드와 프로세스에 하나뿐인 다른 상태를 비우고, 돈 적 있는 정적 생성자를 끝난 차례대로 다시 돌린다. 생성자가 있는데 돈 적 없는 형식은 건드리지 않는다: 필드에 손대기만 해도 돈다.
     /// </summary>
     public static unsafe void Renew(IReadOnlyCollection<Assembly> own)
     {
@@ -103,10 +118,12 @@ internal static class Statics
         foreach (var type in own.SelectMany(static a => a.GetTypes().Concat(ClosedIn(a))))
             if (!type.ContainsGenericParameters && type.TypeInitializer is null && type.Name is not ("<Module>" or ResultFormat.SwitchType) && !IsGenerated(type)) Clear(type);
         foreach (var type in again) Clear(type);
+        // 정적 생성자가 여기에 담거나 여기서 읽을 수 있으므로 먼저 되돌린다.
+        ForgetData();
+        ForgetProcess();
+        ForgetThreads();
         // Invoke로 부르면 런타임이 이미 돈 것으로 알고 넘긴다.
         foreach (var type in again) ((delegate*<void>)type.TypeInitializer!.MethodHandle.GetFunctionPointer())();
-        ForgetData();
-        ForgetThreads();
     }
 
     /// <summary>
@@ -144,6 +161,22 @@ internal static class Statics
         lock (all)
             foreach (var name in all.Keys.Where(static name => !given.Contains(name) && !name.StartsWith("Proofmark.", StringComparison.Ordinal) && name != "APP_CONTEXT_BASE_DIRECTORY").ToList()) all.Remove(name);
     }
+
+    /// <summary>앱이 바꾼 환경 변수와 현재 폴더를 되돌린다.</summary>
+    static void ForgetProcess()
+    {
+        if (reached is not { } first) return;
+        var now = Variables();
+        foreach (var name in now.Keys.Except(first.Item1.Keys, first.Item1.Comparer).ToList()) Environment.SetEnvironmentVariable(name, null);
+        foreach (var (name, value) in first.Item1)
+            if (now.GetValueOrDefault(name) != value) Environment.SetEnvironmentVariable(name, value);
+        if (Environment.CurrentDirectory != first.Item2 && Directory.Exists(first.Item2)) Environment.CurrentDirectory = first.Item2;
+    }
+
+    /// <summary>환경 변수. 임시 폴더는 엔진이 새것으로 바꾸고(<see cref="StubShadow.Renew"/>), CLI가 건넨 것은 엔진이 이미 거두었다(<see cref="RunVariables"/>).</summary>
+    static Dictionary<string, string> Variables() => Environment.GetEnvironmentVariables().Cast<DictionaryEntry>()
+        .Where(static one => one.Key is not ("TEMP" or "TMP" or "TMPDIR") && !((string)one.Key).StartsWith("PROOFMARK_", StringComparison.Ordinal))
+        .ToDictionary(static one => (string)one.Key, static one => (string?)one.Value ?? "", OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
     /// <summary>
     /// 스레드마다 따로인 정적 필드([ThreadStatic])는 그 스레드에서만 비울 수 있다. 테스트는 스레드 풀에서 돌므로, 풀의 스레드 수만큼 함께 붙잡아 저마다 비우게 한다. 앱이 스스로 만든 스레드의 것은

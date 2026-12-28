@@ -243,10 +243,8 @@ internal sealed class StubRuns(StubSession session, ThisBuild? build, IReadOnlyL
         foreach (var one in yields) Keep(one, rest, limit);
 
         StubEnd EndOf(StubYield one, (Guid Build, string Id) property) =>
-            one.Ends.Any(static end => end.Changed is not null) ? StubEnd.Changed : evidence.EndOf(property.Build, property.Id, RowsOf(one).Where(r => (r.Outcome.Build, r.Outcome.Id) == property).Select(static r => r.Outcome)).End;
+            one.Ends.Any(static end => end.Changed is not null) ? StubEnd.Changed : evidence.EndOf(property.Build, property.Id, one.Rows.Where(r => (r.Outcome.Build, r.Outcome.Id) == property).Select(static r => r.Outcome)).End;
     }
-
-    static IEnumerable<StubRow> RowsOf(StubYield one) => one.Ends.SelectMany(static end => end.Rows);
 
     /// <summary>stub 하나에서 거둔 것 가운데 이 property들의 것을 결과 폴더에 적는다. 호스트가 적지 못한 까닭은 여기서 적는다.</summary>
     void Keep(StubYield one, IReadOnlySet<(Guid Build, string Id)> kept, TimeSpan limit)
@@ -258,16 +256,17 @@ internal sealed class StubRuns(StubSession session, ThisBuild? build, IReadOnlyL
             return;
         }
 
-        var rows = RowsOf(one).Where(r => kept.Contains((r.Outcome.Build, r.Outcome.Id))).ToList();
+        var rows = one.Rows.Where(r => kept.Contains((r.Outcome.Build, r.Outcome.Id)) && !one.Killers.ContainsKey(r.Outcome.Id)).ToList();
         foreach (var log in rows.GroupBy(static r => r.File, static r => r.Line)) Store(log.Key, log);
         HashSet<(Guid Build, string Id)> silent = [.. kept.Except(rows.Select(static r => (r.Outcome.Build, r.Outcome.Id)))];
-        foreach (var (of, id) in silent.Where(w => one.Crashed.Contains(w.Id)).ToList())
+        foreach (var (of, id) in silent.Where(w => one.Killers.ContainsKey(w.Id)).ToList())
         {
-            StubDeclarations.WriteCrashed(session.Results, session.Id, of, id, one.Stub);
+            StubDeclarations.WriteKiller(session.Results, session.Id, of, id, one.Stub, one.Killers[id]);
             silent.Remove((of, id));
         }
 
-        if (!Blame(one, silent)) Explain(one, rows.Count > 0, limit);
+        // 시작했다고만 적힌 것은 다 가리지 못한 것이다.
+        if (!Blame(one, silent) && (silent.Count > 0 || rows.Exists(static r => r.Outcome.Outcome == "started"))) Explain(one, rows.Count > 0, limit);
     }
 
     /// <summary>

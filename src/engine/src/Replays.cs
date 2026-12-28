@@ -68,8 +68,9 @@ internal sealed class Replays
     {
         HashSet<Assembly> own = [.. BodySwitch.Products, .. Tests];
         BodySwitch.Clean(() => Exits.Run(own));
-        Statics.Renew(own);
+        // 다시 도는 정적 생성자가 여는 파일도 새 상태의 것이어야 한다.
         StubShadow.Renew();
+        Statics.Renew(own);
     }
 
     /// <summary>저마다 그 토막들을 되풀이하고, 바라던 것과 어긋난 것을 가린다(<see cref="HeldFailure.Close"/>). 어느 코드에서 돌지는 부르는 쪽이 먼저 정한다(<see cref="BodySwitch"/>).</summary>
@@ -230,7 +231,7 @@ internal sealed class Replays
     static void Call(string id, Action call, TimeSpan? limit)
     {
         var slot = Alive.Begin(id);
-        using (limit is { } most ? Endless.Kill(most) : null) call();
+        using (limit is { } most ? Endless.Kill(most, slot) : null) call();
         Alive.End(slot);
     }
 

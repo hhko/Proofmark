@@ -197,8 +197,8 @@ public static class Prop
                         watch.Exit();
                     }
 
-                    if (Judge.On) await Endless.Within(pending, Endless.First).ConfigureAwait(false);
-                    await pending.ConfigureAwait(false);
+                    if (Judge.On) error = await Endless.Within(pending, Endless.First).ConfigureAwait(false);
+                    if (error is null) await pending.ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {

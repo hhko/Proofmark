@@ -49,8 +49,9 @@ internal static class ResultFormat
     /// <summary>그 파일의 자리 하나의 바이트 수. 첫 바이트가 상태이고 나머지가 ID의 UTF-8이다. 첫 자리의 상태는 호스트가 일을 모두 마쳤으면 <see cref="RunningDone"/>이다.</summary>
     public const int RunningSize = 1024;
 
+    /// <summary>자리의 상태. <see cref="RunningCut"/>은 끝나지 않아 끊는 중이라는 뜻이다: 그 뒤에 호스트가 죽었으면 그 property가 까닭이다.</summary>
     /// <inheritdoc cref="RunningSize"/>
-    public const byte RunningNow = 1, RunningDone = 2;
+    public const byte RunningNow = 1, RunningDone = 2, RunningCut = 3;
 
     /// <summary>첫 자리 안에서, 지금까지 시작하고 끝낸 property의 수(8바이트, 작은 자리부터)가 있는 곳. CLI는 이것이 늘지 않은 시간으로 호스트가 멈췄는지 본다.</summary>
     public const int RunningCount = 8;

@@ -11,11 +11,13 @@ namespace Proofmark.Cli;
 /// <param name="Code">종료 코드. 나아가지 않아 끊었으면 null이다.</param>
 /// <param name="IsDone">엔진이 property를 모두 가려 적었는가(엔진의 Alive). 그 뒤에 어떻게 끝났는지는 결과와 상관없다.</param>
 /// <param name="Running">다 가리지 못하고 끝날 때 돌던 property.</param>
+/// <param name="Cut">그 가운데, 끝나지 않아 엔진이 끊던 것.</param>
 /// <param name="Rows">적은 결과. 시작했다고만 적은 것도 있다.</param>
 /// <param name="Blocks">막은 일.</param>
 /// <param name="Output">출력의 끝.</param>
 /// <param name="Changed">도는 동안 사본에서 바뀐 실행 파일. 있으면 무엇을 돌렸는지 모르므로 결과를 쓰지 않는다.</param>
-internal sealed record HostEnd(int? Code, bool IsDone, IReadOnlyCollection<string> Running, IReadOnlyList<StubRow> Rows, IReadOnlyList<StubBlock> Blocks, IReadOnlyList<string> Output, string? Changed);
+internal sealed record HostEnd(int? Code, bool IsDone, IReadOnlyCollection<string> Running, IReadOnlyCollection<string> Cut, IReadOnlyList<StubRow> Rows, IReadOnlyList<StubBlock> Blocks, IReadOnlyList<string> Output,
+    string? Changed);
 
 /// <summary>
 /// stub 호스트 하나를 띄우고 거둔다(#226). 띄울 때마다 그 호스트만의 것을 새로 만든다: 할 일(<see cref="StubPlan"/>), 결과를 적을 폴더, 임시 폴더, 막은 일과 새로 만든 파일의 목록. 그래서 죽은 호스트가
@@ -177,12 +179,12 @@ internal sealed class HostRun : IDisposable
         stop.Cancel();
         var first = reaching.GetAwaiter().GetResult() is { } at ? (at > opened ? at : opened) : ended;
         session.Ran(first - opened, ended - first);
-        var (isDone, running) = Lives();
+        var (isDone, running, cut) = Lives();
         var blocks = Blocks();
         var output = host.Output;
         foreach (var line in output.Where(static l => l.StartsWith(ResultFormat.StoppedMark, StringComparison.Ordinal)))
             session.Tell($"a run on stub \"{Stub}\" was stopped before it could {line[ResultFormat.StoppedMark.Length..]}, because a stub gives wrong values that could damage data outside the tests.");
-        HostEnd end = new(code, isDone, running, Rows(), blocks, output, app.ChangedIn(seat));
+        HostEnd end = new(code, isDone, running, cut, Rows(), blocks, output, app.ChangedIn(seat));
         Clear();
         return end;
     }
@@ -219,14 +221,20 @@ internal sealed class HostRun : IDisposable
         }
     }
 
-    (bool IsDone, HashSet<string> Running) Lives()
+    (bool IsDone, HashSet<string> Running, HashSet<string> Cut) Lives()
     {
-        HashSet<string> running = [with(StringComparer.Ordinal)];
+        HashSet<string> running = [with(StringComparer.Ordinal)], cut = [with(StringComparer.Ordinal)];
         var bytes = File.Exists(Marks) ? File.ReadAllBytes(Marks) : [];
-        if (bytes is [ResultFormat.RunningDone, ..]) return (true, running);
+        if (bytes is [ResultFormat.RunningDone, ..]) return (true, running, cut);
         for (var at = ResultFormat.RunningSize; at < bytes.Length; at += ResultFormat.RunningSize)
-            if (bytes[at] == ResultFormat.RunningNow) running.Add(Encoding.UTF8.GetString(bytes.AsSpan(at + 1, ResultFormat.RunningSize - 1)).TrimEnd('\0'));
-        return (false, running);
+        {
+            if (bytes[at] is not (ResultFormat.RunningNow or ResultFormat.RunningCut)) continue;
+            var id = Encoding.UTF8.GetString(bytes.AsSpan(at + 1, ResultFormat.RunningSize - 1)).TrimEnd('\0');
+            running.Add(id);
+            if (bytes[at] == ResultFormat.RunningCut) cut.Add(id);
+        }
+
+        return (false, running, cut);
     }
 
     List<StubRow> Rows()

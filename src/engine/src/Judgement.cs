@@ -17,6 +17,8 @@ namespace Proofmark;
 /// <item>그래도 통과하면, 모든 메서드를 비운 것과, 패키지가 부른 메서드를 비운 것. 픽스처가 받아 둔 답과 모델 설정을 시험한다.</item>
 /// <item>끝으로, 사례가 부른 놓는 메서드(파일을 닫기, 서버를 멈추기)까지 비운 것. 앞에서는 모두 온전했다(<see cref="WrongCode.IsEnd"/>).</item>
 /// </list>
+/// 첫 실행에서 거부한 것은 앱이 떠난 그 상태에서 곧바로 견준다. 둘째부터는 앱의 상태를 되돌리는데, 되돌린 데서는 원래 코드로도 끝나지 않는 것이 있다: 정적 필드로 서로를 기다리는 두 테스트는, 견줄 때 하나씩 돌므로 앞의
+/// 신호가 남아 있어야 끝난다. 이웃 하나가 뒤의 틀린 코드까지 갔다고 그런 것들이 증명을 잃어서는 안 된다.
 /// </summary>
 internal sealed class Judgement
 {
@@ -37,6 +39,14 @@ internal sealed class Judgement
     /// <summary>property마다 마지막 통과와 그 틀린 코드. Called는 그때까지 바뀐 메서드를 지나간 통과가 있었는가다. 그러면 약한 것이다.</summary>
     readonly Dictionary<string, (HeldPass Pass, WrongCode Under, bool Called)> passed = [with(StringComparer.Ordinal)];
 
+    /// <summary>원래 코드와 견준 것. 갈린 까닭이 무엇이든 다른 틀린 코드를 더 시험하지 않는다.</summary>
+    readonly HashSet<string> compared = [with(StringComparer.Ordinal)];
+
+    /// <summary>앱이 떠난 상태에서 견주다가 어긋난 것 가운데, 새 상태에서는 다를 수 있는 것.</summary>
+    readonly List<HeldFailure> again = [];
+
+    /// <summary>결과를 적은 것.</summary>
+    readonly HashSet<string> written = [with(StringComparer.Ordinal)];
     readonly List<PropertyRun> others = [];
     readonly List<HeldFailure> failures;
     readonly List<HeldPass> passes;
@@ -69,7 +79,9 @@ internal sealed class Judgement
         {
             Try();
             BodySwitch.Settle();
-            var left = Compare();
+            CompareRest();
+            // 거기서 갈리지 않은 것은 새 상태마다 혼자 돌려 본다.
+            var left = failed.Values.Where(static one => one is { IsRefuted: true, IsBroken: false, IsEndless: false, IsWeak: false, Misfit: not null }).ToList();
             foreach (var id in failed.Keys.Union(passed.Keys, StringComparer.Ordinal).Except(left.Select(static one => one.Id)).ToList()) Write(id);
             // 하나에 앱을 여러 번 돌 수 있다. 도중에 호스트가 끝나도 앞에서 가린 것은 이미 적혀 있다.
             foreach (var one in left)
@@ -101,6 +113,12 @@ internal sealed class Judgement
 
         // 준비가 틀린 답을 받지 않았는데 돌지 않은 것은 프레임워크가 돌리지 않는 것이다(건너뛰기 특성, 사용자의 필터). 그것 때문에 앱을 더 돌리지 않는다.
         if (!BodySwitch.IsSetupBlanked && !Statics.IsBroken) ids.RemoveAll(id => !HasRun(id) && !replays.Depends(id));
+
+        // 막힌 일이나 앞 실행의 흔적을 본 것은 다른 틀린 코드에서 깨끗한 거부를 얻을 수 있으므로 남겨 둔다.
+        List<HeldFailure> first = [.. failed.Values.Where(static one => one.Counts)];
+        Compare(first);
+        // 틀린 코드로 돈 첫 실행이 정적 필드나 파일에 남긴 것 때문일 수 있다. 하나씩 새 상태에서 돌리기 전에, 새 상태에서 나머지와 함께 다시 본다.
+        again.AddRange(first.Where(one => one.Misfit == ResultFormat.NotRunAgain || (one.Misfit == ResultFormat.FailsOnOriginal && !isRenewed)));
 
         // 비우며 꺼내는 반복은 그 메서드가 살아나야 끝나고, 그래야 단언에 닿는다.
         for (var round = 0; round < MostCuts; round++)
@@ -164,8 +182,8 @@ internal sealed class Judgement
     /// <summary>검사가 한 번이라도 닿았는가.</summary>
     static bool HasRun(string id) => StubRun.SightOf(id) is not null;
 
-    /// <summary>이 property를 더 시험할 까닭이 없는가: 거부로 셀 수 있는 실패를 얻었거나, 여러 번 끝나지 않았다.</summary>
-    bool IsOver(string id) => (failed.TryGetValue(id, out var held) && held.Counts) || cuts.GetValueOrDefault(id) >= MostCuts;
+    /// <summary>이 property를 더 시험할 까닭이 없는가: 거부로 셀 수 있는 실패를 얻었거나, 이미 견주었거나, 여러 번 끝나지 않았다.</summary>
+    bool IsOver(string id) => (failed.TryGetValue(id, out var held) && held.Counts) || compared.Contains(id) || cuts.GetValueOrDefault(id) >= MostCuts;
 
     /// <summary>바뀐 메서드를 지나가고도 통과했는가.</summary>
     bool IsWeak(string id) => (passed.TryGetValue(id, out var pass) && pass.Called) || (failed.TryGetValue(id, out var held) && held.IsWeak);
@@ -269,35 +287,44 @@ internal sealed class Judgement
     void Drop(List<HeldFailure> failures, List<HeldPass> passes) => others.AddRange([.. failures.Select(static one => one.Run), .. passes.Select(static one => one.Run)]);
 
     /// <summary>
-    /// 붙잡은 실패가 틀린 답 때문인지 원래 코드와 견준다. 모두를 한 상태에서 원래, 틀림, 원래의 차례로 이어 돌린다. 거기서 갈리지 않은 것을 돌려준다. 그것은 새 상태마다 혼자 돌려 본다.
+    /// 붙잡은 실패가 틀린 답 때문인지 원래 코드와 견준다. 모두를 한 상태에서 원래, 틀림, 원래의 차례로 이어 돌린다. 갈린 것은 바로 적는다: 뒤에서 호스트가 죽어도 남는다.
     /// </summary>
-    List<HeldFailure> Compare()
+    void Compare(List<HeldFailure> open)
     {
+        if (open.Count == 0) return;
         // 되풀이하면서 보는 것은 그 실패가 본 것에 더한다. 다른 틀린 코드에서 본 것과 섞지 않는다.
-        foreach (var held in failed.Values) StubRun.SightOf(held.Id)!.Traces = held.Seen;
+        foreach (var held in open) StubRun.SightOf(held.Id)!.Traces = held.Seen;
         // 앞의 되풀이에서 보낸 것의 자리가 바뀌었으면 새 상태에서 견준다.
         isRenewed |= StubShadow.TakeShift();
-        List<HeldFailure> open = [.. failed.Values.Where(static one => one.Holds)];
         Pair(open);
-        if (!isRenewed && open.FindAll(static one => one.Misfit == ResultFormat.FailsOnOriginal) is { Count: > 0 } stuck)
-        {
-            // 틀린 코드로 돈 첫 실행이 정적 필드나 파일에 남긴 것 때문일 수 있다. 상태를 되돌리고 한 번 더 함께 본다. 하나씩 새 상태에서 돌리는 것보다 싸다.
-            isRenewed = true;
-            foreach (var one in stuck) one.Reset();
-            Pair(stuck);
-        }
+        compared.UnionWith(open.Select(static one => one.Id));
+        foreach (var one in open.Where(static one => one.Misfit is null)) Write(one.Id);
+    }
 
-        if (open.FindAll(static one => one.Misfit == ResultFormat.NotRunAgain) is { Count: > 0 } missing)
+    /// <summary>뒤의 틀린 코드에서 얻은 것을 견주고, 앞에서 어긋난 것도 새 상태에서 함께 다시 견준다.</summary>
+    void CompareRest()
+    {
+        List<HeldFailure> rest = [.. failed.Values.Where(one => one.Holds && !compared.Contains(one.Id))];
+        Reopen(again);
+        Compare([.. rest, .. again]);
+        var missing = rest.FindAll(static one => one.Misfit == ResultFormat.NotRunAgain);
+        Reopen(missing);
+        Compare(missing);
+    }
+
+    /// <summary>앞에서 가린 것을 잊고 새 상태에서 다시 보게 한다.</summary>
+    void Reopen(List<HeldFailure> some)
+    {
+        if (some.Count == 0) return;
+        isRenewed = true;
+        if (some.Exists(static one => one.Misfit == ResultFormat.NotRunAgain))
         {
             // 앞의 상태가 닫지 않은 파일이나 소켓 때문에 준비가 실패했을 수 있다. 아무도 가리키지 않는 것은 쓰레기 수집이 닫는다.
             GC.Collect();
             GC.WaitForPendingFinalizers();
-            isRenewed = true;
-            foreach (var one in missing) one.Reset();
-            Pair(missing);
         }
 
-        return [.. failed.Values.Where(static one => one is { IsRefuted: true, IsBroken: false, IsEndless: false, IsWeak: false, Misfit: not null })];
+        foreach (var one in some) one.Reset();
     }
 
     /// <summary>
@@ -326,6 +353,7 @@ internal sealed class Judgement
     /// </summary>
     void Write(string id)
     {
+        if (!written.Add(id)) return;
         var held = failed.GetValueOrDefault(id);
         var known = passed.TryGetValue(id, out var pass);
         // 가장 나쁜 결과가 남으므로, 고르지 않은 것은 통과로 끝내 둔다. 통과끼리는 마지막 것이 남는다.
