@@ -49,8 +49,9 @@ internal static class FolderCopy
         Directory.CreateDirectory(to);
         foreach (var (name, isFolder) in before)
             if (isFolder) Directory.CreateDirectory(Path.Combine(to, name));
-        Parallel.ForEach(before.Where(entry => !entry.IsFolder), entry => CopyShared(Path.Combine(from, entry.Name), Path.Combine(to, entry.Name)));
-        if (!List(from, since).SequenceEqual(before) || before.AsParallel().Any(entry => !entry.IsFolder && !IsSame(Path.Combine(from, entry.Name), Path.Combine(to, entry.Name))))
+        List<string> files = [.. before.Where(entry => !entry.IsFolder).Select(entry => entry.Name)];
+        Parallel.ForEach(files, name => CopyShared(Path.Combine(from, name), Path.Combine(to, name)));
+        if (!List(from, since).SequenceEqual(before) || !Parallel.ForEach(files, (name, loop) => { if (!IsSame(Path.Combine(from, name), Path.Combine(to, name))) loop.Stop(); }).IsCompleted)
             throw new IOException("another program changed it while it was being copied.");
         // 안의 것을 놓을 때마다 바뀌므로 끝에, 안쪽부터.
         foreach (var name in before.Where(entry => entry.IsFolder).Select(entry => entry.Name).OrderByDescending(name => name.Length).Append(""))

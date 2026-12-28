@@ -168,7 +168,7 @@ internal sealed class StubApp : IDisposable
             () =>
             {
                 Stubs = EngineStubs.Of([.. product.Select(static p => p.Image), .. Loads.Builds]);
-                swapped = [.. Stubs.AsParallel().AsOrdered().Select(Swapped)];
+                swapped = Together.Make(Stubs, Swapped);
             });
         common = plain!.With(rest);
         for (var i = 0; i < Stubs.Count; i++) images[i] = AppImage.Open(Host.Folder, Images[i]);
@@ -256,11 +256,9 @@ internal sealed class StubApp : IDisposable
     HashSet<string> Others()
     {
         HashSet<string> files = [with(StringComparer.OrdinalIgnoreCase), .. product.Select(static p => p.File)];
-        return
-        [
-            with(StringComparer.OrdinalIgnoreCase), .. Directory.EnumerateFiles(Host.Folder, "*.dll", SearchOption.AllDirectories).Select(file => Path.GetRelativePath(Host.Folder, file)).AsParallel()
-                .Where(name => !files.Contains(name) && !tools.Contains(name) && !name.EndsWith(".resources.dll", StringComparison.OrdinalIgnoreCase) && IsAssembly(Path.Combine(Host.Folder, name))),
-        ];
+        List<string> found = [.. Directory.EnumerateFiles(Host.Folder, "*.dll", SearchOption.AllDirectories).Select(file => Path.GetRelativePath(Host.Folder, file))
+            .Where(name => !files.Contains(name) && !tools.Contains(name) && !name.EndsWith(".resources.dll", StringComparison.OrdinalIgnoreCase))];
+        return [with(StringComparer.OrdinalIgnoreCase), .. Together.Where(found, name => IsAssembly(Path.Combine(Host.Folder, name)))];
     }
 
     static bool IsAssembly(string file)
@@ -294,22 +292,25 @@ internal sealed class StubApp : IDisposable
     Dictionary<string, AppImage.Part> Keep()
     {
         Directory.CreateDirectory(data);
-        return files.Index().Where(static f => !AppImage.IsCode(f.Item) && !f.Item.EndsWith(".pdb", StringComparison.OrdinalIgnoreCase)).AsParallel().ToDictionary(static f => f.Item, f =>
+        return Together.Make([.. files.Index().Where(static f => !AppImage.IsCode(f.Item) && !f.Item.EndsWith(".pdb", StringComparison.OrdinalIgnoreCase))], f => KeyValuePair.Create(f.Item, Kept(f.Index, f.Item)))
+            .ToDictionary(AppImage.Names);
+
+        AppImage.Part Kept(int index, string name)
         {
-            FileInfo file = new(Path.Combine(Host.Folder, f.Item));
-            if (Images.All(image => new FileInfo(Path.Combine(AppImage.FolderOf(Host.Folder, image), f.Item)) is { Exists: true } copy && copy.Length == file.Length && copy.LastWriteTimeUtc == file.LastWriteTimeUtc))
+            FileInfo file = new(Path.Combine(Host.Folder, name));
+            if (Images.All(image => new FileInfo(Path.Combine(AppImage.FolderOf(Host.Folder, image), name)) is { Exists: true } copy && copy.Length == file.Length && copy.LastWriteTimeUtc == file.LastWriteTimeUtc))
                 return AppImage.PartOf(file, null);
-            var copied = Path.Combine(data, f.Index.ToString(CultureInfo.InvariantCulture));
+            var copied = Path.Combine(data, index.ToString(CultureInfo.InvariantCulture));
             FolderCopy.CopyShared(file.FullName, copied);
             return AppImage.PartOf(new(copied), null) with { Kept = copied };
-        }, AppImage.Names);
+        }
     }
 
     /// <summary>출력 폴더에서 그대로 옮길 것. 처음부터 있던 파일을 구현이 고친 뒤에야 베낀 것은 옮기고, 읽으면 엔진이 앞 실행의 흔적으로 센다(DiskTrace).</summary>
     AppImage.Content Plain()
     {
         HashSet<string> elsewhere = [with(StringComparer.OrdinalIgnoreCase), .. others, .. product.Select(static p => p.File), .. Hooks.Configs.Select(static c => c.Name), .. kept.Keys];
-        return new AppImage.Content(files.AsParallel().Where(name => !elsewhere.Contains(name)).ToDictionary(static name => name, name => AppImage.PartOf(new(Path.Combine(Host.Folder, name)), null), AppImage.Names), folders).With(kept);
+        return new AppImage.Content(Together.Make([.. files.Where(name => !elsewhere.Contains(name))], name => KeyValuePair.Create(name, AppImage.PartOf(new(Path.Combine(Host.Folder, name)), null))).ToDictionary(AppImage.Names), folders).With(kept);
     }
 
     /// <summary>감싼 어셈블리(제품이 아닌 사용자의 것, 패키지, 훅, 밖에서 불러온 것, 웹 서버)와 훅을 뺀 설정. stub마다 같다.</summary>
@@ -317,16 +318,16 @@ internal sealed class StubApp : IDisposable
     {
         List<(string Name, string From, byte[] Image)> files =
         [
-            .. others.Select(name => (Name: name, From: Path.Combine(Host.Folder, name))).Concat(Hooks.Files).AsParallel().Select(f => (f.Name, f.From, Wrap(f.Name, File.ReadAllBytes(f.From)))),
+            .. Together.Make([.. others.Select(name => (Name: name, From: Path.Combine(Host.Folder, name))).Concat(Hooks.Files)], f => (f.Name, f.From, Wrap(f.Name, File.ReadAllBytes(f.From)))),
             .. Loads.Files, .. Hooks.Configs.Select(c => (c.Name, Path.Combine(Host.Folder, c.Name), c.Bytes)), .. IsWeb ? WebServer.Of(Host) : [],
         ];
-        return [.. files.AsParallel().Select(static f => KeyValuePair.Create(f.Name, AppImage.PartOf(new(f.From), f.Image)))];
+        return Together.Make(files, static f => KeyValuePair.Create(f.Name, AppImage.PartOf(new(f.From), f.Image)));
     }
 
     /// <summary>stub 하나의 제품 어셈블리를 감싼 것. 밖에서 불러오는 제품의 사본도 함께다.</summary>
     KeyValuePair<string, AppImage.Part>[] Swapped(EngineStub stub)
     {
-        var made = product.Index().AsParallel().AsOrdered().Select(p => KeyValuePair.Create(p.Item.File, AppImage.PartOf(new(Path.Combine(Host.Folder, p.Item.File)), Wrap(p.Item.File, stub.Assemblies[p.Index].Image)))).ToArray();
+        var made = Together.Make([.. product.Index()], p => KeyValuePair.Create(p.Item.File, AppImage.PartOf(new(Path.Combine(Host.Folder, p.Item.File)), Wrap(p.Item.File, stub.Assemblies[p.Index].Image))));
         return [.. made, .. Loads.Products.Select(copy => KeyValuePair.Create(copy.Name, AppImage.PartOf(new(copy.From), copy.Product < made.Length ? made[copy.Product].Value.Bytes : Wrap(Path.GetFileName(copy.Name), stub.Assemblies[copy.Product].Image))))];
     }
 

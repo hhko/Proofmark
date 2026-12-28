@@ -156,7 +156,7 @@ internal sealed class AppImage : IDisposable
     /// 동안 바뀔 수 있다. <see cref="CodeLock"/>이 열어 둔 것은 바뀔 수 없으므로 다시 보지 않는다. 나머지는 바꿨다가 되돌린 것을 모른다. 새로 더한 것도 모른다.
     /// </summary>
     public static string? ChangedCode(string folder, Content want, CodeLock held) =>
-        want.Files.AsParallel().Where(entry => !held.Has(entry.Key) && IsCode(entry.Key) && !Holds(Path.Combine(folder, entry.Key), entry.Value.Hash))
+        Together.Where([.. want.Files.Where(entry => !held.Has(entry.Key) && IsCode(entry.Key))], entry => !Holds(Path.Combine(folder, entry.Key), entry.Value.Hash))
             .Select(entry => entry.Key).Order(StringComparer.Ordinal).FirstOrDefault();
 
     static bool Holds(string path, byte[] hash)

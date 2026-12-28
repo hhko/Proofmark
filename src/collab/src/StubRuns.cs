@@ -75,7 +75,7 @@ internal sealed class StubRuns(StubSession session, ThisBuild? build, IReadOnlyL
     {
         try
         {
-            return build is not null && build.TestCode().Where(static file => Path.GetFileName(file) != "Proofmark.dll").AsParallel().Any(static file => Neighbours.Of(File.ReadAllBytes(file)).Lists);
+            return build is not null && Together.Where([.. build.TestCode().Where(static file => Path.GetFileName(file) != "Proofmark.dll")], static file => Neighbours.Of(File.ReadAllBytes(file)).Lists).Count > 0;
         }
         catch (Exception error) when (IsExpected(error))
         {
@@ -99,7 +99,7 @@ internal sealed class StubRuns(StubSession session, ThisBuild? build, IReadOnlyL
             [.. hosts.Where(static h => !h.IsVsTest && h.StubRunFormat == ResultFormat.StubRunFormat).Select(h => (h, evidence.PassedIn(h.Runs.Keys))).Where(static t => t.Item2.Count > 0)];
         if (targets.Count == 0) return;
         var limit = took * LimitFactor is var scaled && scaled > LeastLimit ? scaled : LeastLimit;
-        Parallel.ForEach(targets, new ParallelOptions { MaxDegreeOfParallelism = Degree() }, target => RunApp(target.Host, target.Wanted, evidence, limit));
+        Together.Wait(targets.Count, Degree(), at => RunApp(targets[at].Host, targets[at].Wanted, evidence, limit));
         session.TellTimes(took, clock.Elapsed);
     }
 

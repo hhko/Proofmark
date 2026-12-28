@@ -40,17 +40,20 @@ internal sealed record TestHost(string Folder, string App, string Process, strin
     static StringComparer Names => OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 }
 
-/// <summary>구현 실행의 테스트 호스트들이 자신을 알리는 파이프. 같은 사용자의 프로세스만 이을 수 있다.</summary>
+/// <summary>
+/// 구현 실행의 테스트 호스트들이 자신을 알리는 파이프. 같은 사용자의 프로세스만 이을 수 있다. 듣고 읽는 일은 제 스레드에서 한다: 앱을 준비하는 일이 스레드 풀을 다 쓰는 동안에도 받아야
+/// 호스트가 한도(엔진의 HostNotice)를 넘겨 그냥 가지 않는다.
+/// </summary>
 internal sealed class TestHosts : IDisposable
 {
-    readonly CancellationTokenSource stop = new();
     readonly ConcurrentDictionary<string, TestHost> hosts = [with(StringComparer.Ordinal)];
     readonly ConcurrentDictionary<string, ConcurrentQueue<string>> loads = [with(StringComparer.Ordinal)];
     readonly ConcurrentQueue<string> problems = [];
-    readonly Task listening;
+    readonly Thread listening;
     readonly Func<TestHost, Task>? arrived;
+    volatile bool isEnded;
 
-    /// <summary>끝 표시(<see cref="SendEnd"/>)를 잇고 받는 한도(밀리초). 듣는 것이 늘 있으므로 보통 바로 끝난다. 가설이다.</summary>
+    /// <summary>마지막으로 잇는 것과, 이미 이어진 것을 다 읽는 것의 한도(밀리초). 듣는 것이 늘 있으므로 보통 바로 끝난다. 가설이다.</summary>
     const int EndLimit = 10_000;
 
     /// <summary>소켓 경로의 한도(바이트). macOS의 것이고 Linux는 조금 더 길다.</summary>
@@ -63,7 +66,16 @@ internal sealed class TestHosts : IDisposable
     public TestHosts(Func<TestHost, Task>? arrived = null)
     {
         this.arrived = arrived;
-        listening = Listen();
+        // 처음 것은 여기서 연다. 돌아온 뒤에는 호스트가 바로 이을 수 있다.
+        var first = Open();
+        listening = Run(() => Listen(first));
+    }
+
+    static Thread Run(ThreadStart work)
+    {
+        Thread thread = new(work) { IsBackground = true, Name = "Proofmark test hosts" };
+        thread.Start();
+        return thread;
     }
 
     public string Pipe { get; } = NewPipe();
@@ -83,8 +95,7 @@ internal sealed class TestHosts : IDisposable
     /// <summary>그만 듣고, 이미 이어진 것을 다 읽은 뒤 알려 온 호스트를 돌려준다. 같은 앱이 여러 번 돌았으면(재시도) 하나로 합친다.</summary>
     public (IReadOnlyList<TestHost> Hosts, IReadOnlyList<string> Problems) Finish()
     {
-        SendEnd();
-        listening.GetAwaiter().GetResult();
+        End();
         List<TestHost> apps = [];
         foreach (var app in hosts.Values.GroupBy(h => (h.Folder, h.App)).OrderBy(g => g.Key.Folder, StringComparer.Ordinal).ThenBy(g => g.Key.App, StringComparer.Ordinal))
         {
@@ -98,67 +109,77 @@ internal sealed class TestHosts : IDisposable
     }
 
     /// <summary>
-    /// 끝 표시를 같은 파이프로 보낸다. 이은 순서대로 받으므로, 그것을 받았으면 앞서 이은 호스트는 모두 받았다. 바로 취소하면 Unix에서는 잇고 쓰고 이미 끝난 호스트를 받지 않은 채 버린다.
-    /// 보내지 못하면(누가 소켓 파일을 지웠다) 취소한다.
+    /// 끝 표시를 같은 파이프로 보내고, 다 읽기를 기다린다. 이은 순서대로 받으므로, 그것을 받았으면 앞서 이은 호스트는 모두 받았다. 바로 그만두면 Unix에서는 잇고 쓰고 이미 끝난 호스트를 받지
+    /// 않은 채 버린다. 보내지 못했거나(누가 소켓 파일을 지웠다) 잇기만 하고 말하지 않는 것이 있으면 한도까지만 기다린다.
     /// </summary>
-    void SendEnd()
+    void End()
     {
-        if (listening.IsCompleted) return;
-        // 보냈는데도 받지 못하는 일이 있어도 끝없이 기다리지 않는다.
-        stop.CancelAfter(EndLimit);
+        if (!listening.IsAlive) return;
+        Send("""{"end":true}"""u8);
+        listening.Join(EndLimit);
+    }
+
+    /// <summary>스스로 이어서 보낸다. 듣는 스레드는 누가 이어야 깨어난다.</summary>
+    void Send(ReadOnlySpan<byte> text)
+    {
         try
         {
-            using var last = new NamedPipeClientStream(".", Pipe, PipeDirection.Out, PipeOptions.CurrentUserOnly);
-            last.Connect(EndLimit);
-            last.Write("""{"end":true}"""u8);
+            using var self = new NamedPipeClientStream(".", Pipe, PipeDirection.Out, PipeOptions.CurrentUserOnly);
+            self.Connect(EndLimit);
+            self.Write(text);
         }
         catch (Exception error) when (error is IOException or TimeoutException or UnauthorizedAccessException)
         {
-            stop.Cancel();
+            // 듣는 것이 이미 없다.
         }
     }
 
-    NamedPipeServerStream Open() => new(Pipe, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+    NamedPipeServerStream Open() => new(Pipe, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, PipeOptions.CurrentUserOnly);
 
-    async Task Listen()
+    void Listen(NamedPipeServerStream first)
     {
-        List<Task> reading = [];
+        List<Thread> reading = [];
         // Unix에서는 이름이 같은 서버들이 듣는 소켓 하나를 나눠 쓰고, 마지막 서버가 닫히면 그 소켓도 닫힌다. 그때 이어 두고 차례를 기다리던 호스트는 끊기지만 그 호스트도 모른다. 그래서 끝까지
         // 하나를 열어 둔다. Windows에서는 호스트가 서버 하나하나에 이으므로, 기다리지 않는 서버를 열어 두면 거기 이은 호스트가 멈춘다.
         using var held = OperatingSystem.IsWindows() ? null : Open();
-        while (true)
+        for (var server = first; ; server = Open())
         {
-            var server = Open();
             try
             {
-                await server.WaitForConnectionAsync(stop.Token).ConfigureAwait(false);
+                server.WaitForConnection();
             }
-            catch (Exception error) when (error is OperationCanceledException or IOException or UnauthorizedAccessException)
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
                 // 다른 사용자의 프로세스가 이으면 UnauthorizedAccessException이다(Unix). 그것 때문에 그만 듣지 않는다.
-                await server.DisposeAsync().ConfigureAwait(false);
-                if (error is OperationCanceledException) break;
+                server.Dispose();
                 continue;
             }
 
-            reading.Add(Read(server));
+            if (isEnded)
+            {
+                server.Dispose();
+                break;
+            }
+
+            var connected = server;
+            reading.Add(Run(() => Read(connected)));
         }
 
-        await Task.WhenAll(reading).ConfigureAwait(false);
+        foreach (var thread in reading) thread.Join();
     }
 
-    async Task Read(NamedPipeServerStream server)
+    void Read(NamedPipeServerStream server)
     {
         try
         {
-            await using (server.ConfigureAwait(false))
+            using (server)
             {
                 // 알림 하나가 한 줄이다. 기다리는 호스트는 파이프를 닫지 않는다.
                 using StreamReader reader = new(server, leaveOpen: true);
-                using var notice = JsonDocument.Parse(await reader.ReadLineAsync().ConfigureAwait(false) ?? "");
+                using var notice = JsonDocument.Parse(reader.ReadLine() ?? "");
                 if (notice.RootElement.TryGetProperty("end", out _))
                 {
-                    stop.Cancel();
+                    Stop();
                     return;
                 }
 
@@ -172,7 +193,7 @@ internal sealed class TestHosts : IDisposable
                 var name = notice.RootElement.GetProperty("host").GetString()!;
                 var known = hosts.GetOrAdd(name, host);
                 foreach (var (run, assembly) in host.Runs) known.Runs.TryAdd(run, assembly);
-                if (ReferenceEquals(known, host) && arrived is not null) await Task.WhenAny(arrived(host), Task.Delay(HoldLimit)).ConfigureAwait(false);
+                if (ReferenceEquals(known, host)) arrived?.Invoke(host).Wait(HoldLimit);
             }
         }
         catch (Exception error) when (error is IOException or JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
@@ -182,9 +203,17 @@ internal sealed class TestHosts : IDisposable
         }
     }
 
+    void Stop()
+    {
+        isEnded = true;
+        Send([]);
+    }
+
     public void Dispose()
     {
-        stop.Cancel();
-        stop.Dispose();
+        // 듣던 것을 닫아야 Unix에서 소켓 파일이 남지 않는다.
+        if (!listening.IsAlive) return;
+        Stop();
+        listening.Join(EndLimit);
     }
 }

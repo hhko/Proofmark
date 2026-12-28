@@ -108,7 +108,7 @@ internal sealed class ClosedCode : IDisposable
     {
         List<string> files = [.. Directory.EnumerateFiles(folders[0], "*.dll", SearchOption.AllDirectories).Where(f => !f.EndsWith(".resources.dll", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal), .. loaded];
         List<Code> tests = [];
-        foreach (var file in files.AsParallel().AsOrdered().Where(HasProperties).ToList())
+        foreach (var file in Together.Where(files, HasProperties))
         {
             var name = Path.GetFileNameWithoutExtension(file);
             if (tools.Contains(name) || products.Contains(name)) continue;

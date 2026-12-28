@@ -195,7 +195,7 @@ internal sealed class StandingHosts : IDisposable
     }
 
     /// <summary>모든 stub의 호스트를 세운다. 저마다 제 사본을 놓으므로 함께 한다.</summary>
-    void Stand(IReadOnlyCollection<string>? only, bool isLow) => Parallel.For(0, runs.Length, stub => runs[stub] = Stand(stub, only, [], single: false, all: false, isLow));
+    void Stand(IReadOnlyCollection<string>? only, bool isLow) => Together.Wait(runs.Length, runs.Length, stub => runs[stub] = Stand(stub, only, [], single: false, all: false, isLow));
 
     /// <param name="only">돌릴 property. 구현의 결과를 아직 모르면 null이다.</param>
     /// <param name="without">앞 호스트를 죽인 property.</param>
