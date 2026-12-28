@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # CLI와 리포트
 
-결정 23개입니다. [색인으로](README.md)
+결정 24개입니다. [색인으로](README.md)
 
 <a name="q10"></a>
 ## Q10. 협업 계층은 CLI부터 제공
@@ -406,7 +406,7 @@
 **관계**
 
 - 참고한 결정: [Q556](evidence.md#q556)
-- 이 결정을 참고한 것: [Q582](evidence.md#q582), [Q584](evidence.md#q584), [Q586](evidence.md#q586)
+- 이 결정을 참고한 것: [Q582](evidence.md#q582), [Q584](evidence.md#q584), [Q586](evidence.md#q586), [Q605](#q605)
 - 이슈와 PR: [#237](https://github.com/hhko/Proofmark/issues/237), [#245](https://github.com/hhko/Proofmark/issues/245), [#246](https://github.com/hhko/Proofmark/issues/246), [#268](https://github.com/hhko/Proofmark/issues/268), [#273](https://github.com/hhko/Proofmark/issues/273)
 
 [색인으로](README.md)
@@ -585,5 +585,33 @@
 - 이 결정이 일부를 바꾼 것: [Q579](#q579)
 - 참고한 결정: [Q548](evidence.md#q548)
 - 이슈와 PR: [#273](https://github.com/hhko/Proofmark/issues/273)
+
+[색인으로](README.md)
+
+<a name="q605"></a>
+## Q605. stub 실행에 없는 옛 파일을 말한다
+
+`지금 유효` · 2026-12-28 · 0.1.0 · 위임받아 에이전트가 정함
+
+**질문:** 고정된 자리의 옛 파일을 읽는 property는, 테스트가 그 파일을 고치면 stub 실행에서 통과하지 못한다. 까닭을 무엇이라고 말할까?
+
+**결정:** 까닭을 `blocked`로 적고, 읽으려던 파일의 이름과 그 폴더를 허락하는 설정을 보인다. 단언에 닿지 못한 실패는 원래 코드에서 한 번 더 돌려, 거기서 통과하면 그 파일은 까닭이 아니므로 전처럼 예외를 말한다. 픽스처가 그 파일을 읽다 실패해도 같은 까닭을 말한다.
+
+**이유:** 비우고 시작하는 규칙은 틀린 증명됨을 막으므로 그대로 둔다. 고칠 것은 말이다. 원래 코드에서 한 번 더 돌리는 비용은 그런 파일을 읽고 단언에 닿지 못한 property에만 든다.
+
+**배경:** stub 실행은 이 명령 안에 바뀐 파일을 비운 채로 시작한다. 앞 실행이 남긴 것이 판정에 닿지 않게 하려는 것이다. 개발용 SQLite 파일처럼 옛 내용이 있어야 도는 맞는 property는 증명되지 않는데, 까닭이 예외로만 나와 사용자가 무엇을 고칠지 알 수 없었다.
+
+**검토한 안**
+
+- **택함:** 파일과 설정을 말한다
+- **버림:** 예외만 말한다
+  - 이유: 사용자는 우리가 파일을 비웠다는 것을 알 길이 없다
+- **버림:** 옛 내용을 넣어 준다
+  - 이유: 구현 실행이 이미 고쳐 명령 전의 내용이 남아 있지 않다. 남긴 것을 넣으면 앞 실행이 판정에 닿는다
+
+**관계**
+
+- 참고한 결정: [Q539](evidence.md#q539), [Q579](#q579)
+- 이슈와 PR: [#237](https://github.com/hhko/Proofmark/issues/237)
 
 [색인으로](README.md)
