@@ -25,6 +25,161 @@ internal static class ResultFormat
     public const string SessionVariable = "PROOFMARK_SESSION";
 
     /// <summary>
+    /// 이 실행이 도는 엔진 stub의 이름을 담는 환경 변수(#226). CLI가 stub을 바꿔 넣은 실행에만 정한다. 엔진은 값이 있으면 ID 목록과 결과 파일에 "stub"으로
+    /// 받은 글자 그대로 적고, 비었거나 공백뿐이면 stub 실행이 아니며 멤버도 없다. CLI는 stub 실행의 결과를 구현의 결과로 세지 않고 거부를 세는 데에만 쓴다.
+    /// 초안 밖 가정(테스트 에이전트): 변수 이름과 멤버 이름.
+    /// </summary>
+    public const string StubVariable = "PROOFMARK_STUB";
+
+    /// <summary>
+    /// 구현 실행의 테스트 호스트가 자신을 알릴 이름 있는 파이프(#226, 엔진의 HostNotice). proofmark test만 정한다. CLI는 받은 대로 같은 호스트를 stub 위에서
+    /// 다시 띄운다. stub 실행에서는 첫 property에 닿은 순간을 알리는 파이프다. 환경 변수의 값에는 비밀이 있을 수 있어 파일로 남기지 않는다.
+    /// </summary>
+    public const string HostVariable = "PROOFMARK_HOST";
+
+    /// <summary>
+    /// 이 stub 호스트가 할 일을 적은 파일. 읽는 코드는 판정하는 엔진과 함께 들어온다(#275). <see cref="StubVariable"/>이 있을 때만 본다.
+    /// </summary>
+    public const string StubPlanVariable = "PROOFMARK_STUB_PLAN";
+
+    /// <summary>
+    /// stub 실행의 AppContext.BaseDirectory. stub 실행은 출력 폴더의 사본에서 돈다. 앱을 실행 파일로 띄우지 않으면 이 값이 없을 때 다른 폴더가 나올 수 있다.
+    /// <see cref="StubVariable"/>이 있을 때만 본다.
+    /// </summary>
+    public const string StubBaseVariable = "PROOFMARK_STUB_BASE";
+
+    /// <summary>
+    /// 앞 실행이 디스크에 남긴 것을 가리는 데 쓸 것(엔진의 DiskTrace). 세 줄: 구현 실행의 테스트 호스트가 시작한 시각(UTC의 Ticks), 이 stub이 도는 출력 폴더의 사본,
+    /// 원래 출력 폴더.
+    /// </summary>
+    public const string StubDiskVariable = "PROOFMARK_STUB_DISK";
+
+    /// <summary>
+    /// 구현 실행이 출력 폴더 밖에서 불러온 어셈블리들의 목록이 있는 파일. 줄마다 [원래 경로(링크를 푼 것), 이 호스트가 대신 불러올 경로]다. 여기 없는 것을 밖에서 불러오려 하면 엔진이 막는다.
+    /// </summary>
+    public const string StubLoadsVariable = "PROOFMARK_STUB_LOADS";
+
+    /// <summary>stub 실행에서 위의 변수들을 옮겨 두는 AppContext의 자리(<see cref="RunVariables"/>). 값은 IReadOnlyDictionary&lt;string, string&gt;다.</summary>
+    public const string TakenVariables = "Proofmark.Variables";
+
+    /// <summary>
+    /// 엔진이 적을 파일 둘과 읽을 파일 하나(세 줄). 첫째에는 막은 일(<see cref="StubBlock"/>), 둘째에는 이 실행이 만든 파일과 폴더의 경로를 한 줄에 하나씩 JSON 문자열로 적는다. CLI는 호스트가 끝난 뒤
+    /// 둘째의 것을 지운다: stub이 만든 파일이 남으면 다음 명령의 판정을 바꾼다. 셋째는 앞 명령의 stub이 남겼고 아직 지우지 못한 경로들이다. 시각과 상관없이 앞 실행의 흔적으로 본다.
+    /// </summary>
+    public const string StubPathsVariable = "PROOFMARK_STUB_PATHS";
+
+    /// <summary>
+    /// stub이 사본을 쓰게 하려고 테스트 프로젝트가 적은 곳(#236). 두 줄: 호스트들, 폴더들(세미콜론으로 나눈다).
+    /// </summary>
+    public const string StubAllowVariable = "PROOFMARK_STUB_ALLOW";
+
+    /// <summary>
+    /// 원본 대신 이 호스트만의 폴더로 보내는 방법(엔진의 StubShadow). 세 줄: 보낼 폴더, 처음부터 보낼 경로들을 적은 파일, 보내는 원본을 아무도 읽지 못하게 열어 둘지(그러면 "hold", 아니면 빈 줄).
+    /// 파일에는 한 줄에 하나씩 JSON 배열 [경로, 시작할 내용이 있는 곳]을 적는다. 비어 있는 데서 시작하면 둘째가 null이다. 구현 실행이 쓴 고정 경로는 여기 없다: 엔진이 처음 닿을 때 찾아 보낸다.
+    /// </summary>
+    public const string StubShadowVariable = "PROOFMARK_STUB_SHADOW";
+
+    /// <summary>PostgreSQL의 복제본에 대해 적는 <see cref="StubBlock"/>의 Place. Clone은 "이름 on 서버"다. 만들려는 것(made)과 끝난 것(ready) 사이는 서버가 베끼는 시간이라 실행의 시간 한도에 들지 않는다. 지웠다고 적히지 않은 것은 서버에 남았을 수 있다.</summary>
+    public const string CloneMade = "clone-made", CloneReady = "clone-ready", CloneDropped = "clone-dropped";
+
+    /// <summary><see cref="StubAllowVariable"/>의 곳을 적는 MSBuild 속성의 이름. 테스트 어셈블리의 AssemblyMetadata에 같은 이름으로 남는다.</summary>
+    public const string StubHosts = "ProofmarkStubHosts", StubFolders = "ProofmarkStubFolders";
+
+    /// <summary>stub 실행에 쓰는 출력 폴더의 사본의 이름에 드는 글자. 사본은 원래 폴더 옆에 있다. ~를 쓰지 않는다: .NET은 그것이 든 경로를 풀 때마다 짧은 이름인지 디스크에 묻는다.</summary>
+    public const string CopyMark = "-proofmark-stub-";
+
+    /// <summary>
+    /// CLI가 감싼 파일 API 호출이 엔진에 알리는 일의 이름. own은 통째로 새로 쓰기, open은 열기(mode가 앞에 온다), see는 내용이나 있는지를 보기, itself는 링크를 따라가지 않고 링크 자신을 보기, list와 tree는 폴더의
+    /// 목록(tree는 아래 폴더까지), any는 경로일 수도 있는 인자, object는 리플렉션으로 속성을 읽는 객체(글자는 경로여도 읽기만 한다),
+    /// mode는 바로 뒤의 own이나 open에 붙는 FileMode, FileStreamOptions, append, unseen은 감싸지 않은 프레임워크에 넘기는 인자, watch는 지켜볼 폴더, go는 현재 폴더로 삼을 폴더다.
+    /// </summary>
+    public const string DiskOwn = "own", DiskOpen = "open", DiskSee = "see", DiskItself = "itself", DiskList = "list", DiskTree = "tree", DiskAny = "any", DiskObject = "object", DiskMode = "mode", DiskUnseen = "unseen", DiskWatch = "watch", DiskGo = "go";
+
+    /// <summary>
+    /// 바깥 상태를 바꿀 수 있어 닿기 전에 막을지 보는 일(엔진의 OutsideGuard). own과 open도 본다. remove는 지우거나 옮기기, link는 기호 링크를 만들기, into는 폴더에 풀기, made는 방금 만들어 돌려준 경로, filled는 앞의 into가 끝났다는 알림(결과가 Task면 그것이 끝날 때), make는 없으면 만들기(폴더), moved는 바로 앞에 옮긴 것을 다 옮겼다는 알림,
+    /// connection은 데이터베이스 연결 열기, target은 환경 변수의 범위, invoke는 리플렉션으로 부르거나 식 트리에 넣을 메서드(형식이면 그 생성자, 속성이면 값을 쓰는 것), blind는 invoke와 같지만 무엇을 넘겨 부를지 보지 못하는 것(대리자, 식 트리), member는 바로 뒤의 것이 이름으로 찾을 멤버와 찾는 방법이나 찾을 어셈블리, type은 이름으로 만들 형식, process는 설정을 바꿀 프로세스, keys는 키 저장소의 어느 것을 쓸지 적은 것, load는 불러올 어셈블리, binder는 dynamic 호출 자리의 바인더(원소 하나인 배열에 담아 주면 엔진이 바꿔 넣는다), named는 다른 프로세스와 나누는 개체(Mutex 등)의 이름, host와 port는 바로 뒤의 "block:"이 이으려는 곳, server는 바로 뒤에 듣기 시작할 것, listens는 듣기 시작했다는 알림, accepts는 바로 뒤에 동기로 연결을 받을 것, "block:"은 뒤에 적은 일을 늘 막기다.
+    /// </summary>
+    public const string DiskRemove = "remove", DiskLink = "link", DiskInto = "into", DiskMade = "made", DiskMake = "make", DiskMoved = "moved", DiskFilled = "filled", OutsideOpen = "connection", OutsideTarget = "target", OutsideInvoke = "invoke", OutsideBlind = "blind", OutsideMember = "member", OutsideType = "type", OutsideProcess = "process", OutsideKeys = "keys", OutsideLoad = "load", OutsideBinder = "binder", OutsideNamed = "named", OutsideHost = "host", OutsidePort = "port", OutsideServer = "server", OutsideListens = "listens", OutsideAccepts = "accepts",
+        OutsideBlock = "block:";
+
+    /// <summary>
+    /// SQLite 드라이버(SQLitePCLRaw)의 네이티브는 막지 않으므로 드라이버가 부르기 직전에 알리는 일. open은 파일 이름(flags가 앞에 온다), opened는 연 DB의 핸들, extensions는 네이티브
+    /// 확장을 켜는 값(0이면 끈다)이다.
+    /// </summary>
+    public const string Sqlite = "sqlite-", SqliteFlags = Sqlite + "flags", SqliteOpen = Sqlite + "open", SqliteOpened = Sqlite + "opened", SqliteExtensions = Sqlite + "extensions";
+
+    /// <summary>
+    /// Npgsql이 접속을 시작하기 전(open, 접속), 커널에 소켓을 이으려 할 때(socket, 주소), 서버에 DB의 이름을 알릴 때(name, 설정), SQL을 보낼 때(connector, sql) 알리는 일(엔진의
+    /// PostgresClones).
+    /// </summary>
+    public const string Postgres = "postgres-", PostgresOpen = Postgres + "open", PostgresSocket = Postgres + "socket", PostgresName = Postgres + "name", PostgresConnector = Postgres + "connector", PostgresText = Postgres + "sql";
+
+    /// <summary>
+    /// 이름이나 주소로 다른 컴퓨터를 찾기 전에 그것을 알리는 일. address는 이름을 주소로 풀고(글자로 적은 주소는 물을 것이 없다), entry는 주소를 받으면 그 이름을 거꾸로 묻고, record는 무엇이든 DNS 서버에 묻는다.
+    /// </summary>
+    public const string OutsideAddress = "name-address", OutsideEntry = "name-entry", OutsideRecord = "name-record";
+
+    /// <summary>찾는 것을 막았을 때 하려던 일의 앞부분. 뒤에 이름이나 주소가 온다. 리포트가 허락하는 방법을 이것으로 가른다.</summary>
+    public const string LookUp = "ask the network for the computer ";
+
+    /// <summary>
+    /// 읽으려던 것이 이 실행에 없을 때 하려던 일의 끝부분. 앞에 경로가 온다. stub 실행은 이 명령 안에 바뀐 파일을 비운 채로 시작한다: 앞 실행이 남긴 것이 판정에 닿지 않는다.
+    /// </summary>
+    public const string Withheld = ", which changed during this command";
+
+    /// <summary>System.Net의 Dns와 DnsResolver의 메서드가 하는 일. 묻지 않는 것이면 null이다. 모르는 Get은 묻는 것으로 친다.</summary>
+    public static string? LooksUp(string method)
+    {
+        if (method.StartsWith("Begin", StringComparison.Ordinal)) method = method[5..];
+        if (method.EndsWith("Async", StringComparison.Ordinal)) method = method[..^5];
+        return method switch
+        {
+            "GetHostName" or "GetType" or "GetHashCode" => null,
+            "GetHostAddresses" or "GetHostByName" => OutsideAddress,
+            "GetHostEntry" or "GetHostByAddress" or "Resolve" => OutsideEntry,
+            _ => method.StartsWith("Resolve", StringComparison.Ordinal) || method.StartsWith("Get", StringComparison.Ordinal) ? OutsideRecord : null,
+        };
+    }
+
+    /// <summary>다른 프로그램을 띄우는 메서드인가. .NET 11이 Start 말고도 여럿을 더했다. 감싸는 쪽(CLI의 DiskProbe)과 리플렉션을 보는 쪽(엔진의 OutsideGuard)이 함께 쓴다.</summary>
+    public static bool StartsProcess(string? space, string type, string method) => (space, type) switch
+    {
+        ("System.Diagnostics", "Process") => (method.StartsWith("Start", StringComparison.Ordinal) && method is not ("StartInfo" or "StartTime")) || method.StartsWith("Run", StringComparison.Ordinal),
+        ("Microsoft.Win32.SafeHandles", "SafeProcessHandle") or ("System.Runtime.InteropServices", "WindowsProcessStartArguments" or "UnixProcessStartArguments") => method == "Start",
+        ("Microsoft.VisualBasic", "Interaction") => method == "Shell",
+        _ => false,
+    };
+
+    /// <summary>다른 프로그램을 끝낼 수 있는 메서드인가. 창을 닫으라고 하는 것과 신호도 그렇다. 이름에 Kill이 든 것은 기다리다 끝내는 것도 있다.</summary>
+    public static bool StopsProcess(string? space, string type, string method) => (space, type) is ("System.Diagnostics", "Process") or ("Microsoft.Win32.SafeHandles", "SafeProcessHandle")
+        && (method.Contains("Kill", StringComparison.Ordinal) || method is "Signal" or "CloseMainWindow" or "Resume");
+
+    /// <summary>SQLitePCLRaw의 메서드 가운데 파일이나 네이티브 코드를 열거나, 엔진이 건 authorizer를 떼는 것. 알려진 드라이버가 아닌 코드가 부르면 막는다.</summary>
+    public static bool OpensSqlite(string method) => method.StartsWith("sqlite3_open", StringComparison.Ordinal) || method is "sqlite3_load_extension" or "sqlite3_enable_load_extension" or "sqlite3_set_authorizer";
+
+    /// <summary>
+    /// 구현 실행과 함께 도는 stub 호스트의 문들(엔진의 Turn, CLI의 훅이 만들고 연다)을 두는 AppContext의 이름.
+    /// </summary>
+    public const string TurnKey = "Proofmark.Turn";
+
+    /// <summary>
+    /// 그 호스트만의 임시 폴더. TEMP(Linux, macOS는 TMPDIR)도 이곳이다. 앱의 정적 상태를 처음으로 되돌릴 때 엔진이 비운다. <see cref="StubVariable"/>이 있을 때만 본다.
+    /// </summary>
+    public const string StubTemporaryVariable = "PROOFMARK_STUB_TMP";
+
+    /// <summary>막지는 않지만 다른 프로세스와 함께 돌면 서로 보이는 것(프로세스 목록, 레지스트리, 이름 있는 공유 메모리). 뒤에 무엇인지 붙는다.</summary>
+    public const string OutsideWait = "wait:";
+
+    /// <summary>프로세스를 끝내려 한다. 사례가 돌지 않을 때는 앱이 제 일을 마친 것이다.</summary>
+    public const string OutsideEnd = "end";
+
+    /// <summary>테스트 도구가 프로세스를 끝내려 한다. property의 탓이 아니다.</summary>
+    public const string OutsideLeave = "leave";
+
+    /// <summary>엔진이 테스트 호스트를 스스로 끝낼 때 표준 오류에 적는 줄의 머리. CLI가 찾아 보여 준다.</summary>
+    public const string StoppedMark = "proofmark-stopped: ";
+
+    /// <summary>
     /// CLI가 고쳐 쓴 코드가 엔진을 찾는 AppContext의 이름. 제품 어셈블리는 처음 쓰일 때 자기 스위치의 형식(<see cref="SwitchType"/>)을 넘기고(엔진의 BodySwitch), 앱의 정적 생성자는 시작과
     /// 끝을 알린다(엔진의 Statics).
     /// </summary>
