@@ -4,6 +4,7 @@
 # 이 파일은 main의 것으로 돕니다. PR의 코드는 받지도 돌리지도 않으므로 쓰기 권한이 PR에 닿지 않습니다.
 name: Rerun
 
+# 다시 돌린 실행이 끝나도 이 사건이 또 옵니다. 그래서 기다리지 않고, 사건마다 한 번만 청하고 끝냅니다.
 on:
   workflow_run:
     workflows: [CI]
@@ -11,64 +12,62 @@ on:
 
 permissions: {}
 
-# 같은 브랜치의 새 CI가 끝나면 앞의 것을 기다리던 일은 그만둡니다.
-concurrency:
-  group: rerun-${{ github.event.workflow_run.head_repository.id }}-${{ github.event.workflow_run.head_branch }}
-  cancel-in-progress: true
-
 jobs:
   rerun:
     name: rerun
     if: ${{ github.event.workflow_run.conclusion != 'success' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 350
+    timeout-minutes: 30
     permissions:
       actions: write # 작업을 다시 돌립니다
       checks: read # 시작하지 못한 까닭을 읽습니다
 
     steps:
-      # 다시 돌린 실행이 끝나도 workflow_run 사건이 또 오는지 GitHub 문서에 없습니다. 그래서 여기서 끝나기를 기다렸다가 다시 봅니다.
-      # 끝은 이 작업의 시간 제한과 GitHub의 재실행 한도입니다.
       - name: 컴퓨터를 받지 못한 작업을 다시 청하기
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: repos/${{ github.repository }}
           RUN: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          WORKFLOW: ${{ github.event.workflow_run.workflow_id }}
+          EVENT: ${{ github.event.workflow_run.event }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          FROM: ${{ github.event.workflow_run.head_repository.id }}
+          # 이제까지 가장 길게 이어서 받지 못한 10번의 두 배(Q626). GitHub의 한도는 50번이라 사람이 쓸 것이 남습니다.
+          MOST: 20
         run: |
-          # gh는 실패한 응답도 stdout에 쓰므로 성공한 것만 내보냅니다.
+          stop() { echo "Attempt $ATTEMPT: $1"; exit 0; }
+
+          # gh는 실패한 응답도 stdout에 쓰므로 성공한 것만 내보냅니다. GitHub이 잠깐 답하지 않는 것은 10분쯤 기다립니다.
           ask() {
-            local out
-            for i in 1 2 3 4 5; do
+            local out wait
+            for wait in 10 20 40 80 160 300 0; do
               if out=$(gh api "$@"); then printf '%s\n' "$out"; return 0; fi
-              sleep 30
+              sleep "$wait"
             done
             return 1
           }
 
-          seen=0
-          while true; do
-            read -r status attempt event workflow branch < <(ask "$REPO/actions/runs/$RUN" --jq '"\(.status) \(.run_attempt) \(.event) \(.workflow_id) \(.head_branch)"')
-            if [ "$status" != completed ] || [ "$attempt" = "$seen" ]; then sleep 60; continue; fi
+          if [ "$ATTEMPT" -ge "$MOST" ]; then stop "no machine $MOST times. Run it again by hand."; fi
 
-            # 옛 실행을 다시 돌리면 ci.yml의 concurrency가 새 실행을 취소합니다.
-            newest=$(ask -X GET "$REPO/actions/workflows/$workflow/runs" -f branch="$branch" -f event="$event" -F per_page=1 --jq '.workflow_runs[0].id')
-            if [ "$newest" != "$RUN" ]; then echo "Attempt $attempt: a newer run of $branch exists."; exit 0; fi
+          # 옛 실행을 다시 돌리면 같은 브랜치의 새 실행과 겹칩니다. 이름이 같은 포크의 브랜치는 세지 않습니다.
+          newest=$(ask -X GET "$REPO/actions/workflows/$WORKFLOW/runs" -f branch="$BRANCH" -f event="$EVENT" -F per_page=50 --jq "[.workflow_runs[] | select(.head_repository.id == $FROM)][0].id")
+          if [ "$newest" != "$RUN" ]; then stop "a newer run of $BRANCH exists."; fi
 
-            jobs="$REPO/actions/runs/$RUN/jobs?per_page=100"
-            missed='[.jobs[] | select((.name | startswith("check (")) and .conclusion != "success")]'
-            ran=$(ask "$jobs" --jq "$missed | map(select((.steps | length) > 0).name) | join(\", \")")
-            if [ -n "$ran" ]; then echo "Attempt $attempt: ran and did not pass: $ran"; exit 0; fi
-            waited=$(ask "$jobs" --jq "$missed | .[].id")
-            if [ -z "$waited" ]; then echo "Attempt $attempt: every job got a machine."; exit 0; fi
+          jobs=$(ask "$REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs?per_page=100" --jq '.jobs[] | select(.conclusion != "success") | [.id, .conclusion, (.steps | length), .name] | @tsv')
+          if [ -z "$jobs" ]; then stop "every job passed."; fi
+          waited=0 after=
+          while IFS=$'\t' read -r job conclusion steps name; do
+            # 결정성을 견주는 작업은 앞의 작업이 컴퓨터를 받지 못하면 반드시 떨어집니다. 아래에서 받지 못한 작업이 있을 때만 봐줍니다.
+            if [ "$name" = determinism ] && [ "$conclusion" = failure ]; then after=$name; continue; fi
+            if [ "$steps" -gt 0 ]; then stop "$name ran and did not pass."; fi
             # 사람이 멈춘 것은 다시 돌리지 않습니다.
-            for job in $waited; do
-              why=$(ask "$REPO/check-runs/$job/annotations" --jq '.[].message')
-              if [[ $why != *'not acquired by Runner'* ]]; then echo "Attempt $attempt: job $job was stopped."; exit 0; fi
-            done
+            why=$(ask "$REPO/check-runs/$job/annotations" --jq '.[].message')
+            if [[ $why != *'not acquired by Runner'* ]]; then stop "$name was stopped."; fi
+            waited=$((waited + 1))
+          done <<< "$jobs"
+          if [ "$waited" = 0 ]; then stop "every job got a machine${after:+, and $after failed}."; fi
 
-            echo "$(date -u +%H:%M) attempt $attempt: no machine for $(ask "$jobs" --jq "$missed | map(.name) | join(\", \")"). Asking again."
-            ask --silent -X POST "$REPO/actions/runs/$RUN/rerun-failed-jobs"
-            seen=$attempt
-            sleep 60
-          done
+          ask --silent -X POST "$REPO/actions/runs/$RUN/rerun-failed-jobs"
+          echo "Attempt $ATTEMPT: no machine for $waited job(s). Asked again."

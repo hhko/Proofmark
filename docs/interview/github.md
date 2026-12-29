@@ -2114,6 +2114,6 @@
 
 - 참고한 결정: [Q610](#q610), [Q611](#q611)
 - 이슈와 PR: [#310](https://github.com/hhko/Proofmark/issues/310)
-- 인용한 파일: [`docs/how-we-work.md`](../../docs/how-we-work.md)
+- 인용한 파일: [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml), [`.github/workflows/rerun.yml`](../../.github/workflows/rerun.yml), [`docs/how-we-work.md`](../../docs/how-we-work.md)
 
 [색인으로](README.md)
