@@ -115,18 +115,22 @@ internal sealed class TestHosts : IDisposable
     void End()
     {
         if (!listening.IsAlive) return;
-        Send("""{"end":true}"""u8);
+        Run(() => Send("""{"end":true}"""u8));
         listening.Join(EndLimit);
     }
 
-    /// <summary>스스로 이어서 보낸다. 듣는 스레드는 누가 이어야 깨어난다.</summary>
+    /// <summary>
+    /// 스스로 이어서 보낸다. 듣는 스레드는 누가 이어야 깨어난다. 받는 쪽이 닫을 때까지 열어 둔다: Windows에서는 듣기 시작하기 전에 빈 채로 닫힌 연결이 오지 않은 것이 된다. 느린 컴퓨터에서는 끝낼 때마다 그래서 한도까지 기다렸다.
+    /// </summary>
     void Send(ReadOnlySpan<byte> text)
     {
         try
         {
-            using var self = new NamedPipeClientStream(".", Pipe, PipeDirection.Out, PipeOptions.CurrentUserOnly);
+            using var self = new NamedPipeClientStream(".", Pipe, PipeDirection.InOut, PipeOptions.CurrentUserOnly);
             self.Connect(EndLimit);
             self.Write(text);
+            self.WriteByte((byte)'\n');
+            _ = self.ReadByte();
         }
         catch (Exception error) when (error is IOException or TimeoutException or UnauthorizedAccessException)
         {
@@ -152,6 +156,7 @@ internal sealed class TestHosts : IDisposable
             {
                 // 다른 사용자의 프로세스가 이으면 UnauthorizedAccessException이다(Unix). 그것 때문에 그만 듣지 않는다.
                 server.Dispose();
+                if (isEnded) break;
                 continue;
             }
 
@@ -213,7 +218,7 @@ internal sealed class TestHosts : IDisposable
     {
         // 듣던 것을 닫아야 Unix에서 소켓 파일이 남지 않는다.
         if (!listening.IsAlive) return;
-        Stop();
+        Run(Stop);
         listening.Join(EndLimit);
     }
 }
