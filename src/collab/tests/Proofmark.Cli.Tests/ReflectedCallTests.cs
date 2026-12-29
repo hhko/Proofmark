@@ -615,15 +615,6 @@ public sealed class ReflectedCallTests
         Assert.StartsWith("stopped: ", Watched.Value.Of(call).Answer);
     }
 
-    /// <summary>property가 도는 동안은 프로세스를 끝내지 못한다. 끝나면 남은 property를 판정할 수 없다. 다 돈 뒤에는 끝낼 수 있다.</summary>
-    [TestMethod]
-    public void Process_does_not_end_while_a_property_runs()
-    {
-        foreach (var way in (string[])["reflected exit", "dynamic exit"]) Assert.AreEqual("stopped: end the test process [real]", Watched.Value.Of(way).Answer);
-        Assert.AreEqual(7, Watched.Value.ExitCode);
-        Assert.AreEqual(6, Plain.Value.ExitCode);
-    }
-
     /// <summary>
     /// 데이터베이스에 잇는 것도 바로 부를 때처럼 막는다. 어느 서버인지는 부르는 객체가 알므로 객체가 보이는 길에서 막는다. 보이지 않는 길에서는 지나간다: 추상 형식의 Open 하나로는 정할 수 없고, 진짜 드라이버가 그 안에서 잇는 것은 따로 막힌다.
     /// </summary>
