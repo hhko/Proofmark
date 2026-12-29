@@ -50,6 +50,39 @@ internal sealed class Definitions(params IEnumerable<string> folders)
         return Find(user, reference) is var (reader, found) ? IsByRefLike(reader, found) : null;
     }
 
+    /// <summary>어디서나 쓸 수 있는 형식인가. 서명에 쓴 것이면, 다른 형식 안에 들지 않은 것은 그렇다. 안에 든 것은 정의를 보아야 알고, 찾지 못하면 거짓이다.</summary>
+    public bool IsOpen(MetadataReader user, TypeReferenceHandle type)
+    {
+        if (user.GetTypeReference(type).ResolutionScope.Kind != HandleKind.TypeReference) return true;
+        if (FindInside(user, type) is not var (reader, found)) return false;
+        for (var at = found; reader.GetTypeDefinition(at) is var one && one.GetDeclaringType() is { IsNil: false } outer; at = outer)
+            if ((one.Attributes & TypeAttributes.VisibilityMask) != TypeAttributes.NestedPublic) return false;
+        return true;
+    }
+
+    /// <summary>불러올 수 있는 형식인가: 그 정의와, 런타임이 그것을 불러오며 함께 불러오는 것들의 정의가 모두 있다.</summary>
+    public bool IsWhole(MetadataReader user, EntityHandle type) => IsWhole(user, type, []);
+
+    bool IsWhole(MetadataReader user, EntityHandle type, HashSet<(MetadataReader, EntityHandle)> seen)
+    {
+        if (type.IsNil || !seen.Add((user, type))) return true;
+        if (type.Kind == HandleKind.TypeReference) return FindInside(user, (TypeReferenceHandle)type) is var (reader, found) && IsWhole(reader, found, seen);
+        var needed = type.Kind == HandleKind.TypeSpecification ? StubBody.NamedIn(user.GetBlobBytes(user.GetTypeSpecification((TypeSpecificationHandle)type).Signature)) : NeededBy(user, user.GetTypeDefinition((TypeDefinitionHandle)type));
+        return needed.All(one => IsWhole(user, one, seen));
+    }
+
+    /// <summary>형식을 불러오며 함께 불러오는 것: 물려받고 구현하는 것, 제 메서드의 제약, 구조체인 필드. 형식 자신의 제약은 형식 인자가 지키므로 그 인자에서 본다.</summary>
+    static List<EntityHandle> NeededBy(MetadataReader reader, TypeDefinition type) =>
+    [
+        type.BaseType, .. type.GetInterfaceImplementations().Select(i => reader.GetInterfaceImplementation(i).Interface),
+        .. type.GetMethods().SelectMany(m => reader.GetMethodDefinition(m).GetGenericParameters()).SelectMany(p => reader.GetGenericParameter(p).GetConstraints()).Select(c => reader.GetGenericParameterConstraint(c).Type),
+        .. type.GetFields().Select(f => reader.GetBlobBytes(reader.GetFieldDefinition(f).Signature)[1..]).Where(static f => f is [0x11, ..] or [0x15, 0x11, ..]).SelectMany(StubBody.NamedIn),
+    ];
+
+    /// <summary>JIT가 최적화하지 않게 빌드한 어셈블리인가(Debug 빌드). DebuggableAttribute의 두 생성자(DebuggingModes나 bool 둘) 모두 넷째 바이트가 말한다(ECMA-335 II.23.3).</summary>
+    public static bool IsUnoptimized(MetadataReader reader) => reader.IsAssembly && reader.GetAssemblyDefinition().GetCustomAttributes().Select(reader.GetCustomAttribute)
+        .Any(a => Names.Instance.Of(reader, a) == "System.Diagnostics.DebuggableAttribute" && reader.GetBlobBytes(a.Value) is [_, _, _, var optimizer, ..] && (optimizer & 1) != 0);
+
     public static bool IsByRefLike(MetadataReader reader, TypeDefinitionHandle type) =>
         reader.GetTypeDefinition(type).GetCustomAttributes().Any(a => Names.Instance.Of(reader, reader.GetCustomAttribute(a)) == "System.Runtime.CompilerServices.IsByRefLikeAttribute");
 

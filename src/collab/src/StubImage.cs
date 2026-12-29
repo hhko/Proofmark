@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Collections.Immutable;
+using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
@@ -12,7 +13,7 @@ namespace Proofmark.Cli;
 /// 어셈블리 이미지 하나에서 메서드 본문 일부만 바꾼 새 이미지를 만든다(#226, <see cref="EngineStubs"/>와 <see cref="DiskProbe"/>가 쓴다). 형식은 ECMA-335 II.22~II.25이고 읽기는 SDK의
 /// System.Reflection.Metadata로 한다.
 /// 원래의 바이트는 거의 그대로 둔다: 새 본문과 새 메타데이터를 담은 절 하나를 뒤에 붙이고, 헤더가 그것을 가리키게 한다. 메타데이터에는 행을 테이블 끝에만
-/// 더하므로(더하는 테이블은 모두 정렬이 필요 없는 것이다) 있던 토큰, 힙의 오프셋, 바꾸지 않은 본문, 리소스, 상수 데이터가 모두 제자리에 있다. MetadataBuilder로
+/// 더하므로(정렬해야 하는 것은 본문이 가리키지 않는 형식 인자와 특성의 표뿐이다. <see cref="SortGenerics"/>) 있던 토큰, 힙의 오프셋, 바꾸지 않은 본문, 리소스, 상수 데이터가 모두 제자리에 있다. MetadataBuilder로
 /// 어셈블리를 처음부터 다시 쓰면 그것들을 하나씩 옮겨야 하고, 빠뜨린 것이 stub 실행의 예외가 되어 올바른 property가 증명되지 않는다.
 /// 행과 힙이 늘면 인덱스의 폭(2바이트나 4바이트)이 바뀔 수 있어 테이블은 다시 부호화한다. 같은 입력과 같은 순서의 호출은 늘 같은 바이트다.
 /// </summary>
@@ -68,6 +69,8 @@ internal sealed class StubImage
     readonly Dictionary<string, int> userStrings = [with(StringComparer.Ordinal)];
     readonly List<(int Method, byte[] Code, int Locals, int Stack, byte[] Regions)> bodies = [];
     readonly List<(int Offset, byte[] Operation, int Token)> patches = [];
+    readonly int methods;
+    readonly bool isUnoptimized;
     int holder;
 
     public StubImage(byte[] image, PEReader pe)
@@ -92,6 +95,8 @@ internal sealed class StubImage
         var tables = streams.SingleOrDefault(s => s.Name == "#~").Bytes ?? throw new BadImageFormatException("The assembly has no compressed metadata tables.");
         tablesHeader = tables[..24];
         ReadRows(tables, pe.GetMetadataReader());
+        methods = rows[6].Count;
+        isUnoptimized = Definitions.IsUnoptimized(pe.GetMetadataReader());
     }
 
     int HeapSize(string name) => streams.FirstOrDefault(s => s.Name == name).Bytes?.Length ?? 0;
@@ -111,13 +116,23 @@ internal sealed class StubImage
         bodies.Add((MetadataTokens.GetRowNumber(method), [.. code, .. body.GetILBytes()!], body.LocalSignature.IsNil ? 0 : MetadataTokens.GetToken(body.LocalSignature), Math.Max(8, body.MaxStack), Regions([], body, code.Length)));
 
     /// <summary>
-    /// 답만 바꿀 때 쓸 것(<see cref="ResultFormat.WaySwapped"/>). Self는 이 메서드 자신을 부를 토큰, Later는 답이 작업이라 끝난 뒤에 바꾸는가, Saves는 되돌릴 ref 인자(번호, 형식의 토큰, 서명), Await는 자신이
-    /// 돌려준 작업을 기다릴 메서드의 토큰, Silent는 답이 없는가다.
+    /// 답만 바꿀 때 쓸 것(<see cref="ResultFormat.WaySwapped"/>). Self는 이 메서드 자신을 부를 토큰(메서드이거나, 넘겨받은 자리를 부를 서명), Later는 답이 작업이라 끝난 뒤에 바꾸는가, Saves는 되돌릴 ref 인자(번호,
+    /// 형식의 토큰, 서명), Await는 자신이 돌려준 작업을 기다릴 메서드의 토큰, Silent는 답이 없는가다.
     /// </summary>
     public sealed record Answer(int Self, int Arguments, byte[] Returned, int ReturnedToken, bool Later, List<(int Argument, int Token, byte[] Type)> Saves, int Await = 0, bool Silent = false);
 
-    /// <summary>스위치 형식(<see cref="ResultFormat.SwitchType"/>)의 필드와 그 Invoke의 토큰.</summary>
-    sealed record Switch(int Mode, int Enter, int EnterSilent, int Entered, int Leave, int Left, int After, int Given);
+    /// <summary>
+    /// 답을 바꾸는 일을 맡는 정적 메서드. 스위치 형식에 둔다. Signature는 그 서명이고, 인자는 원래 메서드의 것이다(인스턴스 메서드면 자신이 처음). Generics는 형식 인자마다 원래 것의 행과 그 제약들(TypeDefOrRef), Given은
+    /// 원래 메서드가 부르며 줄 형식 인자(MethodSpec의 서명, 없으면 비어 있다)다. Place가 0이 아니면 원래 메서드는 형식 밖에서 이름으로 부를 수 없는 것이다: 이 토큰으로 제 자리를 얻어 넘긴다. Found가 0이 아니면 이 메서드를
+    /// 이름이 아니라 찾은 자리로 부른다(<see cref="AddSearch"/>). 그 서명의 토큰이다. Await는 런타임이 async를 맡는 메서드가 받은 작업을 기다릴 메서드의 토큰이고, 아니면 0이다.
+    /// </summary>
+    public sealed record Outside(string Name, byte[] Signature, (int Row, int[] Constraints)[] Generics, byte[] Given, int Place, int Found, int Await);
+
+    /// <summary>
+    /// 스위치 형식(<see cref="ResultFormat.SwitchType"/>)의 토큰. Original과 OriginalSilent는 메서드가 시작하며 원래 본문을 도는지 묻는 메서드다. Mode는 묻기 전에 먼저 볼 스위치의 값이고, 묻는 메서드가 스스로 보면 0이다.
+    /// LendPlace, Take, TakePlace는 인자로 넘기지 않을 것을 맡기고 찾는 메서드, Find는 밖의 메서드의 자리를 찾는 메서드다. 나머지는 엔진이 값을 넣는 필드와 그 Invoke다.
+    /// </summary>
+    sealed record Switch(int Mode, int Original, int OriginalSilent, int LendPlace, int Take, int TakePlace, int Find, int Leave, int Left, int After, int Given);
 
     Switch? toggle;
 
@@ -125,58 +140,391 @@ internal sealed class StubImage
     {
         var self = Row(2, [0x181, String(ResultFormat.SwitchType), 0, Code("TD", CoreTypeRef("System", "Object")), (uint)rows[4].Count + 1, (uint)rows[6].Count + 1]);
         byte[] number = Generic("Func", 0x08, 0x08), act = Generic("Action", 0x08), last = Generic("Func", 0x1C, 0x1C, 0x08, 0x1C, 0x1C);
-        var added = new Switch(Static(ResultFormat.SwitchMode, [0x08]), Static(ResultFormat.SwitchEnter, number), Static(ResultFormat.SwitchEnterSilent, number),
-            MemberRef(TypeSpec(number), "Invoke", [0x20, 1, 0x13, 1, 0x13, 0]), Static(ResultFormat.SwitchLeave, act), MemberRef(TypeSpec(act), "Invoke", [0x20, 1, 0x01, 0x13, 0]),
-            Static(ResultFormat.SwitchAfter, last), MemberRef(TypeSpec(last), "Invoke", [0x20, 4, 0x13, 4, 0x13, 0, 0x13, 1, 0x13, 2, 0x13, 3]));
+        const uint Public = 0x16, Private = 0x11;
+        int mode = Field(Public, ResultFormat.SwitchMode, [0x08]), enter = Field(Public, ResultFormat.SwitchEnter, number), silent = Field(Public, ResultFormat.SwitchEnterSilent, number);
+        int leave = Field(Public, ResultFormat.SwitchLeave, act), after = Field(Public, ResultFormat.SwitchAfter, last), lent = Field(Private, "Lent", [0x1D, 0x18]);
+        // 스레드마다 하나씩 있는 필드: [ThreadStatic]. 특성의 표는 임자의 차례여야 한다(II.22.10).
+        var owner = Code("CA", lent);
+        rows[12].Insert(rows[12].FindLastIndex(row => row[0] <= owner) + 1, [owner, Code("AT", MemberRef(CoreTypeRef("System", "ThreadStaticAttribute"), ".ctor", [0x20, 0x00, 0x01])), Blob([0x01, 0x00, 0x00, 0x00])]);
         AddSwitchInitializer(self, Generic("Action", 0x1C));
-        return added;
+        var entered = MemberRef(TypeSpec(number), "Invoke", [0x20, 1, 0x13, 1, 0x13, 0]);
+        var (lend, lendPlace, take, takePlace) = AddLending(lent);
+        var (ask, askSilent) = (AddQuestion("Ask", mode, enter, entered, lend), AddQuestion("AskSilent", mode, silent, entered, lend));
+        // 최적화하지 않는 빌드에서는 JIT가 작은 메서드도 부르는 쪽에 넣지 않아 부름이 하나 더 든다. 그래서 스위치의 값을 메서드마다 먼저 보고, 물을 때만 부른다.
+        // 최적화하는 빌드에서는 메서드에 더하는 IL이 짧아야 한다: JIT는 짧은 재귀를 자신 안에 한 번 펼쳐 스택을 반만 쓰는데, 길어져 그러지 않으면 두 배가 든다.
+        if (!isUnoptimized) (ask, askSilent) = (AddCheck("Original", mode, ask), AddCheck("OriginalSilent", mode, askSilent));
+        return new(isUnoptimized ? mode : 0, ask, askSilent, lendPlace, take, takePlace, AddSearch(self, places => Field(Private, "Places", places)),
+            leave, MemberRef(TypeSpec(act), "Invoke", [0x20, 1, 0x01, 0x13, 0]), after, MemberRef(TypeSpec(last), "Invoke", [0x20, 4, 0x13, 4, 0x13, 0, 0x13, 1, 0x13, 2, 0x13, 3]));
 
         byte[] Generic(string name, params byte[] arguments) => [0x15, 0x12, .. StubBody.Coded(CoreTypeRef("System", name + "`" + arguments.Length)), (byte)arguments.Length, .. arguments];
 
-        int Static(string name, byte[] type)
+        int Field(uint flags, string name, byte[] type)
         {
-            rows[4].Add([0x16, String(name), Blob([0x06, .. type])]);
+            rows[4].Add([flags, String(name), Blob([0x06, .. type])]);
             return 4 << 24 | rows[4].Count;
         }
     }
 
+    /// <summary>스위치 형식에 정적 메서드를 더하고 그 토큰을 돌려준다.</summary>
+    int AddHelper(string name, byte[] signature, Il code, MethodImplAttributes inlining = 0, params ReadOnlySpan<byte[]> locals)
+    {
+        List<byte> types = [];
+        foreach (var local in locals) types.AddRange(local);
+        rows[6].Add([0, (uint)inlining, 0x93, String(name), Blob(signature), (uint)rows[8].Count + 1]);
+        bodies.Add((rows[6].Count, code.Done(), locals.Length == 0 ? 0 : Row(17, [Blob([0x07, (byte)locals.Length, .. types])]), 8, []));
+        return 6 << 24 | rows[6].Count;
+    }
+
+    /// <summary>메서드가 시작하며 부르는 것: bool Original(int 메서드의 행). 원래 본문을 돌면 참이다. 모두 원래 본문인 동안에는 스위치의 값 하나만 보므로 JIT가 부르는 쪽에 넣게 하고, 묻는 일은 떼어 둔다.</summary>
+    int AddCheck(string name, int mode, int ask)
+    {
+        var code = new Il();
+        code.Op(0xFE, 0x13); // volatile.
+        code.Token(0x7E, mode); // ldsfld
+        code.Number(ResultFormat.ModeOriginal);
+        code.Jump(0x3B, "original"); // beq
+        code.Argument(0);
+        code.Token(0x28, ask); // call
+        code.Op(0x2A); // ret
+        code.Label("original");
+        code.Op(0x17, 0x2A); // ldc.i4.1, ret
+        return AddHelper(name, [0x00, 1, 0x02, 0x08], code, MethodImplAttributes.AggressiveInlining);
+    }
+
+    /// <summary>원래 본문을 도는지 정하는 메서드: bool Ask(int 메서드의 행). 스위치의 값이 0이면 stub이고, 아니면 엔진에 묻는다. 원래 본문이 아니면 할 일을 맡기고(<see cref="AddLending"/>) 거짓을 준다.</summary>
+    int AddQuestion(string name, int mode, int enter, int entered, int lend)
+    {
+        var code = new Il();
+        code.Op(0xFE, 0x13); // volatile.
+        code.Token(0x7E, mode); // ldsfld
+        code.Jump(0x3A, "ask"); // brtrue
+        code.Number(ResultFormat.WayBlank);
+        code.Jump(0x38, "told"); // br
+        code.Label("ask");
+        code.Token(0x7E, enter);
+        code.Argument(0);
+        code.Token(0x6F, entered); // callvirt
+        code.Label("told");
+        code.Store(0);
+        code.Load(0);
+        code.Jump(0x39, "original"); // brfalse
+        code.Argument(0);
+        code.Load(0);
+        code.Token(0x28, lend); // call
+        code.Op(0x16, 0x2A); // ldc.i4.0, ret
+        code.Label("original");
+        code.Op(0x17, 0x2A); // ldc.i4.1, ret
+        return AddHelper(name, [0x00, 1, 0x02, 0x08], code, MethodImplAttributes.NoInlining, [0x08]);
+    }
+
     /// <summary>
-    /// 원래 본문 앞에 갈림을 붙인다. 스위치의 값(<see cref="ResultFormat.SwitchMode"/>)이 0이면 stub, 1이면 원래 본문, 2면 메서드마다 엔진에 묻는다. 엔진이 답만 바꾸라고 하면 자신을 한 번 더 불러 원래
-    /// 본문을 끝까지 돌리고, 돌아온 값만 stub의 값으로 바꾼다. 그 안에서 다시 부른 제품 메서드에는 엔진이 원래 본문을 준다. <paramref name="depth"/>는 stub이 보통보다 더 쌓을 수 있는 칸 수다.
+    /// 원래 메서드가 밖의 메서드에 인자 말고 넘길 것을 맡기고 찾는 메서드들: void Lend(int 메서드의 행, int 할 일), void LendPlace(nint 자리), int Take(int 메서드의 행), nint TakePlace(). 인자로 넘기면 인자가 많은
+    /// 메서드의 프레임이 커진다. 부르기 바로 앞에 맡기고 불린 것이 처음에 찾지만, 그 사이에 런타임이 불린 것을 컴파일하며 제품의 다른 코드를 돌릴 수 있다(어셈블리를 찾는 처리기). 그래서 스레드마다 쌓아 두고 마지막 것부터 찾는다.
+    /// 불린 것이 시작하지 못하면 맡긴 것이 남으므로, 행이 같은 것이 나올 때까지 버린다. 배열의 처음은 쌓은 것의 끝이고, 그 뒤로 셋씩 행, 할 일, 자리다. LendPlace와 TakePlace는 마지막에 맡기고 찾은 것의 자리를 다룬다.
     /// </summary>
-    public void Prepend(MethodDefinitionHandle method, MethodBodyBlock body, byte[] stub, int depth, List<byte[]> locals, byte[] localsBefore, int countBefore, Answer answer)
+    (int Lend, int LendPlace, int Take, int TakePlace) AddLending(int lent)
+    {
+        byte[] array = [0x1D, 0x18], number = [0x08];
+        Il lend = new(), place = new(), take = new(), taken = new();
+        lend.Token(0x7E, lent); // ldsfld
+        lend.Jump(0x3A, "made"); // brtrue
+        lend.Number(49);
+        lend.Token(0x8D, CoreTypeRef("System", "IntPtr")); // newarr
+        lend.Token(0x80, lent); // stsfld
+        lend.Label("made");
+        Top(lend);
+        lend.Load(1);
+        lend.Op(0x19, 0x58); // ldc.i4.3, add
+        lend.Load(0);
+        lend.Op(0x8E, 0x69); // ldlen, conv.i4
+        lend.Jump(0x3F, "fits"); // blt
+        lend.Token(0x7F, lent); // ldsflda
+        lend.Load(0);
+        lend.Op(0x8E, 0x69, 0x18, 0x5A); // ldlen, conv.i4, ldc.i4.2, mul
+        lend.Token(0x28, MethodSpec(MemberRef(CoreTypeRef("System", "Array"), "Resize", [0x10, 1, 2, 0x01, 0x10, 0x1D, 0x1E, 0, 0x08]), [0x0A, 1, 0x18]));
+        lend.Token(0x7E, lent);
+        lend.Store(0);
+        lend.Label("fits");
+        for (var i = 0; i < 2; i++)
+        {
+            Slot(lend, i + 1);
+            lend.Argument(i);
+            lend.Op(0xD3, 0x9B); // conv.i, stelem.i
+        }
+
+        lend.Load(0);
+        lend.Op(0x16); // ldc.i4.0
+        lend.Load(1);
+        lend.Op(0x19, 0x58, 0xD3, 0x9B, 0x2A); // ldc.i4.3, add, conv.i, stelem.i, ret
+
+        Top(place);
+        Slot(place, 0);
+        place.Argument(0);
+        place.Op(0x9B, 0x2A);
+
+        Top(take);
+        take.Label("again");
+        take.Load(1);
+        take.Op(0x19, 0x59); // ldc.i4.3, sub
+        take.Store(1);
+        Slot(take, 1);
+        take.Op(0x97, 0x69); // ldelem.i, conv.i4
+        take.Argument(0);
+        take.Jump(0x40, "again"); // bne.un
+        take.Load(0);
+        take.Op(0x16);
+        take.Load(1);
+        take.Op(0xD3, 0x9B);
+        Slot(take, 2);
+        take.Op(0x97, 0x69, 0x2A);
+
+        Top(taken);
+        Slot(taken, 3);
+        taken.Op(0x97, 0x2A);
+        return (AddHelper("Lend", [0x00, 2, 0x01, 0x08, 0x08], lend, 0, array, number), AddHelper("LendPlace", [0x00, 1, 0x01, 0x18], place, 0, array, number),
+            AddHelper("Take", [0x00, 1, 0x08, 0x08], take, 0, array, number), AddHelper("TakePlace", [0x00, 0, 0x18], taken, 0, array, number));
+
+        // 지역 변수 0은 배열, 1은 쌓은 것의 끝
+        void Top(Il code)
+        {
+            code.Token(0x7E, lent);
+            code.Store(0);
+            code.Load(0);
+            code.Op(0x16, 0x97, 0x69); // ldc.i4.0, ldelem.i, conv.i4
+            code.Store(1);
+        }
+
+        static void Slot(Il code, int after)
+        {
+            code.Load(0);
+            code.Load(1);
+            code.Number(after);
+            code.Op(0x58); // add
+        }
+    }
+
+    /// <summary>
+    /// 제네릭 클래스의 인스턴스 메서드가 부를 밖의 메서드의 자리를 찾는 메서드: nint Find(object 자신, int 원래 메서드, int 밖의 메서드). 둘은 메서드의 토큰이다. 런타임은 형식 인자가 참조인 것들의 코드를 하나로 쓰므로,
+    /// 이름으로 부르면 그 코드가 형식 인자를 찾아야 하고 자신을 프레임에 더 적어 둔다. 원래 코드는 그러지 않는다. 그래서 자신의 형식에서 여기서 찾고, 찾은 것은 그 형식이 살아 있는 동안 담아 둔다.
+    /// </summary>
+    int AddSearch(int self, Func<byte[], int> field)
+    {
+        int type = CoreTypeRef("System", "Type"), module = CoreTypeRef("System.Reflection", "Module"), method = CoreTypeRef("System.Reflection", "MethodBase"), info = CoreTypeRef("System.Reflection", "MethodInfo");
+        int handle = CoreTypeRef("System", "RuntimeMethodHandle");
+        byte[] ofType = [0x12, .. StubBody.Coded(type)], ofModule = [0x12, .. StubBody.Coded(module)], ofMethod = [0x12, .. StubBody.Coded(method)], ofInfo = [0x12, .. StubBody.Coded(info)], ofHandle = [0x11, .. StubBody.Coded(handle)];
+        byte[] ofKnown = [0x15, 0x12, .. StubBody.Coded(CoreTypeRef("System.Collections.Concurrent", "ConcurrentDictionary`2")), 2, 0x08, 0x18];
+        byte[] ofPlaces = [0x15, 0x12, .. StubBody.Coded(CoreTypeRef("System.Runtime.CompilerServices", "ConditionalWeakTable`2")), 2, .. ofType, .. ofKnown];
+        var (kept, known, places) = (TypeSpec(ofPlaces), TypeSpec(ofKnown), field(ofPlaces));
+        var code = new Il();
+        code.Token(0x7E, places); // ldsfld
+        code.Jump(0x3A, "made"); // brtrue
+        code.Token(0x73, MemberRef(kept, ".ctor", [0x20, 0, 0x01])); // newobj
+        code.Token(0x80, places); // stsfld
+        code.Label("made");
+        code.Argument(0);
+        Call(CoreTypeRef("System", "Object"), "GetType", [0x20, 0, .. ofType]);
+        code.Store(0);
+        code.Token(0x7E, places);
+        code.Load(0);
+        Call(kept, "GetOrCreateValue", 0x20, 1, 0x13, 1, 0x13, 0);
+        code.Store(1);
+        code.Load(1);
+        code.Argument(2);
+        code.Op(0x12, 2); // ldloca.s
+        Call(known, "TryGetValue", 0x20, 2, 0x02, 0x13, 0, 0x10, 0x13, 1);
+        code.Jump(0x3A, "found");
+        code.Token(0xD0, self); // ldtoken
+        code.Token(0x28, TypeOfHandle());
+        Call(type, "get_Module", [0x20, 0, .. ofModule]);
+        code.Store(3);
+        code.Load(3);
+        code.Argument(1);
+        Call(module, "ResolveMethod", [0x20, 1, .. ofMethod, 0x08]);
+        Call(CoreTypeRef("System.Reflection", "MemberInfo"), "get_DeclaringType", [0x20, 0, .. ofType]);
+        code.Store(4);
+        code.Label("again");
+        code.Load(0);
+        Call(type, "get_IsConstructedGenericType", 0x20, 0, 0x02);
+        code.Jump(0x39, "base"); // brfalse
+        code.Load(0);
+        Call(type, "GetGenericTypeDefinition", [0x20, 0, .. ofType]);
+        code.Load(4);
+        code.Jump(0x3B, "same"); // beq
+        code.Label("base");
+        code.Load(0);
+        Call(type, "get_BaseType", [0x20, 0, .. ofType]);
+        code.Store(0);
+        code.Jump(0x38, "again"); // br
+        code.Label("same");
+        code.Load(3);
+        code.Argument(2);
+        Call(module, "ResolveMethod", [0x20, 1, .. ofMethod, 0x08]);
+        code.Token(0x74, info); // castclass
+        code.Load(0);
+        Call(type, "GetGenericArguments", [0x20, 0, 0x1D, .. ofType]);
+        Call(info, "MakeGenericMethod", [0x20, 1, .. ofInfo, 0x1D, .. ofType]);
+        Call(method, "get_MethodHandle", [0x20, 0, .. ofHandle]);
+        code.Store(5);
+        code.Op(0x12, 5);
+        code.Token(0x28, MemberRef(handle, "GetFunctionPointer", [0x20, 0, 0x18]));
+        code.Store(2);
+        code.Load(1);
+        code.Argument(2);
+        code.Load(2);
+        Call(known, "set_Item", 0x20, 2, 0x01, 0x13, 0, 0x13, 1);
+        code.Label("found");
+        code.Load(2);
+        code.Op(0x2A);
+        return AddHelper("Find", [0x00, 3, 0x18, 0x1C, 0x08, 0x08], code, 0, ofType, ofKnown, [0x18], ofModule, ofType, ofHandle);
+
+        void Call(int parent, string name, params byte[] signature) => code.Token(0x6F, MemberRef(parent, name, signature)); // callvirt
+    }
+
+    /// <summary>
+    /// 원래 본문 앞에 갈림을 붙인다. 스위치의 값(<see cref="ResultFormat.SwitchMode"/>)이 0이면 stub, 1이면 원래 본문, 2면 메서드마다 엔진에 묻는다. 원래 본문이 아니면 <see cref="Change"/>가 할 일이고,
+    /// 그것은 <paramref name="outside"/>가 있으면 밖의 메서드에 둔다. JIT는 메서드마다 프레임을 하나만 잡으므로, 여기에 두는 것은 원래 본문만 돌 때도 자리를 차지하고 깊은 재귀가 원래보다 일찍 스택을 넘긴다(#316).
+    /// 그래서 부름만 둔다. 원래 메서드가 받은 인자 말고는 넘기는 것도 없다. <paramref name="depth"/>는 stub이 보통보다 더 쌓을 수 있는 칸 수다.
+    /// JIT는 이 메서드를 부르는 쪽에 넣을 수 있다. 그러면 물을 때의 스택에 이 메서드가 없으므로, 누가 불렀는지 스택에서 보는 엔진은 물어 온 메서드와 견주어야 한다.
+    /// </summary>
+    public void Prepend(MethodDefinitionHandle method, MethodBodyBlock body, byte[] stub, int depth, List<byte[]> locals, byte[] localsBefore, int countBefore, Answer answer, Outside? outside)
     {
         var fields = toggle ??= AddSwitch();
+        var row = MetadataTokens.GetRowNumber(method);
+        var change = new Il();
+        List<byte[]> inside = outside is null ? locals : [];
+        List<(int From, int Length, int Handler, int HandlerLength)> own = [];
+        if (outside is null)
+        {
+            own.Add(Change(change, row, stub, locals, countBefore, answer));
+        }
+        else
+        {
+            if (outside.Place != 0)
+            {
+                change.Op(0xFE);
+                change.Token(0x06, outside.Place); // ldftn
+                change.Token(0x28, fields.LendPlace); // call
+            }
+
+            var called = AddOutside(row, stub, depth, locals, answer, outside);
+            if (outside.Found != 0)
+            {
+                inside.Add([0x18]);
+                change.Argument(0);
+                change.Token(0x20, 6 << 24 | row); // ldc.i4
+                change.Token(0x20, called);
+                change.Token(0x28, fields.Find);
+                change.Store(countBefore);
+            }
+
+            for (var i = 0; i < answer.Arguments; i++) change.Argument(i);
+            if (outside.Found != 0)
+            {
+                change.Load(countBefore);
+                change.Token(0x29, outside.Found); // calli
+            }
+            else
+            {
+                change.Token(0x28, outside.Given.Length == 0 ? called : MethodSpec(called, outside.Given));
+            }
+
+            if (outside.Await != 0) change.Token(0x28, outside.Await);
+            change.Op(0x2A); // ret
+        }
+
+        var changed = change.Done();
         var code = new Il();
-        void Mode(int value, string to)
+        if (fields.Mode != 0)
         {
             code.Op(0xFE, 0x13); // volatile.
             code.Token(0x7E, fields.Mode); // ldsfld
-            code.Number(value);
-            code.Jump(0x3B, to); // beq
+            code.Number(ResultFormat.ModeOriginal);
+            code.Jump(0x3B, "original"); // beq
         }
 
+        code.Number(row);
+        code.Token(0x28, answer.Silent ? fields.OriginalSilent : fields.Original);
+        // 짧은 형태면 JIT가 이 메서드를 부르는 쪽에 넣을지 볼 때 덜 크게 보인다.
+        if (changed.Length <= sbyte.MaxValue) code.Op(0x2D, (byte)changed.Length); // brtrue.s
+        else code.Jump(0x3A, "original"); // brtrue
+        var by = code.Count;
+        code.Op(changed);
+        code.Label("original");
+        code.Op(body.GetILBytes());
+        var types = inside.Count > 0 ? Row(17, [Blob([0x07, .. StubBody.Compressed(countBefore + inside.Count), .. localsBefore, .. inside.SelectMany(static l => l)])])
+            : body.LocalSignature.IsNil ? 0 : MetadataTokens.GetToken(body.LocalSignature);
+        bodies.Add((row, code.Done(), types, Math.Max(8 + answer.Arguments + depth, body.MaxStack), Regions([.. own.Select(r => (r.From + by, r.Length, r.Handler + by, r.HandlerLength))], body, by + changed.Length)));
+    }
+
+    /// <summary>런타임이 한 형식에서 받는 정적 메서드의 수. .NET 11에서 잰 값이고, 하나라도 넘으면 그 형식을 불러오지 못한다.</summary>
+    const int MostMethods = 65_521;
+
+    /// <summary>스위치 형식에 메서드를 더 둘 수 있는가. 그 형식을 불러오지 못하면 제품의 어느 메서드도 돌지 않는다.</summary>
+    public bool HasRoom => rows[6].Count - methods < MostMethods;
+
+    /// <summary>답을 바꾸는 일만 하는 메서드를 더하고 그 토큰을 돌려준다. JIT가 원래 메서드 안으로 다시 넣지 못하게 한다.</summary>
+    int AddOutside(int method, byte[] stub, int depth, List<byte[]> locals, Answer answer, Outside outside)
+    {
+        var code = new Il();
+        var own = Change(code, method, stub, locals, 0, answer);
+        // 한 형식에 이름과 서명이 같은 메서드가 둘 있을 수 없다. 여러 형식의 것이 여기 모이므로 원래 메서드의 행을 붙인다.
+        rows[6].Add([0, (uint)MethodImplAttributes.NoInlining, 0x93, String("<" + outside.Name + ">" + method.ToString(System.Globalization.CultureInfo.InvariantCulture)), Blob(outside.Signature), (uint)rows[8].Count + 1]);
+        var added = 6 << 24 | rows[6].Count;
+        bodies.Add((rows[6].Count, code.Done(), Row(17, [Blob([0x07, .. StubBody.Compressed(locals.Count), .. locals.SelectMany(l => l)])]), 8 + answer.Arguments + depth, Regions([own], null, 0)));
+        foreach (var (index, (row, constraints)) in outside.Generics.Index())
+        {
+            // 메서드의 형식 인자에는 공변과 반공변이 없다.
+            rows[42].Add([(uint)index, rows[42][row - 1][1] & ~3u, Code("TM", added), rows[42][row - 1][3]]);
+            foreach (var constraint in constraints) rows[44].Add([(uint)rows[42].Count, Code("TD", constraint)]);
+        }
+
+        return added;
+    }
+
+    /// <summary>메서드의 서명의 토큰. 자리로 부를 때(calli) 쓴다.</summary>
+    public int Signature(ReadOnlySpan<byte> signature) => Row(17, [Blob(signature)]);
+
+    /// <summary>다른 형식 안에 든 형식을 이 어셈블리의 어디서나 쓸 수 있게 한다. 밖에 둔 메서드도 private한 형식의 답을 만들고 옮겨야 한다. 이름과 서명은 그대로이고, 더 좁아지는 형식은 없다.</summary>
+    public void Open(MetadataReader reader, TypeDefinitionHandle type)
+    {
+        const uint Visibility = 7, Private = 3, Family = 4, Assembly = 5, FamilyAndAssembly = 6, FamilyOrAssembly = 7;
+        for (var at = type; !at.IsNil; at = reader.GetTypeDefinition(at).GetDeclaringType())
+        {
+            var row = rows[2][MetadataTokens.GetRowNumber(at) - 1];
+            row[0] = (row[0] & ~Visibility) | (row[0] & Visibility) switch { Private or FamilyAndAssembly => Assembly, Family => FamilyOrAssembly, var same => same };
+        }
+    }
+
+    /// <summary>
+    /// 할 일대로 답을 바꾼다. 통째로 비우기면 stub이다. 아니면 자신을 한 번 더 불러 원래 본문을 끝까지 돌리고, 돌아온 값을 그대로 주거나 stub의 값으로 바꾼다. 그 안에서 다시 부른 제품 메서드에는 엔진이 원래 본문을
+    /// 준다. 할 일과, 이름으로 부를 수 없는 자신의 자리는 맡겨 둔 것에서 찾는다. 더하는 지역 변수는 <paramref name="first"/>부터의 번호다. 예외를 잡는 영역을 돌려준다.
+    /// </summary>
+    (int From, int Length, int Handler, int HandlerLength) Change(Il code, int method, byte[] stub, List<byte[]> locals, int first, Answer answer)
+    {
+        var fields = toggle!;
         int Local(byte[] type)
         {
             locals.Add(type);
-            return countBefore + locals.Count - 1;
+            return first + locals.Count - 1;
         }
 
-        Mode(ResultFormat.ModeStub, "stub");
-        Mode(ResultFormat.ModeOriginal, "original");
-        var (way, error, other) = (Local([0x08]), Local([0x1C]), answer.Later ? Local([0x1C]) : 0);
-        var isVoid = answer.Returned is [0x01];
-        var result = isVoid ? 0 : Local(answer.Returned);
-        code.Token(0x7E, answer.Silent ? fields.EnterSilent : fields.Enter);
-        code.Token(0x20, MetadataTokens.GetRowNumber(method)); // ldc.i4
-        code.Token(0x6F, fields.Entered); // callvirt
+        var isClosed = answer.Self >> 24 == 17;
+        var (way, place) = (Local([0x08]), isClosed ? Local([0x18]) : 0);
+        code.Number(method);
+        code.Token(0x28, fields.Take); // call
         code.Store(way);
-        code.Load(way);
-        code.Jump(0x39, "original"); // brfalse
+        if (isClosed)
+        {
+            code.Token(0x28, fields.TakePlace);
+            code.Store(place);
+        }
+
         code.Load(way);
         code.Number(ResultFormat.WayBlank);
-        code.Jump(0x3B, "stub");
-
+        code.Jump(0x3B, "stub"); // beq
+        var (error, other) = (Local([0x1C]), answer.Later ? Local([0x1C]) : 0);
+        var isVoid = answer.Returned is [0x01];
+        var result = isVoid ? 0 : Local(answer.Returned);
         List<(int Argument, int Token, int Local)> saves = [];
         foreach (var (argument, token, type) in answer.Saves)
         {
@@ -188,7 +536,16 @@ internal sealed class StubImage
 
         var from = code.Count;
         for (var i = 0; i < answer.Arguments; i++) code.Argument(i);
-        code.Token(0x28, answer.Self); // call
+        if (isClosed)
+        {
+            code.Load(place);
+            code.Token(0x29, answer.Self); // calli
+        }
+        else
+        {
+            code.Token(0x28, answer.Self); // call
+        }
+
         if (answer.Await != 0) code.Token(0x28, answer.Await);
         if (!isVoid) code.Store(result);
         code.Jump(0xDD, "out"); // leave
@@ -196,7 +553,7 @@ internal sealed class StubImage
         code.Store(error);
         code.Jump(0xDD, "out");
         code.Label("out");
-        List<(int From, int Length, int Handler, int HandlerLength)> own = [(from, handler - from, handler, code.Count - handler)];
+        var ended = code.Count;
         code.Token(0x7E, fields.Leave);
         code.Load(way);
         code.Token(0x6F, fields.Left);
@@ -248,12 +605,7 @@ internal sealed class StubImage
 
         code.Label("stub");
         code.Op(stub);
-        code.Label("original");
-        var by = code.Count;
-        code.Op(body.GetILBytes());
-        var count = countBefore + locals.Count;
-        byte[] signature = [0x07, .. StubBody.Compressed(count), .. localsBefore, .. locals.SelectMany(l => l)];
-        bodies.Add((MetadataTokens.GetRowNumber(method), code.Done(), Row(17, [Blob(signature)]), Math.Max(8 + answer.Arguments + depth, body.MaxStack), Regions(own, body, by)));
+        return (from, handler - from, handler, ended - handler);
     }
 
     /// <summary>
@@ -371,14 +723,27 @@ internal sealed class StubImage
 
         public void Label(string name) => labels.Add(name, bytes.Count);
 
-        /// <summary>ldc.i4.0부터 ldc.i4.8까지.</summary>
-        public void Number(int value) => bytes.Add((byte)(0x16 + value));
+        /// <summary>ldc.i4의 가장 짧은 형태.</summary>
+        public void Number(int value)
+        {
+            if (value is >= 0 and <= 8) bytes.Add((byte)(0x16 + value));
+            else if (value is >= sbyte.MinValue and <= sbyte.MaxValue) Op(0x1F, (byte)value);
+            else Token(0x20, value);
+        }
 
-        public void Argument(int at) => Op(0xFE, 0x09, (byte)at, (byte)(at >> 8));
+        public void Argument(int at) => Variable(at, 0x02, 0x0E, 0x09);
 
-        public void Load(int local) => Op(0xFE, 0x0C, (byte)local, (byte)(local >> 8));
+        public void Load(int local) => Variable(local, 0x06, 0x11, 0x0C);
 
-        public void Store(int local) => Op(0xFE, 0x0E, (byte)local, (byte)(local >> 8));
+        public void Store(int local) => Variable(local, 0x0A, 0x13, 0x0E);
+
+        /// <summary>ldarg, ldloc, stloc: 앞의 넷은 1바이트, 255까지는 2바이트, 그 뒤는 4바이트다.</summary>
+        void Variable(int at, byte first, byte near, byte far)
+        {
+            if (at < 4) bytes.Add((byte)(first + at));
+            else if (at <= byte.MaxValue) Op(near, (byte)at);
+            else Op(0xFE, far, (byte)at, (byte)(at >> 8));
+        }
 
         public byte[] Done()
         {
@@ -388,15 +753,16 @@ internal sealed class StubImage
         }
     }
 
-    /// <summary>예외 영역의 표(II.25.4.6). 앞에 붙인 <paramref name="own"/>과, <paramref name="by"/>만큼 밀린 원래 것이다.</summary>
-    byte[] Regions(List<(int From, int Length, int Handler, int HandlerLength)> own, MethodBodyBlock body, int by)
+    /// <summary>예외 영역의 표(II.25.4.6). 앞에 붙인 <paramref name="own"/>과, <paramref name="by"/>만큼 밀린 원래 것이다. 새 메서드에는 원래 것이 없다.</summary>
+    byte[] Regions(List<(int From, int Length, int Handler, int HandlerLength)> own, MethodBodyBlock? body, int by)
     {
-        if (body.ExceptionRegions.Length + own.Count == 0) return [];
+        ImmutableArray<ExceptionRegion> before = body?.ExceptionRegions ?? [];
+        if (before.Length + own.Count == 0) return [];
         var regions = new BlobBuilder();
-        regions.WriteInt32(((body.ExceptionRegions.Length + own.Count) * 24 + 4) << 8 | 0x41);
+        regions.WriteInt32(((before.Length + own.Count) * 24 + 4) << 8 | 0x41);
         foreach (var (from, length, handler, handlerLength) in own)
             foreach (var value in (int[])[0, from, length, handler, handlerLength, CoreTypeRef("System", "Object")]) regions.WriteInt32(value);
-        foreach (var r in body.ExceptionRegions)
+        foreach (var r in before)
         {
             regions.WriteInt32((int)r.Kind);
             regions.WriteInt32(r.TryOffset + by);
@@ -550,8 +916,35 @@ internal sealed class StubImage
         }
     }
 
+    /// <summary>
+    /// 형식 인자의 표는 임자의 차례여야 한다(II.22.20). 더한 메서드의 것은 대개 맨 뒤지만, 메서드보다 형식이 많은 어셈블리에서는 뒤쪽 제네릭 형식의 것보다 앞이다. 그러면 다시 세우고, 형식 인자를 가리키는 표(제약과
+    /// 특성)도 고쳐 세운다. 본문이 형식 인자를 토큰으로 가리키는 일은 없다.
+    /// </summary>
+    void SortGenerics()
+    {
+        const int Attributes = 12, Parameters = 42, Constraints = 44;
+        if (rows[Parameters].Zip(rows[Parameters].Skip(1)).All(static pair => pair.First[2] <= pair.Second[2])) return;
+        var parameters = Sort(Parameters, owner: 2);
+        foreach (var constraint in rows[Constraints]) constraint[0] = parameters[constraint[0]];
+        var constraints = Sort(Constraints, owner: 0);
+        foreach (var attribute in rows[Attributes])
+            attribute[0] = (attribute[0] & 31) switch { 19 => parameters[attribute[0] >> 5] << 5 | 19, 20 => constraints[attribute[0] >> 5] << 5 | 20, _ => attribute[0] };
+        Sort(Attributes, owner: 0);
+    }
+
+    /// <summary>테이블을 <paramref name="owner"/> 열의 차례로 둔다. 임자가 같은 것끼리는 앞의 차례를 지킨다. 행 번호마다 새 행 번호를 준다.</summary>
+    uint[] Sort(int table, int owner)
+    {
+        var sorted = rows[table].Index().OrderBy(row => row.Item[owner]).ToArray();
+        var moved = new uint[sorted.Length + 1];
+        foreach (var (now, (was, _)) in sorted.Index()) moved[was + 1] = (uint)now + 1;
+        rows[table] = [.. sorted.Select(static row => row.Item)];
+        return moved;
+    }
+
     byte[] WriteRows(int strings, int guids, int blobs)
     {
+        SortGenerics();
         var heaps = (strings >= 1 << 16 ? StringHeapFlag : 0) | (guids / 16 >= 1 << 16 ? GuidHeapFlag : 0) | (blobs >= 1 << 16 ? BlobHeapFlag : 0);
         var present = 0UL;
         for (var table = 0; table < TableCount; table++) if (rows[table].Count > 0) present |= 1UL << table;

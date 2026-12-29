@@ -317,9 +317,20 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
     readonly byte[] signature = reader.GetBlobBytes(reader.GetMethodDefinition(handle).Signature);
     readonly List<byte> code = [];
     readonly List<byte[]> locals = [];
+
+    /// <summary>이 형식의 형식 인자들과 그 뒤에 이은 이 메서드의 것들, 앞의 것의 수. 답을 바꾸는 일을 밖에 두면 그 메서드가 둘을 이 차례로 받는다.</summary>
+    readonly GenericParameterHandle[] variables =
+        [.. reader.GetTypeDefinition(reader.GetMethodDefinition(handle).GetDeclaringType()).GetGenericParameters(), .. reader.GetMethodDefinition(handle).GetGenericParameters()];
+
+    readonly int outer = reader.GetTypeDefinition(reader.GetMethodDefinition(handle).GetDeclaringType()).GetGenericParameters().Count;
+
     public PEReader? Pe { get; init; }
-    byte[] localsBefore = [];
-    int countBefore;
+
+    /// <summary>답을 바꾸는 일을 이 메서드 밖에 두는가(<see cref="StubImage.Outside"/>). 그러면 형식을 그 메서드에서 본 대로 적는다.</summary>
+    bool isOutside;
+
+    /// <summary>stub의 지역 변수가 시작하는 번호. 원래 본문과 함께 두면 원래 것의 뒤다.</summary>
+    int first;
 
     /// <summary>빈 배열 하나를 만들며 한꺼번에 쌓는 차원의 수.</summary>
     int depth;
@@ -327,9 +338,9 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
     /// <summary>본문을 바꾼다. negative가 default와 다른 값을 돌려주는 메서드이면 참이다.</summary>
     public bool Write()
     {
-        var body = Pe!.GetMethodBody(reader.GetMethodDefinition(handle).RelativeVirtualAddress);
-        (localsBefore, countBefore) = LocalsOf(reader, body);
-        var async = ((int)reader.GetMethodDefinition(handle).ImplAttributes & 0x2000) != 0;
+        var definition = reader.GetMethodDefinition(handle);
+        var body = Pe!.GetMethodBody(definition.RelativeVirtualAddress);
+        var (localsBefore, countBefore) = LocalsOf(reader, body);
         var at = 1;
         if ((signature[0] & 0x10) != 0) Number(signature, ref at);
         var parameters = Number(signature, ref at);
@@ -337,7 +348,19 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
         List<byte[]> types = [];
         for (var i = 0; i < parameters; i++) types.Add(Type(signature, ref at));
 
-        var definition = reader.GetMethodDefinition(handle);
+        // 런타임이 async를 맡는 메서드의 본문은 작업이 아니라 그 값을 돌려준다. 밖에 둔 메서드는 보통의 것이라 작업을 돌려준다.
+        var awaited = ((int)definition.ImplAttributes & 0x2000) == 0 ? null : Argument(returned, "System.Threading.Tasks", "Task`1") ?? Argument(returned, "System.Threading.Tasks", "ValueTask`1") ?? [Void];
+        var outside = OutsideOf(definition, returned, types, awaited);
+        if (outside is null)
+        {
+            first = countBefore;
+        }
+        else
+        {
+            (isOutside, returned, awaited) = (true, Moved(returned), null);
+            types = [.. types.Select(Moved)];
+        }
+
         foreach (var parameterHandle in definition.GetParameters())
         {
             var parameter = reader.GetParameter(parameterHandle);
@@ -345,12 +368,95 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
             if (types[parameter.SequenceNumber - 1] is [ByRef, .. var target]) Clear(parameter.SequenceNumber - 1 + ((signature[0] & 0x20) != 0 ? 1 : 0), target);
         }
 
-        // 런타임이 async를 맡는 메서드의 본문은 작업이 아니라 그 값을 돌려준다.
-        var value = async ? Argument(returned, "System.Threading.Tasks", "Task`1") ?? Argument(returned, "System.Threading.Tasks", "ValueTask`1") ?? [Void] : returned;
+        var value = awaited ?? returned;
         if (value is not [Void]) Push(value, negative);
         code.Add(0x2A); // ret
-        image.Prepend(handle, body, [.. code], depth, locals, localsBefore, countBefore, AnswerOf(definition, returned, types, async ? value : null));
+        image.Prepend(handle, body, [.. code], depth, locals, localsBefore, countBefore, AnswerOf(definition, returned, types, awaited), outside);
         return IsSigned(returned);
+    }
+
+    /// <summary>
+    /// 답을 바꾸는 일을 맡길 밖의 메서드. 서명과 제약에 나오는 형식을 거기서도 쓸 수 있어야 한다. 제품 자신의 것은 그렇게 만들고(<see cref="StubImage.Open"/>), 다른 어셈블리의 형식 안에 든 보호된 형식처럼 그럴 수 없는 것이
+    /// 있거나 둘 자리가 없으면 null이다. 그때는 이 메서드 안에 둔다. 제약에 쓴 것은 불러올 수도 있어야 한다: 런타임은 형식을 불러올 때 그 안의 제네릭 메서드의 제약까지 불러오므로, 없는 어셈블리의 것이 하나라도
+    /// 밖으로 나가면 스위치 형식을, 그래서 제품 전체를 쓸 수 없다. 서명에 쓴 것은 그 메서드가 불릴 때에야 불러온다.
+    /// </summary>
+    StubImage.Outside? OutsideOf(MethodDefinition definition, byte[] returned, List<byte[]> types, byte[]? awaited)
+    {
+        if (!image.HasRoom) return null;
+        var owner = definition.GetDeclaringType();
+        EntityHandle[][] constraints = [.. variables.Select(v => reader.GetGenericParameter(v).GetConstraints().Select(c => reader.GetGenericParameterConstraint(c).Type).ToArray())];
+        if (!constraints.SelectMany(static c => c).All(c => definitions.IsWhole(reader, c))) return null;
+        HashSet<EntityHandle> named = [owner, .. types.Prepend(returned).SelectMany(NamedIn), .. constraints.SelectMany(static c => c).SelectMany(c => c.Kind == HandleKind.TypeSpecification ? NamedIn(Specified(c)) : [c])];
+        if (!named.All(type => type.Kind == HandleKind.TypeDefinition || (type.Kind == HandleKind.TypeReference && definitions.IsOpen(reader, (TypeReferenceHandle)type)))) return null;
+        foreach (var type in named)
+            if (type.Kind == HandleKind.TypeDefinition) image.Open(reader, (TypeDefinitionHandle)type);
+
+        var self = Itself(reader, owner, outer, MethodVariable);
+        // 구조체의 메서드가 받는 자신은 그것이 놓인 자리다.
+        byte[] own = (signature[0] & 0x20) == 0 ? [] : self.AsSpan(self[0] == GenericInstance ? 1 : 0)[0] == ValueType ? [ByRef, .. self] : self;
+        byte[] count = variables.Length == 0 ? [] : Compressed(variables.Length);
+        byte[] signed = [(byte)(count.Length == 0 ? 0x00 : 0x10), .. count, .. Compressed(types.Count + (own.Length == 0 ? 0 : 1)), .. Moved(returned), .. own, .. types.SelectMany(Moved)];
+        byte[] given = count.Length == 0 ? [] : [0x0A, .. count, .. Enumerable.Range(0, variables.Length).SelectMany(i => (byte[])(i < outer ? [TypeVariable, .. Compressed(i)] : [MethodVariable, .. Compressed(i - outer)]))];
+        return new(reader.GetString(definition.Name), signed, [.. variables.Zip(constraints, (v, c) => (MetadataTokens.GetRowNumber(v), c.Select(Constraint).ToArray()))], given,
+            IsOpen(definition) ? 0 : SelfOf(definition), IsShelved(own) ? image.Signature([0x00, .. Compressed(types.Count + 1), .. returned, .. Itself(reader, owner, outer), .. types.SelectMany(static t => t)]) : 0,
+            awaited is null ? 0 : AwaitOf(returned, awaited));
+
+        // 제네릭 클래스의 인스턴스 메서드이고 자신은 제네릭이 아니다.
+        bool IsShelved(byte[] own) => own is [GenericInstance, Class, ..] && variables.Length == outer && (reader.GetTypeDefinition(owner).Attributes & TypeAttributes.Interface) == 0;
+
+        byte[] Specified(EntityHandle type) => reader.GetBlobBytes(reader.GetTypeSpecification((TypeSpecificationHandle)type).Signature);
+
+        int Constraint(EntityHandle type) => type.Kind == HandleKind.TypeSpecification ? image.TypeSpec(Moved(Specified(type))) : MetadataTokens.GetToken(type);
+    }
+
+    /// <summary>서명 안에 이름으로 나오는 형식들.</summary>
+    internal static List<EntityHandle> NamedIn(byte[] type)
+    {
+        List<EntityHandle> named = [];
+        var at = 0;
+        Skip(type, ref at, (from, _) =>
+        {
+            if (type[from] is Class or ValueType) named.Add(Named(type.AsSpan(from + 1)));
+        });
+        return named;
+    }
+
+    /// <summary>
+    /// 형식 밖에서도 이름으로 부를 수 있는 메서드인가. 런타임은 닫힌 메서드를 밖에서 부르는 것도, 그 자리를 이름으로 얻는 것도 막는다. 안에서 얻은 자리를 부르는 것은 막지 않는다.
+    /// </summary>
+    static bool IsOpen(MethodDefinition method) => (method.Attributes & MethodAttributes.MemberAccessMask) is MethodAttributes.Public or MethodAttributes.Assembly or MethodAttributes.FamORAssem;
+
+    /// <summary>이 메서드 자신의 토큰. <paramref name="moved"/>면 밖의 메서드에서 본 것이다.</summary>
+    int SelfOf(MethodDefinition definition, bool moved = false)
+    {
+        var self = MetadataTokens.GetToken(handle);
+        if (outer > 0) self = image.MemberRef(image.TypeSpec(Itself(reader, definition.GetDeclaringType(), outer, moved ? MethodVariable : TypeVariable)), reader.GetString(definition.Name), signature);
+        return variables.Length == outer ? self : image.MethodSpec(self, [0x0A, .. Variables(MethodVariable, variables.Length - outer, moved ? outer : 0)]);
+    }
+
+    /// <summary>밖의 메서드에서 본 같은 형식: 이 형식의 형식 인자가 그 메서드의 앞쪽 것이고, 이 메서드의 것이 그 뒤다.</summary>
+    byte[] Moved(byte[] type)
+    {
+        if (variables.Length == 0) return type;
+        List<byte> moved = [];
+        var (at, copied) = (0, 0);
+        Skip(type, ref at, (from, to) =>
+        {
+            if (type[from] is not (TypeVariable or MethodVariable)) return;
+            var number = from + 1;
+            moved.AddRange(type[copied..from]);
+            moved.AddRange([MethodVariable, .. Compressed(Number(type, ref number) + (type[from] == MethodVariable ? outer : 0))]);
+            copied = to;
+        });
+        return [.. moved, .. type[copied..]];
+    }
+
+    /// <summary>런타임이 async를 맡는 메서드가 작업 <paramref name="returned"/>를 기다려 그 값 <paramref name="awaited"/>를 얻는 메서드의 토큰: AsyncHelpers.Await</summary>
+    int AwaitOf(byte[] returned, byte[] awaited)
+    {
+        var helpers = Framework("System.Runtime.CompilerServices", "AsyncHelpers");
+        return awaited is [Void] ? image.MemberRef(helpers, "Await", [0x00, 0x01, Void, .. returned])
+            : image.MethodSpec(image.MemberRef(helpers, "Await", [0x10, 0x01, 0x01, MethodVariable, 0x00, .. returned[..^awaited.Length], MethodVariable, 0x00]), [0x0A, 0x01, .. awaited]);
     }
 
     /// <summary>지역 변수들의 서명과 그 수.</summary>
@@ -374,39 +480,29 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
         return type[0] is Class or ValueType or GenericInstance ? EngineStubs.NameOf(reader, Named(type.AsSpan(type[0] == GenericInstance ? 2 : 1))) : "";
     }
 
-    static byte[] Variables(byte kind, int count) => [.. Compressed(count), .. Enumerable.Range(0, count).SelectMany(i => (byte[])[kind, .. Compressed(i)])];
+    static byte[] Variables(byte kind, int count, int from = 0) => [.. Compressed(count), .. Enumerable.Range(from, count).SelectMany(i => (byte[])[kind, .. Compressed(i)])];
 
-    /// <summary>제네릭 형식이 자기 안에서 자신을 가리키는 서명: 형식 인자가 제 형식 변수다.</summary>
-    internal static byte[] Itself(MetadataReader reader, TypeDefinitionHandle handle, int arguments)
+    /// <summary>형식이 자기 안에서 자신을 가리키는 서명. 제네릭이면 형식 인자가 제 형식 변수이고, 밖의 메서드에서는 그 메서드의 것(<paramref name="kind"/>)이다.</summary>
+    internal static byte[] Itself(MetadataReader reader, TypeDefinitionHandle handle, int arguments, byte kind = TypeVariable)
     {
         var type = reader.GetTypeDefinition(handle);
         var value = !type.BaseType.IsNil && EngineStubs.NameOf(reader, type.BaseType).EndsWith("!System.ValueType", StringComparison.Ordinal);
-        return [GenericInstance, value ? ValueType : Class, .. Compressed(MetadataTokens.GetRowNumber(handle) << 2), .. Variables(TypeVariable, arguments)];
+        byte[] self = [value ? ValueType : Class, .. Compressed(MetadataTokens.GetRowNumber(handle) << 2)];
+        return arguments == 0 ? self : [GenericInstance, .. self, .. Variables(kind, arguments)];
     }
 
     /// <summary>답만 바꿀 때 쓸 것. 인터페이스의 정적 가상 메서드도 본문이 있으면 constrained 없이 자신을 부를 수 있다: 런타임은 추상인 것만 막는다.</summary>
     StubImage.Answer AnswerOf(MethodDefinition definition, byte[] returned, List<byte[]> types, byte[]? awaited)
     {
-        var owner = reader.GetTypeDefinition(definition.GetDeclaringType());
-        var self = MetadataTokens.GetToken(handle);
-        if (owner.GetGenericParameters().Count is > 0 and var outer)
-            self = image.MemberRef(image.TypeSpec(Itself(reader, definition.GetDeclaringType(), outer)), reader.GetString(definition.Name), signature);
-
-        if (definition.GetGenericParameters().Count is > 0 and var inner) self = image.MethodSpec(self, [0x0A, .. Variables(MethodVariable, inner)]);
+        var self = isOutside && !IsOpen(definition) ? image.Signature([(byte)(signature[0] & 0x20), .. Compressed(types.Count), .. returned, .. types.SelectMany(static t => t)]) : SelfOf(definition, isOutside);
         var instance = (signature[0] & 0x20) != 0 ? 1 : 0;
         // out은 stub의 값이 지우고, in은 아무도 바꾸지 않는다. 둘 다 적은 것([In, Out] ref)은 보통의 ref다. 로컬 함수가 바깥 변수에 남긴 것은 답이 아니라 한 일이므로 되돌리지 않는다.
         HashSet<int> fixed_ = [.. definition.GetParameters().Select(reader.GetParameter).Where(p => (p.Attributes & (ParameterAttributes.In | ParameterAttributes.Out)) is ParameterAttributes.In or ParameterAttributes.Out).Select(p => p.SequenceNumber - 1)];
         List<(int, int, byte[])> saves = [.. types.Index().Where(t => t.Item is [ByRef, .. var place] && !fixed_.Contains(t.Index) && !IsClosure(place)).Select(t => (t.Index + instance, TokenOf(t.Item[1..]), t.Item[1..]))];
         var later = IsNamed(returned, "System.Threading.Tasks", "Task") || IsNamed(returned, "System.Threading.Tasks", "ValueTask")
             || Argument(returned, "System.Threading.Tasks", "Task`1") is not null || Argument(returned, "System.Threading.Tasks", "ValueTask`1") is not null;
-        if (awaited is not null)
-        {
-            // 런타임이 맡는 async의 본문은 값을 돌려준다. 자신이 돌려준 작업을 여기서 기다린다: AsyncHelpers.Await
-            var helpers = Framework("System.Runtime.CompilerServices", "AsyncHelpers");
-            var wait = awaited is [Void] ? image.MemberRef(helpers, "Await", [0x00, 0x01, Void, .. returned])
-                : image.MethodSpec(image.MemberRef(helpers, "Await", [0x10, 0x01, 0x01, MethodVariable, 0x00, .. returned[..^awaited.Length], MethodVariable, 0x00]), [0x0A, 0x01, .. awaited]);
-            return new(self, types.Count + instance, awaited, 0, false, saves, wait, awaited is [Void]);
-        }
+        // 런타임이 맡는 async의 본문은 값을 돌려준다. 자신이 돌려준 작업을 여기서 기다린다.
+        if (awaited is not null) return new(self, types.Count + instance, awaited, 0, false, saves, AwaitOf(returned, awaited), awaited is [Void]);
 
         return new(self, types.Count + instance, returned, later ? TokenOf(returned) : 0, later, saves,
             Silent: returned is [Void] || IsNamed(returned, "System.Threading.Tasks", "Task") || IsNamed(returned, "System.Threading.Tasks", "ValueTask"));
@@ -485,9 +581,8 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
         if (type[0] is TypeVariable or MethodVariable)
         {
             var number = 1;
-            var method = reader.GetMethodDefinition(handle);
-            var parameters = type[0] == MethodVariable ? method.GetGenericParameters() : reader.GetTypeDefinition(method.GetDeclaringType()).GetGenericParameters();
-            return (reader.GetGenericParameter(parameters[Number(type, ref number)]).Attributes & GenericParameterAttributes.AllowByRefLike) != 0;
+            var variable = variables[Number(type, ref number) + (type[0] == MethodVariable && !isOutside ? outer : 0)];
+            return (reader.GetGenericParameter(variable).Attributes & GenericParameterAttributes.AllowByRefLike) != 0;
         }
 
         var at = type[0] == GenericInstance ? 1 : 0;
@@ -714,7 +809,7 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
             locals.Add(type);
         }
 
-        code.AddRange([0xFE, 0x0C, (byte)(local + countBefore), (byte)((local + countBefore) >> 8)]); // ldloc
+        code.AddRange([0xFE, 0x0C, (byte)(local + first), (byte)((local + first) >> 8)]); // ldloc
     }
 
     void Emit(ReadOnlySpan<byte> operation, int token)
@@ -781,34 +876,38 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
         return blob[start..at];
     }
 
-    internal static void Skip(byte[] blob, ref int at)
+    /// <summary>형식 하나를 지나간다. <paramref name="seen"/>은 그 안의 이름 있는 형식과 형식 변수마다, 종류의 바이트부터 끝까지의 자리를 받는다.</summary>
+    internal static void Skip(byte[] blob, ref int at, Action<int, int>? seen = null)
     {
+        var from = at;
         switch (blob[at++])
         {
             case Class or ValueType or TypeVariable or MethodVariable:
                 Number(blob, ref at);
+                seen?.Invoke(from, at);
                 break;
             case RequiredModifier or OptionalModifier:
                 Number(blob, ref at);
-                Skip(blob, ref at);
+                Skip(blob, ref at, seen);
                 break;
             case ByRef or 0x0F or 0x1D or 0x45: // ref, 포인터, 배열, pinned
-                Skip(blob, ref at);
+                Skip(blob, ref at, seen);
                 break;
             case 0x14: // 다차원 배열: 형식, 차원, 크기들, 하한들
-                Skip(blob, ref at);
+                Skip(blob, ref at, seen);
                 Number(blob, ref at);
                 for (var list = 0; list < 2; list++)
                     for (var left = Number(blob, ref at); left > 0; left--) Number(blob, ref at);
                 break;
             case GenericInstance:
-                at++;
+                from = at++;
                 Number(blob, ref at);
-                for (var left = Number(blob, ref at); left > 0; left--) Skip(blob, ref at);
+                seen?.Invoke(from, at);
+                for (var left = Number(blob, ref at); left > 0; left--) Skip(blob, ref at, seen);
                 break;
             case 0x1B: // 함수 포인터: 메서드 서명
                 if ((blob[at++] & 0x10) != 0) Number(blob, ref at);
-                for (var left = Number(blob, ref at) + 1; left > 0; left--) Skip(blob, ref at);
+                for (var left = Number(blob, ref at) + 1; left > 0; left--) Skip(blob, ref at, seen);
                 break;
         }
     }
