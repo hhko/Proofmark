@@ -49,7 +49,7 @@ public sealed class ReflectedCallTests
         }
 
         // 데이터베이스의 연결. 정말 잇지는 않는다.
-        public sealed class Wire : DbConnection
+        public class Wire : DbConnection
         {
             [System.Diagnostics.CodeAnalysis.AllowNull] public override string ConnectionString { get => ""; set { } }
             public override string DataSource => "unit.invalid";
@@ -62,6 +62,13 @@ public sealed class ReflectedCallTests
             protected override DbTransaction BeginDbTransaction(IsolationLevel level) => throw new NotSupportedException();
             protected override DbCommand CreateDbCommand() => throw new NotSupportedException();
         }
+
+        // 정말 잇는 연결. 드라이버처럼 Open이 소켓을 연다. 이 컴퓨터의 1번 포트에는 아무것도 없다.
+        public sealed class Dialed : Wire { public override void Open() { using var dialed = new System.Net.Sockets.TcpClient(); dialed.Connect("127.0.0.1", 1); } }
+
+        // 무엇을 여는지 모르고 여는 코드.
+        static class Opener { public static string Open<T>(T connection) where T : IDbConnection { connection.Open(); return "opened"; } }
+        static class OpenerOf<T> where T : IDbConnection { public static string Open(T connection) { connection.Open(); return "opened"; } }
 
         // 연결을 흉내 낸 객체. 흉내 내는 라이브러리들처럼 형식을 실행 중에 만든다.
         public class Fake : DispatchProxy
@@ -139,6 +146,9 @@ public sealed class ReflectedCallTests
                 Say("direct open of a fake", _ => { Fake.New().Open(); return "opened"; }, null);
                 Say("reflected open of a fake", _ => typeof(IDbConnection).GetMethod("Open")!.Invoke(Fake.New(), null) ?? "opened", null);
                 Say("named open of a fake", _ => typeof(IDbConnection).InvokeMember("Open", BindingFlags.Public | BindingFlags.Instance | BindingFlags.InvokeMethod, null, Fake.New(), null) ?? "opened", null);
+                Say("open by a generic method", _ => Opener.Open(new Dialed()), null);
+                Say("open by a generic type", _ => OpenerOf<Dialed>.Open(new Dialed()), null);
+                Say("open of a fake by a generic method", _ => Opener.Open(Fake.New()), null);
                 Say("direct load", _ => Assembly.Load(Image()).GetName().Name, null);
                 Say("reflected load", _ => ((Assembly)typeof(Assembly).GetMethod("Load", [typeof(byte[])])!.Invoke(null, [Image()])!).GetName().Name, null);
                 Say("reflected load of a stream", _ => ((Assembly)typeof(AssemblyLoadContext).GetMethod("LoadFromStream", [typeof(Stream)])!.Invoke(new AssemblyLoadContext("Another"), [new MemoryStream(Image())])!).GetName().Name, null);
@@ -624,8 +634,19 @@ public sealed class ReflectedCallTests
         else Assert.AreEqual(("opened [real]", ""), (answer, seen));
     }
 
+    /// <summary>형식 인자로 받은 것은 구조체일 수도 있어, 여는 자리에서는 무엇을 여는지 알리지 못한다. 그래도 드라이버가 소켓을 여는 자리에서 막힌다(#315).</summary>
+    [TestMethod]
+    [DataRow("open by a generic method")]
+    [DataRow("open by a generic type")]
+    public void Connection_taken_as_a_type_parameter_is_not_opened(string call)
+    {
+        Assert.Contains("SocketException", Plain.Value.Of(call).Answer);
+        AssertStopped("127.0.0.1:1", Watched.Value.Of(call).Answer);
+    }
+
     /// <summary>흉내 낸 연결은 아무 데도 잇지 않으므로 막지 않는다.</summary>
     [TestMethod]
+    [DataRow("open of a fake by a generic method")]
     [DataRow("direct open of a fake")]
     [DataRow("reflected open of a fake")]
     [DataRow("named open of a fake")]

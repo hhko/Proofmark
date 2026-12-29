@@ -440,6 +440,7 @@ public sealed partial class OutsideGuardTests
                         ["work", var work] => Again(() => Work(args[0], work.Split(' ')[0], work.Split(' ')[1])),
                         ["net", var name] => Again(() => Named(net, name)),
                         ["do", var name] => Again(() => Named(extras, name)),
+                        ["folder", var index] => Again(() => WriteIn(JsonSerializer.Deserialize<string>(File.ReadAllLines(Path.Combine(args[0], "folders"))[int.Parse(index)])!)),
                         [_, var told] => Again(() => Tell(told)),
                         _ => ("", ""),
                     };
@@ -448,6 +449,8 @@ public sealed partial class OutsideGuardTests
 
                 return 0;
             }
+
+            static string WriteIn(string folder) { Wrapped.Write(Path.Combine(folder, "file"), "mine"); return "went on"; }
 
             static string Named(object one, string method) => (string)one.GetType().GetMethod(method)!.Invoke(one, BindingFlags.DoNotWrapExceptions, null, null, null)!;
 
@@ -733,6 +736,8 @@ public sealed partial class OutsideGuardTests
             // 이 명령 전부터 있던 것들. 앞 명령이 남긴 것도 오래됐다.
             foreach (var kind in kinds.Where(static kind => kind is not ("born" or "temporary"))) Fill(kind, hasFile: kind is not ("written" or "allowed/written" or "blank"));
             foreach (var file in (string[])["old/kept", "old/db", "old/torn.db-wal", "handed/kept", "handed/deep/leaf"]) File.WriteAllText(At(file), "real");
+            foreach (var row in Suggestions) File.WriteAllText(Path.Combine(Directory.CreateDirectory(At("odd/" + row.Folder)).FullName, "file"), "real");
+            File.WriteAllLines(At("folders"), Suggestions.Select(row => JsonSerializer.Serialize(At("odd/" + row.Folder))));
             if (CanLink.Value)
                 foreach (var kind in kinds) File.CreateSymbolicLink(At($"links/{kind.Replace('/', '-')}-file"), At(kind + "/LinkReadOld/file"));
             Thread.Sleep(30);
@@ -919,6 +924,27 @@ public sealed partial class OutsideGuardTests
             }
         }
     }
+
+    /// <summary>
+    /// 폴더의 이름과, 거기의 파일을 고치지 못하게 막을 때 권하는 글(#315). 테스트 프로젝트의 파일에 그대로 붙여 쓰는 글이므로, XML과 MSBuild가 달리 읽는 글자는 바꿔 적는다. 적을 방법이 없는 이름이면 권하지 않는다.
+    /// </summary>
+    static readonly (string Folder, string? Suggested)[] Suggestions =
+    [
+        ("a %41 & $(OS) @(x)", "a %2541 &amp; %24(OS) %40(x)"),
+        ("it's", "it's"),
+        // 폴더의 목록을 가르는 글자다.
+        ("a;b", null),
+        .. OperatingSystem.IsWindows() ? ((string, string?)[])[] :
+        [
+            ("<a> \"b\" *.?", "&lt;a&gt; \"b\" %2A.%3F"),
+            // MSBuild는 앞뒤의 빈칸을 떼고 \를 /로 바꾼다.
+            ("a ", null),
+            ("a\\b", null),
+            ("a\tb", null),
+        ],
+    ];
+
+    static string SuggestionOf(string folder) => Alone.Value.Of($"folder {Array.FindIndex(Suggestions, row => row.Folder == folder)}").Answer;
 
     /// <summary>폴더와 상관없는 일의 답. <see cref="Program"/>의 Extras에 같은 이름의 메서드가 있다.</summary>
     static IEnumerable<(string Name, string Answer)> Extras =>
@@ -1138,7 +1164,7 @@ public sealed partial class OutsideGuardTests
     static readonly Lazy<World>
         Guarded = new(static () => new(["copy", "temporary", "old", "written", "born", "changed", "left", "allowed", "allowed/written"], [])),
         Plain = new(static () => new(["full", "blank"], [.. Nets.Select(static net => "net " + net.Name), .. Unseen.Select(static unseen => "net " + unseen.Name)], isStub: false)),
-        Alone = new(static () => new([], [.. Nets.Select(static net => "net " + net.Name), .. Extras.Select(static extra => "do " + extra.Name), "do ReadUnseen", "do Message", .. Lines(Outsides), .. Lines(Databases), .. Refusable.Select(static told => "tell " + told), "tell see=s:@/copy/late", "tell see=s:@/copy/plugin.dll"])),
+        Alone = new(static () => new([], [.. Nets.Select(static net => "net " + net.Name), .. Extras.Select(static extra => "do " + extra.Name), "do ReadUnseen", "do Message", .. Suggestions.Select(static (_, index) => $"folder {index}"), .. Lines(Outsides), .. Lines(Databases), .. Refusable.Select(static told => "tell " + told), "tell see=s:@/copy/late", "tell see=s:@/copy/plugin.dll"])),
         Named = new(static () => new([], Lines(NamedServers), hosts: "named.invalid;ported.invalid:5432")),
         Addressed = new(static () => new([], [.. Lines(AddressedServers), "net DriverConnect", "net FixedPort"], hosts: "192.0.2.7;192.0.2.8:5432;[2001:db8::7]:5432;localhost:OTHERS;localhost:FREE")),
         Hidden = new(static () => new(["left"], ["do ReadUnseen"], hides: true)),
@@ -1325,6 +1351,35 @@ public sealed partial class OutsideGuardTests
     [TestMethod]
     public void Allowed_folder_that_cannot_be_copied_is_not_used() =>
         StringAssert.StartsWith(Broken.Value.Of("tell see=s:@/allowed/none").Answer, "stopped: use allowed, which could not be copied for this run (", StringComparison.Ordinal);
+
+    [TestMethod]
+    [DynamicData(nameof(Suggestions))]
+    public void Suggested_folder_is_written_as_a_project_file_reads_it(string folder, string? suggested) =>
+        Assert.AreEqual($"stopped: change odd/{folder}/file{(suggested is null ? "" : $" [{Folders}odd/{suggested}]")}", SuggestionOf(folder));
+
+    /// <summary>권한 글을 프로젝트 파일에 붙이면 MSBuild가 그 폴더의 이름을 돌려준다. 시작하는 데 시간이 드는 프로그램이라 한 번에 묻는다.</summary>
+    [TestMethod]
+    public void Suggested_folder_reads_back_from_a_project_file()
+    {
+        string[] folders = [.. Suggestions.Where(static row => row.Suggested is not null).Select(static row => row.Folder)];
+        var suggested = folders.Select(static folder => SuggestionOf(folder).Split(Folders, 2) is [_, var rest] ? rest[..^1] : "").Index().ToList();
+        var work = Directory.CreateTempSubdirectory("proofmark-suggested-");
+        try
+        {
+            var project = Path.Combine(work.FullName, "suggested.proj");
+            File.WriteAllText(project, $"<Project><PropertyGroup>{string.Concat(suggested.Select(static one => $"<Folder{one.Index}>{one.Item}</Folder{one.Index}>"))}</PropertyGroup><ItemGroup>{string.Concat(suggested.Select(static one => $"<Read Include=\"{one.Index}\" Folder=\"$(Folder{one.Index})\" />"))}</ItemGroup></Project>");
+            ProcessStartInfo start = new("dotnet", ["msbuild", project, "-nologo", "-getItem:Read"]) { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, StandardOutputEncoding = Encoding.UTF8 };
+            using var process = Process.Start(start)!;
+            var said = process.StandardOutput.ReadToEnd();
+            process.WaitForExit();
+            Assert.AreEqual(0, process.ExitCode, said);
+            Assert.AreEqual(string.Join("\n", folders.Select(static folder => "odd/" + folder)), string.Join("\n", JsonDocument.Parse(said).RootElement.GetProperty("Items").GetProperty("Read").EnumerateArray().Select(static one => one.GetProperty("Folder").GetString())));
+        }
+        finally
+        {
+            work.Delete(recursive: true);
+        }
+    }
 
     /// <summary>감싸지 않은 코드가 언제 원본을 읽는지 모르는 앱에서는, 보낸 것의 원본을 아무도 읽지 못한다. 그래도 이 실행의 답은 같다.</summary>
     [TestMethod]
