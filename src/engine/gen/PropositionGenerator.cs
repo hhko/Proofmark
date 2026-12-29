@@ -205,9 +205,19 @@ public sealed class PropositionGenerator : IIncrementalGenerator
     }
 
     /// <summary>
-    /// 기호를 가리키는 값. 부분 메서드는 정의 쪽 기호로 모은다. 문서 주석 ID는 형식, 이름, 매개변수를 담고 파일 전용 형식도 가른다.
+    /// 기호를 가리키는 값. 부분 메서드는 정의 쪽 기호로 모은다. 문서 주석 ID는 형식, 이름, 매개변수를 담는다. 이름이 같은 두 파일 전용 형식은 그것이 같으므로, 파일마다 다른
+    /// 메타데이터 이름을 앞에 붙인다.
     /// </summary>
-    static string? Key(ISymbol symbol) => symbol.OriginalDefinition.GetDocumentationCommentId();
+    static string? Key(ISymbol symbol) =>
+        symbol.OriginalDefinition.GetDocumentationCommentId() is { } id ? FileLocalType(symbol)?.MetadataName + id : null;
+
+    /// <summary>기호가 든 파일 전용 형식, 없으면 null. 다른 형식 안에는 둘 수 없으므로 가장 바깥 형식만 본다.</summary>
+    internal static INamedTypeSymbol? FileLocalType(ISymbol symbol)
+    {
+        var type = symbol as INamedTypeSymbol ?? symbol.ContainingType;
+        while (type?.ContainingType is { } outer) type = outer;
+        return type is { IsFileLocal: true } ? type : null;
+    }
 
     /// <summary>
     /// 진입점 호출 하나, 아니면 null. 바인딩되지 않은 호출은 컴파일 오류이거나(#84) 다른 생성기의 코드를 쓴 것이다(#205). 후보가 공개 진입점이면(인자나 본문의 이름이 풀리지
