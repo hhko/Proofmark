@@ -1,0 +1,36 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 629,
+  "date": "2026-12-29",
+  "milestone": "0.1.0",
+  "title": "PR에 올리기 전에 Intel Mac에서도 돌린다",
+  "question": "만드는 중인 코드를 Mac에서는 언제 시험할까?",
+  "decision": "PR에 올리기 전에 임시 브랜치에서 Intel Mac으로 돌린다. Apple 칩의 Mac은 PR의 필수 검사에만 쓴다.",
+  "by": "delegated",
+  "topic": "GitHub와 협업",
+  "amends": [
+    619
+  ],
+  "background": "조각 2를 Windows와 Linux에서만 돌려 보고 PR로 올렸다. PR의 검사에서야 Mac에서만 떨어지는 시험 셋이 나왔고, 받기 어려운 Apple 칩의 Mac을 한 번 더 청하게 됐다.",
+  "reason": "Intel Mac은 청하면 몇 초 안에 받는다. 운영 체제가 같아 폴더와 이름, 프로세스에서 생기는 문제는 거기서도 나온다. 칩에 달린 문제는 PR의 검사가 본다.",
+  "options": [
+    {
+      "text": "PR 전에 Intel Mac에서 돌린다",
+      "chosen": true
+    },
+    {
+      "text": "PR의 검사에 맡긴다",
+      "chosen": false,
+      "why": "떨어질 때마다 받기 어려운 컴퓨터를 다시 청한다"
+    },
+    {
+      "text": "Apple 칩의 Mac에서 미리 돌린다",
+      "chosen": false,
+      "why": "PR의 검사가 그만큼 더 기다린다"
+    }
+  ],
+  "issues": [
+    275,
+    310
+  ]
+}

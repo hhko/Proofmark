@@ -1,0 +1,41 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 628,
+  "date": "2026-12-29",
+  "milestone": "0.1.0",
+  "title": "CLI 시험을 Windows와 Linux에서만 나눈다",
+  "question": "새 판정의 시험이 들어오면 CI의 CLI 시험을 여러 작업으로 나눌까?",
+  "decision": "나눈다. Windows와 Linux의 CLI 시험을 묶음마다 다른 작업에서 돌리고, Mac은 지금처럼 한 작업으로 둔다. 필수 검사의 이름은 그대로 두고, 나눈 작업 가운데 하나라도 떨어지면 필수 검사가 떨어지게 한다. 묶음의 수와 시간 제한은 시험을 main에 넣는 PR에서 재어 정한다.",
+  "by": "delegated",
+  "topic": "GitHub와 협업",
+  "related": [
+    611,
+    619
+  ],
+  "background": "새 판정의 시험을 모두 돌리면 Windows의 CI가 30분 제한을 넘었다. 나누지 않은 CLI 시험은 Windows에서 20분 26초, Linux에서 11분 57초가 걸리고, Windows의 다른 단계가 9분 48초다.",
+  "reason": "Windows와 Linux 컴퓨터는 바로 받을 수 있어, 묶음으로 나눈 실행은 6분 안에 끝났다. Mac은 엿새 동안 112번 청해 60번 받지 못했다. 여러 대를 청하면 그만큼 더 자주 기다린다.",
+  "options": [
+    {
+      "text": "Windows와 Linux만 나눈다",
+      "chosen": true
+    },
+    {
+      "text": "시간 제한만 늘린다",
+      "chosen": false,
+      "why": "PR마다 30분 넘게 기다린다"
+    },
+    {
+      "text": "Mac도 나눈다",
+      "chosen": false,
+      "why": "받기 어려운 컴퓨터를 여러 대 청하게 된다"
+    },
+    {
+      "text": "시험을 줄여 맞춘다",
+      "chosen": false,
+      "why": "줄일 수 있는 것을 재어 보니 20초쯤이었다"
+    }
+  ],
+  "issues": [
+    275
+  ]
+}

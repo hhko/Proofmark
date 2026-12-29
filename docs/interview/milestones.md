@@ -451,7 +451,7 @@
 - [Q606](evidence.md#q606) 탐색 모드의 seed를 세션에서 정한다
 - [Q607](evidence.md#q607) 까닭이 여럿이면 그 property를 끝낸 것을 말한다
 - [Q608](evidence.md#q608) 늘 막히는 정적 생성자는 런타임에 맡긴다
-- [Q609](github.md#q609) #294를 지금부터 나눠 병합한다 (일부 바뀜: [Q618](github.md#q618))
+- [Q609](github.md#q609) #294를 지금부터 나눠 병합한다 (일부 바뀜: [Q618](github.md#q618), [Q631](github.md#q631))
 - [Q610](github.md#q610) Mac을 하루 못 받으면 Intel Mac으로 바꾼다
 - [Q611](github.md#q611) 시험 하나가 떨어져도 CI의 남은 단계를 돌린다
 - [Q612](evidence.md#q612) 시간 표는 GitHub의 컴퓨터에서 잰다
@@ -461,7 +461,7 @@
 - [Q616](evidence.md#q616) 두 표에 따라 새 방식으로 계속 만든다
 - [Q617](docs.md#q617) 인터뷰의 결정을 웹에도 싣는다
 - [Q618](github.md#q618) 꺼 둔 조각은 찾은 문제를 남기고 병합한다
-- [Q619](github.md#q619) 만드는 중인 코드는 GitHub에서 나눠 시험한다
+- [Q619](github.md#q619) 만드는 중인 코드는 GitHub에서 나눠 시험한다 (일부 바뀜: [Q629](github.md#q629))
 - [Q620](evidence.md#q620) 바깥에 닿는 호출의 표는 하나다
 - [Q621](evidence.md#q621) 사용자 코드는 늘 제 경로를 본다
 - [Q622](evidence.md#q622) 명령이 받는 설정만 권한다
@@ -470,6 +470,11 @@
 - [Q625](evidence.md#q625) 제품의 Task는 두 실행에서 똑같이 감싼다
 - [Q626](github.md#q626) 같은 실행은 스무 번까지만 다시 청한다
 - [Q627](evidence.md#q627) 덧붙는 틀린 코드는 필요한 property에서만 센다
+- [Q628](github.md#q628) CLI 시험을 Windows와 Linux에서만 나눈다
+- [Q629](github.md#q629) PR에 올리기 전에 Intel Mac에서도 돌린다
+- [Q630](evidence.md#q630) 링크를 보거나 지우는 것은 링크 자신의 일로 본다
+- [Q631](github.md#q631) PostgreSQL 코드를 막는 조각에 함께 넣는다
+- [Q632](evidence.md#q632) 드문 파일 목록 호출을 한계로 두지 않는다
 
 바뀌거나 거둔 결정:
 
