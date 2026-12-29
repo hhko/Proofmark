@@ -776,12 +776,11 @@ internal static class OutsideGuard
     static readonly HashSet<string> Left = [with(OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase)];
 
     /// <summary>그 경로가 앞 명령의 stub이 남긴 것이거나 그 안인가. 그러면 남긴 것을 돌려준다.</summary>
-    public static string? LeftAt(string path)
-    {
-        if (Left.Count == 0) return null;
-        path = Real(path);
-        return Left.FirstOrDefault(left => IsIn(path, left));
-    }
+    public static string? LeftAt(string path) => Left.Count == 0 ? null : LeftHere(Real(path));
+
+    /// <summary><see cref="LeftAt"/>과 같지만, 링크면 가리키는 것이 아니라 링크 자신을 본다.</summary>
+    /// <param name="path">폴더까지는 링크를 푼 경로.</param>
+    public static string? LeftHere(string path) => Left.FirstOrDefault(left => IsIn(path, left));
 
     /// <summary>바로 뒤의 <see cref="ResultFormat.OutsideInvoke"/>가 이름으로 찾을 멤버와 찾는 방법, 형식을 찾을 어셈블리. 감싼 코드가 같은 스레드에서 바로 앞에 넘긴다.</summary>
     [ThreadStatic]
