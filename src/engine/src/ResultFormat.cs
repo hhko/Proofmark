@@ -24,6 +24,31 @@ internal static class ResultFormat
     /// </summary>
     public const string SessionVariable = "PROOFMARK_SESSION";
 
+    /// <summary>
+    /// CLI가 고쳐 쓴 코드가 엔진을 찾는 AppContext의 이름. 제품 어셈블리는 처음 쓰일 때 자기 스위치의 형식(<see cref="SwitchType"/>)을 넘기고(엔진의 BodySwitch), 앱의 정적 생성자는 시작과
+    /// 끝을 알린다(엔진의 Statics).
+    /// </summary>
+    public const string SwitchKey = "Proofmark.Switch", StaticKey = "Proofmark.Static";
+
+    /// <summary>
+    /// 제품 어셈블리마다 CLI가 넣는 스위치의 형식과 그 정적 필드들. Mode가 <see cref="ModeStub"/>이면 모든 메서드가 stub의 값만 돌려주고, <see cref="ModeOriginal"/>이면 원래 본문만 돌고,
+    /// <see cref="ModeAsk"/>면 메서드마다 시작할 때 MethodDef의 행으로 묻는다. Enter는 답이 있는 메서드, EnterSilent는 답이 없는 메서드가 부른다.
+    /// 돌려받는 수는 <see cref="WayOriginal"/>부터 <see cref="WayBlank"/>까지다. Leave와 After는 답만 바꾸는 메서드가 원래 본문을 돌린 뒤에 부른다.
+    /// </summary>
+    public const string SwitchType = "<ProofmarkSwitch>", SwitchMode = "Mode", SwitchEnter = "Enter", SwitchEnterSilent = "EnterSilent", SwitchLeave = "Leave", SwitchAfter = "After";
+
+    /// <inheritdoc cref="SwitchType"/>
+    public const int ModeStub = 0, ModeOriginal = 1, ModeAsk = 2;
+
+    /// <summary>
+    /// 메서드를 한 번 부를 때 할 일. Original은 원래 본문, Kept는 답을 바꾸는 데 드는 일을 모두 하고 원래 답을 주기, Swapped는 원래 본문을 끝까지 돌리고 답만 stub의 값으로 바꾸기, Blank는 본문을 돌리지 않고
+    /// stub의 값을 주기다.
+    /// </summary>
+    public const int WayOriginal = 0, WayKept = 1, WaySwapped = 2, WayBlank = 3;
+
+    /// <summary>원래 본문을 돌리고, 그 안에서 부르는 제품 메서드도 모두 원래 본문을 돌리기. 제품 메서드가 하는 일은 <see cref="WayKept"/>과 같다.</summary>
+    public const int WayWhole = 4;
+
     /// <summary>property 하나의 결과 파일 이름 꼬리.</summary>
     public const string ResultSuffix = ".result.json";
 
