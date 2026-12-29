@@ -613,16 +613,24 @@ public sealed class EngineStubMembersTests
     // ---- await가 쓰는 멤버 ----
 
     /// <summary>
-    /// await와 foreach가 스스로 쓰는 도구 가운데 빈 것이 없는 것은 원래대로다. 비운 것을 쓰면 단언 앞에서 예외가 나거나, 기다리는 쪽이 끝내 깨어나지 않는다.
+    /// 틀리게 한 메서드의 이름이 <paramref name="wrong"/>이다. <paramref name="free"/>는 await가 스스로 부르는 멤버라, 그대로 두든 고치든 기다림이 끝나기만 하면 된다. 끝나는지는 돌려서 본다(<see cref="EngineStubValuesTests"/>의 await하는 답).
+    /// </summary>
+    static void AssertWrong(byte[] product, byte[] stub, string label, string[] wrong, string[] free)
+    {
+        var changed = StubbedProduct.Bodies(product).Zip(StubbedProduct.Bodies(stub)).Where(pair => !pair.First.Code.AsSpan().SequenceEqual(pair.Second.Code)).Select(pair => pair.First.Name).Except(free);
+        Assert.AreEqual(string.Join('\n', wrong.Order(StringComparer.Ordinal)), string.Join('\n', changed.Order(StringComparer.Ordinal)), $"{label}: the changed methods.");
+    }
+
+    /// <summary>
+    /// await와 foreach가 쓰는 도구를 돌려주는 메서드도 여느 메서드처럼 틀린다. 그대로 두면 아무 테스트도 그 답을 보지 않는다는 사실을 알릴 수 없다.
     /// <list type="bullet">
-    /// <item>.NET의 await 도구(<c>TaskAwaiter</c>, <c>ConfigureAwait</c>의 답과 그 안쪽 도구 등)와 <c>Regex.ValueMatchEnumerator</c>를 돌려주는 메서드. .NET 11의 공개 형식을 훑어 모두 넣었다. WPF의 것(<c>DispatcherPriorityAwaitable</c>)은 이 시험이 참조할 수 없어 없다.</item>
-    /// <item><c>GetAwaiter</c>라는 이름의 메서드. 무엇을 돌려주든 그렇다.</item>
-    /// <item><c>INotifyCompletion</c>을 구현하는 제품의 형식에서 <c>IsCompleted</c>, <c>OnCompleted</c>, <c>UnsafeOnCompleted</c>. 물려받은 것과 명시적으로 구현한 것도 같다. 값을 주는 <c>GetResult</c>는 틀린다.</item>
+    /// <item>.NET의 await 도구(<c>TaskAwaiter</c>, <c>ConfigureAwait</c>의 답과 그 안쪽 도구 등)와 <c>Regex.ValueMatchEnumerator</c>, <c>Regex.ValueSplitEnumerator</c>. .NET 11의 공개 형식을 훑어 모두 넣었다. WPF의 것(<c>DispatcherPriorityAwaitable</c>)은 이 시험이 참조할 수 없어 없다.</item>
+    /// <item><c>INotifyCompletion</c>을 구현하는 제품의 형식에서 값을 주는 <c>GetResult</c>. 물려받은 것과 명시적으로 구현한 것도 같다.</item>
+    /// <item>이름만 같은 것(<c>IObserver&lt;T&gt;.OnCompleted</c>, 주문의 <c>IsCompleted</c>).</item>
     /// </list>
-    /// 이름만 같은 것(<c>IObserver&lt;T&gt;.OnCompleted</c>, 주문의 <c>IsCompleted</c>)은 여느 메서드처럼 틀린다.
     /// </summary>
     [TestMethod]
-    public void Members_that_await_uses_stay()
+    public void Await_tools_and_shared_names_are_wrong()
     {
         var product = StubbedProduct.Compile("Awaited", """
             namespace Shop;
@@ -651,6 +659,7 @@ public sealed class EngineStubMembersTests
                 public static ConfiguredCancelableAsyncEnumerable<int>.Enumerator InsideEach(IAsyncEnumerable<int> items) => items.ConfigureAwait(false).GetAsyncEnumerator();
                 public static YieldAwaitable.YieldAwaiter InsideTurn() => Task.Yield().GetAwaiter();
                 public static Regex.ValueMatchEnumerator Words(string text) => Regex.EnumerateMatches(text, "[a-z]");
+                public static Regex.ValueSplitEnumerator Parts(string text) => Regex.EnumerateSplits(text, ",");
             }
 
             public readonly struct Ticket<T>(Task<T> work) : ICriticalNotifyCompletion
@@ -713,15 +722,22 @@ public sealed class EngineStubMembersTests
 
         CollectionAssert.AreEquivalent((string[])[EngineStubs.Default, EngineStubs.Negative], stubs.Keys.ToArray());
         foreach (var (name, stub) in stubs)
-            StubbedProduct.AssertChanged(product, stub, name, "Ticket`1.GetResult", "Explicit.Shop.IWaiter.GetResult", "Inheriting.GetResult", "Order.get_IsCompleted", "Order.GetResult", "Watcher.OnCompleted", "Watcher.OnError", "Watcher.OnNext");
+            AssertWrong(product, stub, name,
+                wrong:
+                [
+                    .. ((string[])["Wait", "Answer", "WaitQuickly", "AnswerQuickly", "Rest", "Later", "RestQuickly", "LaterQuickly", "Each", "Close", "get_Turn", "InsideRest", "InsideLater", "InsideRestQuickly", "InsideLaterQuickly", "InsideEach", "InsideTurn", "Words", "Parts"]).Select(tool => "Tools." + tool),
+                    "Ticket`1.GetResult", "Explicit.Shop.IWaiter.GetResult", "Inheriting.GetResult", "Order.get_IsCompleted", "Order.GetResult", "Watcher.OnCompleted", "Watcher.OnError", "Watcher.OnNext",
+                ],
+                free:
+                [
+                    "Ticket`1.GetAwaiter", "Ticket`1.get_IsCompleted", "Ticket`1.OnCompleted", "Ticket`1.UnsafeOnCompleted", "Explicit.Shop.IWaiter.get_IsCompleted", "Explicit.System.Runtime.CompilerServices.INotifyCompletion.OnCompleted",
+                    "Inheriting.get_IsCompleted", "Inheriting.OnCompleted", "Orders.GetAwaiter",
+                ]);
     }
 
-    /// <summary>
-    /// ValueTask의 뒤에 서는 제품의 형식(<c>IValueTaskSource&lt;T&gt;</c>)도 그렇다. await가 <c>GetStatus</c>와 <c>OnCompleted</c>를 스스로 부르는데, 답만 바꾸는 부름에서는 원래의 ValueTask가 끝나기를 기다린다. 끝났는지
-    /// 묻는 것에 늘 아니라고 답하고 깨워 줄 것도 받지 않으면 그 기다림이 끝나지 않는다. 값을 주는 <c>GetResult</c>는 틀린다.
-    /// </summary>
+    /// <summary>ValueTask의 뒤에 서는 제품의 형식(<c>IValueTaskSource</c>, <c>IValueTaskSource&lt;T&gt;</c>)에서도 답을 주는 <c>GetResult</c>는 틀린다. 값이 없어도 그렇다: 기다린 일이 실패했는지가 답이다.</summary>
     [TestMethod]
-    public void Members_that_a_value_task_uses_stay()
+    public void Answers_of_a_value_task_source_are_wrong()
     {
         var product = StubbedProduct.Compile("Seats", """
             namespace Shop;
@@ -753,7 +769,12 @@ public sealed class EngineStubMembersTests
 
         CollectionAssert.AreEquivalent((string[])[EngineStubs.Default, EngineStubs.Negative], stubs.Keys.ToArray());
         foreach (var (name, stub) in stubs)
-            StubbedProduct.AssertChanged(product, stub, name, "Seat.GetResult", $"Bell.{Sources}<System.String>.GetResult", $"Bell.{Sources}.GetResult");
+            AssertWrong(product, stub, name,
+                wrong: ["Seat.GetResult", $"Bell.{Sources}<System.String>.GetResult", $"Bell.{Sources}.GetResult"],
+                free:
+                [
+                    "Seat.GetStatus", "Seat.OnCompleted", $"Bell.{Sources}<System.String>.GetStatus", $"Bell.{Sources}.GetStatus", $"Bell.{Sources}<System.String>.OnCompleted", $"Bell.{Sources}.OnCompleted",
+                ]);
     }
 
     // ---- 자신을 다시 부를 수 없는 메서드 ----
