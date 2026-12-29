@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 증거와 판정
 
-결정 134개입니다. [색인으로](README.md)
+결정 135개입니다. [색인으로](README.md)
 
 <a name="q8"></a>
 ## Q8. 요구사항은 EARS 문장과 이름 기반 ID
@@ -3203,6 +3203,7 @@
 **관계**
 
 - 참고한 결정: [Q609](github.md#q609), [Q612](#q612)
+- 이 결정을 참고한 것: [Q636](#q636)
 - 이슈와 PR: [#275](https://github.com/hhko/Proofmark/issues/275), [#239](https://github.com/hhko/Proofmark/issues/239), [#226](https://github.com/hhko/Proofmark/issues/226)
 
 [색인으로](README.md)
@@ -3544,5 +3545,31 @@
 - 참고한 결정: [Q577](#q577)
 - 이슈와 PR: [#246](https://github.com/hhko/Proofmark/issues/246)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q636"></a>
+## Q636. 판정은 새 방식(PR #294)으로 한다
+
+`지금 유효` · 2026-12-29 · 0.1.0 · 메인테이너가 정함
+
+**질문:** 다시 잰 두 표를 보고, "증명됨"을 판정하는 방식을 새 방식으로 정하고 나머지 조각을 꺼 둔 채 하나씩 병합할까?
+
+**결정:** 새 방식(PR #294)으로 진행한다. 판정하는 조각도 꺼 둔 채 하나씩 병합한다. 켜는 것은 마지막 PR이고, 마지막 코드로 두 표를 다시 재어 보인 뒤 따로 승인받는다.
+
+**이유:** 맞는 테스트를 더 많이 증명하면서 더 빠르다. 메모리는 90MB쯤에서 230MB쯤으로 늘고, Kestrel 웹 앱은 느려진다. 알고 있는 틀린 증명됨 넷은 켜기 전에 고친다.
+
+**배경:** 지금 방식(PR #274)은 사용자의 테스트가 끝난 뒤에 틀린 코드마다 앱을 처음부터 다시 돌린다. 새 방식은 테스트가 도는 동안 앱을 미리 띄우고, 한 앱 안에서 틀린 코드와 원래 코드를 번갈아 돌린다. GitHub의 컴퓨터 네 가지에서 앱 23개를 다섯 번씩 쟀다. 지금 방식은 맞는 property 26개를 증명하지 못했고 새 방식은 모두 증명했다. dotnet test 뒤에 더 드는 시간의 가운데 값은 4.8초에서 1.8초(Windows, 코어 4개), 3.2초에서 0.9초(Linux, 코어 4개)로 줄었다. 진짜 서버와 DB에 가는 요청은 늘지 않았다.
+
+**검토한 안**
+
+- **택함:** 새 방식(PR #294)
+- **버림:** 지금 방식(PR #274)
+  - 이유: 맞는 property를 놓치고 더 느리다. 걸린 시간만 보는 약한 property 12개를 잘못 증명한다
+
+**관계**
+
+- 참고한 결정: [Q609](github.md#q609), [Q616](#q616)
+- 이슈와 PR: [#275](https://github.com/hhko/Proofmark/issues/275), [#236](https://github.com/hhko/Proofmark/issues/236)
 
 [색인으로](README.md)
