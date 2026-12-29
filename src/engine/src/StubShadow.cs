@@ -1,4 +1,10 @@
+using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.IO.Enumeration;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Text;
 using System.Text.Json;
 
 namespace Proofmark;
@@ -12,7 +18,8 @@ namespace Proofmark;
 /// <item>테스트 프로젝트가 허락한 폴더(<see cref="StubAllowed"/>): 지금의 내용으로 시작한다. 구현 실행이 만든 파일은 뺀다. CLI가 한 번 베껴 둔 것을 호스트마다, 처음 닿을 때 다시 베낀다.</item>
 /// </list>
 /// CLI의 DiskProbe가 감싼 호출에 넘기는 경로를 바꾼다(<see cref="Redirect"/>). 감싸지 않은 ASP.NET Core에 보낸 것이 든 폴더를 넘기면, 보낸 것만 여기의 것이고 나머지는 원본으로 이어지는
-/// 폴더를 대신 넘긴다(<see cref="Hand"/>).
+/// 폴더를 대신 넘긴다(<see cref="Hand"/>). 사용자의 코드는 보낸 자리를 몰라야 한다: 돌려받은 경로를 제가 넘긴 것과 견주거나 앞부분을 잘라 내는 맞는 코드가 원래대로도 통과하지 못하게 된다. 그래서 호출이 돌려준
+/// 것과 던진 예외에서 보낸 자리를 사용자가 적은 경로로 되돌린다(<see cref="Back"/>).
 /// </summary>
 internal static class StubShadow
 {
@@ -42,6 +49,16 @@ internal static class StubShadow
     [ThreadStatic]
     static List<(object From, object To)>? told;
 
+    /// <summary>이 스레드의 이번 호출에 사용자가 넘긴 경로와, 그 대신 넘긴 것.</summary>
+    [ThreadStatic]
+    static List<(string From, string To)>? sent;
+
+    /// <summary>보낸 것(<see cref="Entry.Path"/>이나 이어 붙인 폴더)을 사용자가 마지막으로 어떻게 적었는가. 대소문자가 다르거나 링크를 지난 것일 수 있다: macOS의 임시 폴더는 링크 아래에 있다.</summary>
+    static readonly ConcurrentDictionary<string, string> Spelled = [with(Paths)];
+
+    /// <summary>사용자의 객체마다 그 대신 넘기는 것. .NET의 객체는 처음 본 크기와 시각을 Refresh 전까지 기억하므로, 부를 때마다 새로 만들면 다른 답을 한다.</summary>
+    static readonly ConditionalWeakTable<FileSystemInfo, FileSystemInfo> Twins = [];
+
     /// <summary>보내는 경로 하나. <paramref name="Source"/>는 시작할 내용이 있는 곳이고, 없으면 비어 있다.</summary>
     sealed record Entry(string Path, string? Source)
     {
@@ -49,6 +66,7 @@ internal static class StubShadow
     }
 
     static StringComparer Paths => OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
+    static StringComparison Comparison => OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
 
     /// <summary>보낸 것들이 있는 폴더 안인가. 모두 이 호스트의 것이다. <paramref name="path"/>는 링크를 푼 것이다.</summary>
     public static bool Holds(string path) => root is not null && OutsideGuard.IsIn(path, root);
@@ -67,6 +85,9 @@ internal static class StubShadow
 
         entries = [.. given];
         AppContext.SetData(Key, (Func<object?, object?>)Redirect);
+        AppContext.SetData(OutsideCalls.Back, (Func<object?, object?>)Back);
+        AppContext.SetData(OutsideCalls.Full, (Func<object?, object?>)Full);
+        AppContext.SetData(OutsideCalls.Later, (Func<object?, object?>)Later);
     }
 
     public static bool IsOn => entries.Length > 0;
@@ -85,7 +106,32 @@ internal static class StubShadow
         var from = index >= 0 ? handed[index] : EntryOf(path)!.Path;
         // 보낼 것은 뒤에만 더해지므로 번호가 바뀌지 않는다.
         var name = index >= 0 ? "v" + index.ToString(CultureInfo.InvariantCulture) : Array.FindIndex(entries, entry => entry.Path == from).ToString(CultureInfo.InvariantCulture);
-        return Path.Combine(root!, "w" + world.ToString(CultureInfo.InvariantCulture) + "-" + name, Path.GetFileName(from) is { Length: > 0 } last ? last : "root") + path[from.Length..];
+        return Path.Combine(root!, "w" + world.ToString(CultureInfo.InvariantCulture) + "-" + name, NameOf(from)) + path[from.Length..];
+    }
+
+    static string NameOf(string from) => Path.GetFileName(from) is { Length: > 0 } last ? last : "root";
+
+    /// <summary><see cref="Place"/>의 반대. 글자의 <paramref name="at"/>에서 <see cref="root"/>가 끝났을 때, 그 뒤가 가리키는 보낸 것이나 이어 붙인 폴더와 그것이 끝나는 자리.</summary>
+    static (string From, int End)? Origin(string text, int at)
+    {
+        if (!Is(Path.DirectorySeparatorChar) || !Is('w') || Number() is null || !Is('-')) return null;
+        var from = Is('v') ? Number() is { } view && view < views.Length ? views[view] : null : Number() is { } index && index < entries.Length ? entries[index].Path : null;
+        if (from is null || !Is(Path.DirectorySeparatorChar) || NameOf(from) is not { } last || string.Compare(text, at, last, 0, last.Length, Comparison) != 0) return null;
+        return (from, at + last.Length);
+
+        bool Is(char wanted)
+        {
+            if (at >= text.Length || text[at] != wanted) return false;
+            at++;
+            return true;
+        }
+
+        int? Number()
+        {
+            var start = at;
+            while (at < text.Length && char.IsAsciiDigit(text[at])) at++;
+            return int.TryParse(text.AsSpan(start, at - start), NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : null;
+        }
     }
 
     /// <summary><paramref name="path"/>는 링크를 푼 것이다.</summary>
@@ -175,23 +221,245 @@ internal static class StubShadow
         told.Add((from, to));
     }
 
-    /// <summary>새 호출이다. 앞 호출이 도중에 막혀 쓰지 않은 것을 버린다.</summary>
-    public static void Forget() => told?.Clear();
+    /// <summary>이 스레드가 방금 넘긴 파일이나 폴더의 객체와, 그 대신 넘긴 것.</summary>
+    [ThreadStatic]
+    static (FileSystemInfo From, FileSystemInfo To)? passed;
+
+    /// <summary>
+    /// 감싼 호출이 파일이나 폴더를 옮겼다(<see cref="FileInfo.MoveTo(string)"/>). .NET은 옮긴 객체가 새 자리를 가리키게 하는데, 그것은 사본을 가리키는 다른 객체다. 사용자의 객체도 사용자가 적은 새 자리를
+    /// 가리키게 한다. 새로 만든 객체의 필드를 모두 베낀다: .NET의 판마다 필드가 다르다.
+    /// </summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = StubRun.NotTrimmed)]
+    public static void Moved()
+    {
+        if (passed is not var (from, to)) return;
+        passed = null;
+        var written = to.ToString();
+        var text = Given(written, sent) ?? written;
+        if (ReferenceEquals(from, to) && text == written) return;
+        var now = Named(text, to);
+        for (var type = from.GetType(); type is not null; type = type.BaseType)
+            foreach (var field in type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)) field.SetValue(from, field.GetValue(now));
+        // 사용자의 객체를 그대로 넘겼으면 다음에 넘길 것을 새로 만든다.
+        if (ReferenceEquals(from, to)) Twins.Remove(from);
+    }
+
+    /// <summary><paramref name="like"/>가 가리키는 것을 사용자가 적은 글자로 가리키는 새 객체. .NET의 어떤 호출은 끝에 구분자가 붙은 폴더를 돌려준다.</summary>
+    static FileSystemInfo Named(string text, FileSystemInfo like)
+    {
+        FileSystemInfo now = like is FileInfo ? new FileInfo(text) : new DirectoryInfo(text);
+        // 현재 폴더가 보낸 자리면 상대 경로도 거기를 가리킨다.
+        var full = Holds(now.FullName) ? Full(now.FullName) : now.FullName;
+        if (Path.EndsInDirectorySeparator(like.FullName) && !Path.EndsInDirectorySeparator(full)) full += Path.DirectorySeparatorChar;
+        if (full != now.FullName) FullPathOf(now) = full;
+        return now;
+    }
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "FullPath")]
+    static extern ref string FullPathOf(FileSystemInfo info);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_message")]
+    static extern ref string? MessageOf(Exception error);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<FileName>k__BackingField")]
+    static extern ref string? FileOf(FileNotFoundException error);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<FileName>k__BackingField")]
+    static extern ref string? FileOf(FileLoadException error);
+
+    /// <summary>
+    /// 감싼 호출이 돌려준 것. .NET은 받은 글자에 이름을 이어 붙여 돌려주므로, 이번 호출에 사용자가 적은 글자로 되돌린다: 상대 경로를 넘겼으면 상대 경로다. 예외는 <see cref="Show"/>대로 고치고 그대로 준다.
+    /// </summary>
+    static object? Back(object? value) => Shown(value, sent);
+
+    /// <summary>받은 글자와 상관없이 완전한 경로를 돌려주는 것.</summary>
+    static object? Full(object? value) => Shown(value, null);
+
+    static object? Shown(object? value, List<(string From, string To)>? given)
+    {
+        if (entries.Length == 0) return value;
+        switch (value)
+        {
+            case string text:
+                return Given(text, given) ?? Full(text);
+            case FileSystemInfo info:
+                return Shown(info, given);
+            case string[] texts:
+                for (var i = 0; i < texts.Length; i++) if (texts[i] is { } text) texts[i] = Given(text, given) ?? Full(text);
+                return texts;
+            case FileSystemInfo[] infos:
+                for (var i = 0; i < infos.Length; i++) if (infos[i] is { } info) infos[i] = Shown(info, given);
+                return infos;
+            case FileSystemEnumerable<string> found:
+                return Each(found, [.. given ?? []]);
+            case FileSystemEnumerable<FileInfo> found:
+                return Each(found, [.. given ?? []]);
+            case FileSystemEnumerable<DirectoryInfo> found:
+                return Each(found, [.. given ?? []]);
+            case FileSystemEnumerable<FileSystemInfo> found:
+                return Each(found, [.. given ?? []]);
+            case Exception error:
+                Show(error);
+                return error;
+            default:
+                return value;
+        }
+    }
+
+    /// <summary>이번 호출에 넘긴 것이거나 그 안이면, 사용자가 적은 글자로 고친 것.</summary>
+    static string? Given(string text, List<(string From, string To)>? given)
+    {
+        foreach (var (from, to) in given ?? [])
+            if (text.StartsWith(to, StringComparison.Ordinal) && (text.Length == to.Length || Path.EndsInDirectorySeparator(to) || Path.EndsInDirectorySeparator(text.AsSpan(0, to.Length + 1)))) return from + text[to.Length..];
+        return null;
+    }
+
+    /// <summary>글자의 어디에 있든, 보낸 자리를 원래의 완전한 경로로 되돌린다.</summary>
+    static string Full(string text)
+    {
+        if (root is null) return text;
+        StringBuilder? made = null;
+        var done = 0;
+        for (var at = text.IndexOf(root, Comparison); at >= 0; at = text.IndexOf(root, at, Comparison))
+        {
+            if (Origin(text, at + root.Length) is not var (from, end))
+            {
+                at += root.Length;
+                continue;
+            }
+
+            (made ??= new()).Append(text, done, at - done).Append(Spelled.GetValueOrDefault(from, from));
+            at = done = end;
+        }
+
+        return made is null ? text : made.Append(text, done, text.Length - done).ToString();
+    }
+
+    static FileSystemInfo Shown(FileSystemInfo info, List<(string From, string To)>? given)
+    {
+        if (!Holds(info.FullName)) return info;
+        var text = info.ToString();
+        var now = Named(Given(text, given) ?? Full(text), info);
+        // 목록에서 받은 것은 찾은 때의 크기와 시각을 안다.
+        Twins.AddOrUpdate(now, info);
+        return now;
+    }
+
+    /// <summary>하나씩 찾아 주는 목록. 찾는 대로 되돌린다.</summary>
+    static IEnumerable<T> Each<T>(IEnumerable<T> found, List<(string From, string To)> given) where T : class
+    {
+        using var all = found.GetEnumerator();
+        while (true)
+        {
+            T one;
+            try
+            {
+                if (!all.MoveNext()) break;
+                one = all.Current;
+            }
+            catch (Exception error) when (Show(error))
+            {
+                throw;
+            }
+
+            yield return (T)Shown(one, given)!;
+        }
+    }
+
+    /// <summary>파일을 다루는 작업. 읽은 내용은 경로가 아니므로 그대로 두고, 실패로 끝나면 그 예외를 먼저 고친다. 원래 작업에 이어 두면 사용자가 먼저 볼 수 있어, 고친 뒤에 끝나는 작업을 준다.</summary>
+    static object? Later(object? value)
+    {
+        return entries.Length == 0 ? value : value switch
+        {
+            Task { IsCompletedSuccessfully: true } => value,
+            Task<string> text => Of(text),
+            Task<string[]> lines => Of(lines),
+            Task<byte[]> bytes => Of(bytes),
+            Task task => Plain(task),
+            _ => value,
+        };
+
+        static async Task Plain(Task task)
+        {
+            try
+            {
+                await task.ConfigureAwait(false);
+            }
+            catch (Exception error) when (Show(error))
+            {
+                throw;
+            }
+        }
+
+        static async Task<T> Of<T>(Task<T> task)
+        {
+            try
+            {
+                return await task.ConfigureAwait(false);
+            }
+            catch (Exception error) when (Show(error))
+            {
+                throw;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 예외의 글자에 든 경로를 되돌린다. 형식과 지나온 자리(StackTrace)는 그대로다. 예외를 거르는 자리(when)에서 부르므로 늘 거짓이다: 잡지 않고 지나가게 한다. 사용자의 거르는 자리보다 먼저 불린다.
+    /// </summary>
+    static bool Show(Exception? error)
+    {
+        for (; error is not null; error = error.InnerException)
+        {
+            if (error is AggregateException many) foreach (var one in many.InnerExceptions) Show(one);
+            if (MessageOf(error) is { } message) MessageOf(error) = Full(message);
+            if (error is FileNotFoundException { FileName: { } missing } lost) FileOf(lost) = Full(missing);
+            if (error is FileLoadException { FileName: { } broken } unread) FileOf(unread) = Full(broken);
+        }
+
+        return false;
+    }
+
+    /// <summary>새 호출이다. 앞 호출이 쓰고 남긴 것을 버린다.</summary>
+    public static void Forget()
+    {
+        told?.Clear();
+        sent?.Clear();
+    }
+
+    /// <summary>
+    /// 사용자가 적은 경로를 보낼 자리로 바꾸고, 돌려받은 것을 되돌릴 수 있게 둘을 기억한다. 끝의 구분자는 그대로 둔다: .NET은 그것이 붙은 이름의 파일을 없는 것으로 본다.
+    /// </summary>
+    static string? Send(string text)
+    {
+        var full = FullPath(text);
+        if (Of(full) is not { } to) return null;
+        if (Path.EndsInDirectorySeparator(full)) to += Path.DirectorySeparatorChar;
+        (sent ??= []).Add((text, to));
+        if (Origin(to, root!.Length) is var (from, end) && full.EndsWith(to[end..], Comparison)) Spelled[from] = full[..^(to.Length - end)];
+        return to;
+    }
 
     /// <summary>감싼 호출의 인자 하나를 보낼 것으로 바꾼다. 경로가 아니거나 보내지 않으면 그대로다.</summary>
     static object? Redirect(object? value)
     {
         if (told?.FirstOrDefault(one => ReferenceEquals(one.From, value)) is { To: { } known }) return known;
+        if (value is FileSystemInfo own) passed = (own, own);
         if (entries.Length == 0 || (value is string name && IsNoneOfOurs(name) && !Path.Exists(name))) return value;
         try
         {
-            return value switch
+            switch (value)
             {
-                string { Length: > 0 } text => Of(FullPath(text)) ?? value,
-                FileInfo file when Of(file.FullName) is { } to => new FileInfo(to),
-                DirectoryInfo folder when Of(folder.FullName) is { } to => new DirectoryInfo(to),
-                _ => value,
-            };
+                case string { Length: > 0 } text when Send(text) is { } to:
+                    return to;
+                case FileSystemInfo info when Send(info.FullName) is { } to:
+                    // 사용자의 객체가 다른 것을 가리키게 되었거나(MoveTo) 처음부터 다시 하면(Renew) 새로 만든다.
+                    if (!Twins.TryGetValue(info, out var twin) || twin.FullName != to) Twins.AddOrUpdate(info, twin = info is FileInfo ? new FileInfo(to) : new DirectoryInfo(to));
+                    passed = (info, twin);
+                    return twin;
+                default:
+                    return value;
+            }
         }
         catch (Exception error) when (IsNoPath(error))
         {

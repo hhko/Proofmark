@@ -72,8 +72,8 @@ internal static class Turn
     public static void Before(string kind, object? value)
     {
         if (!IsClosed) return;
-        if (kind is ResultFormat.DiskOwn or ResultFormat.DiskOpen or ResultFormat.DiskSee or ResultFormat.DiskList or ResultFormat.DiskTree or ResultFormat.DiskRemove or ResultFormat.DiskInto or ResultFormat.DiskMake
-            or ResultFormat.DiskAny or ResultFormat.DiskUnseen)
+        if (kind is ResultFormat.DiskOwn or ResultFormat.DiskOpen or ResultFormat.DiskSee or ResultFormat.DiskItself or ResultFormat.DiskList or ResultFormat.DiskTree or ResultFormat.DiskRemove or ResultFormat.DiskLink or ResultFormat.DiskInto or ResultFormat.DiskMake
+            or ResultFormat.DiskAny or ResultFormat.DiskObject or ResultFormat.DiskUnseen or ResultFormat.DiskWatch or ResultFormat.DiskGo)
             foreach (var one in value as object?[] ?? [value])
                 if (PathOf(one, kind) is { } path) Pass(path);
     }
@@ -85,6 +85,7 @@ internal static class Turn
         {
             return value switch
             {
+                string when kind == ResultFormat.DiskObject => null,
                 string { Length: > 0 } text when kind is not (ResultFormat.DiskAny or ResultFormat.DiskUnseen) || Path.IsPathFullyQualified(text) || text.StartsWith("file:", StringComparison.OrdinalIgnoreCase) || Path.Exists(text) => StubShadow.FullPath(text),
                 FileSystemInfo info => info.FullName,
                 FileStream { CanRead: true } stream when Path.IsPathRooted(stream.Name) => stream.Name,

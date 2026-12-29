@@ -52,6 +52,9 @@ internal static class DiskTrace
     static void Note(string kind, object? value)
     {
         OutsideGuard.Forget();
+        // 파일을 가리키는 주소는 배열에 담긴 경로와 같다: 보기는 하지만 다른 자리로 바꿔 넘기지는 못한다. 다른 주소는 파일이 아니다.
+        var isAddress = value is Uri;
+        if (value is Uri address) value = address is { IsAbsoluteUri: true, IsFile: true } ? new object?[] { address.LocalPath } : null;
         if (Turn.IsClosed) Turn.Before(kind, value);
         if (kind == ResultFormat.DiskMode && value is FileAccess given)
         {
@@ -65,13 +68,14 @@ internal static class DiskTrace
             return;
         }
 
-        if (!kind.StartsWith(ResultFormat.Sqlite, StringComparison.Ordinal)) StubShadow.Forget();
+        // 옮겼다는 알림은 그 호출에 넘긴 것을 본다.
+        if (kind != ResultFormat.DiskMoved && !kind.StartsWith(ResultFormat.Sqlite, StringComparison.Ordinal)) StubShadow.Forget();
         if (kind != ResultFormat.DiskMode)
         {
             var writes = kind != ResultFormat.DiskOpen || Writes(mode, access);
             access = null;
             OutsideGuard.Check(kind, value, writes);
-            if (kind is ResultFormat.OutsideBinder or ResultFormat.DiskFilled or ResultFormat.OutsideNamed or ResultFormat.OutsideHost or ResultFormat.OutsidePort || kind.StartsWith(ResultFormat.Sqlite, StringComparison.Ordinal) || kind.StartsWith(ResultFormat.Postgres, StringComparison.Ordinal)) return;
+            if (kind is ResultFormat.OutsideInvoke or ResultFormat.OutsideBlind or ResultFormat.OutsideMember or ResultFormat.OutsideType or ResultFormat.OutsideBinder or ResultFormat.DiskFilled or ResultFormat.OutsideNamed or ResultFormat.OutsideHost or ResultFormat.OutsidePort || kind.StartsWith(ResultFormat.Sqlite, StringComparison.Ordinal) || kind.StartsWith(ResultFormat.Postgres, StringComparison.Ordinal)) return;
         }
 
         try
@@ -89,7 +93,7 @@ internal static class DiskTrace
                 {
                     if (argument is not (string or FileSystemInfo) || PathOf(argument, kind) is not { } named) continue;
                     // 배열 안의 경로는 바꾸지 않는다.
-                    if (StubShadow.Of(named) is not null) OutsideGuard.Block("use " + named + " through reflection");
+                    if (StubShadow.Of(named) is not null) OutsideGuard.Block($"use {named} through {(isAddress ? "its URI" : "reflection")}");
                     See(named, shadows: false);
                 }
 
@@ -113,7 +117,20 @@ internal static class DiskTrace
                 case ResultFormat.DiskOpen:
                     Open(path, opening);
                     break;
-                case ResultFormat.DiskRemove or ResultFormat.DiskInto or ResultFormat.DiskMade or ResultFormat.DiskMadeInside or ResultFormat.DiskMake or ResultFormat.OutsideLoad:
+                // 링크 자신을 지우거나 보는 것이다. 가리키는 것이 사본으로 갔어도 링크는 제자리에 있다.
+                case ResultFormat.DiskRemove or ResultFormat.DiskItself when OutsideGuard.IsLink(path):
+                    StubShadow.Tell(value!, value!);
+                    break;
+                case ResultFormat.DiskRemove or ResultFormat.DiskLink or ResultFormat.DiskInto or ResultFormat.DiskMade or ResultFormat.DiskMake or ResultFormat.OutsideLoad:
+                    break;
+                case ResultFormat.DiskWatch:
+                    // 이 호스트가 쓰는 것은 보낸 자리에서만 알려 온다.
+                    if (StubShadow.Of(path) is null) StubShadow.Ask(path);
+                    break;
+                case ResultFormat.DiskGo:
+                    See(path);
+                    // 원본에도 있으면 거기에 머문다. 이름만 적은 경로는 감싼 호출마다 보낸 자리로 가고, 감싸지 않은 것이 말하는 현재 폴더는 사용자가 정한 것이다.
+                    if (StubShadow.Of(path) is { } place && Directory.Exists(place) && Directory.Exists(path)) StubShadow.Tell(value!, value!);
                     break;
                 case ResultFormat.DiskList or ResultFormat.DiskTree:
                     See(path);
@@ -149,6 +166,7 @@ internal static class DiskTrace
     /// <summary>경로가 아닐 수 있는 인자(파일 이름을 받는 다른 API의 문자열)는 그 이름의 것이 있을 때만 경로다.</summary>
     static string? PathOf(object? value, string kind) => value switch
     {
+        string when kind == ResultFormat.DiskObject => null,
         string { Length: > 0 } text when kind != ResultFormat.DiskAny || Path.Exists(text) || text.StartsWith("file:", StringComparison.OrdinalIgnoreCase) || StubShadow.IsSent(text) => StubShadow.FullPath(text),
         FileSystemInfo info => info.FullName,
         FileStream { CanRead: true } stream when Path.IsPathRooted(stream.Name) => stream.Name,

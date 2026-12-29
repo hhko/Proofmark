@@ -130,17 +130,17 @@ internal static class ResultFormat
     public const string CopyMark = "-proofmark-stub-";
 
     /// <summary>
-    /// CLI가 감싼 파일 API 호출이 엔진에 알리는 일의 이름. own은 통째로 새로 쓰기, open은 열기(mode가 앞에 온다), see는 내용이나 있는지를 보기, list와 tree는 폴더의
-    /// 목록(tree는 아래 폴더까지), any는 경로일 수도 있는 인자, mode는 바로 뒤의 own이나 open에 붙는 FileMode, FileStreamOptions, append, unseen은
-    /// 감싸지 않은 프레임워크에 넘기는 인자다.
+    /// CLI가 감싼 파일 API 호출이 엔진에 알리는 일의 이름. own은 통째로 새로 쓰기, open은 열기(mode가 앞에 온다), see는 내용이나 있는지를 보기, itself는 링크를 따라가지 않고 링크 자신을 보기, list와 tree는 폴더의
+    /// 목록(tree는 아래 폴더까지), any는 경로일 수도 있는 인자, object는 리플렉션으로 속성을 읽는 객체(글자는 경로여도 읽기만 한다),
+    /// mode는 바로 뒤의 own이나 open에 붙는 FileMode, FileStreamOptions, append, unseen은 감싸지 않은 프레임워크에 넘기는 인자, watch는 지켜볼 폴더, go는 현재 폴더로 삼을 폴더다.
     /// </summary>
-    public const string DiskOwn = "own", DiskOpen = "open", DiskSee = "see", DiskList = "list", DiskTree = "tree", DiskAny = "any", DiskMode = "mode", DiskUnseen = "unseen";
+    public const string DiskOwn = "own", DiskOpen = "open", DiskSee = "see", DiskItself = "itself", DiskList = "list", DiskTree = "tree", DiskAny = "any", DiskObject = "object", DiskMode = "mode", DiskUnseen = "unseen", DiskWatch = "watch", DiskGo = "go";
 
     /// <summary>
-    /// 바깥 상태를 바꿀 수 있어 닿기 전에 막을지 보는 일(엔진의 OutsideGuard). own과 open도 본다. remove는 지우거나 옮기기, into는 폴더에 풀기, made는 방금 만들어 돌려준 경로, made-inside는 제 폴더 안이면 제 것인 결과, filled는 앞의 into가 끝났다는 알림(결과가 Task면 그것이 끝날 때), make는 없으면 만들기(폴더),
-    /// connection은 데이터베이스 연결 열기, target은 환경 변수의 범위, invoke는 리플렉션으로 부를 메서드, load는 불러올 어셈블리, binder는 dynamic 호출 자리의 바인더(원소 하나인 배열에 담아 주면 엔진이 바꿔 넣는다), named는 다른 프로세스와 나누는 개체(Mutex 등)의 이름, host와 port는 바로 뒤의 "block:"이 이으려는 곳, server는 바로 뒤에 듣기 시작할 것, listens는 듣기 시작했다는 알림, accepts는 바로 뒤에 동기로 연결을 받을 것, "block:"은 뒤에 적은 일을 늘 막기다.
+    /// 바깥 상태를 바꿀 수 있어 닿기 전에 막을지 보는 일(엔진의 OutsideGuard). own과 open도 본다. remove는 지우거나 옮기기, link는 기호 링크를 만들기, into는 폴더에 풀기, made는 방금 만들어 돌려준 경로, filled는 앞의 into가 끝났다는 알림(결과가 Task면 그것이 끝날 때), make는 없으면 만들기(폴더), moved는 바로 앞에 옮긴 것을 다 옮겼다는 알림,
+    /// connection은 데이터베이스 연결 열기, target은 환경 변수의 범위, invoke는 리플렉션으로 부르거나 식 트리에 넣을 메서드(형식이면 그 생성자, 속성이면 값을 쓰는 것), blind는 invoke와 같지만 무엇을 넘겨 부를지 보지 못하는 것(대리자, 식 트리), member는 바로 뒤의 것이 이름으로 찾을 멤버와 찾는 방법이나 찾을 어셈블리, type은 이름으로 만들 형식, process는 설정을 바꿀 프로세스, keys는 키 저장소의 어느 것을 쓸지 적은 것, load는 불러올 어셈블리, binder는 dynamic 호출 자리의 바인더(원소 하나인 배열에 담아 주면 엔진이 바꿔 넣는다), named는 다른 프로세스와 나누는 개체(Mutex 등)의 이름, host와 port는 바로 뒤의 "block:"이 이으려는 곳, server는 바로 뒤에 듣기 시작할 것, listens는 듣기 시작했다는 알림, accepts는 바로 뒤에 동기로 연결을 받을 것, "block:"은 뒤에 적은 일을 늘 막기다.
     /// </summary>
-    public const string DiskRemove = "remove", DiskInto = "into", DiskMade = "made", DiskMake = "make", DiskMadeInside = "made-inside", DiskFilled = "filled", OutsideOpen = "connection", OutsideTarget = "target", OutsideInvoke = "invoke", OutsideLoad = "load", OutsideBinder = "binder", OutsideNamed = "named", OutsideHost = "host", OutsidePort = "port", OutsideServer = "server", OutsideListens = "listens", OutsideAccepts = "accepts",
+    public const string DiskRemove = "remove", DiskLink = "link", DiskInto = "into", DiskMade = "made", DiskMake = "make", DiskMoved = "moved", DiskFilled = "filled", OutsideOpen = "connection", OutsideTarget = "target", OutsideInvoke = "invoke", OutsideBlind = "blind", OutsideMember = "member", OutsideType = "type", OutsideProcess = "process", OutsideKeys = "keys", OutsideLoad = "load", OutsideBinder = "binder", OutsideNamed = "named", OutsideHost = "host", OutsidePort = "port", OutsideServer = "server", OutsideListens = "listens", OutsideAccepts = "accepts",
         OutsideBlock = "block:";
 
     /// <summary>

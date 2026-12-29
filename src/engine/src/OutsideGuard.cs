@@ -10,6 +10,7 @@ using System.Linq.Expressions;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using Microsoft.Win32.SafeHandles;
 
 namespace Proofmark;
 
@@ -117,8 +118,16 @@ internal static class OutsideGuard
         {
             switch (kind)
             {
+                case ResultFormat.DiskOwn when value is SafeFileHandle opened:
+                    // 이미 연 파일이라 다른 곳으로 보낼 수 없다. Linux에서는 읽기로 연 손잡이로도 시각과 권한이 바뀐다.
+                    if (NameOf(opened) is not { } own) Block("change a file through a handle that does not tell its name");
+                    else Write(own, shadows: false);
+                    break;
                 case ResultFormat.DiskOwn or ResultFormat.DiskOpen when writes && PathOf(value) is { } path:
                     Write(path);
+                    break;
+                case ResultFormat.DiskLink when PathOf(value) is { } path:
+                    Link(path);
                     break;
                 case ResultFormat.DiskMake when PathOf(value) is { } path:
                     if (StubShadow.Of(path) is not null) break;
@@ -142,8 +151,8 @@ internal static class OutsideGuard
                 case ResultFormat.DiskMade when PathOf(value) is { } path:
                     Make(Real(path));
                     break;
-                case ResultFormat.DiskMadeInside when PathOf(value) is { } path && Path.GetDirectoryName(Real(path)) is { } parent && IsMine(parent):
-                    Make(Real(path));
+                case ResultFormat.DiskMoved:
+                    StubShadow.Moved();
                     break;
                 case ResultFormat.SqliteFlags:
                     flags = value as int?;
@@ -189,8 +198,26 @@ internal static class OutsideGuard
                 case ResultFormat.OutsideBinder when value is object?[] { Length: 1 } holder && holder[0] is CallSiteBinder binder:
                     holder[0] = new GuardedBinder(binder);
                     break;
-                case ResultFormat.OutsideInvoke:
-                    Invoke(value);
+                case ResultFormat.OutsideMember:
+                    if (value is BindingFlags way) seeking = way;
+                    else (sought, home) = (value as string, value as Assembly);
+                    break;
+                case ResultFormat.OutsideType:
+                    Invoke(Named(value as string));
+                    break;
+                case ResultFormat.OutsideInvoke or ResultFormat.OutsideBlind:
+                    Invoke(value, kind == ResultFormat.OutsideBlind);
+                    break;
+                // 바로 앞의 invoke가 연결을 여는 것이었으면 그 연결이다.
+                case ResultFormat.DiskObject when opens:
+                    opens = false;
+                    Check(ResultFormat.OutsideOpen, value, writes);
+                    break;
+                case ResultFormat.OutsideKeys when OperatingSystem.IsWindows() && value is System.Security.Cryptography.CspParameters { KeyContainerName.Length: > 0 }:
+                    Block("change the key store");
+                    break;
+                case ResultFormat.OutsideProcess when (value is Process other && !IsThis(other)) || (value is ProcessThread thread && !IsThis(thread)):
+                    Block("change the settings of another process");
                     break;
                 case ResultFormat.OutsideLoad:
                     if (value is string file && copy is not null && Real(Path.GetFullPath(file)) is var real)
@@ -298,6 +325,9 @@ internal static class OutsideGuard
         _ => null,
     };
 
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_path")]
+    static extern ref string? NameOf(SafeFileHandle opened);
+
     static void Write(string path, bool shadows = true)
     {
         path = Real(path);
@@ -337,25 +367,48 @@ internal static class OutsideGuard
         }
     }
 
+    /// <summary>링크 자신의 경로. 링크를 지우거나 만들 때 가리키는 곳은 그대로다. 그래서 마지막 이름은 풀지 않는다.</summary>
+    static string Itself(string path) =>
+        Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(path)) is { } parent ? Path.Combine(Real(parent), Path.GetFileName(Path.TrimEndingDirectorySeparator(path))) : path;
+
+    /// <summary>
+    /// 기호 링크를 만든다. 보낸 폴더의 사본에 두면 사용자가 적은 대로 원본을 가리켜, 링크에 쓰는 것이 원본에 쓰는 것이 된다. 제자리에 만드는 것은 된다: 거기에 쓰는 것은 링크를 풀어 가린다.
+    /// </summary>
+    static void Link(string path)
+    {
+        path = Itself(path);
+        var isSent = StubShadow.Holds(path) || StubShadow.Sends(path) || StubAllowed.RootOf(path) is not null;
+        if (isSent || (!IsMine(path) && (Path.Exists(path) || new FileInfo(path).LinkTarget is not null)))
+            Block($"make the symbolic link {path} (a run on wrong code can make one only in a temporary folder or under a new name)");
+        Make(path);
+    }
+
+    /// <summary>제자리에 있는 링크인가. 보낸 것 안에는 링크가 없다(<see cref="FolderCopy.Make"/>, <see cref="Link"/>).</summary>
+    public static bool IsLink(string path)
+    {
+        path = Itself(path);
+        return !StubShadow.Sends(path) && new FileInfo(path).LinkTarget is not null;
+    }
+
     static void Remove(string path)
     {
-        // 링크를 지우면 가리키는 곳은 그대로다. 그래서 마지막 이름은 풀지 않는다.
-        path = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(path)) is { } parent ? Path.Combine(Real(parent), Path.GetFileName(Path.TrimEndingDirectorySeparator(path))) : path;
-        if (StubShadow.Of(path) is { } shadow)
+        path = Itself(path);
+        var isLink = IsLink(path);
+        if (!isLink && StubShadow.Of(path) is { } shadow)
         {
             // 옮기면 그 안의 것도 새 자리에서 제 것이다.
             moved = Directory.Exists(shadow) ? [.. Inside(shadow).Select(entry => entry[shadow.Length..])] : [];
             return;
         }
 
-        if (!Path.Exists(path) && new FileInfo(path).LinkTarget is null) return;
+        if (!isLink && !Path.Exists(path)) return;
         if (!IsMine(path))
         {
-            if (StubShadow.Ask(path)) return;
+            if (!isLink && StubShadow.Ask(path)) return;
             BlockPath(path, "delete or move " + path);
         }
 
-        if (!Directory.Exists(path) || new DirectoryInfo(path).LinkTarget is not null) return;
+        if (isLink || !Directory.Exists(path)) return;
         foreach (var entry in Inside(path))
             if (!IsMine(entry))
             {
@@ -383,7 +436,7 @@ internal static class OutsideGuard
                     return;
                 }
 
-                Block($"write many files into {path}, which holds {other}", ResultFormat.StubFolders + "=" + path);
+                Block($"write many files into {path}, which holds {other}", FolderPlace(path));
             }
         }
         else Write(path);
@@ -509,10 +562,13 @@ internal static class OutsideGuard
         }
     }
 
-    /// <summary>SQLitePCLRaw에서 파일이나 네이티브 코드를 열거나 위의 authorizer를 떼는 것. 감싸는 쪽(CLI의 DiskProbe)과 같다.</summary>
-    static bool OpensSqlite(Type type, string member) => type.Namespace == "SQLitePCL" && ResultFormat.OpensSqlite(member);
-
-    static string HostPlace(string name, int? at) => $"{ResultFormat.StubHosts}={(name.Contains(':') ? "[" + name + "]" : name)}{(at is null ? "" : ":" + at)}";
+    /// <summary>그 서버를 허락하려면 적을 속성. 적어도 CLI가 받지 않는 것(포트를 모르는 이 컴퓨터, 범위를 붙인 주소)이면 null이다.</summary>
+    static string? HostPlace(string name, int? at)
+    {
+        name = name.TrimEnd('.');
+        if (name.Contains('%') || (at is null && StubPlaces.IsHere(name))) return null;
+        return $"{ResultFormat.StubHosts}={(name.Contains(':') ? "[" + name + "]" : name)}{(at is null ? "" : ":" + at)}";
+    }
 
     /// <summary>
     /// 데이터베이스 연결을 연다. 서버는 DataSource로 안다.
@@ -637,7 +693,10 @@ internal static class OutsideGuard
     static void BlockPath(string path, string what) => Block(what, PlaceOf(path));
 
     /// <summary>그 경로를 허락하려면 적을 속성.</summary>
-    static string? PlaceOf(string path) => StubAllowed.RootOf(path) is null && Path.GetDirectoryName(path) is { } folder ? ResultFormat.StubFolders + "=" + folder : null;
+    static string? PlaceOf(string path) => StubAllowed.RootOf(path) is null && Path.GetDirectoryName(path) is { } folder ? FolderPlace(folder) : null;
+
+    /// <summary>그 폴더를 허락하려면 적을 속성. CLI가 받지 않는 폴더(빌드 출력을 담은 프로젝트 폴더, 홈, 임시 폴더)와 적을 수 없는 이름이면 null이다. 제 임시 폴더는 사용자의 임시 폴더 안에 있다.</summary>
+    static string? FolderPlace(string folder) => folder.Contains(';') || StubPlaces.IsShared(folder, ((string?[])[output, temporary]).OfType<string>()) ? null : ResultFormat.StubFolders + "=" + folder;
 
     /// <summary>이 실행에 없는 것을 읽으려 했다는 말과, 있게 하는 속성. 이 명령 안에 생긴 것은 허락한 폴더의 사본에도 넣지 않는다.</summary>
     public static (string What, string? Place) Withheld(string path) => ("read " + path + ResultFormat.Withheld, DiskTrace.IsBorn(path) ? null : PlaceOf(Real(path)));
@@ -646,16 +705,17 @@ internal static class OutsideGuard
     public static bool IsOwn(string path)
     {
         path = Real(path);
-        return IsMine(path) || StubShadow.Sends(path) || (temporary is not null && IsIn(path, temporary));
+        return IsMine(path) || StubShadow.Sends(path);
     }
 
+    /// <summary>이 호스트가 만든 것인가. 제 임시 폴더에 있으면 감싸지 않은 코드가 만들었어도 그렇다.</summary>
     public static bool IsMine(string path)
     {
         if (Volatile.Read(ref unsettled)) Settle();
         return Has(path);
     }
 
-    static bool Has(string path) => Mine.ContainsKey(path) || StubShadow.Holds(path) || (copy is not null && IsIn(path, copy));
+    static bool Has(string path) => Mine.ContainsKey(path) || StubShadow.Holds(path) || (copy is not null && IsIn(path, copy)) || (temporary is not null && IsIn(path, temporary));
 
     public static bool IsIn(string path, string folder) =>
         path.StartsWith(folder, OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase)
@@ -689,94 +749,235 @@ internal static class OutsideGuard
         return Left.FirstOrDefault(left => IsIn(path, left));
     }
 
-    /// <summary>리플렉션으로 부르거나 대리자로 만드는 메서드. 감싼 것은 이 호출이지 그 메서드가 아니므로, 막을 수 있는 일이면 값과 상관없이 막는다.</summary>
-    [UnconditionalSuppressMessage("SingleFile", "IL3000", Justification = StubRun.NotTrimmed)]
-    static void Invoke(object? value)
-    {
-        if (value is not MemberInfo member || (member as Type ?? member.DeclaringType) is not { } type) return;
-        if (member is MethodBase { Attributes: var attributes } && (attributes & MethodAttributes.PinvokeImpl) != 0) Block($"call native code through reflection ({type.FullName}.{member.Name})");
-        if (typeof(IDbConnection).IsAssignableFrom(type) && !type.IsAbstract && member.Name.StartsWith("Open", StringComparison.Ordinal)) Block($"open the database connection {type.FullName} through reflection");
-        if (OpensSqlite(type, member.Name)) Block($"use {type.FullName}.{member.Name} through reflection");
-        if (type.Assembly.Location is { Length: > 0 } file && copy is not null && IsIn(Path.GetFullPath(file), copy)) return;
-        if ((type.Namespace, type.Name) is ("Microsoft.Win32" or "System.IO.Pipes" or "System.IO.MemoryMappedFiles" or "System.Net.NetworkInformation", _) or ("System.Diagnostics", "Process" or "EventLog")) Turn.Alone();
+    /// <summary>바로 뒤의 <see cref="ResultFormat.OutsideInvoke"/>가 이름으로 찾을 멤버와 찾는 방법, 형식을 찾을 어셈블리. 감싼 코드가 같은 스레드에서 바로 앞에 넘긴다.</summary>
+    [ThreadStatic]
+    static string? sought;
 
-        var name = member is Type ? "" : member.Name;
-        var reads = name is "Exists" or "OpenRead" or "OpenText" or "ToString" or "Refresh" or "GetType" || ((string[])["Read", "Get", "get_", "Enumerate"]).Any(prefix => name.StartsWith(prefix, StringComparison.Ordinal));
-        var reaches = (type.Namespace, type.Name) switch
+    [ThreadStatic]
+    static BindingFlags? seeking;
+
+    [ThreadStatic]
+    static Assembly? home;
+
+    /// <summary>방금 알린 invoke가 어느 연결이든 여는 메서드(IDbConnection.Open)인가. 무엇을 여는지는 바로 뒤에 오는 객체가 말한다.</summary>
+    [ThreadStatic]
+    static bool opens;
+
+    const BindingFlags Every = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+
+    /// <summary>값을 모르고 부르는 메서드나, 생성자를 모르고 만드는 형식 하나에 대해 정한 것.</summary>
+    static readonly ConcurrentDictionary<(MemberInfo Member, bool IsBlind), (string? Blocks, string? Waits)> Reflected = [];
+
+    /// <summary>
+    /// 리플렉션으로 부르거나, 대리자나 식 트리로 만드는 것. 감싼 것은 이 호출이지 그 메서드가 아니다. 바로 부르는 자리에서 막을지 볼 일이면 값과 상관없이 막는다.
+    /// 표는 바로 부르는 자리를 감싸는 쪽과 같다(<see cref="OutsideCalls"/>).
+    /// </summary>
+    /// <param name="isBlind">무엇을 넘겨 부를지 볼 수 없는가. 그러면 파일을 읽는 것도 막는다: 앞 실행이 남긴 것을 읽어도 알 수 없다.</param>
+    static void Invoke(object? value, bool isBlind = false)
+    {
+        var (name, how) = (sought, seeking ?? BindingFlags.InvokeMethod);
+        (sought, seeking, home, opens) = (null, null, null, false);
+        foreach (var member in Called(value, name, how))
         {
-            ("System.IO", "File" or "Directory" or "FileInfo" or "DirectoryInfo" or "FileSystemInfo" or "FileStream" or "StreamWriter") => !reads,
-            ("System.Net.Sockets" or "System.Net.Mail" or "System.IO.Pipes" or "System.Net.WebSockets" or "Microsoft.Win32", _) => !reads,
-            ("System.Net", "Dns" or "DnsResolver") => ResultFormat.LooksUp(name) is not null,
-            ("System.Diagnostics", "EventLog" or "EventLogTraceListener") => !reads,
-            // 이름을 모르므로 이름을 받는 것이면 막는다.
-            ("System.Threading", "Mutex" or "Semaphore" or "EventWaitHandle" or "MutexAcl" or "SemaphoreAcl" or "EventWaitHandleAcl") =>
-                member is Type or ConstructorInfo or MethodInfo { IsStatic: true },
-            ("System", "Environment") => member is MethodInfo { Name: "SetEnvironmentVariable" } set && set.GetParameters().Length == 3,
-            _ => ResultFormat.StartsProcess(type.Namespace, type.Name, name) || ResultFormat.StopsProcess(type.Namespace, type.Name, name),
+            var (blocks, waits) = Reflected.GetOrAdd((member, isBlind), static call => Through(call.Member, call.IsBlind));
+            if (blocks is not null) Block(blocks);
+            Await(waits);
+            opens |= !isBlind && member is MethodInfo && Opens(member.DeclaringType!, member.Name);
+        }
+    }
+
+    /// <summary>이름으로 만들 형식. 찾지 못하는 것은 만들어지지도 않으므로 null이다. 어셈블리를 적지 않으면 부르는 어셈블리의 형식이고, 그 안의 호출은 감쌌다.</summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = StubRun.NotTrimmed)]
+    static Type? Named(string? name)
+    {
+        try
+        {
+            return name is null ? null : (home ?? (sought is { Length: > 0 } given ? Assembly.Load(given) : null))?.GetType(name, throwOnError: false, ignoreCase: true);
+        }
+        catch (Exception error) when (error is IOException or BadImageFormatException or ArgumentException or TypeLoadException)
+        {
+            return null;
+        }
+        finally
+        {
+            (sought, home) = (null, null);
+        }
+    }
+
+    /// <summary>데이터베이스 연결을 여는 메서드인가.</summary>
+    static bool Opens(Type type, string member) => member.StartsWith("Open", StringComparison.Ordinal) && (typeof(IDbConnection).IsAssignableFrom(type) || typeof(System.Data.Common.DbDataSource).IsAssignableFrom(type));
+
+    /// <summary>안에서 하는 호출을 감싼 코드인가: 사본의 어셈블리와, 실행 중에 만든 것(그 안의 호출은 만들 때 보았다). SQLite의 드라이버만은 네이티브를 막지 않았다.</summary>
+    [UnconditionalSuppressMessage("SingleFile", "IL3000", Justification = StubRun.NotTrimmed)]
+    static bool IsWrapped(Type type) => type.Namespace != "SQLitePCL" && (type.Assembly.IsDynamic || (type.Assembly.Location is { Length: > 0 } file && copy is not null && IsIn(Path.GetFullPath(file), copy)));
+
+    /// <summary>설치한 .NET의 공유 프레임워크들이 있는 폴더.</summary>
+    [UnconditionalSuppressMessage("SingleFile", "IL3000", Justification = StubRun.NotTrimmed)]
+    static readonly string? shared = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(typeof(object).Assembly.Location)));
+
+    /// <summary>.NET 자신의 어셈블리인가. 그 안의 네이티브 호출은 표로 본다.</summary>
+    [UnconditionalSuppressMessage("SingleFile", "IL3000", Justification = StubRun.NotTrimmed)]
+    static bool IsShared(Assembly assembly) => !assembly.IsDynamic && assembly.Location is { Length: > 0 } file && shared is { Length: > 0 } && IsIn(file, shared);
+
+    /// <summary>사용자나 패키지가 네이티브 코드를 부르려고 선언한 메서드인가.</summary>
+    static bool IsNative(MethodBase method) => (method.Attributes & MethodAttributes.PinvokeImpl) != 0 && !IsShared(method.Module.Assembly);
+
+    /// <summary>
+    /// 그 값으로 부르게 될 것. 이름으로 찾는 것은 그 이름의 것 모두다. 인자를 모르므로 생성자는 가리지 않고 형식을 돌려준다.
+    /// </summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = StubRun.NotTrimmed)]
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = StubRun.NotTrimmed)]
+    static IEnumerable<MemberInfo> Called(object? value, string? name, BindingFlags how)
+    {
+        if (name is not null && value is not null && (how & BindingFlags.CreateInstance) == 0)
+        {
+            var type = value as Type ?? value.GetType();
+            List<string> names = [name];
+            if ((how & (BindingFlags.SetProperty | BindingFlags.PutDispProperty | BindingFlags.PutRefDispProperty)) != 0) names.Add("set_" + name);
+            if ((how & BindingFlags.GetProperty) != 0) names.Add("get_" + name);
+            return names.SelectMany(one => type.GetMember(one, MemberTypes.Method, Every | BindingFlags.FlattenHierarchy | BindingFlags.IgnoreCase));
+        }
+
+        return value switch
+        {
+            // 속성을 넘기는 것은 값을 쓰는 호출뿐이다.
+            PropertyInfo written => written.GetSetMethod(nonPublic: true) is { } set ? [set] : [],
+            MethodBase or Type => [(MemberInfo)value],
+            MethodCallExpression call => [call.Method],
+            NewExpression { Constructor: { } made } => [made],
+            MemberAssignment { Member: PropertyInfo bound } => Called(bound, null, how),
+            System.ComponentModel.Design.Serialization.InstanceDescriptor { MemberInfo: { } described } => Called(described, null, how),
+            System.ComponentModel.PropertyDescriptor { ComponentType: { } owner } property => owner.GetMember(property.Name, MemberTypes.Property, Every).SelectMany(one => Called(one, null, how)),
+            BinaryExpression { Left: MemberExpression { Member: PropertyInfo left } } => Called(left, null, how),
+            UnaryExpression { Operand: MemberExpression { Member: PropertyInfo only } } => Called(only, null, how),
+            _ => [],
         };
-        if (reaches && member is not Type { IsInterface: true }) Block($"use {type.FullName}{(name.Length == 0 ? "" : "." + name)} through reflection");
+    }
+
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = StubRun.NotTrimmed)]
+    static (string? Blocks, string? Waits) Through(MemberInfo member, bool isBlind)
+    {
+        if ((member as Type ?? member.DeclaringType) is not { } type) return default;
+        var name = $"{type.FullName}{(member is Type or ConstructorInfo ? "" : "." + member.Name)}";
+        if (member is MethodBase called && IsNative(called)) return ($"call native code through reflection ({name})", null);
+        // 추상 형식의 것은 부를 때의 객체로 본다. 모의 객체를 만드는 패키지는 그 메서드를 핸들로 적는다.
+        if (!type.IsAbstract && Opens(type, member.Name)) return ($"open the database connection {type.FullName} through reflection", null);
+        if (type.IsCOMObject) return ("use a COM component", null);
+        if (IsWrapped(type)) return default;
+        string? waits = null;
+        foreach (var method in member is Type ? type.GetConstructors(Every & ~BindingFlags.Static) : (IEnumerable<MethodBase>)[(MethodBase)member])
+        {
+            var reached = Reach(type, method, isBlind);
+            if (reached.Blocks) return ($"use {name} through reflection", null);
+            waits ??= reached.Waits;
+        }
+
+        return (null, waits);
+    }
+
+    /// <summary>값을 모르고 부르면 막아야 하는가, 그리고 다른 프로세스와 서로 보이는 것이면 무엇인가. <paramref name="isBlind"/>면 무엇을 읽는지도 알 수 없어 읽는 것도 막는다.</summary>
+    /// <param name="actual">dynamic으로 부르는 객체의 형식. 다른 길에서는 모르므로 null이다.</param>
+    static (bool Blocks, string? Waits) Reach(Type type, MethodBase method, bool isBlind, Type? actual = null)
+    {
+        var instance = method is MethodInfo { IsStatic: false };
+        var parameters = method.GetParameters();
+        List<OutsideArgument> arguments = [.. instance ? [new(0x12, type.Name)] : (OutsideArgument[])[], .. parameters.Select(static p => Given(p.ParameterType))];
+        var space = type.Namespace ?? "";
+        List<(int Index, string Kind)> kinds =
+        [
+            .. OutsideCalls.Reaches(space, type.Name, method.Name, instance, method is MethodInfo { ReturnType: var answer } && answer != typeof(void), arguments, DriverPart.None),
+            .. OutsideCalls.Probes(space, type.Name, method.Name, instance, arguments),
+        ];
+        return (kinds.Exists(Changes) || (isBlind && kinds.Exists(Reads)), kinds.Select(static k => k.Kind).FirstOrDefault(IsWait));
+
+        static bool IsWait(string kind) => kind == ResultFormat.OutsideEnd || kind.StartsWith(ResultFormat.OutsideWait, StringComparison.Ordinal);
+        // 데이터베이스 연결은 형식으로 안다(Opens). 파일에서 불러오는 어셈블리는 불러온 뒤에 다시 본다(Loaded).
+        bool Changes((int Index, string Kind) k) => k.Kind != ResultFormat.OutsideOpen && !IsWait(k.Kind) && (OutsideCalls.IsGuarded(k.Kind) || k.Kind == ResultFormat.OutsideAccepts) && (isBlind || k.Kind != ResultFormat.OutsideLoad || k.Index < 0);
+        bool Reads((int Index, string Kind) k) => k.Kind switch
+        {
+            // 스트림을 읽는 것은 파일의 것일 때만 파일을 읽는다.
+            ResultFormat.DiskSee or ResultFormat.DiskItself or ResultFormat.DiskList or ResultFormat.DiskTree => k.Index != 0 || !instance || !typeof(Stream).IsAssignableFrom(type) || typeof(FileStream).IsAssignableFrom(actual ?? type),
+            ResultFormat.DiskObject => actual is not null,
+            ResultFormat.DiskAny => parameters[k.Index - (instance ? 1 : 0)] is var one && (typeof(FileSystemInfo).IsAssignableFrom(one.ParameterType)
+                || ((one.ParameterType == typeof(string) || one.ParameterType == typeof(Uri)) && OutsideCalls.IsFile(space, type.Name, method.Name, one.Name))),
+            _ => false,
+        };
+    }
+
+    /// <summary>감싸는 쪽이 서명에서 보는 것과 같게 적은 인자 하나.</summary>
+    static OutsideArgument Given(Type type) => type switch
+    {
+        { IsByRef: true } => new(0x10, null),
+        { IsArray: true } => new(0x1D, null),
+        { IsGenericParameter: true } => new(0x13, null),
+        { IsGenericType: true } => new(0x15, null),
+        { IsEnum: true } => new(0x11, type.Name),
+        _ when type == typeof(object) => new(0x1C, null),
+        _ => Type.GetTypeCode(type) switch
+        {
+            TypeCode.String => new(0x0E, null),
+            TypeCode.Boolean => new(0x02, null),
+            TypeCode.Int32 => new(0x08, null),
+            TypeCode.Object or TypeCode.Decimal or TypeCode.DateTime or TypeCode.DBNull => type.IsPrimitive || type.IsPointer ? new(0, null) : new(type.IsValueType ? (byte)0x11 : (byte)0x12, type.Name),
+            _ => new(0, null),
+        },
+    };
+
+    /// <summary>다른 프로세스와 서로 보이는 것이면 차례를 기다린다. 프로세스를 끝내는 것은 사례 안에서만 막는다: 대리자를 만들기만 한 것일 수 있다.</summary>
+    static void Await(string? waits)
+    {
+        if (waits == ResultFormat.OutsideEnd)
+        {
+            if (StubRun.CurrentId is not null) Block("end the test process");
+        }
+        else if (waits is not null) Check(waits, null, writes: true);
     }
 
     [UnconditionalSuppressMessage("SingleFile", "IL3000", Justification = StubRun.NotTrimmed)]
     static void Loaded(Assembly assembly)
     {
         if (assembly.IsDynamic || copy is null || assembly.Location is not { Length: > 0 } file || IsIn(Path.GetFullPath(file), copy)) return;
-        string?[] known = [Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(typeof(object).Assembly.Location))), Path.GetDirectoryName(Assembly.GetEntryAssembly()?.Location)];
-        if (known.Any(folder => folder is { Length: > 0 } && IsIn(file, folder)) || assembly == typeof(OutsideGuard).Assembly) return;
+        if (IsShared(assembly) || (Path.GetDirectoryName(Assembly.GetEntryAssembly()?.Location) is { Length: > 0 } app && IsIn(file, app)) || assembly == typeof(OutsideGuard).Assembly) return;
         // CLI가 시작할 때 건 훅의 어셈블리.
         if (assembly.GetName().Name == "Proofmark.Cli") return;
         Stop("load " + file + ", an assembly from outside the build output");
     }
 
     /// <summary>
-    /// dynamic으로 부르려는 것을 막을지 정한다. 한 번 정한 규칙은 같은 형식의 다음 호출에 다시 쓰이고 그때는 묻지 않으므로, 형식과 멤버의 이름으로 정한다. 그래서 읽기만 하는
-    /// 멤버도 막는다: 앞 실행의 흔적을 보았는지 알 수 없다.
+    /// dynamic으로 부르려는 것을 막을지 정한다. 한 번 정한 규칙은 같은 형식의 다음 호출에 다시 쓰이고 그때는 묻지 않으므로, 형식과 멤버의 이름으로 정한다. 그 이름의 메서드 하나라도 바깥을 바꾸면 막고, 무엇을
+    /// 읽는지 알 수 없으므로 파일을 읽는 것도 막는다.
     /// </summary>
-    public static void Call(Type type, string? member, bool constructs)
-    {
-        for (var at = type; at is not null; at = at.BaseType)
-            if (Reaches(at, member ?? "", constructs)) Block($"use {type.FullName}{(member is null ? "" : "." + member)} through dynamic");
-        if (member is not null && OpensSqlite(type, member)) Block($"use {type.FullName}.{member} through dynamic");
-        if (type.IsCOMObject) Block("use a COM component through dynamic");
-        if ((typeof(IDbConnection).IsAssignableFrom(type) || typeof(System.Data.Common.DbDataSource).IsAssignableFrom(type)) && !type.Assembly.IsDynamic && member?.StartsWith("Open", StringComparison.Ordinal) == true)
-            Block($"open the database connection {type.FullName} through dynamic");
-        if (member is not null && IsNative(type, member)) Block($"call native code through dynamic ({type.FullName}.{member})");
-    }
-
+    /// <param name="accessor">속성이면 "get_"이나 "set_".</param>
+    /// <param name="count">넘기는 인자의 수. 모르면 null이다.</param>
     [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = StubRun.NotTrimmed)]
-    static bool IsNative(Type type, string member) =>
-        type.GetMember(member, MemberTypes.Method, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.FlattenHierarchy).OfType<MethodBase>().Any(m => (m.Attributes & MethodAttributes.PinvokeImpl) != 0);
-
-    /// <summary>감싸는 쪽의 표(CLI의 DiskProbe)에 있는 형식. dynamic은 돌 때에야 받는 쪽을 알므로 여기서 형식으로 본다.</summary>
-    static bool Reaches(Type type, string member, bool constructs) => (type.Namespace, type.Name) switch
+    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = StubRun.NotTrimmed)]
+    public static void Call(Type type, string? member, bool constructs, string accessor = "", int? count = null)
     {
-        ("System.IO", "File" or "Directory" or "FileSystemInfo" or "FileStream" or "RandomAccess" or "FileSystemAclExtensions" or "FileSystemWatcher") => true,
-        ("System.IO", "Path") => member is "Exists" or "GetTempFileName",
-        ("System.IO", "StreamWriter" or "StreamReader") => constructs,
-        ("System.IO.MemoryMappedFiles" or "System.IO.IsolatedStorage" or "System.IO.Pipes" or "System.Formats.Tar" or "System.Net.Sockets" or "System.Net.Mail" or "System.Net.NetworkInformation"
-            or "System.Net.WebSockets" or "System.Net.Quic" or "Microsoft.Win32" or "Microsoft.VisualBasic" or "Microsoft.VisualBasic.FileIO" or "Microsoft.VisualBasic.CompilerServices"
-            or "System.Runtime.Loader" or "System.Linq.Expressions" or "System.Reflection.Emit", _) => true,
-        ("System.IO.Compression", "ZipFile" or "ZipFileExtensions") => true,
-        ("System.Net", "HttpListener" or "WebClient" or "WebRequest") => true,
-        ("System.Net", "Dns" or "DnsResolver") => ResultFormat.LooksUp(member) is not null,
-        ("Microsoft.Win32.SafeHandles", "SafeProcessHandle") or ("System.Runtime.InteropServices", "WindowsProcessStartArguments" or "UnixProcessStartArguments") =>
-            ResultFormat.StartsProcess(type.Namespace, type.Name, member) || ResultFormat.StopsProcess(type.Namespace, type.Name, member),
-        ("System.Diagnostics", "Process" or "EventLog" or "EventLogTraceListener") => true,
-        ("System.Threading", "Mutex" or "Semaphore" or "EventWaitHandle") => constructs || member.EndsWith("OpenExisting", StringComparison.Ordinal),
-        ("System.Diagnostics", "TextWriterTraceListener") => constructs,
-        ("System.Xml" or "System.Xml.Linq" or "System.Xml.Xsl", _) => constructs || member is "Save" or "Load" or "Transform" or "Create",
-        ("System.Data.Common", "DataAdapter") => true,
-        ("System", "Activator") => true,
-        ("System", "Environment") => member == "SetEnvironmentVariable",
-        ("System", "Delegate") => member == "CreateDelegate",
-        ("System", "Type") => member is "InvokeMember" or "GetTypeFromProgID" or "GetTypeFromCLSID",
-        ("System.Reflection", "MethodBase" or "MethodInvoker" or "ConstructorInvoker") => member is "Invoke" or "CreateDelegate" or "Create",
-        ("System.Reflection", "PropertyInfo") => member is "SetValue" or "GetValue",
-        ("System.Reflection", "Assembly") => member.Contains("Load", StringComparison.Ordinal) || member == "CreateInstance",
-        ("System.Runtime.InteropServices", "NativeLibrary" or "Marshal") => true,
-        ("System.Security.Cryptography", "CngKey") or ("System.Security.Cryptography.X509Certificates", "X509Store") => true,
-        _ => false,
-    };
+        var name = $"{type.FullName}{(member is null ? "" : "." + member)}";
+        if (type.IsCOMObject) Block("use a COM component through dynamic");
+        if (member is not null && Opens(type, member) && !type.Assembly.IsDynamic) Block($"open the database connection {type.FullName} through dynamic");
+        for (var at = type; at is not null; at = constructs ? null : at.BaseType)
+        {
+            // .NET의 공개가 아닌 것은 이름이 같아도 dynamic으로 부를 수 없다.
+            var visible = IsShared(at.Assembly) ? Every & ~BindingFlags.NonPublic : Every;
+            foreach (var method in constructs ? at.GetConstructors(visible & ~BindingFlags.Static) : member is null ? [] : at.GetMember(accessor + member, MemberTypes.Method, visible | BindingFlags.DeclaredOnly).OfType<MethodBase>())
+            {
+                if (count is { } given && !Takes(method.GetParameters(), given)) continue;
+                if (IsNative(method)) Block($"call native code through dynamic ({name})");
+                if (IsWrapped(at)) continue;
+                var (blocks, waits) = Reach(at, method, isBlind: true, type);
+                if (blocks) Block($"use {name} through dynamic");
+                Await(waits);
+            }
+        }
+
+        // 이름을 적은 인자는 순서가 다를 수 있으므로 수만 본다.
+        static bool Takes(ParameterInfo[] parameters, int given)
+        {
+            var many = parameters is [.., var last] && last.IsDefined(typeof(ParamArrayAttribute), inherit: false);
+            return given >= parameters.Count(static p => !p.IsOptional) - (many ? 1 : 0) && (many || given <= parameters.Length);
+        }
+    }
 
     /// <param name="what">하려던 일. "stopped this test from trying to" 뒤에 온다.</param>
     /// <param name="place">허락하려면 테스트 프로젝트에 적을 속성("이름=값"). 허락할 수 없는 일이면 null이다.</param>
@@ -815,6 +1016,26 @@ internal static class OutsideGuard
         }
 
         return false;
+    }
+
+    /// <summary>이 호스트 자신인가. 아직 시작하지 않은 것은 .NET이 스스로 거절한다.</summary>
+    static bool IsThis(Process process)
+    {
+        try
+        {
+            return process.Id == Environment.ProcessId;
+        }
+        catch (InvalidOperationException)
+        {
+            return true;
+        }
+    }
+
+    /// <summary>이 호스트의 스레드인가. .NET의 객체는 어느 프로세스의 것인지 말하지 않는다.</summary>
+    static bool IsThis(ProcessThread thread)
+    {
+        using var own = Process.GetCurrentProcess();
+        return own.Threads.Cast<ProcessThread>().Any(one => one.Id == thread.Id);
     }
 
     static bool Close(WaitHandle handle)
@@ -926,10 +1147,12 @@ internal sealed class GuardedBinder(CallSiteBinder inner) : CallSiteBinder
 {
     public override Expression Bind(object[] args, ReadOnlyCollection<ParameterExpression> parameters, LabelTarget returnLabel)
     {
-        var member = inner switch { InvokeMemberBinder i => i.Name, GetMemberBinder g => g.Name, SetMemberBinder s => s.Name, _ => null };
+        var (member, accessor) = inner switch { InvokeMemberBinder i => (i.Name, ""), GetMemberBinder g => (g.Name, "get_"), SetMemberBinder s => (s.Name, "set_"), _ => ((string?)null, "") };
+        // 생성자를 부르는 바인더만 이 가운데 아무것도 아니다.
+        var constructs = inner is not (InvokeMemberBinder or GetMemberBinder or SetMemberBinder or InvokeBinder or BinaryOperationBinder or UnaryOperationBinder or ConvertBinder or GetIndexBinder or SetIndexBinder);
         // 첫 인자가 Type이면 그 형식의 정적 멤버를 부르는 자리이거나 Type 자신의 멤버를 부르는 자리다. 바인더가 드러내지 않으므로 둘 다 본다.
-        if (args is [Type named, ..]) OutsideGuard.Call(named, member, constructs: member is null);
-        if (args is [{ } receiver, ..]) OutsideGuard.Call(receiver.GetType(), member, constructs: false);
+        if (args is [Type named, ..]) OutsideGuard.Call(named, member, constructs, accessor, args.Length - 1);
+        if (args is [{ } receiver, ..]) OutsideGuard.Call(receiver.GetType(), member, constructs: false, accessor, args.Length - 1);
         return inner.Bind(args, parameters, returnLabel);
     }
 }

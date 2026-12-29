@@ -30,7 +30,7 @@ internal static class StubAllowed
     public static bool IsInside(string path) => Folders.Any(folder => OutsideGuard.IsIn(OutsideGuard.Real(folder), path));
 
     /// <summary>적은 곳인가. 참이면 그곳에 닿는다고 적는다.</summary>
-    public static bool Host(string host, int? port) => Reached(Hosts.Any(h => string.Equals(h.Host, host, StringComparison.OrdinalIgnoreCase) && Port(h.Port, port)), host, port) || (IPAddress.TryParse(host, out var address) && Address(address, port));
+    public static bool Host(string host, int? port) => Reached(Hosts.Any(h => string.Equals(h.Host, host.TrimEnd('.'), StringComparison.OrdinalIgnoreCase) && Port(h.Port, port)), host, port) || (IPAddress.TryParse(host, out var address) && Address(address, port));
 
     /// <summary>적은 서버의 이름인가. 이름을 푸는 것만이면 포트는 뜻이 없다.</summary>
     public static bool Knows(string host) => Hosts.Any(h => string.Equals(h.Host, host.TrimEnd('.'), StringComparison.OrdinalIgnoreCase));
@@ -55,12 +55,12 @@ internal static class StubAllowed
     /// <summary>적은 포트가 있는데 닿으려는 포트를 모르면 허락하지 않는다.</summary>
     static bool Port(int? allowed, int? wanted) => allowed is null || allowed == wanted;
 
-    /// <summary>"이름", "이름:포트", "[::1]:포트".</summary>
+    /// <summary>"이름", "이름:포트", "[::1]:포트". 끝의 점은 이름이 다 적혔다는 뜻일 뿐이다.</summary>
     static (string Host, int? Port) Split(string text)
     {
         var colon = text.LastIndexOf(':');
         var single = colon >= 0 && (text.IndexOf(':') == colon || text[colon - 1] == ']');
-        return single && int.TryParse(text[(colon + 1)..], out var port) ? (text[..colon].Trim('[', ']'), port) : (text.Trim('[', ']'), null);
+        return single && int.TryParse(text[(colon + 1)..], out var port) ? (text[..colon].Trim('[', ']').TrimEnd('.'), port) : (text.Trim('[', ']').TrimEnd('.'), null);
     }
 
     static IPAddress[] AddressesOf(string host)
@@ -92,8 +92,7 @@ internal static class StubAllowed
         }
 
         if (source.IndexOf('\\') is > 0 and var instance) source = source[..instance];
-        var (host, tail) = Split(source);
-        host = host is "." or "(local)" ? "localhost" : host;
+        var (host, tail) = Split(source is "." or "(local)" ? "localhost" : source);
         return host.Length > 0 && host.All(c => char.IsLetterOrDigit(c) || c is '.' or '-' or '_' or ':') ? (host, port ?? tail) : null;
     }
 

@@ -24,10 +24,10 @@ internal static class FolderCopy
         return (OperatingSystem.IsLinux() ? LinuxFile.Born(entry.FullName) : entry.CreationTimeUtc) >= time;
     }
 
-    /// <summary>통째로 베낀다. 시각과 속성도 따라간다.</summary>
+    /// <summary>통째로 베낀다. 시각과 속성(Unix는 권한)도 따라간다.</summary>
     public static void Make(string from, string to)
     {
-        var made = Directory.CreateDirectory(to);
+        Directory.CreateDirectory(to);
         foreach (var entry in new DirectoryInfo(from).EnumerateFileSystemInfos("*", All))
         {
             var target = Path.Combine(to, entry.Name);
@@ -35,8 +35,16 @@ internal static class FolderCopy
             else File.Copy(entry.FullName, target);
         }
 
-        made.CreationTimeUtc = Directory.GetCreationTimeUtc(from);
-        made.LastWriteTimeUtc = Directory.GetLastWriteTimeUtc(from);
+        Dress(from, to);
+    }
+
+    /// <summary>안의 것을 다 놓은 폴더에 원본의 시각과 속성을 준다. 안의 것을 놓을 때마다 시각이 바뀌고, 쓰지 못하게 한 폴더에는 놓을 수 없으므로 끝에 부른다.</summary>
+    static void Dress(string from, string to)
+    {
+        Directory.SetCreationTimeUtc(to, Directory.GetCreationTimeUtc(from));
+        Directory.SetLastWriteTimeUtc(to, Directory.GetLastWriteTimeUtc(from));
+        if (OperatingSystem.IsWindows()) File.SetAttributes(to, File.GetAttributes(from) & (FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReadOnly | FileAttributes.Archive | FileAttributes.NotContentIndexed));
+        else File.SetUnixFileMode(to, File.GetUnixFileMode(from));
     }
 
     /// <summary>
@@ -53,12 +61,8 @@ internal static class FolderCopy
         Parallel.ForEach(files, name => CopyShared(Path.Combine(from, name), Path.Combine(to, name)));
         if (!List(from, since).SequenceEqual(before) || !Parallel.ForEach(files, (name, loop) => { if (!IsSame(Path.Combine(from, name), Path.Combine(to, name))) loop.Stop(); }).IsCompleted)
             throw new IOException("another program changed it while it was being copied.");
-        // 안의 것을 놓을 때마다 바뀌므로 끝에, 안쪽부터.
-        foreach (var name in before.Where(entry => entry.IsFolder).Select(entry => entry.Name).OrderByDescending(name => name.Length).Append(""))
-        {
-            Directory.SetCreationTimeUtc(Path.Combine(to, name), Directory.GetCreationTimeUtc(Path.Combine(from, name)));
-            Directory.SetLastWriteTimeUtc(Path.Combine(to, name), Directory.GetLastWriteTimeUtc(Path.Combine(from, name)));
-        }
+        // 안쪽부터.
+        foreach (var name in before.Where(entry => entry.IsFolder).Select(entry => entry.Name).OrderByDescending(name => name.Length).Append("")) Dress(Path.Combine(from, name), Path.Combine(to, name));
 
         static List<(string Name, bool IsFolder)> List(string root, DateTime since)
         {
@@ -139,7 +143,7 @@ internal static class FolderCopy
     /// <summary>폴더 링크를 모두 푼 경로. 사본 안의 링크를 거쳐 바깥에 쓰는 것을 알아본다.</summary>
     public static string Real(string path)
     {
-        path = Path.TrimEndingDirectorySeparator(path);
+        path = Path.TrimEndingDirectorySeparator(Plain(path));
         for (var links = 0; links < 40; links++)
         {
             string? next = null;
@@ -160,11 +164,19 @@ internal static class FolderCopy
         throw new IOException("The path has too many links.");
     }
 
+    /// <summary>Windows에서 앞에 \\?\나 \\.\를 붙여 적은 파일의 보통 경로. 드라이브나 공유가 아니면(파이프, 장치) 그대로다.</summary>
+    static string Plain(string path) => !OperatingSystem.IsWindows() || !(path.StartsWith(@"\\?\", StringComparison.Ordinal) || path.StartsWith(@"\\.\", StringComparison.Ordinal)) ? path
+        : path.Length > 6 && path[5] == ':' && path[6] == '\\' ? path[4..]
+        : path.AsSpan(4).StartsWith(@"UNC\", StringComparison.OrdinalIgnoreCase) ? @"\\" + path[8..] : path;
+
     /// <summary>폴더를 지운다. 읽기 전용이어도 지우고, 링크는 링크만 지운다. 지우지 못한 것은 둔다.</summary>
     public static void Delete(string folder)
     {
         try
         {
+            // 쓰지 못하게 한 폴더에서는 안의 것도 지울 수 없다. Windows는 읽기 전용인 폴더 자신을 지우지 못한다.
+            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(folder, File.GetUnixFileMode(folder) | UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            else if (File.GetAttributes(folder) is var attributes && (attributes & FileAttributes.ReadOnly) != 0) File.SetAttributes(folder, attributes & ~FileAttributes.ReadOnly);
             foreach (var entry in new DirectoryInfo(folder).EnumerateFileSystemInfos("*", All))
             {
                 if (entry is DirectoryInfo && entry.LinkTarget is null)
