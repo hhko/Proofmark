@@ -17,4 +17,13 @@
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
     <Compile Include="../../../engine/tests/Proofmark.Tests/Sample.cs" Link="Sample.cs" />
   </ItemGroup>
+  <!--
+    감싼 코드를 시험하는 데이터베이스 드라이버(DiskProbeTests). 파일로 읽기만 하므로 참조(PackageReference)로 적지 않고 내려받아 두기만 한다. 적으면 이 프로젝트의 출력에 함께 놓인다.
+  -->
+  <ItemGroup>
+    <PackageDownload Include="Microsoft.Data.Sqlite.Core" Version="[11.0.1]" />
+    <PackageDownload Include="SQLitePCLRaw.config.e_sqlite3;SQLitePCLRaw.core;SQLitePCLRaw.provider.e_sqlite3" Version="[3.0.5]" />
+    <PackageDownload Include="SQLite" Version="[3.53.4]" />
+    <PackageDownload Include="Npgsql" Version="[9.0.3]" />
+  </ItemGroup>
 </Project>

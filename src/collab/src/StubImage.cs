@@ -798,12 +798,16 @@ internal sealed class StubImage
     public int MethodSpec(int memberRef, ReadOnlySpan<byte> instantiation) => Row(43, [Code("MD", memberRef), Blob(instantiation)]);
 
     /// <summary>정적 메서드를 더하고 그 토큰을 돌려준다. 더한 메서드는 모두 새 형식 하나에 있다.</summary>
-    public int AddMethod(string name, ReadOnlySpan<byte> signature, byte[] code, int stack, byte[]? locals = null)
+    /// <param name="filter">예외를 걸러 보는(filter) 영역 하나. 없으면 null이다.</param>
+    public int AddMethod(string name, ReadOnlySpan<byte> signature, byte[] code, int stack, byte[]? locals = null, (int From, int Length, int Filter, int Handler, int HandlerLength)? filter = null)
     {
         // 형식의 메서드는 제 시작부터 다음 형식의 시작까지이므로, 마지막에 더한 형식이 마지막에 더한 메서드를 모두 갖는다.
         if (holder == 0) holder = Row(2, [0x180, String("<ProofmarkDisk>"), 0, Code("TD", CoreTypeRef("System", "Object")), (uint)rows[4].Count + 1, (uint)rows[6].Count + 1]);
         rows[6].Add([0, 0, 0x93, String(name), Blob(signature), (uint)rows[8].Count + 1]);
-        bodies.Add((rows[6].Count, code, locals is { Length: > 0 } ? Row(17, [Blob(locals)]) : 0, stack, []));
+        var regions = new BlobBuilder();
+        if (filter is var (from, length, at, handler, handlerLength))
+            foreach (var value in (int[])[(24 + 4) << 8 | 0x41, (int)ExceptionRegionKind.Filter, from, length, handler, handlerLength, at]) regions.WriteInt32(value);
+        bodies.Add((rows[6].Count, code, locals is { Length: > 0 } ? Row(17, [Blob(locals)]) : 0, stack, regions.ToArray()));
         return 6 << 24 | rows[6].Count;
     }
 

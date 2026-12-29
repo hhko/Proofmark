@@ -157,6 +157,9 @@ internal static class ResultFormat
     /// <summary>SQLitePCLRaw의 메서드 가운데 파일이나 네이티브 코드를 열거나, 엔진이 건 authorizer를 떼는 것. 알려진 드라이버가 아닌 코드가 부르면 막는다.</summary>
     public static bool OpensSqlite(string method) => method.StartsWith("sqlite3_open", StringComparison.Ordinal) || method is "sqlite3_load_extension" or "sqlite3_enable_load_extension" or "sqlite3_set_authorizer";
 
+    /// <summary>엔진이 지켜보기 전에 감싼 코드가 그런 일을 하려 했을 때, 감싼 코드가 스스로 막고 적는 AppContext의 이름.</summary>
+    public const string MissedKey = "Proofmark.Missed";
+
     /// <summary>
     /// 구현 실행과 함께 도는 stub 호스트의 문들(엔진의 Turn, CLI의 훅이 만들고 연다)을 두는 AppContext의 이름.
     /// </summary>

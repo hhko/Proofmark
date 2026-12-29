@@ -28,6 +28,17 @@ internal sealed class Definitions(params IEnumerable<string> folders)
         return Find(user, user.GetTypeReference((TypeReferenceHandle)member.Parent)) is var (reader, found) ? Of(user, member, reader, reader.GetTypeDefinition(found)) : null;
     }
 
+    /// <summary>매개 변수의 이름. 정의를 찾지 못하거나, 상속한 멤버여서 그 형식에 없으면 null이다.</summary>
+    public string[]? NamesOf(MetadataReader user, MemberReference member)
+    {
+        if (member.Parent.Kind != HandleKind.TypeReference || Find(user, user.GetTypeReference((TypeReferenceHandle)member.Parent)) is not var (reader, found)) return null;
+        if (MethodOf(user, member, reader, reader.GetTypeDefinition(found)) is not { } method) return null;
+        var names = new string[method.DecodeSignature(Names.Instance, null).ParameterTypes.Length];
+        foreach (var parameter in method.GetParameters().Select(reader.GetParameter))
+            if (parameter.SequenceNumber > 0) names[parameter.SequenceNumber - 1] = reader.GetString(parameter.Name);
+        return names;
+    }
+
     (MetadataReader Reader, TypeDefinitionHandle Type)? Find(MetadataReader user, TypeReference reference)
     {
         if (reference.ResolutionScope.Kind != HandleKind.AssemblyReference) return null;
@@ -42,6 +53,10 @@ internal sealed class Definitions(params IEnumerable<string> folders)
 
         return null;
     }
+
+    /// <summary>COM 부품을 만드는 클래스([ComImport])인가. .NET의 것은 표로 본다.</summary>
+    public bool IsImported(MetadataReader user, TypeReference type) =>
+        !user.StringComparer.StartsWith(type.Namespace, "System") && Find(user, type) is var (reader, found) && (reader.GetTypeDefinition(found).Attributes & TypeAttributes.Import) != 0;
 
     /// <summary>ref struct인가. 정의를 찾지 못하면(다른 형식 안의 형식도) null이다.</summary>
     public bool? IsByRefLike(MetadataReader user, TypeReferenceHandle type)
@@ -138,14 +153,19 @@ internal sealed class Definitions(params IEnumerable<string> folders)
     {
         // System.Enum은 System.ValueType을 물려받지만 클래스다.
         var value = !type.BaseType.IsNil && Names.Instance.Of(reader, type.BaseType) is "System.ValueType" or "System.Enum" && !(reader.StringComparer.Equals(type.Name, "Enum") && reader.StringComparer.Equals(type.Namespace, "System"));
+        // 없으면 상속한 멤버를 물려받은 형식의 것으로 적은 참조다.
+        return (value, MethodOf(user, member, reader, type) is not { } method || (method.Attributes & MethodAttributes.MemberAccessMask) == MethodAttributes.Public);
+    }
+
+    static MethodDefinition? MethodOf(MetadataReader user, MemberReference member, MetadataReader reader, TypeDefinition type)
+    {
         var wanted = member.DecodeMethodSignature(Names.Instance, null);
         var name = user.GetString(member.Name);
         foreach (var method in type.GetMethods().Select(reader.GetMethodDefinition))
             if (reader.StringComparer.Equals(method.Name, name) && method.DecodeSignature(Names.Instance, null) is var signature && signature.Header.IsInstance == wanted.Header.IsInstance
                 && signature.GenericParameterCount == wanted.GenericParameterCount && signature.ParameterTypes.SequenceEqual(wanted.ParameterTypes))
-                return (value, (method.Attributes & MethodAttributes.MemberAccessMask) == MethodAttributes.Public);
-        // 상속한 멤버를 물려받은 형식의 것으로 적은 참조다.
-        return (value, true);
+                return method;
+        return null;
     }
 
     Image? Open(string assembly) => images.GetOrAdd(assembly, name => new(() => folders.Select(folder => Path.Combine(folder, name + ".dll")).FirstOrDefault(File.Exists) is { } file ? Image.Of(file) : null)).Value;
