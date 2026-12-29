@@ -11,6 +11,7 @@ namespace Proofmark.Cli.Tests;
 /// <item>제네릭 T의 자리에 든 값은 두 stub 모두 기본값이다(참조 형식이면 null). T가 int인 줄은 본문을 만들 때 알 수 없다. 값으로 돌려주는 T와 같은 규칙이다.</item>
 /// <item>새 자리에 쓴 것은 제품의 상태를 바꾸지 않는다.</item>
 /// <item>빈 열거자는 원소가 없고, 버려도 되고, 두 번 버려도 된다.</item>
+/// <item>.NET의 컬렉션이 주는 구조체 열거자, 사전의 키와 값의 모음, 배열의 조각은 두 stub 모두 빈 컬렉션의 것이다. 제품이나 패키지가 만든 구조체 열거자는 어떻게 비우는지 몰라 기본값이고, 여기서 정하지 않는다.</item>
 /// <item>빈 값을 만들 수 없는 답(원소가 ref struct인 열거자와 컬렉션)은 null이다. T가 ref struct일 수 있는 메서드(<c>allows ref struct</c>)를 보통의 T로 부를 때의 답은 정하지 않는다.</item>
 /// </list>
 /// </summary>
@@ -50,6 +51,15 @@ public sealed class EngineStubValuesTests
                     await items.DisposeAsync();
                     return count;
                 }
+            }
+
+            /// 아직 끝나지 않은 일을 기다리게 한 뒤, 그 일을 답 5로 끝낸다.
+            static string Wait(Func<Task<int>, Task<string>> go)
+            {
+                TaskCompletionSource<int> work = new();
+                var waiting = go(work.Task);
+                work.SetResult(5);
+                return waiting.WaitAsync(TimeSpan.FromSeconds(30)).GetAwaiter().GetResult();
             }
         }
         """, references: product);
@@ -236,6 +246,253 @@ public sealed class EngineStubValuesTests
             Assert.AreEqual("IEnumerator<T> 2\nIEnumerator 3\nIEnumerator<KeyValuePair> 1\nan iterator 1\nIAsyncEnumerator<int> 2\nIAsyncEnumerator<T> 2", Run(stub, driver, way), $"way {way}");
         foreach (var way in (int[])[ResultFormat.WayBlank, ResultFormat.WaySwapped])
             Assert.AreEqual("IEnumerator<T> 0\nIEnumerator 0\nIEnumerator<KeyValuePair> 0\nan iterator 0\nIAsyncEnumerator<int> 0\nIAsyncEnumerator<T> 0", Run(stub, driver, way), $"way {way}");
+    }
+
+    /// <summary>
+    /// .NET의 컬렉션이 주는 구조체 열거자, 사전의 키와 값의 모음, 배열의 조각은 빈 컬렉션의 것이다. 그 기본값은 어느 컬렉션의 것도 아니어서 쓰는 순간 예외다. 사용자가 쓴 컬렉션은 흔히 안에 든 목록의 열거자를 그대로
+    /// 주므로(<c>public List&lt;T&gt;.Enumerator GetEnumerator() =&gt; items.GetEnumerator();</c>), 그것을 도는 맞는 테스트가 단언 앞에서 끝난다.
+    /// </summary>
+    [TestMethod]
+    [DataRow(EngineStubs.Default)]
+    [DataRow(EngineStubs.Negative)]
+    public void Struct_enumerators_and_views_of_collections_are_empty(string stub)
+    {
+        var product = StubbedProduct.Compile("Views", """
+            namespace Shop;
+
+            using System.Collections.Generic;
+            using System.Collections.Immutable;
+            using System.Text;
+
+            public sealed record Item(string Name);
+
+            public sealed class Bag<T>(params T[] first)
+            {
+                readonly List<T> items = [.. first];
+                public int Count => items.Count;
+                public List<T>.Enumerator GetEnumerator() => items.GetEnumerator();
+            }
+
+            public static class Views
+            {
+                public static List<T>.Enumerator Walk<T>(List<T> all) => all.GetEnumerator();
+                public static List<Item>.Enumerator WalkItems(List<Item> all) => all.GetEnumerator();
+                public static HashSet<int>.Enumerator Walk(HashSet<int> all) => all.GetEnumerator();
+                public static Queue<int>.Enumerator Walk(Queue<int> all) => all.GetEnumerator();
+                public static Stack<int>.Enumerator Walk(Stack<int> all) => all.GetEnumerator();
+                public static LinkedList<int>.Enumerator Walk(LinkedList<int> all) => all.GetEnumerator();
+                public static SortedSet<int>.Enumerator Walk(SortedSet<int> all) => all.GetEnumerator();
+                public static ImmutableArray<int>.Enumerator Walk(ImmutableArray<int> all) => all.GetEnumerator();
+                public static Dictionary<string, int>.Enumerator Walk(Dictionary<string, int> all) => all.GetEnumerator();
+                public static Dictionary<string, int>.KeyCollection.Enumerator WalkKeys(Dictionary<string, int> all) => all.Keys.GetEnumerator();
+                public static Dictionary<string, int>.ValueCollection.Enumerator WalkValues(Dictionary<string, int> all) => all.Values.GetEnumerator();
+                public static SortedDictionary<string, int>.Enumerator Walk(SortedDictionary<string, int> all) => all.GetEnumerator();
+                public static SortedDictionary<string, int>.KeyCollection.Enumerator WalkKeys(SortedDictionary<string, int> all) => all.Keys.GetEnumerator();
+                public static SortedDictionary<string, int>.ValueCollection.Enumerator WalkValues(SortedDictionary<string, int> all) => all.Values.GetEnumerator();
+                public static OrderedDictionary<string, int>.Enumerator Walk(OrderedDictionary<string, int> all) => all.GetEnumerator();
+                public static OrderedDictionary<string, int>.KeyCollection.Enumerator WalkKeys(OrderedDictionary<string, int> all) => all.Keys.GetEnumerator();
+                public static OrderedDictionary<string, int>.ValueCollection.Enumerator WalkValues(OrderedDictionary<string, int> all) => all.Values.GetEnumerator();
+                public static PriorityQueue<string, int>.UnorderedItemsCollection.Enumerator Walk(PriorityQueue<string, int> all) => all.UnorderedItems.GetEnumerator();
+                public static StringRuneEnumerator Walk(string all) => all.EnumerateRunes();
+                public static StringBuilderRuneEnumerator Walk(StringBuilder all) => all.EnumerateRunes();
+                public static Dictionary<string, int>.KeyCollection Keys(Dictionary<string, int> all) => all.Keys;
+                public static Dictionary<string, int>.ValueCollection Values(Dictionary<string, int> all) => all.Values;
+                public static SortedDictionary<string, int>.KeyCollection Keys(SortedDictionary<string, int> all) => all.Keys;
+                public static SortedDictionary<string, int>.ValueCollection Values(SortedDictionary<string, int> all) => all.Values;
+                public static ArraySegment<int> Middle(int[] all) => new(all, 1, 2);
+                public static async Task<ArraySegment<int>> MiddleLater(int[] all) { await Task.Yield(); return new(all, 1, 2); }
+            }
+            """);
+        const string Pairs = "<string, int> { [\"a\"] = 1, [\"b\"] = 2 }";
+        AssertTwoOrNone(product, stub,
+        [
+            ("List<T>.Enumerator in foreach", "foreach (var item in new Bag<string>(\"a\", \"b\")) count++;"),
+            ("List<T>.Enumerator", Walk("Views.Walk(new List<string> { \"a\", \"b\" })")),
+            ("List<Item>.Enumerator", Walk("Views.WalkItems(new List<Item> { new(\"a\"), new(\"b\") })")),
+            ("HashSet<T>.Enumerator", Walk("Views.Walk(new HashSet<int> { 1, 2 })")),
+            ("Queue<T>.Enumerator", Walk("Views.Walk(new Queue<int>([1, 2]))")),
+            ("Stack<T>.Enumerator", Walk("Views.Walk(new Stack<int>([1, 2]))")),
+            ("LinkedList<T>.Enumerator", Walk("Views.Walk(new LinkedList<int>([1, 2]))")),
+            ("SortedSet<T>.Enumerator", Walk("Views.Walk(new SortedSet<int> { 1, 2 })")),
+            ("ImmutableArray<T>.Enumerator", Walk("Views.Walk(System.Collections.Immutable.ImmutableArray.Create(1, 2))")),
+            ("Dictionary.Enumerator", Walk($"Views.Walk(new Dictionary{Pairs})")),
+            ("Dictionary.KeyCollection.Enumerator", Walk($"Views.WalkKeys(new Dictionary{Pairs})")),
+            ("Dictionary.ValueCollection.Enumerator", Walk($"Views.WalkValues(new Dictionary{Pairs})")),
+            ("SortedDictionary.Enumerator", Walk($"Views.Walk(new SortedDictionary{Pairs})")),
+            ("SortedDictionary.KeyCollection.Enumerator", Walk($"Views.WalkKeys(new SortedDictionary{Pairs})")),
+            ("SortedDictionary.ValueCollection.Enumerator", Walk($"Views.WalkValues(new SortedDictionary{Pairs})")),
+            ("OrderedDictionary.Enumerator", Walk($"Views.Walk(new OrderedDictionary{Pairs})")),
+            ("OrderedDictionary.KeyCollection.Enumerator", Walk($"Views.WalkKeys(new OrderedDictionary{Pairs})")),
+            ("OrderedDictionary.ValueCollection.Enumerator", Walk($"Views.WalkValues(new OrderedDictionary{Pairs})")),
+            ("PriorityQueue.UnorderedItemsCollection.Enumerator", Walk("Views.Walk(new PriorityQueue<string, int>([(\"a\", 1), (\"b\", 2)]))")),
+            ("StringRuneEnumerator", Walk("Views.Walk(\"ab\")")),
+            ("StringBuilderRuneEnumerator", Walk("Views.Walk(new System.Text.StringBuilder(\"ab\"))")),
+            ("Dictionary.KeyCollection", Each($"Views.Keys(new Dictionary{Pairs})")),
+            ("Dictionary.ValueCollection", Each($"Views.Values(new Dictionary{Pairs})")),
+            ("SortedDictionary.KeyCollection", Each($"Views.Keys(new SortedDictionary{Pairs})")),
+            ("SortedDictionary.ValueCollection", Each($"Views.Values(new SortedDictionary{Pairs})")),
+            ("ArraySegment<T>", Each("Views.Middle([1, 2, 3, 4])")),
+            ("ArraySegment<T> later", Each("Views.MiddleLater([1, 2, 3, 4]).WaitAsync(TimeSpan.FromSeconds(30)).GetAwaiter().GetResult()")),
+        ]);
+    }
+
+    /// <summary>불변 컬렉션의 구조체 열거자도 빈 것이다. 그 기본값을 돌면 ObjectDisposedException이나 NullReferenceException이다.</summary>
+    [TestMethod]
+    [DataRow(EngineStubs.Default)]
+    [DataRow(EngineStubs.Negative)]
+    public void Struct_enumerators_of_immutable_collections_are_empty(string stub)
+    {
+        var product = StubbedProduct.Compile("Frozen", """
+            namespace Shop;
+
+            using System.Collections.Frozen;
+            using System.Collections.Immutable;
+
+            public static class Views
+            {
+                public static int Size(ImmutableList<int> all) => all.Count;
+                public static ImmutableList<T>.Enumerator Walk<T>(ImmutableList<T> all) => all.GetEnumerator();
+                public static ImmutableHashSet<int>.Enumerator Walk(ImmutableHashSet<int> all) => all.GetEnumerator();
+                public static ImmutableSortedSet<int>.Enumerator Walk(ImmutableSortedSet<int> all) => all.GetEnumerator();
+                public static ImmutableDictionary<int, int>.Enumerator Walk(ImmutableDictionary<int, int> all) => all.GetEnumerator();
+                public static ImmutableSortedDictionary<int, int>.Enumerator Walk(ImmutableSortedDictionary<int, int> all) => all.GetEnumerator();
+                public static ImmutableQueue<int>.Enumerator Walk(ImmutableQueue<int> all) => all.GetEnumerator();
+                public static ImmutableStack<int>.Enumerator Walk(ImmutableStack<int> all) => all.GetEnumerator();
+                public static FrozenSet<int>.Enumerator Walk(FrozenSet<int> all) => all.GetEnumerator();
+                public static FrozenDictionary<int, int>.Enumerator Walk(FrozenDictionary<int, int> all) => all.GetEnumerator();
+            }
+            """);
+        const string Make = "System.Collections.Immutable.Immutable";
+        AssertTwoOrNone(product, stub,
+        [
+            ("ImmutableList<T>.Enumerator", Walk($"Views.Walk({Make}List.Create(1, 2))")),
+            ("ImmutableHashSet<T>.Enumerator", Walk($"Views.Walk({Make}HashSet.Create(1, 2))")),
+            ("ImmutableSortedSet<T>.Enumerator", Walk($"Views.Walk({Make}SortedSet.Create(1, 2))")),
+            ("ImmutableDictionary.Enumerator", Walk($"Views.Walk({Make}Dictionary.CreateRange(new Dictionary<int, int> {{ [1] = 1, [2] = 2 }}))")),
+            ("ImmutableSortedDictionary.Enumerator", Walk($"Views.Walk({Make}SortedDictionary.CreateRange(new Dictionary<int, int> {{ [1] = 1, [2] = 2 }}))")),
+            ("ImmutableQueue<T>.Enumerator", Walk($"Views.Walk({Make}Queue.Create(1, 2))")),
+            ("ImmutableStack<T>.Enumerator", Walk($"Views.Walk({Make}Stack.Create(1, 2))")),
+            ("FrozenSet<T>.Enumerator", Walk("Views.Walk(System.Collections.Frozen.FrozenSet.Create(1, 2))")),
+            ("FrozenDictionary.Enumerator", Walk("Views.Walk(System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary(new Dictionary<int, int> { [1] = 1, [2] = 2 }))")),
+        ]);
+    }
+
+    /// <summary>
+    /// out 인자로 주는 답도 반환값과 같은 빈 값이다. null이면 그것을 세거나 도는 맞는 테스트가 단언 앞에서 끝난다. 수는 negative에서도 0이다(EngineStubsTests의 out 인자).
+    /// </summary>
+    [TestMethod]
+    [DataRow(EngineStubs.Default)]
+    [DataRow(EngineStubs.Negative)]
+    public void Out_arguments_are_empty(string stub)
+    {
+        var product = StubbedProduct.Compile("Outs", """
+            namespace Shop;
+
+            using System.Collections.Generic;
+
+            public sealed record Order(string Name, int Count);
+
+            public sealed class Range(int first, int last)
+            {
+                public void Deconstruct(out int from, out List<int> both) { from = first; both = [first, last]; }
+            }
+
+            public static class Outs
+            {
+                public static int Size(int[] all) => all.Length;
+                public static void Split(string all, out List<string> parts) => parts = [.. all.Split(',')];
+                public static bool Find<T>(T key, out IReadOnlyList<T> found) { found = [key, key]; return true; }
+                public static void Numbers(out int[] numbers) => numbers = [1, 2];
+                public static void Cube(out int[,,,,,,,] cube) => cube = new int[2, 1, 1, 1, 1, 1, 1, 1];
+                public static void Name(out string name) => name = "ab";
+                public static void Load(out Order order) => order = new("ab", 2);
+                public static void Walk(List<int> all, out List<int>.Enumerator items) => items = all.GetEnumerator();
+            }
+            """);
+        AssertTwoOrNone(product, stub,
+        [
+            ("out List<T>", "Outs.Split(\"a,b\", out var parts); foreach (var part in parts) count++;"),
+            ("out IReadOnlyList<T>", "Outs.Find(\"a\", out var found); foreach (var item in found) count++;"),
+            ("out T[]", "Outs.Numbers(out var numbers); count = numbers.Length;"),
+            ("out array of 8 dimensions", "Outs.Cube(out var cube); count = cube.Length;"),
+            ("out string", "Outs.Name(out var name); count = name.Length;"),
+            ("out record", "Outs.Load(out var order); count = order.Count;"),
+            ("out List<T>.Enumerator", "Outs.Walk([1, 2], out var items); while (items.MoveNext()) count++;"),
+            ("Deconstruct", "var (from, both) = new Range(1, 2); foreach (var item in both) count++;"),
+        ]);
+    }
+
+    /// <summary>원소가 둘인 것을 도는 줄마다, 원래와 대조에서는 둘을 세고 비우기와 답 바꾸기에서는 예외 없이 아무것도 세지 않는다.</summary>
+    static void AssertTwoOrNone(byte[] product, string stub, (string Shape, string Loop)[] shapes)
+    {
+        var driver = Driver([product], shapes.Select(s => $"\"{s.Shape} \" + Try(() => {{ var count = 0; {s.Loop} return $\"{{count}}\"; }})"));
+        var made = StubbedProduct.StubsOf(product)[stub];
+        foreach (var (way, count) in ((int, int)[])[(ResultFormat.WayOriginal, 2), (ResultFormat.WayKept, 2), (ResultFormat.WayBlank, 0), (ResultFormat.WaySwapped, 0)])
+            Assert.AreEqual(string.Join('\n', shapes.Select(s => $"{s.Shape} {count}")), Run(made, driver, way), $"way {way}");
+    }
+
+    /// <summary>열거자를 돈다.</summary>
+    static string Walk(string items) => $"for (var items = {items}; items.MoveNext();) count++;";
+
+    /// <summary>모음을 돈다. 센 수가 적힌 수(Count)와 다르면 -1이다.</summary>
+    static string Each(string items) => $"var items = {items}; foreach (var item in items) count++; if (items.Count != count) count = -1;";
+
+    // ---- await하는 답 ----
+
+    /// <summary>
+    /// 제품의 것을 바로 <c>await</c>하면, 기다리는 일은 원래대로 끝나고 값만 틀린다. 값을 만드는 다른 제품 메서드나 <c>GetResult</c>가 틀리기 때문이다. await가 부르는 멤버(<c>GetAwaiter</c>, <c>OnCompleted</c> 등)는 묻지도
+    /// 않는다: 물으면 그 안에서 값을 만드는 메서드와 그 안에서 이어 도는 테스트의 나머지가 안쪽 부름이 되어 원래 답을 준다.
+    /// </summary>
+    [TestMethod]
+    [DataRow(EngineStubs.Default)]
+    [DataRow(EngineStubs.Negative)]
+    public void Awaiting_the_product_ends_with_a_wrong_value(string stub)
+    {
+        var product = StubbedProduct.Compile("Awaited", """
+            namespace Shop;
+
+            using System.Runtime.CompilerServices;
+
+            public static class Work
+            {
+                public static int Price() => 5;
+                public static async Task<int> Answer() { await Task.Yield(); return 5; }
+            }
+
+            /// 처음 쓸 때 만드는 값(AsyncLazy).
+            public sealed class Lately<T>(Func<Task<T>> make)
+            {
+                readonly Lazy<Task<T>> made = new(make);
+                public TaskAwaiter<T> GetAwaiter() => made.Value.GetAwaiter();
+            }
+
+            public readonly struct Ticket(Task<int> work) : ICriticalNotifyCompletion
+            {
+                readonly Task<int> work = work;
+                public Ticket GetAwaiter() => this;
+                public bool IsCompleted => work.IsCompleted;
+                public int GetResult() => work.GetAwaiter().GetResult();
+                public void OnCompleted(Action next) => work.GetAwaiter().OnCompleted(next);
+                public void UnsafeOnCompleted(Action next) => work.GetAwaiter().UnsafeOnCompleted(next);
+            }
+
+            /// 기다리는 쪽의 나머지를 제 OnCompleted 안에서 바로 잇는다.
+            public sealed class Jump : INotifyCompletion
+            {
+                public Jump GetAwaiter() => this;
+                public bool IsCompleted => false;
+                public void GetResult() { }
+                public void OnCompleted(Action next) => next();
+            }
+            """);
+        var driver = Driver([product],
+            "\"a value another method makes \" + Try(() => Wait(async _ => $\"{await new Lately<int>(Work.Answer)}\"))",
+            "\"an awaiter of the product \" + Try(() => Wait(async work => $\"{await new Ticket(work)}\"))",
+            "\"a call after the wait \" + Try(() => Wait(async _ => { await new Jump(); return $\"{Work.Price()}\"; }))");
+        var made = StubbedProduct.StubsOf(product)[stub];
+
+        foreach (var (way, answer) in ((int, int)[])[(ResultFormat.WayOriginal, 5), (ResultFormat.WayKept, 5), (ResultFormat.WayBlank, stub == EngineStubs.Default ? 0 : -1), (ResultFormat.WaySwapped, stub == EngineStubs.Default ? 0 : -1)])
+            Assert.AreEqual($"a value another method makes {answer}\nan awaiter of the product {answer}\na call after the wait {answer}", Run(made, driver, way), $"way {way}");
     }
 
     // ---- 빈 값을 만들기 어려운 답 ----
