@@ -99,13 +99,16 @@ public static class Program
         return 0;
     }
 
-    /// <summary>제품 어셈블리 셋만 센다. 테스트와 테스트가 컴파일한 예제 어셈블리는 세지 않는다.</summary>
+    /// <summary>
+    /// 제품 어셈블리 셋만 센다. 테스트와 테스트가 컴파일한 예제 어셈블리는 세지 않는다.
+    /// 디스크의 DLL을 고쳐 쓰는 계측은 끄고, 돌 때 끼우는 계측만 쓴다. 둘을 함께 켜면, 그 DLL을 복사해 새 프로세스에서 돌리는 시험에서 두 계측이 섞여 InvalidProgramException이 난다(#333).
+    /// </summary>
     static string Settings()
     {
         var modules = string.Concat(Measurement.Assemblies.Select(a => $"""<ModulePath>.*[/\\]{a.Name.Replace(".", @"\.", StringComparison.Ordinal)}\.dll$</ModulePath>"""));
         return $"""
             <?xml version="1.0" encoding="utf-8"?>
-            <Configuration><CodeCoverage><ModulePaths><Include>{modules}</Include></ModulePaths></CodeCoverage></Configuration>
+            <Configuration><CodeCoverage><EnableStaticManagedInstrumentation>False</EnableStaticManagedInstrumentation><ModulePaths><Include>{modules}</Include></ModulePaths></CodeCoverage></Configuration>
             """;
     }
 
