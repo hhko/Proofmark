@@ -378,7 +378,7 @@ internal static class OutsideGuard
     /// <summary>
     /// 링크 자신의 경로. 링크를 지우거나 만들 때 가리키는 곳은 그대로다. 그래서 마지막 이름은 풀지 않는다. 뒤에 구분자를 붙여 적으면 macOS는 링크가 가리키는 폴더를 옮기거나 지운다. Windows는 그래도 링크로 보고, Linux는 거절한다.
     /// </summary>
-    static string Itself(string path) => OperatingSystem.IsMacOS() && Path.EndsInDirectorySeparator(path) ? Real(path)
+    public static string Itself(string path) => OperatingSystem.IsMacOS() && Path.EndsInDirectorySeparator(path) ? Real(path)
         : Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(path)) is { } parent ? Path.Combine(Real(parent), Path.GetFileName(Path.TrimEndingDirectorySeparator(path))) : path;
 
     /// <summary>
@@ -739,7 +739,10 @@ internal static class OutsideGuard
         return Has(path);
     }
 
-    static bool Has(string path) => Mine.ContainsKey(path) || StubShadow.Holds(path) || (copy is not null && IsIn(path, copy)) || (temporary is not null && IsIn(path, temporary));
+    static bool Has(string path) => Mine.ContainsKey(path) || IsPrivate(path);
+
+    /// <summary>이 호스트에만 있는 폴더(사본, 제 임시 폴더, 보낸 자리)에 있는가. 앞 실행은 이 폴더들을 모른다.</summary>
+    public static bool IsPrivate(string path) => StubShadow.Holds(path) || (copy is not null && IsIn(path, copy)) || (temporary is not null && IsIn(path, temporary));
 
     public static bool IsIn(string path, string folder) =>
         path.StartsWith(folder, OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase)

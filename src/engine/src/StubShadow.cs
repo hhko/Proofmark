@@ -35,6 +35,15 @@ internal static class StubShadow
 
     /// <summary>ASP.NET Core에 넘긴, 보낸 것이 든 폴더들. 겹친 것은 가장 위의 것이 모두 담는다.</summary>
     static volatile string[] views = [];
+
+    /// <summary>보낸 것을 가리키는 링크들의 제자리. 볼 때 그 대신 넘기는 제 링크의 번호가 된다(<see cref="Twin"/>).</summary>
+    static volatile string[] links = [];
+
+    /// <summary>그 링크마다, 제 링크를 만들 때의 모습과 제 링크. 만들지 못했으면 null이다.</summary>
+    static readonly Dictionary<string, (string To, string Text, DateTime Time, string? Twin)> Twinned = [with(Paths)];
+
+    /// <summary>이 실행이 지나서 쓴 링크들.</summary>
+    static readonly HashSet<string> Passed = [with(Paths)];
     static string? root;
     static string? failure;
     static int world;
@@ -54,6 +63,10 @@ internal static class StubShadow
     /// <summary>이 스레드의 이번 호출에 사용자가 넘긴 경로와, 그 대신 넘긴 것.</summary>
     [ThreadStatic]
     static List<(string From, string To)>? sent;
+
+    /// <summary>이 스레드의 이번 호출이 보기만 하는 인자.</summary>
+    [ThreadStatic]
+    static object? seen;
 
     /// <summary>보낸 것(<see cref="Entry.Path"/>이나 이어 붙인 폴더)을 사용자가 마지막으로 어떻게 적었는가. 대소문자가 다르거나 링크를 지난 것일 수 있다: macOS의 임시 폴더는 링크 아래에 있다.</summary>
     static readonly ConcurrentDictionary<string, string> Spelled = [with(Paths)];
@@ -115,11 +128,11 @@ internal static class StubShadow
 
     static string NameOf(string from) => Path.GetFileName(from) is { Length: > 0 } last ? last : "root";
 
-    /// <summary><see cref="Place"/>의 반대. 글자의 <paramref name="at"/>에서 <see cref="root"/>가 끝났을 때, 그 뒤가 가리키는 보낸 것이나 이어 붙인 폴더와 그것이 끝나는 자리.</summary>
+    /// <summary><see cref="Place"/>의 반대. 글자의 <paramref name="at"/>에서 <see cref="root"/>가 끝났을 때, 그 뒤가 가리키는 보낸 것이나 이어 붙인 폴더나 링크와 그것이 끝나는 자리.</summary>
     static (string From, int End)? Origin(string text, int at)
     {
         if (!Is(Path.DirectorySeparatorChar) || !Is('w') || Number() is null || !Is('-')) return null;
-        var from = Is('v') ? Number() is { } view && view < views.Length ? views[view] : null : Number() is { } index && index < entries.Length ? entries[index].Path : null;
+        var from = Is('v') ? Number() is { } view && view < views.Length ? views[view] : null : Is('l') ? Number() is { } link && link < links.Length ? links[link] : null : Number() is { } index && index < entries.Length ? entries[index].Path : null;
         if (from is null || !Is(Path.DirectorySeparatorChar) || NameOf(from) is not { } last || string.Compare(text, at, last, 0, last.Length, Comparison) != 0) return null;
         return (from, at + last.Length);
 
@@ -169,6 +182,7 @@ internal static class StubShadow
             world++;
             Used.Clear();
             Built.Clear();
+            Passed.Clear();
         }
 
         if (RunVariables.Get(ResultFormat.StubTemporaryVariable) is not { Length: > 0 } own) return;
@@ -293,6 +307,12 @@ internal static class StubShadow
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<FileName>k__BackingField")]
     static extern ref string? FileOf(FileLoadException error);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_fileName")]
+    static extern ref string? FileOf(BadImageFormatException error);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<DirectoryPath>k__BackingField")]
+    static extern ref string? FolderOf(DirectoryNotFoundException error);
 
     /// <summary>
     /// 감싼 호출이 돌려준 것. .NET은 받은 글자에 이름을 이어 붙여 돌려주므로, 이번 호출에 사용자가 적은 글자로 되돌린다: 상대 경로를 넘겼으면 상대 경로다. 예외는 <see cref="Show"/>대로 고치고 그대로 준다.
@@ -472,7 +492,9 @@ internal static class StubShadow
             if (error is AggregateException many) foreach (var one in many.InnerExceptions) Show(one);
             if (MessageOf(error) is { } message) MessageOf(error) = Full(message);
             if (error is FileNotFoundException { FileName: { } missing } lost) FileOf(lost) = Full(missing);
+            if (error is DirectoryNotFoundException { DirectoryPath: { } gone } nowhere) FolderOf(nowhere) = Full(gone);
             if (error is FileLoadException { FileName: { } broken } unread) FileOf(unread) = Full(broken);
+            if (error is BadImageFormatException { FileName: { } other } odd) FileOf(odd) = Full(other);
         }
 
         return false;
@@ -483,19 +505,73 @@ internal static class StubShadow
     {
         told?.Clear();
         sent?.Clear();
+        seen = null;
+    }
+
+    /// <summary>이번 호출은 이 인자를 보기만 한다. 뒤에 오는 알림이 있으면 그렇지 않다.</summary>
+    public static void Look(object value) => seen = value;
+
+    /// <summary>그 경로에 쓴다. 링크면 시각처럼 링크 자신의 것을 바꾸는 호출일 수도 있고, 그것도 사본에 한다. 그래서 그 뒤에는 볼 때도 사본을 본다.</summary>
+    public static void Pass(string path)
+    {
+        if (entries.Length == 0 || !OutsideGuard.IsLink(path)) return;
+        lock (Gate) Passed.Add(OutsideGuard.Itself(path));
     }
 
     /// <summary>
     /// 사용자가 적은 경로를 보낼 자리로 바꾸고, 돌려받은 것을 되돌릴 수 있게 둘을 기억한다. 끝의 구분자는 그대로 둔다: .NET은 그것이 붙은 이름의 파일을 없는 것으로 본다.
     /// </summary>
-    static string? Send(string text)
+    static string? Send(string text, bool looks = false)
     {
         var full = FullPath(text);
         if (Of(full) is not { } to) return null;
+        // 앞 실행이 남긴 링크를 지났으면 그 링크도 이 실행에는 없는 것이다.
+        if (looks && OutsideGuard.IsLink(full) && !DiskTrace.IsByLeftLink(full)) to = Twin(OutsideGuard.Itself(full), to);
         if (Path.EndsInDirectorySeparator(full)) to += Path.DirectorySeparatorChar;
         (sent ??= []).Add((text, to));
         if (Origin(to, root!.Length) is var (from, end) && full.EndsWith(to[end..], Comparison)) Spelled[from] = full[..^(to.Length - end)];
         return to;
+    }
+
+    /// <summary>
+    /// 보낸 것을 가리키는 링크를 볼 때 그 대신 넘기는 제 링크. 링크가 있는지와 그 크기, 시각은 링크 자신의 것이라, 사본을 바로 넘기면 답이 달라진다. 만들지 못하면(Windows의 권한) 사본을 바로 넘긴다.
+    /// </summary>
+    static string Twin(string link, string to)
+    {
+        FileInfo own = new(link);
+        if (own.LinkTarget is not { Length: > 0 } text) return to;
+        var time = own.LastWriteTimeUtc;
+        lock (Gate)
+        {
+            if (Passed.Contains(link)) return to;
+            if (Twinned.TryGetValue(link, out var known) && (known.To, known.Text, known.Time) == (to, text, time)) return known.Twin ?? to;
+            var folder = Path.Combine(root!, string.Create(CultureInfo.InvariantCulture, $"w{world}-l{links.Length}"));
+            string? twin = Path.Combine(folder, NameOf(link));
+            var isFolder = (own.Attributes & FileAttributes.Directory) != 0;
+            try
+            {
+                Directory.CreateDirectory(folder);
+                if (!OperatingSystem.IsWindows())
+                {
+                    // 링크의 크기는 적힌 글자의 길이다. 길이가 같은 글자로 갈 수 있는 링크를 하나 더 거친다.
+                    var size = Encoding.UTF8.GetByteCount(text);
+                    var name = new string(NameOf(link).StartsWith("a", Comparison) ? 'b' : 'a', 2 - size % 2);
+                    File.CreateSymbolicLink(Path.Combine(folder, name), to);
+                    File.CreateSymbolicLink(twin, string.Concat(Enumerable.Repeat("./", (size - name.Length) / 2)) + name);
+                }
+                else if (isFolder) FolderCopy.Link(twin, to);
+                else File.CreateSymbolicLink(twin, to);
+                (isFolder ? (FileSystemInfo)new DirectoryInfo(twin) : new FileInfo(twin)).LastWriteTimeUtc = time;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+            {
+                twin = null;
+            }
+
+            links = [.. links, link];
+            Twinned[link] = (to, text, time, twin);
+            return twin ?? to;
+        }
     }
 
     /// <summary>.NET이 감싼 호출 안에서나 그 뒤에 스스로 여는 파일. 본 것으로 적고, 열 자리를 준다. 지금 도는 호출이 알린 것은 그대로 둔다.</summary>
@@ -525,9 +601,9 @@ internal static class StubShadow
         {
             switch (value)
             {
-                case string { Length: > 0 } text when Send(text) is { } to:
+                case string { Length: > 0 } text when Send(text, ReferenceEquals(value, seen)) is { } to:
                     return to;
-                case FileSystemInfo info when Send(info.FullName) is { } to:
+                case FileSystemInfo info when Send(info.FullName, ReferenceEquals(value, seen)) is { } to:
                     // 사용자의 객체가 다른 것을 가리키게 되었거나(MoveTo) 처음부터 다시 하면(Renew) 새로 만든다.
                     if (!Twins.TryGetValue(info, out var twin) || twin.FullName != to) Twins.AddOrUpdate(info, twin = info is FileInfo ? new FileInfo(to) : new DirectoryInfo(to));
                     passed = (info, twin);

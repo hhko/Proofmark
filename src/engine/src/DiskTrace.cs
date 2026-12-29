@@ -20,7 +20,15 @@ internal static class DiskTrace
     const string Key = "Proofmark.Disk";
 
     static readonly StringComparer Paths = OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
+
+    /// <summary>링크를 푼 경로마다, 이 프로세스가 처음 만났을 때 앞 실행의 것이었는가.</summary>
     static readonly ConcurrentDictionary<string, bool> Known = [with(Paths)];
+
+    /// <summary>적은 경로마다 <see cref="Follow"/>의 답. 되풀이하는 호출이 폴더의 깊이만큼 디스크에 묻지 않게 기억한다.</summary>
+    static readonly ConcurrentDictionary<string, (string Real, string? Link)> Ways = [with(Paths)];
+
+    /// <summary>이 실행이 링크를 만들거나 없앴다. 그 뒤로는 같은 경로가 다른 것을 가리킬 수 있어 기억해 둔 것을 쓰지 않는다.</summary>
+    static volatile bool relinks;
     static readonly Lock Gate = new();
     static (DateTime From, DateTime To, string Copy, string Original)? window;
 
@@ -43,7 +51,7 @@ internal static class DiskTrace
             if (window is not null) return;
             DateTime began = new(long.Parse(from, CultureInfo.InvariantCulture), DateTimeKind.Utc);
             OutsideGuard.Watch(copy, original);
-            window = (began, DateTime.UtcNow, copy, original);
+            window = (began, DateTime.UtcNow, copy.Length == 0 ? "" : OutsideGuard.Real(copy), original.Length == 0 ? "" : OutsideGuard.Real(original));
             StubShadow.Watch();
             AppContext.SetData(Key, (Action<string, object?>)Note);
         }
@@ -84,9 +92,9 @@ internal static class DiskTrace
 
         // 옮겼다는 알림은 그 호출에 넘긴 것을 본다.
         if (kind != ResultFormat.DiskMoved && !kind.StartsWith(ResultFormat.Sqlite, StringComparison.Ordinal)) StubShadow.Forget();
+        var writes = kind != ResultFormat.DiskOpen || Writes(mode, access);
         if (kind != ResultFormat.DiskMode)
         {
-            var writes = kind != ResultFormat.DiskOpen || Writes(mode, access);
             access = null;
             OutsideGuard.Check(kind, value, writes);
             if (kind is ResultFormat.OutsideInvoke or ResultFormat.OutsideBlind or ResultFormat.OutsideMember or ResultFormat.OutsideType or ResultFormat.OutsideBinder or ResultFormat.DiskFilled or ResultFormat.OutsideNamed or ResultFormat.OutsideHost or ResultFormat.OutsidePort || kind.StartsWith(ResultFormat.Sqlite, StringComparison.Ordinal) || kind.StartsWith(ResultFormat.Postgres, StringComparison.Ordinal)) return;
@@ -130,15 +138,23 @@ internal static class DiskTrace
                     break;
                 case ResultFormat.DiskOwn:
                     Own(path, opening);
+                    StubShadow.Pass(path);
                     break;
                 case ResultFormat.DiskOpen:
                     Open(path, opening);
+                    if (writes) StubShadow.Pass(path);
                     break;
                 // 링크 자신을 지우거나 옮기거나 보는 것이다. 가리키는 것이 사본으로 갔어도 링크는 제자리에 있다.
                 case ResultFormat.DiskRemove or ResultFormat.DiskItself when OutsideGuard.IsLink(path):
                     StubShadow.Keep(value!);
+                    if (kind == ResultFormat.DiskRemove) relinks = true;
+                    else if (Follow(path).Link is { } link) StubRun.Left(link);
                     break;
-                case ResultFormat.DiskRemove or ResultFormat.DiskLink or ResultFormat.DiskInto or ResultFormat.DiskMade or ResultFormat.DiskMake or ResultFormat.OutsideLoad:
+                // 푸는 것에도 링크가 들어 있을 수 있다.
+                case ResultFormat.DiskLink or ResultFormat.DiskInto:
+                    relinks = true;
+                    break;
+                case ResultFormat.DiskRemove or ResultFormat.DiskMade or ResultFormat.DiskMake or ResultFormat.OutsideLoad:
                     break;
                 case ResultFormat.DiskWatch:
                     // 이 호스트가 쓰는 것은 보낸 자리에서만 알려 온다.
@@ -161,6 +177,7 @@ internal static class DiskTrace
                     break;
                 default:
                     See(path);
+                    if (kind == ResultFormat.DiskSee) StubShadow.Look(value!);
                     // 폴더를 받아 안의 파일을 읽는 것(압축하기)이다. 보낸 것은 거기에 없고, 앞 실행이 남긴 것이 있다.
                     if (kind == ResultFormat.DiskAny && StubShadow.Of(path) is null && StubShadow.HiddenIn(path, deep: true) is { } hidden) StubRun.Left(hidden);
                     break;
@@ -193,32 +210,50 @@ internal static class DiskTrace
 
     static void Own(string path, object? opening)
     {
+        var real = OutsideGuard.Real(path);
         // new StreamWriter(path, append: true)는 새로 쓰는 것이 아니다.
-        if (opening is true) First(path);
-        else Known[path] = false;
+        if (opening is true) First(real);
+        else Known[real] = false;
     }
 
     static void Open(string path, object? opening)
     {
         var how = opening switch { FileMode given => given, FileStreamOptions options => options.Mode, _ => FileMode.OpenOrCreate };
-        if (how is FileMode.Create or FileMode.CreateNew or FileMode.Truncate) Known[path] = false;
+        if (how is FileMode.Create or FileMode.CreateNew or FileMode.Truncate) Known[OutsideGuard.Real(path)] = false;
         else if (how == FileMode.Open) See(path);
-        else First(path);
+        else First(OutsideGuard.Real(path));
     }
 
-    /// <summary><paramref name="shadows"/>가 거짓이면 부르는 쪽이 경로를 바꿀 수 없다.</summary>
+    /// <summary>적는 이름은 링크가 아니라 정말 본 것의 이름이다. <paramref name="shadows"/>가 거짓이면 부르는 쪽이 경로를 바꿀 수 없다.</summary>
     public static void See(string path, bool shadows = true)
     {
-        if (StubShadow.Of(path) is not null)
-        {
-            if (StubShadow.Lacks(path)) StubRun.Withhold(path);
-            return;
-        }
-
-        if (!First(path)) return;
-        if (shadows && StubShadow.Ask(path)) StubRun.Withhold(path);
-        else StubRun.Left(path);
+        var (real, link) = Follow(path);
+        var isSent = StubShadow.Of(path) is not null;
+        var isLeft = !isSent && First(real);
+        if (isSent ? StubShadow.Lacks(path) : isLeft && shadows && StubShadow.Ask(path)) StubRun.Withhold(real);
+        else if (isLeft) StubRun.Left(real);
+        else if (link is not null) StubRun.Left(link);
     }
+
+    /// <summary>
+    /// 그 경로가 정말 가리키는 것과, 지나는 링크 가운데 앞 실행이 남긴 것. 링크의 시각은 가리키는 것이 언제 바뀌었는지 말해 주지 않으므로 둘을 따로 본다: 앞 실행이 남긴 링크로는 옛것을 보아도 그 실행 덕에 본 것이다.
+    /// 이 호스트만의 폴더로 가는 링크는 앞 실행이 남긴 것일 수 없다.
+    /// </summary>
+    static (string Real, string? Link) Follow(string path)
+    {
+        return relinks ? Find(path) : Ways.GetOrAdd(path, Find);
+
+        static (string, string?) Find(string path)
+        {
+            var real = OutsideGuard.Real(path);
+            string? left = null;
+            if (real != path && !OutsideGuard.IsPrivate(real)) FolderCopy.Follow(path, link => left ??= !OutsideGuard.IsMine(link) && IsNewFile(link) ? link : null);
+            return (real, left);
+        }
+    }
+
+    /// <summary>앞 실행이 남긴 링크를 지나는 경로인가.</summary>
+    public static bool IsByLeftLink(string path) => Follow(path).Link is not null;
 
     /// <summary>이 명령 안에 생기거나 바뀌었는가. 구현 실행이 끝난 뒤에 다른 프로그램이 더 썼어도 그렇다.</summary>
     public static bool IsWritten(string path) => OutsideGuard.LeftAt(path) is not null || (window is var (from, _, _, _) && (File.GetCreationTimeUtc(path) >= from || File.GetLastWriteTimeUtc(path) >= from));
@@ -229,20 +264,21 @@ internal static class DiskTrace
     /// <summary>원래 출력 폴더나 그 사본이 그 안에 있는가.</summary>
     public static bool HoldsOutput(string folder) => window is not var (_, _, copy, original) || OutsideGuard.IsIn(OutsideGuard.Real(copy), folder) || OutsideGuard.IsIn(OutsideGuard.Real(original), folder);
 
-    /// <summary>이 프로세스가 그 경로를 처음 만났을 때 앞 실행의 것이었는가. 그 뒤에 이 프로세스가 덧붙여도 바뀌지 않는다.</summary>
+    /// <summary>이 프로세스가 그 경로(링크를 푼 것)를 처음 만났을 때 앞 실행의 것이었는가. 그 뒤에 이 프로세스가 덧붙여도 바뀌지 않는다.</summary>
     static bool First(string path) => Known.GetOrAdd(path, static path => IsLeftover(path));
 
     static bool IsLeftover(string path)
     {
         if (Judge.On && OutsideGuard.IsOwn(path)) return IsLate(path);
-        // 이어 붙인 폴더 안의 링크는 원본으로 나간다.
-        if (StubShadow.Holds(path)) path = OutsideGuard.Real(path);
         if (StubShadow.Holds(path)) return false;
         if (OutsideGuard.LeftAt(path) is not null && Path.Exists(path)) return true;
         path = Counterpart(path);
         // 폴더의 고친 시각은 안의 파일이 생기고 지워질 때마다 바뀐다. 폴더가 있는지만 본 것이므로 생긴 시각만 본다.
-        return Directory.Exists(path) ? IsNew(LinuxFile.Born(path)) : File.Exists(path) && (IsNew(File.GetCreationTimeUtc(path)) || IsNew(File.GetLastWriteTimeUtc(path)));
+        return Directory.Exists(path) ? IsNew(LinuxFile.Born(path)) : File.Exists(path) && IsNewFile(path);
     }
+
+    /// <summary>파일이나 링크 자신이 앞 실행 동안 생기거나 바뀌었는가. Windows는 지운 이름을 바로 다시 만들면 앞의 것이 생긴 시각을 준다.</summary>
+    static bool IsNewFile(string path) => IsNew(File.GetCreationTimeUtc(path)) || IsNew(File.GetLastWriteTimeUtc(path));
 
     /// <summary>
     /// 이 호스트의 사본에 있지만, 구현 실행이 고친 뒤에 베껴진 파일인가. 사본은 사용자의 테스트가 도는 동안 만들므로 그 답이 들어올 수 있다. 전부터 있던 파일만 여기에 온다: 그동안 생긴 것은 CLI가
@@ -261,7 +297,8 @@ internal static class DiskTrace
     /// <summary>목록을 본 폴더에 새로 생긴 것 하나.</summary>
     static string? NewIn(string folder, bool deep)
     {
-        if (StubShadow.Holds(OutsideGuard.Real(folder)) || (Judge.On && OutsideGuard.IsOwn(folder))) return null;
+        folder = OutsideGuard.Real(folder);
+        if (StubShadow.Holds(folder) || (Judge.On && OutsideGuard.IsOwn(folder))) return null;
         folder = Counterpart(folder);
         if (!Directory.Exists(folder)) return null;
         var options = new EnumerationOptions { RecurseSubdirectories = deep, IgnoreInaccessible = true, AttributesToSkip = 0 };
@@ -271,7 +308,7 @@ internal static class DiskTrace
 
     static bool IsNew(DateTime time) => window is var (from, to, _, _) && time >= from && time < Turn.SeenFrom(to);
 
-    /// <summary>이 호스트가 도는 출력 폴더의 사본에 있는 경로는 원래 폴더의 것으로 본다. 사본의 파일은 모두 방금 만든 것이라 시각이 말해 주지 않는다.</summary>
+    /// <summary>이 호스트가 도는 출력 폴더의 사본에 있는 경로(링크를 푼 것)는 원래 폴더의 것으로 본다. 사본의 파일은 모두 방금 만든 것이라 시각이 말해 주지 않는다.</summary>
     static string Counterpart(string path)
     {
         if (window is not var (_, _, copy, original) || copy.Length == 0) return path;
