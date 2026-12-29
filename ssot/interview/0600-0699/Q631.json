@@ -1,0 +1,31 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 631,
+  "date": "2026-12-29",
+  "milestone": "0.1.0",
+  "title": "PostgreSQL 코드를 막는 조각에 함께 넣는다",
+  "question": "PR #294를 나눈 조각에서 PostgreSQL 코드는 어디에 넣을까?",
+  "decision": "바깥에 닿는 것을 막는 조각(#318)에 함께 넣어 조각을 11개에서 10개로 줄인다. 테스트 앱과 이어져야 시험할 수 있는 파일은 그 앱을 띄우는 조각으로 미룬다.",
+  "by": "delegated",
+  "topic": "GitHub와 협업",
+  "amends": [
+    609
+  ],
+  "background": "막는 코드가 PostgreSQL 연결을 사본으로 돌리는 코드를 바로 부른다. 따로 나누면 빈 껍데기를 만들었다가 지워야 했다.",
+  "reason": "조각마다 네 OS의 검사와 검토를 한 번씩 받는다. 서로를 부르는 코드를 한 조각에 두면 그 한 번을 아끼고, 껍데기에서 생길 문제도 없다.",
+  "options": [
+    {
+      "text": "막는 조각에 함께 넣는다",
+      "chosen": true
+    },
+    {
+      "text": "PostgreSQL만 따로 병합한다",
+      "chosen": false,
+      "why": "빈 껍데기를 만들어야 하고 검사를 한 번 더 받는다"
+    }
+  ],
+  "issues": [
+    318,
+    294
+  ]
+}
