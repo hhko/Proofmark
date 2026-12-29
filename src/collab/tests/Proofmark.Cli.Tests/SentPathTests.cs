@@ -347,6 +347,22 @@ public sealed class SentPathTests
             public string LinkFromAside() => Link(asideFree, file, file);
             public string LinkFromAsideByRelativePath() => Link(asideFree, Path.GetRelativePath(aside, file), file);
 
+            // 링크 자신만 본다: 있는가(셋), 길이가 링크의 것인가, 방금 만든 것인가(둘). 가리키는 파일이 있든 없든 답이 같으므로, 제품이 그 파일을 쓰는지는 이것으로 알 수 없다.
+            public string LinkItselfToFile() => LinkItself(file);
+            public string LinkItselfToNew() => LinkItself(Written(free, "mine"));
+            public string LinkItselfToNothing() => LinkItself(free);
+
+            string LinkItself(string target)
+            {
+                // 파일의 시각은 시계보다 조금 뒤진다.
+                var before = DateTime.UtcNow.AddMilliseconds(-20);
+                File.CreateSymbolicLink(asideFree, target);
+                FileInfo info = new(asideFree);
+                // Windows에서는 0이고, Unix에서는 적은 경로의 길이다.
+                var isOfLink = OperatingSystem.IsWindows() ? info.Length == 0 : info.Length > "mine".Length;
+                return $"{File.Exists(asideFree)} {info.Exists} {Path.Exists(asideFree)} {isOfLink} {info.LastWriteTimeUtc >= before} {File.GetLastWriteTimeUtc(asideFree) >= before}";
+            }
+
             static string Link(string at, string to, string target)
             {
                 var made = File.CreateSymbolicLink(at, to);
@@ -711,6 +727,9 @@ public sealed class SentPathTests
         // 제 폴더에서 folder를 가리키는 링크: 만들고 돌려받은 객체, 읽은 것, 쓴 뒤에 가리키던 파일에 있는 것, LinkTarget 둘, 끝까지 푼 것.
         ("LinkFromAside", "~/free free ~/free True one two same same @/file"),
         ("LinkFromAsideByRelativePath", "~/free free ~/free True one two same same @/file"),
+        ("LinkItselfToFile", "True True True True True True"),
+        ("LinkItselfToNew", "True True True True True True"),
+        ("LinkItselfToNothing", "True True True True True True"),
         ("LinkNew", "one"),
         // 링크를 지운 뒤에 그 링크, 그 이름에 있는 것, 가리키던 남의 파일.
         ("LinkAsideOutGone", "none False real"),

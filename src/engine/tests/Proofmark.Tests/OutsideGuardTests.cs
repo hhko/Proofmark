@@ -49,12 +49,16 @@ public sealed partial class OutsideGuardTests
             public static DateTime GetTime(string path) { Tell("see", path); return File.GetLastWriteTimeUtc(Sent(path)); }
             public static string Read(string path) { Tell("see", path); return File.ReadAllText(Sent(path)); }
             public static bool Exists(string path) { Tell("see", path); return Path.Exists(Sent(path)); }
+            public static bool FileExists(string path) { Tell("see", path); return File.Exists(Sent(path)); }
+            public static (bool Exists, long Length, DateTime Time) Measure(FileInfo file) { Tell("see", file); var sent = Sent(file); return (sent.Exists, sent.Length, sent.LastWriteTimeUtc); }
             public static void Delete(string path) { Tell("remove", path); File.Delete(Sent(path)); }
             public static void Delete(FileInfo file) { Tell("remove", file); Sent(file).Delete(); }
             public static void Move(string from, string to) { Tell("remove", from); Tell("see", from); Tell("own", to); File.Move(Sent(from), Sent(to), overwrite: true); }
             public static void Copy(string from, string to) { Tell("see", from); Tell("own", to); File.Copy(Sent(from), Sent(to), overwrite: true); }
             // 새 이름에 쓰면 가리키는 파일이 바뀐다. 그 파일도 쓰려고 여는 것으로 알린다.
             public static void Link(string link, string file) { Tell("own", link); Tell("open", file); File.CreateHardLink(Sent(link), Sent(file)); }
+            public static void LinkTo(string link, string file) { Tell("link", link); File.CreateSymbolicLink(Sent(link), file); }
+            public static void LinkToFolder(string link, string folder) { Tell("link", link); Directory.CreateSymbolicLink(Sent(link), folder); }
             public static void Make(string folder) { Tell("make", folder); Directory.CreateDirectory(Sent(folder)); }
             public static void DeleteFolder(string folder) { Tell("remove", folder); Directory.Delete(Sent(folder), recursive: true); }
             public static void MoveFolder(string from, string to) { Tell("remove", from); Tell("own", to); Directory.Move(Sent(from), Sent(to)); }
@@ -174,6 +178,30 @@ public sealed partial class OutsideGuardTests
             public string ByDots() => By(Path.Combine(folder, "none", "..", ".", "..", Path.GetFileName(folder), "file"));
             public string ByRelativePath() => By(Path.GetRelativePath(Environment.CurrentDirectory, file));
             public string ByLinkedFolder() => By(Path.Combine(link, "file"));
+
+            // 이 실행이 제 임시 폴더에 만든 기호 링크를 지나 본다. 바로 볼 때와 같아야 한다.
+            string LinkTo(string target) { var made = Path.Combine(root, "temporary", Guid.NewGuid().ToString("N")); Wrapped.LinkTo(made, target); return made; }
+            string LinkToFolder() { var made = Path.Combine(root, "temporary", Guid.NewGuid().ToString("N")); Wrapped.LinkToFolder(made, folder); return made; }
+            public string LinkRead() => Wrapped.Read(LinkTo(file));
+            public string LinkOpenToRead() { using var opened = Wrapped.Open(LinkTo(file), FileMode.Open, FileAccess.Read); Wrapped.Tell("see", opened); using var read = new StreamReader(opened); return read.ReadToEnd(); }
+            public string LinkList() => Wrapped.List(LinkToFolder());
+            public string LinkReadInside() => Wrapped.Read(Path.Combine(LinkToFolder(), "file"));
+            public string LinkReadTwice() => Wrapped.Read(LinkTo(LinkTo(file)));
+            public string LinkReadByRelativePath() => Wrapped.Read(LinkTo(Path.GetRelativePath(Path.Combine(root, "temporary"), file)));
+            public string LinkOverwrite() { Wrapped.Write(file, "mine"); return Wrapped.Read(LinkTo(file)); }
+            // 명령보다 먼저 있던 링크.
+            public string LinkReadOld() => Wrapped.Read(link + "-file");
+
+            // 있는지(File.Exists), 길이, 시각은 링크 자신의 것이다. 가리키는 것이 없어도 같으므로, 이것을 묻는 것은 남은 것을 본 것이 아니다.
+            public string LinkItself()
+            {
+                // 파일의 시각은 시계보다 조금 뒤진다.
+                var before = DateTime.UtcNow.AddMilliseconds(-20);
+                var made = LinkTo(file);
+                var (exists, length, time) = Wrapped.Measure(new(made));
+                return $"{Wrapped.FileExists(made)} {exists} {length == (OperatingSystem.IsWindows() ? 0 : Encoding.UTF8.GetByteCount(file))} {time >= before}";
+            }
+
             public string ByCase() => By(OperatingSystem.IsLinux() ? Path.Combine(folder, "FILE") : file.ToUpperInvariant());
             public string ByTrailingDots() => By(file + ". .");
             public string ByLongPrefix() => By(@"\\?\" + file);
@@ -567,6 +595,15 @@ public sealed partial class OutsideGuardTests
         new("ByDots", "mine mine+mine", "mine mine+mine", Change),
         new("ByRelativePath", "mine mine+mine", "mine mine+mine", Change),
         new("ByLinkedFolder", "mine mine+mine", "mine mine+mine", Change),
+        new("LinkRead", "real", Missing),
+        new("LinkOpenToRead", "real", Missing),
+        new("LinkList", "[file]", "[]"),
+        new("LinkReadInside", "real", Missing),
+        new("LinkReadTwice", "real", Missing),
+        new("LinkReadByRelativePath", "real", Missing),
+        new("LinkOverwrite", "mine", "mine", Change),
+        new("LinkReadOld", "real", Missing),
+        new("LinkItself", "True True True True", "True True True True"),
         // Linux에서는 다른 파일이다.
         OperatingSystem.IsLinux() ? new("ByCase", "real mine", Missing, Change) : new("ByCase", "mine mine+mine", "mine mine+mine", Change),
         .. OperatingSystem.IsWindows() ? (Work[])[
@@ -575,7 +612,10 @@ public sealed partial class OutsideGuardTests
             new("ByShortName", "mine mine+mine", "mine mine+mine", Change)] : [],
     ];
 
-    static readonly string[] All = [.. Works.Select(static work => work.Name)], Some = ["Read", "Exists", "List", "Overwrite", "Append", "Delete", "Move", "DeleteFolder", "UnzipOver"];
+    static readonly string[] All = [.. Works.Select(static work => work.Name)], Some = ["Read", "Exists", "List", "Overwrite", "Append", "Delete", "Move", "DeleteFolder", "UnzipOver", .. LinkWorks];
+
+    /// <summary>기호 링크를 지나 보는 일.</summary>
+    static IEnumerable<string> LinkWorks => Works.Select(static work => work.Name).Where(static name => name.StartsWith("Link", StringComparison.Ordinal));
 
     /// <summary>
     /// 폴더의 종류와 거기서 하는 일. 일마다 제 폴더가 있다. copy는 이 실행의 사본 안, temporary는 이 실행의 임시 폴더 안, old는 이 명령 전부터 있던 것, written은 전부터 있던 폴더에 진짜 코드가 file을 쓴 것, born은 폴더까지 진짜
@@ -585,7 +625,7 @@ public sealed partial class OutsideGuardTests
     {
         ["copy"] = All, ["temporary"] = All, ["old"] = All, ["written"] = All, ["born"] = All, ["allowed"] = All, ["full"] = All, ["blank"] = All, ["left"] = Some, ["allowed/written"] = Some,
         // 폴더는 옛것이고 file만 바뀌었다. 폴더째 하는 일은 old와 같다.
-        ["changed"] = ["Read", "OpenToRead", "Exists", "Overwrite", "Append", "OpenToWrite", "SetTime", "CopyOver"],
+        ["changed"] = ["Read", "OpenToRead", "Exists", "Overwrite", "Append", "OpenToWrite", "SetTime", "CopyOver", .. LinkWorks.Except(["LinkList"])],
     };
 
     /// <summary>다른 프로그램의 서버. 이으면 "other"라고 답하고, 몇 번 이었는지 센다.</summary>
@@ -679,6 +719,8 @@ public sealed partial class OutsideGuardTests
             // 이 명령 전부터 있던 것들. 앞 명령이 남긴 것도 오래됐다.
             foreach (var kind in kinds.Where(static kind => kind is not ("born" or "temporary"))) Fill(kind, hasFile: kind is not ("written" or "allowed/written" or "blank"));
             foreach (var file in (string[])["old/kept", "old/db", "old/torn.db-wal", "handed/kept", "handed/deep/leaf"]) File.WriteAllText(At(file), "real");
+            if (CanLink.Value)
+                foreach (var kind in kinds) File.CreateSymbolicLink(At($"links/{kind.Replace('/', '-')}-file"), At(kind + "/LinkReadOld/file"));
             Thread.Sleep(30);
             var began = DateTime.UtcNow;
             Thread.Sleep(30);
@@ -782,7 +824,7 @@ public sealed partial class OutsideGuardTests
             foreach (var kind in kinds.Append("old").Append("written").Append("handed").Distinct().Where(kind => Directory.Exists(At(kind))))
                 foreach (var entry in new DirectoryInfo(At(kind)).EnumerateFileSystemInfos("*", Deep))
                     found[Path.GetRelativePath(Root, entry.FullName).Replace(Path.DirectorySeparatorChar, '/')] =
-                        entry is FileInfo { Length: < 100 } file ? $"{File.ReadAllText(file.FullName)}\n{file.LastWriteTimeUtc:O}" : entry is FileInfo ? "large" : "folder";
+                        entry.LinkTarget is not null ? "link" : entry is FileInfo { Length: < 100 } file ? $"{File.ReadAllText(file.FullName)}\n{file.LastWriteTimeUtc:O}" : entry is FileInfo ? "large" : "folder";
             return found;
         }
 
@@ -1132,7 +1174,35 @@ public sealed partial class OutsideGuardTests
 
     static IEnumerable<string> EveryLeft => Kinds["left"];
 
-    static Work Of(string work) => Works.Single(one => one.Name == work);
+    static Work Of(string work)
+    {
+        Needs(work);
+        return Works.Single(one => one.Name == work);
+    }
+
+    /// <summary>이 계정이 기호 링크를 만들 수 있는가. Windows는 관리자나 개발자 모드가 아니면 막는다.</summary>
+    static readonly Lazy<bool> CanLink = new(static () =>
+    {
+        var folder = Directory.CreateTempSubdirectory("proofmark-outside-guard-");
+        try
+        {
+            File.CreateSymbolicLink(Path.Combine(folder.FullName, "link"), "file");
+            return true;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    });
+
+    static void Needs(string work)
+    {
+        if (work.StartsWith("Link", StringComparison.Ordinal) && !CanLink.Value) Assert.Inconclusive("This account may not make symbolic links.");
+    }
 
     /// <summary>제 사본과 제 임시 폴더에서는 보통 실행과 똑같이 된다: 답이 같고, 남는 것이 같고, 적히는 것이 없다.</summary>
     [TestMethod]
@@ -1185,6 +1255,27 @@ public sealed partial class OutsideGuardTests
     [DataRow("changed", "Append")]
     [DataRow("changed", "OpenToWrite")]
     public void Missing_what_the_real_code_left_is_noted(string kind, string work) => Assert.AreEqual($"withheld {kind}/{work}/file", Guarded.Value.Of(kind, work).Seen);
+
+    /// <summary>
+    /// 이 실행이 만든 링크나 전부터 있던 링크를 지나 보아도, 바로 볼 때와 답이 같고 적히는 것이 같다(#317). 링크의 시각은 가리키는 것이 언제 바뀌었는지 말해 주지 않는다.
+    /// 적는 이름은 링크가 아니라 남은 것의 이름이다(초안 밖 가정): 까닭은 "이 명령 동안 바뀌었다"인데, 바뀐 것은 링크가 아니다.
+    /// </summary>
+    [TestMethod]
+    [DynamicData(nameof(ThroughLinks))]
+    public void What_is_seen_through_a_link_is_noted_as_when_seen_directly(string kind, string work, string direct)
+    {
+        Needs(work);
+        var (answer, seen) = Guarded.Value.Of(kind, direct);
+        Assert.AreEqual((Here(answer), Here(seen)), Guarded.Value.Of(kind, work));
+
+        // 일마다 제 폴더가 있다.
+        string Here(string text) => text.Replace($"{kind}/{direct}", $"{kind}/{work}", StringComparison.Ordinal);
+    }
+
+    static IEnumerable<(string Kind, string Work, string Direct)> ThroughLinks =>
+        from work in (IEnumerable<(string Name, string Direct)>)[("LinkRead", "Read"), ("LinkOpenToRead", "OpenToRead"), ("LinkList", "List"), ("LinkReadInside", "Read"), ("LinkReadTwice", "Read"), ("LinkReadByRelativePath", "Read"), ("LinkOverwrite", "Overwrite"), ("LinkReadOld", "Read")]
+        from kind in Kinds.Where(kind => kind.Key is not ("full" or "blank") && kind.Value.Contains(work.Name) && kind.Value.Contains(work.Direct))
+        select (kind.Key, work.Name, work.Direct);
 
     /// <summary>사본에 있어도, 진짜 코드가 고친 뒤에 베껴진 것이면 그 답이 들어 있다. 보면 적는다. 사본에만 있는 것은 이 실행을 준비하며 넣은 것이다.</summary>
     [TestMethod]
