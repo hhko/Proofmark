@@ -74,6 +74,7 @@
 
 **관계**
 
+- 이 결정을 참고한 것: [Q606](evidence.md#q606)
 - ADR: [`ADR 0025`](../../ssot/adr/0025-engine-entry.md)
 - 커밋: [`1894719`](https://github.com/hhko/Proofmark/commit/1894719)
 
