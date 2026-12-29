@@ -1961,7 +1961,7 @@
 
 - 이 결정이 일부를 바꾼 것: [Q591](#q591)
 - 참고한 결정: [Q573](#q573)
-- 이 결정을 참고한 것: [Q612](evidence.md#q612)
+- 이 결정을 참고한 것: [Q612](evidence.md#q612), [Q616](evidence.md#q616)
 - 이슈와 PR: [#275](https://github.com/hhko/Proofmark/issues/275), [#236](https://github.com/hhko/Proofmark/issues/236)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
