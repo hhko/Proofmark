@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # GitHub와 협업
 
-결정 83개입니다. [색인으로](README.md)
+결정 89개입니다. [색인으로](README.md)
 
 <a name="q21"></a>
 ## Q21. 커밋은 Conventional Commits와 일곱 규칙
@@ -1901,6 +1901,7 @@
 
 - 이 결정이 일부를 바꾼 것: [Q588](#q588)
 - 참고한 결정: [Q573](#q573)
+- 이 결정을 참고한 것: [Q618](#q618)
 - 이슈와 PR: [#236](https://github.com/hhko/Proofmark/issues/236), [#268](https://github.com/hhko/Proofmark/issues/268), [#273](https://github.com/hhko/Proofmark/issues/273), [#275](https://github.com/hhko/Proofmark/issues/275), [#276](https://github.com/hhko/Proofmark/issues/276), [#277](https://github.com/hhko/Proofmark/issues/277), [#279](https://github.com/hhko/Proofmark/issues/279), [#303](https://github.com/hhko/Proofmark/issues/303)
 - 인용한 파일: [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
@@ -1937,7 +1938,11 @@
 <a name="q609"></a>
 ## Q609. #294를 지금부터 나눠 병합한다
 
-`지금 유효` · 2026-12-29 · 0.1.0 · 위임받아 에이전트가 정함
+`일부 바뀜` · 2026-12-29 · 0.1.0 · 위임받아 에이전트가 정함
+
+> **일부를 바꾼 결정:** [Q618](#q618) 꺼 둔 조각은 찾은 문제를 남기고 병합한다
+
+> **일부를 바꾼 결정:** [Q631](#q631) PostgreSQL 코드를 막는 조각에 함께 넣는다
 
 **질문:** PR #294를 언제, 어떤 차례로 나눠 병합할까?
 
@@ -1992,7 +1997,7 @@
 
 **관계**
 
-- 이 결정을 참고한 것: [Q611](#q611)
+- 이 결정을 참고한 것: [Q611](#q611), [Q626](#q626)
 - 이슈와 PR: [#310](https://github.com/hhko/Proofmark/issues/310)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
@@ -2022,6 +2027,183 @@
 **관계**
 
 - 참고한 결정: [Q610](#q610)
+- 이 결정을 참고한 것: [Q626](#q626), [Q628](#q628)
 - 이슈와 PR: [#310](https://github.com/hhko/Proofmark/issues/310)
+
+[색인으로](README.md)
+
+<a name="q618"></a>
+## Q618. 꺼 둔 조각은 찾은 문제를 남기고 병합한다
+
+`지금 유효` · 2026-12-29 · 0.1.0 · 위임받아 에이전트가 정함(메인테이너가 며칠째 진척이 느린 까닭을 물은 뒤에 정했다)
+
+**질문:** 꺼 둔 조각은 검토에서 찾은 문제를 모두 고친 뒤에만 병합해야 하나?
+
+**결정:** 아니다. main의 판정이 그대로이고, 시험이 네 OS에서 통과하고, 그 코드를 쓰지 않은 에이전트가 검토했으면 병합한다. 찾은 문제는 이슈로 남겨 작은 PR로 고친다. 새 판정을 켜는 마지막 PR은 그 이슈가 모두 닫힌 뒤에만 병합한다.
+
+**이유:** 조각을 부르는 명령이 아직 없어서, 문제가 남아도 사용자가 보는 판정은 달라지지 않는다. 모두 고치는 기준은 켤 때 지키면 된다. 병합을 미루면 뒤의 고침이 모두 같은 PR에 쌓인다.
+
+**배경:** #294를 조각으로 나눠 바로 병합하기로 했는데([Q609](#q609)), 열두 시간이 지나도 병합한 조각이 없었다. 첫 조각은 Windows와 Linux를 통과했지만, 검토가 찾은 드문 문제를 모두 고치려고 붙잡아 두었다. 고칠 때마다 새로 찾은 것이 나왔다.
+
+**검토한 안**
+
+- **택함:** 판정이 그대로이고 시험과 검토를 지났으면 병합하고, 찾은 문제는 켜기 전에 닫는다
+- **버림:** 찾은 문제를 모두 고친 뒤에 병합한다
+  - 이유: 고칠 때마다 새로 찾은 것이 나와 끝나지 않는다
+- **버림:** 찾은 문제를 남긴 채 켠다
+  - 이유: 틀린 "증명됨"이 사용자에게 나갈 수 있다
+
+**관계**
+
+- 이 결정이 일부를 바꾼 것: [Q609](#q609)
+- 참고한 결정: [Q591](#q591)
+- 이슈와 PR: [#275](https://github.com/hhko/Proofmark/issues/275), [#308](https://github.com/hhko/Proofmark/issues/308), [#313](https://github.com/hhko/Proofmark/issues/313), [#315](https://github.com/hhko/Proofmark/issues/315)
+- 인용한 파일: [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q619"></a>
+## Q619. 만드는 중인 코드는 GitHub에서 나눠 시험한다
+
+`일부 바뀜` · 2026-12-29 · 0.1.0 · 위임받아 에이전트가 정함
+
+> **일부를 바꾼 결정:** [Q629](#q629) PR에 올리기 전에 Intel Mac에서도 돌린다
+
+**질문:** 아직 PR로 올리지 않은 코드의 시험을 어디서 돌릴까?
+
+**결정:** GitHub가 빌려주는 컴퓨터 여러 대에서 묶음마다 나눠 돌린다. `trial-`로 시작하는 임시 브랜치에 올려 돌리고, 병합하지 않으며, 쓰고 나면 지운다. 메인테이너의 컴퓨터에서는 빌드와 짧은 시험, 시간을 재는 일만 한다.
+
+**이유:** 첫 실행에서 단위 시험 1,584개가 Windows에서 52초, 1,611개가 Linux에서 31초에 끝났다. 메인테이너의 컴퓨터에서는 871개에 2분 18초가 걸렸고, 기호 링크를 만들 권한이 없어 돌지 못하는 시험도 있었다. 공개 저장소라 비용은 들지 않는다.
+
+**배경:** 메인테이너의 컴퓨터 한 대에서 에이전트 넷이 시험을 차례로 돌렸다. 짧은 시험도 긴 시험의 뒤에서 기다렸고, 다른 OS의 결과는 PR에 올린 뒤에야 알았다.
+
+**검토한 안**
+
+- **택함:** 임시 브랜치로 올려 GitHub의 컴퓨터에서 나눠 돌린다
+- **버림:** 메인테이너의 컴퓨터에서 차례로 돌린다
+  - 이유: 짧은 시험도 기다리고, 다른 OS는 보지 못한다
+- **버림:** PR의 CI에서만 돌린다
+  - 이유: 컴퓨터 한 대가 모든 시험을 차례로 돌고, 새로 올리면 앞의 실행이 취소된다
+
+**관계**
+
+- 참고한 결정: [Q612](evidence.md#q612)
+- 이 결정을 참고한 것: [Q628](#q628)
+- 이슈와 PR: [#275](https://github.com/hhko/Proofmark/issues/275)
+- 인용한 파일: [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q626"></a>
+## Q626. 같은 실행은 스무 번까지만 다시 청한다
+
+`지금 유효` · 2026-12-29 · 0.1.0 · 위임받아 에이전트가 정함
+
+**질문:** 컴퓨터를 받지 못한 CI 작업은 언제까지 다시 청할까?
+
+**결정:** 실행이 끝날 때마다 한 번만 청하고, 같은 실행은 20번까지만 청한다. 돌다가 떨어진 작업이나 사람이 멈춘 작업이 있으면 청하지 않는다. 시험 단계마다 이제까지 가장 오래 걸린 시간의 두 배로 시간 제한을 둔다.
+
+**이유:** 12월 23일부터 오늘 아침까지 가장 길게 이어서 받지 못한 것이 10번이다. 그 두 배로 두면 사람이 쓸 횟수가 남는다. 단계가 제한에 걸리면 그 단계만 실패하고 뒤의 단계가 도는 것을 작은 실행으로 확인했다.
+
+**배경:** 다시 돌린 실행이 끝나도 같은 알림이 또 온다. 앞의 설계는 한 작업이 끝나기를 계속 기다렸고, 이어서 받지 못하면 GitHub의 한도 50번을 다 써서 사람도 다시 돌릴 수 없었다. 한 단계가 작업의 30분을 다 쓰면 뒤의 단계가 돌지 않는 것도 찾았다.
+
+**검토한 안**
+
+- **택함:** 끝날 때마다 한 번, 20번까지
+- **버림:** 한 작업이 되풀이하며 기다린다
+  - 이유: 같은 알림이 또 와서 둘이 겹치고, GitHub의 한도를 다 쓴다
+- **버림:** 사람이 누른다
+  - 이유: 밤에는 아무도 누르지 못한다
+
+**관계**
+
+- 참고한 결정: [Q610](#q610), [Q611](#q611)
+- 이슈와 PR: [#310](https://github.com/hhko/Proofmark/issues/310)
+- 인용한 파일: [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml), [`.github/workflows/rerun.yml`](../../.github/workflows/rerun.yml), [`docs/how-we-work.md`](../../docs/how-we-work.md)
+
+[색인으로](README.md)
+
+<a name="q628"></a>
+## Q628. CLI 시험을 Windows와 Linux에서만 나눈다
+
+`지금 유효` · 2026-12-29 · 0.1.0 · 위임받아 에이전트가 정함
+
+**질문:** 새 판정의 시험이 들어오면 CI의 CLI 시험을 여러 작업으로 나눌까?
+
+**결정:** 나눈다. Windows와 Linux의 CLI 시험을 묶음마다 다른 작업에서 돌리고, Mac은 지금처럼 한 작업으로 둔다. 필수 검사의 이름은 그대로 두고, 나눈 작업 가운데 하나라도 떨어지면 필수 검사가 떨어지게 한다. 묶음의 수와 시간 제한은 시험을 main에 넣는 PR에서 재어 정한다.
+
+**이유:** Windows와 Linux 컴퓨터는 바로 받을 수 있어, 묶음으로 나눈 실행은 6분 안에 끝났다. Mac은 엿새 동안 112번 청해 60번 받지 못했다. 여러 대를 청하면 그만큼 더 자주 기다린다.
+
+**배경:** 새 판정의 시험을 모두 돌리면 Windows의 CI가 30분 제한을 넘었다. 나누지 않은 CLI 시험은 Windows에서 20분 26초, Linux에서 11분 57초가 걸리고, Windows의 다른 단계가 9분 48초다.
+
+**검토한 안**
+
+- **택함:** Windows와 Linux만 나눈다
+- **버림:** 시간 제한만 늘린다
+  - 이유: PR마다 30분 넘게 기다린다
+- **버림:** Mac도 나눈다
+  - 이유: 받기 어려운 컴퓨터를 여러 대 청하게 된다
+- **버림:** 시험을 줄여 맞춘다
+  - 이유: 줄일 수 있는 것을 재어 보니 20초쯤이었다
+
+**관계**
+
+- 참고한 결정: [Q611](#q611), [Q619](#q619)
+- 이슈와 PR: [#275](https://github.com/hhko/Proofmark/issues/275)
+
+[색인으로](README.md)
+
+<a name="q629"></a>
+## Q629. PR에 올리기 전에 Intel Mac에서도 돌린다
+
+`지금 유효` · 2026-12-29 · 0.1.0 · 위임받아 에이전트가 정함
+
+**질문:** 만드는 중인 코드를 Mac에서는 언제 시험할까?
+
+**결정:** PR에 올리기 전에 임시 브랜치에서 Intel Mac으로 돌린다. Apple 칩의 Mac은 PR의 필수 검사에만 쓴다.
+
+**이유:** Intel Mac은 청하면 몇 초 안에 받는다. 운영 체제가 같아 폴더와 이름, 프로세스에서 생기는 문제는 거기서도 나온다. 칩에 달린 문제는 PR의 검사가 본다.
+
+**배경:** 조각 2를 Windows와 Linux에서만 돌려 보고 PR로 올렸다. PR의 검사에서야 Mac에서만 떨어지는 시험 셋이 나왔고, 받기 어려운 Apple 칩의 Mac을 한 번 더 청하게 됐다.
+
+**검토한 안**
+
+- **택함:** PR 전에 Intel Mac에서 돌린다
+- **버림:** PR의 검사에 맡긴다
+  - 이유: 떨어질 때마다 받기 어려운 컴퓨터를 다시 청한다
+- **버림:** Apple 칩의 Mac에서 미리 돌린다
+  - 이유: PR의 검사가 그만큼 더 기다린다
+
+**관계**
+
+- 이 결정이 일부를 바꾼 것: [Q619](#q619)
+- 이슈와 PR: [#275](https://github.com/hhko/Proofmark/issues/275), [#310](https://github.com/hhko/Proofmark/issues/310)
+- 인용한 파일: [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q631"></a>
+## Q631. PostgreSQL 코드를 막는 조각에 함께 넣는다
+
+`지금 유효` · 2026-12-29 · 0.1.0 · 위임받아 에이전트가 정함
+
+**질문:** PR #294를 나눈 조각에서 PostgreSQL 코드는 어디에 넣을까?
+
+**결정:** 바깥에 닿는 것을 막는 조각(#318)에 함께 넣어 조각을 11개에서 10개로 줄인다. 테스트 앱과 이어져야 시험할 수 있는 파일은 그 앱을 띄우는 조각으로 미룬다.
+
+**이유:** 조각마다 네 OS의 검사와 검토를 한 번씩 받는다. 서로를 부르는 코드를 한 조각에 두면 그 한 번을 아끼고, 껍데기에서 생길 문제도 없다.
+
+**배경:** 막는 코드가 PostgreSQL 연결을 사본으로 돌리는 코드를 바로 부른다. 따로 나누면 빈 껍데기를 만들었다가 지워야 했다.
+
+**검토한 안**
+
+- **택함:** 막는 조각에 함께 넣는다
+- **버림:** PostgreSQL만 따로 병합한다
+  - 이유: 빈 껍데기를 만들어야 하고 검사를 한 번 더 받는다
+
+**관계**
+
+- 이 결정이 일부를 바꾼 것: [Q609](#q609)
+- 이슈와 PR: [#318](https://github.com/hhko/Proofmark/issues/318), [#294](https://github.com/hhko/Proofmark/issues/294)
 
 [색인으로](README.md)
