@@ -638,11 +638,8 @@ internal static class OutsideGuard
 
     /// <summary>이 컴퓨터의 이름과 주소. 빈 이름도 이 컴퓨터다.</summary>
     static readonly Lazy<(HashSet<string> Names, HashSet<System.Net.IPAddress> Addresses)> Here = new(static () =>
-    {
-        var network = System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties();
-        return ([with(StringComparer.OrdinalIgnoreCase), "", "localhost", System.Net.Dns.GetHostName(), Environment.MachineName, network.HostName, $"{network.HostName}.{network.DomainName}".TrimEnd('.')],
-            [.. System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces().SelectMany(static n => n.GetIPProperties().UnicastAddresses).Select(static u => u.Address), System.Net.IPAddress.Any, System.Net.IPAddress.IPv6Any]);
-    });
+        ([with(StringComparer.OrdinalIgnoreCase), "", .. StubPlaces.Names()],
+            [.. System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces().SelectMany(static n => n.GetIPProperties().UnicastAddresses).Select(static u => u.Address), System.Net.IPAddress.Any, System.Net.IPAddress.IPv6Any]));
 
     const string NoCopy = ", which the test project allows but Proofmark cannot copy for this run (it copies only folders, SQLite files and PostgreSQL databases)";
 

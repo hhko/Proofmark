@@ -31,15 +31,21 @@ internal static class StubPlaces
     /// <summary>포트 없이 적으면 이 컴퓨터에서 개발에 쓰는 데이터베이스와 서비스까지 모두 허락하는 이름인가: localhost, 이 컴퓨터의 이름, 이 컴퓨터의 주소.</summary>
     public static bool IsHere(string name)
     {
-        if (name.Equals("localhost", StringComparison.OrdinalIgnoreCase)) return true;
         try
         {
-            if (!IPAddress.TryParse(name, out var address)) return name.Equals(Dns.GetHostName(), StringComparison.OrdinalIgnoreCase);
+            if (!IPAddress.TryParse(name, out var address)) return Names().Contains(name, StringComparer.OrdinalIgnoreCase);
             return IPAddress.IsLoopback(address) || NetworkInterface.GetAllNetworkInterfaces().Any(one => one.GetIPProperties().UnicastAddresses.Any(own => own.Address.Equals(address)));
         }
         catch (Exception error) when (error is NetworkInformationException or System.Net.Sockets.SocketException or PlatformNotSupportedException)
         {
             return false;
         }
+    }
+
+    /// <summary>운영 체제가 아는 이 컴퓨터의 이름들. 서로 다를 수 있다: macOS의 이름에는 .local이 붙지만 MachineName에는 없고, 도메인을 붙인 이름도 있다.</summary>
+    public static IEnumerable<string> Names()
+    {
+        var network = IPGlobalProperties.GetIPGlobalProperties();
+        return ["localhost", Dns.GetHostName(), Environment.MachineName, network.HostName, $"{network.HostName}.{network.DomainName}".TrimEnd('.')];
     }
 }

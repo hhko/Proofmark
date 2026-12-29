@@ -643,7 +643,7 @@ public sealed partial class OutsideGuardTests
 
     /// <summary>
     /// 자식 프로세스 하나와, 그것이 만나는 폴더들과 서버. 시각은 고치지 않고 차례로 만들어 가른다: Linux에서는 생긴 시각을 정할 수 없다. 글자 속의 "@"는 이 세계의 폴더, "%"는 그것을 URI로 적은 것, OTHERS는 다른 프로그램의 서버의
-    /// 포트, FREE는 아무도 듣지 않는 포트, HELD와 NEW는 다른 프로세스가 쥔 이름과 아무도 쓰지 않는 이름, HERE는 이 컴퓨터의 이름, TESTER는 이 시험의 프로세스다.
+    /// 포트, FREE는 아무도 듣지 않는 포트, HELD와 SHARED는 다른 프로세스가 이 사용자의 것으로 쥔 이름과 모두의 것으로 쥔 이름, NEW는 아무도 쓰지 않는 이름, HERE는 이 컴퓨터의 이름, TESTER는 이 시험의 프로세스다.
     /// </summary>
     sealed partial class World
     {
@@ -698,7 +698,8 @@ public sealed partial class OutsideGuardTests
             var variables = isStub ? Variables(began, With(hosts), hides) : [];
             if (isBroken) Directory.Delete(At("master"), recursive: true);
             Before = Look();
-            using (new Mutex(false, name)) (ExitCode, Errors) = Run(all, variables);
+            using (new Mutex(false, name))
+            using (new Mutex(false, name + "-shared", new NamedWaitHandleOptions { CurrentUserOnly = false })) (ExitCode, Errors) = Run(all, variables);
             After = Look();
             string[] Lines(string file) => File.Exists(At(file)) ? File.ReadAllLines(At(file)) : [];
             Made = [.. Lines("made").Select(line => Without(JsonDocument.Parse(line).RootElement.GetString()!))];
@@ -740,13 +741,13 @@ public sealed partial class OutsideGuardTests
         public bool Ended(string line) => !answers.ContainsKey(line);
 
         string With(string text) => text.Replace("@/", Root + Path.DirectorySeparatorChar, StringComparison.Ordinal).Replace("HERE", Environment.MachineName, StringComparison.Ordinal).Replace("%", (OperatingSystem.IsWindows() ? "/" : "") + Root.Replace('\\', '/'), StringComparison.Ordinal)
-            .Replace("OTHERS", Text(others.Port), StringComparison.Ordinal).Replace("TESTER", Text(Environment.ProcessId), StringComparison.Ordinal).Replace("FREE", Text(free), StringComparison.Ordinal).Replace("HELD", name, StringComparison.Ordinal).Replace("NEW", name + "-new", StringComparison.Ordinal);
+            .Replace("OTHERS", Text(others.Port), StringComparison.Ordinal).Replace("TESTER", Text(Environment.ProcessId), StringComparison.Ordinal).Replace("FREE", Text(free), StringComparison.Ordinal).Replace("HELD", name, StringComparison.Ordinal).Replace("SHARED", name + "-shared", StringComparison.Ordinal).Replace("NEW", name + "-new", StringComparison.Ordinal);
 
         /// <summary>이 세계마다 다른 것을 되돌린다. 대소문자를 가리지 않는 운영체제에서는 가리지 않고 찾는다.</summary>
         public string Without(string text)
         {
             var paths = OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
-            text = text.Replace(Root + Path.DirectorySeparatorChar, "", paths).Replace(Root.Replace('\\', '/') + "/", "", paths).Replace(Path.DirectorySeparatorChar, '/').Replace(name, "HELD", StringComparison.Ordinal);
+            text = text.Replace(Root + Path.DirectorySeparatorChar, "", paths).Replace(Root.Replace('\\', '/') + "/", "", paths).Replace(Path.DirectorySeparatorChar, '/').Replace(name + "-shared", "SHARED", StringComparison.Ordinal).Replace(name, "HELD", StringComparison.Ordinal);
             text = SentTo().Replace(text, "sent/").Replace(Text(others.Port), "OTHERS", StringComparison.Ordinal).Replace(Text(free), "FREE", StringComparison.Ordinal);
             return taken.Aggregate(text, static (text, server) => text.Replace(Text(server.Port), "TAKEN", StringComparison.Ordinal));
         }
@@ -958,7 +959,9 @@ public sealed partial class OutsideGuardTests
         // DNS의 기록은 이 컴퓨터의 이름이어도 서버에 묻는다. 그 이름은 허락하라고 권하지 않는다: 루프백 주소로 풀리는 곳(Debian)에서는 이 컴퓨터의 모든 포트를 허락하는 것이 된다.
         ("name-record=s:HERE", "stopped: ask the network for the computer HERE"),
 
-        ("named=s:HELD", "stopped: use HELD, a synchronization object that another process made"),
+        // 옵션 없이 만든 이름은 이 사용자의 것이다. macOS는 그것을 TMPDIR 아래에 두므로, 제 임시 폴더를 받은 이 실행에는 다른 물건이다.
+        ("named=s:HELD", OperatingSystem.IsMacOS() ? "went on" : "stopped: use HELD, a synchronization object that another process made"),
+        ("named=s:SHARED", "stopped: use SHARED, a synchronization object that another process made"),
         ("named=s:NEW", "went on"),
         ("load=s:@/copy/plugin.dll", "went on"),
         // 진짜 코드가 밖에서 불러오던 것과 원래 출력 폴더의 것은, 감싸서 사본에 둔 것으로 바꾼다.
@@ -994,7 +997,8 @@ public sealed partial class OutsideGuardTests
         ("process=q:NONE", "went on"),
         ("process=q:TESTER", "stopped: change the settings of another process"),
         ("process=t:THIS", "went on"),
-        ("process=t:TESTER", "stopped: change the settings of another process"),
+        // macOS의 .NET은 스레드의 설정을 하나도 바꾸지 않는다(거절하거나 아무 일도 하지 않는다). 스레드의 번호가 프로세스마다 겹쳐 남의 것인지도 알 수 없다.
+        .. OperatingSystem.IsMacOS() ? [] : ((string, string)[])[("process=t:TESTER", "stopped: change the settings of another process")],
         // 이름을 적은 키만 사용자의 키 저장소에 닿는다. 다른 운영체제에는 이 저장소가 없다.
         .. OperatingSystem.IsWindows() ? ((string, string)[])[("keys=k:proofmark-unit", "stopped: change the key store"), ("keys=k:", "went on")] : [],
         ("dynamic=m:System.IO.File.Delete", "stopped: use System.IO.File.Delete through dynamic"),
