@@ -52,7 +52,7 @@ public sealed class SealRaceTests
     /// <summary>자식이 멈출 자리에 닿기를, 멈춘 자식이 놓아 주기를 기다리는 한도.</summary>
     static readonly TimeSpan Meeting = TimeSpan.FromMinutes(3);
 
-    /// <summary>property는 사례 하나를 뽑고, AppContext의 표시가 있으면 단언으로 반증된다. 같은 빌드가 표시에 따라 red와 green을 낸다.</summary>
+    /// <summary>property는 사례 하나를 뽑고, AppContext의 표시가 있으면 단언으로 반증된다. 같은 빌드가 표시에 따라 통과하거나 stub을 거부한다.</summary>
     static Build Compile() => Build.Of(
     [
         new(Late, $$"""
@@ -65,7 +65,7 @@ public sealed class SealRaceTests
     ], Assembly);
 
     /// <summary>
-    /// 앞 실행은 세션 안에서 통과했고, red 기록이 있어 그 통과만 보면 증명됨이다. 같은 빌드를 불러온 늦은 호스트가 같은 property를 돌려 실패한다. 그 쓰기 하나가
+    /// 앞 실행은 세션 안에서 통과하고 stub을 거부해 그것만 보면 증명됨이다. 같은 빌드를 불러온 늦은 호스트가 같은 property를 돌려 실패한다. 그 쓰기 하나가
     /// 봉인을 확인한 뒤 멈춘 사이에 봉인하고 판정한다.
     /// <list type="bullet">
     /// <item>first write: 늦은 실행이 시작했다는 기록이 멈춘다. 판정은 증명됨이 아니고 0이 아니다(끝나지 않은 실행이 있거나, 봉인 전에 끝났으면 그 실패가 있다).</item>
@@ -86,20 +86,20 @@ public sealed class SealRaceTests
         var project = Directory.CreateTempSubdirectory("proofmark-project-");
         var meeting = NewDirectory();
         var session = "seal race " + paused + (unlocked ? " unlocked" : "");
-        var red = session + " red";
         try
         {
             using (var build = Compile())
             {
-                Exception? refuted = null;
-                WithFailing(true, () => WithVariable(SessionVariable, red, () => refuted = build.RunInto(results.FullName)[Late]));
-                Assert.IsInstanceOfType<PropertyFailedException>(refuted, "Precondition: the property is refuted.");
-                var recorded = Judge("--results", results.FullName, "--session", red, "--project", project.FullName, "--record");
-                Assert.AreEqual(1, recorded.ExitCode, "Precondition: the red is recorded.\n" + recorded.Stdout + recorded.Stderr);
-
                 Exception? passed = new InvalidOperationException("not run");
                 WithFailing(false, () => WithVariable(SessionVariable, session, () => passed = build.RunInto(results.FullName)[Late]));
                 Assert.IsNull(passed, "Precondition: the earlier run passes.");
+                WithVariable(SessionVariable, session, () =>
+                {
+                    DeclareStubs(results.FullName, build, EngineStubs.Default);
+                    Exception? refuted = null;
+                    WithFailing(true, () => refuted = build.RunStubInto(results.FullName, EngineStubs.Default)[Late]);
+                    Assert.IsInstanceOfType<PropertyFailedException>(refuted, "Precondition: the property rejects the stub.");
+                });
                 var alone = Judge("--results", results.FullName, "--session", session, "--project", project.FullName);
                 Assert.AreEqual(Proven, alone.Verdict(Late), "Precondition: the earlier pass alone proves.\n" + alone.Stdout + alone.Stderr);
                 build.Save(Path.Combine(meeting.FullName, Assembly + ".dll"));

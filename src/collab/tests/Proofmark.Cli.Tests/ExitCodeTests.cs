@@ -32,11 +32,11 @@ public sealed class ExitCodeTests
     }
 
     /// <summary>
-    /// Q383(#52): 모두 통과해도 red 기록이 없으면 증명 아님이고 남은 작업(2)이다. #51은 이 경우를 0으로 두었다. 0은 모두 증명됨일 때만
-    /// 나온다(src/engine/tests/verdict).
+    /// 모두 통과해도 거부한 stub이 없으면 증명 아님이고 남은 작업(2)이다(#226, 예전에는 red 기록이 없을 때였다, Q383). #51은 이 경우를 0으로 두었다.
+    /// 0은 모두 증명됨일 때만 나온다(src/engine/tests/verdict, RejectionTests).
     /// </summary>
     [TestMethod]
-    public void All_passed_without_red_records_exits_2()
+    public void All_passed_without_rejected_stubs_exits_2()
     {
         var run = ReportOf(Passing, AlsoPassing);
 
@@ -178,7 +178,8 @@ public sealed class ExitCodeTests
 
     /// <summary>
     /// report는 결과 폴더를 반드시 받는다(Q384). 없으면 사용법 오류다. --record는 --project와 함께만(Q401), --retrofit은 --record와 함께만
-    /// 쓴다(초안 밖 가정). 세션 없는 report도 사용법 오류이므로(Q444), 다른 까닭을 보는 줄은 --session을 준다.
+    /// 쓴다(초안 밖 가정). #226으로 --record와 --retrofit은 아무것도 쓰지 않지만 받기는 하므로 이 규칙은 그대로다. 세션 없는 report도 사용법
+    /// 오류이므로(Q444), 다른 까닭을 보는 줄은 --session을 준다.
     /// </summary>
     [TestMethod]
     [DataRow("frobnicate")]
@@ -201,8 +202,9 @@ public sealed class ExitCodeTests
     }
 
     /// <summary>
-    /// --stub은 --retrofit으로 이름을 바꿨다(Q411). 옛 이름은 모르는 인자이고 사용법 오류 64로 끝난다. 사용법 줄은 --retrofit을 보이고
-    /// --stub을 보이지 않는다.
+    /// --stub은 --retrofit으로 이름을 바꿨다(Q411). 옛 이름은 모르는 인자이고 사용법 오류 64로 끝난다. 사용법 줄은 --stub을 보이지 않는다.
+    /// #226으로 바뀐 것: 사용법 줄은 --record와 --retrofit도 보이지 않는다. 초안 밖 가정(테스트 에이전트): 아무것도 하지 않는 스위치라 사용법 줄에서
+    /// 빼고, 받기는 한다(tools/의 tutorial run이 test --record를 쓴다).
     /// </summary>
     [TestMethod]
     [DataRow("report", "--results", "folder", "--project", "folder", "--record", "--stub", "--session", "s")]
@@ -215,8 +217,9 @@ public sealed class ExitCodeTests
         StringAssert.Contains(run.Stderr, "--stub");
         var usage = run.Stderr.Split('\n').Where(line => line.StartsWith("Usage:", StringComparison.Ordinal)).ToList();
         Assert.HasCount(1, usage, run.Stderr);
-        StringAssert.Contains(usage[0], "--retrofit");
         Assert.DoesNotContain("--stub", usage[0]);
+        Assert.DoesNotContain("--retrofit", usage[0]);
+        Assert.DoesNotContain("--record", usage[0]);
         Assert.AreEqual("", run.Stdout);
     }
 

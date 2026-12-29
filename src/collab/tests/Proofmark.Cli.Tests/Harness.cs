@@ -50,6 +50,13 @@ internal sealed record CliRun(int ExitCode, string Stdout, string Stderr)
     }
 
     public string Verdict(string id) => Entry(id).GetProperty("verdict").GetString()!;
+
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<CliRun, object> Shown = [];
+
+    /// <summary>
+    /// 표준 오류 전체. 같은 실행에서 처음 부를 때만 모두 주고, 그 뒤에는 앞에 있다고만 말한다: 한 실행을 나눠 보는 행 수백 개가 함께 떨어지면 기록이 수십 MB가 된다. 떨어질 때만 부른다.
+    /// </summary>
+    public string WholeStderr() => Shown.TryAdd(this, this) ? "The whole standard error of the command:\n" + Stderr : "The whole standard error of the command is in the first failure that uses this run.";
 }
 
 /// <summary>
@@ -213,6 +220,42 @@ internal sealed class Build : IDisposable
         return outcomes;
     }
 
+    /// <summary>
+    /// stub 실행 하나(#226): 같은 테스트 빌드(같은 바이트, 같은 MVID)의 새 실행에 제품 <paramref name="productImage"/>(없으면 이 빌드의 제품)를 싣고,
+    /// PROOFMARK_STUB(<see cref="Harness.StubVariable"/>)을 <paramref name="stub"/>으로 둔 채 고른 property들(없으면 전부)을 이 폴더의 세션으로 돌린다.
+    /// proofmark test가 제품을 엔진 stub으로 바꿔 넣고 테스트를 다시 돌리는 것과 같다. 사람이 쓴 stub(<see cref="Product"/>)을 넣으면 IL 변환과 상관없이
+    /// 판정만 본다. 묶음은 따로 적는다(<see cref="Harness.DeclareStubs"/>). <paramref name="trusted"/>를 끄면 제 stub을 믿으라고 말하지 않는다(<see cref="Harness.OnStub"/>).
+    /// </summary>
+    public Dictionary<string, Exception?> RunStubInto(string directory, string stub, byte[]? productImage = null, IEnumerable<string>? which = null, int parallelism = 1, bool reverse = false, bool trusted = true)
+    {
+        Dictionary<string, Exception?> outcomes = null!;
+        if (trusted) Harness.OnStub(stub, Go);
+        else Harness.WithVariable(Harness.StubVariable, stub, Go);
+        return outcomes;
+
+        void Go()
+        {
+            using var run = new Build(image, ids, name, productImage ?? this.productImage);
+            outcomes = run.RunInto(directory, which, parallelism, reverse);
+        }
+    }
+
+    /// <summary>
+    /// proofmark test가 구현을 돌린 뒤 하는 일(#226): 이 빌드의 제품으로 엔진 stub 묶음을 만들고(<see cref="EngineStubs.Of"/>), 그 이름을 이 폴더의 세션에 적고,
+    /// stub마다 stub 실행을 돈다. 제품 어셈블리가 있는 빌드(<see cref="FromSource"/>의 product)만 쓴다. 만든 묶음을 돌려준다.
+    /// </summary>
+    public IReadOnlyList<EngineStub> RunStubsInto(string directory, IEnumerable<string>? which = null)
+    {
+        Assert.IsNotNull(productImage, "Engine stubs are made from the product assembly, and this build has none.");
+        var stubs = EngineStubs.Of([productImage]);
+        Harness.DeclareStubs(directory, this, [.. stubs.Select(s => s.Name)]);
+        foreach (var stub in stubs) RunStubInto(directory, stub.Name, stub.Assemblies.Single().Image, which);
+        return stubs;
+    }
+
+    /// <summary>제품 어셈블리(<see cref="ProductAssembly"/>)만 컴파일한 바이트. 사람이 쓴 stub을 <see cref="RunStubInto"/>에 넣을 때 쓴다.</summary>
+    public static byte[] Product(IEnumerable<(string Path, string Source)> files) => Emit(Sample.Compile(files, ProductAssembly));
+
     public T Hook<T>(string name) => (T)loaded.Assembly.GetType("Built.Hooks")!.GetField(name)!.GetValue(null)!;
 
     public void SetHook(string name, object? value) => loaded.Assembly.GetType("Built.Hooks")!.GetField(name)!.SetValue(null, value);
@@ -233,24 +276,99 @@ internal static class Harness
     /// </summary>
     public const string SessionVariable = "PROOFMARK_SESSION";
 
+    /// <summary>stub 실행의 stub 이름(#226, <see cref="ResultFormat.StubVariable"/>). 작업대는 <see cref="OnStub"/> 안에서만 정한다.</summary>
+    public const string StubVariable = "PROOFMARK_STUB";
+
     /// <summary>
-    /// 리포트 항목에 올 수 있는 필드: 결정적인 값만(`ADR 0025`의 실패 메시지). "red"는 통과한 property의 red 기록 상태다
-    /// (#52, 초안 밖 가정: 증명됨이면 "recorded"나 "retrofit", 증명 아님이면 "missing"이나 "outdated"). "covers"는 [Covers]가 표시한
+    /// 이 프로세스에서 <paramref name="stub"/>의 stub 실행으로 돌린다. 엔진은 같은 프로세스에서 원래 코드와 견준 실패만 거부로 센다. 사람이 쓴 틀린 제품을 싣는 이 길에는 견줄 원래 코드가 없으므로, 작업대가 제 stub을
+    /// 믿으라고 말한다(<see cref="StubRun.IsTrusted"/>, Q584). 프로세스 전체의 값이라 병렬로 돌리지 않는 테스트만 쓴다.
+    /// </summary>
+    public static void OnStub(string? stub, Action action)
+    {
+        var saved = StubRun.IsTrusted;
+        StubRun.IsTrusted = true;
+        try
+        {
+            WithVariable(StubVariable, stub, action);
+        }
+        finally
+        {
+            StubRun.IsTrusted = saved;
+        }
+    }
+
+    /// <summary>
+    /// 이 결과 폴더의 지금 세션에 빌드 <paramref name="build"/>가 거부해야 할 stub 묶음을 적는다(<see cref="HarnessEntry.DeclareStubs"/>). proofmark test가
+    /// stub을 돌리기 전에 하는 일이다. 판정한 뒤면 다음 세션에 적는다(<see cref="InSession"/>).
+    /// </summary>
+    public static void DeclareStubs(string directory, Build build, params string[] stubs) =>
+        InSession(directory, () => HarnessEntry.DeclareStubs(directory, Environment.GetEnvironmentVariable(SessionVariable) ?? Session, build.Mvid, stubs));
+
+    /// <summary>파일의 글자. 엔진이 이 프로세스에서 그 파일을 쓰려고 열어 두었어도 읽는다. File.ReadAllText는 쓰는 쪽이 있으면 열지 못한다.</summary>
+    public static string ReadShared(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
+
+    /// <summary>
+    /// 결과 폴더의 stub 결과 파일들(<see cref="ResultFormat.StubResultsSuffix"/>)이 담은 결과. 같은 파일, 빌드, 실행, property의 줄이 여럿이면 마지막 줄이다. 줄바꿈으로 끝나지 않은 파일은
+    /// 판정과 같이 건너뛴다. 세션이 있는 stub 실행만 여기에 적는다.
+    /// </summary>
+    public static List<JsonElement> StubResults(string directory)
+    {
+        List<JsonElement> results = [];
+        foreach (var file in Directory.GetFiles(directory, "*" + ResultFormat.StubResultsSuffix).Order(StringComparer.Ordinal))
+        {
+            var text = ReadShared(file);
+            Dictionary<(string?, string?, string?), JsonElement> last = [];
+            if (!text.EndsWith('\n')) continue;
+            foreach (var line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            {
+                using var document = JsonDocument.Parse(line);
+                var root = document.RootElement.Clone();
+                last[(root.GetProperty("build").GetString(), root.GetProperty("run").GetString(), root.GetProperty("id").GetString())] = root;
+            }
+
+            results.AddRange(last.Values);
+        }
+
+        return results;
+    }
+
+    /// <summary>결과 폴더의 ID 목록에서 어셈블리 <paramref name="assembly"/>의 빌드 <paramref name="build"/>가 적은 빌드 표지(variant). 리포트가 stub을 부를 때 쓴다.</summary>
+    public static string VariantOf(string directory, Build build)
+    {
+        foreach (var file in Directory.EnumerateFiles(directory, "*" + ResultFormat.ListSuffix))
+        {
+            using var list = JsonDocument.Parse(File.ReadAllBytes(file));
+            if (list.RootElement.GetProperty("build").GetString() == build.Mvid.ToString("D") && list.RootElement.TryGetProperty("variant", out var variant))
+                return variant.GetString()!;
+        }
+
+        throw new AssertFailedException($"No ID list of build {build.Mvid} with a variant in {directory}.");
+    }
+
+    /// <summary>
+    /// 리포트 항목에 올 수 있는 필드: 결정적인 값만(`ADR 0025`의 실패 메시지). #226(`ADR draft-evidence-by-rejection`)으로 "red"(red 기록의 상태)는 없어졌다.
+    /// "stubs"는 통과한 property가 거부한 엔진 stub 수와 전체 stub 수({"rejected": n, "total": m}), "notRejected"는 거부하지 못한 stub({"stub", "variant", "reason", "exception"})이다
+    /// (초안 밖 가정, 테스트 에이전트: 관문을 켠 판정에서 통과한 항목에만 싣고, notRejected는 비면 싣지 않는다). "covers"는 [Covers]가 표시한
     /// 요구사항 ID다(#89). 컴파일할 때 정해지므로 결정적이다. 다시 실패하지 않은 실패에만 붙는 "reproduced"(Q484)는 여기 없다. 이 목록으로
     /// 검사하는 Mixed에는 그런 실패가 없어, 있으면 잘못이다. 그 필드는 ReproducedTests가 본다.
     /// </summary>
     public static readonly HashSet<string> AllowedFields =
     [
-        with(StringComparer.Ordinal), "id", "covers", "verdict", "red", "counterexample", "exception", "replay", "signature", "stale", "seed",
+        with(StringComparer.Ordinal), "id", "covers", "verdict", "stubs", "notRejected", "counterexample", "exception", "replay", "signature", "stale", "seed",
     ];
 
     /// <summary>ID 목록에 있지만 이 빌드의 결과가 없는 property의 판정(남은 작업).</summary>
     public const string NotRun = "not-run";
 
-    /// <summary>이번 실행에서 통과했고, 지금의 본문에 묶인 유효한 red 기록이 있다(`ADR 0023`). 종료 코드 0을 허락하는 유일한 판정이다.</summary>
+    /// <summary>이번 세션에서 구현으로 통과했고, 그 빌드의 엔진 stub을 모두 단언으로 거부했다(#226). 종료 코드 0을 허락하는 유일한 판정이다.</summary>
     public const string Proven = "proven";
 
-    /// <summary>이번 실행에서 통과했지만 유효한 red 기록이 없다(Q383). 남은 작업(2)이다.</summary>
+    /// <summary>이번 세션에서 통과했지만 거부하지 못한 엔진 stub이 있거나 stub이 하나도 없다(#226). 남은 작업(2)이다.</summary>
     public const string NotProven = "not-proven";
 
     /// <summary>검사한 사례가 하나도 없다. 테스트는 실패하고 리포트는 1이다.</summary>
@@ -422,6 +540,42 @@ internal static class Harness
         public void Dispose() => restore();
     }
 
+    /// <summary>자식 프로세스 하나를 지금부터 기다릴 수 있는 시간. <see cref="Process"/>를 거치지 않고 띄운 것도 이만큼만 기다린다.</summary>
+    public static TimeSpan ChildTime
+    {
+        get
+        {
+            var left = Due.Value is { } due && due - DateTime.UtcNow < ChildLimit ? due - DateTime.UtcNow : ChildLimit;
+            return left > TimeSpan.Zero ? left : TimeSpan.Zero;
+        }
+    }
+
+    /// <summary>
+    /// <paramref name="setup"/>을 제 스레드에서 돌리고, <paramref name="limit"/> 안에 끝나지 않으면 두고 실패한다. <see cref="Deadline"/>은 자식 프로세스만 끊고 [Timeout]은 취소를 듣는 코드만 끊는다. 이 프로세스가 스스로 멈추면
+    /// (상대가 없는 이름 있는 파이프를 여는 것 등) 둘 다 듣지 않아 CI가 제 한도까지 기다린다. 두고 가는 스레드는 배경이라 테스트 프로세스가 끝나는 것을 막지 않는다. 그것이 바꾼 환경 변수와 현재 폴더는 되돌아오지 않을 수
+    /// 있으므로, 이렇게 끝난 뒤의 다른 실패는 믿지 않는다.
+    /// </summary>
+    public static void Within(TimeSpan limit, Action setup)
+    {
+        System.Runtime.ExceptionServices.ExceptionDispatchInfo? thrown = null;
+        var thread = new Thread(() =>
+        {
+            using var _ = Deadline(limit);
+            try
+            {
+                setup();
+            }
+            catch (Exception error)
+            {
+                thrown = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error);
+            }
+        }) { IsBackground = true, Name = "setup" };
+        thread.Start();
+        // 자식이 한도에서 끊기면 그때까지의 출력과 함께 실패한다. 그것을 볼 수 있게 조금 더 기다린다.
+        if (!thread.Join(limit + TimeSpan.FromSeconds(20))) Assert.Fail(string.Create(CultureInfo.InvariantCulture, $"The setup did not end within {limit}. This process itself or a command that it called without a process of its own is stuck."));
+        thrown?.Throw();
+    }
+
     /// <summary>
     /// 자식 프로세스를 돌리고 표준 출력의 바이트와, 콘솔의 코드 페이지와 관계없이 UTF-8로 읽은 표준 오류를 받는다(#221). <see cref="ChildLimit"/>(<see cref="Deadline"/>이 더 이르면 그것) 안에 끝나지 않으면,
     /// 그 자식과 손자를 모두 끝내고 그때까지 받은 출력과 함께 실패한다.
@@ -453,8 +607,7 @@ internal static class Harness
             else start.Environment[name] = value;
         }
 
-        var limit = Due.Value is { } due && due - DateTime.UtcNow < ChildLimit ? due - DateTime.UtcNow : ChildLimit;
-        if (limit < TimeSpan.Zero) limit = TimeSpan.Zero;
+        var limit = ChildTime;
         var clock = Stopwatch.StartNew();
         using var process = System.Diagnostics.Process.Start(start)!;
         var stdout = new MemoryStream();
@@ -577,7 +730,7 @@ internal static class Harness
     /// <summary>같은 결과 폴더에 쓰는 두 번째 테스트 어셈블리(MixedB).</summary>
     public static IReadOnlyList<Spec> MixedB { get; } = [new("Sample.Report.CASE", Throws)];
 
-    /// <summary>Mixed의 property마다 기대하는 판정. red 기록 없이 돌리므로 통과한 property는 증명 아님이다(Q383).</summary>
+    /// <summary>Mixed의 property마다 기대하는 판정. 제품도 stub 실행도 없으므로(stub 0개) 통과한 property는 증명 아님이다(#226).</summary>
     public static IReadOnlyDictionary<string, string> MixedVerdicts { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["Sample.Report.Passing"] = NotProven,

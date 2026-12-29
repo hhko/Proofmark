@@ -26,6 +26,9 @@ public sealed class PropositionGenerator : IIncrementalGenerator
     const string AttributeName = "Proofmark.PropositionAttribute";
     const string GeneratedNamespace = "Proofmark.Generated";
 
+    /// <summary>만든 형식마다 적는 표시. 이것이 없으면 CLI가 만든 형식을 제품의 코드로 보고 틀리게 만든다.</summary>
+    static readonly string Mark = $"    [global::System.CodeDom.Compiler.GeneratedCode(\"Proofmark.Generators\", {Literal(typeof(PropositionGenerator).Assembly.GetName().Version.ToString())})]";
+
     /// <summary>생성기가 더하는 파일 하나의 이름. 분석기(PMG011)가 이 생성기의 출력을 알아보는 데 쓴다.</summary>
     internal const string GeneratedHintName = "Proofmark.Propositions.g.cs";
 
@@ -388,6 +391,7 @@ public sealed class PropositionGenerator : IIncrementalGenerator
         code.AppendLine()
             .Append("namespace ").AppendLine(GeneratedNamespace)
             .AppendLine("{")
+            .AppendLine(Mark)
             .AppendLine("    [global::System.Diagnostics.StackTraceHidden]")
             .AppendLine("    file static class Propositions")
             .AppendLine("    {")
@@ -453,6 +457,7 @@ public sealed class PropositionGenerator : IIncrementalGenerator
             code.AppendLine()
                 .AppendLine("namespace System.Runtime.CompilerServices")
                 .AppendLine("{")
+                .AppendLine(Mark)
                 .AppendLine("    [global::System.AttributeUsage(global::System.AttributeTargets.Method, AllowMultiple = true)]")
                 .AppendLine("    file sealed class InterceptsLocationAttribute : global::System.Attribute")
                 .AppendLine("    {")

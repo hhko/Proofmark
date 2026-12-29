@@ -1,0 +1,142 @@
+using System.Reflection.Metadata;
+
+namespace Proofmark.Cli;
+
+/// <summary>
+/// 메모리 안의 일만 하는 .NET의 멤버(#275). 이것만 쓰는 코드는 구현과 함께 돌려도 서로 방해할 길이 없고, 새로 불러온 어셈블리에서 돌려도 같다. 아는 것만 허락한다: 목록에 없는 멤버를 하나라도 쓰면
+/// 닫히지 않은 것이다. 어느 코드가 무엇을 쓰는지는 <see cref="ClosedCode"/>가 따라간다.
+/// </summary>
+internal static class Closed
+{
+    /// <summary>모든 형식을 허락하는 네임스페이스(그 아래까지).</summary>
+    static readonly string[] Spaces = ["System.Collections", "System.Text.RegularExpressions", "System.Text.Unicode", "System.Text.Encodings", "System.Numerics", "System.Globalization", "System.Buffers", "System.Threading.Tasks", "System.Threading.Channels",
+        "System.Runtime.Intrinsics", "System.Diagnostics.CodeAnalysis", "System.Runtime.ExceptionServices", "System.Diagnostics.Metrics", "System.Diagnostics.Contracts"];
+
+    /// <summary>네임스페이스에서 허락하는 형식. 별표는 그 앞까지만 본다.</summary>
+    static readonly Dictionary<string, string[]> Types = new(StringComparer.Ordinal)
+    {
+        ["System.Linq"] = ["*"],
+        ["System.Text"] = ["*"],
+        ["System.Runtime.CompilerServices"] = ["Async*", "Task*", "Value*", "Configured*", "IAsync*", "INotify*", "ICritical*", "Default*", "Defensive*", "Iterator*", "Unsafe", "Runtime*", "Is*", "Inline*", "ConditionalWeakTable", "StrongBox", "ITuple", "Tuple*", "Switch*", "Compiler*", "YieldAwaitable", "FormattableStringFactory"],
+        ["System.Diagnostics"] = ["Stopwatch", "Debug", "UnreachableException", "Activity", "ActivitySource", "TagList", "ActivityContext"],
+        ["System.Runtime.InteropServices"] = ["MemoryMarshal", "CollectionsMarshal", "ImmutableCollectionsMarshal", "GCHandle"],
+        ["System.Security.Cryptography"] = ["SHA*", "MD5", "HMAC*", "RandomNumberGenerator", "CryptographicOperations", "HashAlgorithm", "IncrementalHash"],
+        ["System.IO"] = ["MemoryStream", "StringReader", "StringWriter", "TextReader", "TextWriter", "Stream", "BinaryReader", "BinaryWriter", "IOException", "EndOfStreamException", "InvalidDataException", "FileNotFoundException", "DirectoryNotFoundException"],
+        ["System.ComponentModel"] = ["INotifyPropertyChanged", "PropertyChangedEventArgs", "PropertyChangedEventHandler", "InvalidEnumArgumentException", "Win32Exception"],
+    };
+
+    /// <summary>멤버까지 보아야 하는 형식. 적은 것만 허락한다.</summary>
+    static readonly Dictionary<string, string[]> Members = new(StringComparer.Ordinal)
+    {
+        ["System.Environment"] = ["get_NewLine", "get_ProcessorCount", "get_CurrentManagedThreadId", "get_TickCount", "get_TickCount64", "get_Is64BitProcess"],
+        ["System.Activator"] = ["CreateInstance`1"],
+        ["System.Type"] = ["GetTypeFromHandle", "op_Equality", "op_Inequality", "Equals", "GetHashCode", "ToString", "get_FullName", "get_Namespace", "get_IsValueType", "get_IsEnum", "get_IsClass", "get_IsGenericType", "GetTypeCode", "IsAssignableFrom", "IsInstanceOfType", "get_BaseType", "get_TypeHandle", "get_Assembly"],
+        ["System.Console"] = ["Write", "WriteLine", "get_Out", "get_Error", "SetOut", "SetError"],
+        ["System.Reflection.MemberInfo"] = ["get_Name", "op_Equality", "op_Inequality"],
+        ["System.Runtime.CompilerServices.RuntimeHelpers"] = ["InitializeArray", "GetHashCode", "Equals", "EnsureSufficientExecutionStack", "TryEnsureSufficientExecutionStack", "IsReferenceOrContainsReferences", "CreateSpan", "GetSubArray", "get_OffsetToStringData"],
+        ["System.IO.Path"] = ["Combine", "Join", "GetFileName", "GetFileNameWithoutExtension", "GetExtension", "GetDirectoryName", "ChangeExtension", "GetInvalidFileNameChars", "GetInvalidPathChars", "IsPathRooted"],
+    };
+
+    /// <summary>System 네임스페이스에서 허락하지 않는 형식.</summary>
+    static readonly string[] Unknown = ["AppDomain", "AppContext", "Delegate", "MulticastDelegate", "RuntimeMethodHandle", "RuntimeFieldHandle", "ArgIterator", "TypedReference", "Environment", "Activator", "Type", "Console", "OperatingSystem"];
+
+    /// <summary>System.Threading에서 이름을 주면 다른 프로세스와 함께 쓰는 형식.</summary>
+    static readonly string[] Named = ["Mutex", "Semaphore", "EventWaitHandle"];
+
+    /// <summary>.NET이나 테스트 프레임워크의 멤버 하나. 허락한 것이면 null이다.</summary>
+    public static string? OfFramework(MetadataReader reader, MemberReference member, TypeReferenceHandle parent, IReadOnlySet<string> tools)
+    {
+        var (space, outer, name, assembly) = Of(reader, parent);
+        if (assembly == "Proofmark") return null;
+        var called = reader.GetString(member.Name);
+        if (assembly is not null && tools.Contains(assembly)) return outer.EndsWith("Assert", StringComparison.Ordinal) || outer.StartsWith("Assert", StringComparison.Ordinal) ? null : $"uses {space}.{outer}.{called} of the test framework";
+        return Allows(reader, space, outer, name, called, member) ? null : $"uses {space}.{outer}{(name == outer ? "" : "+" + name)}.{called}";
+    }
+
+    /// <summary>
+    /// 같은 코드를 다시 돌려도 결과가 달라질 수 있거나, 나란히 도는 다른 property가 볼 수 있는 멤버인가. <see cref="PropertyReach.Timed"/>는 시간이나 함께 도는 것에서 알 수 있는 것, <see cref="PropertyReach.Varies"/>는 난수와 해시처럼 시간은 아닌 것이다. 잠들기만 하는 것(Thread.Sleep)은 들지 않는다: 잠든 시간은 시계나 다른 것과의 경주로만 드러나고, 그것은 따로 센다.
+    /// 해시는 <c>GetHashCode</c>를 정의하는 데 쓰면 세지 않는다(<paramref name="hashes"/>): 그 값은 표를 찾는 데만 쓰이고, 표의 순서에 드러나는 형식은 따로 센다.
+    /// </summary>
+    public static PropertyReach Varies(MetadataReader reader, MemberReference member, TypeReferenceHandle parent, bool hashes)
+    {
+        var (space, outer, _, _) = Of(reader, parent);
+        var called = reader.GetString(member.Name);
+        bool Empty() => member.GetKind() == MemberReferenceKind.Method && reader.GetBlobBytes(member.Signature) is [0x20, 0, ..];
+        if (called == "GetHashCode" || (space == "System" && outer == "HashCode")) return hashes ? PropertyReach.None : PropertyReach.Varies;
+        return (space, outer, called) switch
+        {
+            ("System.Diagnostics", "Stopwatch" or "Activity" or "ActivitySource", _) => PropertyReach.Timed,
+            ("System", "DateTime" or "DateTimeOffset", "get_Now" or "get_UtcNow" or "get_Today") => PropertyReach.Timed,
+            ("System", "TimeProvider" or "GC" or "WeakReference" or "WeakReference`1" or "Progress`1", _) => PropertyReach.Timed,
+            ("System", "Environment", "get_TickCount" or "get_TickCount64" or "get_CurrentManagedThreadId" or "get_CpuUsage") => PropertyReach.Timed,
+            // 쓴 CPU 시간과 메모리
+            ("System", "AppDomain", "get_MonitoringTotalProcessorTime" or "get_MonitoringTotalAllocatedMemorySize" or "get_MonitoringSurvivedMemorySize") => PropertyReach.Timed,
+            ("System.Diagnostics", "Process" or "PerformanceCounter", _) or ("System.Timers", _, _) => PropertyReach.Timed,
+            // 때가 되면 돌아오거나 알리는 것
+            ("System.Net.Sockets", "Socket", "Poll" or "Select") or ("System.Net.NetworkInformation", "Ping", _) or ("System.IO", "FileSystemWatcher", _) => PropertyReach.Timed,
+            // 출력을 바꿔치기하면 나란히 도는 것의 글까지 거기로 간다.
+            ("System", "Console", _) => PropertyReach.Shares,
+            ("System.Threading", "Thread", "Sleep") => PropertyReach.None,
+            // 여럿을 함께 기다리면 깨어나는 차례가 그때그때 다르다.
+            ("System.Threading.Tasks", "Task", "Delay") => PropertyReach.Varies,
+            ("System", "Random", ".ctor") when Empty() => PropertyReach.Varies,
+            ("System", "Random", "get_Shared") => PropertyReach.Varies,
+            ("System", "Guid", "NewGuid" or "CreateVersion7") => PropertyReach.Varies,
+            ("System.Threading", "Interlocked" or "Volatile" or "Lock" or "AsyncLocal`1" or "ThreadLocal`1" or "CancellationToken" or "LazyInitializer", _) => PropertyReach.None,
+            ("System.Threading", "Monitor", "Enter" or "Exit") => PropertyReach.None,
+            ("System.Threading.Tasks", "TaskCompletionSource" or "TaskCompletionSource`1", _) => PropertyReach.None,
+            ("System.Threading.Tasks", "Task" or "Task`1" or "ValueTask" or "ValueTask`1", "GetAwaiter" or "ConfigureAwait" or "FromResult" or "FromException" or "get_CompletedTask" or "get_Result" or "get_IsCompleted" or "get_IsCompletedSuccessfully" or "get_IsFaulted" or "get_Exception" or "AsTask" or "WhenAll" or ".ctor") => PropertyReach.None,
+            ("System.Threading" or "System.Threading.Tasks" or "System.Threading.Channels" or "System.Diagnostics.Metrics", _, _) => PropertyReach.Timed,
+            ("System.Runtime.CompilerServices", "YieldAwaitable", _) => PropertyReach.Timed,
+            ("System.Linq", "ParallelEnumerable" or "ParallelQuery" or "ParallelQuery`1", _) => PropertyReach.Timed,
+            ("System.Linq", "Enumerable", "Shuffle") => PropertyReach.Varies,
+            ("System.Security.Cryptography", "RandomNumberGenerator", _) => PropertyReach.Varies,
+            ("System.Security.Cryptography", _, ".ctor") when outer.StartsWith("HMAC", StringComparison.Ordinal) && Empty() => PropertyReach.Varies,
+            ("System.Collections.Concurrent" or "System.Collections.Frozen", _, _) => PropertyReach.Varies,
+            ("System.Collections", "Hashtable", _) => PropertyReach.Varies,
+            ("System.Collections.Immutable", _, _) when outer.StartsWith("ImmutableDictionary", StringComparison.Ordinal) || outer.StartsWith("ImmutableHashSet", StringComparison.Ordinal) => PropertyReach.Varies,
+            ("System.Buffers", _, _) when outer.StartsWith("ArrayPool", StringComparison.Ordinal) || outer.StartsWith("MemoryPool", StringComparison.Ordinal) => PropertyReach.Varies,
+            ("System.Runtime.CompilerServices", _, _) when outer.StartsWith("ConditionalWeakTable", StringComparison.Ordinal) => PropertyReach.Varies,
+            _ => PropertyReach.None,
+        };
+    }
+
+    /// <summary>시각이나 시간의 길이를 주고받으면 시계가 되는 .NET의 형식인가: 파일의 시각, 프로세스를 기다리는 시간, 연결의 제한 시간. DateTime 자신처럼 계산만 하는 것은 아니다.</summary>
+    public static bool TellsTime(MetadataReader reader, TypeReferenceHandle parent) => Of(reader, parent).Space is var space && (space is "System.IO" or "System.Diagnostics" || space.StartsWith("System.Net", StringComparison.Ordinal));
+
+    /// <summary>.NET의 기반 형식이 물려준 멤버를 부르는 것.</summary>
+    public static bool IsAllowed(MetadataReader reader, TypeReferenceHandle parent, string called)
+    {
+        var (space, outer, _, _) = Of(reader, parent);
+        if (Members.TryGetValue(space + "." + outer, out var known)) return known.Contains(called);
+        return Spaces.Any(s => space.StartsWith(s, StringComparison.Ordinal) && (space.Length == s.Length || space[s.Length] == '.')) || (Types.TryGetValue(space, out var types) && types.Any(t => t[^1] == '*' ? outer.StartsWith(t[..^1], StringComparison.Ordinal) : outer == t)) || (space == "System" && !Unknown.Contains(outer));
+    }
+
+    static (string Space, string Outer, string Name, string? Assembly) Of(MetadataReader reader, TypeReferenceHandle handle)
+    {
+        var type = reader.GetTypeReference(handle);
+        var (space, name) = (type.Namespace.IsNil ? "" : reader.GetString(type.Namespace), reader.GetString(type.Name));
+        var (scope, outer) = (type.ResolutionScope, name);
+        while (scope.Kind == HandleKind.TypeReference)
+        {
+            var above = reader.GetTypeReference((TypeReferenceHandle)scope);
+            (space, outer, scope) = (above.Namespace.IsNil ? "" : reader.GetString(above.Namespace), reader.GetString(above.Name), above.ResolutionScope);
+        }
+
+        return (space, outer, name, scope.Kind == HandleKind.AssemblyReference ? reader.GetString(reader.GetAssemblyReference((AssemblyReferenceHandle)scope).Name) : null);
+    }
+
+    static bool Allows(MetadataReader reader, string space, string outer, string name, string called, MemberReference member)
+    {
+        if (Members.TryGetValue(space + "." + outer, out var known)) return known.Contains(called) || (known.Contains(called + "`1") && member.GetKind() == MemberReferenceKind.Method && reader.GetBlobBytes(member.Signature)[0] == 0x10);
+        if (Spaces.Any(s => space.StartsWith(s, StringComparison.Ordinal) && (space.Length == s.Length || space[s.Length] == '.'))) return true;
+        if (Types.TryGetValue(space, out var types)) return types.Any(t => t[^1] == '*' ? outer.StartsWith(t[..^1], StringComparison.Ordinal) : outer == t || outer.StartsWith(t + "`", StringComparison.Ordinal)) || (space == "System.IO" && outer is "StreamReader" or "StreamWriter" && !TakesText(reader, member));
+        if (space == "System.Threading") return !outer.EndsWith("Acl", StringComparison.Ordinal) && outer != "ThreadPoolBoundHandle" && !(Named.Contains(outer) && TakesText(reader, member));
+        // 대리자의 형식 자신과 그 Invoke는 괜찮다. Delegate의 정적 메서드는 리플렉션이다.
+        if (space == "System") return !Unknown.Contains(outer) || (outer is "Delegate" && called is "Combine" or "Remove" or "op_Equality" or "op_Inequality" or "Equals" or "get_Target");
+        return false;
+    }
+
+    /// <summary>문자열을 받는가. 이름이나 경로를 주면 이 프로세스 밖의 것을 연다.</summary>
+    static bool TakesText(MetadataReader reader, MemberReference member) => reader.GetBlobBytes(member.Signature).Contains((byte)0x0E);
+}

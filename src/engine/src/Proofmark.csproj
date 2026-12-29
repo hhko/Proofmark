@@ -6,6 +6,8 @@
   -->
   <PropertyGroup>
     <IsAotCompatible>true</IsAotCompatible>
+    <!-- 불러온 어셈블리의 메타데이터를 메모리에서 읽는다(Assembly.TryGetRawMetadata). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IsPackable>true</IsPackable>
     <PackageId>Proofmark</PackageId>
     <!-- 원본은 ssot/github.json의 description이다. 저장소 About과 같은 문장을 쓴다. -->

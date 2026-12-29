@@ -145,7 +145,7 @@ public sealed class EvidenceTests
             var afterFull = Report(directory.FullName);
 
             Assert.AreEqual(2, afterFilter.ExitCode, afterFilter.Stdout);
-            // Q383(#52): red 기록 없이 통과한 property는 증명 아님이라 0이 아니라 2다. 필터의 남은 작업(not-run)은 사라진다.
+            // #226(예전 Q383): 거부한 stub 없이 통과한 property는 증명 아님이라 0이 아니라 2다. 필터의 남은 작업(not-run)은 사라진다.
             Assert.AreEqual(2, afterFull.ExitCode, afterFull.Stdout);
             Assert.AreEqual(NotProven, afterFull.Verdict(P));
             Assert.AreEqual(NotProven, afterFull.Verdict(Q));
@@ -231,7 +231,7 @@ public sealed class EvidenceTests
             var run = Report(directory.FullName);
 
             CollectionAssert.AreEqual((string[])[P], run.Ids, run.Stdout);
-            // Q383(#52): 통과한 P는 red 기록이 없어 2다. 목록 밖의 실패가 섞이면 1이 된다.
+            // #226(예전 Q383): 통과한 P는 거부한 stub이 없어 2다. 목록 밖의 실패가 섞이면 1이 된다.
             Assert.AreEqual(2, run.ExitCode, run.Stdout);
             Assert.AreEqual(NotProven, run.Verdict(P));
         }
@@ -261,7 +261,7 @@ public sealed class EvidenceTests
             rebuilt.RunInto(directory.FullName, ["Sample.Evidence.New"]);
             var afterRebuild = Report(directory.FullName);
 
-            // Q383(#52): red 기록 없이 통과한 property만 있으므로 2다.
+            // #226(예전 Q383): 거부한 stub 없이 통과한 property만 있으므로 2다.
             Assert.AreEqual(2, bothBuilt.ExitCode, bothBuilt.Stdout);
             Assert.AreEqual(NotProven, bothBuilt.Verdict(P));
             Assert.AreEqual(NotProven, bothBuilt.Verdict(Q));
@@ -389,7 +389,7 @@ public sealed class EvidenceTests
         {
             before.RunInto(directory.FullName, [ShopBuild.Total, ShopBuild.Other]);
             var first = Report(directory.FullName);
-            // Q383(#52): red 기록이 없으므로 맞는 제품의 통과도 0이 아니라 증명 아님(2)이다.
+            // #226(예전 Q383): 거부한 stub이 없으므로 맞는 제품의 통과도 0이 아니라 증명 아님(2)이다.
             Assert.AreEqual(NotProven, first.Verdict(ShopBuild.Total), "Precondition: the correct product passes.\n" + first.Stdout);
             Assert.AreEqual(2, first.ExitCode, first.Stdout);
             Assert.AreNotEqual(before.ProductMvid, after.ProductMvid, "Precondition: the product changed.");

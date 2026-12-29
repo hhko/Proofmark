@@ -7,8 +7,8 @@ namespace Proofmark.Cli.Tests;
 
 /// <summary>
 /// 사용자가 받는 CLI는 Release 빌드다(release.yml의 dotnet pack -c Release). 작업대와 측정 장비만 쓰는 테스트 진입점(HarnessEntry)은 Debug에서만
-/// InternalsVisibleTo로 열린다(Q507 수정). 그래서 Release 빌드가 internal을 어느 어셈블리에도 열지 않는지, 그리고 그 빌드로도 proofmark test가 red를 기록하고
-/// 증명하는지(0) 실제 빌드와 실제 dotnet test로 본다. 작업대의 다른 테스트는 모두 Debug 빌드를 쓰므로 이것만 Release를 본다.
+/// InternalsVisibleTo로 열린다(Q507 수정). 그래서 Release 빌드가 internal을 어느 어셈블리에도 열지 않는지, 그리고 그 빌드로도 proofmark test가 사람이 쓴
+/// stub이나 red 단계 없이 구현을 한 번 돌려 엔진 stub 둘을 모두 거부하고 증명하는지(0) 실제 빌드와 실제 dotnet test로 본다. 작업대의 다른 테스트는 모두 Debug 빌드를 쓰므로 이것만 Release를 본다.
 /// 초안 밖 가정: Release 빌드는 임시 폴더(--artifacts-path)에 만든다. 저장소의 bin/obj는 바꾸지 않는다.
 /// </summary>
 [TestClass]
@@ -34,11 +34,14 @@ public sealed class PackagedCliTests
             Assert.IsEmpty(opened, "The Release build of the CLI opens its internals (HarnessEntry proves unsealed sessions) to: " + string.Join(", ", opened));
 
             var tests = TestCommandTests.Repository.Create(root.FullName);
-            var red = Released(cli, root.FullName, "test", "--record", "--", "--project", tests, "-p:Stub=true");
-            Assert.AreEqual(1, red.ExitCode, "Precondition: the stub refutes both properties.\n" + red.Stdout + red.Stderr);
             var green = Released(cli, root.FullName, "test", "--", "--project", tests);
 
-            foreach (var id in green.Ids) Assert.AreEqual(Proven, green.Verdict(id), green.Stdout + green.Stderr);
+            foreach (var id in green.Ids)
+            {
+                Assert.AreEqual(Proven, green.Verdict(id), "The Release CLI makes the engine stubs itself; one run of the implementation proves.\n" + green.Stdout + green.Stderr);
+                Assert.AreEqual((2, 2), RejectionTests.Counts(green, id), green.Stdout);
+            }
+
             Assert.HasCount(2, green.Ids, green.Stdout);
             Assert.AreEqual(0, green.ExitCode, "The packaged CLI must prove through proofmark test.\n" + green.Stderr);
         }

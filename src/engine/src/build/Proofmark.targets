@@ -14,4 +14,45 @@
   <ItemGroup>
     <CompilerVisibleProperty Include="RunAnalyzers;RunAnalyzersDuringBuild" />
   </ItemGroup>
+
+  <!--
+    시험용으로 마련한 곳(#236). proofmark test는 일부러 틀리게 만든 코드(stub)를 돌릴 때마다 이곳의 사본을 만들어 쓰고 원본은 바꾸지 않는다. 호스트의 것은 PostgreSQL DB만 복제한다. 테스트 어셈블리의 메타데이터로 남겨 CLI가 읽는다.
+    ProofmarkStubHosts는 "호스트"나 "호스트:포트", ProofmarkStubFolders는 폴더이고 둘 다 세미콜론으로 나눈다. 폴더는 프로젝트 폴더를 기준으로 푼다.
+  -->
+  <ItemGroup>
+    <_ProofmarkStubFolder Include="$(ProofmarkStubFolders)" />
+    <AssemblyMetadata Condition="'$(ProofmarkStubHosts)' != ''" Include="ProofmarkStubHosts" Value="$(ProofmarkStubHosts)" />
+    <AssemblyMetadata Condition="'$(ProofmarkStubFolders)' != ''" Include="ProofmarkStubFolders" Value="@(_ProofmarkStubFolder->'%(FullPath)')" />
+  </ItemGroup>
+
+  <!--
+    SDK가 어셈블리 정보를 쓰지 않는 프로젝트(GenerateAssemblyInfo나 GenerateAssemblyMetadataAttributes가 false)에는 위의 것이 실리지 않는다. 거기서는 같은 것을 따로 적어 함께 컴파일한다.
+    SDK처럼 내용이 바뀔 때만 다시 쓴다.
+  -->
+  <Target Name="_ProofmarkNoteStubPlaces" DependsOnTargets="PrepareForBuild">
+    <PropertyGroup>
+      <_ProofmarkStubPlaces>$(IntermediateOutputPath)$(MSBuildProjectName).ProofmarkStubPlaces</_ProofmarkStubPlaces>
+    </PropertyGroup>
+    <ItemGroup>
+      <_ProofmarkStubPlace Condition="'$(ProofmarkStubHosts)' != ''" Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>ProofmarkStubHosts</_Parameter1>
+        <_Parameter2>$(ProofmarkStubHosts)</_Parameter2>
+      </_ProofmarkStubPlace>
+      <_ProofmarkStubPlace Condition="'$(ProofmarkStubFolders)' != ''" Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>ProofmarkStubFolders</_Parameter1>
+        <_Parameter2>@(_ProofmarkStubFolder->'%(FullPath)')</_Parameter2>
+      </_ProofmarkStubPlace>
+      <FileWrites Include="$(_ProofmarkStubPlaces).cache" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(_ProofmarkStubPlaces).cache" Lines="@(_ProofmarkStubPlace->'%(_Parameter1)=%(_Parameter2)')" Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
+
+  <Target Name="_ProofmarkWriteStubPlaces" BeforeTargets="BeforeCompile;CoreCompile" DependsOnTargets="_ProofmarkNoteStubPlaces"
+          Condition="'$(ProofmarkStubHosts)$(ProofmarkStubFolders)' != '' and ('$(GenerateAssemblyInfo)' != 'true' or '$(GenerateAssemblyMetadataAttributes)' != 'true')"
+          Inputs="$(_ProofmarkStubPlaces).cache" Outputs="$(_ProofmarkStubPlaces)$(DefaultLanguageSourceExtension)">
+    <WriteCodeFragment AssemblyAttributes="@(_ProofmarkStubPlace)" Language="$(Language)" OutputFile="$(_ProofmarkStubPlaces)$(DefaultLanguageSourceExtension)">
+      <Output TaskParameter="OutputFile" ItemName="Compile" />
+      <Output TaskParameter="OutputFile" ItemName="FileWrites" />
+    </WriteCodeFragment>
+  </Target>
 </Project>

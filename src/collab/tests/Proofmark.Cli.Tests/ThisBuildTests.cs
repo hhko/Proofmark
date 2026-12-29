@@ -17,7 +17,7 @@ namespace Proofmark.Cli.Tests;
 /// 판정한 어셈블리가 지금의 소스에서 나왔는지도 본다. 증분 빌드는 수정 시각만 견주므로, 고친 소스의 시각이 산출물보다 오래되면(백업에서 되돌림, 시각을 지키는
 /// 복사) 빌드가 성공해도 옛 어셈블리가 남는다. 확인할 수 없는 빌드(PDB 없음)도 증명하지 않는다. 어떻게 확인하는지는 정하지 않는다. 스스로 다시 빌드해 지금의
 /// 소스를 판정해도 된다.
-/// 실제 작은 저장소(<see cref="TestCommandTests.Repository"/>)를 한 번 빌드하고 red를 기록해 모든 테스트가 함께 쓴다. 테스트마다 처음의 파일과 수정 시각으로
+/// 실제 작은 저장소(<see cref="TestCommandTests.Repository"/>)를 한 번 빌드해 모든 테스트가 함께 쓴다. 테스트마다 처음의 파일과 수정 시각으로
 /// 되돌리므로(<see cref="Restored"/>) 다시 빌드하지 않아도 저장소는 늘 옳은 소스의 빌드에서 시작한다. 여러 폴더의 dotnet이 함께 돌지 않도록 병렬로 돌리지 않는다.
 /// </summary>
 [TestClass]
@@ -45,15 +45,12 @@ public sealed class ThisBuildTests
 
     [ClassInitialize]
     [Timeout(900_000, CooperativeCancellation = true)]
-    public static void Build_the_repository_and_record_the_reds(TestContext context)
+    public static void Build_the_repository(TestContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
         using var limit = Deadline(SetupLimit);
         root = Directory.CreateTempSubdirectory("proofmark-this-build-");
         tests = CreateWithPlainTest(root.FullName);
-        var red = Test(tests, [], "--record", "--", "--project", tests, "-p:Stub=true");
-        Assert.AreEqual(1, red.ExitCode, red.Stdout + red.Stderr);
-        Assert.HasCount(2, Directory.GetFiles(Path.Combine(tests, ".proofmark", "red")), "Precondition: the reds are recorded.\n" + red.Stderr);
         var (exitCode, stdout, stderr) = Process("dotnet", ["build", Path.Combine(tests, "Shop.Tests.csproj"), "-nologo", "-v", "q"],
             new Dictionary<string, string?> { [SessionVariable] = null, [ResultsVariable] = null }, tests);
         Assert.AreEqual(0, exitCode, "Precondition: the repository builds.\n" + Encoding.UTF8.GetString(stdout) + stderr);
@@ -224,33 +221,35 @@ public sealed class ThisBuildTests
     }
 
     /// <summary>
-    /// VSTest로 도는 프로젝트(global.json이 러너를 정하지 않음)에서는 VSTestNoBuild 속성이 <c>--no-build</c>와 같다. 인자로 주든 환경 변수로 주든 옛 빌드의 통과는
-    /// 증명됨이 아니다. 저장소를 따로 만든다.
+    /// VSTest로 도는 프로젝트(global.json이 러너를 정하지 않음)에서는 VSTestNoBuild 속성이 <c>--no-build</c>와 같아 옛 빌드를 돌릴 수 있었다. 이제 VSTest는 어떤 인자로든 거부한다:
+    /// 빌드도 테스트도 하기 전에 사용법 오류(64)로 멈추고, 까닭과 global.json에 넣을 설정을 알린다. 저장소를 따로 만들고 빌드하지 않는다. 그래서 bin이 생기지 않았으면
+    /// 아무 테스트도 돌지 않았다.
     /// </summary>
     [TestMethod]
-    [Timeout(600_000, CooperativeCancellation = true)]
-    public void Build_from_before_an_edit_is_never_proven_under_vstest()
+    [Timeout(300_000, CooperativeCancellation = true)]
+    [DataRow("-p:VSTestNoBuild=true", "")]
+    [DataRow("", "VSTestNoBuild=true")]
+    public void Project_under_vstest_is_refused_before_it_builds(string given, string variable)
     {
+        const string Platform = "Microsoft.Testing.Platform";
         var other = Directory.CreateTempSubdirectory("proofmark-this-build-vs-");
         try
         {
             var project = CreateWithPlainTest(other.FullName);
-            var globalJson = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(other.FullName, "global.json")))!.AsObject();
+            var file = Path.Combine(other.FullName, "global.json");
+            var globalJson = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file))!.AsObject();
             globalJson.Remove("test");
-            Write(Path.Combine(other.FullName, "global.json"), globalJson.ToJsonString());
-            var file = Path.Combine(project, "Shop.Tests.csproj");
-            AddProperty(file, "<UseVSTest>true</UseVSTest>");
-            // 같은 소스라 red 기록도 같다. 아래의 green이 그것을 확인한다.
-            Directory.CreateDirectory(Path.Combine(project, ".proofmark", "red"));
-            foreach (var record in Directory.GetFiles(Path.Combine(tests, ".proofmark", "red"))) File.Copy(record, Path.Combine(project, ".proofmark", "red", Path.GetFileName(record)));
-            var green = Test(project, []);
-            Assert.AreEqual(0, green.ExitCode, "Precondition: the implementation is proven under VSTest.\n" + green.Stdout + green.Stderr);
+            Write(file, globalJson.ToJsonString());
+            AddProperty(Path.Combine(project, "Shop.Tests.csproj"), "<UseVSTest>true</UseVSTest>");
 
-            using var built = Restored.Take(other.FullName);
-            var order = Path.Combine(other.FullName, "src", "Shop", "Order.cs");
-            AssertOldBuildIsNotProven(project, order, "-p:VSTestNoBuild=true", ["-p:VSTestNoBuild=true"], "");
-            built.Restore();
-            AssertOldBuildIsNotProven(project, order, "VSTestNoBuild in the environment", [], "VSTestNoBuild=true");
+            var run = Test(project, new(Variable(variable)) { ["DOTNET_TEST_RUNNER"] = null }, given.Length == 0 ? [] : ["--", given]);
+
+            var shown = $"exit {run.ExitCode}\n{run.Stdout}{run.Stderr}";
+            Assert.AreEqual(64, run.ExitCode, shown);
+            Assert.AreEqual(string.Empty, run.Stdout, shown);
+            Assert.IsFalse(Directory.Exists(Path.Combine(project, "bin")), "Nothing was built, so no test ran.\n" + shown);
+            Assert.Contains(Path.Combine(other.Name, "global.json"), run.Stderr, "The message names the file to change.\n" + shown);
+            Assert.Contains($"\"runner\": \"{Platform}\"", run.Stderr, "The message shows the setting to add.\n" + shown);
         }
         finally
         {

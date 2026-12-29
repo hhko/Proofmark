@@ -102,16 +102,65 @@ internal sealed class ThisBuild : IDisposable
     sealed record Built(string Project, string Target, string Configuration, bool Test, string? Symbols, IReadOnlyList<(string Target, string Project)> References,
         IReadOnlySet<string> Local, IReadOnlyList<string> Sources);
 
+    List<Built> Records() => [.. Directory.EnumerateFiles(folder, "*" + RecordSuffix).Order(StringComparer.Ordinal).Select(Read)];
+
+    /// <summary>
+    /// 앱의 출력 폴더 <paramref name="output"/>에 있는 <paramref name="files"/> 가운데 이번 빌드가 프로젝트 참조로(건너서도) 놓은 것. 심볼릭 링크를 지나면 한 프로젝트가 두 경로로
+    /// 보이므로, 출력과 그 사본은 경로가 아니라 이름과 MVID로 잇는다. 앱의 기록이 없으면 비었다. 그 앱은 증명되지 않고 까닭은 <see cref="Problems"/>가 알린다. 다른 프로젝트를 아직 빌드하는 동안에도 부르므로
+    /// 부를 때마다 새로 읽는다.
+    /// </summary>
+    public IReadOnlyList<string> ProjectsAmong(string output, string app, IReadOnlyList<string> files)
+    {
+        List<Built> records;
+        try
+        {
+            records = Records();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
+
+        if (PortableBuild.MvidOf(Path.Combine(output, app + ".dll")) is not { } own) return [];
+        var projects = Reached(records, records.Select(r => r.Target).Where(t => string.Equals(Path.GetFileNameWithoutExtension(t), app, StringComparison.OrdinalIgnoreCase) && PortableBuild.MvidOf(t) == own));
+        var byName = projects.ToLookup(p => Path.GetFileName(p), StringComparer.OrdinalIgnoreCase);
+        return [.. files.Where(file => PortableBuild.MvidOf(Path.Combine(output, file)) is { } copy && byName[file].Any(project => PortableBuild.MvidOf(project) == copy))];
+    }
+
+    /// <summary>
+    /// 이번 빌드의 테스트 프로젝트들과, 그것이 건너서도 참조한 프로젝트들의 출력. dotnet test는 다 빌드한 뒤에 테스트 앱을 띄우므로, 앱 하나가 시작했으면 함께 돌 앱의 것이 모두 있다.
+    /// </summary>
+    public IReadOnlyCollection<string> TestCode()
+    {
+        var records = Records();
+        return Reached(records, records.Where(static r => r.Test).Select(static r => r.Target));
+    }
+
+    /// <summary>이 출력들과, 거기서 프로젝트 참조를 따라가 닿는 출력들.</summary>
+    static HashSet<string> Reached(List<Built> records, IEnumerable<string> from)
+    {
+        var byTarget = records.ToLookup(static r => r.Target, Paths);
+        HashSet<string> reached = [with(Paths), .. from];
+        Queue<string> pending = [with(reached)];
+        while (pending.TryDequeue(out var target))
+        {
+            foreach (var (reference, _) in byTarget[target].SelectMany(static r => r.References))
+                if (reached.Add(reference)) pending.Enqueue(reference);
+        }
+
+        return reached;
+    }
+
     /// <summary>
     /// 결과 폴더 <paramref name="results"/>의 세션 <paramref name="session"/>이 돌린 어셈블리와 모든 테스트 프로젝트가 지금의 소스에서 나왔는지. 아니거나 확인할 수 없으면
     /// 어셈블리마다 한 문장(끝의 마침표 없이)이고, 모두 맞으면 비었다.
     /// </summary>
     public IReadOnlyList<string> Problems(string results, string session)
     {
-        List<Built> records = [];
+        List<Built> records;
         try
         {
-            records.AddRange(Directory.EnumerateFiles(folder, "*" + RecordSuffix).Order(StringComparer.Ordinal).Select(Read));
+            records = Records();
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {

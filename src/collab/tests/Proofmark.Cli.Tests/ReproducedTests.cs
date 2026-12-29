@@ -5,10 +5,10 @@ namespace Proofmark.Cli.Tests;
 
 /// <summary>
 /// 다시 실패하지 않은 실패(Q484)의 표시. 엔진은 보일 반례를 같은 값으로 한 번 더 돌리고, 다시 실패하지 않으면 결과 파일에 <c>"reproduced": false</c>를
-/// 적는다. CLI는 그것을 리포트 항목에 옮기고, red로 기록하지 않았다는 것과 까닭을 표준 오류로 알린다. 그 밖의 결과 파일과 리포트에는 이 필드가
-/// 없고 글자가 그대로다. 반례, 예외, 토큰이 같은 두 실행(늘 실패하는 것과 다시 실패하지 않는 것)을 같은 빌드에서 견준다.
-/// 초안 밖 가정(테스트 에이전트): 필드가 놓이는 자리와 안내의 문장은 고정하지 않는다. 안내는 --record를 준 report가 쓰고, property ID와
-/// "not recorded", "did not fail again"을 담는다. --record가 없을 때 안내를 쓰는지는 정하지 않는다.
+/// 적는다. CLI는 그것을 리포트 항목에 옮긴다. 그 밖의 결과 파일과 리포트에는 이 필드가 없고 글자가 그대로다. 반례, 예외, 토큰이 같은 두 실행(늘
+/// 실패하는 것과 다시 실패하지 않는 것)을 같은 빌드에서 견준다. stub 실행에서 다시 실패하지 않은 실패는 그 stub의 거부가 아니다(#226). 예전에는
+/// --record가 그런 실패를 red로 기록하지 않고 까닭을 알렸다. 이제 기록이 없으므로 그 안내도 보지 않는다.
+/// 초안 밖 가정(테스트 에이전트): 필드가 놓이는 자리는 고정하지 않는다. 결과 파일에 codeHash가 남는지는 정하지 않는다(견줄 때 뺀다).
 /// 환경 변수를 바꾸므로 병렬로 돌리지 않는다.
 /// </summary>
 [TestClass]
@@ -39,28 +39,27 @@ public sealed partial class ReproducedTests
     [GeneratedRegex("\"run\":\"[^\"]+\"", RegexOptions.CultureInvariant)]
     private static partial Regex RunId();
 
+    [GeneratedRegex(",\"codeHash\":\"[^\"]+\"", RegexOptions.CultureInvariant)]
+    private static partial Regex CodeHash();
+
     /// <summary>
-    /// 같은 빌드의 새 실행을 돌리고 실패, 결과 파일의 글자(실행마다 다른 run은 뺀다), report --record의 결과, red 기록이 남았는지를 받는다.
+    /// 같은 빌드의 새 실행을 돌리고 실패, 결과 파일의 글자(실행마다 다른 run과, 남아 있으면 codeHash는 뺀다), 리포트를 받는다.
     /// </summary>
-    static (PropertyFailedException Failure, string Result, CliRun Run, bool Recorded) RunOnce(Build build, bool steady)
+    static (PropertyFailedException Failure, string Result, CliRun Run) RunOnce(Build build, bool steady)
     {
         var results = NewDirectory();
-        var project = Directory.CreateTempSubdirectory("proofmark-project-");
         using var run = build.Rerun();
         if (!steady) run.SetHook("Seed", (ulong?)1);
         try
         {
             var failure = run.RunInto(results.FullName)[Id] as PropertyFailedException;
             Assert.IsNotNull(failure, "The test fails whether or not the failure repeats.");
-            var result = RunId().Replace(File.ReadAllText(results.GetFiles("*.result.json").Single().FullName), "\"run\":\"\"");
-            var report = Report(results.FullName, project.FullName, "--record");
-            var red = Path.Combine(project.FullName, ".proofmark", "red");
-            return (failure, result, report, Directory.Exists(red) && Directory.EnumerateFiles(red).Any());
+            var result = CodeHash().Replace(RunId().Replace(File.ReadAllText(results.GetFiles("*.result.json").Single().FullName), "\"run\":\"\""), "");
+            return (failure, result, Report(results.FullName));
         }
         finally
         {
             Delete(results);
-            Delete(project);
         }
     }
 
@@ -94,7 +93,7 @@ public sealed partial class ReproducedTests
     public void Failure_that_always_fails_keeps_its_result_and_report(bool async)
     {
         using var build = Compile(async);
-        var (failure, result, run, recorded) = RunOnce(build, steady: true);
+        var (failure, result, run) = RunOnce(build, steady: true);
 
         Assert.AreEqual($$"""
             {
@@ -114,28 +113,51 @@ public sealed partial class ReproducedTests
             }
 
             """.ReplaceLineEndings("\n"), run.Stdout);
-        Assert.EndsWith($$""","outcome":"failed","codeHash":"{{CodeHash().Match(result).Groups["hash"].Value}}","assertion":true,"counterexample":["1000"],"exception":"Microsoft.VisualStudio.TestTools.UnitTesting.AssertFailedException","replay":"{{failure.ReplayToken}}","signature":"{{failure.Signature}}"}""" + "\n", result);
-        Assert.IsTrue(recorded, run.Stderr);
-        Assert.DoesNotContain("did not fail again", run.Stderr, run.Stderr);
+        Assert.EndsWith($$""","outcome":"failed","assertion":true,"counterexample":["1000"],"exception":"Microsoft.VisualStudio.TestTools.UnitTesting.AssertFailedException","replay":"{{failure.ReplayToken}}","signature":"{{failure.Signature}}"}""" + "\n", result);
     }
 
-    [GeneratedRegex("\"codeHash\":\"(?<hash>[^\"]+)\"", RegexOptions.CultureInvariant)]
-    private static partial Regex CodeHash();
-
     /// <summary>
-    /// red로 기록하려는 사용자는 기록이 남지 않은 까닭을 안다. 알리지 않으면 --record를 주었는데도 기록이 없는 까닭을 테스트 출력에서 찾아야 하고,
-    /// 다음 통과가 증명 아님인 것을 이해하지 못한다.
+    /// 구현에서는 통과하고, stub 실행에서만 1000 이상의 값에서 단언이 실패한다. 값마다 처음 볼 때만 실패하면(<paramref name="steady"/>가 false) 그 실패는
+    /// 다시 실패하지 않으므로 stub의 거부가 아니다. 증명 아님이고 2이며 거부하지 못한 stub으로 "default"를 부른다. 늘 실패하면 거부이고 증명됨이다.
+    /// 구현의 항목에는 "reproduced"가 없다(구현은 통과했다).
     /// </summary>
     [TestMethod]
-    [DataRow(false, DisplayName = "Check")]
-    [DataRow(true, DisplayName = "CheckAsync")]
-    public void Record_says_that_the_failure_was_not_recorded_and_why(bool async)
+    [DataRow(false, false, DisplayName = "Check, fails once on the stub")]
+    [DataRow(true, false, DisplayName = "CheckAsync, fails once on the stub")]
+    [DataRow(false, true, DisplayName = "Check, fails every time on the stub")]
+    public void Stub_run_failure_that_does_not_fail_again_is_no_rejection(bool async, bool steady)
     {
-        using var build = Compile(async);
+        var body = $$"""
+                var x = d.Draw(Gen.Int(0, 1_000_000));
+                if (System.Environment.GetEnvironmentVariable("{{StubVariable}}") is null || x < 1000) return;
+                var text = x.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                if ({{(steady ? "false" : "true")}} && Hooks.Drawn.Contains(text)) return;
+                Hooks.Drawn.Add(text);
+                Microsoft.VisualStudio.TestTools.UnitTesting.Assert.Fail("too big");
+            """;
+        using var build = Build.Of([
+            async
+                ? new(Id, "async (d, _) =>\n    {\n        await Task.Yield();\n" + body + "\n    }", Async: true)
+                : new(Id, "d =>\n    {\n" + body + "\n    }"),
+        ]);
+        var results = NewDirectory();
+        try
+        {
+            Assert.IsNull(build.RunInto(results.FullName)[Id], "Precondition: the implementation passes.");
+            DeclareStubs(results.FullName, build, EngineStubs.Default);
+            Assert.IsInstanceOfType<PropertyFailedException>(build.RunStubInto(results.FullName, EngineStubs.Default)[Id], "Precondition: the property fails on the stub.");
 
-        var (_, _, run, recorded) = RunOnce(build, steady: false);
+            var run = Report(results.FullName);
 
-        Assert.IsFalse(recorded, "A failure that did not fail again was recorded as red.");
-        foreach (var part in (string[])[Id, "not recorded", "did not fail again"]) Assert.Contains(part, run.Stderr, StringComparison.OrdinalIgnoreCase, run.Stderr);
+            Assert.AreEqual(steady ? Proven : NotProven, run.Verdict(Id), run.Stdout + run.Stderr);
+            Assert.AreEqual(steady ? 0 : 2, run.ExitCode, run.Stderr);
+            Assert.AreEqual(steady ? (1, 1) : (0, 1), RejectionTests.Counts(run, Id), run.Stdout);
+            CollectionAssert.AreEqual(steady ? (string[])[] : [EngineStubs.Default], RejectionTests.NotRejected(run, Id).Select(n => n.Stub).ToList(), run.Stdout);
+            Assert.IsFalse(run.Entry(Id).TryGetProperty("reproduced", out _), run.Stdout);
+        }
+        finally
+        {
+            Delete(results);
+        }
     }
 }

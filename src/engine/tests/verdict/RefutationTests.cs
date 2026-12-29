@@ -6,7 +6,7 @@ using static Proofmark.Verdict.Tests.Bench;
 namespace Proofmark.Verdict.Tests;
 
 /// <summary>
-/// red는 단언으로 반증된 실패만 센다(`ADR 0023`). 구현이 없어서 던진 예외(NotImplementedException)는 세지 않는다.
+/// stub 실행의 실패는 단언으로 반증된 것만 거부로 센다(#226, `ADR draft-evidence-by-rejection`). 구현이 없어서 던진 예외(NotImplementedException)는 세지 않는다.
 /// 엔진은 테스트 프레임워크와 무관하므로 네 프레임워크(MSTest, xUnit, NUnit, TUnit)의 단언 예외를 모두 알아봐야 한다.
 /// 초안 밖 가정(#52):
 /// <list type="bullet">
@@ -14,14 +14,15 @@ namespace Proofmark.Verdict.Tests;
 /// AssertionException이나 MultipleAssertException, TUnit의 BaseAssertionException이거나, xUnit의 표식 인터페이스
 /// Xunit.Sdk.IAssertionException을 구현하면 단언이다. 이름만 같고 네임스페이스가 다른 형식은 단언이 아니다.</item>
 /// <item>건너뜀, 판정 보류, 성공을 알리는 프레임워크 예외(Inconclusive, Ignore, Success, Skip)는 단언이 아니다.</item>
-/// <item>단언 예외라도 그 사례를 도는 동안 NotImplementedException(파생 형식 포함)이 던져졌으면 red가 아니다. 안쪽 예외 사슬과
+/// <item>단언 예외라도 그 사례를 도는 동안 NotImplementedException(파생 형식 포함)이 던져졌으면 거부가 아니다. 안쪽 예외 사슬과
 /// AggregateException에 들어 있을 때만이 아니라, 단언이 잡아 메시지로만 남긴 경우(MSTest 4.5의 Assert.ThrowsExactly는 안쪽 예외를
 /// 두지 않는다)도 그렇다.</item>
-/// <item>단언이 아닌 예외(사용자가 일부러 던진 InvalidOperationException 포함)는 red가 아니다.</item>
+/// <item>단언이 아닌 예외(사용자가 일부러 던진 InvalidOperationException 포함)는 거부가 아니다.</item>
 /// </list>
 /// 실제 xUnit, NUnit, TUnit 어셈블리 대신 같은 전체 이름의 형식을 샘플에 두어(Frameworks.cs) 네 프레임워크를 한 빌드에서 잰다.
 /// 형식 이름은 xunit.v3.assert 3.2, NUnit 4.0, TUnit.Assertions 1.90의 어셈블리에서 확인했다. xunit.v3.assert 4.0.2의 Assert.Skip이 던지는
-/// SkipException은 XunitException을 상속하므로 단언 표식을 지닌다. 표식만 보면 건너뜀이 red가 된다.
+/// SkipException은 XunitException을 상속하므로 단언 표식을 지닌다. 표식만 보면 건너뜀이 거부가 된다.
+/// 사례의 문장은 Product.Add가 틀릴 때만 돈다. 그래서 구현에서는 모두 통과하고, Add가 0인 stub의 실행에서만 실패한다.
 /// 환경 변수를 바꾸므로 병렬로 돌리지 않는다.
 /// </summary>
 [TestClass]
@@ -149,8 +150,8 @@ public sealed class RefutationTests
         }
         """;
 
-    /// <summary>(이름, 사례마다 실행할 문장, red인가). 문장은 늘 실패한다.</summary>
-    static readonly (string Name, string Statement, bool Red)[] Cases =
+    /// <summary>(이름, stub 실행에서 사례마다 실행할 문장, 거부인가). 문장은 늘 실패한다.</summary>
+    static readonly (string Name, string Statement, bool Rejects)[] Cases =
     [
         ("MSTest Assert.AreEqual", "Assert.AreEqual(1, 2);", true),
         ("MSTest Assert.ThrowsExactly, nothing thrown", "Assert.ThrowsExactly<ArgumentException>(() => Product.Validate(-1));", true),
@@ -193,63 +194,63 @@ public sealed class RefutationTests
             public static string Name() => null!;
         """;
 
+    const string ProductImpl = Product + "\n    " + Impl;
+
+    const string ProductStub = Product + "\n    " + Stub;
+
     static string IdOf(int index) => $"Sample.Verdict.Refutation.R{index:D2}";
 
     /// <summary>
-    /// 모든 사례를 한 빌드에 두고 돌린 뒤 report가 red 기록을 쓴 property를 본다. 병렬로 돌려도 같다. 한 property가 던진
-    /// NotImplementedException이 동시에 도는 다른 property의 단언을 red에서 빼면 안 되고, 그 반대도 안 된다.
+    /// 모든 사례를 한 빌드에 두고 구현을 돌린 뒤 stub 실행 하나를 돌리고, 리포트가 stub을 거부했다고 세는 property를 본다. 병렬로 돌려도 같다. 한
+    /// property가 던진 NotImplementedException이 동시에 도는 다른 property의 단언을 거부에서 빼면 안 되고, 그 반대도 안 된다.
     /// </summary>
     [TestMethod]
     [DataRow(1, DisplayName = "one at a time")]
     [DataRow(8, DisplayName = "eight at a time")]
-    public void Only_failures_refuted_by_an_assertion_are_recorded_as_red(int parallelism) => WithRepository((results, project) =>
+    public void Only_stub_failures_refuted_by_an_assertion_reject_the_stub(int parallelism) => WithRepository((results, project) =>
     {
-        var members = string.Concat(Cases.Select((c, i) => Member(i, IdOf(i), $"d =>\n        {{\n            d.Draw(Gen.Int(0, 9));\n            {c.Statement}\n        }}")));
-        using var build = Compile(Product, [(Sample.DefaultPath, Props(members)), ("/repo/tests/Frameworks.cs", Frameworks)], [.. Cases.Select((_, i) => IdOf(i))]);
+        var members = string.Concat(Cases.Select((c, i) => Member(i, IdOf(i), $"d =>\n        {{\n            d.Draw(Gen.Int(0, 9));\n            if (Product.Add(1, 1) != 2)\n            {{\n                {c.Statement}\n            }}\n        }}")));
+        using var build = Compile(ProductImpl, [(Sample.DefaultPath, Props(members)), ("/repo/tests/Frameworks.cs", Frameworks)], [.. Cases.Select((_, i) => IdOf(i))]);
+        Pass(build, results);
 
-        var outcomes = build.RunInto(results.FullName, parallelism: parallelism);
+        var outcomes = RunStubs(build, results, [("default", ProductStub)], parallelism: parallelism)["default"];
         var notFailed = Cases.Select((c, i) => (c.Name, Outcome: outcomes[IdOf(i)])).Where(x => x.Outcome is not PropertyFailedException).ToList();
-        Assert.IsEmpty(notFailed, "Precondition: every case fails the test. " + string.Join("; ", notFailed.Select(x => $"{x.Name}: {x.Outcome?.ToString() ?? "passed"}")));
+        Assert.IsEmpty(notFailed, "Precondition: every case fails on the stub. " + string.Join("; ", notFailed.Select(x => $"{x.Name}: {x.Outcome?.ToString() ?? "passed"}")));
 
-        var run = Report(results.FullName, project.FullName, Record);
+        var run = Report(results.FullName, project.FullName);
 
-        Assert.AreEqual(1, run.ExitCode, run.Stderr);
-        var recorded = Records(project).Keys.ToHashSet(StringComparer.Ordinal);
         List<string> wrong =
         [
-            .. Cases.Select((c, i) => (c, Recorded: recorded.Contains(IdOf(i))))
-                .Where(x => x.Recorded != x.c.Red)
-                .Select(x => x.c.Red ? $"not counted as red: {x.c.Name}" : $"counted as red: {x.c.Name}"),
+            .. Cases.Select((c, i) => (c, Stubs: run.StubsOf(IdOf(i))))
+                .Where(x => x.Stubs != (x.c.Rejects ? 1 : 0, 1))
+                .Select(x => x.c.Rejects ? $"not counted as a rejection: {x.c.Name} {x.Stubs}" : $"counted as a rejection: {x.c.Name} {x.Stubs}"),
         ];
         Assert.IsEmpty(wrong, string.Join("\n", wrong));
+        Assert.AreEqual(Cases.Any(c => !c.Rejects) ? 2 : 0, run.ExitCode, run.Stderr);
     });
 
     /// <summary>
-    /// 튜토리얼이 경고하는 길을 끝까지: NotImplementedException을 던지는 stub으로 돌린 실패는 red가 아니므로, 구현한 뒤의 통과는 증명 아님이다.
+    /// 튜토리얼이 경고하는 길을 끝까지: NotImplementedException을 던지는 stub의 실행이 실패해도 거부가 아니므로, 구현의 통과는 증명 아님이다.
     /// </summary>
     [TestMethod]
-    public void Stub_that_throws_NotImplementedException_gives_no_red_so_green_is_not_proven() => WithRepository((results, project) =>
+    public void Stub_that_throws_NotImplementedException_is_not_rejected_so_the_pass_is_not_proven() => WithRepository((results, project) =>
     {
-        using (var missing = Of(Bench.Missing, (SumId, SumBody)))
-        {
-            var failure = missing.RunInto(results.FullName)[SumId] as PropertyFailedException;
-            Assert.IsInstanceOfType<NotImplementedException>(failure?.InnerException, "Precondition: the stub threw NotImplementedException.");
-            Assert.AreEqual(1, Report(results.FullName, project.FullName, Record).ExitCode);
-        }
-
-        Assert.IsEmpty(RecordFiles(project));
         using var green = Of(Impl, (SumId, SumBody));
-        var run = Green(green, results, project);
+        Pass(green, results);
 
+        var failure = RunStubs(green, results, [("default", Bench.Missing)])["default"][SumId] as PropertyFailedException;
+        var run = Report(results.FullName, project.FullName);
+
+        Assert.IsInstanceOfType<NotImplementedException>(failure?.InnerException, "Precondition: the stub threw NotImplementedException.");
         Assert.AreEqual(NotProven, run.Verdict(SumId), run.Stdout);
-        Assert.AreEqual("missing", run.RedOf(SumId), run.Stdout);
+        Assert.AreEqual((0, 1), run.StubsOf(SumId), run.Stdout);
         Assert.AreEqual(2, run.ExitCode);
     });
 
     /// <summary>
     /// 사례의 실행 문맥 밖에서 돈 제품 코드가 던진 NotImplementedException. 테스트 서버(ASP.NET의 TestServer는 기본으로 실행 문맥을
     /// 넘기지 않는다)나 property 앞에서 띄운 호스트의 작업 스레드가 stub의 예외를 삼키고 기본값(오류 응답)을 돌려주면, 단언이 반증한 것처럼
-    /// 보여도 구현이 없어서 생긴 실패다. red로 적으면 구현한 뒤의 통과가 증명됨을 받는다.
+    /// 보여도 구현이 없어서 생긴 실패다. 거부로 세면 구현의 통과가 증명됨을 받는다.
     /// </summary>
     [TestMethod]
     [DataRow("server pipeline without the caller's execution context", """
@@ -296,7 +297,7 @@ public sealed class RefutationTests
             }
             static int Handle(int a, int b) => throw new NotImplementedException();
         """)]
-    public void NotImplementedException_outside_the_case_execution_context_gives_no_red(string where, string stub) => WithRepository((results, project) =>
+    public void NotImplementedException_outside_the_case_execution_context_is_not_a_rejection(string where, string stub) => WithRepository((results, project) =>
     {
         var members = $$"""
                 [Proposition(Id = "{{SumId}}")]
@@ -307,18 +308,15 @@ public sealed class RefutationTests
                 }
 
             """;
-        using (var red = Compile(stub, members, SumId))
-        {
-            var failure = red.RunInto(results.FullName)[SumId] as PropertyFailedException;
-            Assert.IsInstanceOfType<AssertFailedException>(failure?.InnerException, $"Precondition ({where}): the assertion saw the default answer of the stub.");
-            Assert.AreEqual(1, Report(results.FullName, project.FullName, Record).ExitCode);
-        }
-
-        Assert.IsEmpty(RecordFiles(project), $"{where}: a failure caused by NotImplementedException was recorded as red.");
         using var green = Compile("public static void Start() { }\n    " + Impl, members, SumId);
-        var run = Green(green, results, project);
+        Pass(green, results);
 
-        Assert.AreEqual(NotProven, run.Verdict(SumId), $"{where}:\n{run.Stdout}");
+        var failure = RunStubs(green, results, [("default", stub)])["default"][SumId] as PropertyFailedException;
+        var run = Report(results.FullName, project.FullName);
+
+        Assert.IsInstanceOfType<AssertFailedException>(failure?.InnerException, $"Precondition ({where}): the assertion saw the default answer of the stub.");
+        Assert.AreEqual(NotProven, run.Verdict(SumId), $"{where}: a failure caused by NotImplementedException rejected the stub.\n{run.Stdout}");
+        Assert.AreEqual((0, 1), run.StubsOf(SumId), where);
         Assert.AreEqual(2, run.ExitCode, where);
     });
 }
