@@ -51,10 +51,6 @@ jobs:
 
           if [ "$ATTEMPT" -ge "$MOST" ]; then stop "no machine $MOST times. Run it again by hand."; fi
 
-          # 옛 실행을 다시 돌리면 같은 브랜치의 새 실행과 겹칩니다. 이름이 같은 포크의 브랜치는 세지 않습니다.
-          newest=$(ask -X GET "$REPO/actions/workflows/$WORKFLOW/runs" -f branch="$BRANCH" -f event="$EVENT" -F per_page=50 --jq "[.workflow_runs[] | select(.head_repository.id == $FROM)][0].id")
-          if [ "$newest" != "$RUN" ]; then stop "a newer run of $BRANCH exists."; fi
-
           jobs=$(ask "$REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs?per_page=100" --jq '.jobs[] | select(.conclusion != "success") | [.id, .conclusion, (.steps | length), .name] | @tsv')
           if [ -z "$jobs" ]; then stop "every job passed."; fi
           waited=0 after=
@@ -69,5 +65,17 @@ jobs:
           done <<< "$jobs"
           if [ "$waited" = 0 ]; then stop "every job got a machine${after:+, and $after failed}."; fi
 
-          ask --silent -X POST "$REPO/actions/runs/$RUN/rerun-failed-jobs"
-          echo "Attempt $ATTEMPT: no machine for $waited job(s). Asked again."
+          # 위의 판정은 이 시도의 것입니다. 그 사이에 사람이 다시 돌렸거나 새 커밋이 왔으면 손대지 않도록, 청할 때마다 바로 앞에서 봅니다.
+          for wait in 10 20 40 80 160 300 0; do
+            now=$(ask "$REPO/actions/runs/$RUN" --jq '"\(.run_attempt) \(.status)"')
+            if [ "$now" != "$ATTEMPT completed" ]; then stop "somebody ran it again ($now)."; fi
+            # 옛 실행을 다시 돌리면 같은 브랜치의 새 실행과 겹칩니다. 이름이 같은 포크의 브랜치는 세지 않습니다.
+            newest=$(ask -X GET "$REPO/actions/workflows/$WORKFLOW/runs" -f branch="$BRANCH" -f event="$EVENT" -F per_page=50 --jq "[.workflow_runs[] | select(.head_repository.id == $FROM)][0].id")
+            if [ "$newest" != "$RUN" ]; then stop "a newer run of $BRANCH exists."; fi
+            if gh api --silent -X POST "$REPO/actions/runs/$RUN/rerun-failed-jobs"; then
+              echo "Attempt $ATTEMPT: no machine for $waited job(s). Asked again."
+              exit 0
+            fi
+            sleep "$wait"
+          done
+          exit 1
