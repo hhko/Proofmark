@@ -15,7 +15,7 @@ env:
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
   # 앞 방법(PR #274)과 새 방법(PR #294)의 커밋.
   NOW: 8595279
-  NEW: 6fe8722
+  NEW: 569b347
   ROUNDS: 5
 
 jobs:
@@ -24,8 +24,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025]
-        cores: [2]
+        os: [windows-2025, ubuntu-24.04]
+        cores: [4, 2]
         group:
           - { name: memory, apps: N10 shop BIG MIX S100x10 S1000x3 }
           - { name: setup, apps: FIX FIX1S ordmstest ordxunit ordnunit ordtunit }
