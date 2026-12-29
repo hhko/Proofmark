@@ -75,6 +75,8 @@ public static class Proofmark.PropertyRegistry
     public static void Register(System.Reflection.Assembly owner, string propertyId, string codeHash)
     [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
     public static void Register(System.Reflection.Assembly owner, string propertyId, string? codeHash, string[] covers)
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    public static void UsesGenerated(System.Reflection.Assembly owner, string propertyId, params string[] members)
 
 [System.AttributeUsage(System.AttributeTargets.Method, AllowMultiple = false, Inherited = false)]
 public sealed class Proofmark.PropositionAttribute : System.Attribute

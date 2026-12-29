@@ -305,19 +305,20 @@ public sealed class PropositionGenerator : IIncrementalGenerator
         var ids = judged.Valid.Select(v => v.Property.Id!).ToList();
         // 자기 property가 없어도 참조한 라이브러리는 알린다. 계약 테스트를 이어받기만 하는 프로젝트가 그렇다. 엔진을 쓰면 빌드가 배포한 라이브러리도 알린다.
         if (ids.Count == 0 && libraries.Length == 0 && !engine) return;
-        var codeHashes = judged.Valid.ToDictionary(v => v.Property.Id!, v => CodeHashOf(v.Call, compilation, output.CancellationToken), StringComparer.Ordinal);
+        var codes = judged.Valid.ToDictionary(v => v.Property.Id!, v => CodeOf(v.Call, compilation, output.CancellationToken), StringComparer.Ordinal);
+        var codeHashes = codes.ToDictionary(c => c.Key, c => c.Value.Hash, StringComparer.Ordinal);
         var covers = judged.Valid.ToDictionary(v => v.Property.Id!, v => v.Property.Covers, StringComparer.Ordinal);
 
         var variant = LibraryBlocks.VariantOf(compilation, ids, codeHashes, covers, analyzersOff);
         var ownBlock = ids.Count == 0 ? null : LibraryBlocks.Of(compilation.AssemblyName ?? string.Empty, variant, ids, covers);
 
-        output.AddSource(GeneratorOutput.HintName, Code(GeneratorOutput.Notes(judged.Violations.Count > 0 || unobservable, judged.Unresolved), ids, codeHashes, covers,
+        output.AddSource(GeneratorOutput.HintName, Code(GeneratorOutput.Notes(judged.Violations.Count > 0 || unobservable, judged.Unresolved), ids, codes, covers,
             [.. judged.Valid.Select(v => (v.Property.Id, v.Call))], analyzersOff.Split([';'], StringSplitOptions.RemoveEmptyEntries), nunit && ids.Count > 0,
             variant, ownBlock, libraries.Split([LibraryBlocks.Separator], StringSplitOptions.RemoveEmptyEntries)));
     }
 
-    /// <summary>호출 하나의 코드 해시(<see cref="CodeHashes"/>). 값으로 담아 둔 위치로 컴파일에서 그 호출을 다시 찾는다.</summary>
-    static string? CodeHashOf(CallModel call, Compilation compilation, CancellationToken cancellationToken)
+    /// <summary>호출 하나의 코드 해시와 닿는 생성된 코드(<see cref="CodeHashes"/>). 값으로 담아 둔 위치로 컴파일에서 그 호출을 다시 찾는다.</summary>
+    static (string? Hash, IReadOnlyCollection<string> Generated) CodeOf(CallModel call, Compilation compilation, CancellationToken cancellationToken)
     {
         foreach (var tree in compilation.SyntaxTrees.Where(t => t.FilePath == call.Where.Path))
         {
@@ -327,7 +328,7 @@ public sealed class PropositionGenerator : IIncrementalGenerator
                 return CodeHashes.Of(found, compilation, cancellationToken);
         }
 
-        return null;
+        return (null, []);
     }
 
     /// <summary>값으로 담아 둔 위치를 컴파일의 구문 트리 위치로 되돌린다. 그 트리를 찾지 못하면 경로와 줄만 담은 위치다.</summary>
@@ -336,7 +337,7 @@ public sealed class PropositionGenerator : IIncrementalGenerator
             ? Location.Create(tree, where.Span)
             : where.ToLocation();
 
-    static string Code(string notes, List<string> ids, Dictionary<string, string?> codeHashes, Dictionary<string, Requirements> covers, List<(string? Id, CallModel Call)> intercepted,
+    static string Code(string notes, List<string> ids, Dictionary<string, (string? Hash, IReadOnlyCollection<string> Generated)> codes, Dictionary<string, Requirements> covers, List<(string? Id, CallModel Call)> intercepted,
         string[] analyzersOff, bool nunit, string variant, string? ownBlock, string[] libraries)
     {
         var code = new StringBuilder()
@@ -355,7 +356,7 @@ public sealed class PropositionGenerator : IIncrementalGenerator
             .AppendLine("    [global::System.Diagnostics.StackTraceHidden]")
             .AppendLine("    file static class Propositions")
             .AppendLine("    {")
-            .AppendLine("        /// <summary>이 어셈블리의 모든 property ID와 코드 해시, [Covers]의 요구사항 ID. ID는 일부만 돌린 실행에서도 stale 판정에, 코드 해시는 red 기록을 맞춰 보는 데 쓴다.</summary>")
+            .AppendLine("        /// <summary>이 어셈블리의 모든 property ID와 코드 해시, [Covers]의 요구사항 ID, 본문이 닿는 생성된 코드. ID는 일부만 돌린 실행에서도 stale 판정에, 코드 해시는 red 기록을 맞춰 보는 데 쓴다.</summary>")
             .AppendLine("        [global::System.Runtime.CompilerServices.ModuleInitializer]")
             .AppendLine("        internal static void Register()")
             .AppendLine("        {");
@@ -363,17 +364,19 @@ public sealed class PropositionGenerator : IIncrementalGenerator
         {
             code.Append("            global::Proofmark.PropertyRegistry.Register(").Append(OwnAssembly).Append(", ").Append(Literal(id));
             var requirements = covers[id].Items;
+            var (hash, generated) = codes[id];
             if (requirements.Length > 0)
             {
-                code.Append(", ").Append(codeHashes[id] is { } hash ? Literal(hash) : "null")
+                code.Append(", ").Append(hash is not null ? Literal(hash) : "null")
                     .Append(", new string[] { ").Append(string.Join(", ", requirements.Select(Literal))).Append(" }");
             }
-            else if (codeHashes[id] is { } codeHash)
+            else if (hash is not null)
             {
-                code.Append(", ").Append(Literal(codeHash));
+                code.Append(", ").Append(Literal(hash));
             }
 
             code.AppendLine(");");
+            if (generated.Count > 0) code.Append("            global::Proofmark.PropertyRegistry.UsesGenerated(").Append(string.Join(", ", [OwnAssembly, Literal(id), .. generated.Select(Literal)])).AppendLine(");");
         }
 
         foreach (var property in analyzersOff)
