@@ -386,7 +386,7 @@
 - [Q541](cli.md#q541) VSTest를 지원하지 않음
 - [Q542](evidence.md#q542) 구현이 고쳐 쓰는 파일
 - [Q543](evidence.md#q543) 틀린 본문을 한 번만 끄기 (일부 바뀜: [Q577](evidence.md#q577))
-- [Q544](evidence.md#q544) 시간을 보는 property
+- [Q544](evidence.md#q544) 시간을 보는 property (일부 바뀜: [Q615](evidence.md#q615))
 - [Q545](evidence.md#q545) 틀린 코드는 몇 메서드만 비운 프로그램 (일부 바뀜: [Q576](evidence.md#q576))
 - [Q546](evidence.md#q546) 틀린 코드마다 새 상태 (일부 바뀜: [Q603](evidence.md#q603), [Q608](evidence.md#q608))
 - [Q547](evidence.md#q547) 사용자의 테스트와 함께 돌기 (일부 바뀜: [Q581](evidence.md#q581))
@@ -457,6 +457,7 @@
 - [Q612](evidence.md#q612) 시간 표는 GitHub의 컴퓨터에서 잰다
 - [Q613](evidence.md#q613) 나중에 불리는 람다도 틀리게 만든다
 - [Q614](evidence.md#q614) 막힌 서버는 사본을 만들 수 있을 때만 허락하라고 한다
+- [Q615](evidence.md#q615) 같은 시간을 들여도 실패하면 거부로 센다
 
 바뀌거나 거둔 결정:
 
