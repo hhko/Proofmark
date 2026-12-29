@@ -1,4 +1,6 @@
+using System.CodeDom.Compiler;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 
 namespace Proofmark.Tests;
 
@@ -545,6 +547,21 @@ public sealed class GeneratorTests
         var build = Sample.Compile([(Sample.DefaultPath, Basic), ("/repo/tests/User.cs", userCode)]);
 
         Assert.AreEqual(BasicId, IdOf(build), collision);
+    }
+
+    /// <summary>
+    /// 만든 형식에는 모두 생성기의 표시([GeneratedCode])가 있다. 사용자도 파일 전용 형식(file class)을 쓰므로 CLI는 이 표시로만 둘을 가른다. 표시가 없으면 생성된 코드를 사용자의 코드로 보고 틀리게 만든다.
+    /// </summary>
+    [TestMethod]
+    public void Generated_types_carry_the_mark_of_a_generator()
+    {
+        using var sample = Sample.Compile(Basic).Load();
+
+        // 파일 전용 형식의 이름은 메타데이터에서 '<'로 시작한다. 컴파일러가 만든 형식도 그렇지만 제 표시가 따로 있다.
+        List<Type> generated = [.. sample.Assembly.GetTypes().Where(t => t.Name.StartsWith('<') && !t.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false))];
+
+        Assert.IsNotEmpty(generated);
+        Assert.IsEmpty(generated.Where(t => !t.IsDefined(typeof(GeneratedCodeAttribute), inherit: false)).Select(t => t.Name));
     }
 
     // ---- 결정성과 증분 ----

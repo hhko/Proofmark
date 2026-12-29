@@ -385,12 +385,12 @@
 - [Q540](evidence.md#q540) 앱 사본을 다음 명령에도 쓰기
 - [Q541](cli.md#q541) VSTest를 지원하지 않음
 - [Q542](evidence.md#q542) 구현이 고쳐 쓰는 파일
-- [Q543](evidence.md#q543) 틀린 본문을 한 번만 끄기
-- [Q544](evidence.md#q544) 시간을 보는 property
-- [Q545](evidence.md#q545) 틀린 코드는 몇 메서드만 비운 프로그램
-- [Q546](evidence.md#q546) 틀린 코드마다 새 상태
-- [Q547](evidence.md#q547) 사용자의 테스트와 함께 돌기
-- [Q548](evidence.md#q548) 끝나지 않거나 프로세스를 죽이는 property
+- [Q543](evidence.md#q543) 틀린 본문을 한 번만 끄기 (일부 바뀜: [Q577](evidence.md#q577))
+- [Q544](evidence.md#q544) 시간을 보는 property (일부 바뀜: [Q615](evidence.md#q615))
+- [Q545](evidence.md#q545) 틀린 코드는 몇 메서드만 비운 프로그램 (일부 바뀜: [Q576](evidence.md#q576))
+- [Q546](evidence.md#q546) 틀린 코드마다 새 상태 (일부 바뀜: [Q603](evidence.md#q603), [Q608](evidence.md#q608))
+- [Q547](evidence.md#q547) 사용자의 테스트와 함께 돌기 (일부 바뀜: [Q581](evidence.md#q581))
+- [Q548](evidence.md#q548) 끝나지 않거나 프로세스를 죽이는 property (일부 바뀜: [Q600](evidence.md#q600), [Q602](evidence.md#q602))
 - [Q549](evidence.md#q549) 같은 프로세스에 띄운 서버
 - [Q550](evidence.md#q550) 사용자의 시작 훅과 함께
 - [Q551](docs.md#q551) 튜토리얼과 예제의 글은 두 언어로
@@ -413,6 +413,52 @@
 - [Q568](evidence.md#q568) 무엇을 제품으로 보는가
 - [Q569](evidence.md#q569) 출력 폴더 밖에서 불러온 어셈블리
 - [Q570](docs.md#q570) 0.1.0의 튜토리얼
+- [Q571](docs.md#q571) 튜토리얼의 문장 검토
+- [Q572](github.md#q572) 매시간 정시에 재서 보고한다
+- [Q573](github.md#q573) 쌓은 PR은 0.1.0에서 쓰지 않는다
+- [Q574](github.md#q574) 빌드되는 부분부터 빌드하고 시험한다
+- [Q575](github.md#q575) 회고는 찾은 자리에서 적는다
+- [Q576](evidence.md#q576) 준비가 틀려서 난 실패
+- [Q577](evidence.md#q577) 원래, 틀림, 원래의 차례로 견준다 (일부 바뀜: [Q601](evidence.md#q601))
+- [Q578](evidence.md#q578) 여러 번 불리는 property
+- [Q579](cli.md#q579) 증명하지 않은 까닭의 이름 (일부 바뀜: [Q604](cli.md#q604))
+- [Q580](evidence.md#q580) property마다 볼 수 있는 것을 미리 읽는다
+- [Q581](evidence.md#q581) 차례를 지킬 수 없는 호스트는 띄우지 않는다
+- [Q582](evidence.md#q582) 약한 property의 시험 기준
+- [Q583](github.md#q583) 창을 띄울 수 있는 시험은 CI에서만
+- [Q584](evidence.md#q584) 손으로 쓴 stub을 돌리는 시험 틀
+- [Q585](evidence.md#q585) 느리고 매번 달라지는 property의 되풀이
+- [Q586](evidence.md#q586) 다른 테스트가 도중에 멈춘 때의 실패
+- [Q587](cli.md#q587) 멈춘 stub 호스트를 알아보는 기준
+- [Q588](github.md#q588) PR #274와 PR #294를 병합하는 차례 (일부 바뀜: [Q591](github.md#q591))
+- [Q589](cli.md#q589) 사본을 뜰 때까지 테스트를 붙잡기
+- [Q590](cli.md#q590) 되풀이할 때 부를 테스트
+- [Q591](github.md#q591) 커진 PR을 나눠 병합하기 (일부 바뀜: [Q609](github.md#q609))
+- [Q592](cli.md#q592) 프로세스를 나열하는 앱이 있을 때
+- [Q593](evidence.md#q593) 엔진이 다시 돌린 준비 코드가 막혔을 때
+- [Q594](evidence.md#q594) 이름 찾기와 새 프로세스 API를 막는 기준
+- [Q595](cli.md#q595) CLI가 스레드를 쓰는 방법
+- [Q596](evidence.md#q596) 틀린 프로그램을 버릴 때의 정리
+- [Q597](evidence.md#q597) 판정하는 동안 테스트 도구가 프로세스를 끝내려 할 때
+- [Q598](github.md#q598) 시험에 쓰는 테스트 도구의 판
+- [Q599](evidence.md#q599) 두 번 해도 같은 property의 증명
+- [Q600](evidence.md#q600) 끝나지 않는 사례를 끊는 세 길
+- [Q601](evidence.md#q601) 첫 실행에서 거부한 것은 바로 견준다
+- [Q602](evidence.md#q602) 죽은 호스트가 적은 거부
+- [Q603](evidence.md#q603) 환경 변수와 현재 폴더도 되돌린다
+- [Q604](cli.md#q604) 호스트를 죽이지 않은 예외의 까닭
+- [Q605](cli.md#q605) stub 실행에 없는 옛 파일을 말한다
+- [Q606](evidence.md#q606) 탐색 모드의 seed를 세션에서 정한다
+- [Q607](evidence.md#q607) 까닭이 여럿이면 그 property를 끝낸 것을 말한다
+- [Q608](evidence.md#q608) 늘 막히는 정적 생성자는 런타임에 맡긴다
+- [Q609](github.md#q609) #294를 지금부터 나눠 병합한다
+- [Q610](github.md#q610) Mac을 하루 못 받으면 Intel Mac으로 바꾼다
+- [Q611](github.md#q611) 시험 하나가 떨어져도 CI의 남은 단계를 돌린다
+- [Q612](evidence.md#q612) 시간 표는 GitHub의 컴퓨터에서 잰다
+- [Q613](evidence.md#q613) 나중에 불리는 람다도 틀리게 만든다
+- [Q614](evidence.md#q614) 막힌 서버는 사본을 만들 수 있을 때만 허락하라고 한다
+- [Q615](evidence.md#q615) 같은 시간을 들여도 실패하면 거부로 센다
+- [Q616](evidence.md#q616) 두 표에 따라 새 방식으로 계속 만든다
 
 바뀌거나 거둔 결정:
 
