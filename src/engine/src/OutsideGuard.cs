@@ -719,8 +719,15 @@ internal static class OutsideGuard
     /// <summary>그 경로를 허락하려면 적을 속성.</summary>
     static string? PlaceOf(string path) => StubAllowed.RootOf(path) is null && Path.GetDirectoryName(path) is { } folder ? FolderPlace(folder) : null;
 
-    /// <summary>그 폴더를 허락하려면 적을 속성. CLI가 받지 않는 폴더(빌드 출력을 담은 프로젝트 폴더, 홈, 임시 폴더)와 적을 수 없는 이름이면 null이다. 제 임시 폴더는 사용자의 임시 폴더 안에 있다.</summary>
-    static string? FolderPlace(string folder) => folder.Contains(';') || StubPlaces.IsShared(folder, ((string?[])[output, temporary]).OfType<string>()) ? null : ResultFormat.StubFolders + "=" + folder;
+    /// <summary>
+    /// 그 폴더를 허락하려면 적을 속성. 프로젝트 파일에 그대로 붙여 쓸 수 있게, MSBuild와 XML이 달리 읽는 글자는 바꿔 적는다. CLI가 받지 않는 폴더(빌드 출력을 담은 프로젝트 폴더, 홈, 임시 폴더)와 적을 수 없는 이름이면 null이다. 제 임시 폴더는
+    /// 사용자의 임시 폴더 안에 있다.
+    /// </summary>
+    static string? FolderPlace(string folder) => IsUnwritable(folder) || StubPlaces.IsShared(folder, ((string?[])[output, temporary]).OfType<string>()) ? null
+        : ResultFormat.StubFolders + "=" + string.Concat(folder.Select(static one => one switch { '%' => "%25", '$' => "%24", '@' => "%40", '*' => "%2A", '?' => "%3F", '&' => "&amp;", '<' => "&lt;", '>' => "&gt;", _ => one.ToString() }));
+
+    /// <summary>속성에 적을 수 없는 이름인가. 폴더들은 ;로 나누어 적고, 앞뒤의 빈칸은 버려진다. Unix의 MSBuild는 \를 구분자로 바꾼다.</summary>
+    static bool IsUnwritable(string folder) => folder.Contains(';') || folder.AsSpan().ContainsAnyInRange('\0', '\x1F') || folder.AsSpan().Trim().Length != folder.Length || (!OperatingSystem.IsWindows() && folder.Contains('\\'));
 
     /// <summary>이 실행에 없는 것을 읽으려 했다는 말과, 있게 하는 속성. 이 명령 안에 생긴 것은 허락한 폴더의 사본에도 넣지 않는다.</summary>
     public static (string What, string? Place) Withheld(string path) => ("read " + path + ResultFormat.Withheld, DiskTrace.IsBorn(path) ? null : PlaceOf(Real(path)));
@@ -811,6 +818,8 @@ internal static class OutsideGuard
     {
         var (name, how) = (sought, seeking ?? BindingFlags.InvokeMethod);
         (sought, seeking, home, opens) = (null, null, null, false);
+        // 인자를 또 만들어 넘기면 무엇을 넘기는지 볼 수 없다.
+        isBlind |= value is System.ComponentModel.Design.Serialization.InstanceDescriptor { Arguments: var arguments } && arguments.OfType<System.ComponentModel.Design.Serialization.InstanceDescriptor>().Any();
         foreach (var member in Called(value, name, how))
         {
             var (blocks, waits) = Reflected.GetOrAdd((member, isBlind), static call => Through(call.Member, call.IsBlind));
@@ -880,7 +889,8 @@ internal static class OutsideGuard
             MethodCallExpression call => [call.Method],
             NewExpression { Constructor: { } made } => [made],
             MemberAssignment { Member: PropertyInfo bound } => Called(bound, null, how),
-            System.ComponentModel.Design.Serialization.InstanceDescriptor { MemberInfo: { } described } => Called(described, null, how),
+            // 인자가 또 이런 것이면 .NET이 그것도 부른다.
+            System.ComponentModel.Design.Serialization.InstanceDescriptor described => described.Arguments.OfType<System.ComponentModel.Design.Serialization.InstanceDescriptor>().Prepend<object?>(described.MemberInfo).SelectMany(one => Called(one, null, how)),
             System.ComponentModel.PropertyDescriptor { ComponentType: { } owner } property => owner.GetMember(property.Name, MemberTypes.Property, Every).SelectMany(one => Called(one, null, how)),
             BinaryExpression { Left: MemberExpression { Member: PropertyInfo left } } => Called(left, null, how),
             UnaryExpression { Operand: MemberExpression { Member: PropertyInfo only } } => Called(only, null, how),
@@ -911,7 +921,8 @@ internal static class OutsideGuard
 
     /// <summary>값을 모르고 부르면 막아야 하는가, 그리고 다른 프로세스와 서로 보이는 것이면 무엇인가. <paramref name="isBlind"/>면 무엇을 읽는지도 알 수 없어 읽는 것도 막는다.</summary>
     /// <param name="actual">dynamic으로 부르는 객체의 형식. 다른 길에서는 모르므로 null이다.</param>
-    static (bool Blocks, string? Waits) Reach(Type type, MethodBase method, bool isBlind, Type? actual = null)
+    /// <returns>Places는 경로일 수 있는 매개 변수의 자리다.</returns>
+    static (bool Blocks, string? Waits, List<int> Places) Reach(Type type, MethodBase method, bool isBlind, Type? actual = null)
     {
         var instance = method is MethodInfo { IsStatic: false };
         var parameters = method.GetParameters();
@@ -924,8 +935,11 @@ internal static class OutsideGuard
         ];
         // XML의 주소를 푸는 객체를 바꿔 넘기지 못하면(StubXml), 그것이 어느 파일을 여는지도 알 수 없다.
         var hides = isBlind && actual is null && Array.Exists(parameters, static one => one.ParameterType == typeof(System.Xml.XmlResolver));
-        return (hides || kinds.Exists(Changes) || (isBlind && kinds.Exists(Reads)), kinds.Select(static k => k.Kind).FirstOrDefault(IsWait));
+        return (hides || kinds.Exists(Changes) || (isBlind && kinds.Exists(Reads)), kinds.Select(static k => k.Kind).FirstOrDefault(IsWait), [.. kinds.Where(IsPlace).Select(PlaceOf)]);
 
+        int PlaceOf((int Index, string Kind) k) => k.Index - (instance ? 1 : 0);
+        bool IsPlace((int Index, string Kind) k) => k.Kind == ResultFormat.DiskAny && parameters[PlaceOf(k)] is var one && (typeof(FileSystemInfo).IsAssignableFrom(one.ParameterType)
+            || ((one.ParameterType == typeof(string) || one.ParameterType == typeof(Uri)) && OutsideCalls.IsFile(space, type.Name, method.Name, one.Name)));
         static bool IsWait(string kind) => kind == ResultFormat.OutsideEnd || kind.StartsWith(ResultFormat.OutsideWait, StringComparison.Ordinal);
         // 데이터베이스 연결은 형식으로 안다(Opens). 파일에서 불러오는 어셈블리는 불러온 뒤에 다시 본다(Loaded).
         bool Changes((int Index, string Kind) k) => k.Kind != ResultFormat.OutsideOpen && !IsWait(k.Kind) && (OutsideCalls.IsGuarded(k.Kind) || k.Kind == ResultFormat.OutsideAccepts) && (isBlind || k.Kind != ResultFormat.OutsideLoad || k.Index < 0);
@@ -934,8 +948,8 @@ internal static class OutsideGuard
             // 스트림을 읽는 것은 파일의 것일 때만 파일을 읽는다.
             ResultFormat.DiskSee or ResultFormat.DiskItself or ResultFormat.DiskList or ResultFormat.DiskTree => k.Index != 0 || !instance || !typeof(Stream).IsAssignableFrom(type) || typeof(FileStream).IsAssignableFrom(actual ?? type),
             ResultFormat.DiskObject => actual is not null,
-            ResultFormat.DiskAny => parameters[k.Index - (instance ? 1 : 0)] is var one && (typeof(FileSystemInfo).IsAssignableFrom(one.ParameterType)
-                || ((one.ParameterType == typeof(string) || one.ParameterType == typeof(Uri)) && OutsideCalls.IsFile(space, type.Name, method.Name, one.Name))),
+            // dynamic으로 넘기는 것은 부를 때마다 값으로 본다(GuardedBinder).
+            ResultFormat.DiskAny => IsPlace(k) && (actual is null || OutsideCalls.ReadsAddress(space, type.Name, method.Name)),
             _ => false,
         };
     }
@@ -985,10 +999,12 @@ internal static class OutsideGuard
     /// </summary>
     /// <param name="accessor">속성이면 "get_"이나 "set_".</param>
     /// <param name="count">넘기는 인자의 수. 모르면 null이다.</param>
+    /// <returns>경로일 수 있는 인자의 자리. 막지 않으므로 부를 때마다 값을 본다(<see cref="Pass"/>).</returns>
     [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = StubRun.NotTrimmed)]
     [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = StubRun.NotTrimmed)]
-    public static void Call(Type type, string? member, bool constructs, string accessor = "", int? count = null)
+    public static HashSet<int> Call(Type type, string? member, bool constructs, string accessor = "", int? count = null)
     {
+        HashSet<int> places = [];
         var name = $"{type.FullName}{(member is null ? "" : "." + member)}";
         if (type.IsCOMObject) Block("use a COM component through dynamic");
         if (member is not null && Opens(type, member) && !type.Assembly.IsDynamic) Block($"open the database connection {type.FullName} through dynamic");
@@ -1001,11 +1017,14 @@ internal static class OutsideGuard
                 if (count is { } given && !Takes(method.GetParameters(), given)) continue;
                 if (IsNative(method)) Block($"call native code through dynamic ({name})");
                 if (IsWrapped(at)) continue;
-                var (blocks, waits) = Reach(at, method, isBlind: true, type);
-                if (blocks) Block($"use {name} through dynamic");
-                Await(waits);
+                var reached = Reach(at, method, isBlind: true, type);
+                if (reached.Blocks) Block($"use {name} through dynamic");
+                Await(reached.Waits);
+                places.UnionWith(reached.Places);
             }
         }
+
+        return places;
 
         // 이름을 적은 인자는 순서가 다를 수 있으므로 수만 본다.
         static bool Takes(ParameterInfo[] parameters, int given)
@@ -1013,6 +1032,13 @@ internal static class OutsideGuard
             var many = parameters is [.., var last] && last.IsDefined(typeof(ParamArrayAttribute), inherit: false);
             return given >= parameters.Count(static p => !p.IsOptional) - (many ? 1 : 0) && (many || given <= parameters.Length);
         }
+    }
+
+    /// <summary>dynamic으로 넘기는, 경로일 수 있는 인자를 바로 부를 때처럼 알리고 대신 넘길 것을 준다.</summary>
+    public static object? Pass(object? value)
+    {
+        DiskTrace.Note(ResultFormat.DiskAny, value);
+        return StubShadow.Redirect(value);
     }
 
     /// <param name="what">하려던 일. "stopped this test from trying to" 뒤에 온다.</param>
@@ -1188,10 +1214,18 @@ internal sealed class GuardedBinder(CallSiteBinder inner) : CallSiteBinder
         // 생성자를 부르는 바인더만 이 가운데 아무것도 아니다.
         var constructs = inner is not (InvokeMemberBinder or GetMemberBinder or SetMemberBinder or InvokeBinder or BinaryOperationBinder or UnaryOperationBinder or ConvertBinder or GetIndexBinder or SetIndexBinder);
         // 첫 인자가 Type이면 그 형식의 정적 멤버를 부르는 자리이거나 Type 자신의 멤버를 부르는 자리다. 바인더가 드러내지 않으므로 둘 다 본다.
-        if (args is [Type named, ..]) OutsideGuard.Call(named, member, constructs, accessor, args.Length - 1);
-        if (args is [{ } receiver, ..]) OutsideGuard.Call(receiver.GetType(), member, constructs: false, accessor, args.Length - 1);
-        return inner.Bind(args, parameters, returnLabel);
+        HashSet<int> places = [];
+        if (args is [Type named, ..]) places.UnionWith(OutsideGuard.Call(named, member, constructs, accessor, args.Length - 1));
+        if (args is [{ } receiver, ..]) places.UnionWith(OutsideGuard.Call(receiver.GetType(), member, constructs: false, accessor, args.Length - 1));
+        // 규칙은 같은 형식의 다음 호출에 다시 쓰인다. 그래서 경로일 수 있는 인자는 규칙이 스스로 부를 때마다 보고, 엔진이 준 것을 넘긴다.
+        List<(ParameterExpression Given, ParameterExpression Passed)> looks = [.. parameters.Skip(1).Where((given, at) => places.Contains(at) && !given.IsByRef).Select(static given => (given, Expression.Variable(given.Type)))];
+        if (looks.Count == 0) return inner.Bind(args, parameters, returnLabel);
+        var rule = inner.Bind(args, new([.. parameters.Select(one => looks.Find(look => look.Given == one).Passed ?? one)]), returnLabel);
+        return Expression.IfThen(Expression.TypeEqual(parameters[0], args[0].GetType()),
+            Expression.Block(looks.Select(static look => look.Passed), [.. looks.Select(static look => Expression.Assign(look.Passed, Expression.Convert(Expression.Call(Pass, Expression.Convert(look.Given, typeof(object))), look.Given.Type))), rule]));
     }
+
+    static readonly MethodInfo Pass = ((Func<object?, object?>)OutsideGuard.Pass).Method;
 }
 
 /// <summary>stub 실행이 바깥 상태에 닿으려 해서 막았다.</summary>

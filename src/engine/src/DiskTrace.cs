@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
+using System.ComponentModel.Design.Serialization;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 
 namespace Proofmark;
 
@@ -77,6 +79,8 @@ internal static class DiskTrace
         // 파일을 가리키는 주소는 배열에 담긴 경로와 같다: 보기는 하지만 다른 자리로 바꿔 넘기지는 못한다. 다른 주소는 파일이 아니다.
         var isAddress = value is Uri;
         if (value is Uri address) value = address is { IsAbsoluteUri: true, IsFile: true } ? new object?[] { address.LocalPath } : null;
+        // 만드는 법을 적어 둔 것이면 거기에 담긴 인자를 본다.
+        if (kind == ResultFormat.DiskObject && value?.GetType().Name == nameof(InstanceDescriptor)) (kind, value) = (ResultFormat.DiskAny, Given(value));
         if (Turn.IsClosed) Turn.Before(kind, value);
         if (kind == ResultFormat.DiskMode && value is FileAccess given)
         {
@@ -87,6 +91,13 @@ internal static class DiskTrace
         if (kind == ResultFormat.DiskUnseen)
         {
             StubShadow.Hand(value);
+            return;
+        }
+
+        if (value is Environment.SpecialFolder standard)
+        {
+            if (mode is Environment.SpecialFolderOption.Create) MakeStandard(standard);
+            mode = null;
             return;
         }
 
@@ -187,6 +198,22 @@ internal static class DiskTrace
         {
             // 볼 수 없는 경로다. 감싼 호출이 스스로 같은 까닭으로 실패한다.
         }
+    }
+
+    /// <summary>만드는 법을 적어 둔 것이 넘길 인자들. 이것을 쓰지 않는 앱이 그 어셈블리를 불러오지 않도록 따로 두고, 부르는 쪽이 이름으로 먼저 가린다.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static object?[]? Given(object value) => value is InstanceDescriptor described ? [.. described.Arguments.Cast<object?>()] : null;
+
+    /// <summary>
+    /// 없으면 만들라고 하며 사용자의 표준 폴더(문서, 음악)를 묻는다. 넘긴 것이 경로가 아니라 다른 자리로 보낼 수 없다. 그래서 앞 실행이 만든 것이면 사본의 자리에 대신 만들어 두고, 허락한 폴더에 없는 것이면 막는다.
+    /// </summary>
+    static void MakeStandard(Environment.SpecialFolder folder)
+    {
+        if (Environment.GetFolderPath(folder, Environment.SpecialFolderOption.DoNotVerify) is not { Length: > 0 } path) return;
+        OutsideGuard.Check(ResultFormat.DiskMake, path, writes: true);
+        if (StubShadow.Of(path) is not { } place) return;
+        if (!Directory.Exists(path)) OutsideGuard.Block("make " + path + " as a standard folder");
+        Directory.CreateDirectory(place);
     }
 
     /// <summary>

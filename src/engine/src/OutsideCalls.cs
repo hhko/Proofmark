@@ -78,10 +78,16 @@ internal static class OutsideCalls
         // 웹의 주소와, 예외가 말할 글자는 파일이 아니다.
         if (type.EndsWith("Exception", StringComparison.Ordinal) || space.StartsWith("System.Net.Http", StringComparison.Ordinal) || (space == "System.Net" && type is "Cookie" or "CookieContainer" or "CredentialCache" or "WebProxy")) return false;
         // 스키마의 자리는 적어 두기만 하는 것이다. 여는 것은 XML의 주소를 푸는 객체다(엔진의 StubXml).
-        return !Array.Exists((string[])["namespace", "xpath", "profile", "schemaLocation"], Has) && Array.Exists((string[])["file", "path", "uri", "url", "dir", "folder", "location"], Has);
+        return !Array.Exists((string[])["namespace", "xpath", "profile", "schemaLocation"], Has) && Array.Exists((string[])["file", "path", "uri", "url", "dir", "folder", "location", "unmanagedDll"], Has);
 
         bool Has(string part) => parameter.Contains(part, StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>
+    /// 주소(uri, url)로 받은 것을 그 자리에서 열어 읽는가. 바로 부르면 경로일 수도 있는 글자(any)로 알리지만, 부를 것의 이름만 알 때(dynamic)는 파일을 읽는 것으로 본다.
+    /// </summary>
+    public static bool ReadsAddress(string space, string type, string name) => (space, type, name) is ("System.Xml", "XmlReader", "Create") or ("System.Xml", "XmlTextReader", ".ctor") or ("System.Xml", "XmlUrlResolver", "GetEntity" or "GetEntityAsync")
+        or ("System.Xml.Linq", "XDocument" or "XElement", "Load") or ("System.Xml.XPath", "XPathDocument", ".ctor") or ("System.Xml.Schema", "XmlSchemaCollection" or "XmlSchemaSet", "Add") or ("System.Xml.Xsl", "XslCompiledTransform" or "XslTransform", "Load");
 
     /// <summary>경로를 받는 일인가. 엔진이 이 호스트만의 폴더로 보낸 경로면 바꿔 넘긴다.</summary>
     public static bool IsPath(string kind) => kind is ResultFormat.DiskOwn or ResultFormat.DiskOpen or ResultFormat.DiskSee or ResultFormat.DiskItself or ResultFormat.DiskList or ResultFormat.DiskTree or ResultFormat.DiskAny
@@ -195,6 +201,8 @@ internal static class OutsideCalls
             ("System.Resources", "ResourceWriter") when name == ".ctor" && texts.Contains(0) => At(0, own),
             ("System.Xml", "XmlWriter" or "XmlTextWriter") when name is "Create" or ".ctor" && texts.Contains(0) => At(0, own),
             ("System", "Environment") when name == "set_CurrentDirectory" => At(0, ResultFormat.DiskGo),
+            // 사용자의 표준 폴더. 만들라고 하는지를 먼저 알린다.
+            ("System", "Environment") when name == "GetFolderPath" && arguments.Count == 2 => [(1, ResultFormat.DiskMode), (0, ResultFormat.DiskMake)],
             ("System", "Environment") when name is "Exit" or "FailFast" => [(None, part == DriverPart.Tool ? ResultFormat.OutsideLeave : ResultFormat.OutsideEnd)],
             _ when ResultFormat.StartsProcess(space, type, name) => Block("start another process"),
             _ when ResultFormat.StopsProcess(space, type, name) => Block("stop another process"),
@@ -236,16 +244,17 @@ internal static class OutsideCalls
             ("System", "Activator") when name == "CreateInstance" && arguments is [{ Name: "Type" }, ..] => [(0, ResultFormat.OutsideInvoke), .. Arrays()],
             ("System.ComponentModel", "TypeDescriptor") when name == "CreateInstance" => [.. At(1, ResultFormat.OutsideInvoke), .. Arrays()],
             // 형식을 이름으로 적은 것. 어느 어셈블리의 것인지 먼저 알린다.
-            ("System", "Activator") when name == "CreateInstance" && arguments is [{ Code: Text }, { Code: Text }, ..] => [(0, ResultFormat.OutsideMember), (1, ResultFormat.OutsideType)],
-            ("System", "AppDomain") when name is "CreateInstance" or "CreateInstanceAndUnwrap" => [.. At(1, ResultFormat.OutsideMember), .. At(2, ResultFormat.OutsideType)],
-            ("System.Reflection", "Assembly") when instance && name == "CreateInstance" => [(0, ResultFormat.OutsideMember), .. At(1, ResultFormat.OutsideType)],
+            ("System", "Activator") when name == "CreateInstance" && arguments is [{ Code: Text }, { Code: Text }, ..] => [(0, ResultFormat.OutsideMember), (1, ResultFormat.OutsideType), .. Arrays()],
+            ("System", "AppDomain") when name is "CreateInstance" or "CreateInstanceAndUnwrap" => [.. At(1, ResultFormat.OutsideMember), .. At(2, ResultFormat.OutsideType), .. Arrays()],
+            ("System.Reflection", "Assembly") when instance && name == "CreateInstance" => [(0, ResultFormat.OutsideMember), .. At(1, ResultFormat.OutsideType), .. Arrays()],
             ("System", "Delegate") when name == "CreateDelegate" => Methods() is { Count: > 0 } bound ? bound : [.. At(2, ResultFormat.OutsideMember), .. At(1, ResultFormat.OutsideBlind)],
             ("System.Reflection", "MethodBase" or "MethodInfo" or "ConstructorInfo") when instance && name == "Invoke" =>
                 [(0, ResultFormat.OutsideInvoke), .. Enumerable.Range(1, arguments.Count - 1).Where(i => i == 1 && arguments[i].Code == 0x1C).Select(i => (i, ResultFormat.DiskObject)), .. Arrays()],
             // 핸들에서 함수 포인터를 얻을 수 있다.
             ("System.Reflection", "MethodBase" or "MethodInfo" or "ConstructorInfo") when instance && name is "CreateDelegate" or "get_MethodHandle" => [(0, ResultFormat.OutsideBlind)],
             ("System.ComponentModel", "PropertyDescriptor") when name == "SetValue" => [(0, ResultFormat.OutsideInvoke)],
-            ("System.ComponentModel.Design.Serialization", "InstanceDescriptor") when name == "Invoke" => [(0, ResultFormat.OutsideInvoke)],
+            // 넘길 인자를 스스로 담고 있다.
+            ("System.ComponentModel.Design.Serialization", "InstanceDescriptor") when name == "Invoke" => [(0, ResultFormat.OutsideInvoke), (0, ResultFormat.DiskObject)],
             // 읽기만 하는 GetValue는 객체를 본 것으로 알린다(Probes).
             ("System.Reflection", "PropertyInfo") when instance && name == "SetValue" => [(0, ResultFormat.OutsideInvoke)],
             // 이름으로 찾는 것은 만들어진 식에 찾은 메서드가 있다.
@@ -373,7 +382,7 @@ internal static class OutsideCalls
             return name.StartsWith("Read", StringComparison.Ordinal) || name.StartsWith("CopyTo", StringComparison.Ordinal) || name is "get_Length" or "BeginRead" ? [(0, see)] : [];
         if (instance && space == Io) return [];
         // 리플렉션으로 FileInfo의 속성을 읽는 것일 수 있다.
-        if (space == "System.Reflection" && type == "PropertyInfo" && instance && name == "GetValue") return [(1, ResultFormat.DiskObject)];
+        if ((space, type, name) is ("System.Reflection", "PropertyInfo", "GetValue") or ("System.ComponentModel", "PropertyDescriptor", "GetValue") && instance) return [(1, ResultFormat.DiskObject)];
 
         return [.. Enumerable.Range(instance ? 1 : 0, arguments.Count - (instance ? 1 : 0))
             .Where(i => arguments[i].Code == Text || arguments[i].Name is "Uri" or "Stream" or "FileStream" or "FileInfo" or "DirectoryInfo" or "FileSystemInfo").Select(i => (i, ResultFormat.DiskAny))];

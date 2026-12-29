@@ -591,7 +591,7 @@ internal static class StubShadow
     }
 
     /// <summary>감싼 호출의 인자 하나를 보낼 것으로 바꾼다. 경로가 아니거나 보내지 않으면 그대로다.</summary>
-    static object? Redirect(object? value)
+    public static object? Redirect(object? value)
     {
         DiskTrace.Handed();
         if (told?.FirstOrDefault(one => ReferenceEquals(one.From, value)) is { To: { } known }) return known;
