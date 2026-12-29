@@ -3806,5 +3806,6 @@
 
 - 참고한 결정: [Q609](github.md#q609), [Q618](github.md#q618)
 - 이슈와 PR: [#226](https://github.com/hhko/Proofmark/issues/226), [#275](https://github.com/hhko/Proofmark/issues/275)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
 [색인으로](README.md)
