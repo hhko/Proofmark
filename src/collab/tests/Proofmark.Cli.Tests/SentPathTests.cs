@@ -21,14 +21,17 @@ public sealed class SentPathTests
         using System.Collections.Concurrent;
         using System.Collections.Generic;
         using System.IO;
+        using System.IO.Enumeration;
         using System.Linq;
         using System.Reflection;
+        using System.Resources;
         using System.Security.AccessControl;
         using System.Security.Principal;
         using System.Text.Json;
         using System.Threading.Tasks;
         using System.Xml;
         using System.Xml.Linq;
+        using System.Xml.Schema;
         using Microsoft.Win32.SafeHandles;
 
         // folder는 틀린 코드를 돌릴 때 그 실행만의 자리로 가는 폴더이고, aside는 그러지 않는 제 폴더이고, old는 이 실행의 것이 아닌 폴더다. folder에는 "one"이라고 적힌 file과 deep/leaf가, old에는 "real"이라고 적힌 file이 있다. 본 것을
@@ -145,6 +148,33 @@ public sealed class SentPathTests
         // folder를 바꾸는 일. 일마다 제 폴더가 있다.
         public sealed class Writes(string folder, string aside) : Work(folder, aside)
         {
+            // 제네릭 형식으로 보는 목록
+            public string GenericEnumerable() => Said(new FileSystemEnumerable<string>(ChangedDeep(), (ref FileSystemEntry entry) => entry.ToFullPath()));
+            public string GenericEnumerator() { List<string> found = []; using (var lister = new Lister(ChangedDeep())) while (lister.MoveNext()) found.Add(lister.Current); return Said(found); }
+            string ChangedDeep() { var deep = Path.Combine(folder, "deep"); File.Delete(Path.Combine(deep, "leaf")); return Path.GetDirectoryName(Written(Path.Combine(deep, "new"), "new"))!; }
+            sealed class Lister(string at) : FileSystemEnumerator<string>(at) { protected override string TransformEntry(ref FileSystemEntry entry) => entry.ToFullPath(); }
+
+            // 경로가 그 이름의 인자나 다른 글 안에 있어, .NET이 스스로 여는 파일
+            public string ResourcesByBaseName()
+            {
+                var at = Path.Combine(folder, "made.resources");
+                using (var made = new ResourceWriter(at)) made.AddResource("key", "mine");
+                return ResourceManager.CreateFileBasedResourceManager(at[..^".resources".Length], ".", null).GetString("key")!;
+            }
+
+            public string SchemaByLocation() => Schema("urn:a", static (validator, info, at) => validator.ValidateElement("a", "urn:a", info, null, null, "urn:a " + at, null));
+            public string SchemaByNoNamespaceLocation() => Schema("", static (validator, info, at) => validator.ValidateElement("a", "", info, null, null, null, at));
+            string Schema(string space, Action<XmlSchemaValidator, XmlSchemaInfo, string> validate)
+            {
+                var at = Written(Path.Combine(folder, "made.xsd"), $"<xs:schema xmlns:xs='http://www.w3.org/2001/XMLSchema'{(space.Length == 0 ? "" : $" targetNamespace='{space}'")}><xs:element name='a' type='xs:int'/></xs:schema>");
+                XmlNamespaceManager names = new(new NameTable());
+                XmlSchemaValidator validator = new(names.NameTable!, new(), names, XmlSchemaValidationFlags.ProcessSchemaLocation) { XmlResolver = new XmlUrlResolver() };
+                XmlSchemaInfo info = new();
+                validator.Initialize();
+                validate(validator, info, new Uri(at).AbsoluteUri);
+                return info.SchemaElement?.Name ?? "none";
+            }
+
             public string DeleteFound() { foreach (var found in Directory.GetFiles(folder)) File.Delete(found); return $"{File.Exists(file)} {Said(Directory.GetFiles(folder))}"; }
             public string InfoDeleteFound() { foreach (var found in new DirectoryInfo(folder).EnumerateFiles()) found.Delete(); return $"{File.Exists(file)} {Said(Directory.GetFiles(folder))}"; }
 
@@ -472,6 +502,12 @@ public sealed class SentPathTests
     /// <summary><see cref="Program"/>의 Writes에 있는 일과 보통 .NET이 내는 답. 적는 법은 <see cref="Reads"/>와 같다.</summary>
     static readonly (string Work, string Answer)[] Writes =
     [
+        ("GenericEnumerable", "[@/deep/new]"),
+        ("GenericEnumerator", "[@/deep/new]"),
+        ("ResourcesByBaseName", "mine"),
+        ("SchemaByLocation", "a"),
+        ("SchemaByNoNamespaceLocation", "a"),
+
         ("DeleteFound", "False []"),
         ("InfoDeleteFound", "False []"),
 
