@@ -607,7 +607,8 @@ public sealed class SentPathTests
 
     static IEnumerable<(string Work, string Answer)> Rows => [.. Reads, .. Writes];
 
-    static IEnumerable<(string Work, string Answer)> UsualRows => [.. Rows, .. Links, .. LinksOut, .. Stops.Select(static stop => (stop.Work, stop.Answer))];
+    /// <summary>보통 실행의 답. macOS의 .NET은 덮어 베낄 때 받는 이름을 지우고 새로 복제한다(clonefile). 그 이름의 하드 링크만 끊어지고, 이어졌던 파일에는 옛 내용이 남는다.</summary>
+    static IEnumerable<(string Work, string Answer)> UsualRows => [.. Rows, .. Links, .. LinksOut, .. Stops.Select(static stop => (stop.Work, OperatingSystem.IsMacOS() && stop.Work is "HardLinkOut CopyOver" or "HardLinkAsideOut CopyOver" ? "real" : stop.Answer))];
 
     static IEnumerable<string> LinkOutWorks => LinksOut.Select(static row => row.Work);
 
