@@ -242,8 +242,11 @@ def measure(column, name, folder):
 def says(errors, result):
     """도구가 스스로 잰 시간과, 뜻밖의 값(뒤가 길거나, 맞는 것이 증명되지 않음)의 까닭."""
     lines = [line for line in errors.splitlines() if line.startswith('proofmark: ')]
+    # 명령이 스스로 말한 시간보다 훨씬 오래 걸렸으면 무엇을 헛되이 기다린 것이다(한도가 10초인 것이 여럿 있다).
+    told = re.search(r'dotnet test took ([\d.]+) s; [^(]*? took ([\d.]+) s', errors)
+    lost = result['total'] - sum(map(float, told.groups())) if told else 0
     odd = result['test'] is None or result['total'] - result['test'] > 8 or (result['column'] == 'new' and 'S-' in result['verdicts'])
-    return [line[11:600] for line in lines if 'dotnet test took' in line or (odd and '.W_' not in line and '.N_' not in line)][:12]
+    return [line[11:600] for line in lines if 'dotnet test took' in line or (odd and '.W_' not in line and '.N_' not in line)][:12] + ([f'LOST {lost:.1f} s that the command does not explain'] if lost > 5 else [])
 
 
 subprocess.run(['dotnet', 'build-server', 'shutdown'], capture_output=True, stdin=subprocess.DEVNULL)
