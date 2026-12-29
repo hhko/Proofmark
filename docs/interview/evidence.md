@@ -554,7 +554,7 @@
 **관계**
 
 - 이슈와 PR: [PR #79](https://github.com/hhko/Proofmark/pull/79)
-- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/src/Proofmark.Cli.csproj`](../../src/collab/src/Proofmark.Cli.csproj), [`src/engine/gen/HiddenEntryAnalyzer.cs`](../../src/engine/gen/HiddenEntryAnalyzer.cs), [`src/engine/src/Proofmark.csproj`](../../src/engine/src/Proofmark.csproj), [`src/engine/src/ResultFormat.cs`](../../src/engine/src/ResultFormat.cs), [`src/engine/tests/Proofmark.Tests/GeneratorDiagnosticTests.cs`](../../src/engine/tests/Proofmark.Tests/GeneratorDiagnosticTests.cs), [`src/engine/tests/Proofmark.Tests/PackageTests.cs`](../../src/engine/tests/Proofmark.Tests/PackageTests.cs), [`src/engine/tests/Proofmark.Tests/PropTests.cs`](../../src/engine/tests/Proofmark.Tests/PropTests.cs)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/src/Proofmark.Cli.csproj`](../../src/collab/src/Proofmark.Cli.csproj), [`src/engine/gen/GeneratorOutput.cs`](../../src/engine/gen/GeneratorOutput.cs), [`src/engine/gen/HiddenEntryAnalyzer.cs`](../../src/engine/gen/HiddenEntryAnalyzer.cs), [`src/engine/src/Proofmark.csproj`](../../src/engine/src/Proofmark.csproj), [`src/engine/src/ResultFormat.cs`](../../src/engine/src/ResultFormat.cs), [`src/engine/tests/Proofmark.Tests/GeneratorDiagnosticTests.cs`](../../src/engine/tests/Proofmark.Tests/GeneratorDiagnosticTests.cs), [`src/engine/tests/Proofmark.Tests/PackageTests.cs`](../../src/engine/tests/Proofmark.Tests/PackageTests.cs), [`src/engine/tests/Proofmark.Tests/PropTests.cs`](../../src/engine/tests/Proofmark.Tests/PropTests.cs)
 
 [색인으로](README.md)
 

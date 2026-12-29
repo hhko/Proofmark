@@ -120,6 +120,19 @@ internal static class Rules
         isEnabledByDefault: true,
         customTags: NotConfigurable);
 
+    /// <summary>
+    /// 규칙에 맞지만 등록되지 않은 property(#205). 다른 소스 생성기가 쓴 코드에 등록에 드는 것이 있으면 생성기가 보지 못한다. 돌리면 ID 없이 멈추므로 빌드에서 까닭을 알린다.
+    /// 분석기가 낸다. 생성기가 오류를 내면 컴파일러는 거기서 멈춘다. 풀리지 않는 이름이 사용자의 오타일 때 그 오류를 가리게 된다.
+    /// </summary>
+    public static readonly DiagnosticDescriptor NotRegistered = new(
+        "PMG013",
+        "A property is not registered",
+        "Property {0} is not registered, so it would run without its ID and leave no evidence. {1}.",
+        Category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        customTags: [.. NotConfigurable, WellKnownDiagnosticTags.CompilationEnd]);
+
     public static readonly DiagnosticDescriptor HiddenEntry = new(
         "PMG011",
         "User code uses an entry point that only generated code may call",
