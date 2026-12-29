@@ -274,7 +274,7 @@ internal static class DiskTrace
         {
             var real = OutsideGuard.Real(path);
             string? left = null;
-            if (real != path && !OutsideGuard.IsPrivate(real)) FolderCopy.Follow(path, link => left ??= !OutsideGuard.IsMine(link) && IsNewFile(link) ? link : null);
+            if (real != path && !OutsideGuard.IsPrivate(real)) FolderCopy.Follow(path, link => left ??= !OutsideGuard.IsMine(link) && (IsNewFile(link) || OutsideGuard.LeftHere(link) is not null) ? link : null);
             return (real, left);
         }
     }
@@ -330,7 +330,7 @@ internal static class DiskTrace
         if (!Directory.Exists(folder)) return null;
         var options = new EnumerationOptions { RecurseSubdirectories = deep, IgnoreInaccessible = true, AttributesToSkip = 0 };
         return Directory.EnumerateFileSystemEntries(folder, "*", options).FirstOrDefault(entry =>
-            (IsNew(Directory.Exists(entry) ? LinuxFile.Born(entry) : File.GetCreationTimeUtc(entry)) || OutsideGuard.LeftAt(entry) is not null) && !entry.Contains(ResultFormat.CopyMark, StringComparison.Ordinal) && !(Known.TryGetValue(entry, out var left) && !left));
+            (IsNew(Directory.Exists(entry) ? LinuxFile.Born(entry) : File.GetCreationTimeUtc(entry)) || OutsideGuard.LeftHere(entry) is not null) && !entry.Contains(ResultFormat.CopyMark, StringComparison.Ordinal) && !(Known.TryGetValue(entry, out var left) && !left));
     }
 
     static bool IsNew(DateTime time) => window is var (from, to, _, _) && time >= from && time < Turn.SeenFrom(to);

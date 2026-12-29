@@ -51,6 +51,8 @@ public sealed class SentPathTests
             // 그 이름의 링크가 가리키는 곳과, 그 이름에 무엇이 있는가.
             protected static string Named(string path) => $"{new FileInfo(path).LinkTarget ?? "none"} {Path.Exists(path)}";
             protected static string Content(string path) { try { return File.ReadAllText(path); } catch (IOException error) when (error is FileNotFoundException or DirectoryNotFoundException) { return "nothing"; } }
+            // 부른 줄 말고 예외가 스스로 말하는 줄들.
+            protected static string TextOf(Exception error) => string.Join(' ', error.ToString().Split('\n').Select(line => line.Trim()).Where(line => !line.StartsWith("at ", StringComparison.Ordinal)));
 
             protected static void MoveBy(string way, string from, string to)
             {
@@ -149,8 +151,10 @@ public sealed class SentPathTests
             public string StreamName() { using var opened = new FileStream(file, FileMode.Open, FileAccess.Read); return opened.Name; }
             public string MissingFile() { try { return File.ReadAllText(free); } catch (FileNotFoundException error) { return $"{error.FileName} {error.Message}"; } }
             public string MissingFolder() { try { return Said(Directory.GetFiles(free)); } catch (DirectoryNotFoundException error) { return error.Message; } }
-            // 부른 줄 말고 예외가 스스로 말하는 줄들
-            public string MissingFileText() { try { return File.ReadAllText(free); } catch (FileNotFoundException error) { return string.Join(' ', error.ToString().Split('\n').Select(line => line.Trim()).Where(line => !line.StartsWith("at ", StringComparison.Ordinal))); } }
+            public string MissingFileText() { try { return File.ReadAllText(free); } catch (FileNotFoundException error) { return TextOf(error); } }
+            public string MissingFolderText() { try { return Said(Directory.GetFiles(free)); } catch (DirectoryNotFoundException error) { return $"{error.DirectoryPath} {TextOf(error)}"; } }
+            public string MissingFolderOfFile() { try { return File.ReadAllText(Path.Combine(free, "leaf")); } catch (DirectoryNotFoundException error) { return $"{error.DirectoryPath} {TextOf(error)}"; } }
+            public string MissingFolderWhen() { try { return Said(Directory.GetFiles(free)); } catch (DirectoryNotFoundException error) when (error.DirectoryPath == free) { return "caught"; } catch (DirectoryNotFoundException error) { return error.Message; } }
             public string MissingFileWhen() { try { return File.ReadAllText(free); } catch (FileNotFoundException error) when (error.FileName == free && error.Message.Contains(free, StringComparison.Ordinal)) { return "caught"; } catch (FileNotFoundException error) { return error.Message; } }
             public string MissingFileAwaited() => Awaited().GetAwaiter().GetResult();
             async Task<string> Awaited() { try { return await File.ReadAllTextAsync(free); } catch (FileNotFoundException error) when (error.FileName == free) { return $"{error.FileName} {error.Message}"; } }
@@ -251,6 +255,8 @@ public sealed class SentPathTests
             }
 
             public string MissingParent() { try { return Written(Path.Combine(free, "leaf"), "mine"); } catch (DirectoryNotFoundException error) { return error.Message; } }
+            // 빈 파일은 메타데이터가 없는 DLL로 읽힌다. 예외가 그 파일의 이름을 말한다.
+            public string NotAssembly() { try { return AssemblyName.GetAssemblyName(Written(free, "")).FullName; } catch (BadImageFormatException error) { return $"{error.FileName} {TextOf(error)}"; } }
             public string CopyOnto() { try { File.Copy(file, Written(free, "old")); return "copied"; } catch (IOException error) { return error.Message; } }
             // 앞부분은 운영체제가 제 언어로 쓴다.
             public string DeleteFull() { try { Directory.Delete(folder); return "deleted"; } catch (IOException error) { return $"{error.Message.Contains($"'{folder}'", StringComparison.Ordinal)}"; } }
@@ -474,6 +480,12 @@ public sealed class SentPathTests
             public string LinkOutToFolder(string way) { Directory.CreateSymbolicLink(free, old); return Change(Path.Combine(free, "file"), way); }
             public string LinkAsideOut(string way) { File.CreateSymbolicLink(asideFree, oldFile); return Change(asideFree, way); }
             public string LinkAsideOutToFolder(string way) { Directory.CreateSymbolicLink(asideFree, old); return Change(Path.Combine(asideFree, "file"), way); }
+            // aside의 링크로 들어간 남의 폴더(bare)에 또 링크(up)가 있고, 그것은 한 층 위의 file을 가리킨다.
+            string Bare() { Directory.CreateDirectory(Path.Combine(aside, "d")); return Directory.CreateSymbolicLink(Path.Combine(aside, "d", "l"), Path.Combine(old, "bare")).FullName; }
+            public string LinkToFolderWithLink(string way) => Change(Path.Combine(Bare(), "up"), way);
+            public string LinkToFolderWithLinkRead() => File.ReadAllText(Path.Combine(Bare(), "up"));
+            // 링크가 적은 글자가 제 폴더의 다른 링크를 지나 올라간다. Unix는 링크를 따라간 곳에서 올라가고, Windows는 글자에서 ..을 먼저 없앤다. 남의 file에 있는 것과 제 폴더의 file에 있는 것을 말한다.
+            public string LinkUpThroughLink(string way) { Bare(); var up = Path.Combine(aside, "d", "up"); File.CreateSymbolicLink(up, Path.Combine("l", "..", "file")); Change(up, way); return $"{Content(oldFile)} {Content(Path.Combine(aside, "d", "file"))}"; }
             public string HardLinkOut(string way) { File.CreateHardLink(free, oldFile); return Change(free, way); }
             public string HardLinkAsideOut(string way) { File.CreateHardLink(asideFree, oldFile); return Change(asideFree, way); }
 
@@ -640,6 +652,10 @@ public sealed class SentPathTests
         ("MissingFile", "@/free Could not find file '@/free'."),
         ("MissingFolder", "Could not find a part of the path '@/free'."),
         ("MissingFileText", "System.IO.FileNotFoundException: Could not find file '@/free'. File name: '@/free'"),
+        // .NET 11의 DirectoryPath도 부른 쪽이 적은 경로다.
+        ("MissingFolderText", "@/free System.IO.DirectoryNotFoundException: Could not find a part of the path '@/free'. Directory path: '@/free'"),
+        ("MissingFolderOfFile", "@/free/leaf System.IO.DirectoryNotFoundException: Could not find a part of the path '@/free/leaf'. Directory path: '@/free/leaf'"),
+        ("MissingFolderWhen", "caught"),
         ("MissingFileWhen", "caught"),
         ("MissingFileAwaited", "@/free Could not find file '@/free'."),
         ("MissingFileWaited", "One or more errors occurred. (Could not find file '@/free'.) Could not find file '@/free'."),
@@ -696,6 +712,7 @@ public sealed class SentPathTests
         ("MoveFolderByRelativePath", "@/free/ free %/free True @ False leaf"),
 
         ("MissingParent", "Could not find a part of the path '@/free/leaf'."),
+        ("NotAssembly", "@/free System.BadImageFormatException: PE image does not have metadata. File name: '@/free'"),
         ("CopyOnto", "The file '@/free' already exists."),
         ("DeleteFull", "True"),
         ("DeniedMidway", "Access to the path '@/deep' is denied."),
@@ -792,9 +809,17 @@ public sealed class SentPathTests
         // 제 폴더의 링크는 만들 수 있지만, 거쳐서 바꾸는 것은 막힌다.
         .. Changes.Select(static row => ("LinkAsideOut " + row.Way, row.Left, "")),
         .. ChangesInFolder.Select(static row => ("LinkAsideOutToFolder " + row.Way, row.Left, "")),
+        ("LinkToFolderWithLink Write", "mine", "change ^/file"),
+        .. OperatingSystem.IsWindows() ? [] : LinkUp("mine nothing").Select(static row => (row.Work, row.Answer, "change ^/file")),
 
         ("EntityByAddress", "one", "use @/file through its URI"),
     ];
+
+    /// <summary>글자가 다른 링크를 지나 올라가는 링크에 쓰는 일. Unix에서는 남의 file이 바뀌므로 막고, Windows에서는 제 폴더의 file에 쓴다.</summary>
+    static IEnumerable<(string Work, string Answer)> LinkUp(string answer) => [("LinkUpThroughLink Write", answer)];
+
+    /// <summary>제 폴더의 링크를 따라가지만 이 실행의 것이 아닌 것을 바꾸지 않는 일.</summary>
+    static IEnumerable<(string Work, string Answer)> LinksFollowed => [("LinkToFolderWithLinkRead", "real"), .. OperatingSystem.IsWindows() ? LinkUp("real mine") : []];
 
     /// <summary>파일이나 파일의 링크를 옮기는 방법. 뒤의 둘은 그 자리에 있던 것을 덮는다.</summary>
     static string[] FileMoves => ["Move", "MoveTo", .. FileMovesOver];
@@ -916,7 +941,7 @@ public sealed class SentPathTests
     /// <summary>옮겨서 제자리에 새 이름이 생기는 일. 폴더를 옮기면 그 안의 것도 새 이름이 된다.</summary>
     static IEnumerable<string> MovedWorks => [.. LinkMoves.Select(static row => row.Work), .. Writes.Select(static row => row.Work).Where(static work => work.StartsWith("Move", StringComparison.Ordinal))];
 
-    static IEnumerable<(string Work, string Answer)> Rows => [.. Reads, .. Writes, .. LinkMovesAside];
+    static IEnumerable<(string Work, string Answer)> Rows => [.. Reads, .. Writes, .. LinkMovesAside, .. LinksFollowed];
 
     static IEnumerable<(string Work, string Answer)> UsualRows => [.. Rows, .. Links, .. LinksOut, .. Stops.Select(static stop => (stop.Work, stop.Answer)), .. LinkMoves, .. LinkMoveStops.Select(static stop => (stop.Work, stop.Answer))];
 
@@ -988,6 +1013,12 @@ public sealed class SentPathTests
             }
 
             LinkToOthers(OthersLinks[0]);
+            foreach (var bare in kinds.SelectMany(static _ => Works.Where(static work => work.StartsWith("LinkToFolderWithLink", StringComparison.Ordinal) || work.StartsWith("LinkUpThroughLink", StringComparison.Ordinal)), (kind, work) => At($"old/{kind}/{work}/bare")))
+            {
+                Directory.CreateDirectory(bare);
+                if (CanLink.Value) File.CreateSymbolicLink(Path.Combine(bare, "up"), Path.Combine("..", "file"));
+            }
+
             Thread.Sleep(30);
             var began = DateTime.UtcNow;
             Thread.Sleep(30);

@@ -50,6 +50,7 @@ public sealed partial class OutsideGuardTests
             public static string Read(string path) { Tell("see", path); return File.ReadAllText(Sent(path)); }
             public static bool Exists(string path) { Tell("see", path); return Path.Exists(Sent(path)); }
             public static bool FileExists(string path) { Tell("see", path); return File.Exists(Sent(path)); }
+            public static bool Exists(FileInfo file) { Tell("see", file); return Sent(file).Exists; }
             public static (bool Exists, long Length, DateTime Time) Measure(FileInfo file) { Tell("see", file); var sent = Sent(file); return (sent.Exists, sent.Length, sent.LastWriteTimeUtc); }
             public static void Delete(string path) { Tell("remove", path); File.Delete(Sent(path)); }
             public static void Delete(FileInfo file) { Tell("remove", file); Sent(file).Delete(); }
@@ -189,6 +190,11 @@ public sealed partial class OutsideGuardTests
             public string LinkReadTwice() => Wrapped.Read(LinkTo(LinkTo(file)));
             public string LinkReadByRelativePath() => Wrapped.Read(LinkTo(Path.GetRelativePath(Path.Combine(root, "temporary"), file)));
             public string LinkOverwrite() { Wrapped.Write(file, "mine"); return Wrapped.Read(LinkTo(file)); }
+            // 폴더에 file과 함께 있던 링크 자신을 찾는다. file을 가리킨다.
+            string Here => Path.Combine(folder, "link");
+            public string LinkHere() => $"{Wrapped.FileExists(Here)}";
+            public string LinkHereByPath() => $"{Wrapped.Exists(Here)}";
+            public string LinkHereByInfo() => $"{Wrapped.Exists(new FileInfo(Here))}";
             // 명령보다 먼저 있던 링크.
             public string LinkReadOld() => Wrapped.Read(link + "-file");
 
@@ -471,7 +477,7 @@ public sealed partial class OutsideGuardTests
             {
                 var folder = Path.GetFullPath(Path.Combine(root, kind, work));
                 // 제 임시 폴더의 것은 스스로 만든다.
-                if (kind == "temporary") { Wrapped.Make(folder); Wrapped.Write(Path.Combine(folder, "file"), "real"); }
+                if (kind == "temporary") { Wrapped.Make(folder); Wrapped.Write(Path.Combine(folder, "file"), "real"); if (work.StartsWith("LinkHere", StringComparison.Ordinal)) Wrapped.LinkTo(Path.Combine(folder, "link"), "file"); }
                 // 진짜 코드가 폴더도 만들었으면, 이 코드도 폴더부터 만든다.
                 if (kind is "born" or "left") Wrapped.Make(folder);
                 return Named(new Works(root, folder, Path.Combine(root, "links", kind.Replace('/', '-'))), work);
@@ -604,6 +610,9 @@ public sealed partial class OutsideGuardTests
         new("LinkOverwrite", "mine", "mine", Change),
         new("LinkReadOld", "real", Missing),
         new("LinkItself", "True True True True", "True True True True"),
+        new("LinkHere", "True", "False"),
+        new("LinkHereByPath", "True", "False"),
+        new("LinkHereByInfo", "True", "False"),
         // Linux에서는 다른 파일이다.
         OperatingSystem.IsLinux() ? new("ByCase", "real mine", Missing, Change) : new("ByCase", "mine mine+mine", "mine mine+mine", Change),
         .. OperatingSystem.IsWindows() ? (Work[])[
@@ -614,8 +623,11 @@ public sealed partial class OutsideGuardTests
 
     static readonly string[] All = [.. Works.Select(static work => work.Name)], Some = ["Read", "Exists", "List", "Overwrite", "Append", "Delete", "Move", "DeleteFolder", "UnzipOver", .. LinkWorks];
 
-    /// <summary>기호 링크를 지나 보는 일.</summary>
+    /// <summary>기호 링크를 지나 보거나 링크를 찾는 일.</summary>
     static IEnumerable<string> LinkWorks => Works.Select(static work => work.Name).Where(static name => name.StartsWith("Link", StringComparison.Ordinal));
+
+    /// <summary>폴더에 이미 있던 링크를 찾는 일. 그 폴더에는 file을 만든 쪽이 만든 link가 있다.</summary>
+    static string[] LinksHere => ["LinkHere", "LinkHereByPath", "LinkHereByInfo"];
 
     /// <summary>
     /// 폴더의 종류와 거기서 하는 일. 일마다 제 폴더가 있다. copy는 이 실행의 사본 안, temporary는 이 실행의 임시 폴더 안, old는 이 명령 전부터 있던 것, written은 전부터 있던 폴더에 진짜 코드가 file을 쓴 것, born은 폴더까지 진짜
@@ -623,9 +635,11 @@ public sealed partial class OutsideGuardTests
     /// </summary>
     static readonly Dictionary<string, string[]> Kinds = new()
     {
-        ["copy"] = All, ["temporary"] = All, ["old"] = All, ["written"] = All, ["born"] = All, ["allowed"] = All, ["full"] = All, ["blank"] = All, ["left"] = Some, ["allowed/written"] = Some,
+        ["copy"] = All, ["temporary"] = All, ["old"] = All, ["written"] = All, ["born"] = All, ["full"] = All, ["blank"] = All, ["left"] = Some,
+        // 링크가 든 폴더는 CLI가 사본을 만들지 않는다.
+        ["allowed"] = [.. All.Except(LinksHere)], ["allowed/written"] = [.. Some.Except(LinksHere)],
         // 폴더는 옛것이고 file만 바뀌었다. 폴더째 하는 일은 old와 같다.
-        ["changed"] = ["Read", "OpenToRead", "Exists", "Overwrite", "Append", "OpenToWrite", "SetTime", "CopyOver", .. LinkWorks.Except(["LinkList"])],
+        ["changed"] = ["Read", "OpenToRead", "Exists", "Overwrite", "Append", "OpenToWrite", "SetTime", "CopyOver", .. LinkWorks.Except(["LinkList", .. LinksHere])],
     };
 
     /// <summary>다른 프로그램의 서버. 이으면 "other"라고 답하고, 몇 번 이었는지 센다.</summary>
@@ -834,6 +848,7 @@ public sealed partial class OutsideGuardTests
             {
                 var folder = Directory.CreateDirectory(At($"{kind}/{work}")).FullName;
                 if (hasFile) File.WriteAllText(Path.Combine(folder, "file"), "real");
+                if (hasFile && LinksHere.Contains(work) && CanLink.Value) File.CreateSymbolicLink(Path.Combine(folder, "link"), "file");
             }
         }
 
@@ -844,7 +859,7 @@ public sealed partial class OutsideGuardTests
             FolderCopy.MakeStable(At("allowed"), At("master"), began);
             File.WriteAllText(At("shadows"), Json(At("allowed"), At("master")));
             File.WriteAllText(At("plan"), """{"single":false,"without":[],"products":{},"properties":[]}""");
-            File.WriteAllLines(At("left-before"), Kinds["left"].SelectMany(work => (string[])[At("left/" + work), At($"left/{work}/file")]).Select(static path => JsonSerializer.Serialize(path)));
+            File.WriteAllLines(At("left-before"), Kinds["left"].SelectMany(work => (string[])[At("left/" + work), At($"left/{work}/file"), At($"left/{work}/link")]).Where(Path.Exists).Select(static path => JsonSerializer.Serialize(path)));
             // 밖에서 불러오던 어셈블리를 감싸 사본 안에 둔 것. 진짜로 불러오지는 않는다.
             File.WriteAllText(At("copy/plugin.dll"), "");
             File.WriteAllText(At("loads"), Json(At("outside/plugin.dll"), At("copy/plugin.dll")));
@@ -1172,6 +1187,8 @@ public sealed partial class OutsideGuardTests
 
     static IEnumerable<string> Every => All;
 
+    static IEnumerable<string> EveryAllowed => Kinds["allowed"];
+
     static IEnumerable<string> EveryLeft => Kinds["left"];
 
     static Work Of(string work)
@@ -1256,6 +1273,17 @@ public sealed partial class OutsideGuardTests
     [DataRow("changed", "OpenToWrite")]
     public void Missing_what_the_real_code_left_is_noted(string kind, string work) => Assert.AreEqual($"withheld {kind}/{work}/file", Guarded.Value.Of(kind, work).Seen);
 
+    /// <summary>앞 실행이 남긴 링크도 없는 것으로 보인다. 찾으면 그 링크가 가리키던 것을 적는다.</summary>
+    [TestMethod]
+    [DynamicData(nameof(LeftLinks))]
+    public void Missing_link_that_the_real_code_left_is_noted(string kind, string work)
+    {
+        Needs(work);
+        Assert.AreEqual(("False", $"withheld {kind}/{work}/file"), Guarded.Value.Of(kind, work));
+    }
+
+    static IEnumerable<(string Kind, string Work)> LeftLinks => from kind in (string[])["written", "born", "left"] from work in LinksHere select (kind, work);
+
     /// <summary>
     /// 이 실행이 만든 링크나 전부터 있던 링크를 지나 보아도, 바로 볼 때와 답이 같고 적히는 것이 같다(#317). 링크의 시각은 가리키는 것이 언제 바뀌었는지 말해 주지 않는다.
     /// 적는 이름은 링크가 아니라 남은 것의 이름이다(초안 밖 가정): 까닭은 "이 명령 동안 바뀌었다"인데, 바뀐 것은 링크가 아니다.
@@ -1285,7 +1313,7 @@ public sealed partial class OutsideGuardTests
 
     /// <summary>허락한 폴더는 지금 내용의 사본으로 쓴다. 진짜 폴더에는 새 것도 생기지 않는다.</summary>
     [TestMethod]
-    [DynamicData(nameof(Every))]
+    [DynamicData(nameof(EveryAllowed))]
     public void Allowed_folder_is_used_as_a_copy(string work)
     {
         Assert.AreEqual(Of(work).Full, Guarded.Value.Of("allowed", work).Answer);
