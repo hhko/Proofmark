@@ -390,7 +390,7 @@
 - [Q545](evidence.md#q545) 틀린 코드는 몇 메서드만 비운 프로그램 (일부 바뀜: [Q576](evidence.md#q576))
 - [Q546](evidence.md#q546) 틀린 코드마다 새 상태 (일부 바뀜: [Q603](evidence.md#q603), [Q608](evidence.md#q608))
 - [Q547](evidence.md#q547) 사용자의 테스트와 함께 돌기 (일부 바뀜: [Q581](evidence.md#q581))
-- [Q548](evidence.md#q548) 끝나지 않거나 프로세스를 죽이는 property (일부 바뀜: [Q600](evidence.md#q600), [Q602](evidence.md#q602))
+- [Q548](evidence.md#q548) 끝나지 않거나 프로세스를 죽이는 property (일부 바뀜: [Q600](evidence.md#q600), [Q602](evidence.md#q602), [Q633](evidence.md#q633))
 - [Q549](evidence.md#q549) 같은 프로세스에 띄운 서버
 - [Q550](evidence.md#q550) 사용자의 시작 훅과 함께
 - [Q551](docs.md#q551) 튜토리얼과 예제의 글은 두 언어로
@@ -475,6 +475,8 @@
 - [Q630](evidence.md#q630) 링크를 보거나 지우는 것은 링크 자신의 일로 본다
 - [Q631](github.md#q631) PostgreSQL 코드를 막는 조각에 함께 넣는다
 - [Q632](evidence.md#q632) 드문 파일 목록 호출을 한계로 두지 않는다
+- [Q633](evidence.md#q633) 느린 사례는 원래 코드에서 재어 본 뒤에 끊는다
+- [Q634](evidence.md#q634) 리플렉션으로 여는 파일은 넘긴 설정을 보고 막는다
 
 바뀌거나 거둔 결정:
 
