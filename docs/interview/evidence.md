@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 증거와 판정
 
-결정 135개입니다. [색인으로](README.md)
+결정 143개입니다. [색인으로](README.md)
 
 <a name="q8"></a>
 ## Q8. 요구사항은 EARS 문장과 이름 기반 ID
@@ -553,6 +553,7 @@
 
 **관계**
 
+- 이 결정을 참고한 것: [Q640](#q640)
 - 이슈와 PR: [PR #79](https://github.com/hhko/Proofmark/pull/79)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/src/Proofmark.Cli.csproj`](../../src/collab/src/Proofmark.Cli.csproj), [`src/engine/gen/HiddenEntryAnalyzer.cs`](../../src/engine/gen/HiddenEntryAnalyzer.cs), [`src/engine/src/Proofmark.csproj`](../../src/engine/src/Proofmark.csproj), [`src/engine/src/ResultFormat.cs`](../../src/engine/src/ResultFormat.cs), [`src/engine/tests/Proofmark.Tests/GeneratorDiagnosticTests.cs`](../../src/engine/tests/Proofmark.Tests/GeneratorDiagnosticTests.cs), [`src/engine/tests/Proofmark.Tests/PackageTests.cs`](../../src/engine/tests/Proofmark.Tests/PackageTests.cs), [`src/engine/tests/Proofmark.Tests/PropTests.cs`](../../src/engine/tests/Proofmark.Tests/PropTests.cs)
 
@@ -788,6 +789,7 @@
 
 **관계**
 
+- 이 결정을 참고한 것: [Q640](#q640)
 - 이슈와 PR: [#80](https://github.com/hhko/Proofmark/issues/80), [PR #109](https://github.com/hhko/Proofmark/pull/109)
 - 인용한 파일: [`src/collab/src/Evidence.cs`](../../src/collab/src/Evidence.cs), [`src/collab/src/Report.cs`](../../src/collab/src/Report.cs), [`src/engine/gen/PropositionGenerator.cs`](../../src/engine/gen/PropositionGenerator.cs), [`src/engine/src/PropertyRegistry.cs`](../../src/engine/src/PropertyRegistry.cs), [`src/engine/src/ResultFiles.cs`](../../src/engine/src/ResultFiles.cs), [`src/engine/src/build/Proofmark.targets`](../../src/engine/src/build/Proofmark.targets), [`src/engine/tests/Proofmark.Tests/GeneratorDiagnosticTests.cs`](../../src/engine/tests/Proofmark.Tests/GeneratorDiagnosticTests.cs), [`src/engine/tests/Proofmark.Tests/PackageTests.cs`](../../src/engine/tests/Proofmark.Tests/PackageTests.cs), [`src/engine/tests/verdict/CleanRunTests.cs`](../../src/engine/tests/verdict/CleanRunTests.cs)
 
@@ -1847,7 +1849,7 @@
 
 **관계**
 
-- 이 결정을 참고한 것: [Q543](#q543), [Q546](#q546)
+- 이 결정을 참고한 것: [Q543](#q543), [Q546](#q546), [Q637](#q637)
 - 이슈와 PR: [#226](https://github.com/hhko/Proofmark/issues/226)
 
 [색인으로](README.md)
@@ -3232,7 +3234,7 @@
 **관계**
 
 - 참고한 결정: [Q614](#q614)
-- 이 결정을 참고한 것: [Q623](#q623), [Q634](#q634)
+- 이 결정을 참고한 것: [Q623](#q623), [Q634](#q634), [Q644](#q644)
 - 이슈와 PR: [#236](https://github.com/hhko/Proofmark/issues/236), [#315](https://github.com/hhko/Proofmark/issues/315)
 
 [색인으로](README.md)
@@ -3288,6 +3290,7 @@
 **관계**
 
 - 참고한 결정: [Q614](#q614)
+- 이 결정을 참고한 것: [Q644](#q644)
 - 이슈와 PR: [#236](https://github.com/hhko/Proofmark/issues/236)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
@@ -3317,7 +3320,7 @@
 **관계**
 
 - 참고한 결정: [Q620](#q620)
-- 이 결정을 참고한 것: [Q630](#q630)
+- 이 결정을 참고한 것: [Q630](#q630), [Q639](#q639)
 - 이슈와 PR: [#236](https://github.com/hhko/Proofmark/issues/236)
 
 [색인으로](README.md)
@@ -3426,6 +3429,7 @@
 **관계**
 
 - 참고한 결정: [Q623](#q623)
+- 이 결정을 참고한 것: [Q639](#q639)
 - 이슈와 PR: [#236](https://github.com/hhko/Proofmark/issues/236), [#317](https://github.com/hhko/Proofmark/issues/317)
 
 [색인으로](README.md)
@@ -3571,6 +3575,236 @@
 **관계**
 
 - 참고한 결정: [Q609](github.md#q609), [Q616](#q616)
+- 이 결정을 참고한 것: [Q637](#q637)
 - 이슈와 PR: [#275](https://github.com/hhko/Proofmark/issues/275), [#236](https://github.com/hhko/Proofmark/issues/236)
+
+[색인으로](README.md)
+
+<a name="q637"></a>
+## Q637. 웹 앱은 명령을 기계어로 컴파일하고, 코어가 적으면 프로세스를 하나로 줄인다
+
+`지금 유효` · 2026-12-29 · 0.1.0 · 위임받아 에이전트가 정함(메인테이너가 결정을 맡겼다. 메인 에이전트가 정했다.)
+
+**질문:** 새 방식이 웹 앱에서도 지금 방식보다 느리지 않게 하려면 무엇을 바꿀까?
+
+**결정:** `proofmark` 명령을 OS마다 기계어로 미리 컴파일해 배포한다(Native AOT). 코어가 둘 이하인 컴퓨터에서는 틀린 코드 둘을 프로세스 하나에서 차례로 돌리고, 그보다 많으면 지금처럼 둘을 함께 돌린다. Native AOT가 되지 않으면 ReadyToRun으로 배포한다. 네 컴퓨터에서 웹 앱이 지금 방식보다 느린 동안에는 새 방식을 켜지 않는다.
+
+**이유:** ReadyToRun은 명령이 실행 중에 컴파일하는 메서드를 4,085개에서 4,043개로밖에 줄이지 못했다. .NET의 모음 형식에 우리 값을 담은 코드는 미리 컴파일되지 않기 때문이다. 프로세스를 하나로 줄이면 CPU와 메모리는 줄지만, 코어가 넷이면 함께 돌던 일이 차례로 돌아 웹 앱이 4\~22% 느려진다. Native AOT는 아직 시험하지 않았다. 12월 30일에 네 대에서 잰다.
+
+**배경:** 새 방식은 다른 앱을 26\~38% 빠르게 하지만 웹 앱만 느렸다. 표지를 달아 재니 CPU의 절반은 틀린 코드를 돌리는 두 프로세스가, 셋 가운데 하나는 명령 자체가 썼고, 명령의 CPU는 대부분 컴파일이었다. 후보를 GitHub의 컴퓨터 네 대에서 지금 방식과 나란히 다섯 번씩 쟀다(실행 52540277507). 메모리 안에서 서버를 띄우는 웹 앱 둘은 네 대 모두에서 지금보다 8\~24% 빨라진다. 진짜 포트를 여는 앱은 아직 7\~34% 느리다.
+
+**검토한 안**
+
+- **택함:** 명령을 기계어로 컴파일하고, 코어가 적을 때만 프로세스를 하나로
+- **버림:** 프로세스를 늘 하나로
+  - 이유: 코어가 넷인 컴퓨터에서 웹 앱과 DB 앱이 느려진다
+- **버림:** ReadyToRun만
+  - 이유: 컴파일이 거의 줄지 않는다
+- **버림:** 진짜 포트를 여는 문을 일찍 연다
+  - 이유: 사용자의 테스트가 방금 놓은 포트를 가져갈 수 있다(#275의 완료 조건)
+- **버림:** 웹 앱을 예외로 둔다
+  - 이유: 메인테이너가 웹 앱도 풀라고 했다
+
+**관계**
+
+- 참고한 결정: [Q536](#q536), [Q636](#q636)
+- 이슈와 PR: [#275](https://github.com/hhko/Proofmark/issues/275)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q638"></a>
+## Q638. 깊은 재귀: 답을 바꾸는 일을 따로 떼고, 스택을 키운다
+
+`지금 유효` · 2026-12-29 · 0.1.0 · 위임받아 에이전트가 정함(메인테이너가 결정을 맡겼다. 메인 에이전트가 정했다.)
+
+**질문:** 틀린 코드를 만드느라 제품 메서드의 스택이 커져 깊은 재귀가 넘칠 수 있는데 어떻게 풀까?
+
+**결정:** 답을 바꾸고 `ref` 인자를 되돌리는 일을 다른 메서드로 옮긴다. 그래도 남는 만큼은 stub 호스트의 스택을 키워 메운다. 감싼 형식의 private인 안쪽 형식이 internal로 보이는 것은 받아들인다.
+
+**이유:** 일을 옮기면 스택이 원래의 두 배 안으로 들어온다. 꼬리 부름으로 바꾸는 길은 큰 구조체에서 여전히 3.7배였고, 엔진을 부르는 자리까지 옮기는 길은 부르는 시간이 늘었다.
+
+**배경:** 한 메서드에 원래 코드와 틀린 코드가 함께 있어 스택이 가운데 값으로 두 배, 큰 구조체를 `ref`로 받는 재귀에서는 7\~11배까지 커진다. 원래 코드로 통과하던 깊은 재귀가 stub 실행에서만 넘친다.
+
+**검토한 안**
+
+- **택함:** 답을 바꾸는 일을 옮기고 스택을 키운다
+- **버림:** 꼬리 부름으로 바꾼다
+  - 이유: 최악이 3.7배로 남는다
+- **버림:** 스택만 키운다
+  - 이유: 스레드가 많은 앱의 메모리가 는다
+- **버림:** 한계로 적는다
+  - 이유: 맞는 테스트가 까닭 없이 증명을 잃는다
+
+**관계**
+
+- 이슈와 PR: [#316](https://github.com/hhko/Proofmark/issues/316)
+
+[색인으로](README.md)
+
+<a name="q639"></a>
+## Q639. stub 실행에서 기호 링크는 링크로 옮긴다
+
+`지금 유효` · 2026-12-29 · 0.1.0 · 위임받아 에이전트가 정함(메인테이너가 결정을 맡겼다. 메인 에이전트가 정했다.)
+
+**질문:** stub 실행에서 기호 링크를 옮기거나 바꾸는 부름을 어떻게 다룰까?
+
+**결정:** 링크를 옮기면 가리키는 파일이 아니라 링크를 옮긴다. 사본으로 보낸 폴더나 허락한 폴더 안으로 옮기는 것과 `File.Replace`에 링크가 끼는 것은 까닭을 대고 막는다. 링크를 거쳐 본 옛 파일도 바로 본 것과 같이 적는다.
+
+**이유:** 진짜 파일이 바뀌는 것을 막는 일이 먼저다. 막힌 모양은 드물고, 맞는 테스트가 증명을 잃을 뿐이라 README의 한계에 적는다.
+
+**배경:** 운영체제마다 답이 다르다. Windows의 `File.Replace`는 진짜 파일을 옮기고 깨진 링크를 남긴다. macOS에서 끝에 `/`가 붙은 이름은 링크가 아니라 폴더를 옮긴다.
+
+**검토한 안**
+
+- **택함:** 링크로 옮기고, 어긋나는 모양은 막는다
+- **버림:** 링크가 가리키는 것을 따라 옮긴다
+  - 이유: 사용자의 진짜 파일이 사라진다
+- **버림:** 링크를 모두 막는다
+  - 이유: 제 폴더 안에서만 링크를 쓰는 맞는 테스트가 증명을 잃는다
+
+**관계**
+
+- 참고한 결정: [Q623](#q623), [Q630](#q630)
+- 이슈와 PR: [#317](https://github.com/hhko/Proofmark/issues/317)
+
+[색인으로](README.md)
+
+<a name="q640"></a>
+## Q640. 등록은 생성기가, 다시 보기는 분석기가 한다
+
+`지금 유효` · 2026-12-29 · 0.1.0 · 위임받아 에이전트가 정함(메인테이너가 결정을 맡겼다. 메인 에이전트가 정했다.)
+
+**질문:** 다른 소스 생성기가 만든 멤버를 쓰는 property를 어떻게 등록할까?
+
+**결정:** 우리 생성기는 사용자가 쓴 소스만 보고 등록하고, 분석기가 모든 생성기의 출력까지 든 코드로 다시 본다. 둘은 같은 판정 함수를 쓴다. 등록하지 못한 property는 분석기의 규칙 PMG013이 까닭을 대고 빌드를 멈춘다.
+
+**이유:** 생성기에서 바로 오류를 내면 오타까지 우리 규칙의 오류로 보인다. 생성된 파일을 경로로 가려 봐주면 위조할 수 있다([Q394](#q394)).
+
+**배경:** 생성기는 다른 생성기의 출력을 볼 수 없다. 그래서 `[GeneratedRegex]`나 `JsonSerializerContext`의 멤버를 쓴 본문이 등록되지 않았고, 그 까닭을 알 수 없었다.
+
+**검토한 안**
+
+- **택함:** 생성기가 등록하고 분석기가 다시 본다
+- **버림:** 다른 생성기를 우리 안에서 돌린다
+  - 이유: 남의 생성기를 두 번 돌리고 순서도 알 수 없다
+- **버림:** 규칙을 모두 분석기로 옮긴다
+  - 이유: 편집기에서 늦게 보이고 등록과 어긋날 수 있다
+
+**관계**
+
+- 참고한 결정: [Q394](#q394), [Q442](#q442)
+- 이 결정을 참고한 것: [Q641](#q641), [Q642](#q642)
+- 이슈와 PR: [#205](https://github.com/hhko/Proofmark/issues/205)
+
+[색인으로](README.md)
+
+<a name="q641"></a>
+## Q641. 생성된 코드는 이름만 알리고 판정은 바꾸지 않는다
+
+`지금 유효` · 2026-12-29 · 0.1.0 · 위임받아 에이전트가 정함(메인테이너가 결정을 맡겼다. 메인 에이전트가 정했다.)
+
+**질문:** 다른 생성기의 출력이 바뀌어 property의 뜻이 달라질 수 있는 것을 어떻게 알릴까?
+
+**결정:** 리포트의 `generated`가 property의 본문이 닿는 생성된 코드의 이름과 그 출력이 바뀌었는지를 댄다. 해시와 판정과 리포트의 형식 번호는 바꾸지 않는다.
+
+**이유:** 생성된 코드를 모두 해시에 넣으면 패키지를 올릴 때마다 증명이 낡는다. 새 판정은 명령마다 틀린 코드를 다시 돌리므로 낡은 기록이 증명이 되지 않는다. 이름이 나오지 않는 경우는 #330에 남긴다.
+
+**배경:** 해시는 사용자가 쓴 코드에서 낸다. 생성기의 버전이 바뀌면 본문은 그대로인데 뜻이 달라질 수 있다.
+
+**검토한 안**
+
+- **택함:** 이름을 알리기만 한다
+- **버림:** 프로젝트 전체를 해시에 넣는다
+  - 이유: 상관없는 변경에도 증명이 낡는다
+- **버림:** 아무것도 알리지 않는다
+  - 이유: 사용자가 다시 볼 까닭을 알 수 없다
+
+**관계**
+
+- 참고한 결정: [Q640](#q640)
+- 이슈와 PR: [#205](https://github.com/hhko/Proofmark/issues/205), [#330](https://github.com/hhko/Proofmark/issues/330)
+
+[색인으로](README.md)
+
+<a name="q642"></a>
+## Q642. Visual Studio의 테스트 실행에서도 분석기를 돌린다
+
+`지금 유효` · 2026-12-29 · 0.1.0 · 위임받아 에이전트가 정함(메인테이너가 결정을 맡겼다. 메인 에이전트가 정했다.)
+
+**질문:** Visual Studio가 테스트를 실행하려고 하는 빌드는 분석기를 건너뛰는데, 우리 규칙은 어떻게 할까?
+
+**결정:** 엔진을 쓰는 테스트 프로젝트에서는 그 빌드에서도 분석기를 돌린다(`OptimizeImplicitlyTriggeredBuild=false`). 사용자가 스스로 정한 값은 바꾸지 않는다. 이 고침의 시험은 이번 한 번만 구현한 에이전트가 썼다.
+
+**이유:** 빌드가 property 10개에서 0.01\~0.09초, 200개에서 0.18\~0.34초 느려진다. 실패를 잃는 것보다 작다.
+
+**배경:** 규칙을 분석기로 옮기면([Q640](#q640)) 분석기를 건너뛰는 빌드에서 등록되지 않은 property가 까닭 없이 통과한다. 올리기 직전에 찾았다.
+
+**검토한 안**
+
+- **택함:** 분석기를 돌린다
+- **버림:** 한계로 적는다
+  - 이유: Visual Studio만 쓰는 사용자가 실패를 놓친다
+
+**관계**
+
+- 참고한 결정: [Q640](#q640)
+- 이슈와 PR: [#205](https://github.com/hhko/Proofmark/issues/205)
+
+[색인으로](README.md)
+
+<a name="q644"></a>
+## Q644. `dynamic` 부름은 값을 보고 가른다
+
+`지금 유효` · 2026-12-29 · 0.1.0 · 위임받아 에이전트가 정함(메인테이너가 결정을 맡겼다. 메인 에이전트가 정했다.)
+
+**질문:** `dynamic`으로 부른 .NET 멤버가 파일에 닿는지 어떻게 가릴까?
+
+**결정:** 멤버의 목록으로 가르지 않는다. 부를 때마다 경로일 수 있는 인자를 값으로 보고, 적고, 사본으로 보낸다. 설정에 적을 수 없는 이름(`;`, 앞뒤 빈칸, Unix의 `\`)의 폴더에는 설정을 권하지 않는다.
+
+**이유:** 목록으로 가르면 .NET이 더하는 멤버를 놓치고, 앞 실행이 남긴 파일을 읽어도 알 수 없다.
+
+**배경:** `dynamic`은 돌 때 멤버가 정해져 컴파일한 코드만 보고는 알 수 없다. 모두 막으면 파일과 상관없는 맞는 테스트가 증명을 잃는다.
+
+**검토한 안**
+
+- **택함:** 부를 때 값을 본다
+- **버림:** 멤버의 목록으로 가른다
+  - 이유: 새 멤버를 놓친다
+- **버림:** 모두 막는다
+  - 이유: 맞는 테스트가 증명을 잃는다
+
+**관계**
+
+- 참고한 결정: [Q620](#q620), [Q622](#q622)
+- 이슈와 PR: [#315](https://github.com/hhko/Proofmark/issues/315)
+
+[색인으로](README.md)
+
+<a name="q645"></a>
+## Q645. 판정하는 조각은 단위 시험과 같은 바이트로 확인한다
+
+`지금 유효` · 2026-12-29 · 0.1.0 · 위임받아 에이전트가 정함(메인테이너가 결정을 맡겼다. 메인 에이전트가 정했다.)
+
+**질문:** 아직 켜지 않은 판정 코드를 main에 넣을 때 무엇으로 확인할까?
+
+**결정:** 조각마다 그것만으로 도는 단위 시험을 붙이고, 파일이 전체 시험을 통과한 나무의 것과 바이트까지 같은지 본다. 앱을 통째로 돌리는 시험은 켜는 PR과 함께 넣는다. 보통의 실행이 그 코드를 부르지 않는 것은 조각마다 확인한다.
+
+**이유:** 전체 시험은 `stub-switch`에서 GitHub의 컴퓨터로 계속 돌고 있다. 같은 바이트면 그 결과가 조각에도 맞는다.
+
+**배경:** 앱을 통째로 돌리는 판정 시험은 모든 조각이 있어야 돈다. 조각만 있는 main에서는 돌릴 수 없다.
+
+**검토한 안**
+
+- **택함:** 단위 시험과 같은 바이트
+- **버림:** 켜는 PR에 모두 모은다
+  - 이유: PR이 다시 커진다([Q609](github.md#q609))
+- **버림:** 시험 없이 넣는다
+  - 이유: 깨져도 알 수 없다
+
+**관계**
+
+- 참고한 결정: [Q609](github.md#q609), [Q618](github.md#q618)
+- 이슈와 PR: [#226](https://github.com/hhko/Proofmark/issues/226), [#275](https://github.com/hhko/Proofmark/issues/275)
 
 [색인으로](README.md)

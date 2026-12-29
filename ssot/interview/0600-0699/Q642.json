@@ -1,0 +1,31 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 642,
+  "date": "2026-12-29",
+  "milestone": "0.1.0",
+  "title": "Visual Studio의 테스트 실행에서도 분석기를 돌린다",
+  "question": "Visual Studio가 테스트를 실행하려고 하는 빌드는 분석기를 건너뛰는데, 우리 규칙은 어떻게 할까?",
+  "decision": "엔진을 쓰는 테스트 프로젝트에서는 그 빌드에서도 분석기를 돌린다(`OptimizeImplicitlyTriggeredBuild=false`). 사용자가 스스로 정한 값은 바꾸지 않는다. 이 고침의 시험은 이번 한 번만 구현한 에이전트가 썼다.",
+  "by": "delegated",
+  "byNote": "메인테이너가 결정을 맡겼다. 메인 에이전트가 정했다.",
+  "topic": "증거와 판정",
+  "related": [
+    640
+  ],
+  "background": "규칙을 분석기로 옮기면(Q640) 분석기를 건너뛰는 빌드에서 등록되지 않은 property가 까닭 없이 통과한다. 올리기 직전에 찾았다.",
+  "reason": "빌드가 property 10개에서 0.01~0.09초, 200개에서 0.18~0.34초 느려진다. 실패를 잃는 것보다 작다.",
+  "options": [
+    {
+      "text": "분석기를 돌린다",
+      "chosen": true
+    },
+    {
+      "text": "한계로 적는다",
+      "chosen": false,
+      "why": "Visual Studio만 쓰는 사용자가 실패를 놓친다"
+    }
+  ],
+  "issues": [
+    205
+  ]
+}
