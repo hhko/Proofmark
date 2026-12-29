@@ -1,0 +1,858 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using Microsoft.CodeAnalysis;
+using Proofmark.Tests;
+
+namespace Proofmark.Cli.Tests;
+
+/// <summary>
+/// #226: 틀린 코드를 돌릴 때, 진짜 코드가 만든 폴더와 테스트 프로젝트가 허락한 폴더는 그 실행만의 자리로 보낸다. 사용자의 코드는 그것을 몰라야 한다. .NET이 돌려주는 경로에 그 자리가 보이면, 상대 경로를 셈하거나
+/// (<c>Path.GetRelativePath</c>) 앞부분을 잘라 내거나 옮긴 객체를 이어서 쓰는 코드는 틀리지 않았어도 다른 답을 낸다. 거기서 기호 링크나 연 손잡이로 밖에 나가, 이 실행의 것이 아닌 파일을 바꿀 수도 없어야 한다. 감싸는 쪽
+/// (<see cref="DiskProbe"/>)과 보내고 막는 쪽(엔진의 StubShadow, OutsideGuard)이 함께 지키는 일이라 작은 프로그램을 감싸 엔진과 함께 자식 프로세스로 돌리고, 감싸지 않은 같은 프로그램이 보통 폴더에서 내는 답과 견준다.
+/// </summary>
+[TestClass]
+public sealed class SentPathTests
+{
+    /// <summary>자식 프로그램. 어셈블리의 이름이 이 시험과 같아 엔진의 internal을 쓴다. 인자는 뿌리 폴더, 폴더의 종류들, 일들이다. 일마다 답을 한 줄로 말한다.</summary>
+    const string Program = """
+        namespace Outside;
+
+        using System.Collections.Concurrent;
+        using System.Collections.Generic;
+        using System.IO;
+        using System.Linq;
+        using System.Reflection;
+        using System.Security.AccessControl;
+        using System.Security.Principal;
+        using System.Text.Json;
+        using System.Threading.Tasks;
+        using System.Xml;
+        using System.Xml.Linq;
+        using Microsoft.Win32.SafeHandles;
+
+        // folder는 틀린 코드를 돌릴 때 그 실행만의 자리로 가는 폴더이고, aside는 그러지 않는 제 폴더이고, old는 이 실행의 것이 아닌 폴더다. folder에는 "one"이라고 적힌 file과 deep/leaf가, old에는 "real"이라고 적힌 file이 있다. 본 것을
+        // 글자로 돌려준다.
+        public abstract class Work(string folder, string aside)
+        {
+            protected readonly string folder = folder, aside = aside, file = Path.Combine(folder, "file"), free = Path.Combine(folder, "free"), asideFile = Path.Combine(aside, "file"), asideFree = Path.Combine(aside, "free");
+
+            protected static string Written(string path, string content) { File.WriteAllText(path, content); return path; }
+            protected static string Said(IEnumerable<string> found) => "[" + string.Join(" ", found.Order(StringComparer.Ordinal)) + "]";
+            protected static string Said(FileSystemInfo info) => $"{info.FullName} {info.Name} {info} {info.Exists}";
+            protected static string RelativeTo(string path) => Path.GetRelativePath(Environment.CurrentDirectory, path);
+
+            // 파일의 시각과 속성. 하나라도 달라지면 다른 글자다.
+            static string Stamp(string path)
+            {
+                FileInfo info = new(path);
+                return $"{info.Attributes} {info.CreationTimeUtc.Ticks} {info.LastAccessTimeUtc.Ticks} {info.LastWriteTimeUtc.Ticks} {(OperatingSystem.IsWindows() ? "" : $"{info.UnixFileMode}")}";
+            }
+
+            // 연 손잡이로 그 파일의 속성이나 시각을 바꾼다.
+            protected static string Set(string way, SafeFileHandle opened, string path)
+            {
+                var was = Stamp(path);
+                DateTime time = new(1999, 1, 2, 3, 4, 5, way.EndsWith("Utc", StringComparison.Ordinal) ? DateTimeKind.Utc : DateTimeKind.Local);
+                try
+                {
+                    switch (way)
+                    {
+                        case "SetAttributes": File.SetAttributes(opened, OperatingSystem.IsWindows() ? FileAttributes.Hidden : FileAttributes.ReadOnly); break;
+                        case "SetCreationTime": File.SetCreationTime(opened, time); break;
+                        case "SetCreationTimeUtc": File.SetCreationTimeUtc(opened, time); break;
+                        case "SetLastAccessTime": File.SetLastAccessTime(opened, time); break;
+                        case "SetLastAccessTimeUtc": File.SetLastAccessTimeUtc(opened, time); break;
+                        case "SetLastWriteTime": File.SetLastWriteTime(opened, time); break;
+                        case "SetLastWriteTimeUtc": File.SetLastWriteTimeUtc(opened, time); break;
+                        case "SetUnixFileMode": File.SetUnixFileMode(opened, UnixFileMode.UserRead); break;
+                        default: throw new InvalidOperationException(way);
+                    }
+                }
+                catch (Exception error) when (StubBlockedException.In(error) is not null && Stamp(path) != was)
+                {
+                    return "stopped after it was changed";
+                }
+
+                return Stamp(path) == was ? "same" : "changed";
+            }
+        }
+
+        // folder를 읽기만 하는 일. 모두 같은 폴더를 본다.
+        public sealed class Reads(string folder, string aside) : Work(folder, aside)
+        {
+            // 폴더의 목록
+            public string GetFiles() => Said(Directory.GetFiles(folder));
+            public string GetFilesBelow() => Said(Directory.GetFiles(folder, "*", SearchOption.AllDirectories));
+            public string EnumerateFiles() => Said(Directory.EnumerateFiles(folder));
+            public string GetDirectories() => Said(Directory.GetDirectories(folder));
+            public string EnumerateDirectories() => Said(Directory.EnumerateDirectories(folder, "*", new EnumerationOptions { RecurseSubdirectories = true }));
+            public string GetEntries() => Said(Directory.GetFileSystemEntries(folder));
+            public string EnumerateEntries() => Said(Directory.EnumerateFileSystemEntries(folder, "*", SearchOption.AllDirectories));
+            // .NET은 받은 글자 뒤에 이름을 붙여 돌려준다.
+            public string GetFilesBySlash() => Said(Directory.GetFiles(folder + Path.DirectorySeparatorChar));
+            public string GetFilesByDots() => Said(Directory.GetFiles(Path.Combine(folder, "deep", "..")));
+            public string GetFilesByRelativePath() => Said(Directory.GetFiles(RelativeTo(folder)));
+            public string GetFilesByCase() => GetFilesOf(folder.ToUpperInvariant());
+            public string GetFilesByOtherSlash() => GetFilesOf(folder.Replace(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+            static string GetFilesOf(string other) => Said(Directory.GetFiles(other).Select(found => found.Replace(other, "@", StringComparison.Ordinal)));
+            public string InfoGetFiles() => Said(new DirectoryInfo(folder).GetFiles().Select(found => $"{found.FullName} {found} {found.DirectoryName} {found.Directory!.FullName}"));
+            public string InfoGetFilesByRelativePath() => Said(new DirectoryInfo(RelativeTo(folder)).GetFiles().Select(found => $"{found.FullName} {found}"));
+            public string InfoGetDirectories() => Said(new DirectoryInfo(folder).GetDirectories().Select(found => $"{found.FullName} {found} {found.Parent!.FullName}"));
+            public string InfoEnumerateFiles() => Said(new DirectoryInfo(folder).EnumerateFiles("*", SearchOption.AllDirectories).Select(found => found.FullName));
+            public string InfoEnumerateEntries() => Said(new DirectoryInfo(folder).EnumerateFileSystemInfos().Select(found => found.FullName));
+
+            public string RelativePaths() => Said(Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Select(found => Path.GetRelativePath(folder, found)));
+            public string InfoRelativePaths() => Said(new DirectoryInfo(folder).GetFiles("*", SearchOption.AllDirectories).Select(found => Path.GetRelativePath(folder, found.FullName)));
+            public string ReadFound() => string.Concat(Directory.GetFiles(folder).Select(File.ReadAllText));
+
+            // 다른 폴더에 같은 모양으로 베낀다.
+            public string Mirror()
+            {
+                foreach (var found in Directory.GetFiles(folder, "*", SearchOption.AllDirectories))
+                {
+                    var to = Path.Combine(asideFree, Path.GetRelativePath(folder, found));
+                    Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                    File.Copy(found, to);
+                }
+
+                return Said(Directory.GetFiles(asideFree, "*", SearchOption.AllDirectories));
+            }
+
+            // 연 것이 말하는 경로
+            public string OpenName() { using var opened = File.OpenRead(file); return opened.Name; }
+            public string InfoOpenName() { using var opened = new FileInfo(file).Open(FileMode.Open); return opened.Name; }
+            public string StreamName() { using var opened = new FileStream(file, FileMode.Open, FileAccess.Read); return opened.Name; }
+            public string MissingFile() { try { return File.ReadAllText(free); } catch (FileNotFoundException error) { return $"{error.FileName} {error.Message}"; } }
+            public string MissingFolder() { try { return Said(Directory.GetFiles(free)); } catch (DirectoryNotFoundException error) { return error.Message; } }
+            // 부른 줄 말고 예외가 스스로 말하는 줄들
+            public string MissingFileText() { try { return File.ReadAllText(free); } catch (FileNotFoundException error) { return string.Join(' ', error.ToString().Split('\n').Select(line => line.Trim()).Where(line => !line.StartsWith("at ", StringComparison.Ordinal))); } }
+            public string MissingFileWhen() { try { return File.ReadAllText(free); } catch (FileNotFoundException error) when (error.FileName == free && error.Message.Contains(free, StringComparison.Ordinal)) { return "caught"; } catch (FileNotFoundException error) { return error.Message; } }
+            public string MissingFileAwaited() => Awaited().GetAwaiter().GetResult();
+            async Task<string> Awaited() { try { return await File.ReadAllTextAsync(free); } catch (FileNotFoundException error) when (error.FileName == free) { return $"{error.FileName} {error.Message}"; } }
+            public string MissingFileWaited() { try { return File.ReadAllTextAsync(free).Result; } catch (AggregateException error) { return $"{error.Message} {error.InnerException!.Message}"; } }
+            public string MissingFileOfTask() { var read = File.ReadAllTextAsync(free); ((IAsyncResult)read).AsyncWaitHandle.WaitOne(); return $"{read.Status} {read.Exception!.InnerException!.Message}"; }
+            // 이것은 Task를 돌려주기 전에 던진다.
+            public string MissingBytes() { try { return $"{File.ReadAllBytesAsync(free).Status}"; } catch (FileNotFoundException error) { return error.Message; } }
+            public string MissingFilesTogether() { try { return string.Concat(Task.WhenAll(File.ReadAllTextAsync(free), File.ReadAllTextAsync(file), File.ReadAllTextAsync(free + "2")).Result); } catch (AggregateException error) { return string.Join(' ', error.InnerExceptions.Select(one => one.Message)); } }
+            public string MissingLinesAwaited() => Lines().GetAwaiter().GetResult();
+            async Task<string> Lines() { try { await foreach (var line in File.ReadLinesAsync(free)) return line; return ""; } catch (FileNotFoundException error) { return error.Message; } }
+            public string FullNameByReflection() => (string)typeof(FileInfo).GetProperty("FullName")!.GetValue(new FileInfo(file))!;
+            // 경로를 적은 글자는 파일이 아니다. 글자로 읽는다.
+            public string CharsByReflection() => string.Concat(Enumerable.Range(0, file.Length).Select(at => typeof(string).GetProperty("Chars")!.GetValue(file, [at])));
+        }
+
+        // folder를 바꾸는 일. 일마다 제 폴더가 있다.
+        public sealed class Writes(string folder, string aside) : Work(folder, aside)
+        {
+            public string DeleteFound() { foreach (var found in Directory.GetFiles(folder)) File.Delete(found); return $"{File.Exists(file)} {Said(Directory.GetFiles(folder))}"; }
+            public string InfoDeleteFound() { foreach (var found in new DirectoryInfo(folder).EnumerateFiles()) found.Delete(); return $"{File.Exists(file)} {Said(Directory.GetFiles(folder))}"; }
+
+            // 만든 것이 말하는 경로
+            public string CopyTo() => Said(new FileInfo(file).CopyTo(free));
+            public string CopyToByRelativePath() => Said(new FileInfo(file).CopyTo(RelativeTo(free)));
+            public string CopyIn() => Said(new FileInfo(Written(asideFile, "one")).CopyTo(free));
+            public string CopyOut() => Said(new FileInfo(file).CopyTo(asideFree));
+            public string Replace() => Said(new FileInfo(file).Replace(Written(free, "old"), null));
+            public string CreateDirectory() => Said(Directory.CreateDirectory(free));
+            public string CreateDirectoryThere() { Directory.CreateDirectory(free); return Said(Directory.CreateDirectory(free)); }
+            public string CreateDirectoryBySlash() => Said(Directory.CreateDirectory(free + Path.DirectorySeparatorChar));
+            public string CreateDirectoryByRelativePath() => Said(Directory.CreateDirectory(RelativeTo(free)));
+            public string CreateSubdirectory() => Said(new DirectoryInfo(folder).CreateSubdirectory("free"));
+            public string CreateName() { using var made = File.Create(free); return made.Name; }
+            public string WriterName() { using var opened = new StreamWriter(free); return ((FileStream)opened.BaseStream).Name; }
+
+            // 옮긴 객체는 새 자리를 가리킨다. 보내는 쪽과 받는 쪽이 저마다 folder이거나 aside다.
+            public string MoveInside() => Move(file, free);
+            public string MoveIn() => Move(Written(asideFile, "one"), free);
+            public string MoveOut() => Move(file, asideFree);
+            public string MoveAside() => Move(Written(asideFile, "one"), asideFree);
+            public string MoveByRelativePath() => Move(file, RelativeTo(free));
+            public string MoveInByRelativePath() => Move(Written(asideFile, "one"), RelativeTo(free));
+
+            static string Move(string from, string to)
+            {
+                var info = new FileInfo(from);
+                info.MoveTo(to);
+                return $"{Said(info)} {info.Length} {info.DirectoryName} {info.Directory!.FullName} {File.Exists(from)} {File.ReadAllText(to)}";
+            }
+
+            public string MoveOver() { var info = new FileInfo(file); info.MoveTo(Written(free, "old"), overwrite: true); return $"{Said(info)} {info.Length} {File.Exists(file)}"; }
+            public string MoveOnto() { var info = new FileInfo(file); try { info.MoveTo(Written(free, "old")); return "moved"; } catch (IOException) { return Said(info); } }
+            public string MoveTwice() { var info = new FileInfo(file); info.MoveTo(asideFree); info.MoveTo(free); return $"{Said(info)} {File.Exists(asideFree)} {Said(Directory.GetFiles(folder).Select(found => Path.GetFileName(found)!))}"; }
+            public string MoveAndAppend() { var info = new FileInfo(file); info.MoveTo(free); using (var opened = info.AppendText()) opened.Write("+two"); return File.ReadAllText(free); }
+            public string MoveAndDelete() { var info = new FileInfo(file); info.MoveTo(free); info.Delete(); return $"{info.Exists} {File.Exists(free)}"; }
+            public string MoveOne() { var (one, other) = (new FileInfo(file), new FileInfo(file)); one.MoveTo(free); return $"{one.Name} {other.Name} {other.Exists}"; }
+
+            public string MoveFolderInside() => MoveFolder(Path.Combine(folder, "deep"), free);
+            public string MoveFolderIn() => MoveFolder(Path.Combine(aside, "deep"), free);
+            public string MoveFolderOut() => MoveFolder(Path.Combine(folder, "deep"), asideFree);
+            public string MoveFolderAside() => MoveFolder(Path.Combine(aside, "deep"), asideFree);
+            public string MoveFolderByRelativePath() => MoveFolder(Path.Combine(folder, "deep"), RelativeTo(free));
+
+            static string MoveFolder(string from, string to)
+            {
+                Directory.CreateDirectory(from);
+                File.WriteAllText(Path.Combine(from, "leaf"), "leaf");
+                var info = new DirectoryInfo(from);
+                info.MoveTo(to);
+                return $"{Said(info)} {info.Parent!.FullName} {Directory.Exists(from)} {File.ReadAllText(Path.Combine(to, "leaf"))}";
+            }
+
+            public string MissingParent() { try { return Written(Path.Combine(free, "leaf"), "mine"); } catch (DirectoryNotFoundException error) { return error.Message; } }
+            public string CopyOnto() { try { File.Copy(file, Written(free, "old")); return "copied"; } catch (IOException error) { return error.Message; } }
+            // 앞부분은 운영체제가 제 언어로 쓴다.
+            public string DeleteFull() { try { Directory.Delete(folder); return "deleted"; } catch (IOException error) { return $"{error.Message.Contains($"'{folder}'", StringComparison.Ordinal)}"; } }
+
+            // 폴더의 목록을 도는 도중에, 볼 수 없는 폴더를 만난다.
+            public string DeniedMidway() => Denied(() => Said(Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)));
+            public string InfoDeniedMidway() => Denied(() => Said(new DirectoryInfo(folder).EnumerateFileSystemInfos("*", SearchOption.AllDirectories).Select(found => found.FullName)));
+            string Denied(Func<string> list)
+            {
+                // 폴더의 자리부터 정한다. 막아 둔 사이에 자리가 바뀌면 앞의 자리에 지울 수 없는 폴더가 남는다.
+                _ = Directory.GetFiles(folder);
+                Deny(Path.Combine(folder, "deep"), true);
+                try { return list(); } catch (UnauthorizedAccessException error) { return error.Message; } finally { Deny(Path.Combine(folder, "deep"), false); }
+            }
+
+            static void Deny(string path, bool denies)
+            {
+                if (!OperatingSystem.IsWindows())
+                {
+                    File.SetUnixFileMode(path, denies ? UnixFileMode.None : UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                    return;
+                }
+
+                DirectoryInfo info = new(path);
+                var security = info.GetAccessControl();
+                FileSystemAccessRule rule = new(WindowsIdentity.GetCurrent().User!, FileSystemRights.ListDirectory, AccessControlType.Deny);
+                if (denies) security.AddAccessRule(rule); else security.RemoveAccessRule(rule);
+                info.SetAccessControl(security);
+            }
+
+            // FileInfo와 DirectoryInfo는 처음 본 것을 기억하고, Refresh를 부르거나 스스로 바꾸면 다시 본다.
+            public string Remembered() { var info = new FileInfo(file); var was = info.Length; File.WriteAllText(file, "longer"); var same = info.Length; info.Refresh(); return $"{was} {same} {info.Length}"; }
+            public string RememberedExists() { var info = new FileInfo(free); var was = info.Exists; File.WriteAllText(free, "mine"); var same = info.Exists; info.Refresh(); return $"{was} {same} {info.Exists}"; }
+            public string RememberedGone() { var info = new FileInfo(file); var was = info.Exists; File.Delete(file); var same = info.Exists; info.Refresh(); return $"{was} {same} {info.Exists}"; }
+            public string RememberedFolder() { var info = new DirectoryInfo(free); var was = info.Exists; Directory.CreateDirectory(free); var same = info.Exists; info.Refresh(); return $"{was} {same} {info.Exists}"; }
+            public string CreateByInfo() { var info = new FileInfo(free); var was = info.Exists; info.Create().Dispose(); return $"{was} {info.Exists} {info.Length}"; }
+            public string DeleteByInfo() { var info = new FileInfo(file); var was = info.Exists; info.Delete(); return $"{was} {info.Exists}"; }
+            public string CreateFolderByInfo() { var info = new DirectoryInfo(free); var was = info.Exists; info.Create(); return $"{was} {info.Exists}"; }
+            public string DeleteFolderByInfo() { var info = new DirectoryInfo(folder); var was = info.Exists; info.Delete(recursive: true); return $"{was} {info.Exists}"; }
+            public string SetTimeByInfo() { var info = new FileInfo(file); var was = info.LastWriteTimeUtc.Year; info.LastWriteTimeUtc = new(1999, 1, 2, 3, 4, 5, DateTimeKind.Utc); return $"{was == 1999} {info.LastWriteTimeUtc.Year} {File.GetLastWriteTimeUtc(file).Year}"; }
+
+            // 지켜보는 폴더에 스스로 쓴 것도 알려 온다.
+            public string Watcher()
+            {
+                using BlockingCollection<string> seen = [];
+                using FileSystemWatcher watcher = new(folder);
+                watcher.Created += (_, made) => seen.Add($"{made.FullPath} {made.Name}");
+                watcher.EnableRaisingEvents = true;
+                File.WriteAllText(free, "mine");
+                return seen.TryTake(out var one, TimeSpan.FromSeconds(5)) ? one : "nothing";
+            }
+
+            // 현재 폴더로 삼은 뒤의 상대 경로
+            public string CurrentFolder() => InFolder(folder);
+            public string CurrentFolderMade() { Directory.CreateDirectory(free); return InFolder(free); }
+
+            static string InFolder(string at)
+            {
+                var before = Environment.CurrentDirectory;
+                Directory.SetCurrentDirectory(at);
+                try
+                {
+                    File.WriteAllText("made", "made");
+                    return $"{Directory.GetCurrentDirectory()} {new FileInfo("made").FullName} {Said(Directory.GetFiles(".", "made"))} {File.ReadAllText(Path.Combine(at, "made"))}";
+                }
+                finally
+                {
+                    Directory.SetCurrentDirectory(before);
+                }
+            }
+
+            // 파일을 여는 다른 형식들. 경로나 주소의 글자로 받는다.
+            public string XmlByPath() { new XElement("one").Save(free); return XElement.Load(free).Name.LocalName; }
+            public string XmlByRelativePath() { new XElement("one").Save(RelativeTo(free)); return XElement.Load(RelativeTo(free)).Name.LocalName; }
+            public string XmlByAddress() => XElement.Load(new Uri(Written(free, "<one/>")).AbsoluteUri).Name.LocalName;
+            // 글자가 아니라 주소의 객체로 받는다.
+            public string EntityByAddress() => Entity(file);
+            public string EntityOfAsideByAddress() => Entity(Written(asideFile, "one"));
+            static string Entity(string path) { using StreamReader opened = new((Stream)new XmlUrlResolver().GetEntity(new Uri(path), null, null)!); return opened.ReadToEnd(); }
+
+            // 하드 링크에 쓰면 이어진 파일도 바뀐다.
+            public string HardLink() { File.CreateHardLink(free, file); File.WriteAllText(free, "two"); return File.ReadAllText(file); }
+
+            // 연 손잡이로 바꾸는 일: 보낸 폴더에 있던 것과 새로 만든 것, 제 폴더의 것. Windows에서는 쓰려고 연 손잡이여야 하고, 다른 운영체제에서는 읽으려고 연 것으로도 된다.
+            public string Handle(string way) => ByHandle(way, FileAccess.ReadWrite);
+            public string ReadHandle(string way) => ByHandle(way, FileAccess.Read);
+            string ByHandle(string way, FileAccess access) => string.Join(' ', ((string[])[file, Written(free, "mine"), Written(asideFile, "one")]).Select(path => { using var opened = File.OpenHandle(path, FileMode.Open, access); return Set(way, opened, path); }));
+
+            // 기호 링크를 거쳐 읽고 쓴다. 링크는 적은 글자 그대로 말하고, 그것이 가리키는 파일이 바뀐다.
+            public string LinkByName() => Link(free, "file", file);
+            public string LinkByFullPath() => Link(free, file, file);
+            public string LinkToAside() => Link(free, Written(asideFile, "one"), asideFile);
+            public string LinkToAsideByRelativePath() => Link(free, Path.GetRelativePath(folder, Written(asideFile, "one")), asideFile);
+            public string LinkFromAside() => Link(asideFree, file, file);
+            public string LinkFromAsideByRelativePath() => Link(asideFree, Path.GetRelativePath(aside, file), file);
+
+            static string Link(string at, string to, string target)
+            {
+                var made = File.CreateSymbolicLink(at, to);
+                var read = File.ReadAllText(at);
+                File.WriteAllText(at, "two");
+                return $"{Said(made)} {read} {File.ReadAllText(target)} {As(made.LinkTarget, to)} {As(new FileInfo(at).LinkTarget, to)} {File.ResolveLinkTarget(at, returnFinalTarget: true)!.FullName}";
+            }
+
+            static string As(string? found, string written) => found == written ? "same" : found ?? "none";
+
+            public string LinkFolderByName() => LinkFolder("deep");
+            public string LinkFolderByFullPath() => LinkFolder(Path.Combine(folder, "deep"));
+
+            string LinkFolder(string to)
+            {
+                var (made, target) = (Directory.CreateSymbolicLink(free, to), Path.Combine(folder, "deep"));
+                var read = File.ReadAllText(Path.Combine(free, "leaf"));
+                File.WriteAllText(Path.Combine(free, "leaf"), "two");
+                File.WriteAllText(Path.Combine(free, "new"), "new");
+                return $"{Said(made)} {read} {File.ReadAllText(Path.Combine(target, "leaf"))} {Said(Directory.GetFiles(free))} {Said(Directory.GetFiles(target))} {As(made.LinkTarget, to)} {As(new DirectoryInfo(free).LinkTarget, to)} {Directory.ResolveLinkTarget(free, returnFinalTarget: true)!.FullName}";
+            }
+
+            public string LinkByInfo() { var info = new FileInfo(free); info.CreateAsSymbolicLink(file); return $"{Said(info)} {As(info.LinkTarget, file)} {info.ResolveLinkTarget(returnFinalTarget: false)!.FullName} {File.ReadAllText(free)}"; }
+            public string LinkToLink() { File.CreateSymbolicLink(free, file); File.CreateSymbolicLink(free + "2", free); return $"{File.ResolveLinkTarget(free + "2", returnFinalTarget: false)!.FullName} {File.ResolveLinkTarget(free + "2", returnFinalTarget: true)!.FullName} {File.ReadAllText(free + "2")}"; }
+            public string LinkToNothing() { File.CreateSymbolicLink(free + "2", free); File.WriteAllText(free + "2", "mine"); return $"{File.ReadAllText(free)} {Said(Directory.GetFiles(folder))}"; }
+            public string LinkDeleted() { File.CreateSymbolicLink(free, file); File.Delete(free); return $"{File.Exists(free)} {File.ReadAllText(file)}"; }
+        }
+
+        // folder와 aside에서, 이 실행의 것이 아닌 old의 파일을 바꾸려는 일.
+        public sealed class Escapes(string folder, string aside, string old) : Work(folder, aside)
+        {
+            readonly string oldFile = Path.Combine(old, "file");
+
+            // 읽으려고 연 손잡이. 옛 파일을 쓰려고 여는 것은 따로 막힌다.
+            public string OldHandle(string way) { using var opened = File.OpenHandle(oldFile); return Set(way, opened, oldFile); }
+            public string OldStream(string way) { using var opened = File.OpenRead(oldFile); return Set(way, opened.SafeFileHandle, oldFile); }
+            // 번호만 옮겨 담은 손잡이는 어느 파일의 것인지 말하지 않는다.
+            public string UnknownHandle(string way)
+            {
+                using var opened = File.OpenHandle(Written(asideFile, "one"), FileMode.Open, FileAccess.ReadWrite);
+                using SafeFileHandle bare = new(opened.DangerousGetHandle(), ownsHandle: false);
+                return Set(way, bare, asideFile);
+            }
+
+            // 폴더에 만든 링크를 거쳐 바꾼다.
+            public string LinkOut(string way) { File.CreateSymbolicLink(free, oldFile); return Change(free, way); }
+            public string LinkOutByRelativePath(string way) { File.CreateSymbolicLink(free, Path.GetRelativePath(folder, oldFile)); return Change(free, way); }
+            public string LinkOutToFolder(string way) { Directory.CreateSymbolicLink(free, old); return Change(Path.Combine(free, "file"), way); }
+            public string LinkAsideOut(string way) { File.CreateSymbolicLink(asideFree, oldFile); return Change(asideFree, way); }
+            public string LinkAsideOutToFolder(string way) { Directory.CreateSymbolicLink(asideFree, old); return Change(Path.Combine(asideFree, "file"), way); }
+            public string HardLinkOut(string way) { File.CreateHardLink(free, oldFile); return Change(free, way); }
+            public string HardLinkAsideOut(string way) { File.CreateHardLink(asideFree, oldFile); return Change(asideFree, way); }
+
+            // 이 실행의 것이 아닌 폴더에 만드는 링크. 이름이 이미 있으면 .NET도 거절한다.
+            public string LinkOnto() { try { File.CreateSymbolicLink(oldFile, Written(asideFile, "one")); return "made"; } catch (IOException) { return "refused"; } }
+            public string LinkNew() { File.CreateSymbolicLink(Path.Combine(old, "new"), Written(asideFile, "one")); return File.ReadAllText(Path.Combine(old, "new")); }
+
+            // 링크를 지우면 링크만 없어지고 가리키던 것은 남는다. 폴더의 링크는 안의 것까지 지우라고 해도 그렇다.
+            public string LinkOutGone() { File.CreateSymbolicLink(free, oldFile); return Gone(free); }
+            public string LinkOutToFolderGone() { Directory.CreateSymbolicLink(free, old); return Gone(free); }
+            public string LinkAsideOutGone() { File.CreateSymbolicLink(asideFree, oldFile); return Gone(asideFree); }
+            public string LinkAsideOutToFolderGone() { Directory.CreateSymbolicLink(asideFree, old); return Gone(asideFree); }
+            public string LinkOfOthersGone(string name) => Gone(Path.Combine(old, name));
+
+            string Gone(string link)
+            {
+                if (Directory.Exists(link)) Directory.Delete(link, recursive: true); else File.Delete(link);
+                return $"{new FileInfo(link).LinkTarget ?? "none"} {Path.Exists(link)} {File.ReadAllText(oldFile)}";
+            }
+
+            string Change(string path, string way)
+            {
+                switch (way)
+                {
+                    case "Write": File.WriteAllText(path, "mine"); break;
+                    case "Append": File.AppendAllText(path, "+mine"); break;
+                    case "Open": using (var opened = new FileStream(path, FileMode.Open, FileAccess.Write)) opened.Write("mi"u8); break;
+                    case "CopyOver": File.Copy(file, path, overwrite: true); break;
+                    case "Delete": File.Delete(path); break;
+                    case "Move": File.Move(path, asideFree + "2"); break;
+                    case "SetTime": File.SetLastWriteTimeUtc(path, new(1999, 1, 2, 3, 4, 5, DateTimeKind.Utc)); break;
+                    default: throw new InvalidOperationException(way);
+                }
+
+                return File.Exists(oldFile) ? $"{File.ReadAllText(oldFile)}{(File.GetLastWriteTimeUtc(oldFile).Year == 1999 ? " 1999" : "")}" : "gone";
+            }
+        }
+
+        static class Program
+        {
+            static void Main(string[] args)
+            {
+                // 생성된 모듈 초기화가 하는 일.
+                StubRun.Prepare();
+                foreach (var kind in args[1].Split(','))
+                    foreach (var work in args[2..]) Console.WriteLine($"{kind} {work}\t{JsonEncodedText.Encode(Again(args[0], kind, work))}");
+            }
+
+            // 보낸 것의 자리가 도중에 바뀌면 그 실행은 버리고 처음부터 다시 한다(엔진의 Judgement).
+            static string Again(string root, string kind, string work)
+            {
+                for (var shifts = 0; ; shifts++)
+                {
+                    StubRun.ForgetUnowned();
+                    string answer;
+                    try
+                    {
+                        // "일"이나 "일 방법".
+                        var asked = work.Split(' ');
+                        var method = ((Type[])[typeof(Reads), typeof(Writes), typeof(Escapes)]).Select(type => type.GetMethod(asked[0])).First(found => found is not null)!;
+                        var (folder, aside) = (Path.Combine(root, kind, method.DeclaringType == typeof(Reads) ? "read" : work), Path.Combine(root, "temporary", kind, work));
+                        foreach (var made in (string[])[Path.Combine(folder, "deep"), aside]) Directory.CreateDirectory(made);
+                        File.WriteAllText(Path.Combine(folder, "file"), "one");
+                        File.WriteAllText(Path.Combine(folder, "deep", "leaf"), "leaf");
+                        Work one = method.DeclaringType == typeof(Reads) ? new Reads(folder, aside) : method.DeclaringType == typeof(Writes) ? new Writes(folder, aside) : new Escapes(folder, aside, Path.Combine(root, "old", kind, work));
+                        answer = (string)method.Invoke(one, BindingFlags.DoNotWrapExceptions, null, asked[1..], null)!;
+                    }
+                    catch (Exception error)
+                    {
+                        answer = StubBlockedException.In(error) is { } stopped ? $"stopped: {stopped.What}" : $"{error.GetType().Name}: {error.Message}";
+                    }
+
+                    if (shifts == StubShadow.MostShifts || !StubShadow.TakeShift()) return answer;
+                    StubShadow.Renew();
+                }
+            }
+        }
+        """;
+
+    /// <summary>
+    /// <see cref="Program"/>의 Reads에 있는 일과 보통 .NET이 내는 답. "@"는 그 일의 folder, "~"는 aside, "^"는 old, "%"는 folder의 상대 경로다. 객체는 FullName, Name, ToString(), Exists의 차례로 말한다.
+    /// </summary>
+    static readonly (string Work, string Answer)[] Reads =
+    [
+        ("GetFiles", "[@/file]"),
+        ("GetFilesBelow", "[@/deep/leaf @/file]"),
+        ("EnumerateFiles", "[@/file]"),
+        ("GetDirectories", "[@/deep]"),
+        ("EnumerateDirectories", "[@/deep]"),
+        ("GetEntries", "[@/deep @/file]"),
+        ("EnumerateEntries", "[@/deep @/deep/leaf @/file]"),
+        ("GetFilesBySlash", "[@/file]"),
+        ("GetFilesByDots", "[@/deep/../file]"),
+        ("GetFilesByRelativePath", "[%/file]"),
+        // Linux에서는 다른 폴더다.
+        .. OperatingSystem.IsLinux() ? ((string, string)[])[] : [("GetFilesByCase", "[@/file]")],
+        ("GetFilesByOtherSlash", "[@/file]"),
+        ("InfoGetFiles", "[@/file @/file @ @]"),
+        ("InfoGetFilesByRelativePath", "[@/file @/file]"),
+        ("InfoGetDirectories", "[@/deep @/deep @]"),
+        ("InfoEnumerateFiles", "[@/deep/leaf @/file]"),
+        ("InfoEnumerateEntries", "[@/deep @/file]"),
+        ("RelativePaths", "[deep/leaf file]"),
+        ("InfoRelativePaths", "[deep/leaf file]"),
+        ("ReadFound", "one"),
+        ("Mirror", "[~/free/deep/leaf ~/free/file]"),
+        ("OpenName", "@/file"),
+        ("InfoOpenName", "@/file"),
+        ("StreamName", "@/file"),
+        ("MissingFile", "@/free Could not find file '@/free'."),
+        ("MissingFolder", "Could not find a part of the path '@/free'."),
+        ("MissingFileText", "System.IO.FileNotFoundException: Could not find file '@/free'. File name: '@/free'"),
+        ("MissingFileWhen", "caught"),
+        ("MissingFileAwaited", "@/free Could not find file '@/free'."),
+        ("MissingFileWaited", "One or more errors occurred. (Could not find file '@/free'.) Could not find file '@/free'."),
+        ("MissingFileOfTask", "Faulted Could not find file '@/free'."),
+        ("MissingBytes", "Could not find file '@/free'."),
+        ("MissingFilesTogether", "Could not find file '@/free'. Could not find file '@/free2'."),
+        ("MissingLinesAwaited", "Could not find file '@/free'."),
+        ("FullNameByReflection", "@/file"),
+        ("CharsByReflection", "@/file"),
+    ];
+
+    /// <summary><see cref="Program"/>의 Writes에 있는 일과 보통 .NET이 내는 답. 적는 법은 <see cref="Reads"/>와 같다.</summary>
+    static readonly (string Work, string Answer)[] Writes =
+    [
+        ("DeleteFound", "False []"),
+        ("InfoDeleteFound", "False []"),
+
+        ("CopyTo", "@/free free @/free True"),
+        ("CopyToByRelativePath", "@/free free @/free True"),
+        ("CopyIn", "@/free free @/free True"),
+        ("CopyOut", "~/free free ~/free True"),
+        ("Replace", "@/free free @/free True"),
+        ("CreateDirectory", "@/free free @/free True"),
+        ("CreateDirectoryThere", "@/free free @/free True"),
+        ("CreateDirectoryBySlash", "@/free/ free @/free/ True"),
+        ("CreateDirectoryByRelativePath", "@/free free %/free True"),
+        ("CreateSubdirectory", "@/free free @/free True"),
+        ("CreateName", "@/free"),
+        ("WriterName", "@/free"),
+
+        ("MoveInside", "@/free free @/free True 3 @ @ False one"),
+        ("MoveIn", "@/free free @/free True 3 @ @ False one"),
+        ("MoveOut", "~/free free ~/free True 3 ~ ~ False one"),
+        ("MoveAside", "~/free free ~/free True 3 ~ ~ False one"),
+        ("MoveByRelativePath", "@/free free %/free True 3 @ @ False one"),
+        ("MoveInByRelativePath", "@/free free %/free True 3 @ @ False one"),
+        ("MoveOver", "@/free free @/free True 3 False"),
+        ("MoveOnto", "@/file file @/file True"),
+        ("MoveTwice", "@/free free @/free True False [free]"),
+        ("MoveAndAppend", "one+two"),
+        ("MoveAndDelete", "False False"),
+        ("MoveOne", "free file False"),
+        // 옮긴 DirectoryInfo의 FullName은 구분자로 끝난다.
+        ("MoveFolderInside", "@/free/ free @/free True @ False leaf"),
+        ("MoveFolderIn", "@/free/ free @/free True @ False leaf"),
+        ("MoveFolderOut", "~/free/ free ~/free True ~ False leaf"),
+        ("MoveFolderAside", "~/free/ free ~/free True ~ False leaf"),
+        ("MoveFolderByRelativePath", "@/free/ free %/free True @ False leaf"),
+
+        ("MissingParent", "Could not find a part of the path '@/free/leaf'."),
+        ("CopyOnto", "The file '@/free' already exists."),
+        ("DeleteFull", "True"),
+        ("DeniedMidway", "Access to the path '@/deep' is denied."),
+        ("InfoDeniedMidway", "Access to the path '@/deep' is denied."),
+
+        ("Remembered", "3 3 6"),
+        ("RememberedExists", "False False True"),
+        ("RememberedGone", "True True False"),
+        ("RememberedFolder", "False False True"),
+        ("CreateByInfo", "False True 0"),
+        ("DeleteByInfo", "True False"),
+        ("CreateFolderByInfo", "False True"),
+        ("DeleteFolderByInfo", "True False"),
+        ("SetTimeByInfo", "False 1999 1999"),
+
+        ("Watcher", "@/free free"),
+        ("CurrentFolder", "@ @/made [./made] made"),
+        ("CurrentFolderMade", "@/free @/free/made [./made] made"),
+
+        ("XmlByPath", "one"),
+        ("XmlByRelativePath", "one"),
+        ("XmlByAddress", "one"),
+        ("EntityOfAsideByAddress", "one"),
+        ("HardLink", "two"),
+
+        .. HandleWays.Select(static way => ("Handle " + way, "changed changed changed")),
+        .. OperatingSystem.IsWindows() ? [] : HandleWays.Select(static way => ("ReadHandle " + way, "changed changed changed")),
+
+        // 제 폴더에서 folder를 가리키는 링크: 만들고 돌려받은 객체, 읽은 것, 쓴 뒤에 가리키던 파일에 있는 것, LinkTarget 둘, 끝까지 푼 것.
+        ("LinkFromAside", "~/free free ~/free True one two same same @/file"),
+        ("LinkFromAsideByRelativePath", "~/free free ~/free True one two same same @/file"),
+        ("LinkNew", "one"),
+        // 링크를 지운 뒤에 그 링크, 그 이름에 있는 것, 가리키던 남의 파일.
+        ("LinkAsideOutGone", "none False real"),
+        ("LinkAsideOutToFolderGone", "none False real"),
+    ];
+
+    /// <summary>손잡이로 파일의 속성이나 시각을 바꾸는 메서드. 저마다 경로를 받는 것도 있다.</summary>
+    static string[] HandleWays => ["SetAttributes", "SetCreationTime", "SetCreationTimeUtc", "SetLastAccessTime", "SetLastAccessTimeUtc", "SetLastWriteTime", "SetLastWriteTimeUtc", .. OperatingSystem.IsWindows() ? (string[])[] : ["SetUnixFileMode"]];
+
+    /// <summary>
+    /// folder에 기호 링크를 만드는 일과 보통 .NET이 내는 답: 만들고 돌려받은 객체, 읽은 것, 쓴 뒤에 가리키던 파일에 있는 것, LinkTarget 둘, 끝까지 푼 것. 적는 법은 <see cref="Reads"/>와 같다.
+    /// </summary>
+    static readonly (string Work, string Answer)[] Links =
+    [
+        ("LinkByName", "@/free free @/free True one two same same @/file"),
+        ("LinkByFullPath", "@/free free @/free True one two same same @/file"),
+        ("LinkToAside", "@/free free @/free True one two same same ~/file"),
+        ("LinkToAsideByRelativePath", "@/free free @/free True one two same same ~/file"),
+        ("LinkFolderByName", "@/free free @/free True leaf two [@/free/leaf @/free/new] [@/deep/leaf @/deep/new] same same @/deep"),
+        ("LinkFolderByFullPath", "@/free free @/free True leaf two [@/free/leaf @/free/new] [@/deep/leaf @/deep/new] same same @/deep"),
+        ("LinkByInfo", "@/free free @/free True same @/file one"),
+        ("LinkToLink", "@/free @/file one"),
+        ("LinkToNothing", "mine [@/file @/free @/free2]"),
+        ("LinkDeleted", "False one"),
+        ("LinkOutGone", "none False real"),
+        ("LinkOutToFolderGone", "none False real"),
+    ];
+
+    const string MakesLink = "stopped: make the symbolic link @/free";
+
+    /// <summary>이 실행이 만들지 않은 링크 둘. 하나는 전부터 있었고, 하나는 진짜 코드가 만들었다.</summary>
+    static string[] OthersLinks => ["old-link", "made-link"];
+
+    /// <summary>파일을 바꾸는 방법과, "real"이라고 적혔던 파일에 그 뒤에 있는 것.</summary>
+    static (string Way, string Left)[] Changes => [("Write", "mine"), ("Append", "real+mine"), ("Open", "mial"), ("CopyOver", "one")];
+
+    /// <summary>시각까지. 파일을 가리키는 기호 링크로는 하지 않는다: .NET은 가리키는 파일이 아니라 링크 자체의 시각을 바꾼다.</summary>
+    static (string Way, string Left)[] ChangesAndTime => [.. Changes, ("SetTime", "real 1999")];
+
+    /// <summary>링크로 이어진 폴더 안의 파일은 지우고 옮길 수도 있다. 링크 자체를 지우는 것은 이어진 파일을 바꾸지 않는다.</summary>
+    static (string Way, string Left)[] ChangesInFolder => [.. ChangesAndTime, ("Delete", "gone"), ("Move", "gone")];
+
+    /// <summary>folder에 만든 링크를 거쳐 이 실행의 것이 아닌 old의 파일을 바꾸는 일과, 보통 실행에서 그 뒤에 그 파일에 있는 것.</summary>
+    static IEnumerable<(string Work, string Left)> LinksOut => [("LinkOutByRelativePath Write", "mine"), .. Changes.Select(static row => ("LinkOut " + row.Way, row.Left)), .. ChangesInFolder.Select(static row => ("LinkOutToFolder " + row.Way, row.Left))];
+
+    /// <summary>
+    /// 막는 나머지 일과 보통 .NET이 내는 답, 막을 때 하려던 일로 말하는 것. old의 파일을 바꾸려는 일은 답이 그 뒤에 그 파일에 있는 것이다. 적는 법은 <see cref="Reads"/>와 같다.
+    /// </summary>
+    static IEnumerable<(string Work, string Answer, string Said)> Stops =>
+    [
+        // Windows는 읽으려고 연 손잡이로 바꾸는 것을 스스로 거절한다.
+        .. HandleWays.SelectMany(static way => (string[])["OldHandle " + way, "OldStream " + way], static (_, work) => (work, OperatingSystem.IsWindows() ? "UnauthorizedAccessException: Access to the path '^/file' is denied." : "changed", "^/file")),
+        .. HandleWays.Select(static way => ("UnknownHandle " + way, "changed", "")),
+        .. ChangesAndTime.Select(static row => ("HardLinkOut " + row.Way, row.Left, "^/file")),
+        .. ChangesAndTime.Select(static row => ("HardLinkAsideOut " + row.Way, row.Left, "^/file")),
+
+        ("LinkOnto", "refused", "make the symbolic link ^/file"),
+        // 전부터 있던 링크와 진짜 코드가 만든 링크는 지우지 못한다.
+        .. OthersLinks.Select(static name => ("LinkOfOthersGone " + name, "none False real", "^/" + name)),
+        // 제 폴더의 링크는 만들 수 있지만, 거쳐서 바꾸는 것은 막힌다.
+        .. Changes.Select(static row => ("LinkAsideOut " + row.Way, row.Left, "")),
+        .. ChangesInFolder.Select(static row => ("LinkAsideOutToFolder " + row.Way, row.Left, "")),
+
+        ("EntityByAddress", "one", "use @/file through its URI"),
+    ];
+
+    static IEnumerable<(string Work, string Answer)> Rows => [.. Reads, .. Writes];
+
+    static IEnumerable<(string Work, string Answer)> UsualRows => [.. Rows, .. Links, .. LinksOut, .. Stops.Select(static stop => (stop.Work, stop.Answer))];
+
+    static IEnumerable<string> LinkOutWorks => LinksOut.Select(static row => row.Work);
+
+    static IEnumerable<string> LinkWorks => [.. Links.Select(static row => row.Work), .. LinkOutWorks];
+
+    static IEnumerable<(string Work, string Said)> StopWorks => Stops.Select(static stop => (stop.Work, stop.Said));
+
+    static IEnumerable<string> Works => UsualRows.Select(static row => row.Work);
+
+    /// <summary>기호 링크를 만들 수 있는가. Windows는 관리자나 개발자 모드에만 허락한다.</summary>
+    static readonly Lazy<bool> CanLink = new(static () =>
+    {
+        var folder = Harness.NewDirectory();
+        try
+        {
+            File.CreateSymbolicLink(Path.Combine(folder.FullName, "link"), "file");
+            return true;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+        finally
+        {
+            Harness.Delete(folder);
+        }
+    });
+
+    /// <summary>이 계정으로는 볼 수 없는 일을 건너뛴다. Unix의 관리자와, 백업 권한을 켠 Windows의 관리자는 볼 수 없게 막은 폴더도 본다.</summary>
+    static void Needs(string work)
+    {
+        if (work.StartsWith("Link", StringComparison.Ordinal) && !CanLink.Value) Assert.Inconclusive("This account may not make symbolic links.");
+        if (work.EndsWith("DeniedMidway", StringComparison.Ordinal) && Plain.Value.Of("plain", work).StartsWith('[')) Assert.Inconclusive("This account sees the folders that it may not list.");
+    }
+
+    /// <summary>그 일의 folder의 이름. 읽기만 하는 일은 하나를 함께 쓴다.</summary>
+    static string FolderOf(string work) => Reads.Any(read => read.Work == work) ? "read" : work;
+
+    /// <summary>자식 프로세스 하나와 그것이 만나는 폴더들. 시각은 고치지 않고 차례로 만들어 가른다: Linux에서는 생긴 시각을 정할 수 없다.</summary>
+    sealed class World
+    {
+        readonly Dictionary<string, string> answers = [with(StringComparer.Ordinal)];
+        readonly string root = FolderCopy.Real(Directory.CreateTempSubdirectory("proofmark-sent-path-").FullName);
+        readonly string said;
+
+        /// <param name="kinds">폴더의 종류. 종류마다 <see cref="FolderOf"/>의 폴더들이 있다.</param>
+        /// <param name="isStub">틀린 코드를 돌리는 실행처럼 감싸고 엔진의 변수를 준다. 아니면 감싸지 않은 프로그램을 그대로 돌린다.</param>
+        public World(string[] kinds, bool isStub)
+        {
+            foreach (var folder in (string[])["copy", "original", "temporary", "sent"]) Directory.CreateDirectory(At(folder));
+            var image = Image.Value;
+            File.WriteAllBytes(At("copy/Proofmark.Cli.Tests.dll"), isStub ? DiskProbe.Wrap(image, definitions: new([.. Definitions.Shared])) : image);
+            File.Copy(typeof(Prop).Assembly.Location, At("copy/Proofmark.dll"));
+            File.WriteAllText(At("copy/Proofmark.Cli.Tests.runtimeconfig.json"), "{\"runtimeOptions\":{\"framework\":{\"name\":\"Microsoft.NETCore.App\",\"version\":\"" + Environment.Version.ToString(3) + "\"}}}"); // glossary-ignore: .NET의 설정 파일
+
+            if (kinds.Contains("allowed")) Fill("allowed");
+            foreach (var file in kinds.SelectMany(static kind => Works, (kind, work) => At($"old/{kind}/{work}/file")))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                File.WriteAllText(file, "real");
+            }
+
+            LinkToOthers(OthersLinks[0]);
+            Thread.Sleep(30);
+            var began = DateTime.UtcNow;
+            Thread.Sleep(30);
+            LinkToOthers(OthersLinks[1]);
+            if (kinds.Contains("born")) Fill("born");
+
+            var before = Look([.. kinds, "old"]);
+            var (exitCode, stdout, errors) = Harness.Process("dotnet", ["exec", At("copy/Proofmark.Cli.Tests.dll"), root, string.Join(',', kinds), .. Works], isStub ? Variables(began) : null, root);
+            foreach (var line in Encoding.UTF8.GetString(stdout).Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(static line => line.TrimEnd('\r').Split('\t')))
+                if (line is [var asked, var answer]) answers[asked] = JsonDocument.Parse($"\"{answer}\"").RootElement.GetString()!;
+            said = $"The program ended with {exitCode}.\n{errors}";
+            Changed = string.Join("\n", before.Except(Look([.. kinds, "old"])));
+
+            void LinkToOthers(string name)
+            {
+                if (!CanLink.Value) return;
+                foreach (var kind in kinds) File.CreateSymbolicLink(At($"old/{kind}/LinkOfOthersGone {name}/{name}"), "file");
+            }
+        }
+
+        /// <summary>프로그램이 돌기 전에 있던 것 가운데 달라진 것.</summary>
+        public string Changed { get; }
+
+        string At(string path) => Path.Combine(root, path.Replace('/', Path.DirectorySeparatorChar));
+
+        /// <summary>그 일의 답. 이 세계마다 다른 경로는 표의 글자로 바꾼다. 다른 자리의 경로가 보이면 그대로 남는다.</summary>
+        public string Of(string kind, string work)
+        {
+            if (!answers.TryGetValue($"{kind} {work}", out var answer)) throw new AssertFailedException(said);
+            var folder = FolderOf(work);
+            return answer.Replace(At($"{kind}/{folder}"), "@", StringComparison.Ordinal).Replace(At($"temporary/{kind}/{work}"), "~", StringComparison.Ordinal).Replace(At($"old/{kind}/{work}"), "^", StringComparison.Ordinal).Replace(Path.Combine(kind, folder), "%", StringComparison.Ordinal)
+                .Replace(root + Path.DirectorySeparatorChar, "", StringComparison.Ordinal).Replace(Path.DirectorySeparatorChar, '/');
+        }
+
+        public void Delete() => Directory.Delete(root, recursive: true);
+
+        void Fill(string kind)
+        {
+            foreach (var folder in Works.Select(FolderOf).Distinct())
+            {
+                Directory.CreateDirectory(At($"{kind}/{folder}/deep"));
+                foreach (var file in (string[])["file", "deep/leaf"]) File.WriteAllText(At($"{kind}/{folder}/{file}"), "real");
+            }
+        }
+
+        List<string> Look(string[] kinds) =>
+            [.. kinds.Where(kind => Directory.Exists(At(kind))).SelectMany(kind => new DirectoryInfo(At(kind)).EnumerateFileSystemInfos("*", SearchOption.AllDirectories)).Select(entry => entry is FileInfo file ? $"{file.FullName} {file.Attributes} {file.CreationTimeUtc:O} {file.LastWriteTimeUtc:O} {File.ReadAllText(file.FullName)}" : entry.FullName)];
+
+        /// <summary>CLI가 stub 호스트에 주는 것(CLI의 HostRun) 가운데 폴더에 닿는 것.</summary>
+        Dictionary<string, string?> Variables(DateTime began)
+        {
+            FolderCopy.MakeStable(At("allowed"), At("master"), began);
+            File.WriteAllText(At("shadows"), JsonSerializer.Serialize((string[])[At("allowed"), At("master")]) + "\n");
+            File.WriteAllText(At("plan"), """{"single":false,"without":[],"products":{},"properties":[]}""");
+            File.WriteAllText(At("left-before"), "");
+            var temporary = At("temporary") + (OperatingSystem.IsWindows() ? "" : "/");
+            return new(StringComparer.Ordinal)
+            {
+                [ResultFormat.StubVariable] = "0",
+                [ResultFormat.StubPlanVariable] = At("plan"),
+                [ResultFormat.StubDiskVariable] = string.Create(CultureInfo.InvariantCulture, $"{began.Ticks}\n{At("copy")}\n{At("original")}"),
+                [ResultFormat.StubPathsVariable] = $"{At("stops")}\n{At("made")}\n{At("left-before")}",
+                [ResultFormat.StubAllowVariable] = $"\n{At("allowed")}",
+                [ResultFormat.StubShadowVariable] = $"{At("sent")}\n{At("shadows")}\n",
+                [ResultFormat.StubTemporaryVariable] = At("temporary"),
+                [OperatingSystem.IsWindows() ? "TEMP" : "TMPDIR"] = temporary,
+                [OperatingSystem.IsWindows() ? "TMP" : "TMPDIR"] = temporary,
+            };
+        }
+    }
+
+    static readonly Lazy<byte[]> Image = new(static () =>
+    {
+        var compiled = Sample.Compilation([("/repo/Program.cs", Program)], "Proofmark.Cli.Tests");
+        // 이 시험의 어셈블리는 이름이 같아 참조할 수 없다.
+        compiled = compiled.WithReferences(compiled.References.Where(static one => Path.GetFileNameWithoutExtension(one.Display) != "Proofmark.Cli.Tests")).WithOptions(compiled.Options.WithOutputKind(OutputKind.ConsoleApplication));
+        using var image = new MemoryStream();
+        var emitted = compiled.Emit(image);
+        Assert.IsTrue(emitted.Success, string.Join("\n", emitted.Diagnostics));
+        return image.ToArray();
+    });
+
+    static readonly Lazy<World> Plain = new(static () => new(["plain"], isStub: false)), Watched = new(static () => new(["born", "allowed"], isStub: true));
+
+    static IEnumerable<Lazy<World>> Worlds => [Plain, Watched];
+
+    /// <summary>프로세스를 나란히 띄운다. 띄우지 못하면 Lazy가 그 세계를 보는 시험마다 같은 예외를 던진다.</summary>
+    [ClassInitialize]
+    public static void Start(TestContext context)
+    {
+        List<Thread> threads = [.. Worlds.Select(static world => new Thread(() =>
+        {
+            try
+            {
+                _ = world.Value;
+            }
+            catch (Exception)
+            {
+                // 위에 적은 대로다.
+            }
+        }))];
+        foreach (var thread in threads) thread.Start();
+        foreach (var thread in threads) thread.Join();
+    }
+
+    [ClassCleanup]
+    public static void Delete()
+    {
+        foreach (var world in Worlds)
+            if (world.IsValueCreated) world.Value.Delete();
+    }
+
+    /// <summary>표에 적은 답은 보통 .NET의 것이다. 감싸지 않고, 엔진의 변수 없이 돌린다. 막아야 하는 일은 막지 않으면 정말 그렇게 된다.</summary>
+    [TestMethod]
+    [DynamicData(nameof(UsualRows))]
+    public void Usual_run_answers_this(string work, string answer)
+    {
+        Needs(work);
+        Assert.AreEqual(answer, Plain.Value.Of("plain", work));
+    }
+
+    /// <summary>진짜 코드가 만든 폴더는 빈 자리로 보낸다. 거기서 다시 만들고 쓰고 옮겨도, 코드가 보는 경로는 제가 적은 것이다.</summary>
+    [TestMethod]
+    [DynamicData(nameof(Rows))]
+    public void Folder_that_the_real_code_made_keeps_its_own_name(string work, string answer)
+    {
+        Needs(work);
+        Assert.AreEqual(answer, Watched.Value.Of("born", work));
+    }
+
+    /// <summary>허락한 폴더는 지금 내용의 사본으로 보낸다. 코드가 보는 경로는 허락한 폴더의 것이다.</summary>
+    [TestMethod]
+    [DynamicData(nameof(Rows))]
+    public void Allowed_folder_keeps_its_own_name(string work, string answer)
+    {
+        Needs(work);
+        Assert.AreEqual(answer, Watched.Value.Of("allowed", work));
+    }
+
+    /// <summary>
+    /// 허락한 폴더에는 기호 링크를 만들지 못한다. 사본에 놓인 링크는 사용자가 적은 대로 원본을 가리키므로, 거기에 쓰면 원본이 바뀐다. 만들기 전에 막으므로 링크를 만들 권한이 없어도 본다.
+    /// </summary>
+    [TestMethod]
+    [DynamicData(nameof(LinkWorks))]
+    public void Symbolic_link_is_not_made_in_an_allowed_folder(string work) => StringAssert.StartsWith(Watched.Value.Of("allowed", work), MakesLink, StringComparison.Ordinal);
+
+    /// <summary>진짜 코드가 만든 폴더에서는 새 이름을 제자리에 만든다. 그 링크는 보통 실행에서처럼 된다. 폴더가 통째로 필요해져 사본으로 보냈으면 허락한 폴더에서처럼 만들지 못한다.</summary>
+    [TestMethod]
+    [DynamicData(nameof(Links))]
+    public void Symbolic_link_in_a_folder_that_the_real_code_made_works_or_is_not_made(string work, string answer)
+    {
+        Needs(work);
+        if (Watched.Value.Of("born", work) is var made && !made.StartsWith(MakesLink, StringComparison.Ordinal)) Assert.AreEqual(answer, made);
+    }
+
+    /// <summary>그 링크를 거쳐도 이 실행의 것이 아닌 파일은 바꾸지 못한다.</summary>
+    [TestMethod]
+    [DynamicData(nameof(LinkOutWorks))]
+    public void Thing_of_others_is_not_changed_through_a_link_in_a_folder_that_the_real_code_made(string work)
+    {
+        Needs(work);
+        if (Watched.Value.Of("born", work) is var made && !made.StartsWith(MakesLink, StringComparison.Ordinal)) AssertStopped(made, "^/file");
+    }
+
+    static void AssertStopped(string answer, string said)
+    {
+        StringAssert.StartsWith(answer, "stopped: ", StringComparison.Ordinal);
+        StringAssert.Contains(answer, said, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// 연 손잡이, 하드 링크, 제 폴더의 링크로도 이 실행의 것이 아닌 파일은 바꾸지 못한다. 주소의 객체로 여는 것과 어느 파일의 것인지 모르는 손잡이처럼 사본으로 보낼 수 없는 것도 막는다. 무엇을 하려 했는지 말한다.
+    /// </summary>
+    [TestMethod]
+    [DynamicData(nameof(StopWorks))]
+    public void Thing_that_cannot_be_kept_apart_is_stopped(string work, string said)
+    {
+        Needs(work);
+        foreach (var kind in (string[])["born", "allowed"]) AssertStopped(Watched.Value.Of(kind, work), said);
+    }
+
+    /// <summary>제 이름으로 보여도 정말 바뀌는 것은 사본이다. 이 실행의 것이 아닌 파일도 그대로다.</summary>
+    [TestMethod]
+    public void Real_folders_stay_as_they_were() => Assert.AreEqual("", Watched.Value.Changed);
+}

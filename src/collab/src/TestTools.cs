@@ -102,21 +102,3 @@ internal static class TestTools
             .. library.TryGetProperty("runtimeTargets", out var targets) ? targets.EnumerateObject().Select(a => a.Name.Replace('/', Path.DirectorySeparatorChar)) : [],
         ];
 }
-
-/// <summary>어셈블리 하나가 맡은 일(<see cref="TestTools"/>). 드라이버마다 보는 곳이 다르다.</summary>
-internal enum DriverPart
-{
-    None,
-
-    /// <summary>파일을 여는 관리 코드. 여기서 파일 이름을 본다.</summary>
-    Sqlite,
-
-    /// <summary>네이티브 SQLite를 부르기만 하는 코드. 부르는 쪽에서 막으므로 그 네이티브 호출은 둔다.</summary>
-    SqliteNative,
-
-    /// <summary>PostgreSQL에 붙는 관리 코드. 접속하는 DB의 이름을 바꾸고 보내는 SQL을 본다.</summary>
-    Postgres,
-
-    /// <summary>테스트 도구. 드라이버가 아니다. 프로세스를 끝내는 것만 본다.</summary>
-    Tool,
-}

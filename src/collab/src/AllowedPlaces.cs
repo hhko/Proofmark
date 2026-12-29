@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Net;
 using System.Security;
 
 namespace Proofmark.Cli;
@@ -42,17 +41,12 @@ internal sealed class AllowedPlaces : IDisposable
         List<string> Values(string name) => [.. (ProductAssemblies.Metadata(app, name) ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
         AllowedPlaces places = new(Values(ResultFormat.StubHosts), Values(ResultFormat.StubFolders));
         // 이 컴퓨터의 주소만 적으면 개발에 쓰는 DB와 서비스까지 모두 열린다.
-        foreach (var name in places.hosts.Where(h => h.Trim('[', ']') is var bare && (bare.Equals("localhost", StringComparison.OrdinalIgnoreCase) || (IPAddress.TryParse(bare, out var address) && IPAddress.IsLoopback(address)))))
+        foreach (var name in places.hosts.Where(static h => StubPlaces.IsHere(h.Trim('[', ']').TrimEnd('.'))))
             throw new InvalidOperationException($"{ResultFormat.StubHosts} has '{name}' without a port, which is every database and service on this computer. Give the port of the one made for tests, such as localhost:5432.");
-        foreach (var name in places.hosts.Where(h => h.IndexOfAny(['*', '/', '%', ' ']) >= 0 || h.StartsWith("0.0.0.0", StringComparison.Ordinal) || h.StartsWith("[::]", StringComparison.Ordinal) || h == "::"))
+        // 포트까지 적은 0.0.0.0은 다른 컴퓨터도 들어올 수 있는 서버를 그 포트 하나에 띄우겠다는 뜻이다.
+        foreach (var name in places.hosts.Where(h => h.IndexOfAny(['*', '/', '%', ' ']) >= 0 || h is "0.0.0.0" or "[::]" or "::"))
             throw new InvalidOperationException($"{ResultFormat.StubHosts} has '{name}'. Give one host, such as localhost:5432.");
-        string[] kept =
-        [
-            host.Folder, Path.TrimEndingDirectorySeparator(Path.GetTempPath()),
-            .. ((Environment.SpecialFolder[])[Environment.SpecialFolder.UserProfile, Environment.SpecialFolder.ApplicationData, Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolder.MyDocuments,
-                Environment.SpecialFolder.CommonApplicationData, Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.System]).Select(Environment.GetFolderPath).Where(f => f.Length > 0),
-        ];
-        foreach (var folder in places.folders.Where(f => !Path.IsPathFullyQualified(f) || kept.Any(k => Path.GetRelativePath(f, k) is var inside && inside != k && inside.Split(Path.DirectorySeparatorChar)[0] != "..")))
+        foreach (var folder in places.folders.Where(f => !Path.IsPathFullyQualified(f) || StubPlaces.IsShared(f, host.Folder, Path.GetTempPath())))
             throw new InvalidOperationException($"{ResultFormat.StubFolders} has '{folder}', which is or holds a folder that other programs use (your home folder, the temporary folder, a system folder) or the build output. Give a folder made for tests.");
         return places;
     }
