@@ -615,7 +615,7 @@ public sealed class EngineStubMembersTests
     /// <summary>
     /// await와 foreach가 스스로 쓰는 도구 가운데 빈 것이 없는 것은 원래대로다. 비운 것을 쓰면 단언 앞에서 예외가 나거나, 기다리는 쪽이 끝내 깨어나지 않는다.
     /// <list type="bullet">
-    /// <item>.NET의 await 도구(<c>TaskAwaiter</c>, <c>ConfigureAwait</c>의 답 등)와 <c>Regex.ValueMatchEnumerator</c>를 돌려주는 메서드.</item>
+    /// <item>.NET의 await 도구(<c>TaskAwaiter</c>, <c>ConfigureAwait</c>의 답과 그 안쪽 도구 등)와 <c>Regex.ValueMatchEnumerator</c>를 돌려주는 메서드. .NET 11의 공개 형식을 훑어 모두 넣었다. WPF의 것(<c>DispatcherPriorityAwaitable</c>)은 이 시험이 참조할 수 없어 없다.</item>
     /// <item><c>GetAwaiter</c>라는 이름의 메서드. 무엇을 돌려주든 그렇다.</item>
     /// <item><c>INotifyCompletion</c>을 구현하는 제품의 형식에서 <c>IsCompleted</c>, <c>OnCompleted</c>, <c>UnsafeOnCompleted</c>. 물려받은 것과 명시적으로 구현한 것도 같다. 값을 주는 <c>GetResult</c>는 틀린다.</item>
     /// </list>
@@ -642,7 +642,14 @@ public sealed class EngineStubMembersTests
                 public static ConfiguredValueTaskAwaitable RestQuickly(ValueTask work) => work.ConfigureAwait(false);
                 public static ConfiguredValueTaskAwaitable<int> LaterQuickly(ValueTask<int> work) => work.ConfigureAwait(false);
                 public static ConfiguredCancelableAsyncEnumerable<int> Each(IAsyncEnumerable<int> items) => items.ConfigureAwait(false);
+                public static ConfiguredAsyncDisposable Close(IAsyncDisposable door) => door.ConfigureAwait(false);
                 public static YieldAwaitable Turn => Task.Yield();
+                public static ConfiguredTaskAwaitable.ConfiguredTaskAwaiter InsideRest(Task work) => work.ConfigureAwait(false).GetAwaiter();
+                public static ConfiguredTaskAwaitable<int>.ConfiguredTaskAwaiter InsideLater(Task<int> work) => work.ConfigureAwait(false).GetAwaiter();
+                public static ConfiguredValueTaskAwaitable.ConfiguredValueTaskAwaiter InsideRestQuickly(ValueTask work) => work.ConfigureAwait(false).GetAwaiter();
+                public static ConfiguredValueTaskAwaitable<int>.ConfiguredValueTaskAwaiter InsideLaterQuickly(ValueTask<int> work) => work.ConfigureAwait(false).GetAwaiter();
+                public static ConfiguredCancelableAsyncEnumerable<int>.Enumerator InsideEach(IAsyncEnumerable<int> items) => items.ConfigureAwait(false).GetAsyncEnumerator();
+                public static YieldAwaitable.YieldAwaiter InsideTurn() => Task.Yield().GetAwaiter();
                 public static Regex.ValueMatchEnumerator Words(string text) => Regex.EnumerateMatches(text, "[a-z]");
             }
 
@@ -707,6 +714,46 @@ public sealed class EngineStubMembersTests
         CollectionAssert.AreEquivalent((string[])[EngineStubs.Default, EngineStubs.Negative], stubs.Keys.ToArray());
         foreach (var (name, stub) in stubs)
             StubbedProduct.AssertChanged(product, stub, name, "Ticket`1.GetResult", "Explicit.Shop.IWaiter.GetResult", "Inheriting.GetResult", "Order.get_IsCompleted", "Order.GetResult", "Watcher.OnCompleted", "Watcher.OnError", "Watcher.OnNext");
+    }
+
+    /// <summary>
+    /// ValueTask의 뒤에 서는 제품의 형식(<c>IValueTaskSource&lt;T&gt;</c>)도 그렇다. await가 <c>GetStatus</c>와 <c>OnCompleted</c>를 스스로 부르는데, 답만 바꾸는 부름에서는 원래의 ValueTask가 끝나기를 기다린다. 끝났는지
+    /// 묻는 것에 늘 아니라고 답하고 깨워 줄 것도 받지 않으면 그 기다림이 끝나지 않는다. 값을 주는 <c>GetResult</c>는 틀린다.
+    /// </summary>
+    [TestMethod]
+    public void Members_that_a_value_task_uses_stay()
+    {
+        var product = StubbedProduct.Compile("Seats", """
+            namespace Shop;
+
+            using System.Threading.Tasks.Sources;
+
+            public sealed class Seat : IValueTaskSource<int>
+            {
+                ManualResetValueTaskSourceCore<int> source = new();
+                public int GetResult(short token) => source.GetResult(token);
+                public ValueTaskSourceStatus GetStatus(short token) => source.GetStatus(token);
+                public void OnCompleted(Action<object?> next, object? state, short token, ValueTaskSourceOnCompletedFlags flags) => source.OnCompleted(next, state, token, flags);
+            }
+
+            public sealed class Bell : IValueTaskSource<string>, IValueTaskSource
+            {
+                ManualResetValueTaskSourceCore<string> source = new();
+                string IValueTaskSource<string>.GetResult(short token) => source.GetResult(token);
+                void IValueTaskSource.GetResult(short token) => source.GetResult(token);
+                ValueTaskSourceStatus IValueTaskSource<string>.GetStatus(short token) => source.GetStatus(token);
+                ValueTaskSourceStatus IValueTaskSource.GetStatus(short token) => source.GetStatus(token);
+                void IValueTaskSource<string>.OnCompleted(Action<object?> next, object? state, short token, ValueTaskSourceOnCompletedFlags flags) => source.OnCompleted(next, state, token, flags);
+                void IValueTaskSource.OnCompleted(Action<object?> next, object? state, short token, ValueTaskSourceOnCompletedFlags flags) => source.OnCompleted(next, state, token, flags);
+            }
+            """);
+        const string Sources = "System.Threading.Tasks.Sources.IValueTaskSource";
+
+        var stubs = StubbedProduct.StubsOf(product);
+
+        CollectionAssert.AreEquivalent((string[])[EngineStubs.Default, EngineStubs.Negative], stubs.Keys.ToArray());
+        foreach (var (name, stub) in stubs)
+            StubbedProduct.AssertChanged(product, stub, name, "Seat.GetResult", $"Bell.{Sources}<System.String>.GetResult", $"Bell.{Sources}.GetResult");
     }
 
     // ---- 자신을 다시 부를 수 없는 메서드 ----
