@@ -206,6 +206,9 @@ internal sealed record SampleBuild(Compilation Input, Compilation Output, IReadO
     /// <summary>Proofmark 생성기와 분석기의 진단(PMG 계열).</summary>
     public List<Diagnostic> ProofmarkDiagnostics => [.. Diagnostics.Where(d => d.Id.StartsWith("PMG", StringComparison.Ordinal))];
 
+    /// <summary>같은 규칙을 같은 자리에 두 번 이상 알린 것. 생성기와 분석기가 같은 잘못을 저마다 알리면 그렇게 된다.</summary>
+    public List<Diagnostic> ReportedTwice => [.. ProofmarkDiagnostics.GroupBy(d => (d.Id, d.Location.GetLineSpan().Path, d.Location.GetLineSpan().Span)).Where(same => same.Count() > 1).Select(same => same.First())];
+
     public string GeneratedText => string.Concat(Generated.Select(g => g.Text));
 
     /// <summary>
