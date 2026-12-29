@@ -30,7 +30,7 @@ internal sealed class StubbedProduct : IDisposable
     static readonly ConcurrentDictionary<AssemblyLoadContext, StubbedProduct> Living = [];
 
     readonly object? before = AppContext.GetData(ResultFormat.SwitchKey);
-    readonly AssemblyLoadContext context = new("stubbed-product", isCollectible: true);
+    readonly AssemblyLoadContext context;
     readonly Dictionary<string, Assembly> assemblies = [with(StringComparer.Ordinal)];
     readonly ConcurrentDictionary<(Module Module, int Row), MethodBase> methods = [];
     readonly ConcurrentDictionary<MethodBase, int> asked = [];
@@ -41,8 +41,15 @@ internal sealed class StubbedProduct : IDisposable
     static MethodBase? again;
 
     /// <summary>제품과 그것을 부르는 어셈블리들(PE 바이트)을 불러온다. 코드는 아직 돌지 않는다.</summary>
-    public StubbedProduct(params IEnumerable<byte[]> images)
+    public StubbedProduct(params IEnumerable<byte[]> images) : this(isTiered: false, images)
     {
+    }
+
+    /// <param name="isTiered">보통의 앱처럼 덜 최적화한 코드로 돌기 시작하는가. 그러려면 내릴 수 없는 문맥이어야 한다: 내릴 수 있는 문맥의 코드는 런타임이 처음부터 최적화한다.</param>
+    /// <param name="images">제품과 그것을 부르는 어셈블리들.</param>
+    public StubbedProduct(bool isTiered, params IEnumerable<byte[]> images)
+    {
+        context = new("stubbed-product", isCollectible: !isTiered);
         context.Resolving += (_, wanted) => assemblies.GetValueOrDefault(wanted.Name ?? "");
         foreach (var image in images)
         {
@@ -58,7 +65,7 @@ internal sealed class StubbedProduct : IDisposable
     {
         AppContext.SetData(ResultFormat.SwitchKey, before);
         Living.TryRemove(context, out _);
-        context.Unload();
+        if (context.IsCollectible) context.Unload();
     }
 
     /// <summary>메서드 하나가 시작할 때 할 일(<see cref="ResultFormat.WayOriginal"/> 등). 처음에는 모두 원래 본문이다.</summary>
