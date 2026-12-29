@@ -451,7 +451,7 @@
 - [Q606](evidence.md#q606) 탐색 모드의 seed를 세션에서 정한다
 - [Q607](evidence.md#q607) 까닭이 여럿이면 그 property를 끝낸 것을 말한다
 - [Q608](evidence.md#q608) 늘 막히는 정적 생성자는 런타임에 맡긴다
-- [Q609](github.md#q609) #294를 지금부터 나눠 병합한다
+- [Q609](github.md#q609) #294를 지금부터 나눠 병합한다 (일부 바뀜: [Q618](github.md#q618))
 - [Q610](github.md#q610) Mac을 하루 못 받으면 Intel Mac으로 바꾼다
 - [Q611](github.md#q611) 시험 하나가 떨어져도 CI의 남은 단계를 돌린다
 - [Q612](evidence.md#q612) 시간 표는 GitHub의 컴퓨터에서 잰다
@@ -459,6 +459,17 @@
 - [Q614](evidence.md#q614) 막힌 서버는 사본을 만들 수 있을 때만 허락하라고 한다
 - [Q615](evidence.md#q615) 같은 시간을 들여도 실패하면 거부로 센다
 - [Q616](evidence.md#q616) 두 표에 따라 새 방식으로 계속 만든다
+- [Q617](docs.md#q617) 인터뷰의 결정을 웹에도 싣는다
+- [Q618](github.md#q618) 꺼 둔 조각은 찾은 문제를 남기고 병합한다
+- [Q619](github.md#q619) 만드는 중인 코드는 GitHub에서 나눠 시험한다
+- [Q620](evidence.md#q620) 바깥에 닿는 호출의 표는 하나다
+- [Q621](evidence.md#q621) 사용자 코드는 늘 제 경로를 본다
+- [Q622](evidence.md#q622) 명령이 받는 설정만 권한다
+- [Q623](evidence.md#q623) 보낸 폴더 안에는 기호 링크를 만들지 못한다
+- [Q624](evidence.md#q624) 쓸 수 있는 빈 값으로 틀리게 한다
+- [Q625](evidence.md#q625) 제품의 Task는 두 실행에서 똑같이 감싼다
+- [Q626](github.md#q626) 같은 실행은 스무 번까지만 다시 청한다
+- [Q627](evidence.md#q627) 덧붙는 틀린 코드는 필요한 property에서만 센다
 
 바뀌거나 거둔 결정:
 
