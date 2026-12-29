@@ -1,0 +1,81 @@
+# GitHub이 컴퓨터를 주지 못해 시작하지 못한 CI 작업을 다시 청합니다. macOS 컴퓨터가 모자라면 작업이 15분을 기다리다 취소되는데
+# (https://github.com/actions/runner-images/issues/15291), main에 병합하려면 네 OS의 검사가 모두 통과해야 합니다.
+# 검사를 느슨하게 하지 않습니다. 돌다가 통과하지 못한 작업이 하나라도 있으면 아무것도 하지 않고, 한 번도 돌지 못한 것만 다시 청합니다.
+# 이 파일은 main의 것으로 돕니다. PR의 코드는 받지도 돌리지도 않으므로 쓰기 권한이 PR에 닿지 않습니다.
+name: Rerun
+
+# 다시 돌린 실행이 끝나도 이 사건이 또 옵니다. 그래서 기다리지 않고, 사건마다 한 번만 청하고 끝냅니다.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  rerun:
+    name: rerun
+    if: ${{ github.event.workflow_run.conclusion != 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      actions: write # 작업을 다시 돌립니다
+      checks: read # 시작하지 못한 까닭을 읽습니다
+
+    steps:
+      - name: 컴퓨터를 받지 못한 작업을 다시 청하기
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: repos/${{ github.repository }}
+          RUN: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          WORKFLOW: ${{ github.event.workflow_run.workflow_id }}
+          EVENT: ${{ github.event.workflow_run.event }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          FROM: ${{ github.event.workflow_run.head_repository.id }}
+          # 이제까지 가장 길게 이어서 받지 못한 10번의 두 배(Q626). GitHub의 한도는 50번이라 사람이 쓸 것이 남습니다.
+          MOST: 20
+        run: |
+          stop() { echo "Attempt $ATTEMPT: $1"; exit 0; }
+
+          # gh는 실패한 응답도 stdout에 쓰므로 성공한 것만 내보냅니다. GitHub이 잠깐 답하지 않는 것은 10분쯤 기다립니다.
+          ask() {
+            local out wait
+            for wait in 10 20 40 80 160 300 0; do
+              if out=$(gh api "$@"); then printf '%s\n' "$out"; return 0; fi
+              sleep "$wait"
+            done
+            return 1
+          }
+
+          if [ "$ATTEMPT" -ge "$MOST" ]; then stop "no machine $MOST times. Run it again by hand."; fi
+
+          jobs=$(ask "$REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs?per_page=100" --jq '.jobs[] | select(.conclusion != "success") | [.id, .conclusion, (.steps | length), .name] | @tsv')
+          if [ -z "$jobs" ]; then stop "every job passed."; fi
+          waited=0 after=
+          while IFS=$'\t' read -r job conclusion steps name; do
+            # 결정성을 견주는 작업은 앞의 작업이 컴퓨터를 받지 못하면 반드시 떨어집니다. 아래에서 받지 못한 작업이 있을 때만 봐줍니다.
+            if [ "$name" = determinism ] && [ "$conclusion" = failure ]; then after=$name; continue; fi
+            if [ "$steps" -gt 0 ]; then stop "$name ran and did not pass."; fi
+            # 사람이 멈춘 것은 다시 돌리지 않습니다.
+            why=$(ask "$REPO/check-runs/$job/annotations" --jq '.[].message')
+            if [[ $why != *'not acquired by Runner'* ]]; then stop "$name was stopped."; fi
+            waited=$((waited + 1))
+          done <<< "$jobs"
+          if [ "$waited" = 0 ]; then stop "every job got a machine${after:+, and $after failed}."; fi
+
+          # 위의 판정은 이 시도의 것입니다. 그 사이에 사람이 다시 돌렸거나 새 커밋이 왔으면 손대지 않도록, 청할 때마다 바로 앞에서 봅니다.
+          for wait in 10 20 40 80 160 300 0; do
+            now=$(ask "$REPO/actions/runs/$RUN" --jq '"\(.run_attempt) \(.status)"')
+            if [ "$now" != "$ATTEMPT completed" ]; then stop "somebody ran it again ($now)."; fi
+            # 옛 실행을 다시 돌리면 같은 브랜치의 새 실행과 겹칩니다. 이름이 같은 포크의 브랜치는 세지 않습니다.
+            newest=$(ask -X GET "$REPO/actions/workflows/$WORKFLOW/runs" -f branch="$BRANCH" -f event="$EVENT" -F per_page=50 --jq "[.workflow_runs[] | select(.head_repository.id == $FROM)][0].id")
+            if [ "$newest" != "$RUN" ]; then stop "a newer run of $BRANCH exists."; fi
+            if gh api --silent -X POST "$REPO/actions/runs/$RUN/rerun-failed-jobs"; then
+              echo "Attempt $ATTEMPT: no machine for $waited job(s). Asked again."
+              exit 0
+            fi
+            sleep "$wait"
+          done
+          exit 1
