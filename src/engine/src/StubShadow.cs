@@ -3,9 +3,11 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO.Enumeration;
 using System.Reflection;
+using System.Resources;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
+using System.Xml;
 
 namespace Proofmark;
 
@@ -73,6 +75,12 @@ internal static class StubShadow
 
     public static void Watch()
     {
+        AppContext.SetData(Key, (Func<object?, object?>)Redirect);
+        AppContext.SetData(OutsideCalls.Back, (Func<object?, object?>)Back);
+        AppContext.SetData(OutsideCalls.Typed, (Func<object?, object?>)Typed);
+        AppContext.SetData(OutsideCalls.Full, (Func<object?, object?>)Full);
+        AppContext.SetData(OutsideCalls.Later, (Func<object?, object?>)Later);
+        AppContext.SetData(OutsideCalls.Resolver, (Func<object?, object?>)Resolver);
         if (RunVariables.Get(ResultFormat.StubShadowVariable)?.Split('\n') is not [{ Length: > 0 } folder, var list, var held]) return;
         root = OutsideGuard.Real(Path.GetFullPath(folder));
         locks = held.Length > 0;
@@ -84,10 +92,6 @@ internal static class StubShadow
         }
 
         entries = [.. given];
-        AppContext.SetData(Key, (Func<object?, object?>)Redirect);
-        AppContext.SetData(OutsideCalls.Back, (Func<object?, object?>)Back);
-        AppContext.SetData(OutsideCalls.Full, (Func<object?, object?>)Full);
-        AppContext.SetData(OutsideCalls.Later, (Func<object?, object?>)Later);
     }
 
     public static bool IsOn => entries.Length > 0;
@@ -221,6 +225,29 @@ internal static class StubShadow
         told.Add((from, to));
     }
 
+    /// <summary>이 스레드의 이번 호출에 받은 그대로 넘길 것들.</summary>
+    [ThreadStatic]
+    static List<object>? kept;
+
+    /// <summary>이번 호출에는 받은 그대로 넘긴다. 뒤에 오는 알림이 있어도 그렇다.</summary>
+    public static void Keep(object value) => (kept ??= []).Add(value);
+
+    public static bool Keeps(object? value) => kept?.Exists(one => ReferenceEquals(one, value)) == true;
+
+    /// <summary>새 호출이다.</summary>
+    public static void Release() => kept?.Clear();
+
+    /// <summary>목록을 직접 만드는 객체에 넘긴 자리와, 사용자가 적은 글자. .NET은 받은 글자를 기억했다가 찾은 것마다 앞에 붙여 말한다.</summary>
+    static readonly ConcurrentDictionary<string, string> Listed = [with(StringComparer.Ordinal)];
+
+    /// <summary>바로 뒤에 넘기는 글자로 목록을 직접 만든다(<see cref="OutsideCalls.IsListing"/>). 보낸 것이면 적은 글자를 기억한다.</summary>
+    public static void List(string typed)
+    {
+        if (entries.Length == 0 || Send(typed) is not { } to) return;
+        Listed[to] = typed;
+        Tell(typed, to);
+    }
+
     /// <summary>이 스레드가 방금 넘긴 파일이나 폴더의 객체와, 그 대신 넘긴 것.</summary>
     [ThreadStatic]
     static (FileSystemInfo From, FileSystemInfo To)? passed;
@@ -275,8 +302,20 @@ internal static class StubShadow
     /// <summary>받은 글자와 상관없이 완전한 경로를 돌려주는 것.</summary>
     static object? Full(object? value) => Shown(value, null);
 
+    /// <summary>직접 만든 목록에서 찾은 것의 경로. 목록을 만들 때 적은 글자 뒤에 이름을 붙인 것이다.</summary>
+    static object? Typed(object? value)
+    {
+        if (value is not string text || root is null || !text.StartsWith(root, Comparison)) return value;
+        var known = Listed.GetAlternateLookup<ReadOnlySpan<char>>();
+        for (var at = text.Length; at > root.Length; at--)
+            if ((at == text.Length || Path.EndsInDirectorySeparator(text.AsSpan(0, at)) || Path.EndsInDirectorySeparator(text.AsSpan(0, at + 1))) && known.TryGetValue(text.AsSpan(0, at), out var typed)) return typed + text[at..];
+        return Full(text);
+    }
+
     static object? Shown(object? value, List<(string From, string To)>? given)
     {
+        // 아직 보낸 것이 없어도 바꾼다.
+        if (value is not (null or string or Exception) && value.GetType().Namespace is "System.Xml" or "System.Resources") return Opener(value);
         if (entries.Length == 0) return value;
         switch (value)
         {
@@ -306,6 +345,25 @@ internal static class StubShadow
         }
     }
 
+    /// <summary>
+    /// 나중에 스스로 파일을 여는 .NET의 객체면, 여는 것을 볼 수 있는 것으로 바꾼다. XML을 쓰지 않는 앱이 그 어셈블리를 불러오지 않도록 따로 두고, 부르는 쪽이 이름으로 먼저 가린다.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static object Opener(object value)
+    {
+        if (value is ResourceManager made) return StubResources.Of(made);
+        // 스키마를 읽을 객체를 정하지 않으면 .NET은 여기에 둔 것을 쓴다.
+        if (value.GetType().Name == "XmlValidatingReader") DefaultResolver(null) = StubXml.Of(XmlResolver.FileSystemResolver);
+        // 사용자가 막 만든 것이다. 물려받은 것은 넘길 때 바꾼다.
+        return value.GetType() == typeof(XmlUrlResolver) ? new StubXml(null) : value == XmlResolver.FileSystemResolver ? StubXml.Of(XmlResolver.FileSystemResolver) : value;
+    }
+
+    /// <summary>.NET에 넘기는, XML의 주소를 푸는 객체.</summary>
+    static object? Resolver(object? value) => value is XmlResolver given ? StubXml.Of(given) : value;
+
+    [UnsafeAccessor(UnsafeAccessorKind.StaticField, Name = "s_tempResolver")]
+    static extern ref XmlResolver? DefaultResolver([UnsafeAccessorType("System.Xml.XmlValidatingReaderImpl, System.Private.Xml")] object? reader);
+
     /// <summary>이번 호출에 넘긴 것이거나 그 안이면, 사용자가 적은 글자로 고친 것.</summary>
     static string? Given(string text, List<(string From, string To)>? given)
     {
@@ -315,7 +373,7 @@ internal static class StubShadow
     }
 
     /// <summary>글자의 어디에 있든, 보낸 자리를 원래의 완전한 경로로 되돌린다.</summary>
-    static string Full(string text)
+    public static string Full(string text)
     {
         if (root is null) return text;
         StringBuilder? made = null;
@@ -407,7 +465,7 @@ internal static class StubShadow
     /// <summary>
     /// 예외의 글자에 든 경로를 되돌린다. 형식과 지나온 자리(StackTrace)는 그대로다. 예외를 거르는 자리(when)에서 부르므로 늘 거짓이다: 잡지 않고 지나가게 한다. 사용자의 거르는 자리보다 먼저 불린다.
     /// </summary>
-    static bool Show(Exception? error)
+    public static bool Show(Exception? error)
     {
         for (; error is not null; error = error.InnerException)
         {
@@ -440,12 +498,29 @@ internal static class StubShadow
         return to;
     }
 
+    /// <summary>.NET이 감싼 호출 안에서나 그 뒤에 스스로 여는 파일. 본 것으로 적고, 열 자리를 준다. 지금 도는 호출이 알린 것은 그대로 둔다.</summary>
+    public static string Opening(string path)
+    {
+        var (before, given) = (told, sent);
+        (told, sent) = (null, null);
+        try
+        {
+            DiskTrace.Note(ResultFormat.DiskSee, path);
+            return (string)Redirect(path)!;
+        }
+        finally
+        {
+            (told, sent) = (before, given);
+        }
+    }
+
     /// <summary>감싼 호출의 인자 하나를 보낼 것으로 바꾼다. 경로가 아니거나 보내지 않으면 그대로다.</summary>
     static object? Redirect(object? value)
     {
+        DiskTrace.Handed();
         if (told?.FirstOrDefault(one => ReferenceEquals(one.From, value)) is { To: { } known }) return known;
         if (value is FileSystemInfo own) passed = (own, own);
-        if (entries.Length == 0 || (value is string name && IsNoneOfOurs(name) && !Path.Exists(name))) return value;
+        if (entries.Length == 0 || Keeps(value) || (value is string name && IsNoneOfOurs(name) && !Path.Exists(name))) return value;
         try
         {
             switch (value)

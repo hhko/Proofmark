@@ -21,18 +21,38 @@ internal static class OutsideCalls
 
     /// <summary>
     /// 감싼 호출이 돌려준 것과 던진 예외에서, 엔진이 보낸 자리(StubShadow)를 사용자가 적은 경로로 되돌리는 함수의 이름. 감싼 코드가 AppContext에서 이 이름으로 <c>Func&lt;object, object&gt;</c>를 찾는다. Back은
-    /// 이번 호출에 적은 글자로, Full은 완전한 경로로 되돌리고, Later는 작업이 던질 예외만 고친다.
+    /// 이번 호출에 적은 글자로, Typed는 앞에서 목록을 만들 때 적은 글자로(<see cref="IsListing"/>), Full은 완전한 경로로 되돌리고, Later는 작업이 던질 예외만 고친다.
     /// </summary>
-    public const string Back = "Proofmark.Back", Full = "Proofmark.Full", Later = "Proofmark.Later";
+    public const string Back = "Proofmark.Back", Typed = "Proofmark.Typed", Full = "Proofmark.Full", Later = "Proofmark.Later";
 
-    /// <summary>받은 글자와 상관없이 완전한 경로를 돌려주는 멤버인가. 경로를 받지 않아 알릴 것이 없는 것도 있다: 열어 둔 파일의 이름, 지켜본 폴더의 사건, 현재 폴더에서 푼 경로.</summary>
-    public static bool ShowsFull(string space, string type, string name) => (space, type, name) is
+    /// <summary>XML 글에 적힌 다른 파일을 .NET이 열 때 쓸 인자(XmlResolver)를, 엔진이 여는 것을 볼 수 있는 것으로 바꾸는 함수의 이름. <see cref="Back"/>과 같은 모양이다.</summary>
+    public const string Resolver = "Proofmark.Resolver";
+
+    const string Listing = "System.IO.Enumeration";
+
+    /// <summary>
+    /// 이번 호출에 받은 글자와 상관없이 경로를 말하는 멤버와, 그것을 되돌리는 함수. 경로를 받지 않아 알릴 것이 없는 것도 있다: 열어 둔 파일의 이름, 지켜본 폴더의 사건, 현재 폴더에서 푼 경로, 목록에서 찾은 것. 나중에 스스로 파일을 찾아
+    /// 여는 객체(XML의 주소를 푸는 것, 폴더에서 읽는 ResourceManager)도 여기서 받아, 엔진이 볼 수 있는 것으로 바꾼다.
+    /// </summary>
+    public static string? Shows(string space, string type, string name) => (space, type, name) switch
+    {
+        (Listing, "FileSystemEntry", "ToSpecifiedFullPath" or "get_OriginalRootDirectory") => Typed,
         (Io, "FileStream", "get_Name") or (Io, "FileSystemWatcher", "get_Path") or (Io, "FileSystemEventArgs", "get_FullPath") or (Io, "RenamedEventArgs", "get_OldFullPath") or (Io, "FileInfo", "CopyTo")
-        or (Io, "FileInfo" or "DirectoryInfo", ".ctor") or (Io, "Directory", "GetCurrentDirectory" or "GetParent") or (Io, "Path", "GetFullPath") or ("System", "Environment", "get_CurrentDirectory")
-        or ("System.Diagnostics", "FileVersionInfo", "get_FileName")
-        // 감싸지 않은 ASP.NET Core가 말하는 것.
-        or ("Microsoft.Extensions.Hosting", "IHostEnvironment", "get_ContentRootPath") or ("Microsoft.AspNetCore.Hosting", "IWebHostEnvironment", "get_WebRootPath")
-        or ("Microsoft.Extensions.FileProviders", "IFileInfo", "get_PhysicalPath") or ("Microsoft.Extensions.FileProviders", "PhysicalFileProvider", "get_Root");
+            or (Io, "FileInfo" or "DirectoryInfo", ".ctor") or (Io, "Directory", "GetCurrentDirectory" or "GetParent") or (Io, "Path", "GetFullPath") or ("System", "Environment", "get_CurrentDirectory")
+            or (Listing, "FileSystemEntry", "ToFullPath" or "ToFileSystemInfo" or "get_Directory" or "get_RootDirectory")
+            or ("System.Diagnostics", "FileVersionInfo", "get_FileName")
+            or ("System.Xml", "XmlUrlResolver" or "XmlValidatingReader", ".ctor") or ("System.Xml", "XmlResolver", "get_FileSystemResolver") or ("System.Resources", "ResourceManager", "CreateFileBasedResourceManager")
+            // 감싸지 않은 ASP.NET Core가 말하는 것.
+            or ("Microsoft.Extensions.Hosting", "IHostEnvironment", "get_ContentRootPath") or ("Microsoft.AspNetCore.Hosting", "IWebHostEnvironment", "get_WebRootPath")
+            or ("Microsoft.Extensions.FileProviders", "IFileInfo", "get_PhysicalPath") or ("Microsoft.Extensions.FileProviders", "PhysicalFileProvider", "get_Root") => Full,
+        _ => null,
+    };
+
+    /// <summary>폴더의 목록을 직접 만드는 제네릭 형식인가. 만들 때 폴더를 받고, 찾은 것은 <see cref="IsEntry"/>의 구조체로 말한다.</summary>
+    public static bool IsListing(string space, string type) => space == Listing && type is "FileSystemEnumerable`1" or "FileSystemEnumerator`1";
+
+    /// <summary>목록에서 찾은 것 하나를 말하는 구조체(ref struct)인가.</summary>
+    public static bool IsEntry(string space, string type) => space == Listing && type == "FileSystemEntry";
 
     /// <summary>이 표가 보는 네임스페이스. 그 아래의 것도 든다.</summary>
     static readonly string[] Spaces =
@@ -57,7 +77,8 @@ internal static class OutsideCalls
         if (parameter == "value" && method.StartsWith("set_", StringComparison.Ordinal)) parameter = method[4..];
         // 웹의 주소와, 예외가 말할 글자는 파일이 아니다.
         if (type.EndsWith("Exception", StringComparison.Ordinal) || space.StartsWith("System.Net.Http", StringComparison.Ordinal) || (space == "System.Net" && type is "Cookie" or "CookieContainer" or "CredentialCache" or "WebProxy")) return false;
-        return !Array.Exists((string[])["namespace", "xpath", "profile"], Has) && Array.Exists((string[])["file", "path", "uri", "url", "dir", "folder", "location"], Has);
+        // 스키마의 자리는 적어 두기만 하는 것이다. 여는 것은 XML의 주소를 푸는 객체다(엔진의 StubXml).
+        return !Array.Exists((string[])["namespace", "xpath", "profile", "schemaLocation"], Has) && Array.Exists((string[])["file", "path", "uri", "url", "dir", "folder", "location"], Has);
 
         bool Has(string part) => parameter.Contains(part, StringComparison.OrdinalIgnoreCase);
     }
@@ -343,6 +364,10 @@ internal static class OutsideCalls
             };
         }
 
+        // 받은 글자를 기억했다가 찾은 것마다 앞에 붙여 말한다.
+        if (IsListing(space, type)) return [.. First(mode), .. First(ResultFormat.DiskTree)];
+        // 파일은 찾을 때마다 본다(엔진의 StubResources). 여기서는 폴더가 있는지만 본다.
+        if ((space, type, name) is ("System.Resources", "ResourceManager", "CreateFileBasedResourceManager")) return [(1, see)];
         // 열어 둔 파일을 읽는 호출. 여는 때에는 적으려는 것인지 읽으려는 것인지 모른다.
         if (space == Io && instance && type is "Stream" or "FileStream")
             return name.StartsWith("Read", StringComparison.Ordinal) || name.StartsWith("CopyTo", StringComparison.Ordinal) || name is "get_Length" or "BeginRead" ? [(0, see)] : [];

@@ -91,7 +91,7 @@ internal static class ResultFormat
     /// <summary>
     /// CLI가 감싼 파일 API 호출이 엔진에 알리는 일의 이름. own은 통째로 새로 쓰기, open은 열기(mode가 앞에 온다), see는 내용이나 있는지를 보기, itself는 링크를 따라가지 않고 링크 자신을 보기, list와 tree는 폴더의
     /// 목록(tree는 아래 폴더까지), any는 경로일 수도 있는 인자, object는 리플렉션으로 속성을 읽는 객체(글자는 경로여도 읽기만 한다),
-    /// mode는 바로 뒤의 own이나 open에 붙는 FileMode, FileStreamOptions, append, unseen은 감싸지 않은 프레임워크에 넘기는 인자, watch는 지켜볼 폴더, go는 현재 폴더로 삼을 폴더다.
+    /// mode는 바로 뒤의 own이나 open에 붙는 FileMode, FileStreamOptions, append(tree에 붙으면 그 폴더의 글자를 나중에 다시 말한다는 뜻이다), unseen은 감싸지 않은 프레임워크에 넘기는 인자, watch는 지켜볼 폴더, go는 현재 폴더로 삼을 폴더다.
     /// </summary>
     public const string DiskOwn = "own", DiskOpen = "open", DiskSee = "see", DiskItself = "itself", DiskList = "list", DiskTree = "tree", DiskAny = "any", DiskObject = "object", DiskMode = "mode", DiskUnseen = "unseen", DiskWatch = "watch", DiskGo = "go";
 

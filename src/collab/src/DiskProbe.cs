@@ -200,14 +200,15 @@ internal static class DiskProbe
         var (space, owner, name, signatureAt, parent) = ("", "", "", default(BlobHandle), 0);
         if (part == DriverPart.Tool && (MetadataTokens.EntityHandle(token) is not { Kind: HandleKind.MemberReference } call || !Ends(reader, (MemberReferenceHandle)call))) return null;
         var (native, unseen, imported) = (false, false, false);
-        byte[]? closed = null;
+        byte[]? closed = null, listing = null, item = null;
         List<(int Index, string Kind)> own = [];
         switch (MetadataTokens.EntityHandle(token))
         {
             case { Kind: HandleKind.MemberReference } handle:
                 var member = reader.GetMemberReference((MemberReferenceHandle)handle);
-                if (member.Parent.Kind != HandleKind.TypeReference || member.GetKind() != MemberReferenceKind.Method) return null;
-                var type = reader.GetTypeReference((TypeReferenceHandle)member.Parent);
+                (listing, item) = Listing(reader, member);
+                if ((member.Parent.Kind != HandleKind.TypeReference && listing is null) || member.GetKind() != MemberReferenceKind.Method) return null;
+                var type = reader.GetTypeReference((TypeReferenceHandle)(listing is null ? member.Parent : StubBody.Named(listing.AsSpan(2))));
                 unseen = web && IsWeb(reader, type);
                 imported = operation == ILOpCode.Newobj && definitions?.IsImported(reader, type) == true;
                 if (!IsWatched(reader, type) && !IsOpen(reader, member.Name) && !unseen && !imported) return null;
@@ -253,12 +254,23 @@ internal static class DiskProbe
         var signature = closed ?? reader.GetBlobBytes(signatureAt);
         var instance = signature[0] == This;
         if (signature[0] is not (0 or This)) return null;
+        // ref struct의 메서드에는 그것이 있는 자리를 넘긴다.
+        var isEntry = OutsideCalls.IsEntry(space, owner);
+        byte[] self = isEntry ? [0x10, 0x11, .. Coded(parent)] : [0x12, .. Coded(parent)];
+        var called = token;
+        if (listing is not null)
+        {
+            // 감싼 메서드도 제네릭이고, 그 형식의 인자(!0)가 감싼 메서드의 인자(!!0)가 된다.
+            self = [.. listing, 0x1E, 0];
+            called = image.MemberRef(image.TypeSpec(self), name, signature);
+            signature = Lifted(signature);
+        }
+
         var at = 1;
         var count = StubBody.Number(signature, ref at);
         // init 속성의 반환은 수식자가 붙은 void다. 감싼 메서드는 토큰으로 부르므로 수식자를 떼어도 된다.
         var returns = Bare(Next(signature, ref at));
         List<byte[]> arguments = [.. Enumerable.Range(0, count).Select(_ => Next(signature, ref at))];
-        byte[] self = [0x12, .. Coded(parent)];
         var creates = operation == ILOpCode.Newobj;
         // C#은 new로 막 만든 객체와 base의 메서드, 기반 생성자를 call로 부른다. 감싼 메서드도 같은 명령으로 부른다. 구조체의 메서드도 call이라, 아는 클래스만 감싼다(아래).
         var direct = instance && operation == ILOpCode.Call;
@@ -272,7 +284,8 @@ internal static class DiskProbe
         List<OutsideArgument> given = [.. arguments.Select(a => new OutsideArgument(a[0], NameOf(a)))];
         List<(int Index, string Kind)> probes = own.Count > 0 ? own : native ? [(None, ResultFormat.OutsideBlock + "call native code (" + name + ")")]
             : [.. OutsideCalls.Reaches(space, owner, creates ? ".ctor" : name, instance && !creates && name != ".ctor", returns is not [0x01], given, part),
-               .. direct && space != Io ? [] : OutsideCalls.Probes(space, owner, creates ? ".ctor" : name, instance && !creates && name != ".ctor", given)];
+               // 물려받은 형식이 base.GetEntity로 여는 파일은 여기서만 보인다.
+               .. direct && space != Io && listing is null && owner != "XmlUrlResolver" ? [] : OutsideCalls.Probes(space, owner, creates ? ".ctor" : name, instance && !creates && name != ".ctor", given)];
         // 구조체일 수 있는 것의 메서드는 감쌀 수 없다.
         if (unseen && !direct)
             probes.AddRange(Enumerable.Range(0, arguments.Count).Where(i => (i > 0 || !instance || creates) && (arguments[i][0] == Text || NameOf(arguments[i]) is "FileInfo" or "DirectoryInfo" or "FileSystemInfo")).Select(i => (i, ResultFormat.DiskUnseen)));
@@ -290,7 +303,8 @@ internal static class DiskProbe
         foreach (var load in probes.FindAll(p => p is { Index: >= 0, Kind: ResultFormat.OutsideLoad })) probes.RemoveAll(p => p.Index == load.Index && p.Kind != ResultFormat.OutsideLoad);
         // 엔진이 다른 곳으로 보낼 수 있는 경로들과, 돌려받은 것에서 그 자리를 되돌릴 엔진의 함수.
         List<int> sends = [.. probes.Where(p => p.Index >= 0 && OutsideCalls.IsPath(p.Kind)).Select(p => p.Index).Distinct().Where(i => arguments[i][0] is Text or 0x1C || NameOf(arguments[i]) is "FileInfo" or "DirectoryInfo" or "FileSystemInfo")];
-        var shows = OutsideCalls.ShowsFull(space, owner, creates ? ".ctor" : name) ? OutsideCalls.Full : sends.Count == 0 ? null : returns switch
+        List<int> resolvers = [.. Enumerable.Range(0, arguments.Count).Where(i => (i > 0 || !instance || creates) && NameOf(arguments[i]) == "XmlResolver")];
+        var shows = !creates && name == ".ctor" ? null : OutsideCalls.Shows(space, owner, creates ? ".ctor" : name) ?? (sends.Count == 0 ? null : returns switch
         {
             // 읽은 내용은 경로가 아니다.
             [Text] or [0x1D, Text] => name.StartsWith("Read", StringComparison.Ordinal) ? null : OutsideCalls.Back,
@@ -299,12 +313,12 @@ internal static class DiskProbe
             [0x1D, 0x12, ..] => NameOf(returns[1..]) is "FileInfo" or "DirectoryInfo" or "FileSystemInfo" ? OutsideCalls.Back : null,
             [0x15, 0x12, ..] => NameOf(returns[1..]) switch { "IEnumerable`1" => OutsideCalls.Back, "Task`1" when returns is [.., 1, Text] or [.., 1, 0x1D, Text] or [.., 1, 0x1D, 0x05] => OutsideCalls.Later, _ => null },
             _ => null,
-        };
-        if (probes.Count == 0 && shows is null) return null;
+        });
+        if (probes.Count == 0 && resolvers.Count == 0 && shows is null) return null;
         if (used is { } defined && definitions?.Of(reader, defined) is var (isStruct, isPublic))
         {
             // 상속한 형식에서만 부를 수 있는 것이다. 바깥에 닿는 것은 모두 공개 메서드로 들어가고, 그것은 감싼다.
-            if (!isPublic || (isStruct && instance && !creates)) return null;
+            if (!isPublic || (isStruct && instance && !creates && !isEntry)) return null;
             if (isStruct && creates) self[0] = 0x11;
         }
 
@@ -361,22 +375,32 @@ internal static class DiskProbe
         }
 
         // 엔진이 이 호스트만의 폴더로 보낸 경로면 그것으로 바꾼다(엔진의 StubShadow).
-        void Redirect(int index)
+        void Redirect(int index, string key)
         {
             var type = arguments[index][0] is Text or 0x1C ? image.CoreTypeRef("System", arguments[index][0] == Text ? "String" : "Object") : MetadataTokens.GetToken(StubBody.Named(arguments[index].AsSpan(1)));
-            Ask("Proofmark.Path", [0xFE, 0x09, (byte)index, (byte)(index >> 8)], [0x74, .. BitConverter.GetBytes(type), 0xFE, 0x0B, (byte)index, (byte)(index >> 8)]); // castclass, starg
+            Ask(key, [0xFE, 0x09, (byte)index, (byte)(index >> 8)], [0x74, .. BitConverter.GetBytes(type), 0xFE, 0x0B, (byte)index, (byte)(index >> 8)]); // castclass, starg
         }
 
         // 첫 지역 변수에 담은 결과에서 보낸 자리를 되돌린다.
         var answer = creates ? self : returns;
         void Show(string key)
         {
+            if (answer is [0x15, 0x11, ..])
+            {
+                // ReadOnlySpan<char>는 글자로 바꿔 보이고, 받은 글자를 그것으로 되돌린다.
+                var text = image.CoreTypeRef("System", "String");
+                Ask(key, [0x12, 0, 0x28, .. BitConverter.GetBytes(image.MemberRef(image.TypeSpec(answer), "ToString", [This, 0, Text]))],
+                    [0x74, .. BitConverter.GetBytes(text), 0x28, .. BitConverter.GetBytes(image.MemberRef(text, "op_Implicit", [0, 1, .. answer, Text])), 0x0A]); // ldloca.s, call, castclass, call, stloc.0
+                return;
+            }
+
             var type = answer switch { [Text] => image.CoreTypeRef("System", "String"), [0x12, ..] => MetadataTokens.GetToken(StubBody.Named(answer.AsSpan(1))), _ => image.TypeSpec(answer) };
             Ask(key, [0x06], answer is [0x1C] ? [0x0A] : [0x74, .. BitConverter.GetBytes(type), 0x0A]); // ldloc.0, castclass, stloc.0
         }
 
         foreach (var (index, kind) in probes) if (index is not (Result or After) and > Referred) Tell(index, kind);
-        foreach (var index in sends) Redirect(index);
+        foreach (var index in sends) Redirect(index, "Proofmark.Path");
+        foreach (var index in resolvers) Redirect(index, OutsideCalls.Resolver);
         if (probes is [(0, ResultFormat.PostgresName)])
         {
             // 부르지 않고, 방금 엔진이 정한 이름을 돌려준다.
@@ -445,7 +469,7 @@ internal static class DiskProbe
         var start = code.Count;
         for (var i = 0; i < arguments.Count; i++) Argument(i);
         // base의 메서드로 만든 대리자는 ldftn이다. callvirt로 부르면 재정의한 것이 불려 끝없이 돈다.
-        Emit(creates ? (byte)0x73 : operation is ILOpCode.Callvirt or ILOpCode.Ldvirtftn ? (byte)0x6F : (byte)0x28, token);
+        Emit(creates ? (byte)0x73 : operation is ILOpCode.Callvirt or ILOpCode.Ldvirtftn ? (byte)0x6F : (byte)0x28, called);
         if (holds) code.Add(0x0A); // stloc.0
         // 던진 예외의 글자에도 보낸 자리가 든다. 잡지 않고 거르는 자리에서 보기만 하므로 예외가 지나온 자리와 사용자의 catch는 그대로다.
         (int, int, int, int, int)? filter = null;
@@ -472,8 +496,10 @@ internal static class DiskProbe
         if (holds) code.Add(0x06); // ldloc.0
         code.Add(0x2A);
         List<byte[]> locals = [.. holds ? [answer] : (byte[][])[], .. binder ? [[0x1D, 0x1C]] : (byte[][])[], .. filter is null ? (byte[][])[] : [[0x1C]]];
-        var wrapped = image.AddMethod($"{owner}.{name}", [0, .. StubBody.Compressed(arguments.Count), .. answer, .. arguments.SelectMany(a => a)], [.. code], arguments.Count + 4,
-            locals.Count == 0 ? [] : [0x07, (byte)locals.Count, .. locals.SelectMany(l => l)], filter);
+        var wrapped = image.AddMethod($"{owner}.{name}", [.. listing is null ? (byte[])[0] : [0x10, 1], .. StubBody.Compressed(arguments.Count), .. answer, .. arguments.SelectMany(a => a)], [.. code], arguments.Count + 4,
+            locals.Count == 0 ? [] : [0x07, (byte)locals.Count, .. locals.SelectMany(l => l)], filter, isGeneric: listing is not null);
+        // 부르는 자리는 형식의 인자를 그대로 준다. 제네릭 코드 안이면 그 코드의 인자다.
+        if (item is not null) return image.MethodSpec(wrapped, [0x0A, 1, .. item]);
         if (!constrained) return wrapped;
         code.Clear();
         Argument(0);
@@ -482,6 +508,30 @@ internal static class DiskProbe
         Emit(0x28, wrapped);
         code.Add(0x2A);
         return image.AddMethod($"{owner}.{name} at", [0, .. StubBody.Compressed(arguments.Count), .. returns, 0x10, .. arguments.SelectMany(a => a)], [.. code], arguments.Count);
+    }
+
+    /// <summary>
+    /// 폴더의 목록을 직접 만드는 제네릭 형식(<see cref="OutsideCalls.IsListing"/>)의 생성자면, 그 형식의 서명에서 형식 인자의 앞부분(0x15, 0x12, 형식, 1)과 형식 인자.
+    /// </summary>
+    static (byte[]? Type, byte[]? Item) Listing(MetadataReader reader, MemberReference member)
+    {
+        if (member.Parent.Kind != HandleKind.TypeSpecification || !reader.StringComparer.Equals(member.Name, ".ctor")) return default;
+        var signature = reader.GetBlobBytes(reader.GetTypeSpecification((TypeSpecificationHandle)member.Parent).Signature);
+        if (signature is not [0x15, 0x12, ..] || StubBody.Named(signature.AsSpan(2)) is not { Kind: HandleKind.TypeReference } named) return default;
+        var type = reader.GetTypeReference((TypeReferenceHandle)named);
+        if (!IsWatched(reader, type) || !OutsideCalls.IsListing(reader.GetString(type.Namespace), reader.GetString(type.Name))) return default;
+        var at = 2;
+        StubBody.Number(signature, ref at);
+        return (signature[..(at + 1)], signature[(at + 1)..]);
+    }
+
+    /// <summary>제네릭 형식의 메서드 서명에서 그 형식의 인자(!0)를 메서드의 인자(!!0)로 바꾼 것.</summary>
+    static byte[] Lifted(byte[] signature)
+    {
+        byte[] lifted = [.. signature];
+        var at = 1;
+        for (var left = StubBody.Number(lifted, ref at) + 1; left > 0; left--) StubBody.Skip(lifted, ref at, lifts: true);
+        return lifted;
     }
 
     /// <summary>감싼 메서드가 부를 수 있는 것인가. 감싼 메서드는 같은 어셈블리의 다른 형식에 있다. 부를 수 없는 것도 그 본문의 호출은 감싼다.</summary>

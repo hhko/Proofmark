@@ -49,9 +49,23 @@ internal static class DiskTrace
         }
     }
 
-    static void Note(string kind, object? value)
+    /// <summary>이 스레드의 이번 호출이 더 알릴 수 있는가. 인자를 넘겼거나(<see cref="Handed"/>) 막혔으면 다음 알림은 새 호출의 것이다.</summary>
+    [ThreadStatic]
+    static bool isMidway;
+
+    /// <summary>이 스레드의 호출이 다 알리고 인자를 넘긴다.</summary>
+    public static void Handed() => isMidway = false;
+
+    public static void Note(string kind, object? value)
     {
-        OutsideGuard.Forget();
+        OutsideGuard.Forget(isNew: !isMidway);
+        isMidway = false;
+        Look(kind, value);
+        isMidway = true;
+    }
+
+    static void Look(string kind, object? value)
+    {
         // 파일을 가리키는 주소는 배열에 담긴 경로와 같다: 보기는 하지만 다른 자리로 바꿔 넘기지는 못한다. 다른 주소는 파일이 아니다.
         var isAddress = value is Uri;
         if (value is Uri address) value = address is { IsAbsoluteUri: true, IsFile: true } ? new object?[] { address.LocalPath } : null;
@@ -111,15 +125,18 @@ internal static class DiskTrace
 
             switch (kind)
             {
+                // 옮기는 링크가 가리키는 것은 보지도 쓰지도 않는다.
+                case ResultFormat.DiskSee or ResultFormat.DiskOwn when StubShadow.Keeps(value):
+                    break;
                 case ResultFormat.DiskOwn:
                     Own(path, opening);
                     break;
                 case ResultFormat.DiskOpen:
                     Open(path, opening);
                     break;
-                // 링크 자신을 지우거나 보는 것이다. 가리키는 것이 사본으로 갔어도 링크는 제자리에 있다.
+                // 링크 자신을 지우거나 옮기거나 보는 것이다. 가리키는 것이 사본으로 갔어도 링크는 제자리에 있다.
                 case ResultFormat.DiskRemove or ResultFormat.DiskItself when OutsideGuard.IsLink(path):
-                    StubShadow.Tell(value!, value!);
+                    StubShadow.Keep(value!);
                     break;
                 case ResultFormat.DiskRemove or ResultFormat.DiskLink or ResultFormat.DiskInto or ResultFormat.DiskMade or ResultFormat.DiskMake or ResultFormat.OutsideLoad:
                     break;
@@ -140,6 +157,7 @@ internal static class DiskTrace
                         else StubRun.Left(entry);
                     }
 
+                    if (opening is string typed) StubShadow.List(typed);
                     break;
                 default:
                     See(path);

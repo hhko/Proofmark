@@ -665,8 +665,10 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
         return blob[start..at];
     }
 
-    internal static void Skip(byte[] blob, ref int at)
+    /// <param name="lifts">형식의 인자(!0)를 메서드의 인자(!!0)로 바꿔 적는가.</param>
+    internal static void Skip(byte[] blob, ref int at, bool lifts = false)
     {
+        if (lifts && blob[at] == TypeVariable) blob[at] = MethodVariable;
         switch (blob[at++])
         {
             case Class or ValueType or TypeVariable or MethodVariable:
@@ -674,13 +676,13 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
                 break;
             case RequiredModifier or OptionalModifier:
                 Number(blob, ref at);
-                Skip(blob, ref at);
+                Skip(blob, ref at, lifts);
                 break;
             case ByRef or 0x0F or 0x1D or 0x45: // ref, 포인터, 배열, pinned
-                Skip(blob, ref at);
+                Skip(blob, ref at, lifts);
                 break;
             case 0x14: // 다차원 배열: 형식, 차원, 크기들, 하한들
-                Skip(blob, ref at);
+                Skip(blob, ref at, lifts);
                 Number(blob, ref at);
                 for (var list = 0; list < 2; list++)
                     for (var left = Number(blob, ref at); left > 0; left--) Number(blob, ref at);
@@ -688,11 +690,11 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
             case GenericInstance:
                 at++;
                 Number(blob, ref at);
-                for (var left = Number(blob, ref at); left > 0; left--) Skip(blob, ref at);
+                for (var left = Number(blob, ref at); left > 0; left--) Skip(blob, ref at, lifts);
                 break;
             case 0x1B: // 함수 포인터: 메서드 서명
                 if ((blob[at++] & 0x10) != 0) Number(blob, ref at);
-                for (var left = Number(blob, ref at) + 1; left > 0; left--) Skip(blob, ref at);
+                for (var left = Number(blob, ref at) + 1; left > 0; left--) Skip(blob, ref at, lifts);
                 break;
         }
     }
