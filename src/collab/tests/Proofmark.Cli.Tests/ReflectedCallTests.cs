@@ -558,10 +558,7 @@ public sealed class ReflectedCallTests
 
     static IEnumerable<(string Kind, string Way)> Changing => WaysOf("method", "constructor", "instance", "setter");
 
-    static IEnumerable<(string Kind, string Way)> Reading => WaysOf("method", "constructor", "instance", "getter").Where(static row => !IsUnseen(row.Way));
-
-    /// <summary>읽는 것을 아직 막지도 적지도 못하는 길: 이름으로 찾아 만드는 것과, .NET의 다른 형식이 대신 부르는 것.</summary>
-    static bool IsUnseen(string way) => ((string[])["type.FullName!", "InstanceDescriptor(", "GetProperties("]).Any(one => way.Contains(one, StringComparison.Ordinal));
+    static IEnumerable<(string Kind, string Way)> Reading => WaysOf("method", "constructor", "instance", "getter");
 
     static IEnumerable<string> OnObjects => Ways["instance"];
 
@@ -729,11 +726,7 @@ public sealed class ReflectedCallTests
     [TestMethod]
     [DynamicData(nameof(Areas))]
     public void Every_other_name_goes_on_through_dynamic(string area) =>
-        AssertNone(AnswersIn(area, "dynamic").Where(static one => !one.Question.Calls.Exists(static call => Changes(call) || Reads(call) || IsEither(call) || TakesPlace(call)) && one.Stop is not null), "These are stopped, but they neither change nor read anything outside.");
-
-    /// <summary>자리나 주소로 보이는 인자를 받는가. 그런 이름은 글자로 다루기만 하는 것이어도 아직 까닭 없이 막는다.</summary>
-    static bool TakesPlace(MethodBase method) => method.GetParameters().Any(argument => argument.ParameterType == typeof(Uri) || typeof(FileSystemInfo).IsAssignableFrom(argument.ParameterType)
-        || (argument.ParameterType == typeof(string) && ((string[])["file", "path", "uri", "url", "dir", "folder", "location"]).Any(word => $"{argument.Name} {(method.Name.StartsWith("set_", StringComparison.Ordinal) ? method.Name : "")}".Contains(word, StringComparison.OrdinalIgnoreCase))));
+        AssertNone(AnswersIn(area, "dynamic").Where(static one => !one.Question.Calls.Exists(static call => Changes(call) || Reads(call) || IsEither(call)) && one.Stop is not null), "These are stopped, but they neither change nor read anything outside.");
 
     /// <summary>훑는 것이 줄면 위의 시험은 볼 것이 없어 통과한다. .NET의 다음 판에서도 이보다 많다.</summary>
     [TestMethod]
