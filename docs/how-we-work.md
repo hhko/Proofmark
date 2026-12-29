@@ -117,6 +117,7 @@ sequenceDiagram
 | 커밋 | commit-msg | Conventional Commits, 제목 영어, 본문 한국어, 증거 꼬리말 | `commits check` |
 | push | pre-push | main으로 바로 가는 push 거부 | `hooks pre-push` |
 | PR | CI | Windows, Linux(x64, arm64), macOS에서 참조 소스를 받은 뒤 doctor 전체, 모든 프로젝트 빌드([`Proofmark.slnx`](../Proofmark.slnx)), 도구 테스트, 결정성 장비. 마지막 잡이 OS별 결정성 출력을 바이트로 비교합니다. 워크플로가 이 단계를 다 담는지는 doctor가 봅니다 | [`.github/workflows/ci.yml`](../.github/workflows/ci.yml), `hooks check` |
+| CI가 통과하지 못하고 끝남 | 다시 청하기(관문 아님) | GitHub이 컴퓨터를 주지 못해 시작하지 못한 작업만 20번까지 다시 청합니다(Q626). 돌다가 떨어진 작업이 있으면 아무것도 하지 않습니다 | [`.github/workflows/rerun.yml`](../.github/workflows/rerun.yml) |
 | PR, main 병합 | 커버리지(관문 아님) | 엔진, CLI, 판정 장비의 테스트가 지나간 제품 코드의 줄과 분기. 합격선은 없고, 재지 못할 때만 실패합니다. main의 값은 README의 뱃지와 [자세한 페이지](https://hhko.github.io/Proofmark/coverage/)에 보입니다. 내 컴퓨터에서는 `dotnet run --project src/engine/benchmarks/coverage -- run`. 뱃지는 Linux에서 잰 값이고, Windows에서 재면 운영체제마다 도는 코드와 측정 도구의 줄 세기가 달라 1% 안쪽으로 다릅니다 | [`.github/workflows/coverage.yml`](../.github/workflows/coverage.yml), [`src/engine/benchmarks/coverage/`](../src/engine/benchmarks/coverage/) |
 | 병합 | GitHub 브랜치 보호 | 필수 검사(OS마다 `check`, 그리고 `determinism`)가 main의 최신 커밋 위에서 통과, 주인이 있는 파일은 메인테이너의 승인, 병합 커밋만 허용, 메인테이너도 예외 없음 | [`ssot/github.json`](../ssot/github.json), `github check` |
 | 병합 | Code Owner 승인 | [`tools/`](../tools/), [`tasks.cs`](../tasks.cs), [`.github/`](../.github/)를 바꾼 PR은 메인테이너가 승인해야 병합. 변경을 채점하는 파일을 채점받는 쪽이 혼자 바꾸지 못하게 합니다 | [`.github/CODEOWNERS`](../.github/CODEOWNERS), main 보호 설정 |
@@ -183,6 +184,8 @@ stateDiagram-v2
 
 - **끝나지 않은 일은 첫 push 때 draft PR로 엽니다.** CI는 PR이 있어야 돌므로, PR 없이 쌓은 커밋은 만든 컴퓨터에서만 확인한 것입니다. draft는 아직 병합하지 말라는 표시입니다. 이슈의 완료 조건을 다 채우면 `gh pr ready`로 검토를 부탁합니다. 계기: `engine-stubs` 브랜치를 사흘 동안 20번 올리면서 PR을 열지 않아, 커밋 26개가 Linux와 macOS에서 한 번도 돌지 않았습니다(holdout 78번).
 - **켜는 일을 기다릴 뿐이면 병합은 미루지 않습니다.** 사용자에게 보일지 아직 정하지 못한 기능은 꺼 둔 채로, 부품마다 작은 PR로 병합합니다. 부품의 PR은 이슈를 `Refs #<번호>`로 가리키고, 마지막 작은 PR이 기능을 켜며 이슈를 닫습니다. 병합을 미루면 그 뒤의 고침이 모두 같은 PR에 쌓여, 한꺼번에 검토하고 통째로 되돌려야 합니다(Q591).
+- **병합하는 기준과 켜는 기준은 다릅니다(Q618).** 꺼 둔 조각은 main의 판정이 그대로이고, 시험이 네 OS에서 통과하고, 그 코드를 쓰지 않은 에이전트가 검토했으면 병합합니다. 검토에서 찾은 문제는 이슈로 남기고 다음 작은 PR로 고칩니다. 켜는 PR은 그 이슈가 모두 닫힌 뒤에만 병합합니다. 계기: 조각으로 나누고도 찾은 문제를 모두 고치려고 첫 조각을 붙잡아 두어, 열두 시간 동안 하나도 병합하지 못했습니다(holdout 87번).
+- **만드는 중인 코드는 GitHub의 컴퓨터 여러 대에서 나눠 시험합니다(Q619).** `trial-`로 시작하는 임시 브랜치에, 시험을 묶음마다 다른 컴퓨터에서 돌리는 워크플로를 함께 올립니다. PR에 올리기 전에 다른 OS의 결과까지 알 수 있고, 긴 시험이 짧은 시험을 막지 않습니다. macOS는 바로 받을 수 있는 Intel Mac에서 돌리고, 받기 어려운 Apple 칩의 Mac은 PR의 필수 검사에 남겨 둡니다(Q629). PR의 검사가 컴퓨터를 받은 뒤에 올립니다. 계정 하나가 한꺼번에 쓰는 컴퓨터는 스무 대쯤이라, 먼저 올리면 PR의 검사가 줄을 섭니다. 임시 브랜치는 병합하지 않고, 쓰고 나면 지웁니다. 메인테이너의 컴퓨터에서는 빌드와 짧은 시험, 시간을 재는 일만 합니다.
 - **PR을 연 뒤 버그를 찾으면** 같은 브랜치에 커밋을 더합니다. 이미 push한 커밋은 amend나 rebase로 다시 쓰지 않습니다. 다시 쓰면 올린 해시가 사라지고, 무엇이 바뀌었는지 따라가기 어렵습니다. 아직 push하지 않은 커밋은 고쳐도 됩니다.
 - **병합을 요청하기 전에 닫을 이슈의 완료 조건을 검수합니다.** 병합하면 `Closes #<번호>`로 이슈가 닫히지만, GitHub은 체크리스트를 체크하지 않아 조건을 다 채우지 않아도 이슈가 "완료"로 닫힙니다. 그래서 에이전트가 PR을 연 뒤 항목을 하나씩 확인하고, 확인한 항목만 근거(커밋 고정 파일 링크, 명령과 결과, 테스트 이름)를 붙여 체크합니다. 채우지 못한 항목이 있으면 그 PR에서 마저 하거나, 메인테이너와 정해 다른 이슈로 옮기고 회고 기록에 남깁니다. 그 전에는 병합을 요청하지 않습니다. 메인테이너는 체크리스트와 근거를 보고 병합을 정합니다.
 - **병합한 뒤 버그를 찾으면** 새 브랜치와 새 PR로 고칩니다. 병합한 PR은 다시 열지 않습니다.
