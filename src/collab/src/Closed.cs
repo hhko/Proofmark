@@ -83,11 +83,22 @@ internal static class Closed
     {
         var (space, outer, _, assembly) = Of(reader, parent);
         return assembly == "TUnit.Core" && tools.Contains(assembly)
-            && ((space, outer) is ("TUnit.Core", "SourceRegistrar" or "Sources" or "HookRegistrationIndices" or "PropertySourceRegistry") || space == "TUnit.Core.StaticProperties" || (space, called) is ("TUnit.Core", "get_Current" or "get_GlobalLogger") or ("TUnit.Core.Logging", "LogDebug"));
+            && (space, outer, called) switch
+            {
+                ("TUnit.Core", "SourceRegistrar", _) => called == "set_IsEnabled" || called.StartsWith("Register", StringComparison.Ordinal),
+                ("TUnit.Core", "Sources", _) => true,
+                ("TUnit.Core", "HookRegistrationIndices", _) => called.StartsWith("GetNext", StringComparison.Ordinal),
+                ("TUnit.Core", "PropertySourceRegistry", _) => called == "Register",
+                ("TUnit.Core.StaticProperties", "StaticPropertyRegistry", _) => called == "Register",
+                ("TUnit.Core.StaticProperties", "StaticPropertyMetadata", _) => called == ".ctor" || called.StartsWith("set_", StringComparison.Ordinal),
+                // 등록을 시작한다고 남기는 디버그 글
+                ("TUnit.Core", "GlobalContext", "get_Current" or "get_GlobalLogger") or ("TUnit.Core.Logging", "LoggingExtensions", "LogDebug") => true,
+                _ => false,
+            };
     }
 
-    /// <summary>등록의 인자를 만드는 .NET의 멤버: 형식을 가리키는 것과 대리자.</summary>
-    public static bool Names(MetadataReader reader, TypeReferenceHandle parent, string called, IReadOnlySet<string> tools)
+    /// <summary>등록의 인자를 만드는 .NET의 멤버: 형식을 가리키는 것과 대리자. 이름만 보므로, .NET의 어셈블리에 있는지는 부르는 쪽이 본다.</summary>
+    public static bool Names(MetadataReader reader, TypeReferenceHandle parent, string called)
     {
         var (space, outer, _, _) = Of(reader, parent);
         return (space, outer, called) is ("System", "Type", "GetTypeFromHandle" or "get_Assembly" or "get_TypeHandle") or ("System.Runtime.CompilerServices", "RuntimeHelpers", "RunClassConstructor")
