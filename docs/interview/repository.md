@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 저장소 운영
 
-결정 146개입니다. [색인으로](README.md)
+결정 147개입니다. [색인으로](README.md)
 
 <a name="q4"></a>
 ## Q4. AI 사용을 거부한 jqwik 소스 삭제
@@ -3544,7 +3544,7 @@
 
 **관계**
 
-- 이 결정을 참고한 것: [Q663](evidence.md#q663)
+- 이 결정을 참고한 것: [Q663](evidence.md#q663), [Q665](#q665)
 - 이슈와 PR: [#45](https://github.com/hhko/Proofmark/issues/45), [#288](https://github.com/hhko/Proofmark/issues/288)
 - 인용한 파일: [`AGENTS.md`](../../AGENTS.md), [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
@@ -3576,5 +3576,34 @@
 - 이 결정이 일부를 바꾼 것: [Q618](github.md#q618)
 - 이슈와 PR: [#45](https://github.com/hhko/Proofmark/issues/45), [#275](https://github.com/hhko/Proofmark/issues/275)
 - 인용한 파일: [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q665"></a>
+## Q665. 마일스톤을 나눌지는 시작할 때와 이틀 이어서 줄지 않을 때 정한다
+
+`지금 유효` · 2026-12-30 · 0.1.0 · 위임받아 에이전트가 정함(메인테이너가 언제 하는지 물었다. 메인 에이전트가 정했다.)
+
+**질문:** 마일스톤을 나눌지 언제, 무엇을 보고 정할까?
+
+**결정:** 마일스톤을 시작할 때 한 번 정한다. 그 뒤로는 날마다 첫 정시 보고에서 열린 이슈를 앞날과 견주고, 이틀 이어서 줄지 않으면 그 보고에서 에이전트가 까닭을 가려 제안한다. 나누기는 메인테이너가 정하고, 그때까지 새 이슈를 시작하지 않는다.
+
+**이유:** 날마다 세면 이 기록에서는 25일에 신호가 난다. 이틀이라는 수는 이 기록 하나로 정한 가설이라 닫을 때 다시 본다.
+
+**배경:** 목표가 크면 나눈다는 원칙에 언제 하는지가 없었다. v0.1.0의 열린 이슈는 24일 26개, 25일 28개, 29일 49개였고 30일에야 나눴다.
+
+**검토한 안**
+
+- **택함:** 시작할 때와 이틀 이어서 줄지 않을 때
+- **버림:** 정시마다 견준다
+  - 이유: 이슈는 하루에 몇 개만 닫혀 한 시간으로는 알 수 없다
+- **버림:** 메인테이너가 물을 때만
+  - 이유: 이번처럼 늦게 안다
+
+**관계**
+
+- 참고한 결정: [Q661](#q661), [Q663](evidence.md#q663)
+- 이슈와 PR: [#45](https://github.com/hhko/Proofmark/issues/45)
+- 인용한 파일: [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/how-we-work.md`](../../docs/how-we-work.md)
 
 [색인으로](README.md)

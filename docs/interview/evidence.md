@@ -4104,7 +4104,7 @@
 **관계**
 
 - 참고한 결정: [Q532](#q532), [Q658](#q658), [Q661](repository.md#q661)
-- 이 결정을 참고한 것: [Q664](release.md#q664)
+- 이 결정을 참고한 것: [Q664](release.md#q664), [Q665](repository.md#q665)
 - 이슈와 PR: [#45](https://github.com/hhko/Proofmark/issues/45), [#236](https://github.com/hhko/Proofmark/issues/236), [#279](https://github.com/hhko/Proofmark/issues/279), [#282](https://github.com/hhko/Proofmark/issues/282)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
