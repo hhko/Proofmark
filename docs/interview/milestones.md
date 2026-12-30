@@ -519,8 +519,11 @@
 - [Q674](evidence.md#q674) 순서와 시간이 보이는 property는 첫 마일스톤에서 고르지 않는다
 - [Q675](measurement.md#q675) 판정을 백 배 빠르게 한다
 - [Q676](mission.md#q676) 성능 목표는 기능 목표와 함께 이룬다
-- [Q677](repository.md#q677) 마일스톤의 숫자는 정할 것이 있을 때만 잰다
+- [Q677](repository.md#q677) 마일스톤의 숫자는 정할 것이 있을 때만 잰다 (일부 바뀜: [Q680](repository.md#q680))
 - [Q678](measurement.md#q678) 측정 기록은 커밋으로 식별하고 조건을 모두 적는다
+- [Q679](mission.md#q679) 시간은 설치한 proofmark를 바로 부른 때부터 센다
+- [Q680](repository.md#q680) 마일스톤의 숫자는 네 질문에 답하고 정한 일을 함께 적는다
+- [Q681](measurement.md#q681) 커밋마다 속도를 저절로 견주는 일은 v0.1.1에서 한다
 
 바뀌거나 거둔 결정:
 

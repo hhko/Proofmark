@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 실험과 측정
 
-결정 64개입니다. [색인으로](README.md)
+결정 65개입니다. [색인으로](README.md)
 
 <a name="q27"></a>
 ## Q27. 출시 기준 수치는 더 조사한 뒤 결정
@@ -1535,9 +1535,9 @@
 **관계**
 
 - 참고한 결정: [Q517](evidence.md#q517), [Q525](evidence.md#q525), [Q540](evidence.md#q540), [Q673](evidence.md#q673)
-- 이 결정을 참고한 것: [Q676](mission.md#q676), [Q678](#q678)
+- 이 결정을 참고한 것: [Q676](mission.md#q676), [Q678](#q678), [Q679](mission.md#q679)
 - 이슈와 PR: [#246](https://github.com/hhko/Proofmark/issues/246), [#345](https://github.com/hhko/Proofmark/issues/345)
-- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
 [색인으로](README.md)
 
@@ -1567,7 +1567,37 @@
 **관계**
 
 - 참고한 결정: [Q503](repository.md#q503), [Q651](repository.md#q651), [Q675](#q675), [Q676](mission.md#q676)
+- 이 결정을 참고한 것: [Q681](#q681)
 - 이슈와 PR: [#352](https://github.com/hhko/Proofmark/issues/352), [#356](https://github.com/hhko/Proofmark/issues/356)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q681"></a>
+## Q681. 커밋마다 속도를 저절로 견주는 일은 v0.1.1에서 한다
+
+`지금 유효` · 2026-12-31 · 0.1.0 · 위임받아 에이전트가 정함
+
+**질문:** 백 배를 채우는 동안 커밋마다 저절로 견주는 장치가 있어야 하는가?
+
+**결정:** #356을 v0.1.1로 옮긴다. 그때까지는 속도에 닿는 PR마다 #352의 도구로 앞뒤 커밋을 직접 재고, 출시할 커밋도 잰다.
+
+**이유:** 손으로 재도 백 배를 채웠는지 알 수 있다. 대가로, 속도와 관계없다고 본 PR이 느려지게 해도 다음 측정까지 모른다. v0.1.1을 시작할 때 만든다.
+
+**배경:** 커밋 id로 식별하는 기록과 앞뒤 커밋을 번갈아 재는 도구는 #352가 만든다. 그 도구를 PR마다 저절로 돌리는 일은 7시에 v0.1.0의 이슈로 만들었는데, 없으면 목표를 이루지 못하는지를 묻지 않았다.
+
+**검토한 안**
+
+- **택함:** v0.1.1로 옮기고 속도에 닿는 PR은 손으로 잰다
+- **버림:** v0.1.0에서 만든다
+  - 이유: 목표를 이루는 데 없어도 되고 켜기까지의 PR이 하나 는다
+- **버림:** 만들지 않는다
+  - 이유: 오래 개발하면 느려지는 것을 놓친다
+
+**관계**
+
+- 참고한 결정: [Q665](repository.md#q665), [Q678](#q678)
+- 이슈와 PR: [#356](https://github.com/hhko/Proofmark/issues/356), [#352](https://github.com/hhko/Proofmark/issues/352)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
 [색인으로](README.md)

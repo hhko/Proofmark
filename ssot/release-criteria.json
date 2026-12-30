@@ -1279,6 +1279,35 @@
       ]
     },
     {
+      "id": "flow.verdict-speed",
+      "category": "flow",
+      "promise": null,
+      "milestone": "0.1.0",
+      "question": "판정이 출발점보다 백 배 빠른가?",
+      "definition": "기준 앱마다 두 상황의 시간을 잰다: 바뀐 것 없이 다시 판정할 때와 제품의 메서드 하나를 고친 뒤 판정할 때. 시간은 설치한 proofmark를 바로 부른 때부터 답이 나올 때까지이고, GitHub의 Windows와 Ubuntu(4코어)에서 다섯 번 잰 가운뎃값이다. 출발점은 같은 상황에서 잰 main의 명령(b122887)과 시제품(569b347) 가운데 빠른 쪽이다. 판정이 하나라도 새 프로세스에서 얻은 것과 다르면 빨라도 실패다. 처음 실행과 CI의 시간은 함께 재어 적지만 이 기준에 넣지 않는다",
+      "definitionVersion": 1,
+      "instrument": "src/collab/benchmarks/speed",
+      "baseline": "main b122887과 시제품 569b347 가운데 빠른 쪽",
+      "subjectRequired": false,
+      "rule": "relative",
+      "threshold": "모든 기준 앱과 두 상황에서 time <= baseline / 100",
+      "status": "evidenced",
+      "sources": [
+        "roadmap.json 0.1.0 목표"
+      ],
+      "reviewWhen": null,
+      "cadence": "on_commit",
+      "history": [
+        {
+          "date": "2026-12-31",
+          "field": "status",
+          "from": "",
+          "to": "evidenced",
+          "reason": "메인테이너가 백 배를 v0.1.0의 목표로 정했다(Q675, Q676, Q679)"
+        }
+      ]
+    },
+    {
       "id": "flow.file-verdict",
       "category": "flow",
       "promise": null,
