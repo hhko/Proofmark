@@ -4,6 +4,10 @@ scope: product
 evidence: `feature:platform`
 ---
 
+<!-- 생성: refs render. 직접 고치지 마세요 -->
+> 본문의 마일스톤 번호는 수락 당시의 계획입니다. 지금 배정은 `ssot/roadmap.md`를 봅니다.
+<!-- /생성 -->
+
 # 마일스톤마다 NuGet과 GitHub 릴리스로 내기
 
 ## 배경

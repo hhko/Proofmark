@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 저장소 운영
 
-결정 146개입니다. [색인으로](README.md)
+결정 147개입니다. [색인으로](README.md)
 
 <a name="q4"></a>
 ## Q4. AI 사용을 거부한 jqwik 소스 삭제
@@ -3322,7 +3322,9 @@
 <a name="q500"></a>
 ## Q500. 공격과 고침의 되풀이를 끝내기
 
-`지금 유효` · 2026-12-20 · 0.1.0 · 메인테이너가 정함
+`일부 바뀜` · 2026-12-20 · 0.1.0 · 메인테이너가 정함
+
+> **일부를 바꾼 결정:** [Q665](#q665) 마일스톤의 원칙은 셋이다
 
 **질문:** 테스트와 구현, 리뷰의 되풀이를 어떻게 끝낼까?
 
@@ -3524,7 +3526,9 @@
 <a name="q661"></a>
 ## Q661. 새 일은 목표에 반드시 필요할 때만 받고, 계속 늘면 목표를 나눈다
 
-`지금 유효` · 2026-12-30 · 0.1.0 · 메인테이너가 정함(메인테이너가 더 본질적인 질문으로 고쳤다. 글은 메인 에이전트가 썼다.)
+`일부 바뀜` · 2026-12-30 · 0.1.0 · 메인테이너가 정함(메인테이너가 더 본질적인 질문으로 고쳤다. 글은 메인 에이전트가 썼다.)
+
+> **일부를 바꾼 결정:** [Q665](#q665) 마일스톤의 원칙은 셋이다
 
 **질문:** 일이 일을 만드는 되풀이를 무엇으로 막아야 할까?
 
@@ -3544,15 +3548,18 @@
 
 **관계**
 
+- 이 결정을 참고한 것: [Q663](evidence.md#q663)
 - 이슈와 PR: [#45](https://github.com/hhko/Proofmark/issues/45), [#288](https://github.com/hhko/Proofmark/issues/288)
-- 인용한 파일: [`AGENTS.md`](../../AGENTS.md), [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+- 인용한 파일: [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
 [색인으로](README.md)
 
 <a name="q662"></a>
 ## Q662. 0.1.0에 새로 받는 일은 틀린 증명과 사용자의 피해뿐이다
 
-`지금 유효` · 2026-12-30 · 0.1.0 · 위임받아 에이전트가 정함(메인테이너가 결정을 맡겼다. 메인 에이전트가 정했다.)
+`일부 바뀜` · 2026-12-30 · 0.1.0 · 위임받아 에이전트가 정함(메인테이너가 결정을 맡겼다. 메인 에이전트가 정했다.)
+
+> **일부를 바꾼 결정:** [Q665](#q665) 마일스톤의 원칙은 셋이다
 
 **질문:** 마일스톤을 하는 동안 새로 찾은 문제가 끝을 옮겨도 될까?
 
@@ -3574,6 +3581,36 @@
 
 - 이 결정이 일부를 바꾼 것: [Q618](github.md#q618)
 - 이슈와 PR: [#45](https://github.com/hhko/Proofmark/issues/45), [#275](https://github.com/hhko/Proofmark/issues/275)
-- 인용한 파일: [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q665"></a>
+## Q665. 마일스톤의 원칙은 셋이다
+
+`지금 유효` · 2026-12-30 · 0.1.0 · 메인테이너가 정함(메인테이너가 세 단계 검토를 시키고 판정대로 하라고 했다.)
+
+**질문:** 마일스톤이 커지지 않게 하고 진척을 바르게 말하려면 어떤 원칙이 필요할까?
+
+**결정:** 첫째, 새 일은 없으면 목표를 이루지 못할 때만 받고, 그것을 재현해 보인다. 그래도 남은 일이 늘면 목표를 나눈다. 둘째, 목표나 기준의 뜻을 바꾸는 PR은 새로 생기는 일과 지금 것으로 먼저 내는 안을 함께 보이고 메인테이너가 정한다. 셋째, 진척은 main의 실제 명령이 맞게 판정하는 사례의 수와 남은 PR의 목록으로 말한다. 맞는 property가 까닭과 함께 증명을 잃는 것은 지금 고칠 문제에 들지 않는다.
+
+**이유:** 메인 에이전트의 검토를 독립된 에이전트가 반박하고, 다른 에이전트가 판정했다. 열린 이슈가 이틀 줄지 않으면 나눈다는 안은 13일 가운데 6일에 울려 버렸다.
+
+**배경:** v0.1.0은 12월 23일에 증명의 뜻을 바꾼 뒤 이슈가 26개에서 49개로 늘었다. 그동안 더한 규칙 여덟 줄은 서로 어긋났다.
+
+**검토한 안**
+
+- **택함:** 원칙 셋으로 줄인다
+- **버림:** 이틀 이어서 줄지 않으면 나눈다
+  - 이유: 너무 자주 울리고, 이슈를 옮기기만 해도 꺼진다
+- **버림:** 닫힌 이슈와 체크한 조건의 수로 센다
+  - 이유: 꺼 둔 조각을 닫아도 오른다
+
+**관계**
+
+- 이 결정이 일부를 바꾼 것: [Q500](#q500), [Q661](#q661), [Q662](#q662)
+- 참고한 결정: [Q525](evidence.md#q525), [Q532](evidence.md#q532), [Q663](evidence.md#q663)
+- 이슈와 PR: [#45](https://github.com/hhko/Proofmark/issues/45), [#340](https://github.com/hhko/Proofmark/issues/340)
+- 인용한 파일: [`AGENTS.md`](../../AGENTS.md), [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
 [색인으로](README.md)
