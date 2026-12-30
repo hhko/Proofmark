@@ -65,6 +65,12 @@ You need no adapter for your test framework. We checked MSTest 4.5, xUnit v3 4.0
 
 Commit the record in `tests/Shop.Tests/.proofmark` with your tests. Without it, your CI reports the property as not proven.
 
+## Choose the number of cases
+
+A property checks 500 cases by default. When each case is slow, for example because it writes a file or waits on a timer, the run time grows in proportion to the number of cases. To run fewer cases in one property, pass `new PropertyOptions { Examples = 50 }` as the second argument of `Prop.Check` or `Prop.CheckAsync`.
+
+With fewer cases, Proofmark is more likely to miss a bug and still report the property as proven. In our benchmark of 13 properties that are known to be false, 100 cases missed the failure in 18.0% of runs and 500 cases in 3.2%.
+
 ## Learn more
 
 - Tutorial (in Korean): https://github.com/hhko/Proofmark/blob/main/tutorials/requirement-to-green/README.md

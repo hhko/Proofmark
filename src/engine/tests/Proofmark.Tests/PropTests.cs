@@ -10,6 +10,11 @@ namespace Proofmark.Tests;
 [TestClass]
 public sealed class PropTests
 {
+    /// <summary>
+    /// #202(Q531)가 정한 기본 사례 수. 테스트에서 이 값을 적는 곳은 여기 하나다. #226과 겹친 실행 시간을 잰 뒤 확정하므로, 값이 바뀌면 여기만 고친다.
+    /// </summary>
+    const int ChosenExamples = 500;
+
     static readonly Gen<int> Small = Gen.Int(0, 1_000_000);
 
     /// <summary>property 하나를 돌리며 사례마다 뽑은 값을 모은다.</summary>
@@ -110,6 +115,92 @@ public sealed class PropTests
     {
         Assert.HasCount(7, Drawn("Sample.A", new PropertyOptions { Examples = 7 }));
         Assert.HasCount(PropertyOptions.DefaultExamples, Drawn("Sample.A"));
+    }
+
+    /// <summary>
+    /// #202(Q531): 기본 사례 수는 <see cref="ChosenExamples"/>(500)이다. 100에서는 축소 과제의 18%, BST 과제의 23.5%를 놓쳤고, 놓친 버그는 증명됨으로 나온다.
+    /// 다른 설정만 준 옵션도 사례 수는 기본값이다.
+    /// </summary>
+    [TestMethod]
+    public void Default_number_of_cases_is_the_chosen_one()
+    {
+        // 상수를 바로 견주면 분석기가 컴파일 때 결과를 알아 경고를 오류로 낸다(MSTEST0025). 지역 변수로 받아 실행 때 견준다.
+        var declared = PropertyOptions.DefaultExamples;
+        Assert.AreEqual(ChosenExamples, declared);
+        Assert.AreEqual(ChosenExamples, new PropertyOptions().Examples);
+        Assert.AreEqual(ChosenExamples, new PropertyOptions { Seed = 3 }.Examples);
+        Assert.AreEqual(ChosenExamples, new PropertyOptions { Explore = true }.Examples);
+    }
+
+    /// <summary>
+    /// #202(Q531): 사례 수를 정하지 않은 property는 기본 수만큼 돈다. 상수가 아니라 본문이 불린 횟수로 센다. 상수만 바꾸고 실행이 다른 값을 쓰면
+    /// 여기서 걸린다. 옵션이 없을 때, 빈 옵션, seed나 탐색만 준 옵션을 모두 본다.
+    /// </summary>
+    [TestMethod]
+    [DataRow("none")]
+    [DataRow("empty")]
+    [DataRow("seed")]
+    [DataRow("explore")]
+    public void Property_without_a_case_count_runs_the_default_number_of_cases(string given)
+    {
+        PropertyOptions? options = given switch
+        {
+            "none" => null,
+            "empty" => new(),
+            "seed" => new() { Seed = 3 },
+            "explore" => new() { Explore = true },
+            _ => throw new ArgumentOutOfRangeException(nameof(given)),
+        };
+        var calls = 0;
+
+        Prop.Check($"Sample.DefaultCount.{given}", d =>
+        {
+            d.Draw(Small);
+            calls++;
+        }, options);
+
+        Assert.AreEqual(ChosenExamples, calls);
+    }
+
+    /// <summary>#202(Q531): async property도 같은 기본 사례 수를 쓴다.</summary>
+    [TestMethod]
+    public async Task Async_property_without_a_case_count_runs_the_default_number_of_cases()
+    {
+        var calls = 0;
+
+        await Prop.CheckAsync("Sample.DefaultCount.Async", async (d, _) =>
+        {
+            d.Draw(Small);
+            await Task.Yield();
+            Interlocked.Increment(ref calls);
+        });
+
+        Assert.AreEqual(ChosenExamples, calls);
+    }
+
+    /// <summary>
+    /// #202(Q531): 느린 property는 호출마다 <c>Examples</c>로 사례 수를 줄인다. 기본값보다 하나 적은 수, 흔히 줄일 수, 하나까지 본다.
+    /// 줄인 실행은 기본 실행의 앞부분과 같은 사례다. 줄이면 사례가 빠질 뿐 다른 사례를 돌지 않는다.
+    /// </summary>
+    [TestMethod]
+    [DataRow(ChosenExamples - 1)]
+    [DataRow(50)]
+    [DataRow(1)]
+    public void Examples_reduces_the_cases_of_one_call_to_a_prefix_of_the_default_run(int examples)
+    {
+        var full = Drawn("Sample.Reduced");
+        var reduced = Drawn("Sample.Reduced", new PropertyOptions { Examples = examples });
+
+        Assert.HasCount(ChosenExamples, full);
+        CollectionAssert.AreEqual(full.Take(examples).ToList(), reduced);
+    }
+
+    /// <summary>#202(Q531): 한 호출에서 줄여도 다음 호출의 기본값은 그대로다. 줄인 설정이 전역으로 남지 않는다.</summary>
+    [TestMethod]
+    public void Reducing_one_call_leaves_the_next_call_at_the_default()
+    {
+        Assert.HasCount(10, Drawn("Sample.Reduced", new PropertyOptions { Examples = 10 }));
+        Assert.HasCount(ChosenExamples, Drawn("Sample.Reduced"));
     }
 
     [TestMethod]
