@@ -104,6 +104,9 @@ internal static class Closed
         if (called == "GetHashCode" || (space == "System" && outer == "HashCode")) return hashes ? PropertyReach.None : PropertyReach.Varies;
         return (space, outer, called) switch
         {
+            // 기다렸다가 다시 보거나 오늘과 견주는 단언
+            ("NUnit.Framework.Constraints", "DelayedConstraint", _) or ("NUnit.Framework.Constraints", _, "After") => PropertyReach.Timed,
+            _ when space.StartsWith("TUnit.Assertions", StringComparison.Ordinal) && Clocks.Any(name => called.StartsWith(name, StringComparison.Ordinal)) => PropertyReach.Timed,
             ("System.Diagnostics", "Stopwatch" or "Activity" or "ActivitySource", _) => PropertyReach.Timed,
             ("System", "DateTime" or "DateTimeOffset", "get_Now" or "get_UtcNow" or "get_Today") => PropertyReach.Timed,
             ("System", "TimeProvider" or "GC" or "WeakReference" or "WeakReference`1" or "Progress`1", _) => PropertyReach.Timed,
@@ -124,7 +127,8 @@ internal static class Closed
             ("System.Threading", "Interlocked" or "Volatile" or "Lock" or "AsyncLocal`1" or "ThreadLocal`1" or "CancellationToken" or "LazyInitializer", _) => PropertyReach.None,
             ("System.Threading", "Monitor", "Enter" or "Exit") => PropertyReach.None,
             ("System.Threading.Tasks", "TaskCompletionSource" or "TaskCompletionSource`1", _) => PropertyReach.None,
-            ("System.Threading.Tasks", "Task" or "Task`1" or "ValueTask" or "ValueTask`1", "GetAwaiter" or "ConfigureAwait" or "FromResult" or "FromException" or "get_CompletedTask" or "get_Result" or "get_IsCompleted" or "get_IsCompletedSuccessfully" or "get_IsFaulted" or "get_Exception" or "AsTask" or "WhenAll" or ".ctor") => PropertyReach.None,
+            // 끝났는지 묻는 것(IsCompleted, IsFaulted, Exception)은 여기 없다: 늦게 끝나는 것만 알아채는 약한 property가 있다. await는 TaskAwaiter에게 묻는다.
+            ("System.Threading.Tasks", "Task" or "Task`1" or "ValueTask" or "ValueTask`1", "GetAwaiter" or "ConfigureAwait" or "FromResult" or "FromException" or "get_CompletedTask" or "get_Result" or "AsTask" or "WhenAll" or ".ctor") => PropertyReach.None,
             ("System.Threading" or "System.Threading.Tasks" or "System.Threading.Channels" or "System.Diagnostics.Metrics", _, _) => PropertyReach.Timed,
             ("System.Runtime.CompilerServices", "YieldAwaitable", _) => PropertyReach.Timed,
             ("System.Linq", "ParallelEnumerable" or "ParallelQuery" or "ParallelQuery`1", _) => PropertyReach.Timed,
@@ -139,6 +143,9 @@ internal static class Closed
             _ => PropertyReach.None,
         };
     }
+
+    /// <summary>시계를 보는 TUnit의 단언. 이름의 앞부분이다(1.96.0의 IL에서 확인).</summary>
+    static readonly string[] Clocks = ["CompletesWithin", "WaitsFor", "Eventually", "IsToday", "IsNotToday", "IsInFuture", "IsInPast"];
 
     /// <summary>
     /// 테스트가 기다리는 시간의 한도를 스스로 두는 데 쓸 수 있는 멤버인가(<see cref="PropertyReach.Limits"/>): 시계를 읽거나, 기다리는 부름에 시간의 길이를 넘긴다. 한도 없이 기다리는 것(인자 없는 Wait)과 일을 나눠
