@@ -184,7 +184,7 @@ internal static class StubShadow
             {
                 var place = Place(entry.Path);
                 Directory.CreateDirectory(Path.GetDirectoryName(place)!);
-                if (entry.Source is { } source) FolderCopy.Make(source, place);
+                if (entry.Source is { } source) Turn.Aside(() => FolderCopy.Make(source, place));
                 // 이 명령 전부터 있던 폴더다. 안의 것은 모두 구현 실행이 썼으므로 그때는 비어 있었다.
                 else if (Directory.Exists(entry.Path) && !DiskTrace.IsBorn(entry.Path)) Directory.CreateDirectory(place);
             }
@@ -598,7 +598,7 @@ internal static class StubShadow
             if (!Built.Add(view)) return;
             try
             {
-                Fill(view);
+                Turn.Aside(() => Fill(view));
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or System.ComponentModel.Win32Exception)
             {

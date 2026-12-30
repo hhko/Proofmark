@@ -102,11 +102,11 @@ internal static class Judge
         else Passes.Enqueue(new(run, ended, !Statics.IsBroken));
     }
 
-    /// <summary>이 차례를 마치고, 방금 돈 틀린 코드에서 나온 것을 모두 꺼낸다. 프레임워크가 버린 검사가 아직 돌면 끝나기를 기다린다. 그 사례는 <see cref="Endless.First"/>에 끊긴다.</summary>
+    /// <summary>이 차례를 마치고, 방금 돈 틀린 코드에서 나온 것을 모두 꺼낸다. 프레임워크가 버린 검사가 아직 돌면 끝나기를 기다린다. 그 사례는 제 한도에 끊긴다.</summary>
     public static (List<HeldFailure> Failures, List<HeldPass> Passes) Take()
     {
         Interlocked.Increment(ref round);
-        for (var left = Endless.First + TimeSpan.FromSeconds(1); left > TimeSpan.Zero && StubRun.Running.Length > 0; left -= Wait) Thread.Sleep(Wait);
+        for (var left = Endless.Given + TimeSpan.FromSeconds(1); left > TimeSpan.Zero && StubRun.Running.Length > 0; left -= Wait) Thread.Sleep(Wait);
         List<HeldFailure> failures = [.. Failures.Values.OrderBy(static one => one.Id, StringComparer.Ordinal)];
         Failures.Clear();
         List<HeldPass> passes = [];

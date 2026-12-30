@@ -9,6 +9,8 @@ namespace Proofmark.Cli;
 internal sealed class StubSession(string id, string results, string workspace, string? project, IReadOnlyCollection<string> left, TextWriter stderr)
 {
     readonly Lock gate = new();
+    readonly List<StubHost> low = [];
+    bool ended;
     int records, runs;
     TimeSpan making, starting, running;
 
@@ -31,6 +33,30 @@ internal sealed class StubSession(string id, string results, string workspace, s
             }
 
             return Path.Combine(workspace, (++records).ToString(CultureInfo.InvariantCulture));
+        }
+    }
+
+    /// <summary>사용자의 테스트가 도는 동안이면, 이 호스트가 남는 CPU만 쓰게 한다.</summary>
+    public void Lower(StubHost host)
+    {
+        lock (low)
+        {
+            if (ended) return;
+            host.IsLow = true;
+            low.Add(host);
+        }
+    }
+
+    /// <summary>
+    /// 사용자의 테스트가 끝났다. 낮춰 둔 호스트를 모두 함께 되돌린다. 하나씩 차례로 되돌리면, 아직 서는 중인 낮은 호스트를 기다리는 동안 다른 프로그램이 CPU를 먼저 받는다.
+    /// </summary>
+    public void TestsEnded()
+    {
+        lock (low)
+        {
+            ended = true;
+            foreach (var host in low) host.IsLow = false;
+            low.Clear();
         }
     }
 

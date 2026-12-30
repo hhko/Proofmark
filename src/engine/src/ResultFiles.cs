@@ -10,7 +10,7 @@ namespace Proofmark;
 /// 판단)와 다른 층이다(Q409). CodeHash는 생성기가 계산한 property의 코드 해시(결과 파일의 codeHash), Assertion은 실패가 단언으로 반증된 것인지다(<see cref="Refutations"/>).
 /// 같은 값으로 한 번 더 돌려 다시 실패한 것만 그렇게 적는다. NotReproduced는 다시 실패하지 않은 실패다(Q484). 그때만 결과 파일에 "reproduced": false를 적는다.
 /// Covers는 [Covers]가 표시한 요구사항 ID(결과 파일의 covers, 서수 순)이고 판정과 관계없이 싣는다.
-/// 나머지는 stub 실행의 것이고 뜻은 <see cref="ResultFormat.Compared"/>, <see cref="ResultFormat.Misfit"/>, <see cref="ResultFormat.Called"/>에 있다. Runs는 이 프로세스에서 이 property가 돈 수다.
+/// 나머지는 stub 실행의 것이고 뜻은 <see cref="ResultFormat.Compared"/>, <see cref="ResultFormat.Misfit"/>, <see cref="ResultFormat.Called"/>, <see cref="ResultFormat.Cases"/>에 있다. Runs는 이 프로세스에서 이 property가 돈 수다.
 /// Seen은 이 결과가 난 코드에서 본 것이고, 없으면 지금까지 본 것을 적는다.
 /// </summary>
 internal sealed record PropertyResult(
@@ -30,6 +30,7 @@ internal sealed record PropertyResult(
     int Runs = 1,
     string? Misfit = null,
     bool NotCalled = false,
+    int Cases = 0,
     Traces? Seen = null)
 {
     public const string Passed = "passed";
@@ -188,6 +189,7 @@ internal static class ResultFiles
         if (session is not null && result.Runs > 1) writer.WriteNumber(ResultFormat.Runs, result.Runs);
         if (result.Misfit is { } misfit) writer.WriteString(ResultFormat.Misfit, misfit);
         if (result.NotCalled) writer.WriteBoolean(ResultFormat.Called, false);
+        if (result.Cases > 0) writer.WriteNumber(ResultFormat.Cases, result.Cases);
         if (session is not null && result.Outcome != PropertyResult.Started) WriteSeen(writer, result.Id, result.Seen ?? StubRun.SeenBy(result.Id));
         if (result.Counterexample is { } values)
         {

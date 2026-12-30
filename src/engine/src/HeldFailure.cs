@@ -97,10 +97,22 @@ internal sealed class HeldFailure(PropertyRun run, PropertyFailedException throw
     public bool Counts => Holds && Seen.IsClean;
 
     /// <summary>틀린 코드에서 끝나지 않는다. 되풀이하면 그때마다 한도만큼 기다린다.</summary>
-    public bool IsEndless => thrown.InnerException is EndlessCaseException || Misfit == ResultFormat.Endless;
+    public bool IsEndless => IsCut || Misfit == ResultFormat.Endless;
 
-    /// <summary>되풀이하는 사례 하나의 한도. 끝나지 않아 끊은 것은 걸린 시간을 모르므로 끊을 때의 한도를 쓴다.</summary>
-    public TimeSpan Limit => thrown.InnerException is EndlessCaseException ? Endless.First : run.Took * 5 is var scaled && scaled > LeastLimit ? scaled : LeastLimit;
+    /// <summary>처음 돌 때 한도에 닿아 끊었는가. 본래 느린 것일 수도 있다.</summary>
+    public bool IsCut => thrown.InnerException is EndlessCaseException;
+
+    /// <summary>실패한 것이 아니라 통과하면서 너무 오래 걸려 끊었으면, 그때까지 통과한 사례의 수(<see cref="Endless.Enough"/>). 아니면 0이다.</summary>
+    public int Passes => thrown.InnerException is EndlessCaseException { Passed: var some } ? some : 0;
+
+    /// <summary>메모리를 너무 써서 끊었는가. 함께 돌던 것이 쓴 것일 수도 있다.</summary>
+    public bool IsFull => thrown.InnerException is EndlessCaseException { IsFull: true };
+
+    /// <summary>되풀이하는 사례 하나의 한도. 끊은 것은 원래 코드에서만 되풀이한다. 얼마나 걸리는지 거기서 처음 알게 되므로 넉넉히 기다린다.</summary>
+    public TimeSpan Limit => IsCut ? Endless.Longest : new[] { LeastLimit, run.Took * 5, Endless.LimitOf(null) }.Max();
+
+    /// <summary>원래 코드에서 되풀이한 사례가 끝까지 도는 데 걸린 시간 가운데 가장 긴 것.</summary>
+    public TimeSpan Pace { get; private set; }
 
     /// <summary>
     /// 이것을 끝낸 예외나, 이것이 깨운 정적 생성자를 끝낸 예외 안에 든, 막힌 일. 정적 생성자가 막히면 그 형식을 쓰는 것마다 같은 예외를 받는다. 막힌 일은 그때 돌던 것이 아니라 준비의 것으로 적으므로(<see cref="StubRun.Blocked"/>), 그것에 걸린
@@ -151,6 +163,13 @@ internal sealed class HeldFailure(PropertyRun run, PropertyFailedException throw
     public bool Awaits(Visit visit)
     {
         lock (gate) return expected is not null && visits.Contains(visit);
+    }
+
+    /// <summary>원래 코드에서 한 번 끝까지 돌았다.</summary>
+    public void Finish(TimeSpan took)
+    {
+        lock (gate)
+            if (took > Pace) Pace = took;
     }
 
     /// <summary>되풀이할 때가 끝났다. 아직 시작하지 않은 자리는 돌지 않는다.</summary>
@@ -236,7 +255,7 @@ internal sealed class HeldFailure(PropertyRun run, PropertyFailedException throw
         }
 
         var ended = !Holds && IsWaker ? result with { Exception = typeof(TypeInitializationException).FullName } : result;
-        var why = IsEndless ? ResultFormat.Endless : ended != result ? null : IsBroken ? ResultFormat.NotRenewed : IsRefuted ? Misfit : null;
+        var why = IsCut && Misfit is not null ? Misfit : IsEndless ? ResultFormat.Endless : ended != result ? null : IsBroken ? ResultFormat.NotRenewed : IsRefuted ? Misfit : null;
         run.Write(ended with { Assertion = Holds, Compared = Holds, Misfit = why, Runs = places, Seen = seen });
 
         void Lack(string? path)

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Proofmark.Choices;
 
 namespace Proofmark;
@@ -141,8 +142,8 @@ internal sealed class Visit(HeldFailure held, IReadOnlyList<Step> steps, bool st
             }
         }
 
-        // 원래 코드만 돈 상태다. 온 프로그램이 틀린 데서 실패한 것이 준비 때문이고, 사례 안의 틀린 답은 보지 않는 것인지 본다.
-        if (paired && steps.All(static s => s.Code == StepCode.Original)) await Expose().ConfigureAwait(false);
+        // 원래 코드만 돈 상태다. 온 프로그램이 틀린 데서 실패한 것이 준비 때문이고, 사례 안의 틀린 답은 보지 않는 것인지 본다. 틀린 코드에서 끝나지 않던 것은 여기서도 끝나지 않을 것이다.
+        if (paired && !held.IsCut && steps.All(static s => s.Code == StepCode.Original)) await Expose().ConfigureAwait(false);
         IsDone = true;
     }
 
@@ -168,6 +169,7 @@ internal sealed class Visit(HeldFailure held, IReadOnlyList<Step> steps, bool st
             else BodySwitch.Wear(sight, null, ResultFormat.WayOriginal, staged);
         }
 
+        var from = Stopwatch.GetTimestamp() - StubRun.WaitedBy(held.Id);
         var source = held.Run.FailedSource();
         Refutations.BeginCase();
         Drawer drawer = new(source, ChoiceSource.MainLane, []);
@@ -197,6 +199,7 @@ internal sealed class Visit(HeldFailure held, IReadOnlyList<Step> steps, bool st
         watch.Detach();
         error ??= rejoin?.Invoke();
         Refutations.EndCase();
+        if (code == StepCode.Original && error is not EndlessCaseException) held.Finish(Stopwatch.GetElapsedTime(from, Stopwatch.GetTimestamp() - StubRun.WaitedBy(held.Id)));
         return new(error is null && !watch.Started, !watch.Started && held.Run.FailedAgain(error, drawer, source), error is EndlessCaseException);
     }
 }

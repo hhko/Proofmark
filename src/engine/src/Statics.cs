@@ -13,7 +13,8 @@ namespace Proofmark;
 /// 앱의 정적 상태를 처음으로 되돌린다(#268, #277). 틀린 코드를 바꿀 때마다 새 상태에서 시작해야, 앞에서 받아 둔 답이 뒤의 결과를 정하지 않는다.
 /// CLI가 고쳐 쓴 정적 생성자가 시작과 끝을 알려 오므로(<see cref="ResultFormat.StaticKey"/>), 돈 적이 있는 것만 끝난 차례대로 다시 돌린다. 돈 적 없는 것까지 돌리면 앱이 하지 않던 일(서버에
 /// 접속하기)을 하고, 끝난 차례가 아니면 아직 새로 하지 않은 형식의 옛 답을 받아 둔다.
-/// 되돌리지 못한 상태가 있어도 틀리게 증명하지는 않는다. 준비가 틀리지 않은 데서 원래, 틀림, 원래의 차례로 이어 돌려 견주므로(<see cref="Repeats"/>), 남은 것이 정한 결과는 셋에서 같다. 증명을 잃을 뿐이다.
+/// 되돌리지 못한 상태는 틀린 증명으로 이어질 수 있다. 원래 코드로 견줄 때 받아 둔 답이 남으면, 앞의 답과 지금의 답이 같은지만 보는 약한 property가 그 뒤의 틀린 코드에서만 실패한다. 제네릭 메서드 안에서만 인자가 정해지는
+/// 형식(<see cref="ClosedIn"/>)과 앱이 만든 스레드의 필드(<see cref="ForgetThreads"/>)는 되돌리지 못한다.
 /// </summary>
 [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = StubRun.NotTrimmed)]
 [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = StubRun.NotTrimmed)]
@@ -141,12 +142,12 @@ internal static class Statics
         List<Type> again;
         lock (Gate)
         {
-            again = [.. Settled.Where(t => own.Contains(t.Assembly))];
+            again = [.. Settled.Where(t => own.Contains(t.Assembly) && !IsGenerated(t))];
             Settled.RemoveAll(again.Contains);
             broken = false;
         }
 
-        foreach (var type in own.SelectMany(static a => a.GetTypes().Concat(ClosedIn(a))))
+        foreach (var type in own.SelectMany(static a => TypesOf(a).Concat(ClosedIn(a))))
             if (!type.ContainsGenericParameters && type.TypeInitializer is null && type.Name is not ("<Module>" or ResultFormat.SwitchType) && !IsGenerated(type)) Clear(type);
         foreach (var type in again) Clear(type);
         // 정적 생성자가 여기에 담거나 여기서 읽을 수 있으므로 먼저 되돌린다.
@@ -169,8 +170,8 @@ internal static class Statics
     /// </summary>
     public static void Initialize(IEnumerable<Assembly> own)
     {
-        foreach (var method in own.SelectMany(static a => a.GetTypes()).Where(static t => !t.ContainsGenericParameters && !IsGenerated(t)).SelectMany(static t => t.GetMethods(Own))
-            .Where(static m => m.IsDefined(typeof(ModuleInitializerAttribute), false) && !IsGenerated(m)))
+        foreach (var method in own.SelectMany(TypesOf).Where(static t => !t.ContainsGenericParameters && !IsGenerated(t)).SelectMany(static t => t.GetMethods(Own))
+            .Where(static m => Has<ModuleInitializerAttribute>(m) == true && !IsGenerated(m)))
         {
             // 정적 생성자처럼 준비다. 견주는 때에는 원래 코드로 돈다.
             depth++;
@@ -188,9 +189,46 @@ internal static class Statics
         }
     }
 
-    /// <summary>생성기가 넣은 것에는 앱의 답이 없다. 프레임워크에 테스트를 등록하는 것(TUnit)을 다시 돌리면 같은 테스트가 거듭 등록된다.</summary>
-    static bool IsGenerated(MemberInfo member) => member.IsDefined(typeof(System.CodeDom.Compiler.GeneratedCodeAttribute), false)
-        || member.IsDefined(typeof(CompilerGeneratedAttribute), false) || member.IsDefined(typeof(ExcludeFromCodeCoverageAttribute), false);
+    /// <summary>
+    /// 이 어셈블리의 형식 가운데 불러올 수 있는 것. 앱과 패키지는 쓰지 않는 기능의 어셈블리를 두지 않기도 한다. 거기 있는 것을 물려받는 형식은 앱도 쓰지 못하고, 나머지는 잘 돈다.
+    /// </summary>
+    public static IEnumerable<Type> TypesOf(Assembly assembly)
+    {
+        try
+        {
+            return assembly.GetTypes();
+        }
+        catch (ReflectionTypeLoadException error)
+        {
+            return error.Types.OfType<Type>();
+        }
+    }
+
+    /// <summary>하나를 묻다가 던지면 그 하나만 모르는 것(null, 거짓)으로 둔다. 두지 않은 어셈블리의 형식이나 특성이 들어 있으면 .NET이 던진다(<see cref="TypesOf"/>).</summary>
+    public static T? Try<T>(Func<T?> ask)
+    {
+        try
+        {
+            return ask();
+        }
+        catch (Exception)
+        {
+            return default;
+        }
+    }
+
+    /// <summary>필드의 형식. 두지 않은 어셈블리의 것이면 null이다. 그런 필드에는 아무도 담지 못한다.</summary>
+    public static Type? TypeOf(FieldInfo field) => Try(() => field.FieldType);
+
+    /// <summary>이 표시가 붙어 있는가. 두지 않은 어셈블리의 특성과 함께 붙어 있으면 알 수 없어 null이다.</summary>
+    static bool? Has<T>(MemberInfo member) where T : Attribute => Try<bool?>(() => member.IsDefined(typeof(T), false));
+
+    /// <summary>
+    /// 도구가 만든 것인가. 거기에는 앱의 답이 없다. [ExcludeFromCodeCoverage]는 사용자도 붙이므로 도구의 표시로 보지 않는다.
+    /// 프레임워크에 테스트를 등록하는 것을 다시 돌리면 같은 테스트가 거듭 등록된다. 그 가운데 TUnit의 정적 생성자와 MSTest 소스 생성의 모듈 초기화는 도구의 표시 없이 나오므로 이름 공간으로 안다.
+    /// </summary>
+    static bool IsGenerated(MemberInfo member) => (member as Type ?? member.DeclaringType)?.Namespace is "TUnit.Generated" or "Microsoft.VisualStudio.TestPlatform.MSTestAdapter.PlatformServices.SourceGeneration.Generated.Aot"
+        || Has<System.CodeDom.Compiler.GeneratedCodeAttribute>(member) == true || Has<CompilerGeneratedAttribute>(member) == true;
 
     static void ForgetData()
     {
@@ -250,9 +288,9 @@ internal static class Statics
         {
             var handle = MetadataTokens.TypeSpecificationHandle(row);
             var signature = reader.GetBlobBytes(reader.GetTypeSpecification(handle).Signature);
-            // 0x15는 제네릭 인스턴스, 0x13과 0x1E는 열린 인자다. 다른 뜻의 바이트일 수도 있지만, 그러면 하나를 놓칠 뿐이다.
+            // 0x15는 제네릭 인스턴스, 0x13과 0x1E는 열린 인자다. 다른 뜻의 바이트일 수도 있고, 그러면 하나를 놓친다.
             if (signature[0] != 0x15 || signature.Contains((byte)0x13) || signature.Contains((byte)0x1E)) continue;
-            if (assembly.ManifestModule.ResolveType(MetadataTokens.GetToken(handle)) is { ContainsGenericParameters: false } type && (type.Assembly == assembly || BodySwitch.Products.Contains(type.Assembly))
+            if (Try(() => assembly.ManifestModule.ResolveType(MetadataTokens.GetToken(handle))) is { ContainsGenericParameters: false } type && (type.Assembly == assembly || BodySwitch.Products.Contains(type.Assembly))
                 && type.GetFields(Own).Length > 0) found.Add(type);
         }
 
@@ -266,9 +304,15 @@ internal static class Statics
             // readonly는 생성자가 다시 채운다. 런타임은 리플렉션으로 쓰는 것을 막는다.
             if (field.IsLiteral || field.IsInitOnly || (field.Attributes & FieldAttributes.HasFieldRVA) != 0) continue;
             Clear(field);
-            if (field.IsDefined(typeof(ThreadStaticAttribute), false)) PerThread.Add(field);
+            // 알 수 없으면 스레드마다 비운다. 보통의 필드라면 여러 번 비울 뿐이다.
+            if (Has<ThreadStaticAttribute>(field) != false) PerThread.Add(field);
         }
     }
 
-    static void Clear(FieldInfo field) => field.SetValue(null, field.FieldType.IsValueType ? Activator.CreateInstance(field.FieldType) : null);
+    /// <summary>값 형식이면 기본값이 담긴다. 태어날 때처럼 그 형식의 생성자는 부르지 않는다.</summary>
+    static void Clear(FieldInfo field)
+    {
+        // 함수 포인터에 null을 담으면 .NET이 두 번째부터 던진다.
+        if (TypeOf(field) is { } type) field.SetValue(null, type.IsFunctionPointer ? nint.Zero : null);
+    }
 }

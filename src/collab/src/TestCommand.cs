@@ -51,11 +51,13 @@ internal static class TestCommand
             var left = StubWorkspace.SweepAbandoned(stderr, project);
             stderr.Write($"proofmark: session {session}; results in {results}.\n");
             using var build = options.Built ? null : new ThisBuild(session);
-            using var runner = new StubRuns(new(session, results, workspace, project, left, stderr), build, options.TestArgs);
+            StubSession shared = new(session, results, workspace, project, left, stderr);
+            using var runner = new StubRuns(shared, build, options.TestArgs);
             using var hosts = new TestHosts(runner.Foresee);
             var clock = Stopwatch.StartNew();
             var testExit = DotnetTest(options, build, session, results, hosts.Pipe, stderr);
             var took = clock.Elapsed;
+            shared.TestsEnded();
             try
             {
                 var (ran, unknown) = hosts.Finish();

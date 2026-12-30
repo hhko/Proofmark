@@ -101,6 +101,29 @@ internal static class Closed
         };
     }
 
+    /// <summary>
+    /// 테스트가 기다리는 시간의 한도를 스스로 두는 데 쓸 수 있는 멤버인가(<see cref="PropertyReach.Limits"/>): 시계를 읽거나, 기다리는 부름에 시간의 길이를 넘긴다. 한도 없이 기다리는 것(인자 없는 Wait)과 일을 나눠
+    /// 띄우는 것(Task.Run)은 아니다. 애매하면 그렇다고 본다: 아니라고 보면 제 한도까지 기다린 뒤 단언하는 맞는 property를 그 전에 끊고, 그렇다고 보면 끝나지 않는 것에 몇 초를 더 쓸 뿐이다.
+    /// </summary>
+    public static bool Limits(MetadataReader reader, MemberReference member, TypeReferenceHandle parent)
+    {
+        if (member.GetKind() != MemberReferenceKind.Method) return false;
+        var (space, outer, _, _) = Of(reader, parent);
+        var called = reader.GetString(member.Name);
+        return (space, outer) switch
+        {
+            ("System.Diagnostics", "Stopwatch") or ("System", "TimeProvider") or ("System.Timers", _) => true,
+            // TimeSpan이나 DateTime으로 셈만 하는 것은 기다리지 않는다.
+            ("System", _) => called is "get_Now" or "get_UtcNow" or "get_Today" or "get_TickCount" or "get_TickCount64",
+            // 만드는 것은 때를 알리는 것만이다. 나머지의 수는 자리의 수나 스택의 크기다.
+            ("System.Threading", _) when called == ".ctor" => outer is "CancellationTokenSource" or "Timer" or "PeriodicTimer" && Definitions.TakesTime(member, counts: true),
+            _ => Definitions.TakesTime(member, counts: Waits.Any(word => called.Contains(word, StringComparison.Ordinal))),
+        };
+    }
+
+    /// <summary>이 말이 이름에 든 메서드가 받는 수는 기다리는 시간이다.</summary>
+    static readonly string[] Waits = ["Wait", "TryEnter", "Join", "Sleep", "Delay", "Spin", "Change", "CancelAfter", "Acquire", "Timeout", "Poll", "Select", "After", "Within", "Retry", "Eventually"];
+
     /// <summary>시각이나 시간의 길이를 주고받으면 시계가 되는 .NET의 형식인가: 파일의 시각, 프로세스를 기다리는 시간, 연결의 제한 시간. DateTime 자신처럼 계산만 하는 것은 아니다.</summary>
     public static bool TellsTime(MetadataReader reader, TypeReferenceHandle parent) => Of(reader, parent).Space is var space && (space is "System.IO" or "System.Diagnostics" || space.StartsWith("System.Net", StringComparison.Ordinal));
 

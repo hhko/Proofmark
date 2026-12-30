@@ -57,7 +57,7 @@ internal sealed class ClosedCode : IDisposable
     /// <summary>본 것마다 곧장 가리키는 것과, 거기서 곧장 쓰는 것 가운데 시간이거나 실행마다 달라지거나(<see cref="Closed.Varies"/>) 함께 쓰는 것(<see cref="SharedFields"/>).</summary>
     readonly Dictionary<Node, (List<Node> Next, PropertyReach Kinds)> seen = [];
 
-    readonly Dictionary<Node, (List<Node> Next, bool Timed)> looked = [];
+    readonly Dictionary<Node, (List<Node> Next, PropertyReach Times)> looked = [];
     readonly Dictionary<(Code, TypeReferenceHandle), Node?> resolved = [];
     readonly Dictionary<(Code, int, bool, Scan), PropertyReach> kindsAt = [];
     readonly Dictionary<(Code, int), bool> sharedAt = [];
@@ -211,7 +211,7 @@ internal sealed class ClosedCode : IDisposable
         var direct = IsPlain(code, type, test) ? PropertyReach.Direct : PropertyReach.None;
         if (Walk(new(code, test)) is null && Walk(new(code, type)) is null) return direct | PropertyReach.Closed | KindsOf(new(code, test), new(code, type));
         // 닫히지 않은 것은 어디에 닿는지 다 알지 못하므로 늘 실행마다 달라질 수 있고, 이웃과 함께 쓰는 것이 있을 수 있다.
-        return direct | PropertyReach.Varies | PropertyReach.Shares | (IsTimed(new(code, test), new(code, type)) ? PropertyReach.Timed : PropertyReach.None);
+        return direct | PropertyReach.Varies | PropertyReach.Shares | TimesOf(new(code, test), new(code, type));
     }
 
     /// <summary>닫힌 property가 닿는 것 가운데 실행마다 달라지거나 함께 쓰는 것. 시간은 제품이 아닌 코드가 볼 수 있을 때만 보는 것이고, 제품만 보면 실행마다 달라질 뿐이다.</summary>
@@ -220,19 +220,33 @@ internal sealed class ClosedCode : IDisposable
         var kinds = PropertyReach.None;
         foreach (var node in Reached(roots, node => seen[node].Next))
         {
-            var one = seen[node].Kinds;
-            if (one.HasFlag(PropertyReach.Timed)) one = (one | PropertyReach.Varies) & ~(products.Contains(node.Code.Name) ? PropertyReach.Timed : PropertyReach.None);
-            kinds |= one;
+            var one = seen[node].Kinds & ~PropertyReach.Limits;
+            if (one.HasFlag(PropertyReach.Timed)) one |= PropertyReach.Varies;
+            kinds |= products.Contains(node.Code.Name) ? one & ~PropertyReach.Timed : one;
         }
 
-        return kinds;
+        return kinds | LimitsOf(roots, node => products.Contains(node.Code.Name) ? PropertyReach.None : seen[node].Kinds, node => seen[node].Next);
     }
 
+    /// <summary>제 한도를 둘 수 있는가. 모듈 초기화는 앱이 뜰 때 한 번 돌 뿐이고 사례가 기다리는 시간을 정하지 않으므로 거기서부터는 보지 않는다.</summary>
+    static PropertyReach LimitsOf(Node[] roots, Func<Node, PropertyReach> kinds, Func<Node, List<Node>> next) =>
+        Reached(roots, node => node.Handle == (EntityHandle)MetadataTokens.TypeDefinitionHandle(1) ? [] : next(node)).Any(node => kinds(node).HasFlag(PropertyReach.Limits)) ? PropertyReach.Limits : PropertyReach.None;
+
     /// <summary>
-    /// 닫히지 않은 property의 테스트 쪽 코드가 시간을 알 수 있는가: .NET의 시계나 스레드나 네이티브를 쓰거나, 패키지에 시간의 길이나 시각을 넘기거나 받는다. 제품과 패키지의 본문은 보지 않는다. 드라이버가 안에서
+    /// 닫히지 않은 property의 테스트 쪽 코드가 시간을 알 수 있는가, 제 한도를 둘 수 있는가: .NET의 시계나 스레드나 네이티브를 쓰거나, 패키지에 시간의 길이나 시각을 넘기거나 받는다. 제품과 패키지의 본문은 보지 않는다. 드라이버가 안에서
     /// 시계를 쓴다고 그것을 쓰는 테스트가 시간을 아는 것은 아니다.
     /// </summary>
-    bool IsTimed(params Node[] roots) => Reached(roots, node => IsOwn(node.Code) ? InOwn(node).Next : []).Any(node => IsOwn(node.Code) && InOwn(node).Timed);
+    PropertyReach TimesOf(params Node[] roots)
+    {
+        return Reached(roots, Next).Any(node => Kinds(node).HasFlag(PropertyReach.Timed)) ? PropertyReach.Timed | LimitsOf(roots, Kinds, Next) : LimitsOf(roots, Kinds, Next);
+
+        List<Node> Next(Node node) => IsOwn(node.Code) ? InOwn(node).Next : [];
+
+        PropertyReach Kinds(Node node) => IsOwn(node.Code) ? InOwn(node).Times : PropertyReach.None;
+    }
+
+    /// <summary>시간을 두고 말하는 것 둘.</summary>
+    const PropertyReach Times = PropertyReach.Timed | PropertyReach.Limits;
 
     static IEnumerable<Node> Reached(Node[] roots, Func<Node, List<Node>> next)
     {
@@ -245,12 +259,12 @@ internal sealed class ClosedCode : IDisposable
         }
     }
 
-    (List<Node> Next, bool Timed) InOwn(Node node)
+    (List<Node> Next, PropertyReach Times) InOwn(Node node)
     {
         if (looked.TryGetValue(node, out var before)) return before;
         List<Node> next = [];
         Look(node, next, Scan.Own, out var kinds);
-        return looked[node] = (next, kinds.HasFlag(PropertyReach.Timed));
+        return looked[node] = (next, kinds & Times);
     }
 
     /// <summary>테스트 쪽의 코드인가: 테스트 앱이나, 제품이 아닌 프로젝트나, property가 있는 어셈블리.</summary>
@@ -626,8 +640,8 @@ internal sealed class ClosedCode : IDisposable
         {
             // 대리자의 Invoke처럼 런타임이 채우는 것.
             if (method.RelativeVirtualAddress == 0 && (method.ImplAttributes & MethodImplAttributes.CodeTypeMask) == MethodImplAttributes.Runtime) return null;
-            // 네이티브 코드로는 무엇이든 알 수 있다. 시간도 그렇다.
-            kinds = PropertyReach.Timed;
+            // 네이티브 코드로는 무엇이든 알 수 있다. 시간도 그렇고, 제 한도까지 기다릴 수도 있다.
+            kinds = Times;
             return "has no IL body" + Here();
         }
 
@@ -713,6 +727,8 @@ internal sealed class ClosedCode : IDisposable
             if (found is null) kind = Closed.Varies(reader, member, (TypeReferenceHandle)parent, hashes);
             // 닫힌 코드에서는 패키지의 본문까지 따라가 보므로 시계를 직접 만난다.
             if (kind == PropertyReach.None && scan == Scan.Own && (found is { } other ? !IsOwn(other.Code) && !products.Contains(other.Code.Name) : Closed.TellsTime(reader, (TypeReferenceHandle)parent)) && HasTime(reader, member)) kind = PropertyReach.Timed;
+            // 우리가 보는 코드(제품, 다른 프로젝트, 닫힌 코드의 패키지)에 넘긴 것은 그 본문이 말한다.
+            if (found is not { } followed || (scan == Scan.Own && !IsOwn(followed.Code) && !products.Contains(followed.Code.Name))) kind |= Closed.Limits(reader, member, (TypeReferenceHandle)parent) ? PropertyReach.Limits : PropertyReach.None;
         }
 
         return kindsAt[(code, token, hashes, scan)] = kind;

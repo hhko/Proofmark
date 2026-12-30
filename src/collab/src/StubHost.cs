@@ -136,21 +136,7 @@ internal sealed class StubHost : IDisposable
     }
 
     /// <summary>가장 많이 쓴 메모리. 끝났으면 0이다.</summary>
-    public long Size
-    {
-        get
-        {
-            try
-            {
-                process.Refresh();
-                return process.PeakWorkingSet64;
-            }
-            catch (InvalidOperationException)
-            {
-                return 0;
-            }
-        }
-    }
+    public long Size => Neighbours.PeakOf(process);
 
     /// <summary>복제에 주는 시간. 서버의 잠금에 걸려 끝나지 않는 것을 끊으려는 것이고, 큰 DB를 더 기다릴지는 재 본 적이 없다. 가설이다.</summary>
     static readonly TimeSpan MostPaused = TimeSpan.FromMinutes(10);

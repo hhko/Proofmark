@@ -26,12 +26,13 @@ internal sealed record LibraryUse(string Assembly, string Variant, Guid? Run, IR
 /// 그 이름이고(#226), 그런 결과는 구현의 판정에 들지 않는다. Leftover는 그 stub 실행이 본, 앞 실행이 디스크에 남긴 것의 경로다. Faults는 이 property가 도는 동안 런타임이 코드를
 /// 불러오거나 컴파일하지 못해 던진 예외의 형식이고 구현 실행에도 있을 수 있다. Changed는 CLI가 적는다: stub 실행이 도는 동안 바뀐 실행 파일이다.
 /// Compared는 stub 실행의 실패를 원래 코드와 견주어 틀린 답 때문이라고 가렸는지이고, 가리지 못했으면 Misfit이 그 까닭이다(<see cref="ResultFormat.Misfit"/>). Runs는 한 프로세스에서 이 property가
-/// 불린 수다(되풀이 특성, 인자가 있는 테스트 클래스). NotCalled는 stub에서 통과했지만 제품의 바뀐 메서드를 부르지 않은 것이다.
+/// 불린 수다(되풀이 특성, 인자가 있는 테스트 클래스). NotCalled는 stub에서 통과했지만 제품의 바뀐 메서드를 부르지 않은 것이다. Cases는 stub에서 오래 걸려 여기까지만 본 사례의 수이고, 끝까지 보았으면 0이다.
 /// </summary>
 internal sealed record PropertyOutcome(
     string Id, Guid Build, Guid Run, string Outcome, IReadOnlyList<string>? Counterexample, string? Exception, string? Replay, string? Signature, bool Stale, string? Seed,
     string? CodeHash, bool Assertion, bool NotReproduced, IReadOnlyList<string>? Covers, string? Session, string? Stub = null, string? Leftover = null, IReadOnlyList<string>? Faults = null,
-    string? Blocked = null, string? Allow = null, IReadOnlyList<string>? Reached = null, string? Changed = null, bool Compared = false, int Runs = 1, string? Misfit = null, bool NotCalled = false);
+    string? Blocked = null, string? Allow = null, IReadOnlyList<string>? Reached = null, string? Changed = null, bool Compared = false, int Runs = 1, string? Misfit = null, bool NotCalled = false,
+    int Cases = 0);
 
 /// <summary>결과 폴더에서 읽은 세션 하나.</summary>
 /// <param name="Problems">비지 않으면 증거를 믿을 수 없다.</param>
@@ -223,13 +224,16 @@ internal static class Report
                     + "Run proofmark test again. If it happens every time, a test changes that file.",
                 StubEnd.Unlike => "it did not pass with your own code either, when it ran where stubs run. That is a copy of the build output, with the app's startup hooks moved into it and without profilers and diagnostic tools, and the property runs there several times in one process. "
                     + "So a failure there says nothing about the stub. Make the property independent of where it runs and of what its earlier runs left.",
-                StubEnd.Passed => $"it passed there. {Wrong(stub.Stub)} Strengthen the property with an assertion that this wrong answer breaks, or draw inputs whose right answer is different.",
+                StubEnd.Passed => (stub.Cases == 0 ? "it passed there." : string.Create(CultureInfo.InvariantCulture, $"the first {stub.Cases} cases passed there, and they took so long that Proofmark ran no more of them."))
+                    + $" {Wrong(stub.Stub)} Strengthen the property with an assertion that this wrong answer breaks, or draw inputs whose right answer is different."
+                    + (stub.Cases == 0 ? "" : " If each case waits for its own time limit there, a shorter limit lets Proofmark run them all."),
                 StubEnd.NotCalled => "it passed there without calling any product method that the stub changes, so it says nothing about the product. Constructors, constants and auto-properties stay as they are. Call the product in the property and assert on what it returns.",
                 StubEnd.OnlyTime => "it failed there only because the wrong code takes a different time than yours. With the wrong answers and the time of your own code it passed. Assert on the answer, and check the time in another test.",
                 StubEnd.Threw => $"it ended with {stub.Exception ?? "an exception"} before an assertion refuted it, and an exception is not a rejection. "
                     + "Assert on what the product returned before the property uses it (for example, that it is not null, or that a list has the expected count before you index it).",
                 StubEnd.NotRepeated => "it failed once and did not fail again on the same values. Draw the clock, random source or shared state that the result depends on, or pass it in.",
-                StubEnd.Endless => "a case there did not end, or used too much memory, because a loop waits for a value that the wrong code never returns. Give that loop its own bound, so that the property reaches its assertion.",
+                StubEnd.Endless => "a case there did not end in time, or used too much memory. Usually a loop or a wait goes on until the product returns a value that the wrong code never returns. "
+                    + "Give it its own time limit, so that the property reaches its assertion. Proofmark waits for a limit of up to 10 seconds, and a short one keeps proofmark test fast.",
                 StubEnd.Crashed => "the test host died there while this property ran, or had to be stopped (a stack overflow, a crash, or a loop that never ends), so the other properties ran again without it. Give recursion and loops that depend on the product their own bound.",
                 StubEnd.NotCompared => "it failed there, but Proofmark could not see that the wrong answer is the reason. For that it runs the property again on your own code and on the stub in turn. The test framework did not run it again, or its state could not be made new, "
                     + "or another test or setup code stopped halfway on the wrong code. Give the property its own setup and no time limit of the test framework.",
@@ -372,7 +376,8 @@ internal static class Report
             OptionalString(root, "codeHash"), Flag(root, "assertion"), root.TryGetProperty("reproduced", out _) && !Flag(root, "reproduced"), OptionalStrings(root, "covers"), OptionalString(root, "session"),
             OptionalString(root, "stub"), OptionalString(root, "leftover"), OptionalStrings(root, "faults"), OptionalString(root, "blocked"), OptionalString(root, "allow"), OptionalStrings(root, "reached"), OptionalString(root, "changed"),
             Flag(root, ResultFormat.Compared), root.TryGetProperty(ResultFormat.Runs, out _) ? Member(root, ResultFormat.Runs, JsonValueKind.Number).GetInt32() : 1, OptionalString(root, ResultFormat.Misfit),
-            root.TryGetProperty(ResultFormat.Called, out _) && !Flag(root, ResultFormat.Called));
+            root.TryGetProperty(ResultFormat.Called, out _) && !Flag(root, ResultFormat.Called),
+            root.TryGetProperty(ResultFormat.Cases, out _) ? Member(root, ResultFormat.Cases, JsonValueKind.Number).GetInt32() : 0);
     }
 
     static (string Session, StubDeclaration Declaration) ReadStubs(JsonElement root)

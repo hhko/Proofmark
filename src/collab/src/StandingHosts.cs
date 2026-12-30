@@ -267,7 +267,7 @@ internal sealed class StandingHosts : IDisposable
             {
                 var waiting = Enumerable.Range(0, runs.Length).Where(stub => stub > turn && runs[stub] is not null).ToList();
                 if (waiting.Count == 0) return;
-                if (Neighbours.Free() >= Math.Max(SizeOf(original), runs.Max(static run => run?.Size ?? 0))) continue;
+                if (Neighbours.Free() >= Math.Max(Neighbours.PeakOf(original), runs.Max(static run => run?.Size ?? 0))) continue;
                 isShort = true;
                 foreach (var stub in waiting)
                 {
@@ -303,20 +303,6 @@ internal sealed class StandingHosts : IDisposable
         }
 
         return found;
-    }
-
-    static long SizeOf(Process? process)
-    {
-        try
-        {
-            process?.Refresh();
-            return process?.PeakWorkingSet64 ?? 0;
-        }
-        catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception)
-        {
-            // 끝났다.
-            return 0;
-        }
     }
 
     public void Dispose()

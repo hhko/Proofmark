@@ -95,7 +95,7 @@ internal sealed class HostRun : IDisposable
             HostRun run = new(session, app, seat, record, start.Info, pipe) { IsNarrow = start.IsNarrow };
             try
             {
-                if (isLow) run.host.IsLow = true;
+                if (isLow) session.Lower(run.host);
                 if (run.host.Release(run.Variables(places, plan with { Filter = start.Filter }, pipe, temporary), StandLimit)) return run;
                 throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture, $"the test host of {app.Host.App} did not start in {StandLimit.TotalSeconds:F0} s.{EndOf(run.host.Output)}"));
             }

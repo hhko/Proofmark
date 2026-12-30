@@ -108,8 +108,9 @@ internal sealed class Evidence
 
     StubResult Result(IdList build, string id, string stub)
     {
-        var (end, exception, leftover) = EndOf(build.Build, id, stubRuns[(build.Build, id, stub)]);
-        return new(stub, build.Variant, end, exception, leftover);
+        var rows = stubRuns[(build.Build, id, stub)];
+        var (end, exception, leftover) = EndOf(build.Build, id, rows);
+        return new(stub, build.Variant, end, exception, leftover, end == StubEnd.Passed ? rows.Max(static row => row.Cases) : 0);
     }
 
     /// <summary>
@@ -238,5 +239,8 @@ internal enum StubEnd
     Rejected,
 }
 
-/// <summary>빌드 하나의 property가 stub 하나에서 끝난 모습. Variant는 그 빌드의 표지, Exception은 stub 실행이 적은 예외 형식, Leftover는 그 실행이 본 앞 실행의 흔적이나 막힌 일이나 바뀐 파일이다.</summary>
-internal sealed record StubResult(string Stub, string? Variant, StubEnd End, string? Exception, string? Leftover = null);
+/// <summary>
+/// 빌드 하나의 property가 stub 하나에서 끝난 모습. Variant는 그 빌드의 표지, Exception은 stub 실행이 적은 예외 형식, Leftover는 그 실행이 본 앞 실행의 흔적이나 막힌 일이나 바뀐 파일이다. Cases는 통과했지만 오래 걸려 여기까지만 본
+/// 사례의 수이고, 끝까지 보았으면 0이다.
+/// </summary>
+internal sealed record StubResult(string Stub, string? Variant, StubEnd End, string? Exception, string? Leftover = null, int Cases = 0);

@@ -27,6 +27,9 @@ internal enum PropertyReach
 
     /// <summary>바뀔 수 있는 정적 상태에 닿는다. 다른 property와 나란히 돌면 서로를 볼 수 있다.</summary>
     Shares = 16,
+
+    /// <summary>테스트 코드가 기다리는 시간의 한도를 스스로 둘 수 있다: 시계를 읽거나 시간의 길이를 넘긴다. 틀린 코드에서는 그 한도까지 기다린 뒤에야 단언에 닿는다.</summary>
+    Limits = 32,
 }
 
 /// <summary>제품 어셈블리 하나의 메서드 수와, 값이 아니라 물건(서비스 모음, DB 문맥, 호스트)을 돌려주는 메서드들, 가진 것을 놓는 메서드들(파일을 닫기, 서버를 멈추기). 메서드는 MethodDef의 행 번호다.</summary>
@@ -61,9 +64,9 @@ internal sealed record StubPlan(
         .ToDictionary(static g => g.Key, static g => g.First().Reach, StringComparer.Ordinal);
 
     /// <summary>
-    /// 그 property의 코드가 닿을 수 있는 것. CLI가 알아보지 못한 것은 시간을 볼 수 있고, 실행마다 달라지고, 남과 함께 쓰는 것으로 본다. 그 반대로 보면 시간만 보는 약한 property가 증명된다.
+    /// 그 property의 코드가 닿을 수 있는 것. CLI가 알아보지 못한 것은 시간을 볼 수 있고, 제 한도까지 기다리고, 실행마다 달라지고, 남과 함께 쓰는 것으로 본다. 그 반대로 보면 시간만 보는 약한 property가 증명된다.
     /// </summary>
-    public PropertyReach ReachOf(string id) => reaches.GetValueOrDefault(id, PropertyReach.Timed | PropertyReach.Varies | PropertyReach.Shares);
+    public PropertyReach ReachOf(string id) => reaches.GetValueOrDefault(id, PropertyReach.Timed | PropertyReach.Limits | PropertyReach.Varies | PropertyReach.Shares);
 #endif
 
     public static StubPlan Read(ReadOnlyMemory<byte> json)

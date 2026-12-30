@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 
 namespace Proofmark.Cli;
 
@@ -25,6 +26,8 @@ internal sealed record HostStart(ProcessStartInfo Info, TestFilter? Filter, bool
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            // 엔진은 멈춘 까닭을 UTF-8로 적는다. 정하지 않으면 콘솔의 코드 페이지로 읽는다.
+            StandardErrorEncoding = Encoding.UTF8,
             RedirectStandardInput = true,
             WorkingDirectory = InCopy(host.Directory, host.Folder, folder),
         };

@@ -1,7 +1,10 @@
+using System.Diagnostics;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
+using Microsoft.Win32.SafeHandles;
 
 namespace Proofmark.Cli;
 
@@ -59,5 +62,37 @@ internal static partial class Neighbours
         GC.Collect(0, GCCollectionMode.Forced, blocking: true);
         var now = GC.GetGCMemoryInfo(GCKind.Any);
         return now.TotalAvailableMemoryBytes - now.MemoryLoadBytes;
+    }
+
+    /// <summary>
+    /// 프로세스 하나가 가장 많이 쓴 메모리. 끝났으면 0이다. Windows의 .NET은 이것을 물을 때마다 컴퓨터의 모든 프로세스를 훑는다. 그래서 그 프로세스에만 묻는다.
+    /// </summary>
+    public static long PeakOf(Process? process)
+    {
+        try
+        {
+            if (process is null || process.HasExited) return 0;
+            if (OperatingSystem.IsWindows()) return GetMemory(process.SafeHandle, out var used, Marshal.SizeOf<MemoryCounters>()) ? (long)used.PeakWorkingSetSize : 0;
+            process.Refresh();
+            return process.PeakWorkingSet64;
+        }
+        catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            // 그 사이에 끝났다.
+            return 0;
+        }
+    }
+
+    [DllImport("kernel32", EntryPoint = "K32GetProcessMemoryInfo", ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    static extern bool GetMemory(SafeProcessHandle process, out MemoryCounters counters, int size);
+
+    [StructLayout(LayoutKind.Sequential)]
+    readonly struct MemoryCounters
+    {
+        readonly uint size, faults;
+        public readonly nuint PeakWorkingSetSize;
+        readonly nuint workingSet, peakPaged, paged, peakNonPaged, nonPaged, pageFile, peakPageFile;
     }
 }

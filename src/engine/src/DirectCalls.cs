@@ -12,6 +12,7 @@ namespace Proofmark;
 [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = StubRun.NotTrimmed)]
 [UnconditionalSuppressMessage("Trimming", "IL2059", Justification = StubRun.NotTrimmed)]
 [UnconditionalSuppressMessage("Trimming", "IL2072", Justification = StubRun.NotTrimmed)]
+[UnconditionalSuppressMessage("Trimming", "IL2075", Justification = StubRun.NotTrimmed)]
 [UnconditionalSuppressMessage("SingleFile", "IL3000", Justification = StubRun.NotTrimmed)]
 internal static class DirectCalls
 {
@@ -45,13 +46,22 @@ internal static class DirectCalls
     {
         try
         {
-            if (method.Invoke(method.IsStatic ? null : Activator.CreateInstance(method.DeclaringType!), null) is Task task) task.GetAwaiter().GetResult();
+            TaskOf(method.Invoke(method.IsStatic ? null : Activator.CreateInstance(method.DeclaringType!), null))?.GetAwaiter().GetResult();
         }
         catch (Exception)
         {
             // 결과는 엔진이 이미 받아 두었다(HeldFailure).
         }
     }
+
+    /// <summary>테스트 메서드가 돌려준 것 가운데 끝날 때까지 기다릴 것. 테스트 프레임워크는 <see cref="ValueTask"/>도 기다린다. 기다리지 않으면 아직 도는 검사가 다음 것에 섞인다.</summary>
+    static Task? TaskOf(object? given) => given switch
+    {
+        Task task => task,
+        ValueTask task => task.AsTask(),
+        { } other when other.GetType() is { IsGenericType: true } type && type.GetGenericTypeDefinition() == typeof(ValueTask<>) => (Task?)type.GetMethod(nameof(ValueTask<>.AsTask))!.Invoke(other, null),
+        _ => null,
+    };
 
     /// <summary>
     /// 앱의 어셈블리를 새로 불러온 문맥에서 그 property를 부르는 것. 정적 상태가 모두 새것이다. 엔진과 테스트 프레임워크와 .NET은 프로세스에 하나다: 닫힌 property(<see cref="PropertyReach.Closed"/>)는

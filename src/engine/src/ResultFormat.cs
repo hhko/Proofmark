@@ -79,6 +79,11 @@ internal static class ResultFormat
     public const string Called = "called";
 
     /// <summary>
+    /// 결과 파일의 멤버 cases: 틀린 코드에서 통과한 사례의 수. 사례마다 틀린 코드에서만 오래 걸려 끝까지 보지 않았을 때만 적는다(#246).
+    /// </summary>
+    public const string Cases = "cases";
+
+    /// <summary>
     /// stub 실행의 AppContext.BaseDirectory. stub 실행은 출력 폴더의 사본에서 돈다. 앱을 실행 파일로 띄우지 않으면 이 값이 없을 때 다른 폴더가 나올 수 있다.
     /// <see cref="StubVariable"/>이 있을 때만 본다.
     /// </summary>

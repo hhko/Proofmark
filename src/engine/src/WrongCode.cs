@@ -45,7 +45,7 @@ internal sealed class WrongCode
     public WrongCode Whole => All.With(Rows.Where(IsEnd));
 
     /// <summary>이것에서 몇 메서드를 되살린 것.</summary>
-    public WrongCode Without(Func<(string Assembly, int Row), bool> whole) => IsAll ? this : Of(Rows.Where(at => !whole(at)));
+    public WrongCode Without(Func<(string Assembly, int Row), bool> whole) => IsAll && Products.Count == 0 ? this : Of((IsAll ? Every.Concat(Rows) : Rows).Where(at => !whole(at)));
 
     /// <summary>메서드 하나만 바꾼 것.</summary>
     public static WrongCode Only((string Assembly, int Row) method) => Of([method]);
@@ -58,6 +58,9 @@ internal sealed class WrongCode
 
     /// <summary>이 property의 본문이 곧장 부르는 메서드. 모르는 property면 없다.</summary>
     public static IEnumerable<(string Assembly, int Row)> CalledBy(string id) => CalledBy(Planned[id]);
+
+    /// <summary>놓는 메서드 말고 모든 메서드. property들이 작은 제품의 메서드를 모두 부르면 <see cref="First"/>도 <see cref="All"/>이므로, 거기서도 몇 개를 되살릴 수 있어야 한다.</summary>
+    static IEnumerable<(string Assembly, int Row)> Every => Products.SelectMany(static p => Enumerable.Range(1, p.Value.Methods).Select(row => (p.Key, row))).Where(static at => !IsEnd(at));
 
     static IEnumerable<(string Assembly, int Row)> CalledBy(IEnumerable<PlannedProperty> properties) => properties.SelectMany(static p => p.Calls.SelectMany(static c => c.Value.Select(row => (c.Key, row))));
 

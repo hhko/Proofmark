@@ -247,7 +247,7 @@ internal static class OutsideGuard
                     serving = value;
                     break;
                 case ResultFormat.OutsideListens:
-                    if (serving is System.Net.Sockets.TcpListener { LocalEndpoint: System.Net.IPEndPoint { Port: > 0 } at2 } started) Listening[(at2.Address, at2.Port)] = started.Server;
+                    if (serving is System.Net.Sockets.TcpListener { LocalEndpoint: System.Net.IPEndPoint { Port: > 0 } at2 } started) Listen(at2, started.Server);
                     serving = null;
                     break;
                 case ResultFormat.OutsideAccepts:
@@ -276,7 +276,7 @@ internal static class OutsideGuard
 
                     if (by is not null && local is not null && Free.TryGetValue(by, out _))
                     {
-                        Listening[(local.Address, local.Port)] = by;
+                        Listen(local, by);
                         break;
                     }
 
@@ -288,7 +288,7 @@ internal static class OutsideGuard
 
                     if (!StubAllowed.Address(end.Address, end.Port)) Block("listen on a socket at " + end, HostPlace(System.Net.IPAddress.IsLoopback(end.Address) ? "localhost" : end.Address.ToString(), end.Port));
                     Turn.Alone();
-                    Listening[(end.Address, end.Port)] = by;
+                    Listen(end, by);
                     break;
                 case ResultFormat.OutsideAddress or ResultFormat.OutsideEntry or ResultFormat.OutsideRecord:
                     // null은 .NET이 스스로 거절한다.
@@ -649,6 +649,18 @@ internal static class OutsideGuard
     /// <summary>이 프로세스가 듣는 이 컴퓨터의 포트와, Npgsql이 이은 서버.</summary>
     static readonly ConcurrentDictionary<(System.Net.IPAddress Address, int Port), System.Net.Sockets.Socket?> Listening = [];
 
+    /// <summary>
+    /// 이 프로세스가 듣다가 소켓을 닫은 곳. 연결을 받던 고리는 소켓을 닫는 사이에도 한 번 더 받으려 하고, 그 사건은 여기를 이미 뺀 뒤에 올 수 있다. 그것으로 다시 제 것이 되면, 그 포트를 새로 연 다른
+    /// 프로그램에 닿는다.
+    /// </summary>
+    static readonly ConcurrentDictionary<(System.Net.IPAddress Address, int Port), byte> Closed = [];
+
+    static void Listen(System.Net.IPEndPoint at, System.Net.Sockets.Socket? by)
+    {
+        Closed.TryRemove((at.Address, at.Port), out _);
+        Listening[(at.Address, at.Port)] = by;
+    }
+
     /// <summary>시스템이 정한 포트에 묶인 소켓.</summary>
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<System.Net.Sockets.Socket, System.Net.IPEndPoint> Free = [];
 
@@ -681,8 +693,14 @@ internal static class OutsideGuard
         foreach (var (at, socket) in Listening)
         {
             if (at.Port != port) continue;
-            if (socket?.SafeHandle.IsClosed == true) Listening.TryRemove(at, out _);
-            else open.Add(at.Address);
+            if (socket?.SafeHandle.IsClosed != true)
+            {
+                open.Add(at.Address);
+                continue;
+            }
+
+            Closed[at] = 0;
+            Listening.TryRemove(at, out _);
         }
 
         return open;
@@ -1105,7 +1123,7 @@ internal static class OutsideGuard
             if (point is not null && ((point.Port == 0 && System.Net.IPAddress.IsLoopback(point.Address)) || Open(point.Port).Exists(at => Same(at, point.Address)))) return;
             if (point is not null && StubAllowed.Address(point.Address, point.Port))
             {
-                Listening[(point.Address, point.Port)] = null;
+                if (!Closed.ContainsKey((point.Address, point.Port))) Listening[(point.Address, point.Port)] = null;
                 return;
             }
 

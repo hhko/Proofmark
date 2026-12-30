@@ -25,7 +25,7 @@ internal sealed class Judgement
     /// <summary>메서드를 하나씩 비워 보는 것처럼, 본 것에 따라 되풀이하는 차례의 한도. 가설이다.</summary>
     const int MostRounds = 8;
 
-    /// <summary>한 property를 끝나지 않아 끊는 횟수의 한도. 가설이다: 한 번 끊는 데 <see cref="Endless.First"/>가 든다.</summary>
+    /// <summary>한 property를 끝나지 않아 끊는 횟수의 한도. 가설이다: 한 번 끊는 데 <see cref="Endless.LimitOf"/>만큼 든다. 본래 느린지 가리기 전에 끊은 것은 세지 않는다(<see cref="Measure"/>).</summary>
     const int MostCuts = 3;
 
     readonly Replays replays = new();
@@ -51,6 +51,9 @@ internal sealed class Judgement
 
     /// <summary>앱이 떠난 상태에서 견주다가 어긋난 것 가운데, 새 상태에서는 다를 수 있는 것.</summary>
     readonly List<HeldFailure> again = [];
+
+    /// <summary>한도에 닿아 끊었고, 본래 얼마나 걸리는지 아직 재지 않은 것.</summary>
+    readonly List<HeldFailure> slow = [];
 
     /// <summary>결과를 적은 것.</summary>
     readonly HashSet<string> written = [with(StringComparer.Ordinal)];
@@ -128,6 +131,7 @@ internal sealed class Judgement
         // 틀린 코드로 돈 첫 실행이 정적 필드나 파일에 남긴 것 때문일 수 있다. 하나씩 새 상태에서 돌리기 전에, 새 상태에서 나머지와 함께 다시 본다.
         again.AddRange(first.Where(one => one.Misfit == ResultFormat.NotRunAgain || (one.Misfit == ResultFormat.FailsOnOriginal && !isRenewed)));
 
+        Measure();
         // 비우며 꺼내는 반복은 그 메서드가 살아나야 끝나고, 그래야 단언에 닿는다.
         for (var round = 0; round < MostCuts; round++)
         {
@@ -160,6 +164,75 @@ internal sealed class Judgement
         // 놓지 않은 파일이 뒤의 것에 걸릴 수 있으므로 끝에 한다.
         var ends = passed.Keys.Where(id => !IsOver(id)).SelectMany(BodySwitch.CoveredBy).Where(WrongCode.IsEnd).ToHashSet();
         if (ends.Count > 0) Try(passed.Keys.Where(id => BodySwitch.CoveredBy(id).Exists(ends.Contains)), id => passed[id].Under.With(ends));
+    }
+
+    /// <summary>
+    /// 한도에 닿아 끊은 것이 정말 끝나지 않는지, 본래 느린지를 원래 코드에서 가린다. 한도는 그 property가 구현에서 걸리는 시간에 견주어야 하는데, 사용자의 테스트와 함께 도는 첫 실행은 그 시간을 모른다.
+    /// <list type="bullet">
+    /// <item>원래 코드에서 끝나면 그 시간에 견준 한도로 같은 틀린 코드를 한 번 더 시험한다. 처음 한 번만 하는 일(서버에 처음 잇기, 이름을 처음 찾기)은 여기서 끝까지 했으므로 두 번째에는 걸리지 않는다.</item>
+    /// <item>원래 코드에서도 끝나지 않거나 통과하지 못하면 틀린 답이 아니라 그것이 까닭이다.</item>
+    /// <item>끝나지 않은 것이 아니라 통과하면서 너무 오래 걸린 것이면(<see cref="HeldFailure.Passes"/>), 원래 코드에서도 그만큼 걸릴 때만 처음부터 끝까지 본다.</item>
+    /// </list>
+    /// 끝나지 않은 것은 property마다 한 번만 잰다.
+    /// </summary>
+    void Measure()
+    {
+        List<HeldFailure> cut = [.. slow.Where(one => !IsOver(one.Id))];
+        slow.Clear();
+        if (cut.Count == 0) return;
+        RunOriginal(cut);
+        Dictionary<string, WrongCode> more = [with(StringComparer.Ordinal)];
+        foreach (var one in cut)
+        {
+            var sight = StubRun.SightOf(one.Id)!;
+            sight.Pace = one.Pace;
+            var isKnown = one.Misfit is null;
+            if (!isKnown) one.Answer(null);
+            if (one.Passes > 0 && one.Misfit is null && !(isKnown && Endless.Scaled(one.Pace) >= one.Run.Took))
+            {
+                // 오지 않을 것을 사례마다 기다리고도 통과한 것이다. 다른 틀린 코드에서도 그만큼씩 기다릴 것이므로 여기서 끝낸다.
+                Forgive(one);
+                Keep(new(one.Run, one.Run.Success with { Cases = one.Passes }, Counts: true), one.Under, called: true);
+                compared.Add(one.Id);
+                continue;
+            }
+
+            if (!isKnown) continue;
+            sight.IsSlow = one.Passes > 0;
+            Endless.Learn(one.Pace);
+            if (sight.IsSurelyEndless) continue;
+            if (Forgive(one)) others.Add(one.Run);
+            tried[one.Id].Remove(one.Under);
+            // 제 한도까지 이미 기다려 보았으면 다시 그만큼 기다리지 않는다.
+            sight.IsPatient = sight.HasLimit && one.Run.Took < Endless.Own;
+            more[one.Id] = one.Under;
+        }
+
+        Try(more.Keys, id => more[id]);
+
+        // 끝나지 않는다는 증거가 아니었다. 그 property의 실패로 남아 있었으면 참이다.
+        bool Forgive(HeldFailure one)
+        {
+            if (--cuts[one.Id] == 0) cuts.Remove(one.Id);
+            return failed.GetValueOrDefault(one.Id) == one && failed.Remove(one.Id);
+        }
+    }
+
+    /// <summary>실패한 사례를 새 상태의 원래 코드에서 한 번씩 돌린다. 거기서 본 것은 그 실패가 본 것에 더한다.</summary>
+    void RunOriginal(List<HeldFailure> some)
+    {
+        isRenewed = true;
+        foreach (var one in some) StubRun.SightOf(one.Id)!.Traces = one.Seen;
+        for (var shifts = 0; ; shifts++)
+        {
+            BodySwitch.Pair();
+            replays.Renew();
+            StubRun.ForgetUnowned();
+            replays.Repeat(some, static _ => [new(StepCode.Original, 1)]);
+            foreach (var one in some) one.Around = StubRun.Unowned.Traces;
+            if (!StubShadow.TakeShift() || shifts >= StubShadow.MostShifts) return;
+            foreach (var one in some) one.Reset();
+        }
     }
 
     /// <summary>
@@ -197,10 +270,10 @@ internal sealed class Judgement
     bool IsWeak(string id) => (passed.TryGetValue(id, out var pass) && pass.Called) || (failed.TryGetValue(id, out var held) && held.IsWeak);
 
     /// <summary>
-    /// 지금의 틀린 코드에서 이 property의 본문이 곧장 부르는 것이 다 틀렸는가. 물건을 만드는 것, 준비가 부르는 것, 끝나지 않는 반복이 부르던 것은 온전해도 된다: 그것까지 틀리면 단언에 닿지 못한다. 하나만 비운 데서
+    /// 이 틀린 코드에서 이 property의 본문이 곧장 부르는 것이 다 틀렸는가. 물건을 만드는 것, 준비가 부르는 것, 끝나지 않는 반복이 부르던 것은 온전해도 된다: 그것까지 틀리면 단언에 닿지 못한다. 하나만 비운 데서
     /// 통과한 것은 그 메서드의 답을 보지 않는다는 뜻일 뿐이다.
     /// </summary>
-    bool IsWhole(string id)
+    bool IsWhole(string id, WrongCode code)
     {
         var hot = Hot();
         return WrongCode.CalledBy(id).All(at => code.Has(at.Assembly, at.Row) || WrongCode.IsObject(at) || WrongCode.IsEnd(at) || BodySwitch.InSetup(at) || hot.Contains(at));
@@ -231,6 +304,7 @@ internal sealed class Judgement
             }
         }
 
+        Measure();
         return count;
     }
 
@@ -263,7 +337,14 @@ internal sealed class Judgement
         foreach (var held in failures)
         {
             held.IsWeak = held.HasPassed;
-            if (held.IsEndless) cuts[held.Id] = cuts.GetValueOrDefault(held.Id) + 1;
+            if (held.IsEndless)
+            {
+                cuts[held.Id] = cuts.GetValueOrDefault(held.Id) + 1;
+                var sight = StubRun.SightOf(held.Id)!;
+                sight.IsPatient = false;
+                if (held is { IsCut: true, IsFull: false } && (sight.Pace is null || held.Passes > 0)) slow.Add(held);
+            }
+
             var before = failed.GetValueOrDefault(held.Id);
             if (before is null || RankOf(held) > RankOf(before)) failed[held.Id] = held;
             else before = held;
@@ -284,13 +365,20 @@ internal sealed class Judgement
                 continue;
             }
 
-            var known = passed.TryGetValue(id, out var before);
-            if (known) others.Add(before.Pass.Run);
-            // 모두 비운 것에 메서드를 더해도 그대로이므로, 그 앞의 틀린 코드를 기억한다.
-            passed[id] = (pass, known && code == WrongCode.All ? before.Under : code, before.Called || called, before.Tells || (called && IsWhole(id)));
+            Keep(pass, code, called);
         }
 
         static int RankOf(HeldFailure held) => held.Counts ? 3 : held.Holds ? 2 : held.IsBroken ? 0 : 1;
+    }
+
+    /// <summary><paramref name="under"/>에서 통과했다. <paramref name="called"/>면 바뀐 메서드를 지나가고도 통과한 것이다.</summary>
+    void Keep(HeldPass pass, WrongCode under, bool called)
+    {
+        var id = pass.Run.PropertyId;
+        var known = passed.TryGetValue(id, out var before);
+        if (known) others.Add(before.Pass.Run);
+        // 모두 비운 것에 메서드를 더해도 그대로이므로, 그 앞의 틀린 코드를 기억한다.
+        passed[id] = (pass, known && under == WrongCode.All ? before.Under : under, before.Called || called, before.Tells || (called && IsWhole(id, under)));
     }
 
     /// <summary>
@@ -342,17 +430,10 @@ internal sealed class Judgement
     {
         List<(HeldFailure One, string? Why)> some = [.. failed.Values.Where(static one => one is { IsRefuted: false, IsBroken: false, IsWeak: false, IsInDoubt: true }).Select(static one => (one, one.Misfit))];
         if (some.Count == 0) return;
-        Reopen([.. some.Select(static at => at.One)]);
-        foreach (var (one, _) in some) StubRun.SightOf(one.Id)!.Traces = one.Seen;
-        BodySwitch.Pair();
-        replays.Renew();
-        StubRun.ForgetUnowned();
-        replays.Repeat([.. some.Select(static at => at.One)], static _ => [new(StepCode.Original, 1)]);
-        foreach (var (one, why) in some)
-        {
-            one.Around = StubRun.Unowned.Traces;
-            one.Answer(why);
-        }
+        List<HeldFailure> ones = [.. some.Select(static at => at.One)];
+        Reopen(ones);
+        RunOriginal(ones);
+        foreach (var (one, why) in some) one.Answer(why);
     }
 
     /// <summary>앞에서 가린 것을 잊고 새 상태에서 다시 보게 한다.</summary>

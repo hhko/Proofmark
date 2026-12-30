@@ -46,11 +46,17 @@ internal static class Turn
     static void Wait(int level)
     {
         if (Gates is null || Gates[level].IsSet) return;
+        Aside(Gates[level].Wait);
+    }
+
+    /// <summary>사례가 아니라 이 도구 때문에 드는 시간이다: 문에서 기다리거나, 허락한 폴더를 베낀다. 사례에 걸린 시간에서 빼고, 그동안 도는 사례를 끊지 않는다.</summary>
+    public static void Aside(Action work)
+    {
         var from = Stopwatch.GetTimestamp();
         Interlocked.Increment(ref waiting);
         try
         {
-            Gates[level].Wait();
+            work();
         }
         finally
         {

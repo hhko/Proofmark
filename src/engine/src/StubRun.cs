@@ -213,7 +213,7 @@ internal static class StubRun
 /// <summary>property 하나가 이 프로세스에서 도는 동안 본 것과 한 것.</summary>
 internal sealed class PropertySight(string id)
 {
-    /// <summary>한 사례에서 이만큼 부르고도 <see cref="Long"/> 넘게 돌면 끝나지 않는 반복이다. 둘 다 가설이다. 틀려도 증명을 잃을 뿐이다.</summary>
+    /// <summary>한 사례에서 이만큼 부르고도 <see cref="Long"/> 넘게 돌면 끝나지 않는 반복이다. 둘 다 가설이다. 원래 코드에서도 그렇게 오래 걸리는 것이면 그만큼 더 기다린다(<see cref="Pace"/>).</summary>
     const long Many = 1 << 22;
 
     /// <inheritdoc cref="Many"/>
@@ -224,6 +224,7 @@ internal sealed class PropertySight(string id)
     volatile bool isCut;
     byte[]?[] covers = [];
     long calls, began, waited;
+    TimeSpan spent;
 
     public string Id => id;
 
@@ -249,6 +250,27 @@ internal sealed class PropertySight(string id)
 
     /// <summary>지금 도는 코드에서, 사례가 깨운 정적 생성자를 끝낸 예외. 진짜 프로그램이면 사례도 거기서 끝난다.</summary>
     public Exception? Fault { get; set; }
+
+    /// <summary>이 property의 테스트가 시간을 알 수 있는가.</summary>
+    public bool IsTimed { get; } = StubPlan.Current?.ReachOf(id).HasFlag(PropertyReach.Timed) == true;
+
+    /// <summary>이 property의 테스트가 제 한도를 두고 기다리는 것일 수 있는가.</summary>
+    public bool HasLimit { get; } = StubPlan.Current?.ReachOf(id).HasFlag(PropertyReach.Limits) == true;
+
+    /// <summary>끊었던 사례가 원래 코드에서 걸린 시간. 잰 적이 없으면 null이다.</summary>
+    public TimeSpan? Pace { get; set; }
+
+    /// <summary>제품을 끝없이 부르는 것으로 보여 일찍 끊었지만, 제 한도까지 도는 것일 수 있어 한 번 더 오래 기다려 주는가.</summary>
+    public bool IsPatient { get; set; }
+
+    /// <summary>제품을 끝없이 부르는 반복을 끊은 적이 있고, 원래 코드에서는 그만큼 오래 걸리지 않고, 제 한도도 없는가. 그러면 그 틀린 코드에서는 다시 해도 끝나지 않는다.</summary>
+    public bool IsSurelyEndless => Hot.Count > 0 && !IsTimed && !HasLimit && Pace is { } pace && Endless.Scaled(pace) <= Long;
+
+    /// <summary>원래 코드에서도 사례마다 그만큼 걸리는가. 그러면 통과한 사례에 쓰는 시간에 한도를 두지 않는다(<see cref="Endless.Enough"/>).</summary>
+    public bool IsSlow { get; set; }
+
+    /// <summary>틀린 코드에서 사례 하나가 통과했다. 이 property에 쓸 시간을 다 썼으면 거짓이다.</summary>
+    public bool Passes(TimeSpan took) => (spent += took) <= Endless.Enough || IsSlow;
 
     /// <summary>다른 틀린 코드에서 처음부터 돈다. 앞의 코드에서 본 것은 앞의 결과가 가지고 있다.</summary>
     public void Forget() => (Traces, IsBlanked, Fault) = (new(), false, null);
@@ -282,7 +304,7 @@ internal sealed class PropertySight(string id)
         if (++calls < Many) return;
         // 이 뒤로는 반복의 몸통만 돈다. 거기서 불리는 것을 모은다.
         lock (Hot) Hot.Add((assembly, row));
-        if ((calls & 0xFFF) != 0 || Stopwatch.GetElapsedTime(began) < Long) return;
+        if ((calls & 0xFFF) != 0 || Stopwatch.GetElapsedTime(began) is var took && (took < Long || (Pace is { } pace && took < (IsPatient ? Endless.Own : Endless.Scaled(pace))))) return;
         Stop();
         throw new EndlessCaseException(full: false);
     }

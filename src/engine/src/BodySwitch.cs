@@ -301,7 +301,8 @@ internal static class BodySwitch
     }
 
     /// <summary>
-    /// 누가 지나가는지 본다. 어떤 틀린 코드를 더 시험할지만 정하므로, 못 본 것이 있어도 틀리게 증명하지 않는다. 주인을 모르는 흐름의 것은 지금 도는 property 모두의 것으로 본다.
+    /// 누가 지나가는지 본다. 어떤 틀린 코드를 더 시험할지와 어느 패키지의 캐시를 비울지(<see cref="PackageCaches"/>)가 여기서 정해진다. 못 본 패키지의 캐시에 원래 답이 남으면 틀린 증명이 될 수 있다. 판정하는 쪽이 막아야 한다.
+    /// 주인을 모르는 흐름의 것은 지금 도는 property 모두의 것으로 본다.
     /// </summary>
     static void Look(Table table, int row, bool blank)
     {

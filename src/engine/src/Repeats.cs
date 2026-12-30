@@ -46,9 +46,15 @@ internal static class Repeats
     static readonly TimeSpan Free = TimeSpan.FromMilliseconds(200);
 
     /// <summary>
-    /// 되풀이할 수. 느린 사례는 <paramref name="examples"/>를 stub 둘이 나눠 쓴다: 되풀이가 구현의 사례보다 오래 걸리지 않는다.
+    /// 느린 사례를 되풀이하는 데 쓸 시간. 하한만큼은 이보다 길어도 한다. 가설이다. 제 한도까지 기다린 뒤 거부하는 property는 틀린 코드에서만 느리므로, 구현의 사례가 많았다고 많이 되풀이하면 명령이 사용자의 테스트보다
+    /// 훨씬 오래 걸린다.
     /// </summary>
-    public static int Count(int examples, TimeSpan took, PropertyReach reach) => took * Most <= Free ? Most : Math.Clamp(examples / 2, reach.HasFlag(PropertyReach.Varies) ? LeastVarying : Least, Most);
+    static readonly TimeSpan Worth = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// 되풀이할 수. 느린 사례는 <paramref name="examples"/>를 stub 둘이 나눠 쓴다: 되풀이가 구현의 사례보다 오래 걸리지 않는다. 틀린 코드에서만 느린 것이 있으므로 시간에도 한도를 둔다(<see cref="Worth"/>).
+    /// </summary>
+    public static int Count(int examples, TimeSpan took, PropertyReach reach) => took * Most <= Free ? Most : Math.Clamp(Math.Min(examples / 2, (int)(Worth / took)), reach.HasFlag(PropertyReach.Varies) ? LeastVarying : Least, Most);
 
     /// <summary>
     /// 처음 실패한 틀린 코드에서 되풀이할 토막. 테스트가 뽑은 무작위 값이 틀린 답과 우연히 맞을 수 있으므로, 실행마다 달라지는 값에 닿는 것은 여러 번 할 때 몇 번 통과해도 된다.

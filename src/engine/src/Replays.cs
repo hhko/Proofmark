@@ -127,7 +127,7 @@ internal sealed class Replays
         foreach (var one in free)
         {
             one.Close();
-            if (one.Misfit != ResultFormat.Endless) continue;
+            if (one.Misfit != ResultFormat.Endless || one.IsCut) continue;
             // 나란히 도느라 한도를 넘겼을 수 있다. 끝나지 않는 것은 다시 해도 끝나지 않는다.
             one.Reset();
             one.Expect(steps(one), staged: false);

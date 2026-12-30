@@ -127,7 +127,7 @@ public static class Prop
                 Exception? error;
                 try
                 {
-                    error = Judge.On ? InvokeWithin(body, drawer, Endless.First) : Invoke(body, drawer);
+                    error = Judge.On ? InvokeWithin(body, drawer, Endless.LimitOf(StubRun.Sight)) : Invoke(body, drawer);
                 }
                 finally
                 {
@@ -191,14 +191,14 @@ public static class Prop
                     Task pending;
                     try
                     {
-                        pending = Judge.On ? StartWithin(body, drawer, cancellationToken, Endless.First) : body(drawer, cancellationToken);
+                        pending = Judge.On ? StartWithin(body, drawer, cancellationToken, Endless.LimitOf(StubRun.Sight)) : body(drawer, cancellationToken);
                     }
                     finally
                     {
                         watch.Exit();
                     }
 
-                    if (Judge.On) error = await Endless.Within(pending, Endless.First).ConfigureAwait(false);
+                    if (Judge.On) error = await Endless.Within(pending, Endless.LimitOf(StubRun.Sight)).ConfigureAwait(false);
                     if (error is null) await pending.ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -305,6 +305,9 @@ internal sealed class PropertyRun
     readonly bool explored;
     readonly bool onStub = ResultFiles.Stub() is not null;
     readonly int round = Judge.Round;
+
+    // 다른 property의 사례 안에서 부른 검사인가. 끊으면 바깥 것이 예외로 끝난다.
+    readonly bool isInner = StubRun.Sight is not null;
     readonly PropertyOwner? owner;
     readonly Assembly? test;
     readonly Action<PropertyResult>? record;
@@ -506,7 +509,10 @@ internal sealed class PropertyRun
         {
             case null:
                 Passed();
-                return null;
+                if (!Judge.On || isInner || passed == 0 || StubRun.Sight?.Passes(Took) != false) return null;
+                // 통과만 하면서 너무 오래 걸린다. 이 사례를 붙잡아, 본래 느린지 원래 코드에서 재어 본다(Judgement).
+                Found(new EndlessCaseException(full: false, passed));
+                return Conclude(reproduced: true);
             case DiscardedCaseException discarded:
                 Discarded(discarded.Reason);
                 return null;

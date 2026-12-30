@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime;
 
 namespace Proofmark;
 
@@ -16,14 +17,43 @@ namespace Proofmark;
 /// </summary>
 internal static class Endless
 {
-    /// <summary>처음 도는 사례의 한도. 가설이다. 사용자의 테스트와 함께 돌아 느린 때이므로 넉넉히 둔다. 구현에서 그 property가 걸린 시간에 견준 한도로 바꿀 때 다시 본다(#246).</summary>
-    public static readonly TimeSpan First = TimeSpan.FromSeconds(3);
+    /// <summary>처음 도는 사례의 한도. 가설이다. 사용자의 테스트와 함께 돌아 느린 때이므로 넉넉히 둔다. 여기에 닿은 것이 본래 느린지는 <see cref="Judgement"/>가 원래 코드에서 재어 가린다.</summary>
+    static readonly TimeSpan First = TimeSpan.FromSeconds(3);
+
+    /// <summary>
+    /// 테스트가 시간을 재거나 시간의 길이를 넘기면(<see cref="PropertyReach.Limits"/>) 제 한도를 두고 기다리는 것일 수 있고, 그러면 그 한도까지 기다려야 단언에 닿는다. 리포트는 10초까지라고 말한다. 가설이다: 길게 두면
+    /// 한도 없이 기다리는 것마다 그만큼 더 든다.
+    /// </summary>
+    public static readonly TimeSpan Own = First * 4;
+
+    /// <summary>
+    /// 끊은 것을 원래 코드에서 재어 본 뒤의 한도. 처음 한 번만 하는 일은 그때 끝났으므로 짧아도 된다. 틀린 코드를 하나 더 시험할 때마다 이만큼 기다리므로, 정말 끝나지 않는 것에 드는 시간이 늘지 않게 처음의 절반으로 둔다.
+    /// 가설이다.
+    /// </summary>
+    static readonly TimeSpan Again = First / 2;
+
+    /// <summary>끊은 것이 원래 코드에서 끝나기를 기다리는 한도. 가설이다. 나아가지 않는 호스트를 CLI가 끝내는 1분보다 짧아야 한다.</summary>
+    public static readonly TimeSpan Longest = First * 10;
+
+    /// <summary>
+    /// 한 property의 사례가 틀린 코드에서 통과하는 데 이만큼 썼으면 더 보지 않는다. 가설이다. 신호가 왔는지 보지 않는 property는 사례마다 제 한도까지 기다리므로, 두지 않으면 하나가 몇 분을 쓴다. 원래 코드에서도 사례마다
+    /// 그만큼 걸리는 것에는 두지 않는다(<see cref="Judgement"/>).
+    /// </summary>
+    public static readonly TimeSpan Enough = First * 10;
+
+    /// <summary>틀린 코드에서 원래 코드의 몇 배까지 기다리는가. 가설이다.</summary>
+    const int Scale = 3;
 
     /// <summary>끊었는데도 이만큼 더 돌면 끊을 수 없는 것이다(finally 안의 반복, 네이티브 코드). 가설이다.</summary>
     const int MostStuck = 60;
 
     /// <summary>끊는 길 하나가 듣는지 이만큼 기다려 본다. 가설이다.</summary>
     const int Patience = 2;
+
+    /// <summary>
+    /// 새 코드를 준비하느라 세지 않는 박동의 한도. 가설이다. 큰 라이브러리를 처음 부르는 일은 몇 초에서 바쁜 컴퓨터의 수십 초까지 걸린다. 한도를 두는 까닭: 끝나지 않는 반복이 스스로 새 코드를 계속 만들 수도 있다.
+    /// </summary>
+    const int MostPaused = 600;
 
     /// <summary>심장 박동의 간격.</summary>
     static readonly TimeSpan Beat = TimeSpan.FromMilliseconds(50);
@@ -36,9 +66,34 @@ internal static class Endless
     static readonly Lock Gate = new();
     static readonly List<Guard> Running = [];
     static bool beats;
+    static long compiled;
+
+    /// <summary>원래 코드에서 잰 시간 가운데 가장 긴 것.</summary>
+    static TimeSpan slowest;
+
+    /// <summary>지금까지 사례에 준 한도 가운데 가장 긴 것. 도는 사례는 늦어도 이만큼 뒤에는 끊긴다.</summary>
+    public static TimeSpan Given { get; private set; } = First;
 
     [ThreadStatic]
     static bool inside;
+
+    /// <summary>끊었던 것이 원래 코드에서는 이만큼 걸렸다(<see cref="Judgement"/>).</summary>
+    public static void Learn(TimeSpan took) => slowest = Max(slowest, took);
+
+    /// <summary>
+    /// 틀린 코드에서 처음부터 도는 사례의 한도. 본래 느린 것이 하나라도 있었으면 다른 것도 그만큼 기다려 준다: 상태를 되돌릴 때마다 처음 한 번만 하는 일을 다시 하고, 그것은 먼저 도는 것의 몫이 된다.
+    /// </summary>
+    public static TimeSpan LimitOf(PropertySight? sight)
+    {
+        var most = Max(sight switch { null or { Pace: null, HasLimit: false } => First, { Pace: null } or { IsPatient: true } => Own, _ => Again }, Scaled(slowest));
+        Given = Max(Given, most);
+        return most;
+    }
+
+    /// <summary>원래 코드에서 이만큼 걸리는 것을 틀린 코드에서 기다릴 시간.</summary>
+    public static TimeSpan Scaled(TimeSpan took) => took * Scale is var most && most < Longest * 1.5 ? most : Longest * 1.5;
+
+    static TimeSpan Max(TimeSpan one, TimeSpan other) => one > other ? one : other;
 
     /// <summary>
     /// 본문을 돌리고 그 예외를 돌려준다. 끊었으면 <see cref="EndlessCaseException"/>, 사례가 띄운 스레드가 예외로 끝났으면 그 예외다. 견주는 호스트가 아니면 본문만 돌린다.
@@ -161,6 +216,10 @@ internal static class Endless
     /// <summary>
     /// 도는 사례마다 박동을 센다. 시계로 세지 않는 까닭: 사용자의 테스트와 함께 도느라 이 프로세스가 CPU를 얻지 못하면 박동도 그만큼 늦으므로, 한도가 저절로 늘어난다.
     /// 스레드 풀이 막혀도 세야 하므로 제 스레드에서 돈다. 문(<see cref="Turn"/>)에서 기다리는 동안은 세지 않는다.
+    /// <para>
+    /// .NET이 새 메서드를 컴파일한 박동도 세지 않는다. 라이브러리를 처음 부르는 사례는 처음 한 번만 그만큼 느리고, 재어 보면 그동안 거의 모든 박동에 새 메서드가 있다. 끝나지 않는 반복은 같은 코드를 되풀이하므로
+    /// 새 메서드가 없다. 누가 컴파일했는지는 알 수 없다: 이웃이 컴파일하는 동안도 함께 멈춘다.
+    /// </para>
     /// </summary>
     static void Watch()
     {
@@ -168,10 +227,13 @@ internal static class Endless
         {
             Thread.Sleep(Beat);
             var full = GC.GetTotalMemory(false) > MostMemory;
+            var made = JitInfo.GetCompiledMethodCount();
+            var isMaking = made != compiled;
+            compiled = made;
             lock (Gate)
             {
                 if (Turn.IsWaiting && !full) continue;
-                foreach (var one in Running) one.Count(full);
+                foreach (var one in Running) one.Count(full, isMaking);
                 // 돌던 것은 파일에 적혀 있다(Alive). CLI가 그것을 빼고 다시 띄운다.
                 if (Running.Exists(static one => one.IsStuck)) Process.GetCurrentProcess().Kill();
             }
@@ -220,6 +282,7 @@ internal static class Endless
         readonly long most;
         readonly Action? end, wake, abort;
         long seen, over;
+        int paused;
 
         public Guard(TimeSpan most, Action? end = null, Action? wake = null, Action? abort = null)
         {
@@ -244,8 +307,11 @@ internal static class Endless
         public bool IsStuck => over != 0 && seen > over + MostStuck;
 
         /// <summary>한 박동을 센다. 메모리가 넘쳤을 때는 누가 썼는지 모르므로 한 박동 넘게 돈 것을 모두 끊는다. 다시 볼 때는 함께 돌지 않는다.</summary>
-        public void Count(bool full)
+        /// <param name="full">메모리를 너무 썼는가.</param>
+        /// <param name="isMaking">이 박동에 새 메서드를 컴파일했는가. 이미 끊기 시작한 것에는 상관없다.</param>
+        public void Count(bool full, bool isMaking)
         {
+            if (isMaking && !full && over == 0 && paused++ < MostPaused) return;
             seen++;
             if (over == 0)
             {
@@ -273,5 +339,13 @@ internal static class Endless
     }
 }
 
-/// <summary>틀린 코드에서 사례가 한도 안에 끝나지 않았거나 메모리를 너무 썼다. 반증이 아니다.</summary>
-internal sealed class EndlessCaseException(bool full) : InvalidOperationException(full ? "The case used too much memory on this wrong code." : "The case did not end on this wrong code.");
+/// <summary>틀린 코드에서 사례가 한도 안에 끝나지 않았거나 메모리를 너무 썼거나, 통과한 사례들이 너무 오래 걸렸다. 반증이 아니다.</summary>
+internal sealed class EndlessCaseException(bool full, int passed = 0)
+    : InvalidOperationException(full ? "The case used too much memory on this wrong code." : passed > 0 ? "The cases passed on this wrong code, but took too long." : "The case did not end on this wrong code.")
+{
+    /// <summary>메모리를 너무 써서 끊었는가.</summary>
+    public bool IsFull => full;
+
+    /// <summary>끝나지 않은 것이 아니라 오래 걸리며 통과했으면, 통과한 사례의 수(<see cref="Endless.Enough"/>). 아니면 0이다.</summary>
+    public int Passed => passed;
+}
