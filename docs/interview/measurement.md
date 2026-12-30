@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 실험과 측정
 
-결정 63개입니다. [색인으로](README.md)
+결정 64개입니다. [색인으로](README.md)
 
 <a name="q27"></a>
 ## Q27. 출시 기준 수치는 더 조사한 뒤 결정
@@ -1535,8 +1535,39 @@
 **관계**
 
 - 참고한 결정: [Q517](evidence.md#q517), [Q525](evidence.md#q525), [Q540](evidence.md#q540), [Q673](evidence.md#q673)
-- 이 결정을 참고한 것: [Q676](mission.md#q676)
+- 이 결정을 참고한 것: [Q676](mission.md#q676), [Q678](#q678)
 - 이슈와 PR: [#246](https://github.com/hhko/Proofmark/issues/246), [#345](https://github.com/hhko/Proofmark/issues/345)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q678"></a>
+## Q678. 측정 기록은 커밋으로 식별하고 조건을 모두 적는다
+
+`지금 유효` · 2026-12-31 · 0.1.0 · 메인테이너가 정함(메인테이너가 커밋 id와 tag로 식별하고 기준 정보를 빠짐없이 적으라고 했다. 적을 목록과 다시 빌드해 견주는 방법은 메인 에이전트가 정했다.)
+
+**질문:** 코드를 고친 뒤에 느려졌는지 무엇으로 아는가?
+
+**결정:** 기록마다 잰 커밋의 id와 그 커밋의 tag, 패키지 버전을 적는다. 재는 도구의 커밋과 앱의 해시, 기계와 OS, .NET과 앱이 쓰는 패키지의 버전, 잰 값 모두도 함께 적고, 알 수 없는 것은 모른다고 적는다. 기준 코드는 복사해 두지 않고 그 커밋을 다시 빌드한다. 느려졌는지는 두 커밋을 같은 기계에서 번갈아 재어 정하고, 조건이 다른 기록끼리는 견주지 않는다. 컴퓨터와 사람의 이름, 사용자 폴더의 경로는 적지 않는다.
+
+**이유:** GitHub의 컴퓨터는 실행마다 CPU가 다를 수 있어 다른 날의 시간끼리는 견줄 수 없다. 커밋이 남아 있으면 옛 코드를 언제든 다시 잴 수 있다. 적을 것은 BenchmarkDotNet, dotnet/performance, Go, asv가 적는 것과 견주어 정했다.
+
+**배경:** 재는 도구는 시간을 표로 보이기만 했다. 그 표만으로는 어느 코드를 어떤 기계와 .NET에서 쟀는지 알 수 없어, 나중에 느려진 것이 우리 코드 때문인지 가릴 수 없다.
+
+**검토한 안**
+
+- **택함:** 커밋 id로 식별하고, 그 커밋을 다시 빌드해 같은 기계에서 잰다
+- **버림:** 기준 코드를 벤치마크 폴더에 복사해 둔다
+  - 이유: 원본과 갈라져도 모르고, 빌드 설정까지 모두 복사해야 한다
+- **버림:** tag로 식별한다
+  - 이유: tag는 출시에만 붙어 출시 사이의 커밋을 가리키지 못한다
+- **버림:** 저장한 시간끼리만 견준다
+  - 이유: 기계나 .NET이 바뀐 것을 코드가 느려진 것으로 읽는다
+
+**관계**
+
+- 참고한 결정: [Q503](repository.md#q503), [Q651](repository.md#q651), [Q675](#q675), [Q676](mission.md#q676)
+- 이슈와 PR: [#352](https://github.com/hhko/Proofmark/issues/352), [#356](https://github.com/hhko/Proofmark/issues/356)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
 [색인으로](README.md)

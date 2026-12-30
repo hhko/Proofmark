@@ -3402,7 +3402,7 @@
 **관계**
 
 - 참고한 결정: [Q474](#q474)
-- 이 결정을 참고한 것: [Q651](#q651)
+- 이 결정을 참고한 것: [Q651](#q651), [Q678](measurement.md#q678)
 - 이슈와 PR: [#201](https://github.com/hhko/Proofmark/issues/201)
 - 인용한 파일: [`.github/workflows/coverage.yml`](../../.github/workflows/coverage.yml), [`src/engine/benchmarks/coverage/History.cs`](../../src/engine/benchmarks/coverage/History.cs), [`src/engine/benchmarks/coverage/Pages.cs`](../../src/engine/benchmarks/coverage/Pages.cs), [`src/engine/benchmarks/coverage/Proofmark.Benchmarks.Coverage.csproj`](../../src/engine/benchmarks/coverage/Proofmark.Benchmarks.Coverage.csproj), [`src/engine/benchmarks/coverage/Site.cs`](../../src/engine/benchmarks/coverage/Site.cs)
 
@@ -3432,6 +3432,7 @@
 **관계**
 
 - 참고한 결정: [Q502](#q502), [Q503](#q503)
+- 이 결정을 참고한 것: [Q678](measurement.md#q678)
 - 이슈와 PR: [#333](https://github.com/hhko/Proofmark/issues/333)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/engine/benchmarks/coverage/History.cs`](../../src/engine/benchmarks/coverage/History.cs), [`src/engine/benchmarks/coverage/Program.cs`](../../src/engine/benchmarks/coverage/Program.cs)
 
