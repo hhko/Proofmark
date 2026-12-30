@@ -49,9 +49,32 @@ internal static class Closed
         var (space, outer, name, assembly) = Of(reader, parent);
         if (assembly == "Proofmark") return null;
         var called = reader.GetString(member.Name);
-        if (assembly is not null && tools.Contains(assembly)) return outer.EndsWith("Assert", StringComparison.Ordinal) || outer.StartsWith("Assert", StringComparison.Ordinal) ? null : $"uses {space}.{outer}.{called} of the test framework";
+        if (assembly is not null && tools.Contains(assembly)) return Asserts(assembly, space, outer, called) ? null : $"uses {space}.{outer}.{called} of the test framework";
         return Allows(reader, space, outer, name, called, member) ? null : $"uses {space}.{outer}{(name == outer ? "" : "+" + name)}.{called}";
     }
+
+    /// <summary>
+    /// 메모리 안에서 끝나는 단언인가. xUnit과 TUnit의 단언 어셈블리와 MSTest의 Assert는 글로 받은 경로로 파일을 열지 않는다(IL에서 확인). NUnit은 단언과 나머지가 한 어셈블리에 있고 파일을 여는 단언도 있어 하나하나 적는다.
+    /// 단언이 읽는 사용자의 속성은 <see cref="ClosedCode"/>가 따라간다.
+    /// </summary>
+    static bool Asserts(string assembly, string space, string outer, string called) => assembly switch
+    {
+        "TUnit.Assertions" or "xunit.v3.assert" or "xunit.assert" => true,
+        "nunit.framework" or "nunit.framework.legacy" => space switch
+        {
+            // Attribute는 사용자의 특성을 만들고, Exist와 나머지는 디스크를 본다.
+            "NUnit.Framework.Constraints" => called is not ("get_Exist" or "Attribute") && !DiskConstraints.Any(name => outer.StartsWith(name, StringComparison.Ordinal)),
+            // 우리 생성기가 사례마다 부르는 것(IsolateNUnit). 메모리 안의 문맥만 바꾼다.
+            "NUnit.Framework.Internal" or "NUnit.Framework.Interfaces" => (outer, called) is ("TestExecutionContext", ".ctor" or "get_CurrentContext" or "get_CurrentResult" or "Dispose") or ("TestResult", "get_PendingFailures" or "get_AssertionResults") or ("AssertionResult", _),
+            _ => called is not ("get_Exist" or "Attribute") && NUnitAsserts.Contains(outer),
+        },
+        _ => outer.EndsWith("Assert", StringComparison.Ordinal) || outer.StartsWith("Assert", StringComparison.Ordinal),
+    };
+
+    /// <summary>디스크를 보거나 사용자의 특성을 만드는 NUnit의 제약. 이름의 앞부분이다.</summary>
+    static readonly string[] DiskConstraints = ["File", "Directory", "Directories", "EmptyDirectory", "Attribute"];
+
+    static readonly HashSet<string> NUnitAsserts = ["Is", "Has", "Does", "Contains", "Throws", "Assert", "Assume", "AssertionException", "MultipleAssertException", "ClassicAssert", "CollectionAssert", "StringAssert"];
 
     /// <summary>
     /// 같은 코드를 다시 돌려도 결과가 달라질 수 있거나, 나란히 도는 다른 property가 볼 수 있는 멤버인가. <see cref="PropertyReach.Timed"/>는 시간이나 함께 도는 것에서 알 수 있는 것, <see cref="PropertyReach.Varies"/>는 난수와 해시처럼 시간은 아닌 것이다. 잠들기만 하는 것(Thread.Sleep)은 들지 않는다: 잠든 시간은 시계나 다른 것과의 경주로만 드러나고, 그것은 따로 센다.
