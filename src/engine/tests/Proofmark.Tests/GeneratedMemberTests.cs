@@ -8,7 +8,7 @@ namespace Proofmark.Tests;
 /// #205: 본문이 다른 소스 생성기가 만든 멤버를 쓰는 property. Proofmark 생성기는 다른 생성기의 출력을 보지 못하고(모든 생성기가 같은 입력
 /// 컴파일을 받는다), 분석기(PMG011)와 컴파일러는 본다. 그래서 생성기의 눈에는 [GeneratedRegex]의 부분 메서드에 구현이 없고,
 /// JsonSerializerContext의 Default 같은 멤버는 아예 없다. 맞게 쓴 property는 그래도 등록되고(ID 목록, 가로챈 호출), 오류 없이 빌드되며,
-/// 실행하면 그 ID로 돈다. 등록할 수 없는 property(ID, [Proposition], Prop.Check 호출, [Covers]가 다른 생성기의 출력에 있다)는 실행까지 가지 않고
+/// 실행하면 그 ID로 돈다. 등록할 수 없는 property(ID, [Proposition], Prop.Check 호출, [Requirement]가 다른 생성기의 출력에 있다)는 실행까지 가지 않고
 /// 빌드 오류로 까닭을 알린다.
 /// 샘플은 SDK의 실제 생성기([GeneratedRegex], JsonSerializerContext, LoggerMessage, <see cref="Sample.SdkGenerators"/>)와 사용자 생성기(<see cref="OtherGenerators"/>)를 붙여 컴파일하고, 불러와 돌린다.
 /// 샘플의 property는 생성된 코드가 제 일을 했을 때만 실패하므로, 실패 예외의 ID가 곧 "등록되어 생성된 코드와 함께 돌았다"는 증거다.
@@ -675,7 +675,7 @@ public sealed class GeneratedMemberTests
             public class OrderProperties
             {
                 [Proposition]
-                [Covers(Requirements.Total)]
+                [Requirement(Requirements.Total)]
                 public void P() => Prop.Check(d => { {{Fail}} });
             }
             """,
@@ -683,7 +683,7 @@ public sealed class GeneratedMemberTests
     ];
 
     /// <summary>
-    /// 완료 조건 4: property의 ID, [Proposition], Prop.Check 호출, [Covers] 중 하나가 다른 생성기의 출력에 있으면 Proofmark 생성기는 그것을 보지 못해
+    /// 완료 조건 4: property의 ID, [Proposition], Prop.Check 호출, [Requirement] 중 하나가 다른 생성기의 출력에 있으면 Proofmark 생성기는 그것을 보지 못해
     /// 등록할 수 없다. 그런 property는 실행까지 가지 않는다. 빌드가 그 property를 대며 PMG013으로 멈추고, 보지 못한 탓에 생긴 엉뚱한 까닭
     /// (PMG003 "Prop.Check를 부르지 않는다", PMG001 "[Proposition] 밖에서 부른다", 잘못된 ID나 빠진 요구사항으로 한 등록)을 대지 않는다.
     /// </summary>

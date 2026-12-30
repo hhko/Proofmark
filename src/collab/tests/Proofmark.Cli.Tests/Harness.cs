@@ -13,7 +13,7 @@ namespace Proofmark.Cli.Tests;
 /// <summary>
 /// 빌드에 넣을 property 하나. <paramref name="Body"/>는 Prop.Check(또는 Async이면 Prop.CheckAsync)에 넘길 C# 람다,
 /// <paramref name="Options"/>는 PropertyOptions 식이다. Async이면 취소 토큰으로 Hooks.Cancel.Token을 넘긴다.
-/// <paramref name="Covers"/>의 문자열마다 [Covers("...")] 한 줄을 [Proposition] 위에 적힌 순서대로 붙인다(#89).
+/// <paramref name="Covers"/>의 문자열마다 [Requirement("...")] 한 줄을 [Proposition] 위에 적힌 순서대로 붙인다(#89).
 /// </summary>
 internal sealed record Spec(string Id, string Body, string? Options = null, bool Async = false, IReadOnlyList<string>? Covers = null);
 
@@ -116,7 +116,7 @@ internal sealed class Build : IDisposable
             var spec = specs[i];
             var id = SymbolDisplay.FormatLiteral(spec.Id, quote: true);
             var options = spec.Options ?? "null";
-            foreach (var requirement in spec.Covers ?? []) source.Append("    [Covers(").Append(SymbolDisplay.FormatLiteral(requirement, quote: true)).AppendLine(")]");
+            foreach (var requirement in spec.Covers ?? []) source.Append("    [Requirement(").Append(SymbolDisplay.FormatLiteral(requirement, quote: true)).AppendLine(")]");
             source.Append("    [Proposition(Id = ").Append(id).AppendLine(")]");
             source.AppendLine(spec.Async
                 ? $"    public static async Task P{i}() => await Prop.CheckAsync({spec.Body}, {options}, Hooks.Cancel.Token);"
@@ -238,7 +238,7 @@ internal static class Harness
 
     /// <summary>
     /// 리포트 항목에 올 수 있는 필드: 결정적인 값만(`ADR 0025`의 실패 메시지). "red"는 통과한 property의 red 기록 상태다
-    /// (#52, 초안 밖 가정: 증명됨이면 "recorded"나 "retrofit", 증명 아님이면 "missing"이나 "outdated"). "covers"는 [Covers]가 표시한
+    /// (#52, 초안 밖 가정: 증명됨이면 "recorded"나 "retrofit", 증명 아님이면 "missing"이나 "outdated"). "covers"는 [Requirement]이 표시한
     /// 요구사항 ID다(#89). 컴파일할 때 정해지므로 결정적이다. 다시 실패하지 않은 실패에만 붙는 "reproduced"(Q484)는 여기 없다. 이 목록으로
     /// 검사하는 Mixed에는 그런 실패가 없어, 있으면 잘못이다. 그 필드는 ReproducedTests가 본다.
     /// </summary>
@@ -535,7 +535,7 @@ internal static class Harness
     /// 리포트의 결정성을 흔드는 property 묶음(어셈블리 MixedA). 실패 메시지는 문화권, 시각, 머신에 따라 달라지고, 반례에는 decimal,
     /// double, 제어 문자가 든 문자열이 있다. ID에는 유니코드 정규화만 다른 것, 파일 이름에 쓸 수 없는 문자, Windows 예약 이름,
     /// 점으로 끝나는 것, 아주 긴 것이 있다. 대소문자만 다른 ID는 한 어셈블리에 둘 수 없으므로(PMG006) MixedB에 둔다.
-    /// 실패와 거부에는 [Covers]가 있다(<see cref="MixedCovers"/>). 순서가 뒤섞이고 겹치며, 문화권 정렬이면 순서가 바뀌는 대소문자와
+    /// 실패와 거부에는 [Requirement]이 있다(<see cref="MixedCovers"/>). 순서가 뒤섞이고 겹치며, 문화권 정렬이면 순서가 바뀌는 대소문자와
     /// 숫자, 한글이 섞여 있다. 빌드하는 문화권이 covers 순서에 스며들면 문화권을 바꾼 리포트가 다른 바이트가 된다.
     /// </summary>
     public static IReadOnlyList<Spec> MixedA { get; } =
@@ -569,7 +569,7 @@ internal static class Harness
         new("Sample.Report.Outer+Inner.M`1(System.Int32,System.String[])", Passes),
     ];
 
-    /// <summary>Mixed에서 [Covers]를 단 property와 리포트에 기대하는 covers: 서수 순, 겹침 없음, 받은 글자 그대로(#89).</summary>
+    /// <summary>Mixed에서 [Requirement]을 단 property와 리포트에 기대하는 covers: 서수 순, 겹침 없음, 받은 글자 그대로(#89).</summary>
     public static IReadOnlyDictionary<string, string[]> MixedCovers { get; } = new Dictionary<string, string[]>(StringComparer.Ordinal)
     {
         ["Sample.Report.Failing"] = ["req~order-total~1"],

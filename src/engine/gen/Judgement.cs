@@ -9,7 +9,7 @@ namespace Proofmark.Generators;
 /// <summary>
 /// 이 컴파일의 property를 규칙(PMG001~PMG008, PMG010, PMG012)에 비추어 본 결과. 규칙은 하나이고 두 눈으로 본다(#205).
 /// 생성기는 사용자 소스만 본다. 모든 소스 생성기가 같은 입력을 받으므로 다른 생성기가 쓸 코드를 모른다. 분석기(<see cref="HiddenEntryAnalyzer"/>)는 그 코드까지 든 완성된 코드를 본다.
-/// 등록에 드는 것([Proposition], ID, [Covers], Prop.Check 호출의 위치)은 사용자 소스에 있으므로 생성기가 등록하고, 규칙에 맞는지는 분석기가 완성된 코드로 다시 본다.
+/// 등록에 드는 것([Proposition], ID, [Requirement], Prop.Check 호출의 위치)은 사용자 소스에 있으므로 생성기가 등록하고, 규칙에 맞는지는 분석기가 완성된 코드로 다시 본다.
 /// 생성기의 눈에 풀리지 않는 이름은 다른 생성기가 쓸 코드이거나 컴파일 오류다. 어느 쪽인지 모르므로 규칙을 어겼다고 하지 않는다. 컴파일 오류면 컴파일러가 이미 설명한다(#84).
 /// 그런 이름이 본문에만 있으면 등록하고, 등록에 드는 것 자체에 있으면 <see cref="Unresolved"/>에 두고 등록하지 않는다. 완성된 코드에서 풀리지 않는 이름은 컴파일 오류뿐이다.
 /// </summary>
@@ -130,7 +130,7 @@ internal sealed class Violation(DiagnosticDescriptor rule, ValueLocation where, 
 internal static class Parts
 {
     public const string Id = "Its Id";
-    public const string Covers = "A requirement in its [Covers]";
+    public const string Covers = "A requirement in its [Requirement]";
     public const string Parameter = "The type of its parameter";
     public const string Call = "Its call";
     public const string Attribute = "Its [Proposition] attribute";

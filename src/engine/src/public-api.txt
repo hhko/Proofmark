@@ -5,11 +5,6 @@
 [assembly: System.Reflection.AssemblyMetadata("IsAotCompatible", "True")]
 [assembly: System.Reflection.AssemblyMetadata("IsTrimmable", "True")]
 
-[System.AttributeUsage(System.AttributeTargets.Method, AllowMultiple = true, Inherited = false)]
-public sealed class Proofmark.CoversAttribute : System.Attribute
-    public CoversAttribute(string requirement)
-    public string Requirement { get; }
-
 public sealed class Proofmark.Drawer
     public T Draw<T>(Proofmark.Gen<T> gen)
 
@@ -82,3 +77,8 @@ public static class Proofmark.PropertyRegistry
 public sealed class Proofmark.PropositionAttribute : System.Attribute
     public PropositionAttribute()
     public string? Id { get; init; }
+
+[System.AttributeUsage(System.AttributeTargets.Method, AllowMultiple = true, Inherited = false)]
+public sealed class Proofmark.RequirementAttribute : System.Attribute
+    public RequirementAttribute(string requirement)
+    public string Requirement { get; }

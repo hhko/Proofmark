@@ -147,9 +147,9 @@ public sealed class LlmsTxtTests
     {
         var covers = CopyWithSummaryChange("first", summary => "Drift probe. " + summary);
 
-        var (exitCode, log) = BuildEngine(Targets(include: [covers], remove: ["CoversAttribute.cs"]));
+        var (exitCode, log) = BuildEngine(Targets(include: [covers], remove: ["RequirementAttribute.cs"]));
 
-        Assert.AreNotEqual(0, exitCode, "The build passed although the first summary sentence of CoversAttribute.Requirement changed." + Environment.NewLine + log);
+        Assert.AreNotEqual(0, exitCode, "The build passed although the first summary sentence of RequirementAttribute.Requirement changed." + Environment.NewLine + log);
         AssertDriftError(log);
     }
 
@@ -164,7 +164,7 @@ public sealed class LlmsTxtTests
     {
         var covers = CopyWithSummaryChange("later", summary => summary + " Drift probe.");
 
-        var (exitCode, log) = BuildEngine(Targets(include: [covers], remove: ["CoversAttribute.cs"]));
+        var (exitCode, log) = BuildEngine(Targets(include: [covers], remove: ["RequirementAttribute.cs"]));
 
         Assert.AreEqual(0, exitCode, log);
     }
@@ -214,19 +214,19 @@ public sealed class LlmsTxtTests
         return path;
     }
 
-    /// <summary>CoversAttribute.Requirement의 요약만 바꾼 사본. 요약의 글(언어, 문장 수)에 기대지 않고 자리로 찾는다.</summary>
+    /// <summary>RequirementAttribute.Requirement의 요약만 바꾼 사본. 요약의 글(언어, 문장 수)에 기대지 않고 자리로 찾는다.</summary>
     static string CopyWithSummaryChange(string name, Func<string, string> change)
     {
-        var original = File.ReadAllText(Path.Combine(EngineSource, "CoversAttribute.cs"));
+        var original = File.ReadAllText(Path.Combine(EngineSource, "RequirementAttribute.cs"));
         var declaration = original.IndexOf("public string Requirement", StringComparison.Ordinal);
-        Assert.IsGreaterThan(0, declaration, "The probe changes the summary of CoversAttribute.Requirement; update the test if it moved.");
+        Assert.IsGreaterThan(0, declaration, "The probe changes the summary of RequirementAttribute.Requirement; update the test if it moved.");
         const string open = "<summary>", close = "</summary>";
         var start = original.LastIndexOf(open, declaration, StringComparison.Ordinal) + open.Length;
         var end = original.IndexOf(close, start, StringComparison.Ordinal);
         var summary = original[start..end];
         Assert.EndsWith(".", summary, "The probe adds a sentence after this one-line summary, so the summary must end with a period.");
         var directory = Directory.CreateDirectory(Path.Combine(Work(), "covers-" + name));
-        var path = Path.Combine(directory.FullName, "CoversAttribute.cs");
+        var path = Path.Combine(directory.FullName, "RequirementAttribute.cs");
         File.WriteAllText(path, original[..start] + change(summary) + original[end..]);
         return path;
     }

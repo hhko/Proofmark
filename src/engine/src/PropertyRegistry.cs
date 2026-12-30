@@ -55,7 +55,7 @@ public static class PropertyRegistry
     }
 
     /// <summary>
-    /// 생성된 코드만 부른다. property ID 하나와 그 코드 해시, [Covers]가 표시한 요구사항 ID를 등록한다(#89). 엔진은 그 property의 결과 파일에
+    /// 생성된 코드만 부른다. property ID 하나와 그 코드 해시, [Requirement]가 표시한 요구사항 ID를 등록한다(#89). 엔진은 그 property의 결과 파일에
     /// covers로 적는다. 요구사항 ID는 생성기가 컴파일할 때 읽으므로 실행할 때 특성을 리플렉션으로 읽지 않는다. 코드 해시를 정하지 못했으면 null이다.
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
@@ -211,7 +211,7 @@ public static class PropertyRegistry
         lock (Gate) return owner.Snapshot();
     }
 
-    /// <summary>어셈블리 하나에서 [Covers]가 있는 property의 요구사항 ID, property ID의 서수 순.</summary>
+    /// <summary>어셈블리 하나에서 [Requirement]가 있는 property의 요구사항 ID, property ID의 서수 순.</summary>
     internal static IReadOnlyList<(string Id, IReadOnlyList<string> Covers)> CoversOf(PropertyOwner owner)
     {
         lock (Gate) return owner.CoversSnapshot();
@@ -283,7 +283,7 @@ internal sealed class PropertyOwner(Assembly assembly, Dictionary<string, Proper
         lock (PropertyRegistry.Gate) return covers.TryGetValue(propertyId, out var set) && set.Count > 0 ? [.. set] : null;
     }
 
-    /// <summary>[Covers]가 있는 property마다 요구사항 ID, property ID의 서수 순. <see cref="PropertyRegistry"/>의 잠금 아래에서 부른다.</summary>
+    /// <summary>[Requirement]가 있는 property마다 요구사항 ID, property ID의 서수 순. <see cref="PropertyRegistry"/>의 잠금 아래에서 부른다.</summary>
     public IReadOnlyList<(string Id, IReadOnlyList<string> Covers)> CoversSnapshot() =>
         [.. covers.Where(c => c.Value.Count > 0).OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => (c.Key, (IReadOnlyList<string>)[.. c.Value]))];
 

@@ -157,7 +157,7 @@ public sealed class PropositionGenerator : IIncrementalGenerator
         type is INamedTypeSymbol { Name: "CancellationToken", Arity: 0, ContainingType: null, ContainingNamespace: { Name: "Threading", ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } } };
 
     /// <summary>
-    /// [Covers]가 표시한 요구사항 ID(#89): 부분 메서드는 두 부분을 모으고, 서수 순으로 정렬해 겹친 것을 줄인다. 특성의 순서와 적은 모양에는
+    /// [Requirement]가 표시한 요구사항 ID(#89): 부분 메서드는 두 부분을 모으고, 서수 순으로 정렬해 겹친 것을 줄인다. 특성의 순서와 적은 모양에는
     /// 뜻이 없다. 문자열은 받은 그대로이고 null은 건너뛴다. 다른 네임스페이스의 같은 이름 특성은 Proofmark의 것이 아니다.
     /// 값을 모르는 것이 있으면 <paramref name="unknown"/>으로 알린다. 인자가 풀리지 않으면 컴파일러는 생성자도 인자도 주지 않는다.
     /// </summary>
@@ -165,7 +165,7 @@ public sealed class PropositionGenerator : IIncrementalGenerator
     {
         var attributes = definition.GetAttributes().AsEnumerable();
         if (definition.PartialImplementationPart is { } implementation) attributes = attributes.Concat(implementation.GetAttributes());
-        var covers = attributes.Where(a => a.AttributeClass is { Name: "CoversAttribute", ContainingType: null } type && IsProofmark(type.ContainingNamespace)).ToList();
+        var covers = attributes.Where(a => a.AttributeClass is { Name: "RequirementAttribute", ContainingType: null } type && IsProofmark(type.ContainingNamespace)).ToList();
         unknown = covers.Any(a => a.AttributeConstructor is null || a.ConstructorArguments.Any(IsUnknown));
         var requirements = covers
             .Select(a => a.ConstructorArguments.Length == 1 ? a.ConstructorArguments[0].Value as string : null)
@@ -357,7 +357,7 @@ public sealed class PropositionGenerator : IIncrementalGenerator
             .AppendLine("    [global::System.Diagnostics.StackTraceHidden]")
             .AppendLine("    file static class Propositions")
             .AppendLine("    {")
-            .AppendLine("        /// <summary>이 어셈블리의 모든 property ID와 코드 해시, [Covers]의 요구사항 ID, 본문이 닿는 생성된 코드. ID는 일부만 돌린 실행에서도 stale 판정에, 코드 해시는 red 기록을 맞춰 보는 데 쓴다.</summary>")
+            .AppendLine("        /// <summary>이 어셈블리의 모든 property ID와 코드 해시, [Requirement]의 요구사항 ID, 본문이 닿는 생성된 코드. ID는 일부만 돌린 실행에서도 stale 판정에, 코드 해시는 red 기록을 맞춰 보는 데 쓴다.</summary>")
             .AppendLine("        [global::System.Runtime.CompilerServices.ModuleInitializer]")
             .AppendLine("        internal static void Register()")
             .AppendLine("        {");
@@ -460,14 +460,14 @@ internal sealed record ValueLocation(string Path, TextSpan Span, LinePositionSpa
 /// <summary>
 /// [Proposition]이 붙은 대상 하나. Key는 호출과 잇는 값이다. 일반 메서드가 아니면 NotAMethod에 무엇인지 담고 Id는 null이다.
 /// SharedBy는 형식 자체로 알 수 있는 공유 이유, InvalidId는 쓸 수 없는 명시적 ID의 C# 리터럴, AsyncVoid는 async void 메서드인지다.
-/// DisallowedParameter는 property가 받을 수 없는 첫 매개변수의 이름이다(PMG012). Covers는 [Covers]가 표시한 요구사항 ID다.
+/// DisallowedParameter는 property가 받을 수 없는 첫 매개변수의 이름이다(PMG012). Covers는 [Requirement]가 표시한 요구사항 ID다.
 /// Unresolved는 이름이 풀리지 않아 값을 모르는 부분(<see cref="Parts"/>), BodyElsewhere는 구현이 보이지 않는 부분 메서드인지다(#205).
 /// </summary>
 internal sealed record PropositionModel(
     string Key, string Display, string? Id, string? TypeKey, string? NotAMethod, string? SharedBy, string? InvalidId, bool AsyncVoid, string? DisallowedParameter,
     ValueLocation Where, Requirements Covers, string? Unresolved = null, bool BodyElsewhere = false);
 
-/// <summary>[Covers]가 표시한 요구사항 ID, 서수 순이고 겹치지 않는다. 파이프라인 값이므로 원소로 비교한다.</summary>
+/// <summary>[Requirement]가 표시한 요구사항 ID, 서수 순이고 겹치지 않는다. 파이프라인 값이므로 원소로 비교한다.</summary>
 internal sealed class Requirements(ImmutableArray<string> items) : IEquatable<Requirements>
 {
     public static Requirements None { get; } = new([]);

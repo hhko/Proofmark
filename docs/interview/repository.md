@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 저장소 운영
 
-결정 147개입니다. [색인으로](README.md)
+결정 148개입니다. [색인으로](README.md)
 
 <a name="q4"></a>
 ## Q4. AI 사용을 거부한 jqwik 소스 삭제
@@ -3548,7 +3548,7 @@
 
 **관계**
 
-- 이 결정을 참고한 것: [Q663](evidence.md#q663)
+- 이 결정을 참고한 것: [Q663](evidence.md#q663), [Q672](#q672)
 - 이슈와 PR: [#45](https://github.com/hhko/Proofmark/issues/45), [#288](https://github.com/hhko/Proofmark/issues/288)
 - 인용한 파일: [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
@@ -3610,8 +3610,36 @@
 
 - 이 결정이 일부를 바꾼 것: [Q500](#q500), [Q661](#q661), [Q662](#q662)
 - 참고한 결정: [Q525](evidence.md#q525), [Q532](evidence.md#q532), [Q663](evidence.md#q663)
-- 이 결정을 참고한 것: [Q668](release.md#q668)
+- 이 결정을 참고한 것: [Q668](release.md#q668), [Q672](#q672)
 - 이슈와 PR: [#45](https://github.com/hhko/Proofmark/issues/45), [#340](https://github.com/hhko/Proofmark/issues/340)
 - 인용한 파일: [`AGENTS.md`](../../AGENTS.md), [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q672"></a>
+## Q672. 마일스톤의 원칙을 숫자로 본다
+
+`지금 유효` · 2026-12-30 · 0.1.0 · 위임받아 에이전트가 정함(메인테이너가 원칙을 숫자로 관리하는지 물었다.)
+
+**질문:** 마일스톤을 운영하는 세 원칙을 지키는지 무엇으로 아는가?
+
+**결정:** 숫자 셋만 본다. 날마다 마일스톤에 들어온 이슈와 닫힌 이슈, 목표를 바꿀 때 어림한 새 이슈와 실제로 생긴 이슈, 맞게 판정하는 사례와 남은 PR이다. 며칠 이어지면 목표를 나눈다는 신호는 두지 않는다. 나눌지는 새 일을 받을 때마다 원칙 1로 묻는다.
+
+**이유:** 원본은 GitHub의 마일스톤 기록이라 언제든 다시 센다. "들어온 이슈가 이틀 이어서 더 많으면"이라는 신호를 처음에 함께 정했다가, 16일에 대 보니 6일에 울려 같은 날 뺐다.
+
+**배경:** 원칙이 문장으로만 있으면 어긴 것을 늦게 안다. 이 저장소의 기록에 대 보니 12월 27일과 28일에 11개가 들어오고 하나도 닫히지 않았는데, 목표는 30일에야 나눴다.
+
+**검토한 안**
+
+- **택함:** 숫자 셋을 보고마다 재어 쌓는다
+- **버림:** 검사로 만들어 어기면 막는다
+  - 이유: 근거 없는 문턱으로 일을 막고, 관리하는 일이 또 일을 만든다
+- **버림:** 이슈의 수로 진척을 본다
+  - 이유: 다른 마일스톤으로 옮기기만 해도 줄어든다. 30일에는 나간 것이 20개, 닫힌 것이 5개였다
+
+**관계**
+
+- 참고한 결정: [Q661](#q661), [Q665](#q665)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
 [색인으로](README.md)

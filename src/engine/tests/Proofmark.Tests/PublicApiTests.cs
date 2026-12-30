@@ -127,7 +127,7 @@ public sealed class PublicApiTests
         var text = File.ReadAllText(PublicApi);
 
         var usages = Lines(text).Where(l => l.Contains("AttributeUsage", StringComparison.Ordinal)).ToList();
-        Assert.HasCount(2, usages, "CoversAttribute and PropositionAttribute each declare AttributeUsage.");
+        Assert.HasCount(2, usages, "RequirementAttribute and PropositionAttribute each declare AttributeUsage.");
         Assert.AreEqual(1, usages.Count(u => u.Contains("AllowMultiple = true", StringComparison.Ordinal)), string.Join(Environment.NewLine, usages));
 
         string[] noise = ["StackTraceHidden", "NullableContext", "NullableAttribute", "Nullable(", "CompilerGenerated", "AsyncStateMachine", "IsReadOnly", "DebuggerBrowsable", "IsExternalInit", "<Clone>$", "InternalsVisibleTo"];

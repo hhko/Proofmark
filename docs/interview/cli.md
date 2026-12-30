@@ -300,7 +300,7 @@
 **관계**
 
 - 이슈와 PR: [PR #95](https://github.com/hhko/Proofmark/pull/95)
-- 인용한 파일: [`src/collab/src/Report.cs`](../../src/collab/src/Report.cs), [`src/collab/tests/Proofmark.Cli.Tests/CoversTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/CoversTests.cs), [`src/engine/src/ResultFiles.cs`](../../src/engine/src/ResultFiles.cs)
+- 인용한 파일: [`src/collab/src/Report.cs`](../../src/collab/src/Report.cs), [`src/collab/tests/Proofmark.Cli.Tests/RequirementTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/RequirementTests.cs), [`src/engine/src/ResultFiles.cs`](../../src/engine/src/ResultFiles.cs)
 
 [색인으로](README.md)
 

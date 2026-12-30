@@ -66,7 +66,7 @@ public sealed partial class GeneratorDiagnosticTests
     const string ParameterizedProposition = "PMG012";
 
     /// <summary>
-    /// 등록할 수 없는 property(#205). ID, [Proposition], Prop.Check 호출, [Covers]가 다른 소스 생성기의 출력에 있어 Proofmark 생성기가 보지 못하거나,
+    /// 등록할 수 없는 property(#205). ID, [Proposition], Prop.Check 호출, [Requirement]가 다른 소스 생성기의 출력에 있어 Proofmark 생성기가 보지 못하거나,
     /// 진입점 호출의 인자가 dynamic이라 가로챌 수 없다. 번호와 메커니즘은 테스트 에이전트가 정했다(#205). 다른 생성기의 출력에 있는 사례는
     /// GeneratedMemberTests가 본다.
     /// </summary>
