@@ -48,7 +48,8 @@ internal sealed class GeneratorOutput
         if (UnresolvedPart(property.Key) is { } part) return part;
         if (!registered.TryGetValue(property.Id!, out var requirements)) return Parts.Attribute;
         if (!requirements.Equals(property.Covers)) return Parts.Requirement;
-        return call.Data is not null && intercepted.TryGetValue((call.Version, call.Data), out var id) && id == property.Id ? null : Parts.Call;
+        if (call.Data is null || !intercepted.TryGetValue((call.Version, call.Data), out var id)) return Parts.Call;
+        return id == property.Id ? null : Parts.Id;
     }
 
     /// <summary>생성된 파일의 맨 위에 적을 주석.</summary>
