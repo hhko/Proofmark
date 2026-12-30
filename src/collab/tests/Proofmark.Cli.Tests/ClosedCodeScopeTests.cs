@@ -210,7 +210,7 @@ public sealed class ClosedCodeScopeTests
     public void A_label_does_not_leave_a_property_out(string name, string label)
     {
         var framework = TestFramework.Named(name);
-        AssertChosen(TestApps.Reach(framework, Plain(framework).Replace("Proposition]", $"""Proposition, {label}, Proofmark.Covers("req~order-total~1")]""", StringComparison.Ordinal)));
+        AssertChosen(TestApps.Reach(framework, Plain(framework).Replace("Proposition]", $"""Proposition, {label}, Proofmark.Requirement("req~order-total~1")]""", StringComparison.Ordinal)));
     }
 
     const PropertyReach Both = PropertyReach.Closed | PropertyReach.Direct;
