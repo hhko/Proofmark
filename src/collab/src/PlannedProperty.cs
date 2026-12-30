@@ -25,15 +25,10 @@ internal enum PropertyReach
     Limits = 32,
 }
 
-/// <summary>제품 어셈블리 하나의 메서드 수와, 값이 아니라 물건(서비스 모음, DB 문맥, 호스트)을 돌려주는 메서드들, 가진 것을 놓는 메서드들(파일을 닫기, 서버를 멈추기). 메서드는 MethodDef의 행 번호다.</summary>
-internal sealed record PlannedProduct(int Methods, IReadOnlyList<int> Objects, IReadOnlyList<int> Ends);
+/// <summary>앱 하나의 계획.</summary>
+internal sealed record PlannedApp(IReadOnlyList<PlannedProperty> Properties);
 
 /// <summary>
-/// property 하나: 있는 어셈블리, 메서드의 토큰, 닿을 수 있는 것, 본문이 곧장 부르는 제품 메서드(어셈블리마다 행 번호). ID가 없으면 하나로 정할 수 없는 메서드(인자를 받거나 제네릭)이고,
-/// 부르는 것만 첫 틀린 코드에 든다.
+/// property 하나: 있는 어셈블리, 메서드의 토큰, 닿을 수 있는 것, 본문이 곧장 부르는 제품 메서드(어셈블리마다 MethodDef의 행 번호). ID가 없으면 하나로 정할 수 없는 메서드(인자를 받거나 제네릭)다.
 /// </summary>
-/// <param name="Tests">프레임워크가 이 메서드를 부르는 이름들. 물려준 메서드는 물려받은 클래스마다 하나다.</param>
-internal sealed record PlannedProperty(string? Id, string Assembly, int Token, PropertyReach Reach, IReadOnlyDictionary<string, IReadOnlyList<int>> Calls, IReadOnlyList<TestName> Tests);
-
-/// <summary>테스트 하나의 이름. <paramref name="Class"/>는 네임스페이스를 뺀 것이고, 안쪽 클래스는 <c>Outer+Inner</c>, 제네릭 클래스는 <c>Name`1</c>이다.</summary>
-internal readonly record struct TestName(string Namespace, string Class, string Method);
+internal sealed record PlannedProperty(string? Id, string Assembly, int Token, PropertyReach Reach, IReadOnlyDictionary<string, IReadOnlyList<int>> Calls);

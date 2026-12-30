@@ -78,7 +78,7 @@ internal sealed class ClosedCode : IDisposable
     /// <summary>
     /// 앱 하나의 계획. <paramref name="tools"/>와 <paramref name="projects"/>와 <paramref name="products"/>는 출력 폴더의 파일이고, <paramref name="loaded"/>는 구현 실행이 다른 폴더에서 불러온 어셈블리의 파일이다.
     /// </summary>
-    public static (IReadOnlyDictionary<string, PlannedProduct> Products, IReadOnlyList<PlannedProperty> Properties) Of(
+    public static PlannedApp Of(
         string folder, IEnumerable<string> tools, IEnumerable<string> projects, IEnumerable<string> products, IReadOnlyCollection<string> loaded)
     {
         using var code = new ClosedCode(folder, tools, projects, products);
@@ -95,7 +95,7 @@ internal sealed class ClosedCode : IDisposable
             }
         }
 
-        return (code.Products(loaded), properties);
+        return new(properties);
     }
 
     public void Dispose()
@@ -141,36 +141,7 @@ internal sealed class ClosedCode : IDisposable
         }
     }
 
-    /// <summary>제품 어셈블리의 이름마다. 다른 폴더에서 불러온 빌드도 같은 이름으로 물으므로 메서드의 수는 가장 큰 것이다.</summary>
-    Dictionary<string, PlannedProduct> Products(IReadOnlyCollection<string> loaded)
-    {
-        Dictionary<string, PlannedProduct> all = [with(StringComparer.Ordinal)];
-        foreach (var name in products)
-        {
-            if (Load(name) is not { Reader: var reader }) continue;
-            var most = reader.MethodDefinitions.Count;
-            foreach (var file in loaded.Where(f => string.Equals(Path.GetFileNameWithoutExtension(f), name, StringComparison.OrdinalIgnoreCase)))
-            {
-                using var other = new PEReader(File.OpenRead(file));
-                if (other.HasMetadata) most = Math.Max(most, other.GetMetadataReader().MethodDefinitions.Count);
-            }
-
-            all[AssemblyName(reader)] = new(most, Rows(h => IsObject(reader, reader.GetBlobBytes(reader.GetMethodDefinition(h).Signature))), Rows(h => IsEnd(reader, reader.GetMethodDefinition(h))));
-
-            List<int> Rows(Func<MethodDefinitionHandle, bool> isOne) => [.. reader.MethodDefinitions.Where(isOne).Select(h => MetadataTokens.GetRowNumber(h))];
-        }
-
-        return all;
-    }
-
     static string AssemblyName(MetadataReader reader) => reader.GetString(reader.GetAssemblyDefinition().Name);
-
-    /// <summary>
-    /// 가진 것을 놓는 메서드인가. 이름이 그렇고(인터페이스의 것을 드러내지 않고 구현했으면 이름이 그 인터페이스로 시작한다) 답이 없다. 답이 있으면 약한 property가 그 답을 견줄 수 있다.
-    /// </summary>
-    static bool IsEnd(MetadataReader reader, MethodDefinition method) =>
-        reader.GetString(method.Name).Split('.')[^1] is "Dispose" or "DisposeAsync" or "DisposeAsyncCore" or "Close" or "CloseAsync" or "Stop" or "StopAsync" or "Shutdown" or "ShutdownAsync" or "Finalize"
-        && method.DecodeSignature(IdTypes.Instance, null).ReturnType is "System.Void" or "System.Threading.Tasks.Task" or "System.Threading.Tasks.ValueTask";
 
     /// <summary>한 어셈블리의 property들.</summary>
     IEnumerable<PlannedProperty> Properties(Code code)
@@ -182,26 +153,7 @@ internal sealed class ClosedCode : IDisposable
             var method = reader.GetMethodDefinition(handle);
             var mark = method.GetCustomAttributes().FirstOrDefault(a => EngineStubs.AttributeType(reader, reader.GetCustomAttribute(a)) == ("Proofmark", "PropositionAttribute"));
             if (mark.IsNil) continue;
-            yield return new(IdOf(reader, method, mark), name, MetadataTokens.GetToken(handle), ReachOf(code, handle), CallsOf(new(code, handle)), NamesOf(new(code, method.GetDeclaringType()), reader.GetString(method.Name)));
-        }
-    }
-
-    /// <summary>프레임워크가 이 메서드를 부르는 이름들: 그 클래스와, 그것을 물려받은 클래스마다 하나. 인스턴스를 만들 수 없는 클래스의 것은 없다.</summary>
-    List<TestName> NamesOf(Node owner, string method)
-    {
-        return [.. Reached([owner], node => heirs.GetValueOrDefault(node, [])).Where(CanRun).Select(NameIn)];
-
-        // 정적 클래스는 추상이면서 봉인된 것이고, xUnit은 그 안의 테스트를 돌린다.
-        static bool CanRun(Node node) =>
-            (node.Code.Reader.GetTypeDefinition((TypeDefinitionHandle)node.Handle).Attributes & (TypeAttributes.Abstract | TypeAttributes.Sealed)) != TypeAttributes.Abstract;
-
-        TestName NameIn(Node node)
-        {
-            var (reader, handle) = (node.Code.Reader, (TypeDefinitionHandle)node.Handle);
-            var outer = handle;
-            while (reader.GetTypeDefinition(outer).GetDeclaringType() is { IsNil: false } next) outer = next;
-            var (space, full) = (reader.GetString(reader.GetTypeDefinition(outer).Namespace), NameOf(reader, handle));
-            return new(space, space.Length == 0 ? full : full[(space.Length + 1)..], method);
+            yield return new(IdOf(reader, method, mark), name, MetadataTokens.GetToken(handle), ReachOf(code, handle), CallsOf(new(code, handle)));
         }
     }
 
@@ -339,45 +291,6 @@ internal sealed class ClosedCode : IDisposable
 
     /// <summary>명령의 인자가 차지하는 바이트. switch만 길이가 다르다.</summary>
     static int SizeOf(byte[] il, int at, int operation) => operation == 0x45 ? 4 + 4 * BitConverter.ToInt32(il, at) : DiskProbe.OperandSize(operation);
-
-    /// <summary>값이 아니라 물건을 돌려주는 서명인가: 서비스 모음, DB 문맥, 호스트. 그런 것이 비면 본문이 단언에 닿기 전에 예외로 끝나기 쉽다. 모음과 문자열은 빈 값이 있다.</summary>
-    static bool IsObject(MetadataReader reader, byte[] blob)
-    {
-        var at = 1;
-        if ((blob[0] & 0x10) != 0) StubBody.Number(blob, ref at);
-        StubBody.Number(blob, ref at);
-        return One();
-
-        bool One()
-        {
-            while (blob[at] is 0x1F or 0x20)
-            {
-                at++;
-                StubBody.Number(blob, ref at);
-            }
-
-            var kind = blob[at++];
-            var generic = kind == 0x15;
-            if (generic) kind = blob[at++];
-            if (kind is not (0x11 or 0x12)) return false;
-            var (space, name) = Name();
-            if (generic)
-            {
-                StubBody.Number(blob, ref at);
-                if (space == "System.Threading.Tasks" && name is "Task`1" or "ValueTask`1") return One();
-            }
-
-            return kind == 0x12 && !space.StartsWith("System.Collections", StringComparison.Ordinal) && (space, name) != ("System.Threading.Tasks", "Task");
-        }
-
-        (string Space, string Name) Name()
-        {
-            var coded = StubBody.Number(blob, ref at);
-            if ((coded & 3) == 0 && reader.GetTypeDefinition(MetadataTokens.TypeDefinitionHandle(coded >> 2)) is var type) return (reader.GetString(type.Namespace), reader.GetString(type.Name));
-            if ((coded & 3) == 1 && reader.GetTypeReference(MetadataTokens.TypeReferenceHandle(coded >> 2)) is var other) return (reader.GetString(other.Namespace), reader.GetString(other.Name));
-            return ("", "");
-        }
-    }
 
     /// <summary>
     /// 생성기가 이 property에 붙인 ID(`ADR 0022`의 문법, 생성기의 PropertyIds). 메타데이터만으로 정할 수 없는 모양이면 null이다.
