@@ -44,6 +44,8 @@ public sealed class ClosedCodeScopeTests
         ["TUnit setup of another class"] = ("", $$"""public sealed class Other { [Before(Test)] public void Start() { {{Write}} } [Test] public void Run() { {{Write}} } }"""),
         ["TUnit own attribute on another class"] = ("", $$"""public sealed class LoggedAttribute : Attribute, TUnit.Core.Interfaces.ITestStartEventReceiver { public ValueTask OnTestStart(TestContext context) { {{Write}} return default; } } public sealed class Other { [Test, Logged] public void Run() { } }"""),
         ["TUnit tests in turn"] = ("[assembly: NotInParallel]", ""),
+        // 생성기가 그 속성의 자료를 알리는 형식을 만들어 앱이 뜰 때 등록한다.
+        ["TUnit data in a property of another class"] = ("", $$"""public sealed class Fixture { public Fixture() { {{Write}} } } public sealed class Other { [ClassDataSource<Fixture>] public required Fixture One { get; init; } [Test] public void Run() => _ = One; }"""),
     };
 
     public static IEnumerable<string> ElsewhereNames => Elsewhere.Keys;
@@ -170,6 +172,21 @@ public sealed class ClosedCodeScopeTests
         var framework = TestFramework.Named(name);
         var code = onClass ? "[Note]\n" + Plain(framework) : Plain(framework).Replace("Proposition]", "Proposition, Note]", StringComparison.Ordinal);
         AssertChosen(TestApps.Reach(framework, code + "\n" + $$"""public sealed class NoteAttribute : Attribute { public NoteAttribute() { {{Write}} } }"""));
+    }
+
+    /// <summary>재정의한 메서드에는 기반 메서드의 특성도 걸리므로 곧장 부르지 않는다. 처음 정의한 가상 메서드는 그렇지 않다.</summary>
+    [TestMethod]
+    [DataRow("MSTest", "override", false)]
+    [DataRow("xUnit", "override", false)]
+    [DataRow("NUnit", "override", false)]
+    [DataRow("TUnit", "override", false)]
+    [DataRow("MSTest", "new virtual", true)]
+    public void An_overriding_property_is_not_called_directly(string name, string how, bool isDirect)
+    {
+        var framework = TestFramework.Named(name);
+        var code = Plain(framework, head: " : Common").Replace("sealed class Props", "class Props", StringComparison.Ordinal).Replace("public void P()", $"public {how} void P()", StringComparison.Ordinal);
+        var reach = TestApps.Reach(framework, code + "\npublic abstract class Common { public virtual void P() { } }");
+        Assert.AreEqual(isDirect, reach.HasFlag(PropertyReach.Direct), $"{reach}");
     }
 
     /// <summary>보통 테스트는 돌지 않는다. 같은 클래스에 있어도 그렇다.</summary>

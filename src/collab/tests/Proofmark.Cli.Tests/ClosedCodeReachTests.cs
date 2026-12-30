@@ -30,6 +30,13 @@ public sealed class ClosedCodeReachTests
         ["static list"] = ("all.Add(x);", "static readonly List<int> all = [];", PropertyReach.Shares),
         ["static constant"] = ("_ = all.Length + limit;", """static readonly string all = "a"; const int limit = 3;""", PropertyReach.None),
         ["console"] = ("Console.WriteLine(x);", "", PropertyReach.Shares),
+        // 끝났는지 묻는 것: 늦게 끝나는 것만 알아챈다. 기다려 답을 받는 것은 아니다.
+        ["waits for the answer"] = ("_ = Numbers.PositiveAsync(1).GetAwaiter().GetResult() + Numbers.PositiveAsync(1).Result;", "", PropertyReach.None),
+        ["asks IsCompleted"] = ("_ = Numbers.PositiveAsync(1).IsCompleted;", "", PropertyReach.Timed | PropertyReach.Varies),
+        ["asks IsCompletedSuccessfully"] = ("_ = Numbers.PositiveAsync(1).IsCompletedSuccessfully;", "", PropertyReach.Timed | PropertyReach.Varies),
+        ["asks IsFaulted"] = ("_ = Numbers.PositiveAsync(1).IsFaulted;", "", PropertyReach.Timed | PropertyReach.Varies),
+        ["asks for the exception"] = ("_ = Numbers.PositiveAsync(1).Exception;", "", PropertyReach.Timed | PropertyReach.Varies),
+        ["asks a value task"] = ("_ = new ValueTask<int>(1).IsCompleted;", "", PropertyReach.Timed | PropertyReach.Varies),
     };
 
     public static IEnumerable<string> Names => Rows.Keys;
@@ -40,6 +47,32 @@ public sealed class ClosedCodeReachTests
     {
         var (body, members, more) = Rows[name];
         Assert.AreEqual(Plain | more, TestApps.Reach(TestFramework.MSTest, TestApps.Body(TestFramework.MSTest, body, members)));
+    }
+
+    /// <summary>기다렸다가 다시 보거나 오늘과 견주는 단언. IL에는 단언의 이름뿐이고 시계는 프레임워크 안에 있다. false인 줄은 그 옆의 보통 단언이다.</summary>
+    static readonly Dictionary<string, (string Framework, string Body, bool IsTimed)> Clocks = new(StringComparer.Ordinal)
+    {
+        ["NUnit comparison"] = ("NUnit", "Assert.That(() => Numbers.Twice(x), Is.GreaterThanOrEqualTo(x));", false),
+        ["NUnit After"] = ("NUnit", "Assert.That(() => Numbers.Twice(x), Is.GreaterThanOrEqualTo(x).After(20));", true),
+        ["NUnit After with polling"] = ("NUnit", "Assert.That(() => Numbers.Twice(x), Is.GreaterThanOrEqualTo(x).After(20, 5));", true),
+        ["TUnit comparison"] = ("TUnit", "await Assert.That(new DateTime(2024, 1, 1)).IsEqualTo(new DateTime(2024, 1, 1));", false),
+        ["TUnit CompletesWithin"] = ("TUnit", "await Assert.That(() => Numbers.PositiveAsync(1)).CompletesWithin(TimeSpan.FromSeconds(1));", true),
+        ["TUnit WaitsFor"] = ("TUnit", "await Assert.That(() => Numbers.Twice(x)).WaitsFor(one => one.IsEqualTo(x + x), TimeSpan.FromSeconds(1));", true),
+        ["TUnit Eventually"] = ("TUnit", "await Assert.That(() => Numbers.Twice(x)).Eventually(one => one.IsEqualTo(x + x), TimeSpan.FromSeconds(1));", true),
+        ["TUnit IsToday"] = ("TUnit", "await Assert.That(new DateTime(2024, 1, 1)).IsToday();", true),
+        ["TUnit IsInPast"] = ("TUnit", "await Assert.That(new DateTime(2024, 1, 1)).IsInPast();", true),
+    };
+
+    public static IEnumerable<string> ClockNames => Clocks.Keys;
+
+    [TestMethod]
+    [DynamicData(nameof(ClockNames))]
+    public void An_assertion_that_looks_at_the_clock_is_timed(string name)
+    {
+        var (tool, body, isTimed) = Clocks[name];
+        var framework = TestFramework.Named(tool);
+        var reach = TestApps.Reach(framework, body.StartsWith("await ", StringComparison.Ordinal) ? TestApps.AsyncBody(framework, body) : TestApps.Body(framework, body));
+        Assert.AreEqual(isTimed, reach.HasFlag(PropertyReach.Timed), $"{reach}");
     }
 
     /// <summary>제품만 시계를 보면 테스트는 시간을 알지 못한다. 답이 돌 때마다 달라질 뿐이다.</summary>
