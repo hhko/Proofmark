@@ -10,6 +10,7 @@ namespace Proofmark.Cli.Tests;
 /// <summary>
 /// 테스트가 스스로 세운 서버를 쓰는 앱(#279). 루프백의 0번 포트에서 듣는 TCP 서버와 Kestrel, 소켓을 열지 않는 TestServer와 WebApplicationFactory는 설정 없이 쓸 수 있다. 서버의 답이 맞는지 보는 property는 증명되고, 서버가 답했는지만 보는
 /// property(Status)는 증명되지 않는다. 제 서버라도 닫은 뒤 그 포트를 연 다른 프로그램에는 닿지 않고, 다른 컴퓨터가 들어올 수 있는 주소에서는 허락 없이 듣지 않는다.
+/// 정해진 포트에서 듣는 서버(Fixed)는 그 포트를 허락한 앱에서 본다.
 /// 솔루션 하나(Servers.slnx)를 클래스에서 진짜 명령으로 한 번 빌드해 돌리고, 테스트마다 그 결과를 나눠 본다. 환경 변수를 바꾸는 명령을 부르므로 병렬로 돌리지 않는다. 모든 주소는 이 컴퓨터의 것이다.
 /// </summary>
 [TestClass]
@@ -18,6 +19,9 @@ public sealed class EngineStubServerTests
 {
     static DirectoryInfo root = null!;
     static OtherProgram other = null!;
+
+    /// <summary>정해진 포트를 여는 다른 프로그램. 이름은 그것을 만나는 property다.</summary>
+    static readonly Dictionary<string, OtherProgram> others = [];
 
     /// <summary>Wide 앱이 stub 실행에서 세워 본 서버와, 그 직후 바깥에서 본 것: 다른 컴퓨터가 들어올 수 있는 주소에서 듣고 있었는가.</summary>
     static readonly Dictionary<string, bool> tried = [];
@@ -32,10 +36,12 @@ public sealed class EngineStubServerTests
         using var limit = Deadline(SetupLimit);
         root = Directory.CreateTempSubdirectory("proofmark-servers-");
         other = new OtherProgram();
-        StubApps.Solution(root.FullName, "Servers.slnx", ["Tcp", "Web", "Taken", .. StubApps.Unattended ? (string[])["Wide"] : []]);
+        foreach (var name in (string[])["Again", "Running"]) others[name] = new OtherProgram();
+        StubApps.Solution(root.FullName, "Servers.slnx", ["Tcp", "Web", "Fixed", "Taken", .. StubApps.Unattended ? (string[])["Wide"] : []]);
         CreateSite(root.FullName);
         CreateTcp(root.FullName);
         CreateWeb(root.FullName);
+        CreateFixed(root.FullName);
         CreateTaken(root.FullName);
         if (StubApps.Unattended) CreateWide(root.FullName);
         run = AppsRun.Of(root.FullName, "Servers.slnx", (note, _) => Take(note.Split('_')));
@@ -45,6 +51,8 @@ public sealed class EngineStubServerTests
     static void Take(string[] note)
     {
         if (note is ["closed", var free, ..]) other.Open(Number(free));
+        if (note is ["opens", var opening, var its, ..]) others[opening].Open(Number(its));
+        if (note is ["leaves", var leaving, ..]) others[leaving].Leave();
         if (note is ["tried", var server, var own, ..]) tried[server] = tried.GetValueOrDefault(server) || IsOpenToOthers(Number(own));
 
         static int Number(string port) => int.Parse(port, CultureInfo.InvariantCulture);
@@ -57,6 +65,7 @@ public sealed class EngineStubServerTests
     public static void Delete_the_apps()
     {
         other?.Dispose();
+        foreach (var program in others.Values) program.Dispose();
         if (root is not null) Delete(root);
     }
 
@@ -109,6 +118,49 @@ public sealed class EngineStubServerTests
         CollectionAssert.AreEqual((string[])["blocked", "blocked"], run.Reasons("Taken.Later"), run.About("Taken.Later"));
     }
 
+    /// <summary>
+    /// 정해진 포트에 띄우고 아무도 닫지 않는 서버를 거쳐 제품의 답을 보는 property도 증명된다(#279). 서버를 띄우는 자리가 다르다: 클래스의 준비(Class, Kestrel)와 테스트(Test). stub 실행은 한 프로세스에서 테스트를
+    /// 여러 번 다시 돌리므로, 앞의 것이 닫지 않은 서버가 쥔 포트를 다음 것이 다시 얻어야 한다.
+    /// </summary>
+    [TestMethod]
+    [DataRow("Class")]
+    [DataRow("Test")]
+    [DataRow("Kestrel")]
+    public void Property_that_checks_the_answer_of_its_own_server_on_a_fixed_port_is_proven(string server) => run.AssertProven($"Fixed.{server}.Right");
+
+    /// <summary>같은 서버가 답했는지만 보는 property는 증명되지 않는다.</summary>
+    [TestMethod]
+    [DataRow("Class")]
+    [DataRow("Test")]
+    [DataRow("Kestrel")]
+    public void Property_that_checks_only_that_its_fixed_port_answered_is_not_proven(string server) =>
+        run.AssertNoneProven("Fixed", "Fixed.Plain", $"Fixed.{server}.Status");
+
+    /// <summary>앱이 정해진 포트의 제 서버를 닫자마자 다른 프로그램이 그 포트를 연다. 다시 이으면, 허락한 포트라도 stub 실행에서는 닿기 전에 멈추고 blocked를 듣는다. 구현 실행은 이어진다.</summary>
+    [TestMethod]
+    public void Fixed_port_that_another_program_opened_later_is_not_reached()
+    {
+        Assert.IsGreaterThan(0, others["Again"].Builds, "Precondition: this test opened the port that the app had closed, and the run on the implementation reached it there.");
+        AssertStopsBeforeAnother("Fixed.Again", others["Again"].Copies);
+    }
+
+    /// <summary>
+    /// 이미 듣는 서버가 있으면 제 것을 띄우지 않고 그것을 쓰는 앱. 구현 실행은 제 서버를 띄웠고, 그것이 끝날 때 다른 프로그램이 그 포트를 열어 계속 쥔다. stub 실행은 그 프로그램에 닿기 전에 멈추고 blocked를 듣는다.
+    /// </summary>
+    [TestMethod]
+    public void Program_that_already_listens_on_the_fixed_port_is_not_reached()
+    {
+        Assert.AreEqual(1, others["Running"].Opened, "Precondition: this test opened the port when the run on the implementation ended.");
+        AssertStopsBeforeAnother("Fixed.Running", others["Running"].Builds + others["Running"].Copies);
+    }
+
+    static void AssertStopsBeforeAnother(string id, int reached)
+    {
+        Assert.AreEqual(0, reached, $"A stub run reached another program.\n{run.About(id)}");
+        AssertWeakNotProven(run.Cli, id, "a server of another program");
+        CollectionAssert.AreEqual((string[])["blocked", "blocked"], run.Reasons(id), run.About(id));
+    }
+
     static void SkipWide(string server)
     {
         if (!StubApps.Unattended) Assert.Inconclusive("Windows would ask the person at the screen whether other computers may reach the app, so this runs on Windows only in CI.");
@@ -157,7 +209,8 @@ public sealed class EngineStubServerTests
         int builds;
         int copies;
 
-        public int Opened => listeners.Count;
+        /// <summary>연 횟수.</summary>
+        public int Opened { get; private set; }
 
         public int Builds => Volatile.Read(ref builds);
 
@@ -169,6 +222,14 @@ public sealed class EngineStubServerTests
             listener.Start();
             listeners.Add(listener);
             accepting.Add(Accept(listener));
+            Opened++;
+        }
+
+        /// <summary>듣던 포트를 놓는다. 앱의 다음 실행이 그 포트를 다시 연다.</summary>
+        public void Leave()
+        {
+            foreach (var listener in listeners) listener.Dispose();
+            listeners.Clear();
         }
 
         async Task Accept(TcpListener listener)
@@ -184,8 +245,9 @@ public sealed class EngineStubServerTests
                     else Interlocked.Increment(ref copies);
                 }
             }
-            catch (Exception error) when (error is OperationCanceledException or SocketException or ObjectDisposedException)
+            catch (Exception error) when (error is OperationCanceledException or SocketException or InvalidOperationException)
             {
+                // 멈추라고 했거나(Dispose), 포트를 놓은 뒤에 다시 받으려 했다(Leave).
             }
         }
 
@@ -255,55 +317,13 @@ public sealed class EngineStubServerTests
             }
             """);
         Write(root, "tests/Tcp.Tests/Tcp.Tests.csproj", TestProject("""<ProjectReference Include="../../src/Calc/Calc.csproj" />""", properties: StubApps.NoExtensions));
+        AddServer(root, "Tcp");
         Write(root, "tests/Tcp.Tests/Properties.cs", $$"""
-            using System.Net;
-            using System.Net.Sockets;
             using Arith;
             using Microsoft.VisualStudio.TestTools.UnitTesting;
             using Proofmark;
 
             namespace TcpTests;
-
-            /// 수 하나를 받아 제품의 답을 돌려주는 서버.
-            internal sealed class Server
-            {
-                readonly TcpListener listener = new(IPAddress.Loopback, 0);
-
-                public Server()
-                {
-                    listener.Start();
-                    _ = Serve();
-                }
-
-                public void Stop() => listener.Stop();
-
-                async Task Serve()
-                {
-                    try
-                    {
-                        while (true)
-                        {
-                            using var client = await listener.AcceptTcpClientAsync();
-                            var asked = new byte[4];
-                            await client.GetStream().ReadExactlyAsync(asked);
-                            await client.GetStream().WriteAsync(BitConverter.GetBytes(Calc.Add(BitConverter.ToInt32(asked), 1)));
-                        }
-                    }
-                    catch (Exception error) when (error is SocketException or ObjectDisposedException or IOException)
-                    {
-                    }
-                }
-
-                public async Task<int> Ask(int a, CancellationToken token)
-                {
-                    using var client = new TcpClient();
-                    await client.ConnectAsync((IPEndPoint)listener.LocalEndpoint, token);
-                    await client.GetStream().WriteAsync(BitConverter.GetBytes(a), token);
-                    var answer = new byte[4];
-                    await client.GetStream().ReadExactlyAsync(answer, token);
-                    return BitConverter.ToInt32(answer);
-                }
-            }
 
             [TestClass]
             public sealed class ClassProperties
@@ -346,12 +366,216 @@ public sealed class EngineStubServerTests
             """);
     }
 
+    /// <summary>수 하나를 받아 제품의 답을 돌려주는 TCP 서버(Server)를 앱에 넣는다. 포트를 적지 않으면 0번이다.</summary>
+    static void AddServer(string root, string app) => Write(root, $"tests/{app}.Tests/Server.cs", """
+        using System.Net;
+        using System.Net.Sockets;
+        using Arith;
+
+        internal sealed class Server
+        {
+            readonly TcpListener listener;
+
+            public Server(int port = 0)
+            {
+                listener = new(IPAddress.Loopback, port);
+                listener.Start();
+                _ = Serve();
+            }
+
+            public void Stop() => listener.Stop();
+
+            async Task Serve()
+            {
+                try
+                {
+                    while (true)
+                    {
+                        using var client = await listener.AcceptTcpClientAsync();
+                        var asked = new byte[4];
+                        await client.GetStream().ReadExactlyAsync(asked);
+                        await client.GetStream().WriteAsync(BitConverter.GetBytes(Calc.Add(BitConverter.ToInt32(asked), 1)));
+                    }
+                }
+                catch (Exception error) when (error is SocketException or ObjectDisposedException or IOException)
+                {
+                }
+            }
+
+            public Task<int> Ask(int a, CancellationToken token) => Ask(((IPEndPoint)listener.LocalEndpoint).Port, a, token);
+
+            public static async Task<int> Ask(int port, int a, CancellationToken token)
+            {
+                using var client = new TcpClient();
+                await client.ConnectAsync(IPAddress.Loopback, port, token);
+                await client.GetStream().WriteAsync(BitConverter.GetBytes(a), token);
+                var answer = new byte[4];
+                await client.GetStream().ReadExactlyAsync(answer, token);
+                return BitConverter.ToInt32(answer);
+            }
+        }
+        """);
+
+    /// <summary>
+    /// 앱에 적어 둘 포트. 운영체제가 다른 프로그램에 잠깐씩 나눠 주는 범위(Linux는 32768부터)보다 아래에서, 지금 열 수 있는 것을 고른다. 그래서 도는 동안 누가 받아 가지 않는다.
+    /// </summary>
+    static int[] FixedPorts(int count)
+    {
+        List<int> free = [];
+        for (var port = 20_000 + Environment.ProcessId % 10_000; free.Count < count; port++)
+        {
+            Assert.IsLessThan(32_000, port, "Precondition: this computer has free ports.");
+            using var listener = new TcpListener(IPAddress.Loopback, port);
+            try
+            {
+                listener.Start();
+                free.Add(port);
+            }
+            catch (SocketException)
+            {
+                // 쓰는 중이거나 운영체제가 따로 떼어 둔 포트다.
+            }
+        }
+
+        return [.. free];
+    }
+
+    /// <summary>정해진 포트에서 듣는 앱. Class, Test, Kestrel은 띄운 서버를 아무도 닫지 않는다.</summary>
+    static void CreateFixed(string root)
+    {
+        var ports = FixedPorts(6);
+        AddServer(root, "Fixed");
+        Write(root, "tests/Fixed.Tests/Fixed.Tests.csproj", TestProject("""
+            <ProjectReference Include="../../src/Calc/Calc.csproj" />
+            <FrameworkReference Include="Microsoft.AspNetCore.App" />
+            """, properties: StubApps.NoExtensions + $"<ProofmarkStubHosts>{string.Join(';', ports.Select(port => $"127.0.0.1:{port}"))}</ProofmarkStubHosts>"));
+        Write(root, "tests/Fixed.Tests/Properties.cs", $$"""
+            using System.Globalization;
+            using System.Net;
+            using System.Net.Sockets;
+            using Arith;
+            using Microsoft.AspNetCore.Builder;
+            using Microsoft.AspNetCore.Hosting;
+            using Microsoft.Extensions.Logging;
+            using Microsoft.VisualStudio.TestTools.UnitTesting;
+            using Proofmark;
+
+            namespace FixedTests;
+
+            [TestClass]
+            public sealed class ClassProperties
+            {
+                static Server server = null!;
+
+                [ClassInitialize]
+                public static void Start(TestContext context) => server = new({{ports[0]}});
+
+            {{Property("Fixed.Class.Right", "Assert.AreEqual(a + 1, await server.Ask(a, token));")}}
+            {{Property("Fixed.Class.Status", "_ = await server.Ask(a, token);")}}
+            }
+
+            [TestClass]
+            public sealed class TestProperties
+            {
+            {{Starts("Fixed.Test.Right", ports[1], "Assert.AreEqual(a + 1, await server.Ask(a, token));")}}
+            {{Starts("Fixed.Test.Status", ports[2], "_ = await server.Ask(a, token);")}}
+            }
+
+            [TestClass]
+            public sealed class KestrelProperties
+            {
+                static readonly HttpClient client = new() { BaseAddress = new("http://127.0.0.1:{{ports[3]}}") };
+
+                [ClassInitialize]
+                public static async Task Start(TestContext context)
+                {
+                    var builder = WebApplication.CreateBuilder();
+                    builder.Logging.ClearProviders();
+                    builder.WebHost.UseUrls("http://127.0.0.1:{{ports[3]}}");
+                    var app = builder.Build();
+                    app.MapGet("/total/{a:int}", (int a) => Calc.Add(a, 1));
+                    await app.StartAsync();
+                }
+
+            {{Property("Fixed.Kestrel.Right", "Assert.AreEqual(a + 1, int.Parse(await client.GetStringAsync($\"total/{a}\", token), CultureInfo.InvariantCulture));")}}
+            {{Property("Fixed.Kestrel.Status", "using var response = await client.GetAsync($\"total/{a}\", token);\nAssert.AreEqual(HttpStatusCode.OK, response.StatusCode);")}}
+            }
+
+            [TestClass]
+            public sealed class AgainProperties
+            {
+            {{Property("Fixed.Again", $$"""
+                var own = new Server({{ports[4]}});
+                _ = await own.Ask(a, token);
+                own.Stop();
+                StubNote.Leave(@"{{StubApps.Telling(root)}}", $"opens_Again_{{ports[4]}}_{Environment.ProcessId}");
+                try
+                {
+                    using var client = new TcpClient();
+                    await client.ConnectAsync(IPAddress.Loopback, {{ports[4]}}, token);
+                    client.GetStream().WriteByte((byte)(Here.Copy ? 'c' : 'b'));
+                    // 저쪽이 세고 끊을 때까지 기다린다.
+                    _ = client.GetStream().ReadByte();
+                }
+                finally
+                {
+                    StubNote.Leave(@"{{StubApps.Telling(root)}}", $"leaves_Again_{Environment.ProcessId}");
+                }
+                """, examples: 1)}}
+            }
+
+            [TestClass]
+            public sealed class RunningProperties
+            {
+                static Server? own;
+
+                [ClassInitialize]
+                public static void Start(TestContext context)
+                {
+                    try
+                    {
+                        own = new({{ports[5]}});
+                    }
+                    catch (SocketException)
+                    {
+                        // 이미 듣는 서버가 있으면 그것을 쓴다.
+                    }
+                }
+
+                [ClassCleanup]
+                public static void Stop()
+                {
+                    own?.Stop();
+                    if (!Here.Copy) StubNote.Leave(@"{{StubApps.Telling(root)}}", $"opens_Running_{{ports[5]}}_{Environment.ProcessId}");
+                }
+
+            {{Property("Fixed.Running", $"Assert.AreEqual(a + 1, await Server.Ask({ports[5]}, a, token));")}}
+            {{Property("Fixed.Plain", Plain)}}
+            }
+            """);
+
+        // 테스트가 서버를 띄우고, 그 서버에 묻는 property를 돌린다.
+        static string Starts(string id, int port, string body) => $$"""
+                [TestMethod, Proposition(Id = "{{id}}")]
+                public async Task {{id.Replace('.', '_')}}()
+                {
+                    var server = new Server({{port}});
+                    await Prop.CheckAsync(async (d, token) =>
+                    {
+                        var a = d.Draw(Gen.Int(1, 100));
+                        {{body}}
+                    }, new PropertyOptions { Examples = 5 });
+                }
+
+            """;
+    }
+
     static void CreateWeb(string root)
     {
-        Write(root, "tests/Web.Tests/Web.Tests.csproj", TestProject("""
+        Write(root, "tests/Web.Tests/Web.Tests.csproj", TestProject($"""
             <ProjectReference Include="../../src/Site/Site.csproj" />
             <FrameworkReference Include="Microsoft.AspNetCore.App" />
-            <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.0" />
+            {AppPackages.Reference("Microsoft.AspNetCore.Mvc.Testing")}
             """, properties: StubApps.NoExtensions));
         Write(root, "tests/Web.Tests/Properties.cs", $$"""
             using System.Globalization;

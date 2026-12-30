@@ -469,7 +469,7 @@
 - 참고한 결정: [Q577](evidence.md#q577)
 - 이 결정을 참고한 것: [Q592](#q592), [Q595](#q595)
 - 이슈와 PR: [#237](https://github.com/hhko/Proofmark/issues/237), [#275](https://github.com/hhko/Proofmark/issues/275)
-- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/tests/Proofmark.Cli.Tests/TestHostsTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/TestHostsTests.cs)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/tests/Proofmark.Cli.Tests/EngineStubPreparedTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/EngineStubPreparedTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/TestHostsTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/TestHostsTests.cs)
 
 [색인으로](README.md)
 
@@ -500,7 +500,7 @@
 
 - 참고한 결정: [Q577](evidence.md#q577), [Q586](evidence.md#q586)
 - 이슈와 PR: [#275](https://github.com/hhko/Proofmark/issues/275), [#276](https://github.com/hhko/Proofmark/issues/276), [#303](https://github.com/hhko/Proofmark/issues/303)
-- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/tests/Proofmark.Cli.Tests/EngineStubPreparedTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/EngineStubPreparedTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/StubNames.cs`](../../src/collab/tests/Proofmark.Cli.Tests/StubNames.cs)
 
 [색인으로](README.md)
 

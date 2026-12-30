@@ -17,6 +17,11 @@
     <Project Path="src/engine/src/Proofmark.csproj" />
     <Project Path="src/engine/build/Proofmark.LlmsTxt.csproj" />
     <Project Path="src/engine/gen/Proofmark.Generators.csproj" />
+    <Project Path="src/engine/tests/app-packages/dotnet/Proofmark.AppPackages.DotNet.csproj" />
+    <Project Path="src/engine/tests/app-packages/npgsql/Proofmark.AppPackages.Npgsql.csproj" />
+    <Project Path="src/engine/tests/app-packages/nunit/Proofmark.AppPackages.NUnit.csproj" />
+    <Project Path="src/engine/tests/app-packages/tunit/Proofmark.AppPackages.TUnit.csproj" />
+    <Project Path="src/engine/tests/app-packages/xunit/Proofmark.AppPackages.XUnit.csproj" />
     <Project Path="src/engine/tests/Proofmark.Tests/Proofmark.Tests.csproj" />
     <Project Path="src/engine/tests/verdict/Proofmark.Verdict.Tests.csproj" />
   </Folder>

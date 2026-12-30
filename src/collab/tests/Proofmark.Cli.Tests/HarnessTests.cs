@@ -44,7 +44,7 @@ public sealed class HarnessTests
         using var never = new ManualResetEventSlim();
         var clock = Stopwatch.StartNew();
 
-        var failure = Assert.ThrowsExactly<AssertFailedException>(() => Within(TimeSpan.FromSeconds(1), never.Wait));
+        var failure = Assert.ThrowsExactly<AssertFailedException>(() => Within(TimeSpan.FromSeconds(1), never.Wait, more: TimeSpan.Zero));
 
         Assert.Contains("did not end within", failure.Message);
         Assert.IsLessThan(TimeSpan.FromSeconds(60), clock.Elapsed, "The harness waited far past its limit.");

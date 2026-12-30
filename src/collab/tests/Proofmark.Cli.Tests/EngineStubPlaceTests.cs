@@ -381,10 +381,10 @@ public sealed class EngineStubPlaceTests
         Write(root, "lib/OtherCalc/Calc.cs", Calc + "\n\npublic static class OnlyInTheOtherBuild;");
 
         // MSTest를 참조하고 쓰는 라이브러리는 제품이 아니라 테스트의 도우미다.
-        const string MSTest = """<PackageReference Include="MSTest.TestFramework" Version="4.5.3" />""";
-        Write(root, "lib/Helper/Helper.csproj", Library(MSTest));
+        var mstest = AppPackages.Reference("MSTest.TestFramework");
+        Write(root, "lib/Helper/Helper.csproj", Library(mstest));
         Write(root, "lib/Helper/Helper.cs", Helper("typeof(Assert).IsClass"));
-        Write(root, "lib/Lying/Lying.csproj", Named("Helper", MSTest));
+        Write(root, "lib/Lying/Lying.csproj", Named("Helper", mstest));
         Write(root, "lib/Lying/Helper.cs", Helper("!typeof(Assert).IsClass"));
 
         // EnableDynamicLoading은 플러그인의 참조(제품)를 그 출력 폴더에 복사하고 deps.json을 만든다.

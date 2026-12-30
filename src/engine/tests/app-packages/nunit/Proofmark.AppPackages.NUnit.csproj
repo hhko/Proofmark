@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="NUnit" Version="$(NUnitVersion)" ExcludeAssets="all" />
+    <PackageReference Include="NUnit3TestAdapter" Version="$(NUnit3TestAdapterVersion)" ExcludeAssets="all" />
+    <PackageDownload Include="NUnit" Version="[$(NUnit4Version)]" />
+  </ItemGroup>
+</Project>

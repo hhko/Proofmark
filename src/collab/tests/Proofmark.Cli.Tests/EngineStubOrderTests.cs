@@ -46,7 +46,8 @@ public sealed class EngineStubOrderTests
     static Command all = null!;
     static Command listing = null!;
     static DirectoryInfo root = null!;
-    static FakePostgres database = null!;
+    /// <summary>Db가 쥐는 DB의 서버와, Db가 허락 없이 잇는 DB의 서버.</summary>
+    static FakePostgres database = null!, elsewhere = null!;
 
     /// <summary>지금 도는 명령을 보는 것. DB의 서버도 여기에 적는다.</summary>
     static Watching? watching;
@@ -58,7 +59,7 @@ public sealed class EngineStubOrderTests
         ArgumentNullException.ThrowIfNull(context);
         using var limit = Deadline(SetupLimit);
         root = Directory.CreateTempSubdirectory("proofmark-order-");
-        database = new((who, what) => watching?.Add(!who.StartsWith("build_", StringComparison.Ordinal), "database", int.TryParse(who.Split('_')[^1], CultureInfo.InvariantCulture, out var id) ? id : 0, what));
+        (database, elsewhere) = (Serving("database"), Serving("elsewhere"));
         StubApps.Solution(root.FullName, "Every.slnx", Apps.Union(Listing));
         Create(root.FullName);
         var (exit, stdout, stderr) = Harness.Process("dotnet", ["build", Path.Combine(root.FullName, "Every.slnx"), "-v", "q", "--nologo"], workingDirectory: root.FullName);
@@ -68,6 +69,10 @@ public sealed class EngineStubOrderTests
         all = All();
         listing = Test(() => RunCli("test", "--", "--solution", Path.Combine(root.FullName, "Listing.slnx")));
     }
+
+    /// <summary>제가 본 것을 <paramref name="name"/>의 일로 적는 서버.</summary>
+    static FakePostgres Serving(string name) =>
+        new((who, what) => watching?.Add(!who.StartsWith("build_", StringComparison.Ordinal), name, int.TryParse(who.Split('_')[^1], CultureInfo.InvariantCulture, out var id) ? id : 0, what));
 
     static IReadOnlyList<Seen> Alone() => Watched(() =>
     {
@@ -196,6 +201,7 @@ public sealed class EngineStubOrderTests
     public static void Delete_the_apps()
     {
         database?.Dispose();
+        elsewhere?.Dispose();
         if (root is not null) Delete(root);
     }
 
@@ -250,6 +256,20 @@ public sealed class EngineStubOrderTests
         Assert.IsEmpty(made.Except(dropped).ToArray(), all.Told("Db.Right"));
 
         static string Name(string what) => what.Split('"')[1];
+    }
+
+    /// <summary>허락하지 않은 DB에 잇는 property는 막혔다는 까닭과, 그 서버를 허락하는 설정을 듣는다. stub 실행은 그 서버에 잇지 않는다. 허락한 DB를 쥐는 이웃은 그대로 증명된다.</summary>
+    [TestMethod]
+    public void Property_that_opens_a_database_without_permission_is_told_the_setting()
+    {
+        const string Id = "Db.Elsewhere";
+        Assert.IsTrue(all.Seen.Any(s => s is { Copy: false, App: "elsewhere" }), $"Precondition: the run on the implementation connected.\n{all.Told(Id)}");
+        Assert.IsFalse(all.Seen.Any(s => s is { Copy: true, App: "elsewhere" }), all.Told(Id));
+        Assert.AreEqual(NotProven, all.Run.Cli.Verdict(Id), all.Told(Id));
+        CollectionAssert.AreEqual((string[])["blocked", "blocked"], all.Run.Reasons(Id), all.Told(Id));
+        foreach (var stub in all.Run.Cli.Entry(Id).GetProperty("notRejected").EnumerateArray())
+            Assert.AreEqual($"ProofmarkStubHosts=127.0.0.1:{elsewhere.Port}", stub.TryGetProperty("allow", out var allow) ? allow.GetString() : null, all.Told(Id));
+        all.Run.AssertProven("Db.Right");
     }
 
     static void SkipWithoutOld()
@@ -369,15 +389,29 @@ public sealed class EngineStubOrderTests
             return first ? mutex : throw new InvalidOperationException("The app runs already.");
             """);
         CreateHolding(root, "Lock", Locking("app"));
+        // 잇는 문자열은 누가 이었는지도 서버에 말한다.
+        static string Connecting(FakePostgres server) =>
+            $$"""new Npgsql.NpgsqlConnection($"Host=127.0.0.1;Port={{server.Port}};Database=shop;Username=tests;Password=tests;SSL Mode=Disable;Pooling=false;Server Compatibility Mode=NoTypeLoading;Application Name={(Here.Copy ? "copy" : "build")}_{Environment.ProcessId}")""";
         CreateHolding(root, "Db", $$"""
-            var connection = new Npgsql.NpgsqlConnection($"Host=127.0.0.1;Port={{database.Port}};Database=shop;Username=tests;Password=tests;SSL Mode=Disable;Pooling=false;Server Compatibility Mode=NoTypeLoading;Application Name={(Here.Copy ? "copy" : "build")}_{Environment.ProcessId}");
+            var connection = {{Connecting(database)}};
             connection.Open();
             using var command = new Npgsql.NpgsqlCommand("insert into runs values (1)", connection);
             command.ExecuteNonQuery();
             return connection;
-            """, $"<ProofmarkStubHosts>127.0.0.1:{database.Port}</ProofmarkStubHosts>", """
+            """, $"<ProofmarkStubHosts>127.0.0.1:{database.Port}</ProofmarkStubHosts>", $"""
             <FrameworkReference Include="Microsoft.AspNetCore.App" />
-            <PackageReference Include="Npgsql" Version="9.0.3" />
+            {AppPackages.Reference("Npgsql")}
+            """, $$"""
+
+                [TestMethod, Proposition(Id = "Db.Elsewhere")]
+                public void Elsewhere() => Prop.Check(d =>
+                {
+                    var a = d.Draw(Gen.Int(1, 100));
+                    using var connection = {{Connecting(elsewhere)}};
+                    connection.Open();
+                    Assert.AreEqual(a + 1, Calc.Add(a, 1));
+                }, new PropertyOptions { Examples = 5 });
+
             """);
         if (oldEngine.Value is { } tar) CreateOld(root, tar);
         CreateWatch(root);
@@ -402,7 +436,7 @@ public sealed class EngineStubOrderTests
         using (var stream = new MemoryStream(tar)) TarFile.ExtractToDirectory(stream, folder, overwriteFiles: false);
         var (engine, generators) = (Path.Combine(folder, "src", "engine", "src"), Path.Combine(folder, "src", "engine", "gen"));
         Write(engine, "Proofmark.csproj", Library().Replace("</PropertyGroup>", "<Version>0.0.0-alpha.0.112</Version></PropertyGroup>", StringComparison.Ordinal));
-        Write(generators, "Proofmark.Generators.csproj", Library("""<PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" PrivateAssets="all" />""", "<TargetFramework>netstandard2.0</TargetFramework><LangVersion>15</LangVersion>"));
+        Write(generators, "Proofmark.Generators.csproj", Library(AppPackages.Reference("Microsoft.CodeAnalysis.CSharp", "PrivateAssets=\"all\""), "<TargetFramework>netstandard2.0</TargetFramework><LangVersion>15</LangVersion>"));
         CreateHolding(root, "Old", Locking("old"));
         var project = Path.Combine(root, "tests", "Old.Tests", "Old.Tests.csproj");
         File.WriteAllText(project, File.ReadAllText(project)
@@ -415,7 +449,7 @@ public sealed class EngineStubOrderTests
             """);
     }
 
-    static void CreateHolding(string root, string app, string take, string properties = "", string items = "")
+    static void CreateHolding(string root, string app, string take, string properties = "", string items = "", string more = "")
     {
         Write(root, $"tests/{app}.Tests/{app}.Tests.csproj", TestProject(items + """<ProjectReference Include="../../src/Calc/Calc.csproj" />""", properties: StubApps.NoExtensions + properties));
         Write(root, $"tests/{app}.Tests/Tests.cs", $$"""
@@ -469,7 +503,7 @@ public sealed class EngineStubOrderTests
                     var a = d.Draw(Gen.Int(1, 100));
                     Assert.AreEqual(a + 1, Calc.Add(a, 1));
                 }, new PropertyOptions { Examples = 5 });
-
+            {{more}}
                 /// 구현 실행을 길게 한다. 이 사이에 stub 실행이 끼어들면 하나뿐인 것을 놓고 다툰다.
                 [TestMethod]
                 public void Takes_a_while()

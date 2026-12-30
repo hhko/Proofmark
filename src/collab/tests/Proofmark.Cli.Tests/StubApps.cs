@@ -62,29 +62,30 @@ internal sealed record TestFramework(string Name, string Usings, string Class, s
     public string Packages { get; init; } = "";
     public string Properties { get; init; } = "";
 
+    /// <summary>앱의 이름. 한 프레임워크의 두 버전을 나란히 볼 때만 프레임워크의 이름과 다르다.</summary>
+    public string App { get; init; } = Name;
+
     public static readonly string[] Names = ["MSTest", "NUnit", "TUnit", "XUnit"];
+
+    /// <summary>앞선 NUnit으로 만드는 앱.</summary>
+    public const string NUnit4 = "NUnit4";
 
     public static TestFramework Of(string name) => name switch
     {
+        NUnit4 => Of("NUnit") with { App = NUnit4, Packages = AppPackages.Reference("NUnit", version: AppPackages.NUnit4) + AppPackages.Reference("NUnit3TestAdapter") },
         "NUnit" => new(name, "using NUnit.Framework;", "[TestFixture]", "Test", "Assert.That({1}, Is.EqualTo({0}));", "Assert.That({0}, Is.True);")
         {
-            Packages = """
-                <PackageReference Include="NUnit" Version="4.6.1" />
-                <PackageReference Include="NUnit3TestAdapter" Version="6.4.0" />
-                """,
+            Packages = AppPackages.Reference("NUnit") + AppPackages.Reference("NUnit3TestAdapter"),
             Properties = "<EnableNUnitRunner>true</EnableNUnitRunner>",
         },
         // TUnit이 데려오는 코드 커버리지의 네이티브 파일을 뺀다(StubApps.NoExtensions와 같은 까닭).
         "TUnit" => new(name, "", "", "Test", "await Assert.That({1}).IsEqualTo({0});", "await Assert.That({0}).IsTrue();")
         {
-            Packages = """
-                <PackageReference Include="TUnit" Version="1.90.3" />
-                <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" ExcludeAssets="native;build;analyzers" />
-                """,
+            Packages = AppPackages.Reference("TUnit") + AppPackages.Reference("Microsoft.Testing.Extensions.CodeCoverage", "ExcludeAssets=\"native;build;analyzers\""),
         },
         "XUnit" => new(name, "using Xunit;", "", "Fact", "Assert.Equal({0}, {1});", "Assert.True({0});")
         {
-            Packages = """<PackageReference Include="xunit.v3" Version="4.0.2" />""",
+            Packages = AppPackages.Reference("xunit.v3"),
         },
         _ => new("MSTest", "using Microsoft.VisualStudio.TestTools.UnitTesting;", "[TestClass]", "TestMethod", "Assert.AreEqual({0}, {1});", "Assert.IsTrue({0});")
         {
@@ -102,7 +103,7 @@ internal sealed record TestFramework(string Name, string Usings, string Class, s
         var project = TestProject(Packages + items, properties: Properties + properties);
         return Name == "MSTest"
             ? project
-            : project.Replace("MSTest.Sdk/4.5.3", "Microsoft.NET.Sdk", StringComparison.Ordinal)
+            : project.Replace(AppPackages.MSTestSdk, "Microsoft.NET.Sdk", StringComparison.Ordinal)
                 .Replace("<Nullable>", "<OutputType>Exe</OutputType><IsTestProject>true</IsTestProject><Nullable>", StringComparison.Ordinal);
     }
 }

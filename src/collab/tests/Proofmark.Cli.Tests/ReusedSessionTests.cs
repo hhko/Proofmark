@@ -350,7 +350,7 @@ public sealed class ReusedSessionTests
             """;
 
         string TestProject(string items) => $"""
-            <Project Sdk="MSTest.Sdk/4.5.3">
+            <Project Sdk="{AppPackages.MSTestSdk}">
               <ItemGroup>
                 <ProjectReference Include="{Path.Combine(repo, "src", "engine", "src", "Proofmark.csproj")}" />
                 <ProjectReference Include="{Path.Combine(repo, "src", "engine", "gen", "Proofmark.Generators.csproj")}" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />

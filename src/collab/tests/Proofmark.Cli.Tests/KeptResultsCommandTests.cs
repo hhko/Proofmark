@@ -74,12 +74,15 @@ public sealed class KeptResultsCommandTests
         root = Directory.CreateTempSubdirectory("proofmark-kept-");
         Create(root.FullName);
 
-        // Loader는 참조하지 않은 Plugin을 빌드 출력의 경로로 불러온다. 그래서 Plugin은 따로 빌드한다.
-        Build(root.FullName, Path.Combine(Project("Plugin"), "Plugin.csproj"));
-        // 솔루션에 없는 프로젝트도 테스트마다 --no-build로 돌리므로 하나씩 빌드한다.
-        foreach (var project in (string[])["Api", "Web", "Multi", "Lone", "Far", "Bare", "Retry", "FarNoTransitive", "FarPrivate", "FarRuntime", "Loader", "Packed",
-                     .. OperatingSystem.IsWindows() ? (string[])["Desk"] : []])
-            Build(root.FullName, Path.Combine(Project(project), project + ".csproj"));
+        // 테스트마다 --no-build로 돌리므로, 다른 솔루션에 없는 프로젝트까지 여기서 한 번에 빌드한다. Loader는 참조하지 않은 Plugin을 빌드 출력의 경로로 불러온다.
+        // 이 솔루션은 제 폴더에 둔다: 인수 없는 dotnet test는 솔루션이 둘인 폴더에서 고르지 못한다.
+        string[] projects = ["Plugin", "Api", "Web", "Multi", "Lone", "Far", "Bare", "Retry", "FarNoTransitive", "FarPrivate", "FarRuntime", "Loader", "Packed", .. OperatingSystem.IsWindows() ? (string[])["Desk"] : []];
+        Write(root.FullName, "every/Every.slnx", $"""
+            <Solution>
+              {string.Join("\n  ", projects.Select(project => $"<Project Path=\"../tests/{project}/{project}.csproj\" />"))}
+            </Solution>
+            """);
+        Build(root.FullName, Path.Combine(root.FullName, "every", "Every.slnx"));
     }
 
     static void Build(string directory, string project)
@@ -676,14 +679,14 @@ public sealed class KeptResultsCommandTests
                   </PropertyGroup>
                   <ItemGroup>
                     {engine}
-                    <PackageReference Include="MSTest.TestFramework" Version="4.5.3" />
+                    {AppPackages.Reference("MSTest.TestFramework")}
                     <ProjectReference Include="../Pricing/Shop.Pricing.csproj" />
                     <Compile Include="../../Shared/TaxContract.cs" />
                   </ItemGroup>
                 </Project>
                 """);
             Write(root.FullName, $"rates/{version}/Tests/Rates.{version}.Tests.csproj", $"""
-                <Project Sdk="MSTest.Sdk/4.5.3">
+                <Project Sdk="{AppPackages.MSTestSdk}">
                   <PropertyGroup>
                     <TargetFramework>net11.0</TargetFramework>
                   </PropertyGroup>
@@ -949,7 +952,7 @@ public sealed class KeptResultsCommandTests
                 <ProjectReference Include="{Path.Combine(repo, "src", "engine", "gen", "Proofmark.Generators.csproj")}" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
             """;
         string TestProject(string frameworks, string assemblyName, string reference = "") => $"""
-            <Project Sdk="MSTest.Sdk/4.5.3">
+            <Project Sdk="{AppPackages.MSTestSdk}">
               <PropertyGroup>
                 {frameworks}
                 <AssemblyName>{assemblyName}</AssemblyName>
@@ -1007,7 +1010,7 @@ public sealed class KeptResultsCommandTests
               </PropertyGroup>
               <ItemGroup>
                 {engine}
-                <PackageReference Include="MSTest.TestFramework" Version="4.5.3" />
+                {AppPackages.Reference("MSTest.TestFramework")}
                 <ProjectReference Include="../Shop/Shop.csproj" />
               </ItemGroup>
             </Project>
@@ -1127,7 +1130,7 @@ public sealed class KeptResultsCommandTests
               </PropertyGroup>
               <ItemGroup>
                 {engine}
-                <PackageReference Include="MSTest.TestFramework" Version="4.5.3" />
+                {AppPackages.Reference("MSTest.TestFramework")}
                 <ProjectReference Include="../Shop/Shop.csproj" />
               </ItemGroup>
             </Project>

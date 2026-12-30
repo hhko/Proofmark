@@ -316,8 +316,8 @@ public sealed class EngineStubAppTests
                 public static int Add(int a, int b) => a + b;
             }
             """);
-        Write(root, "lib/Helper/Helper.csproj", Library("""
-            <PackageReference Include="MSTest.TestFramework" Version="4.5.3" />
+        Write(root, "lib/Helper/Helper.csproj", Library($"""
+            {AppPackages.Reference("MSTest.TestFramework")}
                 <ProjectReference Include="../../src/Calc/Calc.csproj" PrivateAssets="all" />
             """));
         Write(root, "lib/Helper/Till.cs", """

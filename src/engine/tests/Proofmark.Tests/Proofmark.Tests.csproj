@@ -1,5 +1,7 @@
 <Project Sdk="MSTest.Sdk/4.5.3">
   <!-- 엔진과 패키지의 테스트. 테스트 프레임워크는 MSTest(Q297)이고, 엔진은 프레임워크와 무관하다. -->
+  <!-- NUnit의 버전은 테스트가 만드는 앱과 같은 파일에서 온다. -->
+  <Import Project="../app-packages/Versions.props" />
   <PropertyGroup>
     <RootNamespace>Proofmark.Tests</RootNamespace>
     <IsPackable>false</IsPackable>
@@ -17,8 +19,9 @@
     <ProjectReference Include="../../gen/Proofmark.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="true" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
     <!-- NUnit 샘플(NUnitSample.cs)이 쓸 어셈블리. 이 프로젝트의 참조로 넣지 않고 내려받아 출력의 nunit/ 아래에 복사만 한다. -->
-    <PackageDownload Include="NUnit" Version="[4.6.1];[3.14.0]" />
-    <None Include="$(NuGetPackageRoot)nunit/4.6.1/lib/net8.0/nunit.framework.dll" Link="nunit/4.6.1/nunit.framework.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
-    <None Include="$(NuGetPackageRoot)nunit/3.14.0/lib/netstandard2.0/nunit.framework.dll" Link="nunit/3.14.0/nunit.framework.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <PackageDownload Include="NUnit" Version="[$(NUnitVersion)];[$(NUnit4Version)];[$(NUnit3Version)]" />
+    <None Include="$(NuGetPackageRoot)nunit/$(NUnitVersion)/lib/net10.0/nunit.framework.dll" Link="nunit/latest/nunit.framework.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <None Include="$(NuGetPackageRoot)nunit/$(NUnit4Version)/lib/net8.0/nunit.framework.dll" Link="nunit/4/nunit.framework.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <None Include="$(NuGetPackageRoot)nunit/$(NUnit3Version)/lib/netstandard2.0/nunit.framework.dll" Link="nunit/3/nunit.framework.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
 </Project>

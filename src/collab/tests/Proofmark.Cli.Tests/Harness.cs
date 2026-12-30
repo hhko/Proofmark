@@ -479,12 +479,13 @@ internal static class Harness
     /// 명령줄은 <c>--no-build</c>를 거부하므로 프로세스 안에서 부른다. 환경 변수와 현재 폴더를 잠시 바꾸므로 병렬로 돌리지 않는 테스트만 쓴다.
     /// 작업대가 환경에 둔 세션과 결과 폴더는 지운다.
     /// </summary>
-    public static CliRun TestBuilt(string directory, Dictionary<string, string?> environment, params string[] args)
+    public static CliRun TestBuilt(string directory, Dictionary<string, string?> environment, params string[] args) => TestBuiltTogether(directory, environment, args)[0];
+
+    /// <summary>명령 여럿을 나란히 돌리는 <see cref="TestBuilt"/>. 환경 변수와 현재 폴더는 모든 명령에 같다. 명령마다 다른 앱을 돌려야 한다: 같은 앱의 사본은 한 명령만 쓴다.</summary>
+    public static CliRun[] TestBuiltTogether(string directory, Dictionary<string, string?> environment, params string[][] commands)
     {
-        using var stdout = new StringWriter(CultureInfo.InvariantCulture);
-        using var stderr = new StringWriter(CultureInfo.InvariantCulture);
-        var exitCode = 0;
-        Action run = () => exitCode = HarnessEntry.TestBuilt(args, stdout, stderr);
+        var runs = new CliRun[commands.Length];
+        Action run = () => Task.WaitAll([.. commands.Index().Select(command => Task.Factory.StartNew(() => Run(command.Index, command.Item), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default))]);
         foreach (var (name, value) in new Dictionary<string, string?>(environment) { [SessionVariable] = null, [ResultsVariable] = null })
         {
             var inner = run;
@@ -502,7 +503,15 @@ internal static class Harness
             Directory.SetCurrentDirectory(saved);
         }
 
-        return new(exitCode, stdout.ToString(), stderr.ToString());
+        return runs;
+
+        void Run(int index, string[] args)
+        {
+            using var stdout = new StringWriter(CultureInfo.InvariantCulture);
+            using var stderr = new StringWriter(CultureInfo.InvariantCulture);
+            var exitCode = HarnessEntry.TestBuilt(args, stdout, stderr);
+            runs[index] = new(exitCode, stdout.ToString(), stderr.ToString());
+        }
     }
 
     /// <summary>CLI를 따로 띄워 표준 출력의 바이트를 그대로 받는다.</summary>
@@ -553,9 +562,9 @@ internal static class Harness
     /// <summary>
     /// <paramref name="setup"/>을 제 스레드에서 돌리고, <paramref name="limit"/> 안에 끝나지 않으면 두고 실패한다. <see cref="Deadline"/>은 자식 프로세스만 끊고 [Timeout]은 취소를 듣는 코드만 끊는다. 이 프로세스가 스스로 멈추면
     /// (상대가 없는 이름 있는 파이프를 여는 것 등) 둘 다 듣지 않아 CI가 제 한도까지 기다린다. 두고 가는 스레드는 배경이라 테스트 프로세스가 끝나는 것을 막지 않는다. 그것이 바꾼 환경 변수와 현재 폴더는 되돌아오지 않을 수
-    /// 있으므로, 이렇게 끝난 뒤의 다른 실패는 믿지 않는다.
+    /// 있으므로, 이렇게 끝난 뒤의 다른 실패는 믿지 않는다. 자식이 한도에서 끊기면 그때까지의 출력과 함께 실패하므로, 그것을 볼 수 있게 <paramref name="more"/>(없으면 20초)만큼 더 기다린다.
     /// </summary>
-    public static void Within(TimeSpan limit, Action setup)
+    public static void Within(TimeSpan limit, Action setup, TimeSpan? more = null)
     {
         System.Runtime.ExceptionServices.ExceptionDispatchInfo? thrown = null;
         var thread = new Thread(() =>
@@ -571,8 +580,7 @@ internal static class Harness
             }
         }) { IsBackground = true, Name = "setup" };
         thread.Start();
-        // 자식이 한도에서 끊기면 그때까지의 출력과 함께 실패한다. 그것을 볼 수 있게 조금 더 기다린다.
-        if (!thread.Join(limit + TimeSpan.FromSeconds(20))) Assert.Fail(string.Create(CultureInfo.InvariantCulture, $"The setup did not end within {limit}. This process itself or a command that it called without a process of its own is stuck."));
+        if (!thread.Join(limit + (more ?? TimeSpan.FromSeconds(20)))) Assert.Fail(string.Create(CultureInfo.InvariantCulture, $"The setup did not end within {limit}. This process itself or a command that it called without a process of its own is stuck."));
         thrown?.Throw();
     }
 

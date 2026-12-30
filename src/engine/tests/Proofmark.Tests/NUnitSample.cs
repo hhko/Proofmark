@@ -9,16 +9,19 @@ namespace Proofmark.Tests;
 /// <summary>
 /// NUnit 프로젝트의 작업대(#130). 샘플을 진짜 NUnit을 참조하는 사용자 프로젝트처럼 컴파일하고, NUnit 자신의 실행기로 돌려 NUnit이 테스트마다
 /// 남기는 결과(XML)를 읽는다. 예외의 메시지만 보면 단언이 예외를 던지기 전에 테스트 문맥에 적은 것을 보지 못한다.
-/// NUnit은 이 테스트 프로젝트의 참조가 아니다. 프로젝트가 패키지를 내려받아 nunit/&lt;버전&gt;/ 폴더에 어셈블리만 복사하고, 샘플마다 자기 로드
+/// NUnit은 이 테스트 프로젝트의 참조가 아니다. 프로젝트가 패키지를 내려받아 nunit/ 아래의 버전마다 다른 폴더에 어셈블리만 복사하고, 샘플마다 자기 로드
 /// 문맥에 불러온다. 그래서 MSTest로 쓴 테스트의 using과 형식 이름, 실행기에 섞이지 않고, 여러 버전을 한 프로세스에서 쓴다.
 /// </summary>
 internal sealed class NUnitSample : IDisposable
 {
-    /// <summary>EnterMultipleScope가 있는 버전.</summary>
-    public const string Current = "4.6.1";
+    /// <summary>최신 안정판. 이 이름들은 nunit/ 아래의 폴더이고, 버전은 ../app-packages/Versions.props에 있다.</summary>
+    public const string Current = "latest";
+
+    /// <summary>앞선 4.x. 최신판과 결과가 같은지 본다.</summary>
+    public const string Previous = "4";
 
     /// <summary>3.x의 마지막 버전. EnterMultipleScope가 없다.</summary>
-    public const string Older = "3.14.0";
+    public const string Older = "3";
 
     /// <summary>샘플 밖의 어셈블리로 컴파일해, 샘플에는 사용자가 쓴 코드와 생성된 코드만 둔다.</summary>
     const string HostSource = """

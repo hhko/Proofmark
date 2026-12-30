@@ -252,7 +252,7 @@ public sealed class DeployedLibrariesCommandTests
               </PropertyGroup>
               <ItemGroup>
                 {engine}
-                <PackageReference Include="MSTest.TestFramework" Version="4.5.3" />
+                {AppPackages.Reference("MSTest.TestFramework")}
               </ItemGroup>
             </Project>
             """);
@@ -294,7 +294,7 @@ public sealed class DeployedLibrariesCommandTests
             """);
 
         string TestProject(string assemblyName, string settings = "", string reference = "") => $"""
-            <Project Sdk="MSTest.Sdk/4.5.3">
+            <Project Sdk="{AppPackages.MSTestSdk}">
               <PropertyGroup>
                 <TargetFramework>net11.0</TargetFramework>
                 <AssemblyName>{assemblyName}</AssemblyName>

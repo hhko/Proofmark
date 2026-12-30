@@ -8,8 +8,8 @@ namespace Proofmark.Cli.Tests;
 /// </summary>
 internal static class StubTraces
 {
-    /// <summary>property 하나. 이름은 앱 안의 것이다.</summary>
-    sealed record Trace(string Name, bool Right, string Body);
+    /// <summary>property 하나. 이름은 앱 안의 것이다. Before는 바로 앞에서 도는 보통 테스트의 본문이다.</summary>
+    sealed record Trace(string Name, bool Right, string Body, string? Before = null);
 
     /// <summary>흔적이 남는 자리. Held는 자리의 식이고 처음 값은 "home"이다.</summary>
     static readonly (string Name, string[] Frameworks, string Held)[] Places =
@@ -60,10 +60,19 @@ internal static class StubTraces
         yield return new("File.Saves", true, $"Store.Save(file, a); saved = a; {framework.AreEqual("saved", "Store.Load(file)")}");
         yield return new("File.Loads", true, framework.AreEqual("saved", "Store.Load(file)"));
 
+        // 앞의 것은 제품의 답을 적어 두고, 뒤의 것은 제 답을 버리고 적힌 것만 본다. 단언 전에 적으면 틀린 답이 남고, 단언 뒤에 적으면 틀린 제품에서는 적히지 않는다.
+        yield return new("Noted.Early", true, $"early = Calc.Add(1, 2); {framework.AreEqual("3", "early")}");
+        yield return new("Noted.SeesEarly", false, Sees("3", "early"));
+        yield return new("Noted.Late", true, $"var answer = Calc.Add(1, 2); {framework.AreEqual("3", "answer")} late = answer;");
+        yield return new("Noted.SeesLate", false, Sees("3", "late"));
+
+        // 앞의 보통 테스트가 틀린 제품에서 도중에 실패하고 남긴 흔적. 그 테스트의 이름은 이 property의 이름으로 시작한다: 이름이 닮은 것까지 되풀이하는 도구는 그것도 부른다.
+        yield return new("Plain.Sees", false, Sees("\"home\"", "chair"), $"chair = \"away\"; {framework.AreEqual("2", "Calc.Add(1, 1)")} chair = \"home\";");
+
         string Sees(string expected, string actual) => "_ = Calc.Add(a, 1); " + framework.AreEqual(expected, actual);
     }
 
-    static string Id(string framework, string name) => $"Trace.{framework}.{name}";
+    static string Id(string app, string name) => $"Trace.{app}.{name}";
 
     public static string[] Weak(string framework) => [.. All(TestFramework.Of(framework)).Where(t => !t.Right).Select(t => Id(framework, t.Name))];
 
@@ -75,12 +84,12 @@ internal static class StubTraces
     public static string Source(string name, string marker)
     {
         var framework = TestFramework.Of(name);
-        var (attributes, fixtures) = name switch
+        var (attributes, fixtures) = framework.Name switch
         {
             "XUnit" => ("[TestMethodOrderer(typeof(Xunit.v3.UnorderedTestMethodOrderer))]\n", "(Desk desk, Room room) : IClassFixture<Desk>"),
             _ => ("", ""),
         };
-        var members = name switch
+        var members = framework.Name switch
         {
             "XUnit" => "    Desk Desk { get; } = desk;\n\n    Room Room { get; } = room;",
             "TUnit" => "    [ClassDataSource<Desk>(Shared = SharedType.PerClass)]\n    public required Desk Desk { get; init; }\n\n    [ClassDataSource<Room>(Shared = SharedType.PerAssembly)]\n    public required Room Room { get; init; }",
@@ -93,7 +102,7 @@ internal static class StubTraces
             using Arith;
             using Proofmark;
 
-            {{(name == "XUnit" ? $"[assembly: AssemblyFixture(typeof({name}Traces.Room))]" : "")}}
+            {{(framework.Name == "XUnit" ? $"[assembly: AssemblyFixture(typeof({name}Traces.Room))]" : "")}}
 
             namespace {{name}}Traces;
 
@@ -118,6 +127,9 @@ internal static class StubTraces
                 static int posted;
                 static int put;
                 static int saved;
+                static int early;
+                static int late;
+                static string chair = "home";
             {{members}}
 
             {{string.Concat(All(framework).Select((trace, i) => Property(framework, i + 1, trace)))}}
@@ -127,18 +139,22 @@ internal static class StubTraces
 
     static string Property(TestFramework framework, int order, Trace trace)
     {
-        var test = framework.Name switch
-        {
-            "NUnit" => $"Test, Order({order})",
-            "TUnit" => $"Test, NotInParallel(Order = {order})",
-            _ => framework.Test,
-        };
         var (signature, check, end) = framework.Name == "TUnit"
             ? ("async Task", "await Prop.CheckAsync(async (d, token) =>", "\n        await Task.CompletedTask;")
             : ("void", "Prop.Check(d =>", "");
-        return $$"""
-                [{{test}}, Proposition(Id = "{{Id(framework.Name, trace.Name)}}")]
-                public {{signature}} {{trace.Name.Replace('.', '_')}}() => {{check}}
+        var method = trace.Name.Replace('.', '_');
+        var before = trace.Before is null ? "" : $$"""
+                [{{Test(2 * order - 1)}}]
+                public {{signature}} {{method}}_comes_next()
+                {
+                    {{trace.Before}}
+                }
+
+
+            """;
+        return before + $$"""
+                [{{Test(2 * order)}}, Proposition(Id = "{{Id(framework.App, trace.Name)}}")]
+                public {{signature}} {{method}}() => {{check}}
                 {
                     var a = d.Draw(Gen.Int(1, 100));
                     {{trace.Body}}{{end}}
@@ -146,6 +162,13 @@ internal static class StubTraces
 
 
             """;
+
+        string Test(int place) => framework.Name switch
+        {
+            "NUnit" => $"Test, Order({place})",
+            "TUnit" => $"Test, NotInParallel(Order = {place})",
+            _ => framework.Test,
+        };
     }
 
     // ---- 시간 제한 ----

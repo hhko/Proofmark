@@ -5,6 +5,8 @@
     컴파일해 구현과 stub으로 돌리고, CLI의 report가 쓰는 리포트와 종료 코드를 본다. 판정은 리포트로만 보이므로
     엔진 컴포넌트의 장비지만 CLI를 참조한다. 작업대는 엔진 테스트의 Sample.cs와 CLI 테스트의 Harness.cs를 링크해 함께 쓴다.
   -->
+  <!-- NUnit의 버전은 테스트가 만드는 앱과 같은 파일에서 온다. -->
+  <Import Project="../app-packages/Versions.props" />
   <PropertyGroup>
     <RootNamespace>Proofmark.Verdict.Tests</RootNamespace>
     <IsPackable>false</IsPackable>
@@ -20,8 +22,9 @@
     <Compile Include="../Proofmark.Tests/Sample.cs" Link="Sample.cs" />
     <Compile Include="../../../collab/tests/Proofmark.Cli.Tests/Harness.cs" Link="Harness.cs" />
     <!-- NUnit 샘플(NUnitSample.cs)이 쓸 어셈블리. 이 프로젝트의 참조로 넣지 않고 내려받아 출력의 nunit/ 아래에 복사만 한다. -->
-    <PackageDownload Include="NUnit" Version="[4.6.1]" />
-    <None Include="$(NuGetPackageRoot)nunit/4.6.1/lib/net8.0/nunit.framework.dll" Link="nunit/4.6.1/nunit.framework.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <PackageDownload Include="NUnit" Version="[$(NUnitVersion)];[$(NUnit4Version)]" />
+    <None Include="$(NuGetPackageRoot)nunit/$(NUnitVersion)/lib/net10.0/nunit.framework.dll" Link="nunit/latest/nunit.framework.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <None Include="$(NuGetPackageRoot)nunit/$(NUnit4Version)/lib/net8.0/nunit.framework.dll" Link="nunit/4/nunit.framework.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
     <Compile Include="../Proofmark.Tests/NUnitSample.cs" Link="NUnitSample.cs" />
     <!--
       테스트 플랫폼의 통계 전송을 등록하지 않는다. 이 장비는 stub 실행을 이 프로세스 안에서 돌리고, 그동안 엔진은 이 프로세스가 바깥으로 잇는 것을 모두 막는다.

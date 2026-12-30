@@ -335,7 +335,7 @@ public sealed class TestCommandTests
                 }
                 """);
             Write(root, "tests/Shop.Tests/Shop.Tests.csproj", $$"""
-                <Project Sdk="MSTest.Sdk/4.5.3">
+                <Project Sdk="{{AppPackages.MSTestSdk}}">
                   <PropertyGroup>
                     <TargetFramework>net11.0</TargetFramework>
                     <Nullable>enable</Nullable>

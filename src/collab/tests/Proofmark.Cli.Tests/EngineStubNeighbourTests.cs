@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using static Proofmark.Cli.Tests.EngineStubCommandTests;
@@ -6,7 +7,7 @@ using static Proofmark.Cli.Tests.Harness;
 namespace Proofmark.Cli.Tests;
 
 /// <summary>
-/// 한 property의 사정은 이웃의 판정을 바꾸지 않는다(#273, #277). 이웃은 같은 앱의 다른 클래스이거나, 같은 솔루션의 다른 앱이다. 사정은 막힌 준비(정적 생성자, 이름 공간, 컬렉션, 어셈블리), 고르지 않은 property, 이름이 같은 어셈블리,
+/// 한 property의 사정은 이웃의 판정을 바꾸지 않는다(#273, #277). 이웃은 같은 앱의 다른 클래스이거나, 같은 솔루션의 다른 앱이다. 사정은 막힌 준비(정적 생성자, 이름 공간, 컬렉션, 어셈블리), 제품의 정적 생성자가 막히거나 던지는 것, 고르지 않은 property, 이름이 같은 어셈블리,
 /// 참조한 라이브러리나 경로로 불러온 플러그인에 있는 property, 앱이 돌면서 바꾸는 파일이다. 앱마다 맞는 property는 증명되고, 약한 property는 틀린 답에서도 통과했다는 저의 까닭(passed)을 듣는다.
 /// 솔루션 하나(Neighbours.slnx)를 클래스에서 진짜 명령으로 한 번 빌드해 돌리고, 테스트마다 그 결과를 나눠 본다. 환경 변수를 바꾸는 명령을 부르므로 병렬로 돌리지 않는다.
 /// </summary>
@@ -14,10 +15,19 @@ namespace Proofmark.Cli.Tests;
 [DoNotParallelize]
 public sealed class EngineStubNeighbourTests
 {
-    static readonly string[] Apps = ["Static", "Assembly", "Namespace", "Collection", "One", "Two", "Host", "Files"];
+    /// <summary>
+    /// 제품의 정적 생성자가 언제나 막히는 앱(Always), 틀린 답을 받았을 때만 막히는 앱(Wrong), 틀린 답을 받으면 스스로 던지는 앱. 던지는 것은 그 형식을 깨우는 property가 이웃보다 먼저 도는 것(Throws), 형식이 답을 주는
+    /// 제품과 같은 어셈블리에 있는 것(Inside), 깨우는 것이 맨 뒤에 도는 것(Last)으로 가른다.
+    /// </summary>
+    static readonly string[] Broken = ["Always", "Wrong", "Throws", "Inside", "Last"];
+
+    static readonly string[] Apps = ["Static", "Assembly", "Namespace", "Collection", .. Broken, "One", "Two", "Host", "Files"];
 
     static DirectoryInfo root = null!;
     static Outside outside = null!;
+
+    /// <summary>아무도 듣지 않는 포트. 다른 프로그램이 쓰지 못하게 이 소켓이 쥐고 있다.</summary>
+    static Socket closed = null!;
     static AppsRun run = null!;
 
     [ClassInitialize]
@@ -26,15 +36,24 @@ public sealed class EngineStubNeighbourTests
     {
         ArgumentNullException.ThrowIfNull(context);
         using var limit = Deadline(SetupLimit);
-        root = Directory.CreateTempSubdirectory("proofmark-neighbours-");
+        // 링크를 푼 경로에 둔다. 링크 아래에서는(macOS의 임시 폴더) .NET SDK가 하위 폴더에서 배포하는 파일(site/who.txt)의 폴더를 잃어, 앱이 옆에서 찾지 못한다.
+        root = new(CliPackageTests.RealPath(Directory.CreateTempSubdirectory("proofmark-neighbours-").FullName));
         outside = new Outside();
+        closed = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        closed.Bind(new IPEndPoint(IPAddress.Loopback, 0));
         StubApps.Solution(root.FullName, "Neighbours.slnx", Apps);
         CreateProducts(root.FullName);
         CreateBlocked(root.FullName);
+        CreateBroken(root.FullName);
         CreateSame(root.FullName);
         CreateHost(root.FullName);
         CreateFiles(root.FullName);
-        run = AppsRun.Of(root.FullName, "Neighbours.slnx");
+        var started = false;
+        run = AppsRun.Of(root.FullName, "Neighbours.slnx", (_, _) =>
+        {
+            if (!started) KeepBusy();
+            started = true;
+        });
         Assert.IsGreaterThan(20, run.Cli.Ids.Count, $"Precondition: every app is built and run.\n{run.Cli.Stdout}\n{run.Cli.Stderr}");
     }
 
@@ -42,7 +61,27 @@ public sealed class EngineStubNeighbourTests
     public static void Delete_the_apps()
     {
         outside?.Dispose();
+        closed?.Dispose();
         if (root is not null) Delete(root);
+    }
+
+    /// <summary>첫 앱이 뜬 때부터 5초 동안 프로세서마다 스레드 하나가 쉬지 않고 돈다. 앱들은 그 사이에 모두 시작한다. 5초는 가설이다: 더 길면 명령이 그만큼 늦게 끝난다.</summary>
+    static void KeepBusy()
+    {
+        for (var i = 0; i < Environment.ProcessorCount; i++)
+            new Thread(() =>
+            {
+                for (var clock = Stopwatch.StartNew(); clock.Elapsed < TimeSpan.FromSeconds(5);) Thread.SpinWait(10_000);
+            }) { IsBackground = true }.Start();
+    }
+
+    /// <summary>앱이 열 개 넘게 함께 시작하고 그때 프로세서가 바빠도(<see cref="KeepBusy"/>) 앱마다 stub이 돈다. 앱의 property가 받는 판정은 아래의 테스트들이 본다.</summary>
+    [TestMethod]
+    public void Every_app_among_many_on_a_busy_computer_gets_its_stubs()
+    {
+        Assert.IsGreaterThanOrEqualTo(10, Apps.Length);
+        string[] without = [.. Apps.Where(app => !run.Notes.Any(n => n.StartsWith($"copy_{app}_", StringComparison.Ordinal)))];
+        Assert.IsEmpty(without, $"These never ran on a stub: {string.Join(" ", without)}\n{run.Cli.WholeStderr()}");
     }
 
     static void AssertOwnReason(string id)
@@ -88,6 +127,107 @@ public sealed class EngineStubNeighbourTests
     {
         Assert.IsGreaterThan(0, outside.Builds, "Precondition: the run on the implementation reached the server.");
         Assert.AreEqual(0, outside.Copies, "A stub run reached the server of another program.");
+    }
+
+    // ---- 제품의 정적 생성자 ----
+
+    /// <summary>
+    /// 제품의 형식(Feed)이 처음 쓰일 때 서버에 이어 본다. stub 실행에서는 원래 코드에서도 막힌다. 그 형식을 쓰는 property는 처음 깨운 것도(Wakes), 나중에 쓴 것도(Uses), 예외를 삼키고 단언으로 실패한 것도(Swallowed) 막혔다는
+    /// 까닭과 하려던 일을 듣는다.
+    /// 다른 프로그램에 소켓을 잇는 일은 설정을 적어도 허락되지 않으므로 설정은 말하지 않는다.
+    /// </summary>
+    [TestMethod]
+    [DataRow("Always.Wakes")]
+    [DataRow("Always.Uses")]
+    [DataRow("Always.Swallowed")]
+    public void Type_that_always_reaches_out_when_first_used_is_told_so(string id)
+    {
+        AssertWeakNotProven(run.Cli, id, "a type that could not start");
+        CollectionAssert.AreEqual((string[])["blocked", "blocked"], run.Reasons(id), run.About(id));
+        foreach (var stub in run.Cli.Entry(id).GetProperty("notRejected").EnumerateArray())
+        {
+            Assert.Contains(Closed, stub.GetProperty("attempt").GetString()!, run.About(id));
+            Assert.IsFalse(stub.TryGetProperty("allow", out _), run.About(id));
+        }
+    }
+
+    static string Closed => closed.LocalEndPoint!.ToString()!;
+
+    /// <summary>
+    /// 막힌 정적 생성자는 그 형식의 필드를 채우지 못한다. 필드만 보고 제품의 답은 버리는 약한 property는 그 덕에 실패하든(Unfilled) 예외를 삼키고 통과하든(Passes) 증명되지 않는다.
+    /// </summary>
+    [TestMethod]
+    [DataRow("Always.Unfilled")]
+    [DataRow("Always.Passes")]
+    public void Weak_property_gains_nothing_from_fields_that_were_not_filled(string id) => AssertWeakNotProven(run.Cli, id, "fields that a blocked type did not fill");
+
+    /// <summary>
+    /// 제품의 형식(Cache)이 처음 쓰일 때 제품의 답이 틀렸으면 전부터 있던 파일을 지운다. 그것을 깨운 property는 막혔다는 까닭을 듣고, 파일은 그대로다. 다른 답만 틀린 코드에서 단언이 실패하는 property는(Keeps) 증명된다.
+    /// </summary>
+    [TestMethod]
+    public void Type_that_reaches_out_only_after_a_wrong_answer_is_told_so()
+    {
+        run.AssertProven("Wrong.Keeps");
+        AssertWeakNotProven(run.Cli, "Wrong.Wakes", "a file of the user");
+        CollectionAssert.AreEqual((string[])["blocked", "blocked"], run.Reasons("Wrong.Wakes"), run.About("Wrong.Wakes"));
+        foreach (var stub in run.Cli.Entry("Wrong.Wakes").GetProperty("notRejected").EnumerateArray())
+            Assert.Contains("cache.txt", stub.GetProperty("attempt").GetString()!, run.About("Wrong.Wakes"));
+        Assert.AreEqual("from before", File.ReadAllText(Path.Combine(root.FullName, "old", "cache.txt")).Trim());
+    }
+
+    /// <summary>
+    /// 제품의 형식(Table, Chart)이 처음 쓰일 때 제품의 답이 틀렸으면 스스로 던진다. 그 예외로 끝난 property도, 삼키고 단언으로 실패한 property도 그 예외의 이름을 듣는다. 언제 도는지와 형식이 어느 어셈블리에 있는지는 상관없다.
+    /// </summary>
+    [TestMethod]
+    [DataRow("Throws.Escapes")]
+    [DataRow("Throws.Swallowed")]
+    [DataRow("Inside.Escapes")]
+    [DataRow("Last.Escapes")]
+    public void Type_that_throws_after_a_wrong_answer_is_told_its_exception(string id)
+    {
+        AssertWeakNotProven(run.Cli, id, "a type that could not start");
+        CollectionAssert.AreEqual((string[])["threw", "threw"], run.Reasons(id), run.About(id));
+        foreach (var stub in (string[])[EngineStubs.Default, EngineStubs.Negative])
+            RejectionTests.AssertThrewThere(run.Cli, id, stub, "System.TypeInitializationException");
+    }
+
+    /// <summary>삼키고 통과한 property도 증명되지 않는다. 그 형식을 다른 테스트가 먼저 깨웠으면 이 property가 그것을 쓰는지 알 수 없으므로 까닭은 하나로 정하지 않는다. 결과가 없다거나 제품을 부르지 않았다는 것은 아니다.</summary>
+    [TestMethod]
+    public void Property_that_swallows_the_exception_of_a_type_is_not_proven()
+    {
+        AssertWeakNotProven(run.Cli, "Throws.Passes", "nothing");
+        foreach (var reason in run.Reasons("Throws.Passes")) CollectionAssert.DoesNotContain((string[])["no-result", "not-called"], reason, run.About("Throws.Passes"));
+    }
+
+    /// <summary>
+    /// 이 앱들의 property는 원래 코드에서는 stub이 도는 자리에서도 모두 통과한다. 그러니 네 코드에서도 통과하지 못했다는 말을 듣지 않는다: 그 말을 믿으면 멀쩡한 테스트를 도는 자리에 기대지 않게 고치려 든다.
+    /// </summary>
+    [TestMethod]
+    public void Property_that_passes_on_your_own_code_is_not_told_that_it_failed_there()
+    {
+        string[] apps = ["Wrong", "Throws", "Inside", "Last"];
+        string[] ids = [.. run.Cli.Ids.Where(id => apps.Contains(id.Split('.')[0]))];
+        Assert.IsGreaterThan(10, ids.Length, "Precondition: the properties of these apps are in the report.");
+
+        string[] failed = [.. ids.Where(id => run.Reasons(id).Contains("implementation-failed"))];
+        string[] told = [.. run.Cli.Stderr.Split('\n').Where(line => line.Contains("with your own code either", StringComparison.Ordinal) && ids.Any(id => line.Contains(id + " ", StringComparison.Ordinal)))];
+        Assert.IsEmpty(failed, string.Join("\n", failed.Select(run.About)));
+        Assert.IsEmpty(told, string.Join("\n", told));
+    }
+
+    /// <summary>그 형식을 쓰지 않는 이웃은 앞에 있든 뒤에 있든 제 판정을 받는다. 이런 앱의 어느 property도 결과가 없다는 말을 듣지 않는다.</summary>
+    [TestMethod]
+    [DataRow("Always", "Before After")]
+    [DataRow("Wrong", "Before After")]
+    [DataRow("Throws", "After")]
+    [DataRow("Inside", "After")]
+    [DataRow("Last", "Before")]
+    public void Neighbour_of_a_type_that_cannot_start_gets_its_own_verdict(string app, string neighbours)
+    {
+        foreach (var neighbour in neighbours.Split(' ')) run.AssertProven($"{app}.{neighbour}");
+        AssertOwnReason(app + ".Weak");
+        string[] lost = [.. run.Cli.Ids.Where(id => id.StartsWith(app + ".", StringComparison.Ordinal) && (run.Cli.Verdict(id) == NotRun || run.Reasons(id).Contains("no-result")))];
+        Assert.IsEmpty(lost, string.Join("\n", lost.Select(run.About)));
     }
 
     // ---- 고르지 않은 property ----
@@ -174,6 +314,17 @@ public sealed class EngineStubNeighbourTests
         AssertOwnReason("Files.Weak");
     }
 
+    /// <summary>
+    /// 답을 버리고, 전부터 있던 파일이 아직 있는지(Gone)나 그 시각이 옛것이 아닌지(Aged)만 보는 property는 증명되지 않는다. 구현 실행이 끝나면서 그 파일을 지우고 시각을 되돌리므로 stub 실행에서는 제품이 맞든 틀리든 실패한다.
+    /// </summary>
+    [TestMethod]
+    public void Property_that_sees_a_file_that_your_own_run_took_away_is_not_proven()
+    {
+        run.AssertNoneProven("Files", "Files.Right", "Files.Gone", "Files.Aged");
+        Assert.IsFalse(File.Exists(Path.Combine(root.FullName, "old", "gone.txt")), "Precondition: the run on the implementation deleted the file.");
+        Assert.AreEqual(2001, File.GetLastWriteTimeUtc(Path.Combine(root.FullName, "old", "aged.txt")).Year, "Precondition: the run on the implementation set the time back.");
+    }
+
     // ---- 앱 ----
 
     /// <summary>바깥의 서버. 이은 쪽이 보낸 한 글자로 빌드의 출력 폴더에서 돈 것(b)과 다른 곳에서 돈 것(c)을 따로 센다. 글자 없이 끊은 것은 c로 센다.</summary>
@@ -235,6 +386,18 @@ public sealed class EngineStubNeighbourTests
             public static class Calc
             {
                 public static int Add(int a, int b) => a + b;
+            }
+
+            /// 처음 쓰일 때 합이 틀렸으면 던진다. Types의 Table과 같고, 답을 주는 Calc와 한 어셈블리에 있다.
+            public static class Chart
+            {
+                public static readonly string State;
+
+                static Chart()
+                {
+                    if (Calc.Add(1, 1) != 2) throw new InvalidOperationException("The chart is broken.");
+                    State = "ready";
+                }
             }
 
             public static class Installer
@@ -408,6 +571,129 @@ public sealed class EngineStubNeighbourTests
         }
     }
 
+    /// <summary>정적 생성자가 막히거나 던지는 제품(src/Types)과, 그것을 쓰는 앱들(<see cref="Broken"/>). property는 적은 순서로 돈다.</summary>
+    static void CreateBroken(string root)
+    {
+        var old = Path.Combine(root, "old", "cache.txt");
+        Write(root, "old/cache.txt", "from before");
+        Write(root, "src/Types/Types.csproj", Library("""<ProjectReference Include="../Calc/Calc.csproj" />"""));
+        Write(root, "src/Types/Types.cs", $$"""
+            using System.Net;
+            using System.Net.Sockets;
+            using Arith;
+
+            namespace Types;
+
+            /// 처음 쓰일 때 서버에 이어 본다. 서버가 없으면 제 값을 쓴다.
+            public static class Feed
+            {
+                public static readonly int Scale;
+
+                static Feed()
+                {
+                    try
+                    {
+                        using var client = new TcpClient();
+                        client.Connect(IPAddress.Loopback, {{((IPEndPoint)closed.LocalEndPoint!).Port}});
+                    }
+                    catch (SocketException)
+                    {
+                    }
+
+                    Scale = 10;
+                }
+
+                public static int Scaled(int a) => a * Scale;
+            }
+
+            /// 처음 쓰일 때 크기가 틀렸으면 묵은 것을 지운다.
+            public static class Cache
+            {
+                public static readonly int Size;
+
+                static Cache()
+                {
+                    Size = Calc.Add(1, 1);
+                    if (Size != 2) File.Delete(@"{{old}}");
+                }
+
+                public static int Keep(int a) => a * 10;
+            }
+
+            /// 처음 쓰일 때 합이 틀렸으면 던진다.
+            public static class Table
+            {
+                public static readonly string State;
+
+                static Table()
+                {
+                    if (Calc.Add(1, 1) != 2) throw new InvalidOperationException("The table is broken.");
+                    State = "ready";
+                }
+            }
+            """);
+
+        var framework = TestFramework.Of("MSTest");
+        const string Right = "Assert.AreEqual(a + 1, Calc.Add(a, 1));", Weak = "_ = Calc.Add(a, 1);\n";
+        // 필드를 읽는다. 형식이 시작하지 못했으면 예외를 삼키고 다른 값을 쓴다.
+        static string Read(string type, string field, string otherwise) => $$"""
+            var read = {{otherwise}};
+            try
+            {
+                read = {{type}}.{{field}};
+            }
+            catch (TypeInitializationException)
+            {
+            }
+
+            """;
+        const string Escapes = Weak + "Assert.AreEqual(\"ready\", Table.State);";
+        foreach (var (app, waking) in ((string, (string Name, string Body)[])[])
+                 [
+                     ("Always",
+                     [
+                         ("Wakes", "Assert.AreEqual(a * 10, Feed.Scaled(a));"),
+                         ("Unfilled", Weak + "Assert.AreEqual(10, Feed.Scale);"),
+                         ("Swallowed", Weak + Read("Feed", "Scale", "0") + "Assert.AreEqual(10, read);"),
+                         ("Passes", Weak + Read("Feed", "Scale", "0") + "Assert.IsTrue(read is 0 or 10);"),
+                         ("Uses", "Assert.AreEqual(a * 10, Feed.Scaled(a));"),
+                     ]),
+                     ("Wrong", [("Wakes", Weak + "Assert.AreEqual(2, Cache.Size);"), ("Keeps", "Assert.AreEqual(a * 10, Cache.Keep(a));\n" + Right)]),
+                     ("Throws",
+                     [
+                         ("Escapes", Escapes),
+                         ("Swallowed", Weak + Read("Table", "State", "\"broken\"") + "Assert.AreEqual(\"ready\", read);"),
+                         ("Passes", Weak + Read("Table", "State", "\"broken\"") + "Assert.IsNotNull(read);"),
+                     ]),
+                     ("Inside", [("Escapes", Weak + "Assert.AreEqual(\"ready\", Chart.State);")]),
+                     ("Last", [("Escapes", Escapes)]),
+                 ])
+        {
+            (string Name, string Body) before = ("Before", Right), after = ("After", Right), weak = ("Weak", Weak + "Assert.IsGreaterThan(0, a);");
+            (string Name, string Body)[] properties = app switch
+            {
+                "Throws" or "Inside" => [.. waking, after, weak],
+                "Last" => [before, weak, .. waking],
+                _ => [before, .. waking, after, weak],
+            };
+            Write(root, $"tests/{app}.Tests/{app}.Tests.csproj", framework.Project("""<ProjectReference Include="../../src/Types/Types.csproj" /><ProjectReference Include="../../src/Calc/Calc.csproj" />"""));
+            Write(root, $"tests/{app}.Tests/Properties.cs", $$"""
+                using Arith;
+                using Microsoft.VisualStudio.TestTools.UnitTesting;
+                using Proofmark;
+                using Types;
+
+                namespace {{app}}Tests;
+
+                [TestClass]
+                public sealed class TypeProperties
+                {
+                {{string.Concat(properties.Select(p => Property(framework, $"{app}.{p.Name}", p.Body, p.Name)))}}
+                }
+                """);
+        }
+    }
+
     static void CreateSame(string root)
     {
         var framework = TestFramework.Of("MSTest");
@@ -437,7 +723,7 @@ public sealed class EngineStubNeighbourTests
         var engine = $"""
             <ProjectReference Include="{Path.Combine(RepositoryRoot(), "src", "engine", "src", "Proofmark.csproj")}" />
             <ProjectReference Include="{Path.Combine(RepositoryRoot(), "src", "engine", "gen", "Proofmark.Generators.csproj")}" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
-            <PackageReference Include="MSTest.TestFramework" Version="4.5.3" />
+            {AppPackages.Reference("MSTest.TestFramework")}
             """;
         foreach (var project in (string[])["tests/Contract/Contract.csproj", "plugins/Plug/Plug.csproj"])
             Write(root, project, Library(engine + """<ProjectReference Include="../../src/Calc/Calc.csproj" />""")
@@ -530,6 +816,8 @@ public sealed class EngineStubNeighbourTests
             Write(root, folder + "/who.txt", "nobody");
         }
 
+        foreach (var name in (string[])["gone", "aged"]) Write(root, $"old/{name}.txt", "here");
+
         Write(root, "tests/Files.Tests/Files.Tests.csproj", framework.Project("""
             <ProjectReference Include="../../src/Calc/Calc.csproj" />
             <Content Include="site/**" CopyToOutputDirectory="PreserveNewest" />
@@ -555,6 +843,15 @@ public sealed class EngineStubNeighbourTests
                 {
                     writer = new(new FileStream(Path.Combine(AppContext.BaseDirectory, "app.log"), FileMode.Append, FileAccess.Write, FileShare.ReadWrite)) { AutoFlush = true };
                     timer = new(_ => { lock (writer) writer.WriteLine(DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture)); }, null, 0, 5);
+                }
+
+                /// 구현 실행은 끝나면서 파일 하나를 지우고, 하나의 시각을 되돌린다.
+                [AssemblyCleanup]
+                public static void Tidy()
+                {
+                    if (Here.Copy) return;
+                    File.Delete(FilesProperties.Old("gone"));
+                    File.SetLastWriteTimeUtc(FilesProperties.Old("aged"), new DateTime(2001, 6, 1, 0, 0, 0, DateTimeKind.Utc));
                 }
             }
 
@@ -589,6 +886,8 @@ public sealed class EngineStubNeighbourTests
 
                 static string Text(int value) => value.ToString(CultureInfo.InvariantCulture);
 
+                internal static string Old(string name) => Path.Combine(@"{{Path.Combine(root, "old")}}", name + ".txt");
+
             {{Property(framework, "Files.Temporary", """
                 var made = Directory.CreateTempSubdirectory("proofmark-site-");
                 var value = Unpacked(made.FullName, a, Installer.Install);
@@ -600,6 +899,8 @@ public sealed class EngineStubNeighbourTests
             {{Property(framework, "Files.Own", "_ = Calc.Add(a, 1);\nAssert.AreEqual(Text(a), Unpacked(Path.Combine(AppContext.BaseDirectory, \"site\"), a, (zip, folder) => ZipFile.ExtractToDirectory(zip, folder, overwriteFiles: true)));")}}
             {{Property(framework, "Files.Right", "Assert.AreEqual(a + 1, Calc.Add(a, 1));")}}
             {{Property(framework, "Files.Weak", "_ = Calc.Add(a, 1);\nAssert.IsGreaterThan(0, a);")}}
+            {{Property(framework, "Files.Gone", "_ = Calc.Add(a, 1);\nAssert.IsTrue(File.Exists(Old(\"gone\")));")}}
+            {{Property(framework, "Files.Aged", "_ = Calc.Add(a, 1);\nAssert.IsGreaterThan(2020, File.GetLastWriteTimeUtc(Old(\"aged\")).Year);")}}
             }
             """);
     }

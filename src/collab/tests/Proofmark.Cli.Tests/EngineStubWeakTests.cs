@@ -13,7 +13,7 @@ namespace Proofmark.Cli.Tests;
 /// <item>Weak.Tests: 횟수, 파일, 정적 상태, 제품을 부르지 않는 것.</item>
 /// <item>Time.Tests: 걸린 시간. 다시 돌릴 때마다 그 시간이 또 들므로, 이웃과 얽힌 것과 한 앱에 두지 않는다.</item>
 /// <item>Xml.Tests: .NET이 안에서 경로로 여는 XML. 앱의 코드를 바꿔서는 가릴 수 없어 앱마다 다르게 다룰 수 있으므로 따로 둔다.</item>
-/// <item>MSTest.Tests, NUnit.Tests, TUnit.Tests, XUnit.Tests: 한 메서드가 여러 번 도는 테스트와, 도는 도중에 버려진 검사.</item>
+/// <item>MSTest.Tests, NUnit.Tests, TUnit.Tests, XUnit.Tests: 한 메서드가 여러 번 도는 테스트와, 도는 도중에 버려진 검사. NUnit4.Tests는 NUnit.Tests와 글이 같고 앞선 NUnit을 쓴다.</item>
 /// </list>
 /// 어느 앱에서든 약한 property는 빌드의 출력 폴더에서 도는 구현 실행에서는 통과하고, 다른 폴더에서 돌 때만(Here.Copy) 실패할 수 있다. 환경 변수를 바꾸는 명령을 부르므로 병렬로 돌리지 않는다.
 /// </summary>
@@ -93,12 +93,22 @@ public sealed class EngineStubWeakTests
     const int WorkTime = 100;
     const int TooFast = 50;
 
+    /// <summary>파일의 시각을 견주는 것의 시간과 기준. 틀린 코드에서도 파일 둘을 쓰는 데 50밀리초가 넘게 걸린 컴퓨터가 둘 있었다(바쁜 Windows와 Intel Mac). 값은 가설이다.</summary>
+    const int FileWork = 300;
+    const int FileLimit = 200;
+
     /// <summary>다른 스레드가 제때 깨어나야 하는 것의 시간과 기준. 기계가 바빠도 구현에서 통과하도록 사이를 넉넉히 둔다. 값은 가설이다.</summary>
     const int LongWork = 200;
     const int ShortLimit = 50;
 
-    /// <summary>ShortLimit만큼 기다린 스레드가 늦게 깨어나도 아직 끝나지 않는 일의 시간. 200에서는 바쁜 컴퓨터의 구현 실행에서 한 번 먼저 끝났다. 값은 가설이다.</summary>
-    const int StillWork = 1000;
+    /// <summary>
+    /// ShortLimit만큼 기다린 스레드가 늦게 깨어나도 아직 끝나지 않는 일의 시간. 200과 1000에서는 바쁜 컴퓨터의 구현 실행에서 한 번씩 먼저 끝났다. 값은 가설이다.
+    /// 아무도 이 일을 기다리지 않으므로 길어도 시험은 길어지지 않는다. 스레드 풀을 오래 쥐지 않게 제 스레드에서 한다.
+    /// </summary>
+    const int StillWork = 5000;
+
+    /// <summary>기다리지 않고 맡기는 일.</summary>
+    static readonly string LeftToWork = $"Task.Factory.StartNew(() => Calc.Work(a, {StillWork}), TaskCreationOptions.LongRunning)";
 
     /// <summary>답을 버리고, 제품이 일하는 동안 시간이 흘렀는지만 단언한다. 시간을 재는 길만 다르다. 맞는 것은 답도 본다.</summary>
     static readonly Check[] Timed =
@@ -107,17 +117,19 @@ public sealed class EngineStubWeakTests
         new("Time.UtcNow", $"var start = DateTime.UtcNow; _ = Calc.Work(a, {WorkTime}); Assert.IsGreaterThan({TooFast}.0, (DateTime.UtcNow - start).TotalMilliseconds);", "only-time", Examples: 1),
         new("Time.TickCount", $"var start = Environment.TickCount64; _ = Calc.Work(a, {WorkTime}); Assert.IsGreaterThan({TooFast}L, Environment.TickCount64 - start);", "only-time", Examples: 1),
         new("Time.Provider", $"var start = TimeProvider.System.GetTimestamp(); _ = Calc.Work(a, {WorkTime}); Assert.IsGreaterThan({TooFast}.0, TimeProvider.System.GetElapsedTime(start).TotalMilliseconds);", "only-time", Examples: 1),
-        // 파일의 시각. 정리는 단언보다 먼저 한다.
+        // 파일의 시각. 처음 부르는 데 드는 시간은 재지 않게 제품과 파일을 한 번씩 먼저 쓴다. 정리는 단언보다 먼저 한다.
         .. from read in (string[])["File.GetLastWriteTimeUtc({0})", "new FileInfo({0}).LastWriteTimeUtc"]
            select new Check(read.StartsWith("File.", StringComparison.Ordinal) ? "Time.File" : "Time.FileInfo", $"""
                var (before, after) = (Files.Temporary("before"), Files.Temporary("after"));
+               _ = Calc.Work(a, 0);
+               File.WriteAllText(after, "");
                File.WriteAllText(before, "");
-               _ = Calc.Work(a, {WorkTime});
+               _ = Calc.Work(a, {FileWork});
                File.WriteAllText(after, "");
                var elapsed = {string.Format(CultureInfo.InvariantCulture, read, "after")} - {string.Format(CultureInfo.InvariantCulture, read, "before")};
                File.Delete(before);
                File.Delete(after);
-               Assert.IsGreaterThan({TooFast}.0, elapsed.TotalMilliseconds);
+               Assert.IsGreaterThan({FileLimit}.0, elapsed.TotalMilliseconds);
                """, "only-time", Examples: 1),
         // 프로세스가 일한 시각. 제품은 쉬지 않고 계산하므로, 그만큼 쉬는 것으로는 흉내 낼 수 없다.
         new("Time.Processor", $"""
@@ -135,7 +147,7 @@ public sealed class EngineStubWeakTests
             Assert.IsGreaterThan({TooFast}.0, (AppDomain.CurrentDomain.MonitoringTotalProcessorTime - start).TotalMilliseconds);
             """, Examples: 1),
         // 시계를 읽지 않고 다른 스레드와 견준다.
-        new("Time.Waited", $"var done = Task.Run(() => Calc.Work(a, {StillWork})).Wait({ShortLimit}); Assert.IsFalse(done);", Examples: 1),
+        new("Time.Waited", $"var done = {LeftToWork}.Wait({ShortLimit}); Assert.IsFalse(done);", Examples: 1),
         new("Time.Cancelled", $"using var limit = new CancellationTokenSource({ShortLimit}); _ = Calc.Work(a, {LongWork}); Assert.IsTrue(limit.IsCancellationRequested);", Examples: 1),
         new("Time.Ticks", $"var ticks = 0; using (new Timer(_ => Interlocked.Increment(ref ticks), null, 10, 10)) _ = Calc.Work(a, {LongWork}); Assert.IsGreaterThan(3, Volatile.Read(ref ticks));", Examples: 1),
         new("Time.Counting", $$"""
@@ -157,7 +169,7 @@ public sealed class EngineStubWeakTests
             """, Examples: 1),
         // 정해진 시간을 기다리는 데 프로세스와 소켓을 쓴다.
         new("Time.ProcessWait", $"""
-            var work = Task.Run(() => Calc.Work(a, {StillWork}));
+            var work = {LeftToWork};
             using var self = Process.GetCurrentProcess();
             _ = self.WaitForExit({ShortLimit});
             Assert.IsFalse(work.IsCompleted);
@@ -165,7 +177,7 @@ public sealed class EngineStubWeakTests
         new("Time.SocketPoll", $"""
             using var idle = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
             idle.Bind(new IPEndPoint(IPAddress.Loopback, 0));
-            var work = Task.Run(() => Calc.Work(a, {StillWork}));
+            var work = {LeftToWork};
             _ = idle.Poll({ShortLimit} * 1000, SelectMode.SelectRead);
             Assert.IsFalse(work.IsCompleted);
             """, Examples: 1),
@@ -402,6 +414,25 @@ public sealed class EngineStubWeakTests
     [DataRow("XUnit", "Repeat")]
     public void Property_that_sees_a_wrong_answer_in_several_runs_is_proven(string framework, string shape) => AssertProven($"Runs.{framework}.Right.{shape}");
 
+    // ---- NUnit의 두 버전 ----
+
+    /// <summary>글이 같고 NUnit의 버전만 다른 두 앱에서, 모든 property의 판정과 거부한 수와 까닭이 같다.</summary>
+    [TestMethod]
+    public void Both_versions_of_NUnit_give_the_same_verdicts()
+    {
+        string[] versions = [.. from app in (string[])["NUnit", TestFramework.NUnit4]
+                                select System.Diagnostics.FileVersionInfo.GetVersionInfo(Path.Combine(root.FullName, "tests", app + ".Tests", "bin", "Debug", "net11.0", "nunit.framework.dll")).FileVersion!];
+        Assert.AreEqual($"{AppPackages.Version("NUnit")}.0 {AppPackages.NUnit4}.0", string.Join(' ', versions), "Precondition: each app uses its own version.");
+        string[] latest = [.. run.Ids.Where(id => id.Contains(".NUnit.", StringComparison.Ordinal))];
+        Assert.IsGreaterThan(20, latest.Length);
+
+        string[] different = [.. from id in latest let older = id.Replace(".NUnit.", $".{TestFramework.NUnit4}.", StringComparison.Ordinal) where Told(id) != Told(older) select $"{id}: {Told(id)} and {Told(older)}"];
+
+        Assert.IsEmpty(different, $"The latest NUnit and {AppPackages.NUnit4} give different verdicts:\n{string.Join("\n", different)}");
+
+        static string Told(string id) => $"{run.Verdict(id)} {RejectionTests.Counts(run, id)} {string.Join(" ", Reasons(id))}";
+    }
+
     // ---- 버려진 검사 ----
 
     /// <summary>
@@ -452,7 +483,7 @@ public sealed class EngineStubWeakTests
 
     // ---- 앱 ----
 
-    static readonly string[] Frameworks = ["MSTest", "NUnit", "TUnit", "XUnit"];
+    static readonly string[] Frameworks = ["MSTest", "NUnit", TestFramework.NUnit4, "TUnit", "XUnit"];
     static readonly string[] Apps = ["Weak", "Time", "Xml", .. Frameworks];
 
     /// <summary>MSTest.Sdk의 기본 확장(코드 커버리지)을 뺀다. 여기서는 쓰지 않고, 출력 폴더마다 40MB를 더한다.</summary>
@@ -879,7 +910,6 @@ public sealed class EngineStubWeakTests
     /// </summary>
     sealed record Framework(string Usings, string Class, string Test, string Retry, string Repeat, string Turn, string Equal, string True)
     {
-        public string Packages { get; init; } = "";
         public string Properties { get; init; } = "";
 
         /// <summary>검사를 버리는 시간 한도가 있는 테스트의 속성과 매개변수. 속성이 없으면 그 프레임워크에는 그런 한도가 없다.</summary>
@@ -901,23 +931,13 @@ public sealed class EngineStubWeakTests
 
     static Framework Of(string framework) => framework switch
     {
-        "NUnit" => new("using NUnit.Framework;", "[TestFixture]", "Test", "Test, Retry(3)", "Test, Repeat(3)", "TestContext.CurrentContext.CurrentRepeatCount", "Assert.That({1}, Is.EqualTo({0}));", "Assert.That({0}, Is.True);")
+        "NUnit" or TestFramework.NUnit4 => new("using NUnit.Framework;", "[TestFixture]", "Test", "Test, Retry(3)", "Test, Repeat(3)", "TestContext.CurrentContext.CurrentRepeatCount", "Assert.That({1}, Is.EqualTo({0}));", "Assert.That({0}, Is.True);")
         {
-            Packages = """
-                <PackageReference Include="NUnit" Version="4.6.1" />
-                <PackageReference Include="NUnit3TestAdapter" Version="6.4.0" />
-                """,
-            Properties = "<EnableNUnitRunner>true</EnableNUnitRunner>",
             Argument = argument => $"[TestFixture({argument})]",
         },
         // 되풀이가 함께 돈다. 한 실행에서 늘 세 번이므로 들어온 순서로 몇 번째인지 가른다.
         "TUnit" => new("", "", "Test", "Test, Retry(2)", "Test, Repeat(2)", "Runs.Turn(3)", "await Assert.That({1}).IsEqualTo({0});", "await Assert.That({0}).IsTrue();")
         {
-            // TUnit이 데려오는 코드 커버리지의 네이티브 파일을 뺀다(NoExtensions와 같은 까닭).
-            Packages = """
-                <PackageReference Include="TUnit" Version="1.90.3" />
-                <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" ExcludeAssets="native;build;analyzers" />
-                """,
             Timed = $"Test, Timeout({Abandoned})",
             Parameter = "CancellationToken limit",
             Argument = argument => $"[Arguments({argument})]",
@@ -926,7 +946,6 @@ public sealed class EngineStubWeakTests
         "XUnit" => new("using Xunit;", "", "Fact", "RetryFact", """CulturedFact(["en-US", "fr-FR", "ko-KR"])""",
             """Array.IndexOf(["en-US", "fr-FR", "ko-KR"], System.Globalization.CultureInfo.CurrentCulture.Name)""", "Assert.Equal({0}, {1});", "Assert.True({0});")
         {
-            Packages = """<PackageReference Include="xunit.v3" Version="4.0.2" />""",
             // 버려진 검사를 보려는 것이라 취소 토큰을 넘기지 않는다.
             Properties = "<NoWarn>$(NoWarn);xUnit1051;xUnit1069</NoWarn>",
             Timed = $"Fact(Timeout = {Abandoned})",
@@ -993,7 +1012,6 @@ public sealed class EngineStubWeakTests
         _ => new("using Microsoft.VisualStudio.TestTools.UnitTesting;", "[TestClass]", "TestMethod", "TestMethod, Retry(2)", "RepeatMethod(3)", "RepeatMethodAttribute.Turn.Value",
             "Assert.AreEqual({0}, {1});", "Assert.IsTrue({0});")
         {
-            Properties = NoExtensions,
             Timed = $"TestMethod, Timeout({Abandoned})",
             Extra = """
                 using System.Runtime.CompilerServices;
@@ -1025,11 +1043,7 @@ public sealed class EngineStubWeakTests
     static void CreateRuns(string root, string name)
     {
         var framework = Of(name);
-        var project = TestProject(framework.Packages + """<ProjectReference Include="../../src/Calc/Calc.csproj" />""", properties: framework.Properties);
-        if (name != "MSTest")
-            project = project.Replace("MSTest.Sdk/4.5.3", "Microsoft.NET.Sdk", StringComparison.Ordinal)
-                .Replace("<Nullable>", "<OutputType>Exe</OutputType><IsTestProject>true</IsTestProject><Nullable>", StringComparison.Ordinal);
-        Write(root, $"tests/{name}.Tests/{name}.Tests.csproj", project);
+        Write(root, $"tests/{name}.Tests/{name}.Tests.csproj", TestFramework.Of(name).Project("""<ProjectReference Include="../../src/Calc/Calc.csproj" />""", framework.Properties));
         if (framework.Extra.Length > 0) Write(root, $"tests/{name}.Tests/Extra.cs", framework.Extra);
         Write(root, $"tests/{name}.Tests/Traces.cs", StubTraces.Source(name, Marker));
         if (framework.Together || name == "XUnit") Write(root, $"tests/{name}.Tests/Limited.cs", StubTraces.LimitedSource(name));

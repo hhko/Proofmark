@@ -1,3 +1,5 @@
+using System.Text;
+using System.Text.RegularExpressions;
 using static Proofmark.Cli.Tests.EngineStubCommandTests;
 using static Proofmark.Cli.Tests.Harness;
 
@@ -7,6 +9,8 @@ namespace Proofmark.Cli.Tests;
 /// 준비를 제품이 맡는 앱에서도 맞는 property는 증명되고 약한 property는 증명되지 않는다(#277). 준비는 DI 등록, DB 설정과 마이그레이션, 제품의 형식을 스스로 찾아 등록하는 라이브러리, 제품의 정적 생성자, 클래스와 어셈블리의 준비 단계다.
 /// 제품을 모두 stub으로 바꾸면 이 준비가 무너져 맞는 property도 단언에 닿기 전에 예외로 끝난다. 준비만 원래대로 두면 반대가 위험하다: 준비에서 받아 둔 제품의 답과 견주는 약한 property가 stub을 거부한 것처럼 보인다. 그래서 앱마다 둘을 함께 둔다.
 /// 제품의 코드가 어떤 모양이든(정적 인터페이스 메서드, 제네릭, async, iterator, 확장, 연산자, 속성, 이벤트) 같은지와, 프레임워크의 기능(무시, 매개변수, DependsOn)을 쓰는 property도 여기서 본다.
+/// 도구가 되풀이할 테스트와 그 준비만 골라 부르는지(<see cref="StubNames"/>), 사본에는 준비와 테스트가 바꾸기 전의 파일이 드는지(Changing)도 본다.
+/// 명령 전부터 있던 글자 파일과 SQLite 파일을 읽고 고치는 앱(Stored, Unlisted)도 함께 돌린다.
 /// 솔루션 하나(Prepared.slnx)를 클래스에서 진짜 명령으로 한 번 빌드해 돌리고, 테스트마다 그 결과를 나눠 본다. 환경 변수를 바꾸는 명령을 부르므로 병렬로 돌리지 않는다.
 /// </summary>
 [TestClass]
@@ -22,12 +26,21 @@ public sealed class EngineStubPreparedTests
     {
         ArgumentNullException.ThrowIfNull(context);
         using var limit = Deadline(SetupLimit);
-        root = Directory.CreateTempSubdirectory("proofmark-prepared-");
-        StubApps.Solution(root.FullName, "Prepared.slnx", ["Shop", "Shapes", .. TestFramework.Names]);
+        // 링크를 푼 경로에 둔다. 링크 아래에서는(macOS의 임시 폴더) .NET SDK가 제품을 거쳐 온 패키지(Microsoft.Data.Sqlite)를 잃어 앱이 빌드되지 않는다.
+        root = new(CliPackageTests.RealPath(Directory.CreateTempSubdirectory("proofmark-prepared-").FullName));
+        StubApps.Solution(root.FullName, "Prepared.slnx", ["Shop", "Shapes", "Changing", "Halted", .. Stores, .. TestFramework.Names]);
         CreateShop(root.FullName);
         CreateShapes(root.FullName);
         CreateDepot(root.FullName);
-        foreach (var name in TestFramework.Names) CreateReady(root.FullName, name);
+        CreateChanging(root.FullName);
+        CreateHalted(root.FullName);
+        CreateStores(root.FullName);
+        foreach (var name in TestFramework.Names)
+        {
+            CreateReady(root.FullName, name);
+            Write(root.FullName, $"tests/{name}.Tests/Names.cs", StubNames.Source(name, "Depot", StubApps.Telling(root.FullName)));
+        }
+
         run = AppsRun.Of(root.FullName, "Prepared.slnx");
         Assert.IsGreaterThan(80, run.Cli.Ids.Count, $"Precondition: every app is built and run.\n{run.Cli.Stdout}\n{run.Cli.Stderr}");
     }
@@ -183,6 +196,17 @@ public sealed class EngineStubPreparedTests
         run.AssertNoneProven(framework, $"Ready.{framework}.Class.Right", $"Ready.{framework}.{prepared}.Kept");
 
     /// <summary>
+    /// 제품을 부르고 그 답을 버리는 property는 준비가 받아 둔 제품의 답이 맞는지 보더라도 증명되지 않는다: 제가 부른 제품이 틀려도 통과한다. 제품을 부르지 않고 받아 둔 답만 보는 것(Value)과는 다르다.
+    /// </summary>
+    [TestMethod]
+    [DataRow("MSTest")]
+    [DataRow("NUnit")]
+    [DataRow("TUnit")]
+    [DataRow("XUnit")]
+    public void Property_that_drops_its_answer_and_sees_one_of_the_preparation_is_not_proven(string framework) =>
+        run.AssertNoneProven(framework, $"Ready.{framework}.Class.Right", $"Ready.{framework}.Class.Unused");
+
+    /// <summary>
     /// 준비 단계나 테스트의 정적 초기화가 제품에서 받아 둔 것만 보는 property. 값을 보는 것(Value)은 제품이 틀리면 실패하므로 증명된다: 제 본문에서는 제품을 부르지 않고, 같은 클래스에 제품이 틀리면 실패하는
     /// 보통 테스트가 있어도 그렇다. 있는지만 보는 것(There)은 값이 틀린 제품에서도 통과하므로 증명되지 않는다.
     /// </summary>
@@ -235,15 +259,228 @@ public sealed class EngineStubPreparedTests
     public void Property_with_a_parameter_is_proven(string framework) => run.AssertProven($"Ready.{framework}.Token.Right");
 
     /// <summary>
-    /// TUnit의 DependsOn: 앞 테스트가 실패하면 뒤 테스트는 돌지 않는다. 앞의 것(보통 테스트나 property)은 stub에서 실패한다. 뒤의 property도 제 판정을 받는다: 맞는 것은 증명되고, 약한 것은 틀린 답에서도 통과했다는 까닭을 듣는다.
+    /// 앞의 테스트를 기다리는 property(TUnit의 DependsOn, NUnit 5의 DependsOnTest와 DependsOnFixture). 앞의 것이 실패하면 뒤의 것은 돌지 않는다. 앞의 것은 stub에서 실패하지만 뒤의 맞는
+    /// property는 제 판정을 받는다: 보통 테스트를 기다리는 것(AfterPlain.Right), 보통 테스트나 다른 클래스가 둔 물건을 쓰는 것(AfterPlain.Uses, AfterFixture.Uses), 다른 property를 기다리는 것.
     /// </summary>
     [TestMethod]
-    public void Property_that_waits_for_another_test_gets_its_own_verdict()
+    [DataRow("NUnit", "AfterPlain.Right")]
+    [DataRow("NUnit", "AfterPlain.Uses")]
+    [DataRow("NUnit", "AfterFixture.Uses")]
+    [DataRow("NUnit", "AfterProperty.Right")]
+    [DataRow("TUnit", "AfterPlain.Right")]
+    [DataRow("TUnit", "AfterPlain.Uses")]
+    [DataRow("TUnit", "AfterFixture.Uses")]
+    [DataRow("TUnit", "AfterProperty.Right")]
+    public void Property_that_waits_for_another_test_is_proven(string framework, string shape) => run.AssertProven($"Ready.{framework}.{shape}");
+
+    /// <summary>
+    /// 앞의 테스트를 기다리는 약한 property는 증명되지 않는다. Kept는 답을 버리고, 두 stub에서 모두 통과한다고 듣는다. Trace도 답을 버리고, 앞의 보통 테스트가 제 단언 뒤에 남긴 흔적만 본다.
+    /// 앞의 것이 실패해도 돌게 했으므로(ProceedOnFailure, AllowFailure) 제품이 틀릴 때마다 실패하지만, 제품의 답을 보지 않는다.
+    /// </summary>
+    [TestMethod]
+    [DataRow("NUnit")]
+    [DataRow("TUnit")]
+    public void Property_that_only_sees_what_the_test_before_it_left_is_not_proven(string framework)
     {
-        run.AssertProven("Ready.TUnit.AfterPlain.Right");
-        run.AssertProven("Ready.TUnit.AfterProperty.Right");
-        Assert.AreEqual(NotProven, run.Cli.Verdict("Ready.TUnit.AfterProperty.Kept"), run.About("Ready.TUnit.AfterProperty.Kept"));
-        CollectionAssert.AreEqual((string[])["passed", "passed"], run.Reasons("Ready.TUnit.AfterProperty.Kept"), run.About("Ready.TUnit.AfterProperty.Kept"));
+        run.AssertNoneProven(framework, $"Ready.{framework}.Plain.Right", $"Ready.{framework}.AfterProperty.Kept", $"Ready.{framework}.AfterPlain.Trace");
+        CollectionAssert.AreEqual((string[])["passed", "passed"], run.Reasons($"Ready.{framework}.AfterProperty.Kept"), run.About($"Ready.{framework}.AfterProperty.Kept"));
+    }
+
+    // ---- 프레임워크마다 같은 판정 ----
+
+    /// <summary>
+    /// 테스트 프레임워크가 무엇이든 판정과 까닭이 같다: 답을 견주는 property(Plain.Right)는 증명됨이고 2개 가운데 2개, 0에서도 참인 property(NonNegative)는 증명 아님이고 2개 가운데 1개이며
+    /// notRejected에 default(까닭 passed)가 있다. xUnit v3에서는 한때 stub이 아예 돌지 않았다.
+    /// </summary>
+    [TestMethod]
+    [DynamicData(nameof(Frameworks))]
+    public void Every_test_framework_proves_by_rejecting_engine_stubs(string framework)
+    {
+        var (right, weak) = ($"Ready.{framework}.Plain.Right", $"Ready.{framework}.NonNegative");
+        run.AssertProven(right);
+        Assert.AreEqual((2, 2), RejectionTests.Counts(run.Cli, right), run.About(right));
+
+        Assert.AreEqual(NotProven, run.Cli.Verdict(weak), run.About(weak));
+        Assert.AreEqual((1, 2), RejectionTests.Counts(run.Cli, weak), run.About(weak));
+        CollectionAssert.AreEqual(new[] { EngineStubs.Default }, RejectionTests.NotRejected(run.Cli, weak).Select(n => n.Stub).ToArray(), run.About(weak));
+        RejectionTests.AssertPassedThere(run.Cli, weak, EngineStubs.Default);
+    }
+
+    // ---- 되풀이할 때 부를 테스트 ----
+
+    static IEnumerable<object[]> Frameworks => TestFramework.Names.Select(name => new object[] { name });
+
+    /// <summary>
+    /// 보통 테스트는 stub 실행에서 돌지 않는다(Q590). property와 이름이 이어지는 것(RightAgain), 메서드 이름이 같은 것(중첩 클래스, 이름이 이어지는 클래스), 물려받은 것, 닫은 제네릭 클래스의 것, 인수가 있는 것도 같다.
+    /// 구현 실행에서는 모두 돈다.
+    /// </summary>
+    [TestMethod]
+    [DynamicData(nameof(Frameworks))]
+    public void Ordinary_test_does_not_run_on_stubs(string framework) => AssertOrdinary(run, framework, StubNames.Ordinary);
+
+    /// <summary>보통 테스트 가운데 <paramref name="expected"/>는 구현 실행에서 돌았고, stub 실행에서는 아무것도 돌지 않았다.</summary>
+    static void AssertOrdinary(AppsRun ran, string framework, string[] expected)
+    {
+        ran.AssertProven(StubNames.Right(framework, "Plain"));
+        var places = ran.Notes.Select(n => n.Split('_')).Where(n => n[0] == "ordinary" && n[2] == framework).ToLookup(n => n[1], n => n[4]);
+        CollectionAssert.AreEquivalent(expected, places["build"].Distinct().ToArray(), "Precondition: the run on the implementation ran these ordinary tests.");
+        Assert.IsEmpty(places["copy"], $"Ordinary tests ran on a stub: {string.Join(" ", places["copy"].Distinct())}");
+    }
+
+    /// <summary>
+    /// 준비가 stub에서 막혀 시작하지 못하는 property는 이름을 고르지 못한 것이 아니다. 그런 것이 있는 앱에서도 보통 테스트는 stub에서 돌지 않고, 테스트 호스트는 stub마다 한 번만 뜬다. 그 property는 막혔다는 까닭과 파일을
+    /// 듣고, 이웃은 제 판정을 받는다. 프레임워크의 앱마다도 그런 property가 있다(<see cref="Property_whose_preparation_reads_an_old_file_is_told_the_file"/>).
+    /// </summary>
+    [TestMethod]
+    public void Blocked_preparation_brings_no_ordinary_test_and_no_more_hosts()
+    {
+        run.AssertProven("Halted.Right");
+        run.AssertNoneProven("Halted", "Halted.Right", "Halted.Old");
+        foreach (var stub in (string[])["default", "negative"]) RejectionTests.AssertMissesFileThere(run.Cli, "Halted.Old", stub, "Halted.txt", Path.Combine(root.Name, "old"));
+
+        Assert.HasCount(1, Left("ordinary_build_Halted_"), "Precondition: the run on the implementation ran the ordinary test.");
+        // 호스트 하나가 정적 상태를 여러 번 새로 만들고, 그때마다 같은 쪽지를 남긴다.
+        Assert.IsEmpty(Left("ordinary_copy_Halted_"), "An ordinary test ran on a stub.");
+        Assert.HasCount(2, Left("copy_Halted_"), "One test host for each stub.");
+
+        static string[] Left(string start) => [.. run.Notes.Where(n => n.StartsWith(start, StringComparison.Ordinal)).Distinct()];
+    }
+
+    static IEnumerable<object[]> Named => from framework in TestFramework.Names from shape in StubNames.Shapes select new object[] { framework, shape };
+
+    /// <summary>이름이 특별해도 property는 하나도 빠지지 않는다: 맞는 것은 증명되고 약한 것은 저의 까닭을 듣는다.</summary>
+    [TestMethod]
+    [DynamicData(nameof(Named))]
+    public void Property_with_a_special_name_is_judged(string framework, string shape)
+    {
+        var weak = StubNames.Weak(framework, shape);
+        run.AssertProven(StubNames.Right(framework, shape));
+        run.AssertNoneProven(framework, StubNames.Right(framework, "Plain"), weak);
+        CollectionAssert.AreEqual((string[])["passed", "passed"], run.Reasons(weak), run.About(weak));
+    }
+
+    /// <summary>
+    /// 이미 빌드한 앱을 하나씩 다시 부른 명령들과, 그동안 빌드 서비스가 받은 글. 앱이 서로 달라 함께 돌린다. 프레임워크의 앱에서는 이름 공간 하나에서 이름에 Right가 든 것만 고르고(<see cref="StubNames.Filter"/>),
+    /// Changing은 그대로 돌린다.
+    /// </summary>
+    static readonly Lazy<(Dictionary<string, AppsRun> Runs, string Reports)> again = new(() =>
+    {
+        string[] apps = [.. TestFramework.Names, "Changing"];
+        using var service = new FakeBuildService();
+        using var taken = new StubNotes(StubApps.Telling(root.FullName));
+        var ran = TestBuiltTogether(root.FullName, service.Environment,
+            [.. apps.Select(app => (string[])["--", "--project", Path.Combine(root.FullName, "tests", app + ".Tests"), .. app == "Changing" ? [] : StubNames.Filter(app)])]);
+        var notes = taken.Finish();
+        return (apps.Zip(ran, (app, cli) => KeyValuePair.Create(app, new AppsRun(cli, notes))).ToDictionary(), service.Reports);
+    });
+
+    /// <summary>사용자가 거른 것이 있어도 같다. 고른 property는 이름이 특별해도 모두 증명되고, 고르지 않은 것은 돌지 않는다. 함께 고른 보통 테스트는 구현 실행에서만 돈다.</summary>
+    [TestMethod]
+    [DynamicData(nameof(Frameworks))]
+    [Timeout(600_000, CooperativeCancellation = true)]
+    public void Filter_of_the_user_loses_no_property_and_brings_no_ordinary_test(string framework)
+    {
+        var chosen = again.Value.Runs[framework];
+
+        foreach (var shape in StubNames.Shapes)
+        {
+            chosen.AssertProven(StubNames.Right(framework, shape));
+            Assert.AreEqual(NotRun, chosen.Cli.Verdict(StubNames.Weak(framework, shape)), chosen.About(StubNames.Weak(framework, shape)));
+        }
+
+        AssertOrdinary(chosen, framework, [.. StubNames.Ordinary.Where(name => name.Contains("Right", StringComparison.Ordinal))]);
+    }
+
+    /// <summary>
+    /// xUnit은 환경 변수를 보고 빌드 서비스에 테스트 결과를 보낸다. 구현 실행의 결과는 dotnet test에서처럼 보낸다. stub 실행의 것은 보내지 않는다: 거기서 실패한 것은 사용자의 테스트가 아니다.
+    /// </summary>
+    [TestMethod]
+    [Timeout(600_000, CooperativeCancellation = true)]
+    public void Stub_run_of_xUnit_reports_to_no_build_service()
+    {
+        var (runs, reports) = again.Value;
+
+        runs["XUnit"].AssertProven(StubNames.Right("XUnit", "Plain"));
+        Assert.AreEqual(1, Regex.Count(reports, "\"testName\":\"XUnitNames.Adding.Right\"[^}]*\"outcome\":\"Passed\""), $"The run on the implementation, and only that, sends its result once.\n{reports}");
+        Assert.DoesNotContain("\"Failed\"", reports, "A stub run sent a failed test to the build service.");
+    }
+
+    // ---- 테스트가 바꾸는 파일 ----
+
+    /// <summary>
+    /// 출력 폴더와 허락한 폴더의 파일을 보통 테스트가 바로 바꿨다가 얼마 뒤에 되돌린다. stub이 보는 것은 언제나 테스트가 돌기 전의 파일이므로(Q589), 그 내용이 있어야 통과하는 맞는 property는 증명되고 약한 것은
+    /// 틀린 답에서도 통과했다는 말을 듣는다. 앞 명령이 남긴 파일을 새로 쓰고 읽는 것(Written)도 증명된다. 명령을 다시 불러도 같다.
+    /// </summary>
+    [TestMethod]
+    [DataRow(false, DisplayName = "the first command")]
+    [DataRow(true, DisplayName = "the same command again")]
+    [Timeout(600_000, CooperativeCancellation = true)]
+    public void Files_that_the_tests_change_do_not_change_the_verdicts(bool second)
+    {
+        var ran = second ? again.Value.Runs["Changing"] : run;
+        foreach (var id in (string[])["Changing.Beside.Right", "Changing.Allowed.Right", "Changing.Written.Right"]) ran.AssertProven(id);
+
+        string[] weak = ["Changing.Beside.Weak", "Changing.Allowed.Weak"];
+        ran.AssertNoneProven("Changing", "Changing.Beside.Right", weak);
+        foreach (var id in weak) CollectionAssert.AreEqual((string[])["passed", "passed"], ran.Reasons(id), ran.About(id));
+    }
+
+    // ---- 명령 전부터 있던 파일과 DB ----
+
+    /// <summary>
+    /// 명령 전부터 있던 글자 파일과 SQLite 파일의 수를 읽고, 같은 파일에 한 줄을 더하는 앱. 다른 것은 그 폴더를 허락했는지뿐이다: Stored는 허락했고 Unlisted는 허락하지 않았다.
+    /// </summary>
+    static readonly string[] Stores = ["Stored", "Unlisted"];
+
+    /// <summary>
+    /// property가 스스로 읽고 고치는 것과, 클래스의 준비가 하고 property는 받아 둔 수만 쓰는 것(Fixture). Text는 글자 파일이고 Data와 Wal은 SQLite 파일이다. Wal은 EF Core가 만든 DB처럼 미리 쓰기 로그를 쓴다: 여는 동안 곁에
+    /// 파일이 둘 더 있다.
+    /// </summary>
+    static IEnumerable<object[]> Ways => ((string[])["Text", "Data", "Wal", "TextFixture", "DataFixture"]).Select(way => new object[] { way });
+
+    static readonly Dictionary<string, string> OldFiles = new() { ["Text"] = "lines.txt", ["Data"] = "shop.db", ["Wal"] = "wal.db" };
+
+    /// <summary>허락한 폴더의 파일에서 읽은 수로 제품의 답을 보는 property는, 그 파일을 고치더라도 증명된다.</summary>
+    [TestMethod]
+    [DynamicData(nameof(Ways))]
+    public void Property_that_reads_and_changes_an_old_file_is_proven(string way) => run.AssertProven($"Stored.{way}.Right");
+
+    /// <summary>같은 일을 하고 제품의 답을 버리는 property는 증명되지 않고, 틀린 답에서도 통과했다는 말을 듣는다.</summary>
+    [TestMethod]
+    [DynamicData(nameof(Ways))]
+    public void Property_that_reads_and_changes_an_old_file_but_drops_its_answer_is_not_proven(string way)
+    {
+        var id = $"Stored.{way}.Weak";
+        run.AssertNoneProven("Stored", "Stored.Plain", id);
+        CollectionAssert.AreEqual((string[])["passed", "passed"], run.Reasons(id), run.About(id));
+    }
+
+    /// <summary>폴더를 허락하지 않으면 막혔다는 까닭과 함께 그 파일과, 폴더를 허락하는 설정을 듣는다.</summary>
+    [TestMethod]
+    [DynamicData(nameof(Ways))]
+    public void Property_that_reads_an_old_file_is_told_the_file_and_how_to_allow_it(string way)
+    {
+        foreach (var stub in (string[])["default", "negative"])
+            RejectionTests.AssertMissesFileThere(run.Cli, $"Unlisted.{way}.Right", stub, OldFiles[way.Replace("Fixture", "", StringComparison.Ordinal)], Path.Combine(root.Name, "stores", "Unlisted"));
+    }
+
+    /// <summary>명령이 끝난 뒤 원래 파일과 DB에는 전부터 있던 것과, 사용자의 테스트가 한 번 돌며 더한 것만 있다. stub 실행이 더한 줄은 없고, 곁에 다른 파일도 없다.</summary>
+    [TestMethod]
+    [DataRow("Stored")]
+    [DataRow("Unlisted")]
+    public void Old_file_has_only_what_the_tests_of_the_user_added_once(string app)
+    {
+        var folder = Path.Combine(root.FullName, "stores", app);
+        CollectionAssert.AreEquivalent(OldFiles.Values, Directory.GetFileSystemEntries(folder).Select(Path.GetFileName).ToArray());
+
+        foreach (var (way, file) in OldFiles)
+        {
+            // 전부터 있던 수, property마다 사례 다섯이 더한 한 줄씩, 준비가 더한 한 줄이다.
+            string[] expected = ["7", .. from what in (string[])["Right", "Weak"] from example in Enumerable.Range(0, 5) select $"{app}.{way}.{what} in build", .. way == "Wal" ? (string[])[] : [$"{app}.{way}Fixture in build"]];
+            var path = Path.Combine(folder, file);
+            var lines = way == "Text" ? File.ReadAllLines(path) : Sql(path, "select price from prices union all select line from notes");
+            CollectionAssert.AreEquivalent(expected, lines, $"{file}\n{string.Join("\n", lines.CountBy(line => line))}");
+        }
     }
 
     // ---- 제품 코드의 모양 ----
@@ -319,9 +556,9 @@ public sealed class EngineStubPreparedTests
     static void CreateShop(string root)
     {
         // ASP.NET Core와 EF Core를 쓰는 제품. 네이티브 파일은 이 컴퓨터의 것만 옮긴다.
-        Write(root, "src/Shop/Shop.csproj", Library("""
+        Write(root, "src/Shop/Shop.csproj", Library($"""
             <FrameworkReference Include="Microsoft.AspNetCore.App" />
-            <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="11.0.1" />
+            {AppPackages.Reference("Microsoft.EntityFrameworkCore.Sqlite")}
             """));
         Write(root, "src/Shop/Services.cs", """
             using Microsoft.AspNetCore.Builder;
@@ -499,10 +736,10 @@ public sealed class EngineStubPreparedTests
                 public int Revenue() => db.Sales.Sum(s => s.Price * s.Quantity);
             }
             """);
-        Write(root, "tests/Shop.Tests/Shop.Tests.csproj", TestProject("""
+        Write(root, "tests/Shop.Tests/Shop.Tests.csproj", TestProject($"""
             <ProjectReference Include="../../src/Shop/Shop.csproj" />
             <FrameworkReference Include="Microsoft.AspNetCore.App" />
-            <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="11.0.0" />
+            {AppPackages.Reference("Microsoft.AspNetCore.TestHost")}
             """, properties: StubApps.NoExtensions + "<RuntimeIdentifier>$(NETCoreSdkRuntimeIdentifier)</RuntimeIdentifier><SelfContained>false</SelfContained><AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>"));
         Write(root, "tests/Shop.Tests/Properties.cs", $$"""
             using System.Globalization;
@@ -686,9 +923,221 @@ public sealed class EngineStubPreparedTests
             """);
     }
 
+    /// <summary>보통 테스트 하나가 앱 옆의 파일과 허락한 폴더의 파일을 1초 동안 바꿔 둔다.</summary>
+    static void CreateChanging(string root)
+    {
+        var allowed = Path.Combine(root, "changing");
+        Write(root, "changing/setting.txt", "1");
+        Write(root, "tests/Changing.Tests/setting.txt", "1");
+        Write(root, "tests/Changing.Tests/Changing.Tests.csproj", TestFramework.Of("MSTest").Project("""
+            <ProjectReference Include="../../src/Depot/Depot.csproj" />
+            <None Update="setting.txt" CopyToOutputDirectory="PreserveNewest" />
+            """, $"<ProofmarkStubFolders>{allowed}</ProofmarkStubFolders>"));
+        Write(root, "tests/Changing.Tests/Properties.cs", $$"""
+            using System.Globalization;
+            using Depot;
+            using Microsoft.VisualStudio.TestTools.UnitTesting;
+            using Proofmark;
+
+            namespace ChangingTests;
+
+            [TestClass]
+            public sealed class ChangingProperties
+            {
+                static readonly string Beside = Path.Combine(AppContext.BaseDirectory, "setting.txt");
+                static readonly string Allowed = Path.Combine(@"{{allowed}}", "setting.txt");
+
+                static string Text(string path) => File.ReadAllText(path).Trim();
+
+            {{string.Concat(from place in (string[])["Beside", "Allowed"]
+                            select Property($"Changing.{place}.Right", $"Assert.AreEqual(\"1\", Text({place}));\nAssert.AreEqual(a + 1, Calc.Add(a, 1));")
+                                + Property($"Changing.{place}.Weak", $"_ = Calc.Add(a, 1);\nAssert.AreEqual(\"1\", Text({place}));"))}}
+                /// 앞 명령이 남긴 것을 새로 쓰고 읽는다.
+            {{Property("Changing.Written.Right", """
+                var path = Path.Combine(AppContext.BaseDirectory, "written.txt");
+                File.WriteAllText(path, Calc.Add(a, 1).ToString(CultureInfo.InvariantCulture));
+                Assert.AreEqual((a + 1).ToString(CultureInfo.InvariantCulture), Text(path));
+                """)}}
+                [TestMethod]
+                public void Changes_both_for_a_while()
+                {
+                    foreach (var path in (string[])[Beside, Allowed]) File.WriteAllText(path, "2");
+                    try
+                    {
+                        Thread.Sleep(1000);
+                        Assert.AreEqual("2", Text(Beside));
+                    }
+                    finally
+                    {
+                        foreach (var path in (string[])[Beside, Allowed]) File.WriteAllText(path, "1");
+                    }
+                }
+            }
+            """);
+    }
+
+    static void CreateStores(string root)
+    {
+        // 이 테스트 프로젝트는 SQLite를 참조하지 않는다. 그래서 DB는 작은 프로그램으로 만들고 읽는다.
+        Write(root, "tools/Sql/Sql.csproj", Library(AppPackages.Reference("Microsoft.EntityFrameworkCore.Sqlite"), "<TargetFramework>net11.0</TargetFramework><OutputType>Exe</OutputType>"));
+        Write(root, "tools/Sql/Program.cs", """
+            using Microsoft.Data.Sqlite;
+
+            using var connection = new SqliteConnection("Data Source=" + args[0]);
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = args[1];
+            using var rows = command.ExecuteReader();
+            while (rows.Read()) Console.WriteLine(rows.GetValue(0));
+            """);
+        var (exit, stdout, stderr) = Harness.Process("dotnet", ["build", Path.Combine(root, "tools", "Sql")], workingDirectory: root);
+        Assert.AreEqual(0, exit, Encoding.UTF8.GetString(stdout) + stderr);
+        foreach (var app in Stores) CreateStore(root, app);
+    }
+
+    /// <summary>SQLite 파일에 SQL을 하고, 고른 행의 첫 열을 받는다.</summary>
+    static string[] Sql(string file, string sql)
+    {
+        var (exit, stdout, stderr) = Harness.Process("dotnet", ["exec", Path.Combine(root.FullName, "tools", "Sql", "bin", "Debug", "net11.0", "Sql.dll"), file, sql]);
+        Assert.AreEqual(0, exit, stderr);
+        return Encoding.UTF8.GetString(stdout).Split((char[])['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+    }
+
+    static void CreateStore(string root, string app)
+    {
+        var folder = Path.Combine(root, "stores", app);
+        const string Tables = "create table prices (price integer); insert into prices values (7); create table notes (line text);";
+        Write(root, $"stores/{app}/{OldFiles["Text"]}", "7");
+        _ = Sql(Path.Combine(folder, OldFiles["Data"]), Tables);
+        _ = Sql(Path.Combine(folder, OldFiles["Wal"]), Tables + "pragma journal_mode = wal;");
+        Write(root, $"tests/{app}.Tests/{app}.Tests.csproj", TestFramework.Of("MSTest").Project($"""
+            <ProjectReference Include="../../src/Depot/Depot.csproj" />
+            {AppPackages.Reference("Microsoft.EntityFrameworkCore.Sqlite")}
+            """, app == "Stored" ? $"<ProofmarkStubFolders>{folder}</ProofmarkStubFolders>" : ""));
+        Write(root, $"tests/{app}.Tests/Properties.cs", $$"""
+            using System.Globalization;
+            using Depot;
+            using Microsoft.Data.Sqlite;
+            using Microsoft.VisualStudio.TestTools.UnitTesting;
+            using Proofmark;
+
+            namespace {{app}}Tests;
+
+            internal static class Old
+            {
+                public static readonly Lines Text = new(@"{{Path.Combine(folder, OldFiles["Text"])}}");
+                public static readonly Db Data = new(@"{{Path.Combine(folder, OldFiles["Data"])}}");
+                public static readonly Db Wal = new(@"{{Path.Combine(folder, OldFiles["Wal"])}}");
+            }
+
+            /// 첫 줄이 수인 글자 파일.
+            internal sealed class Lines(string file)
+            {
+                public int Read() => int.Parse(File.ReadLines(file).First(), CultureInfo.InvariantCulture);
+
+                public void Add(string who) => File.AppendAllText(file, $"{who} in {(Here.Copy ? "copy" : "build")}\n");
+            }
+
+            internal sealed class Db(string file)
+            {
+                public int Read() => Convert.ToInt32(Execute("select price from prices"), CultureInfo.InvariantCulture);
+
+                public void Add(string who) => Execute($"insert into notes values ('{who} in {(Here.Copy ? "copy" : "build")}')");
+
+                object? Execute(string sql)
+                {
+                    using var connection = new SqliteConnection("Data Source=" + file);
+                    connection.Open();
+                    using var command = connection.CreateCommand();
+                    command.CommandText = sql;
+                    return command.ExecuteScalar();
+                }
+            }
+
+            [TestClass]
+            public sealed class PlainProperties
+            {
+            {{Property(app + ".Plain", "Assert.AreEqual(a + 1, Calc.Add(a, 1));")}}
+            }
+            {{string.Concat(from way in OldFiles.Keys select $$"""
+
+                [TestClass]
+                public sealed class {{way}}Properties
+                {
+                {{Property($"{app}.{way}.Right", $"var price = Old.{way}.Read();\nOld.{way}.Add(\"{app}.{way}.Right\");\nAssert.AreEqual(a + price, Calc.Add(a, price));")}}
+                {{Property($"{app}.{way}.Weak", $"var price = Old.{way}.Read();\nOld.{way}.Add(\"{app}.{way}.Weak\");\n_ = Calc.Add(a, price);")}}
+                }
+
+                """)}}
+            {{string.Concat(from way in (string[])["Text", "Data"] select $$"""
+
+                [TestClass]
+                public sealed class {{way}}FixtureProperties
+                {
+                    static int price;
+
+                    [ClassInitialize]
+                    public static void Start(TestContext context)
+                    {
+                        price = Old.{{way}}.Read();
+                        Old.{{way}}.Add("{{app}}.{{way}}Fixture");
+                    }
+
+                {{Property($"{app}.{way}Fixture.Right", "Assert.AreEqual(a + price, Calc.Add(a, price));")}}
+                {{Property($"{app}.{way}Fixture.Weak", "_ = Calc.Add(a, price);")}}
+                }
+
+                """)}}
+            """);
+    }
+
+    static void CreateHalted(string root)
+    {
+        var old = Path.Combine(root, "old", "Halted.txt");
+        Write(root, "old/Halted.txt", "5");
+        Write(root, "tests/Halted.Tests/Halted.Tests.csproj", TestFramework.Of("MSTest").Project("""<ProjectReference Include="../../src/Depot/Depot.csproj" />"""));
+        Write(root, "tests/Halted.Tests/Properties.cs", $$"""
+            using Depot;
+            using Microsoft.VisualStudio.TestTools.UnitTesting;
+            using Proofmark;
+
+            namespace HaltedTests;
+
+            [TestClass]
+            public sealed class OldProperties
+            {
+                static int size;
+
+                /// 명령 전부터 있던 파일의 수를 읽고, 그 파일을 고친다.
+                [ClassInitialize]
+                public static void Start(TestContext context)
+                {
+                    size = int.Parse(File.ReadAllText(@"{{old}}"));
+                    File.WriteAllText(@"{{old}}", size + " ");
+                }
+
+            {{Property("Halted.Old", "Assert.AreEqual(a + size, Calc.Add(a, size));")}}
+            }
+
+            [TestClass]
+            public sealed class OtherProperties
+            {
+            {{Property("Halted.Right", "Assert.AreEqual(a + 1, Calc.Add(a, 1));")}}
+                [TestMethod]
+                public void Adds()
+                {
+                    StubNote.Leave(@"{{StubApps.Telling(root)}}", $"ordinary_{(Here.Copy ? "copy" : "build")}_Halted_{Environment.ProcessId}_Adds_{Guid.NewGuid():N}");
+                    Assert.AreEqual(2, Calc.Add(1, 1));
+                }
+            }
+            """);
+    }
+
     static void CreateReady(string root, string name)
     {
         var framework = TestFramework.Of(name);
+        // 패키지를 사용자가 적는 그대로 참조하는 앱. TUnit은 코드 커버리지의 확장을 데려온다.
+        if (name == "TUnit") framework = framework with { Packages = AppPackages.Reference("TUnit") };
         // 준비 단계마다 다른 글: 클래스의 것은 그 클래스 안(또는 fixture)에, 어셈블리의 것은 따로 있다.
         var (inClass, inAssembly) = name switch
         {
@@ -707,9 +1156,65 @@ public sealed class EngineStubPreparedTests
         };
         // 제품이 틀리면 실패하는 보통 테스트.
         var plain = $"    [{framework.Test}]\n    public {(name == "TUnit" ? "async Task" : "void")} Adds() => {framework.AreEqual("2", "Calc.Add(1, 1)")}\n";
-        var depending = Test("AfterPlain.Right", framework.AreEqual("a + 1", "Calc.Add(a, 1)"), "Test, DependsOn(nameof(Adds))")
-            + Test("AfterProperty.Right", framework.AreEqual("a + 1", "Calc.Add(a, 1)"), "Test, DependsOn(nameof(Plain_Right))")
-            + Test("AfterProperty.Kept", "_ = Calc.Add(a, 1);\n        " + framework.IsTrue("a > 0"), "Test, DependsOn(nameof(Plain_Right))");
+        // 앞의 테스트를 기다리는 속성. 둘째는 앞의 것이 실패해도 돌게 하고, 셋째는 다른 클래스를 기다린다. 없는 프레임워크에서는 빈 글이다.
+        // NUnit 5.0.0은 AllowFailure 없이 다른 클래스를 기다리는 클래스를 아예 돌리지 않는다(nunit/nunit#5479, 5.1에서 고친다).
+        var (after, regardless, others) = name switch
+        {
+            "NUnit" => ("Test, DependsOnTest(nameof({0}))", "Test, DependsOnTest(nameof({0}), AllowFailure = true)", "[DependsOnFixture(typeof(StockingTests), AllowFailure = true)]"),
+            "TUnit" => ("Test, DependsOn(nameof({0}))", "Test, DependsOn(nameof({0}), ProceedOnFailure = true)", "[DependsOn(typeof(StockingTests))]"),
+            _ => ("", "", ""),
+        };
+        var asynchronous = name == "TUnit" ? "async Task" : "void";
+        var waiting = after.Length == 0 ? "" : $$"""
+            {{framework.Class}}
+            public sealed class StockingTests
+            {
+                public static readonly Warehouse Yard = Warehouse.Open();
+
+                [{{framework.Test}}]
+                public {{asynchronous}} Stocks_the_table()
+                {
+                    Yard.Stock("table", 6);
+                    {{framework.IsTrue("Yard.Has(\"table\")")}}
+                }
+            }
+
+            {{framework.Class}}
+            {{others}}
+            public sealed class WaitingForOthersProperties
+            {
+            {{Test("AfterFixture.Uses", framework.AreEqual("a * 6", """StockingTests.Yard.Volume("table", a)"""))}}
+            }
+
+            {{framework.Class}}
+            public sealed class WaitingProperties
+            {
+                static readonly Warehouse shed = Warehouse.Open();
+                static string trace = "none";
+
+            {{plain}}
+                [{{framework.Test}}]
+                public {{asynchronous}} Stocks_the_chair()
+                {
+                    shed.Stock("chair", 4);
+                    {{framework.IsTrue("shed.Has(\"chair\")")}}
+                }
+
+                [{{framework.Test}}]
+                public {{asynchronous}} Leaves_a_trace()
+                {
+                    {{framework.AreEqual("2", "Calc.Add(1, 1)")}}
+                    trace = "left";
+                }
+
+            {{Test("First.Right", framework.AreEqual("a + 1", "Calc.Add(a, 1)"))}}
+            {{Test("AfterPlain.Right", framework.AreEqual("a + 1", "Calc.Add(a, 1)"), After("Adds"))}}
+            {{Test("AfterPlain.Uses", framework.AreEqual("a * 4", """shed.Volume("chair", a)"""), After("Stocks_the_chair"))}}
+            {{Test("AfterPlain.Trace", "_ = Calc.Add(a, 1);\n        " + framework.AreEqual("\"left\"", "trace"), string.Format(System.Globalization.CultureInfo.InvariantCulture, regardless, "Leaves_a_trace"))}}
+            {{Test("AfterProperty.Right", framework.AreEqual("a + 1", "Calc.Add(a, 1)"), After("First_Right"))}}
+            {{Test("AfterProperty.Kept", "_ = Calc.Add(a, 1);\n        " + framework.IsTrue("a > 0"), After("First_Right"))}}
+            }
+            """;
         // 명령 전부터 있는 파일. 이 앱의 준비 단계 하나가 읽고 고친다.
         Write(root, $"old/{name}.txt", "5");
         Write(root, $"tests/{name}.Tests/{name}.Tests.csproj", framework.Project("""<ProjectReference Include="../../src/Depot/Depot.csproj" />"""));
@@ -739,6 +1244,7 @@ public sealed class EngineStubPreparedTests
             {{Test("Class.Kept", framework.AreEqual("ClassReady.Kept", """ClassReady.Warehouse.Volume("crate", 4)"""))}}
             {{Test("Class.Value", framework.AreEqual("20", "ClassReady.Kept"))}}
             {{Test("Class.There", framework.IsTrue("ClassReady.Warehouse is not null"))}}
+            {{Test("Class.Unused", """_ = ClassReady.Warehouse.Volume("crate", a); """ + framework.AreEqual("20", "ClassReady.Kept"))}}
             {{plain}}
             }
 
@@ -790,10 +1296,12 @@ public sealed class EngineStubPreparedTests
             {{Test("Assembly.There", framework.IsTrue("AssemblyReady.Warehouse is not null"))}}
             {{plain}}
             {{Test("Plain.Right", framework.AreEqual("a + 1", "Calc.Add(a, 1)"))}}
+            {{Test("NonNegative", framework.IsTrue("Calc.Add(a, 1) >= 0"))}}
             {{Test("Ignored", $"if (Here.Copy) StubNote.Leave(@\"{StubApps.Telling(root)}\", \"ran_{name}_Ignored\");\n        " + framework.AreEqual("a + 1", "Calc.Add(a, 1)"), ignored)}}
             {{(token.Length > 0 ? Test("Token.Right", framework.AreEqual("a + 1", "Calc.Add(a, 1)"), token, "CancellationToken limit") : "")}}
-            {{(name == "TUnit" ? depending : "")}}
             }
+
+            {{waiting}}
             """);
 
         // 창고를 열고, 물건을 하나 더 두고, 답을 하나 받아 두고, 준비가 되었는지 본다.
@@ -813,6 +1321,8 @@ public sealed class EngineStubPreparedTests
                 }
             }
             """;
+
+        string After(string test) => string.Format(System.Globalization.CultureInfo.InvariantCulture, after, test);
 
         string Test(string id, string body, string? attributes = null, string parameter = "") => $$"""
                 [{{attributes ?? framework.Test}}, Proposition(Id = "Ready.{{name}}.{{id}}")]

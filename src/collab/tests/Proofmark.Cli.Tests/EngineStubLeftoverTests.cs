@@ -27,6 +27,11 @@ public sealed class EngineStubLeftoverTests
     static Ran whileHeld = null!;
     static Ran[] together = [];
 
+    /// <summary>함께 부른 두 명령의 앱이 쪽지를 남긴 차례와, 그 가운데 같은 폴더의 앞선 앱이 아직 살아 있던 것. <see cref="met"/>는 두 명령의 첫 stub 실행이 서로를 만났는가다.</summary>
+    static readonly List<string> order = [];
+    static readonly List<string> shared = [];
+    static bool met;
+
     /// <summary>명령 하나. During은 앱이 도는 동안 있던 도구의 폴더와 파일, Left는 명령이 끝난 뒤에 남은 것, Places는 앱이 돈 폴더다.</summary>
     sealed record Ran(CliRun Cli, IReadOnlyCollection<string> During, IReadOnlyList<string> Left, IReadOnlyList<string> Places, TimeSpan Took)
     {
@@ -50,7 +55,8 @@ public sealed class EngineStubLeftoverTests
 
     static void RunTheCommands()
     {
-        root = Directory.CreateTempSubdirectory("proofmark-tidy-");
+        // 앱이 알리는 폴더와 견주므로 링크를 푼 경로로 쓴다. macOS의 임시 폴더는 링크다.
+        root = new(CliPackageTests.RealPath(Directory.CreateTempSubdirectory("proofmark-tidy-").FullName));
         // macOS의 임시 폴더는 길어서, 그 아래에 하나 더 만들면 이름 있는 파이프의 경로가 한도(104자)를 넘는다.
         temporary = OperatingSystem.IsMacOS() ? Directory.CreateDirectory("/tmp/" + Path.GetRandomFileName()) : Directory.CreateTempSubdirectory("tidy-");
         StubApps.Solution(root.FullName, "Tidy.slnx", ["Tidy"]);
@@ -148,6 +154,7 @@ public sealed class EngineStubLeftoverTests
 
     /// <summary>
     /// 같은 프로젝트에 두 명령을 함께 부른다. 둘째는 첫째의 빌드가 끝난 뒤(사용자의 테스트가 돌 때) 부르고, 두 쪽의 첫 stub 실행은 서로를 기다린다. 그래서 두 명령의 stub 실행이 정말 겹친다.
+    /// 한 명령이 놓은 사본을 다른 명령이 뒤에 이어 쓰는 것은 맞는 일이다(Q540). 그래서 폴더의 이름이 아니라, 새 앱이 도는 폴더에 앞의 앱이 아직 살아 있는지를 본다.
     /// </summary>
     static Ran[] Together()
     {
@@ -155,6 +162,7 @@ public sealed class EngineStubLeftoverTests
         using var both = new Barrier(2);
         List<string>[] places = [[], []];
         HashSet<string> during = [];
+        Dictionary<string, ProcessOrder> users = [with(StringComparer.Ordinal)];
         var clock = Stopwatch.StartNew();
         using var ofApart = new StubNotes(Path.Combine(root.FullName, "apart"), (note, place) => Take(0, note, place));
         using var ofHere = new StubNotes(Path.Combine(root.FullName, "here"), (note, place) => Take(1, note, place));
@@ -164,16 +172,26 @@ public sealed class EngineStubLeftoverTests
         runs[0] = apart.GetAwaiter().GetResult();
         _ = ofApart.Finish();
         _ = ofHere.Finish();
+        foreach (var one in users.Values) one.Dispose();
         var left = Tools();
         return [.. runs.Select((run, i) => new Ran(run, during, left, places[i], clock.Elapsed))];
 
         void Take(int which, string note, string place)
         {
-            lock (during) during.UnionWith(Tools());
+            lock (during)
+            {
+                during.UnionWith(Tools());
+                order.Add(string.Create(CultureInfo.InvariantCulture, $"{clock.Elapsed.TotalSeconds:0.00} s: {note} of command {which} in {Path.GetFileName(place)}"));
+                if (place != Output && User(place).StillRunning(int.Parse(note.Split('_')[1], CultureInfo.InvariantCulture)) is { Count: > 0 } running)
+                    shared.Add($"{note} of command {which} started in {place} beside an earlier process: {string.Join(", ", running)}");
+            }
+
             if (note.StartsWith("build_", StringComparison.Ordinal)) built.Set();
-            else if (!places[which].Exists(p => p != Output)) both.SignalAndWait(TimeSpan.FromSeconds(50));
+            else if (!places[which].Exists(p => p != Output) && both.SignalAndWait(TimeSpan.FromSeconds(50))) met = true;
             places[which].Add(place);
         }
+
+        ProcessOrder User(string place) => users.TryGetValue(place, out var known) ? known : users[place] = new();
     }
 
     /// <summary>도구의 임시 폴더와, 앱이 쪽지를 남길 폴더.</summary>
@@ -250,14 +268,13 @@ public sealed class EngineStubLeftoverTests
         Assert.IsEmpty(together[0].Left.Intersect(LeftInStubs).ToArray(), together[0].ToString());
     }
 
-    /// <summary>같은 프로젝트에 함께 부른 두 명령은 저마다 제 사본에서 돌고, 둘 다 맞게 판정하고, 아무것도 남기지 않는다.</summary>
+    /// <summary>같은 프로젝트에 함께 부른 두 명령은 한 사본을 함께 쓰지 않고, 둘 다 맞게 판정하고, 아무것도 남기지 않는다.</summary>
     [TestMethod]
     public void Two_commands_at_once_judge_alike_and_leave_nothing_behind()
     {
         foreach (var ran in together) AssertJudged(ran);
-        string[][] copies = [.. together.Select(ran => ran.Places.Where(place => place != Output).Distinct().ToArray())];
-        Assert.IsTrue(copies.All(places => places.Length > 0), "Precondition: the stubs of both commands ran.");
-        Assert.IsEmpty(copies[0].Intersect(copies[1]).ToArray(), "Both commands ran stubs in the same folder.");
+        Assert.IsTrue(met, $"Precondition: a stub run of each command waited for the other.\n{string.Join("\n", order)}");
+        Assert.IsEmpty(shared, $"Two stub runs were in the same folder at once:\n{string.Join("\n", shared)}\nAll of them:\n{string.Join("\n", order)}");
         Assert.IsEmpty(together[0].Left.Except(whileHeld.Left).ToArray(), together[0].ToString());
     }
 

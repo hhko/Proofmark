@@ -135,9 +135,11 @@ public sealed class NUnitVerdictTests
     /// 기록을 떼어 놓다가 버리면 거짓 초록이 된다.
     /// </summary>
     [TestMethod]
-    public void Bug_is_failed_wherever_the_scope_is() => WithRepository((results, _) =>
+    [DataRow(NUnitSample.Current)]
+    [DataRow(NUnitSample.Previous)]
+    public void Bug_is_failed_wherever_the_scope_is(string version) => WithRepository((results, _) =>
     {
-        using var bug = NUnitSample.Load(Project, product: ProductStub);
+        using var bug = NUnitSample.Load(Project, version, ProductStub);
         RunInto(bug, results);
         var run = Report(results.FullName);
 
@@ -159,19 +161,21 @@ public sealed class NUnitVerdictTests
     /// 삼키거나 닫지 않은 범위에 남긴 stub의 실패도 거부다.
     /// </summary>
     [TestMethod]
-    public void Stubs_are_rejected_wherever_the_scope_is_and_the_fix_is_proven() => WithRepository((results, _) =>
+    [DataRow(NUnitSample.Current)]
+    [DataRow(NUnitSample.Previous)]
+    public void Stubs_are_rejected_wherever_the_scope_is_and_the_fix_is_proven(string version) => WithRepository((results, _) =>
     {
         var impl = Shop(ProductImpl);
-        var tests = TestsOf(Project, impl);
+        var tests = TestsOf(Project, impl, version);
         IReadOnlyDictionary<string, NUnitResult> outcomes;
-        using (var sample = NUnitSample.Load(tests, product: impl))
+        using (var sample = NUnitSample.Load(tests, version, impl))
         {
             outcomes = RunInto(sample, results);
             Declare(results, sample, "default", "negative");
         }
 
-        var onStub = RunStub(tests, "default", Shop(ProductStub), results);
-        RunStub(tests, "negative", Shop(ProductMinus), results);
+        var onStub = RunStub(tests, "default", Shop(ProductStub), results, version);
+        RunStub(tests, "negative", Shop(ProductMinus), results, version);
         var run = Report(results.FullName);
 
         Assert.AreEqual("Failed", outcomes["Failure_before_in_the_scope"].Outcome, outcomes["Failure_before_in_the_scope"].ToString());
@@ -249,9 +253,11 @@ public sealed class NUnitVerdictTests
     /// 하므로, 반복이 적힌 실패까지 보아야 늘 실패하는 property(<see cref="Bug_is_failed_wherever_the_scope_is"/>)와 갈린다.
     /// </summary>
     [TestMethod]
-    public void Failure_that_does_not_repeat_is_failed_and_marked_wherever_the_scope_is() => WithRepository((results, _) =>
+    [DataRow(NUnitSample.Current)]
+    [DataRow(NUnitSample.Previous)]
+    public void Failure_that_does_not_repeat_is_failed_and_marked_wherever_the_scope_is(string version) => WithRepository((results, _) =>
     {
-        using var sample = NUnitSample.Load(NotRepeating);
+        using var sample = NUnitSample.Load(NotRepeating, version);
 
         var outcomes = RunInto(sample, results);
         var run = Report(results.FullName);
@@ -273,19 +279,21 @@ public sealed class NUnitVerdictTests
     /// 한 번만 거짓이다. 그래서 구현의 통과는 증명 아님이고, 리포트는 거부하지 못한 stub으로 default를 든다.
     /// </summary>
     [TestMethod]
-    public void Stub_failure_that_does_not_repeat_rejects_no_stub_wherever_the_scope_is() => WithRepository((results, _) =>
+    [DataRow(NUnitSample.Current)]
+    [DataRow(NUnitSample.Previous)]
+    public void Stub_failure_that_does_not_repeat_rejects_no_stub_wherever_the_scope_is(string version) => WithRepository((results, _) =>
     {
         var source = NotRepeating.Replace("Assert.That(++calls, Is.GreaterThan(1))", "Assert.That(Shop.Cart.Add(1, 1) == 2 || ++calls > 1, Is.True)", StringComparison.Ordinal);
         var impl = Shop(ProductImpl);
-        var tests = TestsOf(source, impl);
+        var tests = TestsOf(source, impl, version);
         IReadOnlyDictionary<string, NUnitResult> outcomes;
-        using (var sample = NUnitSample.Load(tests, product: impl))
+        using (var sample = NUnitSample.Load(tests, version, impl))
         {
             outcomes = RunInto(sample, results);
             Declare(results, sample, "default");
         }
 
-        var onStub = RunStub(tests, "default", Shop(ProductStub), results);
+        var onStub = RunStub(tests, "default", Shop(ProductStub), results, version);
         var run = Report(results.FullName);
 
         List<string> wrong = [];
@@ -436,9 +444,9 @@ public sealed class NUnitVerdictTests
     /// 제품 <paramref name="product"/>를 참조하는 테스트 어셈블리. 결정적으로 내보내므로 여러 번 불러와도 같은 바이트, 같은 MVID다. 그래서 다른 제품을 실어
     /// 불러온 것이 같은 빌드의 stub 실행이 된다.
     /// </summary>
-    static SampleBuild TestsOf(string source, byte[] product)
+    static SampleBuild TestsOf(string source, byte[] product, string version)
     {
-        var build = Sample.Compile([(Sample.DefaultPath, source)], references: [NUnitSample.Reference(), MetadataReference.CreateFromImage(product)]);
+        var build = Sample.Compile([(Sample.DefaultPath, source)], references: [NUnitSample.Reference(version), MetadataReference.CreateFromImage(product)]);
         return build with { Output = build.Output.WithOptions(build.Output.Options.WithDeterministic(true)) };
     }
 
@@ -447,13 +455,13 @@ public sealed class NUnitVerdictTests
         InSession(results.FullName, () => HarnessEntry.DeclareStubs(results.FullName, Environment.GetEnvironmentVariable(SessionVariable) ?? Harness.Session,
             sample.Loaded.Assembly.ManifestModule.ModuleVersionId, stubs));
 
-    /// <summary>stub 실행 하나: 같은 테스트 빌드에 stub 제품을 싣고 PROOFMARK_STUB을 <paramref name="stub"/>으로 둔 채 모든 테스트를 돌린다.</summary>
-    static IReadOnlyDictionary<string, NUnitResult> RunStub(SampleBuild tests, string stub, byte[] product, DirectoryInfo results)
+    /// <summary>stub 실행 하나(<see cref="Harness.OnStub"/>): 같은 테스트 빌드에 stub 제품을 싣고 PROOFMARK_STUB을 <paramref name="stub"/>으로 둔 채 모든 테스트를 돌린다.</summary>
+    static IReadOnlyDictionary<string, NUnitResult> RunStub(SampleBuild tests, string stub, byte[] product, DirectoryInfo results, string version)
     {
         IReadOnlyDictionary<string, NUnitResult>? outcomes = null;
-        WithVariable(StubVariable, stub, () =>
+        OnStub(stub, () =>
         {
-            using var sample = NUnitSample.Load(tests, product: product);
+            using var sample = NUnitSample.Load(tests, version, product);
             outcomes = RunInto(sample, results);
         });
         return outcomes!;

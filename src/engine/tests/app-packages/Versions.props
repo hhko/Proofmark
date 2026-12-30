@@ -1,0 +1,24 @@
+<Project>
+  <!--
+    테스트가 만드는 앱이 쓰는 패키지의 버전. 테스트 프레임워크와 Npgsql은 nuget.org의 최신 안정판을 쓴다. 버전은 여기서만 고친다.
+    이름은 패키지 ID에서 점을 빼고 Version을 붙인 것이다. 앱을 만드는 C# 코드(Proofmark.Cli.Tests의 AppPackages)가 그 이름으로 찾는다.
+    MSTest는 여기에 없다. 앱은 테스트 프로젝트가 스스로 쓰는 것(Proofmark.Cli.Tests.csproj의 Sdk)을 쓴다.
+  -->
+  <PropertyGroup>
+    <NUnitVersion>5.0.0</NUnitVersion>
+    <NUnit3TestAdapterVersion>6.4.0</NUnit3TestAdapterVersion>
+    <TUnitVersion>1.95.10</TUnitVersion>
+    <MicrosoftTestingExtensionsCodeCoverageVersion>18.12.0</MicrosoftTestingExtensionsCodeCoverageVersion>
+    <xunitv3Version>4.0.4</xunitv3Version>
+    <NpgsqlVersion>11.0.0</NpgsqlVersion>
+    <MicrosoftAspNetCoreMvcTestingVersion>11.0.1</MicrosoftAspNetCoreMvcTestingVersion>
+    <MicrosoftAspNetCoreTestHostVersion>11.0.1</MicrosoftAspNetCoreTestHostVersion>
+    <MicrosoftEntityFrameworkCoreSqliteVersion>11.0.1</MicrosoftEntityFrameworkCoreSqliteVersion>
+    <MicrosoftExtensionsHostingVersion>11.0.1</MicrosoftExtensionsHostingVersion>
+  </PropertyGroup>
+  <!-- 최신판과 함께 보는 앞선 NUnit. 올리지 않는다. -->
+  <PropertyGroup>
+    <NUnit4Version>4.6.1</NUnit4Version>
+    <NUnit3Version>3.14.0</NUnit3Version>
+  </PropertyGroup>
+</Project>

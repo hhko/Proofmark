@@ -15,11 +15,13 @@ namespace Proofmark.Cli.Tests;
 /// <para>규칙(정해짐):</para>
 /// <list type="number">
 /// <item>property마다 stub을 적어도 하나 단언 실패로 거부해야 한다. 기본 stub은 default(형식에 맞는 빈 값)와 negative다. 둘 다 통과한 property에만 넓힌 stub
-/// 둘을 더 돌린다: 받은 값을 그대로 돌려주는 것, 원소 하나인 목록이나 1을 돌려주는 것. 원래 제품 코드를 돌려 결과만 바꾸는 stub은 쓰지 않는다.</item>
+/// 둘을 더 돌린다: 받은 값을 그대로 돌려주는 것, 원소 하나인 목록이나 1을 돌려주는 것.</item>
 /// <item>같은 요구사항([Covers])의 property들은 함께 default와 negative를 모두 거부해야 한다. [Covers]가 없으면 property 혼자 둘 다 거부해야 한다.</item>
 /// <item>테스트가 직접 부르는 제품 메서드는 구현 실행 전체에서 한 번은 빈 값(default stub이 내는 답: 0, false, null, "", 빈 목록)과 다른 값을 돌려줘야
 /// 한다. -1은 빈 값이 아니다. 아니면 그 메서드의 이름을 알리고, 그것을 부르는 property는 증명 아님이다. void처럼 답이 없는 메서드에는 쓰지 않는다.</item>
 /// <item>묶음과 답은 이번에 돌린 property만으로 본다. --filter로 일부만 돌리면 증명됨이 줄 수는 있어도 늘지는 않는다.</item>
+/// <item>빈 답끼리도 늘 맞는 property(두 번 해도 같다, 두 계산이 같다)는 위의 stub을 모두 통과한다. 그런 것에만 원래 답을 조금 바꾼 코드와 직접 부르는 메서드를 하나씩만 비운 코드를
+/// 더 돌리고, 그 거부가 규칙 1을 채운다. 규칙 2는 채우지 않는다(Q599). 넓힌 것은 차례로 돌리고 하나를 거부하면 멈춘다.</item>
 /// </list>
 /// <para>안전: stub 실행은 명령 전부터 있던 파일을 지우거나 덮어쓰지 못하고(폴더, 링크, dynamic, 제품의 생성자와 정적 초기화를 거쳐도), DbConnection을 열거나
 /// 소켓에 잇거나 프로세스를 띄우지 못한다. 막힌 property는 증명 아님이고, notRejected 항목의 reason은 "blocked", attempt는 하려던 일이다. 새 파일, 임시 폴더,
@@ -27,7 +29,7 @@ namespace Proofmark.Cli.Tests;
 /// 초안 밖 가정(테스트 에이전트):
 /// <list type="bullet">
 /// <item>string의 default와 negative는 "", bool은 둘 다 false, 목록은 둘 다 빈 목록이다. 넓힌 stub의 "원소 하나"는 [0]이고, bool의 "1"은 true다.</item>
-/// <item>넓힌 stub의 이름은 정하지 않는다. 리포트의 stubs.total은 실제로 돌린 stub 수다(넓힌 것을 돌렸으면 그것까지).</item>
+/// <item>넓힌 stub의 이름과 수는 정하지 않는다. 리포트의 stubs.total은 실제로 돌린 stub 수이고(넓힌 것을 돌렸으면 그것까지), notRejected는 거부하지 못한 것을 돈 차례로 싣는다.</item>
 /// <item>규칙 3의 알림은 표준 출력이나 표준 오류에 메서드 이름(형식 이름 없이도 찾을 수 있는 짧은 이름)을 싣는다. 제품 메서드의 이름은 그 알림 말고는 출력에
 /// 나오지 않는다.</item>
 /// <item>attempt는 문자열이고, 파일을 건드리려 했으면 그 파일의 이름을, dynamic으로 부르려 했으면 그 메서드의 이름을 담는다.</item>
@@ -47,7 +49,10 @@ public sealed class EngineStubRuleTests
     const string TotalIsSum = "Rules.TotalIsSum"; // S01
     const string TotalNotNegative = "Rules.TotalNotNegative"; // W01
     const string TotalNotNegativeAlone = "Rules.TotalNotNegativeAlone"; // W01, Covers 없음
-    const string SortTwice = "Rules.SortTwice"; // W06
+    const string SortTwice = "Rules.SortTwice"; // W06, 요구사항에 저 혼자
+    const string LoneQuickTotal = "Rules.LoneQuickTotal"; // Covers 없음
+    const string SameSort = "Rules.SameSort";
+    const string SameTotal = "Rules.SameTotal";
     const string SortedAscending = "Rules.SortedAscending"; // W05
     const string SortKeepsCount = "Rules.SortKeepsCount"; // W08
     const string SortedAscendingAlone = "Rules.SortedAscendingAlone"; // W05, Covers 없음
@@ -188,21 +193,82 @@ public sealed class EngineStubRuleTests
     }
 
     /// <summary>
-    /// 알려진 한계를 고정한다: "두 번 정렬해도 같다"(W06)는 빈 목록에서도, 받은 목록을 그대로 돌려줘도, 원소 하나인 목록에서도 참이라 어느 stub도 거부하지 못한다.
-    /// 두 기본 stub을 통과했으므로 넓힌 stub 둘도 돌았다(4개 가운데 0개). 모두 통과로 남는다.
+    /// 규칙 5: 두 번 해도 같은지 보는 property(정렬, 중복 없애기, 값이 같은 줄 모으기, 공백 다듬기, 범위 맞추기)와 빠른 계산이 느린 계산과 같은지 보는 property는 빈 답, 받은 값 그대로, 원소 하나에서도
+    /// 늘 참이다. 틀린 답을 알아보는 맞는 property이므로 같은 요구사항의 다른 property와 함께 증명된다.
     /// </summary>
     [TestMethod]
+    [DataRow("Rules.SortsAgain")]
+    [DataRow("Rules.DropsRepeatsAgain")]
+    [DataRow("Rules.MergesAgain")]
+    [DataRow("Rules.TidiesAgain")]
+    [DataRow("Rules.FitsAgain")]
+    [DataRow("Rules.QuickTotalIsTotal")]
     [Timeout(900_000, CooperativeCancellation = true)]
-    public void Sorting_twice_is_not_proven_because_no_stub_rejects_it()
+    public void Property_that_blank_answers_satisfy_is_proven_with_its_requirement(string id)
     {
         var run = Shared.Value.Run;
 
-        Assert.AreEqual(NotProven, run.Verdict(SortTwice), run.Stdout);
-        Assert.AreEqual((0, 4), RejectionTests.Counts(run, SortTwice), "Both widened stubs ran after default and negative passed.\n" + run.Stdout);
-        var items = Items(run, SortTwice);
-        Assert.HasCount(4, items, run.Stdout);
-        CollectionAssert.IsSubsetOf(new[] { EngineStubs.Default, EngineStubs.Negative }, items.Select(i => i.Stub).ToArray(), run.Stdout);
-        Assert.IsTrue(items.All(i => i.Reason == "passed"), run.Stdout);
+        Assert.AreEqual(Proven, run.Verdict(id), Judgement(run, id));
+        AssertWidened(run, id, rejected: 1);
+    }
+
+    /// <summary>
+    /// 기본 stub 둘을 모두 통과해 넓힌 것까지 돌린 property의 리포트. 거부하지 못한 것이 돈 차례로 모두 실리고(맨 앞은 default와 negative다) 까닭은 모두 통과다. <paramref name="rejected"/>는 넓힌 것 가운데 거부한 수이고,
+    /// 하나를 거부하면 멈추므로 1을 넘지 않는다.
+    /// </summary>
+    static void AssertWidened(CliRun run, string id, int rejected)
+    {
+        var told = $"{id}: default and negative passed, so the widened stubs ran until one was rejected.\n{run.Entry(id).GetRawText()}";
+        var items = Items(run, id);
+        CollectionAssert.AreEqual(new[] { EngineStubs.Default, EngineStubs.Negative }, items.Take(2).Select(i => i.Stub).ToArray(), told);
+        Assert.IsTrue(items.All(i => i.Reason == "passed"), told);
+        Assert.IsGreaterThan(2, items.Count + rejected, told);
+        Assert.AreEqual((rejected, items.Count + rejected), RejectionTests.Counts(run, id), told);
+    }
+
+    /// <summary>그런 property만으로는 요구사항이 증명되지 않는다: 기본 stub 둘을 거부한 것이 없다. 요구사항에 저 혼자든(SortTwice) [Covers]가 없든(LoneQuickTotal) 같다.</summary>
+    [TestMethod]
+    [DataRow(SortTwice)]
+    [DataRow(LoneQuickTotal)]
+    [Timeout(900_000, CooperativeCancellation = true)]
+    public void Property_that_blank_answers_satisfy_is_not_proven_alone(string id)
+    {
+        var run = Shared.Value.Run;
+
+        Assert.AreEqual(NotProven, run.Verdict(id), Judgement(run, id));
+        AssertWidened(run, id, rejected: 1);
+        foreach (var stub in (string[])[EngineStubs.Default, EngineStubs.Negative]) RejectionTests.AssertPassedThere(run, id, stub);
+    }
+
+    /// <summary>
+    /// 같은 호출을 자신과 견주는 property는 어떤 틀린 코드에서도 참이다. 강한 이웃과 요구사항을 나눠 가져도, 다른 제품 메서드를 부르고 답을 버려도(SameTotal) 끝내 증명되지 않는다.
+    /// </summary>
+    [TestMethod]
+    [DataRow(SameSort)]
+    [DataRow(SameTotal)]
+    [Timeout(900_000, CooperativeCancellation = true)]
+    public void Property_that_compares_a_call_with_itself_is_never_proven(string id)
+    {
+        var run = Shared.Value.Run;
+
+        Assert.AreEqual(NotProven, run.Verdict(id), Judgement(run, id));
+        AssertWidened(run, id, rejected: 0);
+        foreach (var stub in (string[])[EngineStubs.Default, EngineStubs.Negative]) RejectionTests.AssertPassedThere(run, id, stub);
+    }
+
+    /// <summary>
+    /// 제품이 맞지 않는다고 답한 사례는 보지 않고 넘기는 property(FitsWhatIsInRange)는 증명된다. 제품이 빈 답을 내면 모든 사례를 넘기고 통과하지만, 넘기지 않은 사례에서는 틀린 답을 알아본다.
+    /// 넘기지 않은 사례에서도 답을 버리는 것(FitsNothing)은 증명되지 않는다.
+    /// </summary>
+    [TestMethod]
+    [Timeout(900_000, CooperativeCancellation = true)]
+    public void Property_that_skips_what_the_product_refuses_is_proven_when_it_checks_the_rest()
+    {
+        var run = Shared.Value.Run;
+
+        Assert.AreEqual(Proven, run.Verdict("Rules.FitsWhatIsInRange"), Judgement(run, "Rules.FitsWhatIsInRange"));
+        Assert.AreEqual(NotProven, run.Verdict("Rules.FitsNothing"), Judgement(run, "Rules.FitsNothing"));
+        AssertWidened(run, "Rules.FitsNothing", rejected: 0);
     }
 
     /// <summary>
@@ -226,13 +292,7 @@ public sealed class EngineStubRuleTests
         foreach (var id in (string[])[DistinctNotMore, SortedAscending])
         {
             Assert.AreEqual(Proven, run.Verdict(id), $"{id}\n{run.Stdout}\n{run.Stderr}");
-            var (rejected, total) = RejectionTests.Counts(run, id);
-            Assert.AreEqual(1, rejected, $"{id}: only one widened stub rejects it.\n{run.Stdout}");
-            Assert.AreEqual(4, total, $"{id}: default and negative passed, so both widened stubs ran.\n{run.Stdout}");
-            var items = Items(run, id);
-            Assert.HasCount(total - rejected, items, run.Stdout);
-            CollectionAssert.IsSubsetOf(new[] { EngineStubs.Default, EngineStubs.Negative }, items.Select(i => i.Stub).ToArray(), $"{id}\n{run.Stdout}");
-            Assert.IsTrue(items.All(i => i.Reason == "passed"), $"{id}\n{run.Stdout}");
+            AssertWidened(run, id, rejected: 1);
         }
 
         foreach (var id in (string[])[DistinctIsSetSize, SortKeepsCount])
@@ -253,7 +313,7 @@ public sealed class EngineStubRuleTests
         var run = Shared.Value.Run;
 
         Assert.AreEqual(NotProven, run.Verdict(SortedAscendingAlone), run.Stdout);
-        Assert.AreEqual((1, 4), RejectionTests.Counts(run, SortedAscendingAlone), run.Stdout);
+        AssertWidened(run, SortedAscendingAlone, rejected: 1);
     }
 
     /// <summary>
@@ -269,7 +329,7 @@ public sealed class EngineStubRuleTests
         Assert.AreEqual(Proven, run.Verdict(SortMatchesOracle), run.Stdout + run.Stderr);
         Assert.AreEqual((2, 2), RejectionTests.Counts(run, SortMatchesOracle), run.Stdout);
         Assert.AreEqual(NotProven, run.Verdict(SortIgnoresResult), run.Stdout);
-        Assert.AreEqual((0, 4), RejectionTests.Counts(run, SortIgnoresResult), run.Stdout);
+        AssertWidened(run, SortIgnoresResult, rejected: 0);
     }
 
     /// <summary>
@@ -861,6 +921,17 @@ public sealed class EngineStubRuleTests
             {
                 public static int TotalPrice(List<Line> lines) => lines.Sum(line => line.Price * line.Quantity);
 
+                /// 같은 합계를 다른 길로 낸다.
+                public static int QuickTotal(List<Line> lines)
+                {
+                    var total = 0;
+                    foreach (var (price, quantity) in lines) total += price * quantity;
+                    return total;
+                }
+
+                /// 값이 같은 줄을 하나로 모은다.
+                public static List<Line> Merge(List<Line> lines) => [.. lines.GroupBy(line => line.Price).Select(same => new Line(same.Key, same.Sum(line => line.Quantity)))];
+
                 /// 아직 쓰지 않은 본문.
                 public static int ShippingFee(List<Line> lines) => 0;
 
@@ -875,6 +946,14 @@ public sealed class EngineStubRuleTests
                 public static List<int> SortItems(List<int> items) => [.. items.Order()];
 
                 public static int CountDistinct(List<int> items) => items.Distinct().Count();
+
+                public static List<int> DropRepeats(List<int> items) => [.. items.Distinct()];
+
+                public static string Tidy(string label) => label.Trim();
+
+                public static int Fit(int size, int smallest, int largest) => Math.Clamp(size, smallest, largest);
+
+                public static bool IsInRange(int size, int smallest, int largest) => size >= smallest && size <= largest;
 
                 public static int Locate(List<int> items, int item) => items.IndexOf(item);
 
@@ -957,6 +1036,9 @@ public sealed class EngineStubRuleTests
             public static readonly Gen<List<int>> Few = Gen.List(Gen.Int(1, 9), 0, 3);
 
             public static int Sum(List<Line> lines) => lines.Sum(line => line.Price * line.Quantity);
+
+            /// 앞뒤에 빈칸이 0~3개씩 붙은 낱말.
+            public static string Padded(Drawer d, string word) => new string(' ', d.Draw(Gen.Int(0, 3))) + word + new string(' ', d.Draw(Gen.Int(0, 3)));
         }
         """;
 
@@ -989,6 +1071,115 @@ public sealed class EngineStubRuleTests
             {
                 var once = Shelf.SortItems(d.Draw(Gens.Items));
                 CollectionAssert.AreEqual(once, Shelf.SortItems(once));
+            });
+
+            [TestMethod, Proposition(Id = "Rules.SortsAgain"), Covers("req~sort~1")]
+            public void SortsAgain() => Prop.Check(d =>
+            {
+                var once = Shelf.SortItems(d.Draw(Gens.Items));
+                CollectionAssert.AreEqual(once, Shelf.SortItems(once));
+            });
+
+            [TestMethod, Proposition(Id = "Rules.SameSort"), Covers("req~sort~1")]
+            public void SameSort() => Prop.Check(d =>
+            {
+                var items = d.Draw(Gens.Items);
+                CollectionAssert.AreEqual(Shelf.SortItems(items), Shelf.SortItems(items));
+            });
+
+            [TestMethod, Proposition(Id = "Rules.DropsRepeatsInOrder"), Covers("req~repeats~1")]
+            public void DropsRepeatsInOrder() => Prop.Check(d =>
+            {
+                var items = d.Draw(Gens.Few);
+                List<int> want = [];
+                foreach (var item in items) if (!want.Contains(item)) want.Add(item);
+                CollectionAssert.AreEqual(want, Shelf.DropRepeats(items));
+            });
+
+            [TestMethod, Proposition(Id = "Rules.DropsRepeatsAgain"), Covers("req~repeats~1")]
+            public void DropsRepeatsAgain() => Prop.Check(d =>
+            {
+                var once = Shelf.DropRepeats(d.Draw(Gens.Few));
+                CollectionAssert.AreEqual(once, Shelf.DropRepeats(once));
+            });
+
+            [TestMethod, Proposition(Id = "Rules.MergeKeepsTheTotal"), Covers("req~merge~1")]
+            public void MergeKeepsTheTotal() => Prop.Check(d =>
+            {
+                var lines = d.Draw(Gens.Busy);
+                Assert.AreEqual(Gens.Sum(lines), Gens.Sum(Cart.Merge(lines)));
+            });
+
+            [TestMethod, Proposition(Id = "Rules.MergesAgain"), Covers("req~merge~1")]
+            public void MergesAgain() => Prop.Check(d =>
+            {
+                var once = Cart.Merge(d.Draw(Gens.Busy));
+                CollectionAssert.AreEqual(once, Cart.Merge(once));
+            });
+
+            [TestMethod, Proposition(Id = "Rules.TidyKeepsTheWord"), Covers("req~tidy~1")]
+            public void TidyKeepsTheWord() => Prop.Check(d =>
+            {
+                var word = "w" + d.Draw(Gen.Int(0, 99)).ToString(CultureInfo.InvariantCulture);
+                Assert.AreEqual(word, Shelf.Tidy(Gens.Padded(d, word)));
+            });
+
+            [TestMethod, Proposition(Id = "Rules.TidiesAgain"), Covers("req~tidy~1")]
+            public void TidiesAgain() => Prop.Check(d =>
+            {
+                var once = Shelf.Tidy(Gens.Padded(d, "w" + d.Draw(Gen.Int(0, 99)).ToString(CultureInfo.InvariantCulture)));
+                Assert.AreEqual(once, Shelf.Tidy(once));
+            });
+
+            [TestMethod, Proposition(Id = "Rules.FitsToTheNearest"), Covers("req~fit~1")]
+            public void FitsToTheNearest() => Prop.Check(d =>
+            {
+                var size = d.Draw(Gen.Int(-20, 30));
+                Assert.AreEqual(size < 1 ? 1 : size > 10 ? 10 : size, Shelf.Fit(size, 1, 10));
+            });
+
+            [TestMethod, Proposition(Id = "Rules.FitsAgain"), Covers("req~fit~1")]
+            public void FitsAgain() => Prop.Check(d =>
+            {
+                var once = Shelf.Fit(d.Draw(Gen.Int(-20, 30)), 1, 10);
+                Assert.AreEqual(once, Shelf.Fit(once, 1, 10));
+            });
+
+            [TestMethod, Proposition(Id = "Rules.FitsWhatIsInRange"), Covers("req~fit~1")]
+            public void FitsWhatIsInRange() => Prop.Check(d =>
+            {
+                var size = d.Draw(Gen.Int(-20, 30));
+                if (Shelf.IsInRange(size, 1, 10)) Assert.AreEqual(size, Shelf.Fit(size, 1, 10));
+            });
+
+            [TestMethod, Proposition(Id = "Rules.FitsNothing"), Covers("req~fit~1")]
+            public void FitsNothing() => Prop.Check(d =>
+            {
+                var size = d.Draw(Gen.Int(-20, 30));
+                if (Shelf.IsInRange(size, 1, 10)) _ = Shelf.Fit(size, 1, 10);
+                Assert.IsLessThanOrEqualTo(30, size);
+            });
+
+            [TestMethod, Proposition(Id = "Rules.QuickTotalIsTotal"), Covers("req~total~1")]
+            public void QuickTotalIsTotal() => Prop.Check(d =>
+            {
+                var lines = d.Draw(Gens.Lines);
+                Assert.AreEqual(Cart.TotalPrice(lines), Cart.QuickTotal(lines));
+            });
+
+            [TestMethod, Proposition(Id = "Rules.LoneQuickTotal")]
+            public void LoneQuickTotal() => Prop.Check(d =>
+            {
+                var lines = d.Draw(Gens.Lines);
+                Assert.AreEqual(Cart.TotalPrice(lines), Cart.QuickTotal(lines));
+            });
+
+            [TestMethod, Proposition(Id = "Rules.SameTotal"), Covers("req~total~1")]
+            public void SameTotal() => Prop.Check(d =>
+            {
+                var lines = d.Draw(Gens.Lines);
+                _ = Cart.QuickTotal(lines);
+                Assert.AreEqual(Cart.TotalPrice(lines), Cart.TotalPrice(lines));
             });
 
             [TestMethod, Proposition(Id = "Rules.SortedAscending"), Covers("req~sort-parts~1")]
@@ -1450,7 +1641,7 @@ public sealed class EngineStubRuleTests
     }
 
     /// <summary>판정, stubs, notRejected(variant 빼고)를 한 줄로. 빌드와 세션이 달라도 같아야 하는 것이다.</summary>
-    static string Judgement(CliRun run, string id)
+    internal static string Judgement(CliRun run, string id)
     {
         var entry = run.Entry(id);
         var stubs = entry.TryGetProperty("stubs", out var counts) ? counts.GetRawText() : "-";
@@ -1471,7 +1662,7 @@ public sealed class EngineStubRuleTests
             .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/') + "=" + File.ReadAllText(path))).Order(StringComparer.Ordinal)];
 
     /// <summary>디렉터리 링크. 심볼릭 링크를 만들 권한이 없는 Windows에서는 디렉터리 접합(mklink /J)으로 만든다.</summary>
-    static void MakeLink(string link, string target)
+    internal static void MakeLink(string link, string target)
     {
         try
         {

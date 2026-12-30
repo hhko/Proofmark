@@ -8,7 +8,7 @@ namespace Proofmark.Cli.Tests;
 /// #268: stub에서 난 단언 실패는 제품의 본문 때문일 때만 거부로 센다. 다른 것은 그대로 두고 본문만 되돌리면 통과하고, 다시 stub 본문으로 바꾸면 또 실패해야 한다.
 /// 본문 때문이어도, 무엇을 보고 실패했는지에 따라 가른다.
 /// <list type="bullet">
-/// <item>답이 있는 메서드를 부른 property는 답이 틀렸을 때 실패해야 거부다. 걸린 시간만 보고 답을 버리면 증명되지 않고, 까닭은 다른 까닭과 구별된다.</item>
+/// <item>답이 있는 메서드를 부른 property는 답이 틀렸거나 일을 하지 않은 것을 보고 실패해야 거부다. 걸린 시간만 보고 답을 버리면 증명되지 않고, 까닭은 다른 까닭과 구별된다.</item>
 /// <item>답이 없는 메서드(void, Task)는 일을 하지 않은 것을 보고 실패하면 거부다. 상태를 보든 시간을 보든 같다.</item>
 /// <item>먼저 온 몇 개가 실패하는 것은 답이 있든 없든 거부가 아니다. 본문이 아니라 온 순서 때문이다.</item>
 /// </list>
@@ -51,10 +51,43 @@ public sealed class EngineStubCauseTests
     [
         ("TimedAnswer", $"{StartClock}_ = Calc.Work(1, {WorkTime}); {LooksAtClock}"),
         ("TimedRetry", $"{StartClock}_ = Calc.Retry(d.Draw(Gen.Int(1, 100)), {WorkTime}); {LooksAtClock}"),
+        // 목록에 넣기도 하는 메서드. 목록은 보지 않는다.
+        ("TimedAdd", $"{StartClock}_ = new Shelf([]).TryAddLate(1, {WorkTime}); {LooksAtClock}"),
+        ("TimedAddAsync", $"{StartClock}_ = await new Shelf([]).TryAddLateAsync(1, {WorkTime}); {LooksAtClock}"),
+        // 오래 걸리지 않았는지만 본다. 틀린 코드는 더 빠르다.
+        ("TimedMost", $"{StartClock}_ = new Shelf([]).TryAddLate(1, {WorkTime}); Assert.IsLessThan(60_000L, clock.ElapsedMilliseconds, \"too slow\");"),
     ];
 
     /// <summary>제품을 부르는 모양: 답이 있는 메서드(답은 버린다)와 답이 없는 메서드.</summary>
     static readonly (string Name, Func<int, string> Call)[] Slow = [("Answer", static ms => $"_ = Calc.Work(1, {ms});"), ("Void", static ms => $"Calc.Rest({ms});")];
+
+    /// <summary>
+    /// 제품 메서드 둘을 부르는 약한 property. 하나의 틀린 답에는 단언에 닿기 전에 예외로 끝나고(Finds), 다른 하나의 답은 제 파일에 적기만 한다(Notes). 어느 것을 먼저 부르는지만 다르다.
+    /// </summary>
+    static readonly (string Name, string Body)[] ThrowingBodies =
+    [
+        ("FindsThenNotes", InFolderOfItsOwn(Finds, Notes, "Assert.IsGreaterThan(0, found);")),
+        ("NotesThenFinds", InFolderOfItsOwn(Notes, Finds, "Assert.IsGreaterThan(0, found);")),
+    ];
+
+    const string Finds = "var sum = Calc.Add(a, 1); var found = Enumerable.Range(2, 100).Single(n => n == sum);";
+    const string Notes = """File.WriteAllText(Path.Combine(folder.FullName, "note.txt"), $"{Calc.Work(a, 0)}");""";
+
+    /// <summary>둘을 다 부르고 아무 답도 보지 않는 이웃.</summary>
+    static readonly string NotesBoth = InFolderOfItsOwn("_ = Calc.Add(a, 1);", Notes);
+
+    static string InFolderOfItsOwn(params string[] lines) => $$"""
+        var a = d.Draw(Gen.Int(1, 100));
+        var folder = Directory.CreateTempSubdirectory("proofmark-cause-");
+        try
+        {
+            {{string.Join("\n    ", lines)}}
+        }
+        finally
+        {
+            folder.Delete(true);
+        }
+        """;
 
     static readonly string[] Kinds = ["Random", "Clock", "Guid"];
 
@@ -121,6 +154,72 @@ public sealed class EngineStubCauseTests
                 public static void Sort(int[] items) => Array.Sort(items);
             }
 
+            /// 답도 주고 일도 한다. 목록에 넣고, 넣었다는 답이나 저를 돌려준다.
+            public sealed class Shelf(List<int> items)
+            {
+                public bool TryAdd(int a)
+                {
+                    items.Add(a);
+                    return true;
+                }
+
+                public Shelf Add(int a)
+                {
+                    items.Add(a);
+                    return this;
+                }
+
+                public bool TryAddLate(int a, int milliseconds)
+                {
+                    Thread.Sleep(milliseconds);
+                    return TryAdd(a);
+                }
+
+                public async Task AddAsync(int a)
+                {
+                    await Task.Yield();
+                    items.Add(a);
+                }
+
+                public async Task<bool> TryAddAsync(int a)
+                {
+                    await Task.Yield();
+                    items.Add(a);
+                    return true;
+                }
+
+                public async ValueTask<int> CountAsync(int a)
+                {
+                    await Task.Yield();
+                    items.Add(a);
+                    return items.Count;
+                }
+
+                public async Task<bool> TryAddLateAsync(int a, int milliseconds)
+                {
+                    await Task.Delay(milliseconds);
+                    items.Add(a);
+                    return true;
+                }
+
+                /// 파일에 적고, 적은 글자의 수를 돌려준다.
+                public static int Save(string path, int a)
+                {
+                    var text = $"{a}";
+                    File.WriteAllText(path, text);
+                    return text.Length;
+                }
+
+                /// 받은 배열을 채우고, 채운 수를 돌려준다.
+                public static int Fill(int[] cells, int a)
+                {
+                    Array.Fill(cells, a);
+                    return cells.Length;
+                }
+
+                public static bool TryRead(string text, out int value) => int.TryParse(text, out value);
+            }
+
             public sealed class Door(Action closed) : IDisposable
             {
                 public void Dispose() => closed();
@@ -151,7 +250,7 @@ public sealed class EngineStubCauseTests
     /// <summary>property 하나. 본문이 await로 기다리면 비동기 property다.</summary>
     static string Property(string name, string body, int examples = Examples)
     {
-        var (method, check) = body.Contains("await ", StringComparison.Ordinal) ? ("async Task", "await Prop.CheckAsync(async (d, _)") : ("void", "Prop.Check(d");
+        var (method, check) = body.Contains("await ", StringComparison.Ordinal) ? ("async Task", "await Prop.CheckAsync(async (d, token)") : ("void", "Prop.Check(d");
         return $$"""
             [TestMethod, Proposition(Id = "Cause.Tests.{{name}}")]
             public {{method}} {{name}}() => {{check}} =>
@@ -195,6 +294,7 @@ public sealed class EngineStubCauseTests
             var turns = string.Concat(Gates.SelectMany((gate, g) => Turns.Select((t, i) =>
                 Property(gate + TurnName(t), $"""_ = Calc.Add(1, 1); Assert.IsFalse(AtStart.{gate} && (AtStart.Calls[{g * Turns.Length + i}]++ + {t.Phase}) / {t.Period} % 2 == 0, "in turns");"""))));
             var timed = string.Concat(TimedBodies.Select(t => Property(t.Name, t.Body, examples: 5)));
+            var throwing = string.Concat(ThrowingBodies.Select(t => Property(t.Name, t.Body, examples: 5))) + Property("NotesBoth", NotesBoth, examples: 5);
             var firstComers = string.Concat(FirstComers().Select((f, i) =>
                 Property(f.Name, $$"""
                     if (AtStart.{{f.Gate}}) Thread.Sleep(20);
@@ -264,6 +364,7 @@ public sealed class EngineStubCauseTests
                 {{rare}}
                 {{turns}}
                 {{timed}}
+                {{throwing}}
                 {{firstComers}}
                 }
                 """);
@@ -286,7 +387,7 @@ public sealed class EngineStubCauseTests
     {
         var (run, states) = Weak.Value;
         var output = run.Stdout + run.Stderr;
-        Assert.AreEqual(3 + Kinds.Length * Copies + Gates.Length * (Copies + Turns.Length + 2) + OrdinaryHalves + RareCopies + Copies + TimedBodies.Length + FirstComers().Count(), run.Ids.Count(), "Precondition: every property ran.\n" + output);
+        Assert.AreEqual(3 + Kinds.Length * Copies + Gates.Length * (Copies + Turns.Length + 2) + OrdinaryHalves + RareCopies + Copies + TimedBodies.Length + ThrowingBodies.Length + 1 + FirstComers().Count(), run.Ids.Count(), "Precondition: every property ran.\n" + output);
         Assert.AreEqual(Proven, run.Verdict(WeakPlain), "Precondition: the stubs ran.\n" + output);
         Assert.IsGreaterThan(2, states, "Precondition: the app started more than once after the run on your own code.\n" + output);
         return run;
@@ -397,6 +498,8 @@ public sealed class EngineStubCauseTests
     [TestMethod]
     [DataRow("TimedAnswer")]
     [DataRow("TimedRetry")]
+    [DataRow("TimedAdd")]
+    [DataRow("TimedAddAsync")]
     [Timeout(1_800_000, CooperativeCancellation = true)]
     public void Property_that_drops_the_answer_is_told_a_reason_of_its_own(string name)
     {
@@ -415,6 +518,43 @@ public sealed class EngineStubCauseTests
         Assert.IsNotEmpty(told, $"Nothing on standard error tells why {id} is not proven.\n{run.Stderr}");
         foreach (var other in (string[])["Ignores", "LateFailure"])
             Assert.IsEmpty(told.Intersect(Told(run, "Cause.Tests." + other), StringComparer.Ordinal), $"{name} is told the same as {other}.");
+    }
+
+    /// <summary>
+    /// 답도 주고 일도 하는 메서드를 부르고 걸린 시간만 보는 것은, 한 일을 보는 이웃(<see cref="RightBodies"/>의 Added)과 달리 증명되지 않는다. 짧았다고 실패하면 시간 때문이라는 까닭을 듣고(기계가 바빠 stub이 늦으면
+    /// 통과했다고 듣는다), 오래 걸리지 않았는지만 보면 더 빠른 틀린 코드에서 통과했다고 듣는다.
+    /// </summary>
+    [TestMethod]
+    [DataRow("TimedAdd", "only-time")]
+    [DataRow("TimedAddAsync", "only-time")]
+    [DataRow("TimedMost", "passed")]
+    [Timeout(1_800_000, CooperativeCancellation = true)]
+    public void Property_that_sees_only_the_time_of_a_method_that_also_acts_is_told_so(string name, string expected)
+    {
+        var run = WeakResult();
+
+        AssertWeak([name]);
+        string[] reasons = [.. RejectionTests.Reasons(run, "Cause.Tests." + name).Select(r => r.Reason ?? "none")];
+        Assert.HasCount(2, reasons, run.Stdout);
+        Assert.IsEmpty(reasons.Except([expected, "passed"]).ToArray(), run.Stdout);
+    }
+
+    /// <summary>
+    /// 본문이 곧장 부르는 제품 메서드가 모두 틀리면 단언에 닿기 전에 예외로 끝나는 property는, 그 가운데 답을 보지 않는 하나만 틀린 데서 통과하더라도 그 예외를 까닭으로 듣는다. 통과했다고 하면 사용자는 답을
+    /// 보는 자리를 두고 엉뚱한 곳을 고친다. 둘의 답을 모두 보지 않는 이웃(NotesBoth)은 통과했다는 말을 듣는다.
+    /// </summary>
+    [TestMethod]
+    [Timeout(1_800_000, CooperativeCancellation = true)]
+    public void Property_that_throws_when_every_method_is_wrong_is_told_the_exception()
+    {
+        var run = WeakResult();
+
+        AssertWeak([.. ThrowingBodies.Select(t => t.Name), "NotesBoth"]);
+        foreach (var stub in (string[])[EngineStubs.Default, EngineStubs.Negative])
+        {
+            foreach (var (name, _) in ThrowingBodies) RejectionTests.AssertThrewThere(run, "Cause.Tests." + name, stub, typeof(InvalidOperationException).FullName!);
+            RejectionTests.AssertPassedThere(run, "Cause.Tests.NotesBoth", stub);
+        }
     }
 
     /// <summary>
@@ -579,7 +719,7 @@ public sealed class EngineStubCauseTests
                         if (!other.Wait(TimeSpan.FromSeconds(60))) throw new TimeoutException("The other property did not start.");
                     }
 
-                {{string.Concat(RightBodies.Select(p => Property(p.Name, p.Body, p.Body.Contains(StartClock, StringComparison.Ordinal) ? 5 : Examples)))}}
+                {{string.Concat(RightBodies.Select(p => Property(p.Name, p.Body, p.Body.Contains($"{WorkTime}", StringComparison.Ordinal) ? 5 : Examples)))}}
                 }
                 """);
             notes.Finish();
@@ -595,6 +735,8 @@ public sealed class EngineStubCauseTests
     }
 
     const string SumBody = "var a = d.Draw(Gen.Int(1, 100)); Assert.AreEqual(a + 1, Calc.Add(a, 1));";
+    const string ListOfItsOwn = "var a = d.Draw(Gen.Int(1, 100)); List<int> list = []; ";
+    const string LooksAtList = "CollectionAssert.AreEqual(new[] { a }, list);";
 
     static readonly (string Name, string Body)[] RightBodies =
     [
@@ -618,6 +760,17 @@ public sealed class EngineStubCauseTests
         ("Opened", "var a = d.Draw(Gen.Int(1, 100)); var till = Till.Open(); Assert.AreEqual(a, till.Put(a));"),
         ("Rung", "var a = d.Draw(Gen.Int(1, 100)); var heard = 0; var bell = new Bell(); bell.Rang += times => heard = times; bell.Ring(a); Assert.AreEqual(a, heard);"),
         ("Remembered", "var a = d.Draw(Gen.Int(1, 100)); Calc.Last = 0; Calc.Keep(a); Assert.AreEqual(a, Calc.Last);"),
+        // 답도 주고 일도 하는 메서드의 답을 버리고, 한 일을 본다: 목록에 넣은 것, 파일에 적은 것, 채운 배열, out으로 받은 값. 느린 것도 같다.
+        ("Added", $"{ListOfItsOwn}_ = new Shelf(list).TryAdd(a); {LooksAtList}"),
+        ("AddedFluently", $"{ListOfItsOwn}_ = new Shelf(list).Add(a); {LooksAtList}"),
+        ("AddedLate", $"{ListOfItsOwn}_ = new Shelf(list).TryAddLate(a, {WorkTime}); {LooksAtList}"),
+        ("AddedTask", $"{ListOfItsOwn}await new Shelf(list).AddAsync(a); {LooksAtList}"),
+        ("AddedTaskOfAnswer", $"{ListOfItsOwn}_ = await new Shelf(list).TryAddAsync(a); {LooksAtList}"),
+        ("AddedValueTask", $"{ListOfItsOwn}_ = await new Shelf(list).CountAsync(a); {LooksAtList}"),
+        ("AddedLateTask", $"{ListOfItsOwn}_ = await new Shelf(list).TryAddLateAsync(a, {WorkTime}); {LooksAtList}"),
+        ("Saved", InFolderOfItsOwn("""var path = Path.Combine(folder.FullName, "kept.txt");""", """File.WriteAllText(path, "before");""", "_ = Shelf.Save(path, a);", """Assert.AreEqual($"{a}", File.ReadAllText(path));""")),
+        ("Filled", "var a = d.Draw(Gen.Int(1, 100)); var cells = new int[2]; _ = Shelf.Fill(cells, a); Assert.AreEqual(a, cells[1]);"),
+        ("ReadOut", """var a = d.Draw(Gen.Int(1, 100)); _ = Shelf.TryRead($"{a}", out var read); Assert.AreEqual(a, read);"""),
         // 답이 없는 메서드의 약속이 시간이다. stub은 쉬지 않는다.
         ("TimedVoid", $"{StartClock}Calc.Rest({WorkTime}); {LooksAtClock}"),
         ("TimedTask", $"{StartClock}await Calc.Pause({WorkTime}); {LooksAtClock}"),
@@ -641,7 +794,7 @@ public sealed class EngineStubCauseTests
     {
         var run = Right.Value.Run;
         var id = "Cause.Tests." + name;
-        var output = run.Stdout + run.Stderr;
+        var output = $"{name}: {string.Join(", ", RejectionTests.Reasons(run, id))}\n{run.Stdout}{run.Stderr}";
 
         Assert.AreEqual(Proven, run.Verdict(id), output);
         Assert.AreEqual((2, 2), RejectionTests.Counts(run, id), output);

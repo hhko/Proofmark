@@ -1,0 +1,12 @@
+<Project>
+  <!--
+    이 폴더의 프로젝트들은 테스트가 만드는 앱의 패키지와 그 의존 패키지를 NuGet 캐시에 받아 두기만 한다. 앱은 캐시에서만 복원하므로 테스트가 도는 동안에는 내려받지 않는다.
+    패키지마다 프로젝트를 나눈 까닭: 한 프로젝트에 모으면 의존 패키지의 버전이 하나로 합쳐져, 혼자 쓰는 앱이 찾는 버전이 빠질 수 있다.
+    코드가 없으므로 빌드하지 않는다. 빌드하면 ExcludeAssets로도 빠지지 않는 패키지의 소스 생성기가 돈다. 취약점 알림도 끈다: 제품에도 이 저장소의 테스트에도 들어가지 않는다.
+  -->
+  <Import Project="Versions.props" />
+  <PropertyGroup>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <Target Name="Build" />
+</Project>

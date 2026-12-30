@@ -687,6 +687,23 @@ public sealed partial class NUnitTests
         else RepeatText.AssertAbsent(result.Message);
     }
 
+    /// <summary>같은 프로젝트를 앞선 NUnit으로 컴파일해 돌려도, 테스트마다 결과와 엔진이 쓴 글과 따로 적힌 단언이 같다.</summary>
+    [TestMethod]
+    public void Previous_NUnit_gives_the_same_results()
+    {
+        using var sample = NUnitSample.Load(Project, NUnitSample.Previous);
+
+        var previous = sample.Run();
+
+        CollectionAssert.AreEquivalent(results.Keys.ToArray(), previous.Keys.ToArray());
+        string[] different = [.. from test in results.Keys where Shown(results[test]) != Shown(previous[test]) select $"{results[test]}\n---- and with the previous NUnit ----\n{previous[test]}"];
+        Assert.IsEmpty(different, string.Join("\n\n", different));
+
+        // 엔진이 실패를 내지 않은 테스트의 글은 NUnit의 것이다. 거기 든 스택의 줄은 버전마다 다르다.
+        static string Shown(NUnitResult result) =>
+            $"{result.Outcome}\n{(result.Message.Contains("Replay token:", StringComparison.Ordinal) ? result.EnginePart : "")}\n{string.Join("\n", result.Assertions)}";
+    }
+
     /// <summary>EnterMultipleScope가 없는 NUnit 3의 프로젝트도 같다.</summary>
     [TestMethod]
     public void Older_NUnit_shows_only_the_minimal_assertion()
@@ -787,7 +804,7 @@ public sealed partial class NUnitTests
             namespace Proofmark.NUnit.Framework.Internal { public static class TestExecutionContext { } }
             namespace Proofmark.Generated.NUnit { public static class Framework { } }
             """;
-        foreach (var version in (string[])[NUnitSample.Current, NUnitSample.Older])
+        foreach (var version in (string[])[NUnitSample.Current, NUnitSample.Previous, NUnitSample.Older])
         {
             var compilation = Sample.Compilation([(Sample.DefaultPath, source)], references: [NUnitSample.Reference(version)]);
             var options = compilation.Options.WithNullableContextOptions(nullable).WithGeneralDiagnosticOption(ReportDiagnostic.Error).WithWarningLevel(9999);
