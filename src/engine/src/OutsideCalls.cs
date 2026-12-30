@@ -67,14 +67,13 @@ internal static class OutsideCalls
         || Array.Exists(Spaces, one => space.StartsWith(one, StringComparison.Ordinal) && (space.Length == one.Length || space[one.Length] == '.'));
 
     /// <summary>
-    /// 글자나 Uri를 받는 매개 변수가 읽을 파일을 가리킬 수 있는가. .NET은 그런 것에 늘 file, path, uri 같은 이름을 붙인다. 이름을 모르면 그렇다고 본다. 다른 글자(JSON, 열의 이름, SQL)까지 그 이름의 파일이
+    /// 글자를 받는 매개 변수가 읽을 파일을 가리킬 수 있는가. .NET은 그런 것에 늘 file, path, uri 같은 이름을 붙인다. 이름을 모르면 그렇다고 본다. 다른 글자(JSON, 열의 이름, SQL)까지 그 이름의 파일이
     /// 있는지 물으면 사례마다 디스크를 수천 번 본다.
     /// </summary>
     public static bool IsFile(string space, string type, string method, string? parameter)
     {
-        // 주소를 풀거나 적어 두기만 하고 열지 않는다. XML의 파일을 여는 것은 XmlResolver.GetEntity다.
-        if ((type, method) is ("XmlResolver" or "XmlUrlResolver" or "XmlPreloadedResolver" or "XmlSecureResolver", "ResolveUri" or "SupportsType") or ("XmlPreloadedResolver", "Add" or "Remove") or ("XmlSchemaValidator", "set_SourceUri")
-            or ("SubjectAlternativeNameBuilder", "AddUri")) return false;
+        // 열지 않고, 주소를 풀거나 적어 두었다가 그대로 말하는 멤버다. 바꿔 넘기면 사용자가 적지 않은 자리를 말한다.
+        if (type is "ProcessStartInfo" or "WebRequest" || method is "ResolveUri" or "set_SourceUri" or "set_BaseURI" || parameter is "baseUri" or "baseURI") return false;
         if (parameter is not { Length: > 0 }) return true;
         // 속성을 적는 메서드의 매개 변수는 모두 value다.
         if (parameter == "value" && method.StartsWith("set_", StringComparison.Ordinal)) parameter = method[4..];
@@ -378,8 +377,9 @@ internal static class OutsideCalls
         // 리플렉션으로 FileInfo의 속성을 읽는 것일 수 있다.
         if (space == "System.Reflection" && type == "PropertyInfo" && instance && name == "GetValue") return [(1, ResultFormat.DiskObject)];
 
+        // Uri로 받은 파일을 여는 것은 XML의 주소를 푸는 객체뿐이다. 다른 멤버는 주소를 적어 두었다가 그대로 말하므로 바꿔 넘기면 안 된다.
         return [.. Enumerable.Range(instance ? 1 : 0, arguments.Count - (instance ? 1 : 0))
-            .Where(i => arguments[i].Code == Text || arguments[i].Name is "Uri" or "Stream" or "FileStream" or "FileInfo" or "DirectoryInfo" or "FileSystemInfo").Select(i => (i, ResultFormat.DiskAny))];
+            .Where(i => arguments[i].Code == Text || arguments[i].Name is "Stream" or "FileStream" or "FileInfo" or "DirectoryInfo" or "FileSystemInfo" || (arguments[i].Name == "Uri" && name == "GetEntity")).Select(i => (i, ResultFormat.DiskAny))];
     }
 }
 

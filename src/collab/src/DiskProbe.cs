@@ -296,7 +296,7 @@ internal static class DiskProbe
         if (used is { } known && definitions?.NamesOf(reader, known) is { } names)
         {
             var first = instance && !creates ? 1 : 0;
-            probes.RemoveAll(p => p.Kind == ResultFormat.DiskAny && p.Index >= first && (arguments[p.Index][0] == Text || NameOf(arguments[p.Index]) == "Uri") && !OutsideCalls.IsFile(space, owner, name, names[p.Index - first]));
+            probes.RemoveAll(p => p.Kind == ResultFormat.DiskAny && p.Index >= first && arguments[p.Index][0] == Text && !OutsideCalls.IsFile(space, owner, name, names[p.Index - first]));
         }
 
         // XML의 주소를 푸는 객체에 파일을 열라고 묻는 것이면 주소 대신 그 객체를 바꿔 넘긴다. 사용자가 재정의한 것인지 .NET이 여는 것인지는 부를 때 알고, 여는 파일은 거기서 적는다(엔진의 StubXml).
