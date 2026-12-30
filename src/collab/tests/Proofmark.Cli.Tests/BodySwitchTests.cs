@@ -544,7 +544,7 @@ public sealed class BodySwitchTests
     [DataRow("a method that calls others on threads", "350 | spread 350", "0 | spread 350")]
     [DataRow("an async method", "51 | price 5, later 50", "0 | price 5, later 50")]
     [DataRow("an async method with a ValueTask", "item 5 | later still 5", " | later still 5")]
-    [DataRow("ref and out", "True item 5 8 mine! | find 5", "False null 7 mine | find 5")]
+    [DataRow("ref and out", "True item 5 8 mine! | find 5", "False  7 mine | find 5")]
     [DataRow("a method after one that throws", "no 5, 50 | refuse 5, price 5", "0, 0 | refuse 5, price 5")]
     [DataRow("a method without an answer", "done | save 5", "done | ")]
     [DataRow("a method that lets go", "done | close 5", "done | close 5")]
