@@ -30,9 +30,10 @@ internal sealed record StubbedAssembly(string Name, byte[] Image);
 /// <item>negative가 default와 같은 코드면(부호 있는 수를 돌려주는 메서드가 없으면) 묶음에 넣지 않는다. 바꿀 본문이 하나도 없으면 묶음은 비고, 빈 묶음으로는 증명되지 않는다.</item>
 /// <item>바꾸는 것: 사용자가 쓴 메서드, 연산자, 속성 접근자, 인터페이스의 기본 구현, 제네릭 메서드. Task와 ValueTask(제네릭 포함)는 그런 값으로 이미 끝난 작업을,
 /// void는 아무것도 하지 않고 끝나는 본문을 돌려준다. out 인자는 두 stub 모두 default의 빈 값이다.</item>
+/// <item>기다림은 끝나고 값만 틀린다: .NET의 await 도구(TaskAwaiter, ConfigureAwait의 답 등)는 그런 값으로 이미 끝난 것이고, 제품이 쓴 awaiter와 작업의 원천은 끝났느냐는 물음에 늘 그렇다고 답한다(<see cref="TellsEnd"/>).</item>
 /// <item>바꾸지 않는 것: 생성자, 정적 생성자, 최상위 문(테스트가 만든 상태를 지킨다. 그 안에 쓴 람다와 지역 함수는 나중에 따로 불리는 코드라 바꾼다), 컴파일러가 만든 멤버(자동 속성 접근자, record의
 /// Equals, GetHashCode, ToString 등, 상태 기계), 다른 소스 생성기가 표시를 단 형식과 멤버([GeneratedCode]), 본문이 없는 메서드(abstract, extern), 자신을 다시 부를 수 없는 메서드
-/// ([UnmanagedCallersOnly], __arglist), COM 생성기가 쓴 file 형식(<see cref="IsForCom"/>), await가 스스로 부르거나 쓰는 것(<see cref="IsAwaited"/>).</item>
+/// ([UnmanagedCallersOnly], __arglist), COM 생성기가 쓴 file 형식(<see cref="IsForCom"/>), await가 쓰는데 이미 끝난 것으로 답할 길이 없는 것(<see cref="IsKept"/>).</item>
 /// <item>어셈블리 이름, 버전, 형식과 메서드의 서명은 그대로라 테스트 어셈블리를 다시 빌드하지 않고 바꿔 넣을 수 있다.</item>
 /// </list>
 /// </summary>
@@ -64,12 +65,12 @@ internal static class EngineStubs
         using var pe = new PEReader(new MemoryStream(image, writable: false));
         var reader = pe.GetMetadataReader();
         var name = reader.GetString(reader.GetAssemblyDefinition().Name);
-        var written = Written(reader, parents);
+        var written = Written(reader, makeable, parents, definitions);
         var signed = false;
         StubbedAssembly Stub(bool negative)
         {
             var stub = new StubImage(image, pe);
-            foreach (var method in written) signed |= new StubBody(reader, stub, method, negative, makeable, definitions) { Pe = pe }.Write();
+            foreach (var (method, tellsEnd) in written) signed |= new StubBody(reader, stub, method, negative, makeable, definitions) { Pe = pe, TellsEnd = tellsEnd }.Write();
             return new(name, stub.Build());
         }
 
@@ -126,7 +127,7 @@ internal static class EngineStubs
     }
 
     /// <summary>어셈블리를 뺀 이름.</summary>
-    static string Unscoped(string name) => name[(name.IndexOf('!') + 1)..];
+    internal static string Unscoped(string name) => name[(name.IndexOf('!') + 1)..];
 
     /// <summary>형식의 이름: 어셈블리!네임스페이스.바깥+안. 제네릭은 형식 인자를 뺀 이름이다. 제품 어셈블리끼리 서로의 형식을 알아보는 데 쓴다. 알 수 없으면 빈 문자열이다.</summary>
     internal static string NameOf(MetadataReader reader, EntityHandle handle)
@@ -177,50 +178,80 @@ internal static class EngineStubs
             .Any(static name => Unscoped(name) is "System.Runtime.InteropServices.Marshalling.IComExposedClass" or "System.Runtime.InteropServices.Marshalling.IIUnknownInterfaceType")
         || type.GetCustomAttributes().Any(a => AttributeType(reader, reader.GetCustomAttribute(a)) == ("System.Runtime.InteropServices", "DynamicInterfaceCastableImplementationAttribute"));
 
-    /// <summary>틀리게 할 메서드.</summary>
-    static List<MethodDefinitionHandle> Written(MetadataReader reader, Dictionary<string, List<string>> parents)
+    /// <summary>틀리게 할 메서드와, 그것이 기다리는 일이 끝났는지 답하는 것(<see cref="TellsEnd"/>)인가.</summary>
+    static List<(MethodDefinitionHandle Method, bool TellsEnd)> Written(MetadataReader reader, HashSet<string> makeable, Dictionary<string, List<string>> parents, Definitions definitions)
     {
         var generated = GeneratedAccessors(reader);
-        List<MethodDefinitionHandle> written = [];
+        List<(MethodDefinitionHandle, bool)> written = [];
         foreach (var type in reader.TypeDefinitions)
         {
             var (isWritten, name) = (!IsGenerated(reader, type), NameOf(reader, type));
-            var isAwaiter = Implements(parents, name, "System.Runtime.CompilerServices.INotifyCompletion", "System.Runtime.CompilerServices.ICriticalNotifyCompletion");
+            var isAwaiter = IsAwaiter(parents, name);
             var isSource = Implements(parents, name, "System.Threading.Tasks.Sources.IValueTaskSource", "System.Threading.Tasks.Sources.IValueTaskSource`1");
             foreach (var handle in reader.GetTypeDefinition(type).GetMethods())
             {
                 var method = reader.GetMethodDefinition(handle);
                 if (method.RelativeVirtualAddress == 0 || (method.ImplAttributes & MethodImplAttributes.CodeTypeMask) != MethodImplAttributes.IL || !CanCallItself(reader, method)) continue;
+                // 자동 속성으로 쓴 IsCompleted는 컴파일러가 만든 접근자지만, 그것을 참으로 바꾸는 제품 메서드도 비어 있다.
+                var tellsEnd = isWritten && !generated.Contains(handle) && TellsEnd(reader, method, isAwaiter, isSource);
                 var isOwn = isWritten && reader.GetString(method.Name) is not (".ctor" or ".cctor" or ['<', ..]) && !IsMarkedGenerated(reader, method.GetCustomAttributes()) && !generated.Contains(handle);
-                if ((isOwn || IsInStart(reader, type, reader.GetString(method.Name))) && !IsAwaited(reader, method, isAwaiter, isSource)) written.Add(handle);
+                if (tellsEnd || ((isOwn || IsInStart(reader, type, reader.GetString(method.Name))) && !IsKept(reader, method, isAwaiter, isSource, makeable, parents, definitions))) written.Add((handle, tellsEnd));
             }
         }
 
         return written;
     }
 
-    /// <summary>빈 것이 없는 .NET의 도구: await가 쓰는 것(ConfigureAwait, Task.Yield, Dispatcher.Yield의 답과 awaiter)과 정규식의 ref struct 열거자.</summary>
-    static readonly HashSet<string> Tools =
-    [
-        with(StringComparer.Ordinal), .. ((string[])["TaskAwaiter", "TaskAwaiter`1", "ValueTaskAwaiter", "ValueTaskAwaiter`1", "ConfiguredTaskAwaitable", "ConfiguredTaskAwaitable`1", "ConfiguredValueTaskAwaitable",
-            "ConfiguredValueTaskAwaitable`1", "ConfiguredCancelableAsyncEnumerable`1", "ConfiguredAsyncDisposable", "YieldAwaitable"]).Select(name => "System.Runtime.CompilerServices." + name),
-        "System.Windows.Threading.DispatcherPriorityAwaitable", "System.Windows.Threading.DispatcherPriorityAwaiter",
-        "System.Text.RegularExpressions.Regex+ValueMatchEnumerator", "System.Text.RegularExpressions.Regex+ValueSplitEnumerator",
-    ];
+    static bool IsAwaiter(Dictionary<string, List<string>> parents, string type) =>
+        Implements(parents, type, "System.Runtime.CompilerServices.INotifyCompletion", "System.Runtime.CompilerServices.ICriticalNotifyCompletion");
 
     /// <summary>
-    /// 기다리는 쪽이 스스로 부르는 메서드인가: GetAwaiter, awaiter(INotifyCompletion)의 IsCompleted와 OnCompleted, 작업의 원천(IValueTaskSource)의 GetStatus와 OnCompleted. 스스로 쓰는 도구(<see cref="Tools"/>)를 주는 메서드도 같다.
-    /// 이런 것이 비면 기다림이 끝나지 않거나 단언 앞에서 예외가 난다. 기다린 답을 주는 GetResult는 들지 않는다. 값이 없어도 그렇다: 기다린 일이 실패했는지가 답이다.
+    /// 기다리는 일이 끝났는지 답하는 메서드인가: 제품이 쓴 awaiter(INotifyCompletion)의 IsCompleted와 작업의 원천(IValueTaskSource)의 GetStatus. 이것들은 늘 끝났다고 답한다(true, Succeeded). 그 일을 끝내는 제품 메서드도 비어 있어,
+    /// 아니라고 답하면 아무도 기다리는 쪽을 깨우지 않는다. 기다린 답을 주는 GetResult는 여느 메서드처럼 틀린다. 값이 없어도 그렇다: 기다린 일이 실패했는지가 답이다.
     /// </summary>
-    static bool IsAwaited(MetadataReader reader, MethodDefinition method, bool isAwaiter, bool isSource)
+    static bool TellsEnd(MetadataReader reader, MethodDefinition method, bool isAwaiter, bool isSource)
     {
-        // 명시적으로 구현한 것의 이름 앞에는 인터페이스가 붙는다.
-        var name = reader.GetString(method.Name);
-        name = name[(name.LastIndexOf('.') + 1)..];
-        if (name == "GetAwaiter" || (isAwaiter && name is "get_IsCompleted" or "OnCompleted" or "UnsafeOnCompleted") || (isSource && name is "GetStatus" or "OnCompleted")) return true;
-        var returned = Unscoped(StubBody.Returned(reader, method));
-        return Tools.Contains(returned) || Tools.Contains(returned.Split('+')[0]);
+        if (!(isAwaiter || isSource) || method.Attributes.HasFlag(MethodAttributes.Static)) return false;
+        var (returned, parameters) = StubBody.TypesOf(reader, method);
+        return (isAwaiter && PlainName(reader, method) == "get_IsCompleted" && returned is [0x02] && parameters.Count == 0)
+            || (isSource && PlainName(reader, method) == "GetStatus" && parameters is [[0x06]] && Unscoped(StubBody.NameOf(reader, returned)) == "System.Threading.Tasks.Sources.ValueTaskSourceStatus");
     }
+
+    /// <summary>
+    /// 원래대로 두는 메서드인가. 기다리는 쪽이 쓰는데 이미 끝난 것으로 답할 길이 없는 것이라, 비우면 기다림이 끝나지 않거나 단언 앞에서 예외가 난다. 이름만 같고 서명이 다른 것은 여느 메서드다.
+    /// <list type="bullet">
+    /// <item>awaiter와 작업의 원천의 OnCompleted: 이을 일을 버리면 아무도 그것을 하지 않는다. await는 이미 끝난 것에는 이것을 부르지 않으므로, 스스로 부르는 코드만 쓴다.</item>
+    /// <item>awaiter를 만들 줄 모르는 GetAwaiter(<see cref="IsUnmade"/>).</item>
+    /// <item>WPF의 Dispatcher.Yield의 답이나 그 awaiter를 주는 메서드: 그 기본값은 늘 끝나지 않았다고 답하고, 이을 일을 받으면 예외를 던진다.</item>
+    /// </list>
+    /// </summary>
+    static bool IsKept(MetadataReader reader, MethodDefinition method, bool isAwaiter, bool isSource, HashSet<string> makeable, Dictionary<string, List<string>> parents, Definitions definitions)
+    {
+        var (returned, parameters) = StubBody.TypesOf(reader, method);
+        if (Unscoped(StubBody.NameOf(reader, returned)) is "System.Windows.Threading.DispatcherPriorityAwaitable" or "System.Windows.Threading.DispatcherPriorityAwaiter") return true;
+        var isInstance = !method.Attributes.HasFlag(MethodAttributes.Static);
+        return PlainName(reader, method) switch
+        {
+            // 정적인 것은 확장 메서드다.
+            "GetAwaiter" => parameters.Count == (isInstance ? 0 : 1) && IsUnmade(reader, returned, makeable, parents, definitions),
+            "OnCompleted" or "UnsafeOnCompleted" when isInstance && returned is [0x01] =>
+                (isAwaiter && parameters is [var next] && Unscoped(StubBody.NameOf(reader, next)) == "System.Action") || (isSource && parameters is [_, [0x1C], [0x06], _]),
+            _ => false,
+        };
+    }
+
+    /// <summary>이미 끝난 것을 만들 줄 모르는 awaiter인가: 형식 변수, 패키지의 형식, 제품의 인터페이스와 추상 클래스.</summary>
+    static bool IsUnmade(MetadataReader reader, byte[] type, HashSet<string> makeable, Dictionary<string, List<string>> parents, Definitions definitions)
+    {
+        if (type[0] is 0x13 or 0x1E) return true; // T
+        if (StubBody.NameOf(reader, type) is not { Length: > 0 } name) return false;
+        byte[] plain = type[0] == 0x15 ? type[1..] : type; // 클래스(0x12)인지 구조체인지와 그 이름
+        if (!parents.ContainsKey(name)) return StubBody.Named(plain.AsSpan(1)) is { Kind: HandleKind.TypeReference } named && definitions.EmptySourceOf(reader, (TypeReferenceHandle)named) is null;
+        return plain[0] == 0x12 && !makeable.Contains(name) && IsAwaiter(parents, name);
+    }
+
+    /// <summary>메서드의 이름. 명시적으로 구현한 것의 이름 앞에 붙는 인터페이스는 뺀다.</summary>
+    static string PlainName(MetadataReader reader, MethodDefinition method) => reader.GetString(method.Name).Split('.')[^1];
 
     /// <summary>
     /// 생성자, 정적 생성자, 최상위 문 안에 쓴 람다나 지역 함수인가. 그 셋은 틀리게 하지 않지만, 이것들은 나중에 따로 불리는 사용자의 코드다(최소 API의 처리기, 필드에 담은 규칙). 컴파일러는
@@ -281,7 +312,7 @@ internal static class EngineStubs
 /// </summary>
 internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDefinitionHandle handle, bool negative, HashSet<string> makeable, Definitions definitions)
 {
-    const string Generic = "System.Collections.Generic";
+    const string Generic = "System.Collections.Generic", Tasks = "System.Threading.Tasks", Compiler = "System.Runtime.CompilerServices";
 
     /// <summary>
     /// 빈 컬렉션을 대신 돌려줄 인터페이스와 그 컬렉션. 형식 인자는 그대로 옮긴다. 형식 인자가 없는 인터페이스는 object의 빈 목록이다.
@@ -312,6 +343,19 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
         "System.Collections.Concurrent.ConcurrentQueue`1", "System.Collections.Concurrent.ConcurrentStack`1", "System.Collections.ArrayList", "System.Collections.Hashtable",
     ];
 
+    /// <summary>
+    /// 작업에서 얻는 .NET의 await 도구와, 그 작업과 멤버. 값이 없는 ValueTask의 도구와 Task.Yield()의 답은 없다: 그 기본값이 그대로 끝나는 것이다.
+    /// </summary>
+    static readonly Dictionary<string, (string Work, string Member)> Waits = new(StringComparer.Ordinal)
+    {
+        ["TaskAwaiter"] = ("Task", "GetAwaiter"),
+        ["TaskAwaiter`1"] = ("Task`1", "GetAwaiter"),
+        ["ValueTaskAwaiter`1"] = ("ValueTask`1", "GetAwaiter"),
+        ["ConfiguredTaskAwaitable"] = ("Task", "ConfigureAwait"),
+        ["ConfiguredTaskAwaitable`1"] = ("Task`1", "ConfigureAwait"),
+        ["ConfiguredValueTaskAwaitable`1"] = ("ValueTask`1", "ConfigureAwait"),
+    };
+
     const byte Void = 0x01, ByRef = 0x10, ValueType = 0x11, Class = 0x12, TypeVariable = 0x13, GenericInstance = 0x15, MethodVariable = 0x1E, RequiredModifier = 0x1F, OptionalModifier = 0x20;
 
     readonly byte[] signature = reader.GetBlobBytes(reader.GetMethodDefinition(handle).Signature);
@@ -325,6 +369,9 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
     readonly int outer = reader.GetTypeDefinition(reader.GetMethodDefinition(handle).GetDeclaringType()).GetGenericParameters().Count;
 
     public PEReader? Pe { get; init; }
+
+    /// <summary>기다리는 일이 끝났는지 답하는 메서드(<see cref="EngineStubs.TellsEnd"/>)인가. 그러면 빈 값이 아니라 끝났다고 답한다.</summary>
+    public bool TellsEnd { get; init; }
 
     /// <summary>답을 바꾸는 일을 이 메서드 밖에 두는가(<see cref="StubImage.Outside"/>). 그러면 형식을 그 메서드에서 본 대로 적는다.</summary>
     bool isOutside;
@@ -341,12 +388,7 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
         var definition = reader.GetMethodDefinition(handle);
         var body = Pe!.GetMethodBody(definition.RelativeVirtualAddress);
         var (localsBefore, countBefore) = LocalsOf(reader, body);
-        var at = 1;
-        if ((signature[0] & 0x10) != 0) Number(signature, ref at);
-        var parameters = Number(signature, ref at);
-        var returned = Type(signature, ref at);
-        List<byte[]> types = [];
-        for (var i = 0; i < parameters; i++) types.Add(Type(signature, ref at));
+        var (returned, types) = TypesOf(reader, definition);
 
         // 런타임이 async를 맡는 메서드의 본문은 작업이 아니라 그 값을 돌려준다. 밖에 둔 메서드는 보통의 것이라 작업을 돌려준다.
         var awaited = ((int)definition.ImplAttributes & 0x2000) == 0 ? null : Argument(returned, "System.Threading.Tasks", "Task`1") ?? Argument(returned, "System.Threading.Tasks", "ValueTask`1") ?? [Void];
@@ -369,7 +411,8 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
         }
 
         var value = awaited ?? returned;
-        if (value is not [Void]) Push(value, negative);
+        if (TellsEnd) code.Add(0x17); // true이고 ValueTaskSourceStatus.Succeeded다
+        else if (value is not [Void]) Push(value, negative);
         code.Add(0x2A); // ret
         image.Prepend(handle, body, [.. code], depth, locals, localsBefore, countBefore, AnswerOf(definition, returned, types, awaited), outside);
         return IsSigned(returned);
@@ -469,16 +512,22 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
         return (before[start..], count);
     }
 
-    /// <summary>돌려주는 형식의 이름(<see cref="EngineStubs.NameOf"/>). 이름 있는 형식이 아니면 빈 문자열이다.</summary>
-    internal static string Returned(MetadataReader reader, MethodDefinition method)
+    /// <summary>메서드가 돌려주는 형식과 받는 형식들.</summary>
+    internal static (byte[] Returned, List<byte[]> Parameters) TypesOf(MetadataReader reader, MethodDefinition method)
     {
         var signature = reader.GetBlobBytes(method.Signature);
         var at = 1;
         if ((signature[0] & 0x10) != 0) Number(signature, ref at);
-        Number(signature, ref at);
-        var type = Type(signature, ref at);
-        return type[0] is Class or ValueType or GenericInstance ? EngineStubs.NameOf(reader, Named(type.AsSpan(type[0] == GenericInstance ? 2 : 1))) : "";
+        var count = Number(signature, ref at);
+        var returned = Type(signature, ref at);
+        List<byte[]> parameters = [];
+        for (var i = 0; i < count; i++) parameters.Add(Type(signature, ref at));
+        return (returned, parameters);
     }
+
+    /// <summary>형식의 이름(<see cref="EngineStubs.NameOf"/>). 이름 있는 형식이 아니면 빈 문자열이다.</summary>
+    internal static string NameOf(MetadataReader reader, byte[] type) =>
+        type[0] is Class or ValueType or GenericInstance ? EngineStubs.NameOf(reader, Named(type.AsSpan(type[0] == GenericInstance ? 2 : 1))) : "";
 
     static byte[] Variables(byte kind, int count, int from = 0) => [.. Compressed(count), .. Enumerable.Range(from, count).SelectMany(i => (byte[])[kind, .. Compressed(i)])];
 
@@ -537,10 +586,8 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
 
         if ((Argument(type, Generic, "IAsyncEnumerable`1") ?? Argument(type, Generic, "IAsyncEnumerator`1")) is { } item && IsByRefLike(item) != true)
         {
-            // static IAsyncEnumerable<!!0> AsyncEnumerable.Empty<T>()
-            byte[] many = [GenericInstance, Class, .. Coded(Framework(Generic, "IAsyncEnumerable`1")), 0x01], cancel = [ValueType, .. Coded(Framework("System.Threading", "CancellationToken"))];
-            var empty = image.MemberRef(image.FrameworkTypeRef("System.Linq.AsyncEnumerable", "System.Linq", "AsyncEnumerable"), "Empty", [0x10, 0x01, 0x00, .. many, MethodVariable, 0x00]);
-            Emit([0x28], image.MethodSpec(empty, [0x0A, 0x01, .. item]));
+            var many = PushNone(item);
+            byte[] cancel = [ValueType, .. Coded(Framework("System.Threading", "CancellationToken"))];
             if (IsReference(type.AsSpan(2), Generic, "IAsyncEnumerable`1")) return;
             LoadDefault(cancel);
             Emit([0x6F], image.MemberRef(image.TypeSpec([.. many, .. item]), "GetAsyncEnumerator", [0x20, 0x01, GenericInstance, Class, .. Coded(Framework(Generic, "IAsyncEnumerator`1")), 0x01, TypeVariable, 0x00, .. cancel]));
@@ -556,11 +603,7 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
         if (Argument(type, "System.Threading.Tasks", "Task`1") is { } result)
         {
             Push(result, minus);
-            var open = TypeReference(type[2..])!.Value;
-            var task = image.TypeRefNear(open, "System.Threading.Tasks", "Task");
-            // static Task<!!0> FromResult<T>(!!0)
-            var from = image.MemberRef(task, "FromResult", [0x10, 0x01, 0x01, .. type[..^result.Length], MethodVariable, 0x00, MethodVariable, 0x00]);
-            Emit([0x28], image.MethodSpec(from, [0x0A, 0x01, .. result]));
+            FromResult(image.TypeRefNear(TypeReference(type[2..])!.Value, "System.Threading.Tasks", "Task"), type[..^result.Length], result);
             return;
         }
 
@@ -571,7 +614,136 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
             return;
         }
 
-        if ((!minus || !PushMinusOne(type)) && !PushEmpty(type)) LoadDefault(type);
+        if ((!minus || !PushMinusOne(type)) && !PushEmpty(type, minus)) LoadDefault(type);
+    }
+
+    /// <summary>쌓은 값을 그 값으로 끝난 작업으로 바꾼다: static Task&lt;!!0&gt; FromResult&lt;T&gt;(!!0). <paramref name="open"/>은 Task&lt;T&gt;의 서명에서 형식 인자의 앞까지다.</summary>
+    void FromResult(int task, byte[] open, byte[] result) =>
+        Emit([0x28], image.MethodSpec(image.MemberRef(task, "FromResult", [0x10, 0x01, 0x01, .. open, MethodVariable, 0x00, MethodVariable, 0x00]), [0x0A, 0x01, .. result]));
+
+    /// <summary>빈 비동기 열거를 쌓고(static IAsyncEnumerable&lt;!!0&gt; AsyncEnumerable.Empty&lt;T&gt;()), 그 서명에서 형식 인자의 앞까지를 돌려준다.</summary>
+    byte[] PushNone(byte[] item)
+    {
+        byte[] many = [GenericInstance, Class, .. Coded(Framework(Generic, "IAsyncEnumerable`1")), 0x01];
+        var empty = image.MemberRef(image.FrameworkTypeRef("System.Linq.AsyncEnumerable", "System.Linq", "AsyncEnumerable"), "Empty", [0x10, 0x01, 0x00, .. many, MethodVariable, 0x00]);
+        Emit([0x28], image.MethodSpec(empty, [0x0A, 0x01, .. item]));
+        return many;
+    }
+
+    /// <summary>
+    /// 기다리면 곧바로 끝나는 .NET의 await 도구면 쌓는다. 작업의 도구는 빈 값(<paramref name="minus"/>면 -1)으로 끝난 작업의 것이고(<see cref="Waits"/>), ConfigureAwait를 한 비동기 열거는 빈 것의, 버릴 것은 버려도 아무 일이 없는
+    /// Stream.Null의 것이다. 이것들의 기본값은 안에 든 것이 없어 기다리는 순간 NullReferenceException이다.
+    /// </summary>
+    bool PushWait(byte[] type, bool minus)
+    {
+        var generic = type[0] == GenericInstance;
+        if (TypeReference(type.AsSpan(generic ? 2 : 1)) is not { } named || !reader.StringComparer.Equals(reader.GetTypeReference(named).Namespace, Compiler)) return false;
+        var name = reader.GetString(reader.GetTypeReference(named).Name);
+        byte[] item = generic ? type[(ArgumentsAt(type) + 1)..] : [];
+        if (name == "ConfiguredCancelableAsyncEnumerable`1")
+        {
+            // static ConfiguredCancelableAsyncEnumerable<!!0> ConfigureAwait<T>(IAsyncEnumerable<!!0>, bool)
+            var many = PushNone(item);
+            code.Add(0x16); // false
+            Emit([0x28], image.MethodSpec(image.MemberRef(Framework(Tasks, "TaskAsyncEnumerableExtensions"), "ConfigureAwait",
+                [0x10, 0x01, 0x02, .. type[..^item.Length], MethodVariable, 0x00, .. many, MethodVariable, 0x00, 0x02]), [0x0A, 0x01, .. item]));
+            return true;
+        }
+
+        if (name == "ConfiguredAsyncDisposable")
+        {
+            // static ConfiguredAsyncDisposable ConfigureAwait(IAsyncDisposable, bool)
+            var stream = Framework("System.IO", "Stream");
+            Emit([0x7E], image.MemberRef(stream, "Null", [0x06, Class, .. Coded(stream)])); // ldsfld
+            code.Add(0x16); // false
+            Emit([0x28], image.MemberRef(Framework(Tasks, "TaskAsyncEnumerableExtensions"), "ConfigureAwait", [0x00, 0x02, .. type, Class, .. Coded(Framework("System", "IAsyncDisposable")), 0x02]));
+            return true;
+        }
+
+        if (!Waits.TryGetValue(name, out var wait)) return false;
+        var task = Framework(Tasks, "Task");
+        var isValue = wait.Work == "ValueTask`1";
+        byte[] work = generic ? [GenericInstance, isValue ? ValueType : Class, .. Coded(Framework(Tasks, wait.Work)), 0x01, .. item] : [Class, .. Coded(task)];
+        if (generic) PushResult(item, minus);
+        if (isValue)
+        {
+            Emit([0x73], image.MemberRef(TokenOf(work), ".ctor", [0x20, 0x01, Void, TypeVariable, 0x00])); // newobj instance void .ctor(!0)
+            Place(work);
+        }
+        else if (generic)
+        {
+            FromResult(task, work[..^item.Length], item);
+        }
+        else
+        {
+            Emit([0x28], image.MemberRef(task, "get_CompletedTask", [0x00, 0x00, .. work]));
+        }
+
+        // 멤버의 서명은 작업의 정의에서 본 것이다: 형식 인자가 그 형식 변수다.
+        byte[] answer = generic ? [.. type[..^item.Length], TypeVariable, 0x00] : type;
+        var configures = wait.Member == "ConfigureAwait";
+        if (configures) code.Add(0x16); // false
+        Emit([isValue ? (byte)0x28 : (byte)0x6F], image.MemberRef(TokenOf(work), wait.Member, configures ? [0x20, 0x01, .. answer, 0x02] : [0x20, 0x00, .. answer]));
+        return true;
+    }
+
+    /// <summary>쌓은 구조체를 그것이 놓인 자리로 바꾼다: box, unbox. 구조체의 메서드는 그 자리를 받는다.</summary>
+    void Place(byte[] type)
+    {
+        Emit([0x8C], TokenOf(type));
+        Emit([0x79], TokenOf(type));
+    }
+
+    /// <summary>
+    /// 기다리면 나올 값을 쌓는다. 여기서 알 수 없는 형식 T는 negative면 도는 순간에 보고, 부호 있는 수에 -1을 준다: 제네릭 awaitable(AsyncLazy&lt;T&gt;)은 다른 제품 메서드가 만든 값을 건네는데, 0을 주면 그 메서드의 -1이 가려져
+    /// 답이 0인 property가 증명되지 않는다. nint와 enum은 기본값이다.
+    /// </summary>
+    void PushResult(byte[] type, bool minus)
+    {
+        if (!minus || type[0] is not (TypeVariable or MethodVariable))
+        {
+            Push(type, minus);
+            return;
+        }
+
+        const int Signed = 1 << (int)TypeCode.SByte | 1 << (int)TypeCode.Int16 | 1 << (int)TypeCode.Int32 | 1 << (int)TypeCode.Int64 | 1 << (int)TypeCode.Single | 1 << (int)TypeCode.Double | 1 << (int)TypeCode.Decimal;
+        var (of, token) = (Framework("System", "Type"), TokenOf(type));
+        List<int> toDefault = [];
+        void Skip(byte operation)
+        {
+            code.AddRange([operation, 0]);
+            toDefault.Add(code.Count);
+        }
+
+        // ((1 << Type.GetTypeCode(typeof(T))) & Signed) != 0 && !typeof(T).IsEnum ? (T)Convert.ChangeType(-1, typeof(T)) : default(T)
+        code.Add(0x17); // 1
+        PushTypeOf(token);
+        Emit([0x28], image.MemberRef(of, "GetTypeCode", [0x00, 0x01, ValueType, .. Coded(Framework("System", "TypeCode")), Class, .. Coded(of)]));
+        code.Add(0x62); // shl
+        Emit([0x20], Signed); // ldc.i4
+        code.Add(0x5F); // and
+        Skip(0x2C); // brfalse.s
+        PushTypeOf(token);
+        Emit([0x6F], image.MemberRef(of, "get_IsEnum", [0x20, 0x00, 0x02]));
+        Skip(0x2D); // brtrue.s
+        code.Add(0x15); // -1
+        Emit([0x8C], Framework("System", "Int32")); // box
+        PushTypeOf(token);
+        Emit([0x28], image.MemberRef(Framework("System", "Convert"), "ChangeType", [0x00, 0x02, 0x1C, 0x1C, Class, .. Coded(of)]));
+        Emit([0xA5], token); // unbox.any
+        code.AddRange([0x2B, 0]); // br.s
+        var end = code.Count;
+        foreach (var from in toDefault) code[from - 1] = (byte)(code.Count - from);
+        LoadDefault(type);
+        code[end - 1] = (byte)(code.Count - end);
+    }
+
+    /// <summary>typeof</summary>
+    void PushTypeOf(int token)
+    {
+        Emit([0xD0], token); // ldtoken
+        Emit([0x28], image.MemberRef(Framework("System", "Type"), "GetTypeFromHandle",
+            [0x00, 0x01, Class, .. Coded(Framework("System", "Type")), ValueType, .. Coded(Framework("System", "RuntimeTypeHandle"))]));
     }
 
     /// <summary>배열과 목록에 담을 수 없는 형식(ref struct, 포인터)인가. 정의를 찾지 못한 구조체면 null이다.</summary>
@@ -616,8 +788,8 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
             && reader.GetString(reader.GetTypeDefinition((TypeDefinitionHandle)named).Name).StartsWith("<>c__DisplayClass", StringComparison.Ordinal);
     }
 
-    /// <summary>기본값 말고 줄 빈 값이 있으면 그것을 쌓는다.</summary>
-    bool PushEmpty(byte[] type)
+    /// <summary>기본값 말고 줄 빈 값이 있으면 그것을 쌓는다. <paramref name="minus"/>는 await 도구에 담을 값에만 쓴다.</summary>
+    bool PushEmpty(byte[] type, bool minus)
     {
         switch (type[0])
         {
@@ -679,7 +851,7 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
             // 다른 형식 안에 들지 않은 열거자: 빈 글자의 EnumerateRunes()
             if (name == "System.Text.StringRuneEnumerator")
             {
-                PushEmpty([0x0E]);
+                PushEmpty([0x0E], minus);
                 Emit([0x28], image.MemberRef(Framework("System", "String"), "EnumerateRunes", [0x20, 0x00, .. type]));
                 return true;
             }
@@ -691,15 +863,23 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
                 return true;
             }
 
-            if (PushFrameworkEmpty(type, isOuter: false)) return true;
+            // 정규식의 두 열거자 가운데 이것만 기본값을 돌면 예외다: 빈 글자의 Regex.EnumerateMatches("", "a"). 빈 무늬는 빈 글자에서도 하나를 찾는다.
+            if (EngineStubs.Unscoped(EngineStubs.NameOf(reader, named)) == "System.Text.RegularExpressions.Regex+ValueMatchEnumerator")
+            {
+                byte[] text = [GenericInstance, ValueType, .. Coded(Framework("System", "ReadOnlySpan`1")), 0x01, 0x03];
+                LoadDefault(text);
+                Emit([0x72], image.UserString("a")); // ldstr
+                Emit([0x28], image.MemberRef(MetadataTokens.GetToken(reference.ResolutionScope), "EnumerateMatches", [0x00, 0x02, .. type, .. text, 0x0E]));
+                return true;
+            }
+
+            if (PushFrameworkEmpty(type, minus, isOuter: false)) return true;
         }
 
         if (type[generic ? 1 : 0] != Class || !makeable.Contains(EngineStubs.NameOf(reader, named))) return false;
         // 생성자를 돌리지 않는다: 어떤 인자가 필요한지 모르고, 제품의 생성자는 그대로라 예외를 던질 수 있다. 반쯤 만든 객체의 종료자도 돌리지 않는다.
         var token = TokenOf(type);
-        Emit([0xD0], token); // ldtoken
-        Emit([0x28], image.MemberRef(Framework("System", "Type"), "GetTypeFromHandle",
-            [0x00, 0x01, Class, .. Coded(Framework("System", "Type")), ValueType, .. Coded(Framework("System", "RuntimeTypeHandle"))]));
+        PushTypeOf(token);
         Emit([0x28], image.MemberRef(Framework("System.Runtime.CompilerServices", "RuntimeHelpers"), "GetUninitializedObject", [0x00, 0x01, 0x1C, Class, .. Coded(Framework("System", "Type"))]));
         code.Add(0x25); // dup
         Emit([0x28], image.MemberRef(Framework("System", "GC"), "SuppressFinalize", [0x00, 0x01, Void, 0x1C]));
@@ -711,8 +891,9 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
     /// .NET의 형식의 빈 것(<see cref="Definitions.EmptySource"/>)을 쌓는다: 스스로 정한 빈 것(ImmutableArray.Empty, ArraySegment.Empty)이거나, 다른 형식 안에 든 것이면 빈 바깥 형식에서 얻은 것(빈 목록의 GetEnumerator(), 빈 사전의 Keys)이다. 그런
     /// 형식의 기본값은 어느 모음의 것도 아니어서 쓰는 순간 예외다. <paramref name="isOuter"/>면 바깥 형식을 만드는 것이라 인자 없는 생성자도 부른다. 길이 없으면 아무것도 쌓지 않고 거짓이다.
     /// </summary>
-    bool PushFrameworkEmpty(byte[] type, bool isOuter)
+    bool PushFrameworkEmpty(byte[] type, bool minus, bool isOuter)
     {
+        if (PushWait(type, minus)) return true;
         var generic = type[0] == GenericInstance;
         if (TypeReference(type.AsSpan(generic ? 2 : 1)) is not { } named || definitions.EmptySourceOf(reader, named) is not { } source) return false;
         byte[] arguments = generic ? type[ArgumentsAt(type)..] : [];
@@ -729,14 +910,8 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
         {
             byte[] outer = [source.InStruct ? ValueType : Class, .. Coded(MetadataTokens.GetToken(reader.GetTypeReference(named).ResolutionScope)), .. arguments];
             if (generic) outer = [GenericInstance, .. outer];
-            if (!PushFrameworkEmpty(outer, isOuter: true)) return false;
-            if (source.InStruct)
-            {
-                // 구조체의 메서드는 그것이 놓인 자리를 받는다.
-                Emit([0x8C], TokenOf(outer)); // box
-                Emit([0x79], TokenOf(outer)); // unbox
-            }
-
+            if (!PushFrameworkEmpty(outer, minus, isOuter: true)) return false;
+            if (source.InStruct) Place(outer);
             Emit([source.InStruct ? (byte)0x28 : (byte)0x6F], image.MemberRef(TokenOf(outer), member, [0x20, 0x00, .. self]));
             return true;
         }
@@ -793,10 +968,19 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
         }
     }
 
-    /// <summary>negative에서 기본값과 다른 값을 내는 형식인가.</summary>
+    /// <summary>negative에서 기본값과 다른 값을 내는 형식인가. await 도구의 값이 T면 그럴 수 있다(<see cref="PushResult"/>).</summary>
     bool IsSigned(byte[] type) =>
         type is [0x04 or 0x06 or 0x08 or 0x0A or 0x0C or 0x0D or 0x18] || IsDecimal(type) || (type is [ByRef, .. var place] && IsByRefLike(place) == false && IsSigned(place))
-        || ((Argument(type, "System", "Nullable`1") ?? Argument(type, "System.Threading.Tasks", "Task`1") ?? Argument(type, "System.Threading.Tasks", "ValueTask`1")) is { } inner && IsSigned(inner));
+        || ((Argument(type, "System", "Nullable`1") ?? Argument(type, "System.Threading.Tasks", "Task`1") ?? Argument(type, "System.Threading.Tasks", "ValueTask`1")) is { } inner && IsSigned(inner))
+        || (WaitedOf(type) is { } waited && (waited[0] is TypeVariable or MethodVariable || IsSigned(waited)));
+
+    /// <summary>작업에서 얻는 await 도구(<see cref="Waits"/>)나 그 안쪽 것을 기다리면 나오는 값의 형식. 다른 형식이거나 값이 없으면 null이다.</summary>
+    byte[]? WaitedOf(byte[] type)
+    {
+        if (type[0] != GenericInstance) return null;
+        var name = EngineStubs.Unscoped(NameOf(reader, type)).Split('+')[0];
+        return name.StartsWith(Compiler + ".", StringComparison.Ordinal) && Waits.ContainsKey(name[(Compiler.Length + 1)..]) ? type[(ArgumentsAt(type) + 1)..] : null;
+    }
 
     bool IsDecimal(byte[] type) => type[0] == ValueType && IsNamed(type, "System", "Decimal");
 
