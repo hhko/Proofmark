@@ -74,9 +74,14 @@ internal static class DiskTrace
 
     static void Look(string kind, object? value)
     {
-        // 파일을 가리키는 주소는 배열에 담긴 경로와 같다: 보기는 하지만 다른 자리로 바꿔 넘기지는 못한다. 다른 주소는 파일이 아니다.
-        var isAddress = value is Uri;
-        if (value is Uri address) value = address is { IsAbsoluteUri: true, IsFile: true } ? new object?[] { address.LocalPath } : null;
+        // .NET이 바로 여는 파일의 주소다(XmlUrlResolver.GetEntity). 열 자리의 주소로 바꿔 넘긴다. 다른 주소는 파일이 아니다.
+        if (value is Uri { IsAbsoluteUri: true, IsFile: true } address)
+        {
+            StubShadow.Forget();
+            StubShadow.Tell(address, StubShadow.Opening(address));
+            return;
+        }
+
         if (Turn.IsClosed) Turn.Before(kind, value);
         if (kind == ResultFormat.DiskMode && value is FileAccess given)
         {
@@ -115,7 +120,7 @@ internal static class DiskTrace
                 {
                     if (argument is not (string or FileSystemInfo) || PathOf(argument, kind) is not { } named) continue;
                     // 배열 안의 경로는 바꾸지 않는다.
-                    if (StubShadow.Of(named) is not null) OutsideGuard.Block($"use {named} through {(isAddress ? "its URI" : "reflection")}");
+                    if (StubShadow.Of(named) is not null) OutsideGuard.Block($"use {named} through reflection");
                     See(named, shadows: false);
                 }
 

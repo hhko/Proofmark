@@ -72,6 +72,9 @@ internal static class OutsideCalls
     /// </summary>
     public static bool IsFile(string space, string type, string method, string? parameter)
     {
+        // 주소를 풀거나 적어 두기만 하고 열지 않는다. XML의 파일을 여는 것은 XmlResolver.GetEntity다.
+        if ((type, method) is ("XmlResolver" or "XmlUrlResolver" or "XmlPreloadedResolver" or "XmlSecureResolver", "ResolveUri" or "SupportsType") or ("XmlPreloadedResolver", "Add" or "Remove") or ("XmlSchemaValidator", "set_SourceUri")
+            or ("SubjectAlternativeNameBuilder", "AddUri")) return false;
         if (parameter is not { Length: > 0 }) return true;
         // 속성을 적는 메서드의 매개 변수는 모두 value다.
         if (parameter == "value" && method.StartsWith("set_", StringComparison.Ordinal)) parameter = method[4..];

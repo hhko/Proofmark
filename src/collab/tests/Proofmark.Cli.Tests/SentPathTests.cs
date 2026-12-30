@@ -774,6 +774,7 @@ public sealed class SentPathTests
         ("XmlByPath", "one"),
         ("XmlByRelativePath", "one"),
         ("XmlByAddress", "one"),
+        ("EntityByAddress", "one"),
         ("EntityOfAsideByAddress", "one"),
         ("HardLink", "two"),
 
@@ -850,8 +851,6 @@ public sealed class SentPathTests
         .. ChangesInFolder.Select(static row => ("LinkAsideOutToFolder " + row.Way, row.Left, "")),
         ("LinkToFolderWithLink Write", "mine", "change ^/file"),
         .. OperatingSystem.IsWindows() ? [] : LinkUp("mine nothing").Select(static row => (row.Work, row.Answer, "change ^/file")),
-
-        ("EntityByAddress", "one", "use @/file through its URI"),
     ];
 
     /// <summary>글자가 다른 링크를 지나 올라가는 링크에 쓰는 일. Unix에서는 남의 file이 바뀌므로 막고, Windows에서는 제 폴더의 file에 쓴다.</summary>
@@ -1289,7 +1288,7 @@ public sealed class SentPathTests
     }
 
     /// <summary>
-    /// 연 손잡이, 하드 링크, 제 폴더의 링크로도 이 실행의 것이 아닌 파일은 바꾸지 못한다. 주소의 객체로 여는 것과 어느 파일의 것인지 모르는 손잡이처럼 사본으로 보낼 수 없는 것도 막는다. 무엇을 하려 했는지 말한다.
+    /// 연 손잡이, 하드 링크, 제 폴더의 링크로도 이 실행의 것이 아닌 파일은 바꾸지 못한다. 어느 파일의 것인지 모르는 손잡이처럼 사본으로 보낼 수 없는 것도 막는다. 무엇을 하려 했는지 말한다.
     /// </summary>
     [TestMethod]
     [DynamicData(nameof(StopWorks))]

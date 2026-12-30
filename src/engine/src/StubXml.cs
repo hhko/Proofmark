@@ -30,14 +30,15 @@ internal sealed class StubXml(XmlResolver? inner) : XmlUrlResolver
     public override Uri ResolveUri(Uri? baseUri, string? relativeUri)
     {
         var (from, to) = (Shown(baseUri), relativeUri is null ? null : StubShadow.Full(relativeUri));
-        return inner is null ? base.ResolveUri(from, to) : inner.ResolveUri(from, to);
+        // 현재 폴더가 보낸 자리면 상대 경로는 거기의 것이 된다.
+        return Shown(inner is null ? base.ResolveUri(from, to) : inner.ResolveUri(from, to))!;
     }
 
     public override bool SupportsType(Uri absoluteUri, Type? type) => inner is null ? base.SupportsType(absoluteUri, type) : inner.SupportsType(absoluteUri, type);
 
     public override object? GetEntity(Uri absoluteUri, string? role, Type? ofObjectToReturn)
     {
-        var from = opens ? Sent(absoluteUri) : absoluteUri;
+        var from = opens ? StubShadow.Opening(absoluteUri) : absoluteUri;
         try
         {
             return inner is null ? base.GetEntity(from, role, ofObjectToReturn) : inner.GetEntity(from, role, ofObjectToReturn);
@@ -50,7 +51,7 @@ internal sealed class StubXml(XmlResolver? inner) : XmlUrlResolver
 
     public override async Task<object> GetEntityAsync(Uri absoluteUri, string? role, Type? ofObjectToReturn)
     {
-        var from = opensLater ? Sent(absoluteUri) : absoluteUri;
+        var from = opensLater ? StubShadow.Opening(absoluteUri) : absoluteUri;
         try
         {
             return await (inner is null ? base.GetEntityAsync(from, role, ofObjectToReturn) : inner.GetEntityAsync(from, role, ofObjectToReturn)).ConfigureAwait(false);
@@ -62,9 +63,6 @@ internal sealed class StubXml(XmlResolver? inner) : XmlUrlResolver
     }
 
     static bool Opens(Delegate work) => work.Method.DeclaringType == typeof(XmlUrlResolver) || work.Target == FileSystemResolver;
-
-    /// <summary>여는 파일을 적고, 열 자리의 주소를 준다.</summary>
-    static Uri Sent(Uri address) => address is { IsAbsoluteUri: true, IsFile: true } && StubShadow.Opening(StubShadow.Full(address.LocalPath)) is var to && to != address.LocalPath ? new(to) : address;
 
     /// <summary>보낸 자리의 주소면 사용자가 적은 경로의 것으로.</summary>
     static Uri? Shown(Uri? address) => address is { IsAbsoluteUri: true, IsFile: true } && StubShadow.Full(address.LocalPath) is var path && path != address.LocalPath ? new(path) : address;
