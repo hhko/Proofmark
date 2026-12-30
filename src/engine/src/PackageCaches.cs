@@ -21,7 +21,13 @@ internal static class PackageCaches
 {
     const BindingFlags AnyStatic = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic, AnyInstance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
 
+    /// <summary>
+    /// 제품을 부른 패키지. 이 잠금은 짧게만 쥐고, 쥔 채 남의 코드를 부르지 않는다: 패키지는 제 잠금을 쥔 채 제품을 부르고, 거기서 <see cref="Add"/>가 이것을 기다린다. 비우는 일은 그 패키지의 잠금을 기다리므로
+    /// <see cref="Gate"/>를 따로 둔다.
+    /// </summary>
     static readonly HashSet<Assembly> Callers = [];
+
+    static readonly Lock Gate = new();
     static readonly Dictionary<Assembly, List<(FieldInfo Field, FieldInfo? Inner)>> Found = [];
 
     static volatile bool left;
@@ -49,9 +55,11 @@ internal static class PackageCaches
 
     public static void Clear()
     {
-        lock (Callers)
+        lock (Gate)
         {
-            foreach (var package in Callers.Where(static one => !Found.ContainsKey(one)).ToList()) Found[package] = CachesOf(package);
+            List<Assembly> packages;
+            lock (Callers) packages = [.. Callers];
+            foreach (var package in packages.Where(static one => !Found.ContainsKey(one))) Found[package] = CachesOf(package);
             List<(FieldInfo Field, FieldInfo? Inner)> caches = [.. Found.Values.SelectMany(static one => one)];
             foreach (var (field, inner) in caches)
             {
