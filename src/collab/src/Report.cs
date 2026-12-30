@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace Proofmark.Cli;
 
 /// <summary>
-/// 엔진이 쓴 ID 목록 파일 하나: 한 프로세스가 불러온 어셈블리 하나의 빌드, 실행, 그 빌드의 모든 property ID, [Covers]가 있는 property마다 요구사항 ID(Q425).
+/// 엔진이 쓴 ID 목록 파일 하나: 한 프로세스가 불러온 어셈블리 하나의 빌드, 실행, 그 빌드의 모든 property ID, [Requirement]가 있는 property마다 요구사항 ID(Q425).
 /// 리포트 항목의 covers는 이것을 따른다. 돌지 않은 항목도 가진 하나뿐인 원본이기 때문이다. 이 기능 전의 엔진이 쓴 목록에는 covers가 없다.
 /// Session은 엔진이 적은 세션(Q439)이고 없으면 null이다. AnalyzersOff는 생성기가 분석기를 끈 빌드라고 표시한 속성 이름이다(Q442).
 /// Number는 파일 이름의 번호이고 같은 이름의 어셈블리를 불러온 순서다. Variant는 이름이 같은 두 빌드를 가르는 표지다(대상 프레임워크 등).
@@ -21,7 +21,7 @@ internal sealed record LibraryUse(string Assembly, string Variant, Guid? Run, IR
 /// <summary>
 /// 엔진이 쓴 결과 파일 하나. Outcome은 그 프로세스에서 일어난 일(started, passed, failed, rejected, cancelled)이고, 리포트의 verdict는 이것과 red 기록으로
 /// 내린 증거의 판단이다(Q409). CodeHash는 property의 코드 해시, Assertion은 실패가 단언으로 반증된 것인지다. NotReproduced는 엔진이 같은 값으로
-/// 한 번 더 돌렸을 때 다시 실패하지 않은 실패다(결과 파일의 "reproduced": false, Q484). Covers는 [Covers]가 표시한
+/// 한 번 더 돌렸을 때 다시 실패하지 않은 실패다(결과 파일의 "reproduced": false, Q484). Covers는 [Requirement]가 표시한
 /// 요구사항 ID이고(#89), 이 기능 전의 엔진이 쓴 파일에는 없다. Session은 엔진이 적은 세션(Q439)이고 없으면 null이다.
 /// </summary>
 internal sealed record PropertyOutcome(
@@ -282,7 +282,7 @@ internal static class Report
         return new(String(library, "assembly"), String(library, "variant"), library.TryGetProperty("run", out _) ? RunId(library) : null, ids, covers);
     }
 
-    /// <summary>어셈블리 하나의 property ID와, [Covers]가 있는 property마다 요구사항 ID.</summary>
+    /// <summary>어셈블리 하나의 property ID와, [Requirement]가 있는 property마다 요구사항 ID.</summary>
     static (List<string> Ids, Dictionary<string, List<string>> Covers) Properties(JsonElement root)
     {
         var ids = Member(root, "ids", JsonValueKind.Array).EnumerateArray().Select(NonEmptyString).ToList();

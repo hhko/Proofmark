@@ -627,7 +627,7 @@ internal sealed class PropertyRun
     /// <summary>
     /// 결과 파일을 쓴다. PROOFMARK_RESULTS로 정한 폴더를 쓰지 못하면 테스트가 실패해 알 수 있게 예외를 그대로 던진다. 기본 폴더를 쓰지
     /// 못하면 넘긴다(Q390). 테스트 어셈블리 옆을 쓸 수 없는 환경에서도 property는 제 판정을 내고, 리포트에는 결과가 없어 남은 작업이다.
-    /// 같은 프로세스에서 이 ID에 더 나쁜 결과가 있었으면 그것이 남는다(<see cref="PropertyRecord"/>). [Covers]의 요구사항 ID는 판정과 관계없이 싣는다.
+    /// 같은 프로세스에서 이 ID에 더 나쁜 결과가 있었으면 그것이 남는다(<see cref="PropertyRecord"/>). [Requirement]의 요구사항 ID는 판정과 관계없이 싣는다.
     /// </summary>
     void Record(PropertyResult result) => record?.Invoke(result with { Covers = covers });
 

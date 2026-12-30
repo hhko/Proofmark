@@ -944,6 +944,6 @@
 
 - 참고한 결정: [Q416](evidence.md#q416), [Q668](release.md#q668)
 - 이슈와 PR: [#89](https://github.com/hhko/Proofmark/issues/89)
-- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/engine/tests/Proofmark.Tests/ToolNamesTests.cs`](../../src/engine/tests/Proofmark.Tests/ToolNamesTests.cs)
 
 [색인으로](README.md)
