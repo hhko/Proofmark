@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # GitHub와 협업
 
-결정 89개입니다. [색인으로](README.md)
+결정 92개입니다. [색인으로](README.md)
 
 <a name="q21"></a>
 ## Q21. 커밋은 Conventional Commits와 일곱 규칙
@@ -1966,7 +1966,7 @@
 
 - 이 결정이 일부를 바꾼 것: [Q591](#q591)
 - 참고한 결정: [Q573](#q573)
-- 이 결정을 참고한 것: [Q612](evidence.md#q612), [Q616](evidence.md#q616)
+- 이 결정을 참고한 것: [Q612](evidence.md#q612), [Q616](evidence.md#q616), [Q636](evidence.md#q636), [Q645](evidence.md#q645), [Q658](evidence.md#q658)
 - 이슈와 PR: [#275](https://github.com/hhko/Proofmark/issues/275), [#236](https://github.com/hhko/Proofmark/issues/236)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
@@ -2035,7 +2035,9 @@
 <a name="q618"></a>
 ## Q618. 꺼 둔 조각은 찾은 문제를 남기고 병합한다
 
-`지금 유효` · 2026-12-29 · 0.1.0 · 위임받아 에이전트가 정함(메인테이너가 며칠째 진척이 느린 까닭을 물은 뒤에 정했다)
+`일부 바뀜` · 2026-12-29 · 0.1.0 · 위임받아 에이전트가 정함(메인테이너가 며칠째 진척이 느린 까닭을 물은 뒤에 정했다)
+
+> **일부를 바꾼 결정:** [Q662](repository.md#q662) 0.1.0에 새로 받는 일은 틀린 증명과 사용자의 피해뿐이다
 
 **질문:** 꺼 둔 조각은 검토에서 찾은 문제를 모두 고친 뒤에만 병합해야 하나?
 
@@ -2057,6 +2059,7 @@
 
 - 이 결정이 일부를 바꾼 것: [Q609](#q609)
 - 참고한 결정: [Q591](#q591)
+- 이 결정을 참고한 것: [Q643](#q643), [Q645](evidence.md#q645), [Q657](#q657), [Q658](evidence.md#q658)
 - 이슈와 PR: [#275](https://github.com/hhko/Proofmark/issues/275), [#308](https://github.com/hhko/Proofmark/issues/308), [#313](https://github.com/hhko/Proofmark/issues/313), [#315](https://github.com/hhko/Proofmark/issues/315)
 - 인용한 파일: [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
@@ -2088,7 +2091,7 @@
 **관계**
 
 - 참고한 결정: [Q612](evidence.md#q612)
-- 이 결정을 참고한 것: [Q628](#q628)
+- 이 결정을 참고한 것: [Q628](#q628), [Q654](repository.md#q654)
 - 이슈와 PR: [#275](https://github.com/hhko/Proofmark/issues/275)
 - 인용한 파일: [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
@@ -2205,5 +2208,89 @@
 
 - 이 결정이 일부를 바꾼 것: [Q609](#q609)
 - 이슈와 PR: [#318](https://github.com/hhko/Proofmark/issues/318), [#294](https://github.com/hhko/Proofmark/issues/294)
+
+[색인으로](README.md)
+
+<a name="q643"></a>
+## Q643. 끝난 구현은 바로 PR로 열고, 에이전트는 맡은 일이 끝나면 끝낸다
+
+`지금 유효` · 2026-12-29 · 0.1.0 · 위임받아 에이전트가 정함(메인테이너가 결정을 맡겼다. 메인 에이전트가 정했다.)
+
+**질문:** 에이전트들이 오래 도는데도 PR이 늦게 나오는 것을 어떻게 고칠까?
+
+**결정:** 구현이 끝나면 앞의 PR을 기다리지 않고 그 시간에 PR을 연다. 판정하는 조각은 새 에이전트에게 맡긴다. 에이전트는 지금 맡은 일이 끝나면 끝내고, 이어지는 일은 새 에이전트에게 맡긴다.
+
+**이유:** 끝난 일이 main에 닿아야 진척이다. 새 에이전트는 맡길 글을 써야 하는 값이 들지만, 맡은 일의 끝이 분명해진다.
+
+**배경:** 메인테이너가 에이전트들이 왜 오래 도는지 물었다. 재어 보니 끝난 구현(#313)이 앞 조각을 기다리느라 열리지 않았고, 한 에이전트에게 새 일을 계속 얹어 끝나지 않았다.
+
+**검토한 안**
+
+- **택함:** 바로 열고, 맡은 일로 끝낸다
+- **버림:** 한 에이전트가 이어서 한다
+  - 이유: 끝이 보이지 않고 PR이 늦어진다
+
+**관계**
+
+- 참고한 결정: [Q618](#q618)
+- 이 결정을 참고한 것: [Q654](repository.md#q654), [Q659](#q659)
+- 이슈와 PR: [#275](https://github.com/hhko/Proofmark/issues/275)
+
+[색인으로](README.md)
+
+<a name="q657"></a>
+## Q657. PR #324는 맞는 부분만 먼저 병합하고, `await`의 나머지는 #313에 남긴다
+
+`지금 유효` · 2026-12-30 · 0.1.0 · 위임받아 에이전트가 정함(메인테이너가 결정을 맡겼다. 메인 에이전트가 정했다.)
+
+**질문:** 재검토가 문제 셋을 찾은 PR에서 이미 맞는 부분까지 기다리게 해야 할까?
+
+**결정:** 빈 목록, `out` 값, .NET의 `await` 도구를 고친 부분은 새 이슈 #338로 닫고 병합한다. 재검토가 찾은 셋은 #313에 완료 조건을 그대로 둔 채 남기고, 새 판정을 켜기 전에 고친다.
+
+**이유:** 이 코드는 꺼져 있어 지금 판정에 닿지 않는다. 먼저 병합하면 뒤에 쌓인 #336이 기다리지 않는다. 이슈의 조건은 느슨하게 하지 않는다.
+
+**배경:** 재검토가 셋을 찾았다. 걸린 시간만 보는 약한 property 하나가 증명되고, 맞는 property 둘이 증명을 잃는다. 고칠 코드의 하나(`AnswerLater`)는 아직 main에 없고, 다른 하나는 #336이 다시 쓰는 자리다.
+
+**검토한 안**
+
+- **택함:** 맞는 부분만 새 이슈로 병합한다
+- **버림:** 셋을 모두 고친 뒤 병합한다
+  - 이유: 고칠 자리가 다른 PR과 겹쳐 세 PR이 서로 기다린다
+- **버림:** #313의 조건을 줄여 닫는다
+  - 이유: 정한 조건을 나중에 느슨하게 하는 것이다
+
+**관계**
+
+- 참고한 결정: [Q618](#q618), [Q646](evidence.md#q646)
+- 이슈와 PR: [#313](https://github.com/hhko/Proofmark/issues/313), [#338](https://github.com/hhko/Proofmark/issues/338)
+
+[색인으로](README.md)
+
+<a name="q659"></a>
+## Q659. 진행하는 PR은 셋까지만 두고, 병합할 수 있는 것을 먼저 병합한다
+
+`지금 유효` · 2026-12-30 · 0.1.0 · 위임받아 에이전트가 정함(메인테이너가 결정을 맡겼다. 메인 에이전트가 정했다.)
+
+**질문:** 끝난 일이 main에 늦게 닿지 않게 하려면 무엇을 제한해야 할까?
+
+**결정:** 고치거나 검토하는 PR은 한 번에 셋까지만 둔다. 검사를 통과한 PR이 있으면 새 일보다 그 병합을 먼저 한다. 다른 부품을 기다리는 PR은 이 수에 넣지 않고, 기다리는 까닭을 적는다.
+
+**이유:** 한 PR을 병합하면 나머지는 main을 다시 합치고 검사를 다시 받는다. 동시에 연 PR이 많을수록 이 비용이 늘어난다.
+
+**배경:** PR 10개가 열려 있고 6개는 이틀 넘게 멈춰 있었다. 검사를 통과한 #324도 여덟 시간 넘게 병합하지 못했다.
+
+**검토한 안**
+
+- **택함:** 셋까지 두고 병합을 먼저 한다
+- **버림:** 수를 제한하지 않는다
+  - 이유: 지금처럼 끝난 일이 쌓인다
+- **버림:** 하나만 둔다
+  - 이유: 검사를 기다리는 동안 다른 일을 하지 못한다
+
+**관계**
+
+- 참고한 결정: [Q643](#q643), [Q655](repository.md#q655)
+- 이슈와 PR: [#45](https://github.com/hhko/Proofmark/issues/45)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
 [색인으로](README.md)

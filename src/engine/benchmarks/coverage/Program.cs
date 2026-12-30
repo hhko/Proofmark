@@ -85,8 +85,8 @@ public static class Program
         var pages = new Pages(measured);
         var commit = options.GetValueOrDefault("--commit");
         var history = History.Join(
-            History.Read(Path.Combine(root, "src", "engine", "benchmarks", "coverage", "history-seed.json")),
             options.TryGetValue("--history", out var published) ? History.Read(published) : [],
+            History.Read(Path.Combine(root, "src", "engine", "benchmarks", "coverage", "history-seed.json")),
             commit is null ? [] : [new Point(commit, History.DateOf(commit, root), measured.All.Lines, measured.All.Branches)]);
         var site = Directory.CreateDirectory(Path.Combine(output, "site")).FullName;
         new Site(measured, history, commit, root).Write(site);
@@ -99,13 +99,17 @@ public static class Program
         return 0;
     }
 
-    /// <summary>제품 어셈블리 셋만 센다. 테스트와 테스트가 컴파일한 예제 어셈블리는 세지 않는다.</summary>
+    /// <summary>
+    /// 제품 어셈블리 셋만 센다. 테스트와 테스트가 컴파일한 예제 어셈블리는 세지 않는다.
+    /// 돌 때 끼우는 계측 하나만 쓴다(Q651). 도구는 기본으로 디스크의 DLL을 고쳐 쓰는 계측까지 함께 켜는데, 그러면 어느 시험도 지나지 않은 줄까지 지난 것으로 센다: 같은 커밋이 82.8%인데 91.4%로 나왔다.
+    /// 그 DLL을 복사해 새 프로세스에서 돌리는 시험은 두 계측이 섞인 코드 때문에 InvalidProgramException으로 떨어지기도 한다(#333).
+    /// </summary>
     static string Settings()
     {
         var modules = string.Concat(Measurement.Assemblies.Select(a => $"""<ModulePath>.*[/\\]{a.Name.Replace(".", @"\.", StringComparison.Ordinal)}\.dll$</ModulePath>"""));
         return $"""
             <?xml version="1.0" encoding="utf-8"?>
-            <Configuration><CodeCoverage><ModulePaths><Include>{modules}</Include></ModulePaths></CodeCoverage></Configuration>
+            <Configuration><CodeCoverage><EnableStaticManagedInstrumentation>False</EnableStaticManagedInstrumentation><ModulePaths><Include>{modules}</Include></ModulePaths></CodeCoverage></Configuration>
             """;
     }
 
