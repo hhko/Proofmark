@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 증거와 판정
 
-결정 153개입니다. [색인으로](README.md)
+결정 154개입니다. [색인으로](README.md)
 
 <a name="q8"></a>
 ## Q8. 요구사항은 EARS 문장과 이름 기반 ID
@@ -1124,6 +1124,7 @@
 **관계**
 
 - 참고한 결정: [Q444](#q444), [Q504](#q504)
+- 이 결정을 참고한 것: [Q666](#q666)
 - 이슈와 PR: [#187](https://github.com/hhko/Proofmark/issues/187), [#208](https://github.com/hhko/Proofmark/issues/208), [#209](https://github.com/hhko/Proofmark/issues/209)
 - 인용한 파일: [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/src/Evidence.cs`](../../src/collab/src/Evidence.cs), [`src/collab/src/HarnessEntry.cs`](../../src/collab/src/HarnessEntry.cs), [`src/collab/src/Program.cs`](../../src/collab/src/Program.cs), [`src/collab/src/Proofmark.Cli.csproj`](../../src/collab/src/Proofmark.Cli.csproj), [`src/collab/src/Report.cs`](../../src/collab/src/Report.cs), [`src/collab/src/TestCommand.cs`](../../src/collab/src/TestCommand.cs), [`src/collab/tests/Proofmark.Cli.Tests/EvidenceTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/EvidenceTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/ExitCodeTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ExitCodeTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/Harness.cs`](../../src/collab/tests/Proofmark.Cli.Tests/Harness.cs), [`src/collab/tests/Proofmark.Cli.Tests/PackagedCliTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/PackagedCliTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/ReportBytesTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ReportBytesTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/ReusedSessionTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ReusedSessionTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/SealedSessionTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/SealedSessionTests.cs), [`src/engine/benchmarks/determinism/Hosts.cs`](../../src/engine/benchmarks/determinism/Hosts.cs), [`src/engine/benchmarks/determinism/Measurement.cs`](../../src/engine/benchmarks/determinism/Measurement.cs), [`src/engine/src/Prop.cs`](../../src/engine/src/Prop.cs), [`src/engine/src/PropertyRegistry.cs`](../../src/engine/src/PropertyRegistry.cs), [`src/engine/src/ResultFiles.cs`](../../src/engine/src/ResultFiles.cs), [`src/engine/src/ResultFormat.cs`](../../src/engine/src/ResultFormat.cs), [`src/engine/tests/verdict/CleanRunTests.cs`](../../src/engine/tests/verdict/CleanRunTests.cs), [`src/engine/tests/verdict/ThreeCaseTests.cs`](../../src/engine/tests/verdict/ThreeCaseTests.cs)
 
@@ -4104,8 +4105,36 @@
 **관계**
 
 - 참고한 결정: [Q532](#q532), [Q658](#q658), [Q661](repository.md#q661)
-- 이 결정을 참고한 것: [Q664](release.md#q664), [Q665](repository.md#q665)
+- 이 결정을 참고한 것: [Q664](release.md#q664), [Q665](repository.md#q665), [Q666](#q666)
 - 이슈와 PR: [#45](https://github.com/hhko/Proofmark/issues/45), [#236](https://github.com/hhko/Proofmark/issues/236), [#279](https://github.com/hhko/Proofmark/issues/279), [#282](https://github.com/hhko/Proofmark/issues/282)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
+
+[색인으로](README.md)
+
+<a name="q666"></a>
+## Q666. 아직 다루지 않는 property는 남은 작업(2)으로 알린다
+
+`지금 유효` · 2026-12-30 · 0.1.0 · 위임받아 에이전트가 정함(메인테이너가 메모를 전했다. 메인 에이전트가 정했다.)
+
+**질문:** 파일, DB, 서버, 웹을 쓰는 property가 있으면 `proofmark test`는 무엇으로 끝나야 할까?
+
+**결정:** 종료 코드 2(남은 작업)로 끝난다. 실패(1)나 통과(0)로 바꾸지 않는다. 리포트는 "이 판이 아직 다루지 않는다"는 까닭을 틀린 코드를 거부하지 못한 property와 나눠 보이고, README에 이 범위와 CI에서 2를 다루는 법을 적는다.
+
+**이유:** 0은 증명하지 않은 것을 증명된 것으로 보이게 하고, 1은 틀린 것이 없는데 틀렸다고 말한다. 2는 지금도 증명되지 않은 property가 있을 때의 코드다.
+
+**배경:** 걸어 다니는 골격이 계산만 하는 property로 좁아져, 맞게 쓴 DB property도 뒤의 두 마일스톤까지 증명되지 않는다.
+
+**검토한 안**
+
+- **택함:** 2로 끝내고 까닭을 나눈다
+- **버림:** 0으로 끝내고 경고만 한다
+  - 이유: 증명되지 않은 것이 통과로 보인다
+- **버림:** 1로 끝낸다
+  - 이유: 사용자의 테스트가 틀린 것으로 보인다
+
+**관계**
+
+- 참고한 결정: [Q507](#q507), [Q663](#q663)
+- 이슈와 PR: [#45](https://github.com/hhko/Proofmark/issues/45)
 
 [색인으로](README.md)
