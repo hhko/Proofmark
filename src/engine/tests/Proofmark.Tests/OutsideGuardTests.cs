@@ -3,10 +3,12 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Sockets;
+using System.Resources;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Xml;
 using Microsoft.CodeAnalysis;
 
 namespace Proofmark.Tests;
@@ -31,10 +33,13 @@ public sealed partial class OutsideGuardTests
         using System.Net.Http;
         using System.Net.Sockets;
         using System.Reflection;
+        using System.Resources;
         using System.Runtime.InteropServices;
         using System.Text;
         using System.Text.Json;
         using System.Threading;
+        using System.Xml;
+        using System.Xml.Linq;
 
         // 감싼 코드가 하는 일: 부르기 전에 알리고, 보낸 곳으로 바꾸고, 부른다. 변수가 없으면 받는 쪽이 없어 부르기만 한다.
         static class Wrapped
@@ -71,6 +76,11 @@ public sealed partial class OutsideGuardTests
                 ZipFile.ExtractToDirectory(Sent(packed), Sent(folder), overwriteFiles: true);
                 Tell("filled");
             }
+
+            // 글에 적힌 파일과 문화권마다의 자원 파일은 .NET이 나중에 스스로 연다. 그래서 여는 객체를 엔진이 준 것으로 바꾼다.
+            static T Opener<T>(string change, T made) where T : class => AppContext.GetData(change) is Func<object?, object?> other ? (T)other(made)! : made;
+            public static XmlReader ReadXml(string text) => XmlReader.Create(new StringReader(text), new() { DtdProcessing = DtdProcessing.Parse, XmlResolver = Opener<XmlResolver>("Proofmark.Resolver", new XmlUrlResolver()) });
+            public static ResourceManager Resources(string name, string folder) { Tell("see", folder); return Opener("Proofmark.Full", ResourceManager.CreateFileBasedResourceManager(name, Sent(folder), null)); }
 
             public static TcpListener Listen(IPAddress address, int port)
             {
@@ -286,6 +296,10 @@ public sealed partial class OutsideGuardTests
 
             // 감싸지 않은 코드가, 보낸 것의 원본을 읽는다.
             public string ReadUnseen() { var file = Path.Combine(root, "written", "db"); Wrapped.Exists(file); return File.ReadAllText(file); }
+
+            // 진짜 코드가 쓴 파일을 .NET이 스스로 연다. 하나는 이 글에 적힌 DTD이고, 하나는 폴더와 이름의 앞부분만 넘긴 자원이다.
+            public string ReadDtd() { using var read = Wrapped.ReadXml($"<!DOCTYPE a SYSTEM '{new Uri(Path.Combine(root, "written", "words.dtd")).AbsoluteUri}'><a>&word;</a>"); return XElement.Load(read).Value; }
+            public string ReadResources() => Wrapped.Resources("words", Path.Combine(root, "written")).GetString("word", System.Globalization.CultureInfo.InvariantCulture)!;
 
             public string Message()
             {
@@ -741,6 +755,8 @@ public sealed partial class OutsideGuardTests
             // 진짜 코드가 쓴 것들.
             foreach (var kind in kinds.Where(static kind => kind is "written" or "allowed/written" or "changed" or "born")) Fill(kind, hasFile: true);
             foreach (var file in (string[])["written/db", "original/late", "copy/late", "handed/db", "handed/late"]) File.WriteAllText(At(file), "real");
+            File.WriteAllText(At("written/words.dtd"), "<!ENTITY word 'real'>");
+            using (ResourceWriter words = new(At("written/words.resources"))) words.AddResource("word", "real");
 
             foreach (var kind in kinds) FolderCopy.Link(At("links/" + kind.Replace('/', '-')), At(kind + "/ByLinkedFolder"));
             using (var one = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp))
@@ -1137,8 +1153,8 @@ public sealed partial class OutsideGuardTests
 
     static readonly Lazy<World>
         Guarded = new(static () => new(["copy", "temporary", "old", "written", "born", "changed", "left", "allowed", "allowed/written"], [])),
-        Plain = new(static () => new(["full", "blank"], [.. Nets.Select(static net => "net " + net.Name), .. Unseen.Select(static unseen => "net " + unseen.Name)], isStub: false)),
-        Alone = new(static () => new([], [.. Nets.Select(static net => "net " + net.Name), .. Extras.Select(static extra => "do " + extra.Name), "do ReadUnseen", "do Message", .. Lines(Outsides), .. Lines(Databases), .. Refusable.Select(static told => "tell " + told), "tell see=s:@/copy/late", "tell see=s:@/copy/plugin.dll"])),
+        Plain = new(static () => new(["full", "blank"], [.. Nets.Select(static net => "net " + net.Name), .. Unseen.Select(static unseen => "net " + unseen.Name), .. Opened.Select(static one => "do " + one.Name)], isStub: false)),
+        Alone = new(static () => new([], [.. Nets.Select(static net => "net " + net.Name), .. Extras.Select(static extra => "do " + extra.Name), "do ReadUnseen", "do Message", .. Opened.Select(static one => "do " + one.Name), .. Lines(Outsides), .. Lines(Databases), .. Refusable.Select(static told => "tell " + told), "tell see=s:@/copy/late", "tell see=s:@/copy/plugin.dll"])),
         Named = new(static () => new([], Lines(NamedServers), hosts: "named.invalid;ported.invalid:5432")),
         Addressed = new(static () => new([], [.. Lines(AddressedServers), "net DriverConnect", "net FixedPort"], hosts: "192.0.2.7;192.0.2.8:5432;[2001:db8::7]:5432;localhost:OTHERS;localhost:FREE")),
         Hidden = new(static () => new(["left"], ["do ReadUnseen"], hides: true)),
@@ -1283,6 +1299,18 @@ public sealed partial class OutsideGuardTests
     }
 
     static IEnumerable<(string Kind, string Work)> LeftLinks => from kind in (string[])["written", "born", "left"] from work in LinksHere select (kind, work);
+
+    /// <summary>진짜 코드가 쓴 파일을 .NET이 스스로 여는 일과, 그 파일과, 그것이 없을 때의 답. <see cref="Program"/>의 Extras에 같은 이름의 메서드가 있다.</summary>
+    static IEnumerable<(string Name, string File, string Missing)> Opened => [("ReadDtd", "words.dtd", nameof(XmlException)), ("ReadResources", "words.resources", nameof(MissingManifestResourceException))];
+
+    /// <summary>XML 글에 적힌 파일과 자원 파일의 경로는 부르는 자리에 없다(#317). 그래도 진짜 코드가 쓴 것이면 없는 것으로 보이고, 없었다고 적힌다. 적지 않으면 틀린 코드를 잡은 것으로 센다.</summary>
+    [TestMethod]
+    [DynamicData(nameof(Opened))]
+    public void Missing_file_that_dotnet_opens_by_itself_is_noted(string name, string file, string missing)
+    {
+        Assert.AreEqual("real", Plain.Value.Of("do " + name).Answer);
+        Assert.AreEqual((missing, "withheld written/" + file), Alone.Value.Of("do " + name));
+    }
 
     /// <summary>
     /// 이 실행이 만든 링크나 전부터 있던 링크를 지나 보아도, 바로 볼 때와 답이 같고 적히는 것이 같다(#317). 링크의 시각은 가리키는 것이 언제 바뀌었는지 말해 주지 않는다.
