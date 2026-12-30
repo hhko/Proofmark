@@ -1,4 +1,6 @@
+using System.Text;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace Proofmark.Tests;
 
@@ -18,6 +20,10 @@ namespace Proofmark.Tests;
 /// 겹친 ID가 생성된 상수면 PMG006과 PMG013이 함께 나올 수 있다.</item>
 /// <item>코드 해시는 사용자 소스에 적힌 것만 덮는다. 본문이 닿는 생성된 멤버의 뜻을 정하는 특성(JsonSerializerContext에 붙인 것)은 덮는다. 생성된 코드
 /// 자체가 바뀌어 본문의 뜻이 달라질 수 있는 범위는 리포트의 "generated"가 알린다(판정 장비의 GeneratedMemberVerdictTests).</item>
+/// <item>형식을 모르는 값에 쓴 사용자의 연산자, 인덱서, 생성자도 해시가 덮는다. foreach, await, using처럼 이름 없이 부르는 자리와, 생성된 메서드에 넘길 때의 변환과 컬렉션 식과 보간 처리기도
+/// 같다. 어느 것인지 몰라 더 넓게 덮어도 된다. 얼마나 넓게 덮는지는 정하지 않고, 덮으면 안 되는 것(어셈블리 특성, 도구가 obj/에 쓴 이름, 닿지 않는 JsonSerializerContext, 형식을 적은 값의 이웃,
+/// 모르는 값을 옮기거나 이름으로만 쓰는 본문의 이웃)만 본다. 그런 본문에서도 프로젝트의 암시적 변환은 덮어도 된다. obj/의 using과, 생성되었다는 머리말이 있어도 obj/ 밖에 있는 파일은 덮는다.
+/// 형식을 적은 값에서 그런 자리가 해시에 들지 않는 것은 전부터 있던 구멍이고, 여기서 보지 않는다.</item>
 /// </list>
 /// </summary>
 [TestClass]
@@ -819,10 +825,18 @@ public sealed class GeneratedMemberTests
 
     // ---- 코드 해시 ----
 
-    /// <summary>생성기가 정한 P의 코드 해시. 사용자 프로젝트처럼 분석기까지 붙여 오류 없이 빌드하고, 불러와 모듈 초기화가 등록한 값을 읽는다.</summary>
-    static string HashOf(IEnumerable<(string Path, string Source)> files)
+    /// <summary>
+    /// 생성기가 정한 P의 코드 해시. 사용자 프로젝트처럼 분석기까지 붙여 오류 없이 빌드하고, 불러와 모듈 초기화가 등록한 값을 읽는다. SDK 생성기와 <paramref name="others"/>를 붙인다.
+    /// </summary>
+    static string HashOf(IEnumerable<(string Path, string Source)> files, params ISourceGenerator[] others)
     {
-        using var sample = Sample.Compile(files, generators: Sdk.Value).Load();
+        using var sample = Sample.Compile(files, generators: [.. Sdk.Value, .. others]).Load();
+        return RegisteredHash(sample);
+    }
+
+    /// <summary>모듈 초기화를 돌려, 그것이 등록한 P의 코드 해시를 읽는다.</summary>
+    static string RegisteredHash(LoadedSample sample)
+    {
         sample.Initialize();
         return PropertyRegistry.Owner(sample.Assembly)?.CodeHashOf("Shop.Tests.OrderProperties.P") ?? throw new AssertFailedException("The module initializer must register the code hash of P.");
     }
@@ -922,5 +936,506 @@ public sealed class GeneratedMemberTests
         ];
 
         Assert.AreEqual(HashOf(files), HashOf(Enumerable.Reverse(files)));
+    }
+
+    // ---- 코드 해시: 형식을 모르는 값에 쓴 사용자의 코드 ----
+
+    /// <summary>값 a(1)와 b(2). JSON 생성기의 멤버가 형식을 정하므로 Proofmark 생성기는 var가 무엇인지 모른다.</summary>
+    const string Values = """
+        var a = JsonSerializer.Deserialize("{\"Cents\":1}", MoneyJson.Default.Money);
+        var b = JsonSerializer.Deserialize("{\"Cents\":2}", MoneyJson.Default.Money);
+
+        """;
+
+    /// <summary>다른 생성기가 쓴 멤버. 사용자의 형식을 받거나 돌려준다.</summary>
+    const string Limits = """
+        namespace Shop.Tests;
+
+        internal static class Limits
+        {
+            public static bool IsOver(Limit limit, int value) => value > limit.Max;
+
+            public static Money Least() => new() { Cents = 1 };
+        }
+        """;
+
+    /// <summary>
+    /// 본문이 a와 b에 쓰는 사용자의 형식 Money와, <see cref="Limits"/>에 넘기는 Limit. <paramref name="members"/>와 <paramref name="limit"/>를 뺀 나머지는 늘 같다.
+    /// </summary>
+    static string Money(string members = "", string limit = "(int max) { public readonly int Max = max; }", string modifiers = "public") => $$"""
+        {{modifiers}} struct Money
+        {
+            public int Cents { get; set; }
+
+            {{members}}
+        }
+
+        public sealed class Limit{{limit}}
+        """;
+
+    const string Plus = "public static Money operator +(Money a, Money b) => ";
+
+    static string Equal(string body) => "public static bool operator ==(Money a, Money b) => " + body
+        + ";\n    public static bool operator !=(Money a, Money b) => a.Cents != b.Cents;\n    public override bool Equals(object? other) => other is Money money && money.Cents == Cents;\n    public override int GetHashCode() => Cents;";
+
+    /// <summary>
+    /// <paramref name="use"/>를 하는 property와, 그것이 쓰는 형식을 담은 <paramref name="declarations"/>. 본문에 바로 쓰거나 본문이 부르는 도우미 안에서(<paramref name="helper"/>가
+    /// true) 쓴다.
+    /// </summary>
+    static (string Path, string Source)[] MoneyFiles(bool helper, string use, params (string Path, string Source)[] declarations) =>
+    [
+        ("/repo/tests/MoneyProperties.cs", JsonUsings + $$"""
+            namespace Shop.Tests;
+
+            public class OrderProperties
+            {
+                static void Use()
+                {
+                    {{(helper ? use : "")}}
+                }
+
+                [Proposition]
+                public void P() => Prop.Check(d =>
+                {
+                    {{(helper ? "Use();" : use)}}
+                    if (d.Draw(Gen.Int(1, 9)) > 0) {{Fail}}
+                });
+            }
+            """),
+        ("/repo/tests/MoneyJson.cs", JsonUsings + "namespace Shop.Tests;\n\n[JsonSerializable(typeof(Money))]\ninternal partial class MoneyJson : JsonSerializerContext;\n"),
+        .. declarations.Select(d => (d.Path, "namespace Shop.Tests;\n\n" + d.Source)),
+    ];
+
+    static string MoneyHash(IEnumerable<(string Path, string Source)> files) => HashOf(files, OtherGenerators.Adding(Limits));
+
+    /// <summary>같은 파일들에 형식만 적었을 때의 해시. 그러면 생성기가 어느 선언인지 안다.</summary>
+    static string HashWithTypes(IEnumerable<(string Path, string Source)> files) => MoneyHash(files.Select(f =>
+        (f.Path, f.Source.Replace("var ", "Money ", StringComparison.Ordinal).Replace("new(5)", "new Limit(5)", StringComparison.Ordinal))));
+
+    public static IEnumerable<object[]> UserCodeOnValuesOfUnknownType() =>
+        ((bool[])[false, true]).SelectMany(helper => (object[][])
+        [
+            ["binary operator: a + b", helper, Values + "if ((a + b).Cents != 3) throw new InvalidOperationException();", Money(Plus + "new() { Cents = a.Cents + b.Cents };"), Money(Plus + "a;")],
+            ["operator on a value whose type the body does not name: a + a", helper, "var a = Limits.Least();\nif ((a + a).Cents != 2) throw new InvalidOperationException();",
+                Money(Plus + "new() { Cents = a.Cents + b.Cents };"), Money(Plus + "a;")],
+            ["method that the operator calls: a + b", helper, Values + "if ((a + b).Cents != 3) throw new InvalidOperationException();",
+                Money(Plus + "Sum(a, b);\n\n    static Money Sum(Money a, Money b) => new() { Cents = a.Cents + b.Cents };"), Money(Plus + "Sum(a, b);\n\n    static Money Sum(Money a, Money b) => a;")],
+            ["comparison: a == b", helper, Values + "if (a == b) throw new InvalidOperationException();", Money(Equal("a.Cents == b.Cents")), Money(Equal("false"))],
+            ["unary operator: -a", helper, Values + "if ((-a).Cents != -1) throw new InvalidOperationException();",
+                Money("public static Money operator -(Money a) => new() { Cents = -a.Cents };"), Money("public static Money operator -(Money a) => a;")],
+            ["increment: a++", helper, Values + "a++;\nif (a.Cents != 2) throw new InvalidOperationException();",
+                Money("public static Money operator ++(Money a) => new() { Cents = a.Cents + 1 };"), Money("public static Money operator ++(Money a) => a;")],
+            ["increment through an instance operator: a++", helper, Values + "a++;\nif (a.Cents != 2) throw new InvalidOperationException();",
+                Money("public void operator ++() => Cents += 1;"), Money("public void operator ++() => Cents += 0;")],
+            ["compound assignment: a += b", helper, Values + "a += b;\nif (a.Cents != 3) throw new InvalidOperationException();",
+                Money(Plus + "new() { Cents = a.Cents + b.Cents };"), Money(Plus + "a;")],
+            ["compound assignment through an instance operator: a += b", helper, Values + "a += b;\nif (a.Cents != 3) throw new InvalidOperationException();",
+                Money("public void operator +=(Money b) => Cents += b.Cents;"), Money("public void operator +=(Money b) => Cents += 0;")],
+            ["indexer: a[0]", helper, Values + "if (a[0] != 1) throw new InvalidOperationException();", Money("public int this[int index] => Cents + index;"), Money("public int this[int index] => 1;")],
+            ["constructor: new(5) passed to a generated method", helper, Values + "if (Limits.IsOver(new(5), a.Cents)) throw new InvalidOperationException();",
+                Money(limit: " { public readonly int Max; public Limit(int max) { Max = max; } }"), Money(limit: " { public readonly int Max; public Limit(int max) { Max = max + 1000; } }")],
+            ["primary constructor: new(5) passed to a generated method", helper, Values + "if (Limits.IsOver(new(5), a.Cents)) throw new InvalidOperationException();",
+                Money(limit: "(int max) { public readonly int Max = max; }"), Money(limit: "(int max) { public readonly int Max = max + 1000; }")],
+        ]);
+
+    /// <summary>
+    /// 생성기가 형식을 모르는 값에 쓴 사용자의 코드도 본문의 뜻이다. 이름으로 부르지 않는 것(연산자, 인덱서, new(...))을 해시가 빠뜨리면, 테스트 쪽 연산자를 약하게 고쳐 틀린 제품이 통과해도 옛
+    /// red 기록으로 증명된다. 형식을 적은 같은 코드에서는 해시가 바뀌므로, 고친 것이 본문이 닿는 선언임을 먼저 본다.
+    /// </summary>
+    [TestMethod]
+    [DynamicData(nameof(UserCodeOnValuesOfUnknownType))]
+    public void Changing_user_code_used_on_a_value_of_unknown_type_changes_the_code_hash(string code, bool helper, string use, string before, string after)
+    {
+        var (from, to) = (MoneyFiles(helper, use, ("/repo/tests/Money.cs", before)), MoneyFiles(helper, use, ("/repo/tests/Money.cs", after)));
+
+        Assert.AreNotEqual(HashWithTypes(from), HashWithTypes(to), $"Precondition: the body reaches the change, so the code hash shows it when the types are written. {code}");
+        Assert.AreNotEqual(MoneyHash(from), MoneyHash(to), $"{code}: the body means something else, but its code hash is the same.");
+    }
+
+    /// <summary>형식을 모르는 값에 사용자의 코드를 종류마다 하나씩 쓴다.</summary>
+    const string EveryUse = Values + """
+        if ((a + b).Cents != 3 || a == b || (-a).Cents != -1 || a[0] != 1) throw new InvalidOperationException();
+        a++;
+        a += b;
+
+        """;
+
+    const string PassesLimit = "if (Limits.IsOver(new(5), a.Cents)) throw new InvalidOperationException();";
+
+    /// <summary>본문이 닿지 않는 이웃 형식. Money와 같은 종류의 연산자와 인덱서, 같은 이름의 멤버를 가진다.</summary>
+    static string Weight(string cents = "{ get; set; }", string plus = "a", string indexer = "index", string constructor = "cents") => $$"""
+        public struct Weight
+        {
+            public Weight(int cents) { Cents = {{constructor}}; }
+
+            public int Cents {{cents}}
+
+            public static Weight operator +(Weight a, Weight b) => {{plus}};
+            public static Weight operator -(Weight a) => a;
+            public static Weight operator ++(Weight a) => a;
+            public int this[int index] => {{indexer}};
+        }
+        """;
+
+    /// <summary><see cref="EveryUse"/>가 쓰는 형식들과 이웃. 선언이 여러 파일에 나뉘어 있고, 형식을 모르는 생성기에는 Money의 것과 이웃의 것이 모두 후보다.</summary>
+    static (string Path, string Source)[] Declarations(string weight) =>
+    [
+        ("/repo/tests/Money.cs", Money(Plus + "new() { Cents = a.Cents + b.Cents };\n    " + Equal("a.Cents == b.Cents"), modifiers: "public partial")),
+        ("/repo/tests/Money.More.cs", "public partial struct Money\n{\n    public static Money operator +(Money a, int b) => a;\n    public static Money operator -(Money a) => new() { Cents = -a.Cents };\n"
+            + "    public static Money operator ++(Money a) => a + 1;\n    public int this[int index] => Cents + index;\n}\n"),
+        ("/repo/tests/Weight.cs", weight),
+    ];
+
+    /// <summary>형식을 모르면 후보가 여럿이고 여러 파일에 있다. 컴파일러가 파일을 받는 순서는 컴퓨터마다 다를 수 있으므로 해시가 그것을 따르면 안 된다.</summary>
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void Order_of_the_files_does_not_change_the_code_hash_of_a_body_with_values_of_unknown_type(bool helper)
+    {
+        var files = MoneyFiles(helper, EveryUse + PassesLimit, Declarations(Weight()));
+
+        var hash = MoneyHash(files);
+
+        Assert.AreEqual(hash, MoneyHash(Enumerable.Reverse(files)), "The files came in the reverse order.");
+        Assert.AreEqual(hash, MoneyHash([.. files.Skip(3), .. files.Take(3)]), "The files came in another order.");
+    }
+
+    /// <summary>
+    /// 형식을 몰라 넓게 덮어도 어셈블리 특성은 들지 않는다. SDK가 obj/에 쓰는 AssemblyInfo.cs의 버전에는 커밋 해시가 들어 있어, 그것이 들면 커밋할 때마다 red 기록이 무효가 된다.
+    /// </summary>
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void Assembly_attributes_do_not_change_the_code_hash_of_a_body_with_values_of_unknown_type(bool helper)
+    {
+        string HashAt(string commit) => MoneyHash(
+        [
+            .. MoneyFiles(helper, EveryUse + PassesLimit, Declarations(Weight())),
+            ("/repo/tests/obj/Debug/net11.0/Shop.Tests.AssemblyInfo.cs", $"""
+                [assembly: System.Reflection.AssemblyCompanyAttribute("Shop.Tests")]
+                [assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+{commit}")]
+                """),
+        ]);
+
+        Assert.AreEqual(HashAt("0a1b2c3d4e5f60718293a4b5c6d7e8f901234567"), HashAt("fedcba9876543210fedcba9876543210fedcba98"), "Only the commit in the assembly version changed.");
+    }
+
+    public static IEnumerable<object[]> ChangesOfAnotherType() =>
+        ((bool[])[false, true]).SelectMany(helper => (object[][])
+        [
+            ["operator of the same kind", helper, Weight(plus: "b")],
+            ["member of the same name", helper, Weight(cents: "{ get => field; set => field = value + 1; }")],
+            ["indexer", helper, Weight(indexer: "0")],
+            ["constructor", helper, Weight(constructor: "cents + 1")],
+        ]);
+
+    /// <summary>
+    /// 형식을 적은 값이면 생성기가 어느 선언인지 알므로, 같은 종류의 연산자나 같은 이름의 멤버를 가진 다른 형식을 고쳐도 해시는 그대로다. 관계없는 고침이 red 기록을 무효로 만들면 안 된다.
+    /// </summary>
+    [TestMethod]
+    [DynamicData(nameof(ChangesOfAnotherType))]
+    public void Change_of_another_type_keeps_the_code_hash_when_the_types_of_the_values_are_written(string change, bool helper, string weight)
+    {
+        var (from, to) = (MoneyFiles(helper, EveryUse, Declarations(Weight())), MoneyFiles(helper, EveryUse, Declarations(weight)));
+
+        Assert.AreEqual(HashWithTypes(from), HashWithTypes(to), $"{change}: the body does not reach Weight, but its code hash changed.");
+    }
+
+    // ---- 코드 해시: 본문이 이름 없이 부르는 사용자의 코드 ----
+
+    /// <summary>다른 생성기가 쓴 형식.</summary>
+    const string Quote = "namespace Shop.Tests;\n\npublic sealed class Quote\n{\n    public static Quote Latest() => new();\n}\n";
+
+    /// <summary>불린 멤버가 남기는 표시. 이 문장을 지우는 것이 그 멤버를 약하게 고치는 것이다.</summary>
+    const string Mark = "Calls.Seen++;";
+
+    /// <summary>형식을 모르는 값 a. 본문에는 그 형식의 이름이 없다.</summary>
+    const string Least = "var a = Limits.Least();\n";
+
+    const string Conversion = "public static implicit operator Limit(int max) { Calls.Seen++; return new(max); }";
+
+    /// <summary>기다리는 문장 하나를 본문 안의 로컬 함수에서 하고, 끝나기를 기다린다.</summary>
+    static string Waiting(string statement) => "async Task Wait() { " + statement + " }\nWait().GetAwaiter().GetResult();";
+
+    /// <summary>
+    /// 사용자의 형식 Money와 Limit. 본문이 이름 없이 부르는 멤버를 <paramref name="members"/>, <paramref name="limitMembers"/>, <paramref name="others"/>에 적는다. 그 멤버는 불리면
+    /// <see cref="Mark"/>를 남긴다.
+    /// </summary>
+    static string Callable(string members = "", string bases = "", string limitMembers = "", string others = "") => $$"""
+        using System.Collections.Generic;
+        using System.Runtime.CompilerServices;
+
+        public static class Calls
+        {
+            public static int Seen;
+        }
+
+        public sealed class Money{{bases}}
+        {
+            public int Cents { get; set; }
+
+            {{members}}
+        }
+
+        public sealed class Limit(int max)
+        {
+            public readonly int Max = max;
+
+            {{limitMembers}}
+        }
+
+        {{others}}
+        """;
+
+    /// <summary>
+    /// P의 코드 해시와, P를 돌렸을 때 본문이 던진 예외의 글. 본문은 <paramref name="use"/>를 하고, 불린 멤버가 남긴 표시가 없으면 "not called"를, 있으면 "always"를 던진다. 표시만 보고
+    /// 답하므로 형식을 모르는 값을 이름 없이 쓰는 자리는 <paramref name="use"/>의 하나뿐이다. <paramref name="generated"/>는 이 표본에만 더하는 생성된 코드다.
+    /// </summary>
+    static (string Hash, string? Thrown) HashAndRun(bool helper, string use, string declarations, string generated)
+    {
+        var body = "Calls.Seen = 0;\n" + use + "\nif (Calls.Seen == 0) throw new InvalidOperationException(\"not called\");";
+        var files = MoneyFiles(helper, body, ("/repo/tests/Money.cs", declarations));
+        using var sample = Sample.Compile(files, generators: [.. Sdk.Value, OtherGenerators.Adding(("Limits.g.cs", Limits), ("Quote.g.cs", Quote), ("Made.g.cs", "namespace Shop.Tests;\n\n" + generated))]).Load();
+        return (RegisteredHash(sample), sample.Failure().InnerException?.Message);
+    }
+
+    /// <summary>
+    /// 고친 뒤에 본문의 답이 "always"에서 <paramref name="weakened"/>로 달라졌으면 해시도 달라야 한다. 답을 먼저 보므로, 본문이 닿지 않는 것을 고친 표본은 전제에서 떨어진다.
+    /// </summary>
+    static void AssertHashFollows(string change, (string Hash, string? Thrown) before, (string Hash, string? Thrown) after, string weakened)
+    {
+        Assert.AreEqual("always", before.Thrown, $"Precondition: the body calls the code that is about to change. {change}");
+        Assert.AreEqual(weakened, after.Thrown, $"Precondition: the answer of the body shows the change. {change}");
+        Assert.AreNotEqual(before.Hash, after.Hash, $"{change}: the body means something else, but its code hash is the same.");
+    }
+
+    /// <summary>마지막 칸은 그 줄만 쓰는 생성된 코드이고, 없는 줄에는 빈 글을 채운다.</summary>
+    public static IEnumerable<object[]> UserCodeCalledWithoutItsName() =>
+        ((bool[])[false, true]).SelectMany(helper => (object[][])
+        [
+            ["foreach: GetEnumerator", helper, Least + "foreach (var coin in a) { }", Callable("public IEnumerator<int> GetEnumerator() { Calls.Seen++; yield break; }")],
+            ["foreach: MoveNext of the enumerator", helper, Least + "foreach (var coin in a) { }",
+                Callable("public Coins GetEnumerator() => new();", others: "public sealed class Coins { public int Current => 0; public bool MoveNext() { Calls.Seen++; return false; } }")],
+            ["await foreach: GetAsyncEnumerator", helper, Least + Waiting("await foreach (var coin in a) { }"),
+                Callable("public async IAsyncEnumerator<int> GetAsyncEnumerator() { Calls.Seen++; await Task.CompletedTask; yield break; }")],
+            ["await: GetAwaiter", helper, Least + Waiting("await a;"), Callable("public TaskAwaiter GetAwaiter() { Calls.Seen++; return Task.CompletedTask.GetAwaiter(); }")],
+            ["await: GetResult of the awaiter", helper, Least + Waiting("await a;"),
+                Callable("public Paid GetAwaiter() => new();", others: "public sealed class Paid : INotifyCompletion\n{\n    public bool IsCompleted => true;\n"
+                    + "    public void OnCompleted(Action continuation) => continuation();\n    public void GetResult() { Calls.Seen++; }\n}")],
+            ["using statement: Dispose", helper, Least + "using (a) { }", Callable("public void Dispose() { Calls.Seen++; }", bases: " : IDisposable")],
+            ["using declaration: Dispose", helper, "{\n    using var a = Limits.Least();\n}", Callable("public void Dispose() { Calls.Seen++; }", bases: " : IDisposable")],
+            ["await using: DisposeAsync", helper, Least + Waiting("await using (a) { }"),
+                Callable("public ValueTask DisposeAsync() { Calls.Seen++; return default; }", bases: " : IAsyncDisposable")],
+            ["deconstruction: an extension Deconstruct", helper, Least + "var (x, y) = a;",
+                Callable(others: "public static class Parts\n{\n    public static void Deconstruct(this Money money, out int x, out int y) { Calls.Seen++; x = 1; y = 2; }\n}")],
+            ["positional pattern: Deconstruct", helper, Least + "var same = a is (1, 2);", Callable("public void Deconstruct(out int x, out int y) { Calls.Seen++; x = 1; y = 2; }")],
+            ["string interpolation: ToString", helper, Least + "var text = $\"{a}\";", Callable("public override string ToString() { Calls.Seen++; return \"\"; }")],
+            ["list pattern: the indexer", helper, Least + "var first = a is [1, ..];",
+                Callable("public int Length => 1;\n    public int this[int index] { get { Calls.Seen++; return 1; } }")],
+            ["list pattern: Length", helper, Least + "var first = a is [1, ..];",
+                Callable("public int Length { get { Calls.Seen++; return 1; } }\n    public int this[int index] => 1;")],
+            ["conditional access: a?[0]", helper, Least + "var first = a?[0];", Callable("public int this[int index] { get { Calls.Seen++; return 1; } }")],
+            ["argument of a generated method: the conversion of 5", helper, "var over = Limits.IsOver(5, 7);", Callable(limitMembers: Conversion)],
+            ["argument of a generated method beside a value of unknown type: the conversion of 5", helper, Least + "var over = Limits.IsOver(5, a.Cents);", Callable(limitMembers: Conversion)],
+            ["operator + on the result of a helper that takes a generated type", helper, "Money money = Limits.Least();\nvar sum = Money.Price(Quote.Latest()) + money;",
+                Callable("public static Money Price(Quote quote) => Limits.Least();\n    public static Money operator +(Money a, Money b) { Calls.Seen++; return a; }")],
+            ["argument of a generated method: Create of the builder of [1, 2]", helper, "var sum = Made.Sum([1, 2]);",
+                Callable(others: "[CollectionBuilder(typeof(BagBuilder), \"Create\")]\npublic sealed class Bag\n{\n    public IEnumerator<int> GetEnumerator() { yield break; }\n}\n\n"
+                    + "public static class BagBuilder\n{\n    public static Bag Create(ReadOnlySpan<int> values) { Calls.Seen++; return new(); }\n}"),
+                "internal static class Made\n{\n    public static int Sum(Bag bag)\n    {\n        var sum = 0;\n        foreach (var one in bag) sum += one;\n        return sum;\n    }\n}\n"],
+            ["collection initializer of a generated type: an extension Add", helper, "var box = new Box { 5 };",
+                Callable(others: "public static class Boxes\n{\n    public static void Add(this Box box, int item) { Calls.Seen++; }\n}"),
+                "public sealed class Box : System.Collections.IEnumerable\n{\n    public System.Collections.IEnumerator GetEnumerator() => System.Array.Empty<int>().GetEnumerator();\n}\n"],
+        ]).Select(row => row.Length == 4 ? [.. row, ""] : row);
+
+    /// <summary>
+    /// 이름이 없는 자리(foreach, await, using, 분해, 문자열 보간, 목록 패턴, a?[0], 컬렉션 초기화, 생성된 메서드에 넘길 때의 변환과 컬렉션 식)도 사용자의 코드를 부른다.
+    /// 생성기가 그 자리를 풀지 못해 해시에서 빠뜨리면 그 코드를 약하게 고쳐도 옛 red 기록이 남는다. 형식을 적어도 이런 자리는 해시에 들지 않으므로 앞의 전제를 쓰지 못한다.
+    /// 그래서 표본을 돌려, 고친 코드가 정말 그 자리에서 불리는지 본다.
+    /// </summary>
+    [TestMethod]
+    [DynamicData(nameof(UserCodeCalledWithoutItsName))]
+    public void Changing_user_code_that_the_body_calls_without_its_name_changes_the_code_hash(string place, bool helper, string use, string declarations, string generated) =>
+        AssertHashFollows(place, HashAndRun(helper, use, declarations, generated), HashAndRun(helper, use, declarations.Replace(Mark, "", StringComparison.Ordinal), generated), "not called");
+
+    /// <summary>생성된 메서드가 사용자의 보간 처리기를 받으면, 넘긴 보간 문자열의 값마다 컴파일러가 그 처리기의 AppendFormatted를 부른다.</summary>
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void Changing_the_interpolated_string_handler_that_a_generated_method_takes_changes_the_code_hash(bool helper)
+    {
+        (string Hash, string? Thrown) With(string append) => HashAndRun(helper, "Made.Log($\"{1}\");", Callable(others: $$"""
+            [InterpolatedStringHandler]
+            public ref struct Line
+            {
+                public Line(int literalLength, int formattedCount) { }
+
+                public void AppendFormatted(int value) { {{append}} }
+            }
+            """), "internal static class Made\n{\n    public static void Log(Line line) { }\n}\n");
+
+        AssertHashFollows("argument of a generated method: AppendFormatted of the handler of $\"{1}\"", With(Mark), With(""), "not called");
+    }
+
+    /// <summary>
+    /// 본문이 닿지 않는 형식. 이름 없이 불릴 수 있는 멤버를 종류마다 하나씩 가진다. int에서 오는 암시적 변환만 표시가 없고, 표시가 있는 생성자에도 닿지 않는다. back.Cents가 Crate라면
+    /// Assert.AreEqual에 넘길 때 컴파일러가 그 변환을 부르는데, 생성기는 Crate가 아니라고 말할 수 없으므로 그것을 고치면 해시가 바뀌는 것이 맞다.
+    /// </summary>
+    const string Unreached = """
+        using System.Collections.Generic;
+        using System.Runtime.CompilerServices;
+
+        public static class Calls
+        {
+            public static int Seen;
+        }
+
+        public sealed class Crate : IDisposable, IAsyncDisposable
+        {
+            public Crate(int size) { Calls.Seen++; }
+
+            public int Length { get { Calls.Seen++; return 1; } }
+            public int this[int index] { get { Calls.Seen++; return 1; } }
+
+            public static Crate operator +(Crate a, Crate b) { Calls.Seen++; return a; }
+            public static Crate operator -(Crate a) { Calls.Seen++; return a; }
+            public static Crate operator ++(Crate a) { Calls.Seen++; return a; }
+            public static bool operator ==(Crate a, Crate b) { Calls.Seen++; return true; }
+            public static bool operator !=(Crate a, Crate b) { Calls.Seen++; return false; }
+            public static implicit operator Crate(int size) => null!;
+            public static explicit operator int(Crate a) { Calls.Seen++; return 1; }
+
+            public IEnumerator<int> GetEnumerator() { Calls.Seen++; yield break; }
+            public async IAsyncEnumerator<int> GetAsyncEnumerator() { Calls.Seen++; await Task.CompletedTask; yield break; }
+            public TaskAwaiter GetAwaiter() { Calls.Seen++; return Task.CompletedTask.GetAwaiter(); }
+            public void Deconstruct(out int x, out int y) { Calls.Seen++; x = 1; y = 2; }
+            public void Dispose() { Calls.Seen++; }
+            public ValueTask DisposeAsync() { Calls.Seen++; return default; }
+            public override string ToString() { Calls.Seen++; return ""; }
+            public override bool Equals(object? other) { Calls.Seen++; return true; }
+            public override int GetHashCode() { Calls.Seen++; return 1; }
+        }
+        """;
+
+    /// <summary>형식을 아는 값 order와 모르는 값 back.</summary>
+    const string OrderAndBack = "Money order = new() { Cents = 1 };\nvar back = JsonSerializer.Deserialize(\"{\\\"Cents\\\":1}\", MoneyJson.Default.Money);\n";
+
+    /// <summary>
+    /// 형식을 모르는 값을 옮기거나(변수에 담기, 라이브러리 메서드에 넘기기) 이름으로만 쓰는 본문은, 암시적 변환 말고는 이름 없이 부르는 사용자의 코드가 없다. 값을 되읽어 견주는 흔한 property가
+    /// 이 꼴이므로, 닿지 않는 형식을 고칠 때마다 red 기록이 무효가 되면 안 된다.
+    /// </summary>
+    [TestMethod]
+    [DataRow("moved", false, "Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreEqual(order, back);")]
+    [DataRow("moved", true, "Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreEqual(order, back);")]
+    [DataRow("used by name", false, "Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreEqual(order.Cents, back.Cents);")]
+    [DataRow("used by name", true, "Microsoft.VisualStudio.TestTools.UnitTesting.Assert.AreEqual(order.Cents, back.Cents);")]
+    public void Change_of_an_unreached_type_keeps_the_code_hash_when_a_value_of_unknown_type_is_only_moved_or_named(string how, bool helper, string use)
+    {
+        string HashWith(string unreached) => MoneyHash(MoneyFiles(helper, OrderAndBack + use, ("/repo/tests/Money.cs", Money()), ("/repo/tests/Crate.cs", unreached)));
+
+        Assert.AreEqual(HashWith(Unreached), HashWith(Unreached.Replace(Mark, "", StringComparison.Ordinal)), $"{how}: the body does not reach Crate, but its code hash changed.");
+    }
+
+    // ---- 코드 해시: 도구가 obj/에 쓴 파일 ----
+
+    /// <summary>a + b가 3이 아니면 "not 3"을, 맞으면 끝까지 가서 "always"를 던지는 본문. a와 b의 형식은 생성기가 모른다.</summary>
+    const string Adds = Values + "if ((a + b).Cents != 3) throw new InvalidOperationException(\"not 3\");";
+
+    /// <summary>
+    /// <paramref name="files"/> 옆에 <paramref name="text"/>를 적힌 그대로 둔 표본에서, P의 코드 해시와 본문이 던진 예외의 글. <see cref="Sample.Parse"/>를 거치면 파일마다 앞에 using이 붙어,
+    /// 머리말이 맨 앞에 오지 못하고 global using도 쓸 수 없다.
+    /// </summary>
+    static (string Hash, string? Thrown) HashAndRunAsWritten(IEnumerable<(string Path, string Source)> files, string path, string text)
+    {
+        var compilation = Sample.Compilation(files).AddSyntaxTrees(CSharpSyntaxTree.ParseText(text, Sample.ParseOptions, path, Encoding.UTF8));
+        using var sample = Sample.Run(Sample.Driver().AddGenerators([.. Sdk.Value, OtherGenerators.Adding(Limits)]), compilation).Build.Load();
+        return (RegisteredHash(sample), sample.Failure().InnerException?.Message);
+    }
+
+    /// <summary>xUnit v3가 쓰는 진입점의 모양. 네임스페이스를 프로젝트의 전체 경로에서 정하므로 컴퓨터마다 다르다.</summary>
+    static string EntryPoint(string name) => $$"""
+        // <auto-generated> This file was written by a test framework. </auto-generated>
+
+        namespace {{name}}
+        {
+            internal class XunitAutoGeneratedEntryPoint
+            {
+                public static int Main(string[] args) => args.Length;
+            }
+        }
+        """;
+
+    /// <summary>버전 도구가 쓰는 파일의 모양. 커밋 해시가 상수에 들어 있다.</summary>
+    static string ThisAssembly(string commit) => $$"""
+        // <auto-generated/>
+
+        internal static class ThisAssembly
+        {
+            internal const string GitCommitId = "{{commit}}";
+        }
+        """;
+
+    public static IEnumerable<object[]> NamesThatToolsWrite() =>
+        ((bool[])[false, true]).SelectMany(helper => (object[][])
+        [
+            ["namespace of the xUnit v3 entry point", helper, "/repo/tests/obj/Debug/net11.0/XunitAutoGeneratedEntryPoint.cs", EntryPoint("X_uuBwC04Pa"), EntryPoint("X_8KOVqUjmT")],
+            ["namespace of the xUnit v3 entry point under a Windows path", helper, @"C:\repo\tests\obj\Debug\net11.0\XunitAutoGeneratedEntryPoint.cs", EntryPoint("X_uuBwC04Pa"), EntryPoint("X_8KOVqUjmT")],
+            ["commit in a constant of the version tool", helper, "/repo/tests/obj/Debug/net11.0/ThisAssembly.g.cs",
+                ThisAssembly("0a1b2c3d4e5f60718293a4b5c6d7e8f901234567"), ThisAssembly("fedcba9876543210fedcba9876543210fedcba98")],
+        ]);
+
+    /// <summary>
+    /// 도구가 빌드할 때 obj/에 쓰는 파일에는 컴퓨터나 커밋마다 다른 이름이 있다. 형식을 몰라 넓게 덮을 때 그것이 들면, 아무도 고치지 않은 property의 red 기록이 다른 컴퓨터에서 무효가 된다.
+    /// </summary>
+    [TestMethod]
+    [DynamicData(nameof(NamesThatToolsWrite))]
+    public void Name_that_a_tool_writes_into_obj_does_not_change_the_code_hash_of_a_body_with_values_of_unknown_type(string name, bool helper, string path, string here, string there)
+    {
+        string HashWith(string text) => HashAndRunAsWritten(MoneyFiles(helper, EveryUse + PassesLimit, Declarations(Weight())), path, text).Hash;
+
+        Assert.AreEqual(HashWith(here), HashWith(there), $"Only the {name} changed.");
+    }
+
+    /// <summary>
+    /// obj/의 파일이어도 using은 덮는다. SDK는 프로젝트 파일의 Using을 GlobalUsings.g.cs에 적고, 본문이 이름 없이 부르는 확장 연산자와 확장 메서드가 어디서 오는지를 그것이 정한다.
+    /// </summary>
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void Changing_a_global_using_in_obj_changes_the_code_hash_of_a_body_with_values_of_unknown_type(bool helper)
+    {
+        static (string Path, string Source) Sums(string space, string plus) => ($"/repo/tests/{space}.cs", $$"""
+            using Shop.Tests;
+
+            namespace {{space}};
+
+            public static class Sums
+            {
+                extension(Money)
+                {
+                    public static Money operator +(Money a, Money b) => {{plus}};
+                }
+            }
+            """);
+        (string Path, string Source)[] files = [.. MoneyFiles(helper, Adds, ("/repo/tests/Money.cs", Money())), Sums("Shop.Exact", "new() { Cents = a.Cents + b.Cents }"), Sums("Shop.Rough", "a")];
+        (string Hash, string? Thrown) With(string space) =>
+            HashAndRunAsWritten(files, "/repo/tests/obj/Debug/net11.0/Shop.Tests.GlobalUsings.g.cs", $"// <auto-generated/>\nglobal using System;\nglobal using {space};\n");
+
+        AssertHashFollows("global using of the extension operator +", With("Shop.Exact"), With("Shop.Rough"), "not 3");
+    }
+
+    /// <summary>
+    /// 생성되었다는 머리말은 사용자도 손으로 단다. 머리말만 보고 obj/ 밖의 파일을 빼면, 그 파일의 연산자를 약하게 고쳐도 옛 red 기록이 남는다.
+    /// </summary>
+    [TestMethod]
+    [DataRow("/repo/tests/Money.cs", false)]
+    [DataRow("/repo/tests/Money.cs", true)]
+    [DataRow("/repo/tests/objects/Money.cs", false)]
+    [DataRow("/repo/tests/objects/Money.cs", true)]
+    public void Changing_an_operator_in_a_file_outside_obj_changes_the_code_hash_even_if_the_file_is_marked_as_generated(string path, bool helper)
+    {
+        (string Hash, string? Thrown) With(string plus) => HashAndRunAsWritten(MoneyFiles(helper, Adds), path, "// <auto-generated/>\n\nnamespace Shop.Tests;\n\n" + Money(Plus + plus));
+
+        AssertHashFollows($"operator + in {path}", With("new() { Cents = a.Cents + b.Cents };"), With("a;"), "not 3");
     }
 }

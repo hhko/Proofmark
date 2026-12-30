@@ -47,7 +47,7 @@ public sealed class GeneratedMemberProjectTests
     [DataRow("nunit")]
     [DataRow("tunit")]
     [Timeout(1_200_000, CooperativeCancellation = true)]
-    public void Properties_using_generated_members_are_proven_in_a_real_project(string framework)
+    public void Properties_using_generated_members_run_under_their_ids_in_a_real_project(string framework)
     {
         var root = Directory.CreateTempSubdirectory("proofmark-generated-" + framework + "-");
         try
@@ -79,6 +79,97 @@ public sealed class GeneratedMemberProjectTests
         finally
         {
             Delete(root);
+        }
+    }
+
+    /// <summary>
+    /// 테스트 쪽 연산자를 약하게 고친 property는 옛 red 기록으로 증명되지 않는다. 값의 형식을 JSON 생성기의 멤버가 정하면 Proofmark 생성기는
+    /// 그 값에 쓴 연산자가 어느 것인지 모른다. 그것이 코드 해시에서 빠지면, 제품과 연산자를 함께 틀리게 고친 뒤에도 통과와 옛 기록만 보고
+    /// 증명되었다고 한다. 제품만 고친 실행에서는 처음부터 다시 빌드해도 옛 기록으로 증명되므로, 해시가 빌드마다 달라서 증명 아님이 된 것이 아니다.
+    /// 아무도 고치지 않은 Zero는 연산자를 고친 실행에서도 증명되므로, 기록을 잃어서 증명 아님이 된 것도 아니다.
+    /// 커밋한 red 기록으로 판정하는 동안의 테스트다. 판정이 그 기록을 보지 않게 되면(#226) 기대를 다시 정한다. 프레임워크와 무관해 MSTest로만
+    /// 본다. dotnet test가 세 번 돈다.
+    /// </summary>
+    [TestMethod]
+    [Timeout(900_000, CooperativeCancellation = true)]
+    public void Property_whose_test_operator_was_weakened_is_not_proven_by_its_old_red()
+    {
+        const string Sum = "Shop.Tests.Sum";
+        const string Zero = "Shop.Tests.Zero";
+        var root = Directory.CreateTempSubdirectory("proofmark-weakened-");
+        try
+        {
+            var tests = TestCommandTests.Repository.Create(root.FullName);
+            var product = Path.Combine(root.FullName, "src", "Shop", "Order.cs");
+            var money = Path.Combine(tests, "Money.cs");
+            File.WriteAllText(money, """
+                using System.Text.Json.Serialization;
+
+                namespace Shop.Tests;
+
+                public readonly record struct Money(int Cents)
+                {
+                    public static Money operator +(Money a, Money b) => new(a.Cents + b.Cents);
+                }
+
+                [JsonSerializable(typeof(Money))]
+                internal partial class MoneyJson : JsonSerializerContext;
+                """);
+            File.WriteAllText(Path.Combine(tests, "OrderProperties.cs"), $$"""
+                using System.Text.Json;
+                using Microsoft.VisualStudio.TestTools.UnitTesting;
+                using Proofmark;
+                using Shop;
+
+                namespace Shop.Tests;
+
+                [TestClass]
+                public sealed class OrderProperties
+                {
+                    [TestMethod, Proposition(Id = "{{Sum}}")]
+                    public void Sum_adds_both() => Prop.Check(d =>
+                    {
+                        var a = JsonSerializer.Deserialize("{\"Cents\":" + d.Draw(Gen.Int(1, 100)) + "}", MoneyJson.Default.Money);
+                        var b = JsonSerializer.Deserialize("{\"Cents\":" + d.Draw(Gen.Int(1, 100)) + "}", MoneyJson.Default.Money);
+                        Assert.AreEqual((a + b).Cents, Order.Add(a.Cents, b.Cents));
+                    });
+
+                    [TestMethod, Proposition(Id = "{{Zero}}")]
+                    public void Adding_zero_keeps_the_value() => Prop.Check(d =>
+                    {
+                        var a = d.Draw(Gen.Int(1, 100));
+                        Assert.AreEqual(a, Order.Add(a, 0));
+                    });
+                }
+                """);
+            var red = RunCli("test", "--record", "--", "--project", tests, "-p:Stub=true");
+            Assert.AreEqual(1, red.ExitCode, red.Stdout + red.Stderr);
+            Assert.HasCount(2, Directory.GetFiles(Path.Combine(tests, ".proofmark", "red")), "Precondition: both reds are recorded.\n" + red.Stderr);
+
+            // 다른 컴퓨터에서 처음 빌드하는 것처럼 obj/를 지운다. 제품만 바뀌면 MSBuild가 테스트 프로젝트를 다시 컴파일하지 않을 수 있고, 그러면 앞에서 정한 해시를 그대로 쓴다.
+            Delete(new DirectoryInfo(Path.Combine(tests, "obj")));
+            var fixedProduct = RunCli("test", "--", "--project", tests);
+
+            Assert.AreEqual(Proven, fixedProduct.Verdict(Sum), "Only the product changed since the red, so the red still proves the property.\n" + fixedProduct.Stdout + fixedProduct.Stderr);
+
+            Edit(product, "=> a + b;", "=> a;");
+            Edit(money, "=> new(a.Cents + b.Cents);", "=> a;");
+            var run = RunCli("test", "--", "--project", tests);
+
+            Assert.AreEqual(Proven, run.Verdict(Zero), "Precondition: the record of a property that nobody edited still counts.\n" + run.Stdout + run.Stderr);
+            Assert.AreEqual(NotProven, run.Verdict(Sum), "The product is wrong and the property passes only because its operator + was weakened, so its old red must not prove it.\n" + run.Stdout + run.Stderr);
+            Assert.AreEqual(2, run.ExitCode, run.Stderr);
+        }
+        finally
+        {
+            Delete(root);
+        }
+
+        static void Edit(string path, string from, string to)
+        {
+            var text = File.ReadAllText(path);
+            Assert.Contains(from, text, path);
+            File.WriteAllText(path, text.Replace(from, to, StringComparison.Ordinal));
         }
     }
 

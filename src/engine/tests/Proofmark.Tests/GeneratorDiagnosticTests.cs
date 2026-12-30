@@ -461,7 +461,7 @@ public sealed partial class GeneratorDiagnosticTests
             (string[])[Props("[Proposition]\n    public void P() { dynamic Check = (Action<int>)(x => { }); Action run = () => Check(3); run(); }")]],
     ];
 
-    /// <summary>#205: 까닭은 하나이고, 메시지가 그 property의 ID를 댄다. PMG013은 까닭도 댄다(초안 밖 가정).</summary>
+    /// <summary>#205: 까닭은 하나이고, 메시지가 그 property의 ID를 댄다. PMG013은 까닭도 대고, Prop.CheckAsync를 부르는 property에는 그 이름을 댄다(초안 밖 가정).</summary>
     [TestMethod]
     [DynamicData(nameof(LateBoundCalls))]
     public void Call_bound_at_run_time_fails_the_build_with_its_one_reason(string call, string rule, string id, string[] sources)
@@ -477,6 +477,7 @@ public sealed partial class GeneratorDiagnosticTests
         var message = found.GetMessage(CultureInfo.InvariantCulture);
         Assert.Contains(id, message, all);
         if (rule == Unregisterable) Assert.Contains("dynamic", message, all);
+        if (rule == Unregisterable && sources.Any(s => s.Contains("Prop.CheckAsync(", StringComparison.Ordinal))) Assert.Contains("Prop.CheckAsync", message, "Name the call that the property makes. " + all);
     }
 
     /// <summary>
