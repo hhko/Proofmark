@@ -1,0 +1,37 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 666,
+  "date": "2026-12-30",
+  "milestone": "0.1.0",
+  "title": "아직 다루지 않는 property는 남은 작업(2)으로 알린다",
+  "question": "파일, DB, 서버, 웹을 쓰는 property가 있으면 `proofmark test`는 무엇으로 끝나야 할까?",
+  "decision": "종료 코드 2(남은 작업)로 끝난다. 실패(1)나 통과(0)로 바꾸지 않는다. 리포트는 \"이 판이 아직 다루지 않는다\"는 까닭을 틀린 코드를 거부하지 못한 property와 나눠 보이고, README에 이 범위와 CI에서 2를 다루는 법을 적는다.",
+  "by": "delegated",
+  "byNote": "메인테이너가 메모를 전했다. 메인 에이전트가 정했다.",
+  "topic": "증거와 판정",
+  "related": [
+    507,
+    663
+  ],
+  "background": "걸어 다니는 골격이 계산만 하는 property로 좁아져, 맞게 쓴 DB property도 뒤의 두 마일스톤까지 증명되지 않는다.",
+  "reason": "0은 증명하지 않은 것을 증명된 것으로 보이게 하고, 1은 틀린 것이 없는데 틀렸다고 말한다. 2는 지금도 증명되지 않은 property가 있을 때의 코드다.",
+  "options": [
+    {
+      "text": "2로 끝내고 까닭을 나눈다",
+      "chosen": true
+    },
+    {
+      "text": "0으로 끝내고 경고만 한다",
+      "chosen": false,
+      "why": "증명되지 않은 것이 통과로 보인다"
+    },
+    {
+      "text": "1로 끝낸다",
+      "chosen": false,
+      "why": "사용자의 테스트가 틀린 것으로 보인다"
+    }
+  ],
+  "issues": [
+    45
+  ]
+}

@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 출시와 패키지
 
-결정 33개입니다. [색인으로](README.md)
+결정 35개입니다. [색인으로](README.md)
 
 <a name="q5"></a>
 ## Q5. 패키지 라이선스로 Apache-2.0 선택
@@ -319,6 +319,7 @@
 
 **관계**
 
+- 이 결정을 참고한 것: [Q667](#q667)
 - 이슈와 PR: [PR #26](https://github.com/hhko/Proofmark/pull/26)
 - ADR: [`ADR 0021`](../../ssot/adr/0021-release-publishing.md)
 
@@ -823,5 +824,64 @@
 - 이슈와 PR: [#186](https://github.com/hhko/Proofmark/issues/186)
 - ADR: [`ADR 0008`](../../ssot/adr/0008-item-identifiers.md), [`ADR 0021`](../../ssot/adr/0021-release-publishing.md)
 - 인용한 파일: [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`ssot/adr/0021-release-publishing.md`](../../ssot/adr/0021-release-publishing.md), [`tools/RepoTools.Tests/RuleTests.cs`](../../tools/RepoTools.Tests/RuleTests.cs)
+
+[색인으로](README.md)
+
+<a name="q664"></a>
+## Q664. 나눈 마일스톤의 번호는 0.1.1과 0.1.2다
+
+`지금 유효` · 2026-12-30 · 0.1.0 · 위임받아 에이전트가 정함(메인테이너가 번호를 물었다. 메인 에이전트가 정했다.)
+
+**질문:** 셋으로 나눈 마일스톤에 어떤 번호를 줄까?
+
+**결정:** 계산만 하는 테스트는 0.1.0, 파일과 DB는 0.1.1, 서버와 웹은 0.1.2다. 0.2.0부터의 번호는 그대로 둔다.
+
+**이유:** 세 출시는 같은 증명의 길을 넓힌다. 뒤의 번호를 밀지 않으므로 기준과 이슈의 번호가 낡지 않는다.
+
+**배경:** 마일스톤 하나가 출시 하나이고, 번호는 세 자리다.
+
+**검토한 안**
+
+- **택함:** 0.1.1과 0.1.2
+- **버림:** 0.2.0과 0.3.0에 끼운다
+  - 이유: 뒤의 마일스톤과 기준의 번호를 모두 바꿔야 한다
+- **버림:** 0.2.0에 합친다
+  - 이유: 독립 PBT의 목표와 섞인다
+
+**관계**
+
+- 참고한 결정: [Q663](evidence.md#q663)
+- 이 결정을 참고한 것: [Q667](#q667)
+- 이슈와 PR: [#45](https://github.com/hhko/Proofmark/issues/45)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q667"></a>
+## Q667. 번호의 세 자리는 사용자에게 바뀌는 것으로 고른다
+
+`지금 유효` · 2026-12-30 · 0.1.0 · 위임받아 에이전트가 정함(메인테이너가 세 자리의 원칙을 정하자고 했다. 내용은 메인 에이전트가 정했다.)
+
+**질문:** 마일스톤을 만들거나 나눌 때 어느 자리를 올려야 할까?
+
+**결정:** 사용자의 코드를 고쳐야 하면 major, 새 목표를 이루면 minor, 목표가 그대로이고 코드를 고치지 않아도 되면 patch를 올린다. v1.0.0 전에는 코드를 고쳐야 하는 변경은 minor에서 내고, 같은 목표를 더 넓은 범위에 적용하는 것은 patch에서 낸다. 급한 버그 수정은 다음 patch 번호를 쓰고, 그 번호를 계획한 마일스톤을 하나씩 뒤로 민다.
+
+**이유:** v1.0.0부터는 SemVer를 그대로 따른다. 그 전에는 SemVer가 자리의 뜻을 정하지 않으므로, 사용자가 번호만 보고 코드를 고칠 일이 있는지 알게 한다.
+
+**배경:** 번호가 세 자리라는 것만 정해져 있어 나눈 마일스톤의 번호를 고를 근거가 없었다. 0.1.1은 출시 뒤 버그 수정의 예이기도 했다.
+
+**검토한 안**
+
+- **택함:** 사용자에게 바뀌는 것으로 고른다
+- **버림:** 기능이 늘면 늘 minor를 올린다
+  - 이유: 같은 목표를 나눌 때마다 뒤의 마일스톤 번호가 모두 밀린다
+- **버림:** 급한 수정에 네 번째 자리를 쓴다
+  - 이유: 도구와 SemVer가 세 자리만 받는다
+
+**관계**
+
+- 참고한 결정: [Q281](#q281), [Q664](#q664)
+- 이슈와 PR: [#340](https://github.com/hhko/Proofmark/issues/340)
+- 인용한 파일: [`docs/how-we-work.md`](../../docs/how-we-work.md)
 
 [색인으로](README.md)

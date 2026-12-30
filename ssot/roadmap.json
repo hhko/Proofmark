@@ -78,6 +78,40 @@
       }
     },
     {
+      "id": "0.1.1",
+      "name": "파일과 DB의 증명",
+      "title": "File and database proofs",
+      "goal": "파일과 DB를 쓰는 property도 증명된다. 틀린 코드는 사용자의 파일과 DB를 바꾸지 않는다",
+      "promises": [
+        "red-first"
+      ],
+      "customers": [
+        "pair"
+      ],
+      "tutorial": {
+        "id": "proof-with-files",
+        "title": "파일과 DB를 쓰는 요구사항",
+        "summary": "SQLite에 주문을 저장하는 요구사항을 property로 잇고, 틀린 코드가 진짜 파일을 건드리지 않은 채 거부되는 것을 리포트에서 본다"
+      }
+    },
+    {
+      "id": "0.1.2",
+      "name": "서버와 웹의 증명",
+      "title": "Server and web proofs",
+      "goal": "서버와 웹 앱을 쓰는 property도 증명된다. 틀린 코드는 바깥 서버에 닿지 않는다",
+      "promises": [
+        "red-first"
+      ],
+      "customers": [
+        "pair"
+      ],
+      "tutorial": {
+        "id": "proof-with-server",
+        "title": "웹 앱의 요구사항",
+        "summary": "주문 API의 요구사항을 테스트 안에서 띄운 서버로 확인하고, 틀린 코드가 다른 서버에 닿지 않은 채 거부되는 것을 리포트에서 본다"
+      }
+    },
+    {
       "id": "0.2.0",
       "name": "독립 PBT",
       "title": "Standalone PBT",
