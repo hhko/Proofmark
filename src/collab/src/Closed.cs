@@ -62,17 +62,19 @@ internal static class Closed
         "TUnit.Assertions" or "xunit.v3.assert" or "xunit.assert" => true,
         "nunit.framework" or "nunit.framework.legacy" => space switch
         {
-            // Attribute는 사용자의 특성을 만들고, Exist와 나머지는 디스크를 본다.
-            "NUnit.Framework.Constraints" => called is not ("get_Exist" or "Attribute") && !DiskConstraints.Any(name => outer.StartsWith(name, StringComparison.Ordinal)),
+            "NUnit.Framework.Constraints" => !NUnitOutside.Contains(called) && !OutsideConstraints.Any(name => outer.StartsWith(name, StringComparison.Ordinal)),
             // 우리 생성기가 사례마다 부르는 것(IsolateNUnit). 메모리 안의 문맥만 바꾼다.
             "NUnit.Framework.Internal" or "NUnit.Framework.Interfaces" => (outer, called) is ("TestExecutionContext", ".ctor" or "get_CurrentContext" or "get_CurrentResult" or "Dispose") or ("TestResult", "get_PendingFailures" or "get_AssertionResults") or ("AssertionResult", _),
-            _ => called is not ("get_Exist" or "Attribute") && NUnitAsserts.Contains(outer),
+            _ => !NUnitOutside.Contains(called) && NUnitAsserts.Contains(outer),
         },
         _ => outer.EndsWith("Assert", StringComparison.Ordinal) || outer.StartsWith("Assert", StringComparison.Ordinal),
     };
 
-    /// <summary>디스크를 보거나 사용자의 특성을 만드는 NUnit의 제약. 이름의 앞부분이다.</summary>
-    static readonly string[] DiskConstraints = ["File", "Directory", "Directories", "EmptyDirectory", "Attribute"];
+    /// <summary>디스크를 보거나(Exist), 사용자의 특성을 만들거나(Attribute), 값을 적었다가 다시 만드는(Serializable) NUnit의 멤버.</summary>
+    static readonly HashSet<string> NUnitOutside = ["get_Exist", "Attribute", "get_XmlSerializable", "get_BinarySerializable"];
+
+    /// <summary>그런 멤버가 만드는 제약. 이름의 앞부분이다.</summary>
+    static readonly string[] OutsideConstraints = ["File", "Directory", "Directories", "EmptyDirectory", "Attribute", "XmlSerializable", "BinarySerializable"];
 
     static readonly HashSet<string> NUnitAsserts = ["Is", "Has", "Does", "Contains", "Throws", "Assert", "Assume", "AssertionException", "MultipleAssertException", "ClassicAssert", "CollectionAssert", "StringAssert"];
 
@@ -177,6 +179,7 @@ internal static class Closed
     public static bool IsAllowed(MetadataReader reader, TypeReferenceHandle parent, string called)
     {
         var (space, outer, _, _) = Of(reader, parent);
+        if (Makes(space, outer, called, takesText: true)) return false;
         if (Members.TryGetValue(space + "." + outer, out var known)) return known.Contains(called);
         return Spaces.Any(s => space.StartsWith(s, StringComparison.Ordinal) && (space.Length == s.Length || space[s.Length] == '.')) || (Types.TryGetValue(space, out var types) && types.Any(t => t[^1] == '*' ? outer.StartsWith(t[..^1], StringComparison.Ordinal) : outer == t)) || (space == "System" && !Unknown.Contains(outer));
     }
@@ -197,6 +200,7 @@ internal static class Closed
 
     static bool Allows(MetadataReader reader, string space, string outer, string name, string called, MemberReference member)
     {
+        if (Makes(space, outer, called, TakesText(reader, member))) return false;
         if (Members.TryGetValue(space + "." + outer, out var known)) return known.Contains(called) || (known.Contains(called + "`1") && member.GetKind() == MemberReferenceKind.Method && reader.GetBlobBytes(member.Signature)[0] == 0x10);
         if (Spaces.Any(s => space.StartsWith(s, StringComparison.Ordinal) && (space.Length == s.Length || space[s.Length] == '.'))) return true;
         if (Types.TryGetValue(space, out var types)) return types.Any(t => t[^1] == '*' ? outer.StartsWith(t[..^1], StringComparison.Ordinal) : outer == t || outer.StartsWith(t + "`", StringComparison.Ordinal)) || (space == "System.IO" && outer is "StreamReader" or "StreamWriter" && !TakesText(reader, member));
@@ -205,6 +209,12 @@ internal static class Closed
         if (space == "System") return !Unknown.Contains(outer) || (outer is "Delegate" && called is "Combine" or "Remove" or "op_Equality" or "op_Inequality" or "Equals" or "get_Target");
         return false;
     }
+
+    /// <summary>
+    /// 허락한 네임스페이스에 있지만 사용자의 형식을 만드는 .NET의 멤버인가: 붙은 특성을 찾는 것은 그 생성자와 속성을 부르고, 이름을 받는 Create는 그 이름의 형식을 만든다. 부르는 쪽의 IL에는 그 형식이 없다.
+    /// </summary>
+    static bool Makes(string space, string outer, string called, bool takesText) =>
+        (space == "System" && outer == "Attribute" && called is "GetCustomAttribute" or "GetCustomAttributes" or "IsDefined") || (space == "System.Security.Cryptography" && called == "Create" && takesText);
 
     /// <summary>문자열을 받는가. 이름이나 경로를 주면 이 프로세스 밖의 것을 연다.</summary>
     static bool TakesText(MetadataReader reader, MemberReference member) => reader.GetBlobBytes(member.Signature).Contains((byte)0x0E);
