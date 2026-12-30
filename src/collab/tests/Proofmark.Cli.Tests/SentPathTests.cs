@@ -32,6 +32,7 @@ public sealed class SentPathTests
         using System.Threading.Tasks;
         using System.Xml;
         using System.Xml.Linq;
+        using System.Xml.Resolvers;
         using System.Xml.Schema;
         using Microsoft.Win32.SafeHandles;
 
@@ -199,6 +200,34 @@ public sealed class SentPathTests
                 validate(validator, info, new Uri(at).AbsoluteUri);
                 return info.SchemaElement?.Name ?? "none";
             }
+
+            // XML의 주소를 푸는 .NET의 객체를 물려받거나 감싸, .NET이 물은 주소를 .NET에 되맡기는 사용자의 형식.
+            sealed class Own : XmlUrlResolver { public override Uri ResolveUri(Uri? b, string? r) => base.ResolveUri(b, r); }
+            // 허락하는 폴더의 것만 연다.
+            sealed class OwnOpening(string within) : XmlUrlResolver
+            {
+                public override object? GetEntity(Uri address, string? role, Type? type) => base.GetEntity(Checked(address), role, type);
+                public override async Task<object> GetEntityAsync(Uri address, string? role, Type? type) { await Task.Yield(); return await base.GetEntityAsync(Checked(address), role, type); }
+                Uri Checked(Uri address) => address.LocalPath.StartsWith(within, StringComparison.Ordinal) ? address : throw new InvalidOperationException(address.LocalPath);
+            }
+
+            sealed class Wrapping(XmlResolver inner) : XmlResolver { public override object? GetEntity(Uri address, string? role, Type? type) => inner.GetEntity(address, role, type); }
+            public string DtdByOwnResolver() => Dtd(new Own());
+            public string DtdByOwnOpening() => Dtd(new OwnOpening(folder));
+            public string DtdByOwnOpeningLater() => Dtd(new OwnOpening(folder), isLater: true);
+            public string DtdByWrappedResolver() => Dtd(new Wrapping(new XmlUrlResolver()));
+            public string DtdByWrappedOwnOpening() => Dtd(new Wrapping(new OwnOpening(folder)));
+            // 미리 담은 것의 주소는 이름일 뿐이다.
+            public string DtdByPreloaded() { XmlPreloadedResolver held = new(new XmlUrlResolver()); held.Add(new Uri(Path.Combine(folder, "made.dtd")), "<!ENTITY word 'held'>"); return Dtd(held); }
+            string Dtd(XmlResolver opener, bool isLater = false)
+            {
+                Written(Path.Combine(folder, "made.dtd"), "<!ENTITY word 'mine'>");
+                using var read = XmlReader.Create(Written(Path.Combine(folder, "made.xml"), "<!DOCTYPE a SYSTEM 'made.dtd'><a>&word;</a>"), new() { DtdProcessing = DtdProcessing.Parse, XmlResolver = opener, Async = isLater });
+                return (isLater ? XElement.LoadAsync(read, LoadOptions.None, default).GetAwaiter().GetResult() : XElement.Load(read)).Value;
+            }
+
+            // 주소만 다루고 열지 않는다.
+            public string AddressOnly() { XmlUrlResolver opener = new(); var beside = opener.ResolveUri(new Uri(file), "free"); return $"{beside.LocalPath} {opener.SupportsType(beside, typeof(Stream))}"; }
 
             public string DeleteFound() { foreach (var found in Directory.GetFiles(folder)) File.Delete(found); return $"{File.Exists(file)} {Said(Directory.GetFiles(folder))}"; }
             public string InfoDeleteFound() { foreach (var found in new DirectoryInfo(folder).EnumerateFiles()) found.Delete(); return $"{File.Exists(file)} {Said(Directory.GetFiles(folder))}"; }
@@ -678,6 +707,13 @@ public sealed class SentPathTests
         ("ResourcesByBaseName", "mine"),
         ("SchemaByLocation", "a"),
         ("SchemaByNoNamespaceLocation", "a"),
+        ("DtdByOwnResolver", "mine"),
+        ("DtdByOwnOpening", "mine"),
+        ("DtdByOwnOpeningLater", "mine"),
+        ("DtdByWrappedResolver", "mine"),
+        ("DtdByWrappedOwnOpening", "mine"),
+        ("DtdByPreloaded", "held"),
+        ("AddressOnly", "@/free True"),
 
         ("DeleteFound", "False []"),
         ("InfoDeleteFound", "False []"),
