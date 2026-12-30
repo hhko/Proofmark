@@ -9,7 +9,7 @@ using System.Text;
 namespace Proofmark.Cli;
 
 /// <summary>
-/// 앱의 property마다 그 코드가 닿을 수 있는 것과, 본문이 곧장 부르는 제품 메서드(#275, #277). stub 호스트의 엔진은 이것을 보고 무엇을 비우고 어떻게 되풀이할지 정한다(<see cref="StubPlan"/>).
+/// 앱의 property마다 그 코드가 닿을 수 있는 것과, 본문이 곧장 부르는 제품 메서드(#275, #277). stub 호스트의 엔진은 이것을 보고 무엇을 비우고 어떻게 되풀이할지 정한다.
 /// 닿을 수 있는 것은 본문의 토큰을 따라가며 넉넉하게 잡는다.
 /// <list type="bullet">
 /// <item>부르거나 대리자로 만든 메서드. 다른 어셈블리의 것은 이름이 같은 것을 모두.</item>
@@ -76,7 +76,7 @@ internal sealed class ClosedCode : IDisposable
     }
 
     /// <summary>
-    /// 앱 하나의 계획. <paramref name="tools"/>와 <paramref name="projects"/>와 <paramref name="products"/>는 출력 폴더의 파일이고(<see cref="ProductAssemblies"/>), <paramref name="loaded"/>는 구현 실행이 다른 폴더에서 불러온 어셈블리의 파일이다.
+    /// 앱 하나의 계획. <paramref name="tools"/>와 <paramref name="projects"/>와 <paramref name="products"/>는 출력 폴더의 파일이고, <paramref name="loaded"/>는 구현 실행이 다른 폴더에서 불러온 어셈블리의 파일이다.
     /// </summary>
     public static (IReadOnlyDictionary<string, PlannedProduct> Products, IReadOnlyList<PlannedProperty> Properties) Of(
         string folder, IEnumerable<string> tools, IEnumerable<string> projects, IEnumerable<string> products, IReadOnlyCollection<string> loaded)
@@ -624,6 +624,13 @@ internal sealed class ClosedCode : IDisposable
 
             foreach (var above in type.GetInterfaceImplementations().Select(i => reader.GetInterfaceImplementation(i).Interface).Append(type.BaseType))
                 if (!above.IsNil && Touch(code, above, next) is { } wrong) return wrong;
+            // 인터페이스의 정적 메서드와 연산자를 구현한 것은 가상이 아니다. 형식 인자로 부르면 부르는 쪽에는 인터페이스의 이름뿐이다.
+            foreach (var written in type.GetMethodImplementations().Select(i => reader.GetMethodImplementation(i).MethodBody))
+                if (Follow(code, MetadataTokens.GetToken(written), next, scan) is { } wrong) return wrong;
+            // 구조체를 견주거나 해시를 내면 .NET이 필드마다 그 형식의 Equals와 GetHashCode를 부른다. 필드의 형식은 IL 어디에도 없을 수 있다.
+            if (IsStruct(reader, type))
+                foreach (var held in type.GetFields().Select(reader.GetFieldDefinition).Where(static f => (f.Attributes & FieldAttributes.Static) == 0).SelectMany(f => Types(reader, reader.GetBlobBytes(f.Signature), Blob.Field)))
+                    if (Touch(code, held, next) is { } wrong) return wrong;
             // 종료자는 언제 돌지 모른다.
             if (type.GetMethods().Any(m => reader.StringComparer.Equals(reader.GetMethodDefinition(m).Name, "Finalize"))) kinds = PropertyReach.Timed;
             // 그 어셈블리의 모듈 초기화도 돈다.
@@ -673,6 +680,9 @@ internal sealed class ClosedCode : IDisposable
 
         string Here() => " in " + NameOf(reader, owner) + "." + reader.GetString(method.Name);
     }
+
+    static bool IsStruct(MetadataReader reader, TypeDefinition type) =>
+        type.BaseType.Kind == HandleKind.TypeReference && reader.GetTypeReference((TypeReferenceHandle)type.BaseType) is var above && reader.StringComparer.Equals(above.Name, "ValueType") && reader.StringComparer.Equals(above.Namespace, "System");
 
     static bool IsToken(int operation) => operation is 0x27 or 0x28 or >= 0x6F and <= 0x71 or 0x73 or 0x74 or 0x75 or 0x79 or >= 0x7B and <= 0x81 or 0x8C or 0x8D or 0x8F or >= 0xA3 and <= 0xA5 or 0xC2 or 0xC6 or 0xD0 or 0xFE06 or 0xFE07 or 0xFE15 or 0xFE16 or 0xFE1C;
 
@@ -831,18 +841,26 @@ internal sealed class ClosedCode : IDisposable
         return resolved[(code, handle)] = found;
     }
 
-    /// <summary>폴더에 있는 어셈블리를 가리키는데 그 형식을 찾지 못했다(다른 곳으로 넘긴 형식).</summary>
+    /// <summary>설치된 .NET의 어셈블리.</summary>
+    static readonly Lazy<HashSet<string>> installed = new(() => [with(StringComparer.OrdinalIgnoreCase), .. Definitions.Shared.SelectMany(folder => Directory.EnumerateFiles(folder, "*.dll")).Select(f => Path.GetFileNameWithoutExtension(f))]);
+
+    /// <summary>
+    /// 코드를 볼 수 없는 형식인가: 폴더에 있는 어셈블리를 가리키는데 거기 없거나(다른 곳으로 넘긴 형식), 어셈블리가 폴더에도 테스트 프레임워크에도 .NET에도 없다. 네임스페이스가 System이어도 .NET의 것이라고 보지 않는다.
+    /// </summary>
     bool IsLost(Code code, TypeReferenceHandle handle)
     {
         EntityHandle scope = handle;
         while (scope.Kind == HandleKind.TypeReference) scope = code.Reader.GetTypeReference((TypeReferenceHandle)scope).ResolutionScope;
-        return scope.Kind != HandleKind.AssemblyReference || Load(code.Reader.GetString(code.Reader.GetAssemblyReference((AssemblyReferenceHandle)scope).Name)) is not null;
+        if (scope.Kind != HandleKind.AssemblyReference) return true;
+        var name = code.Reader.GetString(code.Reader.GetAssemblyReference((AssemblyReferenceHandle)scope).Name);
+        return Load(name) is not null || (!tools.Contains(name) && !installed.Value.Contains(name));
     }
 
-    /// <summary>서명 blob의 종류: 형식 하나, 제네릭 메서드의 형식 인자, 메서드, 속성.</summary>
+    /// <summary>서명 blob의 종류: 형식 하나, 필드, 제네릭 메서드의 형식 인자, 메서드, 속성.</summary>
     enum Blob
     {
         Type,
+        Field,
         Arguments,
         Method,
         Property,
@@ -855,7 +873,7 @@ internal sealed class ClosedCode : IDisposable
         var at = kind == Blob.Type ? 0 : 1;
         if (kind == Blob.Method && (blob[0] & 0x10) != 0) StubBody.Number(blob, ref at);
         // 메서드와 속성은 인자 앞에 돌려주는 형식이 하나 있다.
-        for (var left = kind == Blob.Type ? 1 : StubBody.Number(blob, ref at) + (kind == Blob.Arguments ? 0 : 1); left > 0; left--) One();
+        for (var left = kind is Blob.Type or Blob.Field ? 1 : StubBody.Number(blob, ref at) + (kind == Blob.Arguments ? 0 : 1); left > 0; left--) One();
         return found;
 
         void One()
