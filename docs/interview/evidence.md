@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 증거와 판정
 
-결정 152개입니다. [색인으로](README.md)
+결정 153개입니다. [색인으로](README.md)
 
 <a name="q8"></a>
 ## Q8. 요구사항은 EARS 문장과 이름 기반 ID
@@ -1797,6 +1797,7 @@
 **관계**
 
 - 이 결정이 일부를 바꾼 것: [Q512](#q512), [Q523](#q523), [Q527](#q527), [Q530](#q530)
+- 이 결정을 참고한 것: [Q663](#q663)
 - 이슈와 PR: [#227](https://github.com/hhko/Proofmark/issues/227), [#228](https://github.com/hhko/Proofmark/issues/228), [#222](https://github.com/hhko/Proofmark/issues/222), [#211](https://github.com/hhko/Proofmark/issues/211), [#212](https://github.com/hhko/Proofmark/issues/212), [#194](https://github.com/hhko/Proofmark/issues/194), [#195](https://github.com/hhko/Proofmark/issues/195)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
@@ -4073,7 +4074,38 @@
 **관계**
 
 - 참고한 결정: [Q609](github.md#q609), [Q618](github.md#q618), [Q636](#q636)
+- 이 결정을 참고한 것: [Q663](#q663)
 - 이슈와 PR: [#275](https://github.com/hhko/Proofmark/issues/275)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q663"></a>
+## Q663. 걸어 다니는 골격을 테스트의 종류로 셋으로 나눈다
+
+`지금 유효` · 2026-12-30 · 0.1.0 · 메인테이너가 정함(메인테이너가 정했다. 이슈는 메인 에이전트가 나눴다.)
+
+**질문:** 목표에 필요한 일만 남기면 0.1.0은 무엇을 증명해야 할까?
+
+**결정:** 0.1.0은 계산만 하는 테스트를 증명한다. 파일과 DB를 쓰는 테스트, 서버와 웹을 쓰는 테스트는 뒤의 두 마일스톤으로 옮긴다. "두 번 해도 같다"(#282)도 옮긴다. 0.1.0은 아직 다루지 않는 테스트를 틀린 코드로 돌리지 않고, 까닭과 함께 증명하지 않는다.
+
+**이유:** 메인테이너가 목표 자체가 너무 큰 것은 아닌지 물었고, 나누자는 권고를 받아들였다. DB와 웹 앱을 0.1.0에 넣자고 한 앞의 답은 순서가 바뀐다.
+
+**배경:** 0.1.0의 목표는 요구사항 하나가 증명되는 길인데 파일, DB, 서버, 웹과 드문 호출까지 넣어 이슈가 줄지 않았다. 열린 48개 가운데 18개는 없어도 목표를 이룬다.
+
+**검토한 안**
+
+- **택함:** 셋으로 나눈다
+- **버림:** 모두 0.1.0에 둔다
+  - 이유: 일이 줄지 않고, 요구사항 하나의 길도 열리지 않는다
+- **버림:** 파일과 웹을 다루지 않는다
+  - 이유: 실제 프로젝트에서 쓸 수 없다
+
+**관계**
+
+- 참고한 결정: [Q532](#q532), [Q658](#q658), [Q661](repository.md#q661)
+- 이 결정을 참고한 것: [Q664](release.md#q664)
+- 이슈와 PR: [#45](https://github.com/hhko/Proofmark/issues/45), [#236](https://github.com/hhko/Proofmark/issues/236), [#279](https://github.com/hhko/Proofmark/issues/279), [#282](https://github.com/hhko/Proofmark/issues/282)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
 [색인으로](README.md)

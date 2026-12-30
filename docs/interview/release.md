@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 출시와 패키지
 
-결정 33개입니다. [색인으로](README.md)
+결정 34개입니다. [색인으로](README.md)
 
 <a name="q5"></a>
 ## Q5. 패키지 라이선스로 Apache-2.0 선택
@@ -823,5 +823,34 @@
 - 이슈와 PR: [#186](https://github.com/hhko/Proofmark/issues/186)
 - ADR: [`ADR 0008`](../../ssot/adr/0008-item-identifiers.md), [`ADR 0021`](../../ssot/adr/0021-release-publishing.md)
 - 인용한 파일: [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`ssot/adr/0021-release-publishing.md`](../../ssot/adr/0021-release-publishing.md), [`tools/RepoTools.Tests/RuleTests.cs`](../../tools/RepoTools.Tests/RuleTests.cs)
+
+[색인으로](README.md)
+
+<a name="q664"></a>
+## Q664. 나눈 마일스톤의 번호는 0.1.1과 0.1.2다
+
+`지금 유효` · 2026-12-30 · 0.1.0 · 위임받아 에이전트가 정함(메인테이너가 번호를 물었다. 메인 에이전트가 정했다.)
+
+**질문:** 셋으로 나눈 마일스톤에 어떤 번호를 줄까?
+
+**결정:** 계산만 하는 테스트는 0.1.0, 파일과 DB는 0.1.1, 서버와 웹은 0.1.2다. 0.2.0부터의 번호는 그대로 둔다.
+
+**이유:** 세 출시는 같은 증명의 길을 넓힌다. 뒤의 번호를 밀지 않으므로 기준과 이슈의 번호가 낡지 않는다.
+
+**배경:** 마일스톤 하나가 출시 하나이고, 번호는 세 자리다.
+
+**검토한 안**
+
+- **택함:** 0.1.1과 0.1.2
+- **버림:** 0.2.0과 0.3.0에 끼운다
+  - 이유: 뒤의 마일스톤과 기준의 번호를 모두 바꿔야 한다
+- **버림:** 0.2.0에 합친다
+  - 이유: 독립 PBT의 목표와 섞인다
+
+**관계**
+
+- 참고한 결정: [Q663](evidence.md#q663)
+- 이슈와 PR: [#45](https://github.com/hhko/Proofmark/issues/45)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
 [색인으로](README.md)

@@ -3544,6 +3544,7 @@
 
 **관계**
 
+- 이 결정을 참고한 것: [Q663](evidence.md#q663)
 - 이슈와 PR: [#45](https://github.com/hhko/Proofmark/issues/45), [#288](https://github.com/hhko/Proofmark/issues/288)
 - 인용한 파일: [`AGENTS.md`](../../AGENTS.md), [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
