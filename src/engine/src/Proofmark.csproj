@@ -6,6 +6,8 @@
   -->
   <PropertyGroup>
     <IsAotCompatible>true</IsAotCompatible>
+    <!-- 이미 돈 정적 생성자를 함수 포인터로 다시 부른다(Statics.Renew). Invoke로 부르면 런타임이 넘긴다. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IsPackable>true</IsPackable>
     <PackageId>Proofmark</PackageId>
     <!-- 원본은 ssot/github.json의 description이다. 저장소 About과 같은 문장을 쓴다. -->
