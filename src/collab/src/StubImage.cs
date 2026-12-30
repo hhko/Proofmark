@@ -485,7 +485,7 @@ internal sealed class StubImage
     public int Signature(ReadOnlySpan<byte> signature) => Row(17, [Blob(signature)]);
 
     /// <summary>다른 형식 안에 든 형식을 이 어셈블리의 어디서나 쓸 수 있게 한다. 밖에 둔 메서드도 private한 형식의 답을 만들고 옮겨야 한다. 이름과 서명은 그대로이고, 더 좁아지는 형식은 없다.</summary>
-    public void Open(MetadataReader reader, TypeDefinitionHandle type)
+    public void Widen(MetadataReader reader, TypeDefinitionHandle type)
     {
         const uint Visibility = 7, Private = 3, Family = 4, Assembly = 5, FamilyAndAssembly = 6, FamilyOrAssembly = 7;
         for (var at = type; !at.IsNil; at = reader.GetTypeDefinition(at).GetDeclaringType())

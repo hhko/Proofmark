@@ -419,7 +419,7 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
     }
 
     /// <summary>
-    /// 답을 바꾸는 일을 맡길 밖의 메서드. 서명과 제약에 나오는 형식을 거기서도 쓸 수 있어야 한다. 제품 자신의 것은 그렇게 만들고(<see cref="StubImage.Open"/>), 다른 어셈블리의 형식 안에 든 보호된 형식처럼 그럴 수 없는 것이
+    /// 답을 바꾸는 일을 맡길 밖의 메서드. 서명과 제약에 나오는 형식을 거기서도 쓸 수 있어야 한다. 제품 자신의 것은 그렇게 만들고(<see cref="StubImage.Widen"/>), 다른 어셈블리의 형식 안에 든 보호된 형식처럼 그럴 수 없는 것이
     /// 있거나 둘 자리가 없으면 null이다. 그때는 이 메서드 안에 둔다. 제약에 쓴 것은 불러올 수도 있어야 한다: 런타임은 형식을 불러올 때 그 안의 제네릭 메서드의 제약까지 불러오므로, 없는 어셈블리의 것이 하나라도
     /// 밖으로 나가면 스위치 형식을, 그래서 제품 전체를 쓸 수 없다. 서명에 쓴 것은 그 메서드가 불릴 때에야 불러온다.
     /// </summary>
@@ -430,9 +430,9 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
         EntityHandle[][] constraints = [.. variables.Select(v => reader.GetGenericParameter(v).GetConstraints().Select(c => reader.GetGenericParameterConstraint(c).Type).ToArray())];
         if (!constraints.SelectMany(static c => c).All(c => definitions.IsWhole(reader, c))) return null;
         HashSet<EntityHandle> named = [owner, .. types.Prepend(returned).SelectMany(NamedIn), .. constraints.SelectMany(static c => c).SelectMany(c => c.Kind == HandleKind.TypeSpecification ? NamedIn(Specified(c)) : [c])];
-        if (!named.All(type => type.Kind == HandleKind.TypeDefinition || (type.Kind == HandleKind.TypeReference && definitions.IsOpen(reader, (TypeReferenceHandle)type)))) return null;
+        if (!named.All(type => type.Kind == HandleKind.TypeDefinition || (type.Kind == HandleKind.TypeReference && definitions.IsVisible(reader, (TypeReferenceHandle)type)))) return null;
         foreach (var type in named)
-            if (type.Kind == HandleKind.TypeDefinition) image.Open(reader, (TypeDefinitionHandle)type);
+            if (type.Kind == HandleKind.TypeDefinition) image.Widen(reader, (TypeDefinitionHandle)type);
 
         var self = Itself(reader, owner, outer, MethodVariable);
         // 구조체의 메서드가 받는 자신은 그것이 놓인 자리다.
@@ -441,7 +441,7 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
         byte[] signed = [(byte)(count.Length == 0 ? 0x00 : 0x10), .. count, .. Compressed(types.Count + (own.Length == 0 ? 0 : 1)), .. Moved(returned), .. own, .. types.SelectMany(Moved)];
         byte[] given = count.Length == 0 ? [] : [0x0A, .. count, .. Enumerable.Range(0, variables.Length).SelectMany(i => (byte[])(i < outer ? [TypeVariable, .. Compressed(i)] : [MethodVariable, .. Compressed(i - outer)]))];
         return new(reader.GetString(definition.Name), signed, [.. variables.Zip(constraints, (v, c) => (MetadataTokens.GetRowNumber(v), c.Select(Constraint).ToArray()))], given,
-            IsOpen(definition) ? 0 : SelfOf(definition), IsShelved(own) ? image.Signature([0x00, .. Compressed(types.Count + 1), .. returned, .. Itself(reader, owner, outer), .. types.SelectMany(static t => t)]) : 0,
+            IsCallable(definition) ? 0 : SelfOf(definition), IsShelved(own) ? image.Signature([0x00, .. Compressed(types.Count + 1), .. returned, .. Itself(reader, owner, outer), .. types.SelectMany(static t => t)]) : 0,
             awaited is null ? 0 : AwaitOf(returned, awaited));
 
         // 제네릭 클래스의 인스턴스 메서드이고 자신은 제네릭이 아니다.
@@ -467,7 +467,7 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
     /// <summary>
     /// 형식 밖에서도 이름으로 부를 수 있는 메서드인가. 런타임은 닫힌 메서드를 밖에서 부르는 것도, 그 자리를 이름으로 얻는 것도 막는다. 안에서 얻은 자리를 부르는 것은 막지 않는다.
     /// </summary>
-    static bool IsOpen(MethodDefinition method) => (method.Attributes & MethodAttributes.MemberAccessMask) is MethodAttributes.Public or MethodAttributes.Assembly or MethodAttributes.FamORAssem;
+    static bool IsCallable(MethodDefinition method) => (method.Attributes & MethodAttributes.MemberAccessMask) is MethodAttributes.Public or MethodAttributes.Assembly or MethodAttributes.FamORAssem;
 
     /// <summary>이 메서드 자신의 토큰. <paramref name="moved"/>면 밖의 메서드에서 본 것이다.</summary>
     int SelfOf(MethodDefinition definition, bool moved = false)
@@ -543,7 +543,7 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
     /// <summary>답만 바꿀 때 쓸 것. 인터페이스의 정적 가상 메서드도 본문이 있으면 constrained 없이 자신을 부를 수 있다: 런타임은 추상인 것만 막는다.</summary>
     StubImage.Answer AnswerOf(MethodDefinition definition, byte[] returned, List<byte[]> types, byte[]? awaited)
     {
-        var self = isOutside && !IsOpen(definition) ? image.Signature([(byte)(signature[0] & 0x20), .. Compressed(types.Count), .. returned, .. types.SelectMany(static t => t)]) : SelfOf(definition, isOutside);
+        var self = isOutside && !IsCallable(definition) ? image.Signature([(byte)(signature[0] & 0x20), .. Compressed(types.Count), .. returned, .. types.SelectMany(static t => t)]) : SelfOf(definition, isOutside);
         var instance = (signature[0] & 0x20) != 0 ? 1 : 0;
         // out은 stub의 값이 지우고, in은 아무도 바꾸지 않는다. 둘 다 적은 것([In, Out] ref)은 보통의 ref다. 로컬 함수가 바깥 변수에 남긴 것은 답이 아니라 한 일이므로 되돌리지 않는다.
         HashSet<int> fixed_ = [.. definition.GetParameters().Select(reader.GetParameter).Where(p => (p.Attributes & (ParameterAttributes.In | ParameterAttributes.Out)) is ParameterAttributes.In or ParameterAttributes.Out).Select(p => p.SequenceNumber - 1)];

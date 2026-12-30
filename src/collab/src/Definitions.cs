@@ -66,7 +66,7 @@ internal sealed class Definitions(params IEnumerable<string> folders)
     }
 
     /// <summary>어디서나 쓸 수 있는 형식인가. 서명에 쓴 것이면, 다른 형식 안에 들지 않은 것은 그렇다. 안에 든 것은 정의를 보아야 알고, 찾지 못하면 거짓이다.</summary>
-    public bool IsOpen(MetadataReader user, TypeReferenceHandle type)
+    public bool IsVisible(MetadataReader user, TypeReferenceHandle type)
     {
         if (user.GetTypeReference(type).ResolutionScope.Kind != HandleKind.TypeReference) return true;
         if (FindInside(user, type) is not var (reader, found)) return false;
