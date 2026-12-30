@@ -76,6 +76,22 @@ internal static class Closed
 
     static readonly HashSet<string> NUnitAsserts = ["Is", "Has", "Does", "Contains", "Throws", "Assert", "Assume", "AssertionException", "MultipleAssertException", "ClassicAssert", "CollectionAssert", "StringAssert"];
 
+    /// <summary>TUnit의 생성기가 앱이 뜰 때 부르는 등록. 프레임워크를 시작하지 않으면 아무도 읽지 않는 표에 넣을 뿐이고, 넘긴 대리자를 부르지 않는다.</summary>
+    public static bool Registers(MetadataReader reader, TypeReferenceHandle parent, string called, IReadOnlySet<string> tools)
+    {
+        var (space, outer, _, assembly) = Of(reader, parent);
+        return assembly == "TUnit.Core" && tools.Contains(assembly)
+            && ((space, outer) is ("TUnit.Core", "SourceRegistrar" or "Sources" or "HookRegistrationIndices" or "PropertySourceRegistry") || space == "TUnit.Core.StaticProperties" || (space, called) is ("TUnit.Core", "get_Current" or "get_GlobalLogger") or ("TUnit.Core.Logging", "LogDebug"));
+    }
+
+    /// <summary>등록의 인자를 만드는 .NET의 멤버: 형식을 가리키는 것과 대리자.</summary>
+    public static bool Names(MetadataReader reader, TypeReferenceHandle parent, string called, IReadOnlySet<string> tools)
+    {
+        var (space, outer, _, _) = Of(reader, parent);
+        return (space, outer, called) is ("System", "Type", "GetTypeFromHandle" or "get_Assembly" or "get_TypeHandle") or ("System.Runtime.CompilerServices", "RuntimeHelpers", "RunClassConstructor")
+            || (space == "System" && called == ".ctor" && outer.StartsWith("Func`", StringComparison.Ordinal));
+    }
+
     /// <summary>
     /// 같은 코드를 다시 돌려도 결과가 달라질 수 있거나, 나란히 도는 다른 property가 볼 수 있는 멤버인가. <see cref="PropertyReach.Timed"/>는 시간이나 함께 도는 것에서 알 수 있는 것, <see cref="PropertyReach.Varies"/>는 난수와 해시처럼 시간은 아닌 것이다. 잠들기만 하는 것(Thread.Sleep)은 들지 않는다: 잠든 시간은 시계나 다른 것과의 경주로만 드러나고, 그것은 따로 센다.
     /// 해시는 <c>GetHashCode</c>를 정의하는 데 쓰면 세지 않는다(<paramref name="hashes"/>): 그 값은 표를 찾는 데만 쓰이고, 표의 순서에 드러나는 형식은 따로 센다.
