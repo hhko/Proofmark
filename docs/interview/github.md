@@ -2089,7 +2089,7 @@
 **관계**
 
 - 참고한 결정: [Q612](evidence.md#q612)
-- 이 결정을 참고한 것: [Q628](#q628)
+- 이 결정을 참고한 것: [Q628](#q628), [Q654](repository.md#q654)
 - 이슈와 PR: [#275](https://github.com/hhko/Proofmark/issues/275)
 - 인용한 파일: [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
@@ -2231,6 +2231,7 @@
 **관계**
 
 - 참고한 결정: [Q618](#q618)
+- 이 결정을 참고한 것: [Q654](repository.md#q654)
 - 이슈와 PR: [#275](https://github.com/hhko/Proofmark/issues/275)
 
 [색인으로](README.md)

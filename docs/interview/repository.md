@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 저장소 운영
 
-결정 141개입니다. [색인으로](README.md)
+결정 142개입니다. [색인으로](README.md)
 
 <a name="q4"></a>
 ## Q4. AI 사용을 거부한 jqwik 소스 삭제
@@ -3432,5 +3432,34 @@
 - 참고한 결정: [Q502](#q502), [Q503](#q503)
 - 이슈와 PR: [#333](https://github.com/hhko/Proofmark/issues/333)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/engine/benchmarks/coverage/History.cs`](../../src/engine/benchmarks/coverage/History.cs), [`src/engine/benchmarks/coverage/Program.cs`](../../src/engine/benchmarks/coverage/Program.cs)
+
+[색인으로](README.md)
+
+<a name="q654"></a>
+## Q654. 이 컴퓨터에서 무거운 일은 한 번에 하나만 돌리고, 에이전트는 넷까지 함께 일한다
+
+`지금 유효` · 2026-12-30 · 0.1.0 · 메인테이너가 정함(메인테이너가 여유를 두라고 했다. 방법은 메인 에이전트가 정했다.)
+
+**질문:** 메인테이너가 쓰는 컴퓨터에서 일하면서 여유를 남기려면 무엇을 줄여야 할까?
+
+**결정:** 커밋, 빌드, 시험은 한 번에 하나만, 낮은 우선순위로 돌린다. 온 순서대로 차례를 받고, 커밋 도구는 스스로 차례를 기다린다. 함께 일하는 에이전트는 넷까지 둔다. 넷은 아직 근거가 없는 값이라, 커밋 하나의 시간과 남은 메모리를 재어 다시 본다.
+
+**이유:** 덜 겹치던 때에는 커밋 하나가 1\~11분이었다. 겹쳐 돌리면 메모리가 모자라 모두 느려지고, 메인테이너의 프로그램도 함께 느려진다.
+
+**배경:** 에이전트 여덟이 함께 일했고 커밋 다섯이 겹쳤다. 커밋 하나가 10\~28분 걸렸고, 메모리 16GB 가운데 1\~2GB만 남았다. 메인테이너가 자원을 너무 쓰니 여유를 두라고 했다.
+
+**검토한 안**
+
+- **택함:** 한 번에 하나만, 낮은 우선순위로 돌린다
+- **버림:** 에이전트의 수만 줄인다
+  - 이유: 둘만 함께 빌드해도 메모리가 모자란다
+- **버림:** GitHub에서만 빌드하고 시험한다
+  - 이유: 커밋의 검사는 이 컴퓨터에서 돌고, 작은 빌드까지 올리면 그때마다 몇 분을 더 기다린다
+
+**관계**
+
+- 참고한 결정: [Q619](github.md#q619), [Q643](github.md#q643)
+- 이슈와 PR: [#45](https://github.com/hhko/Proofmark/issues/45)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
 [색인으로](README.md)
