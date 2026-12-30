@@ -3431,6 +3431,6 @@
 
 - 참고한 결정: [Q502](#q502), [Q503](#q503)
 - 이슈와 PR: [#333](https://github.com/hhko/Proofmark/issues/333)
-- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/engine/benchmarks/coverage/History.cs`](../../src/engine/benchmarks/coverage/History.cs), [`src/engine/benchmarks/coverage/Program.cs`](../../src/engine/benchmarks/coverage/Program.cs)
 
 [색인으로](README.md)
