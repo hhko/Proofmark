@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 저장소 운영
 
-결정 140개입니다. [색인으로](README.md)
+결정 141개입니다. [색인으로](README.md)
 
 <a name="q4"></a>
 ## Q4. AI 사용을 거부한 jqwik 소스 삭제
@@ -3369,6 +3369,7 @@
 
 **관계**
 
+- 이 결정을 참고한 것: [Q651](#q651)
 - 이슈와 PR: [#201](https://github.com/hhko/Proofmark/issues/201)
 - 인용한 파일: [`.github/workflows/coverage.yml`](../../.github/workflows/coverage.yml), [`src/engine/benchmarks/coverage/Program.cs`](../../src/engine/benchmarks/coverage/Program.cs), [`src/engine/benchmarks/coverage/Proofmark.Benchmarks.Coverage.csproj`](../../src/engine/benchmarks/coverage/Proofmark.Benchmarks.Coverage.csproj), [`src/engine/benchmarks/coverage/Site.cs`](../../src/engine/benchmarks/coverage/Site.cs)
 
@@ -3399,7 +3400,37 @@
 **관계**
 
 - 참고한 결정: [Q474](#q474)
+- 이 결정을 참고한 것: [Q651](#q651)
 - 이슈와 PR: [#201](https://github.com/hhko/Proofmark/issues/201)
 - 인용한 파일: [`.github/workflows/coverage.yml`](../../.github/workflows/coverage.yml), [`src/engine/benchmarks/coverage/History.cs`](../../src/engine/benchmarks/coverage/History.cs), [`src/engine/benchmarks/coverage/Pages.cs`](../../src/engine/benchmarks/coverage/Pages.cs), [`src/engine/benchmarks/coverage/Proofmark.Benchmarks.Coverage.csproj`](../../src/engine/benchmarks/coverage/Proofmark.Benchmarks.Coverage.csproj), [`src/engine/benchmarks/coverage/Site.cs`](../../src/engine/benchmarks/coverage/Site.cs)
+
+[색인으로](README.md)
+
+<a name="q651"></a>
+## Q651. 커버리지는 계측 하나로만 재고, 게시한 점을 다시 재어 바꾼다
+
+`지금 유효` · 2026-12-30 · 0.1.0 · 위임받아 에이전트가 정함(메인테이너가 결정을 맡겼다. 메인 에이전트가 정했다.)
+
+**질문:** 같은 커밋의 커버리지가 재는 방법에 따라 82.7%와 91.4%로 다르게 나왔다. 어느 쪽을 게시해야 할까?
+
+**결정:** 프로그램이 돌 때 끼우는 계측 하나만 쓴다. 이미 게시한 이력의 점도 같은 방법으로 다시 재어 바꾼다. 앞 점의 값은 저장소의 `history-seed.json`에 두고, 게시한 값보다 먼저 믿는다.
+
+**이유:** 하나씩만 켠 두 값(82.7%, 82.8%)이 줄마다 거의 같고, 표시를 넣어 따로 센 것과도 맞는다. 틀린 점을 그대로 두면 고친 날에 시험이 나빠진 것처럼 보인다.
+
+**배경:** 측정 도구는 기본으로 두 계측을 함께 켠다. 제품 메서드 열하나에 돌면 파일을 남기는 코드를 넣어 보니, 한 번도 돌지 않은 일곱을 돈 것으로 셌다.
+
+**검토한 안**
+
+- **택함:** 계측 하나로 재고 앞의 점도 바꾼다
+- **버림:** 두 계측을 함께 켜 둔다
+  - 이유: 돌지 않은 줄을 돈 것으로 세고, 시험 315개가 재는 동안에만 떨어진다
+- **버림:** 앞의 점은 두고 페이지에 설명을 적는다
+  - 이유: 틀린 숫자가 남고, 그래프가 나빠진 것처럼 보인다
+
+**관계**
+
+- 참고한 결정: [Q502](#q502), [Q503](#q503)
+- 이슈와 PR: [#333](https://github.com/hhko/Proofmark/issues/333)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
 [색인으로](README.md)
