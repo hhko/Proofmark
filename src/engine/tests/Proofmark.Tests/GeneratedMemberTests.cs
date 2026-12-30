@@ -719,6 +719,35 @@ public sealed class GeneratedMemberTests
         Assert.Contains(attribute, message, "Name the attribute whose value changed.");
     }
 
+    /// <summary>다른 생성기의 코드가 더해지면, Proofmark 생성기가 가로챈 호출이 그 property의 것이 아니게 되는 소스.</summary>
+    public static IEnumerable<object[]> PropertiesWhoseInterceptedCallIsNotTheirs() =>
+    [
+        ["another call becomes the entry call", (string[])["Shop.Tests.OrderProperties.P"],
+            "namespace Shop.Tests;\n\npublic class OrderProperties\n{\n    [Proposition]\n    public void P() { Prop.Check(d => { }); Entry.Check(d => { }); }\n}\n",
+            "global using Entry = Proofmark.Prop;\n\nnamespace Shop.Tests;\n\ninternal static class Prop\n{\n    public static void Check(System.Action<Proofmark.Drawer> body, Proofmark.PropertyOptions? options = null) { }\n}\n"],
+        ["two properties exchange their IDs", (string[])["orders.a", "orders.b"],
+            "namespace Shop\n{\n    internal static class Names { public const string One = \"orders.a\"; public const string Two = \"orders.b\"; }\n}\n\nnamespace Shop.Tests\n{\n    public class OrderProperties\n    {\n        [Proposition(Id = Names.One)]\n        public void P() => Prop.Check(d => { });\n\n        [Proposition(Id = Names.Two)]\n        public void Q() => Prop.Check(d => { });\n    }\n}\n",
+            "namespace Shop.Tests;\n\ninternal static class Names\n{\n    public const string One = \"orders.b\";\n    public const string Two = \"orders.a\";\n}\n"],
+    ];
+
+    /// <summary>
+    /// 완료 조건 4: 가로챈 호출이 완성된 코드에서는 진입점 호출이 아니거나, 다른 property의 ID로 가로챈 것이다. 숨은 진입점을 부른다는 PMG011도 함께 나지만 사용자는 그것을 부르지 않았으므로 고칠
+    /// 곳을 알 수 없다. 빌드는 property마다 PMG013 하나로 다른 생성기의 코드가 까닭이라고 댄다. 그 property의 어느 부분을 가리키는지는 정하지 않는다.
+    /// </summary>
+    [TestMethod]
+    [DynamicData(nameof(PropertiesWhoseInterceptedCallIsNotTheirs))]
+    public void Property_whose_intercepted_call_is_not_its_own_fails_the_build_with_the_reason(string what, string[] ids, string source, string generated)
+    {
+        var build = Compile([source], OtherGenerators.Adding(generated));
+
+        var all = $"{what}:\n{string.Join("\n", build.Diagnostics)}";
+        Assert.IsEmpty(build.Errors.Where(d => d.Id.StartsWith("CS", StringComparison.Ordinal)).ToList(), "Precondition: the compiler accepts the code. " + all);
+        var reasons = build.ProofmarkDiagnostics.Where(d => d.Id == Unregistered && d.Severity == DiagnosticSeverity.Error)
+            .Select(d => d.GetMessage(System.Globalization.CultureInfo.InvariantCulture)).ToList();
+        Assert.HasCount(ids.Length, reasons, all);
+        foreach (var id in ids) Assert.Contains("another source generator", Assert.ContainsSingle(r => r.Contains(id, StringComparison.Ordinal), reasons, all), all);
+    }
+
     /// <summary>
     /// 완료 조건 4: Proofmark 생성기가 예외로 끝나면 컴파일러는 경고(CS8785)만 내고 아무 property도 등록되지 않는다. 분석기가 그 까닭을 오류로 알려야 실행까지 가지 않는다. 생성기를 붙이지
     /// 않은 컴파일로 흉내 낸다. 출력이 없는 것은 같다.
