@@ -4,13 +4,6 @@
 
 Public API of the Proofmark package. Each public type and member is listed with its declaration as written in the source and the first sentence of its summary. Entry points hidden from IntelliSense are left out.
 
-## Proofmark.CoversAttribute
-
-- `public sealed class CoversAttribute(string requirement) : Attribute`
-  Names a requirement that a `[Proposition]` method proves, by its requirement ID in the form `req~name~revision`.
-- `public string Requirement { get; }`
-  The requirement ID, exactly as written in the attribute.
-
 ## Proofmark.Drawer
 
 - `public sealed class Drawer`
@@ -94,3 +87,10 @@ Public API of the Proofmark package. Each public type and member is listed with 
   Marks a method as a property; its body must call `Prop.Check` or `Prop.CheckAsync` exactly once.
 - `public string? Id { get; init; }`
   An explicit property ID to use instead of the generated one, which is built from the namespace, type and method names and so changes when they do.
+
+## Proofmark.RequirementAttribute
+
+- `public sealed class RequirementAttribute(string requirement) : Attribute`
+  Names a requirement that a `[Proposition]` method proves, by its requirement ID in the form `req~name~revision`.
+- `public string Requirement { get; }`
+  The requirement ID, exactly as written in the attribute.

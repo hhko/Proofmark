@@ -1,0 +1,16 @@
+<Project>
+  <!--
+    테스트가 쓰는 테스트 프레임워크의 버전. nuget.org의 최신 안정판을 쓰고, 여기서만 고친다.
+    이름은 패키지 ID에서 점을 빼고 Version을 붙인 것이다. 테스트의 C# 코드(Proofmark.Cli.Tests의 TestApps)가 그 이름으로 찾는다.
+    MSTest는 여기에 없다. 테스트 프로젝트가 스스로 쓰는 것(Proofmark.Cli.Tests.csproj의 Sdk)을 쓴다.
+  -->
+  <PropertyGroup>
+    <NUnitVersion>5.0.0</NUnitVersion>
+    <TUnitVersion>1.96.0</TUnitVersion>
+    <xunitv3Version>4.0.4</xunitv3Version>
+  </PropertyGroup>
+  <!-- xunit.v3가 앱에 함께 놓는 것. xunit.v3.common이 참조하는 버전이다. -->
+  <PropertyGroup>
+    <MicrosoftBclAsyncInterfacesVersion>6.0.0</MicrosoftBclAsyncInterfacesVersion>
+  </PropertyGroup>
+</Project>

@@ -9,7 +9,7 @@ namespace Proofmark;
 /// Outcome은 이번 실행에서 property에 일어난 일(started, passed, failed, rejected, cancelled)이고 결과 파일의 outcome에 적는다. 리포트의 verdict(증거의
 /// 판단)와 다른 층이다(Q409). CodeHash는 생성기가 계산한 property의 코드 해시(결과 파일의 codeHash), Assertion은 실패가 단언으로 반증된 것인지다(<see cref="Refutations"/>).
 /// 같은 값으로 한 번 더 돌려 다시 실패한 것만 그렇게 적는다. NotReproduced는 다시 실패하지 않은 실패다(Q484). 그때만 결과 파일에 "reproduced": false를 적는다.
-/// Covers는 [Covers]가 표시한 요구사항 ID(결과 파일의 covers, 서수 순)이고 판정과 관계없이 싣는다.
+/// Covers는 [Requirement]가 표시한 요구사항 ID(결과 파일의 covers, 서수 순)이고 판정과 관계없이 싣는다.
 /// </summary>
 internal sealed record PropertyResult(
     string Id,
@@ -120,7 +120,7 @@ internal static class ResultFiles
         writer.WriteStartArray("ids");
         foreach (var id in PropertyRegistry.IdsOf(owner)) writer.WriteStringValue(id);
         writer.WriteEndArray();
-        // Q425: 돌지 않은 property도 리포트에 covers를 보이도록 목록이 [Covers]가 있는 property마다 요구사항 ID를 싣는다. 없으면 멤버도 없다.
+        // Q425: 돌지 않은 property도 리포트에 covers를 보이도록 목록이 [Requirement]가 있는 property마다 요구사항 ID를 싣는다. 없으면 멤버도 없다.
         WriteCovers(writer, PropertyRegistry.CoversOf(owner));
         // Q490: 참조한 라이브러리. 이 프로세스가 불러왔으면 run이 있고, 리포트는 그 실행의 목록을 본다. 아니면 같은 표지의 빌드를 누가 불러왔는지 본다.
         if (PropertyRegistry.LibrariesOf(owner) is not { Count: > 0 } libraries) return;
