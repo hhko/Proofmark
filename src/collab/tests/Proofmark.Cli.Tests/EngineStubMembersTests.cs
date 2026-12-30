@@ -17,6 +17,7 @@ namespace Proofmark.Cli.Tests;
 /// <item>생성자, 정적 생성자, 초기화 식, 최상위 문은 그대로 돈다. 거기에 든 람다와 로컬 함수는 저마다 메서드 하나로 보고, 답이 있으면 그 답을 바꾼다. 그 안에 든 람다도 같다.</item>
 /// <item>최상위 문의 형식(Program)에는 컴파일러가 [CompilerGenerated]를 붙이지만, 거기에 든 로컬 함수는 사용자가 쓴 것이다. 진입점은 그대로다.</item>
 /// <item>로컬 함수가 바깥의 변수를 고치는 것은 답이 아니라 한 일이다. 컴파일러가 그 변수들을 ref 인자로 넘기더라도 답 바꾸기에서 되돌리지 않는다.</item>
+/// <item>COM 생성기가 쓴 file 형식에는 [GeneratedCode]가 없다. 런타임이 COM 객체를 만들 때 묻는 인터페이스를 구현하거나 [DynamicInterfaceCastableImplementation]이 달린 file 형식은 생성기의 것으로 본다.</item>
 /// <item>[UnmanagedCallersOnly]와 __arglist 메서드는 네이티브 코드나 가변 인자로만 불리므로 틀린 코드에서 뺀다. 자신을 다시 부르는 것이 불가능하다.</item>
 /// </list>
 /// </summary>
@@ -165,6 +166,73 @@ public sealed class EngineStubMembersTests
             }
             """, ["9 19 20 30 15, 110 Rate { Percent = 3 }"],
             (EngineStubs.Default, ["0 0 0 0 0, 110 Rate { Percent = 3 }"]), (EngineStubs.Negative, ["-1 -1 -1 -1 -1, 110 Rate { Percent = 3 }"]));
+
+    /// <summary>
+    /// COM 생성기([GeneratedComInterface], [GeneratedComClass])가 쓴 file 형식에는 표시가 없는 멤버가 있다. 런타임이 객체를 COM으로 내보내거나 받을 때 부르는 것이라, 바꾸면 그 일이 InvalidCastException이나
+    /// NullReferenceException으로 끝나 맞는 테스트가 단언까지 가지 못한다. 생성기가 쓴 쪽은 .NET 11 SDK가 낸 글에서 그런 멤버만 남긴 것이다. 사용자가 쓴 file 형식은 .NET의 다른 인터페이스를 구현해도 틀린
+    /// 코드가 된다.
+    /// </summary>
+    [TestMethod]
+    public void File_local_types_of_the_com_generator_stay()
+    {
+        var product = StubbedProduct.Compile("Com", """
+            namespace Shop;
+
+            using System.CodeDom.Compiler;
+            using System.Collections.Generic;
+            using System.Diagnostics;
+            using System.Runtime.InteropServices;
+            using System.Runtime.InteropServices.Marshalling;
+
+            [GeneratedComInterface, Guid("5ab7b8a1-2f7d-4a39-9f0e-2c0f3a8f1f10")]
+            public partial interface ICalc { int Add(int a, int b); }
+
+            [GeneratedComInterface, Guid("5ab7b8a1-2f7d-4a39-9f0e-2c0f3a8f1f11")]
+            public partial interface IMore : ICalc { int Twice(int a); }
+
+            [GeneratedComClass]
+            public partial class Calc : IMore
+            {
+                public int Add(int a, int b) => a + b;
+                public int Twice(int a) => a * 2;
+            }
+
+            file sealed class ByPrice : IComparer<int>
+            {
+                public int Compare(int x, int y) => x - y;
+            }
+
+            // 여기부터 생성기가 쓴 쪽이다.
+            [ComExposedClass<ComClassInformation>]
+            partial class Calc { }
+
+            [IUnknownDerived<InterfaceInformation, InterfaceImplementation>]
+            partial interface IMore { }
+
+            file sealed unsafe class ComClassInformation : IComExposedClass
+            {
+                public static ComWrappers.ComInterfaceEntry* GetComInterfaceEntries(out int count) { count = 0; return null; }
+            }
+
+            file sealed unsafe class InterfaceInformation : IIUnknownInterfaceType
+            {
+                public static Guid Iid { get; } = new("5ab7b8a1-2f7d-4a39-9f0e-2c0f3a8f1f11");
+                public static void** ManagedVirtualMethodTable => null;
+            }
+
+            [DynamicInterfaceCastableImplementation]
+            file interface InterfaceImplementation : IMore
+            {
+                [GeneratedCode("Microsoft.Interop.ComInterfaceGenerator", "11.0.15.3018")]
+                int IMore.Twice(int a) => throw new UnreachableException();
+
+                int ICalc.Add(int a, int b) => throw new UnreachableException();
+            }
+            """);
+        var byPrice = StubbedProduct.Bodies(product).Select(b => b.Name).Single(n => n.EndsWith("__ByPrice.Compare", StringComparison.Ordinal));
+
+        foreach (var (name, stub) in StubbedProduct.StubsOf(product)) StubbedProduct.AssertChanged(product, stub, name, "Calc.Add", "Calc.Twice", byPrice);
+    }
 
     // ---- 그대로인 코드에 든 람다와 로컬 함수 ----
 
@@ -320,9 +388,11 @@ public sealed class EngineStubMembersTests
         string Visit(byte[] image, int way)
         {
             using StubbedProduct loaded = new(web, image) { Way = _ => way };
-            var exit = StubbedProduct.Call(loaded.Assembly("Site").EntryPoint!, null, (object)Array.Empty<string>());
+            // 진입점은 앱이 끝날 때까지 돌아오지 않는다. 틀린 코드가 앱을 멈추게 해도 시험은 끝난다.
+            var run = Task.Run(() => StubbedProduct.Call(loaded.Assembly("Site").EntryPoint!, null, (object)Array.Empty<string>()));
+            Assert.IsTrue(run.Wait(TimeSpan.FromSeconds(30)), $"way {way}: the app did not end.");
             var routes = (Dictionary<string, Delegate>)loaded.Type("Web.App").GetField("Routes")!.GetValue(null)!;
-            return $"exit {exit}, sum {routes["/sum"].DynamicInvoke(3, 4)}, rate {routes["/rate"].DynamicInvoke()}, priced {routes["/priced"].DynamicInvoke(4)}, twice {routes["/twice"].DynamicInvoke(4)}";
+            return $"exit {run.Result}, sum {routes["/sum"].DynamicInvoke(3, 4)}, rate {routes["/rate"].DynamicInvoke()}, priced {routes["/priced"].DynamicInvoke(4)}, twice {routes["/twice"].DynamicInvoke(4)}";
         }
     }
 
@@ -538,6 +608,173 @@ public sealed class EngineStubMembersTests
             var reader = Activator.CreateInstance(loaded.Type("Shop.Reader"), "a1b22")!;
             Assert.AreEqual("joined 2 'a4' 5 5", reader.GetType().GetField("Seen")!.GetValue(reader), name);
         }
+    }
+
+    // ---- await가 쓰는 멤버 ----
+
+    /// <summary>
+    /// 틀리게 한 메서드의 이름이 <paramref name="wrong"/>이다. <paramref name="free"/>는 await가 스스로 부르는 멤버라, 그대로 두든 고치든 기다림이 끝나기만 하면 된다. 끝나는지는 돌려서 본다(<see cref="EngineStubValuesTests"/>의 await하는 답).
+    /// </summary>
+    static void AssertWrong(byte[] product, byte[] stub, string label, string[] wrong, string[] free)
+    {
+        var changed = StubbedProduct.Bodies(product).Zip(StubbedProduct.Bodies(stub)).Where(pair => !pair.First.Code.AsSpan().SequenceEqual(pair.Second.Code)).Select(pair => pair.First.Name).Except(free);
+        Assert.AreEqual(string.Join('\n', wrong.Order(StringComparer.Ordinal)), string.Join('\n', changed.Order(StringComparer.Ordinal)), $"{label}: the changed methods.");
+    }
+
+    /// <summary>
+    /// await와 foreach가 쓰는 도구를 돌려주는 메서드도 여느 메서드처럼 틀린다. 그대로 두면 아무 테스트도 그 답을 보지 않는다는 사실을 알릴 수 없다.
+    /// <list type="bullet">
+    /// <item>.NET의 await 도구(<c>TaskAwaiter</c>, <c>ConfigureAwait</c>의 답과 그 안쪽 도구 등)와 <c>Regex.ValueMatchEnumerator</c>, <c>Regex.ValueSplitEnumerator</c>. .NET 11의 공개 형식을 훑어 모두 넣었다. WPF의 것(<c>DispatcherPriorityAwaitable</c>)은 이 시험이 참조할 수 없어 없다.</item>
+    /// <item><c>INotifyCompletion</c>을 구현하는 제품의 형식에서 값을 주는 <c>GetResult</c>. 물려받은 것과 명시적으로 구현한 것도 같다.</item>
+    /// <item>이름만 같은 것(<c>IObserver&lt;T&gt;.OnCompleted</c>, 주문의 <c>IsCompleted</c>).</item>
+    /// </list>
+    /// </summary>
+    [TestMethod]
+    public void Await_tools_and_shared_names_are_wrong()
+    {
+        var product = StubbedProduct.Compile("Awaited", """
+            namespace Shop;
+
+            using System.Collections.Generic;
+            using System.Runtime.CompilerServices;
+            using System.Text.RegularExpressions;
+
+            public static class Tools
+            {
+                public static TaskAwaiter Wait(Task work) => work.GetAwaiter();
+                public static TaskAwaiter<int> Answer(Task<int> work) => work.GetAwaiter();
+                public static ValueTaskAwaiter WaitQuickly(ValueTask work) => work.GetAwaiter();
+                public static ValueTaskAwaiter<T> AnswerQuickly<T>(ValueTask<T> work) => work.GetAwaiter();
+                public static ConfiguredTaskAwaitable Rest(Task work) => work.ConfigureAwait(false);
+                public static ConfiguredTaskAwaitable<int> Later(Task<int> work) => work.ConfigureAwait(false);
+                public static ConfiguredValueTaskAwaitable RestQuickly(ValueTask work) => work.ConfigureAwait(false);
+                public static ConfiguredValueTaskAwaitable<int> LaterQuickly(ValueTask<int> work) => work.ConfigureAwait(false);
+                public static ConfiguredCancelableAsyncEnumerable<int> Each(IAsyncEnumerable<int> items) => items.ConfigureAwait(false);
+                public static ConfiguredAsyncDisposable Close(IAsyncDisposable door) => door.ConfigureAwait(false);
+                public static YieldAwaitable Turn => Task.Yield();
+                public static ConfiguredTaskAwaitable.ConfiguredTaskAwaiter InsideRest(Task work) => work.ConfigureAwait(false).GetAwaiter();
+                public static ConfiguredTaskAwaitable<int>.ConfiguredTaskAwaiter InsideLater(Task<int> work) => work.ConfigureAwait(false).GetAwaiter();
+                public static ConfiguredValueTaskAwaitable.ConfiguredValueTaskAwaiter InsideRestQuickly(ValueTask work) => work.ConfigureAwait(false).GetAwaiter();
+                public static ConfiguredValueTaskAwaitable<int>.ConfiguredValueTaskAwaiter InsideLaterQuickly(ValueTask<int> work) => work.ConfigureAwait(false).GetAwaiter();
+                public static ConfiguredCancelableAsyncEnumerable<int>.Enumerator InsideEach(IAsyncEnumerable<int> items) => items.ConfigureAwait(false).GetAsyncEnumerator();
+                public static YieldAwaitable.YieldAwaiter InsideTurn() => Task.Yield().GetAwaiter();
+                public static Regex.ValueMatchEnumerator Words(string text) => Regex.EnumerateMatches(text, "[a-z]");
+                public static Regex.ValueSplitEnumerator Parts(string text) => Regex.EnumerateSplits(text, ",");
+            }
+
+            public readonly struct Ticket<T>(Task<T> work) : ICriticalNotifyCompletion
+            {
+                readonly Task<T> work = work;
+                public Ticket<T> GetAwaiter() => this;
+                public bool IsCompleted => work.IsCompleted;
+                public T GetResult() => work.GetAwaiter().GetResult();
+                public void OnCompleted(Action next) => work.GetAwaiter().OnCompleted(next);
+                public void UnsafeOnCompleted(Action next) => work.GetAwaiter().UnsafeOnCompleted(next);
+            }
+
+            public interface IWaiter : INotifyCompletion
+            {
+                bool IsCompleted { get; }
+                int GetResult();
+            }
+
+            public sealed class Explicit(Task<int> work) : IWaiter
+            {
+                bool IWaiter.IsCompleted => work.IsCompleted;
+                int IWaiter.GetResult() => work.GetAwaiter().GetResult();
+                void INotifyCompletion.OnCompleted(Action next) => work.GetAwaiter().OnCompleted(next);
+            }
+
+            public abstract class Waiting : INotifyCompletion
+            {
+                public abstract bool IsCompleted { get; }
+                public abstract void OnCompleted(Action next);
+            }
+
+            public sealed class Inheriting(Task<int> work) : Waiting
+            {
+                public override bool IsCompleted => work.IsCompleted;
+                public int GetResult() => work.GetAwaiter().GetResult();
+                public override void OnCompleted(Action next) => work.GetAwaiter().OnCompleted(next);
+            }
+
+            public sealed class Order(int paid, int price)
+            {
+                public bool IsCompleted => paid >= price;
+                public bool GetResult() => IsCompleted;
+            }
+
+            public static class Orders
+            {
+                public static IWaiter GetAwaiter(this Order order) => new Explicit(Task.FromResult(order.IsCompleted ? 1 : 0));
+            }
+
+            public sealed class Watcher : IObserver<int>
+            {
+                public bool Closed;
+                public void OnCompleted() => Closed = true;
+                public void OnError(Exception error) => Closed = true;
+                public void OnNext(int value) => Closed = false;
+            }
+            """);
+
+        var stubs = StubbedProduct.StubsOf(product);
+
+        CollectionAssert.AreEquivalent((string[])[EngineStubs.Default, EngineStubs.Negative], stubs.Keys.ToArray());
+        foreach (var (name, stub) in stubs)
+            AssertWrong(product, stub, name,
+                wrong:
+                [
+                    .. ((string[])["Wait", "Answer", "WaitQuickly", "AnswerQuickly", "Rest", "Later", "RestQuickly", "LaterQuickly", "Each", "Close", "get_Turn", "InsideRest", "InsideLater", "InsideRestQuickly", "InsideLaterQuickly", "InsideEach", "InsideTurn", "Words", "Parts"]).Select(tool => "Tools." + tool),
+                    "Ticket`1.GetResult", "Explicit.Shop.IWaiter.GetResult", "Inheriting.GetResult", "Order.get_IsCompleted", "Order.GetResult", "Watcher.OnCompleted", "Watcher.OnError", "Watcher.OnNext",
+                ],
+                free:
+                [
+                    "Ticket`1.GetAwaiter", "Ticket`1.get_IsCompleted", "Ticket`1.OnCompleted", "Ticket`1.UnsafeOnCompleted", "Explicit.Shop.IWaiter.get_IsCompleted", "Explicit.System.Runtime.CompilerServices.INotifyCompletion.OnCompleted",
+                    "Inheriting.get_IsCompleted", "Inheriting.OnCompleted", "Orders.GetAwaiter",
+                ]);
+    }
+
+    /// <summary>ValueTask의 뒤에 서는 제품의 형식(<c>IValueTaskSource</c>, <c>IValueTaskSource&lt;T&gt;</c>)에서도 답을 주는 <c>GetResult</c>는 틀린다. 값이 없어도 그렇다: 기다린 일이 실패했는지가 답이다.</summary>
+    [TestMethod]
+    public void Answers_of_a_value_task_source_are_wrong()
+    {
+        var product = StubbedProduct.Compile("Seats", """
+            namespace Shop;
+
+            using System.Threading.Tasks.Sources;
+
+            public sealed class Seat : IValueTaskSource<int>
+            {
+                ManualResetValueTaskSourceCore<int> source = new();
+                public int GetResult(short token) => source.GetResult(token);
+                public ValueTaskSourceStatus GetStatus(short token) => source.GetStatus(token);
+                public void OnCompleted(Action<object?> next, object? state, short token, ValueTaskSourceOnCompletedFlags flags) => source.OnCompleted(next, state, token, flags);
+            }
+
+            public sealed class Bell : IValueTaskSource<string>, IValueTaskSource
+            {
+                ManualResetValueTaskSourceCore<string> source = new();
+                string IValueTaskSource<string>.GetResult(short token) => source.GetResult(token);
+                void IValueTaskSource.GetResult(short token) => source.GetResult(token);
+                ValueTaskSourceStatus IValueTaskSource<string>.GetStatus(short token) => source.GetStatus(token);
+                ValueTaskSourceStatus IValueTaskSource.GetStatus(short token) => source.GetStatus(token);
+                void IValueTaskSource<string>.OnCompleted(Action<object?> next, object? state, short token, ValueTaskSourceOnCompletedFlags flags) => source.OnCompleted(next, state, token, flags);
+                void IValueTaskSource.OnCompleted(Action<object?> next, object? state, short token, ValueTaskSourceOnCompletedFlags flags) => source.OnCompleted(next, state, token, flags);
+            }
+            """);
+        const string Sources = "System.Threading.Tasks.Sources.IValueTaskSource";
+
+        var stubs = StubbedProduct.StubsOf(product);
+
+        CollectionAssert.AreEquivalent((string[])[EngineStubs.Default, EngineStubs.Negative], stubs.Keys.ToArray());
+        foreach (var (name, stub) in stubs)
+            AssertWrong(product, stub, name,
+                wrong: ["Seat.GetResult", $"Bell.{Sources}<System.String>.GetResult", $"Bell.{Sources}.GetResult"],
+                free:
+                [
+                    "Seat.GetStatus", "Seat.OnCompleted", $"Bell.{Sources}<System.String>.GetStatus", $"Bell.{Sources}.GetStatus", $"Bell.{Sources}<System.String>.OnCompleted", $"Bell.{Sources}.OnCompleted",
+                ]);
     }
 
     // ---- 자신을 다시 부를 수 없는 메서드 ----

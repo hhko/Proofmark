@@ -68,6 +68,54 @@ internal sealed class Definitions(params IEnumerable<string> folders)
     public static bool IsByRefLike(MetadataReader reader, TypeDefinitionHandle type) =>
         reader.GetTypeDefinition(type).GetCustomAttributes().Any(a => Names.Instance.Of(reader, reader.GetCustomAttribute(a)) == "System.Runtime.CompilerServices.IsByRefLikeAttribute");
 
+    /// <summary>
+    /// 형식 하나의 빈 것을 얻는 길. Own은 스스로 정한 빈 것(공개 정적 Empty)을 주는 필드나 접근자의 이름이다. Member는 다른 형식 안에 든 것일 때 바깥 형식의 것에서 이것을 얻는 인자 없는 공개 메서드의 이름(목록의
+    /// GetEnumerator, 사전의 get_Keys)이고, InStruct는 그 바깥 형식이 구조체인가다. HasConstructor는 인자 없는 공개 생성자로 만들 수 있는가다.
+    /// </summary>
+    public sealed record EmptySource(string? Own, string? Member, bool InStruct, bool HasConstructor);
+
+    /// <summary>.NET의 형식에서 빈 것을 얻는 길. 제품과 패키지의 형식이면 null이다: 그 생성자와 멤버가 무슨 일을 하는지 모른다.</summary>
+    public EmptySource? EmptySourceOf(MetadataReader user, TypeReferenceHandle type)
+    {
+        if (FindInside(user, type) is not var (reader, handle) || !Frameworks.Value.Contains(reader.GetString(reader.GetAssemblyDefinition().Name))) return null;
+        var found = reader.GetTypeDefinition(handle);
+        var arity = found.GetGenericParameters().Count;
+        // 멤버의 서명에 적힌 자신은 형식 인자가 제 형식 변수다.
+        var self = Names.Instance.Of(reader, handle);
+        if (arity > 0) self = Names.Instance.GetGenericInstantiation(self, [.. Enumerable.Range(0, arity).Select(static i => Names.Instance.GetGenericTypeParameter(null, i))]);
+
+        // 상수는 읽을 자리가 없다: TypeCode.Empty 같은 enum의 멤버
+        var isField = found.GetFields().Select(reader.GetFieldDefinition).Any(f => f.Attributes.HasFlag(FieldAttributes.Public | FieldAttributes.Static) && !f.Attributes.HasFlag(FieldAttributes.Literal)
+            && reader.StringComparer.Equals(f.Name, "Empty") && f.DecodeSignature(Names.Instance, null) == self);
+        var own = isField ? "Empty" : Plain(found, isStatic: true).Contains(("get_Empty", self)) ? "get_Empty" : null;
+        var hasConstructor = !found.Attributes.HasFlag(TypeAttributes.Abstract) && Plain(found, isStatic: false).Contains((".ctor", "Void"));
+
+        // 형식 인자를 더 받는 것(AlternateLookup)은 바깥 형식만으로 얻을 수 없고, ref struct는 자리에 담아 그 멤버를 부를 수 없다.
+        if (found.GetDeclaringType() is not { IsNil: false } outer || reader.GetTypeDefinition(outer).GetGenericParameters().Count != arity || IsByRefLike(reader, outer)) return new(own, null, false, hasConstructor);
+        var by = reader.GetTypeDefinition(outer);
+        return new(own, Plain(by, isStatic: false).FirstOrDefault(m => m.Answer == self).Name, !by.BaseType.IsNil && Names.Instance.Of(reader, by.BaseType) == "System.ValueType", hasConstructor);
+
+        // 인자도 형식 인자도 없는 공개 메서드의 이름과 답
+        IEnumerable<(string Name, string Answer)> Plain(TypeDefinition of, bool isStatic) => of.GetMethods().Select(reader.GetMethodDefinition)
+            .Where(m => m.Attributes.HasFlag(MethodAttributes.Public) && m.Attributes.HasFlag(MethodAttributes.Static) == isStatic && reader.GetBlobBytes(m.Signature) is [_, 0, ..])
+            .Select(m => (reader.GetString(m.Name), m.DecodeSignature(Names.Instance, null).ReturnType));
+    }
+
+    /// <summary>이 CLI가 도는 .NET의 어셈블리들의 이름.</summary>
+    static readonly Lazy<HashSet<string>> Frameworks = new(static () => [with(StringComparer.OrdinalIgnoreCase), .. Shared.SelectMany(static folder => Directory.EnumerateFiles(folder, "*.dll")).Select(static file => Path.GetFileNameWithoutExtension(file))]);
+
+    /// <summary>다른 형식 안에 든 형식까지 찾는다.</summary>
+    (MetadataReader Reader, TypeDefinitionHandle Type)? FindInside(MetadataReader user, TypeReferenceHandle type)
+    {
+        var reference = user.GetTypeReference(type);
+        if (reference.ResolutionScope.Kind != HandleKind.TypeReference) return Find(user, reference);
+        if (FindInside(user, (TypeReferenceHandle)reference.ResolutionScope) is not var (reader, outer)) return null;
+        var name = user.GetString(reference.Name);
+        foreach (var inner in reader.GetTypeDefinition(outer).GetNestedTypes())
+            if (reader.StringComparer.Equals(reader.GetTypeDefinition(inner).Name, name)) return (reader, inner);
+        return null;
+    }
+
     static (bool IsStruct, bool IsPublic) Of(MetadataReader user, MemberReference member, MetadataReader reader, TypeDefinition type)
     {
         // System.Enum은 System.ValueType을 물려받지만 클래스다.
