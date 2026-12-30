@@ -8,7 +8,7 @@ namespace Proofmark;
 /// </remarks>
 /// <param name="requirement">요구사항 ID 하나. 받은 글자 그대로 싣는다.</param>
 [AttributeUsage(AttributeTargets.Method, AllowMultiple = true, Inherited = false)]
-public sealed class CoversAttribute(string requirement) : Attribute
+public sealed class RequirementAttribute(string requirement) : Attribute
 {
     /// <summary>The requirement ID, exactly as written in the attribute.</summary>
     /// <remarks>표시한 요구사항 ID. 받은 글자 그대로다.</remarks>

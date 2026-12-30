@@ -428,7 +428,7 @@ public sealed class KeptResultsTests
 
     /// <summary>
     /// 솔루션의 한 테스트 프로젝트는 모두 통과하고, 다른 프로젝트는 불러오기만 했다(클래스에 [Ignore], [TestClass]를 잃음, 필터가 모두 거름).
-    /// 그 property는 [Covers]와 함께 not-run으로 나오고 2다. 불러온 것이 그 프로젝트뿐이어도 같다.
+    /// 그 property는 [Requirement]과 함께 not-run으로 나오고 2다. 불러온 것이 그 프로젝트뿐이어도 같다.
     /// </summary>
     [TestMethod]
     [DataRow(true, DisplayName = "next to an assembly that passed")]
@@ -562,7 +562,7 @@ public sealed class KeptResultsTests
     }
 
     /// <summary>
-    /// 같은 ID의 본문과 [Covers]가 빌드마다 다르다(본문 안의 #if). red 기록은 한쪽 본문의 것뿐이다. 둘 다 통과해도 기록이 없는 쪽이 나쁘므로 증명
+    /// 같은 ID의 본문과 [Requirement]이 빌드마다 다르다(본문 안의 #if). red 기록은 한쪽 본문의 것뿐이다. 둘 다 통과해도 기록이 없는 쪽이 나쁘므로 증명
     /// 아님이고 2다. 어느 빌드가 먼저 돌았든 리포트의 바이트가 같다.
     /// </summary>
     [TestMethod]

@@ -513,6 +513,9 @@
 - [Q668](release.md#q668) 테스트 도구의 버전은 고정하고 닫을 때 올린다
 - [Q669](evidence.md#q669) 틀린 코드의 프로세스에서는 테스트 프레임워크를 시작하지 않는다
 - [Q670](evidence.md#q670) 준비 코드가 있는 클래스의 property만 뺀다
+- [Q671](engine.md#q671) 요구사항을 잇는 특성은 [Requirement]다
+- [Q672](repository.md#q672) 마일스톤의 원칙을 숫자로 본다
+- [Q673](evidence.md#q673) 계산만 하는 property는 틀린 코드마다 새 프로세스에서 부른다
 - [Q674](evidence.md#q674) 순서와 시간이 보이는 property는 첫 마일스톤에서 고르지 않는다
 
 바뀌거나 거둔 결정:
