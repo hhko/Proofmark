@@ -299,11 +299,14 @@ internal static class DiskProbe
             probes.RemoveAll(p => p.Kind == ResultFormat.DiskAny && p.Index >= first && (arguments[p.Index][0] == Text || NameOf(arguments[p.Index]) == "Uri") && !OutsideCalls.IsFile(space, owner, name, names[p.Index - first]));
         }
 
+        // XML의 주소를 푸는 객체에 파일을 열라고 묻는 것이면 주소 대신 그 객체를 바꿔 넘긴다. 사용자가 재정의한 것인지 .NET이 여는 것인지는 부를 때 알고, 여는 파일은 거기서 적는다(엔진의 StubXml).
+        var asks = operation is ILOpCode.Callvirt or ILOpCode.Ldvirtftn && space == "System.Xml" && owner is "XmlResolver" or "XmlUrlResolver" && name is "GetEntity" or "GetEntityAsync";
+        if (asks) probes.Clear();
         // 불러올 경로는 엔진이 정한다. 파일을 읽는 것으로 또 알리면 정한 것이 버려진다.
         foreach (var load in probes.FindAll(p => p is { Index: >= 0, Kind: ResultFormat.OutsideLoad })) probes.RemoveAll(p => p.Index == load.Index && p.Kind != ResultFormat.OutsideLoad);
         // 엔진이 다른 곳으로 보낼 수 있는 경로들과, 돌려받은 것에서 그 자리를 되돌릴 엔진의 함수.
-        List<int> sends = [.. probes.Where(p => p.Index >= 0 && OutsideCalls.IsPath(p.Kind)).Select(p => p.Index).Distinct().Where(i => arguments[i][0] is Text or 0x1C || NameOf(arguments[i]) is "FileInfo" or "DirectoryInfo" or "FileSystemInfo")];
-        List<int> resolvers = [.. Enumerable.Range(0, arguments.Count).Where(i => (i > 0 || !instance || creates) && NameOf(arguments[i]) == "XmlResolver")];
+        List<int> sends = [.. probes.Where(p => p.Index >= 0 && OutsideCalls.IsPath(p.Kind)).Select(p => p.Index).Distinct().Where(i => arguments[i][0] is Text or 0x1C || NameOf(arguments[i]) is "FileInfo" or "DirectoryInfo" or "FileSystemInfo" or "Uri")];
+        List<int> resolvers = [.. asks ? [0] : (int[])[], .. Enumerable.Range(0, arguments.Count).Where(i => (i > 0 || !instance || creates) && NameOf(arguments[i]) == "XmlResolver")];
         var shows = !creates && name == ".ctor" ? null : OutsideCalls.Shows(space, owner, creates ? ".ctor" : name) ?? (sends.Count == 0 ? null : returns switch
         {
             // 읽은 내용은 경로가 아니다.

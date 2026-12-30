@@ -590,6 +590,9 @@ internal static class StubShadow
         }
     }
 
+    /// <summary>.NET이 주소로 여는 파일. 사용자가 적은 경로의 주소를 받아 열 자리의 주소를 준다. 파일이 아닌 주소는 그대로다.</summary>
+    public static Uri Opening(Uri address) => address is { IsAbsoluteUri: true, IsFile: true } && Opening(Full(address.LocalPath)) is var to && to != address.LocalPath ? new(to) : address;
+
     /// <summary>감싼 호출의 인자 하나를 보낼 것으로 바꾼다. 경로가 아니거나 보내지 않으면 그대로다.</summary>
     public static object? Redirect(object? value)
     {
