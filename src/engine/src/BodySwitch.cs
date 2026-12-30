@@ -284,9 +284,15 @@ internal static class BodySwitch
         if (Statics.IsCut) throw new EndlessCaseException(full: false);
         if (paired)
         {
-            if (Asking is not { Ways: { } own } sight || table.Index >= own.Length) return ResultFormat.WayOriginal;
-            int given = own[table.Index][row];
-            if (given == ResultFormat.WayOriginal || Cleaning.Value) return ResultFormat.WayOriginal;
+            if (Asking is not { } sight || Cleaning.Value) return ResultFormat.WayOriginal;
+            int given = sight.Ways is { } own && table.Index < own.Length ? own[table.Index][row] : ResultFormat.WayOriginal;
+            if (given == ResultFormat.WayOriginal)
+            {
+                // 끊은 사례가 두고 간 반복은 온전한 메서드만 부를 수도 있다.
+                if (sight.IsCut) throw new EndlessCaseException(full: false);
+                return ResultFormat.WayOriginal;
+            }
+
             // 준비가 온전하면 처음에는 끝나던 반복도 끝나지 않을 수 있다.
             sight.Call(table.Name, row);
             RuntimeHelpers.EnsureSufficientExecutionStack();
@@ -294,8 +300,10 @@ internal static class BodySwitch
         }
 
         int way = table.Ways[row];
-        if ((looks || way != ResultFormat.WayOriginal) && Cleaning.Value) return ResultFormat.WayOriginal;
+        if (Cleaning.Value) return ResultFormat.WayOriginal;
+        // 다 정한 뒤에는 보지 않지만, 제품을 부르는 반복은 그때도 여기서만 끊을 수 있다.
         if (looks) Look(table, row, way is ResultFormat.WaySwapped or ResultFormat.WayBlank);
+        else if (!Statics.IsRunning) StubRun.Sight?.Call(table.Name, row);
         // 틀린 답 때문에 끝나지 않는 재귀는 프로세스를 죽인다. 그 전에 예외로 끊는다.
         if (way != ResultFormat.WayOriginal) RuntimeHelpers.EnsureSufficientExecutionStack();
         return way;
