@@ -1213,13 +1213,13 @@
       "promise": null,
       "milestone": "0.1.0",
       "question": "요구사항 하나가 red, green을 거쳐 '증명됨'으로 판정되는 길이 열려 있는가?",
-      "definition": "세 사례를 판정한다. 엔진이 판정마다 만든 틀린 코드(본문을 비운 stub)를 단언으로 거부하지 못하고 통과한 property는 '증명 아님', 검사를 한 번도 하지 않은 property는 거부, 틀린 코드를 모두 거부하고 구현에서 통과하면 '증명됨'. 커밋한 red 기록에 기대지 않는다. 계산만 하는 property를 판정하고, 파일이나 서버를 쓰는 property는 틀린 코드로 돌리지 않고 까닭과 함께 '증명 아님'으로 둔다. 깊은 판정(공허함, 변이 묶음, 이전 판, 승인 뒤의 약화)은 gate.*, red.*, guard.*가 맡는다",
-      "definitionVersion": 5,
+      "definition": "네 사례를 판정한다. 엔진이 판정마다 만든 틀린 코드(본문을 비운 stub)를 단언으로 거부하지 못하고 통과한 property는 '증명 아님', 검사를 한 번도 하지 않은 property는 거부, 틀린 코드를 모두 거부하고 구현에서 통과하면 '증명됨'. 파일이나 서버를 쓰는 property는 틀린 코드로 돌리지 않고 까닭과 함께 '증명 아님'으로 둔다. 커밋한 red 기록에 기대지 않는다. 깊은 판정(공허함, 변이 묶음, 이전 판, 승인 뒤의 약화)은 gate.*, red.*, guard.*가 맡는다",
+      "definitionVersion": 6,
       "instrument": "src/engine/tests/verdict",
       "baseline": null,
       "subjectRequired": false,
       "rule": "absolute",
-      "threshold": "3/3 사례에서 판정이 정의와 같다",
+      "threshold": "4/4 사례에서 판정이 정의와 같다",
       "status": "evidenced",
       "sources": [
         "roadmap.json 0.1.0 목표"
@@ -1275,6 +1275,20 @@
           "from": "4",
           "to": "5",
           "reason": "판정하는 property를 계산만 하는 것으로 좁히고, 나머지는 까닭과 함께 증명하지 않는다(Q663). 측정 전 변경"
+        },
+        {
+          "date": "2026-12-31",
+          "field": "definition",
+          "from": "5",
+          "to": "6",
+          "reason": "파일이나 서버를 쓰는 property의 사례(Q663)를 정의에만 적고 세지 않았다. 측정 전 변경"
+        },
+        {
+          "date": "2026-12-31",
+          "field": "threshold",
+          "from": "3/3 사례에서 판정이 정의와 같다",
+          "to": "4/4 사례에서 판정이 정의와 같다",
+          "reason": "파일이나 서버를 쓰는 property의 사례(Q663)를 정의에만 적고 세지 않았다. 측정 전 변경"
         }
       ]
     },
