@@ -7,6 +7,11 @@ internal static class Judge
 {
     public static bool On => false;
 
+    /// <summary>앱의 코드가 돌기 전에 부른다. 켜면 여기서 제품의 스위치(<see cref="BodySwitch.Watch"/>)를 받기 시작한다.</summary>
+    public static void Start()
+    {
+    }
+
     /// <summary>앱이 끝난 뒤 엔진이 property를 다시 돌리는 중인가.</summary>
     public static bool IsJudging => false;
 

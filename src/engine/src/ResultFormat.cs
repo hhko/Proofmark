@@ -38,9 +38,22 @@ internal static class ResultFormat
     public const string HostVariable = "PROOFMARK_HOST";
 
     /// <summary>
-    /// 이 stub 호스트가 할 일을 적은 파일. 읽는 코드는 판정하는 엔진과 함께 들어온다(#275). <see cref="StubVariable"/>이 있을 때만 본다.
+    /// 이 stub 호스트가 할 일을 적은 파일(<see cref="StubPlan"/>). 이것대로 틀린 코드와 원래 코드를 견주는 코드는 아직 들어오지 않았다(#275). <see cref="StubVariable"/>이 있을 때만 본다.
     /// </summary>
     public const string StubPlanVariable = "PROOFMARK_STUB_PLAN";
+
+    /// <summary>계획 옆에 두는, 지금 도는 property를 적는 파일의 꼬리(엔진의 Alive). 호스트가 도중에 죽어도 남아서, CLI가 무엇을 돌다 죽었는지 안다.</summary>
+    public const string RunningSuffix = ".running";
+
+    /// <summary>그 파일의 자리 하나의 바이트 수. 첫 바이트가 상태이고 나머지가 ID의 UTF-8이다. 첫 자리의 상태는 호스트가 일을 모두 마쳤으면 <see cref="RunningDone"/>이다.</summary>
+    public const int RunningSize = 1024;
+
+    /// <summary>자리의 상태. <see cref="RunningCut"/>은 끝나지 않아 끊는 중이라는 뜻이다: 그 뒤에 호스트가 죽었으면 그 property가 까닭이다.</summary>
+    /// <inheritdoc cref="RunningSize"/>
+    public const byte RunningNow = 1, RunningDone = 2, RunningCut = 3;
+
+    /// <summary>첫 자리 안에서, 지금까지 시작하고 끝낸 property의 수(8바이트, 작은 자리부터)가 있는 곳. CLI는 이것이 늘지 않은 시간으로 호스트가 멈췄는지 본다.</summary>
+    public const int RunningCount = 8;
 
     /// <summary>
     /// stub 실행의 AppContext.BaseDirectory. stub 실행은 출력 폴더의 사본에서 돈다. 앱을 실행 파일로 띄우지 않으면 이 값이 없을 때 다른 폴더가 나올 수 있다.
@@ -215,6 +228,12 @@ internal static class ResultFormat
 
     /// <summary>파일 형식의 버전. 읽는 쪽은 아는 버전만 읽는다.</summary>
     public const int Format = 1;
+
+    /// <summary>
+    /// CLI와 앱의 엔진이 stub 실행에서 주고받는 것(PROOFMARK_STUB_* 변수, 거기 적힌 파일)의 버전. 엔진이 HostNotice로 알리고, 다르면 CLI가 그 앱을 stub에 돌리지 않는다. 주고받는 것의
+    /// 꼴이나 뜻을 바꾸면 올린다. 알리지 않은 엔진은 0이다.
+    /// </summary>
+    public const int StubRunFormat = 2;
 
     /// <summary>
     /// red 기록의 폴더: 테스트 프로젝트 폴더 아래의 상대 경로(`ADR 0023`). 기록은 커밋한다. CLI의 report --record만 쓰고,
