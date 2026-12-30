@@ -1,0 +1,36 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 646,
+  "date": "2026-12-30",
+  "milestone": "0.1.0",
+  "title": "기다림을 맡은 멤버는 이미 끝난 틀린 답을 준다",
+  "question": "제품이 만든 것을 `await`할 때, 틀린 코드의 `GetAwaiter`와 `IsCompleted`는 무엇을 주어야 할까?",
+  "decision": "`GetAwaiter`와 await 도구를 돌려주는 메서드는 이미 끝났고 값만 틀린 도구를 준다. awaiter의 `IsCompleted`는 늘 참이고, 작업의 원천의 `GetStatus`는 늘 끝났다고 답한다. 이름만 같은 메서드는 서명을 보고 보통 메서드처럼 틀리게 한다.",
+  "by": "delegated",
+  "byNote": "메인테이너가 결정을 맡겼다. 메인 에이전트가 정했다.",
+  "topic": "증거와 판정",
+  "amends": [
+    624
+  ],
+  "background": "Q624는 await가 부르는 멤버를 원래대로 두었다. 검토가 두 모양을 찾았다. 제품 메서드가 돌려준 빈 객체를 기다리면 예외가 나고, 다른 메서드가 끝내 주는 기다림은 끝나지 않는다.",
+  "reason": "기다림이 끝나고 값만 틀려야 단언이 틀림을 가려낸다. 원래대로 둔 멤버는 빈 객체를 만나면 깨지고, 그 메서드만 보는 맞는 property를 증명하지 못한다. `IsCompleted`가 참인지만 보는 property는 거부하지 못하지만 드물다.",
+  "options": [
+    {
+      "text": "이미 끝난 틀린 답을 준다",
+      "chosen": true
+    },
+    {
+      "text": "원래대로 둔다",
+      "chosen": false,
+      "why": "빈 객체와 만나면 단언 전에 예외로 끝난다"
+    },
+    {
+      "text": "완료 조건을 좁히고 이슈로 남긴다",
+      "chosen": false,
+      "why": "조건을 결과에 맞춰 바꾸는 것이다"
+    }
+  ],
+  "issues": [
+    313
+  ]
+}
