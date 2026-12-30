@@ -696,6 +696,57 @@ public sealed class GeneratedMemberTests
         AssertUnregisteredFailsTheBuild(build, id);
     }
 
+    /// <summary>
+    /// 완료 조건 4: 사용자 소스에서는 바깥 네임스페이스의 상수로 풀리던 이름이, 다른 생성기가 가까운 네임스페이스에 같은 이름을 더하면 다른 값이 된다. Proofmark 생성기는 옛 값으로 등록했으므로 그
+    /// ID와 요구사항은 틀렸다. 풀리지 않는 이름이 없어 생성기는 이상을 모른다. 조용히 넘기면 다른 ID나 다른 요구사항의 증거가 된다.
+    /// </summary>
+    [TestMethod]
+    [DataRow("ID", "[Proposition(Id = Names.One)]", "orders.near")]
+    [DataRow("requirement", "[Proposition(Id = \"orders.total\")]\n    [Requirement(Names.One)]", "orders.total")]
+    public void Property_registered_with_a_value_that_generated_code_changes_fails_the_build(string what, string attributes, string id)
+    {
+        var build = Compile(
+            ["namespace Shop\n{\n    internal static class Names { public const string One = \"orders.far\"; }\n}\n\nnamespace Shop.Tests\n{\n    public class OrderProperties\n    {\n    " + attributes
+                + "\n    public void P() => Prop.Check(d => { });\n    }\n}\n"],
+            OtherGenerators.Adding("namespace Shop.Tests;\n\ninternal static class Names\n{\n    public const string One = \"orders.near\";\n}\n"));
+
+        Assert.IsEmpty(build.Errors.Where(d => d.Id.StartsWith("CS", StringComparison.Ordinal)).ToList(), $"Precondition: the compiler accepts the {what}.\n{string.Join("\n", build.Diagnostics)}");
+        // 틀린 ID로 등록한 호출에는 PMG011도 함께 난다. 까닭은 PMG013이 대므로 그것은 정하지 않는다.
+        var found = build.ProofmarkDiagnostics.Where(d => d.Id == Unregistered && d.Severity == DiagnosticSeverity.Error).ToList();
+        Assert.HasCount(1, found, $"{what}:\n{string.Join("\n", build.Diagnostics)}");
+        Assert.Contains(id, found[0].GetMessage(System.Globalization.CultureInfo.InvariantCulture), what);
+    }
+
+    /// <summary>
+    /// 완료 조건 4: Proofmark 생성기가 예외로 끝나면 컴파일러는 경고(CS8785)만 내고 아무 property도 등록되지 않는다. 분석기가 그 까닭을 오류로 알려야 실행까지 가지 않는다. 생성기를 붙이지
+    /// 않은 컴파일로 흉내 낸다. 출력이 없는 것은 같다.
+    /// </summary>
+    [TestMethod]
+    public void Property_in_a_build_whose_generator_did_not_finish_fails_the_build()
+    {
+        var compilation = Sample.Compilation([(Sample.DefaultPath, "namespace Shop.Tests;\n\npublic class OrderProperties\n{\n    [Proposition]\n    public void P() => Prop.Check(d => { });\n}\n")]);
+
+        var (_, build) = Sample.Run(CSharpGeneratorDriver.Create([], parseOptions: Sample.ParseOptions), compilation);
+
+        AssertUnregisteredFailsTheBuild(build, "Shop.Tests.OrderProperties.P");
+        Assert.Contains("CS8785", build.ProofmarkDiagnostics[0].GetMessage(System.Globalization.CultureInfo.InvariantCulture), "The message must tell where to look.");
+    }
+
+    /// <summary>
+    /// 완료 조건 4: 분석기는 생성기가 이미 오류를 냈는지를 생성된 파일의 주석에서 읽는다. 사용자가 이름이 같은 파일에 그 주석을 적어도 등록하지 못한 property를 조용히 넘기지 않는다.
+    /// </summary>
+    [TestMethod]
+    public void File_named_like_the_generated_one_does_not_silence_a_property_that_cannot_be_registered()
+    {
+        const string Forged = "// Proofmark reported errors in this project.\nnamespace Shop.Tests;\n\ninternal static class Nothing { }\n";
+        var compilation = Sample.Compilation([(Sample.DefaultPath, "namespace Shop.Tests;\n\npublic class OrderProperties\n{\n    [Proposition(Id = Ids.Total)]\n    public void P() => Prop.Check(d => { });\n}\n")])
+            .AddSyntaxTrees(CSharpSyntaxTree.ParseText(Forged, Sample.ParseOptions, "/repo/tests/Proofmark.Propositions.g.cs", Encoding.UTF8));
+
+        var (_, build) = Sample.Run(Sample.Driver().AddGenerators([OtherGenerators.Adding("namespace Shop.Tests;\n\ninternal static class Ids\n{\n    public const string Total = \"orders.total\";\n}\n")]), compilation);
+
+        AssertUnregisteredFailsTheBuild(build, "orders.total");
+    }
+
     public static IEnumerable<object[]> GeneratedMembersNamedCheck() =>
     [
         ["method the generator adds to the property type",
@@ -1235,6 +1286,18 @@ public sealed class GeneratedMemberTests
             ["list pattern: Length", helper, Least + "var first = a is [1, ..];",
                 Callable("public int Length { get { Calls.Seen++; return 1; } }\n    public int this[int index] => 1;")],
             ["conditional access: a?[0]", helper, Least + "var first = a?[0];", Callable("public int this[int index] { get { Calls.Seen++; return 1; } }")],
+            ["indexer whose result is only passed on: a[0]", helper, Least + "GC.KeepAlive(a[0]);", Callable("public int this[int index] { get { Calls.Seen++; return 1; } }")],
+            ["binary operator whose result is only passed on: a + a", helper, Least + "GC.KeepAlive(a + a);", Callable("public static Money operator +(Money a, Money b) { Calls.Seen++; return a; }")],
+            ["unary operator whose result is only passed on: -a", helper, Least + "GC.KeepAlive(-a);", Callable("public static Money operator -(Money a) { Calls.Seen++; return a; }")],
+            ["constructor: new(5) passed to a generated method whose result is only kept", helper, "var one = Made.Of(new(5));", Callable(others: "public sealed class Cap\n{\n    public Cap(int max) { Calls.Seen++; }\n}"),
+                "internal static class Made\n{\n    public static int Of(Cap cap) => 1;\n}\n"],
+            ["one of the overloads of a helper that takes the value", helper, Least + "Till.Put(a);",
+                Callable(others: "public sealed class Amount { }\n\npublic static class Till\n{\n    public static void Put(Amount amount) { }\n    public static void Put(Money money) { Calls.Seen++; }\n    public static void Put(int cents) { }\n}")],
+            ["cast: the explicit conversion", helper, Least + "var cents = (int)a;", Callable("public static explicit operator int(Money a) { Calls.Seen++; return 1; }")],
+            ["if: operator true", helper, Least + "if (a) { }",
+                Callable("public static bool operator true(Money a) { Calls.Seen++; return true; }\n    public static bool operator false(Money a) => false;")],
+            ["condition of ?: : operator true", helper, Least + "var one = a ? 1 : 2;",
+                Callable("public static bool operator true(Money a) { Calls.Seen++; return true; }\n    public static bool operator false(Money a) => false;")],
             ["argument of a generated method: the conversion of 5", helper, "var over = Limits.IsOver(5, 7);", Callable(limitMembers: Conversion)],
             ["argument of a generated method beside a value of unknown type: the conversion of 5", helper, Least + "var over = Limits.IsOver(5, a.Cents);", Callable(limitMembers: Conversion)],
             ["operator + on the result of a helper that takes a generated type", helper, "Money money = Limits.Least();\nvar sum = Money.Price(Quote.Latest()) + money;",
@@ -1257,6 +1320,25 @@ public sealed class GeneratedMemberTests
     [DynamicData(nameof(UserCodeCalledWithoutItsName))]
     public void Changing_user_code_that_the_body_calls_without_its_name_changes_the_code_hash(string place, bool helper, string use, string declarations, string generated) =>
         AssertHashFollows(place, HashAndRun(helper, use, declarations, generated), HashAndRun(helper, use, declarations.Replace(Mark, "", StringComparison.Ordinal), generated), "not called");
+
+    /// <summary>
+    /// 형식을 모르는 값에 이름으로 부른 멤버. 이름이 같은 멤버를 가진 형식이 여럿이면 생성기는 어느 것인지 모르므로 모두 덮는다. 하나만 덮으면 정말 불리는 것을 약하게 고쳐도 옛 red 기록이
+    /// 남는다. 부르는 것 말고는 이름 없이 쓰는 자리가 없다.
+    /// </summary>
+    [TestMethod]
+    [DataRow("method", "a.Settle();", "public void Settle() { Calls.Seen++; }", false)]
+    [DataRow("method", "a.Settle();", "public void Settle() { Calls.Seen++; }", true)]
+    [DataRow("property", "GC.KeepAlive(a.Settled);", "public int Settled { get { Calls.Seen++; return 1; } }", false)]
+    [DataRow("property", "GC.KeepAlive(a.Settled);", "public int Settled { get { Calls.Seen++; return 1; } }", true)]
+    public void Changing_a_member_named_on_a_value_of_unknown_type_changes_the_code_hash(string kind, string use, string member, bool helper)
+    {
+        // 이웃 둘의 이름은 Money의 앞과 뒤에 온다.
+        var neighbour = member.Replace(Mark, "", StringComparison.Ordinal);
+        var others = $"public sealed class Amount {{ {neighbour} }}\n\npublic sealed class Weight {{ {neighbour} }}";
+
+        AssertHashFollows($"{kind} named on a value of unknown type", HashAndRun(helper, Least + use, Callable(member, others: others), ""),
+            HashAndRun(helper, Least + use, Callable(neighbour, others: others), ""), "not called");
+    }
 
     /// <summary>생성된 메서드가 사용자의 보간 처리기를 받으면, 넘긴 보간 문자열의 값마다 컴파일러가 그 처리기의 AppendFormatted를 부른다.</summary>
     [TestMethod]
