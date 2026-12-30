@@ -22,7 +22,7 @@ namespace Proofmark;
 internal static class Endless
 {
     /// <summary>처음 도는 사례의 한도. 가설이다. 사용자의 테스트와 함께 돌아 느린 때이므로 넉넉히 둔다. 여기에 닿은 것이 본래 느린지는 <see cref="Judgement"/>가 원래 코드에서 재어 가린다.</summary>
-    static readonly TimeSpan First = TimeSpan.FromSeconds(3);
+    public static readonly TimeSpan First = TimeSpan.FromSeconds(3);
 
     /// <summary>
     /// 테스트가 시간을 재거나 시간의 길이를 넘기면(<see cref="PropertyReach.Limits"/>) 제 한도를 두고 기다리는 것일 수 있고, 그러면 그 한도까지 기다려야 단언에 닿는다. 리포트는 10초까지라고 말한다. 가설이다: 길게 두면
@@ -102,11 +102,15 @@ internal static class Endless
     /// <summary>
     /// 본문을 돌리고 그 예외를 돌려준다. 끊었으면 <see cref="EndlessCaseException"/>, 사례가 띄운 스레드가 예외로 끝났으면 그 예외다. 견주는 호스트가 아니면 본문만 돌린다.
     /// </summary>
-    public static Exception? Run(Func<Exception?> body, TimeSpan most)
+    public static Exception? Run(Func<Exception?> body, TimeSpan most) => Run(body, most, StubRun.Sight);
+
+    /// <param name="body">돌릴 것.</param>
+    /// <param name="most">한도.</param>
+    /// <param name="sight">끊었다고 적을 곳. 다음에 제품을 부르는 자리가 이것을 보고 던진다.</param>
+    public static Exception? Run(Func<Exception?> body, TimeSpan most, PropertySight? sight)
     {
         if (inside || !Judge.On) return body();
         Exception? ended = null;
-        var sight = StubRun.Sight;
         sight?.Begin();
         using var stop = OperatingSystem.IsWindows() ? new CancellationTokenSource() : null;
         Waker waker = new(Thread.CurrentThread);

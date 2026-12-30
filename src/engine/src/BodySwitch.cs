@@ -281,6 +281,7 @@ internal static class BodySwitch
 
     static int WayOf(Table table, int row)
     {
+        if (Statics.IsCut) throw new EndlessCaseException(full: false);
         if (paired)
         {
             if (Asking is not { Ways: { } own } sight || table.Index >= own.Length) return ResultFormat.WayOriginal;

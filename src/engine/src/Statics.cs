@@ -50,6 +50,10 @@ internal static class Statics
     [ThreadStatic]
     static Type? renewed;
 
+    /// <summary>이 스레드가 그 정적 생성자를 다시 부르는 동안, 끊었는지 적는 곳. 어느 property의 것도 아니다.</summary>
+    [ThreadStatic]
+    static PropertySight? renewal;
+
     /// <summary>이 스레드가 새 문맥에서 정적 생성자를 시험해 보는 중인가(<see cref="IsHopeless"/>).</summary>
     [ThreadStatic]
     static bool isProbing;
@@ -61,6 +65,9 @@ internal static class Statics
 
     /// <summary>이 스레드가 정적 생성자나, 다시 부른 모듈 초기화 안에 있는가.</summary>
     public static bool IsRunning => depth > 0;
+
+    /// <summary>이 스레드가 다시 부른 정적 생성자를 끊었는가. 그러면 거기서 부르는 제품은 모두 던진다.</summary>
+    public static bool IsCut => renewal?.IsCut == true;
 
     /// <summary>앱의 코드가 돌기 전에 부른다. 그때 AppContext에 있던 것은 앱이 담은 것이 아니므로 되돌릴 때 지우지 않는다.</summary>
     public static void Watch()
@@ -137,7 +144,7 @@ internal static class Statics
     /// <summary>
     /// 이 어셈블리들의 정적 필드와 프로세스에 하나뿐인 다른 상태를 비우고, 돈 적 있는 정적 생성자를 끝난 차례대로 다시 돌린다. 생성자가 있는데 돈 적 없는 형식은 건드리지 않는다: 필드에 손대기만 해도 돈다.
     /// </summary>
-    public static unsafe void Renew(IReadOnlyCollection<Assembly> own)
+    public static void Renew(IReadOnlyCollection<Assembly> own)
     {
         List<Type> again;
         lock (Gate)
@@ -154,14 +161,54 @@ internal static class Statics
         ForgetData();
         ForgetProcess();
         ForgetThreads();
+        // Longest까지 기다리지 않는다: 박동은 시계보다 늦어서, 하나만 끝나지 않아도 CLI가 나아가지 않는 호스트로 보는 1분에 가까워진다.
+        var most = Endless.Own;
         foreach (var type in again)
         {
-            renewed = type;
-            // Invoke로 부르면 런타임이 이미 돈 것으로 알고 넘긴다.
-            ((delegate*<void>)type.TypeInitializer!.MethodHandle.GetFunctionPointer())();
+            if (!Run(type, most)) most = Endless.First;
+        }
+    }
+
+    /// <summary>
+    /// 정적 생성자 하나를 제 손으로 다시 부른다. 틀린 답을 기다리느라 끝나지 않으면 한도에서 끊고, 예외로 끝난 것과 같이 둔다. 끊었으면 거짓이다. 그 상태에서 나온 결과는 쓰지 않으므로 나머지는 짧게만 기다린다:
+    /// 끝나지 않는 것이 여럿이면 CLI가 호스트를 나아가지 않는 것으로 본다.
+    /// </summary>
+    static unsafe bool Run(Type type, TimeSpan most)
+    {
+        var before = depth;
+        (renewed, renewal) = (type, new(""));
+        Exception? error;
+        try
+        {
+            error = Endless.Run(() =>
+            {
+                try
+                {
+                    // Invoke로 부르면 런타임이 이미 돈 것으로 알고 넘긴다.
+                    ((delegate*<void>)type.TypeInitializer!.MethodHandle.GetFunctionPointer())();
+                    return null;
+                }
+                catch (Exception thrown)
+                {
+                    return thrown;
+                }
+            }, most, renewal);
+        }
+        finally
+        {
+            (renewed, renewal) = (null, null);
         }
 
-        renewed = null;
+        if (error is null) return true;
+        // 강제로 끊긴 것은 끝을 알리지 못한다(Told). 다음에 되돌릴 때 다시 불러야 한다.
+        (depth, inner) = (before, null);
+        lock (Gate)
+        {
+            if (!Settled.Contains(type)) Settled.Add(type);
+            broken = true;
+        }
+
+        return error is not EndlessCaseException;
     }
 
     /// <summary>
