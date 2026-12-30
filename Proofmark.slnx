@@ -5,6 +5,7 @@
     <Project Path="examples/order-service/tests/OrderService.Tests/OrderService.Tests.csproj" />
   </Folder>
   <Folder Name="/src/collab/">
+    <Project Path="src/collab/benchmarks/speed/Proofmark.Benchmarks.Speed.csproj" />
     <Project Path="src/collab/src/Proofmark.Cli.csproj" />
     <Project Path="src/collab/tests/Proofmark.Cli.Tests/Proofmark.Cli.Tests.csproj" />
   </Folder>
