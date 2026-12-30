@@ -151,7 +151,10 @@ public sealed class PackageCachesTests
 
             public void CopyTo(Array array, int index) { }
 
-            public IEnumerator GetEnumerator() => Array.Empty<object>().GetEnumerator();
+            /// <summary>무엇이 들어 있는가.</summary>
+            public static bool Holds;
+
+            public IEnumerator GetEnumerator() => (Holds ? new object[1] : []).GetEnumerator();
         }
         """;
 
@@ -178,6 +181,7 @@ public sealed class PackageCachesTests
         namespace Proofmark.Tests;
 
         using System.Collections.Generic;
+        using System.IO;
         using System.Linq;
         using System.Reflection;
         using Vendor;
@@ -188,7 +192,8 @@ public sealed class PackageCachesTests
             {
                 if (args is [var package])
                 {
-                    Told.Try("odd", () => Odd(package));
+                    if (package == "Memory") Unseen();
+                    else Told.Try("odd", () => Odd(package));
                     return;
                 }
 
@@ -202,6 +207,7 @@ public sealed class PackageCachesTests
                 PackageCaches.Add(typeof(Models).Assembly);
                 PackageCaches.Add(typeof(Models).Assembly);
                 Told.Say("any", PackageCaches.Any);
+                Told.Say("any left at first", PackageCaches.AnyLeft);
                 Models.Fill();
                 Other.Names.List.Add(1);
                 Look("before");
@@ -211,6 +217,7 @@ public sealed class PackageCachesTests
                     return "went on";
                 });
                 Look("after");
+                Told.Say("any left", PackageCaches.AnyLeft);
 
                 Models.Fill();
                 PackageCaches.Clear();
@@ -225,7 +232,28 @@ public sealed class PackageCachesTests
                 lists.ForEach(static list => list.Add(1));
                 PackageCaches.Add(vendor);
                 PackageCaches.Clear();
+                Told.Say("any left", PackageCaches.AnyLeft);
+                if (vendor.GetType($"{package}.Stubborn")?.GetField("Holds") is { } holds)
+                {
+                    foreach (var isHeld in (bool[])[true, false])
+                    {
+                        holds.SetValue(null, isHeld);
+                        PackageCaches.Clear();
+                        Told.Say(isHeld ? "any left when it holds one" : "any left when it is empty again", PackageCaches.AnyLeft);
+                    }
+                }
+
                 return string.Join(' ', lists.Select(static list => list.Count));
+            }
+
+            /// <summary>파일이 아니라 메모리에서 불러온 패키지. 따로 한 번 더 불러와 볼 수 없다.</summary>
+            static void Unseen()
+            {
+                PackageCaches.Add(Assembly.Load(File.ReadAllBytes(typeof(Other.Names).Assembly.Location)));
+                PackageCaches.Clear();
+                Told.Say("any left", PackageCaches.AnyLeft);
+                PackageCaches.Clear();
+                Told.Say("any left again", PackageCaches.AnyLeft);
             }
 
             static void Look(string when)
@@ -252,7 +280,7 @@ public sealed class PackageCachesTests
     });
 
     /// <summary>이상한 패키지는 저마다 제 프로세스에서 본다. 하나가 던지면 뒤의 것까지 비우지 못한다.</summary>
-    static readonly Dictionary<string, Lazy<ChildProgram>> Runs = ((string[])["", "Refuses", "Unwritten", "Optional"]).ToDictionary(static name => name, static name => new Lazy<ChildProgram>(() => new ChildProgram("Proofmark.Tests", Images.Value).Run(null, name.Length == 0 ? [] : [name])));
+    static readonly Dictionary<string, Lazy<ChildProgram>> Runs = ((string[])["", "Refuses", "Unwritten", "Optional", "Memory"]).ToDictionary(static name => name, static name => new Lazy<ChildProgram>(() => new ChildProgram("Proofmark.Tests", Images.Value).Run(null, name.Length == 0 ? [] : [name])));
 
     static ChildProgram Run => Runs[""].Value;
 
@@ -316,4 +344,19 @@ public sealed class PackageCachesTests
     [DataRow("Unwritten", DisplayName = "A collection whose Clear is not written")]
     [DataRow("Optional", DisplayName = "A package with a type that cannot be loaded")]
     public void Collection_that_cannot_be_emptied_does_not_stop_the_rest(string package) => Assert.AreEqual("0 0", Runs[package].Value["odd"]);
+
+    /// <summary>
+    /// 비운 뒤에도 옛 답이 남았을 수 있으면 그렇다고 말한다: 비우는 방법이 없거나 비우다 던져 무엇이 남은 모음이 있거나, 무엇이 캐시인지 알 수 없는 패키지가 있다. 말하지 않으면 원래 코드의 답을 본 결과를 틀린 코드의 것으로 읽는다.
+    /// 던져도 남은 것이 없으면 아니다.
+    /// </summary>
+    [TestMethod]
+    [DataRow("", "any left at first", "False")]
+    [DataRow("", "any left", "True")]
+    [DataRow("Optional", "any left", "False")]
+    [DataRow("Refuses", "any left", "False")]
+    [DataRow("Refuses", "any left when it holds one", "True")]
+    [DataRow("Refuses", "any left when it is empty again", "False")]
+    [DataRow("Memory", "any left", "True")]
+    [DataRow("Memory", "any left again", "True")]
+    public void Answers_that_may_be_left_are_told(string package, string when, string isLeft) => Assert.AreEqual(isLeft, Runs[package].Value[when]);
 }

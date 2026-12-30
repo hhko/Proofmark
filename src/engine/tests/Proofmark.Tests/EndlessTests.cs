@@ -113,6 +113,7 @@ public sealed class EndlessTests
                 {
                     while (true) StubRun.Sight!.Call("Shop", 1);
                 }),
+                ("failing after its own call was cut", static () => FailWhenCut()),
             ];
 
             static readonly (string Name, Func<Task> Body)[] Asyncs =
@@ -135,7 +136,68 @@ public sealed class EndlessTests
                     throw new InvalidOperationException("broken");
                 }),
                 ("an async case that fails at once", static () => throw new InvalidOperationException("broken")),
+                ("failing after the cut, after an await", static async () =>
+                {
+                    await Task.Yield();
+                    FailWhenCut();
+                }),
+                ("swallowing the cut after an await", static async () =>
+                {
+                    await Task.Yield();
+                    try
+                    {
+                        while (true) StubRun.Sight!.Call("Shop", 1);
+                    }
+                    catch (Exception)
+                    {
+                    }
+                }),
+                ("failing after the cut of an async poll", static async () =>
+                {
+                    try
+                    {
+                        while (true)
+                        {
+                            StubRun.Sight!.Call("Shop", 1);
+                            await Task.Yield();
+                        }
+                    }
+                    catch (Exception)
+                    {
+                        throw new InvalidOperationException("the assertion of the test");
+                    }
+                }),
+                ("an async case that asks the product and fails", static async () =>
+                {
+                    await Task.Yield();
+                    for (var left = 1000; left > 0; left--) StubRun.Sight!.Call("Shop", 1);
+                    throw new InvalidOperationException("broken");
+                }),
+                ("an async case that asks the product and ends", static async () =>
+                {
+                    await Task.Yield();
+                    for (var left = 1000; left > 0; left--) StubRun.Sight!.Call("Shop", 1);
+                }),
+                ("an async case whose thread fails", static async () =>
+                {
+                    await Task.Yield();
+                    StubRun.Sight!.Fail(new InvalidOperationException("from a thread"));
+                    FailWhenCut();
+                }),
             ];
+
+            /// <summary>제품을 끝없이 부르다가, 끊는 예외를 잡아 단언의 실패로 바꾼다.</summary>
+            static void FailWhenCut()
+            {
+                try
+                {
+                    while (true) StubRun.Sight!.Call("Shop", 1);
+                }
+                catch (Exception)
+                {
+                    throw new InvalidOperationException("the assertion of the test");
+                }
+            }
 
             static int Main(string[] arguments)
             {
@@ -145,6 +207,7 @@ public sealed class EndlessTests
                     case "ends": Ends(); break;
                     case "paused": Paused(); break;
                     case "woken": Woken(); break;
+                    case "full": Full(); break;
                     case "pause": Pause(int.Parse(arguments[1])); break;
                     default: Alone(arguments[0]); break;
                 }
@@ -189,6 +252,24 @@ public sealed class EndlessTests
                         return "awake";
                     });
                 }))];
+                // 어느 property의 것도 아닌 흐름에서 돈다.
+                all.Add(new(static () => Told.Say("failing after the interruption, without a property", Case(static () =>
+                {
+                    try
+                    {
+                        Thread.Sleep(Timeout.Infinite);
+                    }
+                    catch (ThreadInterruptedException)
+                    {
+                        throw new InvalidOperationException("the assertion of the test");
+                    }
+                }))));
+                all[^1].Start();
+                all.Add(Start("a case whose thread fails", static () => Told.Say("a case whose thread fails", Case(static () =>
+                {
+                    StubRun.Sight!.Fail(new InvalidOperationException("from a thread"));
+                    FailWhenCut();
+                }))));
                 List<Task> later = [.. Asyncs.Select(static one => Task.Run(() => Later(one.Name, one.Body)))];
 
                 var one = Start("one", static () => Told.Say("cut by its ID", Case(Wait, Most * 100)));
@@ -215,6 +296,33 @@ public sealed class EndlessTests
                     Thread.Sleep(Timeout.Infinite);
                 }
             }
+
+            /// <summary>메모리를 다 쓴 케이스가 그것을 예외에 담아 끝난다. 그 다음 케이스는 몇 박동을 돈다: 메모리가 그대로면 한 박동 뒤에 끊긴다.</summary>
+            static void Full() => As("full", static () =>
+            {
+                Told.Say("full", FullKind(Endless.Run(Fill, Most)));
+                Told.Say("full: next", Case(static () => Thread.Sleep(Most / 6)));
+
+                static Exception? Fill()
+                {
+                    List<byte[]> all = [];
+                    try
+                    {
+                        while (true)
+                        {
+                            all.Add(new byte[1 << 16]);
+                            Thread.SpinWait(10_000);
+                            StubRun.Sight!.Call("Shop", 1);
+                        }
+                    }
+                    catch (Exception)
+                    {
+                        return new InvalidOperationException("the assertion of the test") { Data = { ["all"] = all } };
+                    }
+                }
+
+                static string FullKind(Exception? error) => error is EndlessCaseException { IsFull: true } ? "cut, full" : Kind(error);
+            });
 
             /// <summary>프로세스를 죽일 수 있는 모양 하나. 앞에서 끝난 것 하나와, 함께 도는 이웃 하나가 있다.</summary>
             static void Alone(string shape)
@@ -494,6 +602,14 @@ public sealed class EndlessTests
             {
                 StubRun.Enter(name);
                 var sight = StubRun.Sight;
+                Told.Say(name, await Once(body));
+                Told.Say(name + ": next", await Once(static () => Task.Delay(1)));
+                StubRun.Ended(sight);
+            }
+
+            /// <summary>비동기 케이스 하나를 엔진이 돌리듯 돌린다(Prop.CheckAsync).</summary>
+            static async Task<string> Once(Func<Task> body)
+            {
                 var pending = Endless.Start(body, Most);
                 var ended = await Endless.Within(pending, Most).ConfigureAwait(false);
                 try
@@ -505,8 +621,7 @@ public sealed class EndlessTests
                     ended = error;
                 }
 
-                Told.Say(name, Kind(ended));
-                StubRun.Ended(sight);
+                return Kind(ended);
             }
 
             static void As(string id, Action work)
@@ -568,7 +683,7 @@ public sealed class EndlessTests
 
     static readonly Lazy<byte[]> Image = new(static () => ChildProgram.Compile("Proofmark.Tests", Program));
 
-    static readonly Lazy<ChildProgram> Waits = Of("waits"), Ends = Of("ends"), Paused = Of("paused"), Woken = Of("woken");
+    static readonly Lazy<ChildProgram> Waits = Of("waits"), Ends = Of("ends"), Paused = Of("paused"), Woken = Of("woken"), Full = Of("full");
 
     static readonly Dictionary<string, Lazy<ChildProgram>> Alone = ((string[])[
         "waiting for a thread", "a loop that calls nothing", "a loop in a catch", "a loop in a finally", "a loop that swallows everything", "a wait that swallows everything", "a retry that swallows everything", "a loop that fills a list", "a constructor that does not end",
@@ -579,7 +694,7 @@ public sealed class EndlessTests
         ChildProgram child = new("Proofmark.Tests", ("Proofmark.Tests", Image.Value), ("Proofmark", ChildProgram.JudgingEngine()));
         var variables = child.Planned(Plan);
         // 목록을 끝없이 늘리는 것을 보느라 이 컴퓨터의 메모리를 다 쓰지 않는다.
-        if (argument == "a loop that fills a list") variables["DOTNET_GCHeapHardLimit"] = "10000000";
+        if (argument is "a loop that fills a list" or "full") variables["DOTNET_GCHeapHardLimit"] = "10000000";
         return child.Run(variables, argument);
     });
 
@@ -589,12 +704,12 @@ public sealed class EndlessTests
     [ClassInitialize]
     public static void Start(TestContext context)
     {
-        ChildProgram.StartAll([Waits, Woken, .. Alone.Values]);
+        ChildProgram.StartAll([Waits, Woken, Full, .. Alone.Values]);
         ChildProgram.StartAll([Ends, Paused]);
     }
 
     [ClassCleanup]
-    public static void Clean() => ChildProgram.DeleteAll([Waits, Ends, Paused, Woken, .. Alone.Values]);
+    public static void Clean() => ChildProgram.DeleteAll([Waits, Ends, Paused, Woken, Full, .. Alone.Values]);
 
     /// <summary>
     /// 깨울 수 있는 케이스는 어디서 기다리든 그 자리에서 끊긴다. 그 property의 다음 케이스는 끝까지 돌고, 그 스레드에는 깨운 흔적이 남지 않는다. 깨워도 끝나지 않는 것은 <see cref="Case_that_waking_does_not_end_is_cut_on_Windows_and_ends_the_process_elsewhere"/>가 본다.
@@ -617,6 +732,7 @@ public sealed class EndlessTests
     [DataRow("failing after the interruption")]
     [DataRow("sleeping with a lock")]
     [DataRow("calling the product")]
+    [DataRow("failing after its own call was cut")]
     public void Case_that_waits_forever_is_cut(string shape)
     {
         Assert.AreEqual("cut", Waits.Value[shape]);
@@ -634,6 +750,39 @@ public sealed class EndlessTests
     [DataRow("an async case that fails", "InvalidOperationException: broken")]
     [DataRow("an async case that fails at once", "InvalidOperationException: broken")]
     public void Async_case_is_cut_only_when_it_does_not_end(string shape, string end) => Assert.AreEqual(end, Waits.Value[shape]);
+
+    /// <summary>
+    /// 끊는 예외를 본문이 잡아 단언의 실패로 바꾸거나 삼켜도 끊은 것이다. 첫 await 뒤에서도 그렇다: 실패로 세면, 끝나지 않는 반복 말고는 틀린 답을 알아채지 못하는 약한 property가 증명된다. 그 property의 다음 케이스는 끝까지 돈다.
+    /// </summary>
+    [TestMethod]
+    [DataRow("failing after the cut, after an await")]
+    [DataRow("swallowing the cut after an await")]
+    [DataRow("failing after the cut of an async poll")]
+    public void Async_case_that_hides_its_cut_is_cut(string shape)
+    {
+        Assert.AreEqual("cut", Waits.Value[shape]);
+        Assert.AreEqual("ended", Waits.Value[shape + ": next"]);
+    }
+
+    /// <summary>끝나는 비동기 케이스는 제품을 부르고도 제 모습대로 끝난다. 케이스가 띄운 스레드의 예외 때문에 끊은 것은, 첫 await 앞에서든 뒤에서든 그 예외로 끝난다.</summary>
+    [TestMethod]
+    [DataRow("an async case that asks the product and fails", "InvalidOperationException: broken")]
+    [DataRow("an async case that asks the product and ends", "ended")]
+    [DataRow("an async case whose thread fails", "InvalidOperationException: from a thread")]
+    [DataRow("a case whose thread fails", "InvalidOperationException: from a thread")]
+    public void Case_that_was_not_endless_keeps_its_end(string shape, string end) => Assert.AreEqual(end, Waits.Value[shape]);
+
+    /// <summary>어느 property의 것도 아닌 흐름에서 끊은 것도 끊은 것이다.</summary>
+    [TestMethod]
+    public void Case_without_a_property_is_cut_too() => Assert.AreEqual("cut", Waits.Value["failing after the interruption, without a property"]);
+
+    /// <summary>메모리를 다 써서 끊은 것은 그렇다고 말하고, 끊긴 케이스가 예외에 담아 둔 것까지 놓는다. 놓지 않으면 다음 케이스도 같은 까닭으로 끊긴다.</summary>
+    [TestMethod]
+    public void Case_that_used_too_much_memory_lets_it_go()
+    {
+        Assert.AreEqual("cut, full", Full.Value["full"], Full.Value.Said);
+        Assert.AreEqual("ended", Full.Value["full: next"], Full.Value.Said);
+    }
 
     /// <summary>끊는 동안에도 다른 property는 돌고, 프로그램은 끝까지 돈다. 도는 것도, 끊은 까닭도 남지 않는다. 그 자리에서 끊을 수 있는 케이스만 함께 돌린다: 끊을 수 없는 것 뒤에 다른 property를 다시 돌리는 일은 CLI가 한다.</summary>
     [TestMethod]
