@@ -510,6 +510,7 @@
 - [Q665](repository.md#q665) 마일스톤의 원칙은 셋이다
 - [Q666](evidence.md#q666) 아직 다루지 않는 property는 남은 작업(2)으로 알린다
 - [Q667](release.md#q667) 번호의 세 자리는 사용자에게 바뀌는 것으로 고른다
+- [Q668](release.md#q668) 테스트 도구의 버전은 고정하고 닫을 때 올린다
 - [Q669](evidence.md#q669) 틀린 코드의 프로세스에서는 테스트 프레임워크를 시작하지 않는다
 - [Q670](evidence.md#q670) 준비 코드가 있는 클래스의 property만 뺀다
 - [Q674](evidence.md#q674) 순서와 시간이 보이는 property는 첫 마일스톤에서 고르지 않는다
