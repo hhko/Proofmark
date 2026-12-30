@@ -54,6 +54,9 @@ internal sealed class Definitions(params IEnumerable<string> folders)
         return null;
     }
 
+    /// <summary>시간의 길이를 받는 메서드인가. <paramref name="counts"/>면 수도 밀리초나 초로 본다.</summary>
+    public static bool TakesTime(MemberReference member, bool counts) => member.DecodeMethodSignature(Names.Instance, null).ParameterTypes.Any(type => type.Contains("System.TimeSpan", StringComparison.Ordinal) || (counts && type is "Int32" or "Int64" or "Double"));
+
     /// <summary>COM 부품을 만드는 클래스([ComImport])인가. .NET의 것은 표로 본다.</summary>
     public bool IsImported(MetadataReader user, TypeReference type) =>
         !user.StringComparer.StartsWith(type.Namespace, "System") && Find(user, type) is var (reader, found) && (reader.GetTypeDefinition(found).Attributes & TypeAttributes.Import) != 0;
@@ -102,7 +105,7 @@ internal sealed class Definitions(params IEnumerable<string> folders)
     }
 
     /// <summary>이 CLI가 도는 .NET의 어셈블리들의 이름.</summary>
-    static readonly Lazy<HashSet<string>> Frameworks = new(static () => [with(StringComparer.OrdinalIgnoreCase), .. Shared.SelectMany(static folder => Directory.EnumerateFiles(folder, "*.dll")).Select(static file => Path.GetFileNameWithoutExtension(file))]);
+    public static Lazy<HashSet<string>> Frameworks { get; } = new(static () => [with(StringComparer.OrdinalIgnoreCase), .. Shared.SelectMany(static folder => Directory.EnumerateFiles(folder, "*.dll")).Select(static file => Path.GetFileNameWithoutExtension(file))]);
 
     /// <summary>다른 형식 안에 든 형식까지 찾는다.</summary>
     (MetadataReader Reader, TypeDefinitionHandle Type)? FindInside(MetadataReader user, TypeReferenceHandle type)

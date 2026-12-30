@@ -26,7 +26,8 @@ internal static class CallPlacement
         {
             if (ConfiguredAwait(node) is { } configured)
             {
-                if (SwallowedBy(configured, model, cancellationToken) is { } swallowed) return swallowed;
+                // 인자의 이름이 풀리지 않으면(다른 생성기의 상수, 컴파일 오류) 판정하지 않는다. 분석기가 완성된 코드로 다시 본다(#205).
+                if (SwallowedBy(configured, model, cancellationToken) is { } swallowed && !PropositionGenerator.HasErrors(configured.ArgumentList, model, cancellationToken)) return swallowed;
                 node = Unparenthesized(configured);
             }
 

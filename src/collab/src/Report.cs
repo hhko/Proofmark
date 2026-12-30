@@ -11,9 +11,10 @@ namespace Proofmark.Cli;
 /// Number는 파일 이름의 번호이고 같은 이름의 어셈블리를 불러온 순서다. Variant는 이름이 같은 두 빌드를 가르는 표지다(대상 프레임워크 등).
 /// Libraries는 참조했거나 빌드가 배포한, property가 있는 라이브러리다(Q490, Q516). DeploymentUnknown은 엔진이 그 어셈블리의 배포 집합을 확인하지 못한
 /// 까닭이고(엔진의 DeployedLibraries), 확인했으면 null이다. 그러면 Libraries가 모자랄 수 있다.
+/// Generated는 본문이 다른 소스 생성기의 코드에 닿는 property마다 그 이름이다(#205).
 /// </summary>
 internal sealed record IdList(int Number, string Assembly, Guid Build, Guid Run, IReadOnlyList<string> Ids, IReadOnlyDictionary<string, List<string>> Covers, string? Session,
-    IReadOnlyList<string> AnalyzersOff, string? Variant, IReadOnlyList<LibraryUse> Libraries, string? DeploymentUnknown = null);
+    IReadOnlyList<string> AnalyzersOff, string? Variant, IReadOnlyList<LibraryUse> Libraries, IReadOnlyDictionary<string, List<string>> Generated, string? DeploymentUnknown = null);
 
 /// <summary>참조한 라이브러리의 빌드 하나와 그 property. Run은 그 프로세스에서 그것을 불러온 실행이고, 불러오지 않았으면 null이다.</summary>
 internal sealed record LibraryUse(string Assembly, string Variant, Guid? Run, IReadOnlyList<string> Ids, IReadOnlyDictionary<string, List<string>> Covers);
@@ -272,7 +273,7 @@ internal static class Report
         List<string> analyzersOff = root.TryGetProperty("analyzersOff", out _) ? OptionalStrings(root, "analyzersOff")! : [];
         List<LibraryUse> libraries = root.TryGetProperty("libraries", out _) ? [.. Member(root, "libraries", JsonValueKind.Array).EnumerateArray().Select(Library)] : [];
         return new(number, String(root, "assembly"), Build(root), RunId(root), ids, covers, OptionalString(root, "session"), analyzersOff, OptionalString(root, "variant"), libraries,
-            OptionalString(root, "deploymentUnknown"));
+            Names(root, "generated", ids), OptionalString(root, "deploymentUnknown"));
     }
 
     static LibraryUse Library(JsonElement library)
@@ -286,20 +287,24 @@ internal static class Report
     static (List<string> Ids, Dictionary<string, List<string>> Covers) Properties(JsonElement root)
     {
         var ids = Member(root, "ids", JsonValueKind.Array).EnumerateArray().Select(NonEmptyString).ToList();
-        Dictionary<string, List<string>> covers = [with(StringComparer.Ordinal)];
-        if (root.TryGetProperty("covers", out _))
+        return (ids, Names(root, "covers", ids));
+    }
+
+    /// <summary>property ID마다 이름 목록을 담은 멤버(covers, generated). 멤버가 없으면 비었다.</summary>
+    static Dictionary<string, List<string>> Names(JsonElement root, string name, List<string> ids)
+    {
+        Dictionary<string, List<string>> names = [with(StringComparer.Ordinal)];
+        if (!root.TryGetProperty(name, out _)) return names;
+        HashSet<string> listed = [with(StringComparer.Ordinal), .. ids];
+        foreach (var member in Member(root, name, JsonValueKind.Object).EnumerateObject())
         {
-            HashSet<string> listed = [with(StringComparer.Ordinal), .. ids];
-            foreach (var member in Member(root, "covers", JsonValueKind.Object).EnumerateObject())
-            {
-                if (!listed.Contains(member.Name)) throw new InvalidDataException($"covers names property ID {member.Name}, which is not in ids");
-                covers[member.Name] = member.Value.ValueKind == JsonValueKind.Array
-                    ? [.. member.Value.EnumerateArray().Select(StringValue)]
-                    : throw new InvalidDataException($"covers of {member.Name} is not an array");
-            }
+            if (!listed.Contains(member.Name)) throw new InvalidDataException($"{name} names property ID {member.Name}, which is not in ids");
+            names[member.Name] = member.Value.ValueKind == JsonValueKind.Array
+                ? [.. member.Value.EnumerateArray().Select(StringValue)]
+                : throw new InvalidDataException($"{name} of {member.Name} is not an array");
         }
 
-        return (ids, covers);
+        return names;
     }
 
     static PropertyOutcome ReadOutcome(JsonElement root)
@@ -355,6 +360,8 @@ internal static class Report
     /// "gates": "off"를 둔다.
     /// 항목의 필드 순서는 id, covers, verdict, red, reproduced, counterexample, exception, replay, signature, stale, seed. covers는 ID 목록의 것을 그대로 옮기고
     /// 판정과 관계없이 싣는다(Q425). 결과 파일의 covers는 모양만 검사하고 쓰지 않는다.
+    /// covers 바로 뒤의 generated는 본문이 닿는, 다른 소스 생성기가 쓴 코드의 이름이다. 그 코드가 바뀌면 사용자 소스가 그대로여도 본문의 뜻이 달라질 수 있음을 알리고, 판정은 바꾸지
+    /// 않는다. 닿는 것이 없으면 필드도 없다(#205).
     /// 문자열은 따옴표, 역슬래시, 제어 문자, 짝 없는 서로게이트만 이스케이프한다. ID의 '+'나 한글은 그대로 둔다.
     /// </summary>
     static string Json(List<Entry> entries, bool gates, Evidence evidence, string session)
@@ -368,6 +375,7 @@ internal static class Report
             json.Append(i == 0 ? "\n" : ",\n").Append("    {\n");
             List<string> fields = [Field("id", Quote(id))];
             if (evidence.CoversOf(id) is { } requirements) fields.Add(Field("covers", Strings(requirements)));
+            if (evidence.GeneratedOf(id) is { } generated) fields.Add(Field("generated", Strings(generated)));
             fields.Add(Field("verdict", Quote(verdict)));
             if (red is not null) fields.Add(Field("red", Quote(red)));
             if (outcome is not null)
