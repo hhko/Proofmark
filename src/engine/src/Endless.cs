@@ -208,11 +208,13 @@ internal static class Endless
                 sight?.Stop();
                 over.TrySetResult();
             });
-            if (await Task.WhenAny(pending, over.Task).ConfigureAwait(false) != pending) return sight?.Background ?? new EndlessCaseException(guard.Full);
-            if (!pending.IsCompletedSuccessfully) await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+            if (await Task.WhenAny(pending, over.Task).ConfigureAwait(false) == pending && !pending.IsCompletedSuccessfully) await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+            // 끊는 예외를 본문이 잡아 다른 모습으로 끝났어도 끊은 것이다.
+            if (guard.IsOver) return sight?.Background ?? new EndlessCaseException(guard.Full);
         }
 
-        return sight?.Background;
+        // 한도가 지나기 전에 다음 부름이 끊었을 수 있다(PropertySight.Call). 처음 기다리기 전에 끊은 것은 그 까닭이 본문의 예외에 있다.
+        return sight?.Background ?? (sight?.IsCut != true ? null : pending.Exception?.InnerException as EndlessCaseException ?? new(full: false));
     }
 
     /// <summary>돌려준 것을 버리기 전에 한도가 지나면 이 호스트를 끝낸다. 본문 밖(생성자)에서 끝나지 않는 것은 여기서 끊을 수 없다.</summary>
