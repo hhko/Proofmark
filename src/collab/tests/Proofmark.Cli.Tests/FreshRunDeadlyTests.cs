@@ -17,6 +17,7 @@ namespace Proofmark.Cli.Tests;
 /// </summary>
 [TestClass]
 [DoNotParallelize]
+[CICondition(ConditionMode.Include, IgnoreMessage = OnlyInCiTests.Reason)]
 public sealed class FreshRunDeadlyTests
 {
     const string Answer = "Assert.AreEqual(x + x, Numbers.Twice(x));";

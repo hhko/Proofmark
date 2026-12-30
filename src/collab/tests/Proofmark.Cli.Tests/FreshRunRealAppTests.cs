@@ -10,6 +10,7 @@ namespace Proofmark.Cli.Tests;
 /// </summary>
 [TestClass]
 [DoNotParallelize]
+[CICondition(ConditionMode.Include, IgnoreMessage = OnlyInCiTests.Reason)]
 public sealed class FreshRunRealAppTests
 {
     static DirectoryInfo root = null!;

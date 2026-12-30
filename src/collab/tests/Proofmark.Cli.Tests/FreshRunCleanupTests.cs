@@ -123,6 +123,7 @@ public sealed class FreshRunCleanupTests
 
     [TestMethod]
     [DynamicData(nameof(EndlessNames))]
+    [CICondition(ConditionMode.Include, IgnoreMessage = OnlyInCiTests.Reason)]
     public void Cancelling_leaves_nothing_behind(string endless)
     {
         using var app = Of(("a answer", Check(Answer)), ("b endless", Endless[endless]));
@@ -153,6 +154,7 @@ public sealed class FreshRunCleanupTests
     /// <summary>명령이 치울 틈 없이 죽는다: 창을 닫거나, CI가 작업을 끊거나, 누가 프로세스를 끝낸다. 그 프로세스만 끝내고 자식은 건드리지 않는다.</summary>
     [TestMethod]
     [DynamicData(nameof(EndlessNames))]
+    [CICondition(ConditionMode.Include, IgnoreMessage = OnlyInCiTests.Reason)]
     public void A_killed_command_leaves_no_process_and_the_next_one_clears_its_files(string endless)
     {
         using var app = Of(("a answer", Check(Answer)), ("b endless", Endless[endless]));

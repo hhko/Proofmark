@@ -49,6 +49,38 @@ internal sealed class FreshApp : IDisposable
             /// <summary>Numbers.Twice와 답이 같은 다른 메서드.</summary>
             public static int Double(int x) => x + x;
         }
+
+        /// <summary>.NET의 상태를 바꾸고 바꿨다고 답하는 것 넷과, 그 상태에 따라 답하는 것 넷.</summary>
+        public static class Ambient
+        {
+            public static bool Germanize() { System.Globalization.CultureInfo.CurrentCulture = new("de-DE"); return true; }
+
+            public static string Show(double value) => value.ToString();
+
+            public static bool Cache() { System.Text.RegularExpressions.Regex.CacheSize = 77; return true; }
+
+            public static int Cached() => System.Text.RegularExpressions.Regex.CacheSize;
+
+            public static bool GiveBack()
+            {
+                var rented = System.Buffers.ArrayPool<decimal>.Shared.Rent(1000);
+                System.Array.Fill(rented, 7m);
+                System.Buffers.ArrayPool<decimal>.Shared.Return(rented);
+                return true;
+            }
+
+            public static decimal Found()
+            {
+                var rented = System.Buffers.ArrayPool<decimal>.Shared.Rent(1000);
+                var first = rented[0];
+                System.Buffers.ArrayPool<decimal>.Shared.Return(rented);
+                return first;
+            }
+
+            public static bool Redirect() { System.Console.SetOut(new System.IO.StringWriter { NewLine = "!" }); return true; }
+
+            public static string NewLine() => System.Console.Out.NewLine;
+        }
         """;
 
     static readonly Lazy<byte[]> StoreImage = new(() => TestApps.Compile("Store", Store));
@@ -70,7 +102,9 @@ internal sealed class FreshApp : IDisposable
         {
             Dictionary<string, byte[]> images = new(StringComparer.Ordinal) { ["Shop"] = TestApps.ShopImage, ["Store"] = StoreImage.Value };
             if (library.Length > 0) images["App.Library"] = Emit(TestApps.Build(framework, [TestApps.Source(framework, library)], images.Values, optimized: false, "App.Library"));
-            images["App.Tests"] = Emit(TestApps.Build(framework, [TestApps.Source(framework, code + NotesCode(Notes))], images.Values, optimized: false, "App.Tests", "DEBUG"));
+            byte[][] references = [.. images.Values];
+            byte[] Tests(string notes) => Emit(TestApps.Build(framework, [TestApps.Source(framework, code + notes)], references, optimized: false, "App.Tests", "DEBUG"));
+            images["App.Tests"] = Tests("\nstatic class Notes { public static void Write(string what) { } }");
             foreach (var (assembly, image) in images) File.WriteAllBytes(Path.Combine(Folder, assembly + ".dll"), image);
             foreach (var file in framework.Files.Concat(framework.Packages).Append(typeof(Prop).Assembly.Location)) File.Copy(file, Path.Combine(Folder, Path.GetFileName(file)), overwrite: true);
             File.WriteAllText(RuntimeConfig, $$"""
@@ -82,7 +116,11 @@ internal sealed class FreshApp : IDisposable
                   }
                 }
                 """);
-            plan = PlanOf(Folder, framework, library.Length > 0 ? ["App.Tests.dll", "App.Library.dll"] : ["App.Tests.dll"]);
+            // 수첩은 파일과 프로세스를 쓰므로, 그것이 든 앱의 property는 모두 닫히지 않은 것(함께 쓰는 것이 있을 수 있음)으로 읽힌다. 사용자의 앱처럼 보이게, 닿는 것은 수첩이 빈 앱에서 읽는다.
+            string[] projects = library.Length > 0 ? ["App.Tests.dll", "App.Library.dll"] : ["App.Tests.dll"];
+            var reaches = PlanOf(Folder, framework, projects).ToDictionary(p => p.Id!, p => p.Reach, StringComparer.Ordinal);
+            File.WriteAllBytes(Path.Combine(Folder, "App.Tests.dll"), Tests(NotesCode(Notes)));
+            plan = [.. PlanOf(Folder, framework, projects).Select(p => p with { Reach = reaches[p.Id!] })];
             File.WriteAllText(Path.Combine(root.FullName, "plan.json"), JsonSerializer.Serialize(new Saved(name, plan)));
         }
         catch
