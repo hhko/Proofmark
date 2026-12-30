@@ -513,6 +513,7 @@
 - [Q668](release.md#q668) 테스트 도구의 버전은 고정하고 닫을 때 올린다
 - [Q671](engine.md#q671) 요구사항을 잇는 특성은 [Requirement]다
 - [Q672](repository.md#q672) 마일스톤의 원칙을 숫자로 본다
+- [Q673](evidence.md#q673) 계산만 하는 property는 틀린 코드마다 새 프로세스에서 부른다
 
 바뀌거나 거둔 결정:
 
