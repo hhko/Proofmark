@@ -1630,7 +1630,7 @@
 
 - 이 결정이 바꾼 것: [Q506](#q506), [Q513](#q513), [Q514](#q514), [Q515](#q515)
 - 이 결정이 일부를 바꾼 것: [Q265](#q265), [Q510](#q510)
-- 이 결정을 참고한 것: [Q526](#q526), [Q527](#q527), [Q528](#q528)
+- 이 결정을 참고한 것: [Q526](#q526), [Q527](#q527), [Q528](#q528), [Q665](repository.md#q665)
 - 이슈와 PR: [#226](https://github.com/hhko/Proofmark/issues/226), [#189](https://github.com/hhko/Proofmark/issues/189)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
@@ -1798,7 +1798,7 @@
 **관계**
 
 - 이 결정이 일부를 바꾼 것: [Q512](#q512), [Q523](#q523), [Q527](#q527), [Q530](#q530)
-- 이 결정을 참고한 것: [Q663](#q663)
+- 이 결정을 참고한 것: [Q663](#q663), [Q665](repository.md#q665)
 - 이슈와 PR: [#227](https://github.com/hhko/Proofmark/issues/227), [#228](https://github.com/hhko/Proofmark/issues/228), [#222](https://github.com/hhko/Proofmark/issues/222), [#211](https://github.com/hhko/Proofmark/issues/211), [#212](https://github.com/hhko/Proofmark/issues/212), [#194](https://github.com/hhko/Proofmark/issues/194), [#195](https://github.com/hhko/Proofmark/issues/195)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
@@ -4054,7 +4054,9 @@
 <a name="q658"></a>
 ## Q658. 새 판정은 테스트의 종류별로 나눠 켠다
 
-`지금 유효` · 2026-12-30 · 0.1.0 · 위임받아 에이전트가 정함(메인테이너가 결정을 맡겼다. 메인 에이전트가 정했다.)
+`일부 바뀜` · 2026-12-30 · 0.1.0 · 위임받아 에이전트가 정함(메인테이너가 결정을 맡겼다. 메인 에이전트가 정했다.)
+
+> **일부를 바꾼 결정:** [Q663](#q663) 걸어 다니는 골격을 테스트의 종류로 셋으로 나눈다
 
 **질문:** 부품을 병합해도 이슈가 닫히지 않는다면, 새 판정을 어떤 단위로 켜야 할까?
 
@@ -4075,7 +4077,6 @@
 **관계**
 
 - 참고한 결정: [Q609](github.md#q609), [Q618](github.md#q618), [Q636](#q636)
-- 이 결정을 참고한 것: [Q663](#q663)
 - 이슈와 PR: [#275](https://github.com/hhko/Proofmark/issues/275)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
@@ -4104,7 +4105,8 @@
 
 **관계**
 
-- 참고한 결정: [Q532](#q532), [Q658](#q658), [Q661](repository.md#q661)
+- 이 결정이 일부를 바꾼 것: [Q658](#q658)
+- 참고한 결정: [Q532](#q532), [Q661](repository.md#q661)
 - 이 결정을 참고한 것: [Q664](release.md#q664), [Q665](repository.md#q665), [Q666](#q666)
 - 이슈와 PR: [#45](https://github.com/hhko/Proofmark/issues/45), [#236](https://github.com/hhko/Proofmark/issues/236), [#279](https://github.com/hhko/Proofmark/issues/279), [#282](https://github.com/hhko/Proofmark/issues/282)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
