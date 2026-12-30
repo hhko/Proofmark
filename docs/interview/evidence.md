@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 증거와 판정
 
-결정 150개입니다. [색인으로](README.md)
+결정 151개입니다. [색인으로](README.md)
 
 <a name="q8"></a>
 ## Q8. 요구사항은 EARS 문장과 이름 기반 ID
@@ -2704,7 +2704,7 @@
 **관계**
 
 - 참고한 결정: [Q577](#q577), [Q579](cli.md#q579)
-- 이 결정을 참고한 것: [Q590](cli.md#q590)
+- 이 결정을 참고한 것: [Q590](cli.md#q590), [Q656](#q656)
 - 이슈와 PR: [#268](https://github.com/hhko/Proofmark/issues/268), [#276](https://github.com/hhko/Proofmark/issues/276), [#303](https://github.com/hhko/Proofmark/issues/303)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
@@ -3842,6 +3842,7 @@
 **관계**
 
 - 이 결정이 일부를 바꾼 것: [Q624](#q624)
+- 이 결정을 참고한 것: [Q657](github.md#q657)
 - 이슈와 PR: [#313](https://github.com/hhko/Proofmark/issues/313)
 
 [색인으로](README.md)
@@ -4015,6 +4016,35 @@
 **관계**
 
 - 참고한 결정: [Q548](#q548), [Q602](#q602)
+- 이 결정을 참고한 것: [Q656](#q656)
+- 이슈와 PR: [#246](https://github.com/hhko/Proofmark/issues/246)
+
+[색인으로](README.md)
+
+<a name="q656"></a>
+## Q656. 깨우는 예외에서는 엔진의 알림이 아무것도 기다리지 않는다
+
+`지금 유효` · 2026-12-30 · 0.1.0 · 위임받아 에이전트가 정함(메인테이너가 결정을 맡겼다. 메인 에이전트가 정했다.)
+
+**질문:** 끝나지 않는 사례를 깨울 때 프로세스 전체가 멈추지 않으려면 엔진의 예외 알림이 무엇을 하지 말아야 할까?
+
+**결정:** .NET이 예외를 던질 때마다 부르는 엔진의 알림은, 깨우는 예외(`ThreadInterruptedException`)이면 곧바로 돌아온다. 그래서 그 예외가 어느 property의 것인지는 적지 않는다.
+
+**이유:** 주인을 적지 않으면, 앱의 배경 스레드가 이 예외로 끝날 때 그때 돌던 property가 모두 증명을 잃는다(#246). 그래도 프로세스가 통째로 멈춰 모두 잃는 것보다 적게 잃는다.
+
+**배경:** Windows 밖의 .NET은 깨운 스레드에서 기다림을 맡은 잠금을 쥔 채 그 예외를 던진다. 알림이 그때 다른 잠금을 기다리면 프로세스의 모든 기다림이 멈춘다. 바쁜 Linux에서 5,760번에 56번 멈췄고, 고친 뒤에는 한 번도 멈추지 않았다.
+
+**검토한 안**
+
+- **택함:** 깨우는 예외는 적지 않고 돌아온다
+- **버림:** 알림이 잠금 없이 적게 고친다
+  - 이유: .NET의 표(`ConditionalWeakTable`) 안에도 잠금이 있어 다 없애지 못한다
+- **버림:** 깨우지 않고 바로 프로세스를 끝낸다
+  - 이유: 기다리는 사례 하나 때문에 호스트를 늘 다시 띄워 느려진다
+
+**관계**
+
+- 참고한 결정: [Q586](#q586), [Q653](#q653)
 - 이슈와 PR: [#246](https://github.com/hhko/Proofmark/issues/246)
 
 [색인으로](README.md)

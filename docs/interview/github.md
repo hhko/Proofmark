@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # GitHub와 협업
 
-결정 90개입니다. [색인으로](README.md)
+결정 91개입니다. [색인으로](README.md)
 
 <a name="q21"></a>
 ## Q21. 커밋은 Conventional Commits와 일곱 규칙
@@ -2057,7 +2057,7 @@
 
 - 이 결정이 일부를 바꾼 것: [Q609](#q609)
 - 참고한 결정: [Q591](#q591)
-- 이 결정을 참고한 것: [Q643](#q643), [Q645](evidence.md#q645)
+- 이 결정을 참고한 것: [Q643](#q643), [Q645](evidence.md#q645), [Q657](#q657)
 - 이슈와 PR: [#275](https://github.com/hhko/Proofmark/issues/275), [#308](https://github.com/hhko/Proofmark/issues/308), [#313](https://github.com/hhko/Proofmark/issues/313), [#315](https://github.com/hhko/Proofmark/issues/315)
 - 인용한 파일: [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
@@ -2233,5 +2233,33 @@
 - 참고한 결정: [Q618](#q618)
 - 이 결정을 참고한 것: [Q654](repository.md#q654)
 - 이슈와 PR: [#275](https://github.com/hhko/Proofmark/issues/275)
+
+[색인으로](README.md)
+
+<a name="q657"></a>
+## Q657. PR #324는 맞는 부분만 먼저 병합하고, `await`의 나머지는 #313에 남긴다
+
+`지금 유효` · 2026-12-30 · 0.1.0 · 위임받아 에이전트가 정함(메인테이너가 결정을 맡겼다. 메인 에이전트가 정했다.)
+
+**질문:** 재검토가 문제 셋을 찾은 PR에서 이미 맞는 부분까지 기다리게 해야 할까?
+
+**결정:** 빈 목록, `out` 값, .NET의 `await` 도구를 고친 부분은 새 이슈 #338로 닫고 병합한다. 재검토가 찾은 셋은 #313에 완료 조건을 그대로 둔 채 남기고, 새 판정을 켜기 전에 고친다.
+
+**이유:** 이 코드는 꺼져 있어 지금 판정에 닿지 않는다. 먼저 병합하면 뒤에 쌓인 #336이 기다리지 않는다. 이슈의 조건은 느슨하게 하지 않는다.
+
+**배경:** 재검토가 셋을 찾았다. 걸린 시간만 보는 약한 property 하나가 증명되고, 맞는 property 둘이 증명을 잃는다. 고칠 코드의 하나(`AnswerLater`)는 아직 main에 없고, 다른 하나는 #336이 다시 쓰는 자리다.
+
+**검토한 안**
+
+- **택함:** 맞는 부분만 새 이슈로 병합한다
+- **버림:** 셋을 모두 고친 뒤 병합한다
+  - 이유: 고칠 자리가 다른 PR과 겹쳐 세 PR이 서로 기다린다
+- **버림:** #313의 조건을 줄여 닫는다
+  - 이유: 정한 조건을 나중에 느슨하게 하는 것이다
+
+**관계**
+
+- 참고한 결정: [Q618](#q618), [Q646](evidence.md#q646)
+- 이슈와 PR: [#313](https://github.com/hhko/Proofmark/issues/313), [#338](https://github.com/hhko/Proofmark/issues/338)
 
 [색인으로](README.md)
