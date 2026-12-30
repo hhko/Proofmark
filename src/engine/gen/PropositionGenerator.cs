@@ -116,10 +116,10 @@ public sealed class PropositionGenerator : IIncrementalGenerator
         var id = explicitId ?? PropertyIds.Generated(method);
         var invalidId = explicitId is not null && PropertyIds.IsUnusable(explicitId) ? SymbolDisplay.FormatLiteral(explicitId, quote: true) : null;
         var disallowed = DisallowedParameter(method, out var unknownParameter);
-        var covers = CoversOf(method, out var unknownRequirement);
-        var unresolved = givenId.Any(IsUnknown) ? Parts.Id : unknownRequirement ? Parts.Covers : unknownParameter ? Parts.Parameter : null;
+        var requirements = CoversOf(method, out var unknownRequirement);
+        var unresolved = givenId.Any(IsUnknown) ? Parts.Id : unknownRequirement ? Parts.Requirement : unknownParameter ? Parts.Parameter : null;
         return new(Key(method)!, display, id, Key(method.ContainingType), null, SharedBy(method.ContainingType), invalidId, method.ReturnsVoid && UnobservableBodies.IsAsync(method),
-            disallowed, where, covers, unresolved, BodyElsewhere: method is { IsPartialDefinition: true, PartialImplementationPart: null });
+            disallowed, where, requirements, unresolved, BodyElsewhere: method is { IsPartialDefinition: true, PartialImplementationPart: null });
     }
 
     /// <summary>특성 인자의 값을 모르는가. 풀리지 않는 이름이 있거나 상수가 아니다.</summary>
@@ -165,9 +165,9 @@ public sealed class PropositionGenerator : IIncrementalGenerator
     {
         var attributes = definition.GetAttributes().AsEnumerable();
         if (definition.PartialImplementationPart is { } implementation) attributes = attributes.Concat(implementation.GetAttributes());
-        var covers = attributes.Where(a => a.AttributeClass is { Name: "RequirementAttribute", ContainingType: null } type && IsProofmark(type.ContainingNamespace)).ToList();
-        unknown = covers.Any(a => a.AttributeConstructor is null || a.ConstructorArguments.Any(IsUnknown));
-        var requirements = covers
+        var marks = attributes.Where(a => a.AttributeClass is { Name: "RequirementAttribute", ContainingType: null } type && IsProofmark(type.ContainingNamespace)).ToList();
+        unknown = marks.Any(a => a.AttributeConstructor is null || a.ConstructorArguments.Any(IsUnknown));
+        var requirements = marks
             .Select(a => a.ConstructorArguments.Length == 1 ? a.ConstructorArguments[0].Value as string : null)
             .OfType<string>()
             .Distinct(StringComparer.Ordinal)

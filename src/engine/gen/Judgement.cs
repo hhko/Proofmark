@@ -130,7 +130,7 @@ internal sealed class Violation(DiagnosticDescriptor rule, ValueLocation where, 
 internal static class Parts
 {
     public const string Id = "Its Id";
-    public const string Covers = "A requirement in its [Requirement]";
+    public const string Requirement = "Its [Requirement]";
     public const string Parameter = "The type of its parameter";
     public const string Call = "Its call";
     public const string Attribute = "Its [Proposition] attribute";

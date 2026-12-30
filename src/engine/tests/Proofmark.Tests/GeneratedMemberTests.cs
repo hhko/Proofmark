@@ -701,9 +701,9 @@ public sealed class GeneratedMemberTests
     /// ID와 요구사항은 틀렸다. 풀리지 않는 이름이 없어 생성기는 이상을 모른다. 조용히 넘기면 다른 ID나 다른 요구사항의 증거가 된다.
     /// </summary>
     [TestMethod]
-    [DataRow("ID", "[Proposition(Id = Names.One)]", "orders.near")]
-    [DataRow("requirement", "[Proposition(Id = \"orders.total\")]\n    [Requirement(Names.One)]", "orders.total")]
-    public void Property_registered_with_a_value_that_generated_code_changes_fails_the_build(string what, string attributes, string id)
+    [DataRow("ID", "[Proposition(Id = Names.One)]", "orders.near", "[Proposition]")]
+    [DataRow("requirement", "[Proposition(Id = \"orders.total\")]\n    [Requirement(Names.One)]", "orders.total", "[Requirement]")]
+    public void Property_registered_with_a_value_that_generated_code_changes_fails_the_build(string what, string attributes, string id, string attribute)
     {
         var build = Compile(
             ["namespace Shop\n{\n    internal static class Names { public const string One = \"orders.far\"; }\n}\n\nnamespace Shop.Tests\n{\n    public class OrderProperties\n    {\n    " + attributes
@@ -714,7 +714,9 @@ public sealed class GeneratedMemberTests
         // 틀린 ID로 등록한 호출에는 PMG011도 함께 난다. 까닭은 PMG013이 대므로 그것은 정하지 않는다.
         var found = build.ProofmarkDiagnostics.Where(d => d.Id == Unregistered && d.Severity == DiagnosticSeverity.Error).ToList();
         Assert.HasCount(1, found, $"{what}:\n{string.Join("\n", build.Diagnostics)}");
-        Assert.Contains(id, found[0].GetMessage(System.Globalization.CultureInfo.InvariantCulture), what);
+        var message = found[0].GetMessage(System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Contains(id, message, what);
+        Assert.Contains(attribute, message, "Name the attribute whose value changed.");
     }
 
     /// <summary>

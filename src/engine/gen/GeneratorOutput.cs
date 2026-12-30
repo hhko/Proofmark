@@ -46,8 +46,8 @@ internal sealed class GeneratorOutput
     public string? MissingPart(PropositionModel property, CallModel call)
     {
         if (UnresolvedPart(property.Key) is { } part) return part;
-        if (!registered.TryGetValue(property.Id!, out var covers)) return Parts.Attribute;
-        if (!covers.Equals(property.Covers)) return Parts.Covers;
+        if (!registered.TryGetValue(property.Id!, out var requirements)) return Parts.Attribute;
+        if (!requirements.Equals(property.Covers)) return Parts.Requirement;
         return call.Data is not null && intercepted.TryGetValue((call.Version, call.Data), out var id) && id == property.Id ? null : Parts.Call;
     }
 
@@ -85,8 +85,8 @@ internal sealed class GeneratorOutput
             {
                 var arguments = call.ArgumentList.Arguments;
                 if (arguments.Count < 2 || Text(arguments[1].Expression) is not { } id) continue;
-                var covers = arguments.Count > 3 && arguments[3].Expression is ArrayCreationExpressionSyntax { Initializer.Expressions: var items } ? items.Select(Text).OfType<string>() : [];
-                registered[id] = new([.. covers]);
+                var requirements = arguments.Count > 3 && arguments[3].Expression is ArrayCreationExpressionSyntax { Initializer.Expressions: var items } ? items.Select(Text).OfType<string>() : [];
+                registered[id] = new([.. requirements]);
             }
 
             if (method.ExpressionBody?.Expression is not InvocationExpressionSyntax { ArgumentList.Arguments: { Count: > 0 } passed } || Text(passed[0].Expression) is not { } interceptedId) continue;
