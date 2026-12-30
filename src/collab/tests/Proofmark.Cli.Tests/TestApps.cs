@@ -49,7 +49,8 @@ internal sealed record TestFramework(string Name, string Usings, string Class, s
 
     public static TestFramework Named(string name) => name switch { "MSTest" => MSTest, "xUnit" => XUnit, "NUnit" => NUnit, "TUnit" => TUnit, _ => throw new ArgumentOutOfRangeException(nameof(name), name, null) };
 
-    static string Version(string id) => (string)versions.Descendants(id.Replace(".", "", StringComparison.Ordinal) + "Version").Single();
+    /// <summary>Versions.props에 적힌 패키지의 버전.</summary>
+    public static string Version(string id) => (string)versions.Descendants(id.Replace(".", "", StringComparison.Ordinal) + "Version").Single();
 
     /// <summary>csproj의 PackageDownload가 내려받아 둔 패키지 안의 파일.</summary>
     static string OfPackage(string id, string version, string file) => Path.Combine(
@@ -63,7 +64,7 @@ internal sealed record TestFramework(string Name, string Usings, string Class, s
 internal static class TestApps
 {
     /// <summary>모든 앱이 참조하는 제품. 계산만 한다.</summary>
-    const string Shop = """
+    public const string Shop = """
         using System.Collections.Generic;
         using System.Linq;
 
@@ -106,6 +107,9 @@ internal static class TestApps
         """;
 
     static readonly Lazy<byte[]> shop = new(() => Compile("Shop", Shop));
+
+    /// <summary>컴파일한 제품 Shop.</summary>
+    public static byte[] ShopImage => shop.Value;
 
     /// <summary>한 property의 본문. <c>x</c>는 0에서 100까지의 정수다.</summary>
     public static string Body(TestFramework framework, string body, string members = "") => $$"""
@@ -195,17 +199,21 @@ internal static class TestApps
         });
     }
 
-    static Compilation Build(TestFramework framework, IReadOnlyList<string> sources, IEnumerable<byte[]> references, bool optimized)
+    /// <summary>앱이나 property가 있는 라이브러리 하나를 컴파일한다. 우리 생성기와 프레임워크의 생성기를 붙인다.</summary>
+    public static Compilation Build(TestFramework framework, IReadOnlyList<string> sources, IEnumerable<byte[]> references, bool optimized, string assembly = "App.Tests", params IReadOnlyList<string> symbols)
     {
         List<(string Path, string Source)> files = [("/repo/tests/AssemblyInfo.cs", AssemblyInfo), .. framework.Sources.Select(f => ("/nuget/" + Path.GetFileName(f), File.ReadAllText(f))), .. sources.Select((s, i) => ($"/repo/tests/Props{i}.cs", s))];
-        var compilation = Sample.Compilation(files, "App.Tests", [.. references.Select(r => MetadataReference.CreateFromImage(r)), .. framework.Name == "MSTest" ? [] : framework.Files.Concat(framework.Packages).Select(f => MetadataReference.CreateFromFile(f))]);
+        var compilation = Sample.Compilation(files, assembly, [.. references.Select(r => MetadataReference.CreateFromImage(r)), .. framework.Name == "MSTest" ? [] : framework.Files.Concat(framework.Packages).Select(f => MetadataReference.CreateFromFile(f))]);
+        // 전처리 기호(DEBUG)를 주면 Debug.Assert 같은 조건부 부름이 남는다.
+        if (symbols.Count > 0) compilation = compilation.RemoveAllSyntaxTrees().AddSyntaxTrees(compilation.SyntaxTrees.Select(t => CSharpSyntaxTree.ParseText(t.GetText(), Sample.ParseOptions.WithPreprocessorSymbols(symbols), t.FilePath)));
         if (optimized) compilation = compilation.WithOptions(compilation.Options.WithOptimizationLevel(OptimizationLevel.Release));
         var build = Sample.Run(Sample.Driver().AddGenerators([.. framework.Generators]), compilation).Build;
         Assert.IsEmpty(build.Errors, string.Join("\n", build.Errors));
         return build.Output;
     }
 
-    static byte[] Compile(string name, string source, IEnumerable<byte[]>? references = null, IEnumerable<ISourceGenerator>? generators = null)
+    /// <summary>제품 어셈블리 하나를 컴파일한다.</summary>
+    public static byte[] Compile(string name, string source, IEnumerable<byte[]>? references = null, IEnumerable<ISourceGenerator>? generators = null)
     {
         var compilation = Sample.Compilation([($"/repo/src/{name}.cs", source)], name, references?.Select(r => MetadataReference.CreateFromImage(r)));
         using var image = new MemoryStream();
