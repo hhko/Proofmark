@@ -126,12 +126,12 @@ internal sealed class Violation(DiagnosticDescriptor rule, ValueLocation where, 
     public Diagnostic At(Location location) => Diagnostic.Create(Rule, location, arguments);
 }
 
-/// <summary>property를 등록하는 데 드는 부분. 생성기의 눈에 그 안의 이름이 풀리지 않으면 등록하지 못한다. 값은 PMG013의 메시지에 그대로 들어간다.</summary>
+/// <summary>property를 등록하는 데 드는 부분. 생성기의 눈에 그 안의 이름이 풀리지 않으면 등록하지 못한다. 값은 PMG013의 메시지에 들어가고, 호출은 부른 진입점의 이름을 붙인다.</summary>
 internal static class Parts
 {
     public const string Id = "Its Id";
     public const string Covers = "A requirement in its [Covers]";
     public const string Parameter = "The type of its parameter";
-    public const string Call = "Its call to Prop.Check";
+    public const string Call = "Its call";
     public const string Attribute = "Its [Proposition] attribute";
 }

@@ -49,7 +49,9 @@ The tool proves only what you built from the source on your disk. After the test
 
 The tool does not check packages, assemblies that you reference as files, or files that are not source code, such as data files copied to the output folder and embedded resources.
 
-A property can use code that another source generator writes, such as a `[GeneratedRegex]` method or a `JsonSerializerContext`. The report lists those members in `generated`. When you update that generator, the code can change while your source stays the same, and the property can then check something else. The tool does not notice this. After such an update, read the listed properties again.
+A property can use code that another source generator writes, such as a `[GeneratedRegex]` method or a `JsonSerializerContext`. The report lists those members in `generated`. When you update that generator, the code can change while your source stays the same, and the property can then check something else. The tool does not notice this. After such an update, read the listed properties again. The list is not complete: it leaves out generated code that runs without being named, such as an operator or a conversion, and code that a build tool such as gRPC writes to `obj/`.
+
+Declare the type of a variable that takes its value from generated code (`Order? back = …`, not `var back = …`). Otherwise an unrelated change in the test project can make the recorded failure outdated.
 
 The tool refuses `--no-build` and `--ignore-exit-code`, and exits with 64. A failed test fails the run, even if a setting or an environment variable ignores the exit code.
 

@@ -305,7 +305,8 @@ public sealed class PropositionGenerator : IIncrementalGenerator
         var ids = judged.Valid.Select(v => v.Property.Id!).ToList();
         // 자기 property가 없어도 참조한 라이브러리는 알린다. 계약 테스트를 이어받기만 하는 프로젝트가 그렇다. 엔진을 쓰면 빌드가 배포한 라이브러리도 알린다.
         if (ids.Count == 0 && libraries.Length == 0 && !engine) return;
-        var codes = judged.Valid.ToDictionary(v => v.Property.Id!, v => CodeOf(v.Call, compilation, output.CancellationToken), StringComparer.Ordinal);
+        var hashes = new CodeHashes(compilation, output.CancellationToken);
+        var codes = judged.Valid.ToDictionary(v => v.Property.Id!, v => CodeOf(v.Call, hashes, compilation, output.CancellationToken), StringComparer.Ordinal);
         var codeHashes = codes.ToDictionary(c => c.Key, c => c.Value.Hash, StringComparer.Ordinal);
         var covers = judged.Valid.ToDictionary(v => v.Property.Id!, v => v.Property.Covers, StringComparer.Ordinal);
 
@@ -318,14 +319,14 @@ public sealed class PropositionGenerator : IIncrementalGenerator
     }
 
     /// <summary>호출 하나의 코드 해시와 닿는 생성된 코드(<see cref="CodeHashes"/>). 값으로 담아 둔 위치로 컴파일에서 그 호출을 다시 찾는다.</summary>
-    static (string? Hash, IReadOnlyCollection<string> Generated) CodeOf(CallModel call, Compilation compilation, CancellationToken cancellationToken)
+    static (string? Hash, IReadOnlyCollection<string> Generated) CodeOf(CallModel call, CodeHashes hashes, Compilation compilation, CancellationToken cancellationToken)
     {
         foreach (var tree in compilation.SyntaxTrees.Where(t => t.FilePath == call.Where.Path))
         {
             if (call.Where.Span.End > tree.Length) continue;
             var node = tree.GetRoot(cancellationToken).FindNode(call.Where.Span, getInnermostNodeForTie: true);
             if (node.AncestorsAndSelf().OfType<InvocationExpressionSyntax>().FirstOrDefault(i => i.Span == call.Where.Span) is { } found)
-                return CodeHashes.Of(found, compilation, cancellationToken);
+                return hashes.Of(found);
         }
 
         return (null, []);

@@ -83,9 +83,10 @@ internal sealed class CompleteCode
     static string? WhyNotRegistered(PropositionModel property, CallModel call, GeneratorOutput output)
     {
         if (!output.Exists) return "The Proofmark source generator did not finish: look for warning CS8785";
-        if (call.Binding == Binding.Late) return "Its call to Prop.Check has a dynamic argument, so the call is bound only when it runs. Give the argument a static type";
+        var entry = Parts.Call + " to Prop." + call.Entry;
+        if (call.Binding == Binding.Late) return entry + " has a dynamic argument, so the call is bound only when it runs. Give the argument a static type";
         return output.MissingPart(property, call) is { } part
-            ? part + " depends on code that another source generator writes, and source generators cannot see each other's output. Write that part in your own source"
+            ? (part == Parts.Call ? entry : part) + " depends on code that another source generator writes, and source generators cannot see each other's output. Write that part in your own source"
             : null;
     }
 }

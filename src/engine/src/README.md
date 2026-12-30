@@ -69,7 +69,7 @@ Commit the record in `tests/Shop.Tests/.proofmark` with your tests. Without it, 
 
 The body of a property can use code that another source generator writes, such as a `[GeneratedRegex]` method or a `JsonSerializerContext`. The report lists those members in `generated`, because an update of that generator can change what the property checks.
 
-Source generators cannot see each other's output. Write the method, its `Prop.Check` call, its attributes and their values in your own source. If Proofmark cannot register a property because another generator writes one of them, the build stops with error PMG013, which names the property.
+Source generators cannot see each other's output. Write the method, its `Prop.Check` call, its attributes and their values in your own source. If Proofmark cannot register a property because another generator writes one of them, the build stops with error PMG013, which names the property. TUnit also finds tests with a source generator, so it silently skips a `[Test]` method that another generator writes.
 
 ## Learn more
 
