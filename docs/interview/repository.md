@@ -3604,6 +3604,6 @@
 
 - 참고한 결정: [Q661](#q661), [Q663](evidence.md#q663)
 - 이슈와 PR: [#45](https://github.com/hhko/Proofmark/issues/45)
-- 인용한 파일: [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/how-we-work.md`](../../docs/how-we-work.md)
+- 인용한 파일: [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
 [색인으로](README.md)
