@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 증거와 판정
 
-결정 156개입니다. [색인으로](README.md)
+결정 157개입니다. [색인으로](README.md)
 
 <a name="q8"></a>
 ## Q8. 요구사항은 EARS 문장과 이름 기반 ID
@@ -4166,7 +4166,7 @@
 **관계**
 
 - 참고한 결정: [Q525](#q525), [Q663](#q663), [Q666](#q666)
-- 이 결정을 참고한 것: [Q670](#q670)
+- 이 결정을 참고한 것: [Q670](#q670), [Q674](#q674)
 - 이슈와 PR: [#345](https://github.com/hhko/Proofmark/issues/345)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/tests/Proofmark.Cli.Tests/ClosedCodeDangerTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ClosedCodeDangerTests.cs)
 
@@ -4196,7 +4196,36 @@
 **관계**
 
 - 참고한 결정: [Q669](#q669)
+- 이 결정을 참고한 것: [Q674](#q674)
 - 이슈와 PR: [#345](https://github.com/hhko/Proofmark/issues/345)
 - 인용한 파일: [`src/collab/src/ClosedCode.cs`](../../src/collab/src/ClosedCode.cs), [`src/collab/tests/Proofmark.Cli.Tests/ClosedCodeScopeTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ClosedCodeScopeTests.cs)
+
+[색인으로](README.md)
+
+<a name="q674"></a>
+## Q674. 순서와 시간이 보이는 property는 첫 마일스톤에서 고르지 않는다
+
+`지금 유효` · 2026-12-30 · 0.1.0 · 위임받아 에이전트가 정함(구현 에이전트가 두 방법을 시제품으로 재고 깨는 모양을 찾은 뒤, 메인 에이전트가 막기를 그만두고 고르는 범위를 좁혔다.)
+
+**질문:** 답이 아니라 순서나 시간만 보는 약한 property가 증명되는 것을 어떻게 막을까?
+
+**결정:** 처음부터 고르지 않는다. 테스트 코드가 작업을 얻는 부름은 그 자리에서 곧장 기다리거나 그대로 돌려줘야 한다. 시계를 보거나 스레드를 띄우는 것, 부르는 제품의 생성자나 정적 생성자가 일을 띄워 두는 것도 고르지 않는다. 메서드 하나만 틀리게 한 코드의 거부는 증명으로 세지 않는다.
+
+**이유:** Windows의 시제품에서 고르기를 쟀다. 떠올린 약한 모양 47개가 모두 걸렸고, 흔한 앱 넷의 맞는 property 178개에서 순서 규칙이 더 뺀 것은 없다. 빠지는 맞는 모양은 `var t = 제품(a)`로 받아 두고 나중에 기다리는 것, `Task.WhenAll`, 제품이 끝났다고 할 때까지 도는 반복, 제품의 재귀다.
+
+**배경:** 틀린 코드는 바로 끝나므로 순서와 시간이 달라지고, "아직 끝나지 않았다"만 단언해도 거부된다. 함께 도는 것이 없으면 순서를 볼 수 없다. 메서드 하나만 틀리게 하면 제품이 띄워 둔 원래 일이 함께 돌아 다시 보인다.
+
+**검토한 안**
+
+- **택함:** 순서와 시간이 보이는 것은 까닭을 알리고 고르지 않는다
+- **버림:** 늦게 끝나는 틀린 코드로 한 번 더 돌린다
+  - 이유: 동기 제품과 다른 스레드의 경주, 두 작업이 끝나는 순서를 막지 못하고, 스레드를 막고 기다리는 맞는 것이 교착됐다
+- **버림:** 원래 본문을 돌리고 답만 바꿔 다시 본다
+  - 이유: 부작용만 단언하는 맞는 property를 잃고 코드가 100줄쯤 더 든다
+
+**관계**
+
+- 참고한 결정: [Q669](#q669), [Q670](#q670)
+- 이슈와 PR: [#350](https://github.com/hhko/Proofmark/issues/350), [#345](https://github.com/hhko/Proofmark/issues/345), [#268](https://github.com/hhko/Proofmark/issues/268)
 
 [색인으로](README.md)
