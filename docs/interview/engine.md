@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 엔진
 
-결정 36개입니다. [색인으로](README.md)
+결정 37개입니다. [색인으로](README.md)
 
 <a name="q19"></a>
 ## Q19. 엔진은 테스트 프레임워크와 무관
@@ -914,5 +914,36 @@
 
 - 이 결정을 참고한 것: [Q554](evidence.md#q554)
 - 이슈와 PR: [#202](https://github.com/hhko/Proofmark/issues/202), [#163](https://github.com/hhko/Proofmark/issues/163)
+
+[색인으로](README.md)
+
+<a name="q671"></a>
+## Q671. 요구사항을 잇는 특성은 [Requirement]다
+
+`지금 유효` · 2026-12-30 · 0.1.0 · 메인테이너가 정함(메인테이너가 이름을 바꿀지 물었고, 메인 에이전트가 권한 이름을 승인했다.)
+
+**질문:** TUnit에도 있는 [Covers]라는 이름을 그대로 쓸까?
+
+**결정:** `[Covers]`를 `[Requirement]`로 바꾼다. 리포트의 `covers` 항목은 그대로 둔다.
+
+**이유:** 우리 공개 형식 9개와 후보 9개를 네 테스트 도구의 고정 버전 DLL에 대 보니 겹치는 것은 `Covers`뿐이었다. 리포트의 항목은 겹치지 않고, 따르기로 한 요구사항 형식의 말이다.
+
+**배경:** TUnit은 제 이름들을 모든 파일에 자동으로 들여온다. TUnit 1.95부터 같은 이름의 특성이 있어, `[Covers]`를 쓰면 처음부터 CS0104로 빌드가 멈춘다. 뜻도 다르다. TUnit의 것은 테스트를 형식에 잇고, 우리 것은 요구사항에 잇는다. 게시한 뒤에는 사용자가 코드를 고쳐야 하므로 지금 바꾼다.
+
+**검토한 안**
+
+- **택함:** `[Requirement]`로 바꾼다
+- **버림:** `[Covers]`를 두고 `[Proofmark.Covers]`로 쓰라고 README에 적는다
+  - 이유: TUnit을 쓰는 사람마다 우회법을 알아야 하고, 뜻이 다른 두 이름을 헷갈린다
+- **버림:** `[Proves]`로 바꾼다
+  - 이유: 증명되지 않은 테스트에도 증명한다고 붙는다
+- **버림:** `[Verifies]`로 바꾼다
+  - 이유: 요구사항을 적는 자리라는 것이 이름에 없다
+
+**관계**
+
+- 참고한 결정: [Q416](evidence.md#q416), [Q668](release.md#q668)
+- 이슈와 PR: [#89](https://github.com/hhko/Proofmark/issues/89)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
 [색인으로](README.md)

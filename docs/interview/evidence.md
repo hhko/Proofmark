@@ -688,6 +688,7 @@
 
 **관계**
 
+- 이 결정을 참고한 것: [Q671](engine.md#q671)
 - 이슈와 PR: [#89](https://github.com/hhko/Proofmark/issues/89), [PR #95](https://github.com/hhko/Proofmark/pull/95)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/tests/Proofmark.Cli.Tests/CoversTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/CoversTests.cs)
 
