@@ -91,8 +91,15 @@ internal sealed class Definitions(params IEnumerable<string> folders)
     [
         type.BaseType, .. type.GetInterfaceImplementations().Select(i => reader.GetInterfaceImplementation(i).Interface),
         .. type.GetMethods().SelectMany(m => reader.GetMethodDefinition(m).GetGenericParameters()).SelectMany(p => reader.GetGenericParameter(p).GetConstraints()).Select(c => reader.GetGenericParameterConstraint(c).Type),
-        .. type.GetFields().Select(f => reader.GetBlobBytes(reader.GetFieldDefinition(f).Signature)[1..]).Where(static f => f is [0x11, ..] or [0x15, 0x11, ..]).SelectMany(StubBody.NamedIn),
+        .. type.GetFields().Select(f => TypeOf(reader.GetBlobBytes(reader.GetFieldDefinition(f).Signature))).Where(static f => f is [0x11, ..] or [0x15, 0x11, ..]).SelectMany(StubBody.NamedIn),
     ];
+
+    /// <summary>필드의 서명에서 형식만. volatile인 필드처럼 앞에 수식자가 붙은 것도 있다.</summary>
+    static byte[] TypeOf(byte[] field)
+    {
+        var at = 1;
+        return StubBody.Type(field, ref at);
+    }
 
     /// <summary>JIT가 최적화하지 않게 빌드한 어셈블리인가(Debug 빌드). DebuggableAttribute의 두 생성자(DebuggingModes나 bool 둘) 모두 넷째 바이트가 말한다(ECMA-335 II.23.3).</summary>
     public static bool IsUnoptimized(MetadataReader reader) => reader.IsAssembly && reader.GetAssemblyDefinition().GetCustomAttributes().Select(reader.GetCustomAttribute)

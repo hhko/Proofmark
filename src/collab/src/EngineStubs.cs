@@ -1047,7 +1047,7 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
     }
 
     /// <summary>다음 형식 하나의 바이트. 앞의 사용자 지정 수식자(init 접근자의 modreq 등)는 뺀다.</summary>
-    static byte[] Type(byte[] blob, ref int at)
+    internal static byte[] Type(byte[] blob, ref int at)
     {
         while (blob[at] is RequiredModifier or OptionalModifier)
         {

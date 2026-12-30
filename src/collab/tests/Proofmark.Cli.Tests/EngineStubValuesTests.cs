@@ -984,6 +984,50 @@ public sealed class EngineStubValuesTests
             Assert.AreEqual("IEnumerable 0\nIEnumerator 0\nIAsyncEnumerable 0\nNullReferenceException\nNullReferenceException", Run(stub, driver, way, package), $"way {way}");
     }
 
+    /// <summary>
+    /// 제약에 쓴 형식을 불러올 수 없어도, 그 메서드를 부르지 않으면 제품은 돈다(골라 쓰는 패키지를 넣지 않은 앱이 그렇다). 틀린 코드도 그래야 한다. 런타임은 형식을 불러올 때 그 안의 제네릭 메서드의 제약과,
+    /// 제약에 쓴 형식이 물려받고 담은 것까지 불러온다. 그래서 CLI가 더한 형식에 그런 제약이 하나라도 있으면 제품의 메서드가 하나도 돌지 못한다. 줄마다 제약에서 없는 어셈블리로 가는 길이 다르다.
+    /// </summary>
+    [TestMethod]
+    [DataRow("", "Gone.I")]
+    [DataRow("", "Gone.Outer.Inner")]
+    [DataRow("", "IEnumerable<Gone.S[]>")]
+    [DataRow("public interface IUses : Gone.I;", "IUses")]
+    [DataRow("public class First : Gone.C; public class Uses : First;", "Uses")]
+    [DataRow("public class Uses { public void Use<U>() where U : Gone.I { } }", "Uses")]
+    [DataRow("public class Uses { public Gone.S Field; }", "Uses")]
+    [DataRow("public class Uses { public (int, Gone.C?) Field; }", "Uses")]
+    [DataRow("public class Uses { public volatile Gone.E Field; }", "Uses")]
+    [DataRow("public struct Uses { public Gone.S Field; }", "IEnumerable<Uses>")]
+    public void Constraint_that_cannot_be_loaded_leaves_the_rest_running(string types, string constraint)
+    {
+        var gone = StubbedProduct.Compile("Gone", "namespace Gone; public interface I; public class C; public struct S { public int Field; } public enum E { None } public class Outer { public interface Inner; }");
+        var product = StubbedProduct.Compile("Store", $$"""
+            namespace Shop;
+
+            using System.Collections.Generic;
+
+            {{types}}
+
+            public static class Rare
+            {
+                public static T Same<T>(T item) where T : {{constraint}} => item;
+            }
+
+            public static class Store
+            {
+                public static int Next(int x) => x + 1;
+            }
+            """, references: gone);
+
+        foreach (var (stub, image) in StubbedProduct.StubsOf(product))
+            foreach (var (way, answer) in ((int, int)[])[(ResultFormat.WayOriginal, 2), (ResultFormat.WayBlank, stub == EngineStubs.Default ? 0 : -1)])
+            {
+                using StubbedProduct loaded = new(image) { Way = _ => way };
+                Assert.AreEqual(answer, loaded.Call("Shop.Store", "Next", 1), $"{stub}, way {way}");
+            }
+    }
+
     // ---- 인자로 나가는 답 ----
 
     /// <summary>[In, Out]을 붙인 ref 인자도 ref 인자다. 답을 바꾸면 부르기 전의 값으로 돌아온다: 고친 값이 남으면 부르는 쪽이 원래 답을 하나 본다.</summary>
