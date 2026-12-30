@@ -24,6 +24,8 @@ public sealed class SentPathTests
         using System.IO;
         using System.IO.Enumeration;
         using System.Linq;
+        using System.Net;
+        using System.Net.Mail;
         using System.Reflection;
         using System.Resources;
         using System.Security.AccessControl;
@@ -228,6 +230,9 @@ public sealed class SentPathTests
 
             // 주소만 다루고 열지 않는다.
             public string AddressOnly() { XmlUrlResolver opener = new(); var beside = opener.ResolveUri(new Uri(file), "free"); return $"{beside.LocalPath} {opener.SupportsType(beside, typeof(Stream))}"; }
+            // 받은 주소를 적어 두었다가 그대로 돌려준다. 이 메서드를 부르는 리플렉션이 답의 경로를 사용자의 것으로 되돌려 놓으므로, 여기서 견주어 말한다.
+            public string AddressOfRequest() => As(WebRequest.Create(new Uri(file)).RequestUri.LocalPath, file);
+            public string AddressOfMailView() { using AlternateView view = new(Stream.Null) { BaseUri = new(file) }; return As(view.BaseUri!.LocalPath, file); }
 
             public string DeleteFound() { foreach (var found in Directory.GetFiles(folder)) File.Delete(found); return $"{File.Exists(file)} {Said(Directory.GetFiles(folder))}"; }
             public string InfoDeleteFound() { foreach (var found in new DirectoryInfo(folder).EnumerateFiles()) found.Delete(); return $"{File.Exists(file)} {Said(Directory.GetFiles(folder))}"; }
@@ -714,6 +719,8 @@ public sealed class SentPathTests
         ("DtdByWrappedOwnOpening", "mine"),
         ("DtdByPreloaded", "held"),
         ("AddressOnly", "@/free True"),
+        ("AddressOfRequest", "same"),
+        ("AddressOfMailView", "same"),
 
         ("DeleteFound", "False []"),
         ("InfoDeleteFound", "False []"),

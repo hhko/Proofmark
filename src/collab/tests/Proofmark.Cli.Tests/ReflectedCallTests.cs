@@ -70,6 +70,13 @@ public sealed class ReflectedCallTests
             protected override object? Invoke(MethodInfo? called, object?[]? given) => null;
         }
 
+        // 주소로 파일을 여는 .NET의 형식을 물려받아, 여는 일은 그것에 맡긴다.
+        public sealed class OwnResolver : System.Xml.XmlUrlResolver
+        {
+            public override object? GetEntity(Uri address, string? role, Type? type) => base.GetEntity(address, role, type);
+            public override System.Threading.Tasks.Task<object> GetEntityAsync(Uri address, string? role, Type? type) => base.GetEntityAsync(address, role, type);
+        }
+
         static unsafe class Ways
         {
             const BindingFlags Public = BindingFlags.Public | BindingFlags.Static | BindingFlags.Instance, Run = Public | BindingFlags.InvokeMethod, New = Public | BindingFlags.CreateInstance, Get = Public | BindingFlags.GetProperty, Set = Public | BindingFlags.SetProperty;
@@ -135,6 +142,8 @@ public sealed class ReflectedCallTests
 
                 // 바로 부르는 것.
                 Say("direct read", File.ReadAllText, late);
+                Say("direct read by a derived type", path => new OwnResolver().GetEntity(new Uri(path), null, null), late);
+                Say("direct read by a derived type later", path => new OwnResolver().GetEntityAsync(new Uri(path), null, null).GetAwaiter().GetResult(), late);
                 Say("direct open", _ => ((DbConnection)new Wire()).OpenAsync(), null);
                 Say("direct open of a fake", _ => { Fake.New().Open(); return "opened"; }, null);
                 Say("reflected open of a fake", _ => typeof(IDbConnection).GetMethod("Open")!.Invoke(Fake.New(), null) ?? "opened", null);
@@ -597,6 +606,8 @@ public sealed class ReflectedCallTests
     /// <summary>바로 부르면 이렇게 된다. 리플렉션으로 불러도 이와 같아야 한다.</summary>
     [TestMethod]
     [DataRow("direct read", "late", "saw late")]
+    [DataRow("direct read by a derived type", "opened", "saw late")]
+    [DataRow("direct read by a derived type later", "opened", "saw late")]
     [DataRow("direct open", "stopped: open the database connection Outside.Wire on unit.invalid [real]", "")]
     [DataRow("direct load", "stopped: load an assembly from bytes in memory, which Proofmark cannot check (load it by its path instead) [real]", "")]
     public void Direct_call_is_stopped_or_noted(string call, string answer, string seen)
