@@ -1213,8 +1213,8 @@
       "promise": null,
       "milestone": "0.1.0",
       "question": "요구사항 하나가 red, green을 거쳐 '증명됨'으로 판정되는 길이 열려 있는가?",
-      "definition": "세 사례를 판정한다. 엔진이 판정마다 만든 틀린 코드(본문을 비운 stub)를 단언으로 거부하지 못하고 통과한 property는 '증명 아님', 검사를 한 번도 하지 않은 property는 거부, 틀린 코드를 모두 거부하고 구현에서 통과하면 '증명됨'. 커밋한 red 기록에 기대지 않는다. 깊은 판정(공허함, 변이 묶음, 이전 판, 승인 뒤의 약화)은 gate.*, red.*, guard.*가 맡는다",
-      "definitionVersion": 4,
+      "definition": "세 사례를 판정한다. 엔진이 판정마다 만든 틀린 코드(본문을 비운 stub)를 단언으로 거부하지 못하고 통과한 property는 '증명 아님', 검사를 한 번도 하지 않은 property는 거부, 틀린 코드를 모두 거부하고 구현에서 통과하면 '증명됨'. 커밋한 red 기록에 기대지 않는다. 계산만 하는 property를 판정하고, 파일이나 서버를 쓰는 property는 틀린 코드로 돌리지 않고 까닭과 함께 '증명 아님'으로 둔다. 깊은 판정(공허함, 변이 묶음, 이전 판, 승인 뒤의 약화)은 gate.*, red.*, guard.*가 맡는다",
+      "definitionVersion": 5,
       "instrument": "src/engine/tests/verdict",
       "baseline": null,
       "subjectRequired": false,
@@ -1268,6 +1268,71 @@
           "from": "4/4 사례에서 판정이 정의와 같다",
           "to": "3/3 사례에서 판정이 정의와 같다",
           "reason": "약화 사례를 뺐다(Q532). 측정 전 변경"
+        },
+        {
+          "date": "2026-12-30",
+          "field": "definition",
+          "from": "4",
+          "to": "5",
+          "reason": "판정하는 property를 계산만 하는 것으로 좁히고, 나머지는 까닭과 함께 증명하지 않는다(Q663). 측정 전 변경"
+        }
+      ]
+    },
+    {
+      "id": "flow.file-verdict",
+      "category": "flow",
+      "promise": null,
+      "milestone": "0.1.1",
+      "question": "파일과 DB를 쓰는 요구사항도 사용자의 것을 바꾸지 않고 증명되는가?",
+      "definition": "파일과 SQLite, PostgreSQL을 쓰는 맞는 property는 '증명됨', 약한 property는 '증명 아님'이다. 틀린 코드를 돌리는 동안 사용자의 파일과 DB가 바뀌지 않는다",
+      "definitionVersion": 1,
+      "instrument": "src/engine/tests/verdict",
+      "baseline": null,
+      "subjectRequired": false,
+      "rule": "absolute",
+      "threshold": "모든 사례에서 판정이 정의와 같고, 바뀐 것이 0개다",
+      "status": "evidenced",
+      "sources": [
+        "roadmap.json 0.1.1 목표"
+      ],
+      "reviewWhen": null,
+      "cadence": "on_commit",
+      "history": [
+        {
+          "date": "2026-12-30",
+          "field": "status",
+          "from": "",
+          "to": "evidenced",
+          "reason": "걸어 다니는 골격을 테스트의 종류로 나눴다(Q663)"
+        }
+      ]
+    },
+    {
+      "id": "flow.server-verdict",
+      "category": "flow",
+      "promise": null,
+      "milestone": "0.1.2",
+      "question": "서버와 웹 앱을 쓰는 요구사항도 바깥에 닿지 않고 증명되는가?",
+      "definition": "테스트 안에서 띄운 서버와 ASP.NET 앱을 쓰는 맞는 property는 '증명됨', 약한 property는 '증명 아님'이다. 틀린 코드를 돌리는 동안 허락하지 않은 서버에 닿지 않는다",
+      "definitionVersion": 1,
+      "instrument": "src/engine/tests/verdict",
+      "baseline": null,
+      "subjectRequired": false,
+      "rule": "absolute",
+      "threshold": "모든 사례에서 판정이 정의와 같고, 바뀐 것이 0개다",
+      "status": "evidenced",
+      "sources": [
+        "roadmap.json 0.1.2 목표"
+      ],
+      "reviewWhen": null,
+      "cadence": "on_commit",
+      "history": [
+        {
+          "date": "2026-12-30",
+          "field": "status",
+          "from": "",
+          "to": "evidenced",
+          "reason": "걸어 다니는 골격을 테스트의 종류로 나눴다(Q663)"
         }
       ]
     },

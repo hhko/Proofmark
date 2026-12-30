@@ -9,7 +9,8 @@ internal sealed record Point(string Commit, DateTimeOffset Date, Count Lines, Co
 
 /// <summary>
 /// 측정의 이력. 결과를 저장소에 커밋하지 않으므로(Q503) 게시한 사이트의 history.json이 이력을 이어 간다: CI가 그 파일을 받아 이번 값을 더하고 다시 게시한다.
-/// 그 파일이 생기기 전의 값은 CI 산출물에서 옮긴 history-seed.json에 있고, 게시한 이력을 잃어도 여기서 다시 시작한다. 같은 커밋이면 뒤의 것이 이긴다.
+/// 저장소의 history-seed.json에는 게시했던 점을 지금의 방법으로 다시 잰 값이 있다. 처음에는 두 계측을 함께 켜고 재어 높게 나왔기 때문이다(Q651). 게시한 이력을 잃어도 여기서 다시 시작한다.
+/// 같은 커밋이면 뒤의 것이 이긴다: 게시한 값, 저장소의 값, 이번에 잰 값의 차례로 잇는다.
 /// </summary>
 internal static class History
 {
