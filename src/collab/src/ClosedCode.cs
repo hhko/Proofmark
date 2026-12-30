@@ -34,8 +34,8 @@ internal sealed class ClosedCode : IDisposable
         /// <summary>.NET의 멤버를 가리키는 토큰마다 허락한 것이면 null, 아니면 까닭.</summary>
         public Dictionary<int, string?> Members { get; } = [];
 
-        /// <summary>테스트 프레임워크가 테스트에 더하는 일이 있는 곳: 어셈블리 전체면 그 까닭, 아니면 형식이나 메서드마다의 까닭.</summary>
-        public (string? All, Dictionary<EntityHandle, string> Some)? Fixtures { get; set; }
+        /// <summary>테스트 프레임워크가 하는 일이 더 있는 클래스와 메서드.</summary>
+        public HashSet<EntityHandle>? Fixtures { get; set; }
     }
 
     readonly record struct Node(Code Code, EntityHandle Handle);
@@ -459,7 +459,7 @@ internal sealed class ClosedCode : IDisposable
         "ParallelizeAttribute", "DoNotParallelizeAttribute", "ParallelizableAttribute", "NonParallelizableAttribute", "LevelOfParallelismAttribute", "NotInParallelAttribute",
     ];
 
-    /// <summary>붙은 메서드나 형식의 테스트에만 걸리는 특성: 인자, 되풀이, 건너뛰기, 시간 한도.</summary>
+    /// <summary>붙은 메서드나 클래스의 테스트에만 걸리는 특성: 인자, 되풀이, 건너뛰기, 시간 한도. 여기 없는 것이 메서드에 있으면 그 클래스의 준비 코드일 수 있다.</summary>
     static readonly HashSet<string> Locals =
     [
         "DataRowAttribute", "DynamicDataAttribute", "DataTestMethodAttribute", "DataSourceAttribute", "IgnoreAttribute", "TimeoutAttribute", "RetryAttribute", "OSConditionAttribute", "CIConditionAttribute", "ExpectedExceptionAttribute",
@@ -468,25 +468,23 @@ internal sealed class ClosedCode : IDisposable
         "ArgumentsAttribute", "MethodDataSourceAttribute", "SkipAttribute", "DependsOnAttribute",
     ];
 
-    /// <summary>메서드에 붙고 그 형식의 테스트에만 걸리는 준비와 뒷정리.</summary>
-    static readonly HashSet<string> Setups =
-        ["SetUpAttribute", "TearDownAttribute", "OneTimeSetUpAttribute", "OneTimeTearDownAttribute", "TestInitializeAttribute", "TestCleanupAttribute", "ClassInitializeAttribute", "ClassCleanupAttribute"];
-
     /// <summary>
     /// 새 인스턴스로 그 메서드만 부르는 것이 테스트 프레임워크가 부르는 것과 같은가. 준비, 뒷정리, 되풀이, 인자가 없고, 형식은 인자 없는 생성자를 가지며 인터페이스와 다른 어셈블리의 기반 형식이 없고, 다른 클래스가
-    /// 물려받지 않는다. 모르는 특성이 하나라도 있으면 그 어셈블리의 것은 모두 아니다.
+    /// 물려받지 않는다. 그 메서드와 클래스와 기반 클래스만 본다: 어셈블리의 준비와 다른 클래스의 것은 프레임워크를 시작하지 않으면 돌지 않는다(Q670).
     /// </summary>
     bool IsPlain(Code code, TypeDefinitionHandle handle, MethodDefinitionHandle test)
     {
         var reader = code.Reader;
-        var (all, some) = code.Fixtures ??= FixturesOf(code);
-        if (all is not null || some.ContainsKey(test) || heirs.ContainsKey(new(code, handle)) || (reader.GetTypeDefinition(handle).Attributes & TypeAttributes.Abstract) != 0) return false;
+        var fixtures = code.Fixtures ??= FixturesOf(code);
+        if (fixtures.Contains(test) || heirs.ContainsKey(new(code, handle)) || (reader.GetTypeDefinition(handle).Attributes & TypeAttributes.Abstract) != 0) return false;
         var method = reader.GetMethodDefinition(test);
+        // 재정의한 메서드에는 기반 메서드의 특성도 걸린다.
+        if ((method.Attributes & (MethodAttributes.Virtual | MethodAttributes.NewSlot)) == MethodAttributes.Virtual) return false;
         if (method.GetGenericParameters().Count > 0 || method.DecodeSignature(IdTypes.Instance, null).ParameterTypes.Length > 0) return false;
         for (var at = handle; ;)
         {
             var type = reader.GetTypeDefinition(at);
-            if (some.ContainsKey(at) || type.GetInterfaceImplementations().Count > 0 || type.GetGenericParameters().Count > 0) return false;
+            if (fixtures.Contains(at) || type.GetInterfaceImplementations().Count > 0 || type.GetGenericParameters().Count > 0) return false;
             // 프레임워크가 채워 넣는 속성(TestContext)
             if (type.GetProperties().Any(p => Types(reader, reader.GetBlobBytes(reader.GetPropertyDefinition(p).Signature), Blob.Property).Any(t => IsTool(reader, t)))) return false;
             if (type.BaseType.Kind == HandleKind.TypeDefinition) at = (TypeDefinitionHandle)type.BaseType;
@@ -497,35 +495,48 @@ internal sealed class ClosedCode : IDisposable
         return reader.GetTypeDefinition(handle).GetMethods().Any(m => reader.GetMethodDefinition(m) is var made && reader.StringComparer.Equals(made.Name, ".ctor") && made.DecodeSignature(IdTypes.Instance, null).ParameterTypes.Length == 0);
     }
 
-    (string? All, Dictionary<EntityHandle, string> Some) FixturesOf(Code code)
+    HashSet<EntityHandle> FixturesOf(Code code)
     {
         var reader = code.Reader;
-        Dictionary<EntityHandle, string> some = [];
+        HashSet<EntityHandle> found = [];
         foreach (var attribute in reader.CustomAttributes.Select(reader.GetCustomAttribute))
         {
-            var (made, parent) = (attribute.Constructor, attribute.Parent);
-            // 인자가 있는 메서드는 어차피 아니다.
-            if (parent.Kind == HandleKind.Parameter) continue;
-            var type = made.Kind == HandleKind.MemberReference ? reader.GetMemberReference((MemberReferenceHandle)made).Parent : reader.GetMethodDefinition((MethodDefinitionHandle)made).GetDeclaringType();
-            if (type.Kind == HandleKind.TypeSpecification) type = StubBody.Named(reader.GetBlobBytes(reader.GetTypeSpecification((TypeSpecificationHandle)type).Signature).AsSpan(2));
-            // 사용자나 패키지가 만든 특성은 프레임워크의 것을 물려받아 테스트를 감쌀 수 있다. 어느 것인지 가리지 않고 모두 뺀다.
-            if (type.Kind == HandleKind.TypeDefinition || (type.Kind == HandleKind.TypeReference && Resolve(code, (TypeReferenceHandle)type) is not null))
+            // 어셈블리에 붙은 것은 프레임워크가 시작할 때의 것이고, 인자에 붙은 것은 인자가 있는 메서드의 것이라 어차피 아니다.
+            var owner = attribute.Parent.Kind switch
             {
-                var node = type.Kind == HandleKind.TypeDefinition ? new Node(code, type) : Resolve(code, (TypeReferenceHandle)type)!.Value;
-                if (!IsPlainAttribute(node)) return (NameOf(node.Code.Reader, (TypeDefinitionHandle)node.Handle), some);
-                continue;
-            }
-
-            if (type.Kind != HandleKind.TypeReference || !IsTool(reader, type)) continue;
-            var name = reader.GetString(reader.GetTypeReference((TypeReferenceHandle)type).Name);
-            // 인자가 있는 픽스처는 인자마다 한 번씩 돈다.
-            if (Markers.Contains(name) && (name != "TestFixtureAttribute" || reader.GetBlobBytes(attribute.Value) is [1, 0, 0, 0])) continue;
-            if ((Locals.Contains(name) || name == "TestFixtureAttribute") && parent.Kind is HandleKind.MethodDefinition or HandleKind.TypeDefinition) some[parent] = name;
-            else if (Setups.Contains(name) && parent.Kind == HandleKind.MethodDefinition) some[reader.GetMethodDefinition((MethodDefinitionHandle)parent).GetDeclaringType()] = name;
-            else return (name, some);
+                HandleKind.TypeDefinition => (TypeDefinitionHandle)attribute.Parent,
+                HandleKind.MethodDefinition => reader.GetMethodDefinition((MethodDefinitionHandle)attribute.Parent).GetDeclaringType(),
+                HandleKind.FieldDefinition => reader.GetFieldDefinition((FieldDefinitionHandle)attribute.Parent).GetDeclaringType(),
+                HandleKind.PropertyDefinition when reader.GetPropertyDefinition((PropertyDefinitionHandle)attribute.Parent).GetAccessors() is var some => reader.GetMethodDefinition(some.Getter.IsNil ? some.Setter : some.Getter).GetDeclaringType(),
+                _ => default,
+            };
+            if (owner.IsNil || IsKnown(attribute, out var isLocal)) continue;
+            // 다른 메서드에 붙은 모르는 것은 이 클래스의 준비 코드라는 표시일 수 있다.
+            found.Add(isLocal || (attribute.Parent.Kind == HandleKind.MethodDefinition && IsProperty((MethodDefinitionHandle)attribute.Parent)) ? attribute.Parent : owner);
         }
 
-        return (null, some);
+        return found;
+
+        bool IsProperty(MethodDefinitionHandle method) => reader.GetMethodDefinition(method).GetCustomAttributes().Any(a => EngineStubs.AttributeType(reader, reader.GetCustomAttribute(a)) == ("Proofmark", "PropositionAttribute"));
+
+        // 프레임워크가 그것 때문에 하는 일이 없는 특성인가.
+        bool IsKnown(CustomAttribute attribute, out bool isLocal)
+        {
+            isLocal = false;
+            var made = attribute.Constructor;
+            var type = made.Kind == HandleKind.MemberReference ? reader.GetMemberReference((MemberReferenceHandle)made).Parent : reader.GetMethodDefinition((MethodDefinitionHandle)made).GetDeclaringType();
+            if (type.Kind == HandleKind.TypeSpecification) type = StubBody.Named(reader.GetBlobBytes(reader.GetTypeSpecification((TypeSpecificationHandle)type).Signature).AsSpan(2));
+            // 사용자나 패키지가 만든 특성은 프레임워크의 것을 물려받아 테스트를 감쌀 수 있다.
+            if (type.Kind == HandleKind.TypeDefinition) return IsPlainAttribute(new(code, type));
+            if (type.Kind != HandleKind.TypeReference) return false;
+            if (Resolve(code, (TypeReferenceHandle)type) is { } node) return IsPlainAttribute(node);
+            if (!IsTool(reader, type)) return !IsLost(code, (TypeReferenceHandle)type);
+            var name = reader.GetString(reader.GetTypeReference((TypeReferenceHandle)type).Name);
+            // 인자가 있는 픽스처는 인자마다 한 번씩 돈다.
+            if (Markers.Contains(name)) return name != "TestFixtureAttribute" || reader.GetBlobBytes(attribute.Value) is [1, 0, 0, 0];
+            isLocal = Locals.Contains(name);
+            return false;
+        }
     }
 
     /// <summary>System.Attribute만 물려받고 인터페이스가 없는 특성인가.</summary>
@@ -619,7 +630,7 @@ internal sealed class ClosedCode : IDisposable
             foreach (var handle in type.GetMethods())
             {
                 var one = reader.GetMethodDefinition(handle);
-                if ((one.Attributes & MethodAttributes.Virtual) != 0 || reader.StringComparer.Equals(one.Name, ".cctor") || (reader.StringComparer.Equals(one.Name, ".ctor") && one.GetParameters().Count == 0)) next.Add(new(code, handle));
+                if ((one.Attributes & MethodAttributes.Virtual) != 0 || reader.StringComparer.Equals(one.Name, ".cctor") || (reader.StringComparer.Equals(one.Name, ".ctor") && one.GetParameters().Count == 0) || IsFound(one)) next.Add(new(code, handle));
             }
 
             foreach (var above in type.GetInterfaceImplementations().Select(i => reader.GetInterfaceImplementation(i).Interface).Append(type.BaseType))
@@ -627,16 +638,18 @@ internal sealed class ClosedCode : IDisposable
             // 인터페이스의 정적 메서드와 연산자를 구현한 것은 가상이 아니다. 형식 인자로 부르면 부르는 쪽에는 인터페이스의 이름뿐이다.
             foreach (var written in type.GetMethodImplementations().Select(i => reader.GetMethodImplementation(i).MethodBody))
                 if (Follow(code, MetadataTokens.GetToken(written), next, scan) is { } wrong) return wrong;
-            // 구조체를 견주거나 해시를 내면 .NET이 필드마다 그 형식의 Equals와 GetHashCode를 부른다. 필드의 형식은 IL 어디에도 없을 수 있다.
-            if (IsStruct(reader, type))
-                foreach (var held in type.GetFields().Select(reader.GetFieldDefinition).Where(static f => (f.Attributes & FieldAttributes.Static) == 0).SelectMany(f => Types(reader, reader.GetBlobBytes(f.Signature), Blob.Field)))
-                    if (Touch(code, held, next) is { } wrong) return wrong;
+            // 필드의 형식은 IL 어디에도 없을 수 있다: 구조체를 견주면 .NET이 필드마다 그 형식의 Equals를 부르고, 단언은 필드의 값도 읽는다.
+            foreach (var held in type.GetFields().Select(reader.GetFieldDefinition).Where(static f => (f.Attributes & FieldAttributes.Static) == 0).SelectMany(f => Types(reader, reader.GetBlobBytes(f.Signature), Blob.Field)))
+                if (Touch(code, held, next) is { } wrong) return wrong;
             // 종료자는 언제 돌지 모른다.
             if (type.GetMethods().Any(m => reader.StringComparer.Equals(reader.GetMethodDefinition(m).Name, "Finalize"))) kinds = PropertyReach.Timed;
             // 그 어셈블리의 모듈 초기화도 돈다.
             var module = MetadataTokens.TypeDefinitionHandle(1);
             if (reader.GetTypeDefinition(module).GetMethods().Count > 0 && node.Handle != (EntityHandle)module) next.Add(new(code, module));
             return null;
+
+            // 단언이 리플렉션으로 부를 수 있는 것. 부르는 쪽의 IL에는 이름이 없다: 값을 견주거나 글로 적으려고 속성을 읽고, 정해진 이름의 메서드를 찾아 부른다.
+            bool IsFound(MethodDefinition one) => reader.GetString(one.Name) is var name && (Found.Contains(name) || ((one.Attributes & MethodAttributes.Static) == 0 && name.StartsWith("get_", StringComparison.Ordinal)));
         }
 
         var method = reader.GetMethodDefinition((MethodDefinitionHandle)node.Handle);
@@ -681,8 +694,8 @@ internal sealed class ClosedCode : IDisposable
         string Here() => " in " + NameOf(reader, owner) + "." + reader.GetString(method.Name);
     }
 
-    static bool IsStruct(MetadataReader reader, TypeDefinition type) =>
-        type.BaseType.Kind == HandleKind.TypeReference && reader.GetTypeReference((TypeReferenceHandle)type.BaseType) is var above && reader.StringComparer.Equals(above.Name, "ValueType") && reader.StringComparer.Equals(above.Namespace, "System");
+    /// <summary>네 테스트 프레임워크의 단언이 사용자의 형식에서 이름으로 찾아 부르는 메서드(MSTest 4.5.3, xUnit 4.0.4, NUnit 5.0.0, TUnit 1.96.0의 IL에서 확인).</summary>
+    static readonly HashSet<string> Found = ["Equals", "CompareTo", "Contains", "ContainsKey", "TryGetValue", "TryParse", "op_Implicit"];
 
     static bool IsToken(int operation) => operation is 0x27 or 0x28 or >= 0x6F and <= 0x71 or 0x73 or 0x74 or 0x75 or 0x79 or >= 0x7B and <= 0x81 or 0x8C or 0x8D or 0x8F or >= 0xA3 and <= 0xA5 or 0xC2 or 0xC6 or 0xD0 or 0xFE06 or 0xFE07 or 0xFE15 or 0xFE16 or 0xFE1C;
 
@@ -841,9 +854,6 @@ internal sealed class ClosedCode : IDisposable
         return resolved[(code, handle)] = found;
     }
 
-    /// <summary>설치된 .NET의 어셈블리.</summary>
-    static readonly Lazy<HashSet<string>> installed = new(() => [with(StringComparer.OrdinalIgnoreCase), .. Definitions.Shared.SelectMany(folder => Directory.EnumerateFiles(folder, "*.dll")).Select(f => Path.GetFileNameWithoutExtension(f))]);
-
     /// <summary>
     /// 코드를 볼 수 없는 형식인가: 폴더에 있는 어셈블리를 가리키는데 거기 없거나(다른 곳으로 넘긴 형식), 어셈블리가 폴더에도 테스트 프레임워크에도 .NET에도 없다. 네임스페이스가 System이어도 .NET의 것이라고 보지 않는다.
     /// </summary>
@@ -853,7 +863,7 @@ internal sealed class ClosedCode : IDisposable
         while (scope.Kind == HandleKind.TypeReference) scope = code.Reader.GetTypeReference((TypeReferenceHandle)scope).ResolutionScope;
         if (scope.Kind != HandleKind.AssemblyReference) return true;
         var name = code.Reader.GetString(code.Reader.GetAssemblyReference((AssemblyReferenceHandle)scope).Name);
-        return Load(name) is not null || (!tools.Contains(name) && !installed.Value.Contains(name));
+        return Load(name) is not null || (!tools.Contains(name) && !Definitions.Frameworks.Value.Contains(name));
     }
 
     /// <summary>서명 blob의 종류: 형식 하나, 필드, 제네릭 메서드의 형식 인자, 메서드, 속성.</summary>

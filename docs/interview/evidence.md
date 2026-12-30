@@ -4197,6 +4197,6 @@
 
 - 참고한 결정: [Q669](#q669)
 - 이슈와 PR: [#345](https://github.com/hhko/Proofmark/issues/345)
-- 인용한 파일: [`src/collab/tests/Proofmark.Cli.Tests/ClosedCodeScopeTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ClosedCodeScopeTests.cs)
+- 인용한 파일: [`src/collab/src/ClosedCode.cs`](../../src/collab/src/ClosedCode.cs), [`src/collab/tests/Proofmark.Cli.Tests/ClosedCodeScopeTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ClosedCodeScopeTests.cs)
 
 [색인으로](README.md)

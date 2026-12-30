@@ -105,7 +105,7 @@ internal sealed class Definitions(params IEnumerable<string> folders)
     }
 
     /// <summary>이 CLI가 도는 .NET의 어셈블리들의 이름.</summary>
-    static readonly Lazy<HashSet<string>> Frameworks = new(static () => [with(StringComparer.OrdinalIgnoreCase), .. Shared.SelectMany(static folder => Directory.EnumerateFiles(folder, "*.dll")).Select(static file => Path.GetFileNameWithoutExtension(file))]);
+    public static Lazy<HashSet<string>> Frameworks { get; } = new(static () => [with(StringComparer.OrdinalIgnoreCase), .. Shared.SelectMany(static folder => Directory.EnumerateFiles(folder, "*.dll")).Select(static file => Path.GetFileNameWithoutExtension(file))]);
 
     /// <summary>다른 형식 안에 든 형식까지 찾는다.</summary>
     (MetadataReader Reader, TypeDefinitionHandle Type)? FindInside(MetadataReader user, TypeReferenceHandle type)
