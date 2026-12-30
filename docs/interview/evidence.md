@@ -1404,7 +1404,7 @@
 **관계**
 
 - 참고한 결정: [Q510](#q510), [Q512](#q512)
-- 이 결정을 참고한 것: [Q518](#q518)
+- 이 결정을 참고한 것: [Q518](#q518), [Q675](measurement.md#q675)
 - 이슈와 PR: [#211](https://github.com/hhko/Proofmark/issues/211)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
@@ -1631,7 +1631,7 @@
 
 - 이 결정이 바꾼 것: [Q506](#q506), [Q513](#q513), [Q514](#q514), [Q515](#q515)
 - 이 결정이 일부를 바꾼 것: [Q265](#q265), [Q510](#q510)
-- 이 결정을 참고한 것: [Q526](#q526), [Q527](#q527), [Q528](#q528), [Q665](repository.md#q665)
+- 이 결정을 참고한 것: [Q526](#q526), [Q527](#q527), [Q528](#q528), [Q665](repository.md#q665), [Q675](measurement.md#q675)
 - 이슈와 PR: [#226](https://github.com/hhko/Proofmark/issues/226), [#189](https://github.com/hhko/Proofmark/issues/189)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
@@ -1962,6 +1962,7 @@
 
 **관계**
 
+- 이 결정을 참고한 것: [Q675](measurement.md#q675)
 - 이슈와 PR: [#236](https://github.com/hhko/Proofmark/issues/236), [#226](https://github.com/hhko/Proofmark/issues/226)
 
 [색인으로](README.md)
@@ -4166,6 +4167,7 @@
 **관계**
 
 - 참고한 결정: [Q536](#q536), [Q543](#q543), [Q546](#q546), [Q609](github.md#q609)
+- 이 결정을 참고한 것: [Q675](measurement.md#q675)
 - 이슈와 PR: [#343](https://github.com/hhko/Proofmark/issues/343), [#345](https://github.com/hhko/Proofmark/issues/345), [#246](https://github.com/hhko/Proofmark/issues/246)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 

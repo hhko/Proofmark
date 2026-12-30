@@ -512,8 +512,11 @@
 - [Q667](release.md#q667) 번호의 세 자리는 사용자에게 바뀌는 것으로 고른다
 - [Q668](release.md#q668) 테스트 도구의 버전은 고정하고 닫을 때 올린다
 - [Q671](engine.md#q671) 요구사항을 잇는 특성은 [Requirement]다
-- [Q672](repository.md#q672) 마일스톤의 원칙을 숫자로 본다
+- [Q672](repository.md#q672) 마일스톤의 원칙을 숫자로 본다 (일부 바뀜: [Q677](repository.md#q677))
 - [Q673](evidence.md#q673) 계산만 하는 property는 틀린 코드마다 새 프로세스에서 부른다
+- [Q675](measurement.md#q675) 판정을 백 배 빠르게 한다
+- [Q676](mission.md#q676) 성능 목표는 기능 목표와 함께 이룬다
+- [Q677](repository.md#q677) 마일스톤의 숫자는 정할 것이 있을 때만 잰다
 
 바뀌거나 거둔 결정:
 

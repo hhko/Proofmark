@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 저장소 운영
 
-결정 148개입니다. [색인으로](README.md)
+결정 149개입니다. [색인으로](README.md)
 
 <a name="q4"></a>
 ## Q4. AI 사용을 거부한 jqwik 소스 삭제
@@ -3548,7 +3548,7 @@
 
 **관계**
 
-- 이 결정을 참고한 것: [Q663](evidence.md#q663), [Q672](#q672)
+- 이 결정을 참고한 것: [Q663](evidence.md#q663), [Q672](#q672), [Q677](#q677)
 - 이슈와 PR: [#45](https://github.com/hhko/Proofmark/issues/45), [#288](https://github.com/hhko/Proofmark/issues/288)
 - 인용한 파일: [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
@@ -3610,7 +3610,7 @@
 
 - 이 결정이 일부를 바꾼 것: [Q500](#q500), [Q661](#q661), [Q662](#q662)
 - 참고한 결정: [Q525](evidence.md#q525), [Q532](evidence.md#q532), [Q663](evidence.md#q663)
-- 이 결정을 참고한 것: [Q668](release.md#q668), [Q672](#q672)
+- 이 결정을 참고한 것: [Q668](release.md#q668), [Q672](#q672), [Q676](mission.md#q676), [Q677](#q677)
 - 이슈와 PR: [#45](https://github.com/hhko/Proofmark/issues/45), [#340](https://github.com/hhko/Proofmark/issues/340)
 - 인용한 파일: [`AGENTS.md`](../../AGENTS.md), [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
@@ -3619,7 +3619,9 @@
 <a name="q672"></a>
 ## Q672. 마일스톤의 원칙을 숫자로 본다
 
-`지금 유효` · 2026-12-30 · 0.1.0 · 위임받아 에이전트가 정함(메인테이너가 원칙을 숫자로 관리하는지 물었다.)
+`일부 바뀜` · 2026-12-30 · 0.1.0 · 위임받아 에이전트가 정함(메인테이너가 원칙을 숫자로 관리하는지 물었다.)
+
+> **일부를 바꾼 결정:** [Q677](#q677) 마일스톤의 숫자는 정할 것이 있을 때만 잰다
 
 **질문:** 마일스톤을 운영하는 세 원칙을 지키는지 무엇으로 아는가?
 
@@ -3641,5 +3643,37 @@
 
 - 참고한 결정: [Q661](#q661), [Q665](#q665)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q677"></a>
+## Q677. 마일스톤의 숫자는 정할 것이 있을 때만 잰다
+
+`지금 유효` · 2026-12-31 · 0.1.0 · 위임받아 에이전트가 정함(메인테이너가 잴 범위와 그 숫자로 하는 운영이 알맞은지를 관리하지 못한다고 짚었고, 고치는 방법은 메인 에이전트가 정했다.)
+
+**질문:** 마일스톤을 운영하는 숫자가 알맞은지 무엇으로 아는가?
+
+**결정:** 숫자마다 답할 질문과 그 답으로 정하는 일을 하나씩 둔다. 목표는 됐다고 센 사례, 범위는 들어온 이슈와 닫힌 이슈, 흐름은 병합한 PR과 가장 오래 열린 PR, 날짜는 예상의 범위와 하루 전의 예상으로 본다. 하루 동안 병합이 없으면 그날 보고에서 무엇이 막는지와 나눌지를 정한다. 날마다의 숫자와 그것으로 정한 일을 마일스톤의 회고에 적는다. 닫을 때까지 아무것도 정하지 않은 숫자는 뺀다.
+
+**이유:** GitHub의 기록으로 12월 15일부터 30일까지 다시 셌다. 25일부터 28일까지 이슈 14개가 들어오고 하나도 닫히지 않았으며 병합은 5개였다. 병합이 없던 날은 23일, 26일, 27일이다. 26일에 물었다면 마일스톤을 나눈 30일보다 나흘 이르다. 같은 기록에 맞춘 규칙이므로 앞으로의 날에서 맞는지는 아직 모른다.
+
+**배경:** 숫자를 쌓기만 하고 그것으로 정한 일이 없었다. 열린 이슈의 수는 다른 마일스톤으로 옮겨도 줄고, 남은 PR은 손으로 어림한다. 둘만으로는 막힌 것을 알 수 없다.
+
+**검토한 안**
+
+- **택함:** 질문과 정할 일이 있는 숫자만 두고, 쓴 결과를 함께 적는다
+- **버림:** 숫자 셋을 그대로 쌓는다
+  - 이유: 막힌 나흘을 그 셋으로는 알 수 없었다
+- **버림:** 숫자를 더 많이 모은다
+  - 이유: 재는 일이 또 일을 만들고, 정하는 일은 늘지 않는다
+- **버림:** 들어온 이슈가 이틀 이어서 더 많으면 나눈다
+  - 이유: 16일 가운데 6일에 울려 [Q672](#q672)에서 뺐다
+
+**관계**
+
+- 이 결정이 일부를 바꾼 것: [Q672](#q672)
+- 참고한 결정: [Q661](#q661), [Q665](#q665)
+- 이슈와 PR: [#45](https://github.com/hhko/Proofmark/issues/45)
+- 인용한 파일: [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
 [색인으로](README.md)
