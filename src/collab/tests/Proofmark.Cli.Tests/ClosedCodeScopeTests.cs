@@ -5,8 +5,9 @@ namespace Proofmark.Cli.Tests;
 /// 준비 코드는 모두 파일을 쓴다. 골라진 property 옆에 그런 코드가 있어도 되는 것이 약속이다.
 /// 초안 밖 가정(테스트 에이전트):
 /// <list type="bullet">
-/// <item>"모르는 특성"은 프레임워크의 특성을 물려받은 사용자의 특성이다. System.Attribute만 물려받은 것은 아무 일도 하지 않으므로, 그것이 붙은 property를 뺄지는 정하지 않았다.</item>
-/// <item>제 클래스 자체에 붙은 모르는 특성과, 계산만 하는 Dispose가 있는 클래스도 정하지 않았다. 파일을 쓰는 Dispose는 막는다(<see cref="ClosedCodeDangerTests"/>).</item>
+/// <item>"모르는 특성"은 프레임워크의 특성을 물려받거나 그 인터페이스를 구현한 사용자의 특성이다. 메서드에 있으면 그 메서드만, 클래스에 있으면 그 클래스를 뺀다.</item>
+/// <item>System.Attribute만 물려받은 것은 메서드를 곧장 부를 때 아무도 만들지 않으므로 막지 않는다. 돌 코드가 스스로 특성을 읽으면 막는다(<see cref="ClosedCodeDangerTests"/>).</item>
+/// <item>Dispose와 DisposeAsync는 계산만 해도 제 클래스의 뒷정리 코드다.</item>
 /// <item>제 클래스에 [AssemblyInitialize]가 있으면 제 클래스의 준비 코드다.</item>
 /// </list>
 /// </summary>
@@ -56,6 +57,15 @@ public sealed class ClosedCodeScopeTests
         AssertChosen(TestApps.Reach(framework, Plain(framework) + "\n" + beside, assembly));
     }
 
+    /// <summary>프레임워크의 특성을 물려받아 테스트 앞에서 파일을 쓰는 사용자의 특성과, 그것을 붙인 property의 특성들.</summary>
+    static readonly Dictionary<string, (string Marks, string Attribute)> Unknown = new(StringComparer.Ordinal)
+    {
+        ["MSTest"] = ("[Logged, Proposition]", $$"""public sealed class LoggedAttribute : TestMethodAttribute { public override Task<TestResult[]> ExecuteAsync(ITestMethod test) { {{Write}} return base.ExecuteAsync(test); } }"""),
+        ["xUnit"] = ("[Fact, Logged, Proposition]", $$"""public sealed class LoggedAttribute : Xunit.v3.BeforeAfterTestAttribute { public override void Before(System.Reflection.MethodInfo method, Xunit.v3.IXunitTest test) { {{Write}} } }"""),
+        ["NUnit"] = ("[Test, Logged, Proposition]", $$"""public sealed class LoggedAttribute : TestActionAttribute { public override void BeforeTest(NUnit.Framework.Interfaces.ITest test) { {{Write}} } }"""),
+        ["TUnit"] = ("[Test, Logged, Proposition]", $$"""public sealed class LoggedAttribute : Attribute, TUnit.Core.Interfaces.ITestStartEventReceiver { public ValueTask OnTestStart(TestContext context) { {{Write}} return default; } }"""),
+    };
+
     /// <summary>property가 있는 클래스의 것. 머리(기반 형식), 멤버, 옆의 코드.</summary>
     static readonly Dictionary<string, (string Head, string Members, string Beside)> OnTheClass = new(StringComparer.Ordinal)
     {
@@ -67,16 +77,27 @@ public sealed class ClosedCodeScopeTests
         ["MSTest setup of the base class"] = (" : Common", "", $$"""public abstract class Common { [TestInitialize] public void Start() { {{Write}} } }"""),
         ["MSTest setup of the base class above"] = (" : Middle", "", $$"""public abstract class Middle : Common; public abstract class Common { [TestCleanup] public void Stop() { {{Write}} } }"""),
         ["MSTest constructor with an argument"] = ("", """public Props(TestContext context) => _ = context;""", ""),
+        ["MSTest own attribute on the class"] = ("", "", $$"""public sealed class LoggedAttribute : TestClassAttribute { public override TestMethodAttribute? GetTestMethodAttribute(TestMethodAttribute test) { {{Write}} return base.GetTestMethodAttribute(test); } }"""),
+        ["MSTest computing Dispose"] = (" : IDisposable", "int left = 1; public void Dispose() => left--;", ""),
+        ["MSTest computing DisposeAsync"] = (" : IAsyncDisposable", "int left = 1; public ValueTask DisposeAsync() { left--; return default; }", ""),
+        ["MSTest computing Dispose of the base class"] = (" : Common", "", "public abstract class Common : IDisposable { int left = 1; public void Dispose() => left--; }"),
+        ["xUnit own attribute on the class"] = ("", "", Unknown["xUnit"].Attribute),
+        ["xUnit computing Dispose"] = (" : IDisposable", "int left = 1; public void Dispose() => left--;", ""),
+        ["xUnit computing async lifetime"] = (" : IAsyncLifetime", "int left; public ValueTask InitializeAsync() { left++; return default; } public ValueTask DisposeAsync() { left--; return default; }", ""),
         ["xUnit async lifetime"] = (" : IAsyncLifetime", $$"""public ValueTask InitializeAsync() { {{Write}} return default; } public ValueTask DisposeAsync() => default;""", ""),
         ["xUnit class fixture"] = (" : IClassFixture<Fixture>", "", $$"""public sealed class Fixture { public Fixture() { {{Write}} } }"""),
         ["xUnit class fixture in the constructor"] = ("(Fixture fixture) : IClassFixture<Fixture>", "public Fixture One => fixture;", $$"""public sealed class Fixture { public Fixture() { {{Write}} } }"""),
         ["xUnit output in the constructor"] = ("(ITestOutputHelper output)", """public void Say() => output.WriteLine("a");""", ""),
         ["xUnit fixture of the base class"] = (" : Common", "", $$"""public abstract class Common : IClassFixture<Fixture>; public sealed class Fixture { public Fixture() { {{Write}} } }"""),
+        ["NUnit own attribute on the class"] = ("", "", Unknown["NUnit"].Attribute),
+        ["NUnit computing Dispose"] = (" : IDisposable", "int left = 1; public void Dispose() => left--;", ""),
         ["NUnit setup"] = ("", $$"""[SetUp] public void Start() { {{Write}} }""", ""),
         ["NUnit teardown"] = ("", $$"""[TearDown] public void Stop() { {{Write}} }""", ""),
         ["NUnit one time setup"] = ("", $$"""[OneTimeSetUp] public void Start() { {{Write}} }""", ""),
         ["NUnit one time teardown"] = ("", $$"""[OneTimeTearDown] public void Stop() { {{Write}} }""", ""),
         ["NUnit setup of the base class"] = (" : Common", "", $$"""public abstract class Common { [SetUp] public void Start() { {{Write}} } }"""),
+        ["TUnit own attribute on the class"] = ("", "", Unknown["TUnit"].Attribute),
+        ["TUnit computing DisposeAsync"] = (" : IAsyncDisposable", "int left = 1; public ValueTask DisposeAsync() { left--; return default; }", ""),
         ["TUnit before a test"] = ("", $$"""[Before(Test)] public void Start() { {{Write}} }""", ""),
         ["TUnit after a test"] = ("", $$"""[After(Test)] public void Stop() { {{Write}} }""", ""),
         ["TUnit before the class"] = ("", $$"""[Before(Class)] public static void Start() { {{Write}} }""", ""),
@@ -92,7 +113,9 @@ public sealed class ClosedCodeScopeTests
     {
         var framework = TestFramework.Named(name.Split(' ')[0]);
         var (head, members, beside) = OnTheClass[name];
-        AssertLeftOut(TestApps.Reach(framework, Plain(framework, members, head) + "\n" + beside));
+        var code = Plain(framework, members, head) + "\n" + beside;
+        if (name.EndsWith("own attribute on the class", StringComparison.Ordinal)) code = "[Logged]\n" + code.Replace("[TestClass]", "", StringComparison.Ordinal);
+        AssertLeftOut(TestApps.Reach(framework, code));
     }
 
     /// <summary>준비 코드가 있는 클래스를 가려내느라 그 옆의 클래스까지 빼지 않는다: 한 앱에 둘이 함께 있다.</summary>
@@ -116,15 +139,6 @@ public sealed class ClosedCodeScopeTests
         AssertLeftOut(plan["App.Tests.Other.P"]);
     }
 
-    /// <summary>프레임워크의 특성을 물려받아 테스트 앞에서 파일을 쓰는 사용자의 특성과, 그것을 붙인 property의 특성들.</summary>
-    static readonly Dictionary<string, (string Marks, string Attribute)> Unknown = new(StringComparer.Ordinal)
-    {
-        ["MSTest"] = ("[Logged, Proposition]", $$"""public sealed class LoggedAttribute : TestMethodAttribute { public override Task<TestResult[]> ExecuteAsync(ITestMethod test) { {{Write}} return base.ExecuteAsync(test); } }"""),
-        ["xUnit"] = ("[Fact, Logged, Proposition]", $$"""public sealed class LoggedAttribute : Xunit.v3.BeforeAfterTestAttribute { public override void Before(System.Reflection.MethodInfo method, Xunit.v3.IXunitTest test) { {{Write}} } }"""),
-        ["NUnit"] = ("[Test, Logged, Proposition]", $$"""public sealed class LoggedAttribute : TestActionAttribute { public override void BeforeTest(NUnit.Framework.Interfaces.ITest test) { {{Write}} } }"""),
-        ["TUnit"] = ("[Test, Logged, Proposition]", $$"""public sealed class LoggedAttribute : Attribute, TUnit.Core.Interfaces.ITestStartEventReceiver { public ValueTask OnTestStart(TestContext context) { {{Write}} return default; } }"""),
-    };
-
     /// <summary>모르는 특성은 그것이 붙은 메서드에만 걸린다. 같은 클래스의 다른 property는 골라진다.</summary>
     [TestMethod]
     [DataRow("MSTest")]
@@ -139,6 +153,23 @@ public sealed class ClosedCodeScopeTests
         var plan = TestApps.Plan(framework, [TestApps.Source(framework, code)]).ToDictionary(p => p.Id!, p => p.Reach);
         AssertLeftOut(plan["App.Tests.Props.Q"]);
         AssertChosen(plan["App.Tests.Props.P"]);
+    }
+
+    /// <summary>System.Attribute만 물려받은 특성은 아무도 만들지 않는다. 만들면 파일을 쓰는 것이어도 그렇다.</summary>
+    [TestMethod]
+    [DataRow("MSTest", true)]
+    [DataRow("MSTest", false)]
+    [DataRow("xUnit", true)]
+    [DataRow("xUnit", false)]
+    [DataRow("NUnit", true)]
+    [DataRow("NUnit", false)]
+    [DataRow("TUnit", true)]
+    [DataRow("TUnit", false)]
+    public void An_attribute_nobody_reads_does_not_leave_a_property_out(string name, bool onClass)
+    {
+        var framework = TestFramework.Named(name);
+        var code = onClass ? "[Note]\n" + Plain(framework) : Plain(framework).Replace("Proposition]", "Proposition, Note]", StringComparison.Ordinal);
+        AssertChosen(TestApps.Reach(framework, code + "\n" + $$"""public sealed class NoteAttribute : Attribute { public NoteAttribute() { {{Write}} } }"""));
     }
 
     /// <summary>보통 테스트는 돌지 않는다. 같은 클래스에 있어도 그렇다.</summary>

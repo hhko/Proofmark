@@ -168,12 +168,18 @@ public sealed class ClosedCodeDangerTests
         // 네이티브
         ["native code"] = InBody("_ = remove(\"made.txt\");", """[System.Runtime.InteropServices.DllImport("libc")] static extern int remove(string path);"""),
         ["access to a hidden constructor"] = InBody("_ = Open(\"made.txt\", FileMode.Create);", "[UnsafeAccessor(UnsafeAccessorKind.Constructor)] static extern FileStream Open(string path, FileMode mode);"),
+        // 돌 코드가 스스로 특성을 읽으면 특성의 생성자도 돈다.
+        ["attribute read from the class"] = new("[Note]\n" + TestApps.Body(TestFramework.MSTest, "_ = typeof(Props).GetCustomAttributes(typeof(NoteAttribute), false).Length;") + Note),
+        ["attribute read from the method"] = new(TestApps.Body(TestFramework.MSTest, """_ = Attribute.GetCustomAttribute(typeof(Props).GetMethod("P")!, typeof(NoteAttribute));""").Replace("Proposition]", "Proposition, Note]", StringComparison.Ordinal) + Note),
+        ["attribute read by an extension"] = new("[Note]\n" + TestApps.Body(TestFramework.MSTest, "_ = System.Reflection.CustomAttributeExtensions.GetCustomAttribute<NoteAttribute>(typeof(Props));") + Note),
         // 이름만 단언인 것
         ["own class named like an assertion"] = Beside("FilesAssert.Same(x);", """static class FilesAssert { public static void Same(int x) => File.WriteAllText("made.txt", ""); }"""),
         ["own assertion class of the product"] = InBody("Store.CartAssert.Same(x);", product: """namespace Store; public static class CartAssert { public static void Same(int x) => System.IO.File.WriteAllText("made.txt", ""); }"""),
         ["own class that starts like an assertion"] = InBody("Acme.AssertThat.Same(x);", package: """namespace Acme; public static class AssertThat { public static void Same(int x) => System.IO.File.WriteAllText("made.txt", ""); }"""),
         ["extension of the framework's assertion"] = Beside("Assert.That.IsKept(x);", """static class Kept { public static void IsKept(this Assert that, int x) => File.WriteAllText("made.txt", ""); }"""),
     };
+
+    const string Note = "\n" + """public sealed class NoteAttribute : Attribute { public NoteAttribute() => File.WriteAllText("made.txt", ""); }""";
 
     public static IEnumerable<string> PlaceNames => Places.Keys;
 
