@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
@@ -5,7 +6,7 @@ using System.Text.Json;
 namespace Proofmark.Cli;
 
 /// <summary>
-/// 부름 하나가 끝난 모양. Why가 null이면 단언으로 반증했다(결과 파일의 red와 같은 기준). How는 사용자에게 보일 말로, property를 주어로 이어진다. IsChecked는 사례를 검사하고 통과했는지, Took은 띄운 때부터 끝날 때까지다.
+/// 부름 하나가 끝난 모양. Why가 null이면 단언으로 반증했다(결과 파일의 red와 같은 기준). How는 사용자에게 보일 말로, property를 주어로 이어진다. IsChecked는 사례를 검사하고 통과했는지, Took은 그 프로세스가 쓴 시간(<see cref="FreshClock"/>)이다.
 /// </summary>
 internal sealed record Ending(Unrejected? Why, string How, TimeSpan Took, bool IsChecked = false);
 
@@ -14,12 +15,32 @@ internal sealed record Ending(Unrejected? Why, string How, TimeSpan Took, bool I
 /// 앱의 어셈블리와 런타임 설정(runtimeconfig.json)은 출력 폴더의 것을 그대로 읽고, 파일은 <paramref name="folder"/> 아래에만 만든다. 한 번에 <paramref name="width"/>개까지 나란히 띄운다.
 /// 하나가 실패하면 나머지도 멈춘다. 다 쓰면 <see cref="DisposeAsync"/>를 기다려야 한다: 그때까지는 띄운 프로세스가 남아 있을 수 있다.
 /// </summary>
-internal sealed class FreshProcesses(ClosedApp app, string folder, int width, CancellationToken stop) : IAsyncDisposable
+internal sealed class FreshProcesses(ClosedApp app, string folder, int width, long memory, CancellationToken stop) : IAsyncDisposable
 {
     /// <summary>
     /// 앱의 deps.json 대신 주는 빈 것. 앱의 어셈블리는 <see cref="FreshHost"/>가 찾는다. 이것이 없으면 .NET이 이 CLI의 폴더에 있는 것들을 앱의 것보다 먼저 읽는다.
     /// </summary>
     const string NoDependencies = """{ "runtimeTarget": { "name": ".NETCoreApp,Version=v11.0" }, "targets": { ".NETCoreApp,Version=v11.0": {} }, "libraries": {} }""";
+
+    /// <summary>메모리의 한도에 닿았을 때의 말. 한도를 바꾸는 길을 함께 적는다.</summary>
+    const string OutOfMemory = "reached the memory limit, which the .NET setting System.GC.HeapHardLimit changes";
+
+    /// <summary>물려주지 않는 환경 변수의 머리: 우리 것, 프로파일러, 시작할 때 끼어드는 코드. 앱이 스스로 읽는 것은 그대로 물려준다.</summary>
+    static readonly string[] Dropped = ["PROOFMARK_", "CORECLR_", "DOTNET_STARTUP_HOOKS"];
+
+    /// <summary>
+    /// 사용자가 켜 두었어도 여기서는 끄는 .NET의 설정. .NET은 이 이름을 옛 이름(COMPlus_)보다 먼저 읽는다.
+    /// 앞의 다섯은 진단이다. 파일을 남기거나 느리게 하고, 끼어든 코드가 답을 바꿀 수 있다. 차례로 Windows의 이벤트 로그, 덤프, 연결을 받는 진단(디버거, 프로파일러, 임시 폴더에 두는 소켓: 끊긴 프로세스는 그것을 지우지 못한다), 추적 파일, perf의 이름표.
+    /// 뒤의 둘은 GC다. 배경 GC를 켜 두면 아직 치우지 않은 것 때문에 자리가 남아도 받지 못하고, 전체 GC 뒤의 힙에도 그것이 섞여 있다. 한도의 60%를 쓰는 맞는 property가 60번 가운데 2~11번 한도에 닿은 것으로 보였다. 이것만은 앱의 설정 파일이 켜라고 적었으면 .NET이 그것을 따른다.
+    /// Server GC는 프로세스마다 코어 수만큼 스레드를 둔다. 프로세스를 이미 코어마다 하나씩 띄우므로 서로 방해가 된다: 코어 넷인 Ubuntu에서 전체가 2~4% 느렸다.
+    /// </summary>
+    static readonly string[] Off = ["DOTNET_logFatalError", "DOTNET_DbgEnableMiniDump", "DOTNET_EnableDiagnostics", "DOTNET_EnableEventPipe", "DOTNET_PerfMapEnabled", "DOTNET_gcConcurrent", "DOTNET_gcServer"];
+
+    /// <summary>
+    /// 다음 GC까지 오래된 세대와 큰 개체의 힙이 살아 있는 것의 1.5배까지만 자라게 한다. .NET이 작게 돌 때 스스로 두는 값이다. 두지 않으면 4.5배여서, 큰 배열을 받고 버리는 맞는 property는 230MB만 쥐고 있어도 .NET의 한도에 거듭 닿는다.
+    /// 거기 닿으면 비운 자리가 많아도 드물게 받지 못한다(<see cref="FreshHost"/>).
+    /// </summary>
+    const string ConserveMemory = "5";
 
     readonly CancellationTokenSource ending = CancellationTokenSource.CreateLinkedTokenSource(stop);
     readonly SemaphoreSlim free = new(width);
@@ -66,31 +87,48 @@ internal sealed class FreshProcesses(ClosedApp app, string folder, int width, Ca
     {
         var report = Path.Combine(place, "report");
         var start = StartOf(property, wrong, place, report);
-        var clock = Stopwatch.StartNew();
         bool isInTime;
+        TimeSpan took;
         using (var process = Process.Start(start)!)
         {
+            var clock = new FreshClock(process);
             var exit = process.WaitForExitAsync(CancellationToken.None);
             try
             {
-                isInTime = await EndsIn(exit, limit, clock);
+                isInTime = await clock.EndsIn(exit, limit, ending.Token);
             }
             finally
             {
-                if (!exit.IsCompleted) process.Kill();
+                if (!exit.IsCompleted) Kill(process);
                 await exit;
             }
+
+            took = clock.Total;
         }
 
-        var took = clock.Elapsed;
         return (File.Exists(report) ? File.ReadAllLines(report) : []) switch
         {
+            [FreshHost.Called, FreshHost.Full] => new(Unrejected.OutOfMemory, OutOfMemory, took),
+            [FreshHost.Called, FreshHost.Asserted] => new(Unrejected.Ended, "failed a Debug.Assert, which ends the process", took),
+            [FreshHost.Called, var crashed] when crashed.StartsWith(FreshHost.Crashed, StringComparison.Ordinal) => new(Unrejected.Ended, $"left {crashed[FreshHost.Crashed.Length..]} unhandled on another thread, which ends the process", took),
             [FreshHost.Called, var last] => ResultOf(place, property.Id!, last) with { Took = took },
             [FreshHost.Called] or [] when !isInTime => new(Unrejected.Stopped, "did not end in time", took),
-            [FreshHost.Called] => new(Unrejected.Ended, "ended the process", took),
-            [var broken, ..] => throw new FreshRunException($"Proofmark cannot call {property.Id} of {app.App} on its own: {broken[FreshHost.Broken.Length..]}"),
+            [FreshHost.Called] => new(Unrejected.Ended, "ended the process, for example by an endless recursion", took),
+            [var reason, ..] => throw new FreshRunException($"Proofmark cannot call {property.Id} of {app.App} on its own: {reason}"),
             [] => throw new FreshRunException($"Proofmark cannot start {app.App} to call {property.Id} on its own: {await Complaint(start, await limit)}"),
         };
+    }
+
+    /// <summary>끊는다. 스스로 끝나는 중인 것은 Windows가 거부하는데, 그것은 곧 끝난다.</summary>
+    static void Kill(Process process)
+    {
+        try
+        {
+            process.Kill();
+        }
+        catch (Win32Exception)
+        {
+        }
     }
 
     ProcessStartInfo StartOf(PlannedProperty property, string wrong, string place, string report)
@@ -98,7 +136,7 @@ internal sealed class FreshProcesses(ClosedApp app, string folder, int width, Ca
         var start = new ProcessStartInfo(TestCommand.Dotnet(),
         [
             "exec", "--runtimeconfig", Path.Combine(app.Folder, app.App + ".runtimeconfig.json"), "--depsfile", dependencies.Value, Path.Combine(AppContext.BaseDirectory, "Proofmark.Cli.dll"),
-            FreshHost.Command, report, app.Folder, wrong, property.Assembly, property.Token.ToString(CultureInfo.InvariantCulture),
+            FreshHost.Command, report, memory.ToString(CultureInfo.InvariantCulture), app.Folder, wrong, property.Assembly, property.Token.ToString(CultureInfo.InvariantCulture),
         ])
         {
             WorkingDirectory = place,
@@ -107,26 +145,13 @@ internal sealed class FreshProcesses(ClosedApp app, string folder, int width, Ca
             // 비워 두면 표준 입출력만 물려준다. 정하지 않으면 Windows에서 프로세스를 하나씩만 띄울 수 있다.
             InheritedHandles = [],
         };
-        foreach (var name in start.Environment.Keys.Where(static name => name.StartsWith("PROOFMARK_", StringComparison.OrdinalIgnoreCase)).ToArray()) start.Environment.Remove(name);
+        foreach (var name in start.Environment.Keys.Where(static name => Dropped.Any(head => name.StartsWith(head, StringComparison.OrdinalIgnoreCase))).ToArray()) start.Environment.Remove(name);
         start.Environment[ResultFormat.Variable] = place;
+        foreach (var name in Off) start.Environment[name] = "0";
+        start.Environment["DOTNET_GCConserveMemory"] = ConserveMemory;
+        if (FreshHost.DiesWithParent) start.KillOnParentExit = true;
+        else start.RedirectStandardInput = true;
         return start;
-    }
-
-    /// <summary>한도 안에 끝나는가.</summary>
-    async Task<bool> EndsIn(Task exit, Task<TimeSpan> limit, Stopwatch clock)
-    {
-        await Task.WhenAny(exit, limit).WaitAsync(ending.Token);
-        if (exit.IsCompleted) return true;
-        var left = await limit - clock.Elapsed;
-        try
-        {
-            await exit.WaitAsync(left > TimeSpan.Zero ? left : TimeSpan.Zero, ending.Token);
-            return true;
-        }
-        catch (TimeoutException)
-        {
-            return false;
-        }
     }
 
     /// <summary>.NET이 앱을 띄우지 못한 까닭. .NET은 그것을 표준 오류에 적고, 여느 때는 버리는 곳이므로 한 번 더 띄워 읽는다.</summary>
@@ -137,7 +162,7 @@ internal sealed class FreshProcesses(ClosedApp app, string folder, int width, Ca
         over.CancelAfter(limit);
         try
         {
-            return (await Process.RunAndCaptureTextAsync(start, over.Token)).StandardError.Trim() is { Length: > 0 } said ? said : "it ended without a word";
+            return FreshHost.OneLine((await Process.RunAndCaptureTextAsync(start, over.Token)).StandardError) is { Length: > 0 } said ? said : "it ended without a word";
         }
         catch (OperationCanceledException) when (!ending.IsCancellationRequested)
         {
@@ -161,7 +186,7 @@ internal sealed class FreshProcesses(ClosedApp app, string folder, int width, Ca
                 case "failed" when result.TryGetProperty("reproduced", out _):
                     return new(Unrejected.NotByAssertion, "failed only once: the same values did not fail again", default);
                 case "failed":
-                    return new(Unrejected.NotByAssertion, $"failed with {result.GetProperty("exception").GetString()}, which is no refutation by an assertion", default);
+                    return ByException("failed with", FreshHost.OneLine(result.GetProperty("exception").GetString()!));
                 case "rejected":
                     return new(Unrejected.NotByAssertion, "checked no case", default);
                 case "passed":
@@ -170,9 +195,13 @@ internal sealed class FreshProcesses(ClosedApp app, string folder, int width, Ca
             }
         }
 
-        if (last != FreshHost.Returned) return new(Unrejected.NotByAssertion, $"failed outside the check with {last[FreshHost.Threw.Length..]}", default);
+        if (last != FreshHost.Returned) return ByException("failed outside the check with", last[FreshHost.Threw.Length..]);
         return isChecked ? new(Unrejected.Passed, "passed", default, IsChecked: true) : new(Unrejected.Passed, "returned without checking a case", default);
     }
+
+    static Ending ByException(string how, string type) => type == typeof(OutOfMemoryException).FullName
+        ? new(Unrejected.OutOfMemory, OutOfMemory, default)
+        : new(Unrejected.NotByAssertion, $"{how} {type}, not by an assertion", default);
 
     /// <summary>아직 도는 것을 끝내고, 모두 끝나 파일까지 지울 때를 기다린다.</summary>
     public async ValueTask DisposeAsync()
