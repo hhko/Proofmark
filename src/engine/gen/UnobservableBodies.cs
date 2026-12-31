@@ -26,17 +26,20 @@ internal static class UnobservableBodies
     };
 
     /// <summary>본문이 Action&lt;Drawer&gt;로 바뀌고 관찰할 수 없으면 그 위치, 아니면 null.</summary>
-    public static ValueLocation? Find(GeneratorSyntaxContext syntax, CancellationToken cancellationToken)
+    public static ValueLocation? Find(SyntaxNode node, SemanticModel model, CancellationToken cancellationToken)
     {
-        var model = syntax.SemanticModel;
-        var node = syntax.Node;
         var unobservable = node switch
         {
             AnonymousFunctionExpressionSyntax function => IsUnobservable(function, model, cancellationToken),
-            _ => model.GetSymbolInfo(node, cancellationToken).Symbol is IMethodSymbol { IsAsync: true },
+            _ => model.GetSymbolInfo(node, cancellationToken).Symbol is IMethodSymbol method && IsAsync(method),
         };
         return unobservable && IsDrawerAction(model.GetTypeInfo(node, cancellationToken).ConvertedType) ? ValueLocation.Of(node.GetLocation()) : null;
     }
+
+    /// <summary>
+    /// async 메서드인가. 부분 메서드의 async는 구현 쪽에만 적는데, 이름이 가리키는 것은 정의 쪽이다. 정의 쪽이 그것을 알려 주는지는 컴파일러의 판에 따라 다르다(5.12는 알려 주고 5.0은 아니다).
+    /// </summary>
+    public static bool IsAsync(IMethodSymbol method) => method.IsAsync || method.PartialImplementationPart is { IsAsync: true };
 
     /// <summary>
     /// 이름이 값으로 쓰이는 자리인가. 호출되는 이름, 멤버 접근의 일부(A.B의 A와 B는 A.B 하나로 본다), 형식과 선언 자리의 이름은 빼고,
@@ -190,7 +193,7 @@ internal static class UnobservableBodies
                 yield return member;
     }
 
-    static bool IsDrawerAction(ITypeSymbol? type) =>
+    public static bool IsDrawerAction(ITypeSymbol? type) =>
         type is INamedTypeSymbol { Name: "Action", Arity: 1, ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } } action
         && action.TypeArguments[0] is INamedTypeSymbol { Name: "Drawer", ContainingType: null, ContainingNamespace: { Name: "Proofmark", ContainingNamespace.IsGlobalNamespace: true } };
 }

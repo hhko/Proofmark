@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 미션과 범위
 
-결정 33개입니다. [색인으로](README.md)
+결정 34개입니다. [색인으로](README.md)
 
 <a name="q1"></a>
 ## Q1. 자체 엔진과 협업 계층을 함께 개발
@@ -807,7 +807,38 @@
 **관계**
 
 - 참고한 결정: [Q665](repository.md#q665), [Q675](measurement.md#q675)
+- 이 결정을 참고한 것: [Q678](measurement.md#q678), [Q679](#q679)
 - 이슈와 PR: [#345](https://github.com/hhko/Proofmark/issues/345), [#246](https://github.com/hhko/Proofmark/issues/246)
-- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
+
+[색인으로](README.md)
+
+<a name="q679"></a>
+## Q679. 시간은 설치한 proofmark를 바로 부른 때부터 센다
+
+`지금 유효` · 2026-12-31 · 0.1.0 · 메인테이너가 정함
+
+**질문:** 백 배의 시간을 어떻게 부른 때부터 세는가?
+
+**결정:** 설치한 `proofmark`를 바로 부른 때부터 답이 나올 때까지 센다. 두 패키지 README의 첫 명령도 `proofmark test`로 바꾼다. `dotnet proofmark test`도 같은 답을 내지만 백 배를 약속하지 않는다.
+
+**이유:** `dotnet`을 거치면 판정이 0초여도 목표를 넘는다. 같은 패키지에서 설치하므로 사용자가 바꿀 것은 명령 한 낱말이다. 저장소가 고정한 버전은 시작 프로그램이 도구 목록 파일에서 읽는다(#360).
+
+**배경:** 작은 앱의 목표는 Windows에서 0.016초다. 아무 일도 하지 않는 .NET 도구를 켜는 데 `dotnet`을 거치면 0.087초, 바로 부르면 0.041초가 걸렸다. .NET을 켜지 않는 시작 프로그램은 0.010초였다(GitHub, 40번의 가운뎃값).
+
+**검토한 안**
+
+- **택함:** 설치한 `proofmark`를 바로 부른 때부터 센다
+- **버림:** `dotnet proofmark test`를 부른 때부터 센다
+  - 이유: 작은 앱에서는 켜는 시간만으로 목표를 넘는다
+- **버림:** 켜진 뒤부터 센다
+  - 이유: 사용자가 기다리는 시간이 아니다
+
+**관계**
+
+- 참고한 결정: [Q385](release.md#q385), [Q675](measurement.md#q675), [Q676](#q676)
+- 이 결정을 참고한 것: [Q682](cli.md#q682)
+- 이슈와 PR: [#354](https://github.com/hhko/Proofmark/issues/354), [#360](https://github.com/hhko/Proofmark/issues/360)
+- 인용한 파일: [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
 [색인으로](README.md)

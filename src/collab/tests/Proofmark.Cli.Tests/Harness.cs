@@ -135,14 +135,17 @@ internal sealed class Build : IDisposable
     /// <paramref name="buildProperties"/>를 주면 테스트 프로젝트의 MSBuild 속성(RunAnalyzers 등)을 생성기에 넘기고, 그 속성이 분석기를 끄면
     /// 분석기 없이 컴파일한다(<see cref="Sample.CompileWithBuildProperties"/>).
     /// <paramref name="sharing"/>을 주면 제품 어셈블리를 새로 컴파일하지 않고 그 빌드의 것을 쓴다. 두 테스트 프로젝트가 한 라이브러리의 같은 빌드를 참조하는 것과 같다.
+    /// <paramref name="generators"/>는 테스트 어셈블리에 Proofmark 생성기 옆에 붙일 다른 소스 생성기다(#205). 빌드 속성과 함께 줄 수 없다.
     /// </summary>
     public static Build FromSource(IEnumerable<(string Path, string Source)> files, IReadOnlyList<string> propertyIds, string assemblyName = "Sample",
-        IEnumerable<(string Path, string Source)>? product = null, IReadOnlyDictionary<string, string>? buildProperties = null, Build? sharing = null)
+        IEnumerable<(string Path, string Source)>? product = null, IReadOnlyDictionary<string, string>? buildProperties = null, Build? sharing = null,
+        IEnumerable<ISourceGenerator>? generators = null)
     {
+        if (buildProperties is not null && generators is not null) throw new ArgumentException("Give build properties or other generators, not both.", nameof(generators));
         var productImage = sharing is not null ? sharing.productImage : product is null ? null : Emit(Sample.Compile(product, ProductAssembly));
         IEnumerable<MetadataReference>? references = productImage is null ? null : [MetadataReference.CreateFromImage(productImage)];
         var compiled = buildProperties is null
-            ? Sample.Compile(files, assemblyName, references)
+            ? Sample.Compile(files, assemblyName, references, generators)
             : Sample.CompileWithBuildProperties(files, buildProperties, assemblyName, references);
         return new(Emit(compiled), propertyIds, assemblyName, productImage);
     }

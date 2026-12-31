@@ -641,6 +641,7 @@
 
 **관계**
 
+- 이 결정을 참고한 것: [Q679](mission.md#q679)
 - 이슈와 PR: [PR #79](https://github.com/hhko/Proofmark/pull/79)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
