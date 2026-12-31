@@ -10,6 +10,7 @@ namespace Proofmark.Cli.Tests;
 /// <list type="bullet">
 /// <item>임시 파일은 받은 폴더 아래에만 둔다. 취소되면 <see cref="OperationCanceledException"/>을, 읽지 못하면 <see cref="FreshRunException"/>을 던지고, 던지기 전에 치운다.</item>
 /// <item>이 명령이 갑자기 죽으면 앱의 프로세스는 <see cref="Orphans"/> 안에 스스로 끝난다. 임시 파일은 그때 지우지 못했으면 같은 폴더를 쓰는 다음 판정이 지운다.</item>
+/// <item>시작할 때 지우지 못한 버려진 폴더는, 판정이 끝날 때까지 놓였으면 그 판정이 지운다. 놓이지 않았으면 남기고 넘긴다.</item>
 /// <item>앱이 표준 출력에 쓴 것은 이 명령의 표준 출력에 나오지 않는다. 거기에는 리포트 JSON만 있어야 한다.</item>
 /// </list>
 /// </summary>
@@ -106,6 +107,84 @@ public sealed class FreshRunCleanupTests
         var both = Task.WhenAll(Enumerable.Range(0, 2).Select(_ => Task.Run(() => app.Judge()))).GetAwaiter().GetResult();
         foreach (var verdicts in both) AssertQuick(verdicts);
         app.AssertNothingLeft();
+    }
+
+    // ---- 앞의 판정이 남긴 폴더 ----
+
+    /// <summary>앞의 판정이 죽으며 남긴 폴더. 이름은 판정이 짓는 꼴이고, 옆에 표지가 없다.</summary>
+    static string Abandoned(FreshApp app)
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(app.Temporary, "proofmark-fresh-0123456789abcdef")).FullName;
+        File.WriteAllText(Path.Combine(folder, "file"), "");
+        return folder;
+    }
+
+    /// <summary>앱이 틀린 코드를 돌리며 기다리는 동안 일을 하나 하고 보낸다. 앱이 도는 때면 시작할 때의 치우기는 이미 끝났다.</summary>
+    static IReadOnlyList<FreshVerdict> JudgeWhile(FreshApp app, Action during)
+    {
+        var judging = Task.Run(() => app.Judge());
+        try
+        {
+            Assert.IsTrue(SpinWait.SpinUntil(() => judging.IsCompleted || app.Noted.Contains("waiting"), Meeting), "The app never started.");
+            Assert.IsFalse(judging.IsCompleted, "Precondition: the judgment waits for the app.");
+            during();
+        }
+        finally
+        {
+            app.Release();
+        }
+
+        return judging.GetAwaiter().GetResult();
+    }
+
+    static FreshApp Waiting() => Of(("a answer", Check($"Notes.Wait(); {Answer}")));
+
+    /// <summary>막 끝난 프로세스의 파일은 Windows가 잠시 잡고 있을 수 있다. 다른 OS에서는 열린 파일도 지워진다.</summary>
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public void A_leftover_that_is_released_during_the_judgment_is_cleared()
+    {
+        using var app = Waiting();
+        using var held = new FileStream(Path.Combine(Abandoned(app), "file"), FileMode.Open, FileAccess.Read, FileShare.None);
+        AssertVerdict(JudgeWhile(app, held.Dispose), "a answer", Expected.Rejected);
+        app.AssertNothingLeft();
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public void A_leftover_that_is_never_released_does_not_change_the_judgment()
+    {
+        using var app = Waiting();
+        var folder = Abandoned(app);
+        using (new FileStream(Path.Combine(folder, "file"), FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            AssertVerdict(JudgeWhile(app, static () => { }), "a answer", Expected.Rejected);
+            Assert.AreEqual(folder, Assert.ContainsSingle(Directory.GetFileSystemEntries(app.Temporary)));
+        }
+    }
+
+    /// <summary>같은 곳을 쓰는 다른 판정이 이 판정보다 먼저 시작했든 도중에 시작했든, 도는 동안에는 그 폴더를 지우지 않는다.</summary>
+    [TestMethod]
+    public void The_folder_of_another_running_judgment_is_not_cleared()
+    {
+        using var app = Waiting();
+        using var earlier = new FreshFolder(app.Temporary);
+        FreshFolder? later = null;
+        try
+        {
+            File.WriteAllText(Path.Combine(earlier.Path, "file"), "");
+            AssertVerdict(JudgeWhile(app, () =>
+            {
+                later = new(app.Temporary);
+                File.WriteAllText(Path.Combine(later.Path, "file"), "");
+            }), "a answer", Expected.Rejected);
+            Assert.IsTrue(File.Exists(Path.Combine(earlier.Path, "file")), "The folder of a judgment that started earlier is gone.");
+            Assert.IsTrue(File.Exists(Path.Combine(later!.Path, "file")), "The folder of a judgment that started later is gone.");
+        }
+        finally
+        {
+            later?.Dispose();
+        }
     }
 
     // ---- 취소와 중단 ----
