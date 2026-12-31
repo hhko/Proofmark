@@ -1,0 +1,146 @@
+using System.ComponentModel;
+using System.Text.Json;
+
+namespace Proofmark.Cli;
+
+/// <summary>
+/// 틀린 코드로 다시 부를 앱 하나. Folder는 사용자의 빌드 출력 폴더, App은 앱의 어셈블리 이름(확장자 없음), Products는 틀리게 할 제품 어셈블리의 파일 이름이고, Properties는 부를 property다. 고르는 것은 부르는 쪽의 일이다: 받은 것은
+/// 모두 부른다. Took은 첫 <c>dotnet test</c>에서 이 앱이 쓴 전체 시간이다. 원래 코드로 바로 부른 property 하나를 <see cref="FreshRuns.LimitFor"/>(Took)까지 기다린다.
+/// </summary>
+internal sealed record ClosedApp(string Folder, string App, IReadOnlyList<string> Products, IReadOnlyList<PlannedProperty> Properties, TimeSpan Took);
+
+/// <summary>property를 틀린 코드로 물어볼 수 없던 까닭. 이때는 stub마다의 결과가 없다.</summary>
+internal enum Unasked
+{
+    /// <summary>원래 코드인데도 메서드만 바로 부르면 통과하지 않거나, 죽거나, 제한 시간 안에 끝나지 않는다(Q670). 어셈블리의 준비나 이웃이 남긴 것이 있어야 하는 property다.</summary>
+    FailsAlone,
+
+    /// <summary>제품에 틀리게 할 본문이 없다.</summary>
+    NoWrongCode,
+}
+
+/// <summary>property가 stub 하나를 거부하지 않은 까닭. <see cref="Passed"/>만 약하다는 답이고, 나머지는 답을 얻지 못한 것이다.</summary>
+internal enum Unrejected
+{
+    /// <summary>틀린 코드에서도 통과했다.</summary>
+    Passed,
+
+    /// <summary>틀린 코드에서 실패했지만 단언이 떨어진 것이 아니다: 다른 예외, 검사한 사례가 없음, 판정 보류, 다시 실패하지 않은 실패.</summary>
+    NotByAssertion,
+
+    /// <summary>틀린 코드에서 제한 시간(<see cref="FreshRuns.LimitFor"/>) 안에 끝나지 않아 끊었다.</summary>
+    Stopped,
+
+    /// <summary>틀린 코드에서 메모리의 한도에 닿았다. 본문이 OutOfMemoryException을 잡아 단언으로 바꿔도 그렇다. 한도는 사용자가 정한 것이 있으면 그것이고, 없을 때만 우리가 둔다.</summary>
+    OutOfMemory,
+
+    /// <summary>틀린 코드에서 프로세스가 결과를 남기지 않고 끝났다: Environment.Exit, FailFast, 끝나지 않는 재귀.</summary>
+    Ended,
+}
+
+/// <summary>property 하나가 stub 하나에서 낸 결과. Why가 null이면 단언으로 거부했다. Text는 사용자에게 보일 까닭이고 거부했으면 비어 있다.</summary>
+internal sealed record StubResult(string Stub, Unrejected? Why, string Text)
+{
+    public bool IsRejected => Why is null;
+}
+
+/// <summary>
+/// property 하나의 결과. Why가 null이면 원래 코드로 바로 불러 통과했고, Stubs에 엔진 stub(<see cref="EngineStubs"/>)마다 하나씩 그 묶음의 순서로 결과가 있다. 아니면 Stubs는 비고 Text가 까닭을 말한다.
+/// 이것은 증명됨의 판정이 아니다. 하나 이상 거부하면 이 property의 증거가 있고, 같은 요구사항의 property를 합쳐 stub을 모두 거부했는지는 부르는 쪽이 본다(Q537).
+/// 두 Text는 같은 입력이면 늘 같다: 시각, 걸린 시간, 경로, 프로세스 번호를 싣지 않는다.
+/// </summary>
+internal sealed record FreshVerdict(string Id, Unasked? Why, string Text, IReadOnlyList<StubResult> Stubs)
+{
+    /// <summary>거부한 stub의 수. 전체 수는 Stubs의 길이다.</summary>
+    public int Rejected => Stubs.Count(static s => s.IsRejected);
+}
+
+/// <summary>틀린 코드를 돌린 결과를 읽지 못했다. 판정이 아니라 실패다: "증명 안 됨"이나 빈 목록으로 바꾸지 않는다.</summary>
+internal sealed class FreshRunException(string message, Exception? cause = null) : Exception(message, cause);
+
+/// <summary>
+/// 틀린 코드를 불러온 새 프로세스에서 계산만 하는 property의 메서드만 부른다(Q669). 한 프로세스에서 property를 몇 개 부르는지, 프로세스를 나란히 띄우는지는 결과에 드러나지 않는다. 테스트 프레임워크를 시작하지 않고 앱의 Main도 부르지 않는다.
+/// </summary>
+internal static class FreshRuns
+{
+    /// <summary>
+    /// 원래 코드에서 <paramref name="took"/>만큼 쓴 property를 틀린 코드에서 기다리는 한도(#246). 둘 다 그 프로세스가 쓴 시간(<see cref="FreshClock"/>)이다: 컴퓨터가 바빠 차례를 기다린 시간은 거의 들어 있지 않다.
+    /// 재서 정했다(GitHub의 Windows, Ubuntu x64와 Arm64, macOS Intel, 코어 2~4개, 1초 안에 끝나는 property 68개를 1개부터 16개까지 나란히). 같은 property가 틀린 코드에서 더 쓴 시간은 길어야 1.7초여서 그 세 배인 5초를 준다. 한도에 가장 가까이 간 것은 가장 느린 macOS Intel에서 한도의 0.18배였다.
+    /// 오래 도는 property에 주는 다섯 배는 가설이다. 맞는 property가 여기서 끊긴 일이 보이면 다시 잰다.
+    /// </summary>
+    public static TimeSpan LimitFor(TimeSpan took) => TimeSpan.FromSeconds(5) + took * 5;
+
+    /// <summary>
+    /// 프로세스 하나의 메모리 한도. 컴퓨터의 크기에 매기지 않으므로, 같은 코드는 어디서나 같은 답을 받는다. 사용자가 제 한도를 정했으면 그것이 한도다.
+    /// 재서 정했다(GitHub의 같은 컴퓨터들, 끝없이 받는 것 여섯 가지): 512MB는 Windows와 Ubuntu에서 늦어도 3.2초, macOS Intel에서 6.4초에 차고, 1GB는 Windows에서 5.5초가 걸렸다. 크게 두면 시간의 한도가 먼저 와서 까닭이 때에 따라 달라진다. 맞는 property가 여기에 닿은 일이 보이면 다시 잰다.
+    /// </summary>
+    const long MemoryLimit = 512L << 20;
+
+    /// <summary>
+    /// property마다 stub 하나하나의 결과를 돌려준다. property마다 하나씩, ID의 서수 순이다. 파일은 <paramref name="temporary"/> 폴더 아래에만 만들고, 돌아가거나 던지기 전에 제가 만든 파일과 띄운 프로세스를 모두 치운다.
+    /// </summary>
+    /// <exception cref="FreshRunException">결과를 읽지 못했다.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="stop"/>이 취소됐다.</exception>
+    public static IReadOnlyList<FreshVerdict> Judge(ClosedApp app, string temporary, CancellationToken stop)
+    {
+        stop.ThrowIfCancellationRequested();
+        if (app.Properties.Count == 0) return [];
+        try
+        {
+            using var folder = new FreshFolder(temporary);
+            return Task.Run(() => JudgeAsync(app, folder.Path, stop), CancellationToken.None).GetAwaiter().GetResult();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or BadImageFormatException or JsonException or Win32Exception)
+        {
+            stop.ThrowIfCancellationRequested();
+            throw new FreshRunException($"Proofmark cannot run {app.App} with wrong code: {error.Message}", error);
+        }
+    }
+
+    /// <summary>property마다 원래 코드로 한 번, stub마다 한 번 부른다. 원래 코드의 것을 모두 먼저 줄 세우고, 그것이 도는 동안 틀린 코드를 만든다.</summary>
+    static async Task<IReadOnlyList<FreshVerdict>> JudgeAsync(ClosedApp app, string folder, CancellationToken stop)
+    {
+        PlannedProperty[] properties = [.. app.Properties.OrderBy(static p => p.Id, StringComparer.Ordinal)];
+        // 코어마다 하나씩 나란히 띄운다. 틀린 코드 하나가 여러 property를 함께 끝없이 먹일 수 있으므로, 모두가 .NET의 한도(살아 있는 것의 두 배)까지 써도 이 컴퓨터(나 컨테이너)의 메모리의 절반을 넘지 않게 한다. 나머지는 사용자가 쓰는 다른 프로그램의 것이다.
+        var available = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
+        var width = (int)Math.Clamp(available / 2 / (MemoryLimit * 2), 1, Environment.ProcessorCount);
+        var memory = Math.Min(MemoryLimit, available / 2);
+        await using var processes = new FreshProcesses(app, folder, width, memory, stop);
+        var longest = Task.FromResult(LimitFor(app.Took));
+        Task<Ending>[] originals = [.. properties.Select(p => processes.Call(p, "", longest))];
+        var stubs = await Task.Run(() => WrongCode(app, folder), CancellationToken.None);
+        if (stubs.Count == 0) return [.. properties.Select(static p => new FreshVerdict(p.Id!, Unasked.NoWrongCode, "the product has no method that can be made wrong", []))];
+        return await Task.WhenAll(properties.Zip(originals, (property, original) => VerdictOf(processes, property, original, stubs)));
+    }
+
+    /// <summary>
+    /// 틀린 코드로 부른 것은 원래 코드의 것이 끝나기 전에도 돈다. 그 답이 나오면 한도를 정하고, 통과하지 않았으면 물을 것이 없으므로 끊는다.
+    /// </summary>
+    static async Task<FreshVerdict> VerdictOf(FreshProcesses processes, PlannedProperty property, Task<Ending> running, IReadOnlyList<(string Name, string Folder)> stubs)
+    {
+        var limit = Limit();
+        var asked = Task.WhenAll(stubs.Select(stub => processes.Call(property, stub.Folder, limit)));
+        // 함께 기다린다. 하나가 실패하면 나머지는 취소되고, 취소된 것부터 기다리면 실패한 까닭을 잃는다.
+        await Task.WhenAll(running, asked);
+        var original = await running;
+        var answers = await asked;
+        if (!original.IsChecked) return new(property.Id!, Unasked.FailsAlone, $"called on its own with the original code, it {original.How}", []);
+        return new(property.Id!, null, "", [.. stubs.Zip(answers, static (stub, answer) => new StubResult(stub.Name, answer.Why, answer.Why is null ? "" : answer.How))]);
+
+        async Task<TimeSpan> Limit() => await running is { IsChecked: true } passed ? LimitFor(passed.Took) : TimeSpan.Zero;
+    }
+
+    /// <summary>틀리게 한 제품을 stub마다 제 폴더에 쓴다. 묶음의 순서를 지킨다.</summary>
+    static List<(string Name, string Folder)> WrongCode(ClosedApp app, string folder)
+    {
+        List<(string, string)> stubs = [];
+        foreach (var stub in EngineStubs.Of([.. app.Products.Select(product => File.ReadAllBytes(Path.Combine(app.Folder, product)))], new([app.Folder, .. Definitions.Shared])))
+        {
+            var place = Directory.CreateDirectory(Path.Combine(folder, stub.Name)).FullName;
+            foreach (var assembly in stub.Assemblies) File.WriteAllBytes(Path.Combine(place, assembly.Name + ".dll"), assembly.Image);
+            stubs.Add((stub.Name, place));
+        }
+
+        return stubs;
+    }
+}

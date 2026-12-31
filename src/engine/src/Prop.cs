@@ -462,7 +462,7 @@ internal sealed class PropertyRun
         failureType = cause.GetType();
         failureFromGenerator = FromGenerator(cause);
         first = best = Current(cause);
-        if (!caseIsReplay) shrinker = new CaseShrinker(source!.Trial(ChoiceSource.MainLane));
+        if (!caseIsReplay && !(AppContext.TryGetSwitch(ResultFormat.NoShrinkingKey, out var isOff) && isOff)) shrinker = new CaseShrinker(source!.Trial(ChoiceSource.MainLane));
     }
 
     /// <summary>
