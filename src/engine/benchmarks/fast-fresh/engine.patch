@@ -1,9 +1,9 @@
 diff --git a/src/collab/src/ClosedCode.Keep.cs b/src/collab/src/ClosedCode.Keep.cs
 new file mode 100644
-index 0000000..e984bb1
+index 0000000..233ca85
 --- /dev/null
 +++ b/src/collab/src/ClosedCode.Keep.cs
-@@ -0,0 +1,427 @@
+@@ -0,0 +1,430 @@
 +using System.Collections;
 +using System.Reflection.Metadata;
 +using System.Reflection.Metadata.Ecma335;
@@ -90,15 +90,18 @@ index 0000000..e984bb1
 +    public static bool HasToken(int operation) => operation == 0x29 || ClosedCode.IsToken(operation);
 +
 +    /// <summary><paramref name="move"/>가 있으면 토큰을 모두 그것으로 옮겨 적는다.</summary>
-+    public static Body Of(PEReader pe, MetadataReader reader, int token, Func<int, int>? move = null)
++    public static Body Of(PEReader pe, MetadataReader reader, int token, Func<int, int>? move = null) =>
++        Of(pe.GetMethodBody(reader.GetMethodDefinition((MethodDefinitionHandle)MetadataTokens.EntityHandle(token)).RelativeVirtualAddress), at => reader.GetUserString(MetadataTokens.UserStringHandle(at)), move);
++
++    /// <summary>글(ldstr)을 어디서 읽는지 따로 받는다: 컴파일러가 낸 차이에서는 글의 자리가 앞의 것들 뒤로 이어진다.</summary>
++    public static Body Of(MethodBodyBlock body, Func<int, string> text, Func<int, int>? move = null)
 +    {
-+        var body = pe.GetMethodBody(reader.GetMethodDefinition((MethodDefinitionHandle)MetadataTokens.EntityHandle(token)).RelativeVirtualAddress);
 +        var il = body.GetILBytes()!;
 +        List<(int, string)> strings = [];
 +        for (var at = 0; at < il.Length;)
 +        {
 +            var operation = il[at++] is 0xFE ? 0xFE00 | il[at++] : il[at - 1];
-+            if (operation == 0x72) strings.Add((at, reader.GetUserString(MetadataTokens.UserStringHandle(BitConverter.ToInt32(il, at) & 0xFFFFFF))));
++            if (operation == 0x72) strings.Add((at, text(BitConverter.ToInt32(il, at) & 0xFFFFFF)));
 +            else if (move is not null && HasToken(operation)) BitConverter.TryWriteBytes(il.AsSpan(at), move(BitConverter.ToInt32(il, at)));
 +            at += operation == 0x45 ? 4 + (4 * BitConverter.ToInt32(il, at)) : DiskProbe.OperandSize(operation);
 +        }

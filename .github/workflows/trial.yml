@@ -16,16 +16,47 @@ env:
   PYTHONUTF8: 1
 
 jobs:
-  inputs:
+  whole:
+    # 재는 모양 그대로 한 번 끝까지. 여기서 틀린 판정이 나오면 뒤의 것은 돌지 않는다.
     name: ${{ matrix.group }} (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        # property 200개에서 입력(사례) 100, 500, 1,000, 2,000개를 main(100개)과 번갈아.
-        group: [inputs]
+        group: [whole]
         os: [windows-2025, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+        working-directory: src/engine/benchmarks/fast-fresh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: .NET SDK (global.json)
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Unpack
+        run: |
+          (cd "$GITHUB_WORKSPACE" && git apply --whitespace=nowarn src/engine/benchmarks/fast-fresh/engine.patch)
+          $(command -v python3 || command -v python) pack.py unpack
+          case "${{ matrix.group }}" in lay-*) $(command -v python3 || command -v python) pack.py lay;; esac
+      - name: Build
+        run: bash trial.sh build ${{ matrix.group }}
+      - name: Run
+        run: bash trial.sh run ${{ matrix.group }}
+
+  together:
+    # 한 사람이 폴더 넷을 함께 쓸 때의 메모리와 시간.
+    needs: whole
+    name: ${{ matrix.group }} (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [together-mix, together-same]
+        os: [windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 240
     defaults:
       run:
         shell: bash

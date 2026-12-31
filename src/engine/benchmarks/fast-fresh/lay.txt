@@ -298,970 +298,673 @@ internal sealed class Compiled : IFiles
     }
 }
 
-=====FILE server/edit/Bodies.cs
-using System.Collections.Immutable;
-using System.Globalization;
-using System.Reflection;
-using System.Reflection.Emit;
-using System.Reflection.Metadata;
-using System.Reflection.Metadata.Ecma335;
-using System.Reflection.PortableExecutable;
-using System.Text;
-
+=====FILE server/edit/AppFolder.cs
 namespace EditTry;
 
-/// <summary>
-/// 이미지 하나, 또는 이미지에 델타를 얹은 것의 메서드 본문을 견줄 수 있는 글로 푼다. 토큰의 번호는 두 쪽이 다르므로 가리키는 것의 이름과 서명으로 바꾼다.
-/// 컴파일러가 지은 이름(람다, 클로저, 상태 기계)은 델타에서 다르게 지어진다(<c>b__0_0</c>과 <c>b__0#1_0#1</c>). 그래서 그런 것은 메서드 하나를 풀면서 처음 나온 차례로 번호를 매기고, 그 내용을 이어서 푼다.
-/// </summary>
-sealed partial class Bodies
+/// <summary>빌드가 컴파일한 프로젝트 하나: 컴파일러에 넘긴 인자와, 다른 프로젝트가 참조하는 파일.</summary>
+sealed record Captured(string Name, string Folder, string? Reference, string Target, string[] Arguments)
 {
-    /// <summary>이미지나 델타 하나. 판독기는 바이트를 가리키기만 하므로, 바이트를 붙잡은 것(<paramref name="holder"/>)을 함께 들고 있는다. IL은 옮겨지지 않는 배열에 둔다.</summary>
-    sealed class Generation(MetadataReader reader, object holder, byte[] code)
-    {
-        public MetadataReader Reader => reader;
-        public PEReader? Image => holder as PEReader;
-        public byte[] Code => code;
+    /// <summary>이 프로젝트를 참조하는 프로젝트가 컴파일러에 넘기는 경로. 참조 어셈블리를 만들지 않으면 DLL 자체다.</summary>
+    public string Offered => Reference ?? Target;
+}
 
-        /// <summary>합친 토큰에서 이 세대 안의 행 번호로. 원래 이미지는 비어 있다(번호가 그대로다).</summary>
-        public Dictionary<int, int> Rows { get; } = [];
-    }
-
-    static readonly Dictionary<int, OpCode> Codes = typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static).Select(f => (OpCode)f.GetValue(null)!).ToDictionary(o => (int)(ushort)o.Value);
-
-    readonly List<Generation> generations = [];
-    readonly MetadataAggregator? aggregator;
-    readonly Dictionary<int, int> declaring = [], enclosing = [];
-    readonly Dictionary<int, List<int>> members = [];
-
-    public Bodies(byte[] image, IReadOnlyList<Difference> later)
-    {
-        PEReader pe = new(ImmutableArray.Create(image));
-        generations.Add(new(pe.GetMetadataReader(), pe, []));
-        foreach (var delta in later)
-        {
-            var provider = MetadataReaderProvider.FromMetadataImage(ImmutableArray.Create(delta.Metadata));
-            var reader = provider.GetMetadataReader();
-            var code = GC.AllocateUninitializedArray<byte>(delta.Code.Length, pinned: true);
-            delta.Code.CopyTo(code, 0);
-            Generation generation = new(reader, provider, code);
-            Dictionary<TableIndex, int> counts = [];
-            foreach (var handle in reader.GetEditAndContinueMapEntries())
-            {
-                MetadataTokens.TryGetTableIndex(handle.Kind, out var table);
-                generation.Rows[MetadataTokens.GetToken(handle)] = counts[table] = counts.GetValueOrDefault(table) + 1;
-            }
-
-            generations.Add(generation);
-        }
-
-        if (later.Count > 0) aggregator = new(generations[0].Reader, [.. generations.Skip(1).Select(g => g.Reader)]);
-        Relate();
-    }
-
-    /// <summary>멤버가 어느 형식의 것인지. 델타의 새 멤버는 EncLog의 "이 형식에 메서드를 더한다" 뒤에 온다.</summary>
-    void Relate()
-    {
-        var first = generations[0].Reader;
-        foreach (var handle in first.TypeDefinitions)
-        {
-            var type = first.GetTypeDefinition(handle);
-            foreach (var member in type.GetMethods()) Belongs(MetadataTokens.GetToken(member), MetadataTokens.GetToken(handle));
-            foreach (var member in type.GetFields()) Belongs(MetadataTokens.GetToken(member), MetadataTokens.GetToken(handle));
-            if (type.GetDeclaringType() is { IsNil: false } outer) enclosing[MetadataTokens.GetToken(handle)] = MetadataTokens.GetToken(outer);
-        }
-
-        foreach (var generation in generations.Skip(1))
-        {
-            var owner = 0;
-            foreach (var entry in generation.Reader.GetEditAndContinueLogEntries())
-            {
-                var token = MetadataTokens.GetToken(entry.Handle);
-                if (entry.Operation is EditAndContinueOperation.AddMethod or EditAndContinueOperation.AddField)
-                {
-                    owner = token;
-                    continue;
-                }
-
-                if (owner != 0 && entry.Handle.Kind is HandleKind.MethodDefinition or HandleKind.FieldDefinition) Belongs(token, owner);
-                owner = 0;
-            }
-
-            foreach (var (inner, outer) in Nested(generation.Reader)) enclosing[inner] = outer;
-        }
-    }
-
-    /// <summary>NestedClass 표의 안쪽 형식과 바깥 형식. 델타에서는 합친 토큰이 적혀 있고, 공개 API는 이 표를 행으로 보여 주지 않아 바이트에서 바로 읽는다.</summary>
-    static unsafe Dictionary<int, int> Nested(MetadataReader reader)
-    {
-        Dictionary<int, int> rows = [];
-        var (count, size) = (reader.GetTableRowCount(TableIndex.NestedClass), reader.GetTableRowSize(TableIndex.NestedClass));
-        var at = reader.MetadataPointer + reader.GetTableMetadataOffset(TableIndex.NestedClass);
-        for (var i = 0; i < count; i++, at += size)
-        {
-            var (inner, outer) = size == 4 ? (*(ushort*)at, *(ushort*)(at + 2)) : (*(int*)at, *(int*)(at + 4));
-            rows[(int)TableIndex.TypeDef << 24 | inner] = (int)TableIndex.TypeDef << 24 | outer;
-        }
-
-        return rows;
-    }
-
-    void Belongs(int member, int type)
-    {
-        if (!declaring.TryAdd(member, type)) return;
-        if (!members.TryGetValue(type, out var list)) members[type] = list = [];
-        list.Add(member);
-    }
-
-    /// <summary>토큰의 행이 적힌 가장 새 세대와, 그 안의 손잡이.</summary>
-    (Generation At, EntityHandle Row) Row(EntityHandle handle)
-    {
-        var token = MetadataTokens.GetToken(handle);
-        for (var i = generations.Count - 1; i > 0; i--)
-            if (generations[i].Rows.TryGetValue(token, out var row)) return (generations[i], MetadataTokens.EntityHandle((TableIndex)(token >> 24), row));
-        return (generations[0], handle);
-    }
-
-    string Text(Generation at, StringHandle handle)
-    {
-        if (ReferenceEquals(at, generations[0]) || handle.IsNil) return generations[0].Reader.GetString(handle);
-        var own = (StringHandle)aggregator!.GetGenerationHandle(handle, out var generation);
-        return generations[generation].Reader.GetString(own);
-    }
-
-    BlobReader Blob(Generation at, BlobHandle handle)
-    {
-        if (ReferenceEquals(at, generations[0])) return at.Reader.GetBlobReader(handle);
-        var own = (BlobHandle)aggregator!.GetGenerationHandle(handle, out var generation);
-        return generations[generation].Reader.GetBlobReader(own);
-    }
-
-    string Literal(UserStringHandle handle)
-    {
-        if (aggregator is null) return generations[0].Reader.GetUserString(handle);
-        var own = (UserStringHandle)aggregator.GetGenerationHandle(handle, out var generation);
-        return generations[generation].Reader.GetUserString(own);
-    }
-
-    string TypeName(TypeDefinitionHandle handle)
-    {
-        var (at, row) = Row(handle);
-        var type = at.Reader.GetTypeDefinition((TypeDefinitionHandle)row);
-        var name = Text(at, type.Name);
-        if (enclosing.TryGetValue(MetadataTokens.GetToken(handle), out var outer)) return TypeName((TypeDefinitionHandle)MetadataTokens.EntityHandle(outer)) + "/" + name;
-        return Text(at, type.Namespace) is { Length: > 0 } space ? space + "." + name : name;
-    }
-
-    string TypeName(TypeReferenceHandle handle)
-    {
-        var (at, row) = Row(handle);
-        var type = at.Reader.GetTypeReference((TypeReferenceHandle)row);
-        var name = Text(at, type.Name);
-        if (type.ResolutionScope.Kind == HandleKind.TypeReference) return TypeName((TypeReferenceHandle)type.ResolutionScope) + "/" + name;
-        var scope = "";
-        if (type.ResolutionScope.Kind == HandleKind.AssemblyReference)
-        {
-            var (from, assembly) = Row(type.ResolutionScope);
-            scope = "[" + Text(from, from.Reader.GetAssemblyReference((AssemblyReferenceHandle)assembly).Name) + "]";
-        }
-
-        return scope + (Text(at, type.Namespace) is { Length: > 0 } space ? space + "." + name : name);
-    }
-
+/// <summary>
+/// 디스크에 쓴 앱 하나와 그 빌드. 위 폴더의 설정이 닿지 않게 작업 폴더에 빈 설정을 둔다.
+/// </summary>
+sealed class AppFolder
+{
     /// <summary>
-    /// 컴파일러가 지은, 세대마다 달라질 수 있는 이름인지. 파일 전용 형식(&lt;파일&gt;F해시__이름), 레코드의 &lt;Clone&gt;$, 최상위 문의 &lt;Main&gt;$도 지은 이름이지만 언제나 같으므로 사용자의 것처럼 이름으로 견준다.
+    /// 컴파일러에 넘긴 인자를 프로젝트마다 파일에 적는 타깃. .NET SDK가 마지막에 가져오는 파일(AfterMicrosoftNETSdkTargets)로 끼운다. ThisBuild가 쓰는 길과 같다.
+    /// 컴파일을 건너뛴 프로젝트의 파일은 앞의 빌드가 적은 것이 남는다.
     /// </summary>
-    static bool IsMade(string name) => name.StartsWith('<') && !name.EndsWith('$') && !(name.IndexOf(">F", StringComparison.Ordinal) is var at and > 0 && name.IndexOf("__", at, StringComparison.Ordinal) == at + 2 + 64);
+    const string Capture = """
+        <Project>
+          <PropertyGroup>
+            <ProvideCommandLineArgs>true</ProvideCommandLineArgs>
+          </PropertyGroup>
+          <Target Name="EditTryCapture" AfterTargets="CoreCompile" Condition="'$(EditTryCapture)' != '' and '@(CscCommandLineArgs)' != ''">
+            <WriteLinesToFile File="$(EditTryCapture)/$(MSBuildProjectName).csc" Lines="@(CscCommandLineArgs)" Overwrite="true" />
+            <WriteLinesToFile File="$(EditTryCapture)/$(MSBuildProjectName).project" Lines="project=$(MSBuildProjectFullPath);ref=$(TargetRefPath);out=$(TargetPath)" Overwrite="true" />
+          </Target>
+        </Project>
 
-    static bool IsMadeType(string path) => path.Split('/').Any(IsMade);
+        """;
 
-    /// <summary>지은 이름에서 세대(#1)와 익명 형식의 번호를 뺀 것. 익명 형식의 번호는 어셈블리에 나온 차례라, 앞의 메서드가 새 익명 형식을 쓰면 온전한 컴파일에서만 밀린다.</summary>
-    static string Plain(string name) => Later().Replace(name, static m => m.Value[0] == '#' ? "" : "AnonymousType");
+    public string Work { get; }
+    public string TestProject { get; }
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"#\d+|AnonymousType\d+")]
-    private static partial System.Text.RegularExpressions.Regex Later();
+    /// <summary>복원한 패키지가 놓이는 폴더들. 끝에 구분자가 있다. 자리는 사용자가 정할 수 있어서(NUGET_PACKAGES, nuget.config의 globalPackagesFolder) 복원이 적어 둔 것을 읽는다. 빌드한 뒤에 묻는다.</summary>
+    public string[] PackageFolders => field ??= Restored();
 
-    /// <summary>컴파일러가 데이터와 도우미를 두는 형식. 필드의 이름이 내용의 해시라 이름으로 견준다. 델타는 이 형식의 이름 뒤에 세대를 붙인다.</summary>
-    const string Details = "<PrivateImplementationDetails>";
+    string CaptureFolder => Path.Combine(Work, "captured");
+    readonly string targets;
 
-    static string WithoutGeneration(string name) => name.IndexOf('#', StringComparison.Ordinal) is var at and >= 0 ? name[..at] : name;
-
-    /// <summary>IL에 적힌 수. 줄 번호는 받는 매개변수의 형식에 따라 정수로도 실수로도 적힌다.</summary>
-    public static List<double> Constants(BlobReader code)
+    /// <summary>사용자의 앱을 그 자리에서 연다. 앱에는 아무것도 쓰지 않고, 끼우는 타깃과 적은 인자는 <paramref name="work"/>에 둔다. 표시 파일도 거기 쓰므로 앱과 같은 볼륨이어야 한다.</summary>
+    public AppFolder(string work, string testProject)
     {
-        List<double> found = [];
-        while (code.RemainingBytes > 0)
-        {
-            int read = code.ReadByte();
-            var one = Codes[read == 0xFE ? 0xFE00 | code.ReadByte() : read];
-            if (one.OperandType == OperandType.InlineSwitch)
-            {
-                var count = code.ReadInt32();
-                code.Offset += 4 * count;
-            }
-            else if (one == OpCodes.Ldc_I4) found.Add(code.ReadInt32());
-            else if (one == OpCodes.Ldc_I4_S) found.Add(code.ReadSByte());
-            else if (one == OpCodes.Ldc_I8) found.Add(code.ReadInt64());
-            else if (one == OpCodes.Ldc_R4) found.Add(code.ReadSingle());
-            else if (one == OpCodes.Ldc_R8) found.Add(code.ReadDouble());
-            else if (read is >= 0x16 and <= 0x1E) found.Add(read - 0x16);
-            else code.Offset += one.OperandType switch
-            {
-                OperandType.InlineNone => 0,
-                OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,
-                OperandType.InlineVar => 2,
-                OperandType.InlineI8 or OperandType.InlineR => 8,
-                _ => 4,
-            };
-        }
-
-        return found;
+        (TestProject, Work) = (testProject, Directory.CreateDirectory(work).FullName);
+        targets = Path.Combine(Work, "capture.targets");
+        File.WriteAllText(targets, Capture);
+        Directory.CreateDirectory(CaptureFolder);
     }
 
-    /// <summary>컴파일러가 델타에만 더하는 형식. 지운 람다의 본문이 이것을 던진다. 새로 컴파일한 이미지에는 없으므로 견주지 않는다.</summary>
-    const string Deleted = "System.Runtime.CompilerServices.HotReloadException";
-
-    /// <summary>사용자가 이름을 지은 모든 메서드의 본문.</summary>
-    public SortedDictionary<string, string> All()
+    string[] Restored()
     {
-        SortedDictionary<string, string> all = new(StringComparer.Ordinal);
-        foreach (var token in declaring.Keys.Where(t => t >> 24 == (int)TableIndex.MethodDef).Order())
+        List<string> folders = [Environment.GetEnvironmentVariable("NUGET_PACKAGES") is { Length: > 0 } given ? given : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages")];
+        var assets = Path.Combine(Path.GetDirectoryName(TestProject)!, "obj", "project.assets.json");
+        if (File.Exists(assets))
         {
-            var (at, row) = Row(MetadataTokens.EntityHandle(token));
-            var method = at.Reader.GetMethodDefinition((MethodDefinitionHandle)row);
-            var (type, name) = (TypeName((TypeDefinitionHandle)MetadataTokens.EntityHandle(declaring[token])), Text(at, method.Name));
-            if (IsMadeType(type) || IsMade(name)) continue;
-            if (type == Deleted && MetadataTokens.GetRowNumber(MetadataTokens.EntityHandle(declaring[token])) > generations[0].Reader.TypeDefinitions.Count) continue;
-            Walk walk = new(this);
-            all[type + "::" + name + walk.Signature(at, method.Signature)] = walk.Whole((MethodDefinitionHandle)MetadataTokens.EntityHandle(token));
+            using var read = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(assets));
+            if (read.RootElement.TryGetProperty("packageFolders", out var named)) folders.AddRange(named.EnumerateObject().Select(static f => f.Name));
         }
 
-        return all;
+        return [.. folders.Select(static f => Path.TrimEndingDirectorySeparator(Path.GetFullPath(f)) + Path.DirectorySeparatorChar).Distinct(StringComparer.OrdinalIgnoreCase)];
     }
 
-    /// <summary>두 벌에서 다른 메서드의 이름과 처음 다른 줄. 비어 있으면 모든 본문이 같다.</summary>
-    public static List<string> Different(SortedDictionary<string, string> one, SortedDictionary<string, string> other)
-    {
-        List<string> different = [];
-        foreach (var name in one.Keys.Union(other.Keys).Order(StringComparer.Ordinal))
-        {
-            var (a, b) = (one.GetValueOrDefault(name), other.GetValueOrDefault(name));
-            if (a == b) continue;
-            var (x, y) = ((a ?? "(no such method)").Split('\n'), (b ?? "(no such method)").Split('\n'));
-            var at = Enumerable.Range(0, Math.Max(x.Length, y.Length)).First(i => x.ElementAtOrDefault(i) != y.ElementAtOrDefault(i));
-            different.Add($"{name} line {at}: [{x.ElementAtOrDefault(at)}] and [{y.ElementAtOrDefault(at)}]");
-        }
+    /// <summary>dotnet build. 컴파일러가 돈 프로젝트의 인자는 <see cref="Projects"/>에 남는다.</summary>
+    public Processes.Ran Build(params string[] more) => Build([], more);
 
-        return different;
+    public Processes.Ran Build((string Name, string? Value)[] environment, string[] more) =>
+        Processes.Run(Sdk.Dotnet, ["build", TestProject, "-nologo", "-v", "q", "-clp:NoSummary", $"-p:EditTryCapture={CaptureFolder}", .. more], Path.GetDirectoryName(TestProject)!, [("AfterMicrosoftNETSdkTargets", targets), .. environment]);
+
+    /// <summary>빌드가 컴파일한 모든 프로젝트.</summary>
+    public List<Captured> Projects()
+    {
+        List<Captured> projects = [.. Directory.GetFiles(CaptureFolder, "*.project").Order(StringComparer.Ordinal).Select(file =>
+        {
+            var lines = File.ReadAllLines(file).Select(l => l.Split('=', 2)).ToDictionary(l => l[0], l => l[1]);
+            var folder = Path.GetDirectoryName(lines["project"])!;
+            return new Captured(Path.GetFileNameWithoutExtension(file), folder, lines["ref"] is { Length: > 0 } reference ? Path.GetFullPath(reference, folder) : null, Path.GetFullPath(lines["out"], folder), File.ReadAllLines(Path.ChangeExtension(file, ".csc")));
+        })];
+        // 하나도 얻지 못했는데 "모두 같다"고 말하지 않게 한다.
+        if (projects.Count == 0 || projects.Count != Directory.GetFiles(CaptureFolder, "*.csc").Length) throw new InvalidOperationException($"The build told the arguments of {projects.Count} projects.");
+        return projects;
     }
 
-    /// <summary><see cref="Different"/>가 돌려준 것이 Proofmark의 생성기가 쓴 모듈 초기화(코드 해시의 등록)인지.</summary>
-    public static bool IsRegistration(string different) => different.StartsWith("Proofmark.Generated.", StringComparison.Ordinal) && different.Split(" line ")[0].Contains("__Propositions::Register", StringComparison.Ordinal);
-
-    /// <summary>메서드 하나와 거기서 닿는, 컴파일러가 지은 것들.</summary>
-    sealed class Walk
+    /// <summary>앞의 빌드가 적은 것을 버린다. 없어진 프로젝트가 남지 않게, 처음부터 다시 빌드하기 전에 부른다.</summary>
+    public void Forget()
     {
-        readonly Bodies bodies;
-        readonly Names names;
-        readonly Dictionary<int, int> numbers = [];
-        readonly Queue<int> left = new();
-
-        public Walk(Bodies bodies) => (this.bodies, names) = (bodies, new(this));
-
-        public string Reference(TypeReferenceHandle handle) => bodies.TypeName(handle);
-
-        string Number(int token)
-        {
-            if (!numbers.TryGetValue(token, out var number))
-            {
-                numbers[token] = number = numbers.Count + 1;
-                left.Enqueue(token);
-            }
-
-            return "$" + number.ToString(CultureInfo.InvariantCulture);
-        }
-
-        public string Whole(MethodDefinitionHandle method)
-        {
-            StringBuilder text = new();
-            Body(method, text);
-            while (left.TryDequeue(out var token))
-            {
-                text.Append('$').Append(numbers[token]).Append(" is ");
-                var handle = MetadataTokens.EntityHandle(token);
-                switch (handle.Kind)
-                {
-                    case HandleKind.MethodDefinition:
-                        var (at, row) = bodies.Row(handle);
-                        text.Append("a method ").Append(Plain(bodies.Text(at, at.Reader.GetMethodDefinition((MethodDefinitionHandle)row).Name))).Append(Signature(at, at.Reader.GetMethodDefinition((MethodDefinitionHandle)row).Signature)).Append('\n');
-                        Body((MethodDefinitionHandle)handle, text);
-                        break;
-                    case HandleKind.TypeDefinition:
-                        var (from, type) = bodies.Row(handle);
-                        var definition = from.Reader.GetTypeDefinition((TypeDefinitionHandle)type);
-                        text.Append("a type ").Append(Plain(bodies.Text(from, definition.Name))).Append(' ').Append(definition.Attributes & ~TypeAttributes.VisibilityMask).Append(" : ").Append(definition.BaseType.IsNil ? "" : Type(definition.BaseType)).Append('\n');
-                        // 상태 기계와 클로저의 메서드는 이름으로 부르지 않아도(가상 호출) 돌 수 있으므로 모두 푼다.
-                        foreach (var member in bodies.members.GetValueOrDefault(token, []).Where(m => m >> 24 == (int)TableIndex.MethodDef && !IsLambda(m))) Number(member);
-                        break;
-                    default:
-                        var (where, field) = bodies.Row(handle);
-                        text.Append("a field ").Append(Plain(bodies.Text(where, where.Reader.GetFieldDefinition((FieldDefinitionHandle)field).Name))).Append('\n');
-                        break;
-                }
-            }
-
-            return text.ToString();
-        }
-
-        /// <summary>모든 메서드의 람다가 한 형식(&lt;&gt;c)에 모인다. 그 안의 람다는 부르는 곳에서만 따라간다.</summary>
-        bool IsLambda(int token)
-        {
-            var (at, row) = bodies.Row(MetadataTokens.EntityHandle(token));
-            return bodies.Text(at, at.Reader.GetMethodDefinition((MethodDefinitionHandle)row).Name).Contains(">b__", StringComparison.Ordinal);
-        }
-
-        void Body(MethodDefinitionHandle handle, StringBuilder text)
-        {
-            var (at, row) = bodies.Row(handle);
-            var method = at.Reader.GetMethodDefinition((MethodDefinitionHandle)row);
-            if (method.RelativeVirtualAddress == 0)
-            {
-                text.Append("  no body\n");
-                return;
-            }
-
-            var body = Block(at, method.RelativeVirtualAddress);
-            text.Append("  stack ").Append(body.MaxStack).Append(body.LocalVariablesInitialized ? " init" : "");
-            if (!body.LocalSignature.IsNil)
-            {
-                var (from, signature) = bodies.Row(body.LocalSignature);
-                var blob = bodies.Blob(from, from.Reader.GetStandaloneSignature((StandaloneSignatureHandle)signature).Signature);
-                text.Append(" locals ").Append(string.Join(", ", new SignatureDecoder<string, Walk>(names, from.Reader, this).DecodeLocalSignature(ref blob)));
-            }
-
-            text.Append('\n');
-            var code = body.GetILReader();
-            while (code.RemainingBytes > 0) Instruction(ref code, text);
-            foreach (var region in body.ExceptionRegions)
-                text.Append("  ").Append(region.Kind).Append(' ').Append(region.TryOffset).Append('+').Append(region.TryLength).Append(" at ").Append(region.HandlerOffset).Append('+').Append(region.HandlerLength).Append(' ')
-                    .Append(region.Kind == ExceptionRegionKind.Filter ? region.FilterOffset.ToString(CultureInfo.InvariantCulture) : region.CatchType.IsNil ? "" : Type(region.CatchType)).Append('\n');
-        }
-
-        unsafe MethodBodyBlock Block(Generation at, int address)
-        {
-            if (at.Image is { } image) return image.GetMethodBody(address);
-            // 델타의 주소는 IL 델타 안의 자리다.
-            return MethodBodyBlock.Create(new((byte*)System.Runtime.InteropServices.Marshal.UnsafeAddrOfPinnedArrayElement(at.Code, address), at.Code.Length - address));
-        }
-
-        void Instruction(ref BlobReader code, StringBuilder text)
-        {
-            text.Append("  ").Append(code.Offset).Append(' ');
-            int value = code.ReadByte();
-            if (value == 0xfe) value = value << 8 | code.ReadByte();
-            var operation = Codes[value];
-            text.Append(operation.Name).Append(' ');
-            switch (operation.OperandType)
-            {
-                case OperandType.InlineNone: break;
-                case OperandType.ShortInlineBrTarget: text.Append(code.ReadSByte()); break;
-                case OperandType.ShortInlineI or OperandType.ShortInlineVar: text.Append(code.ReadByte()); break;
-                case OperandType.InlineVar: text.Append(code.ReadUInt16()); break;
-                case OperandType.InlineBrTarget or OperandType.InlineI: text.Append(code.ReadInt32()); break;
-                case OperandType.InlineI8: text.Append(code.ReadInt64()); break;
-                case OperandType.ShortInlineR: text.Append(code.ReadUInt32()); break;
-                case OperandType.InlineR: text.Append(code.ReadUInt64()); break;
-                case OperandType.InlineSwitch:
-                    var count = code.ReadInt32();
-                    for (var i = 0; i < count; i++) text.Append(code.ReadInt32()).Append(' ');
-                    break;
-                case OperandType.InlineString: text.Append('"').Append(bodies.Literal(MetadataTokens.UserStringHandle(code.ReadInt32() & 0xffffff)).Replace("\n", "\\n", StringComparison.Ordinal)).Append('"'); break;
-                default: text.Append(Any(MetadataTokens.EntityHandle(code.ReadInt32()))); break;
-            }
-
-            text.Append('\n');
-        }
-
-        string Any(EntityHandle handle)
-        {
-            switch (handle.Kind)
-            {
-                case HandleKind.TypeDefinition or HandleKind.TypeReference or HandleKind.TypeSpecification: return Type(handle);
-                case HandleKind.MethodDefinition or HandleKind.FieldDefinition: return Defined(MetadataTokens.GetToken(handle));
-                case HandleKind.MemberReference:
-                {
-                    var (at, row) = bodies.Row(handle);
-                    var member = at.Reader.GetMemberReference((MemberReferenceHandle)row);
-                    var name = bodies.Text(at, member.Name);
-                    // 제네릭인 클로저의 멤버는 정의가 아니라 이름으로 가리킨다. 그 정의를 찾아 따라간다.
-                    if (member.Parent.Kind == HandleKind.TypeSpecification && Definition((TypeSpecificationHandle)member.Parent) is { } type && IsMadeType(bodies.TypeName(type)) && Find(type, name) is { } found) name = Defined(found);
-                    // MemberReference.GetKind은 합친 힙의 자리를 그 델타 안에서 읽는다. 서명은 여기서 제 세대를 찾아 읽는다.
-                    var signature = bodies.Blob(at, member.Signature).ReadSignatureHeader().Kind == SignatureKind.Field ? " " + Field(at, member.Signature) : Signature(at, member.Signature);
-                    return (member.Parent.Kind == HandleKind.MethodDefinition ? Any(member.Parent) : Type(member.Parent)) + "::" + name + signature;
-                }
-
-                case HandleKind.MethodSpecification:
-                {
-                    var (at, row) = bodies.Row(handle);
-                    var method = at.Reader.GetMethodSpecification((MethodSpecificationHandle)row);
-                    var blob = bodies.Blob(at, method.Signature);
-                    return Any(method.Method) + "<" + string.Join(", ", new SignatureDecoder<string, Walk>(names, at.Reader, this).DecodeMethodSpecificationSignature(ref blob)) + ">";
-                }
-
-                case HandleKind.StandaloneSignature:
-                {
-                    var (at, row) = bodies.Row(handle);
-                    return Signature(at, at.Reader.GetStandaloneSignature((StandaloneSignatureHandle)row).Signature);
-                }
-
-                default: return handle.Kind.ToString();
-            }
-        }
-
-        string Defined(int token)
-        {
-            var handle = MetadataTokens.EntityHandle(token);
-            var (at, row) = bodies.Row(handle);
-            var owner = (TypeDefinitionHandle)MetadataTokens.EntityHandle(bodies.declaring[token]);
-            var type = bodies.TypeName(owner);
-            if (handle.Kind == HandleKind.FieldDefinition)
-            {
-                var field = at.Reader.GetFieldDefinition((FieldDefinitionHandle)row);
-                var name = bodies.Text(at, field.Name);
-                if (type.StartsWith(Details, StringComparison.Ordinal)) return Details + "::" + name;
-                return Type(owner) + "::" + (IsMade(name) ? Number(token) : name) + " " + Field(at, field.Signature);
-            }
-
-            var method = at.Reader.GetMethodDefinition((MethodDefinitionHandle)row);
-            var called = bodies.Text(at, method.Name);
-            if (type.StartsWith(Details, StringComparison.Ordinal)) return Details + "::" + WithoutGeneration(called) + Signature(at, method.Signature);
-            return Type(owner) + "::" + (IsMade(called) || IsMadeType(type) ? Number(token) : called) + Signature(at, method.Signature);
-        }
-
-        TypeDefinitionHandle? Definition(TypeSpecificationHandle handle)
-        {
-            var (at, row) = bodies.Row(handle);
-            var blob = bodies.Blob(at, at.Reader.GetTypeSpecification((TypeSpecificationHandle)row).Signature);
-            if (blob.ReadByte() != (byte)SignatureTypeCode.GenericTypeInstance) return null;
-            blob.ReadByte();
-            return blob.ReadTypeHandle() is { Kind: HandleKind.TypeDefinition } type ? (TypeDefinitionHandle)type : null;
-        }
-
-        int? Find(TypeDefinitionHandle type, string name)
-        {
-            foreach (var token in bodies.members.GetValueOrDefault(MetadataTokens.GetToken(type), []))
-            {
-                var (at, row) = bodies.Row(MetadataTokens.EntityHandle(token));
-                var own = row.Kind == HandleKind.MethodDefinition ? at.Reader.GetMethodDefinition((MethodDefinitionHandle)row).Name : at.Reader.GetFieldDefinition((FieldDefinitionHandle)row).Name;
-                if (bodies.Text(at, own) == name) return token;
-            }
-
-            return null;
-        }
-
-        public string Type(EntityHandle handle)
-        {
-            switch (handle.Kind)
-            {
-                case HandleKind.TypeDefinition:
-                    var name = bodies.TypeName((TypeDefinitionHandle)handle);
-                    return name.StartsWith(Details, StringComparison.Ordinal) ? WithoutGeneration(name) : IsMadeType(name) ? Number(MetadataTokens.GetToken(handle)) : name;
-                case HandleKind.TypeReference:
-                    return bodies.TypeName((TypeReferenceHandle)handle);
-                case HandleKind.TypeSpecification:
-                    var (at, row) = bodies.Row(handle);
-                    var blob = bodies.Blob(at, at.Reader.GetTypeSpecification((TypeSpecificationHandle)row).Signature);
-                    return new SignatureDecoder<string, Walk>(names, at.Reader, this).DecodeType(ref blob);
-                default:
-                    return handle.Kind.ToString();
-            }
-        }
-
-        string Field(Generation at, BlobHandle handle)
-        {
-            var blob = bodies.Blob(at, handle);
-            return new SignatureDecoder<string, Walk>(names, at.Reader, this).DecodeFieldSignature(ref blob);
-        }
-
-        public string Signature(Generation at, BlobHandle handle)
-        {
-            var blob = bodies.Blob(at, handle);
-            var signature = new SignatureDecoder<string, Walk>(names, at.Reader, this).DecodeMethodSignature(ref blob);
-            return $"({string.Join(", ", signature.ParameterTypes)}) {(signature.Header.IsInstance ? "instance " : "")}{signature.Header.CallingConvention}`{signature.GenericParameterCount} {signature.ReturnType}";
-        }
-    }
-
-    /// <summary>서명 안의 형식을 글로. 토큰은 합친 번호라 받은 판독기를 쓰지 않고 <see cref="Bodies"/>에서 찾는다.</summary>
-    sealed class Names(Walk walk) : ISignatureTypeProvider<string, Walk>
-    {
-        public string GetPrimitiveType(PrimitiveTypeCode typeCode) => typeCode.ToString();
-        public string GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle handle, byte rawTypeKind) => walk.Type(handle);
-        public string GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind) => walk.Reference(handle);
-        public string GetTypeFromSpecification(MetadataReader reader, Walk genericContext, TypeSpecificationHandle handle, byte rawTypeKind) => genericContext.Type(handle);
-        public string GetSZArrayType(string elementType) => elementType + "[]";
-        public string GetArrayType(string elementType, ArrayShape shape) => $"{elementType}[{shape.Rank};{string.Join(',', shape.Sizes)};{string.Join(',', shape.LowerBounds)}]";
-        public string GetByReferenceType(string elementType) => elementType + "&";
-        public string GetPointerType(string elementType) => elementType + "*";
-        public string GetPinnedType(string elementType) => elementType + " pinned";
-        public string GetGenericInstantiation(string genericType, ImmutableArray<string> typeArguments) => $"{genericType}<{string.Join(", ", typeArguments)}>";
-        public string GetGenericMethodParameter(Walk genericContext, int index) => "!!" + index.ToString(CultureInfo.InvariantCulture);
-        public string GetGenericTypeParameter(Walk genericContext, int index) => "!" + index.ToString(CultureInfo.InvariantCulture);
-        public string GetModifiedType(string modifier, string unmodifiedType, bool isRequired) => $"{unmodifiedType} mod{(isRequired ? "req" : "opt")}({modifier})";
-        public string GetFunctionPointerType(MethodSignature<string> signature) => $"function*({string.Join(", ", signature.ParameterTypes)}) {signature.ReturnType}";
+        foreach (var file in Directory.GetFiles(CaptureFolder)) File.Delete(file);
     }
 }
 
-=====FILE server/edit/Difference.cs
-using System.Collections.Immutable;
-using System.Globalization;
-using System.Reflection.Metadata;
-using System.Reflection.Metadata.Ecma335;
-using System.Reflection.PortableExecutable;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Emit;
-using Microsoft.CodeAnalysis.Operations;
+=====FILE server/edit/Guard.cs
+using System.Text.RegularExpressions;
 
 namespace EditTry;
 
 /// <summary>
-/// 고친 본문만 다시 컴파일한 것. 이미 실린 이미지에 얹을 수 있는 모양이다. 바탕은 사용자의 DLL이고, <paramref name="Of"/>(그 DLL의 MVID)의 <paramref name="Number"/>번째(1부터) 차이다.
-/// <paramref name="After"/>는 바로 앞 차이의 <paramref name="Id"/>다(첫 차이는 빈 값). 번호만 보면, 다시 켜진 컴파일러가 같은 DLL에서 새로 센 2번을 앞의 1번에 이어 붙일 수 있다.
-/// 받는 쪽은 읽어 둔 DLL과 마지막에 얹은 차이가 맞을 때만 얹고, 아니면 온전한 DLL을 읽는다. <paramref name="Updated"/>는 본문이 바뀐, 바탕에 있던 메서드의 토큰이다.
-/// <paramref name="Left"/>는 줄만 밀려 델타에 넣지 않은 멤버의 수다. 뜻은 그대로지만 PDB의 줄은 옛것이므로, 줄 번호를 말하는 쪽은 밀린 만큼 옮겨 말해야 한다(이 시제품에는 없다).
+/// 빌드를 건너뛰어도 되는지 정한다. 원칙은 하나다: 모르면 건너뛰지 않는다.
+/// 빌드한 뒤 한 번 배운다(<see cref="Learn"/>). 그 빌드의 기록에서 읽은 파일, 물었는데 없던 파일, 이름을 열거한 폴더, 환경을 모은다. 무엇을 읽는지 알 수 없는 일이 있었으면 <see cref="Refusal"/>을 적고 언제나 빌드한다.
+/// 고칠 때마다 묻는다(<see cref="Ask"/>). 바뀐 것이 컴파일러만 읽는 C# 소스의 내용뿐이면 그 목록을, 아니면 빌드해야 하는 까닭을 준다.
 /// </summary>
-sealed record Difference(string Assembly, Guid Of, int Number, Guid After, Guid Id, byte[] Metadata, byte[] Code, byte[] Symbols, ImmutableArray<int> Updated, int Changed, int Moved, int Left);
-
-/// <summary>
-/// 온전히 낸 이미지 하나와 그 위에 쌓은 델타들. 고친 뒤에는 바뀐 본문만 컴파일한다(Compilation.EmitDifference).
-/// 공개 API만 쓴다. 본문 밖이 그대로인지는 구문(SyntaxFactory.AreEquivalent의 topLevel)으로, 본문이 형식의 모양에 닿는지는 심벌로, 델타를 낼 수 있는지는 EmitDifferenceResult로 정한다. 어느 하나라도 아니면 온전히 다시 컴파일한다.
-/// </summary>
-sealed class Generations
+sealed partial class Guard
 {
-    // 이동 가능한 PDB의 CustomDebugInformation 종류(.NET의 PortablePdb-Metadata.md).
-    static readonly Guid LocalSlots = new("755F52A8-91C5-45BE-B4B8-209571E552BD"), Lambdas = new("A643004C-0240-496F-A783-30D64F4979DE"), States = new("8B78CD68-2EDE-420B-980B-E15884B8AAA3");
+    /// <summary>물은 답. <paramref name="Build"/>가 있으면 MSBuild를 불러야 하는 까닭이다. 없으면 <paramref name="Sources"/>만 다시 컴파일하면 된다(비었으면 바뀐 것이 없다).</summary>
+    public sealed record Answer(string? Build, IReadOnlyList<(string Path, byte[] Bytes)> Sources);
 
-    // 판독기는 바이트를 가리키기만 하므로, 바이트를 붙잡은 것을 함께 들고 있는다.
-    readonly PEReader image;
-    readonly MetadataReaderProvider symbolFile;
-    readonly MetadataReader metadata, symbols;
-    readonly Guid mvid;
-    readonly CSharpCompilation origin;
-    readonly Lazy<Dictionary<string, HashSet<int>>> numbers;
-    EmitBaseline baseline;
-    CSharpCompilation before;
+    /// <summary>이름을 본 폴더 하나. <paramref name="Missing"/>은 생기면 안 되는 이름이고, <paramref name="Names"/>는 열거한 이름 전부다(열거하지 않는 폴더면 null).</summary>
+    sealed record Listed(HashSet<string> Missing, string[]? Names);
 
-    /// <summary>델타로 다시 낸 적이 있는 멤버(파일의 차례, 파일 안의 차례). 겉모양이 바뀌면 처음부터 다시 시작하므로 차례는 그동안 그대로다.</summary>
-    readonly HashSet<(int File, int Member)> again = [];
+    /// <summary>프로젝트의 위 폴더마다 MSBuild, NuGet, dotnet, 컴파일러가 찾는 이름.</summary>
+    static readonly string[] Special = ["Directory.Build.props", "Directory.Build.targets", "Directory.Packages.props", "Directory.Build.rsp", "global.json", "nuget.config", "NuGet.config", "NuGet.Config", ".editorconfig", ".globalconfig", ".git", ".gitignore", ".gitmodules"];
 
-    /// <summary>아직 다시 내지 않은 멤버가 제 줄 번호를 넘겨받는 부름을 하는지. 본문이 처음 이미지의 것이라 그동안 답이 같다.</summary>
-    readonly Dictionary<(int File, int Member), bool> tells = [];
+    /// <summary>제 작업이 무엇을 읽는지 아는 패키지. 여기 없는 패키지의 작업이 돌았으면 빌드를 건너뛰지 않는다.</summary>
+    static readonly string[] KnownPackages = ["mstest.", "microsoft.testing.", "microsoft.net.test.sdk", "xunit", "nunit", "tunit", "proofmark"];
 
-    /// <summary>바로 앞 세대로 돌아가는 데 필요한 것.</summary>
-    (EmitBaseline Baseline, CSharpCompilation Before, List<(int, int)> Again) earlier;
+    /// <summary>파일의 이름만 보고 내용은 읽지 않는 SDK의 작업. 소스가 이런 작업의 입력이어도 컴파일러만 읽는 것이다.</summary>
+    static readonly HashSet<string> NamesOnly = ["Csc", "Hash", "AssignTargetPath", "FindUnderPath", "RemoveDuplicates", "ConvertToAbsolutePath", "AssignCulture", "MapSourceRoots", "Microsoft.CodeAnalysis.BuildTasks.MapSourceRoots", "GenerateMSBuildEditorConfig", "CheckForDuplicateItems", "MakeDir", "Message", "Microsoft.Build.Tasks.Git.GetUntrackedFiles"];
 
-    /// <summary>첫 세대의 온전한 이미지.</summary>
-    public byte[] Full { get; }
+    readonly StringComparer names = OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
+    readonly Dictionary<string, string> environment;
+    readonly string[] arguments;
+    string[] paths = [];
+    Look.Known[] known = [];
+    readonly Dictionary<string, Listed> folders;
+    readonly HashSet<string> sources, fixedFiles, installed;
 
-    /// <summary>그 위에 쌓은 델타. 앞의 것부터.</summary>
-    public List<Difference> Later { get; } = [];
+    /// <summary>빌드가 무엇을 읽는지 알 수 없어 언제나 빌드해야 하는 까닭. 없으면 null이다.</summary>
+    public string? Refusal { get; private set; }
 
-    /// <summary>마지막 <see cref="Next"/>가 EmitDifference까지 불렀는지. 불렀으면 그 컴파일로 온전한 이미지를 낼 수 없다(<see cref="KeptProject.Fresh"/>).</summary>
-    public bool Tried { get; private set; }
+    public string Size => $"{sources.Count} sources, {fixedFiles.Count} other files ({installed.Count} of them installed), {folders.Count} folders";
 
-    Generations(CSharpCompilation compilation, byte[] full, byte[] pdb)
+    Guard(Dictionary<string, string> environment, string[] arguments)
     {
-        (before, origin, Full) = (compilation, compilation, full);
-        numbers = new(Numbers);
-        image = new(ImmutableArray.Create(full));
-        metadata = image.GetMetadataReader();
-        mvid = metadata.GetGuid(metadata.GetModuleDefinition().Mvid);
-        symbolFile = MetadataReaderProvider.FromPortablePdbImage(ImmutableArray.Create(pdb));
-        symbols = symbolFile.GetMetadataReader();
-        baseline = EmitBaseline.CreateInitialBaseline(before, ModuleMetadata.CreateFromImage(ImmutableArray.Create(full)), DebugInformation, LocalSignature, hasPortableDebugInformation: true);
+        (this.environment, this.arguments) = (environment, arguments);
+        (sources, fixedFiles, installed, folders) = (new(names), new(names), new(names), new(names));
     }
 
-    Generations(Generations from, CancellationToken stop)
+    /// <summary>방금 끝난 빌드에서 배운다. <paramref name="kept"/>는 그 빌드의 컴파일러 인자로 연 것이고, 빌드와 같은 바이트를 내야 한다. <paramref name="began"/>은 빌드를 시작하기 앞에 쓴 표시의 때다.</summary>
+    public static Guard Learn(AppFolder app, KeptApp kept, Inputs log, Dictionary<string, string> environment, string[] arguments, long began)
     {
-        (image, symbolFile, metadata, symbols, mvid, origin, numbers, baseline, before, Full, Stop) = (from.image, from.symbolFile, from.metadata, from.symbols, from.mvid, from.origin, from.numbers, from.baseline, from.before, from.Full, stop);
-        again.UnionWith(from.again);
-        foreach (var (at, value) in from.tells) tells.Add(at, value);
-        Later.AddRange(from.Later);
+        Guard guard = new(environment, arguments);
+        guard.Refusal = guard.Unknown(app, kept, log);
+        guard.Collect(app, kept, log);
+        guard.Refresh(app.Work);
+        // 상태를 적은 뒤에 본다. 켜 둔 컴파일이 소스를 읽은 때와 상태를 적은 때 사이에 고친 것은, 고친 내용이 이미 아는 것으로 적혀 다시는 드러나지 않는다.
+        guard.Refusal ??= guard.Late(app, kept, began);
+        return guard;
     }
 
-    /// <summary>지금 세대에서 갈라져 나온 사본. 여기서 낸 델타는 이쪽의 세대에 들지 않는다.</summary>
-    public Generations Fork(CancellationToken stop) => new(this, stop);
+    // ---- 배울 때 ----
 
-    CancellationToken Stop { get; init; }
-
-    /// <summary>방금 낸 온전한 결과에서 시작한다. 최적화한 빌드와 PDB가 따로 없는 빌드에서는 시작하지 않는다(null). 지역 변수의 자리와 람다의 정보는 최적화하지 않은 PDB에만 있다.</summary>
-    public static Generations? From(CSharpCompilation compilation, Output full) =>
-        full is { Image: { } image, Symbols: { } symbols } && compilation.Options.OptimizationLevel == OptimizationLevel.Debug ? new(compilation, image, symbols) : null;
-
-    EditAndContinueMethodDebugInformation DebugInformation(MethodDefinitionHandle method)
+    /// <summary>빌드가 무엇을 읽었는지 알 수 없게 하는 것. 하나라도 있으면 그 까닭을 돌려준다.</summary>
+    string? Unknown(AppFolder app, KeptApp kept, Inputs log)
     {
-        return EditAndContinueMethodDebugInformation.Create(Blob(LocalSlots), Blob(Lambdas), Blob(States));
-
-        ImmutableArray<byte> Blob(Guid kind)
+        if (kept.Differences() is [var different, ..]) return $"the kept compilation does not make the bytes of the build: {different}";
+        if (log.Compiled.FirstOrDefault(c => c.Value > 1) is { Key: { } twice }) return $"{Path.GetFileName(twice)} is compiled more than once";
+        if (log.Tasks.FirstOrDefault(t => t.Task is "Vbc" or "Fsc") is { Task: { } other }) return $"another compiler runs: {other}";
+        foreach (var (file, target) in log.Targets)
+            if (Inputs.Kind(app, file) is "user" or "elsewhere" && target != "EditTryCapture") return $"the project's own target {target} runs";
+        foreach (var (file, task) in log.Tasks)
+            if (Inputs.Kind(app, file) == "package" && !KnownPackages.Any(p => Package(app, file).StartsWith(p, StringComparison.OrdinalIgnoreCase))) return $"the task {task} of the package {Package(app, file)} runs";
+        foreach (var file in Own(app, log))
         {
-            foreach (var handle in symbols.GetCustomDebugInformation(method))
-            {
-                var information = symbols.GetCustomDebugInformation(handle);
-                if (symbols.GetGuid(information.Kind) == kind) return symbols.GetBlobContent(information.Value);
-            }
-
-            return default;
-        }
-    }
-
-    StandaloneSignatureHandle LocalSignature(MethodDefinitionHandle method) =>
-        metadata.GetMethodDefinition(method).RelativeVirtualAddress is var address and not 0 ? image.GetMethodBody(address).LocalSignature : default;
-
-    /// <summary>답을 낸 뒤 다음 고침을 위해 해 둘 일.</summary>
-    public void Prepare() => _ = numbers.Value;
-
-    /// <summary>
-    /// 지난 세대에서 <paramref name="after"/>로 가는 델타. 낼 수 없으면 까닭을 돌려주고 세대는 그대로 둔다. 실린 코드가 그대로면 바이트가 빈 델타를 돌려주고, 얹을 것도 없다.
-    /// <paramref name="ours"/>는 Proofmark의 생성기가 쓴 파일이다. 테스트의 본문을 고치면 거기 적힌 가로챌 자리(제품의 생성기면 코드 해시도)가 함께 바뀌는데, 그것만 바뀌었으면 델타로 낸다.
-    /// </summary>
-    public (Difference? Made, string? Why) Next(CSharpCompilation after, Steps steps, IReadOnlySet<SyntaxTree>? ours = null)
-    {
-        List<SemanticEdit> edits = [];
-        List<(int, int)> touched = [];
-        Tried = false;
-        var (changed, moved, left, why) = steps.Do("find the bodies", () => Find(after, edits, touched, ours));
-        if (why is not null) return (null, why);
-        // 주석이나 줄만 바뀌었다. 실린 코드는 그대로이고, 다음 고침도 지금의 바탕에서 견준다.
-        if (edits.Count == 0) return (new(after.AssemblyName!, mvid, Later.Count, default, Later is [.., var newest] ? newest.Id : default, [], [], [], [], 0, 0, left), null);
-        Tried = true;
-        using MemoryStream metadataDelta = new(), codeDelta = new(), symbolDelta = new();
-        EmitDifferenceResult result;
-        try
-        {
-            result = steps.Do("EmitDifference", () => after.EmitDifference(baseline, edits, static _ => false, metadataDelta, codeDelta, symbolDelta, new EmitDifferenceOptions { EmitFieldRva = true }, Stop));
-        }
-        catch (Exception error) when (error is NotSupportedException or InvalidOperationException or ArgumentException)
-        {
-            return (null, $"EmitDifference threw {error.GetType().Name}: {error.Message}");
-        }
-
-        if (!result.Success || result.Baseline is null)
-            return (null, "EmitDifference: " + string.Join("; ", result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Take(3).Select(d => d.Id + " " + d.GetMessage(CultureInfo.InvariantCulture))));
-        Difference made = new(after.AssemblyName!, mvid, Later.Count + 1, Later is [.., var last] ? last.Id : default, Guid.NewGuid(), metadataDelta.ToArray(), codeDelta.ToArray(), symbolDelta.ToArray(),
-            [.. result.UpdatedMethods.Select(m => MetadataTokens.GetToken(m))], changed, moved, left);
-        if (steps.Do("look at what was added", () => AddsToUserTypes(made.Metadata)) is { } added) return (null, added);
-        (earlier, baseline, before) = ((baseline, before, [.. touched.Where(again.Add)]), result.Baseline, after);
-        Later.Add(made);
-        return (made, null);
-    }
-
-    /// <summary>방금 만든 델타를 버리고 그 앞의 세대로 돌아간다. 아무에게도 보내지 않은 델타만 버릴 수 있다.</summary>
-    public void Undo(Difference? made)
-    {
-        if (made is not { Metadata.Length: > 0 }) return;
-        if (Later is not [.., var newest] || newest != made) throw new InvalidOperationException("Only the newest delta can be undone.");
-        Later.RemoveAt(Later.Count - 1);
-        (baseline, before) = (earlier.Baseline, earlier.Before);
-        again.ExceptWith(earlier.Again);
-    }
-
-    /// <summary>
-    /// 델타가 사용자의 형식에 필드를 더했는지. 본문만 바뀐 고침은 그럴 일이 없다. 더했다면 본문이 형식의 모양을 바꾼 것이고, 새 필드를 채울 생성자는 다시 컴파일되지 않아 값이 비어 있게 된다.
-    /// </summary>
-    unsafe string? AddsToUserTypes(byte[] delta)
-    {
-        fixed (byte* at = delta)
-        {
-            MetadataReader reader = new(at, delta.Length);
-            foreach (var entry in reader.GetEditAndContinueLogEntries())
-            {
-                if (entry.Operation != EditAndContinueOperation.AddField) continue;
-                var row = MetadataTokens.GetRowNumber(entry.Handle);
-                if (row > metadata.TypeDefinitions.Count) continue;
-                var name = metadata.GetString(metadata.GetTypeDefinition(MetadataTokens.TypeDefinitionHandle(row)).Name);
-                if (!name.StartsWith('<')) return "the delta adds a field to " + name;
-            }
+            var text = File.ReadAllText(file);
+            foreach (Match call in Functions().Matches(text))
+                if (!IsPure(call.Groups["type"].Value, call.Groups["member"].Value)) return $"{Path.GetFileName(file)} calls {call.Groups["type"].Value}::{call.Groups["member"].Value}";
+            if (text.Contains("$(Registry:", StringComparison.OrdinalIgnoreCase)) return $"{Path.GetFileName(file)} reads the registry";
         }
 
         return null;
     }
 
     /// <summary>
-    /// 본문이 바뀐 멤버를 찾는다. 본문 밖이 달라졌거나 이미 돌았을 코드(형식 초기화, 모듈 초기화)가 바뀌었으면 까닭을 돌려준다.
-    /// 본문은 같고 줄만 밀린 멤버는 IL이 그대로이므로 넣지 않는다. 가장 흔한 고침(메서드에 한 줄 더하기)이 그 뒤의 모든 메서드를 다시 컴파일하게 두지 않기 위해서다. 다만 [CallerLineNumber]는 줄 번호를 IL에 상수로 적으므로,
-    /// 그런 부름이 있는 본문, #line이 있는 파일의 본문, 이미 델타로 다시 낸 본문은 넣는다. 그런 부름이 있는지는 제 줄 번호와 같은 상수가 IL에 있을 때만 묻는다. 본문을 풀어야 아는 일이라 모두에게 물으면 느리다.
+    /// 빌드를 시작한 뒤에 사용자가 바꾸거나 더하거나 지운 것. 그 빌드가 읽은 것인지 알 수 없으므로 배우지 않고 다시 빌드한다. 답을 먼저 내면 배울 때까지의 사이가 길어 그런 일이 있을 수 있다.
+    /// 지운 것은 그 폴더의 때로 안다(프로젝트의 맨 위 폴더는 빌드도 bin과 obj를 만들며 때를 바꾸므로, 거기서 소스가 아닌 파일을 지운 것은 모른다). 빌드가 만든 것(출력과 중간 폴더, 우리가 적은 것)은 그 뒤에 쓰인 것이 맞다.
     /// </summary>
-    (int Changed, int Moved, int Left, string? Why) Find(CSharpCompilation after, List<SemanticEdit> edits, List<(int, int)> touched, IReadOnlySet<SyntaxTree>? ours)
+    string? Late(AppFolder app, KeptApp kept, long began)
     {
-        var (changed, moved, left) = (0, 0, 0);
-        List<(ISymbol Type, bool Lambdas)> first = [];
-        var (old, now) = (before.SyntaxTrees, after.SyntaxTrees);
-        if (old.Length != now.Length) return No("a file was added or removed");
-        if (!before.ExternalReferences.SequenceEqual(after.ExternalReferences)) return No("a reference changed");
-        for (var i = 0; i < old.Length; i++)
-        {
-            if (ReferenceEquals(old[i], now[i])) continue;
-            if (old[i].FilePath != now[i].FilePath) return No("the files are in another order");
-            if (ours?.Contains(now[i]) == true)
-            {
-                if (Registers(old[i].GetText().ToString(), now[i].GetText().ToString())) continue;
-                return No("Proofmark's generated code changed in more than hashes and places");
-            }
+        string[] outputs = [.. kept.Nodes.Select(static n => Path.GetDirectoryName(n.Built.Target)! + Path.DirectorySeparatorChar)];
+        for (var i = 0; i < sources.Count + fixedFiles.Count; i++) if (IsTheirs(paths[i]) && IsAfter(known[i].State)) return $"{paths[i]} was written after the build started";
+        foreach (var (folder, listed) in folders)
+            foreach (var name in listed.Names ?? [])
+                if (name.TrimStart('/') is not ("bin" or "obj" or ".git" or ".vs") and var one && Path.Combine(folder, one) is var path && IsTheirs(path) && IsAfter(Look.Of(path))) return $"{path} was written after the build started";
+        return null;
 
-            string[] directives = [.. Directives(now[i])];
-            if (!Directives(old[i]).SequenceEqual(directives, StringComparer.Ordinal)) return No("a directive changed");
-            if (!SyntaxFactory.AreEquivalent(old[i], now[i], topLevel: true)) return No("something outside a body changed");
-            var (one, two) = (Members(old[i]), Members(now[i]));
-            if (one.Count != two.Count) return No("something outside a body changed");
-            var (was, @is) = (before.GetSemanticModel(old[i]), after.GetSemanticModel(now[i]));
-            // 본문이 없는 생성자도 줄 번호를 넘길 수 있다. 멤버로 적혀 있지 않아 아래에서 보이지 않으므로 여기서 본다.
-            if (Types(old[i]).Zip(Types(now[i])).Any(pair => Place(pair.First) != Place(pair.Second) && Announces(pair.First, was))) return No("a constructor without a body passes its line number");
-            var renumbered = directives.Any(static d => d.AsSpan(1).TrimStart().StartsWith("line", StringComparison.Ordinal));
-            List<MemberDeclarationSyntax>? placed = null;
-            for (var m = 0; m < one.Count; m++)
-            {
-                var same = SyntaxFactory.AreEquivalent(one[m], two[m], topLevel: false);
-                if (same && Lines(one[m]) == Lines(two[m]) && one[m].ToString() == two[m].ToString()) continue;
-                if (same && !renumbered && !again.Contains((i, m)) && !(Numbered(origin.SyntaxTrees[i], (placed ??= Members(origin.SyntaxTrees[i]))[m]) && Tells((i, m), one[m], was)))
-                {
-                    left++;
-                    continue;
-                }
+        bool IsTheirs(string path) => Inputs.Kind(app, path) is "user" or "elsewhere" && !Array.Exists(outputs, o => path.StartsWith(o, StringComparison.OrdinalIgnoreCase));
 
-                if (!same && !Captured(one[m], was).SetEquals(Captured(two[m], @is))) return No("a body started or stopped using a parameter of the primary constructor");
-                var count = edits.Count;
-                if (Update(one[m], two[m], was, @is, same, edits) is { } why) return No(why);
-                if (OnlyBodies && edits.Count > count && MakesMembers(two[m])) return No("the edited body is compiled to members of its own");
-                if (!again.Contains((i, m))) first.AddRange(edits.Skip(count).Select(e => ((ISymbol)e.OldSymbol!.ContainingType, HasLambdas(one[m]))));
-                if (edits.Count > count) touched.Add((i, m));
-                if (same) moved++;
-                else changed++;
-            }
-        }
-
-        // Roslyn의 버그를 피한다. DefinitionMap은 첫 이미지에 있던 람다를 형식마다 한 번만 읽어 기억하므로, 아직 다시 낸 적이 없는 메서드 둘을 한 형식에서 함께 고치면 뒤의 메서드도 앞의 메서드의 람다를 지운다.
-        if (first.GroupBy(static f => f.Type, SymbolEqualityComparer.Default).Any(static g => g.Count() > 1 && g.Any(static f => f.Lambdas))) return No("two bodies of one type changed, and one has a lambda");
-        return (changed, moved, left, null);
-
-        static (int, int, int, string?) No(string why) => (0, 0, 0, why);
+        bool IsAfter(Look.State state) => Math.Max(state.Written, state.Changed) >= began;
     }
 
-    /// <summary>새 메서드나 형식을 더해야 하는 고침은 내지 않는다. 받는 쪽이 있던 메서드의 본문만 바꿀 수 있을 때 켠다.</summary>
-    public static bool OnlyBodies { get; set; }
+    static string Package(AppFolder app, string file) => Inputs.PackageFolder(app, file) is { } folder ? Path.GetFullPath(file)[folder.Length..].Split(Path.DirectorySeparatorChar)[0] : file;
 
-    static bool MakesMembers(MemberDeclarationSyntax member) =>
-        HasLambdas(member) || member.DescendantNodesAndSelf().Any(static n => n is YieldStatementSyntax || n is MethodDeclarationSyntax made && made.Modifiers.Any(SyntaxKind.AsyncKeyword));
+    /// <summary>사용자가 쓴 프로젝트 파일.</summary>
+    static IEnumerable<string> Own(AppFolder app, Inputs log) => log.Imported.Concat(log.Compiled.Keys).Where(f => Inputs.Kind(app, f) is "user" or "elsewhere" && Path.GetFileName(f) != "capture.targets").Distinct();
 
-    /// <summary>이 멤버를 다시 낼 때 함께 내는 코드에 람다가 있을 수 있는지. 생성자는 형식의 모든 초기화 식을 담으므로 형식 전체를 본다. 나뉜 형식이면 다른 조각에 있을 수 있어 있는 것으로 본다.</summary>
-    static bool HasLambdas(MemberDeclarationSyntax member)
+    /// <summary>프로젝트 파일에서 부르는, 바깥을 읽지 않는 함수. 여기 없는 것을 부르면 결과가 무엇에 달렸는지 모른다.</summary>
+    static bool IsPure(string type, string member) => type switch
     {
-        SyntaxNode all = member;
-        if (member is BaseFieldDeclarationSyntax or ConstructorDeclarationSyntax or PropertyDeclarationSyntax { Initializer: not null } && member.Parent is TypeDeclarationSyntax type)
-        {
-            if (type.Modifiers.Any(SyntaxKind.PartialKeyword)) return true;
-            all = type;
-        }
-
-        return all.DescendantNodes().Any(static n => n is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax or QueryExpressionSyntax);
-    }
-
-    /// <summary>처음 이미지에서 이 멤버의 IL에 제 줄 번호와 같은 상수가 있는지. 그 파일의 줄을 알 수 없으면 있는 것으로 본다.</summary>
-    bool Numbered(SyntaxTree tree, MemberDeclarationSyntax member)
-    {
-        if (!numbers.Value.TryGetValue(origin.Options.SourceReferenceResolver?.NormalizePath(tree.FilePath, null) ?? tree.FilePath, out var found)) return true;
-        var span = member.GetLocation().GetLineSpan().Span;
-        return found.Any(n => n > span.Start.Line && n <= span.End.Line + 1);
-    }
-
-    bool Tells((int, int) at, MemberDeclarationSyntax member, SemanticModel model) => tells.TryGetValue(at, out var known) ? known : tells[at] = TellsItsLine(member, model);
-
-    /// <summary>
-    /// 이 멤버에 [CallerLineNumber]인 매개변수를 비워 둔 부름이 있는지. 컴파일러가 푼 부름의 인자에서 본다. 열거와 정리와 컬렉션 식이 부르는 메서드, 적지 않은 기반 생성자의 인자는 공개 API에 나오지 않으므로 있는 것으로 본다.
-    /// </summary>
-    static bool TellsItsLine(MemberDeclarationSyntax member, SemanticModel model)
-    {
-        if (member is ConstructorDeclarationSyntax { Initializer: null } || member.DescendantNodes().Any(static n => n is CommonForEachStatementSyntax or UsingStatementSyntax or CollectionExpressionSyntax or LocalDeclarationStatementSyntax { UsingKeyword.RawKind: not 0 })) return true;
-        foreach (var body in member.DescendantNodesAndSelf(static n => !IsBody(n)).Where(IsBody))
-            if (Passes(model.GetOperation(body))) return true;
-        return false;
-
-        static bool IsBody(SyntaxNode node) => node is BlockSyntax or ArrowExpressionClauseSyntax or EqualsValueClauseSyntax;
-    }
-
-    /// <summary>푼 식 안에 줄 번호를 컴파일러가 채우는 인자가 있는지. 풀지 못했으면 있는 것으로 본다.</summary>
-    static bool Passes(IOperation? operation) => operation is null || operation.DescendantsAndSelf().Any(static o => o is IInvalidOperation or IArgumentOperation { ArgumentKind: not ArgumentKind.Explicit, Parameter: null }
-        || (o is IArgumentOperation { ArgumentKind: ArgumentKind.DefaultValue, Parameter: { } given } && IsLine(given)));
-
-    static bool IsLine(IParameterSymbol parameter) => parameter.GetAttributes().Any(static a => a.AttributeClass?.Name == "CallerLineNumberAttribute");
-
-    /// <summary>적지 않은 생성자나 형식의 머리에 적은 생성자가 기반 생성자에 줄 번호를 넘기는지. 그 상수는 형식의 줄을 따라 바뀐다.</summary>
-    static bool Announces(TypeDeclarationSyntax type, SemanticModel model) =>
-        type.BaseList is { } bases && model.GetDeclaredSymbol(type) is INamedTypeSymbol { BaseType: { SpecialType: not SpecialType.System_Object } above }
-        && (above.InstanceConstructors.Any(static c => c.Parameters.Any(IsLine)) || bases.Types.OfType<PrimaryConstructorBaseTypeSyntax>().Any(b => Passes(model.GetOperation(b))));
-
-    static (int, int, int) Place(TypeDeclarationSyntax type)
-    {
-        return (Line(type.SpanStart), Line(type.Identifier.SpanStart), Line(type.BaseList?.Span.End ?? type.Identifier.SpanStart));
-
-        int Line(int at) => type.SyntaxTree.GetLineSpan(new(at, 0)).StartLinePosition.Line;
-    }
-
-    static List<TypeDeclarationSyntax> Types(SyntaxTree tree) => [.. tree.GetRoot().DescendantNodes(static n => n is CompilationUnitSyntax or BaseNamespaceDeclarationSyntax or TypeDeclarationSyntax).OfType<TypeDeclarationSyntax>()];
-
-    /// <summary>
-    /// 소스 파일마다, 메서드의 IL에 적힌 상수 가운데 그 메서드의 줄 번호(1부터)와 같은 것. [CallerLineNumber]의 값은 모두 여기에 든다. 우연히 같은 수도 들므로 <see cref="TellsItsLine"/>이 다시 본다.
-    /// </summary>
-    Dictionary<string, HashSet<int>> Numbers()
-    {
-        Dictionary<string, HashSet<int>> found = new(StringComparer.Ordinal);
-        Dictionary<DocumentHandle, (int Low, int High)> spans = [];
-        foreach (var handle in symbols.MethodDebugInformation)
-        {
-            var information = symbols.GetMethodDebugInformation(handle);
-            if (information.SequencePointsBlob.IsNil) continue;
-            spans.Clear();
-            foreach (var point in information.GetSequencePoints())
-                if (!point.IsHidden) spans[point.Document] = spans.TryGetValue(point.Document, out var span) ? (Math.Min(span.Low, point.StartLine), Math.Max(span.High, point.EndLine)) : (point.StartLine, point.EndLine);
-            List<double>? constants = null;
-            foreach (var (document, (low, high)) in spans)
-            {
-                var name = symbols.GetString(symbols.GetDocument(document).Name);
-                if (!found.TryGetValue(name, out var lines)) found[name] = lines = [];
-                constants ??= Bodies.Constants(image.GetMethodBody(metadata.GetMethodDefinition(handle.ToDefinitionHandle()).RelativeVirtualAddress).GetILReader());
-                lines.UnionWith(constants.Where(n => n >= low && n <= high).Select(static n => (int)n));
-            }
-        }
-
-        return found;
-    }
-
-    /// <summary>만든 파일에서 가로챌 자리를 적은 줄인지. 컴파일러만 보는 값이라 이미 실린 코드의 뜻에 닿지 않는다.</summary>
-    public static bool IsPlace(ReadOnlySpan<char> line) =>
-        line.StartsWith("        [global::System.Runtime.CompilerServices.InterceptsLocation(", StringComparison.Ordinal) || line.StartsWith("        [@InterceptsLocation(", StringComparison.Ordinal);
-
-    /// <summary>
-    /// 생성기가 쓴 두 글이 코드 해시, 빌드 표지, 가로챌 자리만 다른가. 줄마다 본다. 생성기는 이것들을 저마다 한 줄에 적고, 문자열 안의 줄바꿈은 이스케이프한다.
-    /// 해시와 표지는 모듈 초기화가 엔진에 등록하는 값이라, 델타를 얹어도 등록은 옛것으로 남는다(이미 돌았다). 가로챌 자리는 컴파일러만 본다. 테스트 메서드의 본문에는 어느 것도 들지 않는다.
-    /// </summary>
-    static bool Registers(string before, string after)
-    {
-        var one = before.AsSpan().EnumerateLines();
-        var two = after.AsSpan().EnumerateLines();
-        while (true)
-        {
-            var (more, other) = (Next(ref one), Next(ref two));
-            if (more != other) return false;
-            if (!more) return true;
-            if (one.Current.SequenceEqual(two.Current)) continue;
-            var same = one.Current.CommonPrefixLength(two.Current);
-            // 다른 곳이 시작하기 전에 어느 줄인지와 property의 ID가 이미 나와 있어야 한다.
-            if (one.Current.StartsWith("[assembly: global::System.Reflection.AssemblyMetadata(\"Proofmark.Propositions\", \"", StringComparison.Ordinal)) continue;
-            if (one.Current.StartsWith("            global::Proofmark.PropertyRegistry.Register(typeof(Propositions).Assembly, \"", StringComparison.Ordinal) && one.Current[..same].Count("\", \"") == 1) continue;
-            if (one.Current.StartsWith("            global::Proofmark.PropertyRegistry.Loaded(typeof(Propositions).Assembly, \"", StringComparison.Ordinal) && same > 70) continue;
-            return false;
-        }
-
-        // 자리를 적은 줄은 건너뛴다. 어느 property의 자리인지는 바로 다음 줄들이 말하고, 그 줄들은 견준다.
-        static bool Next(ref System.Text.SpanLineEnumerator lines)
-        {
-            while (lines.MoveNext()) if (!IsPlace(lines.Current)) return true;
-            return false;
-        }
-    }
-
-    /// <summary>전처리 지시문의 글. 지시문은 트리비아라 구문의 비교에 나타나지 않는데, #line은 [CallerLineNumber]의 값을, #nullable과 #pragma는 진단을 바꾼다.</summary>
-    static IEnumerable<string> Directives(SyntaxTree tree)
-    {
-        for (var directive = tree.GetRoot() is { ContainsDirectives: true } root ? ((CSharpSyntaxNode)root).GetFirstDirective() : null; directive is not null; directive = directive.GetNextDirective())
-            yield return directive.ToString();
-    }
-
-    /// <summary>
-    /// 본문이 쓰는, 자기 형식의 기본 생성자 매개변수. 쓰면 형식에 필드가 생기고 생성자가 그것을 채운다. 이름이 같은 지역 변수가 가리던 것이 드러날 수 있어 심벌로 본다.
-    /// </summary>
-    static HashSet<string> Captured(MemberDeclarationSyntax member, SemanticModel model)
-    {
-        HashSet<string> captured = [];
-        if (member.Parent is not TypeDeclarationSyntax type || model.GetDeclaredSymbol(type) is not INamedTypeSymbol symbol) return captured;
-        HashSet<string> parameters = [.. symbol.DeclaringSyntaxReferences.Select(static r => r.GetSyntax()).OfType<TypeDeclarationSyntax>().SelectMany(static t => t.ParameterList?.Parameters.Select(static p => p.Identifier.ValueText) ?? [])];
-        if (parameters.Count == 0) return captured;
-        foreach (var name in member.DescendantNodes().OfType<IdentifierNameSyntax>())
-            if (parameters.Contains(name.Identifier.ValueText) && !captured.Contains(name.Identifier.ValueText) && model.GetSymbolInfo(name).Symbol is IParameterSymbol { ContainingSymbol: IMethodSymbol { MethodKind: MethodKind.Constructor } }
-                && !name.Ancestors().OfType<InvocationExpressionSyntax>().Any(static call => call.Expression is IdentifierNameSyntax { Identifier.ValueText: "nameof" }))
-                captured.Add(name.Identifier.ValueText);
-        return captured;
-    }
-
-    /// <summary>적힌 줄과, #line이 말하는 줄. 앞에 있는 #line만 옮겨도 [CallerLineNumber]의 값이 달라진다.</summary>
-    static LinePositions Lines(SyntaxNode node)
-    {
-        var location = node.GetLocation();
-        var (span, shown) = (location.GetLineSpan().Span, location.GetMappedLineSpan());
-        return new(span.Start.Line, span.Start.Character, span.End.Line, span.End.Character, shown.Path, shown.StartLinePosition.Line);
-    }
-
-    readonly record struct LinePositions(int Line, int Character, int EndLine, int EndCharacter, string Path, int Shown);
-
-    static List<MemberDeclarationSyntax> Members(SyntaxTree tree) =>
-        [.. tree.GetRoot().DescendantNodes(static n => n is CompilationUnitSyntax or BaseNamespaceDeclarationSyntax or TypeDeclarationSyntax).OfType<MemberDeclarationSyntax>().Where(static m => m is not (BaseNamespaceDeclarationSyntax or TypeDeclarationSyntax))];
-
-    static string? Update(MemberDeclarationSyntax one, MemberDeclarationSyntax two, SemanticModel before, SemanticModel after, bool same, List<SemanticEdit> edits)
-    {
-        switch (one, two)
-        {
-            case (BaseMethodDeclarationSyntax { Body: null, ExpressionBody: null }, BaseMethodDeclarationSyntax):
-                return null;
-            case (BaseMethodDeclarationSyntax a, BaseMethodDeclarationSyntax b):
-                if (before.GetDeclaredSymbol(a) is not IMethodSymbol x || after.GetDeclaredSymbol(b) is not IMethodSymbol y) return "no symbol for " + one.Kind();
-                if (x.MethodKind == MethodKind.StaticConstructor && !same) return "a static constructor changed";
-                if (!same && x.GetAttributes().Any(static t => t.AttributeClass is { Name: "ModuleInitializerAttribute" })) return "a module initializer changed";
-                return Add(x, y, edits);
-            case (BasePropertyDeclarationSyntax a, BasePropertyDeclarationSyntax b):
-                if (a is PropertyDeclarationSyntax { Initializer: not null }) return same ? Constructors(a, b, before, after, edits) : "an initializer changed";
-                if (before.GetDeclaredSymbol(a) is not { } p || after.GetDeclaredSymbol(b) is not { } q) return "no symbol for " + one.Kind();
-                if (HasField(p) != HasField(q)) return "an accessor started or stopped using the field keyword";
-                return Accessors(p).Zip(Accessors(q)).Select(pair => Add(pair.First, pair.Second, edits)).FirstOrDefault(why => why is not null);
-            case (BaseFieldDeclarationSyntax a, BaseFieldDeclarationSyntax b):
-                if (!same) return "an initializer changed";
-                return a.Declaration.Variables.Any(static v => v.Initializer is not null) && !a.Modifiers.Any(SyntaxKind.ConstKeyword) ? Constructors(a, b, before, after, edits) : null;
-            case (EnumMemberDeclarationSyntax or DelegateDeclarationSyntax or EnumDeclarationSyntax, _):
-                return null;
-            default:
-                return "a changed " + one.Kind();
-        }
-    }
-
-    static IEnumerable<IMethodSymbol> Accessors(ISymbol symbol) => symbol switch
-    {
-        IPropertySymbol p => ((IMethodSymbol?[])[p.GetMethod, p.SetMethod]).OfType<IMethodSymbol>(),
-        IEventSymbol e => ((IMethodSymbol?[])[e.AddMethod, e.RemoveMethod]).OfType<IMethodSymbol>(),
-        _ => [],
+        "MSBuild" => !member.Contains("Registry", StringComparison.OrdinalIgnoreCase),
+        "System.IO.Path" => member is not ("GetTempPath" or "GetTempFileName" or "GetRandomFileName" or "Exists"),
+        "System.String" or "System.Math" or "System.Version" or "System.Convert" or "System.Text.RegularExpressions.Regex" or "System.StringComparison" => true,
+        _ => false,
     };
 
-    /// <summary>속성의 뒤에 컴파일러가 지은 필드가 있는지.</summary>
-    static bool HasField(ISymbol member) => member.ContainingType.GetMembers().OfType<IFieldSymbol>().Any(f => SymbolEqualityComparer.Default.Equals(f.AssociatedSymbol, member));
+    [GeneratedRegex(@"\[(?<type>[A-Za-z][\w.]*)\]::(?<member>\w+)")]
+    private static partial Regex Functions();
 
-    /// <summary>초기화 식의 줄이 옮겨지면 그 코드가 들어간 생성자를 다시 컴파일한다.</summary>
-    static string? Constructors(MemberDeclarationSyntax one, MemberDeclarationSyntax two, SemanticModel before, SemanticModel after, List<SemanticEdit> edits)
+    [GeneratedRegex("""\b(?:Include|Exclude|Remove|Update|Project)\s*=\s*"(?<value>[^"]*[*?][^"]*)"|\b(?:Include|Exclude|Remove|Update|Project)\s*=\s*'(?<value>[^']*[*?][^']*)'""")]
+    private static partial Regex Patterns();
+
+    [GeneratedRegex("""Exists\(\s*'(?<value>[^']+)'\s*\)""", RegexOptions.IgnoreCase)]
+    private static partial Regex Conditions();
+
+    [GeneratedRegex("""(?:GetPathOfFileAbove|GetDirectoryNameOfFileAbove)\(\s*(?<arguments>[^)]*)\)""")]
+    private static partial Regex Above();
+
+    void Collect(AppFolder app, KeptApp kept, Inputs log)
     {
-        if (before.GetDeclaredSymbol((TypeDeclarationSyntax)one.Parent!) is not INamedTypeSymbol x || after.GetDeclaredSymbol((TypeDeclarationSyntax)two.Parent!) is not INamedTypeSymbol y) return "no symbol for a type";
-        var isStatic = one.Modifiers.Any(SyntaxKind.StaticKeyword);
-        return (isStatic ? x.StaticConstructors.Zip(y.StaticConstructors) : x.InstanceConstructors.Zip(y.InstanceConstructors)).Select(pair => Add(pair.First, pair.Second, edits)).FirstOrDefault(why => why is not null);
+        HashSet<string> compiled = new(kept.Nodes.SelectMany(n => n.Project.Sources).Select(Path.GetFullPath), names);
+        HashSet<string> others = new(log.Files.Where(f => f.Kind is not ("Compile" or "None")).Select(f => f.Path), names);
+        others.UnionWith(log.Files.Where(f => f.Kind == "None").Select(f => f.Path));
+        others.UnionWith(log.Imported);
+        others.UnionWith(log.Compiled.Keys);
+        others.UnionWith(log.Taken.Where(t => !compiled.Contains(t.Key) || t.Value.Any(task => !NamesOnly.Contains(task))).Select(t => t.Key));
+        foreach (var node in kept.Nodes)
+        {
+            others.UnionWith(node.Project.Inputs.Where(File.Exists));
+            foreach (var (path, _) in node.Project.Outputs(node.Output)) others.Add(path);
+            // 출력 폴더의 파일은 테스트가 돌 때 읽는다. 없어지거나 바뀌면 빌드가 다시 놓아야 한다. 더해진 것은 테스트가 쓴 것일 수 있어 보지 않는다.
+            others.UnionWith(Directory.GetFiles(Path.GetDirectoryName(node.Built.Target)!, "*", SearchOption.AllDirectories));
+        }
+
+        // 컴파일러만 읽는 것은 고치면 다시 컴파일하면 된다. 빌드가 만든 소스(obj)는 빌드만 다시 만들 수 있다.
+        foreach (var file in compiled)
+            if (others.Contains(file) || Inputs.Kind(app, file) == "obj") fixedFiles.Add(file);
+            else sources.Add(file);
+        if (sources.Count == 0) Refusal ??= "every source is also read by something else: " + string.Join(", ", log.Taken.Where(t => compiled.Contains(t.Key)).SelectMany(static t => t.Value).Concat(log.Files.Where(f => compiled.Contains(f.Path)).Select(static f => "item " + f.Kind)).Distinct());
+        fixedFiles.UnionWith(others.Where(File.Exists).Select(Path.GetFullPath));
+        fixedFiles.ExceptWith(sources);
+        installed.UnionWith(fixedFiles.Where(f => Inputs.Kind(app, f) is "sdk" or "dotnet" or "package"));
+
+        foreach (var project in kept.Nodes.Select(n => n.Built.Folder).Distinct(names)) Tree(project);
+        foreach (var folder in kept.Nodes.Select(n => n.Built.Folder).Concat(sources.Select(s => Path.GetDirectoryName(s)!)).Append(Path.GetDirectoryName(app.TestProject)!).Distinct(names).ToList())
+            for (var up = folder; up is not null; up = Path.GetDirectoryName(up))
+                foreach (var name in Special) Expect(Path.Combine(up, name));
+        foreach (var node in kept.Nodes)
+        {
+            // 중간 폴더에서는 <프로젝트>.*.props와 .targets를 찾아 가져온다.
+            var between = Path.Combine(node.Built.Folder, "obj");
+            if (Directory.Exists(between)) List(between);
+            foreach (var assets in (string[])["project.assets.json", "project.nuget.cache"]) Expect(Path.Combine(between, assets));
+            Expect(Path.Combine(node.Built.Folder, "packages.lock.json"));
+        }
+
+        foreach (var file in log.Absent) Expect(file);
+        foreach (var file in Own(app, log)) Read(file, [.. kept.Nodes.Select(n => n.Built.Folder)]);
+        foreach (var folder in kept.Nodes.Select(n => n.Built.Folder).Distinct(names)) Git(folder);
+        foreach (var file in (string[])["global.json"]) Expect(Path.Combine(app.Work, file));
+        if (Directory.GetParent(Sdk.Folder) is { } sdks) List(sdks.FullName);
     }
 
-    static string? Add(IMethodSymbol one, IMethodSymbol two, List<SemanticEdit> edits)
+    /// <summary>사용자가 쓴 프로젝트 파일의 글에서, 기록에 남지 않는 물음을 찾는다: 파일 이름의 무늬, 조건이 묻는 파일, 위 폴더에서 찾는 파일. 뜻을 모르는 값이 있으면 거절한다.</summary>
+    void Read(string file, string[] projects)
     {
-        if (one.ContainingType.IsExtension) return "a member of an extension block changed";
-        // 생성자는 다른 파일에 적힌 초기화 식까지 담는다. 그 파일의 호출을 가로채는 특성을 뺀 컴파일로 내면 가로채이지 않은 채 나갈 수 있다.
-        if (KeptProject.Lean && two.MethodKind is MethodKind.Constructor or MethodKind.StaticConstructor && two.ContainingType.DeclaringSyntaxReferences.Select(static r => r.SyntaxTree).Distinct().Skip(1).Any()) return "a constructor of a type in more than one file changed";
-        // 컴파일러가 본문을 짓는 접근자(자동 속성)는 바뀌지 않는다.
-        if (one is { MethodKind: MethodKind.PropertyGet or MethodKind.PropertySet, DeclaringSyntaxReferences: [var written] } && written.GetSyntax() is AccessorDeclarationSyntax { Body: null, ExpressionBody: null }) return null;
-        // 한 메서드가 두 번 들어가지 않게 한다(초기화 식이 여럿인 형식의 생성자).
-        if (edits.Any(e => SymbolEqualityComparer.Default.Equals(e.OldSymbol, one))) return null;
-        // 옛 노드와의 짝(syntaxMap)을 주지 않는다. 실행 중인 프레임을 이어 갈 일이 없고, 짝이 없어야 지역 변수의 자리가 새로 컴파일한 것과 같다. 람다와 상태 기계는 새로 더해진다.
-        edits.Add(new(SemanticEditKind.Update, one, two));
-        return null;
+        var text = File.ReadAllText(file);
+        var here = Path.GetDirectoryName(file)!;
+        foreach (Match pattern in Patterns().Matches(text))
+            foreach (var one in pattern.Groups["value"].Value.Split(';').Select(v => v.Trim()).Where(v => v.AsSpan().ContainsAny('*', '?')))
+                foreach (var from in Froms(one))
+                    if (Known(from.Value) is { } known)
+                    {
+                        var start = Path.GetFullPath(known[..Start(known)], from.Folder);
+                        if (Directory.Exists(start)) Tree(start, all: true);
+                        else Expect(start);
+                    }
+
+        foreach (Match condition in Conditions().Matches(text))
+            foreach (var from in Froms(condition.Groups["value"].Value))
+                if (Known(from.Value) is { } known) Expect(Path.GetFullPath(known, from.Folder));
+        foreach (Match above in Above().Matches(text))
+        {
+            var given = above.Groups["arguments"].Value.Split(',').Select(a => a.Trim().Trim('\'', '"')).ToArray();
+            var name = above.Value.StartsWith("GetPath", StringComparison.Ordinal) ? given[0] : given[^1];
+            if (name.Contains('$', StringComparison.Ordinal)) Refusal ??= $"{Path.GetFileName(file)} looks above for {name}";
+            for (var up = here; up is not null; up = Path.GetDirectoryName(up)) Expect(Path.Combine(up, name));
+        }
+
+        // 항목과 조건의 상대 경로는 프로젝트의 폴더에서, 가져오기는 그 파일의 폴더에서 푼다. 어느 쪽인지 가르지 않고 모두 본다.
+        IEnumerable<(string Value, string Folder)> Froms(string value) => projects.Append(here).Distinct(names).Select(f => (value.Replace("$(MSBuildThisFileDirectory)", here + "/", StringComparison.OrdinalIgnoreCase).Replace("$(MSBuildProjectDirectory)", f, StringComparison.OrdinalIgnoreCase), f));
+
+        string? Known(string value)
+        {
+            if (!value.AsSpan().ContainsAny('$', '@', '%')) return OperatingSystem.IsWindows() ? value : value.Replace('\\', '/');
+            Refusal ??= $"{Path.GetFileName(file)} asks for {value}";
+            return null;
+        }
+
+        static int Start(string value)
+        {
+            var wild = value.AsSpan().IndexOfAny('*', '?');
+            return value.AsSpan(0, wild).LastIndexOfAny('/', '\\') + 1;
+        }
+    }
+
+    /// <summary>
+    /// 버전에 적는 커밋, PDB에 적는 저장소 주소, PDB에 심는 소스(git이 무시하는 것)는 .git에서 온다(Microsoft.Build.Tasks.Git). 그 작업이 읽는 파일을 본다.
+    /// 커밋은 HEAD, 그것이 가리키는 ref, packed-refs나 reftable에, 무시하는 규칙은 폴더마다의 .gitignore(<see cref="Special"/>), info/exclude, 설정의 core.excludesFile에 있다. 서브모듈은 저마다 저장소다.
+    /// </summary>
+    void Git(string folder)
+    {
+        for (var up = folder; up is not null; up = Path.GetDirectoryName(up))
+        {
+            var at = Path.Combine(up, ".git");
+            if (File.Exists(at))
+            {
+                Expect(at);
+                at = Path.GetFullPath(File.ReadAllText(at).Split(':', 2)[1].Trim(), up);
+            }
+            else if (!Directory.Exists(at)) continue;
+            var common = Path.Combine(at, "commondir");
+            Expect(common);
+            var shared = File.Exists(common) ? Path.GetFullPath(File.ReadAllText(common).Trim(), at) : at;
+            // ref가 다른 ref를 가리킬 수도 있다.
+            Queue<string> heads = new(["HEAD"]);
+            HashSet<string> followed = new(StringComparer.Ordinal);
+            while (heads.TryDequeue(out var head))
+                if (followed.Add(head))
+                    foreach (var root in (string[])[at, shared])
+                    {
+                        var file = Path.Combine(root, head.Replace('/', Path.DirectorySeparatorChar));
+                        Expect(file);
+                        if (File.Exists(file) && File.ReadAllText(file).Trim() is var text && text.StartsWith("ref: ", StringComparison.Ordinal)) heads.Enqueue(text[5..].Trim());
+                    }
+
+            foreach (var name in (string[])["packed-refs", Path.Combine("reftable", "tables.list"), Path.Combine("info", "exclude")])
+                foreach (var root in (string[])[at, shared]) Expect(Path.Combine(root, name));
+            foreach (var root in (string[])[at, shared])
+                foreach (var name in (string[])["config", "config.worktree"]) Config(Path.Combine(root, name));
+            var modules = Path.Combine(up, ".gitmodules");
+            if (File.Exists(modules))
+                foreach (Match module in Paths().Matches(File.ReadAllText(modules)))
+                    if (Path.GetFullPath(module.Groups["path"].Value.Trim('"'), up) is var inner && inner != folder && Path.Exists(Path.Combine(inner, ".git"))) Git(inner);
+            break;
+        }
+
+        // 설정은 컴퓨터의 것과 사용자의 것도 읽는다. git이 놓인 폴더는 PATH에서 찾는다.
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var own = environment.GetValueOrDefault("XDG_CONFIG_HOME") is { Length: > 0 } given ? given : Path.Combine(home, ".config");
+        foreach (var file in (string[])[Path.Combine(home, ".gitconfig"), Path.Combine(own, "git", "config")]) Config(file);
+        Expect(Path.Combine(own, "git", "ignore"));
+        if (!OperatingSystem.IsWindows())
+        {
+            Config("/etc/gitconfig");
+            return;
+        }
+
+        if (environment.GetValueOrDefault("PROGRAMDATA") is { Length: > 0 } data) Config(Path.Combine(data, "Git", "config"));
+        foreach (var place in (environment.GetValueOrDefault("PATH") ?? "").Split(Path.PathSeparator).Where(static p => p.Length > 0 && (File.Exists(Path.Combine(p, "git.exe")) || File.Exists(Path.Combine(p, "git.cmd")))))
+            if (Path.GetDirectoryName(place.TrimEnd('\\', '/')) is { } install)
+                foreach (var etc in (string[])["etc", "mingw64\\etc", "..\\etc", "..\\mingw64\\etc"]) Config(Path.GetFullPath(Path.Combine(install, etc, "gitconfig")));
+    }
+
+    /// <summary>git의 설정 파일 하나와, 그것이 이름을 대는 파일(다른 설정, 무시하는 규칙). 조건이 붙은 것도 모두 본다.</summary>
+    void Config(string file)
+    {
+        file = Path.GetFullPath(file);
+        Expect(file);
+        if (!File.Exists(file) || !configs.Add(file)) return;
+        foreach (Match named in Files().Matches(File.ReadAllText(file)))
+        {
+            var value = named.Groups["path"].Value.Trim().Trim('"').Replace("\\\\", "\\", StringComparison.Ordinal);
+            if (value.Length == 0) continue;
+            var path = Path.GetFullPath(value.StartsWith("~/", StringComparison.Ordinal) ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), value[2..]) : value, Path.GetDirectoryName(file)!);
+            if (named.Groups["name"].Value.Equals("path", StringComparison.OrdinalIgnoreCase)) Config(path);
+            else Expect(path);
+        }
+    }
+
+    readonly HashSet<string> configs = [];
+
+    [GeneratedRegex(@"^\s*path\s*=\s*(?<path>[^\r\n]+?)\s*$", RegexOptions.Multiline | RegexOptions.IgnoreCase)]
+    private static partial Regex Paths();
+
+    [GeneratedRegex(@"^\s*(?<name>path|excludesfile)\s*=\s*(?<path>[^\r\n]+?)\s*$", RegexOptions.Multiline | RegexOptions.IgnoreCase)]
+    private static partial Regex Files();
+
+    /// <summary>파일이면 내용을 보고, 없으면 생기는지를 본다. 없는 것은 가장 가까운 있는 폴더에 그다음 이름이 생기는지로 안다.</summary>
+    void Expect(string path)
+    {
+        path = Path.GetFullPath(path);
+        if (File.Exists(path))
+        {
+            if (!sources.Contains(path)) fixedFiles.Add(path);
+            return;
+        }
+
+        if (Directory.Exists(path)) return;
+        var folder = Existing(path);
+        var name = Path.GetRelativePath(folder, path).Split(Path.DirectorySeparatorChar)[0];
+        Of(folder).Missing.Add(name);
+    }
+
+    static string Existing(string path)
+    {
+        while (!Directory.Exists(path)) path = Path.GetDirectoryName(path)!;
+        return path;
+    }
+
+    Listed Of(string folder) => folders.TryGetValue(folder, out var listed) ? listed : folders[folder] = new(new(names), null);
+
+    void List(string folder) => folders[folder] = Of(folder) with { Names = Entries(folder) };
+
+    /// <summary>폴더와 그 아래의 모든 폴더에서 이름을 본다. bin과 obj, 점으로 시작하는 폴더 안은 프로젝트의 기본 무늬에서 빠진다. 사용자가 적은 무늬(<paramref name="all"/>)에는 그런 예외가 없다.</summary>
+    void Tree(string folder, bool all = false)
+    {
+        List(folder);
+        // 제 위의 폴더를 가리키는 링크로 들어가면 끝나지 않는다.
+        if (new DirectoryInfo(folder) is { LinkTarget: not null } link && link.ResolveLinkTarget(returnFinalTarget: true) is { } target && (Path.GetFullPath(folder) + Path.DirectorySeparatorChar).StartsWith(target.FullName.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase))
+        {
+            Refusal ??= $"the linked folder {folder} leads back to {target.FullName}";
+            return;
+        }
+
+        foreach (var inner in Directory.GetDirectories(folder))
+            if (Path.GetFileName(inner) is var name && name is not (".git" or ".vs") && (all || !(name is "bin" or "obj" || name.StartsWith('.')))) Tree(inner, all);
+    }
+
+    static string[] Entries(string folder) => [.. new DirectoryInfo(folder).EnumerateFileSystemInfos().Select(e => (e is DirectoryInfo ? "/" : "") + e.Name).Order(StringComparer.Ordinal)];
+
+    /// <summary>지금의 상태를 기준으로 삼는다. 표시를 먼저 쓰고 읽으므로, 표시보다 이른 것은 다음부터 상태만 보아도 된다.</summary>
+    public void Refresh(string work)
+    {
+        var mark = Look.Mark(work);
+        foreach (var folder in folders.Where(f => f.Value.Names is not null).Select(f => f.Key).ToList()) List(folder);
+        paths = [.. sources, .. fixedFiles, .. folders.Keys];
+        known = new Look.Known[paths.Length];
+        var files = sources.Count + fixedFiles.Count;
+        Parallel.For(0, paths.Length, i =>
+        {
+            if (i < files) known[i] = Look.Read(paths[i], mark).Known;
+            else known[i] = new(Look.Of(paths[i]), default, Look.Of(paths[i]) is var state && Math.Max(state.Written, state.Changed) < mark);
+        });
+    }
+
+    // ---- 고칠 때마다 ----
+
+    /// <summary>바뀐 것을 본다. <paramref name="trust"/>면 설치된 파일(SDK와 패키지)은 묻지 않는다.</summary>
+    public Answer Ask(Dictionary<string, string> environment, string[] arguments, bool trust = false)
+    {
+        if (Refusal is { } refusal) return new(refusal, []);
+        if (!arguments.SequenceEqual(this.arguments)) return new("the arguments of the command are different", []);
+        foreach (var (name, value) in environment)
+            if (!Shell.Contains(name) && this.environment.GetValueOrDefault(name) != value) return new($"the environment variable {name} is different", []);
+        if (this.environment.Keys.FirstOrDefault(k => !Shell.Contains(k) && !environment.ContainsKey(k)) is { } unset) return new($"the environment variable {unset} is not set", []);
+
+        var states = new Look.State[paths.Length];
+        Parallel.For(0, paths.Length, i => states[i] = trust && installed.Contains(paths[i]) ? known[i].State : Look.Of(paths[i]));
+        List<(int At, Look.Known Now, byte[] Bytes)> changed = [];
+        var files = sources.Count + fixedFiles.Count;
+        for (var i = 0; i < paths.Length; i++)
+        {
+            if (states[i] == known[i].State && (known[i].Settled || trust && installed.Contains(paths[i]))) continue;
+            if (i >= files)
+            {
+                if (Moved(paths[i]) is { } moved) return new(moved, []);
+                continue;
+            }
+
+            var (now, bytes) = Look.Read(paths[i]);
+            if (bytes is null) return new(paths[i] + " is gone", []);
+            if (now.Content == known[i].Content) continue;
+            if (i >= sources.Count) return new(paths[i] + " changed", []);
+            changed.Add((i, now, bytes));
+        }
+
+        foreach (var (at, now, _) in changed) known[at] = now;
+        return new(null, [.. changed.Select(c => (paths[c.At], c.Bytes))]);
+    }
+
+    /// <summary>답을 낸 뒤에 부른다. 아직 믿지 않는 것의 상태와 내용을 다시 읽는다. 내용이 그대로이고 때가 표시보다 앞이면 다음부터는 상태만 본다.</summary>
+    public int Settle(string work)
+    {
+        List<int> left = [.. Enumerable.Range(0, known.Length).Where(i => !known[i].Settled)];
+        if (left.Count == 0) return 0;
+        var mark = Look.Mark(work);
+        var files = sources.Count + fixedFiles.Count;
+        foreach (var i in left)
+        {
+            var (state, now) = (Look.Of(paths[i]), i < files ? Look.Read(paths[i], mark).Known : default);
+            if (i < files) { if (now.Content == known[i].Content) known[i] = now; }
+            else if (Moved(paths[i]) is null) known[i] = new(state, default, Math.Max(state.Written, state.Changed) < mark);
+        }
+
+        return known.Count(static k => !k.Settled);
+    }
+
+    /// <summary>셸이 부를 때마다 바꾸고 빌드는 읽지 않는 변수.</summary>
+    static readonly HashSet<string> Shell = new(StringComparer.OrdinalIgnoreCase) { "_", "SHLVL", "PWD", "OLDPWD" };
+
+    string? Moved(string folder)
+    {
+        var (missing, before) = folders[folder];
+        if (!Directory.Exists(folder)) return folder + " is gone";
+        foreach (var name in missing)
+            if (Path.Exists(Path.Combine(folder, name))) return $"{Path.Combine(folder, name)} appeared";
+        if (before is null) return null;
+        var now = Entries(folder);
+        return now.Except(before).FirstOrDefault() is { } more ? $"{more} appeared in {folder}" : before.Except(now).FirstOrDefault() is { } less ? $"{less} is gone from {folder}" : null;
+    }
+}
+
+=====FILE server/edit/Inputs.cs
+using System.Globalization;
+using Microsoft.Build.Framework;
+using Microsoft.Build.Logging;
+
+namespace EditTry;
+
+/// <summary>
+/// 빌드 하나가 무엇을 읽었는지 MSBuild의 기록(binlog)에서 모은다. 기록은 사용자의 SDK에 든 MSBuild가 쓰고 읽으므로 형식의 판이 어긋나지 않고, 사용자의 빌드에 우리 DLL을 싣지 않는다.
+/// </summary>
+sealed partial class Inputs
+{
+    /// <summary>가져온 프로젝트 파일(csproj, props, targets).</summary>
+    public SortedSet<string> Imported { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>조건이나 없는 파일 때문에 가져오지 않은 것. 생기면 빌드가 달라질 수 있다.</summary>
+    public SortedSet<string> NotImported { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public SortedSet<string> Variables { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>돈 타깃과 그것이 적힌 파일.</summary>
+    public SortedSet<(string File, string Target)> Targets { get; } = [];
+
+    /// <summary>돈 작업과 그것을 부른 파일.</summary>
+    public SortedSet<(string File, string Task)> Tasks { get; } = [];
+
+    /// <summary>평가된 항목이 가리키는 파일과 그 종류. 출력에 복사하지 않는 None은 빌드가 내용을 읽지 않으므로 뺀다.</summary>
+    public HashSet<(string Kind, string Path)> Files { get; } = [];
+
+    /// <summary>작업이 입력으로 받은 파일마다 그 작업의 이름. 경로가 아닌 값도 섞여 있어, 있는 파일만 뜻이 있다.</summary>
+    public Dictionary<string, HashSet<string>> Taken { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>조건 때문에 가져오지 않은 프로젝트의 조건이 물은, 없던 파일.</summary>
+    public HashSet<string> Absent { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>프로젝트 파일마다 컴파일러가 돈 횟수. 대상이 여럿이면 두 번 넘게 돈다.</summary>
+    public Dictionary<string, int> Compiled { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    readonly Dictionary<int, string> folders = [];
+    readonly Dictionary<(int Project, int Task), string> running = [];
+
+    /// <summary>평가된 항목의 종류마다 수.</summary>
+    public SortedDictionary<string, int> Items { get; } = new(StringComparer.Ordinal);
+
+    public SortedDictionary<string, int> Events { get; } = new(StringComparer.Ordinal);
+
+    public static Inputs Read(string log)
+    {
+        Inputs inputs = new();
+        BinaryLogReplayEventSource source = new();
+        source.AnyEventRaised += (_, e) => { inputs.Take(e); inputs.Gather(e); };
+        source.Replay(log);
+        return inputs;
+    }
+
+    void Take(BuildEventArgs e)
+    {
+        var name = e.GetType().Name;
+        Events[name] = Events.GetValueOrDefault(name) + 1;
+        switch (e)
+        {
+            case ProjectImportedEventArgs { ImportIgnored: false, ImportedProjectFile: { } file }: Imported.Add(file); break;
+            case ProjectImportedEventArgs ignored: NotImported.Add($"{ignored.UnexpandedProject} | {ignored.ImportedProjectFile} | {ignored.Message}"); break;
+            case EnvironmentVariableReadEventArgs read: Variables.Add(read.EnvironmentVariableName); break;
+            case TargetStartedEventArgs target: Targets.Add((target.TargetFile, target.TargetName)); break;
+            case TaskStartedEventArgs task: Tasks.Add((task.TaskFile, task.TaskName)); break;
+            case ProjectEvaluationFinishedEventArgs { Items: { } items }:
+                foreach (System.Collections.DictionaryEntry item in items) Items[(string)item.Key] = Items.GetValueOrDefault((string)item.Key) + 1;
+                break;
+        }
+    }
+
+    void Gather(BuildEventArgs e)
+    {
+        switch (e)
+        {
+            case ProjectStartedEventArgs { ProjectFile: { } project, BuildEventContext: { } at }:
+                folders[at.ProjectContextId] = Path.GetDirectoryName(project)!;
+                break;
+            case TaskStartedEventArgs { BuildEventContext: { } at } task:
+                // 컴파일러의 인자를 적어 두는 우리 타깃도 소스를 받지만 읽지는 않는다. 사용자의 빌드에는 없는 작업이므로 컴파일러의 것으로 센다.
+                running[(at.ProjectContextId, at.TaskId)] = Path.GetFileName(task.TaskFile) == "capture.targets" ? "Csc" : task.TaskName;
+                if (task.TaskName is "Csc" or "Vbc" or "Fsc") Compiled[task.ProjectFile] = Compiled.GetValueOrDefault(task.ProjectFile) + 1;
+                break;
+            case TaskParameterEventArgs { Kind: TaskParameterMessageKind.TaskInput, Items: { } items, BuildEventContext: { } at } when folders.TryGetValue(at.ProjectContextId, out var folder):
+                foreach (var item in items) Add((item as ITaskItem)?.ItemSpec ?? item as string, folder, running.GetValueOrDefault((at.ProjectContextId, at.TaskId), "?"));
+                break;
+            case ProjectImportedEventArgs { ImportIgnored: true, Message: { } message, ProjectFile: var from }:
+                // 조건 안의 Exists가 물은 경로는 값을 채운 뒤쪽 글("was evaluated as")에 있다.
+                if (message.Split(" was evaluated as ") is [_, var filled])
+                    foreach (System.Text.RegularExpressions.Match asked in Asked().Matches(filled))
+                        if (Full(asked.Groups[1].Value, Path.GetDirectoryName(from)!) is { } path && !Path.Exists(path)) Absent.Add(path);
+                break;
+            case ProjectEvaluationFinishedEventArgs { Items: { } items, ProjectFile: { } project }:
+                foreach (System.Collections.DictionaryEntry entry in items)
+                {
+                    if (entry is not { Key: string kind, Value: ITaskItem item }) continue;
+                    if (kind == "None" && item.GetMetadata("CopyToOutputDirectory") is "" or "Never") continue;
+                    if (Full(item.ItemSpec, Path.GetDirectoryName(project)!) is { } path && File.Exists(path)) Files.Add((kind, path));
+                    if (item.GetMetadata("HintPath") is { Length: > 0 } hint && Full(hint, Path.GetDirectoryName(project)!) is { } hinted && File.Exists(hinted)) Files.Add((kind, hinted));
+                }
+
+                break;
+        }
+
+        void Add(string? value, string folder, string task)
+        {
+            if (Full(value, folder) is not { } path || !File.Exists(path)) return;
+            if (!Taken.TryGetValue(path, out var tasks)) Taken[path] = tasks = [];
+            tasks.Add(task);
+        }
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"Exists\(\s*'([^']+)'\s*\)", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex Asked();
+
+    /// <summary>값이 경로일 수 있으면 온전한 경로, 아니면 null.</summary>
+    static string? Full(string? value, string folder)
+    {
+        if (value is null || value.Length is 0 or > 1000 || value.AsSpan().IndexOfAny("\n;*?<>|\"") >= 0) return null;
+        try { return Path.GetFullPath(OperatingSystem.IsWindows() ? value : value.Replace('\\', '/'), folder); }
+        catch (Exception error) when (error is ArgumentException or NotSupportedException or PathTooLongException) { return null; }
+    }
+
+    /// <summary>처음 볼 때 쓰는 목록. 무엇이 기록에 있는지 사람이 읽는다.</summary>
+    public static void Show(AppFolder app)
+    {
+        var log = Path.Combine(app.Work, "build.binlog");
+        var ran = app.Build("--no-incremental", $"-bl:{log};ProjectImports=None");
+        if (ran.Code != 0) throw new InvalidOperationException(ran.Output);
+        Steps steps = new();
+        var inputs = steps.Do("read the binlog", () => Read(log));
+        Console.WriteLine($"  binlog {new FileInfo(log).Length >> 10}KB, build {ran.Time:F0}ms, read in {steps.Times["read the binlog"]:F0}ms");
+        Console.WriteLine("  events: " + string.Join(", ", inputs.Events.Select(e => $"{e.Key} {e.Value}")));
+        Console.WriteLine("  items: " + string.Join(", ", inputs.Items.Select(e => $"{e.Key} {e.Value}")));
+        Console.WriteLine($"  files of items {inputs.Files.Count}; files taken by tasks {inputs.Taken.Count}; asked for and absent {inputs.Absent.Count}");
+        Console.WriteLine($"  imported {inputs.Imported.Count}:");
+        foreach (var group in inputs.Imported.GroupBy(f => Kind(app, f))) Console.WriteLine($"    {group.Key}: {group.Count()}{(group.Key is "sdk" or "package" ? "" : " " + string.Join(' ', group))}");
+        Console.WriteLine($"  not imported {inputs.NotImported.Count}:");
+        foreach (var file in inputs.NotImported) Console.WriteLine("    " + file);
+        Console.WriteLine($"  variables {inputs.Variables.Count}: {string.Join(' ', inputs.Variables)}");
+        foreach (var group in inputs.Targets.GroupBy(t => Kind(app, t.File))) Console.WriteLine($"  targets of {group.Key}: {group.Count()}{(group.Key == "sdk" ? "" : " " + string.Join(' ', group.Select(t => t.Target)))}");
+        foreach (var group in inputs.Tasks.GroupBy(t => Kind(app, t.File))) Console.WriteLine($"  tasks of {group.Key}: {string.Join(' ', group.Select(t => t.Task).Distinct())}");
+        File.Delete(log);
+    }
+
+    /// <summary>이 파일이 놓인, 복원한 패키지의 폴더(끝에 구분자가 있다). 패키지의 파일이 아니면 null이다.</summary>
+    public static string? PackageFolder(AppFolder app, string file) => Path.GetFullPath(file) is var full ? app.PackageFolders.FirstOrDefault(f => full.StartsWith(f, StringComparison.OrdinalIgnoreCase)) : null;
+
+    /// <summary>파일이 누구의 것인지: SDK, 설치된 dotnet의 나머지, 패키지, 빌드의 중간 폴더, 사용자.</summary>
+    public static string Kind(AppFolder app, string file)
+    {
+        if (file.StartsWith(Sdk.Folder, StringComparison.OrdinalIgnoreCase)) return "sdk";
+        if (file.StartsWith(Path.GetDirectoryName(Path.GetDirectoryName(Sdk.Folder))!, StringComparison.OrdinalIgnoreCase)) return "dotnet";
+        if (PackageFolder(app, file) is not null) return "package";
+        if (file.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return "obj";
+        return file.StartsWith(app.Work, StringComparison.OrdinalIgnoreCase) ? "user" : "elsewhere";
     }
 }
 
@@ -2314,6 +2017,44 @@ sealed class ConfigOptions : AnalyzerConfigOptionsProvider
     }
 }
 
+=====FILE server/edit/Loader.cs
+using System.Collections.Concurrent;
+using System.Reflection;
+using System.Runtime.Loader;
+using Microsoft.CodeAnalysis;
+
+namespace EditTry;
+
+/// <summary>
+/// 생성기와 분석기를 불러오는 곳. csc의 것(AnalyzerAssemblyLoader)처럼 폴더마다 문맥을 나누고, 컴파일러에 든 어셈블리는 컴파일러의 것을 쓴다. 켜 둔 프로그램이 사용자의 파일을 잠그지 않게 바이트로 읽는다.
+/// </summary>
+sealed class Loader : IAnalyzerAssemblyLoader
+{
+    readonly ConcurrentDictionary<string, Folder> folders = new(StringComparer.Ordinal);
+    readonly ConcurrentDictionary<string, ConcurrentDictionary<string, bool>> known = new(StringComparer.OrdinalIgnoreCase);
+
+    public void AddDependencyLocation(string fullPath) => known.GetOrAdd(Path.GetFileNameWithoutExtension(fullPath), _ => new(StringComparer.Ordinal))[fullPath] = true;
+
+    public Assembly LoadFromPath(string fullPath) => folders.GetOrAdd(Path.GetDirectoryName(fullPath)!, folder => new(folder, this)).Read(fullPath);
+
+    sealed class Folder(string folder, Loader loader) : AssemblyLoadContext("EditTry " + folder)
+    {
+        readonly ConcurrentDictionary<string, Lazy<Assembly>> read = new(StringComparer.Ordinal);
+
+        public Assembly Read(string path) => read.GetOrAdd(path, p => new(() => LoadFromStream(new MemoryStream(File.ReadAllBytes(p))))).Value;
+
+        protected override Assembly? Load(AssemblyName name)
+        {
+            if (name.Name is null || File.Exists(Path.Combine(Sdk.Folder, "Roslyn", "bincore", name.Name + ".dll"))) return null;
+            var own = Path.Combine(folder, name.Name + ".dll");
+            if (!loader.known.TryGetValue(name.Name, out var places)) return null;
+            if (places.ContainsKey(own)) return Read(own);
+            var best = places.Keys.Order(StringComparer.Ordinal).MaxBy(p => AssemblyName.GetAssemblyName(p).Version);
+            return best is null ? null : loader.LoadFromPath(best);
+        }
+    }
+}
+
 =====FILE server/edit/Look.cs
 using System.Collections.Concurrent;
 using System.ComponentModel;
@@ -2503,6 +2244,59 @@ static unsafe partial class Look
         }
 
         public void Dispose() => watcher.Dispose();
+    }
+}
+
+=====FILE server/edit/Sdk.cs
+using System.Diagnostics;
+using System.Runtime.Loader;
+
+namespace EditTry;
+
+/// <summary>
+/// 앱을 빌드하는 그 .NET SDK. 컴파일러의 판이 PDB에 적히고 PDB의 해시가 DLL에 적히므로, 바이트까지 같으려면 NuGet의 Roslyn이 아니라 SDK에 든 Roslyn을 불러와야 한다.
+/// </summary>
+static class Sdk
+{
+    public static string Folder { get; private set; } = "";
+
+    public static string Dotnet { get; } = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") is { Length: > 0 } host && File.Exists(host) ? host
+        : Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "dotnet" ? Environment.ProcessPath! : "dotnet";
+
+    /// <summary>이 폴더에서 dotnet이 고르는 SDK를 찾고(global.json), 그 SDK의 Roslyn과 MSBuild를 이름으로 찾을 수 있게 한다.</summary>
+    public static void Use(string folder)
+    {
+        Folder = Environment.GetEnvironmentVariable("EDIT_TRY_SDK") is { Length: > 0 } given ? given : Find(folder);
+        AssemblyLoadContext.Default.Resolving += static (context, name) =>
+            ((string[])[Path.Combine(Folder, "Roslyn", "bincore", name.Name + ".dll"), Path.Combine(Folder, name.Name + ".dll")]).FirstOrDefault(File.Exists) is { } file ? context.LoadFromAssemblyPath(file) : null;
+    }
+
+    static string Find(string folder)
+    {
+        var said = Processes.Run(Dotnet, ["--info"], folder).Output;
+        var line = said.Split('\n').First(l => l.Contains("Base Path:", StringComparison.Ordinal));
+        return line[(line.IndexOf(':') + 1)..].Trim().TrimEnd('/', '\\');
+    }
+}
+
+static class Processes
+{
+    public sealed record Ran(int Code, string Output, double Time);
+
+    /// <summary>프로세스 하나를 띄우고 끝날 때까지 기다린다. 창을 띄우지 않는다. 시간은 띄우기 직전부터 끝날 때까지다.</summary>
+    public static Ran Run(string program, IEnumerable<string> arguments, string folder, params (string Name, string? Value)[] environment)
+    {
+        ProcessStartInfo start = new(program, arguments) { WorkingDirectory = folder, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = System.Text.Encoding.UTF8, StandardErrorEncoding = System.Text.Encoding.UTF8 };
+        foreach (var name in start.Environment.Keys.Where(k => (k.StartsWith("MSBUILD", StringComparison.OrdinalIgnoreCase) && k != "MSBUILDNODEHANDSHAKESALT") || k is "DOTNET_HOST_PATH" or "DOTNET_LAUNCH_PROFILE").ToArray()) start.Environment.Remove(name);
+        start.Environment["DOTNET_CLI_UI_LANGUAGE"] = "en";
+        start.Environment["DOTNET_NOLOGO"] = "1";
+        foreach (var (name, value) in environment) start.Environment[name] = value;
+        var before = Stopwatch.GetTimestamp();
+        using var process = Process.Start(start)!;
+        var error = process.StandardError.ReadToEndAsync();
+        var output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        return new(process.ExitCode, output + error.Result, Stopwatch.GetElapsedTime(before).TotalMilliseconds);
     }
 }
 
@@ -2879,62 +2673,6 @@ internal static class Installed
     }
 }
 
-=====FILE server/Practice.cs
-using System.Runtime.CompilerServices;
-using EditTry;
-using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
-
-namespace Fresh;
-
-/// <summary>
-/// 고칠 일이 없을 때 해 두는 연습의 고침. 뜻이 그대로인 고침을 켜 둔 컴파일의 글에만 넣고, 이어서 되돌린다. 사용자의 파일은 바뀌지 않는다. 둘을 진짜 고침과 똑같이 컴파일하고 얹고 판정하므로, 고친 뒤에 도는 모든
-/// 코드가 데워지고 차이의 차례도 양쪽에서 함께 나아간다. 되돌린 것은 앞의 차이 위에 얹는 것이라 도는 길이 다르다: 둘째 고침부터는 늘 그 길이다. 이렇게 데우는 법은 trial-edit(28e6a8c)의 Warm에서 가져왔다.
-/// </summary>
-internal sealed class Practice
-{
-    /// <summary>프로젝트마다 이만큼의 파일에서만 고른다.</summary>
-    const int Files = 25;
-
-    readonly List<(string Path, byte[] There, byte[] Back)> trials;
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    public Practice(KeptApp kept)
-    {
-        List<List<(string, byte[], byte[])>> all = [];
-        foreach (var node in kept.Nodes)
-        {
-            List<(string, byte[], byte[])> some = [];
-            var sources = node.Project.Sources.Where(static s => !s.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar, StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToList();
-            foreach (var source in sources.Where((_, i) => i % Math.Max(1, sources.Count / Files) == 0))
-            {
-                var text = node.Project.TextOf(source);
-                var root = CSharpSyntaxTree.ParseText(text).GetRoot();
-                if (root.DescendantNodes().OfType<MethodDeclarationSyntax>().Where(IsPlain).Select(m => Edited(text, m)).FirstOrDefault(static m => m is not null) is { } made) some.Add((source, Bytes(made), Bytes(text)));
-            }
-
-            if (some.Count > 0) all.Add(some);
-        }
-
-        // 프로젝트마다 하나씩 번갈아 한다.
-        trials = all.Count == 0 ? [] : [.. Enumerable.Range(0, all.Max(static t => t.Count) * all.Count).Select(i => all[i % all.Count][i / all.Count % all[i % all.Count].Count])];
-
-        static byte[] Bytes(string text) => System.Text.Encoding.UTF8.GetBytes(text);
-
-        // 차이로 낼 수 있는 본문만 고른다.
-        static bool IsPlain(MethodDeclarationSyntax method) => !method.Modifiers.Any(static m => m.IsKind(SyntaxKind.AsyncKeyword)) && !method.DescendantNodes().Any(static n => n is YieldStatementSyntax or AnonymousFunctionExpressionSyntax { AsyncKeyword.RawKind: not 0 });
-
-        // 뜻이 같고 본문은 다르게 고친다: 블록의 처음에 빈 문장을 넣거나, 정수를 내는 식 본문에 0을 더한다.
-        static string? Edited(string text, MethodDeclarationSyntax method) =>
-            method.DescendantNodes().OfType<BlockSyntax>().FirstOrDefault() is { } block ? text.Insert(block.OpenBraceToken.Span.End, ";")
-            : method is { ReturnType: PredefinedTypeSyntax { Keyword.RawKind: (int)SyntaxKind.IntKeyword or (int)SyntaxKind.LongKeyword }, ExpressionBody.Expression.Span: var at } ? text.Insert(at.End, ") + 0").Insert(at.Start, "(") : null;
-    }
-
-    /// <summary>고친 글과 되돌린 글. 고쳐 볼 것이 없는 앱이면 null이다.</summary>
-    public (string Path, byte[] There, byte[] Back)? this[int number] => trials.Count == 0 ? null : trials[number % trials.Count];
-}
-
 =====FILE server/server.csproj
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
@@ -2962,648 +2700,25 @@ internal sealed class Practice
   </ItemGroup>
 </Project>
 
-=====FILE driver/Baseline.cs
-using System.Reflection.Metadata;
-using System.Reflection.Metadata.Ecma335;
-using System.Reflection.PortableExecutable;
-using System.Runtime.CompilerServices;
-using System.Text;
-using Proofmark.Cli;
-
+=====FILE server/Shape.cs
 namespace Fresh;
 
 /// <summary>
-/// 켜 둔 프로세스가 읽은 어셈블리 하나의 번호 매김. 새 DLL의 본문을 읽어 둔 것의 토큰으로 옮겨 적는다: 참조의 행(어셈블리, 형식, 멤버, 서명)은 내용으로 맞추고, 없던 것은 표의 끝에 더한다. 그래서 지역 변수나 새 부름이 더해져 번호가 모두
-/// 밀린 빌드도 본문만 고친 것이 된다. 형식, 필드, 메서드, 특성, 리소스가 달라진 것은 옮기지 않는다: 새로 읽는다.
+/// 처음 실행의 모양. 견주려고 이 프로그램 옆의 shape.txt나 환경 변수 KEPT_SHAPE의 낱말로 고른다. 적은 것이 없으면 먼저 답하고(later) 미리 데운다(early).
+/// <list type="bullet">
+/// <item><c>later</c>: 빌드가 낸 것으로 먼저 답하고, 그 빌드가 읽은 것을 배우고 컴파일을 켜 두는 일은 답을 쓴 뒤에 한다.</item>
+/// <item><c>early</c>: 빌드가 도는 동안, 이 프로그램과 함께 놓인 작은 앱(sample 폴더)을 끝까지 판정해 본다. 읽고 고르는 코드가 데워진다. 그 답은 쓰지 않는다.</item>
+/// <item><c>straight</c>: 둘 다 하지 않는다.</item>
+/// </list>
 /// </summary>
-internal sealed partial class Baseline
+internal static class Shape
 {
-    /// <summary>행을 더할 수 있는 표: 참조와 서명. 앞의 것이 뒤의 것에 쓰인다.</summary>
-    static readonly int[] Loose = [0x23, 0x1A, 0x01, 0x1B, 0x0A, 0x2B, 0x11];
+    static readonly string[] words = (Environment.GetEnvironmentVariable("KEPT_SHAPE") is { Length: > 0 } given ? given
+        : Path.Combine(AppContext.BaseDirectory, "shape.txt") is var beside && File.Exists(beside) ? File.ReadAllText(beside) : "later early").Split((char[])[' ', ',', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
 
-    /// <summary>표와 힙을 풀어 놓은 DLL. To는 참조의 행마다 읽어 둔 것의 토큰이고, 번호가 그대로면 null이다.</summary>
-    sealed class Opened
-    {
-        readonly byte[] image;
-        readonly int strings, blobs, stringsSize, blobsSize;
+    public static bool IsAnsweringFirst { get; } = words.Contains("later");
 
-        public Opened(byte[] image)
-        {
-            this.image = image;
-            Pe = new(Images.Whole(image));
-            Reader = Pe.GetMetadataReader();
-            Tables = new(image, Pe);
-            var start = Pe.PEHeaders.MetadataStartOffset;
-            (strings, stringsSize) = (start + Reader.GetHeapMetadataOffset(HeapIndex.String), Reader.GetHeapSize(HeapIndex.String));
-            (blobs, blobsSize) = (start + Reader.GetHeapMetadataOffset(HeapIndex.Blob), Reader.GetHeapSize(HeapIndex.Blob));
-        }
-
-        public PEReader Pe { get; }
-        public MetadataReader Reader { get; }
-        public StubImage Tables { get; }
-        public int[]?[]? To { get; set; }
-
-        public ReadOnlySpan<byte> Strings => image.AsSpan(strings, stringsSize);
-        public ReadOnlySpan<byte> Blobs => image.AsSpan(blobs, blobsSize);
-
-        public ReadOnlySpan<byte> Text(uint at)
-        {
-            var from = Strings[(int)at..];
-            return from[..from.IndexOf((byte)0)];
-        }
-
-        public ReadOnlySpan<byte> Blob(uint at)
-        {
-            var from = Blobs[(int)at..];
-            var skip = 0;
-            var length = StubBody.Number(from, ref skip);
-            return from.Slice(skip, length);
-        }
-
-        public ReadOnlySpan<byte> At(int address, int length)
-        {
-            var section = Pe.PEHeaders.SectionHeaders[Pe.PEHeaders.GetContainingSectionIndex(address)];
-            return image.AsSpan(address - section.VirtualAddress + section.PointerToRawData, length);
-        }
-
-        /// <summary>읽어 둔 것의 토큰.</summary>
-        public int Moved(int token) => To?[token >>> 24] is { } some && (token & 0xFFFFFF) is > 0 and var row && row <= some.Length ? some[row - 1] : token;
-    }
-
-    /// <summary>참조의 행을 내용으로 찾는다.</summary>
-    readonly Dictionary<string, int> known = [with(StringComparer.Ordinal)];
-
-    /// <summary>틀린 값이 제 지역 변수를 쓰는 메서드(행)마다 그 형식들의 서명과 수. 사용자의 것 뒤에 잇는다.</summary>
-    readonly Dictionary<int, (byte[] Types, int Count)> added = [];
-
-    /// <summary>표마다 지금까지의 행의 수. 틀린 값을 넣으며 더한 행도 센다.</summary>
-    readonly int[] counts = new int[45];
-
-    /// <summary>번호를 받았지만 아직 보내지 않은 행. 본문이 그대로인 고침(참조만 더한 것)은 얹을 것이 없어, 뒤의 고침과 함께 보낸다.</summary>
-    List<AddedRow> waiting = [];
-
-    Opened last;
-
-    readonly IReadOnlySet<string> tools;
-
-    /// <param name="user">사용자의 DLL.</param>
-    /// <param name="read">켜 둔 프로세스가 읽는 이미지. 사용자의 것이거나, 틀린 값을 넣고 행을 끝에 더한 것이다.</param>
-    /// <param name="tools">테스트 도구의 어셈블리들.</param>
-    public Baseline(byte[] user, byte[] read, IReadOnlySet<string> tools)
-    {
-        this.tools = tools;
-        last = new(user);
-        using var pe = new PEReader(Images.Whole(read));
-        var reader = pe.GetMetadataReader();
-        foreach (var table in Loose)
-        {
-            counts[table] = reader.GetTableRowCount((TableIndex)table);
-            for (var row = 1; row <= last.Tables.RowsOf(table).Count; row++)
-            {
-                var one = RowOf(last, (table << 24) | row, static t => t);
-                // 옮길 것이 없으면 서명도 한 바이트까지 그대로여야 한다. 옮겨 적는 코드가 틀리면 없는 행을 가리키는 이미지가 만들어지고, 그것을 읽는 고르기는 하나도 고르지 못한다.
-                if (one.Blob is { } blob && !blob.AsSpan().SequenceEqual(last.Blob(last.Tables.RowsOf(table)[row - 1][BlobAt(table)]))) throw new InvalidOperationException($"moving the signature of {table:x2}{row:x6} to itself changed it to {Convert.ToHexString(blob)}");
-                known.TryAdd(KeyOf(table, one), (table << 24) | row);
-            }
-        }
-
-        // 틀린 값을 넣으며 더한 지역 변수의 서명들. 사용자의 지역 변수가 그대로면 이것을 다시 쓴다.
-        for (var row = last.Tables.RowsOf(0x11).Count + 1; row <= counts[0x11]; row++) known.TryAdd(KeyOf(0x11, new(0, Blob: reader.GetBlobBytes(reader.GetStandaloneSignature(MetadataTokens.StandaloneSignatureHandle(row)).Signature))), (0x11 << 24) | row);
-        if (KeptSwitch.FieldOf(reader) is not (not 0 and var field)) return;
-        foreach (var handle in reader.MethodDefinitions)
-        {
-            if (reader.GetMethodDefinition(handle).RelativeVirtualAddress is not (not 0 and var from)) continue;
-            var body = pe.GetMethodBody(from);
-            var il = body.GetILBytes()!;
-            var (first, count) = KeptSwitch.LocalsIn(il, KeptSwitch.WrongIn(il, field));
-            if (count == 0) continue;
-            var blob = reader.GetBlobBytes(reader.GetStandaloneSignature(body.LocalSignature).Signature);
-            var at = 1;
-            StubBody.Number(blob, ref at);
-            for (var left = first; left > 0; left--) StubBody.Skip(blob, ref at);
-            added.Add(MetadataTokens.GetRowNumber(handle), (blob[at..], count));
-        }
-    }
-
-    /// <summary>앞에 받은 DLL과 어떻게 다른가. 답은 모두 읽어 둔 것의 토큰으로 적는다.</summary>
-    public Difference Compare(byte[] made)
-    {
-        var now = new Opened(made);
-        List<AddedRow> rows = [.. waiting];
-        if (IsSameTables(last, now)) now.To = last.To;
-        else
-        {
-            now.To = new int[]?[45];
-            foreach (var table in Loose) now.To[table] = new int[now.Tables.RowsOf(table).Count];
-            foreach (var table in Loose) for (var row = 1; row <= now.To[table]!.Length; row++) Move((table << 24) | row);
-            if (WhyOther(last, now) is { } why) return new([], why, null);
-        }
-
-        if (!Images.Resources(last.Pe).SequenceEqual(Images.Resources(now.Pe))) return new([], "a resource changed", null);
-        // 자리에 초기값이 있는 필드. 컴파일러는 그 바이트의 해시를 이름에 넣지만, 다른 도구가 만든 것도 있으므로 값을 견준다.
-        foreach (var (one, other) in last.Tables.RowsOf(0x1D).Zip(now.Tables.RowsOf(0x1D)))
-        {
-            var field = last.Reader.GetFieldDefinition(MetadataTokens.FieldDefinitionHandle((int)one[1]));
-            if (Images.SizeOf(last.Reader, field) is not { } length) return new([], "a field with initial data has an unknown size", null);
-            if (!last.At((int)one[0], length).SequenceEqual(now.At((int)other[0], length))) return new([], "initial data of a field changed", null);
-        }
-
-        Dictionary<int, Body> edited = [];
-        string? unlaid = null;
-        var (methods, others) = (last.Tables.RowsOf(6), now.Tables.RowsOf(6));
-        for (var row = 1; row <= methods.Count; row++)
-        {
-            var (m, n) = ((int)methods[row - 1][0], (int)others[row - 1][0]);
-            if ((m == 0) != (n == 0)) return new([], "a method got or lost its body", null);
-            if (m == 0) continue;
-            var (a, b) = (last.Pe.GetMethodBody(m), now.Pe.GetMethodBody(n));
-            var token = (6 << 24) | row;
-            if (IsSame(last, a, now, b) && !drifted.ContainsKey(token)) continue;
-            edited.Add(token, Whole(row, Body.Of(now.Pe, now.Reader, token, now.To is null ? null : now.Moved), () => b.LocalSignature.IsNil ? null : Moved(now.Reader.GetBlobBytes(now.Reader.GetStandaloneSignature(b.LocalSignature).Signature), now.Moved, false), rows));
-            unlaid ??= Images.WhyNot(now.Reader, now.Reader.GetMethodDefinition(MetadataTokens.MethodDefinitionHandle(row)));
-        }
-
-        if (edited.Count > 0 && !Images.IsModifiable(now.Reader)) unlaid ??= "the assembly is optimized";
-        last = now;
-        drifted.Clear();
-        waiting = edited.Count == 0 ? rows : [];
-        return new(edited, null, unlaid) { Rows = edited.Count == 0 ? [] : rows };
-
-        int Move(int token)
-        {
-            var (table, row) = (token >>> 24, token & 0xFFFFFF);
-            if (row == 0 || now.To![table] is not { } some) return token;
-            return some[row - 1] is not 0 and var before ? before : some[row - 1] = Known(table, RowOf(now, token, Move), rows);
-        }
-    }
-
-    /// <summary>내용이 이것인 참조의 행. 없으면 표의 끝에 더하고 <paramref name="rows"/>에 적는다.</summary>
-    int Known(int table, AddedRow one, List<AddedRow> rows)
-    {
-        var key = KeyOf(table, one);
-        if (known.TryGetValue(key, out var at)) return at;
-        at = (table << 24) | ++counts[table];
-        rows.Add(one with { Token = at });
-        return known[key] = at;
-    }
-
-    /// <summary>틀린 값이 제 지역 변수를 쓰면 사용자의 것(<paramref name="locals"/>) 뒤에 이은 서명을 찾거나 더한다.</summary>
-    Body Whole(int row, Body body, Func<byte[]?> locals, List<AddedRow> rows)
-    {
-        if (!added.TryGetValue(row, out var more)) return body;
-        var (types, own) = locals() is { } signature ? StubBody.LocalsOf(signature) : ([], 0);
-        return body with { Written = (Known(0x11, new(0, Blob: [0x07, .. StubBody.Compressed(own + more.Count), .. types, .. more.Types]), rows), own) };
-    }
-
-    static AddedRow RowOf(Opened from, int token, Func<int, int> move)
-    {
-        var row = from.Tables.RowsOf(token >>> 24)[(token & 0xFFFFFF) - 1];
-        return (token >>> 24) switch
-        {
-            0x01 => new(0, move(StubImage.Decoded("RS", row[0])), Text(row[1]), Text(row[2])),
-            0x0A => new(0, move(StubImage.Decoded("MP", row[0])), Text(row[1]), "", Moved(from.Blob(row[2]), move, false)),
-            0x11 => new(0, Blob: Moved(from.Blob(row[0]), move, false)),
-            0x1B => new(0, Blob: Moved(from.Blob(row[0]), move, true)),
-            0x1A => new(0, Name: Text(row[0])),
-            0x23 => new(0, 0, Text(row[6]), Text(row[7]), from.Blob(row[5]).ToArray(), new((int)row[0], (int)row[1], (int)row[2], (int)row[3]), (int)row[4]),
-            0x2B => new(0, move(StubImage.Decoded("MD", row[0])), Blob: Moved(from.Blob(row[1]), move, false)),
-            _ => throw new InvalidOperationException($"table {token >>> 24:x} has no references"),
-        };
-
-        string Text(uint at) => Encoding.UTF8.GetString(from.Text(at));
-    }
-
-    /// <summary>참조의 행에서 서명이 든 열.</summary>
-    static int BlobAt(int table) => table switch { 0x0A => 2, 0x23 => 5, 0x2B => 1, _ => 0 };
-
-    static string KeyOf(int table, AddedRow row) => $"{(char)table}{(char)(row.Parent >>> 24)}{(char)(row.Parent & 0xFFFF)}{(char)((row.Parent >> 16) & 0xFF)}{row.Name}\0{row.Space}\0{(row.Blob is null ? "" : Encoding.Latin1.GetString(row.Blob))}{(row.Version is null ? "" : "\0" + row.Version + " " + row.Flags)}";
-
-    /// <summary>시제품의 시험: 지역 변수의 서명이 없는 행을 가리키는 메서드들.</summary>
-    public static IEnumerable<string> Dangling(byte[] image)
-    {
-        using var pe = new PEReader(Images.Whole(image));
-        var reader = pe.GetMetadataReader();
-        foreach (var handle in reader.MethodDefinitions)
-        {
-            var method = reader.GetMethodDefinition(handle);
-            if (method.RelativeVirtualAddress == 0 || pe.GetMethodBody(method.RelativeVirtualAddress).LocalSignature is not { IsNil: false } locals) continue;
-            if (MetadataTokens.GetRowNumber(locals) > reader.GetTableRowCount(TableIndex.StandAloneSig)) { yield return $"{reader.GetString(method.Name)} has the signature {MetadataTokens.GetToken(locals):x8} of {reader.GetTableRowCount(TableIndex.StandAloneSig):x}"; continue; }
-            var blob = reader.GetBlobBytes(reader.GetStandaloneSignature(locals).Signature);
-            List<string> wrong = [];
-            Moved(blob, token => { if ((token & 0xFFFFFF) == 0 || (token & 0xFFFFFF) > reader.GetTableRowCount((TableIndex)(token >>> 24))) wrong.Add($"{token:x8} of {reader.GetTableRowCount((TableIndex)(token >>> 24)):x}"); return token; }, false);
-            if (wrong.Count > 0) yield return $"{reader.GetString(method.Name)} {MetadataTokens.GetToken(locals):x8} {Convert.ToHexString(blob)}: {string.Join(' ', wrong)}";
-        }
-    }
-
-    /// <summary>서명 속의 형식 토큰을 옮겨 적는다. 토큰이 없으면 그대로다(ECMA-335 II.23.2).</summary>
-    static byte[] Moved(ReadOnlySpan<byte> blob, Func<int, int> move, bool isType)
-    {
-        var made = new BlobBuilder();
-        var at = 0;
-        if (isType) Type(blob);
-        else Signature(blob);
-        return made.ToArray();
-
-        void Signature(ReadOnlySpan<byte> blob)
-        {
-            var convention = Copy(blob);
-            if ((convention & 0x0F) == 0x06) { Type(blob); return; }
-            if ((convention & 0x10) != 0) Number(blob);
-            // 지역 변수와 제네릭 인자의 목록에는 돌려주는 형식이 없다.
-            for (var left = Number(blob) + ((convention & 0x0F) is 0x07 or 0x0A ? 0 : 1); left > 0; left--) Type(blob);
-        }
-
-        void Type(ReadOnlySpan<byte> blob)
-        {
-            switch (Copy(blob))
-            {
-                case 0x0F or 0x10 or 0x1D or 0x41 or 0x45:
-                    Type(blob);
-                    break;
-                case 0x11 or 0x12:
-                    Token(blob);
-                    break;
-                case 0x13 or 0x1E:
-                    Number(blob);
-                    break;
-                case 0x14:
-                    Type(blob);
-                    Number(blob);
-                    for (var pass = 0; pass < 2; pass++) for (var left = Number(blob); left > 0; left--) Number(blob);
-                    break;
-                case 0x15:
-                    Copy(blob);
-                    Token(blob);
-                    for (var left = Number(blob); left > 0; left--) Type(blob);
-                    break;
-                case 0x1B:
-                    Signature(blob);
-                    break;
-                case 0x1F or 0x20:
-                    Token(blob);
-                    Type(blob);
-                    break;
-                case (>= 0x01 and <= 0x0E) or 0x16 or 0x18 or 0x19 or 0x1C:
-                    break;
-                case var other:
-                    throw new BadImageFormatException($"a signature has an unknown element {other:x}");
-            }
-        }
-
-        byte Copy(ReadOnlySpan<byte> blob)
-        {
-            made.WriteByte(blob[at]);
-            return blob[at++];
-        }
-
-        int Number(ReadOnlySpan<byte> blob)
-        {
-            var from = at;
-            var value = StubBody.Number(blob, ref at);
-            made.WriteBytes(blob[from..at].ToArray());
-            return value;
-        }
-
-        void Token(ReadOnlySpan<byte> blob)
-        {
-            var coded = StubBody.Number(blob, ref at);
-            var token = move(((int[])[0x02, 0x01, 0x1B])[coded & 3] << 24 | coded >> 2);
-            made.WriteCompressedInteger((token & 0xFFFFFF) << 2 | ((token >>> 24) switch { 0x02 => 0, 0x01 => 1, _ => 2 }));
-        }
-    }
-
-    /// <summary>모듈의 번호와 본문의 자리 말고는 표와 힙이 모두 같은가. 그러면 토큰도 같다.</summary>
-    static bool IsSameTables(Opened a, Opened b)
-    {
-        if (!a.Strings.SequenceEqual(b.Strings) || !a.Blobs.SequenceEqual(b.Blobs)) return false;
-        for (var table = 0; table < 45; table++)
-        {
-            var (x, y) = (a.Tables.RowsOf(table), b.Tables.RowsOf(table));
-            if (x.Count != y.Count) return false;
-            // 메서드와 초기값의 자리는 행의 앞 네 바이트다. 모듈의 행에는 번호의 자리만 있고, 그 값은 보지 않는다.
-            var from = table is 0x06 or 0x1D ? 1 : 0;
-            for (var row = 0; row < x.Count; row++) if (!x[row].AsSpan(from).SequenceEqual(y[row].AsSpan(from))) return false;
-        }
-
-        return true;
-    }
-
-    /// <summary>참조와 서명 말고 달라진 것. 없으면 null이다.</summary>
-    string? WhyOther(Opened a, Opened b)
-    {
-        for (var table = 0; table < 45; table++)
-        {
-            if (Loose.Contains(table)) continue;
-            var (x, y) = (a.Tables.RowsOf(table), b.Tables.RowsOf(table));
-            if (x.Count != y.Count) return $"the {(TableIndex)table} table has {y.Count} rows instead of {x.Count}";
-            var columns = StubImage.ColumnsOf(table);
-            for (var row = 0; row < x.Count; row++)
-                for (var i = 0; i < columns.Length; i++)
-                {
-                    if (i == 0 && table is 0x06 or 0x1D) continue;
-                    if (!IsSameCell(columns[i], x[row][i], y[row][i]) && !IsPlace(row, i)) return $"a row of the {(TableIndex)table} table changed ({row + 1}: {columns[i]} {Said(a, columns[i], x[row][i])} became {Said(b, columns[i], y[row][i])})";
-                }
-
-            // 특성의 값에 든 소스의 자리는 테스트의 글자 하나만 바뀌어도 달라지고, 켜 둔 프로세스는 읽지 않는다: 어느 부름을 가로채는지 컴파일러에게 알리는 것과, 테스트 도구가 메서드에 적어 두는 것(CallerFilePath, CallerLineNumber).
-            // 자리가 아닌 인자(테스트에 넘기는 값, 건너뛰는 까닭)는 견준다.
-            bool IsPlace(int row, int column) => table == 0x0C && column == 2 && MetadataTokens.EntityHandle(StubImage.Decoded("AT", x[row][1])) switch
-            {
-                { Kind: HandleKind.MethodDefinition } made => a.Reader.GetString(a.Reader.GetTypeDefinition(a.Reader.GetMethodDefinition((MethodDefinitionHandle)made).GetDeclaringType()).Name).EndsWith("InterceptsLocationAttribute", StringComparison.Ordinal),
-                { Kind: HandleKind.MemberReference } made => StubImage.Decoded("HC", x[row][0]) >>> 24 == 6 && a.Reader.GetMemberReference((MemberReferenceHandle)made).Parent is { Kind: HandleKind.TypeReference } type
-                    && a.Reader.GetTypeReference((TypeReferenceHandle)type).ResolutionScope is { Kind: HandleKind.AssemblyReference } from && tools.Contains(a.Reader.GetString(a.Reader.GetAssemblyReference((AssemblyReferenceHandle)from).Name))
-                    && a.Reader.GetBlobBytes(a.Reader.GetMemberReference((MemberReferenceHandle)made).Signature) is [0x20, 2, 0x01, 0x0E, 0x08] && AfterPlace(a.Blob(x[row][2])).SequenceEqual(AfterPlace(b.Blob(y[row][2]))),
-                _ => false,
-            };
-
-            // 생성자의 인자 둘(파일의 경로와 줄 번호) 뒤의 것.
-            static ReadOnlySpan<byte> AfterPlace(ReadOnlySpan<byte> value)
-            {
-                var at = 2;
-                if (value[at] == 0xFF) at++;
-                else { var length = StubBody.Number(value, ref at); at += length; }
-                return value[(at + 4)..];
-            }
-
-            bool IsSameCell(string column, uint one, uint other) => column switch
-            {
-                "2" or "4" => one == other,
-                "s" => a.Text(one).SequenceEqual(b.Text(other)),
-                "g" => true,
-                "b" when table is 0x04 or 0x06 or 0x17 => Moved(a.Blob(one), a.Moved, false).AsSpan().SequenceEqual(Moved(b.Blob(other), b.Moved, false)),
-                "b" => a.Blob(one).SequenceEqual(b.Blob(other)),
-                _ when column[0] == 'T' && char.IsAsciiDigit(column[1]) => Plain(a, column, one) == Plain(b, column, other),
-                _ => a.Moved(StubImage.Decoded(column, one)) == b.Moved(StubImage.Decoded(column, other)),
-            };
-        }
-
-        return null;
-
-        static string Said(Opened from, string column, uint value) => column switch
-        {
-            "s" => Encoding.UTF8.GetString(from.Text(value)),
-            "b" => Convert.ToHexString(from.Blob(value)) is var hex ? hex[..Math.Min(80, hex.Length)] : "",
-            "2" or "4" or "g" => value.ToString("x"),
-            _ when column[0] == 'T' && char.IsAsciiDigit(column[1]) => value.ToString("x"),
-            _ => StubImage.Decoded(column, value) is var token ? $"{token:x8}>{from.Moved(token):x8}" : "",
-        };
-
-        // 목록의 시작을 가리키는 열은 표의 끝 다음(행의 수 + 1)일 수 있고, 그런 표에는 행을 더하지 않는다.
-        static int Plain(Opened from, string column, uint value) => int.Parse(column.AsSpan(1), System.Globalization.CultureInfo.InvariantCulture) is var table && Loose.Contains(table) ? from.Moved((table << 24) | (int)value) : (int)value;
-    }
-
-    static int LocalsOf(Opened from, MethodBodyBlock body) => body.LocalSignature.IsNil ? 0 : from.Moved(MetadataTokens.GetToken(body.LocalSignature));
-
-    static bool IsSame(Opened x, MethodBodyBlock a, Opened y, MethodBodyBlock b)
-    {
-        if (LocalsOf(x, a) != LocalsOf(y, b) || a.MaxStack != b.MaxStack || a.LocalVariablesInitialized != b.LocalVariablesInitialized || a.ExceptionRegions.Length != b.ExceptionRegions.Length) return false;
-        for (var i = 0; i < a.ExceptionRegions.Length; i++)
-        {
-            var (one, other) = (Body.Region.Of(a.ExceptionRegions[i]), Body.Region.Of(b.ExceptionRegions[i]));
-            if (one with { Catch = x.Moved(one.Catch) } != other with { Catch = y.Moved(other.Catch) }) return false;
-        }
-
-        var il = Bytes(a);
-        var against = Bytes(b);
-        if (il.Length != against.Length) return false;
-        // 글은 자리가 달라도 내용이 같을 수 있고, 자리가 같아도 내용이 다를 수 있다.
-        for (var at = 0; at < il.Length;)
-        {
-            var start = at;
-            var operation = il[at++] is 0xFE ? 0xFE00 | il[at++] : il[at - 1];
-            var size = operation == 0x45 ? 4 + (4 * BitConverter.ToInt32(il[at..])) : DiskProbe.OperandSize(operation);
-            if (operation == 0x72)
-            {
-                if (against[start] != 0x72 || TextAt(x.Reader, il, at) != TextAt(y.Reader, against, at)) return false;
-            }
-            else if (Body.HasToken(operation))
-            {
-                if (!il[start..at].SequenceEqual(against[start..at]) || x.Moved(BitConverter.ToInt32(il[at..])) != y.Moved(BitConverter.ToInt32(against[at..]))) return false;
-            }
-            else if (!il[start..(at + size)].SequenceEqual(against[start..(at + size)])) return false;
-            at += size;
-        }
-
-        return true;
-
-        static string TextAt(MetadataReader reader, ReadOnlySpan<byte> il, int at) => reader.GetUserString(MetadataTokens.UserStringHandle(BitConverter.ToInt32(il[at..]) & 0xFFFFFF));
-
-        static unsafe ReadOnlySpan<byte> Bytes(MethodBodyBlock body)
-        {
-            var il = body.GetILReader();
-            return new(il.StartPointer, il.Length);
-        }
-    }
-}
-
-=====FILE driver/Baseline.Emitted.cs
-using System.Reflection.Metadata;
-using System.Reflection.Metadata.Ecma335;
-using System.Runtime.CompilerServices;
-using Proofmark.Cli;
-
-namespace Fresh;
-
-/// <summary>
-/// 컴파일러가 낸 차이 하나(ECMA-335에 EnC 표를 더한 것): 고친 본문과 그것이 쓰는 참조의 행. 온전한 DLL 하나(<paramref name="Of"/>가 그 번호다)에 차례로 쌓이는 것의 <paramref name="Number"/>번째(1부터)이고, <paramref name="After"/>는 바로 앞
-/// 차이의 <paramref name="Id"/>다(첫 차이는 빈 값).
-/// </summary>
-internal sealed record Emitted(Guid Of, int Number, Guid After, Guid Id, byte[] Metadata, byte[] Code);
-
-internal sealed partial class Baseline
-{
-    /// <summary>차이들이 쌓이는 온전한 DLL과, 지금까지 받은 차이들의 크기. 차이 속의 번호와 힙의 자리는 그 뒤로 이어진다.</summary>
-    sealed class Chain
-    {
-        readonly Guid of;
-        int number;
-        Guid last;
-
-        public Chain(Opened from)
-        {
-            From = from;
-            of = from.Reader.GetGuid(from.Reader.GetModuleDefinition().Mvid);
-            Rows = [.. Enumerable.Range(0, 64).Select(table => table < 45 ? from.Reader.GetTableRowCount((TableIndex)table) : 0)];
-            Grow(from.Reader);
-        }
-
-        public Opened From { get; }
-        public int[] Rows { get; }
-        public int Strings { get; private set; }
-        public int Texts { get; private set; }
-        public int Blobs { get; private set; }
-
-        public bool IsNext(Emitted made) => (made.Of, made.Number, made.After) == (of, number + 1, last);
-
-        public void Take(Emitted made, MetadataReader reader)
-        {
-            (number, last) = (made.Number, made.Id);
-            Grow(reader);
-        }
-
-        void Grow(MetadataReader reader) => (Strings, Texts, Blobs) = (Strings + reader.GetHeapSize(HeapIndex.String), Texts + reader.GetHeapSize(HeapIndex.UserString), Blobs + reader.GetHeapSize(HeapIndex.Blob));
-    }
-
-    Chain? chain;
-
-    /// <summary>온전한 DLL을 받은 뒤 차이로 고친 메서드와 그 본문. 고쳤다가 되돌린 것은 앞의 온전한 DLL과 같아 보이므로, 다음에 온전한 DLL로 견줄 때 같아도 넣는다.</summary>
-    readonly Dictionary<int, Body> drifted = [];
-
-    /// <summary>
-    /// 컴파일러가 낸 차이를 읽어 둔 것의 토큰으로 옮긴다. 온전한 DLL을 만들지도 견주지도 않으므로 빠르다. 있던 메서드의 본문만 고친 것이 아니거나(람다나 상태 기계의 새 메서드와 형식, 초기값의 새 필드) 앞의 것에 이어지지 않으면 null이고
-    /// <paramref name="why"/>가 그 까닭이다. 그때는 온전한 DLL로 견준다(<see cref="Compare"/>).
-    /// </summary>
-    public unsafe Difference? Take(Emitted made, out string? why)
-    {
-        if (made.Number == 1) chain = new(last);
-        why = "it does not follow the image that was read";
-        if (chain is null || !chain.IsNext(made)) return null;
-        var (from, had, strings, texts, blobs) = (chain.From, chain.Rows, chain.Strings, chain.Texts, chain.Blobs);
-        using var provider = MetadataReaderProvider.FromMetadataImage(Images.Whole(made.Metadata));
-        var reader = provider.GetMetadataReader();
-        // 받지 못하는 차이라도 그 뒤의 것은 이어서 읽을 수 있다: 차이마다 제가 쓰는 참조를 새로 적는다.
-        chain.Take(made, reader);
-        why = null;
-        // 이어지는 번호의 토큰마다 이 차이 안의 행. 이 표는 토큰의 차례로 늘어선다.
-        Dictionary<int, int> at = [];
-        var seen = new int[256];
-        foreach (var handle in reader.GetEditAndContinueMapEntries()) at[MetadataTokens.GetToken(handle)] = ++seen[MetadataTokens.GetToken(handle) >>> 24];
-        foreach (var token in at.Keys)
-            if (Array.IndexOf(Loose, token >>> 24) < 0 && !(token >>> 24 is 0x00 or 0x06 or 0x08 or 0x0C && (token & 0xFFFFFF) <= had[token >>> 24])) why ??= $"it adds {token:x8}";
-        foreach (var entry in reader.GetEditAndContinueLogEntries())
-            if (entry.Operation != EditAndContinueOperation.Default) why ??= $"it adds a member ({entry.Operation})";
-        if (why is not null) return null;
-
-        List<AddedRow> rows = [.. waiting];
-        Dictionary<int, int> moved = [];
-        Dictionary<int, Body> edited = [];
-        string? unlaid = null;
-        try
-        {
-            var code = GC.AllocateUninitializedArray<byte>(made.Code.Length, pinned: true);
-            made.Code.CopyTo(code, 0);
-            foreach (var (token, row) in at)
-            {
-                if (token >>> 24 != 0x06) continue;
-                if (reader.GetMethodDefinition(MetadataTokens.MethodDefinitionHandle(row)).RelativeVirtualAddress is not (> 0 and var start)) throw new BadImageFormatException($"{token:x8} has no body");
-                var block = MethodBodyBlock.Create(new BlobReader((byte*)Unsafe.AsPointer(ref code[start]), code.Length - start));
-                edited.Add(token, Whole(token & 0xFFFFFF, Body.Of(block, text => reader.GetUserString(MetadataTokens.UserStringHandle(Own(text, texts))), Move), () => block.LocalSignature.IsNil ? null : Locals(MetadataTokens.GetToken(block.LocalSignature)), rows));
-                unlaid ??= Images.WhyNot(from.Reader, from.Reader.GetMethodDefinition(MetadataTokens.MethodDefinitionHandle(token & 0xFFFFFF)));
-            }
-        }
-        catch (BadImageFormatException error)
-        {
-            // 번호를 받은 행은 다음에 보낸다.
-            waiting = rows;
-            why = error.Message;
-            return null;
-        }
-
-        if (edited.Count > 0 && !Images.IsModifiable(from.Reader)) unlaid ??= "the assembly is optimized";
-        foreach (var (token, body) in edited) drifted[token] = body;
-        waiting = edited.Count == 0 ? rows : [];
-        return new(edited, null, unlaid) { Rows = edited.Count == 0 ? [] : rows };
-
-        // 힙의 자리는 바탕과 앞의 차이들 뒤로 이어진다. 차이는 앞의 힙을 가리키지 않는다.
-        static int Own(int place, int before) => place >= before ? place - before : throw new BadImageFormatException("it uses a heap of an earlier image");
-
-        string Text(StringHandle handle) => handle.IsNil ? "" : reader.GetString(MetadataTokens.StringHandle(Own(MetadataTokens.GetHeapOffset(handle), strings)));
-
-        byte[] Bytes(BlobHandle handle) => handle.IsNil ? [] : reader.GetBlobBytes(MetadataTokens.BlobHandle(Own(MetadataTokens.GetHeapOffset(handle), blobs)));
-
-        byte[] Locals(int token) => at.ContainsKey(token) ? One(token).Blob! : Moved(from.Reader.GetBlobBytes(from.Reader.GetStandaloneSignature((StandaloneSignatureHandle)MetadataTokens.EntityHandle(token)).Signature), from.Moved, false);
-
-        int Move(int token)
-        {
-            var (table, row) = (token >>> 24, token & 0xFFFFFF);
-            if (row == 0) return token;
-            if (Array.IndexOf(Loose, table) < 0) return row <= had[table] ? token : throw new BadImageFormatException($"it uses {token:x8}, which an earlier difference added");
-            if (row <= had[table]) return from.Moved(token);
-            if (moved.TryGetValue(token, out var before)) return before;
-            return moved[token] = at.ContainsKey(token) ? Known(table, One(token), rows) : throw new BadImageFormatException($"it uses {token:x8} of an earlier difference");
-        }
-
-        // 참조의 행 하나. 가리키는 것은 읽어 둔 것의 토큰으로 옮긴다.
-        AddedRow One(int token)
-        {
-            var row = at[token];
-            switch (token >>> 24)
-            {
-                case 0x01:
-                    var type = reader.GetTypeReference(MetadataTokens.TypeReferenceHandle(row));
-                    return new(0, Move(Token(type.ResolutionScope)), Text(type.Name), Text(type.Namespace));
-                case 0x0A:
-                    var member = reader.GetMemberReference(MetadataTokens.MemberReferenceHandle(row));
-                    return new(0, Move(Token(member.Parent)), Text(member.Name), "", Moved(Bytes(member.Signature), Move, false));
-                case 0x11: return new(0, Blob: Moved(Bytes(reader.GetStandaloneSignature(MetadataTokens.StandaloneSignatureHandle(row)).Signature), Move, false));
-                case 0x1A: return new(0, Name: Text(reader.GetModuleReference(MetadataTokens.ModuleReferenceHandle(row)).Name));
-                case 0x1B: return new(0, Blob: Moved(Bytes(reader.GetTypeSpecification(MetadataTokens.TypeSpecificationHandle(row)).Signature), Move, true));
-                case 0x23:
-                    var assembly = reader.GetAssemblyReference(MetadataTokens.AssemblyReferenceHandle(row));
-                    return new(0, 0, Text(assembly.Name), Text(assembly.Culture), Bytes(assembly.PublicKeyOrToken), assembly.Version, (int)assembly.Flags);
-                case 0x2B:
-                    var method = reader.GetMethodSpecification(MetadataTokens.MethodSpecificationHandle(row));
-                    return new(0, Move(Token(method.Method)), Blob: Moved(Bytes(method.Signature), Move, false));
-                default: throw new BadImageFormatException($"table {token >>> 24:x} has no references");
-            }
-        }
-
-        static int Token(EntityHandle handle) => handle.IsNil ? 0 : MetadataTokens.GetToken(handle);
-    }
-
-    /// <summary>차이로 답한 뒤에 만든 온전한 DLL로 바탕을 옮긴다. 차이로 받은 본문이 그 DLL의 것과 하나라도 다르면 그 메서드들을 말한다. 비었으면 모두 같다.</summary>
-    public List<string> Settle(byte[] whole)
-    {
-        Dictionary<int, Body> laid = new(drifted);
-        var found = Compare(whole);
-        if (found.Tables is { } other) return [other];
-        // 얹지 않으므로, 번호를 받은 행은 다음에 보낸다.
-        waiting = [.. waiting, .. found.Rows];
-        return [.. laid.Keys.Union(found.Bodies.Keys).Order().Where(t => !laid.TryGetValue(t, out var one) || !found.Bodies.TryGetValue(t, out var two) || !IsSame(one, two)).Select(static t => t.ToString("x8", System.Globalization.CultureInfo.InvariantCulture))];
-    }
-
-    /// <summary>두 본문이 같은가. 글(ldstr)의 토큰은 빌드마다 다르므로 내용으로 견준다.</summary>
-    static bool IsSame(Body one, Body two)
-    {
-        if (one.Code.Length != two.Code.Length || one.Written != two.Written || one.IsCleared != two.IsCleared || one.MaxStack != two.MaxStack || !one.Regions.AsSpan().SequenceEqual(two.Regions) || !one.Strings.AsSpan().SequenceEqual(two.Strings)) return false;
-        var from = 0;
-        foreach (var (at, _) in one.Strings)
-        {
-            if (!one.Code.AsSpan(from..at).SequenceEqual(two.Code.AsSpan(from..at))) return false;
-            from = at + 4;
-        }
-
-        return one.Code.AsSpan(from).SequenceEqual(two.Code.AsSpan(from));
-    }
-}
-
-=====FILE driver/IFiles.cs
-namespace Fresh;
-
-/// <summary>돌릴 어셈블리들의 지금 바이트를 대는 곳. 출력 폴더를 보거나(<see cref="Fresh.Folder"/>), 소스를 컴파일해 만든다.</summary>
-internal interface IFiles
-{
-    /// <summary>출력 폴더의 모든 파일.</summary>
-    IReadOnlyCollection<string> Files { get; }
-
-    /// <summary>앞에서 물은 뒤로 더해지거나 빠지거나 바뀐 파일. 처음이면 모두다.</summary>
-    HashSet<string> Changed();
-
-    byte[] Read(string file);
-
-    /// <summary>바뀐 파일을 온전한 바이트 대신 컴파일러가 낸 차이로 받을 수 있으면 그것. 그 파일의 온전한 바이트는 <see cref="Whole"/>이나 <see cref="Settle"/>을 부른 뒤에야 <see cref="Read"/>가 준다.</summary>
-    Emitted? Edited(string file) => null;
-
-    /// <summary>차이로만 알린 파일들의 온전한 바이트를 만든다.</summary>
-    void Whole() { }
-
-    /// <summary>다음 차이는 지금의 온전한 바이트에서 시작해 달라고 한다. 앞의 차이에 잇지 못할 때 부른다.</summary>
-    void Restart(string file) { }
-
-    /// <summary>차이로 알린 뒤에 온전한 바이트가 만들어진 파일들.</summary>
-    IReadOnlyCollection<string> Settled => [];
-
-    /// <summary>답을 낸 뒤에 부른다. 다음에 표식만 보고 믿을 수 있는지 확인하고, 아직 믿지 못하는 것의 수를 준다.</summary>
-    int Settle();
+    public static bool IsEarly { get; } = words.Contains("early");
 }
 
 =====FILE driver/Kept.cs
@@ -4948,6 +4063,101 @@ internal sealed class Kept : IDisposable
     }
 }
 
+=====FILE client/Installed/Program.cs
+// 설치한 명령(proofmark). 켜 둔 프로그램에 묻고 그 답을 그대로 보여 준다. 없으면 띄운다. 스스로 하는 일은 판의 이름(--version)뿐이다.
+// 켜 둔 프로그램은 이 폴더(테스트 프로젝트)와 이 실행 파일로 찾는다. 판이 다른 명령은 저마다의 것을 켠다.
+using System.Diagnostics;
+using System.Globalization;
+using System.IO.Pipes;
+using System.Reflection;
+using System.Text;
+
+const int Usage = 64, Broken = 70;
+const byte Out = 1, Err = 2, Exit = 3, Other = 254;
+if (args is ["--version"])
+{
+    Console.Out.Write(typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion + "\n");
+    return 0;
+}
+
+if (args is not (["test", ..] or ["stop"]))
+{
+    Console.Error.Write("proofmark: this prototype knows only 'proofmark test', 'proofmark stop' and 'proofmark --version'.\n");
+    return Usage;
+}
+
+var (folder, program) = (Environment.CurrentDirectory, Environment.ProcessPath!);
+var hash = 14695981039346656037UL;
+foreach (var one in OperatingSystem.IsWindows() ? (folder + "\n" + program).ToUpperInvariant() : folder + "\n" + program) hash = (hash ^ one) * 1099511628211UL;
+var name = "pm-" + hash.ToString("x16", CultureInfo.InvariantCulture);
+
+var asking = new StringBuilder(folder).Append('\0').Append(program).Append('\0').AppendJoin('\n', args);
+foreach (System.Collections.DictionaryEntry one in Environment.GetEnvironmentVariables()) asking.Append('\0').Append(one.Key).Append('=').Append(one.Value);
+var asked = Encoding.UTF8.GetBytes(asking.ToString());
+
+// 켜 둔 것이 없거나, 환경이 달라 답하지 못했거나, 답하다가 끝났으면 새로 띄운다. 처음 띄운 것도 답하지 못하면 그만둔다.
+for (var isStarted = false; ; isStarted = true)
+{
+    using var pipe = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.CurrentUserOnly);
+    if (isStarted) Start();
+    try { pipe.Connect(isStarted ? 60_000 : 0); }
+    catch (TimeoutException) when (!isStarted && args[0] == "stop") { return 0; }
+    catch (TimeoutException) when (!isStarted) { continue; }
+    catch (TimeoutException) { break; }
+    int first;
+    try
+    {
+        pipe.Write([.. BitConverter.GetBytes(asked.Length), .. asked]);
+        first = pipe.ReadByte();
+    }
+    catch (IOException) { first = -1; }
+
+    if (first is Out or Err or Exit) return Show(pipe, first);
+    if (isStarted)
+    {
+        Console.Error.Write($"proofmark: the kept program ended with {first}.\n");
+        break;
+    }
+}
+
+Console.Error.Write("proofmark: the kept program gave no answer.\n");
+return Broken;
+
+// 받는 대로 보여 준다: 리포트를 다 쓰면 곧바로 흘려보낸다. 그때가 답이 나온 때다. 종료 코드는 맨 끝에 온다.
+static int Show(NamedPipeClientStream pipe, int what)
+{
+    var part = new byte[1 << 16];
+    for (; what >= 0; what = pipe.ReadByte())
+    {
+        pipe.ReadExactly(part, 0, 4);
+        var left = BitConverter.ToInt32(part);
+        if (what == Exit) return left;
+        using var output = what == Out ? Console.OpenStandardOutput() : Console.OpenStandardError();
+        for (int count; left > 0; left -= count)
+        {
+            if ((count = pipe.Read(part, 0, Math.Min(part.Length, left))) == 0) break;
+            output.Write(part, 0, count);
+        }
+
+        output.Flush();
+    }
+
+    Console.Error.Write("proofmark: the kept program ended before it finished the answer.\n");
+    return Broken;
+}
+
+// 도구의 패키지에 함께 든 것을 띄운다: <실행 파일의 폴더>/.store/proofmark.cli/<판>/proofmark.cli/<판>/tools/net11.0/any/kept
+void Start()
+{
+    var store = Path.Combine(Path.GetDirectoryName(program)!, ".store", "proofmark.cli");
+    var kept = Environment.GetEnvironmentVariable("KEPT_PROGRAM") is { Length: > 0 } given ? given
+        : Directory.GetFiles(store, "Proofmark.Cli.Tests.dll", SearchOption.AllDirectories) is [var only] ? only : throw new FileNotFoundException("the kept program is not in " + store);
+    using var none = File.OpenNullHandle();
+    // 이 명령의 출력을 물려받으면, 명령이 끝나도 출력이 닫히지 않아 부른 쪽이 기다린다.
+    var info = new ProcessStartInfo("dotnet", ["exec", kept, name, folder, program]) { UseShellExecute = false, CreateNoWindow = true, StandardInputHandle = none, StandardOutputHandle = none, StandardErrorHandle = none, InheritedHandles = [], WorkingDirectory = folder };
+    using var process = Process.Start(info)!;
+}
+
 =====FILE client/Calls/Program.cs
 // 여러 프로그램을 번갈아 불러, 부르기 직전부터 글을 다 받은 때(answer)와 표준 출력이 닫히고 끝난 때(end)까지의 시간을 잰다. 한 회 안에서 모두 한 번씩 부르고, 회마다 시작하는 자리를 하나씩 옮긴다.
 // calls <회> <쉬는 ms> <이름>=<폴더>|<파일>|<인자> …
@@ -5870,437 +5080,5 @@ internal static class FreshServe
             foreach (var one in (double[])[each.Order().ElementAt(count / 2), each.Average(), loading, cold, errors, cases, bytes / (double)count, pause.TotalMicroseconds / each.Sum()]) writer.Write(one);
             writer.Flush();
         }
-    }
-}
-
-=====FILE repo/src/collab/src/ClosedCode.Keep.cs
-using System.Collections;
-using System.Reflection.Metadata;
-using System.Reflection.Metadata.Ecma335;
-using System.Reflection.PortableExecutable;
-using System.Runtime.InteropServices;
-
-namespace Proofmark.Cli;
-
-/// <summary>
-/// 시제품: 사용자가 쓴 메서드 본문 하나. 토큰은 그 어셈블리의 것이고, 글(ldstr)은 자리마다 내용으로도 담는다: 글의 토큰은 빌드마다 다르다.
-/// </summary>
-internal sealed record Body(byte[] Code, int Locals, bool IsCleared, int MaxStack, Body.Region[] Regions, (int At, string Text)[] Strings)
-{
-    /// <summary>적을 때 쓸 지역 변수의 서명과 사용자의 지역 변수의 수. 틀린 값이 쓰는 것이 있으면 사용자의 것 뒤에 이은 서명이고, 없으면 <see cref="Locals"/>와 같다.</summary>
-    public (int Token, int Own) Written { get; init; } = (Locals, 0);
-
-    /// <summary>예외를 다루는 자리 하나. Catch는 형식의 토큰, Filter는 거르는 코드의 자리다.</summary>
-    public readonly record struct Region(ExceptionRegionKind Kind, int Try, int TryLength, int Handler, int HandlerLength, int Catch, int Filter)
-    {
-        public static Region Of(ExceptionRegion region) =>
-            new(region.Kind, region.TryOffset, region.TryLength, region.HandlerOffset, region.HandlerLength, region.CatchType.IsNil ? 0 : MetadataTokens.GetToken(region.CatchType), region.FilterOffset);
-    }
-
-    /// <summary>
-    /// ret마다 꼬리(<see cref="KeptSwitch.TailIn"/>)로 가게 한 본문. 끝에 하나뿐이면 그 자리에 꼬리를 잇는다. 그 밖의 것은 꼬리로 가는 갈림으로 바꾸고, 짧은 갈림이 닿지 않을 수 있으므로 모두 긴 것으로 적는다. 꼬리는 답 위에 넷까지 더 쌓는다.
-    /// </summary>
-    public Body Tailed(ReadOnlySpan<byte> tail)
-    {
-        List<(int At, int Operation, int Operand, int Size)> all = [];
-        var returns = 0;
-        for (var at = 0; at < Code.Length;)
-        {
-            var start = at;
-            var operation = Code[at++] is 0xFE ? 0xFE00 | Code[at++] : Code[at - 1];
-            var size = operation == 0x45 ? 4 + (4 * BitConverter.ToInt32(Code, at)) : DiskProbe.OperandSize(operation);
-            if (operation == 0x2A) returns++;
-            all.Add((start, operation, at, size));
-            at += size;
-        }
-
-        if (returns == 1 && Code[^1] == 0x2A) return this with { Code = [.. Code.AsSpan(0, Code.Length - 1), .. tail], MaxStack = MaxStack + 4 };
-        var moved = new int[Code.Length + 1];
-        var length = 0;
-        foreach (var (at, operation, operand, size) in all)
-        {
-            // 명령의 처음만 옮길 곳이 있다. 글과 예외 영역은 명령의 자리나 그 피연산자의 자리로 가리킨다.
-            for (var i = at; i < operand + size; i++) moved[i] = length + (i - at);
-            length += operation == 0x2A ? 5 : IsShort(operation) ? 5 : operand + size - at;
-        }
-
-        moved[Code.Length] = length;
-        var made = new byte[length + tail.Length];
-        tail.CopyTo(made.AsSpan(length));
-        foreach (var (at, operation, operand, size) in all)
-        {
-            var to = moved[at];
-            if (operation == 0x2A || IsShort(operation) || operation is (>= 0x38 and <= 0x44) or 0xDD)
-            {
-                var target = operation == 0x2A ? length : moved[operand + size + (size == 1 ? (sbyte)Code[operand] : BitConverter.ToInt32(Code, operand))];
-                made[to] = (byte)(operation == 0x2A ? 0x38 : operation == 0xDE ? 0xDD : size == 1 ? operation + 0x0D : operation);
-                BitConverter.TryWriteBytes(made.AsSpan(to + 1), target - (to + 5));
-                continue;
-            }
-
-            Code.AsSpan(at, operand + size - at).CopyTo(made.AsSpan(to));
-            if (operation != 0x45) continue;
-            for (var i = 0; i < BitConverter.ToInt32(Code, operand); i++)
-            {
-                var from = operand + 4 + (4 * i);
-                BitConverter.TryWriteBytes(made.AsSpan(moved[from]), moved[operand + size + BitConverter.ToInt32(Code, from)] - (moved[operand] + size));
-            }
-        }
-
-        return this with
-        {
-            Code = made, MaxStack = MaxStack + 4, Strings = [.. Strings.Select(s => (moved[s.At], s.Text))],
-            Regions = [.. Regions.Select(r => r with { Try = moved[r.Try], TryLength = moved[r.Try + r.TryLength] - moved[r.Try], Handler = moved[r.Handler], HandlerLength = moved[r.Handler + r.HandlerLength] - moved[r.Handler], Filter = r.Kind == ExceptionRegionKind.Filter ? moved[r.Filter] : r.Filter })],
-        };
-
-        static bool IsShort(int operation) => operation is (>= 0x2B and <= 0x37) or 0xDE;
-    }
-
-    /// <summary>토큰(calli의 서명도)이 뒤따르는 명령인가. 글(ldstr)은 따로다.</summary>
-    public static bool HasToken(int operation) => operation == 0x29 || ClosedCode.IsToken(operation);
-
-    /// <summary><paramref name="move"/>가 있으면 토큰을 모두 그것으로 옮겨 적는다.</summary>
-    public static Body Of(PEReader pe, MetadataReader reader, int token, Func<int, int>? move = null) =>
-        Of(pe.GetMethodBody(reader.GetMethodDefinition((MethodDefinitionHandle)MetadataTokens.EntityHandle(token)).RelativeVirtualAddress), at => reader.GetUserString(MetadataTokens.UserStringHandle(at)), move);
-
-    /// <summary>글(ldstr)을 어디서 읽는지 따로 받는다: 컴파일러가 낸 차이에서는 글의 자리가 앞의 것들 뒤로 이어진다.</summary>
-    public static Body Of(MethodBodyBlock body, Func<int, string> text, Func<int, int>? move = null)
-    {
-        var il = body.GetILBytes()!;
-        List<(int, string)> strings = [];
-        for (var at = 0; at < il.Length;)
-        {
-            var operation = il[at++] is 0xFE ? 0xFE00 | il[at++] : il[at - 1];
-            if (operation == 0x72) strings.Add((at, text(BitConverter.ToInt32(il, at) & 0xFFFFFF)));
-            else if (move is not null && HasToken(operation)) BitConverter.TryWriteBytes(il.AsSpan(at), move(BitConverter.ToInt32(il, at)));
-            at += operation == 0x45 ? 4 + (4 * BitConverter.ToInt32(il, at)) : DiskProbe.OperandSize(operation);
-        }
-
-        move ??= static t => t;
-        return new(il, body.LocalSignature.IsNil ? 0 : move(MetadataTokens.GetToken(body.LocalSignature)), body.LocalVariablesInitialized, body.MaxStack,
-            [.. body.ExceptionRegions.Select(Region.Of).Select(r => r.Catch == 0 ? r : r with { Catch = move(r.Catch) })], [.. strings]);
-    }
-}
-
-/// <summary>
-/// 시제품: 고르기를 켜 둔 동안 이어 쓴다. 고르기는 어셈블리의 표와 메서드의 본문만 보고 정해지므로, property마다 본문을 읽은 메서드를 적어 두었다가 고친 메서드를 읽은 것만 다시 고른다. 판정은 이것과 상관없이 늘 모두 다시 한다.
-/// <list type="bullet">
-/// <item>표(형식, 필드, 메서드, 서명, 특성, 참조)가 하나라도 달라지면 처음부터 다시 고른다. 파일이 더해지거나 빠지거나, 도구나 설정이 바뀌어도 그렇다. 이것은 부른 쪽이 본다.</item>
-/// <item>본문만 달라졌으면, 고르기가 그 본문에서 보는 것(<see cref="FactsOf"/>)이 앞과 같은지 본다. 같으면 아무것도 다시 고르지 않는다.</item>
-/// <item>다르면 그 본문을 읽은 property만 다시 고른다. 읽은 것은 본문을 여는 한 곳(<see cref="BodyOf"/>)과, 본문에서 정한 것을 꺼내는 곳마다 적는다.</item>
-/// <item>고르다 읽지 못한 것이 있었으면 이어 쓰지 않는다.</item>
-/// </list>
-/// </summary>
-internal sealed partial class ClosedCode
-{
-    /// <summary>번호의 모음.</summary>
-    sealed class Bits
-    {
-        ulong[] words = [];
-
-        public void Add(int one)
-        {
-            if (one >> 6 >= words.Length) Array.Resize(ref words, Math.Max((one >> 6) + 1, words.Length * 2));
-            words[one >> 6] |= 1UL << (one & 63);
-        }
-
-        public bool Has(int one) => one >> 6 < words.Length && (words[one >> 6] & (1UL << (one & 63))) != 0;
-
-        public void Add(Bits others)
-        {
-            if (others.words.Length > words.Length) Array.Resize(ref words, others.words.Length);
-            for (var i = 0; i < others.words.Length; i++) words[i] |= others.words[i];
-        }
-    }
-
-    sealed record Plan(Code Code, MethodDefinitionHandle Handle, string? Id, PlannedProperty Planned, Bits Reads);
-
-    readonly List<Plan> planned = [];
-
-    /// <summary>본문을 읽은 메서드의 번호.</summary>
-    readonly Dictionary<Node, int> numbers = [];
-
-    /// <summary>모듈 초기화의 등록(<see cref="RegistrationsOf"/>)을 정하려고 본문을 읽은 메서드. 이것이 달라지면 등록을 다시 보고, 등록이 달라졌으면 이어 쓰지 않는다.</summary>
-    readonly HashSet<Node> registeredBy = [];
-
-    /// <summary>닫히지 않은 것마다, 닫히지 않게 한 것 쪽의 다음 것. 스스로 닫히지 않았으면 null이다.</summary>
-    readonly Dictionary<Node, Node?> wrongAt = [];
-
-    /// <summary>지금 고르는 property가 읽은 메서드.</summary>
-    Bits reads = new();
-
-    /// <summary>읽지 못한 어셈블리가 있다. 무엇을 읽다 그랬는지 모르므로 이어 쓰지 않는다.</summary>
-    bool isBroken;
-
-    /// <summary>이 메서드의 본문에서 정한 것을 쓴다고 적는다.</summary>
-    void Touched(Node node)
-    {
-        if (node.Handle.Kind != HandleKind.MethodDefinition) return;
-        ref var number = ref CollectionsMarshal.GetValueRefOrAddDefault(numbers, node, out var has);
-        if (!has) number = numbers.Count - 1;
-        reads.Add(number);
-    }
-
-    /// <summary>
-    /// 고르기가 보는 본문. 제품이면 틀린 값을 넣은 이미지에서 읽으므로 앞의 <paramref name="Wrong"/>바이트가 틀린 값이고 나머지가 원래 본문이다. 틀린 코드가 만드는 클래스와 부르는 멤버도 그래서 따라간다. 스위치를 보는 명령은
-    /// 지워 두었다. 엉뚱한 답을 내는 부분도 지운다: 그것이 만드는 것은 여기서 보지 않는다. 고친 본문이면 <paramref name="Locals"/>에 틀린 값이 더한 지역 변수가 없을 수 있다.
-    /// </summary>
-    sealed record View(byte[] Code, StandaloneSignatureHandle Locals, bool IsCleared, int Wrong);
-
-    readonly Dictionary<Node, View?> views = [];
-
-    /// <summary>읽은 뒤에 고친 본문.</summary>
-    readonly Dictionary<Node, Body> edited = [];
-
-    View? ViewOf(Node node)
-    {
-        var code = node.Code;
-        var at = code.Reader.GetMethodDefinition((MethodDefinitionHandle)node.Handle).RelativeVirtualAddress;
-        if (at == 0) return null;
-        var body = code.Pe.GetMethodBody(at);
-        var il = body.GetILBytes()!;
-        var wrong = KeptSwitch.WrongIn(il, code.Switch);
-        KeptSwitch.Hide(il, code.Switch, wrong);
-        // 답을 보는 꼬리도 우리가 넣은 것이다.
-        if (KeptSwitch.TailIn(il, code.Switch) is > 0 and var tail) il = [.. il.AsSpan(0, il.Length - tail), 0x2A];
-        if (!edited.TryGetValue(node, out var now)) return new(il, body.LocalSignature, body.LocalVariablesInitialized, wrong);
-        return new([.. il.AsSpan(0, wrong), .. now.Code], now.Locals == 0 ? default : (StandaloneSignatureHandle)MetadataTokens.EntityHandle(now.Locals), now.IsCleared, wrong);
-    }
-
-    /// <summary>
-    /// 틀린 값이 클래스를 생성자 없이 만들 때 부르는 것인가. 우리가 넣은 것이라 무엇을 하는지 안다: 그 클래스는 바로 앞의 typeof를 따라가 보고, 종료자는 돌지 않는다. 사용자가 부르면 목록(<see cref="Closed"/>)대로다.
-    /// </summary>
-    static bool IsMaker(Code code, int token)
-    {
-        var reader = code.Reader;
-        if (MetadataTokens.EntityHandle(token) is not { Kind: HandleKind.MemberReference } handle || reader.GetMemberReference((MemberReferenceHandle)handle) is not { Parent.Kind: HandleKind.TypeReference } member) return false;
-        var type = reader.GetTypeReference((TypeReferenceHandle)member.Parent);
-        return (reader.GetString(type.Namespace), reader.GetString(type.Name), reader.GetString(member.Name)) is ("System.Runtime.CompilerServices", "RuntimeHelpers", "GetUninitializedObject") or ("System", "GC", "SuppressFinalize");
-    }
-
-    /// <summary>본문을 여는 한 곳. 본문이 없으면 null이다.</summary>
-    View? BodyOf(Node node)
-    {
-        Touched(node);
-        ref var view = ref CollectionsMarshal.GetValueRefOrAddDefault(views, node, out var has);
-        if (!has) view = ViewOf(node);
-        return view;
-    }
-
-    /// <summary>등록을 정하려고 여는 본문.</summary>
-    View? Registered(Node node)
-    {
-        registeredBy.Add(node);
-        return BodyOf(node);
-    }
-
-    (List<Node> Next, PropertyReach Kinds, string? Reason) Seen(Node node)
-    {
-        if (Break != 1) Touched(node);
-        return seen[node];
-    }
-
-    /// <summary>닫히지 않게 한 것까지의 길을 읽었다고 적는다.</summary>
-    void ReadTo(Node root)
-    {
-        for (Node? at = root; Break != 2 && at is { } node; at = wrongAt.GetValueOrDefault(node)) Touched(node);
-    }
-
-    /// <summary>여러 본문을 따라가 정한 것을, 읽은 것과 함께 기억한다.</summary>
-    T Whole<T>(Dictionary<Node, (T Value, Bits Reads)> table, Node key, Func<T> make)
-    {
-        if (!table.TryGetValue(key, out var before))
-        {
-            var outer = reads;
-            reads = new();
-            var value = make();
-            table[key] = before = (value, reads);
-            reads = outer;
-        }
-
-        reads.Add(before.Reads);
-        return before.Value;
-    }
-
-    static bool IsUnreadable(Exception error) => error is IOException or UnauthorizedAccessException or BadImageFormatException or InvalidOperationException or ArgumentException or KeyNotFoundException or OverflowException;
-
-    void PlanAll(IReadOnlyCollection<string> loaded)
-    {
-        foreach (var test in Timed("tests", () => Tests(loaded)))
-        {
-            var from = planned.Count;
-            try
-            {
-                foreach (var (handle, id) in Marks(test)) planned.Add(PlanFor(test, handle, id));
-                if (isWithPlain) foreach (var (handle, id) in PlainMarks(test)) planned.Add(PlanFor(test, handle, id));
-            }
-            catch (Exception error) when (IsUnreadable(error))
-            {
-                // 이 어셈블리의 property는 계획에 없다.
-                Broken = error.ToString();
-                planned.RemoveRange(from, planned.Count - from);
-                isBroken = true;
-            }
-        }
-    }
-
-    /// <summary>시제품의 시험: 마지막에 읽지 못한 까닭.</summary>
-    public string? Broken { get; private set; }
-
-    Plan PlanFor(Code code, MethodDefinitionHandle handle, string? id)
-    {
-        // 닫혔다가 닫히지 않게 된 것의 옛 답이 남지 않게 한다.
-        if (id is not null) foreach (var one in Tables) one.Remove(id);
-        reads = new();
-        var made = IsPlainTest(id) ? PlanPlain(code, handle, id!) : PlanOne(code, handle, id);
-        return new(code, handle, id, made, reads);
-    }
-
-    /// <summary>property의 ID마다 정한 것 전부.</summary>
-    IDictionary[] Tables => [Orders, Behinds, Starts, Once, Outside, Stirs, Reaches, Uses, Plains];
-
-    /// <summary>보통 테스트도 고르는가.</summary>
-    bool isWithPlain;
-
-    /// <summary>켜 둔 동안 이어 쓸 고르기.</summary>
-    public static ClosedCode Keep(string folder, IEnumerable<string> tools, IEnumerable<string> projects, IEnumerable<string> products, bool isWithPlain = false)
-    {
-        var code = new ClosedCode(folder, tools, projects, products) { isWithPlain = isWithPlain };
-        code.PlanAll([]);
-        return code;
-    }
-
-    public IEnumerable<PlannedProperty> Properties => planned.Where(static p => !IsPlainTest(p.Id)).Select(static p => p.Planned);
-
-    /// <summary>
-    /// 본문만 고친 어셈블리들로 바꾸고, 고친 본문을 읽은 property만 다시 고른다. 답은 다시 고른 property의 수이고, 이어 쓸 수 없으면 null이다. 표가 같은지는 부른 쪽이 먼저 확인한다.
-    /// </summary>
-    /// <remarks>고친 본문이 표에 없던 참조를 쓰면 그 행들(<see cref="AddedRow"/>)을 함께 받아 표의 끝에 더한다. 있던 토큰의 뜻은 그대로라 앞에서 기억한 것도 맞는다.</remarks>
-    public int? Edit(IEnumerable<(string Name, IReadOnlyDictionary<int, Body> Bodies, IReadOnlyList<AddedRow> Rows)> edits)
-    {
-        if (isBroken) return null;
-        try
-        {
-            List<(Node Node, List<object> Facts)> before = [];
-            foreach (var (name, bodies, rows) in edits)
-            {
-                // 아무 property도 따라가지 않은 어셈블리다. 읽어 두지 않았으면 나중에 읽을 때 고치기 전의 것을 볼 수 있으므로, 이때 읽는다.
-                if (Load(name) is not { } code) continue;
-                if (rows.Count > 0) code.Add(rows);
-                foreach (var (token, body) in bodies)
-                {
-                    var node = new Node(code, MetadataTokens.EntityHandle(token));
-                    if (numbers.ContainsKey(node)) before.Add((node, FactsOf(node)));
-                    edited[node] = body;
-                    views.Remove(node);
-                }
-            }
-
-            List<Node> changed = [.. before.Where(b => !b.Facts.SequenceEqual(FactsOf(b.Node))).Select(static b => b.Node)];
-            if (changed.Count == 0) return 0;
-            // 등록인지는 그 어셈블리를 보는 모두가 묻는다. 달라졌으면 처음부터 다시 고른다.
-            foreach (var code in changed.Where(node => Break != 3 && registeredBy.Contains(node)).Select(static c => c.Code).Distinct().ToList())
-            {
-                registrations.Remove(code, out var were);
-                registeredBy.RemoveWhere(node => node.Code == code);
-                var now = RegistrationsOf(code);
-                if (were is null || were.Count != now.Count || !were.All(one => now.TryGetValue(one.Key, out var starts) && starts.SequenceEqual(one.Value))) return null;
-            }
-
-            // 그 본문만 보고 정한 것을 버린다. 여러 본문을 따라가 정한 것은 어느 길로 갔는지 모르므로 모두 버린다.
-            foreach (var node in changed)
-            {
-                seen.Remove(node);
-                looked.Remove(node);
-                if (Break != 4) ordered.Remove(node);
-                if (Break != 5) behind.Remove(node);
-                sharedIn.Remove(node);
-                stirredBy.Remove(node);
-                outsideAt.Remove(node);
-            }
-
-            if (Break != 6) known.Clear();
-            wrongAt.Clear();
-            if (Break != 7) neededBy.Clear();
-            if (Break != 8) startsWithProduct.Clear();
-            var again = 0;
-            List<int> marks = [.. changed.Select(node => numbers[node])];
-            for (var i = 0; i < planned.Count; i++)
-            {
-                if (!marks.Exists(planned[i].Reads.Has)) continue;
-                planned[i] = PlanFor(planned[i].Code, planned[i].Handle, planned[i].Id);
-                again++;
-            }
-
-            return again;
-        }
-        catch (Exception error) when (IsUnreadable(error))
-        {
-            Broken = error.ToString();
-            isBroken = true;
-            return null;
-        }
-    }
-
-    /// <summary>
-    /// 고르기가 본문 하나에서 보는 것 전부: 토큰이 있는 명령들(처음 나온 차례), 함수 포인터와 비우지 않은 스택 메모리, 작업을 바로 기다리는가. 등록을 정하는 데 읽은 본문은 통째로 본다.
-    /// 상수, 셈, 갈래는 여기에 없다.
-    /// </summary>
-    List<object> FactsOf(Node node)
-    {
-        if (BodyOf(node) is not { } body) return [];
-        var il = body.Code;
-        List<object> facts = [.. TokensOf(node).Distinct(), registeredBy.Contains(node) ? Convert.ToHexString(il) : ""];
-        for (var at = 0; at < il.Length;)
-        {
-            var operation = il[at++] is 0xFE ? 0xFE00 | il[at++] : il[at - 1];
-            if (operation == 0x29 || (operation == 0xFE0F && !body.IsCleared)) facts.Add(operation);
-            at += SizeOf(il, at, operation);
-        }
-
-        facts.AddRange(OrderIn(node));
-        return facts;
-    }
-
-    /// <summary>
-    /// 이 메서드들의 본문을 읽고 고른 property와 보통 테스트. 닫힌 것은 닿을 수 있는 메서드의 본문을 모두 읽었으므로, 여기 없으면 이 메서드들에 닿지 않는다.
-    /// </summary>
-    public HashSet<string> ReadersOf(IEnumerable<(string Name, int Token)> methods)
-    {
-        List<int> marks = [.. methods.Select(m => Load(m.Name) is { } code && numbers.TryGetValue(new(code, MetadataTokens.EntityHandle(m.Token)), out var number) ? number : -1).Where(static n => n >= 0)];
-        return [with(StringComparer.Ordinal), .. planned.Where(p => p.Id is not null && marks.Exists(p.Reads.Has)).Select(static p => p.Id!)];
-    }
-
-    /// <summary>시제품의 시험: 이 property가 닫히지 않은 까닭. 닫혔으면 null이다.</summary>
-    public string? WhyNot(string id) => planned.Where(p => p.Id == id).Select(p => known.GetValueOrDefault(new(p.Code, p.Handle)) ?? known.GetValueOrDefault(new(p.Code, p.Code.Reader.GetMethodDefinition(p.Handle).GetDeclaringType()))).FirstOrDefault();
-
-    /// <summary>시제품의 시험: 어느 property든 이 메서드의 본문을 읽고 골랐는가.</summary>
-    public bool HasRead(string assembly, int token) => codes.GetValueOrDefault(assembly) is { } code && numbers.ContainsKey(new(code, MetadataTokens.EntityHandle(token)));
-
-    /// <summary>시제품의 시험: 이어 고르기의 한 곳을 일부러 망가뜨린다. 시험이 그것을 찾아내는지 보려는 것이다.</summary>
-    static readonly int Break = int.Parse(Environment.GetEnvironmentVariable("PICK_BREAK") ?? "0", System.Globalization.CultureInfo.InvariantCulture);
-
-    /// <summary>시제품의 시험: property마다 정한 것을 모두 글로 적는다. 차례가 뜻을 갖지 않는 것은 가지런히 한다.</summary>
-    public SortedDictionary<string, string> Told()
-    {
-        SortedDictionary<string, string> all = [with(StringComparer.Ordinal)];
-        foreach (var (at, one) in planned.Index())
-        {
-            var (id, made) = (one.Id, one.Planned);
-            var told = $"{made.Assembly} {made.Token:x8} {made.Reach} calls {string.Join(" ", made.Calls.OrderBy(static c => c.Key, StringComparer.Ordinal).Select(static c => c.Key + "=" + string.Join(",", c.Value)))}";
-            if (IsPlainTest(id)) told += "\n plain, left: " + Plains[id!];
-            if (id is not null && Orders.ContainsKey(id))
-            {
-                told += $"\n orders {Sorted(Orders[id])}\n behinds {Sorted(Behinds[id].Made)} | {Sorted(Behinds[id].Any)}";
-                if (Starts.TryGetValue(id, out var starts))
-                    told += $"\n starts {string.Join(";", starts.Types)} not {Sorted(starts.Not)}\n once {Sorted(Once[id].Select(static t => t.ToString()))}\n stirs {Sorted(Stirs[id])}\n reaches {Sorted(Reaches[id].Select(static t => t.ToString()))}\n uses {Sorted(Uses[id])}";
-            }
-
-            all[$"{at:d5} {id}"] = told;
-        }
-
-        return all;
-
-        static string Sorted(IEnumerable<string> some) => string.Join(";", some.Order(StringComparer.Ordinal));
     }
 }

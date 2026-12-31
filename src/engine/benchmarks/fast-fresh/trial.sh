@@ -34,7 +34,7 @@ case "$group" in
   thrown) apps="nulls throws odd oddest mstest xunit nunit tunit shapes state leaks seeds weak10 time clocks effects pweak unseen N10 BIG"; tool="";;
   answers) apps="odd oddest nulls N10 mstest xunit nunit tunit shapes state leaks seeds weak10 time clocks effects pweak unseen"; tool="tool-weak";;
   alone) apps="p10 endings N10 odd oddest nulls throws chance mstest xunit nunit tunit shapes state leaks seeds weak10 time clocks effects pweak unseen example";;
-  installed|installed-big|kept|whole|big|big-lean|five|five-big|inputs) apps="p10";;
+  installed|installed-big|kept|whole|big|big-lean|five|five-big|inputs|together|together-*) apps="p10";;
   parts) apps="p10"; tool="tool-p2000 tool-p200";;
   chain|holes|overlap-*) apps="";;
   costs) apps="N10 heavy heavyo";;
@@ -69,7 +69,7 @@ memory() {
   else ps -eo pid,ppid,rss,time,args | grep "[d]otnet\|[p]roofmark" | awk '{ $3 = int($3 / 1024) " MB in memory"; print }' | cut -c1-330; fi
 }
 # 재는 모양 그대로 한 번 끝까지: 뒤의 작업들이 재는 이름을 모두 property 100개에서 한 회씩.
-whole() { five p100 again,edit,edit-test 1 f100 f500 old100 old500 one500; [ ${#bad[@]} = 0 ]; }
+whole() { five p100 again,edit,edit-test 1 plain500 f500 one500 once500; together p10 "two=p10,p10" 1; [ ${#bad[@]} = 0 ]; }
 # 재는 앱은 모두 커밋이 있는 git 저장소 안에 놓인다. 실제 프로젝트가 그렇고, 거기서는 SDK의 git 작업이 모든 소스의 이름을 읽는다. work에는 .gitignore가 있고 bare에는 없다.
 places() {
   local one at
@@ -152,7 +152,10 @@ twos() {
 # main(사례 100개 그대로)과 시제품을 여러 이름으로 한 작업 안에서 번갈아 잰다: five <앱> <상황> <회> <이름>…
 # 이름의 뒤에 붙은 수는 기본 사례 수다. 앞의 글자는 f면 사례마다 새로 만들던 것을 다시 쓰는 판(lean), old면 쓰지 않는 판, one이면 켜 둔 프로세스가 넷이 아니라 하나인 lean이다. 소스는 사례 수마다 하나이고, 나머지는 켜 둔 프로그램이 제가 설치된
 # 자리의 이름을 보고 고른다. 정말 그렇게 돌았는지는 켜 둔 프로세스가 답에 실은 것으로 본다(told.py): 다르면 실패다.
-export KEPT_NAMED="old100:KEPT_LEAN=0;old500:KEPT_LEAN=0;one500:KEPT_COUNT=1"
+# plain이면 처음 빌드를 지금까지처럼 dotnet build에 맡기고(MSBuild와 컴파일러 서버가 남는다), once면 아무것도 켜 두지 않고 명령 하나 안에서만 프로세스를 나눠 쓴다.
+export KEPT_NAMED="old100:KEPT_LEAN=0;old500:KEPT_LEAN=0;one500:KEPT_COUNT=1;plain500:KEPT_BUILD=plain;once500:KEPT_ONCE=1"
+# 한 사람이 폴더 여럿을 함께 쓸 때의 메모리와 시간: together <앱들> <이름=앱,앱…;…> <회>
+together() { SPEED_GROUPS="$2" five "$1" again,edit,edit-test "$3" plain500 f500 one500 once500; }
 five() {
   echo "=== five: $*"
   local apps="$1" situations="$2" rounds="$3" some=(--command main="$main") one at; shift 3
@@ -249,7 +252,8 @@ if [ "$1" = build ]; then
   case "$group" in
     joined) client && base;;
     installed|installed-big|big|big-lean) installed && base;;
-    whole|five|five-big) installed && base && $python -X utf8 sizes.py "$speed/src/collab/benchmarks/speed" && twos 100 500;;
+    whole|together-*) installed && base && $python -X utf8 sizes.py "$speed/src/collab/benchmarks/speed" && twos 500;;
+    five|five-big) installed && base && $python -X utf8 sizes.py "$speed/src/collab/benchmarks/speed" && twos 100 500;;
     inputs) installed && base && $python -X utf8 sizes.py "$speed/src/collab/benchmarks/speed" && twos 100 500 1000 2000;;
     # 부르는 앱은 빌드하기 앞의 것을 옮겨 둔다.
     parts) installed && base && export SPEED_AT="$speed/src/collab/benchmarks/speed" && { [ -z "$x" ] || SPEED_AT=$(cygpath -m "$SPEED_AT"); } && $python -X utf8 cold.py write $tool && mkdir -p "$RUNNER_TEMP/work/split" && cp -r tool/new/p2000 tool/new/p200 "$RUNNER_TEMP/work/split/" \
@@ -302,6 +306,12 @@ case "$group" in
     five p100,p500 first 3 f100 f500;;
   # property 200개에서 입력(사례)의 수만 바꾼다. 켜 둔 프로세스는 넷이고 모두 lean이다.
   inputs) five p200 again,edit,edit-test 5 f100 f500 f1000 f2000;;
+  # 폴더 하나씩과, 크기가 다른 폴더 넷을 한꺼번에.
+  together-mix) together p100,p500,p1000,p2000 "mix=p100,p500,p1000,p2000;p100=p100;p500=p500;p1000=p1000;p2000=p2000" 3;;
+  # 같은 앱의 사본 넷(저마다의 폴더에서 일하는 에이전트 넷)과 하나. 처음 실행은 켜 둔 것이 없는 데서 세 번.
+  together-same)
+    together p500 "same=p500,p500,p500,p500;p500=p500" 5
+    five p100,p500 first 3 f500 once500;;
   five-big)
     five p2000 again,edit,edit-test 5 f100 f500 old100 old500 one500
     five p1000 again,edit,edit-test 5 f100 f500 old100 old500 one500
