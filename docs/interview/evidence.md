@@ -4267,6 +4267,7 @@
 - 참고한 결정: [Q669](#q669), [Q670](#q670)
 - 이 결정을 참고한 것: [Q683](#q683), [Q686](#q686)
 - 이슈와 PR: [#350](https://github.com/hhko/Proofmark/issues/350), [#345](https://github.com/hhko/Proofmark/issues/345), [#268](https://github.com/hhko/Proofmark/issues/268)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
 [색인으로](README.md)
 
