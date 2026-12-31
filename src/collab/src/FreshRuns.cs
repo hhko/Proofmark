@@ -1,3 +1,6 @@
+using System.ComponentModel;
+using System.Text.Json;
+
 namespace Proofmark.Cli;
 
 /// <summary>
@@ -61,12 +64,67 @@ internal sealed class FreshRunException(string message, Exception? cause = null)
 internal static class FreshRuns
 {
     /// <summary>원래 코드에서 <paramref name="took"/>만큼 쓴 property를 틀린 코드에서 기다리는 한도(#246). 배수는 재서 정한다.</summary>
-    public static TimeSpan LimitFor(TimeSpan took) => throw new NotImplementedException();
+    public static TimeSpan LimitFor(TimeSpan took) => TimeSpan.FromSeconds(10) + took * 5;
 
     /// <summary>
     /// property마다 stub 하나하나의 결과를 돌려준다. property마다 하나씩, ID의 서수 순이다. 파일은 <paramref name="temporary"/> 폴더 아래에만 만들고, 돌아가거나 던지기 전에 제가 만든 파일과 띄운 프로세스를 모두 치운다.
     /// </summary>
     /// <exception cref="FreshRunException">결과를 읽지 못했다.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="stop"/>이 취소됐다.</exception>
-    public static IReadOnlyList<FreshVerdict> Judge(ClosedApp app, string temporary, CancellationToken stop) => throw new NotImplementedException();
+    public static IReadOnlyList<FreshVerdict> Judge(ClosedApp app, string temporary, CancellationToken stop)
+    {
+        stop.ThrowIfCancellationRequested();
+        if (app.Properties.Count == 0) return [];
+        try
+        {
+            using var folder = new FreshFolder(temporary);
+            return Task.Run(() => JudgeAsync(app, folder.Path, stop), CancellationToken.None).GetAwaiter().GetResult();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or BadImageFormatException or JsonException or Win32Exception)
+        {
+            stop.ThrowIfCancellationRequested();
+            throw new FreshRunException($"Proofmark cannot run {app.App} with wrong code: {error.Message}", error);
+        }
+    }
+
+    /// <summary>property마다 원래 코드로 한 번, stub마다 한 번 부른다. 원래 코드의 것을 모두 먼저 줄 세우고, 그것이 도는 동안 틀린 코드를 만든다.</summary>
+    static async Task<IReadOnlyList<FreshVerdict>> JudgeAsync(ClosedApp app, string folder, CancellationToken stop)
+    {
+        PlannedProperty[] properties = [.. app.Properties.OrderBy(static p => p.Id, StringComparer.Ordinal)];
+        await using var processes = new FreshProcesses(app, folder, Environment.ProcessorCount, stop);
+        var longest = Task.FromResult(LimitFor(app.Took));
+        Task<Ending>[] originals = [.. properties.Select(p => processes.Call(p, "", longest))];
+        var stubs = await Task.Run(() => WrongCode(app, folder), CancellationToken.None);
+        if (stubs.Count == 0) return [.. properties.Select(static p => new FreshVerdict(p.Id!, Unasked.NoWrongCode, "the product has no method that can be made wrong", []))];
+        return await Task.WhenAll(properties.Zip(originals, (property, original) => VerdictOf(processes, property, original, stubs)));
+    }
+
+    /// <summary>
+    /// 틀린 코드로 부른 것은 원래 코드의 것이 끝나기 전에도 돈다. 그 답이 나오면 한도를 정하고, 통과하지 않았으면 물을 것이 없으므로 끊는다.
+    /// </summary>
+    static async Task<FreshVerdict> VerdictOf(FreshProcesses processes, PlannedProperty property, Task<Ending> running, IReadOnlyList<(string Name, string Folder)> stubs)
+    {
+        var limit = Limit();
+        var asked = Task.WhenAll(stubs.Select(stub => processes.Call(property, stub.Folder, limit)));
+        var original = await running;
+        var answers = await asked;
+        if (!original.IsChecked) return new(property.Id!, Unasked.FailsAlone, $"called on its own with the original code, it {original.How}", []);
+        return new(property.Id!, null, "", [.. stubs.Zip(answers, static (stub, answer) => new StubResult(stub.Name, answer.Why, answer.Why is null ? "" : answer.How))]);
+
+        async Task<TimeSpan> Limit() => await running is { IsChecked: true } passed ? LimitFor(passed.Took) : TimeSpan.Zero;
+    }
+
+    /// <summary>틀리게 한 제품을 stub마다 제 폴더에 쓴다. 묶음의 순서를 지킨다.</summary>
+    static List<(string Name, string Folder)> WrongCode(ClosedApp app, string folder)
+    {
+        List<(string, string)> stubs = [];
+        foreach (var stub in EngineStubs.Of([.. app.Products.Select(product => File.ReadAllBytes(Path.Combine(app.Folder, product)))], new([app.Folder, .. Definitions.Shared])))
+        {
+            var place = Directory.CreateDirectory(Path.Combine(folder, stub.Name)).FullName;
+            foreach (var assembly in stub.Assemblies) File.WriteAllBytes(Path.Combine(place, assembly.Name + ".dll"), assembly.Image);
+            stubs.Add((stub.Name, place));
+        }
+
+        return stubs;
+    }
 }

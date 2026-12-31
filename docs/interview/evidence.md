@@ -4172,7 +4172,7 @@
 - 참고한 결정: [Q525](#q525), [Q663](#q663), [Q666](#q666)
 - 이 결정을 참고한 것: [Q670](#q670), [Q674](#q674)
 - 이슈와 PR: [#345](https://github.com/hhko/Proofmark/issues/345)
-- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/src/FreshRuns.cs`](../../src/collab/src/FreshRuns.cs), [`src/collab/tests/Proofmark.Cli.Tests/ClosedCodeDangerTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ClosedCodeDangerTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/FreshRunCleanupTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/FreshRunCleanupTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/FreshRunVerdictTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/FreshRunVerdictTests.cs)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/src/FreshHost.cs`](../../src/collab/src/FreshHost.cs), [`src/collab/src/FreshRuns.cs`](../../src/collab/src/FreshRuns.cs), [`src/collab/tests/Proofmark.Cli.Tests/ClosedCodeDangerTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ClosedCodeDangerTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/FreshRunCleanupTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/FreshRunCleanupTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/FreshRunVerdictTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/FreshRunVerdictTests.cs)
 
 [색인으로](README.md)
 
