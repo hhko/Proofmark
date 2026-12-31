@@ -6,9 +6,18 @@ namespace Proofmark.Cli.Tests;
 /// <summary>손으로 만든 틀린 코드의 결과(<see cref="FreshVerdict"/>)를 리포트에 넣고, 나온 항목을 읽는다. 프로세스는 띄우지 않는다.</summary>
 internal static class HandMade
 {
-    /// <summary>엔진 stub 둘에서 낸 결과: 글자 d가 있으면 default를, n이 있으면 negative를 단언으로 거부했고, 없는 것에서는 통과했다.</summary>
+    /// <summary>엔진 stub을 하나도 거부하지 못한 property에만 더 돌리는 틀린 코드의 이름(#368). 리포트에 나오는 약속이라 글자로 적는다.</summary>
+    public const string Scrambled = "scrambled";
+
+    /// <summary>
+    /// 엔진 stub 둘에서 낸 결과: 글자 d가 있으면 default를, n이 있으면 negative를 단언으로 거부했고, 없는 것에서는 통과했다.
+    /// s나 p가 있으면 scrambled도 돌렸다: s는 단언으로 거부했고 p는 통과했다. 둘 다 없으면 돌리지 않았다.
+    /// </summary>
     public static FreshVerdict Rejects(string id, string which) =>
-        new(id, null, "", [which.Contains('d') ? Refuted(EngineStubs.Default) : Passed(EngineStubs.Default), which.Contains('n') ? Refuted(EngineStubs.Negative) : Passed(EngineStubs.Negative)]);
+        new(id, null, "", [which.Contains('d') ? Refuted(EngineStubs.Default) : Passed(EngineStubs.Default), which.Contains('n') ? Refuted(EngineStubs.Negative) : Passed(EngineStubs.Negative)])
+        {
+            More = which.Contains('s') ? [Refuted(Scrambled)] : which.Contains('p') ? [Passed(Scrambled)] : [],
+        };
 
     /// <summary>틀린 코드로 물어보지 못한 property.</summary>
     public static FreshVerdict NotTried(string id, Unasked why, string text) => new(id, why, text, []);
