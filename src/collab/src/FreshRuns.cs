@@ -98,8 +98,18 @@ internal sealed class FreshRunException(string message, Exception? cause = null)
 /// </summary>
 internal static class FreshRuns
 {
-    /// <summary>원래 코드에서 <paramref name="took"/>만큼 쓴 property를 틀린 코드에서 기다리는 한도(#246). 배수는 재서 정한다.</summary>
-    public static TimeSpan LimitFor(TimeSpan took) => TimeSpan.FromSeconds(10) + took * 5;
+    /// <summary>
+    /// 원래 코드에서 <paramref name="took"/>만큼 쓴 property를 틀린 코드에서 기다리는 한도(#246). 둘 다 그 프로세스가 쓴 시간(<see cref="FreshClock"/>)이다: 컴퓨터가 바빠 차례를 기다린 시간은 거의 들어 있지 않다.
+    /// 재서 정했다(GitHub의 Windows, Ubuntu x64와 Arm64, macOS Intel, 코어 2~4개, 1초 안에 끝나는 property 68개를 1개부터 16개까지 나란히). 같은 property가 틀린 코드에서 더 쓴 시간은 길어야 1.7초여서 그 세 배인 5초를 준다. 한도에 가장 가까이 간 것은 가장 느린 macOS Intel에서 한도의 0.18배였다.
+    /// 오래 도는 property에 주는 다섯 배는 가설이다. 맞는 property가 여기서 끊긴 일이 보이면 다시 잰다.
+    /// </summary>
+    public static TimeSpan LimitFor(TimeSpan took) => TimeSpan.FromSeconds(5) + took * 5;
+
+    /// <summary>
+    /// 프로세스 하나의 메모리 한도. 컴퓨터의 크기에 매기지 않으므로, 같은 코드는 어디서나 같은 답을 받는다. 사용자가 제 한도를 정했으면 그것이 한도다.
+    /// 재서 정했다(GitHub의 같은 컴퓨터들, 끝없이 받는 것 여섯 가지): 512MB는 Windows와 Ubuntu에서 늦어도 2초, macOS Intel에서 6.4초에 차고, 1GB는 Windows에서 5.5초가 걸린다. 크게 두면 시간의 한도가 먼저 와서 까닭이 때에 따라 달라진다. 맞는 property가 여기에 닿은 일이 보이면 다시 잰다.
+    /// </summary>
+    const long MemoryLimit = 512L << 20;
 
     /// <summary>
     /// property마다 stub 하나하나의 결과를 돌려준다. property마다 하나씩, ID의 서수 순이다. 파일은 <paramref name="temporary"/> 폴더 아래에만 만들고, 돌아가거나 던지기 전에 제가 만든 파일과 띄운 프로세스를 모두 치운다.
@@ -127,7 +137,11 @@ internal static class FreshRuns
     static async Task<IReadOnlyList<FreshVerdict>> JudgeAsync(ClosedApp app, string folder, CancellationToken stop)
     {
         PlannedProperty[] properties = [.. app.Properties.OrderBy(static p => p.Id, StringComparer.Ordinal)];
-        await using var processes = new FreshProcesses(app, folder, Environment.ProcessorCount, stop);
+        // 코어마다 하나씩 나란히 띄운다. 틀린 코드 하나가 여러 property를 함께 끝없이 먹일 수 있으므로, 모두가 .NET의 한도(살아 있는 것의 두 배)까지 써도 이 컴퓨터(나 컨테이너)의 메모리의 절반을 넘지 않게 한다. 나머지는 사용자가 쓰는 다른 프로그램의 것이다.
+        var available = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
+        var width = (int)Math.Clamp(available / 2 / (MemoryLimit * 2), 1, Environment.ProcessorCount);
+        var memory = Math.Min(MemoryLimit, available / 2);
+        await using var processes = new FreshProcesses(app, folder, width, memory, stop);
         var longest = Task.FromResult(LimitFor(app.Took));
         Task<Ending>[] originals = [.. properties.Select(p => processes.Call(p, "", longest))];
         var stubs = await Task.Run(() => WrongCode(app, folder), CancellationToken.None);
@@ -142,6 +156,8 @@ internal static class FreshRuns
     {
         var limit = Limit();
         var asked = Task.WhenAll(stubs.Select(stub => processes.Call(property, stub.Folder, limit)));
+        // 함께 기다린다. 하나가 실패하면 나머지는 취소되고, 취소된 것부터 기다리면 실패한 까닭을 잃는다.
+        await Task.WhenAll(running, asked);
         var original = await running;
         var answers = await asked;
         if (!original.IsChecked) return new(property.Id!, Unasked.FailsAlone, $"called on its own with the original code, it {original.How}", []);
