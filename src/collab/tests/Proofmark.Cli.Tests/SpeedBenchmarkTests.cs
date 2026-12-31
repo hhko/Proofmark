@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -302,7 +301,7 @@ public sealed class SpeedBenchmarkTests
         // 나눠 쓰는 DLL까지 든 작업 집합보다 작다. Windows에서 작업 집합을 거두어도 값은 그대로다.
         static void AssertCountsWhatIsTaken(Speed.Family family, object owner)
         {
-            using var left = Process.GetProcessById(family.Of(owner).Single());
+            using var left = System.Diagnostics.Process.GetProcessById(family.Of(owner).Single());
             var (taken, all) = (family.Memory(owner), left.WorkingSet64);
             Assert.IsGreaterThan(0L, taken!.Value);
             Assert.IsLessThan(all, taken.Value);
@@ -566,10 +565,11 @@ public sealed class SpeedBenchmarkTests
 
     static Speed.App Weak() => Speed.Apps.All["weak"]();
 
-    /// <summary>고침 하나로 답이 바뀌는 테스트 하나.</summary>
+    /// <summary>운영체제가 작업 집합을 거두는 일을 그 자리에서 시킨다.</summary>
     [DllImport("kernel32", ExactSpelling = true)]
     static extern bool K32EmptyWorkingSet(SafeHandle process);
 
+    /// <summary>고침 하나로 답이 바뀌는 테스트 하나.</summary>
     static string Changed(Speed.Edit edit) => edit.Changes.Keys.Single();
 
     static Speed.Judged Judge(Speed.Reading[] readings) => Speed.Judge.Of(readings, null);
