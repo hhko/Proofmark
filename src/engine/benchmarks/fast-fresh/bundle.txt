@@ -1062,11 +1062,13 @@ edit('Program.cs', [('            foreach (var app in apps) bench.Measure(app);\
 """켜 둔 프로그램들의 기록(KEPT_LOG)을 이름과 앱의 크기와 고친 것마다 모은다. python told.py <기록>
 프로세스가 lean으로 돌았는지와 원래 코드가 돈 사례의 수는 켜 둔 프로세스가 스스로 답한 것이다. 몫은 가운뎃값(ms)이고, 켜는 시간은 여기에 들지 않는다."""
 import collections, re, statistics, sys
+early = collections.Counter()
 began, names, given, rows, lost = {}, {}, collections.defaultdict(list), collections.defaultdict(list), []
 for line in open(sys.argv[1], encoding='utf-8', errors='replace'):
     m = re.match(r'(\S+) (\d+) (.*)', line)
     if not m: continue
     when, pid, what = m.groups()
+    if what.startswith(('ahead: used', 'ahead: not used')): early[names.get(pid, '?'), what[:80]] += 1
     # 프로그램이 뜬 때부터 처음 답할 때까지의 자리들: 물음을 받음, 빌드가 끝남, 읽고 고르고 띄움, 답함
     h, mi, s = when.split(':'); at_ = (int(h) * 3600 + int(mi) * 60 + float(s)) * 1000
     if what.startswith('started '): began[pid] = {'started': at_}
@@ -1094,6 +1096,7 @@ for pid, one in began.items():
     if {'built', 'picked', 'answered'} <= one.keys(): steps[names.get(pid, '?')].append([one[k] - one['started'] for k in ('asked', 'built', 'picked', 'answered')])
 print('@@TOLD from the start of the program (ms, median): asked, built, picked and launched, answered')
 for name, all in sorted(steps.items()): print(f'@@TOLD {name:9} {len(all):4} times  ' + '  '.join(f'{statistics.median(c):7.0f}' for c in zip(*all)))
+for (name, what), n in sorted(early.items()): print(f'@@TOLD {name:9} {what}: {n} times')
 wrong = []
 for (name, many, what), all in rows.items():
     n = re.search(r'\d+$', name)
@@ -1151,7 +1154,7 @@ case "$group" in
   thrown) apps="nulls throws odd oddest mstest xunit nunit tunit shapes state leaks seeds weak10 time clocks effects pweak unseen N10 BIG"; tool="";;
   answers) apps="odd oddest nulls N10 mstest xunit nunit tunit shapes state leaks seeds weak10 time clocks effects pweak unseen"; tool="tool-weak";;
   alone) apps="p10 endings N10 odd oddest nulls throws chance mstest xunit nunit tunit shapes state leaks seeds weak10 time clocks effects pweak unseen example";;
-  installed|installed-big|kept|whole|big|big-lean|five|five-big|inputs|together|together-*|once-*) apps="p10";;
+  installed|installed-big|kept|whole|big|big-lean|five|five-big|inputs|together|together-*|once-*|ahead-*) apps="p10";;
   same) apps="N10 p10 mstest xunit nunit tunit shapes state leaks seeds weak10 time clocks effects pweak unseen odd chance"; tool="tool-weak tool-p200 tool-mixed";;
   parts) apps="p10"; tool="tool-p2000 tool-p200";;
   chain|holes|overlap-*) apps="";;
@@ -1187,7 +1190,7 @@ memory() {
   else ps -eo pid,ppid,rss,time,args | grep "[d]otnet\|[p]roofmark" | awk '{ $3 = int($3 / 1024) " MB in memory"; print }' | cut -c1-330; fi
 }
 # 재는 모양 그대로 한 번 끝까지: 뒤의 작업들이 재는 이름을 모두 property 100개에서 한 회씩.
-whole() { five p100 first,again,edit,edit-test 1 once500 once100 onceu500; [ ${#bad[@]} = 0 ]; }
+whole() { five p100 first,again,edit,edit-test 1 once500 oncer500 oncej500; [ ${#bad[@]} = 0 ]; }
 # 재는 앱은 모두 커밋이 있는 git 저장소 안에 놓인다. 실제 프로젝트가 그렇고, 거기서는 SDK의 git 작업이 모든 소스의 이름을 읽는다. work에는 .gitignore가 있고 bare에는 없다.
 places() {
   local one at
@@ -1272,7 +1275,8 @@ twos() {
 # 자리의 이름을 보고 고른다. 정말 그렇게 돌았는지는 켜 둔 프로세스가 답에 실은 것으로 본다(told.py): 다르면 실패다.
 # plain이면 처음 빌드를 지금까지처럼 dotnet build에 맡기고(MSBuild와 컴파일러 서버가 남는다), once면 아무것도 켜 두지 않고 명령 하나 안에서만 프로세스를 나눠 쓴다.
 # once의 빌드: once500과 once100은 지금의 명령처럼 .NET의 빌드 서버를 쓰고 남기고, onceu는 쓰지도 남기지도 않는다. 모두 lean은 끈다. 열마다 제 서버를 가지므로 main도 이 판도 저마다 제 앞 실행이 남긴 것을 쓰고, 처음 실행에는 아무것도 없다.
-export KEPT_NAMED="old100:KEPT_LEAN=0;old500:KEPT_LEAN=0;one500:KEPT_COUNT=1;plain500:KEPT_BUILD=plain$(for n in once500:plain once100:plain onceu500:unshared; do printf ";%s:KEPT_ONCE=1;%s:KEPT_LEAN=0;%s:KEPT_BUILD=%s" ${n%:*} ${n%:*} ${n%:*} ${n#*:}; done)"
+export KEPT_NAMED="old100:KEPT_LEAN=0;old500:KEPT_LEAN=0;one500:KEPT_COUNT=1;plain500:KEPT_BUILD=plain$(for n in once500:plain once100:plain oncer500:plain oncej500:plain onceu500:unshared; do printf ";%s:KEPT_ONCE=1;%s:KEPT_LEAN=0;%s:KEPT_BUILD=%s" ${n%:*} ${n%:*} ${n%:*} ${n#*:}; done);oncer500:KEPT_AHEAD=read;oncej500:KEPT_AHEAD=judge"
+# oncer와 oncej는 once500과 같고, 빌드하는 동안 앞의 DLL로 미리 읽고 고르고 띄운다(r). j는 한 번 돌려 보기까지 한다. 답은 둘 다 빌드가 끝난 뒤에 돌린 것이다.
 # 한 사람이 폴더 여럿을 함께 쓸 때의 메모리와 시간: together <앱들> <이름=앱,앱…;…> <회>
 together() { SPEED_GROUPS="$2" five "$1" again,edit,edit-test "$3" plain500 f500 one500 once500; }
 five() {
@@ -1372,7 +1376,7 @@ if [ "$1" = build ]; then
     joined) client && base;;
     installed|installed-big|big|big-lean) installed && base;;
     together-*) installed && base && $python -X utf8 sizes.py "$speed/src/collab/benchmarks/speed" && twos 500;;
-    whole|once-*) installed && base && $python -X utf8 sizes.py "$speed/src/collab/benchmarks/speed" && twos 100 500;;
+    whole|once-*|ahead-*) installed && base && $python -X utf8 sizes.py "$speed/src/collab/benchmarks/speed" && twos 100 500;;
     same) base && NO_EARLY=1 others $apps $tool;;
     five|five-big) installed && base && $python -X utf8 sizes.py "$speed/src/collab/benchmarks/speed" && twos 100 500;;
     inputs) installed && base && $python -X utf8 sizes.py "$speed/src/collab/benchmarks/speed" && twos 100 500 1000 2000;;
@@ -1435,6 +1439,7 @@ case "$group" in
     five p100,p500 first 3 f500 once500;;
   # 켜 두지 않고 명령 하나 안에서만 프로세스를 나눠 쓰는 판을 main과 번갈아.
   once-p100) five p100 first,again,edit,edit-test 5 once500 once100 onceu500;;
+  ahead-*) five ${group#ahead-} first,again,edit,edit-test 5 once500 oncer500 oncej500;;
   once-*) five ${group#once-} first,again,edit,edit-test 5 once500 once100;;
   # 그 판의 답과, main의 코드로 property마다 새 프로세스를 띄운 답을 property마다, 틀린 코드마다 견준다.
   same)
@@ -5195,7 +5200,10 @@ internal sealed class Kept : IDisposable
     static readonly bool IsLaying = Environment.GetEnvironmentVariable("KEPT_LAY") != "0";
 
     /// <summary>프로세스를 띄울 때 정해지는 것인가: 도구, 엔진, 설정, 아래 폴더의 것처럼 돌리는 어셈블리가 아닌 모두. 디버그 정보와 문서는 아무도 읽지 않는다.</summary>
-    bool IsSettled(string file) => !IsOwn(file) && !file.EndsWith(".pdb", StringComparison.OrdinalIgnoreCase) && !file.EndsWith(".xml", StringComparison.OrdinalIgnoreCase);
+    /// <summary>프로세스가 뜬 사본의 파일과 내용이 같은가.</summary>
+    public bool IsAsCopied(string file) => Path.Combine(copy, Path.GetRelativePath(folder, file)) is var other && File.Exists(file) && File.Exists(other) && File.ReadAllBytes(file).AsSpan().SequenceEqual(File.ReadAllBytes(other));
+
+    public bool IsSettled(string file) => !IsOwn(file) && !file.EndsWith(".pdb", StringComparison.OrdinalIgnoreCase) && !file.EndsWith(".xml", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>프로세스를 모두 갈아 끼운다. 정적 상태도 쌓인 문맥도 남지 않는다. 다음에 읽는 것은 모두 새 판이다.</summary>
     public void Renew(Action? between = null)
@@ -9229,6 +9237,82 @@ static string Say(List<double> took)
 =====FILE client/Calls/project.xml
 <Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType></PropertyGroup></Project>
 
+=====FILE server/Ahead.cs
+using System.Diagnostics;
+
+namespace Fresh;
+
+/// <summary>
+/// 켜 두지 않는 판에서, 빌드가 도는 동안 앞의 빌드가 낸 DLL로 미리 읽고 고르고 프로세스를 띄운다. 빌드가 끝나면 그 뒤로 달라진 파일만 다시 읽고 모든 property를 돌린다.
+/// 미리 돌린 답은 쓰지 않는다. 답은 늘 빌드가 끝난 뒤에 돌린 것이다.
+/// <para>프로젝트의 차림이 달라졌거나, 제품과 테스트의 DLL이 아닌 파일(패키지, 설정)이 달라졌거나, 미리 하다가 실패했으면 모두 버리고 처음부터 한다.</para>
+/// </summary>
+internal static class Ahead
+{
+    /// <summary>미리 연 것. 파일의 표식을 먼저 적은 뒤에 앱을 베끼므로, 베끼는 사이에 바뀐 것도 빌드 뒤의 확인에서 안다.</summary>
+    internal sealed record Begun(Kept Kept, Looked Files, Layout Layout);
+
+    internal sealed record Layout(string Folder, string App, string[] Products)
+    {
+        public bool IsSame(Layout other) => Folder == other.Folder && App == other.App && Products.AsSpan().SequenceEqual(other.Products);
+    }
+
+    /// <summary>먼저 본 것을 다음에 묻는 이에게 준다.</summary>
+    internal sealed class Looked(Folder folder) : IFiles
+    {
+        HashSet<string>? next = folder.Changed();
+
+        public IReadOnlyCollection<string> Files => folder.Files;
+
+        public HashSet<string> Look() => next = folder.Changed();
+
+        public HashSet<string> Changed()
+        {
+            var changed = next ?? folder.Changed();
+            next = null;
+            return changed;
+        }
+
+        public byte[] Read(string file) => folder.Read(file);
+
+        public int Settle() => folder.Settle();
+    }
+
+    /// <param name="isJudging">고른 것을 한 번 돌려 보기까지 하는가. 띄운 프로세스의 코드가 데워진다.</param>
+    public static Begun Begin(Layout layout, string notes, string hook, bool isJudging, Action<string> note)
+    {
+        var clock = Stopwatch.StartNew();
+        Looked files = new(new(layout.Folder, notes));
+        Kept kept = new(layout.Folder, layout.App, layout.Products, hook, Directory.CreateTempSubdirectory("kept-").FullName, 0, files) { IsComplete = true };
+        try
+        {
+            Pick(kept, 0);
+            note($"ahead: read, picked and launched in {clock.ElapsedMilliseconds} ms");
+            if (isJudging) { kept.Judge(false); note($"ahead: judged after {clock.ElapsedMilliseconds} ms"); }
+            return new(kept, files, layout);
+        }
+        catch { kept.Dispose(); throw; }
+    }
+
+    /// <summary>프로세스가 뜨는 동안 읽고 고른다. 작은 앱은 하나로 충분하다. 프로세스를 나누면 메모리를 그만큼 더 쓴다. <paramref name="given"/>이 0이 아니면 그 수로 정한다.</summary>
+    public static void Pick(Kept kept, int given)
+    {
+        var first = kept.Launch(Math.Max(1, given));
+        kept.Read();
+        kept.Join(first.GetAwaiter().GetResult());
+        if (given == 0 && kept.Chosen.Count > 50 && Math.Min(4, Environment.ProcessorCount) is > 1 and var most) kept.Grow(most - 1);
+    }
+
+    /// <summary>빌드가 끝난 뒤에 이어 쓸 수 있는가. 없으면 까닭. 빌드가 같은 내용으로 다시 쓰기만 한 파일은 달라진 것으로 보지 않는다(커버리지 확장이 빌드마다 쓰는 파일 등).</summary>
+    public static string? Unusable(Begun begun, Layout now)
+    {
+        if (!begun.Layout.IsSame(now)) return "the projects changed";
+        var changed = begun.Files.Look();
+        changed.RemoveWhere(file => begun.Kept.IsSettled(file) && begun.Kept.IsAsCopied(file));
+        return changed.FirstOrDefault(begun.Kept.IsSettled) is { } other ? $"{Path.GetFileName(other)} changed" : null;
+    }
+}
+
 =====FILE server/Compiled.cs
 using EditTry;
 
@@ -9336,12 +9420,23 @@ internal sealed class Compiled : IFiles
             throw new NotCompiledException(built.Output);
         }
 
-        var projects = Ordered(app.Projects());
-        var test = projects.Single(p => string.Equals(p.Folder, Path.GetDirectoryName(project), StringComparison.OrdinalIgnoreCase));
-        (Folder, App) = (Path.GetDirectoryName(test.Target)!, Path.GetFileNameWithoutExtension(test.Target));
-        Products = [.. projects.Where(p => p != test).Select(static p => Path.GetFileNameWithoutExtension(p.Target))];
+        (Folder, App, Products) = LayoutOf(app, project);
         Files = Directory.GetFiles(Folder, "*", SearchOption.AllDirectories);
         if (!isAnsweringFirst) Learn();
+    }
+
+    /// <summary>앞의 빌드가 적어 둔 앱의 차림. 적은 것이나 그 DLL이 없으면 null이다.</summary>
+    public static Ahead.Layout? Before(string project, string work)
+    {
+        try { return LayoutOf(new AppFolder(work, project), project) is var found && File.Exists(Path.Combine(found.Folder, found.App + ".dll")) ? found : null; }
+        catch (Exception error) when (error is IOException or InvalidOperationException or KeyNotFoundException or IndexOutOfRangeException) { return null; }
+    }
+
+    static Ahead.Layout LayoutOf(AppFolder app, string project)
+    {
+        var projects = Ordered(app.Projects());
+        var test = projects.Single(p => string.Equals(p.Folder, Path.GetDirectoryName(project), StringComparison.OrdinalIgnoreCase));
+        return new(Path.GetDirectoryName(test.Target)!, Path.GetFileNameWithoutExtension(test.Target), [.. projects.Where(p => p != test).Select(static p => Path.GetFileNameWithoutExtension(p.Target))]);
     }
 
     /// <summary>기대는 프로젝트가 앞에 오는 차례. 컴파일러에 넘긴 참조로 정한다.</summary>
@@ -9799,20 +9894,48 @@ internal static class Installed
         {
             var clock = Stopwatch.GetTimestamp();
             Mark($"up {(DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds:F0} ms after the start");
-            var warm = Shape.IsEarly && isAnsweringFirst ? Task.Run(() => Warm(note)) : Task.CompletedTask;
-            files = new(project, notes, program, environment, isAnsweringFirst, Mark);
+            // 앞의 빌드가 낸 것이 있으면 작은 앱 대신 그것으로 데운다.
+            var begun = Shape.Ahead is { Length: > 0 } ahead && Compiled.Before(project, notes) is { } before ? Task.Run(() => Ahead.Begin(before, notes, Hook, ahead == "judge", Mark)) : null;
+            var warm = begun is null && Shape.IsEarly && isAnsweringFirst ? Task.Run(() => Warm(note)) : Task.CompletedTask;
+            try { files = new(project, notes, program, environment, isAnsweringFirst, Mark); }
+            catch when (begun is not null)
+            {
+                // 컴파일되지 않았다. 미리 띄운 것도 이 명령이 끝나기 전에 끝낸다.
+                try { begun.GetAwaiter().GetResult().Kept.Dispose(); }
+                catch (Exception error) when (error is not OutOfMemoryException) { Mark("ahead: not used: " + error.Message); }
+
+                throw;
+            }
+
             // 고르는 코드는 한 번에 하나만 돈다.
             if (!warm.IsCompleted) { warm.Wait(); Mark("warmed"); }
+            if (begun is not null)
+            {
+                string? why;
+                try
+                {
+                    var ready = begun.GetAwaiter().GetResult();
+                    why = Ahead.Unusable(ready, new(files.Folder, files.App, files.Products));
+                    if (why is null)
+                    {
+                        kept = ready.Kept;
+                        Mark("ahead: used");
+                        Mark("read, picked and launched");
+                        return;
+                    }
+
+                    ready.Kept.Dispose();
+                }
+                catch (Exception error) when (error is not OutOfMemoryException) { why = error.Message; }
+
+                Mark("ahead: not used: " + why);
+            }
+
             kept = new(files.Folder, files.App, files.Products, Hook, Directory.CreateTempSubdirectory("kept-").FullName, 0, files) { IsComplete = true };
             // 견주려고 수를 정해 줄 수 있다: 환경 변수나, 이 프로그램 옆의 파일로.
             var beside = Path.Combine(AppContext.BaseDirectory, "count.txt");
             var given = int.TryParse(Environment.GetEnvironmentVariable("KEPT_COUNT") ?? (File.Exists(beside) ? File.ReadAllText(beside).Trim() : ""), CultureInfo.InvariantCulture, out var number) ? number : 0;
-            // 프로세스가 뜨는 동안 읽고 고른다.
-            var first = kept.Launch(Math.Max(1, given));
-            kept.Read();
-            kept.Join(first.GetAwaiter().GetResult());
-            // 작은 앱은 하나로 충분하다. 프로세스를 나누면 메모리를 그만큼 더 쓴다.
-            if (given == 0 && kept.Chosen.Count > 50 && Math.Min(4, Environment.ProcessorCount) is > 1 and var most) kept.Grow(most - 1);
+            Ahead.Pick(kept, given);
             Mark("read, picked and launched");
 
             void Mark(string what)
@@ -10029,6 +10152,9 @@ internal static class Shape
 {
     static readonly string[] words = (Environment.GetEnvironmentVariable("KEPT_SHAPE") is { Length: > 0 } given ? given
         : Path.Combine(AppContext.BaseDirectory, "shape.txt") is var beside && File.Exists(beside) ? File.ReadAllText(beside) : "later early").Split((char[])[' ', ',', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+
+    /// <summary>켜 두지 않는 판이 빌드하는 동안 앞의 DLL로 미리 하는 일. 비었으면 하지 않는다. read는 읽고 고르고 띄우기까지, judge는 한 번 돌려 보기까지다.</summary>
+    public static string Ahead => IsOnce ? Environment.GetEnvironmentVariable("KEPT_AHEAD") ?? "" : "";
 
     public static bool IsAnsweringFirst { get; } = words.Contains("later");
 

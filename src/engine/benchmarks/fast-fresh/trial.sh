@@ -34,7 +34,7 @@ case "$group" in
   thrown) apps="nulls throws odd oddest mstest xunit nunit tunit shapes state leaks seeds weak10 time clocks effects pweak unseen N10 BIG"; tool="";;
   answers) apps="odd oddest nulls N10 mstest xunit nunit tunit shapes state leaks seeds weak10 time clocks effects pweak unseen"; tool="tool-weak";;
   alone) apps="p10 endings N10 odd oddest nulls throws chance mstest xunit nunit tunit shapes state leaks seeds weak10 time clocks effects pweak unseen example";;
-  installed|installed-big|kept|whole|big|big-lean|five|five-big|inputs|together|together-*|once-*) apps="p10";;
+  installed|installed-big|kept|whole|big|big-lean|five|five-big|inputs|together|together-*|once-*|ahead-*) apps="p10";;
   same) apps="N10 p10 mstest xunit nunit tunit shapes state leaks seeds weak10 time clocks effects pweak unseen odd chance"; tool="tool-weak tool-p200 tool-mixed";;
   parts) apps="p10"; tool="tool-p2000 tool-p200";;
   chain|holes|overlap-*) apps="";;
@@ -70,7 +70,7 @@ memory() {
   else ps -eo pid,ppid,rss,time,args | grep "[d]otnet\|[p]roofmark" | awk '{ $3 = int($3 / 1024) " MB in memory"; print }' | cut -c1-330; fi
 }
 # 재는 모양 그대로 한 번 끝까지: 뒤의 작업들이 재는 이름을 모두 property 100개에서 한 회씩.
-whole() { five p100 first,again,edit,edit-test 1 once500 once100 onceu500; [ ${#bad[@]} = 0 ]; }
+whole() { five p100 first,again,edit,edit-test 1 once500 oncer500 oncej500; [ ${#bad[@]} = 0 ]; }
 # 재는 앱은 모두 커밋이 있는 git 저장소 안에 놓인다. 실제 프로젝트가 그렇고, 거기서는 SDK의 git 작업이 모든 소스의 이름을 읽는다. work에는 .gitignore가 있고 bare에는 없다.
 places() {
   local one at
@@ -155,7 +155,8 @@ twos() {
 # 자리의 이름을 보고 고른다. 정말 그렇게 돌았는지는 켜 둔 프로세스가 답에 실은 것으로 본다(told.py): 다르면 실패다.
 # plain이면 처음 빌드를 지금까지처럼 dotnet build에 맡기고(MSBuild와 컴파일러 서버가 남는다), once면 아무것도 켜 두지 않고 명령 하나 안에서만 프로세스를 나눠 쓴다.
 # once의 빌드: once500과 once100은 지금의 명령처럼 .NET의 빌드 서버를 쓰고 남기고, onceu는 쓰지도 남기지도 않는다. 모두 lean은 끈다. 열마다 제 서버를 가지므로 main도 이 판도 저마다 제 앞 실행이 남긴 것을 쓰고, 처음 실행에는 아무것도 없다.
-export KEPT_NAMED="old100:KEPT_LEAN=0;old500:KEPT_LEAN=0;one500:KEPT_COUNT=1;plain500:KEPT_BUILD=plain$(for n in once500:plain once100:plain onceu500:unshared; do printf ";%s:KEPT_ONCE=1;%s:KEPT_LEAN=0;%s:KEPT_BUILD=%s" ${n%:*} ${n%:*} ${n%:*} ${n#*:}; done)"
+export KEPT_NAMED="old100:KEPT_LEAN=0;old500:KEPT_LEAN=0;one500:KEPT_COUNT=1;plain500:KEPT_BUILD=plain$(for n in once500:plain once100:plain oncer500:plain oncej500:plain onceu500:unshared; do printf ";%s:KEPT_ONCE=1;%s:KEPT_LEAN=0;%s:KEPT_BUILD=%s" ${n%:*} ${n%:*} ${n%:*} ${n#*:}; done);oncer500:KEPT_AHEAD=read;oncej500:KEPT_AHEAD=judge"
+# oncer와 oncej는 once500과 같고, 빌드하는 동안 앞의 DLL로 미리 읽고 고르고 띄운다(r). j는 한 번 돌려 보기까지 한다. 답은 둘 다 빌드가 끝난 뒤에 돌린 것이다.
 # 한 사람이 폴더 여럿을 함께 쓸 때의 메모리와 시간: together <앱들> <이름=앱,앱…;…> <회>
 together() { SPEED_GROUPS="$2" five "$1" again,edit,edit-test "$3" plain500 f500 one500 once500; }
 five() {
@@ -255,7 +256,7 @@ if [ "$1" = build ]; then
     joined) client && base;;
     installed|installed-big|big|big-lean) installed && base;;
     together-*) installed && base && $python -X utf8 sizes.py "$speed/src/collab/benchmarks/speed" && twos 500;;
-    whole|once-*) installed && base && $python -X utf8 sizes.py "$speed/src/collab/benchmarks/speed" && twos 100 500;;
+    whole|once-*|ahead-*) installed && base && $python -X utf8 sizes.py "$speed/src/collab/benchmarks/speed" && twos 100 500;;
     same) base && NO_EARLY=1 others $apps $tool;;
     five|five-big) installed && base && $python -X utf8 sizes.py "$speed/src/collab/benchmarks/speed" && twos 100 500;;
     inputs) installed && base && $python -X utf8 sizes.py "$speed/src/collab/benchmarks/speed" && twos 100 500 1000 2000;;
@@ -318,6 +319,7 @@ case "$group" in
     five p100,p500 first 3 f500 once500;;
   # 켜 두지 않고 명령 하나 안에서만 프로세스를 나눠 쓰는 판을 main과 번갈아.
   once-p100) five p100 first,again,edit,edit-test 5 once500 once100 onceu500;;
+  ahead-*) five ${group#ahead-} first,again,edit,edit-test 5 once500 oncer500 oncej500;;
   once-*) five ${group#once-} first,again,edit,edit-test 5 once500 once100;;
   # 그 판의 답과, main의 코드로 property마다 새 프로세스를 띄운 답을 property마다, 틀린 코드마다 견준다.
   same)

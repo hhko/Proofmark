@@ -47,48 +47,15 @@ jobs:
         run: bash trial.sh run ${{ matrix.group }}
 
   once:
-    # 켜 두지 않고 명령 하나 안에서만 프로세스를 나눠 쓰는 판의 시간과 메모리(main과 번갈아)와, 그 답이 새 프로세스의 답과 같은가.
+    # 켜 두지 않는 판이 빌드하는 동안 미리 읽고 고르고 띄우면 얼마나 줄어드는가. main과 번갈아 잰다.
     needs: whole
     name: ${{ matrix.group }} (${{ matrix.os }})
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: 4
       matrix:
         # 크기마다 나눠, 먼저 끝난 크기부터 읽는다.
-        group: [once-p100, same, once-p500, once-p1000, once-p2000]
-        os: [windows-2025, ubuntu-24.04]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 240
-    defaults:
-      run:
-        shell: bash
-        working-directory: src/engine/benchmarks/fast-fresh
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: .NET SDK (global.json)
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          global-json-file: global.json
-      - name: Unpack
-        run: |
-          (cd "$GITHUB_WORKSPACE" && git apply --whitespace=nowarn src/engine/benchmarks/fast-fresh/engine.patch)
-          $(command -v python3 || command -v python) pack.py unpack
-          case "${{ matrix.group }}" in lay-*) $(command -v python3 || command -v python) pack.py lay;; esac
-      - name: Build
-        run: bash trial.sh build ${{ matrix.group }}
-      - name: Run
-        run: bash trial.sh run ${{ matrix.group }}
-
-  together:
-    # 폴더 넷을 한꺼번에 쓸 때의 메모리와 시간. 앞의 것이 떨어져도 재고, 앞의 것보다 먼저 시작하지는 않는다.
-    needs: [whole, once]
-    if: ${{ !cancelled() && needs.whole.result == 'success' }}
-    name: ${{ matrix.group }} (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      max-parallel: 6
-      matrix:
-        group: [together-mix, together-same]
+        group: [ahead-p100, ahead-p2000, ahead-p500, ahead-p1000]
         os: [windows-2025, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 240
