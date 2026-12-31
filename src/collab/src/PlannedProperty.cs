@@ -31,4 +31,14 @@ internal sealed record PlannedApp(IReadOnlyList<PlannedProperty> Properties);
 /// <summary>
 /// property 하나: 있는 어셈블리, 메서드의 토큰, 닿을 수 있는 것, 본문이 곧장 부르는 제품 메서드(어셈블리마다 MethodDef의 행 번호). ID가 없으면 하나로 정할 수 없는 메서드(인자를 받거나 제네릭)다.
 /// </summary>
-internal sealed record PlannedProperty(string? Id, string Assembly, int Token, PropertyReach Reach, IReadOnlyDictionary<string, IReadOnlyList<int>> Calls);
+internal sealed record PlannedProperty(string? Id, string Assembly, int Token, PropertyReach Reach, IReadOnlyDictionary<string, IReadOnlyList<int>> Calls)
+{
+    /// <summary>있는 어셈블리의 빌드(MVID). 엔진이 결과와 목록에 적은 빌드와 잇는다.</summary>
+    public Guid Build { get; init; }
+
+    /// <summary>
+    /// 틀린 코드로 돌리지 않는 까닭. null이면 고른 것이다: 계산만 하고(<see cref="PropertyReach.Closed"/>), 그 메서드만 불러도 되고(<see cref="PropertyReach.Direct"/>), 시간과 순서를 볼 수 없다(<see cref="PropertyReach.Timed"/>가 아님, Q674).
+    /// 사용자에게 보이는 글이고 동사로 시작한다. 까닭이 여럿이면 모두 있다: 하나를 고친 뒤에야 다음 것을 알게 되지 않는다.
+    /// </summary>
+    public string? LeftOut { get; init; }
+}

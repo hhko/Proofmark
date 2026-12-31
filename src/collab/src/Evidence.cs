@@ -100,6 +100,12 @@ internal sealed class Evidence
     /// <summary>빌드 하나에서 property에 일어난 일 모두. 돌지 않았으면 비었다.</summary>
     public IReadOnlyList<PropertyOutcome> In(Guid build, string id) => [.. outcomes[id].Where(o => o.Build == build)];
 
+    /// <summary>그 빌드에서 돌았고, 일어난 일이 모두 통과인가.</summary>
+    public bool HasPassed(Guid build, string id) => In(build, id) is { Count: > 0 } ended && ended.All(o => o.Outcome == "passed");
+
+    /// <summary>이번 세션에서 원래 코드를 통과한 property와 그 빌드. 분석기를 끈 빌드의 것은 증거가 아니므로 없다(Q442).</summary>
+    public IReadOnlySet<(Guid Build, string Id)> Passed => lists.Where(l => l.AnalyzersOff.Count == 0).SelectMany(l => l.Ids.Select(id => (l.Build, id))).Where(p => HasPassed(p.Build, p.id)).ToHashSet();
+
     static PropertyOutcome? Ended(PropertyOutcome outcome) => outcome.Outcome == "started" ? null : outcome;
 
     static int Badness(PropertyOutcome? outcome) => outcome?.Outcome switch

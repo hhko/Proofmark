@@ -57,7 +57,7 @@ internal sealed class Rejections(Evidence evidence, IReadOnlyList<JudgedBuild> j
 
     static readonly (string Reason, string Text)[] Meanings =
     [
-        ("passed", "\"passed\" means that the property also holds on wrong code: \"default\" makes the methods of your product give a blank value (0, false, null, \"\", an empty list), and \"negative\" makes them give -1. Assert something that such an answer breaks, or mark this property and one that breaks it with the same [Requirement]."),
+        ("passed", "\"passed\" means that the property also holds on wrong code: \"default\" makes the methods of your product give a blank value (0, false, null, \"\", an empty list), and \"negative\" makes them give -1. Assert something that such an answer breaks. Once the property rejects at least one of them itself, a property with the same [Requirement] can reject the rest."),
         ("not-called", "\"not-called\" means that no method of your product ran when the property was tried on wrong code, so nothing was checked. Call the product inside the property."),
         ("threw", "\"threw\" means that the property ended with an exception on wrong code, not with a failed assertion. Assert on the answer before you use it, for example its count before its first item."),
         ("endless", "\"endless\" means that the property did not end in time on wrong code and was stopped. Bound the loop that waits for an answer of your product."),
@@ -101,9 +101,8 @@ internal sealed class Rejections(Evidence evidence, IReadOnlyList<JudgedBuild> j
             (Build, this.evidence, verdicts) = (judged.Build, evidence, judged.Verdicts.ToLookup(v => v.Id, StringComparer.Ordinal));
             foreach (var verdict in judged.Verdicts)
             {
-                var ended = evidence.In(Build, verdict.Id);
-                if (ended.Count > 0) gaveValue.UnionWith(verdict.Called.Where(c => c.GaveNonBlank).Select(c => c.Name));
-                if (ended.Count == 0 || ended.Any(o => o.Outcome != "passed")) continue;
+                if (evidence.In(Build, verdict.Id).Count > 0) gaveValue.UnionWith(verdict.Called.Where(c => c.GaveNonBlank).Select(c => c.Name));
+                if (!evidence.HasPassed(Build, verdict.Id)) continue;
                 foreach (var stub in verdict.Stubs.Where(s => s.IsRejected)) rejected.UnionWith(evidence.CoversIn(Build, verdict.Id).Select(requirement => (requirement, stub.Stub)));
             }
         }

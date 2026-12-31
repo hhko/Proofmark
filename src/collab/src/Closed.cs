@@ -50,8 +50,11 @@ internal static class Closed
         if (assembly == "Proofmark") return null;
         var called = reader.GetString(member.Name);
         if (assembly is not null && tools.Contains(assembly)) return Asserts(assembly, space, outer, called) ? null : $"uses {space}.{outer}.{called} of the test framework";
-        return Allows(reader, space, outer, name, called, member) ? null : $"uses {space}.{outer}{(name == outer ? "" : "+" + name)}.{called}";
+        return Allows(reader, space, outer, name, called, member) ? null : $"uses {NameOf(reader, parent)}.{called}";
     }
+
+    /// <summary>사용자에게 보일 형식의 이름. 중첩한 형식은 맨 바깥과 맨 안의 이름만 적는다.</summary>
+    public static string NameOf(MetadataReader reader, TypeReferenceHandle type) => Of(reader, type) is var (space, outer, name, _) ? $"{(space.Length == 0 ? "" : space + ".")}{outer}{(name == outer ? "" : "+" + name)}" : "";
 
     /// <summary>
     /// 메모리 안에서 끝나는 단언인가. xUnit과 TUnit의 단언 어셈블리와 MSTest의 Assert는 글로 받은 경로로 파일을 열지 않는다(IL에서 확인). NUnit은 단언과 나머지가 한 어셈블리에 있고 파일을 여는 단언도 있어 하나하나 적는다.

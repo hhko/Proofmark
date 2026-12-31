@@ -68,11 +68,15 @@ internal static class Report
     const string Missing = "missing";
     const string Outdated = "outdated";
 
-    public static int Run(ReportOptions options, TextWriter stdout, TextWriter stderr)
+    /// <summary>red 기록으로 판정하거나, 틀린 코드로 물어본 결과를 이미 받았을 때(<see cref="ReportOptions.Judged"/>).</summary>
+    public static int Run(ReportOptions options, TextWriter stdout, TextWriter stderr) => Run(options, options.Judged is { } judged ? _ => judged : null, stdout, stderr);
+
+    /// <param name="ask">틀린 코드로 물어보는 일. 있으면 이것의 답으로 판정한다. 결과를 믿을 수 있는지 본 뒤, 리포트를 쓰기 전에 한 번 부른다.</param>
+    public static int Run(ReportOptions options, Func<Evidence, IReadOnlyList<JudgedBuild>>? ask, TextWriter stdout, TextWriter stderr)
     {
         var path = Path.GetFullPath(options.Results);
         RedRecords? records = null;
-        if (options is { Project: { } project, Judged: null })
+        if (ask is null && options.Project is { } project)
         {
             var projectPath = Path.GetFullPath(project);
             if (!Directory.Exists(projectPath))
@@ -155,13 +159,13 @@ internal static class Report
 
         List<(string Id, IReadOnlyList<PropertyOutcome?> Outcomes)> found = [.. evidence.Ids.Select(id => (id, evidence.Of(id)))];
 
-        if (options is { Record: true, Judged: null } && Record(records!, found, options.Retrofit, stderr) is { } unwritten)
+        if (ask is null && options.Record && Record(records!, found, options.Retrofit, stderr) is { } unwritten)
         {
             stderr.Write($"proofmark: no report, because a red record cannot be written to {records!.Folder}: {unwritten}\n");
             return ExitCodes.CannotRecord;
         }
 
-        var answers = options.Judged is { } judged ? new Rejections(evidence, judged) : null;
+        var answers = ask is null ? null : new Rejections(evidence, ask(evidence));
         List<Entry> entries = [.. found.Select(e => Judge(e.Id, e.Outcomes, options.Gates, options.Proves, records, answers, stderr))];
         stdout.Write(Json(entries, options.Gates, evidence, session));
 
@@ -175,7 +179,9 @@ internal static class Report
         else
             stderr.Write(string.Create(CultureInfo.InvariantCulture,
                 $"proofmark: {entries.Count} properties: {proven} proven, {notProven} not proven, {failed} failed, {rejected} rejected (no case checked), {cancelled} cancelled, {notRun} not run in session {session}, {stale} with a stale replay token.\n"));
-        foreach (var meaning in Rejections.Explain(entries.Where(e => e.Verdict == NotProven).Select(e => e.Answer).OfType<Rejection>())) stderr.Write($"proofmark: {meaning}\n");
+        // 증명할 수 없는 판정이면 그 까닭은 위에서, 또는 부른 쪽이 알렸다.
+        if (options.Proves)
+            foreach (var meaning in Rejections.Explain(entries.Where(e => e.Verdict == NotProven).Select(e => e.Answer).OfType<Rejection>())) stderr.Write($"proofmark: {meaning}\n");
         // Q472: 무효인 기록만 있으면 red는 이미 기록했으므로, 구현 전에 기록하라고 되풀이하지 않는다. 섞이면 둘 다 알린다.
         // Q475: 통과한 property에만 나오므로 구현이 이미 있고, 다시 얻는 red는 retrofit이다. 빌드 설정만 달라도 무효라서 고쳤다고 단정하지 않는다.
         if (entries.Any(e => e.Red == Outdated))
