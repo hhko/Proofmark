@@ -516,7 +516,7 @@
 - [Q671](engine.md#q671) 요구사항을 잇는 특성은 [Requirement]다
 - [Q672](repository.md#q672) 마일스톤의 원칙을 숫자로 본다 (일부 바뀜: [Q677](repository.md#q677))
 - [Q673](evidence.md#q673) 계산만 하는 property는 틀린 코드마다 새 프로세스에서 부른다 (일부 바뀜: [Q687](evidence.md#q687))
-- [Q674](evidence.md#q674) 순서와 시간이 보이는 property는 첫 마일스톤에서 고르지 않는다
+- [Q674](evidence.md#q674) 순서와 시간이 보이는 property는 첫 마일스톤에서 고르지 않는다 (일부 바뀜: [Q692](evidence.md#q692))
 - [Q675](measurement.md#q675) 판정을 백 배 빠르게 한다
 - [Q676](mission.md#q676) 성능 목표는 기능 목표와 함께 이룬다
 - [Q677](repository.md#q677) 마일스톤의 숫자는 정할 것이 있을 때만 잰다 (일부 바뀜: [Q680](repository.md#q680))
@@ -534,6 +534,7 @@
 - [Q689](evidence.md#q689) 탐색 모드의 판정은 첫 실행이 적은 seed로 한다
 - [Q690](evidence.md#q690) 스택의 바닥에 닿은 실행은 거부로 세지 않는다
 - [Q691](evidence.md#q691) 어느 프로젝트를 틀리게 했는지 앱마다 알린다
+- [Q692](evidence.md#q692) 생성자가 띄운 일은 막지 않고, 때가 되면 취소되는 토큰만 막는다
 
 바뀌거나 거둔 결정:
 
