@@ -1,0 +1,45 @@
+# 임시 측정입니다. main에 병합하지 않고, 다 재면 브랜치째 지웁니다.
+# 켜 둔 프로세스에서 property를 전부 실제로 다시 돌리는 시간과, 그 판정이 새 프로세스의 판정과 같은지 봅니다.
+name: Trial fast-fresh
+
+on:
+  push:
+    branches: [trial-fast-kept]
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+  PYTHONUTF8: 1
+
+jobs:
+  run:
+    name: ${{ matrix.group }} (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04]
+        group: [kinds, hashes, libraries, chance]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: bash
+        working-directory: src/engine/benchmarks/fast-fresh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: .NET SDK (global.json)
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Unpack
+        run: |
+          (cd "$GITHUB_WORKSPACE" && git apply --whitespace=nowarn src/engine/benchmarks/fast-fresh/engine.patch)
+          $(command -v python3 || command -v python) pack.py unpack
+      - name: Build
+        run: bash trial.sh build ${{ matrix.group }}
+      - name: Run
+        run: bash trial.sh run ${{ matrix.group }}

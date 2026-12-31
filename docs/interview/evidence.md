@@ -555,7 +555,7 @@
 
 - 이 결정을 참고한 것: [Q640](#q640)
 - 이슈와 PR: [PR #79](https://github.com/hhko/Proofmark/pull/79)
-- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/src/Proofmark.Cli.csproj`](../../src/collab/src/Proofmark.Cli.csproj), [`src/engine/gen/GeneratorOutput.cs`](../../src/engine/gen/GeneratorOutput.cs), [`src/engine/gen/HiddenEntryAnalyzer.cs`](../../src/engine/gen/HiddenEntryAnalyzer.cs), [`src/engine/src/Proofmark.csproj`](../../src/engine/src/Proofmark.csproj), [`src/engine/src/ResultFormat.cs`](../../src/engine/src/ResultFormat.cs), [`src/engine/tests/Proofmark.Tests/GeneratorDiagnosticTests.cs`](../../src/engine/tests/Proofmark.Tests/GeneratorDiagnosticTests.cs), [`src/engine/tests/Proofmark.Tests/PackageTests.cs`](../../src/engine/tests/Proofmark.Tests/PackageTests.cs), [`src/engine/tests/Proofmark.Tests/PropTests.cs`](../../src/engine/tests/Proofmark.Tests/PropTests.cs)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/src/Proofmark.Cli.csproj`](../../src/collab/src/Proofmark.Cli.csproj), [`src/engine/benchmarks/fast-fresh/engine.patch`](../../src/engine/benchmarks/fast-fresh/engine.patch), [`src/engine/gen/GeneratorOutput.cs`](../../src/engine/gen/GeneratorOutput.cs), [`src/engine/gen/HiddenEntryAnalyzer.cs`](../../src/engine/gen/HiddenEntryAnalyzer.cs), [`src/engine/src/Proofmark.csproj`](../../src/engine/src/Proofmark.csproj), [`src/engine/src/ResultFormat.cs`](../../src/engine/src/ResultFormat.cs), [`src/engine/tests/Proofmark.Tests/GeneratorDiagnosticTests.cs`](../../src/engine/tests/Proofmark.Tests/GeneratorDiagnosticTests.cs), [`src/engine/tests/Proofmark.Tests/PackageTests.cs`](../../src/engine/tests/Proofmark.Tests/PackageTests.cs), [`src/engine/tests/Proofmark.Tests/PropTests.cs`](../../src/engine/tests/Proofmark.Tests/PropTests.cs)
 
 [색인으로](README.md)
 
@@ -2683,6 +2683,7 @@
 
 - 참고한 결정: [Q577](#q577)
 - 이슈와 PR: [#268](https://github.com/hhko/Proofmark/issues/268)
+- 인용한 파일: [`src/engine/benchmarks/fast-fresh/bundle.txt`](../../src/engine/benchmarks/fast-fresh/bundle.txt)
 
 [색인으로](README.md)
 
@@ -3736,6 +3737,7 @@
 
 - 참고한 결정: [Q640](#q640)
 - 이슈와 PR: [#205](https://github.com/hhko/Proofmark/issues/205), [#330](https://github.com/hhko/Proofmark/issues/330)
+- 인용한 파일: [`src/engine/benchmarks/fast-fresh/engine.patch`](../../src/engine/benchmarks/fast-fresh/engine.patch)
 
 [색인으로](README.md)
 
@@ -4170,7 +4172,7 @@
 - 참고한 결정: [Q525](#q525), [Q663](#q663), [Q666](#q666)
 - 이 결정을 참고한 것: [Q670](#q670), [Q674](#q674)
 - 이슈와 PR: [#345](https://github.com/hhko/Proofmark/issues/345)
-- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/tests/Proofmark.Cli.Tests/ClosedCodeDangerTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ClosedCodeDangerTests.cs)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/tests/Proofmark.Cli.Tests/ClosedCodeDangerTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ClosedCodeDangerTests.cs), [`src/engine/benchmarks/fast-fresh/engine.patch`](../../src/engine/benchmarks/fast-fresh/engine.patch)
 
 [색인으로](README.md)
 
@@ -4259,5 +4261,6 @@
 
 - 참고한 결정: [Q669](#q669), [Q670](#q670)
 - 이슈와 PR: [#350](https://github.com/hhko/Proofmark/issues/350), [#345](https://github.com/hhko/Proofmark/issues/345), [#268](https://github.com/hhko/Proofmark/issues/268)
+- 인용한 파일: [`src/engine/benchmarks/fast-fresh/bundle.txt`](../../src/engine/benchmarks/fast-fresh/bundle.txt)
 
 [색인으로](README.md)
