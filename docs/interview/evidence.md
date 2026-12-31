@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 증거와 판정
 
-결정 158개입니다. [색인으로](README.md)
+결정 159개입니다. [색인으로](README.md)
 
 <a name="q8"></a>
 ## Q8. 요구사항은 EARS 문장과 이름 기반 ID
@@ -1878,8 +1878,9 @@
 
 **관계**
 
-- 이 결정을 참고한 것: [Q544](#q544), [Q545](#q545), [Q555](#q555), [Q568](#q568), [Q599](#q599), [Q627](#q627)
+- 이 결정을 참고한 것: [Q544](#q544), [Q545](#q545), [Q555](#q555), [Q568](#q568), [Q599](#q599), [Q627](#q627), [Q684](#q684)
 - 이슈와 PR: [#226](https://github.com/hhko/Proofmark/issues/226)
+- 인용한 파일: [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
 [색인으로](README.md)
 
@@ -2853,7 +2854,7 @@
 **관계**
 
 - 참고한 결정: [Q537](#q537), [Q545](#q545)
-- 이 결정을 참고한 것: [Q627](#q627), [Q647](#q647)
+- 이 결정을 참고한 것: [Q627](#q627), [Q647](#q647), [Q684](#q684)
 - 이슈와 PR: [#282](https://github.com/hhko/Proofmark/issues/282), [#226](https://github.com/hhko/Proofmark/issues/226)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
@@ -4109,7 +4110,7 @@
 
 - 이 결정이 일부를 바꾼 것: [Q658](#q658)
 - 참고한 결정: [Q532](#q532), [Q661](repository.md#q661)
-- 이 결정을 참고한 것: [Q664](release.md#q664), [Q665](repository.md#q665), [Q666](#q666), [Q669](#q669)
+- 이 결정을 참고한 것: [Q664](release.md#q664), [Q665](repository.md#q665), [Q666](#q666), [Q669](#q669), [Q684](#q684)
 - 이슈와 PR: [#45](https://github.com/hhko/Proofmark/issues/45), [#236](https://github.com/hhko/Proofmark/issues/236), [#279](https://github.com/hhko/Proofmark/issues/279), [#282](https://github.com/hhko/Proofmark/issues/282)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
@@ -4259,5 +4260,34 @@
 
 - 참고한 결정: [Q669](#q669), [Q670](#q670)
 - 이슈와 PR: [#350](https://github.com/hhko/Proofmark/issues/350), [#345](https://github.com/hhko/Proofmark/issues/345), [#268](https://github.com/hhko/Proofmark/issues/268)
+
+[색인으로](README.md)
+
+<a name="q684"></a>
+## Q684. 두 테스트로 나눠 쓴 정렬도 첫 마일스톤에서 증명한다
+
+`지금 유효` · 2026-12-31 · 0.1.0 · 메인테이너가 정함(마일스톤은 메인테이너가 정했고, 제자리 정렬까지 풀 코드의 모양은 맡아 정했다)
+
+**질문:** 빈 목록에서도 참인 맞는 property를 어느 마일스톤에서 증명할까?
+
+**결정:** 첫 마일스톤에서다. 기본 틀린 코드를 모두 통과한 property에만 코드 하나를 더 돌린다: 목록을 돌려주는 메서드는 받은 것을 그대로 돌려주고, 제자리에서 고치는 메서드는 받은 목록을 지운다. 원소 하나를 돌려주는 코드와 "두 번 해도 같다"는 v0.1.1에 둔다. 요구사항이 기본 틀린 코드를 모두 거부해야 하는 조건은 그대로다.
+
+**이유:** 이 도구가 내놓는 것은 증명이다. 정렬은 처음 써 보는 예제로 흔한데, 완전한 요구사항을 쓴 사람이 "증명 아님"을 보면 판정을 믿기 어렵다. 없어도 네 사례는 보일 수 있어 [Q665](repository.md#q665)의 첫 원칙으로는 받지 않을 일이지만, 메인테이너가 목표의 뜻을 넓혔다. 늘어나는 일은 이슈 하나와 PR 하나이고, 지금 속도로 4\~8시간으로 어림한다.
+
+**배경:** "오름차순이다"와 "원소가 그대로다"를 함께 쓰면 정렬의 완전한 요구사항이다. 그런데 목록을 돌려주는 메서드의 기본 틀린 코드는 빈 목록이고, 빈 목록은 늘 오름차순이다. 둘을 한 테스트에 쓰면 증명되고, 나눠 쓰면 앞의 것이 증명되지 않는다. 제자리에서 정렬하는 메서드는 거꾸로다: 아무것도 하지 않는 코드가 원소를 그대로 두어 뒤의 것이 증명되지 않는다.
+
+**검토한 안**
+
+- **택함:** 나눠 쓴 정렬까지 v0.1.0에서 증명한다
+- **버림:** 예제만 v0.1.0에 넣고 코드는 v0.1.1에서 더한다
+  - 이유: 새 PR이 없다. 나눠 쓴 정렬은 까닭과 함께 증명을 잃고, 고치는 법을 README에 적는다
+- **버림:** 원소 하나를 돌려주는 코드와 "두 번 해도 같다"까지 함께 넣는다
+  - 이유: 정렬에 필요하지 않은 일이 는다
+
+**관계**
+
+- 참고한 결정: [Q537](#q537), [Q599](#q599), [Q663](#q663), [Q665](repository.md#q665)
+- 이슈와 PR: [#368](https://github.com/hhko/Proofmark/issues/368), [#366](https://github.com/hhko/Proofmark/issues/366)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
 [색인으로](README.md)
