@@ -10,9 +10,12 @@ namespace Proofmark.Benchmarks.Speed;
 /// Expected는 property ID마다 맞게 판정하는 명령의 답이다. Hash는 이 모두의 SHA-256이고, 해시가 다른 두 앱에서 잰 시간은 견주지 않는다.
 /// </summary>
 /// <param name="Edits">제품 메서드 하나의 본문을 고치는 것.</param>
-/// <param name="TestEdits">테스트 프로젝트의 메서드 하나의 본문을 고치는 것.</param>
-/// <param name="Plain">property가 아닌 보통 테스트의 ID마다 passed 또는 failed. 리포트에는 나오지 않고 종료 코드로만 안다. 이런 테스트가 든 앱은 답만 보고 시간은 재지 않는다.</param>
-internal sealed record App(string Name, IReadOnlyDictionary<string, string> Files, IReadOnlyDictionary<string, string> Expected, IReadOnlyList<Edit> Edits, IReadOnlyList<Edit> TestEdits, IReadOnlyDictionary<string, string> Plain)
+/// <param name="TestEdits">테스트 프로젝트의 메서드 하나의 본문을 고치는 것. 시간을 재는 앱에서는 property의 본문이다.</param>
+/// <param name="PlainEdits">보통 테스트 하나의 본문을 고치는 것. 보통 테스트의 시간까지 재는 앱에만 있다.</param>
+/// <param name="Plain">property가 아닌 보통 테스트의 ID마다 passed 또는 failed. 리포트에는 나오지 않고 종료 코드로만 안다.</param>
+/// <param name="Timed">시간을 재는 앱인가. 아니면 답이 맞는지만 본다.</param>
+internal sealed record App(string Name, IReadOnlyDictionary<string, string> Files, IReadOnlyDictionary<string, string> Expected, IReadOnlyList<Edit> Edits, IReadOnlyList<Edit> TestEdits, IReadOnlyList<Edit> PlainEdits,
+    IReadOnlyDictionary<string, string> Plain, bool Timed = true)
 {
     /// <summary>명령을 부르는 폴더. README가 말하는 대로 테스트 프로젝트의 폴더다.</summary>
     public const string TestFolder = "tests/App.Tests";
@@ -21,10 +24,7 @@ internal sealed record App(string Name, IReadOnlyDictionary<string, string> File
     public IReadOnlyDictionary<string, string> Files { get; } = Files.ToDictionary(f => f.Key, f => f.Value.ReplaceLineEndings("\n"));
 
     public string Hash { get; } =
-        HashOf([.. Pairs(Files), .. Pairs(Expected), .. Pairs(Plain), .. Edits.Concat(TestEdits).SelectMany(e => (string[])[e.File, e.Before, e.After, string.Join('\n', Pairs(e.Changes))])]);
-
-    /// <summary>시간을 재는 앱인가. 아니면 답이 맞는지만 본다.</summary>
-    public bool Timed => Plain.Count == 0;
+        HashOf([.. Pairs(Files), .. Pairs(Expected), .. Pairs(Plain), .. Edits.Concat(TestEdits).Concat(PlainEdits).SelectMany(e => (string[])[e.File, e.Before, e.After, string.Join('\n', Pairs(e.Changes))])]);
 
     /// <summary><paramref name="edit"/>을 한 뒤의 답. 고친 메서드에 닿는 테스트만 바뀐다.</summary>
     public string ExpectedAfter(Edit? edit, string test) => edit?.Changes.GetValueOrDefault(test) ?? Expected.GetValueOrDefault(test) ?? Plain[test];
@@ -34,6 +34,14 @@ internal sealed record App(string Name, IReadOnlyDictionary<string, string> File
 
     /// <summary>명령 없이 dotnet test만 돌렸을 때의 종료 코드. 2는 떨어진 테스트가 있다는 뜻이다. 빌드가 깨지면 1이다.</summary>
     public int DotnetExit(Edit? edit) => Expected.Keys.Concat(Plain.Keys).Any(test => ExpectedAfter(edit, test) == Verdict.Failed) ? 2 : 0;
+
+    /// <summary>고른 앱으로는 보지 못하는 것. 기록에 적지 않으면, 재지 않은 것이 문제없는 것으로 읽힌다.</summary>
+    public static IEnumerable<string> NotSeen(IReadOnlyList<App> apps)
+    {
+        if (!apps.Any(app => app.Expected.Values.Contains(Verdict.NotProven))) yield return "the app with weak properties was not measured, so a command that proves without trying wrong code would not be noticed";
+        if (apps.All(app => app.Plain.Count == 0)) yield return "no app with plain tests was measured, so a command that leaves out tests that are not properties would not be noticed";
+        if (!apps.Any(app => app.Timed && app.Plain.Count > 0)) yield return "no app with plain tests was timed, so nothing here says when a command ends in a project that also has tests that are not properties (measure mixed)";
+    }
 
     static IEnumerable<string> Pairs(IReadOnlyDictionary<string, string> parts) => parts.OrderBy(p => p.Key, StringComparer.Ordinal).SelectMany(p => (string[])[p.Key, p.Value]);
 
@@ -277,13 +285,14 @@ internal static class Apps
 
         """;
 
-    /// <summary>이름으로 고르는 앱. 이름의 수는 property의 수다.</summary>
+    /// <summary>이름으로 고르는 앱. 이름의 수는 property의 수다. mixed와 plain에는 보통 테스트도 있다.</summary>
     public static readonly IReadOnlyDictionary<string, Func<App>> All = new Dictionary<string, Func<App>>(StringComparer.Ordinal)
     {
         ["p10"] = () => Sized("p10", 10),
         ["p200"] = () => Sized("p200", 200),
         ["p2000"] = () => Sized("p2000", 2000),
         ["weak"] = Weak,
+        ["mixed"] = Mixed,
         ["plain"] = WithPlainTests,
     };
 
@@ -292,7 +301,7 @@ internal static class Apps
     {
         var shops = count / PerShop;
         Dictionary<string, string> files = Common(), expected = Shops(shops, files);
-        return new(name, files, expected, Edits(shops), TestEdits(shops), ReadOnlyDictionary<string, string>.Empty);
+        return new(name, files, expected, Edits(shops), TestEdits(shops), [], ReadOnlyDictionary<string, string>.Empty);
     }
 
     /// <summary>맞는 property 열넷과 약한 property 여섯.</summary>
@@ -303,7 +312,123 @@ internal static class Apps
         files["src/App/Office.cs"] = Office;
         files[$"{App.TestFolder}/OfficeProperties.cs"] = TestClass("OfficeProperties", OfficeProperties.Select(p => (p.Property, p.Check)));
         foreach (var (property, _, verdict) in OfficeProperties) expected["App.Tests.OfficeProperties." + property] = verdict;
-        return new("weak", files, expected, Edits(Shops), TestEdits(Shops), ReadOnlyDictionary<string, string>.Empty);
+        return new("weak", files, expected, Edits(Shops), TestEdits(Shops), [], ReadOnlyDictionary<string, string>.Empty);
+    }
+
+    /// <summary>
+    /// p10과 같은 앱에 셈만 하는 보통 테스트 200개를 더한 것. 모두 통과한다. property와 보통 테스트가 섞인 프로젝트에서 답이 나온 때와 명령이 끝난 때가 얼마나 다른지 여기서 본다.
+    /// 제품의 고침은 property가 부르는 메서드와 보통 테스트가 부르는 메서드에 번갈아 한다. 보통 테스트를 깨는 고침 뒤에는 리포트가 그대로이고 종료 코드만 1이 된다. 보통 테스트를 빠뜨리거나 옛 결과를 다시 쓰는
+    /// 명령은 거기서 틀린 답을 낸다.
+    /// </summary>
+    static App Mixed()
+    {
+        const int Shops = 2;
+        Dictionary<string, string> files = Common(), expected = Apps.Shops(Shops, files), plain = [];
+        for (var number = 0; number < StallCount; number++)
+        {
+            var (stall, kinds) = (StallName(number), Kinds(number));
+            files[$"src/App/{stall}.cs"] = $$"""
+                namespace App;
+
+                public static class {{stall}}
+                {
+                {{string.Join("\n\n", kinds.Select(k => k.Method.Replace(Body, k.Right, StringComparison.Ordinal)))}}
+                }
+
+                """;
+            files[$"{App.TestFolder}/{stall}Tests.cs"] = $$"""
+                namespace App.Tests;
+
+                [TestClass]
+                public sealed class {{stall}}Tests
+                {
+                {{string.Join("\n\n", kinds.Select(k => k.Test.Replace(Body, k.Check, StringComparison.Ordinal)))}}
+                }
+
+                """;
+            foreach (var kind in kinds) plain[PlainId(number, kind)] = Verdict.Passed;
+        }
+
+        var edits = Edits(Shops).Select((edit, round) => round % 4 is 0 or 3 ? edit : PlainEdit(round, "src/App/{0}.cs", k => k.Right, k => k.Broken, k => k.Same));
+        return new("mixed", files, expected, [.. edits], TestEdits(Shops), [.. Enumerable.Range(0, KindsByRound.Length).Select(round => PlainEdit(round, App.TestFolder + "/{0}Tests.cs", k => k.Check, k => k.BrokenCheck, k => k.SameCheck))], plain);
+    }
+
+    /// <summary>보통 테스트가 부르는 제품 클래스의 수. 클래스마다 메서드 넷과 테스트 넷이다.</summary>
+    const int StallCount = 50;
+
+    /// <summary>회마다 고칠 보통 테스트의 모양. 다섯 회만 재도(고침 0~4와, 재지 않는 회의 8과 9) 네 모양이 모두 한 번씩 틀리게 고쳐진다.</summary>
+    static readonly int[] KindsByRound = [0, 3, 1, 0, 2, 1, 0, 2, 3, 1];
+
+    /// <summary>보통 테스트 하나 또는 그것이 부르는 제품 메서드 하나를 고치는 것. 짝수 회는 그 테스트가 떨어지게, 홀수 회는 하는 일이 그대로이게 고친다.</summary>
+    static Edit PlainEdit(int round, string file, Func<Kind, string> original, Func<Kind, string> broken, Func<Kind, string> same)
+    {
+        var number = round * 7 % StallCount;
+        var kind = Kinds(number)[KindsByRound[round]];
+        return new(string.Format(CultureInfo.InvariantCulture, file, StallName(number)), original(kind), round % 2 == 0 ? broken(kind) : same(kind),
+            round % 2 == 0 ? new Dictionary<string, string> { [PlainId(number, kind)] = Verdict.Failed } : ReadOnlyDictionary<string, string>.Empty);
+    }
+
+    static string StallName(int number) => string.Create(CultureInfo.InvariantCulture, $"Stall{number:000}");
+
+    static string PlainId(int number, Kind kind) => $"App.Tests.{StallName(number)}Tests.{kind.Name}";
+
+    /// <summary>제품 메서드와 보통 테스트의 글에서 고치는 자리.</summary>
+    const string Body = "BODY";
+
+    /// <summary>
+    /// 제품 메서드 하나와 그것을 부르는 보통 테스트 하나. Right는 제품의 맞는 식, Same은 하는 일이 같은 식, Broken은 테스트가 떨어지는 식이다. Check, SameCheck, BrokenCheck는 테스트의 본문에서 같은 셋이다.
+    /// </summary>
+    sealed record Kind(string Name, string Method, string Right, string Same, string Broken, string Test, string Check, string SameCheck, string BrokenCheck);
+
+    /// <summary>
+    /// 보통 테스트의 네 모양: 인자가 없는 것, 상수 줄마다 도는 것, 기다리는 것(async Task), 예외를 보는 것. 준비 코드도 정적 필드도 없다. 클래스마다 더하는 수가 달라 본문이 같은 메서드가 없다.
+    /// 기다리는 것은 정말로 한 번 쉬었다가 이어진다. 돌려받은 Task를 기다리지 않는 명령은 그 뒤의 실패를 놓친다.
+    /// </summary>
+    static Kind[] Kinds(int stall)
+    {
+        var (name, n) = (StallName(stall), stall + 1);
+        return
+        [
+            new("Price_adds_the_bag", "    public static int Price(int weight) => BODY;", $"weight * 3 + {n}", $"{n} + 3 * weight", $"weight * 3 - {n}", """
+                    [TestMethod]
+                    public void Price_adds_the_bag()
+                    {
+                        BODY
+                    }
+                """, $"Assert.AreEqual({30 + n}, {name}.Price(10));", $"var price = {name}.Price(10); Assert.AreEqual({30 + n}, price);", $"Assert.AreEqual({31 + n}, {name}.Price(10));"),
+            new("Discount_starts_at_fifty", "    public static int Discount(int amount) => BODY;", $"amount >= 50 ? amount - {n} : amount", $"amount < 50 ? amount : amount - {n}", $"amount >= 50 ? amount + {n} : amount", $$"""
+                    [TestMethod]
+                    [DataRow(10, 10)]
+                    [DataRow(50, {{50 - n}})]
+                    [DataRow(100, {{100 - n}})]
+                    public void Discount_starts_at_fifty(int amount, int expected)
+                    {
+                        BODY
+                    }
+                """, $"Assert.AreEqual(expected, {name}.Discount(amount));", $"var rest = {name}.Discount(amount); Assert.AreEqual(expected, rest);", $"Assert.AreEqual(expected + 1, {name}.Discount(amount));"),
+            new("CountAsync_counts_every_piece", """
+                    public static async Task<int> CountAsync(int boxes)
+                    {
+                        await Task.Yield();
+                        return BODY;
+                    }
+                """, $"boxes * 12 + {n}", $"{n} + 12 * boxes", $"boxes * 12 - {n}", """
+                    [TestMethod]
+                    public async Task CountAsync_counts_every_piece()
+                    {
+                        BODY
+                    }
+                """, $"Assert.AreEqual({24 + n}, await {name}.CountAsync(2));", $"var pieces = await {name}.CountAsync(2); Assert.AreEqual({24 + n}, pieces);", $"Assert.AreEqual({25 + n}, await {name}.CountAsync(2));"),
+            new("Shelf_starts_at_one", "    public static int Shelf(int number) => BODY;", $"number > 0 ? number + {n} : throw new ArgumentOutOfRangeException(nameof(number))",
+                $"number < 1 ? throw new ArgumentOutOfRangeException(nameof(number)) : number + {n}", $"number >= 0 ? number + {n} : throw new ArgumentOutOfRangeException(nameof(number))", """
+                    [TestMethod]
+                    public void Shelf_starts_at_one()
+                    {
+                        BODY
+                    }
+                """, $"Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => {name}.Shelf(0));", $"Func<object?> find = () => {name}.Shelf(0); Assert.ThrowsExactly<ArgumentOutOfRangeException>(find);",
+                $"Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => {name}.Shelf(1));"),
+        ];
     }
 
     /// <summary>
@@ -330,14 +455,14 @@ internal static class Apps
             new(Tests, "=> Till.Change(paid, price)", "=> paid == price ? 1 : -Till.Change(paid, price)", swapped),
             new(Properties, "=> price <= paid", "=> price > paid", Changed(Property, Verdict.Failed)),
             new(Properties, "=> price <= paid", "=> Till.IsEnough(paid, price)", Changed(Property, Verdict.NotProven)),
-        ], new Dictionary<string, string>
+        ], [], new Dictionary<string, string>
         {
             ["App.Tests.TillTests.Sum_adds_every_price"] = Verdict.Passed,
             ["App.Tests.TillTests.Receipt_shows_the_price"] = Verdict.Passed,
             ["App.Tests.TillTests.The_exact_price_is_enough"] = Verdict.Passed,
             [Passes] = Verdict.Passed,
             [Fails] = Verdict.Failed,
-        });
+        }, Timed: false);
     }
 
     /// <summary>고친 뒤의 답. 고치는 property는 원본에서 모두 proven이므로, 고친 뒤에도 proven이면 바뀐 것이 없다.</summary>

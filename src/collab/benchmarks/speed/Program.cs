@@ -7,9 +7,9 @@ namespace Proofmark.Benchmarks.Speed;
 /// 판정 시간을 재는 장비의 진입점(#352, Q675). 고정한 앱(<see cref="Apps"/>)에서 proofmark test가 걸리는 시간을 재고, 그때 낸 판정이 맞는지 함께 본다.
 /// 빠른데 틀린 명령을 빠르다고 말하지 않으려고, 틀린 판정이 하나라도 있으면 그 수와 이름을 맨 앞에 쓰고 1로 끝난다.
 /// <list type="bullet">
-/// <item><c>run --command &lt;이름&gt;=&lt;커밋 id, tag, 또는 Proofmark의 소스 폴더&gt; [--command ...] [--calls installed,dotnet,direct] [--reference &lt;이름&gt;] [--apps p10,p200,p2000,weak,plain]
-/// [--situations start,again,edit,edit-test,first] [--rounds &lt;수&gt;] [--work &lt;폴더&gt;] [--record &lt;파일&gt; --reason &lt;글&gt;]</c>: 명령마다 도구를 패키지로 만들어 임시 폴더에 설치하고, dotnet test만 돌린 것과
-/// 번갈아 잰다. 같은 커밋을 두 이름으로 주면 그 차이가 이 기계의 흔들림이다. 앱 plain은 시간을 재지 않고, 보통 테스트까지 돌려 답하는지만 본다. --reference는 앱이 기대하는 판정에 더해, 고른 명령의 판정과도 견준다. 표는 표준 출력에 쓴다. --record는 잰 값과 그 조건 모두를
+/// <item><c>run --command &lt;이름&gt;=&lt;커밋 id, tag, 또는 Proofmark의 소스 폴더&gt; [--command ...] [--calls installed,dotnet,direct] [--reference &lt;이름&gt;] [--apps p10,p200,p2000,weak,mixed,plain]
+/// [--situations start,again,edit,edit-test,edit-plain,first] [--rounds &lt;수&gt;] [--work &lt;폴더&gt;] [--record &lt;파일&gt; --reason &lt;글&gt;]</c>: 명령마다 도구를 패키지로 만들어 임시 폴더에 설치하고, dotnet test만 돌린 것과
+/// 번갈아 잰다. 같은 커밋을 두 이름으로 주면 그 차이가 이 기계의 흔들림이다. 앱 mixed에는 property와 보통 테스트가 함께 있고, 앱 plain은 시간을 재지 않고 떨어지는 보통 테스트까지 답하는지만 본다. --reference는 앱이 기대하는 판정에 더해, 고른 명령의 판정과도 견준다. 표는 표준 출력에 쓴다. --record는 잰 값과 그 조건 모두를
 /// 새 파일에 쓰고, --reason은 왜 이 기준을 두거나 바꾸는지다. 커밋하지 않은 고침이 있으면 커밋 id가 그 코드를 가리키지 않으므로 기록하지 않는다. 만든 것은 모두 --work(기본은 임시 폴더) 아래의 새 폴더에
 /// 두고 끝나면 지운다.</item>
 /// <item><c>show &lt;기록&gt; [--records &lt;폴더&gt;]</c>: 기록을 표로 보인다. 기록은 파일이거나, 커밋 id나 tag다. 뒤의 둘은 --records(기본은 src/collab/benchmarks/baselines)에서 찾는다.</item>
@@ -80,6 +80,7 @@ public static class Program
         var rounds = options["--rounds"].FirstOrDefault() is not { } text ? 5
             : int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number > 0 ? number
             : throw new UsageException($"--rounds takes a number above zero, not '{text}'");
+        if (options["--situations"].Any() && situations.Contains(Bench.EditedPlain) && apps.All(app => app.PlainEdits.Count == 0)) throw new UsageException($"--situations {Bench.EditedPlain} needs an app with plain tests that is timed (mixed)");
         // 고침마다 한 번만 잰다. 본 적 있는 글의 답을 간직하는 명령은 같은 고침을 두 번째 잴 때 빠르게 나온다.
         foreach (var app in apps.Where(app => app.Timed))
             foreach (var (situation, _, edits) in Bench.EditsOf(app))
@@ -120,7 +121,7 @@ public static class Program
             var record = draft with
             {
                 Measured = draft.Measured with { End = Unknown.Time(DateTimeOffset.UtcNow) },
-                Apps = [.. apps.Select(app => new MeasuredApp(app.Name, app.Expected.Count, app.Hash, bench.Packages[app.Name]))],
+                Apps = [.. apps.Select(app => new MeasuredApp(app.Name, app.Expected.Count, app.Plain.Count, app.Timed, app.Hash, bench.Packages[app.Name]))],
                 Times = bench.Times(judged),
                 Left = bench.Left,
                 Notes = [.. Notes(commands, apps, judged, bench, [.. Outside.Look(commands).Except(outside).Select(f => f.Name)]).Select(personal.Hide)],
@@ -182,8 +183,7 @@ public static class Program
         foreach (var (name, repository, commit) in commands.Select(c => (c.Name, c.Source.Repository, c.Source.Named)).Append(("this tool", Git.Root ?? ".", Git.Root is null ? null : ToolCommit)))
             if (commit is not null && !Git.IsKept(repository, commit)) yield return $"the commit of {name} is neither on origin/main nor under a tag, so it can vanish with its branch, and then this cannot be measured again (tag it)";
         yield return $"dotnet test runs with the engine of {commands[0].Name}";
-        if (!apps.Any(app => app.Expected.Values.Contains(Verdict.NotProven))) yield return "the app with weak properties was not measured, so a command that proves without trying wrong code would not be noticed";
-        if (apps.All(app => app.Timed)) yield return "the app with plain tests was not measured, so a command that leaves out tests that are not properties would not be noticed";
+        foreach (var missing in App.NotSeen(apps)) yield return missing;
         foreach (var column in judged.Unproving) yield return $"{column} proves nothing: it answers not-proven with \"red\": \"missing\" for every property that passes, because the apps have no red records";
         foreach (var (column, runs) in judged.Repeating)
             yield return $"{column} gave the session of an earlier run again in {runs} of {bench.Readings.Count(r => r.Column == column)} runs, so it ran no new test there";

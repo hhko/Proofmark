@@ -21,6 +21,8 @@ internal static class Text
             text.Append($"{command.Name}: commit {Short(command.Commit)} of {command.Committed}, {(command.Tags.Count > 0 ? string.Join(", ", command.Tags) : $"no tag ({command.Describe})")}, {string.Join(", ", command.Packages.Select(p => $"{p.Id} {p.Version}"))}\n");
 
         Times[] rows = [.. record.Times.Where(t => t.EndedMilliseconds.Count > 0 && Bench.Compared.Contains(t.Situation)).OrderBy(t => record.Apps.Select(a => a.Name).ToList().IndexOf(t.App)).ThenBy(t => Array.IndexOf(Bench.Compared, t.Situation))];
+        foreach (var app in record.Apps)
+            text.Append(CultureInfo.InvariantCulture, $"{app.Name}: {app.Properties} properties and {app.PlainTests} plain tests{(rows.Any(t => t.App == app.Name) ? "" : app.Timed ? ", not timed" : ", not timed, only its answers were checked")}\n");
         if (rows.Length > 0)
         {
             text.Append(CultureInfo.InvariantCulture, $"\ntime in ms from the call: median [min-max] of {record.Measured.Rounds} rounds\n").Append(ByColumn(rows, [.. Until.All.Select(until => (until.Name, until.Has, (Func<Times, string>)until.Shown))]));
@@ -29,7 +31,6 @@ internal static class Text
             text.Append("\nlargest memory in MB, of a round that is not timed\n").Append(ByColumn(rows, ("", _ => true, row => row.PeakMemoryBytes is { } bytes ? (bytes / 1e6).ToString("F0", CultureInfo.InvariantCulture) : Unknown.Text)));
         }
 
-        foreach (var app in record.Apps.Where(app => rows.All(t => t.App != app.Name))) text.Append($"{app.Name}: only its answers were checked, not its time\n");
         // 남은 것이 없는 것과 세지 않은 것은 다르다. 둘 다 말한다.
         foreach (var left in record.Left)
             text.Append(CultureInfo.InvariantCulture, $"left running after {left.App}: {left.Column}: {(left.Programs.Count == 0 ? "nothing" : string.Join(", ", left.Programs.Select(p => $"{p.Value} {p.Key}")))}{After(rows, left)}\n");

@@ -73,7 +73,9 @@ internal sealed record Package(string Id, string Version, string Sha256);
 internal sealed record MeasuredCall(string Name, string Program, [property: JsonConverter(typeof(OneLine<string>))] IReadOnlyList<string> Arguments);
 
 /// <summary>잰 앱. Packages는 restore가 고른 패키지 모두다.</summary>
-internal sealed record MeasuredApp(string Name, int Properties, string Hash, IReadOnlyDictionary<string, string> Packages);
+/// <param name="PlainTests">property가 아닌 보통 테스트의 수.</param>
+/// <param name="Timed">시간을 쟀는가. 아니면 답이 맞는지만 보았고 <see cref="Record.Times"/>에 시간이 없다.</param>
+internal sealed record MeasuredApp(string Name, int Properties, int PlainTests, bool Timed, string Hash, IReadOnlyDictionary<string, string> Packages);
 
 /// <summary>
 /// 앱 하나, 상황 하나, 열 하나를 잰 것. Command는 명령의 이름이고 Call은 그것을 부른 방법이다. 값은 모두 잰 차례대로다.

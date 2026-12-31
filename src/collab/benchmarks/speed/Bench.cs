@@ -116,10 +116,11 @@ internal sealed class Site
 /// <list type="number">
 /// <item>first를 재는 회마다 열마다 새 자리를 만들어 한 번 재고 바로 닫는다. 재기 전에 재지 않는 한 회를 같은 차례로 돈다.</item>
 /// <item>열마다 새 자리를 만들어 한 번 부른다(warm-up).</item>
-/// <item>재지 않는 두 회(<see cref="WarmUps"/>)와 재는 회마다: 열마다 제품을 고친 바로 뒤(edit), 되돌린 바로 뒤(undo), 테스트를 고친 바로 뒤(edit-test), 되돌린 바로 뒤(undo-test), 아무 일도 하지 않는 부름(start),
+/// <item>재지 않는 두 회(<see cref="WarmUps"/>)와 재는 회마다: 열마다 제품을 고친 바로 뒤(edit), 되돌린 바로 뒤(undo), 테스트를 고친 바로 뒤(edit-test), 되돌린 바로 뒤(undo-test), 보통 테스트까지 재는 앱이면 보통 테스트를 고친
+/// 바로 뒤(edit-plain)와 되돌린 바로 뒤(undo-plain), 아무 일도 하지 않는 부름(start),
 /// 아무것도 바꾸지 않고 다시(again). 하나를 모든 열에서 잰 다음에 다음 것으로 간다.</item>
 /// </list>
-/// 회마다 열의 차례가 바뀐다(<see cref="Order"/>). 부름과 부름 사이에는 켜 둔 프로그램이 쉴 때까지 기다린다. 보통 테스트가 든 앱은 재지 않고 답만 본다(<see cref="Check"/>).
+/// 회마다 열의 차례가 바뀐다(<see cref="Order"/>). 부름과 부름 사이에는 켜 둔 프로그램이 쉴 때까지 기다린다. 시간을 재지 않는 앱(plain)은 답만 본다(<see cref="Check"/>).
 /// 부를 때마다 시간은 둘이다. 부르기 직전부터 답이 나온 때까지, 그리고 프로세스가 끝난 때까지. 표준 출력은 파이프로 받는다.
 /// </summary>
 internal sealed class Bench(IReadOnlyList<Column> columns, string work, Family family, int rounds, IReadOnlyList<string> situations)
@@ -128,14 +129,14 @@ internal sealed class Bench(IReadOnlyList<Column> columns, string work, Family f
 
     /// <summary>
     /// 견주는 상황. start는 아무 일도 하지 않는 부름, again은 성공한 뒤 아무것도 바꾸지 않고 다시, edit는 제품 메서드 하나의 본문을 고친 바로 뒤, edit-test는 테스트 프로젝트의 메서드 하나의 본문을 고친 바로 뒤,
-    /// first는 빌드 결과도, 켜 둔 프로그램도, 명령이 남긴 파일도 없는 처음이다. NuGet 캐시와 .NET CLI의 홈은 first에도 데워져 있다.
+    /// edit-plain은 보통 테스트 하나의 본문을 고친 바로 뒤이고 앱 mixed에만 있다. first는 빌드 결과도, 켜 둔 프로그램도, 명령이 남긴 파일도 없는 처음이다. NuGet 캐시와 .NET CLI의 홈은 first에도 데워져 있다.
     /// </summary>
-    public const string Start = "start", Again = "again", Edited = "edit", EditedTest = "edit-test", First = "first";
+    public const string Start = "start", Again = "again", Edited = "edit", EditedTest = "edit-test", EditedPlain = "edit-plain", First = "first";
 
-    /// <summary>견주지 않는 상황. 판정은 보고, 시간은 적어 두기만 한다. undo와 undo-test는 고친 것을 되돌린 바로 뒤, warm-up은 자리를 만들고 처음 부른 것이다.</summary>
-    public const string Undo = "undo", UndoTest = "undo-test", WarmUp = "warm-up";
+    /// <summary>견주지 않는 상황. 판정은 보고, 시간은 적어 두기만 한다. undo, undo-test, undo-plain은 고친 것을 되돌린 바로 뒤, warm-up은 자리를 만들고 처음 부른 것이다.</summary>
+    public const string Undo = "undo", UndoTest = "undo-test", UndoPlain = "undo-plain", WarmUp = "warm-up";
 
-    public static readonly string[] Compared = [Start, Again, Edited, EditedTest, First];
+    public static readonly string[] Compared = [Start, Again, Edited, EditedTest, EditedPlain, First];
 
     /// <summary>명령 없이 dotnet test만 돌리는 열의 이름. Proofmark가 더하는 시간을 이것과 견주어 읽는다.</summary>
     public const string Floor = "dotnet";
@@ -164,8 +165,9 @@ internal sealed class Bench(IReadOnlyList<Column> columns, string work, Family f
     /// <summary>restore의 결과를 앱의 폴더에 남기지 않은 열. 어떤 패키지로 돌았는지, 돌기는 했는지 모른다.</summary>
     public SortedSet<string> WithoutPackages { get; } = [with(StringComparer.Ordinal)];
 
-    /// <summary>앱의 고침과, 그것을 한 뒤와 되돌린 뒤를 재는 상황.</summary>
-    internal static (string Situation, string Undo, IReadOnlyList<Edit> Edits)[] EditsOf(App app) => [(Edited, Undo, app.Edits), (EditedTest, UndoTest, app.TestEdits)];
+    /// <summary>앱의 고침과, 그것을 한 뒤와 되돌린 뒤를 재는 상황. 고침이 없는 상황은 그 앱에 없다.</summary>
+    internal static IEnumerable<(string Situation, string Undo, IReadOnlyList<Edit> Edits)> EditsOf(App app) =>
+        (((string Situation, string Undo, IReadOnlyList<Edit> Edits)[])[(Edited, Undo, app.Edits), (EditedTest, UndoTest, app.TestEdits), (EditedPlain, UndoPlain, app.PlainEdits)]).Where(e => e.Edits.Count > 0);
 
     /// <summary>잰 것 모두. 다르게 나온 판정은 그 판정이 나온 상황의 줄에 적는다.</summary>
     public IReadOnlyList<Times> Times(Judged judged) =>

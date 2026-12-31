@@ -305,11 +305,11 @@ public sealed partial class SpeedRecordTests
     {
         var unlike = Row("main", "installed") with { App = "plain", Wrong = [new("(exit code)", "1, because a plain test fails", "0", 5)] };
         var left = new Dictionary<string, int> { ["MSBuild"] = 1 };
-        var record = Sample() with { Apps = [.. Sample().Apps, Sample().Apps[0] with { Name = "plain" }], Times = [.. Sample().Times, unlike], Left = [new("p10", "main installed", left), new("plain", "main installed", left), new("plain", "main dotnet", left.Take(0).ToDictionary())] };
+        var record = Sample() with { Apps = [.. Sample().Apps, Sample().Apps[0] with { Name = "plain", PlainTests = 5, Timed = false }], Times = [.. Sample().Times, unlike], Left = [new("p10", "main installed", left), new("plain", "main installed", left), new("plain", "main dotnet", left.Take(0).ToDictionary())] };
 
         var text = Flat(Speed.Text.Of(record));
         StringAssert.StartsWith(text, "WRONG VERDICTS: 5\n main installed differs from the expected verdicts: 5\n plain again (exit code): expected 1, because a plain test fails, got 0 (5 times)\n");
-        StringAssert.Contains(text, "\nplain: only its answers were checked, not its time\n");
+        StringAssert.Contains(text, "\np10: 10 properties and 0 plain tests\nplain: 10 properties and 5 plain tests, not timed, only its answers were checked\n");
         Assert.IsFalse(text.Contains("\nplain again", StringComparison.Ordinal), text);
         // 끝난 뒤의 CPU 시간도 재지 않았으므로 0이라고 하지 않는다. 남은 것이 없는 것과 세지 않은 것은 다른 말이다.
         StringAssert.Contains(text, "\nleft running after p10: main installed: 1 MSBuild; CPU time of these programs after the end: 0 ms (median)\n"
@@ -573,7 +573,12 @@ public sealed partial class SpeedRecordTests
     {
         var parent = at[..^1].Aggregate(root, (node, step) => step is int i ? node[i]! : node[(string)step]!);
         var old = at[^1] is int index ? parent[index]! : parent[(string)at[^1]]!;
-        JsonNode changed = old.GetValueKind() == System.Text.Json.JsonValueKind.Number ? old.GetValue<double>() + 1 : old + "x";
+        JsonNode changed = old.GetValueKind() switch
+        {
+            System.Text.Json.JsonValueKind.Number => old.GetValue<double>() + 1,
+            System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False => !old.GetValue<bool>(),
+            _ => old + "x",
+        };
         if (at[^1] is int place) parent[place] = changed;
         else parent[(string)at[^1]] = changed;
     }
@@ -660,6 +665,6 @@ public sealed partial class SpeedRecordTests
         new("ubuntu", "24.04", "6.11.0-1018-azure", "x64", "x64", "Some CPU", 2, 4, 2900, 16_000_000_000, "virtual machine (Hyper-V)", "ext4", "off", "off", "performance", "mains", "Normal", "en-US", 14_000_000_000, 3.5,
             new("ubuntu24", "20261129.29.1", "https://github.com/example/example/actions/runs/1/attempts/1")),
         new("11.0.100", Second, "11.0.0", Second, "11.0.0", "linux-x64", new Dictionary<string, string> { ["System.GC.Server"] = "default" }, new Dictionary<string, string> { ["DOTNET_NOLOGO"] = "1" }),
-        [Command("main", First)], [new("p10", 10, "aaaa", new Dictionary<string, string> { ["MSTest.TestFramework"] = "4.5.3" })],
+        [Command("main", First)], [new("p10", 10, 0, true, "aaaa", new Dictionary<string, string> { ["MSTest.TestFramework"] = "4.5.3" })],
         [Row("dotnet", "test", 10, 9, 11), Row("main", "installed", 100, 90, 120), Row("main", "dotnet", 50, 40, 60)], [], []);
 }
