@@ -23,7 +23,7 @@ if sys.argv[1] == 'unpack':
     subprocess.run([sys.executable, '-X', 'utf8', 'apps.py'], cwd=F, check=True)
     sys.exit()
 to = pathlib.Path(sys.argv[1]); to.mkdir(parents=True, exist_ok=True)
-files = [F / n for n in ('apps.py', 'run.py', 'cold.py', 'chain.py', 'match.py', 'engine.sh', 'trial.sh', 'outside.sh', 'between.sh', 'answers.sh', 'sample.sh', 'Directory.Build.props', 'Directory.Build.targets', 'Directory.Packages.props', '.editorconfig')]
+files = [F / n for n in ('apps.py', 'run.py', 'cold.py', 'chain.py', 'match.py', 'sizes.py', 'told.py', 'engine.sh', 'trial.sh', 'outside.sh', 'between.sh', 'answers.sh', 'sample.sh', 'Directory.Build.props', 'Directory.Build.targets', 'Directory.Packages.props', '.editorconfig')]
 files += [*(F / 'driver').glob('*.cs'), F / 'driver/driver.csproj', F / 'hook/Hook.cs', F / 'hook/WrongAnswer.cs', F / 'hook/hook.csproj', F / 'after/cold/judge246/Program.cs', F / 'after/cold/judge246/project.xml', F / 'tool-apps/project.xml', F / 'tool-apps/Program.cs', *(F / 'odd').glob('*.cs'), F / 'odd/table.txt', *(F / 'orders').glob('*.cs'), F / 'orders/orders.csproj', F / 'libraries/Program.cs', F / 'libraries/libraries.csproj']
 files += [F / 'client' / n for n in ('Directory.Build.props', 'Directory.Build.targets', 'Directory.Packages.props', 'Command/Program.cs', 'Command/project.xml', 'Nothing/Program.cs', 'Nothing/project.xml', 'Shim/project.xml', 'Installed/Program.cs', 'Installed/project.xml', 'Calls/Program.cs', 'Calls/project.xml')]
 files += [*sorted((F / 'server').glob('*.cs')), F / 'server/server.csproj', *sorted((F / 'server/edit').glob('*.cs'))]

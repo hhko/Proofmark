@@ -34,7 +34,7 @@ case "$group" in
   thrown) apps="nulls throws odd oddest mstest xunit nunit tunit shapes state leaks seeds weak10 time clocks effects pweak unseen N10 BIG"; tool="";;
   answers) apps="odd oddest nulls N10 mstest xunit nunit tunit shapes state leaks seeds weak10 time clocks effects pweak unseen"; tool="tool-weak";;
   alone) apps="p10 endings N10 odd oddest nulls throws chance mstest xunit nunit tunit shapes state leaks seeds weak10 time clocks effects pweak unseen example";;
-  installed|installed-big|kept|whole|big|big-lean) apps="p10";;
+  installed|installed-big|kept|whole|big|big-lean|five|five-big) apps="p10";;
   parts) apps="p10"; tool="tool-p2000 tool-p200";;
   chain|holes|overlap-*) apps="";;
   costs) apps="N10 heavy heavyo";;
@@ -68,14 +68,8 @@ memory() {
   if [ -n "$x" ]; then powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object Name -match 'dotnet|proofmark' | ForEach-Object { '{0,6} of {1,6} {2,6} MB private {3,6} MB in memory  {4}' -f \$_.ProcessId, \$_.ParentProcessId, [int](\$_.PrivatePageCount / 1MB), [int](\$_.WorkingSetSize / 1MB), \$_.CommandLine }" | cut -c1-330
   else ps -eo pid,ppid,rss,time,args | grep "[d]otnet\|[p]roofmark" | awk '{ $3 = int($3 / 1024) " MB in memory"; print }' | cut -c1-330; fi
 }
-# 재는 모양 그대로 한 번 끝까지: 패키지로 만들고, 설치하고, git 저장소 안의 p10에서 다시, 제품 고침, 테스트 고침을 부르고 판정이 맞는지 본다. 5분을 넘으면 그때의 상태를 찍고 실패로 끝낸다.
-whole() {
-  echo "=== the whole way once"
-  export KEPT_LOG="$RUNNER_TEMP/kept-log.txt"; [ -n "$x" ] && KEPT_LOG=$(cygpath -m "$KEPT_LOG")
-  fast="$GITHUB_WORKSPACE"; [ -n "$x" ] && fast=$(cygpath -m "$fast")
-  (cd "$speed" && timeout 400 dotnet run --project src/collab/benchmarks/speed -c Release -- run --command fast="$fast" --calls installed --apps p10,p200 --situations again,edit,edit-test --rounds 1 --work "$RUNNER_TEMP/work") && return 0
-  echo "@@ FAILED (exit $?): the whole way (124 means over 400 seconds)"; state; return 1
-}
+# 재는 모양 그대로 한 번 끝까지: 뒤의 작업들이 재는 이름을 모두 property 100개에서 한 회씩.
+whole() { five p100 again,edit,edit-test 1 f100 f500 old100 old500 one500; [ ${#bad[@]} = 0 ]; }
 # 재는 앱은 모두 커밋이 있는 git 저장소 안에 놓인다. 실제 프로젝트가 그렇고, 거기서는 SDK의 git 작업이 모든 소스의 이름을 읽는다. work에는 .gitignore가 있고 bare에는 없다.
 places() {
   local one at
@@ -148,8 +142,22 @@ twos() {
     at="$RUNNER_TEMP/cases$n"
     git worktree add -q --detach "$at" HEAD && (cd "$at" && git apply --whitespace=nowarn src/engine/benchmarks/fast-fresh/engine.patch) || return 1
     sed -i "s/int DefaultExamples = 100;/int DefaultExamples = $n;/" "$at/src/engine/src/Prop.cs" && grep -n "int DefaultExamples" "$at/src/engine/src/Prop.cs" || return 1
+    # 공개된 상수가 바뀌면 llms.txt도 달라져 빌드가 막는다(PML001). 그 빌드가 알려 주는 명령으로 다시 만든다.
+    (cd "$at" && dotnet build src/engine/src/Proofmark.csproj -p:UpdateLlmsTxt=true -v q -nologo -clp:NoSummary && git diff -U0 -- src/engine/src/llms.txt src/engine/src/public-api.txt | grep "^[-+]") || [ $n = 100 ] || return 1
     cp -r "$GITHUB_WORKSPACE/src/collab/src/kept" "$GITHUB_WORKSPACE/src/collab/src/shim" "$at/src/collab/src/" || return 1
   done
+}
+# main(사례 100개 그대로)과 시제품을 여러 이름으로 한 작업 안에서 번갈아 잰다: five <앱> <상황> <회> <이름>…
+# 이름의 뒤에 붙은 수는 기본 사례 수다. 앞의 글자는 f면 사례마다 새로 만들던 것을 다시 쓰는 판(lean), old면 쓰지 않는 판, one이면 켜 둔 프로세스가 넷이 아니라 하나인 lean이다. 소스는 사례 수마다 하나이고, 나머지는 켜 둔 프로그램이 제가 설치된
+# 자리의 이름을 보고 고른다. 정말 그렇게 돌았는지는 켜 둔 프로세스가 답에 실은 것으로 본다(told.py): 다르면 실패다.
+export KEPT_NAMED="old100:KEPT_LEAN=0;old500:KEPT_LEAN=0;one500:KEPT_COUNT=1"
+five() {
+  echo "=== five: $*"
+  local apps="$1" situations="$2" rounds="$3" some=(--command main="$main") one at; shift 3
+  for one in "$@"; do at="$RUNNER_TEMP/cases${one//[a-z]/}"; [ -n "$x" ] && at=$(cygpath -m "$at"); some+=(--command "$one=$at"); done
+  export KEPT_LOG="$RUNNER_TEMP/kept-log.txt" KEPT_LEAN=1; [ -n "$x" ] && KEPT_LOG=$(cygpath -m "$KEPT_LOG"); : > "$KEPT_LOG"
+  measure "$apps" "$situations" "$rounds" "${some[@]}"
+  $python -X utf8 told.py "$KEPT_LOG" || lost "told $apps $situations"
 }
 # 설치한 시제품의 사례 100개와 500개를 번갈아 잰다: both <앱> <상황> <회>
 both() {
@@ -238,7 +246,8 @@ if [ "$1" = build ]; then
   bash engine.sh && $python -X utf8 run.py build tools $apps || exit 1
   case "$group" in
     joined) client && base;;
-    installed|installed-big|whole|big|big-lean) installed && base;;
+    installed|installed-big|big|big-lean) installed && base;;
+    whole|five|five-big) installed && base && $python -X utf8 sizes.py "$speed/src/collab/benchmarks/speed" && twos;;
     # 부르는 앱은 빌드하기 앞의 것을 옮겨 둔다.
     parts) installed && base && export SPEED_AT="$speed/src/collab/benchmarks/speed" && { [ -z "$x" ] || SPEED_AT=$(cygpath -m "$SPEED_AT"); } && $python -X utf8 cold.py write $tool && mkdir -p "$RUNNER_TEMP/work/split" && cp -r tool/new/p2000 tool/new/p200 "$RUNNER_TEMP/work/split/" \
       && $python -X utf8 run.py build $tool && for one in $tool; do dotnet build tool/new/${one#tool-}/edit/product/src/App/App.csproj -v q -nologo -clp:NoSummary || exit 1; done;;
@@ -283,6 +292,15 @@ case "$group" in
     go KEPT_COUNT=2,4 TIMES=200 "joined p10 p200 N10 BIG"
     main after;;
   whole) whole || exit 1;;
+  # 새 기준의 크기: property 100, 500, 1,000, 2,000개. 시간과 함께 메모리를 프로그램의 종류마다(@@MEM), 켜 둔 프로세스가 스스로 답한 것(@@TOLD)을 적는다.
+  five)
+    five p100 again,edit,edit-test 5 f100 f500 old100 old500 one500
+    five p500 again,edit,edit-test 5 f100 f500 old100 old500 one500
+    five p100,p500 first 3 f100 f500;;
+  five-big)
+    five p2000 again,edit,edit-test 5 f100 f500 old100 old500 one500
+    five p1000 again,edit,edit-test 5 f100 f500 old100 old500 one500
+    five p2000,p1000 first 3 f100 f500;;
   # property 2,000개. 재지 못하면 거기서 끝낸다.
   big) against p2000 again,edit,edit-test 5; [ ${#bad[@]} = 0 ] || exit 1; against p2000 start,again 5;;
   # 사례마다 새로 만들던 것을 다시 쓰는 판(lean). 답이 같은지는 alone과 cases가 본다.

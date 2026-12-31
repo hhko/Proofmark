@@ -5087,10 +5087,10 @@ index 0000000..6ee0ea6
 +}
 diff --git a/src/engine/src/FreshServe.cs b/src/engine/src/FreshServe.cs
 new file mode 100644
-index 0000000..272c5f2
+index 0000000..95a2087
 --- /dev/null
 +++ b/src/engine/src/FreshServe.cs
-@@ -0,0 +1,762 @@
+@@ -0,0 +1,766 @@
 +using System.Diagnostics;
 +using System.Diagnostics.CodeAnalysis;
 +using System.IO.MemoryMappedFiles;
@@ -5332,6 +5332,8 @@ index 0000000..272c5f2
 +        var isOdd = false;
 +        // 틀린 코드 하나에서 단언이 아닌 예외로 지나친 사례의 수와 돈 사례의 수
 +        var (skipped, ran) = (0, 0);
++        // 이번에 원래 코드로 통과한 property들이 돈 사례의 수: 가장 적은 것과 가장 많은 것. 하나도 없으면 가장 많은 것이 0이다.
++        var (fewest, most) = (long.MaxValue, 0L);
 +        // 정적 값을 다시 시작하는 코드(정적 생성자)가 예외를 냈다. .NET은 그 형식을 처음 쓸 때만 정적 생성자를 부르므로, 새 프로세스에서는 다르게 끝날 수 있다. 여기서 답하지 않고 새 프로세스에 묻게 한다.
 +        var isUnsure = false;
 +        try
@@ -5438,6 +5440,7 @@ index 0000000..272c5f2
 +                        Array.Clear(sure);
 +                        ended = 0;
 +                        odds = 0;
++                        (fewest, most) = (long.MaxValue, 0);
 +                        FreshRun.Now = call;
 +                        // 다음 줄의 번호는 여러 프로세스가 함께 올린다.
 +                        ref var next = ref Unsafe.AddByteOffset(ref Unsafe.NullRef<int>(), state.SafeMemoryMappedViewHandle.DangerousGetHandle() + FreshModes.NextAt);
@@ -5445,7 +5448,7 @@ index 0000000..272c5f2
 +                        FreshRun.Now = null;
 +                        var (youngs, middles, olds, pauses) = (GC.CollectionCount(0) - young, GC.CollectionCount(1) - middle, GC.CollectionCount(2) - old, GC.GetTotalPauseDuration() - pause);
 +                        writer.Write(Stopwatch.GetElapsedTime(from).TotalMilliseconds);
-+                        foreach (var one in (double[])[youngs, middles, olds, pauses.TotalMilliseconds, calls, call.Cases, thrown, .. spent.Take(6).Select(static s => s * 1000.0 / Stopwatch.Frequency), JitInfo.GetCompiledMethodCount() - methods, (JitInfo.GetCompilationTime() - compiling).TotalMilliseconds, loading * 1000.0 / Stopwatch.Frequency, from, Stopwatch.GetTimestamp(), spent[6] * 1000.0 / Stopwatch.Frequency, odds, oddSpent[0], oddSpent[1] * 1000.0 / Stopwatch.Frequency, .. sure, ended, spent[7] * 1000.0 / Stopwatch.Frequency]) writer.Write(one);
++                        foreach (var one in (double[])[youngs, middles, olds, pauses.TotalMilliseconds, calls, call.Cases, thrown, .. spent.Take(6).Select(static s => s * 1000.0 / Stopwatch.Frequency), JitInfo.GetCompiledMethodCount() - methods, (JitInfo.GetCompilationTime() - compiling).TotalMilliseconds, loading * 1000.0 / Stopwatch.Frequency, from, Stopwatch.GetTimestamp(), spent[6] * 1000.0 / Stopwatch.Frequency, odds, oddSpent[0], oddSpent[1] * 1000.0 / Stopwatch.Frequency, .. sure, ended, spent[7] * 1000.0 / Stopwatch.Frequency, isLean ? 1 : 0, fewest, most, GC.GetTotalMemory(false), GC.GetGCMemoryInfo().TotalCommittedBytes]) writer.Write(one);
 +                        writer.Flush();
 +                        // 답한 뒤 노는 동안 치운다. 다음 판정은 빈 자리에서 시작한다.
 +                        if (isTidy) GC.Collect(0, GCCollectionMode.Forced, blocking: true);
@@ -5623,6 +5626,7 @@ index 0000000..272c5f2
 +            for (var c = 0; c < target.Places.Length; c++) Put(FreshModes.CalledAt + ((line.CalledAt + c) * 4), FreshBlank.At(target.Places[c]));
 +            if (isRight)
 +            {
++                (fewest, most) = (Math.Min(fewest, right.Cases), Math.Max(most, right.Cases));
 +                Put((index * FreshModes.RowSize) + 4, 1);
 +                how = 4;
 +                for (var m = 0; m < modes.Length; m++) Refute(modes[m], m);

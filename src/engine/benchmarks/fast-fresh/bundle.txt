@@ -777,6 +777,201 @@ copies = [n for n in void if kind(told[n][3]) == 'refused' and kind(told[n][4]) 
 print('헛도는데 증명된 것:', ' '.join(n for n in void if n not in copies) or '없음', '| 표에서도 두 기본 stub이 거부하는 것:', ' '.join(copies) or '없음')
 print('맞는데 아무것도 거부하지 못한 것:', ' '.join(n for n, (h, t, _) in ours.items() if ' refused' not in t and n in told and told[n][1] == '맞음') or '없음')
 
+=====FILE sizes.py
+"""재는 도구(#352, 커밋 56c2d38)의 사본에 두 가지를 더한다. python sizes.py <src/collab/benchmarks/speed>
+- 앱의 크기: property 100, 500, 1,000개(p100, p500, p1000). 10, 200, 2,000개와 같은 코드로 만들고 수만 다르다.
+- 메모리를 프로그램의 종류마다: 재지 않는 회에서 도는 동안 가장 컸던 때와, 다 재고 60초 쉰 뒤. 시간을 재는 회에는 닿지 않는다. 줄은 @@MEM으로 시작한다."""
+import pathlib, sys
+at = pathlib.Path(sys.argv[1])
+def edit(name, pairs):
+    path = at / name; t = path.read_text(encoding='utf-8-sig')
+    for a, b in pairs:
+        assert t.count(a) == 1, (name, t.count(a), a[:90])
+        t = t.replace(a, b)
+    path.write_text(t, encoding='utf-8', newline='\n'); print('patched', name)
+edit('Apps.cs', [('        ["p2000"] = () => Sized("p2000", 2000),\n', '        ["p2000"] = () => Sized("p2000", 2000),\n        ["p100"] = () => Sized("p100", 100),\n        ["p500"] = () => Sized("p500", 500),\n        ["p1000"] = () => Sized("p1000", 1000),\n')])
+edit('Family.cs', [('''    /// <summary>
+    /// 자손이 모두 쉴 때까지 기다리고,''', '''    /// <summary>
+    /// <paramref name="owner"/>의 자손이 지금 쓰는 메모리를 프로그램의 종류마다: 프로세스의 수, 실제 메모리(작업 집합), 그 가운데 제 몫(바이트). 제 몫은 Windows에서는 남과 나누지 않는 작업 집합이고, Linux에서는
+    /// 여럿이 함께 쓰는 쪽을 쓰는 수로 나눈 것(PSS)이다. 그래서 제 몫은 더해도 겹치지 않는다.
+    /// </summary>
+    public SortedDictionary<string, (int Count, long Set, long Own)> Kinds(object owner)
+    {
+        SortedDictionary<string, (int Count, long Set, long Own)> kinds = [with(StringComparer.Ordinal)];
+        foreach (var (id, name) in Alive())
+        {
+            if (owners.GetValueOrDefault(id, last!) != owner || Sizes(id) is not { } size) continue;
+            var kind = KindOf(id, name);
+            var sum = kinds.GetValueOrDefault(kind);
+            kinds[kind] = (sum.Count + 1, sum.Set + size.Set, sum.Own + size.Own);
+        }
+
+        return kinds;
+    }
+
+    static (long Set, long Own)? Sizes(int id)
+    {
+        try
+        {
+            if (!OperatingSystem.IsWindows())
+            {
+                long set = 0, own = 0;
+                foreach (var line in File.ReadLines($"/proc/{id}/smaps_rollup"))
+                    if (line.StartsWith("Rss:", StringComparison.Ordinal)) set = Number(line);
+                    else if (line.StartsWith("Pss:", StringComparison.Ordinal)) own = Number(line);
+                return (set, own);
+            }
+
+            // psapi.h의 PROCESS_MEMORY_COUNTERS_EX2: WorkingSetSize는 16, PrivateWorkingSetSize는 80바이트 자리다.
+            var counters = new byte[96];
+            BitConverter.TryWriteBytes(counters, counters.Length);
+            using var process = Process.GetProcessById(id);
+            return K32GetProcessMemoryInfo(process.SafeHandle, counters, counters.Length) ? (BitConverter.ToInt64(counters, 16), BitConverter.ToInt64(counters, 80)) : null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or Win32Exception)
+        {
+            return null;
+        }
+
+        static long Number(string line) => long.Parse(line.AsSpan(4).Trim()[..^2], System.Globalization.NumberStyles.AllowTrailingWhite, System.Globalization.CultureInfo.InvariantCulture) * 1024;
+    }
+
+    /// <summary>프로그램의 종류. dotnet이 돌리는 것은 그 DLL로 가른다.</summary>
+    static string KindOf(int id, string name)
+    {
+        var parts = Parts(id);
+        var program = parts.FirstOrDefault(static p => p.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)) ?? parts.FirstOrDefault() ?? name;
+        return Path.GetFileNameWithoutExtension(program.Replace('\\\\', '/')) switch
+        {
+            "VBCSCompiler" => "the compiler server",
+            "MSBuild" => "MSBuild of .NET",
+            "Proofmark.Cli.Tests" => "ours that compiles",
+            "App.Tests" => "the tests",
+            "Proofmark.Cli" or "proofmark" => "the command",
+            "dotnet" => "dotnet " + parts.Skip(1).FirstOrDefault(static p => !p.StartsWith('-')),
+            var other => other,
+        };
+    }
+
+    static string[] Parts(int id)
+    {
+        try
+        {
+            if (!OperatingSystem.IsWindows()) return File.ReadAllText($"/proc/{id}/cmdline").Split('\\0', StringSplitOptions.RemoveEmptyEntries);
+            // ProcessCommandLineInformation: UNICODE_STRING 하나와 그 글.
+            const int CommandLine = 60;
+            using var process = Process.GetProcessById(id);
+            var bytes = new byte[1 << 16];
+            if (NtQueryInformationProcess(process.SafeHandle, CommandLine, bytes, bytes.Length, out _) != 0) return [];
+            var text = System.Text.Encoding.Unicode.GetString(bytes, 16, BitConverter.ToUInt16(bytes, 0));
+            return [.. System.Text.RegularExpressions.Regex.Matches(text, "\\"([^\\"]*)\\"|\\\\S+").Select(static m => m.Groups[1].Success ? m.Groups[1].Value : m.Value)];
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or Win32Exception)
+        {
+            return [];
+        }
+    }
+
+    [DllImport("kernel32", SetLastError = true, ExactSpelling = true)]
+    static extern bool K32GetProcessMemoryInfo(SafeHandle process, byte[] counters, int size);
+
+    [DllImport("ntdll", ExactSpelling = true)]
+    static extern int NtQueryInformationProcess(SafeHandle process, int kind, byte[] value, int size, out int returned);
+
+    /// <summary>
+    /// 자손이 모두 쉴 때까지 기다리고,''')])
+edit('Bench.cs', [
+('''    /// <summary>이 자리의 앱에 한 고침. 원본 그대로면 null이다.</summary>
+''', '''    /// <summary>마지막으로 메모리를 보며 부른 것에서, 제 몫의 합이 가장 컸던 때의 종류마다의 메모리와, 종류마다 가장 컸던 제 몫.</summary>
+    public SortedDictionary<string, (int Count, long Set, long Own)> Peak { get; private set; } = [];
+
+    public SortedDictionary<string, long> Most { get; private set; } = [];
+
+    public SortedDictionary<string, (int Count, long Set, long Own)> Kinds() => family.Kinds(this);
+
+    /// <summary>이 자리의 앱에 한 고침. 원본 그대로면 null이다.</summary>
+'''),
+('''            for (; !Volatile.Read(ref done); Thread.Sleep(Beat)) peak = Math.Max(peak, family.Memory(this));
+        });
+        if (watched) watch.Start();
+''', '''            for (; !Volatile.Read(ref done); Thread.Sleep(Beat)) { peak = Math.Max(peak, family.Memory(this)); See(); }
+        });
+        if (watched) { (Peak, Most) = ([], []); watch.Start(); }
+'''),
+('''            watch.Join();
+            return ran with''', '''            watch.Join();
+            See();
+            return ran with'''),
+('''    /// <summary>이 자리에서 켜 둔 것 가운데 지금 살아 있는 것.</summary>
+''', '''    void See()
+    {
+        var now = family.Kinds(this);
+        if (now.Values.Sum(static k => k.Own) > Peak.Values.Sum(static k => k.Own)) Peak = now;
+        foreach (var (kind, size) in now) Most[kind] = Math.Max(Most.GetValueOrDefault(kind), size.Own);
+    }
+
+    /// <summary>이 자리에서 켜 둔 것 가운데 지금 살아 있는 것.</summary>
+'''),
+('''            foreach (var column in columns) Left.Add(new(app.Name, column.Name, open[column].Left()));
+''', '''            foreach (var column in columns) Left.Add(new(app.Name, column.Name, open[column].Left()));
+            // 마지막 답이 나오고 60초 쉰 뒤에 남아 있는 것
+            Thread.Sleep(TimeSpan.FromSeconds(60));
+            foreach (var column in columns) Tell(app, column, "after 60 seconds of rest", open[column].Kinds());
+'''),
+('''        var ran = site.Test(watched: !timed);
+''', '''        var ran = site.Test(watched: !timed);
+        if (!timed) Tell(app, column, situation, site.Peak, site.Most);
+'''),
+('''    void Add(App app, Column column, string situation, Ran ran, bool timed)
+''', '''    /// <summary>한 줄: 앱, 열, 상황, 작업 집합의 합과 제 몫의 합(MB), 종류마다의 수와 작업 집합과 제 몫, 종류마다 가장 컸던 제 몫(때가 저마다 다를 수 있다).</summary>
+    static void Tell(App app, Column column, string situation, SortedDictionary<string, (int Count, long Set, long Own)> kinds, SortedDictionary<string, long>? most = null) =>
+        Console.Error.WriteLine($"@@MEM|{app.Name}|{column.Name}|{situation}|{kinds.Values.Sum(static k => k.Set) >> 20}|{kinds.Values.Sum(static k => k.Own) >> 20}|{string.Join(';', kinds.Select(static k => $"{k.Key}:{k.Value.Count}:{k.Value.Set >> 20}:{k.Value.Own >> 20}"))}|{string.Join(';', (most ?? []).Select(static m => $"{m.Key}:{m.Value >> 20}"))}");
+
+    void Add(App app, Column column, string situation, Ran ran, bool timed)
+'''),
+])
+
+=====FILE told.py
+"""켜 둔 프로그램들의 기록(KEPT_LOG)을 이름과 앱의 크기와 고친 것마다 모은다. python told.py <기록>
+프로세스가 lean으로 돌았는지와 원래 코드가 돈 사례의 수는 켜 둔 프로세스가 스스로 답한 것이다. 몫은 가운뎃값(ms)이고, 켜는 시간은 여기에 들지 않는다."""
+import collections, re, statistics, sys
+names, given, rows, lost = {}, collections.defaultdict(list), collections.defaultdict(list), []
+for line in open(sys.argv[1], encoding='utf-8', errors='replace'):
+    m = re.match(r'(\S+) (\d+) (.*)', line)
+    if not m: continue
+    _, pid, what = m.groups()
+    if what.startswith('started '):
+        parts = re.split(r'[\\/]', what); at = next((i for i, p in enumerate(parts) if p.startswith('pmspeed')), None)
+        names[pid] = parts[at + 1] if at is not None and at + 1 < len(parts) else '?'
+    elif re.match(r'\w+: KEPT_', what): given[names.get(pid, '?')].append(what)
+    elif what.startswith(('UNHANDLED', 'nobody waited', 'other:')): lost.append(f'{names.get(pid, "?")}: {what[:200]}')
+    elif what.startswith('answered '):
+        j = re.search(r'judged in ([\d.]+) ms: (.*?); (\d+) here', what)
+        if not j: rows[(names.get(pid, '?'), 0, 'no judgement')].append({}); continue
+        spent = {k.strip(): float(v) for k, v in re.findall(r'([^,;]+?) ([\d.]+)(?:, |$)', j[2])}
+        spent['judged'] = float(j[1]); remade = re.search(r'remade \[(.*?)\]', what)
+        rows[(names.get(pid, '?'), int(j[3]), (remade[1] if remade else '') or 'nothing changed')].append(spent)
+mid = lambda all, k: statistics.median(a.get(k, 0) for a in all)
+print(f'@@TOLD {"name":8} {"props":>5} {"changed":16} {"times":>5}  lean  examples  processes | judged = asking whether to build, compiling, picking, laying, running (inside, giving the order) | heaps, committed MB')
+for (name, many, what), all in sorted(rows.items(), key=lambda r: (r[0][1], r[0][0], r[0][2])):
+    if not all[0]: print(f'@@TOLD {name:8} {"":5} {what:16} {len(all):5}'); continue
+    few = lambda k: '/'.join(sorted({f'{a.get(k, 0):.0f}' for a in all}))
+    lean = '/'.join(sorted({f'{a.get("lean", 0):.0f} of {a.get("processes", 0):.0f}' for a in all}))
+    print(f'@@TOLD {name:8} {many:5} {what:16} {len(all):5}  {lean:6}  {few("fewest")}-{few("most")}  {few("processes")} | {mid(all, "judged"):8.1f} = {mid(all, "guard"):6.1f} {mid(all, "compile"):7.1f} {mid(all, "pick"):6.1f} {mid(all, "lay"):6.1f} {mid(all, "run"):7.1f} ({mid(all, "inside"):.1f}, {mid(all, "go"):.1f}) | {mid(all, "heaps"):.0f}, {mid(all, "committed"):.0f}')
+wrong = []
+for (name, many, what), all in rows.items():
+    n = re.search(r'\d+$', name)
+    if not n or not all[0]: continue
+    for a in all:
+        at = a.get('processes', 0)
+        if a.get('lean', -1) != (0 if name.startswith('old') else at): wrong.append(f'{name}: lean in {a.get("lean")} of {at}')
+        if (a.get('fewest'), a.get('most')) != (float(n[0]), float(n[0])): wrong.append(f'{name}: ran {a.get("fewest")} to {a.get("most")} examples')
+        if (at == 1) != name.startswith('one') and many > 50: wrong.append(f'{name}: {at} processes')
+for name, what in given.items(): print('@@TOLD set', name, collections.Counter(what).most_common(3))
+for one in lost[:20]: print('@@TOLD lost', one)
+if wrong: print('@@TOLD WRONG', len(wrong), sorted(set(wrong))[:10]); sys.exit(1)
+if not rows: print('@@TOLD WRONG no answer was written down'); sys.exit(1)
+
 =====FILE engine.sh
 # 엔진과 생성기를 Release로 빌드한다(사용자가 받는 것과 같다). 실패하면 앞의 것으로 이어 가지 않는다.
 F="$(cd "$(dirname "$0")" && (pwd -W 2>/dev/null || pwd))"; E="$F/repo/src/engine"; [ -d "$E" ] || E="$F/../.."
@@ -820,7 +1015,7 @@ case "$group" in
   thrown) apps="nulls throws odd oddest mstest xunit nunit tunit shapes state leaks seeds weak10 time clocks effects pweak unseen N10 BIG"; tool="";;
   answers) apps="odd oddest nulls N10 mstest xunit nunit tunit shapes state leaks seeds weak10 time clocks effects pweak unseen"; tool="tool-weak";;
   alone) apps="p10 endings N10 odd oddest nulls throws chance mstest xunit nunit tunit shapes state leaks seeds weak10 time clocks effects pweak unseen example";;
-  installed|installed-big|kept|whole|big|big-lean) apps="p10";;
+  installed|installed-big|kept|whole|big|big-lean|five|five-big) apps="p10";;
   parts) apps="p10"; tool="tool-p2000 tool-p200";;
   chain|holes|overlap-*) apps="";;
   costs) apps="N10 heavy heavyo";;
@@ -854,14 +1049,8 @@ memory() {
   if [ -n "$x" ]; then powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object Name -match 'dotnet|proofmark' | ForEach-Object { '{0,6} of {1,6} {2,6} MB private {3,6} MB in memory  {4}' -f \$_.ProcessId, \$_.ParentProcessId, [int](\$_.PrivatePageCount / 1MB), [int](\$_.WorkingSetSize / 1MB), \$_.CommandLine }" | cut -c1-330
   else ps -eo pid,ppid,rss,time,args | grep "[d]otnet\|[p]roofmark" | awk '{ $3 = int($3 / 1024) " MB in memory"; print }' | cut -c1-330; fi
 }
-# 재는 모양 그대로 한 번 끝까지: 패키지로 만들고, 설치하고, git 저장소 안의 p10에서 다시, 제품 고침, 테스트 고침을 부르고 판정이 맞는지 본다. 5분을 넘으면 그때의 상태를 찍고 실패로 끝낸다.
-whole() {
-  echo "=== the whole way once"
-  export KEPT_LOG="$RUNNER_TEMP/kept-log.txt"; [ -n "$x" ] && KEPT_LOG=$(cygpath -m "$KEPT_LOG")
-  fast="$GITHUB_WORKSPACE"; [ -n "$x" ] && fast=$(cygpath -m "$fast")
-  (cd "$speed" && timeout 400 dotnet run --project src/collab/benchmarks/speed -c Release -- run --command fast="$fast" --calls installed --apps p10,p200 --situations again,edit,edit-test --rounds 1 --work "$RUNNER_TEMP/work") && return 0
-  echo "@@ FAILED (exit $?): the whole way (124 means over 400 seconds)"; state; return 1
-}
+# 재는 모양 그대로 한 번 끝까지: 뒤의 작업들이 재는 이름을 모두 property 100개에서 한 회씩.
+whole() { five p100 again,edit,edit-test 1 f100 f500 old100 old500 one500; [ ${#bad[@]} = 0 ]; }
 # 재는 앱은 모두 커밋이 있는 git 저장소 안에 놓인다. 실제 프로젝트가 그렇고, 거기서는 SDK의 git 작업이 모든 소스의 이름을 읽는다. work에는 .gitignore가 있고 bare에는 없다.
 places() {
   local one at
@@ -934,8 +1123,22 @@ twos() {
     at="$RUNNER_TEMP/cases$n"
     git worktree add -q --detach "$at" HEAD && (cd "$at" && git apply --whitespace=nowarn src/engine/benchmarks/fast-fresh/engine.patch) || return 1
     sed -i "s/int DefaultExamples = 100;/int DefaultExamples = $n;/" "$at/src/engine/src/Prop.cs" && grep -n "int DefaultExamples" "$at/src/engine/src/Prop.cs" || return 1
+    # 공개된 상수가 바뀌면 llms.txt도 달라져 빌드가 막는다(PML001). 그 빌드가 알려 주는 명령으로 다시 만든다.
+    (cd "$at" && dotnet build src/engine/src/Proofmark.csproj -p:UpdateLlmsTxt=true -v q -nologo -clp:NoSummary && git diff -U0 -- src/engine/src/llms.txt src/engine/src/public-api.txt | grep "^[-+]") || [ $n = 100 ] || return 1
     cp -r "$GITHUB_WORKSPACE/src/collab/src/kept" "$GITHUB_WORKSPACE/src/collab/src/shim" "$at/src/collab/src/" || return 1
   done
+}
+# main(사례 100개 그대로)과 시제품을 여러 이름으로 한 작업 안에서 번갈아 잰다: five <앱> <상황> <회> <이름>…
+# 이름의 뒤에 붙은 수는 기본 사례 수다. 앞의 글자는 f면 사례마다 새로 만들던 것을 다시 쓰는 판(lean), old면 쓰지 않는 판, one이면 켜 둔 프로세스가 넷이 아니라 하나인 lean이다. 소스는 사례 수마다 하나이고, 나머지는 켜 둔 프로그램이 제가 설치된
+# 자리의 이름을 보고 고른다. 정말 그렇게 돌았는지는 켜 둔 프로세스가 답에 실은 것으로 본다(told.py): 다르면 실패다.
+export KEPT_NAMED="old100:KEPT_LEAN=0;old500:KEPT_LEAN=0;one500:KEPT_COUNT=1"
+five() {
+  echo "=== five: $*"
+  local apps="$1" situations="$2" rounds="$3" some=(--command main="$main") one at; shift 3
+  for one in "$@"; do at="$RUNNER_TEMP/cases${one//[a-z]/}"; [ -n "$x" ] && at=$(cygpath -m "$at"); some+=(--command "$one=$at"); done
+  export KEPT_LOG="$RUNNER_TEMP/kept-log.txt" KEPT_LEAN=1; [ -n "$x" ] && KEPT_LOG=$(cygpath -m "$KEPT_LOG"); : > "$KEPT_LOG"
+  measure "$apps" "$situations" "$rounds" "${some[@]}"
+  $python -X utf8 told.py "$KEPT_LOG" || lost "told $apps $situations"
 }
 # 설치한 시제품의 사례 100개와 500개를 번갈아 잰다: both <앱> <상황> <회>
 both() {
@@ -1024,7 +1227,8 @@ if [ "$1" = build ]; then
   bash engine.sh && $python -X utf8 run.py build tools $apps || exit 1
   case "$group" in
     joined) client && base;;
-    installed|installed-big|whole|big|big-lean) installed && base;;
+    installed|installed-big|big|big-lean) installed && base;;
+    whole|five|five-big) installed && base && $python -X utf8 sizes.py "$speed/src/collab/benchmarks/speed" && twos;;
     # 부르는 앱은 빌드하기 앞의 것을 옮겨 둔다.
     parts) installed && base && export SPEED_AT="$speed/src/collab/benchmarks/speed" && { [ -z "$x" ] || SPEED_AT=$(cygpath -m "$SPEED_AT"); } && $python -X utf8 cold.py write $tool && mkdir -p "$RUNNER_TEMP/work/split" && cp -r tool/new/p2000 tool/new/p200 "$RUNNER_TEMP/work/split/" \
       && $python -X utf8 run.py build $tool && for one in $tool; do dotnet build tool/new/${one#tool-}/edit/product/src/App/App.csproj -v q -nologo -clp:NoSummary || exit 1; done;;
@@ -1069,6 +1273,15 @@ case "$group" in
     go KEPT_COUNT=2,4 TIMES=200 "joined p10 p200 N10 BIG"
     main after;;
   whole) whole || exit 1;;
+  # 새 기준의 크기: property 100, 500, 1,000, 2,000개. 시간과 함께 메모리를 프로그램의 종류마다(@@MEM), 켜 둔 프로세스가 스스로 답한 것(@@TOLD)을 적는다.
+  five)
+    five p100 again,edit,edit-test 5 f100 f500 old100 old500 one500
+    five p500 again,edit,edit-test 5 f100 f500 old100 old500 one500
+    five p100,p500 first 3 f100 f500;;
+  five-big)
+    five p2000 again,edit,edit-test 5 f100 f500 old100 old500 one500
+    five p1000 again,edit,edit-test 5 f100 f500 old100 old500 one500
+    five p2000,p1000 first 3 f100 f500;;
   # property 2,000개. 재지 못하면 거기서 끝낸다.
   big) against p2000 again,edit,edit-test 5; [ ${#bad[@]} = 0 ] || exit 1; against p2000 start,again 5;;
   # 사례마다 새로 만들던 것을 다시 쓰는 판(lean). 답이 같은지는 alone과 cases가 본다.
@@ -3686,7 +3899,7 @@ internal sealed class Kept : IDisposable
     /// <summary>
     /// 켜 둔 프로세스의 답의 길이. 뒤의 일곱은 엉뚱한 답의 몫이다: 그 실행의 시간, 그것을 돌린 property의 수, 답을 만든 수, 만드는 데 쓴 시간, 떨어진 사례를 코드 하나로 다시 돌린 수, 그때 떨어지지 않은 수, 코드 하나로 끝까지 돌린 수.
     /// </summary>
-    public const int Words = 28;
+    public const int Words = 33;
 
     /// <summary>
     /// 판정의 모양. 0이면 앞의 것이다: 곧장 부르는 메서드만 틀린 코드부터 차례로 돌리고, 하나를 거부하면 증명됐다고 했다. 1부터는 새 규칙(<see cref="Rules"/>)으로, 두 기본 stub을 모두 돌린다. 2면 그 둘을 하나도 거부하지 못한 property에만 엉뚱한 답을
@@ -4096,6 +4309,11 @@ internal sealed class Kept : IDisposable
         Marks[3] = Stopwatch.GetTimestamp();
         Tell();
         Spent["inside"] = Told.Length == 0 ? 0 : Told.Max(static t => t[0]);
+        // 프로세스들이 스스로 답한 것: 몇이 돌았고 그 가운데 몇이 사례마다 새로 만들던 것을 다시 썼는가, 원래 코드가 사례를 몇 개 돌았는가, 관리 힙과 런타임이 잡아 둔 메모리(MB)의 합.
+        double[][] counted = [.. Told.Where(static t => t[30] > 0)];
+        (Spent["processes"], Spent["lean"]) = (Told.Length, Told.Count(static t => t[28] == 1));
+        (Spent["fewest"], Spent["most"]) = counted.Length == 0 ? (0, 0) : (counted.Min(static t => t[29]), counted.Max(static t => t[30]));
+        (Spent["heaps"], Spent["committed"]) = (Told.Sum(static t => t[31]) / (1 << 20), Told.Sum(static t => t[32]) / (1 << 20));
         // 시킨 때부터 처음 돌기 시작한 때까지와, 모두 끝난 때부터 그 답을 다 읽은 때까지.
         if (Told.Length > 0) (Spent["begin"], Spent["back"]) = (Stopwatch.GetElapsedTime(sentAt, (long)Told.Min(static t => t[17])).TotalMilliseconds, Stopwatch.GetElapsedTime((long)Told.Max(static t => t[18]), Marks[3]).TotalMilliseconds);
         Marks[4] = Stopwatch.GetTimestamp();
@@ -8631,6 +8849,9 @@ internal sealed class Compiled : IFiles
 
     public string Size => guard?.Size ?? "";
 
+    /// <summary>이번에 다시 만든 어셈블리의 이름들. 재는 기록에서 무엇을 고친 뒤의 답인지 가른다.</summary>
+    public string Remade { get; private set; } = "";
+
     /// <param name="work">적어 두는 폴더. 앱과 같은 볼륨이어야 때를 견줄 수 있다.</param>
     /// <param name="isAnsweringFirst">빌드가 낸 것으로 먼저 답하고 배우는 것은 <see cref="Settle"/>에서 하는가. 그 사이에 고친 것이 있으면 배우지 못하고 다음에 빌드부터 다시 한다.</param>
     /// <param name="note">단계 하나가 끝났음을 적는 것.</param>
@@ -8708,6 +8929,7 @@ internal sealed class Compiled : IFiles
     public HashSet<string> Changed()
     {
         Spent.Clear();
+        Remade = "";
         if (!isOpened)
         {
             isOpened = true;
@@ -8722,11 +8944,11 @@ internal sealed class Compiled : IFiles
 
         if (guard is null && unlearnt is null) Learn();
         if (unlearnt is not null) throw new RebuildException(unlearnt);
-        return Remade(guard!, kept!);
+        return Again(guard!, kept!);
     }
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    HashSet<string> Remade(Guard guard, KeptApp kept)
+    HashSet<string> Again(Guard guard, KeptApp kept)
     {
         var asked = Time("guard", () => guard.Ask(environment, []));
         if (asked.Build is { } why) throw new RebuildException(why);
@@ -8749,6 +8971,7 @@ internal sealed class Compiled : IFiles
             changed.Add(PlaceOf(node));
         }
 
+        Remade = string.Join('+', changed.Select(static c => Path.GetFileNameWithoutExtension(c)).Order(StringComparer.Ordinal));
         return changed;
     }
 
@@ -8814,17 +9037,26 @@ internal static class Installed
         var (name, folder, program) = (args[0], args[1], args[2]);
         var notes = Path.Combine(folder, "obj", "proofmark");
         Directory.CreateDirectory(notes);
-        // 시제품: 이 프로그램에는 콘솔이 없다. 무슨 일이 있었는지는 여기 남긴다.
+        // 시제품: 이 프로그램에는 콘솔이 없다. 무슨 일이 있었는지는 여기 남긴다. 켠 뒤로는, 부른 이가 기다리는 동안에는 모아 두기만 하고 답을 다 보낸 뒤에 파일에 쓴다: 재는 시간에 들지 않게 한다.
+        var log = Environment.GetEnvironmentVariable("KEPT_LOG");
+        StringBuilder waiting = new();
+        var isWaited = false;
         void Note(string what)
         {
-            if (Environment.GetEnvironmentVariable("KEPT_LOG") is not { Length: > 0 } log) return;
-            try { File.AppendAllText(log, $"{DateTime.Now:HH:mm:ss.fff} {Environment.ProcessId} {what}\n"); }
-            catch (IOException) { }
+            if (log is not { Length: > 0 }) return;
+            lock (waiting)
+            {
+                waiting.Append(CultureInfo.InvariantCulture, $"{DateTime.Now:HH:mm:ss.fff} {Environment.ProcessId} {what}\n");
+                if (Volatile.Read(ref isWaited)) return;
+                // 여러 프로그램이 한 파일에 적는다. 남이 쓰는 중이면 다음에 함께 쓴다.
+                try { File.AppendAllText(log, waiting.ToString()); waiting.Clear(); }
+                catch (IOException) { }
+            }
         }
 
-        AppDomain.CurrentDomain.UnhandledException += (_, e) => Note("UNHANDLED " + e.ExceptionObject);
-        AppDomain.CurrentDomain.ProcessExit += (_, _) => Note("exit " + Environment.ExitCode);
-        Note("started");
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => { Volatile.Write(ref isWaited, false); Note("UNHANDLED " + e.ExceptionObject); };
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => { Volatile.Write(ref isWaited, false); Note("exit " + Environment.ExitCode); };
+        Note("started " + AppContext.BaseDirectory);
         using var only = Alone(Path.Combine(notes, "lock"));
         if (only is null) { Note("another one holds this folder"); return 0; }
         using var pipe = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.CurrentUserOnly);
@@ -8832,6 +9064,9 @@ internal static class Installed
         // 쉬는 동안에는 이 줄기가 파이프만 기다리므로, 여기서 치우고 끝내도 된다.
         using var idle = new Timer(_ => { Volatile.Read(ref open)?.Dispose(); Environment.Exit(0); }, null, Idle, Timeout.InfiniteTimeSpan);
         var own = Own();
+        // 견주려고: KEPT_NAMED="old500:KEPT_LEAN=0;one500:KEPT_COUNT=1"이면, 설치한 자리의 폴더 가운데 그 이름이 있는 프로그램만 그 설정으로 돈다. 같은 소스를 여러 이름으로 재려는 것이다.
+        foreach (var one in (Environment.GetEnvironmentVariable("KEPT_NAMED") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries))
+            if (one.Split(':', '=') is [var called, var key, var value] && AppContext.BaseDirectory.Split('/', '\\').Contains(called)) { Environment.SetEnvironmentVariable(key, value); Note($"{called}: {key}={value}"); }
         Task? asking = null;
         while (true)
         {
@@ -8840,6 +9075,7 @@ internal static class Installed
             asking = null;
             idle.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
             var accepted = Stopwatch.GetTimestamp();
+            Volatile.Write(ref isWaited, open is not null);
             try
             {
                 var asked = Read(pipe);
@@ -8853,14 +9089,16 @@ internal static class Installed
 
                 if (asked.Arguments is ["stop"]) return Leave(Exit);
                 var told = Answer(asked);
-                Note($"answered {told.Code}");
                 Tell(pipe, Err, asked.Arguments.Contains("--times") ? told.Notes + Marks(accepted) : told.Notes);
                 Tell(pipe, Exit, told.Code);
                 Drain(pipe);
+                Volatile.Write(ref isWaited, false);
+                Note($"answered {told.Code} {told.Notes.Split('\n').FirstOrDefault(static l => l.StartsWith("judged in", StringComparison.Ordinal))}");
             }
             catch (IOException)
             {
                 // 물은 이가 답을 기다리지 않고 끝났다.
+                Volatile.Write(ref isWaited, false);
                 Note("nobody waited");
             }
 
@@ -9075,7 +9313,7 @@ internal static class Installed
             SortedDictionary<string, string> verdicts = new(StringComparer.Ordinal);
             foreach (var one in kept.Picked.Properties) if (one.Id is { } id) verdicts[id] = "not-proven";
             foreach (var (id, answer) in kept.Answers) verdicts[id] = answer.How switch { 2 => "failed", 3 => "proven", _ => "not-proven" };
-            var notes = string.Create(CultureInfo.InvariantCulture, $"judged in {took:F2} ms: {string.Join(", ", files.Spent.Concat(kept.Spent).Select(static s => string.Create(CultureInfo.InvariantCulture, $"{s.Key} {s.Value:F2}")))}; {kept.Chosen.Count} here, {kept.Aside.Count + kept.Unresettable.Count} in new processes, {kept.Last.Laid} laid, {kept.Last.Loaded} loaded{string.Concat(kept.Last.Why.Select(static w => "; " + w))}\n");
+            var notes = string.Create(CultureInfo.InvariantCulture, $"judged in {took:F2} ms: {string.Join(", ", files.Spent.Concat(kept.Spent).Select(static s => string.Create(CultureInfo.InvariantCulture, $"{s.Key} {s.Value:F2}")))}; {kept.Chosen.Count} here, {kept.Aside.Count + kept.Unresettable.Count} in new processes, {kept.Last.Laid} laid, {kept.Last.Loaded} loaded{string.Concat(kept.Last.Why.Select(static w => "; " + w))}; remade [{files.Remade}]\n");
             if (before.Length > 0) notes = $"first: {string.Join(", ", before)}\n{notes}";
             if (kept.Unsettled.Count > 0) notes += string.Concat(kept.Unsettled.Select(p => $"not chosen: {p.Id}: {kept.WhyUnsettled(p)}\n"));
             return (verdicts.ContainsValue("failed") ? Failed : verdicts.Count > 0 && verdicts.Values.All(static v => v == "proven") ? 0 : Remaining, Report(verdicts), notes);

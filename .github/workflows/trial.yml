@@ -21,11 +21,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 재는 모양 그대로 한 번 끝까지. 이것이 통과해야 아래의 run이 돈다.
+        # 재는 모양 그대로 한 번 끝까지: property 100개에서 한 회. 이것이 통과해야 아래가 돈다.
         group: [whole]
         os: [windows-2025, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash
@@ -44,7 +44,7 @@ jobs:
       - name: Build
         run: bash trial.sh build ${{ matrix.group }}
       - name: Run
-        timeout-minutes: 8
+        timeout-minutes: 20
         run: bash trial.sh run ${{ matrix.group }}
   big:
     needs: whole
@@ -52,41 +52,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # property 2,000개와 200개를 main의 명령과 번갈아. 앞 실행(52946319009)의 Windows에서는 답이 나오지 않았다.
-        group: [installed-big]
+        # main(사례 100개)과 시제품(사례 100개와 500개, lean 끔과 켬, 켜 둔 프로세스 하나와 넷)을 번갈아: property 100개와 500개, 2,000개와 1,000개. 시간과 메모리를 함께.
+        group: [five, five-big]
         os: [windows-2025, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 75
-    defaults:
-      run:
-        shell: bash
-        working-directory: src/engine/benchmarks/fast-fresh
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: .NET SDK (global.json)
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          global-json-file: global.json
-      - name: Unpack
-        run: |
-          (cd "$GITHUB_WORKSPACE" && git apply --whitespace=nowarn src/engine/benchmarks/fast-fresh/engine.patch)
-          $(command -v python3 || command -v python) pack.py unpack
-          case "${{ matrix.group }}" in lay-*) $(command -v python3 || command -v python) pack.py lay;; esac
-      - name: Build
-        run: bash trial.sh build ${{ matrix.group }}
-      - name: Run
-        run: bash trial.sh run ${{ matrix.group }}
-  check:
-    needs: big
-    name: ${{ matrix.group }} (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        # 고친 메서드만 다시 만드는 판의 답이 맞는가. 저장소의 다른 검사가 오래 기다리지 않게 작업은 운영체제마다 셋뿐이다.
-        group: [lay-kept]
-        os: [windows-2025, ubuntu-24.04]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 170
     defaults:
       run:
         shell: bash

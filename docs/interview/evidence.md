@@ -1880,7 +1880,7 @@
 
 - 이 결정을 참고한 것: [Q544](#q544), [Q545](#q545), [Q555](#q555), [Q568](#q568), [Q599](#q599), [Q627](#q627)
 - 이슈와 PR: [#226](https://github.com/hhko/Proofmark/issues/226)
-- 인용한 파일: [`src/engine/benchmarks/fast-fresh/bundle.txt`](../../src/engine/benchmarks/fast-fresh/bundle.txt), [`src/engine/benchmarks/fast-fresh/engine.patch`](../../src/engine/benchmarks/fast-fresh/engine.patch)
+- 인용한 파일: [`src/engine/benchmarks/fast-fresh/bundle.txt`](../../src/engine/benchmarks/fast-fresh/bundle.txt), [`src/engine/benchmarks/fast-fresh/engine.patch`](../../src/engine/benchmarks/fast-fresh/engine.patch), [`src/engine/benchmarks/fast-fresh/lay.txt`](../../src/engine/benchmarks/fast-fresh/lay.txt)
 
 [색인으로](README.md)
 
@@ -3412,7 +3412,7 @@
 
 - 참고한 결정: [Q537](#q537), [Q599](#q599)
 - 이슈와 PR: [#282](https://github.com/hhko/Proofmark/issues/282), [#226](https://github.com/hhko/Proofmark/issues/226)
-- 인용한 파일: [`src/engine/benchmarks/fast-fresh/bundle.txt`](../../src/engine/benchmarks/fast-fresh/bundle.txt), [`src/engine/benchmarks/fast-fresh/engine.patch`](../../src/engine/benchmarks/fast-fresh/engine.patch)
+- 인용한 파일: [`src/engine/benchmarks/fast-fresh/bundle.txt`](../../src/engine/benchmarks/fast-fresh/bundle.txt), [`src/engine/benchmarks/fast-fresh/engine.patch`](../../src/engine/benchmarks/fast-fresh/engine.patch), [`src/engine/benchmarks/fast-fresh/lay.txt`](../../src/engine/benchmarks/fast-fresh/lay.txt)
 
 [색인으로](README.md)
 
