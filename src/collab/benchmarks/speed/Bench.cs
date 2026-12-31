@@ -53,11 +53,12 @@ internal sealed class Site
         // 출력은 언어를 탄다. 영어로 받는다.
         var info = Clock.Run(new("info", "dotnet"), ["--info"], TestFolder, new Dictionary<string, string?>(environment) { ["DOTNET_CLI_UI_LANGUAGE"] = "en" }, Path.Combine(folder, "info"));
         info.Succeeded("dotnet --info");
-        return Dotnet.Read(info.Output, Made("App.Tests.runtimeconfig.json"), file => File.Exists(file) ? File.ReadLines(file).FirstOrDefault() : null, Surroundings.Recorded(new System.Diagnostics.ProcessStartInfo().Environment, personal));
+        var config = Made("App.Tests.runtimeconfig.json") ?? throw new NotMeasuredException($"dotnet test on {app.Name} left no App.Tests.runtimeconfig.json.");
+        return Dotnet.Read(info.Output, config, file => File.Exists(file) ? File.ReadLines(file).FirstOrDefault() : null, Surroundings.Recorded(new System.Diagnostics.ProcessStartInfo().Environment, personal));
     }
 
-    /// <summary>restore가 이 자리의 테스트 프로젝트에 고른 패키지.</summary>
-    public IReadOnlyDictionary<string, string> Packages() => Dotnet.Packages(Made("project.assets.json"));
+    /// <summary>restore가 이 자리의 테스트 프로젝트에 고른 패키지. 그 결과를 여기 남기지 않는 명령이면 null이다.</summary>
+    public IReadOnlyDictionary<string, string>? Packages() => Made("project.assets.json") is { } assets ? Dotnet.Packages(assets) : null;
 
     /// <summary>재는 동안 메모리를 볼 때의 간격.</summary>
     static readonly TimeSpan Beat = TimeSpan.FromMilliseconds(10);
@@ -99,9 +100,8 @@ internal sealed class Site
 
     string TestFolder => Path.Combine(folder, "app", App.TestFolder);
 
-    /// <summary>빌드와 restore가 테스트 프로젝트의 폴더에 만든 파일 하나의 글.</summary>
-    string Made(string name) =>
-        Directory.EnumerateFiles(TestFolder, name, SearchOption.AllDirectories).FirstOrDefault() is { } file ? File.ReadAllText(file) : throw new NotMeasuredException($"the build of {app.Name} left no {name}.");
+    /// <summary>빌드와 restore가 테스트 프로젝트의 폴더에 만든 파일 하나의 글. 없으면 null이다.</summary>
+    string? Made(string name) => Directory.EnumerateFiles(TestFolder, name, SearchOption.AllDirectories).FirstOrDefault() is { } file ? File.ReadAllText(file) : null;
 
     void Write(string file, string text)
     {
@@ -116,30 +116,34 @@ internal sealed class Site
 /// <list type="number">
 /// <item>first를 재는 회마다 열마다 새 자리를 만들어 한 번 재고 바로 닫는다. 재기 전에 재지 않는 한 회를 같은 차례로 돈다.</item>
 /// <item>열마다 새 자리를 만들어 한 번 부른다(warm-up).</item>
-/// <item>재지 않는 한 회와 재는 회마다: 열마다 고친 바로 뒤(edit), 열마다 되돌린 바로 뒤(undo), 열마다 아무 일도 하지 않는 부름(start), 열마다 아무것도 바꾸지 않고 다시(again).</item>
+/// <item>재지 않는 두 회(<see cref="WarmUps"/>)와 재는 회마다: 열마다 제품을 고친 바로 뒤(edit), 되돌린 바로 뒤(undo), 테스트를 고친 바로 뒤(edit-test), 되돌린 바로 뒤(undo-test), 아무 일도 하지 않는 부름(start),
+/// 아무것도 바꾸지 않고 다시(again). 하나를 모든 열에서 잰 다음에 다음 것으로 간다.</item>
 /// </list>
 /// 회마다 열의 차례가 바뀐다(<see cref="Order"/>). 부름과 부름 사이에는 켜 둔 프로그램이 쉴 때까지 기다린다. 보통 테스트가 든 앱은 재지 않고 답만 본다(<see cref="Check"/>).
 /// </summary>
 internal sealed class Bench(IReadOnlyList<Column> columns, string work, Family family, int rounds, IReadOnlyList<string> situations)
 {
-    public const int Definition = 1;
+    public const int Definition = 2;
 
     /// <summary>
-    /// 견주는 상황. start는 아무 일도 하지 않는 부름, again은 성공한 뒤 아무것도 바꾸지 않고 다시, edit는 제품 메서드 하나의 본문을 고친 바로 뒤,
+    /// 견주는 상황. start는 아무 일도 하지 않는 부름, again은 성공한 뒤 아무것도 바꾸지 않고 다시, edit는 제품 메서드 하나의 본문을 고친 바로 뒤, edit-test는 테스트 프로젝트의 메서드 하나의 본문을 고친 바로 뒤,
     /// first는 빌드 결과도, 켜 둔 프로그램도, 명령이 남긴 파일도 없는 처음이다. NuGet 캐시와 .NET CLI의 홈은 first에도 데워져 있다.
     /// </summary>
-    public const string Start = "start", Again = "again", Edited = "edit", First = "first";
+    public const string Start = "start", Again = "again", Edited = "edit", EditedTest = "edit-test", First = "first";
 
-    /// <summary>견주지 않는 상황. 판정은 보고, 시간은 적어 두기만 한다. undo는 고친 것을 되돌린 바로 뒤, warm-up은 자리를 만들고 처음 부른 것이다.</summary>
-    public const string Undo = "undo", WarmUp = "warm-up";
+    /// <summary>견주지 않는 상황. 판정은 보고, 시간은 적어 두기만 한다. undo와 undo-test는 고친 것을 되돌린 바로 뒤, warm-up은 자리를 만들고 처음 부른 것이다.</summary>
+    public const string Undo = "undo", UndoTest = "undo-test", WarmUp = "warm-up";
 
-    public static readonly string[] Compared = [Start, Again, Edited, First];
+    public static readonly string[] Compared = [Start, Again, Edited, EditedTest, First];
 
     /// <summary>명령 없이 dotnet test만 돌리는 열의 이름. Proofmark가 더하는 시간을 이것과 견주어 읽는다.</summary>
     public const string Floor = "dotnet";
 
-    /// <summary>재지 않는 회의 수. 여기서 메모리를 보고, 판정도 본다. 고침을 처음 다루는 느림이 재는 첫 회에만 실리지 않게도 한다.</summary>
-    public const int WarmUps = 1;
+    /// <summary>
+    /// 재지 않는 회의 수. 여기서 메모리를 보고, 판정도 본다. 컴파일러 서버는 여러 번 빌드해야 제 속도가 난다. 12-31에 GitHub에서 잰 edit의 다섯 값은 앞선 빌드가 세 번인 첫 값이 열한 번인 다섯째 값보다 7~78% 느렸고,
+    /// 아홉 번인 넷째 값은 8% 안에서 같았다. 모든 상황을 재면 두 회로 첫 값 앞의 빌드가 아홉 번이 된다. 덜 데워진 채로 재면 출발점이 부풀어 배수가 커 보인다. 빌드가 늘 처음인 first의 앞에는 한 회면 된다.
+    /// </summary>
+    public const int WarmUps = 2;
 
     /// <summary>켜 둔 프로그램을 세기 전에 기다리는 시간. 끝나는 중인 프로세스를 켜 둔 것으로 세지 않는다.</summary>
     static readonly TimeSpan Settle = TimeSpan.FromSeconds(2);
@@ -155,6 +159,12 @@ internal sealed class Bench(IReadOnlyList<Column> columns, string work, Family f
 
     /// <summary>앱마다 restore가 고른 패키지.</summary>
     public IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Packages => packages;
+
+    /// <summary>restore의 결과를 앱의 폴더에 남기지 않은 열. 어떤 패키지로 돌았는지, 돌기는 했는지 모른다.</summary>
+    public SortedSet<string> WithoutPackages { get; } = [with(StringComparer.Ordinal)];
+
+    /// <summary>앱의 고침과, 그것을 한 뒤와 되돌린 뒤를 재는 상황.</summary>
+    internal static (string Situation, string Undo, IReadOnlyList<Edit> Edits)[] EditsOf(App app) => [(Edited, Undo, app.Edits), (EditedTest, UndoTest, app.TestEdits)];
 
     /// <summary>잰 것 모두. 다르게 나온 판정은 그 판정이 나온 상황의 줄에 적는다.</summary>
     public IReadOnlyList<Times> Times(Judged judged) =>
@@ -205,7 +215,7 @@ internal sealed class Bench(IReadOnlyList<Column> columns, string work, Family f
         }
 
         // 재자마자 자리를 닫으므로, 다음 first를 잴 때는 어느 열이 켜 둔 프로그램도 없다. 사용자마다 하나만 켜 두고 여러 앱이 함께 쓰는 프로그램이 있어도 처음이다.
-        for (var round = -WarmUps; round < rounds && situations.Contains(First); round++)
+        for (var round = -1; round < rounds && situations.Contains(First); round++)
         {
             Say(app, First, round);
             foreach (var column in Order(columns, Math.Max(round, 0)))
@@ -228,20 +238,20 @@ internal sealed class Bench(IReadOnlyList<Column> columns, string work, Family f
                 Say(app, string.Join(", ", others), round);
                 var timed = round >= 0;
                 Column[] order = [.. Order(columns, Math.Max(round, 0))];
-                if (others.Contains(Edited))
+                foreach (var (situation, undo, edits) in EditsOf(app).Where(e => others.Contains(e.Situation)))
                 {
                     foreach (var column in order)
                     {
-                        // 재는 회는 첫 고침부터 차례로, 재지 않는 회는 끝의 고침을 쓴다.
-                        open[column].Change(app.Edits[(round + app.Edits.Count) % app.Edits.Count]);
-                        Test(app, column, open[column], Edited, timed);
+                        // 재는 회는 첫 고침부터 차례로, 재지 않는 회는 끝의 고침들을 쓴다.
+                        open[column].Change(edits[(round + edits.Count) % edits.Count]);
+                        Test(app, column, open[column], situation, timed);
                     }
 
-                    // 이 부름이 성공해야 다음 again이 "성공한 뒤 다시"가 된다.
+                    // 이 부름이 성공해야 다음 고침도, again도 "성공한 뒤"가 된다.
                     foreach (var column in order)
                     {
                         open[column].Change(null);
-                        Test(app, column, open[column], Undo, timed);
+                        Test(app, column, open[column], undo, timed);
                     }
                 }
 
@@ -261,7 +271,7 @@ internal sealed class Bench(IReadOnlyList<Column> columns, string work, Family f
     }
 
     /// <summary>
-    /// 답만 보는 앱. 시간을 재지 않으므로 --situations와 --rounds를 따르지 않고 열마다 이어서 부른다: 처음, 다시, 고침마다 고친 뒤와 되돌린 뒤.
+    /// 답만 보는 앱. 시간을 재지 않으므로 --situations와 --rounds를 따르지 않고 열마다 이어서 부른다: 처음, 다시, 고침마다 고친 뒤, 제품과 테스트를 저마다 다 고쳐 본 다음 되돌린 뒤.
     /// </summary>
     void Check(App app)
     {
@@ -271,12 +281,16 @@ internal sealed class Bench(IReadOnlyList<Column> columns, string work, Family f
             var site = Open(column, app);
             Test(app, column, site, WarmUp, timed: false);
             Test(app, column, site, Again, timed: false);
-            foreach (var edit in app.Edits)
+            foreach (var (situation, undo, edits) in EditsOf(app))
             {
-                site.Change(edit);
-                Test(app, column, site, Edited, timed: false);
+                foreach (var edit in edits)
+                {
+                    site.Change(edit);
+                    Test(app, column, site, situation, timed: false);
+                }
+
                 site.Change(null);
-                Test(app, column, site, Undo, timed: false);
+                Test(app, column, site, undo, timed: false);
             }
 
             site.Close();
@@ -299,12 +313,11 @@ internal sealed class Bench(IReadOnlyList<Column> columns, string work, Family f
         if (situation is First or WarmUp) SamePackages(app, column, site);
     }
 
-    /// <summary>모든 열이 같은 패키지로 앱을 빌드해야 견줄 수 있다. 열마다 NuGet 캐시가 따로라 저마다 고른다.</summary>
+    /// <summary>모든 열이 같은 패키지로 앱을 빌드해야 견줄 수 있다. 열마다 NuGet 캐시가 따로라 저마다 고른다. 첫 열은 dotnet test라 언제나 결과를 남긴다.</summary>
     void SamePackages(App app, Column column, Site site)
     {
-        var chosen = site.Packages();
-        if (packages.TryAdd(app.Name, chosen)) return;
-        if (!chosen.SequenceEqual(packages[app.Name])) throw new NotMeasuredException($"restore chose other packages for {app.Name} in {column.Name} than in the first column.");
+        if (site.Packages() is not { } chosen) WithoutPackages.Add(column.Name);
+        else if (!packages.TryAdd(app.Name, chosen) && !chosen.SequenceEqual(packages[app.Name])) throw new NotMeasuredException($"restore chose other packages for {app.Name} in {column.Name} than in the first column.");
     }
 
     void Add(App app, Column column, string situation, Ran ran, bool timed)

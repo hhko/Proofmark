@@ -54,7 +54,7 @@ internal sealed record Record(int Format, int Definition, Measured Measured, str
 
 /// <summary>언제 어떻게 쟀는가.</summary>
 /// <param name="Rounds">잰 회의 수.</param>
-/// <param name="WarmUps">그 앞에 재지 않고 돈 회의 수. 메모리는 여기서 본다.</param>
+/// <param name="WarmUps">그 앞에 재지 않고 돈 회의 수. 메모리는 여기서 본다. first 앞에는 언제나 한 회다.</param>
 /// <param name="Order">잰 회마다 열을 부른 차례.</param>
 /// <param name="Console">재는 명령의 콘솔: 장비의 것을 함께 쓰는가, 부를 때마다 새로 생기는가.</param>
 /// <param name="Reference">판정을 견준 명령. 고르지 않았으면 "none"이다.</param>
@@ -120,6 +120,9 @@ internal sealed record Saved(string Name, JsonObject Fields)
 
     /// <summary>칸마다의 값. 이름(name)이 있는 것들의 목록은 그 이름으로 들어간다: apps.p10.hash.</summary>
     public SortedDictionary<string, string> Leaves { get; } = [with(Walk(Fields, "").ToDictionary(), StringComparer.Ordinal)];
+
+    /// <summary>한 번의 실행이 남긴 같은 기록인가. 파일의 이름은 달라도 된다.</summary>
+    public bool IsSameAs(Saved other) => JsonNode.DeepEquals(Fields, other.Fields);
 
     /// <summary>이 기록이 잰 커밋과 그때의 이름.</summary>
     public IReadOnlyList<(string Name, string Commit)> Commits => [.. Objects("commands").Select(c => (Value(c, "name"), Value(c, "commit")))];

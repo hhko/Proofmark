@@ -133,7 +133,7 @@ public sealed partial class SpeedRecordTests
     {
         var record = Sample() with { Machine = Sample().Machine with { Cpu = "unknown" } };
 
-        NotCompared(record, record, "machine.cpu (unknown in both). ");
+        NotCompared(record, Later(record), "machine.cpu (unknown in both). ");
     }
 
     /// <summary>같아야 하는 칸을 재는 곳에서 읽지 못하면, 거기서 만든 기록은 어떤 기록과도 견줄 수 없다. 재는 곳은 Windows와 GitHub의 Ubuntu다.</summary>
@@ -180,6 +180,22 @@ public sealed partial class SpeedRecordTests
         Assert.AreEqual("", Speed.Comparison.Within(Sample()));
     }
 
+    /// <summary>출발점은 둘(main과 시제품)이고 목표는 둘 중 빠른 쪽에 견준다. 새 명령의 배수가 둘 다 나와야 한다.</summary>
+    [TestMethod]
+    public void A_new_command_is_compared_with_every_command_before_it()
+    {
+        var record = Sample() with
+        {
+            Commands = [Command("main", First), Command("proto", Second), Command("fast", new string('3', 40))],
+            Times = [Row("main", "installed", 100, 90, 120), Row("proto", "installed", 200, 190, 210), Row("fast", "installed", 1, 1, 1)],
+        };
+
+        var text = Flat(Speed.Comparison.Within(record));
+        foreach (var line in (string[])["main and proto, measured in turns in this run", "p10 again installed 100 [90.0-120] 200 [190-210] 0.50 proto is slower",
+            "main and fast, measured in turns in this run", "p10 again installed 100 [90.0-120] 1.0 [1.0-1.0] 100.00 fast is faster",
+            "proto and fast, measured in turns in this run", "p10 again installed 200 [190-210] 1.0 [1.0-1.0] 200.00 fast is faster"]) StringAssert.Contains(text, $"\n{line}\n");
+    }
+
     /// <summary>같은 커밋을 두 이름으로 주면 그 차이는 코드가 아니라 이 기계의 흔들림이다.</summary>
     [TestMethod]
     public void The_same_commit_under_two_names_shows_the_noise_of_the_machine()
@@ -193,17 +209,41 @@ public sealed partial class SpeedRecordTests
         StringAssert.Contains(Speed.Comparison.Within(shaken), "note: the same commit came apart in 1 of 1 rows, so this run says nothing about the code where a difference is not larger than that\n");
     }
 
-    /// <summary>두 실행에 같은 커밋이 있으면, 그 차이는 코드가 아니라 기계나 .NET의 것이다. 어느 때에도 한 실행에서 다시 재는 명령을 알린다.</summary>
+    /// <summary>
+    /// 다른 실행의 기록 둘은 조건이 모두 같아도 다른 기계일 수 있다. 범위가 떨어져 있어도 어느 쪽이 빠른지 말하지 않고, 한 실행에서 다시 재는 명령을 알린다. 두 실행에 같은 커밋이 있으면 그 차이는 코드의 것이 아니다.
+    /// </summary>
     [TestMethod]
     public void Two_runs_never_decide_if_the_code_got_slower()
     {
-        var text = Compare(Sample(), Sample() with { Commands = [Command("main", First)], Times = [Row("dotnet", "test", 20, 19, 21), Row("main", "installed", 200, 190, 220)] });
+        var text = Compare(Sample(), Sample() with { Commands = [Command("main", First), Command("fast", Second)], Times = [Row("dotnet", "test", 20, 19, 21), Row("main", "installed", 200, 190, 220), Row("fast", "installed", 1, 1, 1)] });
 
-        StringAssert.Contains(text, "note: these are two runs, so a difference can also come from the machine. To say if the code got slower, measure the commits together in one run:\n");
+        StringAssert.Contains(text, "note: these are two runs, so a difference can also come from the machine. To say how many times faster or slower the code is, measure the commits together in one run:\n"
+            + $" dotnet run -c Release --project src/collab/benchmarks/speed -- run --command main={First} --command fast={Second} --apps p10 --calls installed,dotnet\n");
         StringAssert.Contains(text, "\nmain (111111111111) before and main (111111111111) after, are the SAME commit: any difference is the machine or .NET, not the code\n");
-        StringAssert.Contains(text, "p10 again installed 100 [90.0-120] 200 [190-220] 0.50 after is slower\n");
+        StringAssert.Contains(text, "p10 again installed 100 [90.0-120] 200 [190-220] 0.50 the ranges are apart, but these can be two machines\n");
+        StringAssert.Contains(text, "\nmain (111111111111) before and fast (222222222222) after\n");
+        StringAssert.Contains(text, "p10 again installed 100 [90.0-120] 1.0 [1.0-1.0] 100.00 the ranges are apart, but these can be two machines\n");
         StringAssert.Contains(text, "\ndotnet test alone, without the command\n");
-        StringAssert.Contains(text, "p10 again test 10.0 [9.0-11.0] 20.0 [19.0-21.0] 0.50 after is slower\n");
+        StringAssert.Contains(text, "p10 again test 10.0 [9.0-11.0] 20.0 [19.0-21.0] 0.50 the ranges are apart, but these can be two machines\n");
+        foreach (var claim in (string[])["is faster", "is slower"]) Assert.IsFalse(text.Contains(claim, StringComparison.Ordinal), text);
+    }
+
+    /// <summary>두 커밋을 번갈아 잰 기록이 있으면 그것마다(재는 OS는 둘이다) 말하고, 다른 실행의 것끼리는 견주지 않는다.</summary>
+    [TestMethod]
+    public void Commits_measured_in_one_run_are_compared_there()
+    {
+        var both = Sample() with { Commands = [Command("main", First), Command("fast", Second)], Times = [Row("main", "installed", 100, 90, 120), Row("fast", "installed", 10, 9, 12)] };
+        var windows = both with { Machine = both.Machine with { Os = "windows" } };
+        Speed.Side Side(string name, Speed.Record record, string commit) => new(Speed.Saved.Read(name, record.Json()), commit);
+
+        var pairs = Speed.Comparison.Pairs([Side("ubuntu.json", both, First), Side("windows.json", windows, First), Side("older.json", Sample(), First)], [Side("ubuntu.json", both, Second), Side("windows.json", windows, Second)]);
+
+        CollectionAssert.AreEqual((string[])["ubuntu.json", "windows.json"], pairs.Select(p => p.Before.Saved.Name).ToArray());
+        Assert.AreEqual("ubuntu.json: measured 2026-12-31T00:00:00Z, because: the first baseline\nwrong verdicts: 0\n\nmain and fast, measured in turns in this run\napp situation call main fast main / fast\n"
+            + "p10 again installed 100 [90.0-120] 10.0 [9.0-12.0] 10.00 fast is faster\n", Flat(Speed.Comparison.Of(pairs[0].Before, pairs[0].After)));
+        // 함께 잰 기록이 없고 어느 기록인지도 정해지지 않으면 파일을 대게 한다.
+        var unclear = Assert.ThrowsExactly<Speed.UsageException>(() => Speed.Comparison.Pairs([Side("ubuntu.json", both, First), Side("older.json", Sample(), First)], [Side("later.json", Later(both), Second)]));
+        Assert.AreEqual($"2 records measured {First}, name one of the files: ubuntu.json, older.json", unclear.Message);
     }
 
     /// <summary>답만 본 앱은 시간의 표에도 견주기에도 나오지 않지만, 틀린 답은 맨 앞에 나온다.</summary>
@@ -217,7 +257,7 @@ public sealed partial class SpeedRecordTests
         StringAssert.StartsWith(text, "WRONG VERDICTS: 5\n main installed differs from the expected verdicts: 5\n plain again (exit code): expected 1, because a plain test fails, got 0 (5 times)\n");
         StringAssert.Contains(text, "\nplain: only its answers were checked, not its time\n");
         Assert.IsFalse(text.Contains("\nplain again", StringComparison.Ordinal), text);
-        Assert.IsFalse(Compare(record, record).Contains("\nplain again", StringComparison.Ordinal));
+        Assert.IsFalse(Compare(record, Later(record)).Contains("\nplain again", StringComparison.Ordinal));
         // 시간을 잰 앱이 하나도 없으면 빈 표를 보이지 않는다.
         Assert.IsFalse(Speed.Text.Of(record with { Times = [unlike] }).Contains("time in ms", StringComparison.Ordinal));
     }
@@ -363,10 +403,11 @@ public sealed partial class SpeedRecordTests
         Expect("--reason is kept only in a record", "--reason", "the first baseline");
         Expect("there is already a file existing.json", "--record", existing, "--reason", "the first baseline");
         Expect("--reason contains <home>", "--record", Path.Combine(folder.FullName, "new.json"), "--reason", $"{Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)} was slow");
-        // 고침은 저마다 한 번만 잰다. 재지 않는 회가 하나를 쓴다.
-        Expect("--rounds takes at most 9 with edit", "--rounds", "10");
-        Expect("--record needs --reason", "--record", Path.Combine(folder.FullName, "new.json"), "--rounds", "9");
-        Expect("--record needs --reason", "--record", Path.Combine(folder.FullName, "new.json"), "--rounds", "10", "--situations", "again");
+        // 고침은 저마다 한 번만 잰다. 재지 않는 회가 둘을 쓴다.
+        Expect("--rounds takes at most 8 with edit,", "--rounds", "9");
+        Expect("--rounds takes at most 8 with edit-test,", "--rounds", "9", "--situations", "edit-test");
+        Expect("--record needs --reason", "--record", Path.Combine(folder.FullName, "new.json"), "--rounds", "8");
+        Expect("--record needs --reason", "--record", Path.Combine(folder.FullName, "new.json"), "--rounds", "9", "--situations", "again");
 
         void Expect(string message, params string[] more)
         {
@@ -406,11 +447,11 @@ public sealed partial class SpeedRecordTests
     {
         var both = Sample() with { Commands = [Command("main", First), Command("fast", Second)], Times = [Row("dotnet", "test", 10, 9, 11), Row("main", "installed", 100, 90, 120), Row("fast", "installed", 10, 9, 12)] };
 
-        var text = Flat(Speed.Comparison.Of(new(Saved(both), First), new(Saved(both), Second)));
+        var text = Flat(Speed.Comparison.Of(new(Saved(both), First), new(Saved(Later(both)), Second)));
 
         StringAssert.Contains(text, "\nmain (111111111111) before and fast (222222222222) after\n");
         Assert.HasCount(1, text.Split('\n').Where(line => line.Contains(" before and ", StringComparison.Ordinal)).ToArray());
-        StringAssert.Contains(text, "p10 again installed 100 [90.0-120] 10.0 [9.0-12.0] 10.00 after is faster\n");
+        StringAssert.Contains(text, "p10 again installed 100 [90.0-120] 10.0 [9.0-12.0] 10.00 ");
     }
 
     [TestMethod]
@@ -476,6 +517,9 @@ public sealed partial class SpeedRecordTests
         if (at[^1] is int place) parent[place] = changed;
         else parent[(string)at[^1]] = changed;
     }
+
+    /// <summary>같은 것을 같은 조건으로 잰 다른 실행의 기록.</summary>
+    static Speed.Record Later(Speed.Record record) => record with { Measured = record.Measured with { Start = "2027-01-01T00:00:00Z" } };
 
     static string Compare(Speed.Record before, Speed.Record after) => Flat(Speed.Comparison.Of(new(Saved(before)), new(Saved(after))));
 

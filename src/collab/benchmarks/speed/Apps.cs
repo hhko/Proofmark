@@ -9,8 +9,10 @@ namespace Proofmark.Benchmarks.Speed;
 /// 고정한 앱 하나. 파일의 글자, 테스트마다 나와야 하는 답, 잴 때 하는 고침이 언제 어디서 만들어도 같다. Files의 경로는 앱 폴더를 기준으로 '/'로 나눈다.
 /// Expected는 property ID마다 맞게 판정하는 명령의 답이다. Hash는 이 모두의 SHA-256이고, 해시가 다른 두 앱에서 잰 시간은 견주지 않는다.
 /// </summary>
-/// <param name="Plain">property가 아닌 보통 테스트의 ID마다, 통과하는가. 리포트에는 나오지 않고 종료 코드로만 안다. 이런 테스트가 든 앱은 답만 보고 시간은 재지 않는다.</param>
-internal sealed record App(string Name, IReadOnlyDictionary<string, string> Files, IReadOnlyDictionary<string, string> Expected, IReadOnlyList<Edit> Edits, IReadOnlyDictionary<string, bool> Plain)
+/// <param name="Edits">제품 메서드 하나의 본문을 고치는 것.</param>
+/// <param name="TestEdits">테스트 프로젝트의 메서드 하나의 본문을 고치는 것.</param>
+/// <param name="Plain">property가 아닌 보통 테스트의 ID마다 passed 또는 failed. 리포트에는 나오지 않고 종료 코드로만 안다. 이런 테스트가 든 앱은 답만 보고 시간은 재지 않는다.</param>
+internal sealed record App(string Name, IReadOnlyDictionary<string, string> Files, IReadOnlyDictionary<string, string> Expected, IReadOnlyList<Edit> Edits, IReadOnlyList<Edit> TestEdits, IReadOnlyDictionary<string, string> Plain)
 {
     /// <summary>명령을 부르는 폴더. README가 말하는 대로 테스트 프로젝트의 폴더다.</summary>
     public const string TestFolder = "tests/App.Tests";
@@ -19,19 +21,19 @@ internal sealed record App(string Name, IReadOnlyDictionary<string, string> File
     public IReadOnlyDictionary<string, string> Files { get; } = Files.ToDictionary(f => f.Key, f => f.Value.ReplaceLineEndings("\n"));
 
     public string Hash { get; } =
-        HashOf([.. Pairs(Files), .. Pairs(Expected), .. Pairs(Plain.ToDictionary(t => t.Key, t => t.Value ? "passes" : "fails")), .. Edits.SelectMany(e => (string[])[e.File, e.Before, e.After, string.Join(',', e.Changes)])]);
+        HashOf([.. Pairs(Files), .. Pairs(Expected), .. Pairs(Plain), .. Edits.Concat(TestEdits).SelectMany(e => (string[])[e.File, e.Before, e.After, string.Join('\n', Pairs(e.Changes))])]);
 
     /// <summary>시간을 재는 앱인가. 아니면 답이 맞는지만 본다.</summary>
     public bool Timed => Plain.Count == 0;
 
-    /// <summary><paramref name="edit"/>을 한 뒤의 판정. 고친 메서드를 부르는 property만 바뀐다.</summary>
-    public string ExpectedAfter(Edit? edit, string property) => edit is not null && edit.Changes.Contains(property) ? Verdict.Failed : Expected[property];
+    /// <summary><paramref name="edit"/>을 한 뒤의 답. 고친 메서드에 닿는 테스트만 바뀐다.</summary>
+    public string ExpectedAfter(Edit? edit, string test) => edit?.Changes.GetValueOrDefault(test) ?? Expected.GetValueOrDefault(test) ?? Plain[test];
 
     /// <summary><paramref name="edit"/>을 한 뒤에 떨어지는 보통 테스트가 있는가. 그러면 어떤 명령이든 실패(1)로 끝나야 한다.</summary>
-    public bool FailsPlainTest(Edit? edit) => Plain.Any(test => test.Value == (edit is not null && edit.Changes.Contains(test.Key)));
+    public bool FailsPlainTest(Edit? edit) => Plain.Keys.Any(test => ExpectedAfter(edit, test) == Verdict.Failed);
 
     /// <summary>명령 없이 dotnet test만 돌렸을 때의 종료 코드. 2는 떨어진 테스트가 있다는 뜻이다. 빌드가 깨지면 1이다.</summary>
-    public int DotnetExit(Edit? edit) => FailsPlainTest(edit) || Expected.Keys.Any(property => ExpectedAfter(edit, property) == Verdict.Failed) ? 2 : 0;
+    public int DotnetExit(Edit? edit) => Expected.Keys.Concat(Plain.Keys).Any(test => ExpectedAfter(edit, test) == Verdict.Failed) ? 2 : 0;
 
     static IEnumerable<string> Pairs(IReadOnlyDictionary<string, string> parts) => parts.OrderBy(p => p.Key, StringComparer.Ordinal).SelectMany(p => (string[])[p.Key, p.Value]);
 
@@ -51,15 +53,15 @@ internal sealed record App(string Name, IReadOnlyDictionary<string, string> File
 }
 
 /// <summary>
-/// 제품 메서드 하나의 본문을 고치는 것. Changes는 이 고침으로 답이 바뀌는 테스트의 ID이고, 하는 일이 그대로인 고침이면 비어 있다. property는 실패하게 되고, 보통 테스트는 답이 뒤집힌다.
-/// 고침의 절반은 판정을 바꾼다. 옛 판정을 다시 쓰는 명령은 여기서 틀린 답을 낸다.
+/// 메서드 하나의 본문을 고치는 것. Changes는 이 고침으로 답이 바뀌는 테스트의 ID마다 새 답이고, 하는 일이 그대로인 고침이면 비어 있다.
+/// 고침의 절반은 답을 바꾼다. 옛 판정을 다시 쓰는 명령은 여기서 틀린 답을 낸다.
 /// </summary>
-internal sealed record Edit(string File, string Before, string After, params string[] Changes);
+internal sealed record Edit(string File, string Before, string After, IReadOnlyDictionary<string, string> Changes);
 
-/// <summary>리포트의 판정 가운데 앱이 기대하는 것.</summary>
+/// <summary>리포트의 판정 가운데 앱이 기대하는 것. Passed는 리포트에 나오지 않는, 보통 테스트의 답이다.</summary>
 internal static class Verdict
 {
-    public const string Proven = "proven", NotProven = "not-proven", Failed = "failed", Rejected = "rejected";
+    public const string Proven = "proven", NotProven = "not-proven", Failed = "failed", Rejected = "rejected", Passed = "passed";
 }
 
 /// <summary>
@@ -243,10 +245,34 @@ internal static class Apps
             public void The_exact_price_is_enough() => Assert.IsTrue(Till.IsEnough(5, 5));
 
             [TestMethod]
-            public void Change_is_what_is_left() => Assert.AreEqual(3, Till.Change(10, 7));
+            public void Change_is_what_is_left() => Assert.AreEqual(3, Left(10, 7));
 
             [TestMethod]
-            public void The_exact_price_leaves_nothing() => Assert.AreEqual(0, Till.Change(5, 5));
+            public void The_exact_price_leaves_nothing() => Assert.AreEqual(0, Left(5, 5));
+
+            static int Left(int paid, int price) => Till.Change(paid, price);
+        }
+
+        """;
+
+    /// <summary>맞는 답을 테스트 프로젝트의 다른 메서드가 셈하는 property.</summary>
+    const string TillProperties = """
+        using Proofmark;
+
+        namespace App.Tests;
+
+        [TestClass]
+        public sealed class TillProperties
+        {
+            [TestMethod, Proposition]
+            public void IsEnough_covers_the_price() => Prop.Check(d =>
+            {
+                var paid = d.Draw(Gen.Int(1, 100));
+                var price = d.Draw(Gen.Int(1, 100));
+                Assert.AreEqual(Covers(paid, price), Till.IsEnough(paid, price));
+            });
+
+            static bool Covers(int paid, int price) => price <= paid;
         }
 
         """;
@@ -266,7 +292,7 @@ internal static class Apps
     {
         var shops = count / PerShop;
         Dictionary<string, string> files = Common(), expected = Shops(shops, files);
-        return new(name, files, expected, Edits(shops), ReadOnlyDictionary<string, bool>.Empty);
+        return new(name, files, expected, Edits(shops), TestEdits(shops), ReadOnlyDictionary<string, string>.Empty);
     }
 
     /// <summary>맞는 property 열넷과 약한 property 여섯.</summary>
@@ -277,30 +303,46 @@ internal static class Apps
         files["src/App/Office.cs"] = Office;
         files[$"{App.TestFolder}/OfficeProperties.cs"] = TestClass("OfficeProperties", OfficeProperties.Select(p => (p.Property, p.Check)));
         foreach (var (property, _, verdict) in OfficeProperties) expected["App.Tests.OfficeProperties." + property] = verdict;
-        return new("weak", files, expected, Edits(Shops), ReadOnlyDictionary<string, bool>.Empty);
+        return new("weak", files, expected, Edits(Shops), TestEdits(Shops), ReadOnlyDictionary<string, string>.Empty);
     }
 
     /// <summary>
-    /// p10과 같은 앱에 보통 테스트 다섯을 더한 것. 넷은 통과하고 하나는 떨어진다. 보통 테스트를 빠뜨리는 명령은 빠르게만 보이므로 여기서 종료 코드로 알아챈다. 고침 하나는 떨어지는 테스트를 바로잡고, 하나는 그것을
-    /// 바로잡으면서 통과하던 테스트를 깬다. 보통 테스트의 옛 실패나 옛 통과를 다시 쓰는 명령은 거기서 틀린 답을 낸다.
+    /// p10과 같은 앱에 보통 테스트 다섯을 더한 것. 넷은 통과하고 하나는 떨어진다. 보통 테스트를 빠뜨리는 명령은 빠르게만 보이므로 여기서 종료 코드로 알아챈다. 제품에도 테스트 프로젝트에도, 떨어지는 테스트를
+    /// 바로잡는 고침과, 그러면서 통과하던 테스트를 깨는 고침이 있다. 보통 테스트의 옛 실패나 옛 통과를 다시 쓰는 명령은 거기서 틀린 답을 낸다.
+    /// 테스트 프로젝트의 고침은 모두 테스트가 부르는 다른 메서드(Left, Covers)를 고친다. 테스트 메서드의 본문만 보고 그대로라고 여기는 명령도 틀린 답을 낸다.
     /// </summary>
     static App WithPlainTests()
     {
         const int Shops = 2;
-        const string Fails = "App.Tests.TillTests.Change_is_what_is_left", Passes = "App.Tests.TillTests.The_exact_price_leaves_nothing";
+        const string Fails = "App.Tests.TillTests.Change_is_what_is_left", Passes = "App.Tests.TillTests.The_exact_price_leaves_nothing", Property = "App.Tests.TillProperties.IsEnough_covers_the_price";
+        const string Product = "src/App/Till.cs", Tests = App.TestFolder + "/TillTests.cs", Properties = App.TestFolder + "/TillProperties.cs";
         Dictionary<string, string> files = Common(), expected = Apps.Shops(Shops, files);
-        files["src/App/Till.cs"] = Till;
-        files[App.TestFolder + "/TillTests.cs"] = TillTests;
-        Edit[] edits = [new("src/App/Till.cs", "price - paid", "paid - price", Fails), new("src/App/Till.cs", "price - paid", "paid == price ? 1 : paid - price", Fails, Passes), .. Edits(Shops).Take(2)];
-        return new("plain", files, expected, edits, new Dictionary<string, bool>
+        (files[Product], files[Tests], files[Properties], expected[Property]) = (Till, TillTests, TillProperties, Verdict.Proven);
+        Dictionary<string, string> mended = new() { [Fails] = Verdict.Passed }, swapped = new() { [Fails] = Verdict.Passed, [Passes] = Verdict.Failed };
+        return new("plain", files, expected,
+        [
+            new(Product, "price - paid", "paid - price", mended),
+            new(Product, "price - paid", "paid == price ? 1 : paid - price", swapped),
+            .. Edits(Shops).Take(2),
+        ],
+        [
+            new(Tests, "=> Till.Change(paid, price)", "=> -Till.Change(paid, price)", mended),
+            new(Tests, "=> Till.Change(paid, price)", "=> paid == price ? 1 : -Till.Change(paid, price)", swapped),
+            new(Properties, "=> price <= paid", "=> price > paid", Changed(Property, Verdict.Failed)),
+            new(Properties, "=> price <= paid", "=> Till.IsEnough(paid, price)", Changed(Property, Verdict.NotProven)),
+        ], new Dictionary<string, string>
         {
-            ["App.Tests.TillTests.Sum_adds_every_price"] = true,
-            ["App.Tests.TillTests.Receipt_shows_the_price"] = true,
-            ["App.Tests.TillTests.The_exact_price_is_enough"] = true,
-            [Passes] = true,
-            [Fails] = false,
+            ["App.Tests.TillTests.Sum_adds_every_price"] = Verdict.Passed,
+            ["App.Tests.TillTests.Receipt_shows_the_price"] = Verdict.Passed,
+            ["App.Tests.TillTests.The_exact_price_is_enough"] = Verdict.Passed,
+            [Passes] = Verdict.Passed,
+            [Fails] = Verdict.Failed,
         });
     }
+
+    /// <summary>고친 뒤의 답. 고치는 property는 원본에서 모두 proven이므로, 고친 뒤에도 proven이면 바뀐 것이 없다.</summary>
+    static IReadOnlyDictionary<string, string> Changed(string property, string verdict) =>
+        verdict == Verdict.Proven ? ReadOnlyDictionary<string, string>.Empty : new Dictionary<string, string> { [property] = verdict };
 
     static Dictionary<string, string> Common() => new()
     {
@@ -326,33 +368,60 @@ internal static class Apps
                 }
 
                 """;
-            files[$"{App.TestFolder}/{shop}Properties.cs"] = TestClass(shop + "Properties", shapes.Select(s => (s.Property, s.Check.Replace("Shop.", shop + ".", StringComparison.Ordinal))));
-            foreach (var shape in shapes) expected[$"App.Tests.{shop}Properties.{shape.Property}"] = Verdict.Proven;
+            files[TestFile(number)] = TestClass(shop + "Properties", shapes.Select(s => (s.Property, Filled(number, s, s.Check, s.Same))));
+            foreach (var shape in shapes) expected[TestId(number, shape)] = Verdict.Proven;
         }
 
         return expected;
     }
 
-    /// <summary>
-    /// 회마다 하나씩 하는 고침 열 가지. 판정을 바꾸는 것과 그대로 두는 것이 번갈아 나오고, 메서드의 모양 다섯을 두 가지로 한 번씩 고친다. 클래스는 되도록 서로 다른 것을 고른다.
-    /// </summary>
+    /// <summary>회마다 하나씩, 제품 메서드 하나를 고치는 것. 틀리게 고친 것과 하는 일이 그대로인 것이 번갈아 나온다.</summary>
     static List<Edit> Edits(int shops)
     {
         List<Edit> edits = [];
-        for (var round = 0; round < 2 * PerShop; round++)
+        foreach (var (round, number, shape) in Picked(shops))
         {
-            var number = round * 7 % shops;
-            var shape = Shapes(number)[round % PerShop];
-            var breaks = round % 2 == 0;
-            edits.Add(new(ShopFile(number), Method(shape, shape.Body), Method(shape, breaks ? shape.Broken : shape.Same), breaks ? [$"App.Tests.{ShopName(number)}Properties.{shape.Property}"] : []));
+            var (body, verdict) = round % 2 == 0 ? (shape.Broken, Verdict.Failed) : (shape.Same, Verdict.Proven);
+            edits.Add(new(ShopFile(number), Method(shape, shape.Body), Method(shape, body), Changed(TestId(number, shape), verdict)));
         }
 
         return edits;
     }
 
+    /// <summary>
+    /// 회마다 하나씩, property 하나가 맞다고 적은 식을 고치는 것. 틀리게 고친 것(실패), 뜻이 그대로인 것, 제품에게 물은 답으로 고친 것(증명 아님), 뜻이 그대로인 것이 차례로 나온다.
+    /// 제품에게 물은 답은 제품이 틀려도 맞다. 틀린 코드로 다시 돌리지 않고 옛 증명을 다시 쓰는 명령은 여기서 틀린 답을 낸다.
+    /// </summary>
+    static List<Edit> TestEdits(int shops)
+    {
+        List<Edit> edits = [];
+        foreach (var (round, number, shape) in Picked(shops))
+        {
+            var (right, verdict) = (round % 4) switch { 0 => (shape.Broken, Verdict.Failed), 2 => (shape.Call, Verdict.NotProven), _ => (shape.Body, Verdict.Proven) };
+            var line = shape.Check.Split('\n').Single(l => l.Contains(Right, StringComparison.Ordinal)).Trim();
+            edits.Add(new(TestFile(number), Filled(number, shape, line, shape.Same), Filled(number, shape, line, right), Changed(TestId(number, shape), verdict)));
+        }
+
+        return edits;
+    }
+
+    /// <summary>회마다 고칠 메서드 열 가지. 모양 다섯이 두 번씩 나오고, 클래스는 되도록 서로 다른 것이다.</summary>
+    static IEnumerable<(int Round, int Shop, Shape Shape)> Picked(int shops) => Enumerable.Range(0, 2 * PerShop).Select(round => (round, round * 7 % shops, Shapes(round * 7 % shops)[round % PerShop]));
+
     static string ShopName(int number) => string.Create(CultureInfo.InvariantCulture, $"Shop{number:000}");
 
     static string ShopFile(int number) => $"src/App/{ShopName(number)}.cs";
+
+    static string TestFile(int number) => $"{App.TestFolder}/{ShopName(number)}Properties.cs";
+
+    static string TestId(int number, Shape shape) => $"App.Tests.{ShopName(number)}Properties.{shape.Property}";
+
+    /// <summary>property의 글에서 맞다고 적는 식의 자리와, 제품을 부르는 식의 자리.</summary>
+    const string Right = "RIGHT", Call = "CALL";
+
+    /// <summary><paramref name="text"/>의 빈 자리를 채운 글. <paramref name="right"/>가 맞다고 적는 식이다.</summary>
+    static string Filled(int number, Shape shape, string text, string right) =>
+        text.Replace(Right, right, StringComparison.Ordinal).Replace(Call, shape.Call, StringComparison.Ordinal).Replace("Shop.", ShopName(number) + ".", StringComparison.Ordinal);
 
     static string Method(Shape shape, string body) => $"public static {shape.Method} => {body};";
 
@@ -378,10 +447,10 @@ internal static class Apps
         """;
 
     /// <summary>
-    /// 제품 메서드 하나와 그것을 부르는 property 하나. Same은 하는 일이 같은 다른 본문이고, Broken은 어떤 입력에서도 틀린 답을 내는 본문이라 property가 늘 찾는다.
+    /// 제품 메서드 하나와 그것을 부르는 property 하나. Same은 하는 일이 같은 다른 식이고, Broken은 어떤 입력에서도 틀린 답을 내는 식이라 property가 늘 찾는다. property는 Same이 맞다고 적는다.
     /// 제품이 무엇을 돌려주든 property는 예외가 아니라 단언으로 거부한다.
     /// </summary>
-    sealed record Shape(string Method, string Body, string Same, string Broken, string Property, string Check);
+    sealed record Shape(string Method, string Body, string Same, string Broken, string Property, string Call, string Check);
 
     /// <summary>클래스 하나에 드는 메서드 다섯: 셈, 글자, 목록, 갈림, 레코드. 클래스마다 더하는 수가 달라 본문이 같은 메서드가 없다.</summary>
     static Shape[] Shapes(int shop)
@@ -389,29 +458,29 @@ internal static class Apps
         var n = (shop + 1).ToString(CultureInfo.InvariantCulture);
         return
         [
-            new("int Total(int price, int quantity)", $"price * quantity + {n}", $"{n} + quantity * price", $"price * quantity - {n}", "Total_adds_the_postage", $"""
+            new("int Total(int price, int quantity)", $"price * quantity + {n}", $"{n} + quantity * price", $"price * quantity - {n}", "Total_adds_the_postage", "Shop.Total(price, quantity)", """
                 var price = d.Draw(Gen.Int(1, 1000));
                 var quantity = d.Draw(Gen.Int(1, 100));
-                Assert.AreEqual(price * quantity + {n}, Shop.Total(price, quantity));
+                Assert.AreEqual(RIGHT, CALL);
                 """),
-            new("string Label(string name, int number)", $$"""$"{name}-{number + {{n}}}" """.TrimEnd(), $"name + \"-\" + (number + {n})", $$"""$"{name}-{number - {{n}}}" """.TrimEnd(), "Label_ends_with_the_number", $"""
+            new("string Label(string name, int number)", $$"""$"{name}-{number + {{n}}}" """.TrimEnd(), $"name + \"-\" + (number + {n})", $$"""$"{name}-{number - {{n}}}" """.TrimEnd(), "Label_ends_with_the_number", "Shop.Label(name, number)", """
                 var name = d.Draw(Gen.Element("tea", "cup", "pot"));
                 var number = d.Draw(Gen.Int(1, 1000));
-                Assert.AreEqual(name + "-" + (number + {n}), Shop.Label(name, number));
+                Assert.AreEqual(RIGHT, CALL);
                 """),
-            new("List<int> Restock(List<int> stock, int count)", $"[.. stock, count * 2 + {n}]", $"[.. stock, count + count + {n}]", $"[.. stock, count * 2 - {n}]", "Restock_adds_one_at_the_end", $"""
+            new("List<int> Restock(List<int> stock, int count)", $"[.. stock, count * 2 + {n}]", $"[.. stock, count + count + {n}]", $"[.. stock, count * 2 - {n}]", "Restock_adds_one_at_the_end", "Shop.Restock(stock, count)", """
                 var stock = d.Draw(Gen.List(Gen.Int(0, 100), 0, 8));
                 var count = d.Draw(Gen.Int(1, 100));
-                List<int> restocked = [.. stock, count * 2 + {n}];
-                CollectionAssert.AreEqual(restocked, Shop.Restock(stock, count));
+                List<int> restocked = RIGHT;
+                CollectionAssert.AreEqual(restocked, CALL);
                 """),
-            new("int Fee(int amount)", $"amount >= 50 ? amount - {n} : amount + {n}", $"amount < 50 ? amount + {n} : amount - {n}", $"amount >= 50 ? amount + {n} : amount - {n}", "Fee_falls_from_fifty_up", $"""
+            new("int Fee(int amount)", $"amount >= 50 ? amount - {n} : amount + {n}", $"amount < 50 ? amount + {n} : amount - {n}", $"amount >= 50 ? amount + {n} : amount - {n}", "Fee_falls_from_fifty_up", "Shop.Fee(amount)", """
                 var amount = d.Draw(Gen.Int(1, 100));
-                Assert.AreEqual(amount < 50 ? amount + {n} : amount - {n}, Shop.Fee(amount));
+                Assert.AreEqual(RIGHT, CALL);
                 """),
-            new("Parcel Weigh(Parcel parcel)", $$"""parcel with { Weight = parcel.Weight + {{n}}, Weighed = true }""", $"new(parcel.Name, parcel.Weight + {n}, true)", $$"""parcel with { Weight = parcel.Weight - {{n}}, Weighed = true }""", "Weigh_adds_the_box", $"""
+            new("Parcel Weigh(Parcel parcel)", $$"""parcel with { Weight = parcel.Weight + {{n}}, Weighed = true }""", $"new Parcel(parcel.Name, parcel.Weight + {n}, true)", $$"""parcel with { Weight = parcel.Weight - {{n}}, Weighed = true }""", "Weigh_adds_the_box", "Shop.Weigh(parcel)", """
                 var parcel = new Parcel(d.Draw(Gen.Element("tea", "cup", "pot")), d.Draw(Gen.Int(1, 1000)));
-                Assert.AreEqual(new Parcel(parcel.Name, parcel.Weight + {n}, true), Shop.Weigh(parcel));
+                Assert.AreEqual(RIGHT, CALL);
                 """),
         ];
     }

@@ -16,11 +16,11 @@ public sealed class SpeedBenchmarkTests
     /// 앱의 글자, 기대하는 판정, 고침이 하나라도 바뀌면 해시가 바뀐다. 그러면 앞서 승인한 출발점과 견줄 수 없다. 일부러 바꿨으면 출발점을 다시 재고 승인받은 뒤 이 값을 고친다.
     /// </summary>
     [TestMethod]
-    [DataRow("p10", 10, "6f8a9ab30a1cbff0e2c6a19e9e553e7d3cee076593843a7e93ab865df0b89e2a")]
-    [DataRow("p200", 200, "6275408e9e8eae4f856673b6439eaa73ff5952b17eb28d0a6b48ccfa68d720a5")]
-    [DataRow("p2000", 2000, "f26fc7229681143151111de390b9af89dd6f1b87752450ecd165f8af60aba39c")]
-    [DataRow("weak", 20, "3268f50d01f91cdea558360b63fd6e49c7d55cce37b6ebf5012552c7200708dd")]
-    [DataRow("plain", 10, "6b2d745d2e9b7617c2bca603bd9933a02f0bb5900614ace2014ad6f0101a9550")]
+    [DataRow("p10", 10, "4a6b7150770c8e0c08d2bbf9304ba11aa0d5b13758196ec1f505a72f54959e60")]
+    [DataRow("p200", 200, "71ee35156c070c15aa12ff8e6d150f004cd848cba2a897251221ce9de13e9510")]
+    [DataRow("p2000", 2000, "3c102da2265a5fa83f8f6dc68e12eb4f64584f922037f1657f84568f1368bc15")]
+    [DataRow("weak", 20, "81855a7d0b6955ac6c816cf94288bde29d8c7eaf6b21d6dd82ed0cd4d1b2cfa5")]
+    [DataRow("plain", 11, "18fde5dc5cd584e8357ffb582637b9cae8f9326316299478723f043e668ea877")]
     public void Apps_never_change(string name, int properties, string hash)
     {
         var app = Speed.Apps.All[name]();
@@ -43,7 +43,7 @@ public sealed class SpeedBenchmarkTests
         Assert.HasCount(40, app.Files.Keys.Where(f => f.EndsWith("Properties.cs", StringComparison.Ordinal)).ToArray());
     }
 
-    /// <summary>고침마다 제자리에 한 번만 맞고, 절반은 판정 하나를 바꾼다. 맞지 않는 고침은 아무것도 고치지 않은 채 edit의 시간을 재게 한다.</summary>
+    /// <summary>제품의 고침도 테스트의 고침도 절반은 판정 하나를 바꾼다. 테스트의 고침에는 단언을 틀리게 한 것과 약하게 한 것이 모두 있다.</summary>
     [TestMethod]
     [DataRow("p10")]
     [DataRow("p200")]
@@ -53,25 +53,41 @@ public sealed class SpeedBenchmarkTests
     {
         var app = Speed.Apps.All[name]();
 
-        foreach (var edit in app.Edits)
+        AssertFits(app);
+        foreach (var edits in (IReadOnlyList<Speed.Edit>[])[app.Edits, app.TestEdits])
         {
-            Assert.HasCount(2, app.Files[edit.File].Split(edit.Before), $"{edit.Before} is not in {edit.File} once.");
-            Assert.AreNotEqual(edit.Before, edit.After);
-            var changed = app.Expected.Keys.Where(property => app.ExpectedAfter(edit, property) != app.Expected[property]).ToArray();
-            CollectionAssert.AreEqual(edit.Changes, changed);
+            Assert.HasCount(edits.Count / 2, edits.Where(e => e.Changes.Count == 1).ToArray());
+            Assert.IsTrue(edits.All(e => e.Changes.Count < 2));
+            // 다섯 번 잴 때 메서드의 모양 다섯을 모두 고친다.
+            Assert.HasCount(5, edits.Take(5).Select(e => string.Concat(e.Before.Where(c => !char.IsAsciiDigit(c)))).Distinct().ToArray());
         }
 
-        Assert.HasCount(app.Edits.Count / 2, app.Edits.Where(e => e.Changes.Length == 1).ToArray());
-        Assert.IsTrue(app.Edits.All(e => e.Changes.Length < 2));
-        // 같은 고침이 두 번 나오면, 본 적 있는 글의 답을 간직하는 명령이 두 번째에 빠르게 나온다.
-        Assert.HasCount(app.Edits.Count, app.Edits.Select(e => (e.File, e.After)).Distinct().ToArray());
-        // 다섯 번 잴 때 메서드의 모양 다섯을 모두 고친다.
-        Assert.HasCount(5, app.Edits.Take(5).Select(e => e.Before.Split('(')[0]).Distinct().ToArray());
+        CollectionAssert.AreEqual((string[])["failed", "failed", "failed"], app.Edits.Take(5).SelectMany(e => e.Changes.Values).ToArray());
+        CollectionAssert.AreEqual((string[])["failed", "not-proven", "failed"], app.TestEdits.Take(5).SelectMany(e => e.Changes.Values).ToArray());
+    }
+
+    /// <summary>고침마다 제자리에 한 번만 맞고, 적은 대로 답이 바뀐다. 맞지 않는 고침은 아무것도 고치지 않은 채 고친 뒤의 시간을 재게 한다.</summary>
+    static void AssertFits(Speed.App app)
+    {
+        foreach (var (edits, place) in ((IReadOnlyList<Speed.Edit>, string)[])[(app.Edits, "src/App/"), (app.TestEdits, "tests/App.Tests/")])
+        {
+            foreach (var edit in edits)
+            {
+                StringAssert.StartsWith(edit.File, place);
+                Assert.HasCount(2, app.Files[edit.File].Split(edit.Before), $"{edit.Before} is not in {edit.File} once.");
+                Assert.AreNotEqual(edit.Before, edit.After);
+                foreach (var (test, answer) in edit.Changes) Assert.AreNotEqual(app.ExpectedAfter(null, test), answer);
+            }
+
+            // 같은 고침이 두 번 나오면, 본 적 있는 글의 답을 간직하는 명령이 두 번째에 빠르게 나온다.
+            Assert.HasCount(edits.Count, edits.Select(e => (e.File, e.After)).Distinct().ToArray());
+        }
     }
 
     /// <summary>
     /// 앱마다 기대하는 답이 맞는지 실제 dotnet test와 이 소스의 명령으로 본다. 기대가 틀리면 맞는 명령을 틀렸다고 하거나, 하나도 재지 못한다. 12-31에 GitHub에서 weak만 골라 쟀을 때, 통과해야 하는 property 하나가
     /// 떨어져 아무것도 재지 못했다. p10과 그보다 큰 앱은 여기 든 것과 같은 클래스로만 되어 있다.
+    /// 다른 메서드를 고친 것은 서로 닿지 않으므로 한꺼번에 하고 한 번만 돌린다. 이 소스의 명령은 아무것도 증명하지 않으므로, 약하게 한 단언의 답(증명 아님)은 여기서 가리지 못한다.
     /// </summary>
     [TestMethod]
     [DoNotParallelize]
@@ -89,17 +105,24 @@ public sealed class SpeedBenchmarkTests
             var engine = Directory.CreateDirectory(Path.Combine(root.FullName, Speed.Apps.EngineFolder)).FullName;
             foreach (var file in (string[])[$"src/engine/src/bin/{configuration}/net11.0/Proofmark.dll", $"src/engine/gen/bin/{configuration}/netstandard2.0/Proofmark.Generators.dll", "src/engine/src/build/Proofmark.targets"])
                 File.Copy(Path.Combine(Speed.Git.Root!, file), Path.Combine(engine, Path.GetFileName(file)));
-            foreach (var (file, text) in app.Files) Write(file, text);
 
-            // 앱의 처음 모습과, plain에서는 보통 테스트의 답을 뒤집은 모습들.
             List<Speed.Reading> readings = [];
-            foreach (var edit in (Speed.Edit?[])[null, .. app.Edits.Where(e => e.Changes.Any(app.Plain.ContainsKey))])
+            Dictionary<string, string> written = [];
+            foreach (var edits in name == "weak" ? (Speed.Edit[][])[[.. app.Edits], [.. app.TestEdits]]
+                : [[], [app.Edits[0]], [app.Edits[1]], [app.TestEdits[0], app.TestEdits[2]], [app.TestEdits[1], app.TestEdits[3]]])
             {
-                if (edit is not null) Write(edit.File, app.Files[edit.File].Replace(edit.Before, edit.After, StringComparison.Ordinal));
+                foreach (var (file, original) in app.Files)
+                {
+                    var text = edits.Where(e => e.File == file).Aggregate(original, (now, e) => now.Replace(e.Before, e.After, StringComparison.Ordinal));
+                    if (written.GetValueOrDefault(file) != text) Write(file, written[file] = text);
+                }
+
+                Speed.Edit edit = new("", "", "", edits.SelectMany(e => e.Changes).ToDictionary());
                 var (exitCode, stdout, stderr) = CliProcess(["test"], new Dictionary<string, string?> { [SessionVariable] = null, [ResultsVariable] = null }, Path.Combine(root.FullName, "app", Speed.App.TestFolder));
                 readings.Add(new(app, "warm-up", "this source", edit, exitCode, Speed.Report.Read(Encoding.UTF8.GetString(stdout))));
-                // 판정과 별개로, dotnet test가 끝난 모습도 기대와 같아야 한다. 명령은 dotnet test가 떨어지면 그 종료 코드를 오류에 적는다.
-                Assert.AreEqual(app.DotnetExit(edit) != 0, stderr.Contains($"proofmark: dotnet test exited with {app.DotnetExit(edit)}", StringComparison.Ordinal), stderr);
+                // 판정과 별개로, dotnet test가 끝난 모습도 기대와 같아야 한다. 떨어진 property가 없는데 dotnet test가 실패하면 명령은 그 종료 코드를 오류에 적는다.
+                var plainOnly = app.FailsPlainTest(edit) && !app.Expected.Keys.Any(property => app.ExpectedAfter(edit, property) == "failed");
+                Assert.AreEqual(plainOnly, stderr.Contains($"proofmark: dotnet test exited with {app.DotnetExit(edit)}", StringComparison.Ordinal), stderr);
             }
 
             var judged = Judge([.. readings]);
@@ -125,12 +148,16 @@ public sealed class SpeedBenchmarkTests
         var app = Speed.Apps.All["plain"]();
 
         Assert.IsFalse(app.Timed);
-        Assert.HasCount(1, app.Plain.Where(t => !t.Value).ToArray());
+        Assert.HasCount(1, app.Plain.Values.Where(answer => answer == "failed").ToArray());
         foreach (var test in app.Plain.Keys) StringAssert.Contains(app.Files["tests/App.Tests/TillTests.cs"], $"void {test.Split('.')[^1]}()");
-        foreach (var edit in app.Edits) Assert.HasCount(2, app.Files[edit.File].Split(edit.Before), $"{edit.Before} is not in {edit.File} once.");
-        // 바로잡는 것, 바로잡으면서 다른 것을 깨는 것, property를 깨는 것, 하는 일이 그대로인 것.
-        CollectionAssert.AreEqual((bool[])[true, false, true, true, true], ((Speed.Edit?[])[null, .. app.Edits]).Select(app.FailsPlainTest).ToArray());
-        CollectionAssert.AreEqual((int[])[2, 0, 2, 2, 2], ((Speed.Edit?[])[null, .. app.Edits]).Select(app.DotnetExit).ToArray());
+        AssertFits(app);
+        // 처음 모습. 제품의 고침: 바로잡는 것, 바로잡으면서 다른 것을 깨는 것, property를 깨는 것, 하는 일이 그대로인 것. 테스트의 고침: 앞의 둘, 단언을 틀리게 한 것, 약하게 한 것.
+        Speed.Edit?[] states = [null, .. app.Edits, .. app.TestEdits];
+        CollectionAssert.AreEqual((bool[])[true, false, true, true, true, false, true, true, true], states.Select(app.FailsPlainTest).ToArray());
+        CollectionAssert.AreEqual((int[])[2, 0, 2, 2, 2, 0, 2, 2, 2], states.Select(app.DotnetExit).ToArray());
+        CollectionAssert.AreEqual((string[])["failed", "not-proven"], app.TestEdits.Skip(2).SelectMany(e => e.Changes.Values).ToArray());
+        // 테스트의 고침은 테스트 메서드가 아니라 그것이 부르는 메서드에 닿는다.
+        foreach (var edit in app.TestEdits) StringAssert.Contains(app.Files[edit.File].Split('\n').Single(line => line.Contains(edit.Before)), "    static ");
         Assert.IsTrue(Speed.Apps.All.Where(a => a.Key != "plain").All(a => a.Value().Timed));
     }
 
@@ -215,10 +242,21 @@ public sealed class SpeedBenchmarkTests
         var app = Weak();
         var old = Right(app, null, session: "s1");
 
-        var judged = Judge([old, old with { Situation = "again" }, old with { Situation = "edit", State = app.Edits[0] }, old with { Situation = "edit", State = app.Edits[1] }]);
+        var judged = Judge([old, old with { Situation = "again" }, .. app.Edits.Take(2).Select(e => old with { Situation = "edit", State = e }), .. app.TestEdits.Take(2).Select(e => old with { Situation = "edit-test", State = e })]);
 
-        CollectionAssert.AreEqual((string[])[$"weak edit x installed {app.Edits[0].Changes[0]}: expected failed, got proven, 1"], Lines(judged.Wrong));
-        Assert.AreEqual(3, judged.Repeating["x installed"]);
+        CollectionAssert.AreEqual((string[])[$"weak edit x installed {Changed(app.Edits[0])}: expected failed, got proven, 1", $"weak edit-test x installed {Changed(app.TestEdits[0])}: expected failed, got proven, 1"], Lines(judged.Wrong));
+        Assert.AreEqual(5, judged.Repeating["x installed"]);
+    }
+
+    /// <summary>속이는 명령: 테스트를 고친 뒤 제품의 코드로만 다시 돌리고, 틀린 코드를 거부했다는 옛 증거는 그대로 쓴다. 단언을 약하게 고치면 통과하므로 옛 증명이 남는다.</summary>
+    [TestMethod]
+    public void A_command_that_keeps_its_old_proof_is_wrong_after_a_test_is_weakened()
+    {
+        var app = Weak();
+        var weakened = app.TestEdits.First(e => e.Changes.Values.Contains("not-proven"));
+
+        AssertOne(app, Right(app, null) with { State = weakened }, Changed(weakened), "not-proven", "proven");
+        Assert.IsEmpty(Judge([Right(app, null), Right(app, weakened)]).Wrong);
     }
 
     /// <summary>속이는 명령: 아무것도 내지 않거나, property를 빠뜨리거나, 없는 것을 더하거나, 리포트와 다른 종료 코드로 끝난다.</summary>
@@ -261,7 +299,7 @@ public sealed class SpeedBenchmarkTests
         CollectionAssert.AreEqual((string[])["x installed"], judged.Unproving.ToArray());
         // 실패를 놓치면 이 명령도 틀린 것이다.
         var missed = Judge([plain, plain with { State = app.Edits[0], Situation = "edit" }]);
-        CollectionAssert.AreEqual((string[])[$"weak edit x installed {app.Edits[0].Changes[0]}: expected failed, got not-proven, 1"], Lines(missed.Wrong));
+        CollectionAssert.AreEqual((string[])[$"weak edit x installed {Changed(app.Edits[0])}: expected failed, got not-proven, 1"], Lines(missed.Wrong));
     }
 
     /// <summary>하나라도 증명하는 명령이 다른 것만 "기록이 없다"고 답하면 그 명령의 성질이 아니라 틀린 판정이다.</summary>
@@ -293,21 +331,26 @@ public sealed class SpeedBenchmarkTests
 
     /// <summary>dotnet test에는 리포트가 없다. 시험이 실패해야 할 때만 실패했는지 본다. 빌드가 깨진 것(1)은 시험의 실패(2)가 아니다.</summary>
     [TestMethod]
-    [DataRow(false, 0, null)]
-    [DataRow(false, 2, "0")]
-    [DataRow(true, 2, null)]
-    [DataRow(true, 0, "2")]
-    [DataRow(true, 1, "2")]
-    public void Dotnet_test_must_fail_exactly_when_an_edit_breaks_a_property(bool breaks, int exitCode, string? expected)
+    [DataRow(null, 0, null)]
+    [DataRow(null, 2, "0")]
+    [DataRow("failed", 2, null)]
+    [DataRow("failed", 0, "2")]
+    [DataRow("failed", 1, "2")]
+    [DataRow("not-proven", 0, null)]
+    [DataRow("not-proven", 2, "0")]
+    public void Dotnet_test_must_fail_exactly_when_an_edit_breaks_a_property(string? answer, int exitCode, string? expected)
     {
         var app = Weak();
 
-        var judged = Judge([new(app, "edit", "dotnet test", app.Edits.First(e => e.Changes.Length > 0 == breaks), exitCode, null)]);
+        var judged = Judge([new(app, "edit-test", "dotnet test", app.TestEdits.First(e => e.Changes.Values.SingleOrDefault() == answer), exitCode, null)]);
 
         Assert.AreEqual(expected, judged.Wrong.SelectMany(d => d).SingleOrDefault()?.Expected);
     }
 
     static Speed.App Weak() => Speed.Apps.All["weak"]();
+
+    /// <summary>고침 하나로 답이 바뀌는 테스트 하나.</summary>
+    static string Changed(Speed.Edit edit) => edit.Changes.Keys.Single();
 
     static Speed.Judged Judge(Speed.Reading[] readings) => Speed.Judge.Of(readings, null);
 
@@ -323,10 +366,10 @@ public sealed class SpeedBenchmarkTests
 
     /// <summary>맞게 판정한 명령의 답.</summary>
     static Speed.Reading Right(Speed.App app, Speed.Edit? edit, string? session = null) =>
-        new(app, "warm-up", "x installed", edit, edit is null or { Changes: [] } ? 2 : 1, new(app.Expected.Keys.ToDictionary(p => p, p => new Speed.Answer(app.ExpectedAfter(edit, p))), session));
+        new(app, "warm-up", "x installed", edit, app.DotnetExit(edit) == 0 ? 2 : 1, new(app.Expected.Keys.ToDictionary(p => p, p => new Speed.Answer(app.ExpectedAfter(edit, p))), session));
 
     /// <summary>red 기록이 없는 앱에서 main의 명령이 내는 답.</summary>
     static Speed.Reading Unproving(Speed.App app, Speed.Edit? edit) =>
-        new(app, "warm-up", "x installed", edit, edit is null or { Changes: [] } ? 2 : 1,
-            new(app.Expected.Keys.ToDictionary(p => p, p => edit is not null && edit.Changes.Contains(p) ? new Speed.Answer("failed") : new("not-proven", "missing"))));
+        new(app, "warm-up", "x installed", edit, app.DotnetExit(edit) == 0 ? 2 : 1,
+            new(app.Expected.Keys.ToDictionary(p => p, p => app.ExpectedAfter(edit, p) == "failed" ? new Speed.Answer("failed") : new("not-proven", "missing"))));
 }
