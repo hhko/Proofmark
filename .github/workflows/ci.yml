@@ -101,10 +101,11 @@ jobs:
         run: dotnet test --project src/engine/tests/Proofmark.Tests
 
       # 결과 파일을 모아 JSON 리포트와 종료 코드를 내는 CLI의 테스트. 사용자 테스트 어셈블리를 컴파일해 따로 띄운다.
+      # 틀린 코드로 프로세스를 띄우는 시험은 judging 작업에서 돈다. 두 거르기는 서로 뒤집은 것이어야 한다.
       - name: CLI 테스트
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        timeout-minutes: 17
-        run: dotnet test --project src/collab/tests/Proofmark.Cli.Tests
+        timeout-minutes: 20
+        run: dotnet test --project src/collab/tests/Proofmark.Cli.Tests --filter "FullyQualifiedName!~.FreshRun&FullyQualifiedName!~.Rejection"
 
       # 세 판정과 red 기록의 측정 장비(crit:flow.thin-verdict). 사용자 테스트 어셈블리를 컴파일해 돌리고 CLI로 판정한다.
       - name: 판정 장비
@@ -176,10 +177,48 @@ jobs:
           path: ${{ runner.temp }}/determinism/
           if-no-files-found: ignore
 
+  # 틀린 코드로 판정하는 테스트. 프로세스를 수천 개 띄워 CLI 테스트의 절반 가까운 시간을 쓰므로 다른 기계에서 나란히 돌립니다.
+  # 한 작업에 두면 Windows에서 16분이 걸려 단계의 제한(17분)에 닿았습니다. 필수 검사인 determinism이 이 작업의 결과를 함께 봅니다.
+  judging:
+    name: judging (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04, ubuntu-24.04-arm, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: .NET SDK (global.json, 11.0.100, 11.0.x)
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          dotnet-version: |
+            11.0.100
+            11.0.x
+
+      - name: NuGet 캐시
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('global.json', '**/*.csproj', 'Directory.Build.props') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: 판정 테스트
+        timeout-minutes: 20
+        run: dotnet test --project src/collab/tests/Proofmark.Cli.Tests --filter "FullyQualifiedName~.FreshRun|FullyQualifiedName~.Rejection"
+
   # OS마다 올린 결정성 출력을 모아 바이트로 비교하고, 기준마다 결과 한 줄을 냅니다(Q432). 올리지 못한 OS가 있으면 세 기준 모두 실패입니다.
   determinism:
     name: determinism
-    needs: check
+    needs: [check, judging]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -206,3 +245,8 @@ jobs:
 
       - name: OS끼리 비교
         run: dotnet run --project src/engine/benchmarks/determinism -- compare --dir "${{ runner.temp }}/determinism" --labels windows-2025,ubuntu-24.04,ubuntu-24.04-arm,macos-15
+
+      # judging은 필수 검사의 목록에 없습니다. 떨어지면 필수인 이 작업이 떨어지게 합니다.
+      - name: 판정 테스트의 결과
+        if: ${{ !cancelled() }}
+        run: test "${{ needs.judging.result }}" = success
