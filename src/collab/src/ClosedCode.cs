@@ -583,6 +583,13 @@ internal sealed partial class ClosedCode : IDisposable
         var pe = new PEReader(new MemoryStream(File.ReadAllBytes(file), writable: false));
         if (!pe.HasMetadata) return codes[name] = null;
         code = new(name, pe);
+        // 패키지로 놓인 .NET의 어셈블리. 공유 프레임워크에 있을 때처럼 멤버의 이름으로 본다.
+        if (Definitions.IsOfFramework(name, code.Reader))
+        {
+            pe.Dispose();
+            return codes[name] = null;
+        }
+
         foreach (var type in code.Reader.TypeDefinitions) code.Types.TryAdd(NameOf(code.Reader, type), type);
         return codes[name] = code;
     }

@@ -144,10 +144,23 @@ internal static class FreshRuns
         var definitions = new Definitions([app.Folder, .. Definitions.Shared]);
         var watched = AnswerWatch.Of(images, properties.Select(static p => p.Calls), definitions);
         var original = new ChangedProduct(Write(folder, "original", watched.Assemblies), watched.Methods.Count);
-        Task<Ending>[] originals = [.. properties.Select(p => processes.Call(p, original, longest))];
+        var plain = new Lazy<ChangedProduct>(() => new(Write(folder, "plain", [.. watched.Assemblies.Zip(images, static (one, image) => one with { Image = image })]), 0));
+        Task<Ending>[] originals = [.. properties.Select(p => OriginalOf(processes, p, original, plain, longest))];
         List<(string Name, ChangedProduct Product)> stubs = await Task.Run(() => (app.WrongCode ?? EngineStubs.Of(images, definitions, tellsRun: true)).Select(stub => (stub.Name, new ChangedProduct(Write(folder, stub.Name, stub.Assemblies), null))).ToList(), CancellationToken.None);
         if (stubs.Count == 0) return [.. properties.Select(static p => new FreshVerdict(p.Id!, Unasked.NoWrongCode, "the product has no method that can be made wrong", []))];
         return await Task.WhenAll(properties.Zip(originals, (property, original) => VerdictOf(processes, property, original, watched.Methods, stubs, app.WrongCode is null)));
+    }
+
+    /// <summary>
+    /// 원래 코드로 부른다. 답을 보는 코드는 하나씩 내는 열거를 감싸 돌려주므로(<see cref="Answers"/>), 받은 바로 그 열거인지 묻거나 제 형식으로 바꾸는 맞는 property는 그것 때문에 떨어진다. 떨어졌으면 답을 보지 않는 원래 코드로 한 번 더
+    /// 부르고, 통과하면 그것이 원래 코드의 결과다. 그때 불린 메서드의 답은 알 수 없으므로 빈 값이라고 하지 않는다.
+    /// </summary>
+    static async Task<Ending> OriginalOf(FreshProcesses processes, PlannedProperty property, ChangedProduct watched, Lazy<ChangedProduct> plain, Task<TimeSpan> limit)
+    {
+        var seen = await processes.Call(property, watched, limit);
+        if (seen.IsChecked || seen.Why is not (null or Unrejected.NotByAssertion)) return seen;
+        var again = await processes.Call(property, plain.Value, limit);
+        return again.IsChecked ? again with { Saw = string.Concat(seen.Saw.Select(static one => one == '1' ? '2' : one)) } : seen;
     }
 
     /// <summary>

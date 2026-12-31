@@ -797,6 +797,12 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
             }
 
             if (PushFrameworkEmpty(type, minus, isOuter: false)) return true;
+            if (type[0] == Class && IsOfFramework(reference))
+            {
+                // static !!0 BlankObjects.Of<T>()
+                Emit([0x28], image.MethodSpec(image.MemberRef(image.ToolTypeRef(typeof(BlankObjects)), nameof(BlankObjects.Of), [0x10, 0x01, 0x00, MethodVariable, 0x00]), [0x0A, 0x01, .. type]));
+                return true;
+            }
         }
 
         if (type[generic ? 1 : 0] != Class || !makeable.Contains(EngineStubs.NameOf(reader, named))) return false;
@@ -843,6 +849,10 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
         New(TokenOf(type));
         return true;
     }
+
+    /// <summary>.NET의 어셈블리에 바로 있는 형식인가. 다른 패키지의 것은 적기만 해도 그 패키지의 시작 코드가 돌 수 있다.</summary>
+    bool IsOfFramework(TypeReference type) => type.ResolutionScope.Kind == HandleKind.AssemblyReference
+        && Definitions.Frameworks.Value.Contains(reader.GetString(reader.GetAssemblyReference((AssemblyReferenceHandle)type.ResolutionScope).Name));
 
     /// <summary>newobj instance void .ctor()</summary>
     void New(int type) => Emit([0x73], image.MemberRef(type, ".ctor", [0x20, 0x00, Void]));
