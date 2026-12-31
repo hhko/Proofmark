@@ -22,7 +22,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2025, ubuntu-24.04]
-        group: [rules, again, installed]
+        group: [first, cold, shares, installed, kinds]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     defaults:
