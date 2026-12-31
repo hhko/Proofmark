@@ -16,15 +16,16 @@ env:
   PYTHONUTF8: 1
 
 jobs:
-  run:
+  whole:
     name: ${{ matrix.group }} (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
+        # 재는 모양 그대로 한 번 끝까지. 이것이 통과해야 아래의 run이 돈다.
+        group: [whole]
         os: [windows-2025, ubuntu-24.04]
-        group: [first, cold, shares, installed, kinds]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 75
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash
@@ -39,6 +40,67 @@ jobs:
         run: |
           (cd "$GITHUB_WORKSPACE" && git apply --whitespace=nowarn src/engine/benchmarks/fast-fresh/engine.patch)
           $(command -v python3 || command -v python) pack.py unpack
+          case "${{ matrix.group }}" in lay-*) $(command -v python3 || command -v python) pack.py lay;; esac
+      - name: Build
+        run: bash trial.sh build ${{ matrix.group }}
+      - name: Run
+        timeout-minutes: 6
+        run: bash trial.sh run ${{ matrix.group }}
+  now:
+    name: ${{ matrix.group }} (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # 기다리지 않고 바로 재는 것: property 2,000개와 200개. 답이 오지 않으면 3분에 스스로 끝낸다.
+        group: [big, parts, big-lean, installed-big]
+        os: [windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+        working-directory: src/engine/benchmarks/fast-fresh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: .NET SDK (global.json)
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Unpack
+        run: |
+          (cd "$GITHUB_WORKSPACE" && git apply --whitespace=nowarn src/engine/benchmarks/fast-fresh/engine.patch)
+          $(command -v python3 || command -v python) pack.py unpack
+          case "${{ matrix.group }}" in lay-*) $(command -v python3 || command -v python) pack.py lay;; esac
+      - name: Build
+        run: bash trial.sh build ${{ matrix.group }}
+      - name: Run
+        run: bash trial.sh run ${{ matrix.group }}
+  run:
+    needs: whole
+    name: ${{ matrix.group }} (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # 앞에 적은 것이 먼저 줄에 선다.
+        group: [installed, starts, starts-big, kept, first, lay-kept, alone, cases, cold, answers, thrown, calls]
+        os: [windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 110
+    defaults:
+      run:
+        shell: bash
+        working-directory: src/engine/benchmarks/fast-fresh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: .NET SDK (global.json)
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Unpack
+        run: |
+          (cd "$GITHUB_WORKSPACE" && git apply --whitespace=nowarn src/engine/benchmarks/fast-fresh/engine.patch)
+          $(command -v python3 || command -v python) pack.py unpack
+          case "${{ matrix.group }}" in lay-*) $(command -v python3 || command -v python) pack.py lay;; esac
       - name: Build
         run: bash trial.sh build ${{ matrix.group }}
       - name: Run
