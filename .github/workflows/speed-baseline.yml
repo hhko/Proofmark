@@ -41,7 +41,7 @@ jobs:
 
       - name: 도구의 시험
         if: ${{ github.job == 'try' }}
-        run: dotnet test --project src/collab/tests/Proofmark.Cli.Tests -c Release --filter "FullyQualifiedName~.Speed" --output Detailed
+        run: dotnet test --project src/collab/tests/Proofmark.Cli.Tests --filter "FullyQualifiedName~.Speed" --output Detailed
 
       - name: 재기
         run: |
