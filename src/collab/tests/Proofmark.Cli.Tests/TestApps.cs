@@ -220,13 +220,13 @@ internal static class TestApps
         return build.Output;
     }
 
-    /// <summary>제품 어셈블리 하나를 컴파일한다.</summary>
-    public static byte[] Compile(string name, string source, IEnumerable<byte[]>? references = null, IEnumerable<ISourceGenerator>? generators = null)
+    /// <summary>제품 어셈블리 하나를 컴파일한다. <paramref name="resources"/>는 어셈블리에 넣는 자료다.</summary>
+    public static byte[] Compile(string name, string source, IEnumerable<byte[]>? references = null, IEnumerable<ISourceGenerator>? generators = null, params IReadOnlyList<(string Name, byte[] Data)> resources)
     {
         var compilation = Sample.Compilation([($"/repo/src/{name}.cs", source)], name, references?.Select(r => MetadataReference.CreateFromImage(r)));
         using var image = new MemoryStream();
         CSharpGeneratorDriver.Create(generators ?? [], parseOptions: Sample.ParseOptions).RunGeneratorsAndUpdateCompilation(compilation, out var output, out _);
-        var emitted = output.Emit(image);
+        var emitted = output.Emit(image, manifestResources: resources.Select(r => new ResourceDescription(r.Name, () => new MemoryStream(r.Data), isPublic: true)));
         Assert.IsTrue(emitted.Success, string.Join("\n", emitted.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));
         return image.ToArray();
     }

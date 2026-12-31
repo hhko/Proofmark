@@ -50,6 +50,12 @@ internal sealed class FreshApp : IDisposable
             public static int Double(int x) => x + x;
         }
 
+        public static class Queries
+        {
+            /// <summary>조건이 거짓이면 받은 것을 그대로 돌려준다.</summary>
+            public static System.Collections.Generic.IEnumerable<int> WhereIf(System.Collections.Generic.IEnumerable<int> all, bool isAsked, Func<int, bool> test) => isAsked ? System.Linq.Enumerable.Where(all, test) : all;
+        }
+
         /// <summary>.NET의 상태를 바꾸고 바꿨다고 답하는 것 넷과, 그 상태에 따라 답하는 것 넷.</summary>
         public static class Ambient
         {
@@ -105,12 +111,13 @@ internal sealed class FreshApp : IDisposable
         try
         {
             Dictionary<string, byte[]> images = new(StringComparer.Ordinal) { ["Shop"] = TestApps.ShopImage, ["Store"] = StoreImage.Value };
-            foreach (var one in added) images.Add(one.Name, one.Image);
+            foreach (var one in added.Where(a => a.Culture.Length == 0)) images.Add(one.Name, one.Image);
             if (library.Length > 0) images["App.Library"] = Emit(TestApps.Build(framework, [TestApps.Source(framework, library)], images.Values, optimized: false, "App.Library"));
             byte[][] references = [.. images.Values];
             byte[] Tests(string notes) => Emit(TestApps.Build(framework, [TestApps.Source(framework, code + notes)], references, optimized: false, "App.Tests", "DEBUG"));
             images["App.Tests"] = Tests("\nstatic class Notes { public static void Write(string what) { } }");
             foreach (var (assembly, image) in images) File.WriteAllBytes(Path.Combine(Folder, assembly + ".dll"), image);
+            foreach (var one in added.Where(a => a.Culture.Length > 0)) File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(Folder, one.Culture)).FullName, one.Name + ".dll"), one.Image);
             foreach (var file in framework.Files.Concat(framework.Packages).Append(typeof(Prop).Assembly.Location)) File.Copy(file, Path.Combine(Folder, Path.GetFileName(file)), overwrite: true);
             File.WriteAllText(RuntimeConfig, $$"""
                 {
@@ -285,7 +292,8 @@ internal sealed class FreshApp : IDisposable
 }
 
 /// <summary>앱에 더 놓을 어셈블리 하나. 제품이면 틀리게 할 것에 들고, 패키지이면 사용자가 쓰지 않은 코드이고, 둘 다 아니면 테스트 프로젝트의 코드다.</summary>
-internal sealed record AddedAssembly(string Name, byte[] Image, bool IsProduct, bool IsPackage = false);
+/// <param name="Culture">위성 어셈블리의 문화권. 빌드는 그 이름의 하위 폴더에 놓고 컴파일러에는 넘기지 않는다.</param>
+internal sealed record AddedAssembly(string Name, byte[] Image, bool IsProduct, bool IsPackage = false, string Culture = "");
 
 /// <summary>property 하나에 기대하는 것: 물어볼 수 없던 까닭이거나, 두 엔진 stub에서 저마다의 결과(null이면 거부).</summary>
 internal sealed record Expected(Unasked? Why, Unrejected? OnDefault, Unrejected? OnNegative)

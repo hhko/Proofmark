@@ -169,9 +169,7 @@ public sealed class ClosedCodeChosenTests
 
     /// <summary>안에서 리플렉션과 동적 코드를 쓴다. 고르게 되면 이 줄을 위로 옮긴다.</summary>
     [TestMethod]
-    [DataRow("""_ = System.Text.Json.JsonSerializer.Serialize(new Line(1m, x));""")]
-    [DataRow("""_ = System.Xml.Linq.XElement.Parse("<a/>").Name;""")]
-    public void JSON_and_XML_are_left_out_for_now(string body) => Assert.IsFalse(TestApps.Reach(TestFramework.MSTest, TestApps.Body(TestFramework.MSTest, body)).HasFlag(PropertyReach.Closed));
+    public void JSON_is_left_out_for_now() => Assert.IsFalse(TestApps.Reach(TestFramework.MSTest, TestApps.Body(TestFramework.MSTest, "_ = System.Text.Json.JsonSerializer.Serialize(new Line(1m, x));")).HasFlag(PropertyReach.Closed));
 
     /// <summary>제품에 둔다. property가 제 프로젝트의 [GeneratedRegex]를 부르면 앱이 PMG011로 빌드되지 않는다.</summary>
     [TestMethod]
