@@ -171,6 +171,19 @@ public sealed class FreshRunVerdictTests
         app.AssertNothingLeft();
     }
 
+    /// <summary>
+    /// 판정하는 동안 누가 출력 폴더에 다시 빌드할 수 있다. 메서드의 토큰은 계획을 읽은 그 빌드의 번호라, 다른 빌드에서는 다른 property를 부르고 그 답을 이 property의 것으로 싣는다.
+    /// 여기서는 거꾸로 계획의 빌드를 바꾼다. 부르기 전에 견주지 않는 구현은 답을 낸다.
+    /// </summary>
+    [TestMethod]
+    public void An_app_that_was_built_again_gives_no_answer()
+    {
+        var app = App.Value;
+        var before = app.With("answer");
+        Assert.ThrowsExactly<FreshRunException>(() => FreshApp.Judge(before with { Properties = [.. before.Properties.Select(static p => p with { Build = Guid.NewGuid() })] }, app.Temporary));
+        app.AssertNothingLeft();
+    }
+
     /// <summary>바꿀 본문이 하나도 없으면 증명할 수 없다. 빈 stub 목록을 "모두 거부했다"로 읽지 않게 까닭을 남긴다.</summary>
     [TestMethod]
     public void A_product_without_bodies_proves_nothing()

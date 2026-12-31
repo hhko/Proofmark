@@ -142,7 +142,11 @@ internal static class TestApps
 
     /// <summary>클래스 Props의 메서드 P인 property가 닿는 것.</summary>
     public static PropertyReach Reach(TestFramework framework, string code, string assembly = "", string product = "", string package = "", bool optimized = false, string missing = "", IEnumerable<ISourceGenerator>? generators = null) =>
-        Plan(framework, [Source(framework, code, assembly)], product, package, optimized, missing, generators).Single(p => p.Id == "App.Tests.Props.P").Reach;
+        Property(framework, code, assembly, product, package, optimized, missing, generators).Reach;
+
+    /// <summary>클래스 Props의 메서드 P인 property의 계획.</summary>
+    public static PlannedProperty Property(TestFramework framework, string code, string assembly = "", string product = "", string package = "", bool optimized = false, string missing = "", IEnumerable<ISourceGenerator>? generators = null) =>
+        Plan(framework, [Source(framework, code, assembly)], product, package, optimized, missing, generators).Single(p => p.Id == "App.Tests.Props.P");
 
     /// <summary>property마다의 계획. <paramref name="product"/>는 제품 프로젝트 하나를, <paramref name="package"/>는 그것이 쓰는 패키지 하나를 더한다. <paramref name="missing"/>은 폴더에 놓지 않는 어셈블리이고, <paramref name="generators"/>는 제품의 생성기다.</summary>
     public static IReadOnlyList<PlannedProperty> Plan(TestFramework framework, IReadOnlyList<string> sources, string product = "", string package = "", bool optimized = false, string missing = "", IEnumerable<ISourceGenerator>? generators = null)

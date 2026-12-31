@@ -307,6 +307,8 @@ public sealed class RejectionTests
         // 두 빌드의 거부를 합치면 증명된다.
         ["each build leaves another stub"] = new([Rejects(Alone, "d")], [Rejects(Alone, "n")], (1, 2), Alone),
         ["the worse of two builds is shown"] = new([Rejects(Alone, "d")], [Rejects(Alone, "")], (0, 2), Alone),
+        // 빌드의 차례는 우리가 정하지 못한다. 한쪽만 두면 거부한 수를 보지 않고 먼저 온 것을 싣는 구현이 통과한다.
+        ["the worse of two builds is shown wherever it is"] = new([Rejects(Alone, "")], [Rejects(Alone, "d")], (0, 2), Alone),
         // 요구사항도 빌드마다 채운다.
         ["a requirement is complete in one build only"] = new([Rejects(Matches, "d"), Rejects(Ascending, "n")], [Rejects(Matches, "n"), Rejects(Ascending, "n")], (2, 2), Matches, Ascending),
         // 누가 그 요구사항을 검사하는지도 빌드마다 다르다. 리포트의 covers(두 빌드의 것을 합친 목록)로 묶으면 둘째 빌드에서 Order.Fee의 거부를 빌린다.
@@ -348,7 +350,7 @@ public sealed class RejectionTests
         }
     }
 
-    /// <summary>두 앱이 property가 있는 라이브러리 하나를 함께 쓰면 같은 빌드의 결과가 둘이다. 하나로 덮으면 한 앱에서 약한 것이 사라지고, 열쇠가 겹쳐 던지면 리포트가 없다.</summary>
+    /// <summary>두 앱이 property가 있는 라이브러리 하나를 함께 쓰면 같은 빌드의 결과가 둘이다. 하나로 덮으면 한 앱에서 약한 것이 사라지고, 열쇠가 겹쳐 던지면 리포트가 없다. 똑같이 나쁜 둘(AlsoAlone)도 받은 차례와 상관없이 같은 것을 싣는다.</summary>
     [TestMethod]
     public void Two_answers_for_the_same_build_are_both_judged()
     {
@@ -357,11 +359,11 @@ public sealed class RejectionTests
         try
         {
             build.RunInto(results.FullName);
-            JudgedBuild[] judged = [new(build.Mvid, All()), new(build.Mvid, All(Rejects(Alone, "d")))];
+            JudgedBuild[] judged = [new(build.Mvid, All(Rejects(AlsoAlone, "d"))), new(build.Mvid, All(Rejects(Alone, "d"), Rejects(AlsoAlone, "n")))];
 
             var run = HandMade.Decide(results.FullName, judged);
 
-            AssertNotProven(run, Alone);
+            AssertNotProven(run, Alone, AlsoAlone);
             Assert.AreEqual((1, 2), StubsOf(run.Entry(Alone)), run.Stdout);
             Assert.AreEqual(run.Stdout, HandMade.Decide(results.FullName, [.. judged.Reverse()]).Stdout);
         }

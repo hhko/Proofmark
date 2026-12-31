@@ -14,11 +14,17 @@ public sealed class ClosedCodeReachTests
         ["computing"] = ("Assert.AreEqual(x + x, Numbers.Twice(x));", "", PropertyReach.None),
         // 시간: 틀린 답이 아니라 늦어진 것 때문에 실패할 수 있고, 그 시간을 스스로 정할 수 있다.
         ["reads the clock"] = ("_ = DateTime.UtcNow;", "", PropertyReach.Timed | PropertyReach.Varies | PropertyReach.Limits),
+        ["asks for the real clock"] = ("_ = TimeProvider.System;", "", PropertyReach.Timed | PropertyReach.Varies | PropertyReach.Limits),
         ["measures time"] = ("_ = System.Diagnostics.Stopwatch.StartNew();", "", PropertyReach.Timed | PropertyReach.Varies | PropertyReach.Limits),
         ["runs a task elsewhere"] = ("Task.Run(() => Numbers.Twice(x)).Wait();", "", PropertyReach.Timed | PropertyReach.Varies),
         ["waits for a while"] = ("_ = Task.CompletedTask.Wait(TimeSpan.FromSeconds(1));", "", PropertyReach.Timed | PropertyReach.Varies | PropertyReach.Limits),
         ["sleeps"] = ("System.Threading.Thread.Sleep(1);", "", PropertyReach.Limits),
         ["computes with a date"] = ("_ = new DateTime(2024, 1, 1).AddDays(x);", "", PropertyReach.None),
+        ["asks which thread it is on"] = ("_ = Environment.CurrentManagedThreadId;", "", PropertyReach.Timed | PropertyReach.Varies),
+        // 컴파일러도 이터레이터에 스레드의 번호를 묻는 코드를 넣는다. 사용자가 순서를 보는 것이 아니다.
+        ["walks its own iterator"] = ("Assert.AreEqual(x, Upto(x).Count());", "static IEnumerable<int> Upto(int n) { for (var i = 0; i < n; i++) yield return i; }", PropertyReach.None),
+        ["walks its own async iterator"] = ("Assert.AreEqual(1, First().GetAwaiter().GetResult());",
+            "static async IAsyncEnumerable<int> Some() { await Task.CompletedTask; yield return 1; } static async Task<int> First() { await foreach (var one in Some()) return one; return 0; }", PropertyReach.None),
         // 돌 때마다 다른 값
         ["random without a seed"] = ("_ = new Random().Next();", "", PropertyReach.Varies),
         ["random with a seed"] = ("_ = new Random(7).Next();", "", PropertyReach.None),
@@ -46,7 +52,10 @@ public sealed class ClosedCodeReachTests
     public void A_property_reaches_only_what_its_code_uses(string name)
     {
         var (body, members, more) = Rows[name];
-        Assert.AreEqual(Plain | more, TestApps.Reach(TestFramework.MSTest, TestApps.Body(TestFramework.MSTest, body, members)));
+        var property = TestApps.Property(TestFramework.MSTest, TestApps.Body(TestFramework.MSTest, body, members));
+        Assert.AreEqual(Plain | more, property.Reach);
+        // 시간이나 순서를 볼 수 있는 것만 틀린 코드로 돌리지 않는다(Q674). 제 한도만 두거나 돌 때마다 달라지는 것은 돌린다.
+        Assert.AreEqual(more.HasFlag(PropertyReach.Timed), property.LeftOut is not null, property.LeftOut);
     }
 
     /// <summary>기다렸다가 다시 보거나 오늘과 견주는 단언. IL에는 단언의 이름뿐이고 시계는 프레임워크 안에 있다. false인 줄은 그 옆의 보통 단언이다.</summary>

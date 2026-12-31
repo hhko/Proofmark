@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.ComponentModel;
 using System.Text.Json;
 
@@ -11,6 +12,11 @@ internal sealed record ClosedApp(string Folder, string App, IReadOnlyList<string
 {
     /// <summary>시험이 잘못 만든 틀린 코드를 넣는 자리(#237). 비어 있으면 <see cref="EngineStubs"/>가 제품에서 만든다.</summary>
     public IReadOnlyList<EngineStub>? WrongCode { get; init; }
+
+    /// <summary>
+    /// 첫 실행이 무작위로 고른 seed(<see cref="PropertyOptions.Explore"/>), property ID마다 하나(Q606). 그 property는 원래 코드에서도 틀린 코드에서도 이 seed로 돈다. 여기 없는 property는 코드에 적힌 대로 돈다.
+    /// </summary>
+    public IReadOnlyDictionary<string, ulong> Seeds { get; init; } = FrozenDictionary<string, ulong>.Empty;
 }
 
 /// <summary>property를 틀린 코드로 물어볼 수 없던 까닭. 이때는 stub마다의 결과가 없다.</summary>
@@ -103,6 +109,7 @@ internal static class FreshRuns
     public static IReadOnlyList<FreshVerdict> Judge(ClosedApp app, string temporary, CancellationToken stop)
     {
         stop.ThrowIfCancellationRequested();
+        if (app.Seeds.Count > 0) throw new NotImplementedException();
         if (app.Properties.Count == 0) return [];
         try
         {

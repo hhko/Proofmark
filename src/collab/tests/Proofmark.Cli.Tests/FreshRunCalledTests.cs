@@ -8,10 +8,11 @@ namespace Proofmark.Cli.Tests;
 /// 그것으로 판정하는 규칙은 <see cref="RejectionTests"/>가 본다. 여기서는 실제 앱에서 맞게 알리는지와, 알아보려고 넣은 것이 원래 코드의 답, 예외, 스택 깊이를 바꾸지 않는지만 본다. 어떻게 알아보는지는 묻지 않는다.
 /// 초안 밖 가정(테스트 에이전트):
 /// <list type="bullet">
-/// <item>이름은 C#에서 읽는 대로다: <c>네임스페이스.형식.메서드(인자의 형식)</c>. 안쪽 형식도 점으로 잇고, 형식 인자는 <c>Box&lt;T&gt;</c>처럼 적고, 인자의 형식에는 네임스페이스를 붙이지 않는다. 속성은 이름만, 인덱서는 <c>Item(int)</c>, 연산자는 메타데이터의 이름(<c>op_Addition</c>)이다.</item>
+/// <item>이름은 C#에서 읽는 대로다: <c>네임스페이스.형식.메서드(인자의 형식)</c>. 안쪽 형식도 점으로 잇고, 형식 인자는 <c>Box&lt;T&gt;</c>처럼 적고, 인자의 형식에는 네임스페이스를 붙이지 않는다. 속성은 이름만, 인덱서는 <c>Item(int)</c>, 확장 속성은 받는 형식을 인자처럼 적고, 연산자는 메타데이터의 이름(<c>op_Addition</c>)이다. 형식을 바꾸는 연산자만 돌려주는 형식까지 적는다.</item>
+/// <item>한 앱의 제품 메서드 둘이 같은 이름을 갖지 않는다. 겹치면 빈 값만 낸 것이 다른 것에 가려진다. 겹칠 때만 둘 다 늘인다: 인자의 형식에 네임스페이스를 붙이고, 그래도 같으면 어셈블리의 파일을 적는다(<c>Goods.Rates.Of(int) in Goods.Old.dll</c>).</item>
 /// <item>직접 부른 것은 테스트 코드(도우미, 람다, property 라이브러리를 포함한다)에 그 부름이나 메서드 묶음이 적힌 것이다. 제품이 부른 제품 메서드와 테스트가 만든 가짜는 아니다. 인터페이스나 기반 클래스를 거치면 실제로 돈 구현의 이름이다.</item>
 /// <item>돌지 않은 부름, 예외로만 끝난 메서드, 답이 없는 메서드(void, 결과가 없는 Task와 ValueTask), stub이 바꾸지 않는 것(생성자, 자동 속성)은 싣지 않는다.</item>
-/// <item>빈 값은 default stub의 답과 가릴 수 없는 것이다: 필드가 모두 기본값인 객체와 구조체, 0인 enum, null이거나 0을 담은 Nullable, 빈 Span도 그렇다. 하나씩 내는 열거(이터레이터, LINQ, 비동기 스트림)는 하나라도 냈으면 빈 값이 아니다. 끝까지 열거하지 않은 빈 열거는 정하지 않는다.</item>
+/// <item>빈 값은 default stub의 답과 가릴 수 없는 것이다: 필드가 모두 기본값인 객체와 구조체(물려받은 필드도 본다. 필드가 하나도 없으면 다른 답을 낼 수 없으므로 빈 값이 아니다), 0인 enum, null이거나 0을 담은 Nullable, 빈 Span도 그렇다. 하나씩 내는 열거(이터레이터, LINQ, 비동기 스트림)는 하나라도 냈으면 빈 값이 아니다. 끝까지 열거하지 않은 빈 열거는 정하지 않는다.</item>
 /// <item>혼자 부르면 떨어지는 property도 떨어지기 전에 본 답을 알린다. 그것이 본 빈 값 아닌 답이 이웃의 증명을 지킨다.</item>
 /// </list>
 /// </summary>
@@ -44,6 +45,13 @@ public sealed class FreshRunCalledTests
             public static int Outer(int x) => Within(x) + 1;
             public static int Within(int x) => x + 2;
 
+            public static int Weigh(Size one) => 1;
+            public static int Weigh(System.Drawing.Size one) => 0;
+            public static int Bump(int x) => 0;
+            public static int Bump(ref int x) => ++x;
+            public static int Of(int x) => 0;
+            public static int Of<T>(int x) => x;
+
             public static class Corner { public static int Depth() => 2; }
         }
 
@@ -58,7 +66,21 @@ public sealed class FreshRunCalledTests
 
         public enum Size { Small, Large }
 
-        public readonly record struct Money(int Cents) { public static Money operator +(Money a, Money b) => new(a.Cents + b.Cents); }
+        public readonly record struct Money(int Cents)
+        {
+            public static Money operator +(Money a, Money b) => new(a.Cents + b.Cents);
+            public static implicit operator int(Money money) => money.Cents;
+            public static implicit operator bool(Money money) => false;
+        }
+
+        public static class Reach
+        {
+            extension(int number) { public int Doubled => 2 * number; }
+            extension(string text) { public int Doubled => 0; }
+        }
+
+        /// <summary>제품 Goods.Old에도 이름이 같은 것이 있다. 거기서는 늘 0이다.</summary>
+        public static class Rates { public static int Of(int x) => x; }
 
         public interface IClock { int Now(); }
         public sealed class Wall : IClock { public int Now() => 5; }
@@ -148,9 +170,30 @@ public sealed class FreshRunCalledTests
             public static async ValueTask<string> Value() { await Task.Yield(); return "a"; }
         }
 
+        public class Parent(int total) { readonly int total = total; }
+
+        /// <summary>제 필드는 없고 물려받은 것이 있다.</summary>
+        public sealed class Heir(int total) : Parent(total);
+
+        /// <summary>필드가 하나도 없는 형식. 만들고 나면 다른 답을 낼 수 없다.</summary>
+        public sealed class Calculator
+        {
+            public static Calculator Create() => new();
+            public int Next(int x) => x + 1;
+        }
+
+        public readonly record struct Unit
+        {
+            public static Unit Done(int x) => default;
+            public static Task<Unit> DoneLater(int x) => Task.FromResult(default(Unit));
+            /// <summary>같은 것인지만 보는 표지.</summary>
+            public static object Mark() => new();
+        }
+
         /// <summary>stub과 다른 빈 값들. 0을 담은 Nullable은 default stub이 내는 것이고, 만들지 않은 ImmutableArray는 열거하면 예외가 난다.</summary>
         public static class OtherBlank
         {
+            public static Heir Heir() => new(0);
             public static int? Zero() => 0;
             public static ImmutableArray<int> Unmade() => default;
         }
@@ -188,6 +231,9 @@ public sealed class FreshRunCalledTests
             {{Down}}
         }
         """;
+
+    /// <summary>한 앱에 있는 다른 제품. 형식의 이름이 Goods의 것과 네임스페이스까지 같다.</summary>
+    const string OldGoods = "namespace Goods;\npublic static class Rates { public static int Of(int x) => 0; }";
 
     /// <summary>테스트 앱의 다른 클래스들.</summary>
     const string Beside = """
@@ -241,6 +287,21 @@ public sealed class FreshRunCalledTests
             ["+Goods.Basket.Count", "+Goods.Basket.Item(int)", "+Goods.Box<T>.Open()", "+Goods.Money.op_Addition(Money, Money)", "+Goods.Shelf.Corner.Depth()", "+Goods.Shelf.Shout(string)", "+Goods.Shelf.Sum(IReadOnlyList<int>)"]),
         // 형식 인자가 달라도 메서드는 하나다.
         ["one method for two types"] = new(Check("""Assert.AreEqual(0, Shelf.Pick(0)); Assert.AreEqual("a", Shelf.Pick("a"));"""), ["+Goods.Shelf.Pick<T>(T)"]),
+        ["names that differ in one mark"] = new(Check("""
+            var bumped = x;
+            Assert.AreEqual(x + 1, Shelf.Bump(ref bumped) + Shelf.Bump(x));
+            Assert.AreEqual(x, Shelf.Of<string>(x) + Shelf.Of(x));
+            int cents = new Money(x);
+            bool isFree = new Money(x);
+            Assert.AreEqual((x, false), (cents, isFree));
+            Assert.AreEqual(2 * x, x.Doubled + "a".Doubled);
+            """),
+            ["Goods.Money.op_Implicit(Money): bool", "+Goods.Money.op_Implicit(Money): int", "+Goods.Reach.Doubled(int)", "Goods.Reach.Doubled(string)", "Goods.Shelf.Bump(int)", "+Goods.Shelf.Bump(ref int)", "Goods.Shelf.Of(int)", "+Goods.Shelf.Of<T>(int)"]),
+        // 이름이 겹치면 앱 전체에서 가른다. 한쪽만 부른 property에서 짧은 이름을 쓰면, 이웃이 부른 다른 메서드의 답이 이것의 것으로 보인다.
+        ["a type of the same name in another namespace"] = new(Check("Assert.AreEqual(0, Shelf.Weigh(new System.Drawing.Size(x, x)));"), ["Goods.Shelf.Weigh(System.Drawing.Size)"]),
+        ["the type of that name in this namespace"] = new(Check("Assert.AreEqual(1, Shelf.Weigh(Size.Small));"), ["+Goods.Shelf.Weigh(Goods.Size)"]),
+        ["a method of the same name in another product"] = new(Check("Assert.AreEqual(0, FromOld.Rate(x));"), ["Goods.Rates.Of(int) in Goods.Old.dll"]),
+        ["the method of that name in this product"] = new(Check("Assert.AreEqual(x, FromNew.Rate(x));"), ["+Goods.Rates.Of(int) in Goods.dll"]),
 
         // ---- 테스트 코드가 직접 부른 것 ----
         ["from everywhere"] = new("readonly int field = From.Field(1); static readonly int kept = From.StaticField(1); static IEnumerable<int> Walk(int x) { yield return From.Iterator(x); } " + Check("""
@@ -274,7 +335,9 @@ public sealed class FreshRunCalledTests
         // ---- 빈 값 ----
         [AllBlank] = new(Check(EachOf("Blank", 0)), [.. Answers.Select(a => "Goods.Blank." + a)]),
         [AllFilled] = new(Check(EachOf("Filled", 1)), [.. Answers.Select(a => "+Goods.Filled." + a)]),
-        ["other blank answers"] = new(Check("_ = OtherBlank.Zero(); Assert.IsTrue(OtherBlank.Unmade().IsDefault);"), ["Goods.OtherBlank.Unmade()", "Goods.OtherBlank.Zero()"]),
+        ["other blank answers"] = new(Check("_ = OtherBlank.Heir(); _ = OtherBlank.Zero(); Assert.IsTrue(OtherBlank.Unmade().IsDefault);"), ["Goods.OtherBlank.Heir()", "Goods.OtherBlank.Unmade()", "Goods.OtherBlank.Zero()"]),
+        // 다른 답이 없는 것을 늘 빈 값이라고 하면 맞는 property가 영영 증명되지 않는다.
+        ["types that have only one value"] = new(Check("Assert.AreEqual(x + 1, Calculator.Create().Next(x)); Assert.AreEqual(Unit.Done(x), await Unit.DoneLater(x)); Assert.IsNotNull(Unit.Mark());"), ["+Goods.Calculator.Create()", "+Goods.Calculator.Next(int)", "+Goods.Unit.Done(int)", "+Goods.Unit.DoneLater(int)", "+Goods.Unit.Mark()"]),
         // 처음도 마지막도 아닌 한 번이면 된다.
         ["not blank only once"] = new(Check("var found = 0; for (var i = 0; i < 10; i++) if (Shelf.IsThree(i)) found++; Assert.AreEqual(1, found);"), ["+Goods.Shelf.IsThree(int)"]),
         ["sees an answer and then fails"] = new(Check("Assert.AreEqual(x + 1, Shelf.Price(x)); Assert.Fail(\"always\");"), [AtTheEnd], Why: Unasked.FailsAlone),
@@ -306,7 +369,11 @@ public sealed class FreshRunCalledTests
 
     static IReadOnlyList<FreshVerdict> Judged(ProductBuild build, IEnumerable<string> ids)
     {
-        using var app = new FreshApp(TestFramework.MSTest, "using System.Threading;\nusing Goods;\n" + CodeOf(ids.Select(static id => (id, Rows[id].Members))) + Beside, library: Library, added: new AddedAssembly("Goods", StubbedProduct.Compile("Goods", Goods, build), IsProduct: true));
+        byte[] goods = StubbedProduct.Compile("Goods", Goods, build), old = StubbedProduct.Compile("Goods.Old", OldGoods, build);
+        // 앱의 코드에서 Goods.Rates라고 쓰면 어느 것인지 알 수 없다. 하나만 참조하는 테스트 프로젝트가 저마다 부른다.
+        AddedAssembly Calling(string name, byte[] product) => new(name, TestApps.Compile(name, $"public static class {name} {{ public static int Rate(int x) => Goods.Rates.Of(x); }}", [product]), IsProduct: false);
+        using var app = new FreshApp(TestFramework.MSTest, "using System.Threading;\nusing Goods;\n" + CodeOf(ids.Select(static id => (id, Rows[id].Members))) + Beside, library: Library,
+            added: [new("Goods", goods, IsProduct: true), new("Goods.Old", old, IsProduct: true), Calling("FromNew", goods), Calling("FromOld", old)]);
         return app.Judge();
     }
 
