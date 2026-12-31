@@ -22,6 +22,8 @@ namespace Proofmark.Cli.Tests;
 /// <item>파일을 쓰는 줄만 뺀 앱은 지금처럼 골라지고 표시도 그대로다. 틀린 코드가 만들지 않는 클래스는 이름이 보인다는 까닭만으로 막지 않는다.</item>
 /// <item>까닭의 글은 보지 않는다. 순서와 시간이 보이는 것을 고르지 않는 일(Q674)도 여기서 보지 않는다.</item>
 /// <item>프로세스를 끝내는 property(떨어진 Debug.Assert)와 Debug의 글이 남는 곳은 돌리는 쪽의 일이라 여기 없다.</item>
+/// <item>다른 패키지의 모듈 초기화가 언제 도는지는 .NET 11의 Windows와 Linux에서 돌려 본 것이다. 원래 코드와 틀린 코드 가운데 하나에서라도 돌면 고르지 않는다.</item>
+/// <item>deps.json이 없으면 폴더에 바로 놓인 어셈블리가 실린다. 있는데 읽을 수 없거나 거기 적힌 파일이 없으면 고르지 않는다. 틀린 코드를 새 프로세스에서 부르는 쪽은 바로 놓인 것을 읽으므로, 실리는 것과 다르면 둘 다 본다.</item>
 /// </list>
 /// </summary>
 [TestClass]
@@ -32,8 +34,8 @@ public sealed class ClosedCodeAttackTests
     /// <summary>파일을 쓰는 줄 대신 놓는, 계산만 하는 줄.</summary>
     const string Harmless = "_ = \"made.txt\".Length;";
 
-    /// <summary>앱 하나. <paramref name="Product"/>는 제품 Store의, <paramref name="Package"/>는 그것이 쓰는 패키지 Acme.Tools의 소스다.</summary>
-    sealed record Row(string Framework, string Code, string Product = "", string Package = "")
+    /// <summary>앱 하나. <paramref name="Product"/>는 제품 Store의, <paramref name="Package"/>는 그것이 쓰는 패키지 Acme.Tools의 소스다. <paramref name="Mark"/>는 골라질 때 더 붙는 표시다.</summary>
+    sealed record Row(string Framework, string Code, string Product = "", string Package = "", PropertyReach Mark = PropertyReach.None)
     {
         /// <summary>파일을 쓰는 줄만 계산하는 줄로 바꾼 것.</summary>
         public Row Quiet => this with { Code = Quieted(Code), Product = Quieted(Product), Package = Quieted(Package) };
@@ -234,6 +236,138 @@ public sealed class ClosedCodeAttackTests
         ["kept delegate that a registration reads"] = With("TUnit", Checked, "static class Start { [ModuleInitializer] internal static void Run() => SourceRegistrar.RegisterGlobalInitializer(Loud.Kept); }\nstatic class Loud { public static readonly Func<Task> Kept = static () => Task.CompletedTask; static Loud() { WRITE } }"),
     };
 
+    // ---- 다른 패키지의 모듈 초기화 ----
+
+    /// <summary>모듈 초기화가 파일을 쓰는 패키지. .NET은 이 패키지의 코드를 부르거나 형식의 물건을 만들 때 그것을 한 번 돌린다. 물건의 기반 클래스나 형식 인자로만 있어도 그렇다.</summary>
+    const string Starting = "namespace Acme; public sealed class Thing { public int Size => 1; } public class Open; public struct Piece { public int Size; } public readonly record struct Token(int Size); public enum Kind { None } public interface IMark; public class Failure : Exception; static class Start { [System.Runtime.CompilerServices.ModuleInitializer] internal static void Run() { WRITE } }";
+
+    const string Holder = " public struct Holder<T> { public int Count; }";
+
+    static Row InStore(string body, string code) => InBody(body, product: "namespace Store; using System.Collections.Generic; using System.Collections.Immutable; " + code, package: Starting);
+
+    /// <summary>제품의 클래스 Shelf에 정적 필드가 하나 더 있고, property는 그 옆의 수만 읽는다.</summary>
+    static Row Beside(string field, string types = "") =>
+        InStore("Assert.AreEqual(0, Store.Shelf.Count);", "public static class Shelf { " + field + " public static int Count; }" + types) with { Mark = PropertyReach.Shares };
+
+    /// <summary>property는 제품의 정적 메서드 Look만 부른다.</summary>
+    static Row Looking(string members, string types = "") => InStore("Assert.IsTrue(Store.Shelf.Look() >= 0);", "public static class Shelf { " + members + " }" + types);
+
+    /// <summary>정적 필드가 구조체이면 .NET은 그 클래스를 처음 쓸 때 빈 값을 담을 물건부터 만들고, 그때 구조체와 그 형식 인자가 든 패키지의 모듈 초기화가 돈다. 필드를 읽지 않아도 돈다. property가 지나는 IL에는 그 필드의 이름도 패키지의 이름도 없다.</summary>
+    static readonly Dictionary<string, Row> Kept = new(StringComparer.Ordinal)
+    {
+        ["struct in a field"] = Beside("public static Acme.Piece Kept;"),
+        ["read-only struct in a read-only field"] = Beside("public static readonly Acme.Token Kept;"),
+        ["struct in an automatic property"] = Beside("public static Acme.Piece Kept { get; set; }"),
+        ["maybe a struct in a field"] = Beside("public static Acme.Piece? Kept;"),
+        ["maybe an enum in a field"] = Beside("public static Acme.Kind? Kept;"),
+        ["pair in a field"] = Beside("public static (Acme.Thing? One, int Two) Kept;"),
+        ["pair with maybe a struct in a field"] = Beside("public static (int One, Acme.Piece? Two) Kept;"),
+        ["immutable array in a field"] = Beside("public static ImmutableArray<Acme.Thing> Kept;"),
+        ["struct over a class in a field"] = Beside("public static Holder<Acme.Thing> Kept;", Holder),
+        ["struct over a struct over a class in a field"] = Beside("public static Holder<Holder<Acme.Thing>> Kept;", Holder),
+        ["struct over a list in a field"] = Beside("public static Holder<List<Acme.Thing>> Kept;", Holder),
+        ["struct over an array in a field"] = Beside("public static Holder<Acme.Piece[]> Kept;", Holder),
+        ["struct over a class with a base in the package in a field"] = Beside("public static Holder<Own> Kept;", Holder + " public sealed class Own : Acme.Open;"),
+        ["struct over a class with a list of the package as the base in a field"] = Beside("public static Holder<Own> Kept;", Holder + " public sealed class Own : List<Acme.Thing>;"),
+        ["struct in a field of a class with a static constructor"] = Beside("static Shelf() { } public static Acme.Piece Kept;"),
+        ["struct in a field beside a method"] = Looking("public static Holder<Acme.Thing> Kept; public static int Look() => 1;", Holder),
+        ["struct in a field that is handed on"] = InStore("Assert.AreEqual(1, Store.Shelf.Take(Store.Shelf.Empty));", "public static class Shelf { public static readonly Holder<Acme.Thing> Empty; public static int Take(Holder<Acme.Thing> held) => 1; }" + Holder) with { Mark = PropertyReach.Shares },
+        ["struct in a field that the class inherits"] = InStore("Assert.AreEqual(0, Store.Shelf.Count);", "public class Common { public static Acme.Piece Kept; public static int Count; } public sealed class Shelf : Common;") with { Mark = PropertyReach.Shares },
+        ["struct in a field of the class of an object"] = InStore("Assert.AreEqual(1, new Store.Shelf().Look());", "public sealed class Shelf { public static Acme.Piece Kept; public int Look() => 1; }"),
+        ["struct in a field of the base of an object"] = InStore("Assert.IsNotNull(new Store.Shelf());", "public class Common { public static Acme.Piece Kept; } public sealed class Shelf : Common;"),
+        ["struct in a field of a struct"] = InStore("Assert.AreEqual(1, default(Store.Shelf).Look());", "public struct Shelf { public static Acme.Piece Kept; public readonly int Look() => 1; }"),
+        ["struct in a field of a generic class"] = InStore("Assert.AreEqual(1, Store.Shelf<int>.Look());", "public static class Shelf<T> { public static Acme.Piece Kept; public static int Look() => 1; }"),
+        ["struct in a field of an interface"] = InStore("Assert.AreEqual(0, Store.IShelf.Count);", "public interface IShelf { public static Acme.Piece Kept; public static int Count; }") with { Mark = PropertyReach.Shares },
+        ["struct in a field of an interface with a body"] = InStore("Assert.AreEqual(1, ((Store.IShelf)new Store.Shelf()).Look());", "public interface IShelf { public static Acme.Piece Kept; int Look() => 1; } public sealed class Shelf : IShelf;"),
+        // 스레드마다 따로인 필드는 그 클래스의 그런 필드 가운데 참조나 구조체인 것을 처음 읽을 때 자리를 잡는다.
+        ["struct in a field of each thread"] = InStore("Assert.AreEqual(1, Store.Shelf.Take(Store.Shelf.Kept));", "public static class Shelf { [ThreadStatic] public static Holder<Acme.Thing> Kept; public static int Take(Holder<Acme.Thing> held) => 1; }" + Holder) with { Mark = PropertyReach.Shares },
+        ["struct in a field of each thread beside a text"] = InStore("Assert.IsNull(Store.Shelf.Name);", "public static class Shelf { [ThreadStatic] public static Acme.Piece Kept; [ThreadStatic] public static string? Name; }") with { Mark = PropertyReach.Shares },
+        ["struct in a field beside the test"] = InBody("Assert.AreEqual(0, Kept.Count);", "static class Kept { public static Acme.Piece One; public static int Count; }", package: Starting) with { Mark = PropertyReach.Shares },
+        ["struct in a field of the test class"] = InBody("Assert.AreEqual(2 * x, Numbers.Twice(x));", members: "public static Acme.Piece Kept;", package: Starting),
+        ["struct in a field of the base of the test class"] = new("MSTest", "public abstract class Common { public static Acme.Piece Kept; }\n" + TestApps.Body(TestFramework.MSTest, "Assert.AreEqual(2 * x, Numbers.Twice(x));").Replace("class Props", "class Props : Common", StringComparison.Ordinal), Package: Starting),
+    };
+
+    /// <summary>그런 정적 필드가 있는 클래스와 구조체. 아무도 그 필드를 쓰지 않는다.</summary>
+    const string Case = " public class Case { public static Acme.Piece Kept; }", Money = " public struct Money { public static Acme.Piece Kept; public int Cents; }";
+
+    /// <summary>Debug로 빌드한 제품에서는 그런 클래스를 쓰지 않아도, 제품의 코드가 지나며 그 형식을 싣기만 하면 돈다. Release로는 8줄만 재었고 돌지 않았다.</summary>
+    static readonly Dictionary<string, Row> Loaded = new(StringComparer.Ordinal)
+    {
+        ["class with such a field in a local"] = Looking("public static int Look() { Case? held = null; return held is null ? 1 : 0; }", Case),
+        ["class with such a field as a parameter"] = InStore("Assert.AreEqual(1, Store.Shelf.Take(null));", "public static class Shelf { public static int Take(Case? one) => 1; }" + Case),
+        ["class with such a field as the result"] = InStore("Assert.IsNull(Store.Shelf.Find());", "public static class Shelf { public static Case? Find() => null; }" + Case),
+        ["class with such a field in a cast"] = Looking("static object? held; public static int Look() => held is Case ? 0 : 1;", Case) with { Mark = PropertyReach.Shares },
+        ["class with such a field as the result of a function"] = Looking("public static int Look() { Func<Case?> find = () => null; return find() is null ? 1 : 0; }", Case),
+        ["class with such a field as a generic argument"] = Looking("static int Of<T>() => 1; public static int Look() => Of<Case>();", Case),
+        ["class with such a field in a list"] = Looking("public static int Look() => new List<Case>().Count;", Case),
+        ["class with such a field in an array"] = Looking("public static int Look() => new Case[1].Length;", Case),
+        ["class with such a field as a type name"] = Looking("public static int Look() => typeof(Case) is null ? 0 : 1;", Case),
+        ["class with such a field as a base"] = Looking("public static int Look() => Own.More();", Case + " public class Own : Case { public static int More() => 1; }"),
+        ["class with such a field in a static field"] = Looking("static Case? held; public static int Look() => held is null ? 1 : 0;", Case) with { Mark = PropertyReach.Shares },
+        ["interface with such a field"] = Looking("public static int Look() => new Own().More();", " public interface ICase { public static Acme.Piece Kept; } public class Own : ICase { public int More() => 1; }"),
+        ["exception with such a field that nobody throws"] = Looking("public static int Look() { try { return int.Parse(\"1\", null); } catch (Own) { return 0; } }", " public class Own : Exception { public static Acme.Piece Kept; }"),
+        ["struct with such a field in a local"] = Looking("public static int Look() { Money one = default; return one.Cents; }", Money),
+        ["struct with such a field in an object"] = Looking("public static int Look() => new Own().More();", Money + " public class Own { public Money Price; public int More() => 1; }"),
+        // 제품이 앞에서 불린 뒤라면 테스트가 싣는 것도 같다.
+        ["class with such a field that the test names later"] = InStore("Assert.AreEqual(1, Store.Shelf.Look()); Assert.IsNotNull(typeof(Store.Case));", "public static class Shelf { public static int Look() => 1; }" + Case),
+        ["class with such a base that the test reads later"] = InStore("Assert.AreEqual(1, Store.Shelf.Look()); Assert.AreEqual(0, Store.Own.Count);", "public static class Shelf { public static int Look() => 1; }" + Case + " public class Own : Case { public static int Count; }") with { Mark = PropertyReach.Shares },
+    };
+
+    /// <summary>틀린 코드만 돌리는 것: 틀린 코드는 패키지의 클래스는 만들지 않지만, 그것을 형식 인자로 받은 목록이나 끝난 작업은 만들어 돌려준다. 패키지의 이름은 서명에만 있다.</summary>
+    static readonly Dictionary<string, Row> Made = new(StringComparer.Ordinal)
+    {
+        ["nothing in a list of the package"] = InStore("Assert.IsNull(Store.Shelf.All());", "public static class Shelf { public static List<Acme.Thing>? All() => null; }"),
+        ["nothing in an interface over a list of the package"] = InStore("Assert.IsNull(Store.Shelf.All());", "public static class Shelf { public static IReadOnlyList<Acme.Thing>? All() => null; }"),
+        ["nothing in a list of the package through out"] = InStore("Assert.IsFalse(Store.Shelf.TryFind(out _));", "public static class Shelf { public static bool TryFind(out List<Acme.Thing>? found) { found = null; return false; } }"),
+        ["nothing in a list of the package that a constructor asks"] = InStore("Assert.IsTrue(new Store.Shelf().IsEmpty);", "public sealed class Shelf { public bool IsEmpty { get; } = Find() is null; static List<Acme.Thing>? Find() => null; }"),
+        ["nothing of a generic class over the package"] = InStore("Assert.IsNull(Store.Shelf.Find());", "public static class Shelf { public static Case<Acme.Thing>? Find() => null; } public sealed class Case<T>;"),
+        ["not supported in a task of the package"] = InStore("Assert.ThrowsExactly<NotSupportedException>(() => { Store.Shelf.FindAsync(); });", "public static class Shelf { public static Task<Acme.Thing> FindAsync() => throw new NotSupportedException(); }"),
+        ["not supported for maybe a struct of the package"] = InStore("Assert.ThrowsExactly<NotSupportedException>(() => { Store.Shelf.Find(); });", "public static class Shelf { public static Acme.Piece? Find() => throw new NotSupportedException(); }"),
+    };
+
+    /// <summary>패키지를 부르거나, 그 형식을 형식 인자나 기반 클래스로 쓰는 것.</summary>
+    static readonly Dictionary<string, Row> Woken = new(StringComparer.Ordinal)
+    {
+        ["call into the package"] = Looking("public static int Look() => new Acme.Thing().Size;"),
+        ["call on the default of a struct over the package"] = Looking("public static int Look() { var held = default(Holder<Acme.Thing>); return held.More(); }", " public struct Holder<T> { public int Count; public readonly int More() => Count + 1; }"),
+        ["struct in a field that is read"] = InStore("Assert.AreEqual(0, Store.Shelf.Kept.Count);", "public static class Shelf { public static Holder<Acme.Thing> Kept; }" + Holder),
+        ["size of a struct of the package"] = Looking("public static int Look() => System.Runtime.CompilerServices.Unsafe.SizeOf<Acme.Piece>();"),
+        ["generic argument from the package"] = Looking("static int Of<T>() => 1; public static int Look() => Of<Acme.Thing>();"),
+        ["generic argument with a base in the package"] = Looking("static int Of<T>() => 1; public static int Look() => Of<Own>();", " public sealed class Own : Acme.Open;"),
+        ["static method of a class with a base in the package"] = InStore("Assert.AreEqual(1, Store.Shelf.Look());", "public class Shelf : Acme.Open { public static int Look() => 1; }"),
+        ["type name from the package"] = Looking("public static int Look() => typeof(Acme.Thing) is null ? 0 : 1;"),
+        ["type name of a list over the package"] = Looking("public static int Look() => typeof(List<Acme.Thing>) is null ? 0 : 1;"),
+        ["dictionary over the package in a field"] = Beside("static readonly Dictionary<string, Acme.Thing> Known = [];"),
+    };
+
+    /// <summary>패키지의 이름이 닿는 곳에 있지만 모듈 초기화가 돌지 않는 것. 지금처럼 골라져야 한다.</summary>
+    static readonly Dictionary<string, Row> Asleep = new(StringComparer.Ordinal)
+    {
+        ["nothing of the package"] = Looking("public static int Look() => 1;"),
+        ["class in a field"] = Beside("public static Acme.Thing? Kept;"),
+        ["list in a field"] = InStore("Assert.IsNull(Store.Shelf.Kept);", "public static class Shelf { public static List<Acme.Thing>? Kept; }") with { Mark = PropertyReach.Shares },
+        ["array in a field"] = Beside("public static Acme.Piece[]? Kept;"),
+        ["class over a class in a field"] = Beside("public static Holder<Acme.Thing>? Kept;", " public class Holder<T>;"),
+        ["number of an enum in a field"] = Beside("public static Acme.Kind Kept;"),
+        ["struct with a struct in a field"] = Beside("public static Box Kept;", " public struct Box { public Acme.Piece In; }"),
+        ["struct over a class with an interface of the package in a field"] = Beside("public static Holder<Own> Kept;", Holder + " public sealed class Own : Acme.IMark;"),
+        ["struct in a field of each thread that nobody reads"] = Beside("[ThreadStatic] public static Acme.Piece Kept;"),
+        ["struct in a field of a class that nobody uses"] = Beside("", Case),
+        // 물건을 만들어도 그 필드의 클래스는 싣지 않는다(구조체인 필드는 싣는다).
+        ["class with such a field in an object"] = Looking("public static int Look() => new Own().More();", Case + " public class Own { public Case? In; public int More() => 1; }"),
+        ["nothing handed to a parameter"] = InStore("Assert.AreEqual(1, Store.Shelf.Take(null));", "public static class Shelf { public static int Take(Acme.Thing? one) => 1; }"),
+        ["nothing handed to a parameter for a list"] = InStore("Assert.AreEqual(1, Store.Shelf.Take(null));", "public static class Shelf { public static int Take(List<Acme.Thing>? one) => 1; }"),
+        ["nothing in an array of the package"] = InStore("Assert.IsNull(Store.Shelf.All());", "public static class Shelf { public static Acme.Thing[]? All() => null; }"),
+        ["nothing behind a reference to an array of the package"] = InStore("Assert.IsNull(Store.Shelf.At());", "public static class Shelf { public static Acme.Piece[]? Kept; public static ref Acme.Piece[]? At() => ref Kept; }") with { Mark = PropertyReach.Shares },
+        ["exception of the package that nobody throws"] = Looking("public static int Look() { try { return int.Parse(\"1\", null); } catch (Acme.Failure) { return 0; } }"),
+        // 물건은 만들지만 정적 생성자는 돌리지 않는다.
+        ["struct with a static constructor in a field"] = Beside("public static Acme.Piece Kept;") with { Package = "namespace Acme; public struct Piece { public int Size; static Piece() { WRITE } }" },
+        // 시작할 것이 없는 흔한 필드
+        ["structs of .NET in fields"] = Beside("public static readonly decimal Rate = 1.5m; public static readonly DateTime Day = new(2026, 1, 1); public static readonly TimeSpan Time = TimeSpan.FromMinutes(1); public static (int One, string? Two) Pair; public static readonly ImmutableArray<int> All = [1, 2];"),
+        ["struct of the product in its own field"] = InStore("Assert.AreEqual(0, Store.Money.Zero.Cents);", "public readonly record struct Money(int Cents) { public static readonly Money Zero = new(0); }"),
+        ["struct of a package that starts nothing"] = Beside("public static Acme.Piece Kept;") with { Package = "namespace Acme; public struct Piece { public int Size; }" },
+    };
+
     // ---- 폴더의 배치와, C#으로는 쓸 수 없는 것 ----
 
     /// <summary>제품은 옛 패키지로 빌드했고 폴더에는 새 패키지가 있다. 새 것에서는 부르던 메서드가 기반 클래스로 올라갔고, 같은 이름의 다른 메서드만 그 자리에 남았다. .NET은 기반 클래스의 것을 부른다. 제품의 생성자는 틀린 코드에서도 비워지지 않는다.</summary>
@@ -249,16 +383,109 @@ public sealed class ClosedCodeAttackTests
     }
 
     /// <summary>패키지가 운영체제마다 다른 어셈블리를 싣는다. 출력 폴더에 바로 놓이는 것은 어느 운영체제의 것도 아니고, 실행할 때는 deps.json이 가리키는 runtimes 폴더의 것이 불린다.</summary>
-    static App PerSystem(string line = "WRITE")
+    static App PerSystem(string line = "WRITE") => Placed(NotHere, ("win", line), ("unix", line));
+
+    /// <summary>이 운영체제의 것이 아니라고 말하는 줄. 패키지가 출력 폴더에 바로 놓는 어셈블리는 보통 이렇다.</summary>
+    const string NotHere = "throw new PlatformNotSupportedException();";
+
+    /// <summary>패키지의 어셈블리 하나가 여러 곳에 있다. <paramref name="plain"/>은 출력 폴더에 바로 놓인 것이 하는 일이고, <paramref name="apart"/>는 runtimes 폴더의 이름과 거기 놓인 것이 하는 일이다. .NET은 이 컴퓨터에 가장 가까운 이름의 것을 싣고, 맞는 이름이 없으면 바로 놓인 것을 싣는다.</summary>
+    static App Placed(string plain, params (string System, string Line)[] apart)
     {
+        static byte[] Doing(string line) => Compile("Acme.Tools", "namespace Acme; public static class Files { public static void Keep(int x) { " + line + " } }", []);
         var app = new App();
-        var real = Compile("Acme.Tools", "namespace Acme; public static class Files { public static void Keep(int x) { WRITE } }".Replace("WRITE", line, StringComparison.Ordinal), []);
-        app.AddPackage("Acme.Tools", "namespace Acme; public static class Files { public static void Keep(int x) => throw new PlatformNotSupportedException(); }");
+        app.AddPackage("Acme.Tools", Doing(plain));
         app.AddProduct("Shop", Shop);
         app.AddProduct("Store", "namespace Store; public sealed class Shelf { public Shelf(int x) => Acme.Files.Keep(x); }");
         app.AddTests(TestFramework.MSTest, TestApps.Body(TestFramework.MSTest, "try { _ = new Store.Shelf(x); } catch (PlatformNotSupportedException) { }"));
-        app.Describe("Acme.Tools");
-        foreach (var system in (string[])["win", "unix"]) app.Put($"runtimes/{system}/lib/net11.0/Acme.Tools.dll", real);
+        foreach (var (system, line) in apart) app.Put(Apart(system), Doing(line));
+        app.Describe([.. apart.Select(static one => Apart(one.System))]);
+        return app;
+    }
+
+    static string Apart(string system) => $"runtimes/{system}/lib/net11.0/Acme.Tools.dll";
+
+    /// <summary>이 컴퓨터의 이름(win-x64). 운영체제의 이름(win)보다 가깝다.</summary>
+    static string Closest => System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier;
+
+    /// <summary>이 컴퓨터에 맞지 않는 이름.</summary>
+    static string Foreign => OperatingSystem.IsWindows() ? "unix" : "win";
+
+    /// <summary>파일의 목록(deps.json)이 쓰다 만 것처럼 깨졌다. 어느 어셈블리가 실리는지 알 수 없다.</summary>
+    static App WithBrokenList()
+    {
+        var app = PerSystem();
+        app.Put(App.List, app.Read(App.List)[..^40]);
+        return app;
+    }
+
+    /// <summary>파일의 목록에 적힌 어셈블리가 폴더에 없다.</summary>
+    static App WithMissingAssembly()
+    {
+        var app = PerSystem();
+        foreach (var system in (string[])["win", "unix"]) app.Remove(Apart(system));
+        return app;
+    }
+
+    /// <summary>파일의 목록 없이 runtimes 폴더만 있다. .NET은 폴더에 바로 놓인 것을 싣는다.</summary>
+    static App WithoutList()
+    {
+        var app = Placed(Harmless, ("win", "WRITE"), ("unix", "WRITE"));
+        app.Remove(App.List);
+        return app;
+    }
+
+    /// <summary>한 운영체제만을 위해 빌드한 앱(RuntimeIdentifier를 정한 프로젝트). 맞는 어셈블리가 출력 폴더에 바로 놓이고, 목록에는 패키지 안의 자리(runtimes 폴더)가 그대로 적힌다.</summary>
+    static App ForOneSystem(string line)
+    {
+        var app = Placed(line);
+        app.Describe([], Closest);
+        return app;
+    }
+
+    /// <summary>운영체제마다 다른 것이 네이티브 파일뿐이다. 관리되는 어셈블리는 하나다.</summary>
+    static App WithNativeFiles(string line)
+    {
+        var app = Placed(line);
+        string[] files = [$"runtimes/{Closest}/native/acme.dll", $"runtimes/{Foreign}-x64/native/acme.dll"];
+        foreach (var file in files) app.Put(file, [0x7F, 0x45, 0x4C, 0x46]);
+        app.Describe(files);
+        return app;
+    }
+
+    /// <summary>제품이 아니라 다른 패키지의 클래스에 구조체가 정적 필드로 있다.</summary>
+    static App KeptInPackage(string line = "WRITE")
+    {
+        var app = new App();
+        var other = Compile("Acme.Shapes", Starting.Replace("WRITE", line, StringComparison.Ordinal), []);
+        app.AddProduct("Shop", Shop);
+        app.AddPackage("Acme.Shapes", other);
+        app.AddPackage("Acme.Tools", Compile("Acme.Tools", "namespace Acme; public static class Shelf { public static Piece Kept; public static int Look() => 1; }", [other]));
+        app.AddTests(TestFramework.MSTest, TestApps.Body(TestFramework.MSTest, "Assert.AreEqual(1, Acme.Shelf.Look());"));
+        return app;
+    }
+
+    /// <summary>정적 필드의 구조체가 새 패키지에서는 다른 어셈블리로 옮겨졌다. 모듈 초기화는 옮겨 간 곳에 있다.</summary>
+    static App KeptAfterMove(string line = "WRITE")
+    {
+        var app = new App();
+        var old = Compile("Acme.Tools", "namespace Acme; public struct Piece { public int Size; }", []);
+        var moved = Compile("Acme.Shapes", Starting.Replace("WRITE", line, StringComparison.Ordinal), []);
+        app.AddProduct("Store", "namespace Store; public static class Shelf { public static Acme.Piece Kept; public static int Look() => 1; }", old);
+        app.AddProduct("Shop", Shop);
+        app.AddPackage("Acme.Shapes", moved);
+        app.AddPackage("Acme.Tools", Compile("Acme.Tools", "[assembly: System.Runtime.CompilerServices.TypeForwardedTo(typeof(Acme.Piece))]", [moved]));
+        app.AddTests(TestFramework.MSTest, TestApps.Body(TestFramework.MSTest, "Assert.IsTrue(Store.Shelf.Look() >= 0);"));
+        return app;
+    }
+
+    /// <summary>정적 필드의 구조체가 사용자의 다른 프로젝트에 있다. 거기 쓴 모듈 초기화는 틀린 코드에서 비워지지만 원래 코드에서는 돈다.</summary>
+    static App KeptOfSecondProduct(string line = "WRITE")
+    {
+        var app = new App();
+        app.AddProduct("Shop", Shop);
+        app.AddProduct("Models", Starting.Replace("WRITE", line, StringComparison.Ordinal));
+        app.AddProduct("Store", "namespace Store; public static class Shelf { public static Acme.Piece Kept; public static int Look() => 1; }");
+        app.AddTests(TestFramework.MSTest, TestApps.Body(TestFramework.MSTest, "Assert.IsTrue(Store.Shelf.Look() >= 0);"));
         return app;
     }
 
@@ -453,6 +680,17 @@ public sealed class ClosedCodeAttackTests
     {
         ["method that a newer package moved to a base class"] = static () => Moved(),
         ["package with an assembly for each system"] = static () => PerSystem(),
+        ["package with an assembly for this processor"] = static () => Placed(NotHere, (Closest, "WRITE"), ("win", Harmless), ("linux", Harmless), ("osx", Harmless), ("unix", Harmless)),
+        ["package with an assembly for a foreign system only"] = static () => Placed("WRITE", (Foreign, Harmless)),
+        // 새 프로세스에서 property만 부르는 쪽은 폴더에 바로 놓인 것을 읽는다. 그 둘이 다르면 하나라도 쓰는 것은 고르지 않는다.
+        ["package that writes in the plain assembly"] = static () => Placed("WRITE", ("win", Harmless), ("unix", Harmless)),
+        ["package with an assembly for each system and a broken list"] = WithBrokenList,
+        ["package with an assembly for each system that is missing"] = WithMissingAssembly,
+        ["app for one system"] = static () => ForOneSystem("WRITE"),
+        ["package with native files for each system"] = static () => WithNativeFiles("WRITE"),
+        ["struct in a field of a class in a package"] = static () => KeptInPackage(),
+        ["struct in a field that moved to another assembly"] = static () => KeptAfterMove(),
+        ["struct of a second product in a field"] = static () => KeptOfSecondProduct(),
         ["package that forwards its type"] = Forwarded,
         ["package with a broken method"] = Broken,
         ["package that names a class by its signature"] = NamedByClass,
@@ -473,7 +711,20 @@ public sealed class ClosedCodeAttackTests
     {
         ["method that a newer package moved to a base class"] = static () => Moved(Harmless),
         ["package with an assembly for each system"] = static () => PerSystem(Harmless),
+        ["app for one system"] = static () => ForOneSystem(Harmless),
+        ["package with native files for each system"] = static () => WithNativeFiles(Harmless),
+        ["struct in a field of a class in a package"] = static () => KeptInPackage(Harmless),
+        ["struct in a field that moved to another assembly"] = static () => KeptAfterMove(Harmless),
+        ["struct of a second product in a field"] = static () => KeptOfSecondProduct(Harmless),
         ["start that a tool wrote in a second product"] = static () => SecondProduct(Tool, Harmless),
+    };
+
+    /// <summary>파일을 쓰는 어셈블리가 앱에 있지만 이 컴퓨터에서는 실리지 않는 것. 지금처럼 골라져야 한다.</summary>
+    static readonly Dictionary<string, Func<App>> Unloaded = new(StringComparer.Ordinal)
+    {
+        ["package that writes in the assembly for a foreign system"] = static () => Placed(Harmless, (Foreign, "WRITE")),
+        ["package that writes in the assemblies apart without a list"] = WithoutList,
+        ["package that writes in the assemblies for farther systems"] = static () => Placed(NotHere, (Closest, Harmless), ("win", "WRITE"), ("linux", "WRITE"), ("osx", "WRITE"), ("unix", "WRITE")),
     };
 
     // ---- 다른 언어 ----
@@ -646,20 +897,20 @@ public sealed class ClosedCodeAttackTests
 
     // ---- 시험 ----
 
-    static readonly Dictionary<string, Func<App>> Writing = Apps(Given).Concat(Apps(Found)).Concat(Apps(Called)).Concat(Apps(Outside)).Concat(Apps(Registered)).Concat(Layouts)
+    static readonly Dictionary<string, Func<App>> Writing = Apps(Given).Concat(Apps(Found)).Concat(Apps(Called)).Concat(Apps(Outside)).Concat(Apps(Registered)).Concat(Apps(Kept)).Concat(Apps(Loaded)).Concat(Apps(Made)).Concat(Apps(Woken)).Concat(Layouts)
         .Concat(Languages.Keys.Select(static name => KeyValuePair.Create(name, (Func<App>)(() => InLanguage(name))))).ToDictionary(StringComparer.Ordinal);
 
     /// <summary>골라져야 하는 것: 위의 모양에서 파일을 쓰는 줄만 뺀 것과, 틀린 코드도 만들지 않는 클래스의 이름만 있는 것.</summary>
-    static readonly Dictionary<string, Func<App>> Computing = Apps(Given.Select(static one => KeyValuePair.Create(one.Key, one.Value.Quiet))).Concat(Apps(Named)).Concat(QuietLayouts).ToDictionary(StringComparer.Ordinal);
+    static readonly Dictionary<string, Func<App>> Computing = Apps(Given.Concat(Kept).Concat(Loaded).Concat(Made).Select(static one => KeyValuePair.Create(one.Key, one.Value.Quiet))).Concat(Apps(Named)).Concat(Apps(Asleep)).Concat(QuietLayouts).Concat(Unloaded).ToDictionary(StringComparer.Ordinal);
 
     /// <summary>골라지지만 표시가 더 붙는 것.</summary>
-    static readonly Dictionary<string, PropertyReach> Marks = new(StringComparer.Ordinal)
+    static readonly Dictionary<string, PropertyReach> Marks = new(Kept.Concat(Loaded).Concat(Made).Concat(Asleep).Select(static one => KeyValuePair.Create(one.Key, one.Value.Mark)), StringComparer.Ordinal)
     {
         ["nothing kept yet"] = PropertyReach.Shares, // 바뀔 수 있는 정적 필드
         ["nothing in a task that nobody opens"] = PropertyReach.Timed | PropertyReach.Varies, // 끝났는지 묻는다
     };
 
-    static readonly Dictionary<string, Func<App>> Skipped = Unread.Concat(Apps(Named)).ToDictionary(StringComparer.Ordinal);
+    static readonly Dictionary<string, Func<App>> Skipped = Unread.Concat(Apps(Named)).Concat(Apps(Asleep)).Concat(Unloaded).ToDictionary(StringComparer.Ordinal);
 
     static IEnumerable<KeyValuePair<string, Func<App>>> Apps(IEnumerable<KeyValuePair<string, Row>> rows) => rows.Select(static one => KeyValuePair.Create(one.Key, (Func<App>)(() => Of(one.Value))));
 
@@ -797,8 +1048,15 @@ public sealed class ClosedCodeAttackTests
             foreach (var file in tools.Concat(framework.Packages)) File.Copy(file, Path.Combine(Folder, Path.GetFileName(file)), overwrite: true);
         }
 
-        /// <summary>빌드가 앱 옆에 적는 deps.json. 폴더에 바로 놓인 것을 모두 적고, 패키지 <paramref name="apart"/>에는 운영체제마다 다른 어셈블리가 runtimes 폴더에 따로 있다고 적는다.</summary>
-        public void Describe(string apart)
+        /// <summary>빌드가 앱 옆에 적는 파일의 목록.</summary>
+        public const string List = "App.Tests.deps.json";
+
+        public byte[] Read(string file) => File.ReadAllBytes(Path.Combine(Folder, file));
+
+        public void Remove(string file) => File.Delete(Path.Combine(Folder, file));
+
+        /// <summary>빌드가 앱 옆에 적는 deps.json. 폴더에 바로 놓인 것을 모두 적고, 패키지 Acme.Tools에는 <paramref name="apart"/>의 파일이 runtimes 폴더에 따로 있다고 적는다. <paramref name="system"/>을 주면 그것만을 위한 빌드로 적는다.</summary>
+        public void Describe(IReadOnlyList<string> apart, string system = "")
         {
             const string Kind = "runtime"; // glossary-ignore: deps.json의 키
             JsonObject target = [], libraries = [];
@@ -806,15 +1064,18 @@ public sealed class ClosedCodeAttackTests
             {
                 var name = Path.GetFileNameWithoutExtension(file);
                 var isProject = name == "App.Tests" || products.Exists(made => made.Name == name);
-                JsonObject library = new() { [Kind] = new JsonObject { [isProject ? file : "lib/net11.0/" + file] = new JsonObject() } };
-                if (name == apart) library["runtimeTargets"] = new JsonObject(((string[])["win", "unix"]).Select(system => KeyValuePair.Create($"runtimes/{system}/lib/net11.0/{file}", (JsonNode?)new JsonObject { ["rid"] = system, ["assetType"] = Kind })));
+                var from = isProject ? file : name == "Acme.Tools" && system.Length > 0 ? Apart(system.Split('-')[0]) : "lib/net11.0/" + file;
+                JsonObject library = new() { [Kind] = new JsonObject { [from] = isProject ? [] : new JsonObject { ["localPath"] = file } } };
+                if (name == "Acme.Tools" && apart.Count > 0) library["runtimeTargets"] = new JsonObject(apart.Select(static path => KeyValuePair.Create(path, (JsonNode?)new JsonObject { ["rid"] = path.Split('/')[1], ["assetType"] = path.Contains("/native/", StringComparison.Ordinal) ? "native" : Kind, ["localPath"] = path })));
                 target[name + "/1.0.0"] = library;
                 libraries[name + "/1.0.0"] = new JsonObject { ["type"] = isProject ? "project" : "package", ["serviceable"] = false, ["sha512"] = "" };
             }
 
             const string Framework = ".NETCoreApp,Version=v11.0";
-            JsonObject made = new() { ["runtimeTarget"] = new JsonObject { ["name"] = Framework, ["signature"] = "" }, ["targets"] = new JsonObject { [Framework] = target }, ["libraries"] = libraries };
-            File.WriteAllText(Path.Combine(Folder, "App.Tests.deps.json"), made.ToJsonString());
+            var chosen = system.Length > 0 ? Framework + "/" + system : Framework;
+            JsonObject targets = system.Length > 0 ? new() { [Framework] = new JsonObject(), [chosen] = target } : new() { [chosen] = target };
+            JsonObject made = new() { ["runtimeTarget"] = new JsonObject { ["name"] = chosen, ["signature"] = "" }, ["targets"] = targets, ["libraries"] = libraries };
+            File.WriteAllText(Path.Combine(Folder, List), made.ToJsonString());
         }
 
         /// <summary>계획에 없는 property는 고르지 않는다.</summary>
