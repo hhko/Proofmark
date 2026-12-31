@@ -18,7 +18,7 @@ namespace Proofmark.Cli;
 /// </list>
 /// 읽지 못한 것은 계획에 넣지 않는다. 엔진은 계획에 없는 property를 가장 조심스럽게 다룬다.
 /// </summary>
-internal sealed class ClosedCode : IDisposable
+internal sealed partial class ClosedCode : IDisposable
 {
     /// <summary>어셈블리 하나. Name은 확장자를 뺀 파일 이름이다.</summary>
     sealed class Code(string name, PEReader pe)
@@ -89,7 +89,7 @@ internal sealed class ClosedCode : IDisposable
             {
                 properties.AddRange([.. code.Properties(test)]);
             }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or BadImageFormatException or InvalidOperationException or ArgumentException or KeyNotFoundException or OverflowException)
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or BadImageFormatException or InvalidOperationException or ArgumentException or KeyNotFoundException or IndexOutOfRangeException or OverflowException)
             {
                 // 이 어셈블리의 property는 계획에 없다.
             }
@@ -121,7 +121,7 @@ internal sealed class ClosedCode : IDisposable
         // 물려받기만 하는 어셈블리에는 property가 없다.
         foreach (var code in tests.Concat(own.Where(name => !products.Contains(name)).Select(Load).OfType<Code>()).Distinct().ToList())
             foreach (var type in code.Reader.TypeDefinitions)
-                if (BaseOf(code, code.Reader.GetTypeDefinition(type).BaseType) is { } above) (heirs.TryGetValue(above, out var some) ? some : heirs[above] = []).Add(new(code, type));
+                if (NodeOf(code, code.Reader.GetTypeDefinition(type).BaseType) is { } above) (heirs.TryGetValue(above, out var some) ? some : heirs[above] = []).Add(new(code, type));
         return tests;
     }
 
@@ -436,9 +436,7 @@ internal sealed class ClosedCode : IDisposable
         bool IsKnown(CustomAttribute attribute, out bool isLocal)
         {
             isLocal = false;
-            var made = attribute.Constructor;
-            var type = made.Kind == HandleKind.MemberReference ? reader.GetMemberReference((MemberReferenceHandle)made).Parent : reader.GetMethodDefinition((MethodDefinitionHandle)made).GetDeclaringType();
-            if (type.Kind == HandleKind.TypeSpecification) type = StubBody.Named(reader.GetBlobBytes(reader.GetTypeSpecification((TypeSpecificationHandle)type).Signature).AsSpan(2));
+            var type = MarkOf(reader, attribute.Constructor);
             // 사용자나 패키지가 만든 특성은 프레임워크의 것을 물려받아 테스트를 감쌀 수 있다.
             if (type.Kind == HandleKind.TypeDefinition) return IsPlainAttribute(new(code, type));
             if (type.Kind != HandleKind.TypeReference) return false;
@@ -460,7 +458,7 @@ internal sealed class ClosedCode : IDisposable
             var reader = node.Code.Reader;
             var type = reader.GetTypeDefinition((TypeDefinitionHandle)node.Handle);
             if (type.GetInterfaceImplementations().Count > 0) return false;
-            if (BaseOf(node.Code, type.BaseType) is { } above) node = above;
+            if (NodeOf(node.Code, type.BaseType) is { } above) node = above;
             else return type.BaseType.Kind == HandleKind.TypeReference && reader.GetTypeReference((TypeReferenceHandle)type.BaseType) is var end && reader.StringComparer.Equals(end.Name, "Attribute") && reader.StringComparer.Equals(end.Namespace, "System");
         }
     }
@@ -471,19 +469,32 @@ internal sealed class ClosedCode : IDisposable
         return type.Kind == HandleKind.AssemblyReference && reader.GetString(reader.GetAssemblyReference((AssemblyReferenceHandle)type).Name) is not "Proofmark" and var name && tools.Contains(name);
     }
 
-    /// <summary>기반 형식이 우리가 보는 어셈블리의 것이면 그것.</summary>
-    Node? BaseOf(Code code, EntityHandle above)
+    /// <summary>우리가 보는 어셈블리의 형식이면 그것. 형식 인자는 보지 않는다.</summary>
+    Node? NodeOf(Code code, EntityHandle type)
     {
-        if (above.IsNil) return null;
-        if (above.Kind == HandleKind.TypeSpecification) above = StubBody.Named(code.Reader.GetBlobBytes(code.Reader.GetTypeSpecification((TypeSpecificationHandle)above).Signature).AsSpan(2));
-        return above.Kind == HandleKind.TypeDefinition ? new(code, above) : above.Kind == HandleKind.TypeReference ? Resolve(code, (TypeReferenceHandle)above) : null;
+        type = Named(code.Reader, type);
+        return type.IsNil ? null : type.Kind == HandleKind.TypeDefinition ? new(code, type) : type.Kind == HandleKind.TypeReference ? Resolve(code, (TypeReferenceHandle)type) : null;
     }
+
+    /// <summary>서명으로 적은 형식(TypeSpec)이면 그 안의 이름 있는 형식의 정의나 참조. 배열이나 형식 매개 변수면 nil이다.</summary>
+    static EntityHandle Named(MetadataReader reader, EntityHandle type)
+    {
+        if (type.Kind != HandleKind.TypeSpecification) return type;
+        var blob = reader.GetBlobReader(reader.GetTypeSpecification((TypeSpecificationHandle)type).Signature);
+        // 제네릭 형식(0x15)이거나, 형식 인자가 없는데도 서명으로 적은 형식. 뒤의 것은 NuGet의 어셈블리 933개에 하나도 없었지만 .NET은 받아들인다.
+        var kind = blob.ReadByte();
+        if (kind == 0x15) kind = blob.ReadByte();
+        return kind is 0x11 or 0x12 ? blob.ReadTypeHandle() : default;
+    }
+
+    /// <summary>특성의 형식.</summary>
+    static EntityHandle MarkOf(MetadataReader reader, EntityHandle constructor) =>
+        constructor.Kind == HandleKind.MethodDefinition ? reader.GetMethodDefinition((MethodDefinitionHandle)constructor).GetDeclaringType() : Named(reader, reader.GetMemberReference((MemberReferenceHandle)constructor).Parent);
 
     Code? Load(string name)
     {
         if (codes.TryGetValue(name, out var code)) return code;
-        var file = folders.Select(folder => Path.Combine(folder, name + ".dll")).FirstOrDefault(File.Exists);
-        if (tools.Contains(name) || file is null) return codes[name] = null;
+        if (tools.Contains(name) || FileOf(name) is not { } file) return codes[name] = null;
         var pe = new PEReader(new MemoryStream(File.ReadAllBytes(file), writable: false));
         if (!pe.HasMetadata) return codes[name] = null;
         code = new(name, pe);
@@ -557,6 +568,7 @@ internal sealed class ClosedCode : IDisposable
                 if (Touch(code, held, next) is { } wrong) return wrong;
             // 종료자는 언제 돌지 모른다.
             if (type.GetMethods().Any(m => reader.StringComparer.Equals(reader.GetMethodDefinition(m).Name, "Finalize"))) kinds = PropertyReach.Timed;
+            AddMarks(code, type, next);
             // 그 어셈블리의 모듈 초기화도 돈다.
             var module = MetadataTokens.TypeDefinitionHandle(1);
             if (reader.GetTypeDefinition(module).GetMethods().Count > 0 && node.Handle != (EntityHandle)module) next.Add(new(code, module));
@@ -570,7 +582,9 @@ internal sealed class ClosedCode : IDisposable
         var owner = method.GetDeclaringType();
         next.Add(new(code, owner));
         if ((method.Attributes & MethodAttributes.Abstract) != 0) return null;
-        if (method.RelativeVirtualAddress == 0 || (method.ImplAttributes & MethodImplAttributes.CodeTypeMask) != MethodImplAttributes.IL)
+        // 네이티브의 것이라고 적은 메서드에 IL 본문도 있을 수 있다. .NET은 그 본문을 돌리지 않는다.
+        const MethodImplAttributes Outside = MethodImplAttributes.CodeTypeMask | MethodImplAttributes.ManagedMask | MethodImplAttributes.InternalCall;
+        if (method.RelativeVirtualAddress == 0 || (method.Attributes & MethodAttributes.PinvokeImpl) != 0 || (method.ImplAttributes & Outside) != 0)
         {
             // 런타임이 채우는 대리자의 생성자와 Invoke. 넘긴 메서드는 만든 자리에서 따라간다.
             if ((method.ImplAttributes & MethodImplAttributes.CodeTypeMask) == MethodImplAttributes.Runtime && IsOfFramework(code, reader.GetTypeDefinition(owner).BaseType, "System", "MulticastDelegate")) return null;
@@ -579,6 +593,7 @@ internal sealed class ClosedCode : IDisposable
             return "has no IL body" + Here();
         }
 
+        if (products.Contains(code.Name) && WhenWrong(code, (MethodDefinitionHandle)node.Handle, next) is { } made) return made + Here();
         var body = code.Pe.GetMethodBody(method.RelativeVirtualAddress);
         var il = body.GetILBytes()!;
         var hashes = reader.StringComparer.Equals(method.Name, "GetHashCode");
@@ -691,7 +706,8 @@ internal sealed class ClosedCode : IDisposable
 
         // 하는 일이 없는 물건인가(속성의 자료를 알리는 것): 생성자는 Object의 생성자만 부르고, 정적 생성자와 종료자가 없다.
         bool IsEmpty(EntityHandle handle) => handle.Kind == HandleKind.MethodDefinition && reader.GetMethodDefinition((MethodDefinitionHandle)handle) is var made && made.RelativeVirtualAddress != 0
-            && code.Pe.GetMethodBody(made.RelativeVirtualAddress).GetILBytes() is [0x02, 0x28, _, _, _, _, 0x2A] or [0x02, 0x28, _, _, _, _, 0x00, 0x2A]
+            && code.Pe.GetMethodBody(made.RelativeVirtualAddress).GetILBytes() is [0x02, 0x28, .. var rest] && rest is [_, _, _, _, 0x2A] or [_, _, _, _, 0x00, 0x2A]
+            && Calls(code, MetadataTokens.EntityHandle(BitConverter.ToInt32(rest)), (_, parent, called, _) => called == ".ctor" && IsOfFramework(code, parent, "System", "Object"))
             && reader.GetTypeDefinition(made.GetDeclaringType()) is var type && IsOfFramework(code, type.BaseType, "System", "Object") && StartOf(reader, made.GetDeclaringType()).IsNil
             && !type.GetMethods().Any(m => reader.StringComparer.Equals(reader.GetMethodDefinition(m).Name, "Finalize"));
 
@@ -740,11 +756,8 @@ internal sealed class ClosedCode : IDisposable
                 if (member.Parent.Kind == HandleKind.MethodDefinition) return Follow(code, MetadataTokens.GetToken(member.Parent), next, scan);
                 if (Touch(code, member.Parent, next) is { } wrong) return wrong;
                 var name = reader.GetString(member.Name);
-                // 배열과 형식 매개 변수의 멤버는 런타임의 것이다.
-                if (ParentOf(reader, member) is not { } parent) return null;
-                if (parent.Kind == HandleKind.TypeDefinition) return Own(new(code, parent), name, next);
-                if (parent.Kind != HandleKind.TypeReference) return "refers to " + name + " in a way that is not known";
-                if (Resolve(code, (TypeReferenceHandle)parent) is { } found) return member.GetKind() == MemberReferenceKind.Field ? null : Own(found, name, next);
+                if (ParentOf(reader, member) is not { Kind: HandleKind.TypeDefinition or HandleKind.TypeReference } parent) return IsOfArray(reader, member) ? null : "refers to " + name + " in a way that is not known";
+                if (NodeOf(code, parent) is { } found) return member.GetKind() == MemberReferenceKind.Field ? null : Own(code, token, found, next);
                 return code.Members.TryGetValue(token, out var verdict) ? verdict : code.Members[token] = Closed.OfFramework(reader, member, (TypeReferenceHandle)parent, tools);
             default:
                 return "refers to " + handle.Kind;
@@ -752,8 +765,11 @@ internal sealed class ClosedCode : IDisposable
     }
 
     /// <summary>멤버가 있는 형식의 정의나 참조. 이름 있는 형식의 것이 아니면 null이다.</summary>
-    static EntityHandle? ParentOf(MetadataReader reader, MemberReference member) => member.Parent.Kind != HandleKind.TypeSpecification ? member.Parent
-        : reader.GetBlobBytes(reader.GetTypeSpecification((TypeSpecificationHandle)member.Parent).Signature) is [0x15, ..] blob ? StubBody.Named(blob.AsSpan(2)) : null;
+    static EntityHandle? ParentOf(MetadataReader reader, MemberReference member) => Named(reader, member.Parent) is { IsNil: false } parent ? parent : null;
+
+    /// <summary>배열의 멤버인가. 그것은 런타임의 것이다. 형식 매개 변수의 멤버는 그 자리에 온 형식의 것이라 무엇이든 될 수 있다. NuGet의 어셈블리 933개에는 그런 것이 하나도 없었다.</summary>
+    static bool IsOfArray(MetadataReader reader, MemberReference member) =>
+        member.Parent.Kind == HandleKind.TypeSpecification && reader.GetBlobReader(reader.GetTypeSpecification((TypeSpecificationHandle)member.Parent).Signature).ReadByte() is 0x14 or 0x1D;
 
     PropertyReach VariesAt(Code code, int token, bool hashes, Scan scan)
     {
@@ -808,31 +824,83 @@ internal sealed class ClosedCode : IDisposable
         && Types(reader, reader.GetBlobBytes(member.Signature), Blob.Method).Any(t => t.Kind == HandleKind.TypeReference && reader.GetTypeReference((TypeReferenceHandle)t) is var type && reader.StringComparer.Equals(type.Namespace, "System")
             && reader.GetString(type.Name) is "TimeSpan" or "DateTime" or "DateTimeOffset" or "TimeProvider");
 
-    /// <summary>이름이 같은 메서드 전부. 그 형식에 없으면 기반 형식의 것이다.</summary>
-    string? Own(Node type, string name, List<Node> next)
+    /// <summary>우리가 보는 형식의 메서드를 가리키는 토큰마다, 불릴 수 있는 메서드와 닫히지 않았으면 까닭.</summary>
+    readonly Dictionary<(Code, int), (string? Reason, List<Node> Found)> owned = [];
+
+    /// <summary>
+    /// 이름이 같은 메서드 전부. 서명까지 같은 것이 그 형식에 없으면 기반 형식의 것도 본다. 폴더의 패키지가 부르는 쪽을 빌드한 것보다 새 판이면, 부르던 메서드는 기반 클래스로 옮겨 가고 이름만 같은 것이 남아 있을 수 있다.
+    /// </summary>
+    string? Own(Code user, int token, Node type, List<Node> next)
     {
-        for (var at = type; ;)
+        if (!owned.TryGetValue((user, token), out var known))
         {
-            var reader = at.Code.Reader;
-            var definition = reader.GetTypeDefinition((TypeDefinitionHandle)at.Handle);
-            List<Node> same = [.. definition.GetMethods().Where(m => reader.StringComparer.Equals(reader.GetMethodDefinition(m).Name, name)).Select(m => new Node(at.Code, m))];
-            if (same.Count > 0)
-            {
-                next.AddRange(same);
-                return null;
-            }
-
-            if (definition.GetFields().Any(f => reader.StringComparer.Equals(reader.GetFieldDefinition(f).Name, name)) || definition.BaseType.IsNil) return null;
-            if (BaseOf(at.Code, definition.BaseType) is { } above)
-            {
-                at = above;
-                continue;
-            }
-
-            // .NET의 기반 형식이 물려준 멤버. 그 형식이 허락한 것이어야 한다.
-            var framework = definition.BaseType.Kind == HandleKind.TypeSpecification ? StubBody.Named(reader.GetBlobBytes(reader.GetTypeSpecification((TypeSpecificationHandle)definition.BaseType).Signature).AsSpan(2)) : definition.BaseType;
-            return framework.Kind == HandleKind.TypeReference && Closed.IsAllowed(reader, (TypeReferenceHandle)framework, name) ? null : "uses " + name + " of a base type that is not known";
+            List<Node> found = [];
+            owned[(user, token)] = known = (Search(found), found);
         }
+
+        next.AddRange(known.Found);
+        return known.Reason;
+
+        string? Search(List<Node> found)
+        {
+            var member = user.Reader.GetMemberReference((MemberReferenceHandle)MetadataTokens.EntityHandle(token));
+            var (name, wanted) = (user.Reader.GetString(member.Name), user.Reader.GetBlobBytes(member.Signature));
+            for (var at = type; ;)
+            {
+                var reader = at.Code.Reader;
+                var definition = reader.GetTypeDefinition((TypeDefinitionHandle)at.Handle);
+                var isFound = false;
+                foreach (var handle in definition.GetMethods())
+                {
+                    var method = reader.GetMethodDefinition(handle);
+                    if (!reader.StringComparer.Equals(method.Name, name)) continue;
+                    found.Add(new(at.Code, handle));
+                    isFound |= IsSame(user, wanted, at.Code, reader.GetBlobBytes(method.Signature));
+                }
+
+                if (isFound || definition.BaseType.IsNil) return null;
+                if (NodeOf(at.Code, definition.BaseType) is { } above)
+                {
+                    at = above;
+                    continue;
+                }
+
+                // .NET의 기반 형식이 물려준 멤버. 그 형식이 허락한 것이어야 한다.
+                return Named(reader, definition.BaseType) is { Kind: HandleKind.TypeReference } framework && Closed.IsAllowed(reader, (TypeReferenceHandle)framework, name) ? null : "uses " + name + " of a base type that is not known";
+            }
+        }
+    }
+
+    /// <summary>두 어셈블리에 적힌 메서드의 서명이 같은가. 토큰은 어셈블리마다 달라 그것이 가리키는 형식으로 견준다.</summary>
+    bool IsSame(Code code, byte[] signature, Code other, byte[] given)
+    {
+        List<Range> places = [], others = [];
+        var (types, matched) = (Types(code.Reader, signature, Blob.Method, places), Types(other.Reader, given, Blob.Method, others));
+        if (types.Count != matched.Count) return false;
+        var (left, right) = (0, 0);
+        for (var i = 0; i < types.Count; i++)
+        {
+            if (!signature.AsSpan(left..places[i].Start.Value).SequenceEqual(given.AsSpan(right..others[i].Start.Value)) || !IsSame(code, types[i], other, matched[i])) return false;
+            (left, right) = (places[i].End.Value, others[i].End.Value);
+        }
+
+        return signature.AsSpan(left).SequenceEqual(given.AsSpan(right));
+    }
+
+    bool IsSame(Code code, EntityHandle type, Code other, EntityHandle given)
+    {
+        var (one, two) = (NodeOf(code, type), NodeOf(other, given));
+        if (one is not null || two is not null) return one == two;
+        // 우리가 보지 않는 것. .NET의 어셈블리들은 같은 형식을 서로 넘겨주므로(System.Runtime과 netstandard) 어느 어셈블리의 것인지는 따지지 않는다.
+        return type.Kind == HandleKind.TypeReference && given.Kind == HandleKind.TypeReference && IdTypes.Instance.GetTypeFromReference(code.Reader, (TypeReferenceHandle)type, 0) == IdTypes.Instance.GetTypeFromReference(other.Reader, (TypeReferenceHandle)given, 0)
+            && (AssemblyOf(code.Reader, type) == AssemblyOf(other.Reader, given) || (IsOfFramework(code, (TypeReferenceHandle)type) && IsOfFramework(other, (TypeReferenceHandle)given)));
+    }
+
+    /// <summary>참조한 형식이 든 어셈블리의 이름.</summary>
+    static string? AssemblyOf(MetadataReader reader, EntityHandle type)
+    {
+        while (type.Kind == HandleKind.TypeReference) type = reader.GetTypeReference((TypeReferenceHandle)type).ResolutionScope;
+        return type.Kind == HandleKind.AssemblyReference ? reader.GetString(reader.GetAssemblyReference((AssemblyReferenceHandle)type).Name) : null;
     }
 
     /// <summary>코드가 가리킨 형식. 우리가 보는 어셈블리의 것이면 따라간다. .NET의 형식은 이름만으로는 아무 일도 하지 않는다.</summary>
@@ -900,8 +968,8 @@ internal sealed class ClosedCode : IDisposable
         Property,
     }
 
-    /// <summary>서명 안의 형식 토큰 전부.</summary>
-    static List<EntityHandle> Types(MetadataReader reader, byte[] blob, Blob kind)
+    /// <summary>서명 안의 형식 토큰 전부. <paramref name="places"/>에는 그 자리를 적는다.</summary>
+    static List<EntityHandle> Types(MetadataReader reader, byte[] blob, Blob kind, List<Range>? places = null)
     {
         List<EntityHandle> found = [];
         var at = kind == Blob.Type ? 0 : 1;
@@ -947,7 +1015,9 @@ internal sealed class ClosedCode : IDisposable
 
         void Token()
         {
+            var start = at;
             var coded = StubBody.Number(blob, ref at);
+            places?.Add(start..at);
             var row = coded >> 2;
             found.Add((coded & 3) switch { 0 => MetadataTokens.TypeDefinitionHandle(row), 1 => MetadataTokens.TypeReferenceHandle(row), _ => MetadataTokens.TypeSpecificationHandle(row) });
         }
