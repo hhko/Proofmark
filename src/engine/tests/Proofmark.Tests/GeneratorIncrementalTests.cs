@@ -59,8 +59,8 @@ public sealed class GeneratorIncrementalTests
             """),
     ];
 
-    static CSharpCompilation App(int length) =>
-        Sample.Compilation([Property("Edited", 9, 1), .. Enumerable.Range(0, Others).Select(i => Property("Other" + i, 9, length)), .. Plain(1, 2)]);
+    static CSharpCompilation App(int length, int others = Others) =>
+        Sample.Compilation([Property("Edited", 9, 1), .. Enumerable.Range(0, others).Select(i => Property("Other" + i, 9, length)), .. Plain(1, 2)]);
 
     static CSharpCompilation With(CSharpCompilation app, (string Path, string Source) file) =>
         app.ReplaceSyntaxTree(app.SyntaxTrees.Single(t => t.FilePath == file.Path), Sample.Parse(file.Source, file.Path));
@@ -92,23 +92,31 @@ public sealed class GeneratorIncrementalTests
         Assert.IsEmpty(again, string.Join("\n", again));
     }
 
-    /// <summary>한 파일의 본문을 고치면, 다른 파일의 호출을 가로채는 만든 파일은 다시 쓰지 않는다.</summary>
+    /// <summary>
+    /// 한 파일의 본문을 고치면, 그 파일의 호출이 들지 않은 만든 파일은 다시 쓰지 않는다. 모든 호출을 한 파일에 모으면 이 말은 지킬 것이 없어지므로, 다른 파일의 호출은 대부분 다시 쓰지 않는 파일에 들어 있어야
+    /// 한다. 고친 파일의 호출과 한데 담긴 몇은 함께 다시 써도 된다.
+    /// </summary>
     [TestMethod]
-    public void An_edit_in_one_file_keeps_the_interceptors_of_other_files()
+    public void An_edit_in_one_file_writes_again_only_the_files_that_hold_its_calls()
     {
-        var app = App(length: 1);
+        const int Many = 40;
+        var app = App(length: 1, Many);
         var driver = Sample.Driver().RunGenerators(app);
         var before = Made(driver);
 
         var after = Made(driver.RunGenerators(With(app, Property("Edited", 8, 1))));
 
-        for (var i = 0; i < Others; i++)
+        var others = before.Where(file => !Intercepts(file.Value, "Edited")).ToList();
+        foreach (var (name, text) in others)
         {
-            var intercepts = $"PropertyEntry.Check(\"Shop.Tests.Other{i}.P\"";
-            var (name, text) = before.Single(file => file.Value.ToString().Contains(intercepts, StringComparison.Ordinal));
             Assert.IsTrue(after.TryGetValue(name, out var now), $"{name} is gone.");
-            Assert.IsTrue(ReferenceEquals(text, now), $"{name} holds {intercepts}, and it {Difference(text, now)}");
+            Assert.IsTrue(ReferenceEquals(text, now), $"{name} holds no call of the edited file, but it {Difference(text, now)}");
         }
+
+        var kept = Enumerable.Range(0, Many).Count(i => others.Any(file => Intercepts(file.Value, "Other" + i)));
+        Assert.IsGreaterThan(Many / 2, kept, $"Only {kept} of the calls in the {Many} other files are intercepted in a file that was not written again.");
+
+        static bool Intercepts(SourceText made, string type) => made.ToString().Contains($"PropertyEntry.Check(\"Shop.Tests.{type}.P\"", StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -149,6 +157,22 @@ public sealed class GeneratorIncrementalTests
     }
 
     // ---- 만든 파일을 나눌 때 ----
+
+    /// <summary>
+    /// 만든 파일의 수는 앱의 크기에 따라 늘지 않는다. 형식이나 소스 파일마다 하나씩 나누면 다시 쓰는 글은 가장 적지만 큰 앱의 컴파일이 느려진다. property 2,000개가 든 앱의 출력을 형식마다 나눠 400개로 만들었더니
+    /// 테스트 프로젝트의 컴파일이 네 배 걸렸다.
+    /// 앱이 네 배가 될 때 파일이 두 배보다 적게 느는지로 본다. 앱을 따라 늘면 네 배가 된다.
+    /// </summary>
+    [TestMethod]
+    public void The_number_of_files_does_not_grow_with_the_app()
+    {
+        const int Few = 64;
+        var (few, many) = (Files(Few), Files(4 * Few));
+
+        Assert.IsLessThan(2 * few, many, $"{Few} files with properties make {few} generated files, and {4 * Few} make {many}.");
+
+        static int Files(int others) => Made(Sample.Driver().RunGenerators(App(length: 1, others))).Count;
+    }
 
     /// <summary>
     /// 이름이 비슷한 형식들. 만든 파일을 여럿으로 나누면 그 이름이 부딪히기 쉽다: 대소문자만 다른 두 형식(만든 파일의 이름은 대소문자를 가리지 않고 견준다), 중첩한 형식과 그것을 이어 쓴 이름, 두 파일에
