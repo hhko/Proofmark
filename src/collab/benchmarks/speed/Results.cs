@@ -30,7 +30,7 @@ internal static class Text
 
         foreach (var app in record.Apps.Where(app => rows.All(t => t.App != app.Name))) text.Append($"{app.Name}: only its answers were checked, not its time\n");
         foreach (var left in record.Left.Where(l => l.Programs.Count > 0))
-            text.Append(CultureInfo.InvariantCulture, $"left running after {left.App}: {left.Column}: {string.Join(", ", left.Programs.Select(p => $"{p.Value} {p.Key}"))}; CPU time of these programs after an answer: {After(rows, left):F0} ms (median)\n");
+            text.Append(CultureInfo.InvariantCulture, $"left running after {left.App}: {left.Column}: {string.Join(", ", left.Programs.Select(p => $"{p.Value} {p.Key}"))}{After(rows, left)}\n");
         return text.Append(Comparison.Within(record)).ToString();
     }
 
@@ -40,8 +40,12 @@ internal static class Text
         return Table([["app", "situation", .. columns], .. rows.GroupBy(t => (t.App, t.Situation)).Select(row => (string[])[row.Key.App, row.Key.Situation, .. columns.Select(c => row.FirstOrDefault(t => t.Column == c) is { } one ? cell(one) : "-")])]);
     }
 
-    static double After(Times[] rows, LeftRunning left) =>
-        Times.MedianOf(rows.Where(t => t.App == left.App && t.Column == left.Column && t.Situation != Bench.Start).SelectMany(t => t.CpuAfterMilliseconds).DefaultIfEmpty());
+    /// <summary>답만 본 앱에서는 재지 않으므로, 0이라고 적지 않고 아무 말도 하지 않는다.</summary>
+    static string After(Times[] rows, LeftRunning left)
+    {
+        double[] after = [.. rows.Where(t => t.App == left.App && t.Column == left.Column && t.Situation != Bench.Start).SelectMany(t => t.CpuAfterMilliseconds)];
+        return after.Length == 0 ? "" : string.Create(CultureInfo.InvariantCulture, $"; CPU time of these programs after an answer: {Times.MedianOf(after):F0} ms (median)");
+    }
 
     /// <summary>틀린 판정의 수와 이름. 없으면 없다고 적는다.</summary>
     public static string Wrong(Record record, string from)

@@ -293,6 +293,8 @@ internal sealed class Bench(IReadOnlyList<Column> columns, string work, Family f
                 Test(app, column, site, undo, timed: false);
             }
 
+            Thread.Sleep(Settle);
+            Left.Add(new(app.Name, column.Name, site.Left()));
             site.Close();
         }
     }

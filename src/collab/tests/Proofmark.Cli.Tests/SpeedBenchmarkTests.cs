@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Reflection;
 using System.Text;
 using Speed = Proofmark.Benchmarks.Speed;
@@ -172,6 +173,57 @@ public sealed class SpeedBenchmarkTests
         CollectionAssert.AreEqual((string[])["plain warm-up x installed (exit code): expected 1, because a plain test fails, got 0, 1"], Lines(Judge([mended with { ExitCode = 0 }, swapped with { ExitCode = 0 }]).Wrong));
         CollectionAssert.AreEqual((string[])["plain warm-up x installed (exit code): expected 1, because a plain test fails, got 0, 1"], Lines(Judge([original with { ExitCode = 0 }, mended with { ExitCode = 0 }]).Wrong));
         CollectionAssert.AreEqual((string[])["plain warm-up x installed (exit code): expected 0, from its own report, got 1, 1"], Lines(Judge([original with { ExitCode = 1 }, mended with { ExitCode = 1 }]).Wrong));
+    }
+
+    /// <summary>
+    /// 명령이 끝난 뒤에도 남긴 프로그램은 그 명령의 것으로 세고, 그것만 끝낸다. 세지 못하면 켜 둔 프로그램으로 빨라진 명령의 first가 처음이 아니게 되고, 남의 것까지 끝내면 이 컴퓨터의 다른 일이 멈춘다.
+    /// 명령이 끝난 뒤로 미룬 일은 시간에 들지 않으므로 그 CPU 시간도 따로 세고, 끝난 뒤에 낸 답은 답으로 치지 않는다. 남기는 프로그램은 OS에 든 것을 쓴다.
+    /// </summary>
+    [TestMethod]
+    [DoNotParallelize]
+    [OSCondition(OperatingSystems.Windows | OperatingSystems.Linux)]
+    [Timeout(180_000, CooperativeCancellation = true)]
+    public void Programs_left_running_belong_to_the_command_that_left_them()
+    {
+        var folder = Directory.CreateTempSubdirectory("proofmark-speed-left-");
+        // 시험 프로세스의 자손을 센다. 되돌릴 수 없지만, 뒤에 도는 시험이 남긴 것도 시험 프로세스와 함께 끝날 뿐이다.
+        var family = Speed.Family.Start();
+        object earlier = new(), other = new(), command = new();
+        var runs = 0;
+        family.Turn(earlier);
+        try
+        {
+            Leave(other, ["ping", "-n", "60", "127.0.0.1"], "sleep 60");
+            Leave(command, ["ping", "-n", "60", "127.0.0.1"], "sleep 60");
+            Assert.IsTrue(SpinWait.SpinUntil(() => IsLeft(other) && IsLeft(command), TimeSpan.FromSeconds(30)), $"{string.Join(", ", family.Left(other))}; {string.Join(", ", family.Left(command))}");
+            Assert.IsGreaterThan(0L, family.Memory(command));
+
+            family.End(command);
+            Assert.IsEmpty(family.Left(command));
+            Assert.IsTrue(IsLeft(other));
+
+            var late = Leave(command, ["cmd", "/c", "for /l %i in (1,1,500000) do @if %i==500000 echo late"], "(i=0; while [ $i -lt 1000000 ]; do i=$((i+1)); done; echo late)");
+            Assert.AreEqual("", late.Output);
+            Assert.IsGreaterThan(0.0, family.Rest());
+            Assert.IsTrue(SpinWait.SpinUntil(() => family.Left(command) is [], TimeSpan.FromSeconds(60)), "The busy program did not end.");
+            Assert.AreEqual("late", File.ReadAllText(Path.Combine(folder.FullName, $"run{runs}.out")).Trim());
+        }
+        finally
+        {
+            family.End(command);
+            family.End(other);
+            Speed.Folders.Delete(folder.FullName);
+        }
+
+        // 부른 명령은 바로 끝나고 프로그램만 남는다.
+        Speed.Ran Leave(object owner, string[] windows, string linux)
+        {
+            family.Turn(owner);
+            Speed.Call call = OperatingSystem.IsWindows() ? new("left", "cmd", ["/c", "start", "/b", .. windows]) : new("left", "sh", "-c", linux + " &");
+            return Speed.Clock.Run(call, [], folder.FullName, ReadOnlyDictionary<string, string?>.Empty, Path.Combine(folder.FullName, $"run{++runs}"));
+        }
+
+        bool IsLeft(object owner) => family.Left(owner) is [var name] && name.Equals(OperatingSystem.IsWindows() ? "ping" : "sleep", StringComparison.OrdinalIgnoreCase);
     }
 
     [TestMethod]

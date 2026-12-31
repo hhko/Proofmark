@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Speed = Proofmark.Benchmarks.Speed;
@@ -136,12 +137,12 @@ public sealed partial class SpeedRecordTests
         NotCompared(record, Later(record), "machine.cpu (unknown in both). ");
     }
 
-    /// <summary>같아야 하는 칸을 재는 곳에서 읽지 못하면, 거기서 만든 기록은 어떤 기록과도 견줄 수 없다. 재는 곳은 Windows와 GitHub의 Ubuntu다.</summary>
+    /// <summary>같아야 하는 칸을 재는 곳에서 읽지 못하면, 거기서 만든 기록은 어떤 기록과도 견줄 수 없다. 재는 곳은 Windows와 GitHub의 Ubuntu(x64)다.</summary>
     [TestMethod]
     [OSCondition(OperatingSystems.Windows | OperatingSystems.Linux)]
     public void The_machine_facts_that_must_match_are_known_where_times_are_measured()
     {
-        if (!OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") Assert.Inconclusive("Records are made on Windows and on the Linux of GitHub.");
+        if (!OperatingSystem.IsWindows() && (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true" || RuntimeInformation.OSArchitecture != Architecture.X64)) Assert.Inconclusive("Records are made on Windows and on the x64 Linux of GitHub.");
         var saved = Saved(Sample() with { Machine = Speed.Machine.Here(folder.FullName) });
 
         string[] facts = [.. Needed.Where(path => path.StartsWith("machine.", StringComparison.Ordinal)), "machine.memoryBytes", "machine.freeMemoryBytes", "machine.cpuBusyPercent", "machine.fileSystem", "machine.virtualization"];
@@ -251,12 +252,15 @@ public sealed partial class SpeedRecordTests
     public void An_app_without_times_shows_only_its_wrong_answers()
     {
         var unlike = Row("main", "installed") with { App = "plain", Wrong = [new("(exit code)", "1, because a plain test fails", "0", 5)] };
-        var record = Sample() with { Apps = [.. Sample().Apps, Sample().Apps[0] with { Name = "plain" }], Times = [.. Sample().Times, unlike] };
+        var left = new Dictionary<string, int> { ["MSBuild"] = 1 };
+        var record = Sample() with { Apps = [.. Sample().Apps, Sample().Apps[0] with { Name = "plain" }], Times = [.. Sample().Times, unlike], Left = [new("p10", "main installed", left), new("plain", "main installed", left)] };
 
         var text = Flat(Speed.Text.Of(record));
         StringAssert.StartsWith(text, "WRONG VERDICTS: 5\n main installed differs from the expected verdicts: 5\n plain again (exit code): expected 1, because a plain test fails, got 0 (5 times)\n");
         StringAssert.Contains(text, "\nplain: only its answers were checked, not its time\n");
         Assert.IsFalse(text.Contains("\nplain again", StringComparison.Ordinal), text);
+        // 답을 낸 뒤의 CPU 시간도 재지 않았으므로 0이라고 하지 않는다.
+        StringAssert.Contains(text, "\nleft running after p10: main installed: 1 MSBuild; CPU time of these programs after an answer: 0 ms (median)\nleft running after plain: main installed: 1 MSBuild\n");
         Assert.IsFalse(Compare(record, Later(record)).Contains("\nplain again", StringComparison.Ordinal));
         // 시간을 잰 앱이 하나도 없으면 빈 표를 보이지 않는다.
         Assert.IsFalse(Speed.Text.Of(record with { Times = [unlike] }).Contains("time in ms", StringComparison.Ordinal));
@@ -312,7 +316,8 @@ public sealed partial class SpeedRecordTests
         StringAssert.Contains(json, "\"program\": \"<work>/tool/proofmark\",\n");
         StringAssert.Contains(json, "\"arguments\": [\"<work>/tool/Proofmark.Cli.dll\", \"test\"]\n");
         Assert.IsEmpty(personal.Found(json), json);
-        foreach (var place in (string[])[home, temp, home.Replace(@"\", @"\\"), temp.Replace(@"\", @"\\")]) Assert.IsFalse(json.Contains(place, StringComparison.OrdinalIgnoreCase), json);
+        // Linux의 임시 폴더는 /tmp라, 이 장비가 적은 <place>/tmp의 뒷부분과 글자가 같다.
+        foreach (var place in (string[])[home, temp, home.Replace(@"\", @"\\"), temp.Replace(@"\", @"\\")]) Assert.IsFalse(Regex.IsMatch(json, "(?<!<place>)" + Regex.Escape(place), RegexOptions.IgnoreCase), json);
         foreach (var name in (string[])[Environment.MachineName, Environment.UserName]) Assert.IsFalse(Regex.IsMatch(json, $@"(?<!\w){Regex.Escape(name)}(?!\w)", RegexOptions.IgnoreCase), json);
     }
 

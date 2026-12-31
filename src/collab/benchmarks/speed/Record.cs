@@ -109,7 +109,7 @@ internal sealed record Times(string App, string Situation, string Command, strin
 /// <summary>다르게 나온 판정 하나와 그렇게 답한 횟수.</summary>
 internal sealed record Difference(string Property, string Expected, string Actual, int Runs);
 
-/// <summary>앱 하나를 다 잰 뒤에도 살아 있던, 그 열이 켜 둔 프로그램과 그 수.</summary>
+/// <summary>앱 하나를 다 잰 뒤에도 살아 있던, 그 열이 켜 둔 프로그램과 그 수. 남은 것이 없으면 Programs가 비어 있다. first만 잰 앱은 잴 때마다 자리를 닫으므로 세지 않고, 줄도 없다.</summary>
 internal sealed record LeftRunning(string App, string Column, IReadOnlyDictionary<string, int> Programs);
 
 /// <summary>저장한 기록의 칸들. 다른 형식의 기록이라도 무엇이 다른지, 어느 커밋을 쟀는지는 말할 수 있어야 하므로, 기록으로 바꾸기 전에 칸으로 읽는다.</summary>
