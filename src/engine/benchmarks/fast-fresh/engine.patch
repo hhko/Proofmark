@@ -358,10 +358,10 @@ index 0000000..fe1a9c3
 +}
 diff --git a/src/collab/src/ClosedCode.Kinds.cs b/src/collab/src/ClosedCode.Kinds.cs
 new file mode 100644
-index 0000000..c8781a3
+index 0000000..7e27610
 --- /dev/null
 +++ b/src/collab/src/ClosedCode.Kinds.cs
-@@ -0,0 +1,311 @@
+@@ -0,0 +1,325 @@
 +using System.Reflection.Metadata;
 +using System.Reflection.Metadata.Ecma335;
 +
@@ -440,10 +440,10 @@ index 0000000..c8781a3
 +    /// <summary>
 +    /// 시제품의 셈: 라이브러리의 공개 메서드 하나하나를, 그것만 부르는 property처럼 본다. 닫히지 않은 것은 빼고 준다. 형식마다 이름과 메서드의 이름과 달라지는 까닭들이다.
 +    /// </summary>
-+    public (int All, List<(string Name, List<Varying> Why, (List<string> Members, bool IsListed) Text)> Closed) MembersOf(string assembly)
++    public (int All, List<(string Name, List<Varying> Why, (List<string> Members, bool IsListed) Text, List<string> Stirs, List<string> Not)> Closed) MembersOf(string assembly)
 +    {
 +        var all = 0;
-+        List<(string, List<Varying>, (List<string>, bool))> closed = [];
++        List<(string, List<Varying>, (List<string>, bool), List<string>, List<string>)> closed = [];
 +        if (Load(assembly) is not { } code) return (0, closed);
 +        reads = new();
 +        foreach (var type in code.Reader.TypeDefinitions.Where(IsPublic))
@@ -453,7 +453,10 @@ index 0000000..c8781a3
 +                if ((method.Attributes & System.Reflection.MethodAttributes.MemberAccessMask) != System.Reflection.MethodAttributes.Public || method.RelativeVirtualAddress == 0) continue;
 +                all++;
 +                Node[] roots = [new(code, handle), new(code, type)];
-+                if (Walk(roots[0]) is null && Walk(roots[1]) is null) closed.Add((NameOf(code.Reader, type) + "." + code.Reader.GetString(method.Name), VaryingOf(roots), TextTablesOf(roots)));
++                if (Walk(roots[0]) is not null || Walk(roots[1]) is not null) continue;
++                var id = $"{assembly} {MetadataTokens.GetToken(handle):x8}";
++                StartsOf(id, roots);
++                closed.Add((NameOf(code.Reader, type) + "." + code.Reader.GetString(method.Name), VaryingOf(roots), TextTablesOf(roots), Stirs[id], Starts[id].Types.Count > 0 ? Starts[id].Not : []));
 +            }
 +
 +        return (all, closed);
@@ -544,11 +547,22 @@ index 0000000..c8781a3
 +            && Types(reader, reader.GetBlobBytes(member.Signature), Blob.Method).Any(t => t.Kind == HandleKind.TypeReference && NameOf(reader, (TypeReferenceHandle)t).Name == "IEqualityComparer`1");
 +        var (key, isFixed) = KeyOf(code, member, arguments, constrained, space, type, called);
 +        return new(group, type + "." + called, isCompared ? key + " with a comparer" : key, isFixed && !isCompared, group == "order" && (lists || !Finds(called)), here);
-+
-+        // 만들고, 넣고, 키로 찾는 것. 차례가 드러나지 않는다.
-+        static bool Finds(string name) => name is ".ctor" or "Add" or "TryAdd" or "Contains" or "ContainsKey" or "TryGetValue" or "TryGetAlternateLookup" or "GetAlternateLookup" or "get_Item" or "set_Item" or "Remove" or "TryRemove" or "Clear" or "get_Count" or "get_IsEmpty" or "GetOrAdd" or "AddOrUpdate"
-+            or "TryUpdate" or "GetValue" or "GetOrCreateValue" or "SetItem" or "GetValueRefOrNullRef" or "Create" or "CreateBuilder" or "ToBuilder" or "ToImmutable" or "GetValueOrDefault" or "get_Empty" || name.StartsWith("ToFrozen", StringComparison.Ordinal) || name.StartsWith("ToImmutable", StringComparison.Ordinal);
 +    }
++
++    /// <summary>만들고, 넣고, 키로 찾는 것. 차례가 드러나지 않는다.</summary>
++    static bool Finds(string name) => name is ".ctor" or "Add" or "TryAdd" or "Contains" or "ContainsKey" or "TryGetValue" or "TryGetAlternateLookup" or "GetAlternateLookup" or "get_Item" or "set_Item" or "Remove" or "TryRemove" or "Clear" or "get_Count" or "get_IsEmpty" or "GetOrAdd" or "AddOrUpdate"
++        or "TryUpdate" or "GetValue" or "GetOrCreateValue" or "SetItem" or "GetValueRefOrNullRef" or "Create" or "CreateBuilder" or "ToBuilder" or "ToImmutable" or "GetValueOrDefault" or "get_Empty" || name.StartsWith("ToFrozen", StringComparison.Ordinal) || name.StartsWith("ToImmutable", StringComparison.Ordinal);
++
++    /// <summary>
++    /// 시제품의 자료: 뒤집은 규칙이 .NET의 이 멤버를 어떻게 보는가. allow(허락), lookup(찾기만 하면 허락하고, 그 컬렉션을 늘어놓을 수 있으면 고르지 않음), order(늘어놓으므로, 키의 해시가 정해져 있지 않으면 고르지 않음), hash(그 형식의 해시가
++    /// 정해져 있지 않으면 고르지 않음), each(부를 때마다 새 값이므로 되풀이), time(시계), other(그 밖에 달라지는 것). <paramref name="kind"/>는 지금의 규칙(<see cref="Closed.Varies"/>)의 답이다.
++    /// </summary>
++    public static string RuleOf(string space, string type, string called, PropertyReach kind) =>
++        IsUnsettled(space, type) || (space, type) is ("System.Runtime.CompilerServices", "ConditionalWeakTable`2") ? Finds(called) ? "lookup" : "order"
++        : called == "GetHashCode" || (space, type) is ("System", "HashCode") ? "hash"
++        : kind.HasFlag(PropertyReach.Timed) ? "time"
++        : !kind.HasFlag(PropertyReach.Varies) ? "allow"
++        : (space, type) is ("System", "Random" or "Guid") or ("System.Linq", _) or ("System.Security.Cryptography", _) ? "each" : "other";
 +
 +    /// <summary>해시를 묻는 형식. 컬렉션이면 키의 형식이다.</summary>
 +    (string Key, bool IsFixed) KeyOf(Code code, MemberReference member, byte[]? arguments, int constrained, string space, string type, string called)
@@ -3534,10 +3548,10 @@ index 87e81e2..e6f02ed 100644
          compilation.SyntaxTrees.FirstOrDefault(t => t.FilePath == where.Path && where.Span.End <= t.Length) is { } tree
 diff --git a/src/engine/src/FreshCall.cs b/src/engine/src/FreshCall.cs
 new file mode 100644
-index 0000000..5a7cc32
+index 0000000..ce3e09c
 --- /dev/null
 +++ b/src/engine/src/FreshCall.cs
-@@ -0,0 +1,33 @@
+@@ -0,0 +1,36 @@
 +namespace Proofmark;
 +
 +/// <summary>시제품: 켜 둔 프로세스에서 property의 메서드를 한 번 부르는 동안의 약속과 본 것. 한 프로세스는 한 번에 하나만 부른다.</summary>
@@ -3548,6 +3562,9 @@ index 0000000..5a7cc32
 +
 +    /// <summary>이 번호의 사례까지만 돈다. -1이면 끝까지다.</summary>
 +    public int Last { get; private set; } = -1;
++
++    /// <summary>이 번호의 사례부터 돈다. 사례는 저마다의 씨앗에서 만들므로 앞의 것을 돌지 않아도 같은 값이다.</summary>
++    public int First { get; private set; }
 +
 +    /// <summary>실패한 사례의 번호. 없으면 -1이다.</summary>
 +    public int FailedAt { get; private set; } = -1;
@@ -3563,7 +3580,7 @@ index 0000000..5a7cc32
 +    /// <summary>돈 사례의 값들. 가짓수를 셀 때만 있다.</summary>
 +    public List<ulong[]>? Drawn { get; set; }
 +
-+    public void Begin(int last) => (Last, FailedAt, IsRefuted, Cause, Values) = (last, -1, false, null, []);
++    public void Begin(int first, int last) => (First, Last, FailedAt, IsRefuted, Cause, Values) = (first, last, -1, false, null, []);
 +
 +    public PropertyFailedException Stop(int at, Exception cause, bool isRefuted, ulong[] values)
 +    {
@@ -3712,10 +3729,10 @@ index 0000000..824faf3
 +}
 diff --git a/src/engine/src/FreshServe.cs b/src/engine/src/FreshServe.cs
 new file mode 100644
-index 0000000..68ed458
+index 0000000..af743f8
 --- /dev/null
 +++ b/src/engine/src/FreshServe.cs
-@@ -0,0 +1,371 @@
+@@ -0,0 +1,385 @@
 +using System.Diagnostics;
 +using System.Diagnostics.CodeAnalysis;
 +using System.IO.MemoryMappedFiles;
@@ -3788,6 +3805,9 @@ index 0000000..68ed458
 +
 +        public Target? Kept { get; set; }
 +
++        /// <summary>시제품의 견주기(KEPT_APART): 틀린 코드를 정적 필드가 따로인 다른 사본에서 돌릴 때의 것.</summary>
++        public Target? Other { get; set; }
++
 +        [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Prototype."), UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Prototype.")]
 +        public Target Find(Apart context)
 +        {
@@ -3850,6 +3870,11 @@ index 0000000..68ed458
 +        Apart? running = null;
 +        AppContext.SetData(ResultFormat.SwitchKey, (Action<nint>)Join);
 +        var isTidy = Environment.GetEnvironmentVariable("KEPT_TIDY") == "1";
++        // 되풀이의 모양을 어디서 시작하는가: 0 떨어진 사례 하나만, 1 처음부터 그 사례까지, 2 원래 코드는 끝까지. 견주려고 바꾼다.
++        var shape = Environment.GetEnvironmentVariable("KEPT_AGAIN") switch { "upto" => 1, "whole" => 2, _ => 0 };
++        // 원래와 틀린 코드를 사본 둘에서 돌린다. 정적 필드가 갈리면 무엇이 잘못되는지 보려는 것이고, 쓰지 않는다.
++        var isApart = Environment.GetEnvironmentVariable("KEPT_APART") == "1";
++        Dictionary<int, Apart> others = [];
 +        Dictionary<int, (Dictionary<string, byte[]> Images, Apart Context)> versions = [];
 +        Line[] lines = [];
 +        int[] modes = [];
@@ -3990,42 +4015,48 @@ index 0000000..68ed458
 +            state.Write(index * 8, how);
 +        }
 +
-+        // 원래를 끝까지, 틀린 것을 처음 떨어지는 사례까지, 틀린 것을 거기까지 다시, 원래를 거기까지 다시. 사이에 이웃이 없으므로 앞서 남은 .NET의 상태는 두 쪽에 똑같이 주어진다.
++        // 원래를 끝까지, 틀린 것을 처음 떨어지는 사례까지. 그다음에는 떨어진 사례 하나만 두고 틀린 것과 원래의 짝을 되풀이한다: 틀린 것은 같은 사례에서 같은 까닭으로 떨어지고 원래는 통과해야 한다.
++        // 사이에 이웃이 없으므로 앞서 남은 .NET의 상태는 두 쪽에 똑같이 주어진다.
 +        (byte How, short At) Pair(Line line, int mode)
 +        {
-+            bool Right(int last, int phase) => Call(line, line.Share == 2, FreshModes.Original, last, phase);
-+            bool Wrong(int last, int phase) => !Call(line, line.Share == 2, mode, last, phase) && call.IsRefuted;
-+
-+            if (!Right(-1, 0)) return (2, -1);
-+            if (!Wrong(-1, 1)) return (4, -1);
-+            var (at, cause, values) = (call.FailedAt, call.Cause, call.Values);
-+            // 우연이 섞일 수 있으면 짧은 짝을 더 돌린다. 하나마다 거짓으로 맞을 확률이 넷에 하나 아래로 준다.
-+            var isWhole = false;
-+            for (var more = line.Pairs; more > 0; more--)
++            if (!Call(line, line.Share == 2, FreshModes.Original, -1, 0)) return (2, -1);
++            if (Call(line, line.Share == 2, mode, -1, 1) || !call.IsRefuted) return (4, -1);
++            var (at, cause, values, form) = (call.FailedAt, call.Cause, call.Values, shape);
++            for (var n = 0; n < line.Pairs;)
 +            {
-+                if (!Wrong(at, 2) || call.FailedAt != at || call.Cause != cause || !call.Values.AsSpan().SequenceEqual(values)) return (5, (short)at);
-+                if (Right(isWhole ? -1 : at, 3)) continue;
-+                // 본문 뒤에서 사례의 수를 보는 property는 짧게 돌면 통과하지 못한다. 그러면 그때부터 늘 끝까지 돈다. 짝마다 두 번씩 해 보게 하면 우연히 맞을 확률이 넷에 하나를 넘는다.
-+                if (isWhole || !Right(-1, 3)) return (5, (short)at);
-+                isWhole = true;
++                // 짝 안의 차례를 섞는다. 늘 번갈아 돌면, 실행마다 뒤집히는 숨은 상태가 코드를 따라오는 것처럼 보인다.
++                var isRightFirst = System.Numerics.BitOperations.PopCount((uint)n) % 2 == 1;
++                if (One(isRightFirst) && One(!isRightFirst)) { n++; continue; }
++                // 앞의 사례가 만든 것에 기대거나, 본문 뒤에서 사례의 수를 보는 property는 짧게 돌면 다르다. 한 단계씩, 짝 모두를 통틀어 한 번씩만 넓힌다. 짝마다 넓혀 보면 우연히 맞을 확률이 커진다.
++                if (form == 2) return (5, (short)at);
++                form++;
 +            }
 +
 +            return (3, (short)at);
++
++            bool One(bool isRight)
++            {
++                var first = form == 0 ? Math.Max(at, 0) : 0;
++                return isRight ? Call(line, line.Share == 2, FreshModes.Original, form == 2 ? -1 : at, 3, first)
++                    : !Call(line, line.Share == 2, mode, at, 2, first) && call.IsRefuted && call.FailedAt == at && call.Cause == cause && call.Values.AsSpan().SequenceEqual(values);
++            }
 +        }
 +
-+        bool Call(Line line, bool isFresh, int mode, int last, int phase)
++        bool Call(Line line, bool isFresh, int mode, int last, int phase, int first = 0)
 +        {
 +            var (from, joined) = (Stopwatch.GetTimestamp(), places.Count);
 +            calls++;
 +            try
 +            {
 +                Target target;
-+                if (!isFresh && line.Kept is { } known) target = known;
++                var isOther = isApart && mode != FreshModes.Original;
++                if (!isFresh && (isOther ? line.Other : line.Kept) is { } known) target = known;
 +                else
 +                {
-+                    running = isFresh ? new(versions[line.Version].Images, null, null) : versions[line.Version].Context;
++                    running = isFresh ? new(versions[line.Version].Images, null, null) : !isOther ? versions[line.Version].Context : others.TryGetValue(line.Version, out var other) ? other : others[line.Version] = new(versions[line.Version].Images, null, null);
 +                    target = line.Find(running);
-+                    if (!isFresh) line.Kept = target;
++                    if (!isFresh && isOther) line.Other = target;
++                    else if (!isFresh) line.Kept = target;
 +                    spent[5] += Stopwatch.GetTimestamp() - from;
 +                }
 +
@@ -4038,7 +4069,7 @@ index 0000000..68ed458
 +                    spent[4] += Stopwatch.GetTimestamp() - began;
 +                }
 +
-+                call.Begin(last);
++                call.Begin(first, last);
 +                ExecutionContext.Restore(running.Home!);
 +                target.Run();
 +                return true;
@@ -4088,19 +4119,20 @@ index 0000000..68ed458
 +    }
 +}
 diff --git a/src/engine/src/Prop.cs b/src/engine/src/Prop.cs
-index 5ffee4f..e44da80 100644
+index 5ffee4f..777470a 100644
 --- a/src/engine/src/Prop.cs
 +++ b/src/engine/src/Prop.cs
-@@ -389,7 +389,7 @@ internal sealed class PropertyRun
+@@ -389,7 +389,8 @@ internal sealed class PropertyRun
          }
          else
          {
 -            if (passed >= examples || attempts >= maxAttempts)
++            if (attempts == 0 && FreshRun.Now is { First: > 0 and var only }) attempts = only;
 +            if (passed >= examples || attempts >= maxAttempts || (FreshRun.Now is { Last: >= 0 and var last } && attempts > last))
              {
                  drawer = null!;
                  return false;
-@@ -401,9 +401,10 @@ internal sealed class PropertyRun
+@@ -401,9 +402,10 @@ internal sealed class PropertyRun
              source = ChoiceSource.Random(caseSeed);
          }
  
@@ -4113,7 +4145,7 @@ index 5ffee4f..e44da80 100644
          return true;
      }
  
-@@ -432,6 +433,8 @@ internal sealed class PropertyRun
+@@ -432,6 +434,8 @@ internal sealed class PropertyRun
              return null;
          }
  
@@ -4122,7 +4154,7 @@ index 5ffee4f..e44da80 100644
          switch (error)
          {
              case null:
-@@ -462,7 +465,7 @@ internal sealed class PropertyRun
+@@ -462,7 +466,7 @@ internal sealed class PropertyRun
          failureType = cause.GetType();
          failureFromGenerator = FromGenerator(cause);
          first = best = Current(cause);
@@ -4131,7 +4163,7 @@ index 5ffee4f..e44da80 100644
      }
  
      /// <summary>
-@@ -589,6 +592,7 @@ internal sealed class PropertyRun
+@@ -589,6 +593,7 @@ internal sealed class PropertyRun
              .Append(CultureInfo.InvariantCulture, $"Replay: dotnet test -e {ReplayTokens.Variable}={token}").Append('\n');
  
          var failure = new PropertyFailedException(PropertyId, Seed, caseNumber, message.ToString(), failed.Cause, token);

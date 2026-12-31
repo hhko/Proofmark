@@ -11,7 +11,7 @@ if sys.argv[1] == 'unpack':
 to = pathlib.Path(sys.argv[1]); to.mkdir(parents=True, exist_ok=True)
 files = [F / n for n in ('apps.py', 'run.py', 'chain.py', 'engine.sh', 'trial.sh', 'Directory.Build.props', 'Directory.Build.targets', 'Directory.Packages.props', '.editorconfig')]
 files += [*(F / 'driver').glob('*.cs'), F / 'driver/driver.csproj', F / 'hook/Hook.cs', F / 'hook/hook.csproj', *(F / 'orders').glob('*.cs'), F / 'orders/orders.csproj', F / 'libraries/Program.cs', F / 'libraries/libraries.csproj']
-files += [F / 'client' / n for n in ('Directory.Build.props', 'Directory.Build.targets', 'Directory.Packages.props', 'Command/Program.cs', 'Command/project.xml', 'Nothing/Program.cs', 'Nothing/project.xml', 'Shim/project.xml', 'Installed/Program.cs', 'Installed/project.xml')]
+files += [F / 'client' / n for n in ('Directory.Build.props', 'Directory.Build.targets', 'Directory.Packages.props', 'Command/Program.cs', 'Command/project.xml', 'Nothing/Program.cs', 'Nothing/project.xml', 'Shim/project.xml', 'Installed/Program.cs', 'Installed/project.xml', 'Calls/Program.cs', 'Calls/project.xml')]
 files += [*sorted((F / 'server').glob('*.cs')), F / 'server/server.csproj', *sorted((F / 'server/edit').glob('*.cs'))]
 for a in APPS: files += [f for f in (F / 'apps' / a).rglob('*') if f.suffix in ('.cs', '.csproj') and not {'bin', 'obj'} & set(f.relative_to(F).parts)]
 (to / 'bundle.txt').write_text(''.join(f'\n=====FILE {f.relative_to(F).as_posix()}\n{f.read_text(encoding="utf-8")}' for f in files), encoding='utf-8', newline='\n')

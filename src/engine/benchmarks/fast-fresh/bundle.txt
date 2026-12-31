@@ -233,6 +233,18 @@ app('chance', CHANCE, P.replace('using Proofmark;', 'using Proofmark; using Syst
     # 스레드마다의 값은 되돌릴 수 없어 새 프로세스로 간다. 다른 property까지 보내지 않게 형식을 나눈다.
     + 'static class Apart { [ThreadStatic] static int? own; public static int Own() => own ??= Random.Shared.Next(0, 2); }\n')
 
+# ---- 한 번 부르는 데 1초쯤 걸리는(사례 100개, 하나에 10ms) property에 부를 때마다 달라지는 값이 든 것. 떨어지는 사례가 처음인 것과 여기저기인 것. 되풀이의 모양마다 얼마나 걸리는지 잰다.
+COSTLY = '''namespace Arith;
+public static class Calc
+{
+    static int Spin(int a) { var h = (uint)a; for (var i = 0; i < 1_500_000; i++) { h ^= h << 13; h ^= h >> 17; h ^= h << 5; } return (int)(h >> 1) | 1; }
+    public static int Always(int a) => Spin(a);
+    public static int Rare(int a) => Spin(a) is var h && a % 25 == 0 ? h : 0;
+}
+'''
+def costly(i, check): return m(i, 'var id = Guid.NewGuid(); Prop.Check(d => { var a = d.Draw(Gen.Int(1, 100)); ' + check + ' Assert.AreNotEqual(Guid.Empty, id); });')
+app('costly', COSTLY, P + costly('Right.Always', 'Assert.AreNotEqual(0, Calc.Always(a));') + ''.join(costly('Right.Rare' + n, 'Assert.AreEqual(a % 25 == 0, Calc.Rare(a) != 0);') for n in 'ABCD') + '}\n')
+
 =====FILE run.py
 """python run.py <build|times|verdicts|micro|distinct|compare|repick|closed|kinds|orders|steps:단계,…> <앱>…   앱마다 빌드하거나 드라이버를 돌린다. 환경 변수(KEPT_COUNT, KEPT_ENV, TIMES)는 그대로 넘어간다."""
 import os, pathlib, re, subprocess, sys
@@ -259,7 +271,7 @@ if what == 'build':
         if made.returncode: failed = 1; print('실패', project.relative_to(F).as_posix(), '\n', '\n'.join(sorted({re.sub(r'\S*[\\/](\S+\.cs)', r'\1', l)[:260] for l in text.splitlines() if 'error' in l})[:5]), flush=True)
     print('built', len(wanted), 'failed' if failed else ''); sys.exit(failed)
 if what == 'orders':  # 새 프로세스마다 해시와 늘어서는 차례가 같은지 본다.
-    many = int(os.environ.get('TIMES', '100')); told = {}
+    many = int(os.environ.get('TIMES', '100')); told = {}; saved = os.environ.get('RULES_OUT')
     for i in range(many):
         for line in subprocess.run(['dotnet', str(F / 'orders/bin/Debug/net11.0/orders.dll'), str(i * 3)], capture_output=True, stdin=subprocess.DEVNULL, check=True).stdout.decode('utf-8').splitlines():
             name, key, count, moved, digest = line.split('\t'); told.setdefault(name, {}).setdefault(key, {}).setdefault(int(count), []).append((moved, digest))
@@ -274,6 +286,9 @@ if what == 'orders':  # 새 프로세스마다 해시와 늘어서는 차례가 
         def ways(some): return ' '.join(f"{n}:{len(set(d for _, d in all))}{'m' if any(m == 'moved' for m, _ in all) else ''}" for n, all in sorted(some.items()))
         assert all(len(v) == many for some in keys.values() for v in some.values()), name
         same = [k for k, some in keys.items() if all(len(set(v)) == 1 for v in some.values())]
+        if saved:
+            with open(pathlib.Path(saved) / 'orders.tsv', 'a', encoding='utf-8', newline='\n') as f:
+                for k, some in keys.items(): f.write(f"{name}\t{k}\t{'same' if k in same else 'differs'}\t{ways(some)}\n")
         print(f"{name} | the same in all: {'; '.join(k + (' (m)' if any(m == 'moved' for v in keys[k].values() for m, _ in v) else '') for k in same) or 'none'} | differs: {'; '.join(k + ' ' + ways(keys[k]) for k in keys if k not in same) or 'none'}")
     sys.exit()
 if what == 'sweep':  # .NET이 내놓은 형식마다, IL이 해시가 정해졌다고 한 것이 정말 새 프로세스마다 같은가
@@ -284,9 +299,14 @@ if what == 'sweep':  # .NET이 내놓은 형식마다, IL이 해시가 정해졌
             kind, name, why, hashes = line.split('\t'); ways.setdefault((kind, name), set()).add(hashes); told[kind, name] = why
         last = ran[-1]
     print(f'## {many} new processes, {sys.platform}: {last}')
+    if os.environ.get('RULES_OUT'):
+        with open(pathlib.Path(os.environ['RULES_OUT']) / 'hashes.tsv', 'w', encoding='utf-8', newline='\n') as f:
+            f.write('kind\ttype\tthe IL of GetHashCode\tasked in new processes\n')
+            for (kind, name), why in sorted(told.items()): f.write(f"{kind}\t{name}\t{why}\t{'-' if ways[kind, name] == {''} else 'same' if len(ways[kind, name]) == 1 else 'differs'}\n")
     for kind in ('enum', 'struct', 'class'):
         of = [n for n in told if n[0] == kind]; sure = [n for n in of if told[n] == 'fixed']
         print(f"{kind}: {len(of)} types, {len(sure)} fixed by the IL" + ('' if kind == 'class' else f"; asked {len(sure)}, differed between processes: {'; '.join(n[1] for n in sure if len(ways[n]) > 1) or 'none'}; of the other {len(of) - len(sure)}, {sum(len(ways[n]) > 1 for n in of if n not in sure)} differed"))
+    print('fixed classes, asked for a value with nothing in it:', '; '.join(f"{n[1]}{' DIFFERS' if len(ways[n]) > 1 else ''}" for n in told if n[0] == 'class' and told[n] == 'fixed'))
     print('fixed structs and classes under System, System.Text, System.Numerics:', ' '.join(n[1] for n in told if told[n] == 'fixed' and n[0] != 'enum' and re.match(r'System\.[^.]+$|System\.(Text|Numerics|Net)\.[^.]+$', n[1])))
     print('not fixed but the same in all:', '; '.join(f'{n[1]} ({told[n]})' for n in told if told[n] != 'fixed' and n[0] != 'class' and len(ways[n]) == 1)[:6000])
     sys.exit()
@@ -468,7 +488,8 @@ case "$2" in
   joined) apps="N10 BIG p10 p200";;
   hashes) apps="orders";;
   libraries) apps="libraries";;
-  chance) apps="chance N10 BIG";;
+  chance|again) apps="chance costly N10 BIG";;
+  rules) apps="orders libraries";;
   kinds) apps="orders mstest xunit nunit tunit N10 BIG example clocks p10 p200 pweak time effects shapes state leaks seeds weak10 unseen";;
   pick) apps="N10 p200 BIG mstest xunit nunit tunit shapes state leaks";;
   often-*) apps="seeds";;
@@ -491,7 +512,7 @@ client() {
 # 견줄 바탕인 main의 명령(b122887)을, 그것을 재려고 만든 도구로 같은 작업 안에서 잰다. 커밋을 꺼내므로 온 기록이 필요하다.
 speed="$RUNNER_TEMP/speed"; main="$RUNNER_TEMP/main"
 base() {
-  git fetch -q --unshallow --tags origin '+refs/heads/*:refs/remotes/origin/*' && git worktree add -q --detach "$speed" 1a732fd && git worktree add -q --detach "$main" b122887e9c3a6168705b7207c567bf6acf26f68d && mkdir -p "$RUNNER_TEMP/work"
+  git fetch -q --unshallow --tags origin '+refs/heads/*:refs/remotes/origin/*' && git worktree add -q --detach "$speed" de169fc && git worktree add -q --detach "$main" b122887e9c3a6168705b7207c567bf6acf26f68d && mkdir -p "$RUNNER_TEMP/work"
 }
 main() {
   echo "=== the command of main, $1"
@@ -510,6 +531,20 @@ against() {
   echo "=== installed: $*"
   fast="$GITHUB_WORKSPACE"; [ -n "$x" ] && fast=$(cygpath -m "$fast")
   (cd "$speed" && dotnet run --project src/collab/benchmarks/speed -c Release -- run --command main="$main" --command fast="$fast" --calls installed --apps "$1" --situations "$2" --rounds "$3" --work "$RUNNER_TEMP/work") || echo "exit $?"
+}
+# 켜는 시간을 나눈다: 아무 일도 하지 않는 기계어 파일, 운영체제의 작은 프로그램, 우리 명령의 --version, 켜 둔 프로그램에 묻고 답을 다 쓸 때까지. 한 회 안에서 번갈아 부른다.
+calls() {
+  cd client && for p in Nothing Calls; do cp $p/project.xml $p/$p.csproj; done && dotnet publish Nothing -c Release -r $rid -o out/nothing -v q && dotnet build Calls -c Release -o out/calls -v q || return 1
+  cd .. && here="$PWD"; [ -n "$x" ] && here=$(cygpath -m "$here")
+  export KEPT_PROGRAM="$GITHUB_WORKSPACE/src/collab/src/kept/Proofmark.Cli.Tests.dll"; [ -n "$x" ] && KEPT_PROGRAM=$(cygpath -m "$KEPT_PROGRAM")
+  ours="$here/client/out/installed/proofmark$x"; small=/usr/bin/true; [ -n "$x" ] && small=C:/Windows/System32/hostname.exe
+  for app in p10 p200; do
+    dotnet restore apps/$app/tests/Probe.Tests -v q; at="$here/apps/$app/tests/Probe.Tests"
+    (cd "$at" && "$ours" test --times | tail -3)
+    echo "=== calls: $app"
+    dotnet client/out/calls/Calls.dll 200 20 "nothing=$at|$here/client/out/nothing/Nothing$x|" "two letters=$at|$here/client/out/nothing/Nothing$x|say" "a small program of the system=$at|$small|" "ours, only its version=$at|$ours|--version" "ours, test again=$at|$ours|test"
+    (cd "$at" && for i in 1 2 3; do "$ours" test --times 2>&1 > /dev/null; done; "$ours" stop)
+  done
 }
 tests=../../../collab/tests/Proofmark.Cli.Tests
 if [ "$1" = build ]; then
@@ -548,14 +583,35 @@ case "$2" in
     go KEPT_COUNT=2,4 TIMES=200 "joined p10 p200 N10 BIG"
     main after;;
   installed)
-    against p10,p200 start,again 5
+    against p10,p200 start,again,edit,edit-test 15
+    against p10,p200 first 2
     against weak again 2
-    against p10,p200 edit,edit-test 5;;
+    calls;;
   kinds)
     # 돌리지 않고 센다. 해시와 늘어서는 차례는 새 프로세스 100개에서 견준다.
     go A=1 "kinds ${apps#orders }"
     go TIMES=100 "orders"
     go A=1 "seeds";;
+  rules)
+    # 규칙과 시험을 쓰는 데 넘길 자료: 늘어서는 차례, 형식마다의 해시, 허락한 멤버 모두. 기록에 파일째 적는다.
+    export RULES_OUT="$PWD/rules-out"; [ -n "$x" ] && RULES_OUT=$(cygpath -m "$RULES_OUT"); mkdir -p "$RULES_OUT"
+    go TIMES=100 "orders"
+    go TIMES=100 "sweep"
+    go A=1 "seeds"
+    go A=1 "libraries"
+    dotnet --list-runtimes; $python -c "import platform; print(platform.platform())"
+    for file in orders hashes members; do echo "@@FILE $file.tsv"; cat "$RULES_OUT/$file.tsv"; echo "@@END"; done;;
+  again)
+    # 떨어진 사례 하나만 되풀이할 때, 부를 때마다 달라지는 값에 기대는 약한 property가 거짓으로 증명되는 수
+    go TIMES=100000 PAIRS=1,2,4,8,20 "chance chance"
+    # 한 번만 정하고 되돌리지 않는 값(new Random으로 채운 읽기 전용 정적 값): 정적 필드가 두 코드에 하나일 때와 따로일 때. 새 프로세스마다 값이 다르다.
+    go STARTS=60 TIMES=20 PAIRS=20 "chance chance"
+    go KEPT_APART=1 STARTS=60 TIMES=20 PAIRS=20 "chance chance"
+    # 한 번 부르는 데 1초쯤 걸리는 property. 되풀이의 모양마다
+    for one in only upto whole; do go KEPT_AGAIN=$one KEPT_PAIRS=20 KEPT_LONGEST=900000 KEPT_COUNT=1 TIMES=1 "each costly"; done
+    go KEPT_AGAIN=only KEPT_PAIRS=1 KEPT_LONGEST=900000 KEPT_COUNT=1 TIMES=1 "each costly"
+    # 모두에게 쓰면
+    for one in "only 1" "only 20" "upto 20" "upto 20" "only 20" "only 1"; do set -- $one; go KEPT_AGAIN=$1 KEPT_CHANCY=all KEPT_PAIRS=$2 KEPT_COUNT=1 TIMES=100 "times N10 BIG"; done;;
   # 값의 해시가 프로세스마다 다른 형식을 GetHashCode의 IL로 가린 것이, 새 프로세스 100개에서 정말 물어본 것과 맞는가.
   hashes) go TIMES=100 "sweep";;
   libraries) go A=1 "libraries";;
@@ -1208,9 +1264,21 @@ internal static class Chances
     public static void Count(string[] part, string hook)
     {
         var times = int.Parse(Environment.GetEnvironmentVariable("TIMES") ?? "1000", CultureInfo.InvariantCulture);
+        // 프로세스마다 하나로 정해지는 값은 한 프로세스에서 아무리 되풀이해도 같다. STARTS만큼 새로 띄워 본다.
+        var starts = int.Parse(Environment.GetEnvironmentVariable("STARTS") ?? "1", CultureInfo.InvariantCulture);
         foreach (var pairs in (Environment.GetEnvironmentVariable("PAIRS") ?? "1,2,4,8,20").Split(',').Select(static p => int.Parse(p, CultureInfo.InvariantCulture)))
         {
             Kept.Pairs = pairs;
+            SortedDictionary<string, int> proven = new(StringComparer.Ordinal);
+            Dictionary<string, List<float>> took = [with(StringComparer.Ordinal)];
+            var clock = Stopwatch.StartNew();
+            for (var start = 1; start < starts; start++)
+            {
+                using var one = new Kept(Path.GetFullPath(part[0]), part[1], part[2].Split(','), hook, Directory.CreateTempSubdirectory("kept-").FullName, 1);
+                one.Judge(false);
+                Again(one);
+            }
+
             var work = Directory.CreateTempSubdirectory("kept-").FullName;
             using var kept = new Kept(Path.GetFullPath(part[0]), part[1], part[2].Split(','), hook, work, 1);
             kept.Judge(false);
@@ -1220,27 +1288,30 @@ internal static class Chances
             // 데운다
             for (var i = 0; i < 100; i++) kept.Rerun();
             Thread.Sleep(300);
-            SortedDictionary<string, int> proven = new(StringComparer.Ordinal);
-            Dictionary<string, List<float>> took = kept.Chosen.ToDictionary(static c => c.Id!, static _ => new List<float>(), StringComparer.Ordinal);
-            var clock = Stopwatch.StartNew();
-            for (var i = 0; i < times; i++)
-            {
-                kept.Rerun();
-                foreach (var (id, answer) in kept.Answers)
-                {
-                    // 짝을 끝까지 돈 것의 시간만 본다. 우연이 틀리게 나오면 거기서 멈춘다.
-                    if (answer.How != 3) continue;
-                    proven[id] = proven.GetValueOrDefault(id) + 1;
-                    took[id].Add(answer.Ms);
-                }
-            }
+            if (starts == 1) clock.Restart();
+            Again(kept);
 
             var weak = kept.Chosen.Count(static c => IsWeak(c.Id!));
             var falsely = proven.Where(static p => IsWeak(p.Key)).ToList();
-            var lost = kept.Chosen.Where(static c => !IsWeak(c.Id!)).Select(c => (Id: c.Id!, Lost: times - proven.GetValueOrDefault(c.Id!))).Where(static l => l.Lost > 0).ToList();
-            Console.WriteLine($"## {part[3]}, {pairs} pairs: {times} judgements of {weak} weak properties ({(long)times * weak} verdicts) in {clock.Elapsed.TotalSeconds:F0}s: {falsely.Sum(static f => f.Value)} proven falsely{(falsely.Count == 0 ? "" : ": " + string.Join(' ', falsely.Select(static f => $"{f.Key}={f.Value}")))}");
+            var lost = kept.Chosen.Where(static c => !IsWeak(c.Id!)).Select(c => (Id: c.Id!, Lost: (times * starts) - proven.GetValueOrDefault(c.Id!))).Where(static l => l.Lost > 0).ToList();
+            Console.WriteLine($"## {part[3]}, {pairs} pairs: {times} judgements in {starts} processes of {weak} weak properties ({(long)times * starts * weak} verdicts) in {clock.Elapsed.TotalSeconds:F0}s: {falsely.Sum(static f => f.Value)} proven falsely{(falsely.Count == 0 ? "" : ": " + string.Join(' ', falsely.Select(static f => $"{f.Key}={f.Value}")))}");
             Console.WriteLine($"   right ones not proven: {(lost.Count == 0 ? "none" : string.Join(' ', lost.Select(static l => $"{l.Id}={l.Lost}")))}; starts {kept.Starts}");
             Console.WriteLine($"   median us of a right one: {string.Join(", ", took.Where(static t => !IsWeak(t.Key) && t.Value.Count > 0).Select(static t => $"{t.Key} {t.Value.Order().ElementAt(t.Value.Count / 2) * 1000:F0}"))}");
+
+            void Again(Kept one)
+            {
+                for (var i = 0; i < times; i++)
+                {
+                    one.Rerun();
+                    foreach (var (id, answer) in one.Answers)
+                    {
+                        // 짝을 끝까지 돈 것의 시간만 본다. 우연이 틀리게 나오면 거기서 멈춘다.
+                        if (answer.How != 3) continue;
+                        proven[id] = proven.GetValueOrDefault(id) + 1;
+                        (took.TryGetValue(id, out var some) ? some : took[id] = []).Add(answer.Ms);
+                    }
+                }
+            }
         }
 
         static bool IsWeak(string id) => id.Contains("Weak", StringComparison.Ordinal);
@@ -2068,7 +2139,7 @@ internal static class Program
     static void Main(string[] args)
     {
         if (OperatingSystem.IsWindows()) SetErrorMode(0x8007); // 죽는 프로세스가 창을 띄우지 않는다. 자식이 물려받는다.
-        if (args[0] is "times" or "verdicts" or "micro" or "distinct" or "compare" or "chain") { KeptProgram.Run(args); return; }
+        if (args[0] is "times" or "verdicts" or "micro" or "distinct" or "compare" or "chain" or "each") { KeptProgram.Run(args); return; }
         // serve <hook> <앱>  |  joined <명령의 파일> <hook> <앱>…
         if (args[0] == "serve") { Serve.Run(args[1], args[2], int.Parse(Environment.GetEnvironmentVariable("KEPT_COUNT") ?? "1", System.Globalization.CultureInfo.InvariantCulture)); return; }
         if (args[0] == "joined")
@@ -2646,7 +2717,7 @@ internal sealed class Kept : IDisposable
                 // 다른 일꾼이 같은 줄에 있을 수는 없다. 이 일꾼이 붙잡은 줄은 다른 일꾼들이 끝난 뒤에도 도는 중인 것이다.
                 var running = Running(Chosen.Count);
                 if (running != last) (last, since) = (running, Stopwatch.StartNew());
-                else if (since.ElapsedMilliseconds > 4000 || workers[w].Process.HasExited)
+                else if (since.ElapsedMilliseconds > Longest || workers[w].Process.HasExited)
                 {
                     // 끝나지 않거나 죽었다. 그 property는 새 프로세스로 보낼 것으로 적고, 다시 띄워 나머지를 잇는다.
                     workers[w].Kill();
@@ -2952,7 +3023,10 @@ internal sealed class Kept : IDisposable
     }
 
     /// <summary>우연이 섞일 수 있는 property에서 틀린 것과 원래를 번갈아 되풀이하는 횟수. 재려고 바꾼다.</summary>
-    public static int Pairs { get; set; } = int.Parse(Environment.GetEnvironmentVariable("KEPT_PAIRS") ?? "8", CultureInfo.InvariantCulture);
+    public static int Pairs { get; set; } = int.Parse(Environment.GetEnvironmentVariable("KEPT_PAIRS") ?? "20", CultureInfo.InvariantCulture);
+
+    /// <summary>property 하나를 이만큼(ms) 기다리고 끝나지 않으면 끊는다. 오래 걸리는 것을 재려고 바꾼다.</summary>
+    static readonly int Longest = int.Parse(Environment.GetEnvironmentVariable("KEPT_LONGEST") ?? "4000", CultureInfo.InvariantCulture);
 
     /// <summary>모두를 우연이 섞일 수 있는 것처럼 되풀이한다. 되풀이의 시간을 재려는 것이다.</summary>
     static readonly bool IsAllChancy = Environment.GetEnvironmentVariable("KEPT_CHANCY") == "all";
@@ -3073,9 +3147,10 @@ internal static class Kinds
         }
 
         if (Directory.Exists(work)) Directory.Delete(work, recursive: true);
-
-        static bool IsHash(string stir) => stir.EndsWith(".GetHashCode", StringComparison.Ordinal) || stir.StartsWith("System.HashCode.", StringComparison.Ordinal) || stir.StartsWith("System.Collections.", StringComparison.Ordinal) || stir.Contains("ConditionalWeakTable", StringComparison.Ordinal);
     }
+
+    /// <summary>해시와 해시의 차례에 닿는 것인가.</summary>
+    static bool IsHash(string stir) => stir.EndsWith(".GetHashCode", StringComparison.Ordinal) || stir.StartsWith("System.HashCode.", StringComparison.Ordinal) || stir.StartsWith("System.Collections.", StringComparison.Ordinal) || stir.Contains("ConditionalWeakTable", StringComparison.Ordinal);
 
     /// <summary>모든 앱을 센 뒤의 합과, 맞는 property를 잃는 까닭을 많은 차례로.</summary>
     public static void Sum()
@@ -3089,6 +3164,8 @@ internal static class Kinds
     {
         List<(string, List<ClosedCode.Varying>)> every = [];
         var (methods, closed, texts, listed, lostByText) = (0, 0, 0, 0, 0);
+        // 켜 둔 프로세스에서 돌릴 수 없어 새 프로세스로 보내는 것: .NET의 상태를 바꾸는 것과, 다시 시작할 수 없는 정적 값이 있는 것. 뒤집은 규칙이 고르지 않는 것은 빼고 센다.
+        List<(string Name, List<string> Why)> aside = [], stuck = [];
         foreach (var name in names)
         {
             if (!File.Exists(Path.Combine(folder, name + ".dll"))) { Console.WriteLine($"## {name}: NOT FOUND"); continue; }
@@ -3102,11 +3179,20 @@ internal static class Kinds
             (methods, closed) = (methods + all, closed + fit.Count);
             (texts, listed, lostByText) = (texts + fit.Count(static f => f.Text.Members.Count > 0), listed + fit.Count(static f => f.Text.Members.Count > 0 && f.Text.IsListed), lostByText + fit.Count(static f => f.Why.Exists(IsTable)));
             every.AddRange(fit.Select(f => (name + ":" + f.Name, f.Why)));
+            var left = fit.Where(static f => !f.Why.Exists(Rules[3].IsGone)).ToList();
+            var (stirring, held) = (left.Where(static f => f.Stirs.Exists(static s => !IsHash(s))).ToList(), left.Where(static f => !f.Stirs.Exists(static s => !IsHash(s)) && f.Not.Count > 0).ToList());
+            aside.AddRange(stirring.Select(f => (name + ":" + f.Name, f.Stirs.Where(static s => !IsHash(s)).ToList())));
+            stuck.AddRange(held.Select(f => (name + ":" + f.Name, f.Not.Distinct().ToList())));
+            Console.WriteLine($"   to new processes {stirring.Count + held.Count} of {left.Count}: for a state of .NET {stirring.Count}, for a static that cannot be reset {held.Count}");
         }
 
         Console.WriteLine($"## all: {methods} public methods, {closed} that a property could be chosen for; {string.Join("; ", Rules.Select(r => $"{r.Name} {every.Count(f => f.Item2.Exists(r.IsGone.Invoke))} lost"))}");
         Console.WriteLine($"   Dictionary or HashSet with text as the key: reached by {texts}, {texts - listed} of them only put in and look up, {listed} may list it; lost because of it: {lostByText}");
         Rank(every.Where(static e => e.Item2.Exists(static v => IsStrict(v))).ToList());
+        Console.WriteLine($"## all: to new processes {aside.Count + stuck.Count} of {every.Count(static e => !e.Item2.Exists(Rules[3].IsGone))} that the rule 'finds' still chooses: for a state of .NET {aside.Count}, for a static that cannot be reset {stuck.Count}");
+        foreach (var some in (List<(string Name, List<string> Why)>[])[aside, stuck])
+            foreach (var one in some.SelectMany(static s => s.Why.Select(w => (Why: w, s.Name))).GroupBy(static w => w.Why).OrderByDescending(static g => g.Count()).ThenBy(static g => g.Key, StringComparer.Ordinal).Take(10))
+                Console.WriteLine($"      {one.Count(),5} {one.Key} ({string.Join(", ", one.Select(static o => o.Name).Distinct().Take(2))})");
     }
 
     static void Rank(List<(string Name, List<ClosedCode.Varying> Why)> some)
@@ -3302,6 +3388,18 @@ internal static class KeptProgram
                     continue;
                 }
 
+                if (what == "each")
+                {
+                    // 오래 걸리는 앱: 데우지 않고 몇 번만 판정해, property마다의 시간을 적는다.
+                    for (var i = 1; i <= At("TIMES", 3); i++)
+                    {
+                        One("again " + i, false);
+                        foreach (var (id, answer) in kept.Answers.OrderBy(static a => a.Key, StringComparer.Ordinal)) Console.WriteLine($"      {id}: {(answer.How == 3 ? "proven" : "NOT PROVEN, " + answer.How)}, {answer.Code}, fails at case {answer.At}, {answer.Ms:F0} ms");
+                    }
+
+                    continue;
+                }
+
                 if (what == "verdicts") { Verdicts(kept); continue; }
                 if (what == "compare") { Compare(kept, part, hook); continue; }
                 if (what == "chain") { Chain(kept, part, hook, user); continue; }
@@ -3324,6 +3422,7 @@ internal static class KeptProgram
 
                 foreach (var process in kept.Processes) process.Refresh();
                 Console.WriteLine($"   memory {string.Join(' ', kept.Processes.Select(static p => p.WorkingSet64 >> 20))} MB; starts {kept.Starts}; slow {string.Join(' ', kept.Slow)}");
+                Console.WriteLine($"   the failing case, how many properties: {string.Join(", ", kept.Answers.Values.Where(static a => a.How == 3).GroupBy(static a => a.At).OrderBy(static g => g.Key).Select(static g => $"{g.Key} x{g.Count()}"))}");
                 Console.WriteLine($"   slowest {string.Join(", ", kept.Answers.OrderByDescending(static e => e.Value.Ms).Take(5).Select(static e => $"{e.Key} {e.Value.Ms:F2}ms"))}");
 
                 void One(string name, bool isRemade)
@@ -4070,6 +4169,8 @@ internal static class Seeds
 
         var plain = allowed.Where(static a => a.Kind == PropertyReach.None).ToList();
         Console.WriteLine($"## {members.Count} public members of .NET, {allowed.Count} allowed in {allowed.Select(static a => a.Space + "." + a.Outer).Distinct().Count()} types; {allowed.Count - plain.Count} already counted as time, chance, or shared ({clock.ElapsedMilliseconds}ms)");
+        // 멤버마다, 지금의 규칙이 세지 않았는데 IL에서 닿는 것
+        Dictionary<string, string> reached = [with(StringComparer.Ordinal)];
         // 정적 생성자가 난수로 정한 정적 필드. 이것을 읽는 메서드에 닿지 않으면 난수가 답에 드러날 길이 없다.
         var born = pure.Born.Where(b => pure.From(b.Value, static key => IsCut(key)).Path.Keys.Any(static key => SourceOf(key) == "random")).Select(static b => b.Key).ToHashSet(StringComparer.Ordinal);
         foreach (var where in (string[])["System.Collections", ""])
@@ -4081,8 +4182,13 @@ internal static class Seeds
                 SortedDictionary<string, (int Count, List<string> Path)> found = new(StringComparer.Ordinal);
                 if (Look([.. type.Select(static t => t.Key)]).Count == 0) continue;
                 foreach (var one in type)
-                    foreach (var (source, path) in Look([one.Key]))
+                {
+                    var all = Look([one.Key]);
+                    if (all.Count > 0) reached[one.Key] = string.Join(' ', all.Keys.Order(StringComparer.Ordinal));
+                    foreach (var (source, path) in all)
                         found[source] = found.TryGetValue(source, out var before) ? (before.Count + 1, before.Path.Count <= path.Count ? before.Path : path) : (1, path);
+                }
+
                 foreach (var (source, (count, path)) in found) Console.WriteLine($"   {type.Key} | {source} | {count} of {type.Count()} members | {string.Join(" > ", path)}");
                 if (!found.ContainsKey("random")) continue;
                 var reads = type.SelectMany(one => pure.From([one.Key], static key => IsCut(key)).Path.Keys).Distinct().SelectMany(key => pure.ReadIn(key).Where(born.Contains).Select(field => field + " in " + key)).Distinct().Order(StringComparer.Ordinal).ToList();
@@ -4109,6 +4215,10 @@ internal static class Seeds
         }
 
         Console.WriteLine($"## not followed: {string.Join(' ', Cuts)}, messages of exceptions ({clock.Elapsed.TotalSeconds:F0}s)");
+        if (Environment.GetEnvironmentVariable("RULES_OUT") is not { Length: > 0 } folder) return;
+        // 다른 사람이 규칙과 시험을 쓰는 데 쓸 자료: 고르기가 허락한 멤버 모두와, 뒤집은 규칙이 그것을 어떻게 보는가
+        File.WriteAllLines(Path.Combine(folder, "members.tsv"), allowed.Select(a => $"{a.Key}\t{ClosedCode.RuleOf(a.Space, a.Outer, a.Key[(a.Key.IndexOf("::", StringComparison.Ordinal) + 2)..a.Key.LastIndexOf('/')], a.Kind)}\t{a.Kind}\t{reached.GetValueOrDefault(a.Key, "-")}")
+            .Distinct().Order(StringComparer.Ordinal).Prepend("member/parameters\tnew rule\trule of now\treaches in the IL of .NET, not counted by the rule of now"));
     }
 
     static bool IsPublic(MetadataReader r, TypeDefinitionHandle handle)
@@ -4306,11 +4416,15 @@ namespace Orders;
 
 /// <summary>
 /// 값의 해시가 어느 프로세스에서나 같은 형식인가를, 형식의 이름을 적은 표 없이 가린다. GetHashCode의 IL을 부르는 것까지 따라가 네이티브(난수, 객체의 정체), 바뀔 수 있는 정적 값, 무엇을 부르는지 알 수 없는 것(가상 호출, 대리자)에
-/// 하나도 닿지 않으면 정해진 것이다. 모르면 "정해지지 않았다"로 본다. IL을 읽기만 하고 아무것도 돌리지 않는다.
+/// 하나도 닿지 않으면 정해진 것이다. 해시를 만들 때 한 번 셈해 필드에 두고 돌려주는 형식(XName)도 있으므로, 읽은 필드를 채우는 메서드가 정해지지 않은 해시를 묻는지도 본다. 모르면 "정해지지 않았다"로 본다. IL을 읽기만 하고
+/// 아무것도 돌리지 않는다.
 /// </summary>
 internal static class Hashes
 {
     static readonly Dictionary<Type, string?> known = [];
+
+    /// <summary>따라간 메서드를 모두 적는다.</summary>
+    public static bool Trace { get; set; }
 
     /// <summary>형식만 보고 답하는 것. IL이 없거나(네이티브) 가상 호출이라 읽을 수 없으므로 이름으로 적을 수밖에 없다. enum, double, BigInteger의 해시가 이것을 부른다.</summary>
     static readonly HashSet<string> settled = ["MethodTable.GetPrimitiveCorElementType", "Type.get_IsValueType"];
@@ -4329,7 +4443,56 @@ internal static class Hashes
         if (type.IsArray || type.IsPointer || type.IsByRef || type.IsFunctionPointer) return "the identity of an array or a pointer";
         if (type.IsInterface || type.IsAbstract) return "an abstract type, so the real one is not known";
         if (type.GetMethod("GetHashCode", BindingFlags.Public | BindingFlags.Instance, Type.EmptyTypes) is not { } method) return "no GetHashCode";
-        return Walk(method, []);
+        var outer = fields;
+        fields = [];
+        var why = Walk(method, []) ?? fields.Select(KeptIn).FirstOrDefault(static no => no is not null);
+        fields = outer;
+        return why;
+    }
+
+    /// <summary>지금 보는 형식의 해시가 읽는 인스턴스 필드들.</summary>
+    static HashSet<FieldInfo> fields = [];
+
+    /// <summary>이 필드를 채우는 메서드가 정해지지 않은 해시를 물으면 그 까닭. 그 메서드와, 거기서 부르는 같은 형식의 메서드만 본다. 사용자의 형식이면 만드는 코드를 고르기가 어차피 따라간다.</summary>
+    static string? KeptIn(FieldInfo field)
+    {
+        const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+        var owner = field.DeclaringType!;
+        foreach (var writer in owner.GetConstructors(all).Concat<MethodBase>(owner.GetMethods(all)).Where(m => Calls(m).Any(c => c.Code == OpCodes.Stfld && c.To is FieldInfo to && to.MetadataToken == field.MetadataToken && to.Module == field.Module)))
+        {
+            HashSet<MethodBase> met = [writer];
+            Stack<MethodBase> left = new(met);
+            while (left.TryPop(out var at))
+                foreach (var (code, to, constrained) in Calls(at))
+                {
+                    if (to is not MethodBase called || code == OpCodes.Ldftn || code == OpCodes.Ldvirtftn) continue;
+                    if ((called.DeclaringType == typeof(HashCode) ? "HashCode" : called.Name == "GetHashCode" ? OfCall(code, called, constrained, at, []) : null) is { } why) return $"{owner.Name}.{field.Name} keeps a hash that {Say(at)} made: {why}";
+                    if (called.DeclaringType == owner && met.Add(called)) left.Push(called);
+                }
+        }
+
+        return null;
+    }
+
+    static readonly Dictionary<MethodBase, List<(OpCode Code, MemberInfo To, Type? Constrained)>> calls = [];
+
+    /// <summary>본문이 가리키는 메서드와 필드 모두.</summary>
+    static List<(OpCode Code, MemberInfo To, Type? Constrained)> Calls(MethodBase method)
+    {
+        if (calls.TryGetValue(method, out var before)) return before;
+        List<(OpCode, MemberInfo, Type?)> found = calls[method] = [];
+        if (method.GetMethodBody()?.GetILAsByteArray() is not { } il) return found;
+        var types = method.DeclaringType is { IsGenericType: true } owner ? owner.GetGenericArguments() : null;
+        var own = method is MethodInfo { IsGenericMethod: true } generic ? generic.GetGenericArguments() : null;
+        Type? constrained = null;
+        foreach (var (_, code, token, _) in Read(il))
+        {
+            if (code.OperandType == OperandType.InlineMethod) found.Add((code, method.Module.ResolveMethod(token, types, own)!, constrained));
+            else if (code.OperandType == OperandType.InlineField) found.Add((code, method.Module.ResolveField(token, types, own)!, constrained));
+            constrained = code == OpCodes.Constrained ? method.Module.ResolveType(token, types, own) : null;
+        }
+
+        return found;
     }
 
     static string? Walk(MethodBase method, HashSet<MethodBase> met)
@@ -4337,13 +4500,17 @@ internal static class Hashes
         if (!met.Add(method) || settled.Contains(Say(method))) return null;
         if ((method.GetMethodImplementationFlags() & (MethodImplAttributes.InternalCall | MethodImplAttributes.Runtime)) != 0 || (method.Attributes & MethodAttributes.PinvokeImpl) != 0) return "native " + Say(method);
         if (method.GetMethodBody() is not { } body || Returning(method) is not { } path) return "no IL in " + Say(method);
+        // 답을 내는 메서드인데 돌아오는 길이 없거나 첫 명령이 그 길에 없으면, 길을 잘못 읽은 것이다. JIT가 본문을 채우는 Unsafe의 것만 IL에 던지는 것이 적혀 있다.
+        if (path.Count == 0) return method.DeclaringType == typeof(System.Runtime.CompilerServices.Unsafe) ? null : "the IL never returns in " + Say(method);
+        if (!path[0].IsFirst) return "the start does not lead to the end in " + Say(method);
+        if (Trace) Console.WriteLine($"{new string(' ', met.Count)}{Say(method)}: {path.Count} of {Read(body.GetILAsByteArray()!).Count()}");
         // 던진 것을 받는 길이 있으면, 아래에서 따라가지 않은 던지는 길이 답에 닿을 수 있다.
         if (body.ExceptionHandlingClauses.Any(static c => c.Flags is ExceptionHandlingClauseOptions.Clause or ExceptionHandlingClauseOptions.Filter)) return "catches what is thrown in " + Say(method);
         var module = method.Module;
         var types = method.DeclaringType is { IsGenericType: true } owner ? owner.GetGenericArguments() : null;
         var own = method is MethodInfo { IsGenericMethod: true } generic ? generic.GetGenericArguments() : null;
         Type? constrained = null;
-        foreach (var (code, token) in path)
+        foreach (var (code, token, _) in path)
         {
             if (code == OpCodes.Constrained) constrained = module.ResolveType(token, types, own);
             else
@@ -4359,13 +4526,13 @@ internal static class Hashes
         return null;
     }
 
-    static readonly Dictionary<MethodBase, List<(OpCode Code, int Token)>?> paths = [];
+    static readonly Dictionary<MethodBase, List<(OpCode Code, int Token, bool IsFirst)>?> paths = [];
 
     /// <summary>
     /// 돌아오는 길에 놓인 명령과 그 토큰. 모든 길이 예외로 끝나는 자리의 명령은 뺀다: 거기서는 해시가 나오지 않는다. 하나도 없으면 돌아오지 않는 메서드이고, 그것을 부른 자리도 길의 끝이다. IL이 없거나 아직 보는 중이면 null이다.
     /// .NET의 어셈블리에는 DoesNotReturn 특성이 지워져 있어 IL로 본다.
     /// </summary>
-    static List<(OpCode Code, int Token)>? Returning(MethodBase method)
+    static List<(OpCode Code, int Token, bool IsFirst)>? Returning(MethodBase method)
     {
         if (paths.TryGetValue(method, out var before)) return before;
         paths[method] = null;
@@ -4386,16 +4553,19 @@ internal static class Hashes
             }
         }
 
-        return paths[method] = [.. all.Where((_, i) => reaches[i]).Select(static o => (o.Code, o.Token))];
+        return paths[method] = [.. all.Where((_, i) => reaches[i]).Select(static o => (o.Code, o.Token, o.At == 0))];
 
         bool IsEnd(OpCode code, int token)
         {
             if (code == OpCodes.Throw || code == OpCodes.Rethrow) return true;
             if (code != OpCodes.Call && code != OpCodes.Callvirt) return false;
             var called = method.Module.ResolveMethod(token, method.DeclaringType is { IsGenericType: true } owner ? owner.GetGenericArguments() : null, method is MethodInfo { IsGenericMethod: true } generic ? generic.GetGenericArguments() : null)!;
-            return (code == OpCodes.Call || !called.IsVirtual) && Returning(called) is { Count: 0 };
+            return (code == OpCodes.Call || !called.IsVirtual) && !IsIntrinsic(called) && Returning(called) is { Count: 0 };
         }
     }
+
+    /// <summary>JIT가 본문을 제 것으로 바꾸는 메서드. Unsafe.As처럼 IL에는 던지는 것만 적혀 있을 수 있으므로, 그 IL을 보고 돌아오지 않는다고 하지 않는다.</summary>
+    static bool IsIntrinsic(MethodBase method) => method.GetCustomAttributesData().Concat(method.DeclaringType?.GetCustomAttributesData() ?? []).Any(static a => a.AttributeType.Name == "IntrinsicAttribute");
 
     /// <summary>IL의 명령: 자리, 명령, 토큰이 붙는 것이면 그 토큰, 건너뛰어 갈 수 있는 자리들.</summary>
     static IEnumerable<(int At, OpCode Code, int Token, int[] To)> Read(byte[] il)
@@ -4468,6 +4638,7 @@ internal static class Hashes
     static string? OfField(OpCode code, FieldInfo field, MethodBase from, HashSet<MethodBase> met)
     {
         if (IsComparer(field.FieldType)) return "a comparer that was kept in " + field.DeclaringType!.Name + "." + field.Name;
+        if (!field.IsStatic) fields.Add(field);
         if (!field.IsStatic || field.IsLiteral) return null;
         var isRva = (field.Attributes & FieldAttributes.HasFieldRVA) != 0;
         // 정적 생성자가 제 형식의 읽기만 하는 값을 채우는 것은, 그 생성자가 우연에 닿지 않으면 늘 같다.
@@ -4518,6 +4689,13 @@ internal static class Program
     static void Main(string[] args)
     {
         if (args is ["sweep"]) { Sweep.Run(); return; }
+        if (args is ["trace", var asked])
+        {
+            Hashes.Trace = true;
+            Console.WriteLine(Hashes.WhyNot(typeof(object).Assembly.GetType(asked)!) ?? "fixed");
+            return;
+        }
+
         // 정체 해시(new object().GetHashCode())는 스레드마다 정해진 차례로 나온다. 앞서 몇 번 물었는지가 프로세스마다 다르게 해서, 같은 프로그램이라 같아 보이는 것을 드러낸다.
         for (var i = args.Length > 0 ? int.Parse(args[0], CultureInfo.InvariantCulture) : 0; i > 0; i--) _ = RuntimeHelpers.GetHashCode(new object());
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
@@ -4786,7 +4964,7 @@ internal static class Sweep
                     var why = Hashes.WhyNot(type);
                     count++;
                     if (why is null) isFixed++;
-                    Console.WriteLine($"{(type.IsEnum ? "enum" : type.IsValueType ? "struct" : "class")}\t{type.Namespace}.{Hashes.Say(type)}\t{why ?? "fixed"}\t{(type.IsValueType ? Asked(type) : "")}");
+                    Console.WriteLine($"{(type.IsEnum ? "enum" : type.IsValueType ? "struct" : "class")}\t{type.Namespace}.{Hashes.Say(type)}\t{why ?? "fixed"}\t{(type.IsValueType || why is null ? Asked(type) : "")}");
                 }
         }
 
@@ -4808,6 +4986,8 @@ internal static class Sweep
     {
         // 값이 없을 수 있는 형식(int?)은 상자에 담으면 안의 값이 된다.
         if (Nullable.GetUnderlyingType(type) is { } inner) return Asked(inner);
+        if (type == typeof(string)) return Hash("text");
+        if (!type.IsValueType) return Hash(RuntimeHelpers.GetUninitializedObject(type));
         List<string> all = [Hash(RuntimeHelpers.GetUninitializedObject(type))];
         var fill = typeof(Sweep).GetMethod(nameof(Filled), BindingFlags.NonPublic | BindingFlags.Static)!.MakeGenericMethod(type);
         foreach (var seed in (byte[])[1, 37, 151]) if (fill.Invoke(null, [seed]) is { } made) all.Add(Hash(made));
@@ -4917,7 +5097,8 @@ return code;
 <Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><PublishAot>true</PublishAot></PropertyGroup></Project>
 
 =====FILE client/Nothing/Program.cs
-// 아무 일도 하지 않는다. 운영체제가 프로그램 하나를 켜고 끄는 데 드는 시간을 잰다.
+// 아무 일도 하지 않는다. 운영체제가 프로그램 하나를 켜고 끄는 데 드는 시간을 잰다. 인자가 있으면 두 글자를 쓰고 끝난다: 어떤 프로그램도 이보다 빨리 답할 수 없다.
+if (args.Length > 0) using (var output = Console.OpenStandardOutput()) output.Write("{}"u8);
 return 0;
 
 =====FILE client/Nothing/project.xml
@@ -4940,7 +5121,8 @@ using System.IO.Pipes;
 using System.Reflection;
 using System.Text;
 
-const int Usage = 64, Broken = 70, Other = 254;
+const int Usage = 64, Broken = 70;
+const byte Out = 1, Err = 2, Exit = 3, Other = 254;
 if (args is ["--version"])
 {
     Console.Out.Write(typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion + "\n");
@@ -4971,44 +5153,46 @@ for (var isStarted = false; ; isStarted = true)
     catch (TimeoutException) when (!isStarted && args[0] == "stop") { return 0; }
     catch (TimeoutException) when (!isStarted) { continue; }
     catch (TimeoutException) { break; }
-    int code;
+    int first;
     try
     {
         pipe.Write([.. BitConverter.GetBytes(asked.Length), .. asked]);
-        code = pipe.ReadByte();
+        first = pipe.ReadByte();
     }
-    catch (IOException) { code = -1; }
+    catch (IOException) { first = -1; }
 
-    if (code is >= 0 and not Other) return Show(pipe, code);
-    if (isStarted) break;
+    if (first is Out or Err or Exit) return Show(pipe, first);
+    if (isStarted)
+    {
+        Console.Error.Write($"proofmark: the kept program ended with {first}.\n");
+        break;
+    }
 }
 
 Console.Error.Write("proofmark: the kept program gave no answer.\n");
 return Broken;
 
-static int Show(NamedPipeClientStream pipe, int code)
+// 받는 대로 보여 준다: 리포트를 다 쓰면 곧바로 흘려보낸다. 그때가 답이 나온 때다. 종료 코드는 맨 끝에 온다.
+static int Show(NamedPipeClientStream pipe, int what)
 {
-    var head = new byte[4];
-    pipe.ReadExactly(head);
-    var left = BitConverter.ToInt32(head);
     var part = new byte[1 << 16];
-    // 답을 다 쓰면 곧바로 흘려보낸다. 그때가 답이 나온 때다.
-    using (var output = Console.OpenStandardOutput())
+    for (; what >= 0; what = pipe.ReadByte())
     {
-        for (; left > 0;)
+        pipe.ReadExactly(part, 0, 4);
+        var left = BitConverter.ToInt32(part);
+        if (what == Exit) return left;
+        using var output = what == Out ? Console.OpenStandardOutput() : Console.OpenStandardError();
+        for (int count; left > 0; left -= count)
         {
-            var count = pipe.Read(part, 0, Math.Min(part.Length, left));
-            if (count == 0) return Broken;
+            if ((count = pipe.Read(part, 0, Math.Min(part.Length, left))) == 0) break;
             output.Write(part, 0, count);
-            left -= count;
         }
 
         output.Flush();
     }
 
-    using var error = Console.OpenStandardError();
-    for (int count; (count = pipe.Read(part)) > 0;) error.Write(part, 0, count);
-    return code;
+    Console.Error.Write("proofmark: the kept program ended before it finished the answer.\n");
+    return Broken;
 }
 
 // 도구의 패키지에 함께 든 것을 띄운다: <실행 파일의 폴더>/.store/proofmark.cli/<판>/proofmark.cli/<판>/tools/net11.0/any/kept
@@ -5025,6 +5209,53 @@ void Start()
 
 =====FILE client/Installed/project.xml
 <Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><PublishAot>true</PublishAot><InvariantGlobalization>true</InvariantGlobalization></PropertyGroup></Project>
+
+=====FILE client/Calls/Program.cs
+// 여러 프로그램을 번갈아 불러, 부르기 직전부터 글을 다 받은 때(answer)와 표준 출력이 닫히고 끝난 때(end)까지의 시간을 잰다. 한 회 안에서 모두 한 번씩 부르고, 회마다 시작하는 자리를 하나씩 옮긴다.
+// calls <회> <쉬는 ms> <이름>=<폴더>|<파일>|<인자> …
+using System.Diagnostics;
+using System.Globalization;
+
+var (rounds, rest) = (int.Parse(args[0], CultureInfo.InvariantCulture), int.Parse(args[1], CultureInfo.InvariantCulture));
+var all = args[2..].Select(static a => (Name: a[..a.IndexOf('=')], Parts: a[(a.IndexOf('=') + 1)..].Split('|'))).ToArray();
+var (answered, ended) = (all.Select(_ => new List<double>()).ToArray(), all.Select(_ => new List<double>()).ToArray());
+var said = new SortedSet<string>[all.Length];
+for (var i = 0; i < all.Length; i++) said[i] = [];
+var part = new byte[1 << 16];
+for (var round = -5; round < rounds; round++)
+    for (var n = 0; n < all.Length; n++)
+    {
+        var at = (n + round + (5 * all.Length)) % all.Length;
+        var (_, parts) = all[at];
+        var info = new ProcessStartInfo(parts[1], parts[2].Split(' ', StringSplitOptions.RemoveEmptyEntries)) { WorkingDirectory = parts[0], UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
+        var (from, last, length) = (Stopwatch.GetTimestamp(), 0L, 0);
+        using var process = Process.Start(info)!;
+        for (int count; (count = process.StandardOutput.BaseStream.Read(part)) > 0; length += count) last = Stopwatch.GetTimestamp();
+        process.WaitForExit();
+        var end = Stopwatch.GetTimestamp();
+        // 앞의 다섯 회는 데우는 것이다.
+        if (round >= 0)
+        {
+            ended[at].Add(Stopwatch.GetElapsedTime(from, end).TotalMilliseconds);
+            if (last != 0) answered[at].Add(Stopwatch.GetElapsedTime(from, last).TotalMilliseconds);
+        }
+
+        said[at].Add($"exit {process.ExitCode} with {length} bytes");
+        Thread.Sleep(rest);
+    }
+
+Console.WriteLine($"{rounds} rounds, in turns; ms from the call: median (fastest~90%)");
+for (var i = 0; i < all.Length; i++) Console.WriteLine($"   {all[i].Name}: answer {Say(answered[i])}, end {Say(ended[i])}; {string.Join(" or ", said[i].Take(3))}");
+
+static string Say(List<double> took)
+{
+    if (took.Count == 0) return "none";
+    took.Sort();
+    return string.Create(CultureInfo.InvariantCulture, $"{took[took.Count / 2]:F2} ({took[0]:F2}~{took[(int)(took.Count * 0.9)]:F2})");
+}
+
+=====FILE client/Calls/project.xml
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType></PropertyGroup></Project>
 
 =====FILE server/Compiled.cs
 using EditTry;
@@ -5156,12 +5387,14 @@ namespace Fresh;
 
 /// <summary>
 /// 설치한 명령이 켜 두는 프로그램. 테스트 프로젝트 하나를 맡아, 물을 때마다 읽은 것이 그대로인지 보고, 바뀐 소스를 컴파일하고, 고른 property를 모두 실제로 다시 돌려 답한다. 앞의 판정은 쓰지 않는다.
-/// 답은 [종료 코드 1바이트][표준 출력의 길이 int32][표준 출력][나머지는 표준 오류]다. 종료 코드가 <see cref="Other"/>면 답이 아니라, 환경이 달라 이 프로그램은 답할 수 없다는 말이다: 명령이 새로 띄운다.
+/// 답은 조각의 줄이다: [무엇 1바이트][길이 int32][바이트]. 무엇이 <see cref="Out"/>이면 표준 출력, <see cref="Err"/>이면 표준 오류이고, <see cref="Exit"/>이면 길이의 자리가 종료 코드이고 끝이다. <see cref="Other"/>면 답이
+/// 아니라, 환경이 달라 이 프로그램은 답할 수 없다는 말이다: 명령이 새로 띄운다. 리포트가 다 되면 그것부터 보내고, 남은 일은 그 뒤에 한다.
 /// 십 분 동안 묻는 이가 없으면 스스로 끝난다.
 /// </summary>
 internal static class Installed
 {
-    const int Failed = 1, Remaining = 2, Broken = 70, Other = 254;
+    const int Failed = 1, Remaining = 2, Broken = 70;
+    const byte Out = 1, Err = 2, Exit = 3, Other = 254;
     static readonly TimeSpan Idle = TimeSpan.FromMinutes(10);
 
     [DllImport("kernel32")] static extern uint SetErrorMode(uint mode);
@@ -5175,8 +5408,19 @@ internal static class Installed
         var (name, folder, program) = (args[0], args[1], args[2]);
         var notes = Path.Combine(folder, "obj", "proofmark");
         Directory.CreateDirectory(notes);
+        // 시제품: 이 프로그램에는 콘솔이 없다. 무슨 일이 있었는지는 여기 남긴다.
+        void Note(string what)
+        {
+            if (Environment.GetEnvironmentVariable("KEPT_LOG") is not { Length: > 0 } log) return;
+            try { File.AppendAllText(log, $"{DateTime.Now:HH:mm:ss.fff} {Environment.ProcessId} {what}\n"); }
+            catch (IOException) { }
+        }
+
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Note("UNHANDLED " + e.ExceptionObject);
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => Note("exit " + Environment.ExitCode);
+        Note("started");
         using var only = Alone(Path.Combine(notes, "lock"));
-        if (only is null) return 0;
+        if (only is null) { Note("another one holds this folder"); return 0; }
         using var pipe = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.CurrentUserOnly);
         Opened? open = null;
         // 쉬는 동안에는 이 줄기가 파이프만 기다리므로, 여기서 치우고 끝내도 된다.
@@ -5190,27 +5434,25 @@ internal static class Installed
             try
             {
                 var asked = Read(pipe);
+                Note("asked " + string.Join(' ', asked.Arguments));
                 if (!Same(asked.Folder, folder) || !Same(asked.Program, program) || !IsSame(own, asked.Environment))
                 {
+                    Note($"other: {asked.Folder} {asked.Program} {string.Join(' ', own.Keys.Union(asked.Environment.Keys).Where(n => own.GetValueOrDefault(n) != asked.Environment.GetValueOrDefault(n)))}");
                     // 새로 뜨는 프로그램이 곧 이 자리를 잡아야 하므로 먼저 치운다.
-                    open?.Dispose();
-                    Tell(pipe, Other, "", "");
-                    return 0;
+                    return Leave(Other);
                 }
 
-                if (asked.Arguments is ["stop"])
-                {
-                    open?.Dispose();
-                    Tell(pipe, 0, "", "");
-                    return 0;
-                }
-
+                if (asked.Arguments is ["stop"]) return Leave(Exit);
                 var told = Answer(asked);
-                Tell(pipe, told.Code, told.Report, asked.Arguments.Contains("--times") ? told.Notes + Marks(accepted) : told.Notes);
+                Note($"answered {told.Code}");
+                Tell(pipe, Err, asked.Arguments.Contains("--times") ? told.Notes + Marks(accepted) : told.Notes);
+                Tell(pipe, Exit, told.Code);
+                Drain(pipe);
             }
-            catch (IOException) when (!pipe.IsConnected)
+            catch (IOException)
             {
                 // 물은 이가 답을 기다리지 않고 끝났다.
+                Note("nobody waited");
             }
 
             pipe.Disconnect();
@@ -5218,27 +5460,46 @@ internal static class Installed
             idle.Change(Idle, Timeout.InfiniteTimeSpan);
         }
 
-        (int Code, string Report, string Notes) Answer(Asked asked)
+        // 치우고 끝낸다. 물은 이는 첫 바이트만 읽고 먼저 끊을 수 있다.
+        int Leave(byte what)
+        {
+            open?.Dispose();
+            try
+            {
+                Tell(pipe, what, 0);
+                Drain(pipe);
+            }
+            catch (IOException) { }
+
+            return 0;
+        }
+
+        (int Code, string Notes) Answer(Asked asked)
         {
             try
             {
                 open ??= Open();
-                try { return open.Judge(); }
+                try { return Judged(open.Judge(), ""); }
                 catch (RebuildException why)
                 {
                     open.Dispose();
                     open = null;
                     open = Open();
-                    var (code, report, notes) = open.Judge();
-                    return (code, report, $"proofmark: built again: {why.Message}\n{notes}");
+                    return Judged(open.Judge(), $"proofmark: built again: {why.Message}\n");
                 }
             }
-            catch (NotCompiledException error) { return (Failed, "", error.Message + "\n"); }
-            catch (Exception error)
+            catch (NotCompiledException error) { return (Failed, error.Message + "\n"); }
+            catch (Exception error) when (error is not IOException || pipe.IsConnected)
             {
                 open?.Dispose();
                 open = null;
-                return (Broken, "", error + "\n");
+                return (Broken, error + "\n");
+            }
+
+            (int, string) Judged((int Code, string Report, string Notes) judged, string more)
+            {
+                Tell(pipe, Out, judged.Report);
+                return (judged.Code, more + judged.Notes);
             }
         }
 
@@ -5266,11 +5527,18 @@ internal static class Installed
         byte[] Bytes(int length) { var bytes = new byte[length]; pipe.ReadExactly(bytes); return bytes; }
     }
 
-    static void Tell(NamedPipeServerStream pipe, int code, string output, string error)
+    static void Tell(NamedPipeServerStream pipe, byte what, string text)
     {
-        var (one, other) = (Encoding.UTF8.GetBytes(output), Encoding.UTF8.GetBytes(error));
-        pipe.Write([(byte)code, .. BitConverter.GetBytes(one.Length), .. one, .. other]);
-        // Windows에서는 다 읽기 전에 끊으면 남은 것을 잃는다.
+        if (text.Length == 0) return;
+        var bytes = Encoding.UTF8.GetBytes(text);
+        pipe.Write([what, .. BitConverter.GetBytes(bytes.Length), .. bytes]);
+    }
+
+    static void Tell(NamedPipeServerStream pipe, byte what, int number) => pipe.Write([what, .. BitConverter.GetBytes(number)]);
+
+    /// <summary>Windows에서는 다 읽기 전에 끊으면 남은 것을 잃는다.</summary>
+    static void Drain(NamedPipeServerStream pipe)
+    {
         if (OperatingSystem.IsWindows()) pipe.WaitForPipeDrain();
     }
 
@@ -7831,6 +8099,7 @@ sealed partial class Guard
         foreach (var file in compiled)
             if (others.Contains(file) || Inputs.Kind(app, file) == "obj") fixedFiles.Add(file);
             else sources.Add(file);
+        if (sources.Count == 0) Refusal ??= "every source is also read by something else: " + string.Join(", ", log.Taken.Where(t => compiled.Contains(t.Key)).SelectMany(static t => t.Value).Concat(log.Files.Where(f => compiled.Contains(f.Path)).Select(static f => "item " + f.Kind)).Distinct());
         fixedFiles.UnionWith(others.Where(File.Exists).Select(Path.GetFullPath));
         fixedFiles.ExceptWith(sources);
         installed.UnionWith(fixedFiles.Where(f => Inputs.Kind(app, f) is "sdk" or "dotnet" or "package"));
@@ -8125,7 +8394,8 @@ sealed partial class Inputs
                 folders[at.ProjectContextId] = Path.GetDirectoryName(project)!;
                 break;
             case TaskStartedEventArgs { BuildEventContext: { } at } task:
-                running[(at.ProjectContextId, at.TaskId)] = task.TaskName;
+                // 컴파일러의 인자를 적어 두는 우리 타깃도 소스를 받지만 읽지는 않는다. 사용자의 빌드에는 없는 작업이므로 컴파일러의 것으로 센다.
+                running[(at.ProjectContextId, at.TaskId)] = Path.GetFileName(task.TaskFile) == "capture.targets" ? "Csc" : task.TaskName;
                 if (task.TaskName is "Csc" or "Vbc" or "Fsc") Compiled[task.ProjectFile] = Compiled.GetValueOrDefault(task.ProjectFile) + 1;
                 break;
             case TaskParameterEventArgs { Kind: TaskParameterMessageKind.TaskInput, Items: { } items, BuildEventContext: { } at } when folders.TryGetValue(at.ProjectContextId, out var folder):

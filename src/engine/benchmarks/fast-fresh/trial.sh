@@ -7,7 +7,8 @@ case "$2" in
   joined) apps="N10 BIG p10 p200";;
   hashes) apps="orders";;
   libraries) apps="libraries";;
-  chance) apps="chance N10 BIG";;
+  chance|again) apps="chance costly N10 BIG";;
+  rules) apps="orders libraries";;
   kinds) apps="orders mstest xunit nunit tunit N10 BIG example clocks p10 p200 pweak time effects shapes state leaks seeds weak10 unseen";;
   pick) apps="N10 p200 BIG mstest xunit nunit tunit shapes state leaks";;
   often-*) apps="seeds";;
@@ -30,7 +31,7 @@ client() {
 # 견줄 바탕인 main의 명령(b122887)을, 그것을 재려고 만든 도구로 같은 작업 안에서 잰다. 커밋을 꺼내므로 온 기록이 필요하다.
 speed="$RUNNER_TEMP/speed"; main="$RUNNER_TEMP/main"
 base() {
-  git fetch -q --unshallow --tags origin '+refs/heads/*:refs/remotes/origin/*' && git worktree add -q --detach "$speed" 1a732fd && git worktree add -q --detach "$main" b122887e9c3a6168705b7207c567bf6acf26f68d && mkdir -p "$RUNNER_TEMP/work"
+  git fetch -q --unshallow --tags origin '+refs/heads/*:refs/remotes/origin/*' && git worktree add -q --detach "$speed" de169fc && git worktree add -q --detach "$main" b122887e9c3a6168705b7207c567bf6acf26f68d && mkdir -p "$RUNNER_TEMP/work"
 }
 main() {
   echo "=== the command of main, $1"
@@ -49,6 +50,20 @@ against() {
   echo "=== installed: $*"
   fast="$GITHUB_WORKSPACE"; [ -n "$x" ] && fast=$(cygpath -m "$fast")
   (cd "$speed" && dotnet run --project src/collab/benchmarks/speed -c Release -- run --command main="$main" --command fast="$fast" --calls installed --apps "$1" --situations "$2" --rounds "$3" --work "$RUNNER_TEMP/work") || echo "exit $?"
+}
+# 켜는 시간을 나눈다: 아무 일도 하지 않는 기계어 파일, 운영체제의 작은 프로그램, 우리 명령의 --version, 켜 둔 프로그램에 묻고 답을 다 쓸 때까지. 한 회 안에서 번갈아 부른다.
+calls() {
+  cd client && for p in Nothing Calls; do cp $p/project.xml $p/$p.csproj; done && dotnet publish Nothing -c Release -r $rid -o out/nothing -v q && dotnet build Calls -c Release -o out/calls -v q || return 1
+  cd .. && here="$PWD"; [ -n "$x" ] && here=$(cygpath -m "$here")
+  export KEPT_PROGRAM="$GITHUB_WORKSPACE/src/collab/src/kept/Proofmark.Cli.Tests.dll"; [ -n "$x" ] && KEPT_PROGRAM=$(cygpath -m "$KEPT_PROGRAM")
+  ours="$here/client/out/installed/proofmark$x"; small=/usr/bin/true; [ -n "$x" ] && small=C:/Windows/System32/hostname.exe
+  for app in p10 p200; do
+    dotnet restore apps/$app/tests/Probe.Tests -v q; at="$here/apps/$app/tests/Probe.Tests"
+    (cd "$at" && "$ours" test --times | tail -3)
+    echo "=== calls: $app"
+    dotnet client/out/calls/Calls.dll 200 20 "nothing=$at|$here/client/out/nothing/Nothing$x|" "two letters=$at|$here/client/out/nothing/Nothing$x|say" "a small program of the system=$at|$small|" "ours, only its version=$at|$ours|--version" "ours, test again=$at|$ours|test"
+    (cd "$at" && for i in 1 2 3; do "$ours" test --times 2>&1 > /dev/null; done; "$ours" stop)
+  done
 }
 tests=../../../collab/tests/Proofmark.Cli.Tests
 if [ "$1" = build ]; then
@@ -87,14 +102,35 @@ case "$2" in
     go KEPT_COUNT=2,4 TIMES=200 "joined p10 p200 N10 BIG"
     main after;;
   installed)
-    against p10,p200 start,again 5
+    against p10,p200 start,again,edit,edit-test 15
+    against p10,p200 first 2
     against weak again 2
-    against p10,p200 edit,edit-test 5;;
+    calls;;
   kinds)
     # 돌리지 않고 센다. 해시와 늘어서는 차례는 새 프로세스 100개에서 견준다.
     go A=1 "kinds ${apps#orders }"
     go TIMES=100 "orders"
     go A=1 "seeds";;
+  rules)
+    # 규칙과 시험을 쓰는 데 넘길 자료: 늘어서는 차례, 형식마다의 해시, 허락한 멤버 모두. 기록에 파일째 적는다.
+    export RULES_OUT="$PWD/rules-out"; [ -n "$x" ] && RULES_OUT=$(cygpath -m "$RULES_OUT"); mkdir -p "$RULES_OUT"
+    go TIMES=100 "orders"
+    go TIMES=100 "sweep"
+    go A=1 "seeds"
+    go A=1 "libraries"
+    dotnet --list-runtimes; $python -c "import platform; print(platform.platform())"
+    for file in orders hashes members; do echo "@@FILE $file.tsv"; cat "$RULES_OUT/$file.tsv"; echo "@@END"; done;;
+  again)
+    # 떨어진 사례 하나만 되풀이할 때, 부를 때마다 달라지는 값에 기대는 약한 property가 거짓으로 증명되는 수
+    go TIMES=100000 PAIRS=1,2,4,8,20 "chance chance"
+    # 한 번만 정하고 되돌리지 않는 값(new Random으로 채운 읽기 전용 정적 값): 정적 필드가 두 코드에 하나일 때와 따로일 때. 새 프로세스마다 값이 다르다.
+    go STARTS=60 TIMES=20 PAIRS=20 "chance chance"
+    go KEPT_APART=1 STARTS=60 TIMES=20 PAIRS=20 "chance chance"
+    # 한 번 부르는 데 1초쯤 걸리는 property. 되풀이의 모양마다
+    for one in only upto whole; do go KEPT_AGAIN=$one KEPT_PAIRS=20 KEPT_LONGEST=900000 KEPT_COUNT=1 TIMES=1 "each costly"; done
+    go KEPT_AGAIN=only KEPT_PAIRS=1 KEPT_LONGEST=900000 KEPT_COUNT=1 TIMES=1 "each costly"
+    # 모두에게 쓰면
+    for one in "only 1" "only 20" "upto 20" "upto 20" "only 20" "only 1"; do set -- $one; go KEPT_AGAIN=$1 KEPT_CHANCY=all KEPT_PAIRS=$2 KEPT_COUNT=1 TIMES=100 "times N10 BIG"; done;;
   # 값의 해시가 프로세스마다 다른 형식을 GetHashCode의 IL로 가린 것이, 새 프로세스 100개에서 정말 물어본 것과 맞는가.
   hashes) go TIMES=100 "sweep";;
   libraries) go A=1 "libraries";;
