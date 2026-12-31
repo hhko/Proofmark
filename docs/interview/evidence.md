@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 증거와 판정
 
-결정 170개입니다. [색인으로](README.md)
+결정 171개입니다. [색인으로](README.md)
 
 <a name="q8"></a>
 ## Q8. 요구사항은 EARS 문장과 이름 기반 ID
@@ -4371,6 +4371,7 @@
 
 - 이 결정이 일부를 바꾼 것: [Q684](#q684)
 - 참고한 결정: [Q537](#q537), [Q627](#q627), [Q674](#q674), [Q676](mission.md#q676)
+- 이 결정을 참고한 것: [Q706](#q706)
 - 이슈와 PR: [#368](https://github.com/hhko/Proofmark/issues/368), [#366](https://github.com/hhko/Proofmark/issues/366), [#282](https://github.com/hhko/Proofmark/issues/282)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
@@ -4632,5 +4633,33 @@
 - 참고한 결정: [Q701](#q701), [Q704](mission.md#q704)
 - 이슈와 PR: [#394](https://github.com/hhko/Proofmark/issues/394), [#226](https://github.com/hhko/Proofmark/issues/226)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q706"></a>
+## Q706. 엉뚱한 답을 내는 메서드는 원래 제 필드에 쓰던 것만 상태도 바꾼다
+
+`지금 유효` · 2026-12-31 · 0.1.0 · 위임받아 에이전트가 정함
+
+**질문:** 답이 있으면서 자기 상태도 바꾸는 메서드의 엉뚱한 판은 상태를 어떻게 할까?
+
+**결정:** 원래 본문이 제 필드에 쓰는 메서드만 자기 상태도 엉뚱하게 바꾼다. 그런 메서드가 쓰는 필드는 그 형식의 어떤 엉뚱한 답을 셈할 때도 빼서, 같은 객체에 같은 것을 두 번 물으면 답이 같다. 순서만 다른 두 집합이나 사전은 같은 값으로 본다.
+
+**이유:** 상태를 그대로 두면 "꺼내도 수량은 음수가 아니다"처럼 맞는 property가 증명을 잃는다. 모든 메서드의 상태를 바꾸거나 두 번 물은 답이 달라지면, 두 번 물어 견주기만 하는 약한 property가 증명된다. 셈한 값을 담아 두는 필드와 진짜 상태는 모양으로 가를 수 없어, 꺼낸 뒤 남은 수를 메서드로 물어 부등호로 견주는 맞는 property는 까닭과 함께 증명을 잃는다.
+
+**배경:** [Q686](#q686)은 답이 있는 메서드가 받은 것을 건드리지 않는다고만 했고, 자기 상태는 정하지 않았다.
+
+**검토한 안**
+
+- **택함:** 원래 제 필드에 쓰는 메서드만 바꾼다
+- **버림:** 자기 상태를 건드리지 않는다
+  - 이유: 상태를 바꾸는 메서드의 맞는 property가 증명을 잃는다
+- **버림:** 늘 바꾼다
+  - 이유: 두 번 물어 견주기만 하는 약한 property가 증명된다
+
+**관계**
+
+- 참고한 결정: [Q686](#q686)
+- 이슈와 PR: [#368](https://github.com/hhko/Proofmark/issues/368)
 
 [색인으로](README.md)
