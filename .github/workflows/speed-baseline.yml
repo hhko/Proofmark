@@ -14,7 +14,7 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: true
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
   # 도구의 커밋이 기록에 남으므로, 곧 지울 이 파일의 커밋이 아니라 도구의 커밋을 꺼낸다.
-  TOOL: 2d17003b04b79837728c0a0dd677b4e4a8e90662
+  TOOL: 4e4d9744cf5d23b7ae618367b1b17cca879c2b64
 
 jobs:
   try:
