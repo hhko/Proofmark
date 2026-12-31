@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 증거와 판정
 
-결정 159개입니다. [색인으로](README.md)
+결정 160개입니다. [색인으로](README.md)
 
 <a name="q8"></a>
 ## Q8. 요구사항은 EARS 문장과 이름 기반 ID
@@ -1404,7 +1404,7 @@
 **관계**
 
 - 참고한 결정: [Q510](#q510), [Q512](#q512)
-- 이 결정을 참고한 것: [Q518](#q518), [Q675](measurement.md#q675)
+- 이 결정을 참고한 것: [Q518](#q518), [Q675](measurement.md#q675), [Q683](#q683)
 - 이슈와 PR: [#211](https://github.com/hhko/Proofmark/issues/211)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
@@ -1434,7 +1434,7 @@
 **관계**
 
 - 참고한 결정: [Q510](#q510), [Q515](#q515), [Q516](#q516), [Q517](#q517)
-- 이 결정을 참고한 것: [Q519](#q519), [Q520](#q520), [Q521](#q521)
+- 이 결정을 참고한 것: [Q519](#q519), [Q520](#q520), [Q521](#q521), [Q683](#q683)
 - 이슈와 PR: [#211](https://github.com/hhko/Proofmark/issues/211)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
@@ -1631,7 +1631,7 @@
 
 - 이 결정이 바꾼 것: [Q506](#q506), [Q513](#q513), [Q514](#q514), [Q515](#q515)
 - 이 결정이 일부를 바꾼 것: [Q265](#q265), [Q510](#q510)
-- 이 결정을 참고한 것: [Q526](#q526), [Q527](#q527), [Q528](#q528), [Q665](repository.md#q665), [Q669](#q669), [Q675](measurement.md#q675)
+- 이 결정을 참고한 것: [Q526](#q526), [Q527](#q527), [Q528](#q528), [Q665](repository.md#q665), [Q669](#q669), [Q675](measurement.md#q675), [Q683](#q683)
 - 이슈와 PR: [#226](https://github.com/hhko/Proofmark/issues/226), [#189](https://github.com/hhko/Proofmark/issues/189)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
@@ -2662,7 +2662,9 @@
 <a name="q585"></a>
 ## Q585. 느리고 매번 달라지는 property의 되풀이
 
-`지금 유효` · 2026-12-28 · 0.1.0 · 위임받아 에이전트가 정함(수는 가설이다. 모든 앱의 시간표를 보인 뒤 Q577과 함께 확정한다)
+`일부 바뀜` · 2026-12-28 · 0.1.0 · 위임받아 에이전트가 정함(수는 가설이다. 모든 앱의 시간표를 보인 뒤 Q577과 함께 확정한다)
+
+> **일부를 바꾼 결정:** [Q683](#q683) 우연한 증명은 값이 언제 정해지는지로 갈라 막는다
 
 **질문:** 난수나 시각처럼 매번 달라지는 값에 기대는 느린 property는 적어도 몇 번 되풀이해 견줄까?
 
@@ -2684,6 +2686,7 @@
 
 - 참고한 결정: [Q577](#q577)
 - 이슈와 PR: [#268](https://github.com/hhko/Proofmark/issues/268)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
 [색인으로](README.md)
 
@@ -4110,7 +4113,7 @@
 
 - 이 결정이 일부를 바꾼 것: [Q658](#q658)
 - 참고한 결정: [Q532](#q532), [Q661](repository.md#q661)
-- 이 결정을 참고한 것: [Q664](release.md#q664), [Q665](repository.md#q665), [Q666](#q666), [Q669](#q669), [Q684](#q684)
+- 이 결정을 참고한 것: [Q664](release.md#q664), [Q665](repository.md#q665), [Q666](#q666), [Q669](#q669), [Q684](#q684), [Q685](mission.md#q685)
 - 이슈와 PR: [#45](https://github.com/hhko/Proofmark/issues/45), [#236](https://github.com/hhko/Proofmark/issues/236), [#279](https://github.com/hhko/Proofmark/issues/279), [#282](https://github.com/hhko/Proofmark/issues/282)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
@@ -4199,7 +4202,7 @@
 **관계**
 
 - 참고한 결정: [Q669](#q669)
-- 이 결정을 참고한 것: [Q674](#q674)
+- 이 결정을 참고한 것: [Q674](#q674), [Q683](#q683)
 - 이슈와 PR: [#345](https://github.com/hhko/Proofmark/issues/345)
 - 인용한 파일: [`src/collab/src/ClosedCode.cs`](../../src/collab/src/ClosedCode.cs), [`src/collab/tests/Proofmark.Cli.Tests/ClosedCodeScopeTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ClosedCodeScopeTests.cs)
 
@@ -4259,7 +4262,40 @@
 **관계**
 
 - 참고한 결정: [Q669](#q669), [Q670](#q670)
+- 이 결정을 참고한 것: [Q683](#q683)
 - 이슈와 PR: [#350](https://github.com/hhko/Proofmark/issues/350), [#345](https://github.com/hhko/Proofmark/issues/345), [#268](https://github.com/hhko/Proofmark/issues/268)
+
+[색인으로](README.md)
+
+<a name="q683"></a>
+## Q683. 우연한 증명은 값이 언제 정해지는지로 갈라 막는다
+
+`지금 유효` · 2026-12-31 · 0.1.0 · 위임받아 에이전트가 정함
+
+**질문:** 실행할 때마다 달라지는 값에 기대는 약한 property가 우연히 증명되는 것을 어떻게 막을까?
+
+**결정:** 값이 언제 정해지는지로 가른다. 부를 때마다 새로 정해지는 값(난수, 새 GUID)에 닿는 property는 원래 코드와 틀린 코드를 번갈아 20번 돌린다. 원래 코드가 모두 통과하고 틀린 코드가 모두 단언으로 실패할 때만 거부로 센다. 프로세스마다 하나로 정해지는 값(글의 해시, 그 차례로 늘어서는 컬렉션, 정적 필드에 담아 둔 난수)이 답에 드러날 수 있으면 고르지 않고 까닭을 알린다. 어느 것도 읽지 않는 property는 되풀이하지 않는다.
+
+**이유:** GitHub에서 판정을 백만 번씩 쟀다. 8번 되풀이는 Windows에서 43번, Ubuntu에서 28번 틀리게 증명했고, 20번은 한 번도 없었다. 맞는 property 다섯은 증명을 잃지 않았고, 20번은 하나에 0.2밀리초가 안 들었다. 프로세스마다 하나인 값은 되풀이로 드러나지 않는다. 정적 필드에 난수를 담은 약한 property 둘은 20번으로도 240번 가운데 60번과 58번 증명됐다. 이 규칙으로 우리 앱의 맞는 property 686개는 하나도 빠지지 않고, 널리 쓰는 라이브러리 29개에서는 고를 수 있는 공개 메서드의 1.0\~1.4%가 빠진다.
+
+**배경:** 절반의 확률로 실패하는 약한 property를 200번 재니 구현에서 통과한 91번 가운데 16번이 증명됐다. 7번 되풀이하면 많아야 0.4%라는 셈([Q585](#q585))은 재어 보지 않은 것이었다. 새 프로세스에서 7번 되풀이해도 약한 property 둘이 한 번씩 증명됐다.
+
+**검토한 안**
+
+- **택함:** 값이 언제 정해지는지로 갈라, 되풀이하거나 고르지 않는다
+- **버림:** 달라지는 값에 닿는 property는 모두 고르지 않는다
+  - 이유: 새 GUID를 만드는 흔한 코드가 증명을 잃는다
+- **버림:** 모든 property를 20번 되풀이한다
+  - 이유: 달라지는 값이 없는 앱도 네 배 느려지고, 프로세스마다 하나인 값은 그래도 막지 못한다
+- **버림:** 새 프로세스에서 7번 되풀이한다
+  - 이유: 재어 보니 틀린 증명이 나왔다
+
+**관계**
+
+- 이 결정이 일부를 바꾼 것: [Q585](#q585)
+- 참고한 결정: [Q517](#q517), [Q518](#q518), [Q525](#q525), [Q665](repository.md#q665), [Q670](#q670), [Q674](#q674)
+- 이슈와 PR: [#268](https://github.com/hhko/Proofmark/issues/268), [#362](https://github.com/hhko/Proofmark/issues/362)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
 [색인으로](README.md)
 

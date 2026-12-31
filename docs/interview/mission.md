@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 미션과 범위
 
-결정 34개입니다. [색인으로](README.md)
+결정 35개입니다. [색인으로](README.md)
 
 <a name="q1"></a>
 ## Q1. 자체 엔진과 협업 계층을 함께 개발
@@ -807,7 +807,7 @@
 **관계**
 
 - 참고한 결정: [Q665](repository.md#q665), [Q675](measurement.md#q675)
-- 이 결정을 참고한 것: [Q678](measurement.md#q678), [Q679](#q679)
+- 이 결정을 참고한 것: [Q678](measurement.md#q678), [Q679](#q679), [Q685](#q685)
 - 이슈와 PR: [#345](https://github.com/hhko/Proofmark/issues/345), [#246](https://github.com/hhko/Proofmark/issues/246)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
@@ -816,7 +816,9 @@
 <a name="q679"></a>
 ## Q679. 시간은 설치한 proofmark를 바로 부른 때부터 센다
 
-`지금 유효` · 2026-12-31 · 0.1.0 · 메인테이너가 정함
+`일부 바뀜` · 2026-12-31 · 0.1.0 · 메인테이너가 정함
+
+> **일부를 바꾼 결정:** [Q685](#q685) 백 배의 시간은 명령이 끝날 때까지 센다
 
 **질문:** 백 배의 시간을 어떻게 부른 때부터 세는가?
 
@@ -839,6 +841,36 @@
 - 참고한 결정: [Q385](release.md#q385), [Q675](measurement.md#q675), [Q676](#q676)
 - 이 결정을 참고한 것: [Q682](cli.md#q682)
 - 이슈와 PR: [#354](https://github.com/hhko/Proofmark/issues/354), [#360](https://github.com/hhko/Proofmark/issues/360)
+- 인용한 파일: [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
+
+[색인으로](README.md)
+
+<a name="q685"></a>
+## Q685. 백 배의 시간은 명령이 끝날 때까지 센다
+
+`지금 유효` · 2026-12-31 · 0.1.0 · 메인테이너가 정함(넓히는 것은 메인테이너가 정했고, 어떤 보통 테스트를 바로 부르고 어떤 시간을 뺄지는 메인 에이전트가 정했다)
+
+**질문:** 보통 테스트가 섞인 프로젝트에서 백 배의 시간을 어디까지 셀까?
+
+**결정:** 설치한 `proofmark`를 부른 때부터 명령이 끝날 때까지 센다. 기준 앱에 property 10개와 보통 테스트 200개가 든 앱을 더하고, 보통 테스트의 메서드를 고친 뒤도 잰다. 준비 코드 없이 계산만 하는 보통 테스트는 켜 둔 프로그램에서 바로 부르고, 실패하면 프레임워크로 다시 확인한다. 나머지 보통 테스트는 프레임워크로 돌리고 몇 개에 얼마나 걸렸는지 알린다. 그 시간은 목표에 넣지 않는다. 답을 먼저 보이는 것은 그대로다.
+
+**이유:** 시제품에서 보통 테스트 62개 가운데 61개를 켜 둔 프로그램에서 바로 부르니 1밀리초 안팎이었고, 결과가 네 프레임워크와 모두 같았다(한 컴퓨터의 어림). 새 프로세스의 프레임워크는 1\~6초였다. 늘어나는 일은 이슈 하나와 PR 하나이고 반나절로 어림해 먼저 보였다. 파일, DB, 서버, 준비 코드를 쓰는 보통 테스트가 많은 프로젝트는 여전히 그 시간만큼 기다린다. 그런 테스트가 얼마나 되는지는 재지 않았다.
+
+**배경:** 답이 나올 때까지만 세면([Q679](#q679), [Q682](cli.md#q682)) 보통 테스트가 섞인 프로젝트에서는 사용자가 기다리는 시간이 백 배 줄지 않는다. 메인테이너가 이것을 짚고 어떻게 돌파할지 물었다.
+
+**검토한 안**
+
+- **택함:** 명령이 끝날 때까지 센다
+- **버림:** 답이 나올 때까지로 둔다
+  - 이유: 보통 테스트가 섞인 프로젝트에서는 기다리는 시간이 그대로다
+- **버림:** 보통 테스트를 돌리지 않는다
+  - 이유: 실패를 알리던 명령이 조용히 0으로 끝난다
+
+**관계**
+
+- 이 결정이 일부를 바꾼 것: [Q679](#q679), [Q682](cli.md#q682)
+- 참고한 결정: [Q663](evidence.md#q663), [Q675](measurement.md#q675), [Q676](#q676)
+- 이슈와 PR: [#352](https://github.com/hhko/Proofmark/issues/352), [#357](https://github.com/hhko/Proofmark/issues/357)
 - 인용한 파일: [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
 [색인으로](README.md)

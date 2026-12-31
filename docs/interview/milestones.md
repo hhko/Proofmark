@@ -427,7 +427,7 @@
 - [Q582](evidence.md#q582) 약한 property의 시험 기준
 - [Q583](github.md#q583) 창을 띄울 수 있는 시험은 CI에서만
 - [Q584](evidence.md#q584) 손으로 쓴 stub을 돌리는 시험 틀
-- [Q585](evidence.md#q585) 느리고 매번 달라지는 property의 되풀이
+- [Q585](evidence.md#q585) 느리고 매번 달라지는 property의 되풀이 (일부 바뀜: [Q683](evidence.md#q683))
 - [Q586](evidence.md#q586) 다른 테스트가 도중에 멈춘 때의 실패
 - [Q587](cli.md#q587) 멈춘 stub 호스트를 알아보는 기준
 - [Q588](github.md#q588) PR #274와 PR #294를 병합하는 차례 (일부 바뀜: [Q591](github.md#q591))
@@ -521,11 +521,13 @@
 - [Q676](mission.md#q676) 성능 목표는 기능 목표와 함께 이룬다
 - [Q677](repository.md#q677) 마일스톤의 숫자는 정할 것이 있을 때만 잰다 (일부 바뀜: [Q680](repository.md#q680))
 - [Q678](measurement.md#q678) 측정 기록은 커밋으로 식별하고 조건을 모두 적는다
-- [Q679](mission.md#q679) 시간은 설치한 proofmark를 바로 부른 때부터 센다
+- [Q679](mission.md#q679) 시간은 설치한 proofmark를 바로 부른 때부터 센다 (일부 바뀜: [Q685](mission.md#q685))
 - [Q680](repository.md#q680) 마일스톤의 숫자는 네 질문에 답하고 정한 일을 함께 적는다
 - [Q681](measurement.md#q681) 커밋마다 속도를 저절로 견주는 일은 v0.1.1에서 한다
-- [Q682](cli.md#q682) 보통 테스트는 답을 보인 뒤에 이어서 돌린다
+- [Q682](cli.md#q682) 보통 테스트는 답을 보인 뒤에 이어서 돌린다 (일부 바뀜: [Q685](mission.md#q685))
+- [Q683](evidence.md#q683) 우연한 증명은 값이 언제 정해지는지로 갈라 막는다
 - [Q684](evidence.md#q684) 두 테스트로 나눠 쓴 정렬도 첫 마일스톤에서 증명한다
+- [Q685](mission.md#q685) 백 배의 시간은 명령이 끝날 때까지 센다
 
 바뀌거나 거둔 결정:
 
