@@ -10,9 +10,9 @@ namespace Proofmark.Benchmarks.Speed;
 /// <summary>
 /// 한 번 부른 것. 두 시간은 부르기 직전부터 잰 벽시계(ms)다. Answered는 답이 나온 때, 곧 표준 출력의 하나뿐인 JSON 문서가 끝까지 다 온 때이고(Q679), 그런 문서가 없으면 null이다. Ended는 프로세스가 끝난 때다.
 /// Output과 Error는 끝난 그때까지 나온 것이다. 명령이 끝난 뒤에 켜 둔 프로그램이 이어서 쓴 답은 그 시간 안에 낸 답이 아니므로 들지 않는다.
-/// After는 끝난 뒤에 켜 둔 프로그램이 쓴 CPU 시간(ms), Peak는 부름이 도는 동안 쓴 메모리(바이트)의 최댓값이고 보지 않았으면 0이다.
+/// After는 끝난 뒤에 켜 둔 프로그램이 쓴 CPU 시간(ms), Peak는 부름이 도는 동안 차지한 메모리(바이트)의 최댓값이고 보지 않았거나 한 번이라도 읽지 못했으면 null이다.
 /// </summary>
-internal sealed record Ran(double? Answered, double Ended, int ExitCode, string Output, string Error, double After = 0, long Peak = 0)
+internal sealed record Ran(double? Answered, double Ended, int ExitCode, string Output, string Error, double After = 0, long? Peak = null)
 {
     /// <summary>준비에 쓰는 명령(패키지 만들기, 설치)은 성공해야 한다. 아니면 출력의 끝을 보이고 멈춘다. 떨어지는 테스트가 든 앱의 dotnet test에서는 0이 아닌 <paramref name="expected"/>가 맞는 답이다.</summary>
     public void Succeeded(string what, int expected = 0)

@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices;
 
 namespace Proofmark.Benchmarks.Speed;
@@ -43,17 +44,19 @@ internal abstract class Family
     }
 
     /// <summary>
-    /// <paramref name="owner"/>의 자손이 지금 쓰는 실제 메모리(바이트)의 합. 차례 동안 새로 보이는 것은 그 임자의 것이다. 여러 프로세스가 함께 쓰는 메모리는 저마다 센다.
+    /// <paramref name="owner"/>의 자손이 지금 차지한 메모리(바이트)의 합. 차례 동안 새로 보이는 것은 그 임자의 것이다. 여러 프로세스가 나눠 쓰는 몫을 겹쳐 세지 않고, 운영체제가 실제 메모리에서 거두어 간 것도
+    /// 빼지 않는다. 무엇을 셌는지는 <see cref="MemoryIs"/>가 말한다. 살아 있는데 읽지 못한 프로세스가 있으면 null이다. 빼고 더하면 적게 쓴 것으로 읽힌다.
     /// </summary>
-    public long Memory(object owner)
-    {
-        var alive = Alive();
-        long sum = 0;
-        foreach (var process in Process.GetProcesses())
-            using (process)
-                if (alive.ContainsKey(process.Id) && owners.GetValueOrDefault(process.Id, last!) == owner) sum += process.WorkingSet64;
-        return sum;
-    }
+    public long? Memory(object owner) => Sizes(Of(owner));
+
+    /// <summary>살아 있는 자손 가운데 <paramref name="owner"/>의 것.</summary>
+    internal HashSet<int> Of(object owner) => [.. Alive().Keys.Where(id => owners.GetValueOrDefault(id, last!) == owner)];
+
+    /// <summary>메모리를 무엇으로 셌는가. 기록에 적는다.</summary>
+    public abstract string MemoryIs { get; }
+
+    /// <summary>프로세스들이 차지한 메모리(바이트)의 합. 그 사이에 끝난 것은 세지 않는다. 하나라도 읽을 수 없으면 null이다.</summary>
+    protected abstract long? Sizes(HashSet<int> ids);
 
     /// <summary>
     /// 자손이 모두 쉴 때까지 기다리고, 그동안 자손이 쓴 CPU 시간(ms)을 돌려준다. 답을 낸 뒤에 켜 둔 프로그램이 하는 일은 그 명령의 시간에 들지 않는다. 그래서 따로 적고, 다음에 재는 것을 늦추지 않게 한다.
@@ -172,6 +175,21 @@ internal abstract class Family
             }
         }
 
+        public override string MemoryIs => "private commit";
+
+        /// <summary>
+        /// 프로세스가 혼자 쓰려고 약속받은 메모리. DLL처럼 나눠 쓰는 것은 들지 않고, 작업 집합을 거두어도 그대로다. 프로세스끼리 나눠 쓰려고 만든 메모리(페이징 파일에 둔 공유 메모리)도 들지 않는다.
+        /// 모든 프로세스의 값을 한 번에 읽는다.
+        /// </summary>
+        protected override long? Sizes(HashSet<int> ids)
+        {
+            long sum = 0;
+            foreach (var process in Process.GetProcesses())
+                using (process)
+                    if (ids.Contains(process.Id)) sum += process.PrivateMemorySize64;
+            return sum;
+        }
+
         const int MoreData = 234;
 
         [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true, ExactSpelling = true)]
@@ -212,7 +230,7 @@ internal abstract class Family
                 {
                     // "pid (이름) 상태 부모 ...". 이름에 빈칸과 괄호가 들 수 있어 마지막 괄호부터 읽는다.
                     var fields = stat[(end + 2)..].Split(' ');
-                    all[id] = (int.Parse(fields[1], System.Globalization.CultureInfo.InvariantCulture), fields[0] is "Z" or "X");
+                    all[id] = (int.Parse(fields[1], CultureInfo.InvariantCulture), fields[0] is "Z" or "X");
                 }
 
             Dictionary<int, string> alive = [];
@@ -240,6 +258,33 @@ internal abstract class Family
             {
                 // 이미 끝났거나 끝나는 중이다.
             }
+        }
+
+        public override string MemoryIs => "proportional set size and swap";
+
+        /// <summary>
+        /// 실제 메모리에 있는 것과 스왑으로 나간 것. 여럿이 나눠 쓰는 쪽은 나눠 쓰는 프로세스의 수로 나눈 몫만 센다(proc(5)의 smaps_rollup). 파일에서 다시 읽을 수 있어 커널이 버린 쪽은 들지 않는다.
+        /// </summary>
+        protected override long? Sizes(HashSet<int> ids)
+        {
+            long sum = 0;
+            foreach (var id in ids)
+                try
+                {
+                    foreach (var line in File.ReadLines($"/proc/{id}/smaps_rollup"))
+                        if (line.StartsWith("Pss:", StringComparison.Ordinal) || line.StartsWith("SwapPss:", StringComparison.Ordinal))
+                            sum += 1024 * long.Parse(line.Split(' ', StringSplitOptions.RemoveEmptyEntries)[1], CultureInfo.InvariantCulture);
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    if (Alive().ContainsKey(id)) return null;
+                }
+                catch (IOException)
+                {
+                    // 읽는 사이에 끝났다.
+                }
+
+            return sum;
         }
 
         /// <summary>dotnet이 돌리는 DLL이면 그 DLL의 이름이다. 그러지 않으면 MSBuild도 컴파일러도 모두 "dotnet"이다.</summary>

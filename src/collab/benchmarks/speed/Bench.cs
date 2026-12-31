@@ -67,11 +67,11 @@ internal sealed class Site
     Ran Run(string argument, bool watched)
     {
         family.Turn(this);
-        long peak = 0;
+        long? peak = 0;
         var done = false;
         Thread watch = new(() =>
         {
-            for (; !Volatile.Read(ref done); Thread.Sleep(Beat)) peak = Math.Max(peak, family.Memory(this));
+            for (; !Volatile.Read(ref done); Thread.Sleep(Beat)) Look();
         });
         if (watched) watch.Start();
         try
@@ -80,13 +80,20 @@ internal sealed class Site
             Volatile.Write(ref done, true);
             if (!watched) return ran with { After = family.Rest() };
             watch.Join();
-            return ran with { Peak = Math.Max(peak, family.Memory(this)), After = family.Rest() };
+            Look();
+            return ran with { Peak = peak, After = family.Rest() };
         }
         finally
         {
             Volatile.Write(ref done, true);
         }
+
+        // 한 번이라도 읽지 못하면 최댓값을 모른다.
+        void Look() => peak = peak is { } most && family.Memory(this) is { } now ? Math.Max(most, now) : null;
     }
+
+    /// <summary>이 자리에서 켜 둔 것이 지금 차지한 메모리(바이트). 읽지 못하면 null이다.</summary>
+    public long? Memory() => family.Memory(this);
 
     /// <summary>이 자리에서 켜 둔 것 가운데 지금 살아 있는 것.</summary>
     public Dictionary<string, int> Left() => family.Left(this).GroupBy(name => name, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count());
@@ -119,13 +126,14 @@ internal sealed class Site
 /// <item>재지 않는 두 회(<see cref="WarmUps"/>)와 재는 회마다: 열마다 제품을 고친 바로 뒤(edit), 되돌린 바로 뒤(undo), 테스트를 고친 바로 뒤(edit-test), 되돌린 바로 뒤(undo-test), 보통 테스트까지 재는 앱이면 보통 테스트를 고친
 /// 바로 뒤(edit-plain)와 되돌린 바로 뒤(undo-plain), 아무 일도 하지 않는 부름(start),
 /// 아무것도 바꾸지 않고 다시(again). 하나를 모든 열에서 잰 다음에 다음 것으로 간다.</item>
+/// <item>다 재고 켜 둔 프로그램을 센 다음, 아무것도 부르지 않고 <see cref="RestSeconds"/>초가 지났을 때 그 프로그램이 차지한 메모리를 본다.</item>
 /// </list>
 /// 회마다 열의 차례가 바뀐다(<see cref="Order"/>). 부름과 부름 사이에는 켜 둔 프로그램이 쉴 때까지 기다린다. 시간을 재지 않는 앱(plain)은 답만 본다(<see cref="Check"/>).
 /// 부를 때마다 시간은 둘이다. 부르기 직전부터 답이 나온 때까지, 그리고 프로세스가 끝난 때까지. 표준 출력은 파이프로 받는다.
 /// </summary>
 internal sealed class Bench(IReadOnlyList<Column> columns, string work, Family family, int rounds, IReadOnlyList<string> situations)
 {
-    public const int Definition = 3;
+    public const int Definition = 4;
 
     /// <summary>
     /// 견주는 상황. start는 아무 일도 하지 않는 부름, again은 성공한 뒤 아무것도 바꾸지 않고 다시, edit는 제품 메서드 하나의 본문을 고친 바로 뒤, edit-test는 테스트 프로젝트의 메서드 하나의 본문을 고친 바로 뒤,
@@ -147,10 +155,15 @@ internal sealed class Bench(IReadOnlyList<Column> columns, string work, Family f
     /// </summary>
     public const int WarmUps = 2;
 
+    /// <summary>
+    /// 켜 둔 프로그램이 쉴 때의 메모리를 보기까지 아무것도 하지 않고 기다리는 시간(초). 재자마자 보면 다음 부름에 쓰려고 잠시 쥔 메모리까지 든다. 기록에도 적는다.
+    /// </summary>
+    public const int RestSeconds = 60;
+
     /// <summary>켜 둔 프로그램을 세기 전에 기다리는 시간. 끝나는 중인 프로세스를 켜 둔 것으로 세지 않는다.</summary>
     static readonly TimeSpan Settle = TimeSpan.FromSeconds(2);
 
-    readonly Dictionary<(string App, string Situation, Column Column), (List<Ran> Timed, List<long> Peaks)> values = [];
+    readonly Dictionary<(string App, string Situation, Column Column), (List<Ran> Timed, List<long?> Peaks)> values = [];
     readonly Dictionary<string, IReadOnlyDictionary<string, string>> packages = [];
     readonly HashSet<Column> explained = [];
     int sites;
@@ -174,7 +187,7 @@ internal sealed class Bench(IReadOnlyList<Column> columns, string work, Family f
     [
         .. values.Select(v => new Times(v.Key.App, v.Key.Situation, v.Key.Column.Command, v.Key.Column.Call.Name,
             [.. v.Value.Timed.Select(r => r.Answered is { } answered ? Math.Round(answered, 1) : (double?)null)], [.. v.Value.Timed.Select(r => Math.Round(r.Ended, 1))], [.. v.Value.Timed.Select(r => r.ExitCode)],
-            [.. v.Value.Timed.Select(r => r.After)], v.Value.Peaks.Where(peak => peak > 0).Select(peak => (long?)peak).Max(),
+            [.. v.Value.Timed.Select(r => r.After)], !v.Value.Peaks.Contains(null) && v.Value.Peaks.Max() is > 0 and var peak ? peak : null,
             [.. judged.Wrong[(v.Key.App, v.Key.Situation, v.Key.Column.Name)]], [.. judged.UnlikeReference[(v.Key.App, v.Key.Situation, v.Key.Column.Name)]])),
     ];
 
@@ -265,8 +278,7 @@ internal sealed class Bench(IReadOnlyList<Column> columns, string work, Family f
                     foreach (var column in order) Test(app, column, open[column], Again, timed);
             }
 
-            Thread.Sleep(Settle);
-            foreach (var column in columns) Left.Add(new(app.Name, column.Name, open[column].Left()));
+            Look(app, open);
         }
         finally
         {
@@ -279,28 +291,44 @@ internal sealed class Bench(IReadOnlyList<Column> columns, string work, Family f
     /// </summary>
     void Check(App app)
     {
-        foreach (var column in columns)
+        Dictionary<Column, Site> open = [];
+        try
         {
-            Console.Error.WriteLine($"speed: {app.Name}: checking the answers of {column.Name}");
-            var site = Open(column, app);
-            Test(app, column, site, WarmUp, timed: false);
-            Test(app, column, site, Again, timed: false);
-            foreach (var (situation, undo, edits) in EditsOf(app))
+            foreach (var column in columns)
             {
-                foreach (var edit in edits)
+                Console.Error.WriteLine($"speed: {app.Name}: checking the answers of {column.Name}");
+                var site = open[column] = Open(column, app);
+                Test(app, column, site, WarmUp, timed: false);
+                Test(app, column, site, Again, timed: false);
+                foreach (var (situation, undo, edits) in EditsOf(app))
                 {
-                    site.Change(edit);
-                    Test(app, column, site, situation, timed: false);
-                }
+                    foreach (var edit in edits)
+                    {
+                        site.Change(edit);
+                        Test(app, column, site, situation, timed: false);
+                    }
 
-                site.Change(null);
-                Test(app, column, site, undo, timed: false);
+                    site.Change(null);
+                    Test(app, column, site, undo, timed: false);
+                }
             }
 
-            Thread.Sleep(Settle);
-            Left.Add(new(app.Name, column.Name, site.Left()));
-            site.Close();
+            Look(app, open);
         }
+        finally
+        {
+            foreach (var site in open.Values) site.Close();
+        }
+    }
+
+    /// <summary>열마다 켜 둔 프로그램을 세고, 모두 쉬게 둔 뒤에 그 메모리를 본다. 쉬는 동안 끝난 프로그램은 메모리에 들지 않는다.</summary>
+    void Look(App app, Dictionary<Column, Site> open)
+    {
+        Thread.Sleep(Settle);
+        var left = columns.ToDictionary(column => column, column => open[column].Left());
+        Console.Error.WriteLine($"speed: {app.Name}: resting for {RestSeconds} seconds");
+        Thread.Sleep(TimeSpan.FromSeconds(RestSeconds));
+        foreach (var column in columns) Left.Add(new(app.Name, column.Name, left[column], open[column].Memory()));
     }
 
     void Say(App app, string what, int round) => Console.Error.WriteLine($"speed: {app.Name}: {what}, {(round < 0 ? "a round that is not timed" : $"round {round + 1} of {rounds}")}");

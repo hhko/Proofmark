@@ -1,4 +1,7 @@
 using System.IO.Compression;
+using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
 using System.Xml.Linq;
 
@@ -166,8 +169,28 @@ internal sealed record Command(string Name, string Folder, Source Source, IReadO
     public MeasuredCommand Measured(string argument, Personal personal)
     {
         var commit = Source.Named ?? Unknown.Text;
-        return new(Name, commit, Git.Committed(Source.Repository, commit), Git.Tags(Source.Repository, commit), Git.Describe(Source.Repository, commit), Packages, Sdk, Configuration,
+        return new(Name, commit, Git.Committed(Source.Repository, commit), Git.Tags(Source.Repository, commit), Git.Describe(Source.Repository, commit), Packages, Sdk, Configuration, Examples(Path.Combine(Engine, "Proofmark.dll")),
             [.. Ways.Select(way => new MeasuredCall(way.Name, personal.Hide(way.Program).Replace('\\', '/'), [.. way.First.Append(argument).Select(a => personal.Hide(a).Replace('\\', '/'))]))]);
+    }
+
+    /// <summary>
+    /// 이 엔진이 property마다 돌리는 입력의 수. 앱은 수를 정하지 않으므로 엔진에 상수로 적힌 기본값이다. 엔진을 불러오지 않고 파일에서 읽는다. 그런 상수가 하나로 정해지지 않으면 null이다.
+    /// </summary>
+    internal static int? Examples(string engine)
+    {
+        if (!File.Exists(engine)) return null;
+        using PEReader file = new(File.OpenRead(engine));
+        var code = file.GetMetadataReader();
+        int[] found =
+        [
+            .. from handle in code.FieldDefinitions
+               let field = code.GetFieldDefinition(handle)
+               where field.Attributes.HasFlag(FieldAttributes.Literal) && code.StringComparer.Equals(field.Name, "DefaultExamples")
+               let value = code.GetConstant(field.GetDefaultValue())
+               where value.TypeCode == ConstantTypeCode.Int32
+               select code.GetBlobReader(value.Value).ReadInt32(),
+        ];
+        return found is [var only] ? only : null;
     }
 
     /// <summary>설치가 놓은 얇은 실행 파일. 이름은 SDK와 도구의 종류가 정한다.</summary>

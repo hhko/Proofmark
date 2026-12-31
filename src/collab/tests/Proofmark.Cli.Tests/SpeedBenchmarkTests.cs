@@ -1,5 +1,7 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using Speed = Proofmark.Benchmarks.Speed;
@@ -18,8 +20,9 @@ public sealed class SpeedBenchmarkTests
     /// 앱의 글자, 기대하는 판정, 고침이 하나라도 바뀌면 해시가 바뀐다. 그러면 앞서 승인한 출발점과 견줄 수 없다. 일부러 바꿨으면 출발점을 다시 재고 승인받은 뒤 이 값을 고친다.
     /// </summary>
     [TestMethod]
-    [DataRow("p10", 10, "4a6b7150770c8e0c08d2bbf9304ba11aa0d5b13758196ec1f505a72f54959e60")]
-    [DataRow("p200", 200, "71ee35156c070c15aa12ff8e6d150f004cd848cba2a897251221ce9de13e9510")]
+    [DataRow("p100", 100, "9a895055606255d8f29214a43ad71d5bb53afe8dfacd5142e6a3f8908dfd5ac1")]
+    [DataRow("p500", 500, "f1b5e7aaf07b428092442109790be504ec520e450a4aff75b7c7eb507c9298e8")]
+    [DataRow("p1000", 1000, "d67dbbbea22bf7b21846e23ded58b8e9ad584cacc287f81b37da85d24c14b7df")]
     [DataRow("p2000", 2000, "3c102da2265a5fa83f8f6dc68e12eb4f64584f922037f1657f84568f1368bc15")]
     [DataRow("weak", 20, "81855a7d0b6955ac6c816cf94288bde29d8c7eaf6b21d6dd82ed0cd4d1b2cfa5")]
     [DataRow("mixed", 10, "af38362665382dcdf0635f8de47f2375aef7ba106361fb9e7aaec62da06ff1bd")]
@@ -38,18 +41,19 @@ public sealed class SpeedBenchmarkTests
     [TestMethod]
     public void Every_property_of_a_sized_app_calls_its_own_method()
     {
-        var app = Speed.Apps.All["p200"]();
+        var app = Speed.Apps.All["p500"]();
 
         var bodies = app.Files.Where(f => f.Key.StartsWith("src/App/Shop", StringComparison.Ordinal)).SelectMany(f => f.Value.Split('\n')).Where(line => line.Contains("=>")).Select(line => line[line.IndexOf("=>", StringComparison.Ordinal)..]).ToArray();
-        Assert.HasCount(200, bodies);
-        Assert.HasCount(200, bodies.Distinct().ToArray());
-        Assert.HasCount(40, app.Files.Keys.Where(f => f.EndsWith("Properties.cs", StringComparison.Ordinal)).ToArray());
+        Assert.HasCount(500, bodies);
+        Assert.HasCount(500, bodies.Distinct().ToArray());
+        Assert.HasCount(100, app.Files.Keys.Where(f => f.EndsWith("Properties.cs", StringComparison.Ordinal)).ToArray());
     }
 
     /// <summary>제품의 고침도 테스트의 고침도 절반은 판정 하나를 바꾼다. 테스트의 고침에는 단언을 틀리게 한 것과 약하게 한 것이 모두 있다.</summary>
     [TestMethod]
-    [DataRow("p10")]
-    [DataRow("p200")]
+    [DataRow("p100")]
+    [DataRow("p500")]
+    [DataRow("p1000")]
     [DataRow("p2000")]
     [DataRow("weak")]
     public void Half_of_the_edits_change_one_verdict(string name)
@@ -89,7 +93,7 @@ public sealed class SpeedBenchmarkTests
 
     /// <summary>
     /// 앱마다 기대하는 답이 맞는지 실제 dotnet test와 이 소스의 명령으로 본다. 기대가 틀리면 맞는 명령을 틀렸다고 하거나, 하나도 재지 못한다. 12-31에 GitHub에서 weak만 골라 쟀을 때, 통과해야 하는 property 하나가
-    /// 떨어져 아무것도 재지 못했다. p10과 그보다 큰 앱은 여기 든 것과 같은 클래스로만 되어 있다.
+    /// 떨어져 아무것도 재지 못했다. p100과 그보다 큰 앱은 여기 든 것과 같은 클래스로만 되어 있다.
     /// 다른 메서드를 고친 것은 서로 닿지 않으므로 한꺼번에 하고 한 번만 돌린다. 이 소스의 명령은 아무것도 증명하지 않으므로, 약하게 한 단언의 답(증명 아님)은 여기서 가리지 못한다.
     /// 떨어진 보통 테스트는 리포트에 없으므로, 명령이 옮겨 적은 dotnet test의 출력에서 이름까지 본다. 종료 코드만으로는 고침 여럿 가운데 하나만 들어도 맞아 보인다.
     /// </summary>
@@ -175,7 +179,7 @@ public sealed class SpeedBenchmarkTests
 
         AssertFits(app);
         CollectionAssert.AreEqual((string[])["edit", "edit-test", "edit-plain"], Speed.Bench.EditsOf(app).Select(e => e.Situation).ToArray());
-        CollectionAssert.AreEqual((string[])["edit", "edit-test"], Speed.Bench.EditsOf(Speed.Apps.All["p10"]()).Select(e => e.Situation).ToArray());
+        CollectionAssert.AreEqual((string[])["edit", "edit-test"], Speed.Bench.EditsOf(Speed.Apps.All["p100"]()).Select(e => e.Situation).ToArray());
         // 재는 회는 0~4, 재지 않는 회는 8과 9를 쓴다.
         int[] used = [0, 1, 2, 3, 4, 8, 9];
         CollectionAssert.AreEquivalent((string[])["Price_adds_the_bag", "Discount_starts_at_fifty", "CountAsync_counts_every_piece", "Shelf_starts_at_one"], used.SelectMany(i => app.PlainEdits[i].Changes.Keys).Select(test => test.Split('.')[^1]).ToArray());
@@ -187,11 +191,11 @@ public sealed class SpeedBenchmarkTests
 
     /// <summary>재지 않은 것은 기록이 스스로 말한다. 비어 있는 칸만으로는 문제없는 것과 가릴 수 없다.</summary>
     [TestMethod]
-    [DataRow("p10", "weak properties was not measured; plain tests was measured; plain tests was timed")]
+    [DataRow("p100", "weak properties was not measured; plain tests was measured; plain tests was timed")]
     [DataRow("plain", "weak properties was not measured; plain tests was timed")]
     [DataRow("weak,plain", "plain tests was timed")]
     [DataRow("mixed", "weak properties was not measured")]
-    [DataRow("p10,weak,mixed", "")]
+    [DataRow("p100,weak,mixed", "")]
     public void A_run_says_what_its_apps_cannot_show(string apps, string missing)
     {
         string[] notes = [.. Speed.App.NotSeen([.. apps.Split(',').Select(name => Speed.Apps.All[name]())])];
@@ -265,7 +269,7 @@ public sealed class SpeedBenchmarkTests
             Leave(other, ["ping", "-n", "60", "127.0.0.1"], "sleep 60");
             Leave(command, ["ping", "-n", "60", "127.0.0.1"], "sleep 60");
             Assert.IsTrue(SpinWait.SpinUntil(() => IsLeft(other) && IsLeft(command), TimeSpan.FromSeconds(30)), $"{string.Join(", ", family.Left(other))}; {string.Join(", ", family.Left(command))}");
-            Assert.IsGreaterThan(0L, family.Memory(command));
+            AssertCountsWhatIsTaken(family, command);
 
             family.End(command);
             Assert.IsEmpty(family.Left(command));
@@ -293,6 +297,20 @@ public sealed class SpeedBenchmarkTests
             family.Turn(owner);
             Speed.Call call = OperatingSystem.IsWindows() ? new("left", "cmd", ["/c", "start", "/b", .. windows]) : new("left", "sh", "-c", linux + " &");
             return Speed.Clock.Run(call, [], folder.FullName, ReadOnlyDictionary<string, string?>.Empty, Path.Combine(folder.FullName, $"run{++runs}"));
+        }
+
+        // 나눠 쓰는 DLL까지 든 작업 집합보다 작다. Windows에서 작업 집합을 거두어도 값은 그대로다.
+        static void AssertCountsWhatIsTaken(Speed.Family family, object owner)
+        {
+            using var left = Process.GetProcessById(family.Of(owner).Single());
+            var (taken, all) = (family.Memory(owner), left.WorkingSet64);
+            Assert.IsGreaterThan(0L, taken!.Value);
+            Assert.IsLessThan(all, taken.Value);
+            if (!OperatingSystem.IsWindows()) return;
+            Assert.IsTrue(K32EmptyWorkingSet(left.SafeHandle));
+            left.Refresh();
+            Assert.IsLessThan(all, left.WorkingSet64);
+            Assert.AreEqual(taken, family.Memory(owner));
         }
 
         bool IsLeft(object owner) => family.Left(owner) is [var name] && name.Equals(OperatingSystem.IsWindows() ? "ping" : "sleep", StringComparison.OrdinalIgnoreCase);
@@ -549,6 +567,9 @@ public sealed class SpeedBenchmarkTests
     static Speed.App Weak() => Speed.Apps.All["weak"]();
 
     /// <summary>고침 하나로 답이 바뀌는 테스트 하나.</summary>
+    [DllImport("kernel32", ExactSpelling = true)]
+    static extern bool K32EmptyWorkingSet(SafeHandle process);
+
     static string Changed(Speed.Edit edit) => edit.Changes.Keys.Single();
 
     static Speed.Judged Judge(Speed.Reading[] readings) => Speed.Judge.Of(readings, null);

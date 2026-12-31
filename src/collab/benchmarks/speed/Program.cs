@@ -7,7 +7,7 @@ namespace Proofmark.Benchmarks.Speed;
 /// 판정 시간을 재는 장비의 진입점(#352, Q675). 고정한 앱(<see cref="Apps"/>)에서 proofmark test가 걸리는 시간을 재고, 그때 낸 판정이 맞는지 함께 본다.
 /// 빠른데 틀린 명령을 빠르다고 말하지 않으려고, 틀린 판정이 하나라도 있으면 그 수와 이름을 맨 앞에 쓰고 1로 끝난다.
 /// <list type="bullet">
-/// <item><c>run --command &lt;이름&gt;=&lt;커밋 id, tag, 또는 Proofmark의 소스 폴더&gt; [--command ...] [--calls installed,dotnet,direct] [--reference &lt;이름&gt;] [--apps p10,p200,p2000,weak,mixed,plain]
+/// <item><c>run --command &lt;이름&gt;=&lt;커밋 id, tag, 또는 Proofmark의 소스 폴더&gt; [--command ...] [--calls installed,dotnet,direct] [--reference &lt;이름&gt;] [--apps p100,p500,p1000,p2000,weak,mixed,plain]
 /// [--situations start,again,edit,edit-test,edit-plain,first] [--rounds &lt;수&gt;] [--work &lt;폴더&gt;] [--record &lt;파일&gt; --reason &lt;글&gt;]</c>: 명령마다 도구를 패키지로 만들어 임시 폴더에 설치하고, dotnet test만 돌린 것과
 /// 번갈아 잰다. 같은 커밋을 두 이름으로 주면 그 차이가 이 기계의 흔들림이다. 앱 mixed에는 property와 보통 테스트가 함께 있고, 앱 plain은 시간을 재지 않고 떨어지는 보통 테스트까지 답하는지만 본다. --reference는 앱이 기대하는 판정에 더해, 고른 명령의 판정과도 견준다. 표는 표준 출력에 쓴다. --record는 잰 값과 그 조건 모두를
 /// 새 파일에 쓰고, --reason은 왜 이 기준을 두거나 바꾸는지다. 커밋하지 않은 고침이 있으면 커밋 id가 그 코드를 가리키지 않으므로 기록하지 않는다. 만든 것은 모두 --work(기본은 임시 폴더) 아래의 새 폴더에
@@ -111,7 +111,7 @@ public static class Program
             var dotnet = bench.Warm(apps[0], personal);
             var outside = Outside.Look(commands);
             Record draft = new(Record.CurrentFormat, Bench.Definition,
-                new(Unknown.Time(DateTimeOffset.UtcNow), Unknown.Text, rounds, Bench.WarmUps, [.. Enumerable.Range(0, rounds).Select(round => (IReadOnlyList<string>)[.. Bench.Order(columns, round).Select(c => c.Name)])], Clock.Console, reference ?? "none"),
+                new(Unknown.Time(DateTimeOffset.UtcNow), Unknown.Text, rounds, Bench.WarmUps, [.. Enumerable.Range(0, rounds).Select(round => (IReadOnlyList<string>)[.. Bench.Order(columns, round).Select(c => c.Name)])], Clock.Console, reference ?? "none", family.MemoryIs, Bench.RestSeconds),
                 reason, ToolCommit ?? Unknown.Text, Machine.Here(work), dotnet, [.. commands.Select(c => c.Measured("test", personal))], [], [], [], []);
             // 다 잰 뒤에 거절하면 잰 것을 잃으므로, 재기 전에 먼저 본다.
             if (file is not null) Refuse(Shows(personal, draft));

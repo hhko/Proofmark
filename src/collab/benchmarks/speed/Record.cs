@@ -21,7 +21,7 @@ internal sealed record Record(int Format, int Definition, Measured Measured, str
     IReadOnlyList<Times> Times, IReadOnlyList<LeftRunning> Left, IReadOnlyList<string> Notes)
 {
     /// <summary>파일의 모양이 바뀌면 올린다.</summary>
-    public const int CurrentFormat = 2;
+    public const int CurrentFormat = 3;
 
     static readonly JsonSerializerOptions Layout = new()
     {
@@ -59,12 +59,15 @@ internal sealed record Record(int Format, int Definition, Measured Measured, str
 /// <param name="Order">잰 회마다 열을 부른 차례.</param>
 /// <param name="Console">재는 명령의 콘솔: 장비의 것을 함께 쓰는가, 부를 때마다 새로 생기는가.</param>
 /// <param name="Reference">판정을 견준 명령. 고르지 않았으면 "none"이다.</param>
-internal sealed record Measured(string Start, string End, int Rounds, int WarmUps, [property: JsonConverter(typeof(OneLine<IReadOnlyList<string>>))] IReadOnlyList<IReadOnlyList<string>> Order, string Console, string Reference);
+/// <param name="Memory">이 기록의 메모리를 무엇으로 셌는가. OS마다 다르다(<see cref="Family.MemoryIs"/>).</param>
+/// <param name="RestSeconds">켜 둔 프로그램이 쉴 때의 메모리를 보기까지 기다린 시간(초).</param>
+internal sealed record Measured(string Start, string End, int Rounds, int WarmUps, [property: JsonConverter(typeof(OneLine<IReadOnlyList<string>>))] IReadOnlyList<IReadOnlyList<string>> Order, string Console, string Reference, string Memory, int RestSeconds);
 
 /// <summary>잰 명령. Commit이 열쇠다. Tags는 잴 때 그 커밋을 가리키던 이름일 뿐이고, 뒤에 붙은 tag는 여기 없다.</summary>
 /// <param name="Describe">가장 가까운 tag에서 몇 커밋 뒤인가.</param>
 /// <param name="Sdk">이 패키지들을 빌드한 SDK.</param>
-internal sealed record MeasuredCommand(string Name, string Commit, string Committed, [property: JsonConverter(typeof(OneLine<string>))] IReadOnlyList<string> Tags, string Describe, IReadOnlyList<Package> Packages, string Sdk, string Configuration, IReadOnlyList<MeasuredCall> Calls);
+/// <param name="ExamplesPerProperty">property마다 도는 입력의 수. 잰 엔진에서 읽은 것이고, 모르면 null이다. 적게 도는 명령은 그만큼 빨라 보인다.</param>
+internal sealed record MeasuredCommand(string Name, string Commit, string Committed, [property: JsonConverter(typeof(OneLine<string>))] IReadOnlyList<string> Tags, string Describe, IReadOnlyList<Package> Packages, string Sdk, string Configuration, int? ExamplesPerProperty, IReadOnlyList<MeasuredCall> Calls);
 
 /// <summary>설치한 패키지 하나.</summary>
 internal sealed record Package(string Id, string Version, string Sha256);
@@ -84,7 +87,7 @@ internal sealed record MeasuredApp(string Name, int Properties, int PlainTests, 
 /// dotnet test와 start에는 원래 없다. 다른 곳의 "none"은 틀린 답이고 Wrong에도 있다.</param>
 /// <param name="EndedMilliseconds">잴 때마다, 부른 때부터 프로세스가 끝난 때까지. 끝나기를 기다리는 쪽(에이전트, CI)은 이때 결과를 받는다. 명령이 몇 배 빠른지는 이것으로 말한다(flow.verdict-speed).</param>
 /// <param name="CpuAfterMilliseconds">잴 때마다, 명령이 끝난 뒤에 켜 둔 프로그램이 쓴 CPU 시간. 끝난 뒤로 미룬 일은 시간에 들지 않으므로 여기 드러난다.</param>
-/// <param name="PeakMemoryBytes">재지 않는 회에서 이 명령의 프로세스(켜 둔 것도) 모두가 한때에 쓴 메모리의 최댓값.</param>
+/// <param name="PeakMemoryBytes">재지 않는 회에서 이 명령의 프로세스(켜 둔 것도) 모두가 한때에 차지한 메모리의 최댓값. 읽지 못했으면 null이다.</param>
 /// <param name="Wrong">기대와 다른 판정.</param>
 /// <param name="UnlikeReference">--reference로 고른 명령과 다른 판정.</param>
 internal sealed record Times(string App, string Situation, string Command, string Call,
@@ -128,7 +131,8 @@ internal readonly record struct Spread(double Median, double Min, double Max)
 internal sealed record Difference(string Property, string Expected, string Actual, int Runs);
 
 /// <summary>앱 하나를 다 잰 뒤에도 살아 있던, 그 열이 켜 둔 프로그램과 그 수. 남은 것이 없으면 Programs가 비어 있다. first만 잰 앱은 잴 때마다 자리를 닫으므로 세지 않고, 줄도 없다.</summary>
-internal sealed record LeftRunning(string App, string Column, IReadOnlyDictionary<string, int> Programs);
+/// <param name="RestedMemoryBytes">모두 끝나고 <see cref="Measured.RestSeconds"/>초 쉰 뒤에 그 프로그램들이 차지한 메모리. 읽지 못했으면 null이다.</param>
+internal sealed record LeftRunning(string App, string Column, IReadOnlyDictionary<string, int> Programs, long? RestedMemoryBytes);
 
 /// <summary>저장한 기록의 칸들. 다른 형식의 기록이라도 무엇이 다른지, 어느 커밋을 쟀는지는 말할 수 있어야 하므로, 기록으로 바꾸기 전에 칸으로 읽는다.</summary>
 internal sealed record Saved(string Name, JsonObject Fields)
@@ -136,7 +140,7 @@ internal sealed record Saved(string Name, JsonObject Fields)
     /// <summary><paramref name="path"/>는 점으로 이은 칸의 이름이다. 없으면 "missing"이다.</summary>
     public string this[string path] => Leaves.GetValueOrDefault(path, "missing");
 
-    /// <summary>칸마다의 값. 이름(name)이 있는 것들의 목록은 그 이름으로 들어간다: apps.p10.hash.</summary>
+    /// <summary>칸마다의 값. 이름(name)이 있는 것들의 목록은 그 이름으로 들어간다: apps.p100.hash.</summary>
     public SortedDictionary<string, string> Leaves { get; } = [with(Walk(Fields, "").ToDictionary(), StringComparer.Ordinal)];
 
     /// <summary>한 번의 실행이 남긴 같은 기록인가. 파일의 이름은 달라도 된다.</summary>

@@ -18,7 +18,7 @@ internal static class Text
         var (machine, dotnet) = (record.Machine, record.Dotnet);
         text.Append($"machine: {machine.Os} {machine.OsBuild} {machine.OsArchitecture}, {machine.Cpu}, {Known(machine.PhysicalCores)} cores, {Known(machine.LogicalCores)} threads, {Known(machine.CpuBusyPercent)}% busy and {Known(machine.FreeMemoryBytes is { } free ? Math.Round(free / 1e9, 1) : null)} GB free just before; SDK {dotnet.Sdk}, runtime {dotnet.Runtime}\n"); // glossary-ignore: .NET의 런타임
         foreach (var command in record.Commands)
-            text.Append($"{command.Name}: commit {Short(command.Commit)} of {command.Committed}, {(command.Tags.Count > 0 ? string.Join(", ", command.Tags) : $"no tag ({command.Describe})")}, {string.Join(", ", command.Packages.Select(p => $"{p.Id} {p.Version}"))}\n");
+            text.Append($"{command.Name}: commit {Short(command.Commit)} of {command.Committed}, {(command.Tags.Count > 0 ? string.Join(", ", command.Tags) : $"no tag ({command.Describe})")}, {string.Join(", ", command.Packages.Select(p => $"{p.Id} {p.Version}"))}, {Inputs(command)}\n");
 
         Times[] rows = [.. record.Times.Where(t => t.EndedMilliseconds.Count > 0 && Bench.Compared.Contains(t.Situation)).OrderBy(t => record.Apps.Select(a => a.Name).ToList().IndexOf(t.App)).ThenBy(t => Array.IndexOf(Bench.Compared, t.Situation))];
         foreach (var app in record.Apps)
@@ -28,12 +28,12 @@ internal static class Text
             text.Append(CultureInfo.InvariantCulture, $"\ntime in ms from the call: median [min-max] of {record.Measured.Rounds} rounds\n").Append(ByColumn(rows, [.. Until.All.Select(until => (until.Name, until.Has, (Func<Times, string>)until.Shown))]));
             text.Append("answer: until the report is complete; end: until the process ended, which says how many times faster a command is\n");
             text.Append("start is the same call with --version, which does no work and gives no report: the part of each time that starting takes\n");
-            text.Append("\nlargest memory in MB, of a round that is not timed\n").Append(ByColumn(rows, ("", _ => true, row => row.PeakMemoryBytes is { } bytes ? (bytes / 1e6).ToString("F0", CultureInfo.InvariantCulture) : Unknown.Text)));
+            text.Append($"\nlargest memory in MB ({record.Measured.Memory}), of a round that is not timed\n").Append(ByColumn(rows, ("", _ => true, row => Megabytes(row.PeakMemoryBytes))));
         }
 
         // 남은 것이 없는 것과 세지 않은 것은 다르다. 둘 다 말한다.
         foreach (var left in record.Left)
-            text.Append(CultureInfo.InvariantCulture, $"left running after {left.App}: {left.Column}: {(left.Programs.Count == 0 ? "nothing" : string.Join(", ", left.Programs.Select(p => $"{p.Value} {p.Key}")))}{After(rows, left)}\n");
+            text.Append(CultureInfo.InvariantCulture, $"left running after {left.App}: {left.Column}: {(left.Programs.Count == 0 ? "nothing" : string.Join(", ", left.Programs.Select(p => $"{p.Value} {p.Key}")) + $"; memory after {record.Measured.RestSeconds} seconds of rest: {Megabytes(left.RestedMemoryBytes)} MB")}{After(rows, left)}\n");
         foreach (var app in record.Apps.Where(app => record.Left.All(l => l.App != app.Name))) text.Append($"left running after {app.Name}: not counted\n");
         return text.Append(Comparison.Within(record)).ToString();
     }
@@ -81,6 +81,10 @@ internal static class Text
     static string Shown(double time) => time.ToString(time < 100 ? "F1" : "F0", CultureInfo.InvariantCulture);
 
     static string Known(double? number) => number?.ToString(CultureInfo.InvariantCulture) ?? Unknown.Text;
+
+    static string Megabytes(long? bytes) => bytes is { } known ? (known / 1e6).ToString("F0", CultureInfo.InvariantCulture) : Unknown.Text;
+
+    public static string Inputs(MeasuredCommand command) => $"{Known(command.ExamplesPerProperty)} inputs per property";
 
     public static string Short(string commit) => commit[..Math.Min(12, commit.Length)];
 
@@ -138,7 +142,7 @@ internal static class Comparison
         var rows = Rows(record.Times.Where(t => t.Command == first.Name), record.Times.Where(t => t.Command == other.Name)).ToArray();
         var wrong = record.Times.Any(t => (t.Command == first.Name || t.Command == other.Name) && t.Wrong.Count + t.UnlikeReference.Count > 0);
         var text = $"\n{first.Name} and {other.Name}, measured in turns in this run{(same ? ", are the SAME commit: any difference is the noise of this machine" : "")}\n"
-            + Shown(rows, first.Name, other.Name, Claim);
+            + Shown(rows, first.Name, other.Name, Claim) + Uneven(first, other);
         return same && rows.Count(row => row.Apart) is > 0 and var apart
             ? text + $"note: the same commit came apart in {apart} of {rows.Length} rows, so this run says nothing about the code where a difference is not larger than that\n" : text;
 
@@ -203,7 +207,7 @@ internal static class Comparison
         {
             var same = was.Commit == now.Commit ? ", are the SAME commit: any difference is the machine or .NET, not the code" : "";
             text.Append($"\n{was.Name} ({Text.Short(was.Commit)}) before and {now.Name} ({Text.Short(now.Commit)}) after{same}\n")
-                .Append(Shown([.. Rows(first.Times.Where(t => t.Command == was.Name), second.Times.Where(t => t.Command == now.Name))], "before", "after", TwoRuns));
+                .Append(Shown([.. Rows(first.Times.Where(t => t.Command == was.Name), second.Times.Where(t => t.Command == now.Name))], "before", "after", TwoRuns)).Append(Uneven(was, now));
         }
 
         // 명령이 아니라 dotnet test만 돌린 것. 여기서도 다르면 명령의 코드 때문만은 아니다.
@@ -212,6 +216,10 @@ internal static class Comparison
 
         static string TwoRuns(Row row, bool less) => "the ranges are apart, but these can be two machines";
     }
+
+    /// <summary>property마다 도는 입력의 수가 다르면 시간은 같은 일을 견준 것이 아니다.</summary>
+    static string Uneven(MeasuredCommand first, MeasuredCommand other) => first.ExamplesPerProperty == other.ExamplesPerProperty ? ""
+        : $"note: {first.Name} runs {Text.Inputs(first)} and {other.Name} runs {Text.Inputs(other)}, so these times do not compare the same work\n";
 
     static string InOneRun(Record record, Side before, Side after)
     {
