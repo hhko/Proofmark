@@ -515,7 +515,7 @@
 - [Q670](evidence.md#q670) 준비 코드가 있는 클래스의 property만 뺀다
 - [Q671](engine.md#q671) 요구사항을 잇는 특성은 [Requirement]다
 - [Q672](repository.md#q672) 마일스톤의 원칙을 숫자로 본다 (일부 바뀜: [Q677](repository.md#q677))
-- [Q673](evidence.md#q673) 계산만 하는 property는 틀린 코드마다 새 프로세스에서 부른다
+- [Q673](evidence.md#q673) 계산만 하는 property는 틀린 코드마다 새 프로세스에서 부른다 (일부 바뀜: [Q687](evidence.md#q687))
 - [Q674](evidence.md#q674) 순서와 시간이 보이는 property는 첫 마일스톤에서 고르지 않는다
 - [Q675](measurement.md#q675) 판정을 백 배 빠르게 한다
 - [Q676](mission.md#q676) 성능 목표는 기능 목표와 함께 이룬다
@@ -528,7 +528,8 @@
 - [Q683](evidence.md#q683) 우연한 증명은 값이 언제 정해지는지로 갈라 막는다
 - [Q684](evidence.md#q684) 두 테스트로 나눠 쓴 정렬도 첫 마일스톤에서 증명한다 (일부 바뀜: [Q686](evidence.md#q686))
 - [Q685](mission.md#q685) 백 배의 시간은 명령이 끝날 때까지 센다
-- [Q686](evidence.md#q686) 더하는 틀린 코드는 받은 값에서 셈한 엉뚱한 답 하나로 한다
+- [Q686](evidence.md#q686) 더하는 틀린 코드는 받은 값에서 셈한 엉뚱한 답으로 한다
+- [Q687](evidence.md#q687) 끊긴 실행은 거부로 세지 않을 뿐이고 property를 빼지 않는다
 
 바뀌거나 거둔 결정:
 
