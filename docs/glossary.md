@@ -85,7 +85,7 @@ _관련_: Property, Collaboration layer
 
 `engine-stub` · engine, collab
 
-엔진이 판정마다 제품 IL에서 메서드 본문을 바꿔 만든 틀린 코드. 기본 stub은 빈 값이나 음수를 돌려주고, 그것을 모두 통과한 property에만 받은 값을 그대로 돌려주거나 지우는 stub을 더 쓴다. 같은 빌드에서는 늘 같다.
+엔진이 판정마다 제품 IL에서 메서드 본문을 바꿔 만든 틀린 코드. 기본 stub은 빈 값이나 음수를 돌려주고, 그것을 모두 통과한 property에만 받은 값에서 셈한 엉뚱한 답을 내는 stub을 더 쓴다. 같은 빌드에서는 늘 같다.
 
 _관련_: Red, Rejection set
 

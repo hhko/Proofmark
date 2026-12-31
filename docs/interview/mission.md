@@ -807,7 +807,7 @@
 **관계**
 
 - 참고한 결정: [Q665](repository.md#q665), [Q675](measurement.md#q675)
-- 이 결정을 참고한 것: [Q678](measurement.md#q678), [Q679](#q679), [Q685](#q685)
+- 이 결정을 참고한 것: [Q678](measurement.md#q678), [Q679](#q679), [Q685](#q685), [Q686](evidence.md#q686)
 - 이슈와 PR: [#345](https://github.com/hhko/Proofmark/issues/345), [#246](https://github.com/hhko/Proofmark/issues/246)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
