@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 증거와 판정
 
-결정 167개입니다. [색인으로](README.md)
+결정 169개입니다. [색인으로](README.md)
 
 <a name="q8"></a>
 ## Q8. 요구사항은 EARS 문장과 이름 기반 ID
@@ -3109,7 +3109,9 @@
 <a name="q613"></a>
 ## Q613. 나중에 불리는 람다도 틀리게 만든다
 
-`지금 유효` · 2026-12-29 · 0.1.0 · 위임받아 에이전트가 정함
+`일부 바뀜` · 2026-12-29 · 0.1.0 · 위임받아 에이전트가 정함
+
+> **일부를 바꾼 결정:** [Q694](#q694) 생성자에만 있는 규칙도 첫 마일스톤에서 증명한다
 
 **질문:** 제품 코드 가운데 무엇을 틀리게 만들까?
 
@@ -4117,7 +4119,7 @@
 
 - 이 결정이 일부를 바꾼 것: [Q658](#q658)
 - 참고한 결정: [Q532](#q532), [Q661](repository.md#q661)
-- 이 결정을 참고한 것: [Q664](release.md#q664), [Q665](repository.md#q665), [Q666](#q666), [Q669](#q669), [Q684](#q684), [Q685](mission.md#q685)
+- 이 결정을 참고한 것: [Q664](release.md#q664), [Q665](repository.md#q665), [Q666](#q666), [Q669](#q669), [Q684](#q684), [Q685](mission.md#q685), [Q694](#q694), [Q701](#q701), [Q704](mission.md#q704)
 - 이슈와 PR: [#45](https://github.com/hhko/Proofmark/issues/45), [#236](https://github.com/hhko/Proofmark/issues/236), [#279](https://github.com/hhko/Proofmark/issues/279), [#282](https://github.com/hhko/Proofmark/issues/282)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
@@ -4147,7 +4149,7 @@
 **관계**
 
 - 참고한 결정: [Q507](#q507), [Q663](#q663)
-- 이 결정을 참고한 것: [Q669](#q669)
+- 이 결정을 참고한 것: [Q669](#q669), [Q701](#q701)
 - 이슈와 PR: [#45](https://github.com/hhko/Proofmark/issues/45)
 
 [색인으로](README.md)
@@ -4334,6 +4336,7 @@
 **관계**
 
 - 참고한 결정: [Q537](#q537), [Q599](#q599), [Q663](#q663), [Q665](repository.md#q665)
+- 이 결정을 참고한 것: [Q694](#q694)
 - 이슈와 PR: [#368](https://github.com/hhko/Proofmark/issues/368), [#366](https://github.com/hhko/Proofmark/issues/366)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
@@ -4538,6 +4541,65 @@
 
 - 이 결정이 일부를 바꾼 것: [Q674](#q674)
 - 참고한 결정: [Q613](#q613), [Q690](#q690)
+- 이슈와 PR: [#226](https://github.com/hhko/Proofmark/issues/226), [#345](https://github.com/hhko/Proofmark/issues/345)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q694"></a>
+## Q694. 생성자에만 있는 규칙도 첫 마일스톤에서 증명한다
+
+`지금 유효` · 2026-12-31 · 0.1.0 · 메인테이너가 정함(방법은 에이전트가 시제품으로 정함)
+
+**질문:** 생성자에만 있는 규칙을 보는 맞는 property를 언제 증명할까?
+
+**결정:** v0.1.0에서 증명한다. 기본 틀린 코드 가운데 거부하지 못한 것이 있는 property만, 그 코드에서 생성자의 본문까지 비워 한 번 더 돌린다. 단언으로 떨어지면 그 틀린 코드를 거부한 것으로 센다.
+
+**이유:** 공개 저장소 101개의 테스트에서 예외를 확인하는 단언 1,761개 가운데 141개(8%)가 이 모양이고, 저장소 27개에 하나 이상 있다. 시제품에서 맞는 12개가 모두 증명됐고, 약한 6개는 하나도 증명되지 않았다. 처음부터 생성자를 비우면 자동 속성의 값으로 기댓값을 셈하는 맞는 property를 잃으므로, 거부하지 못한 것에만 더 돌린다. 늘어나는 일은 이슈 하나이고 PR은 0\~1개로 어림했다.
+
+**배경:** 틀린 코드는 테스트가 만든 상태를 지키려고 생성자를 그대로 두었다([Q613](#q613)). 그래서 `new Money(-1)`이 예외를 내는지 보는 맞는 property가 틀린 코드에서도 통과했고, 사용자가 고칠 길이 없었다.
+
+**검토한 안**
+
+- **택함:** v0.1.0에서, 거부하지 못한 것에만 생성자까지 비워 한 번 더 돌린다
+- **버림:** README에 한계로 적고 v0.1.1에서 증명한다
+  - 이유: 값 객체를 쓰는 앱의 흔한 규칙이 증명을 잃는다
+- **버림:** 기본 틀린 코드에서 늘 생성자를 비운다
+  - 이유: 자동 속성의 값으로 기댓값을 셈하는 맞는 property가 증명을 잃는다
+
+**관계**
+
+- 이 결정이 일부를 바꾼 것: [Q613](#q613)
+- 참고한 결정: [Q663](#q663), [Q665](repository.md#q665), [Q684](#q684)
+- 이슈와 PR: [#375](https://github.com/hhko/Proofmark/issues/375), [#226](https://github.com/hhko/Proofmark/issues/226)
+- 인용한 파일: [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
+
+[색인으로](README.md)
+
+<a name="q701"></a>
+## Q701. 계산만 하는 .NET은 한계로 적지 않고 연다
+
+`지금 유효` · 2026-12-31 · 0.1.0 · 위임받아 에이전트가 정함
+
+**질문:** .resx의 글이나 IPAddress를 쓰는 맞는 property를 v0.1.0에서 증명할까?
+
+**결정:** 증명한다. .resx의 글, IPAddress, 메일 주소, 웹의 글자 변환, 색과 좌표, Claims, XML처럼 계산만 하는 멤버를 이름으로 허락한다. 같은 형식이라도 파일이나 네트워크에 닿는 멤버는 그대로 막는다. 실행 중에 코드를 만드는 Expression.Compile과 Validator는 열지 않고 까닭을 README에 적는다.
+
+**이유:** 흔한 모양 25가지를 돌려 보니 17가지가 빠졌다. 오류 메시지를 .resx에 둔 제품은 그 메시지가 나오지 않는 property까지 모두 빠진다. 고르는 코드가 예외를 던지는 길까지 따라가기 때문이다. 이름을 더하는 일이라 PR이 늘지 않는다.
+
+**배경:** 드문 모양으로 보고 README의 한계에 적기로 했는데, 메인테이너가 그런 테스트는 어떻게 되는지 물었다.
+
+**검토한 안**
+
+- **택함:** v0.1.0에서 연다
+- **버림:** README에 적고 뒤로 미룬다
+  - 이유: 맞는 명세가 까닭만 남기고 증명되지 않는다
+- **버림:** 네임스페이스째 연다
+  - 이유: 파일이나 네트워크에 닿는 멤버까지 열린다
+
+**관계**
+
+- 참고한 결정: [Q663](#q663), [Q666](#q666)
 - 이슈와 PR: [#226](https://github.com/hhko/Proofmark/issues/226), [#345](https://github.com/hhko/Proofmark/issues/345)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 

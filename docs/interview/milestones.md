@@ -455,7 +455,7 @@
 - [Q610](github.md#q610) Mac을 하루 못 받으면 Intel Mac으로 바꾼다
 - [Q611](github.md#q611) 시험 하나가 떨어져도 CI의 남은 단계를 돌린다
 - [Q612](evidence.md#q612) 시간 표는 GitHub의 컴퓨터에서 잰다
-- [Q613](evidence.md#q613) 나중에 불리는 람다도 틀리게 만든다
+- [Q613](evidence.md#q613) 나중에 불리는 람다도 틀리게 만든다 (일부 바뀜: [Q694](evidence.md#q694))
 - [Q614](evidence.md#q614) 막힌 서버는 사본을 만들 수 있을 때만 허락하라고 한다
 - [Q615](evidence.md#q615) 같은 시간을 들여도 실패하면 거부로 센다
 - [Q616](evidence.md#q616) 두 표에 따라 새 방식으로 계속 만든다
@@ -517,8 +517,8 @@
 - [Q672](repository.md#q672) 마일스톤의 원칙을 숫자로 본다 (일부 바뀜: [Q677](repository.md#q677))
 - [Q673](evidence.md#q673) 계산만 하는 property는 틀린 코드마다 새 프로세스에서 부른다 (일부 바뀜: [Q687](evidence.md#q687))
 - [Q674](evidence.md#q674) 순서와 시간이 보이는 property는 첫 마일스톤에서 고르지 않는다 (일부 바뀜: [Q692](evidence.md#q692))
-- [Q675](measurement.md#q675) 판정을 백 배 빠르게 한다
-- [Q676](mission.md#q676) 성능 목표는 기능 목표와 함께 이룬다
+- [Q675](measurement.md#q675) 판정을 백 배 빠르게 한다 (일부 바뀜: [Q696](measurement.md#q696))
+- [Q676](mission.md#q676) 성능 목표는 기능 목표와 함께 이룬다 (일부 바뀜: [Q698](mission.md#q698), [Q704](mission.md#q704))
 - [Q677](repository.md#q677) 마일스톤의 숫자는 정할 것이 있을 때만 잰다 (일부 바뀜: [Q680](repository.md#q680))
 - [Q678](measurement.md#q678) 측정 기록은 커밋으로 식별하고 조건을 모두 적는다
 - [Q679](mission.md#q679) 시간은 설치한 proofmark를 바로 부른 때부터 센다 (일부 바뀜: [Q685](mission.md#q685))
@@ -527,7 +527,7 @@
 - [Q682](cli.md#q682) 보통 테스트는 답을 보인 뒤에 이어서 돌린다 (일부 바뀜: [Q685](mission.md#q685))
 - [Q683](evidence.md#q683) 우연한 증명은 값이 언제 정해지는지로 갈라 막는다
 - [Q684](evidence.md#q684) 두 테스트로 나눠 쓴 정렬도 첫 마일스톤에서 증명한다 (일부 바뀜: [Q686](evidence.md#q686))
-- [Q685](mission.md#q685) 백 배의 시간은 명령이 끝날 때까지 센다
+- [Q685](mission.md#q685) 백 배의 시간은 명령이 끝날 때까지 센다 (일부 바뀜: [Q696](measurement.md#q696))
 - [Q686](evidence.md#q686) 더하는 틀린 코드는 받은 값에서 셈한 엉뚱한 답으로 한다
 - [Q687](evidence.md#q687) 끊긴 실행은 거부로 세지 않을 뿐이고 property를 빼지 않는다
 - [Q688](evidence.md#q688) 예외로 끝난 사례는 지나가고 단언으로 떨어지는 사례를 찾는다
@@ -535,6 +535,18 @@
 - [Q690](evidence.md#q690) 스택의 바닥에 닿은 실행은 거부로 세지 않는다
 - [Q691](evidence.md#q691) 어느 프로젝트를 틀리게 했는지 앱마다 알린다
 - [Q692](evidence.md#q692) 생성자가 띄운 일은 막지 않고, 때가 되면 취소되는 토큰만 막는다
+- [Q693](measurement.md#q693) 켠 뒤 첫 번째 부름도 백 배로 센다 (일부 바뀜: [Q696](measurement.md#q696), [Q700](measurement.md#q700))
+- [Q694](evidence.md#q694) 생성자에만 있는 규칙도 첫 마일스톤에서 증명한다
+- [Q695](github.md#q695) 판정의 시험을 따로 떼어 나란히 돌린다
+- [Q696](measurement.md#q696) 시간 목표는 사람이 느끼는 시간으로 정한다
+- [Q697](mission.md#q697) 기능과 성능과 메모리를 모두 채워야 출시한다 (일부 바뀜: [Q704](mission.md#q704))
+- [Q698](mission.md#q698) 기본 기능을 먼저, 성능과 메모리를 다음에 한다
+- [Q699](measurement.md#q699) 메모리의 목표도 property 수마다 두고 시간과 함께 잰다
+- [Q700](measurement.md#q700) 시간과 메모리 목표의 숫자 (일부 바뀜: [Q702](measurement.md#q702))
+- [Q701](evidence.md#q701) 계산만 하는 .NET은 한계로 적지 않고 연다
+- [Q702](measurement.md#q702) 메모리의 목표는 여러 프로젝트를 함께 쓰는 때로 정한다
+- [Q703](measurement.md#q703) 새 판정을 켜기 전의 main을 첫 기준점으로 남긴다
+- [Q704](mission.md#q704) 흔한 테스트와 성능을 저마다 뒤의 마일스톤으로 나눈다
 
 바뀌거나 거둔 결정:
 

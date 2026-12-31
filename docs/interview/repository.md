@@ -3611,7 +3611,7 @@
 
 - 이 결정이 일부를 바꾼 것: [Q500](#q500), [Q661](#q661), [Q662](#q662)
 - 참고한 결정: [Q525](evidence.md#q525), [Q532](evidence.md#q532), [Q663](evidence.md#q663)
-- 이 결정을 참고한 것: [Q668](release.md#q668), [Q672](#q672), [Q676](mission.md#q676), [Q677](#q677), [Q680](#q680), [Q681](measurement.md#q681), [Q683](evidence.md#q683), [Q684](evidence.md#q684)
+- 이 결정을 참고한 것: [Q668](release.md#q668), [Q672](#q672), [Q676](mission.md#q676), [Q677](#q677), [Q680](#q680), [Q681](measurement.md#q681), [Q683](evidence.md#q683), [Q684](evidence.md#q684), [Q694](evidence.md#q694), [Q697](mission.md#q697), [Q704](mission.md#q704)
 - 이슈와 PR: [#45](https://github.com/hhko/Proofmark/issues/45), [#340](https://github.com/hhko/Proofmark/issues/340)
 - 인용한 파일: [`AGENTS.md`](../../AGENTS.md), [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
