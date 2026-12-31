@@ -326,7 +326,8 @@ public sealed class RejectionCommandTests
         /// <summary>폴더의 이름이 이것으로 시작한다. 그 아래의 절대 경로에는 이것이 있다.</summary>
         public const string Prefix = "proofmark-rejection-";
 
-        readonly DirectoryInfo root = Directory.CreateTempSubdirectory(Prefix);
+        /// <summary>링크가 풀린 경로로 쓴다. macOS의 임시 폴더는 링크인 /var 아래라, 그대로 쓰면 같은 프로젝트가 두 경로로 보여 restore가 거쳐 온 참조(Web에서 Shop을 거친 Rules)를 잃는다.</summary>
+        readonly DirectoryInfo root = new(FolderCopy.Real(Directory.CreateTempSubdirectory(Prefix).FullName));
 
         public Repository() => File.Copy(Path.Combine(TestApps.RepositoryRoot(), "global.json"), At("global.json"));
 

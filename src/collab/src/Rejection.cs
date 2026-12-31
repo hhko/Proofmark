@@ -58,14 +58,14 @@ internal sealed class Rejections(Evidence evidence, IReadOnlyList<JudgedBuild> j
     static readonly (string Reason, string Text)[] Meanings =
     [
         ("passed", "\"passed\" means that the property also holds on wrong code: \"default\" makes the methods of your product give a blank value (0, false, null, \"\", an empty list), and \"negative\" makes them give -1. Assert something that such an answer breaks. Once the property rejects at least one of them itself, a property with the same [Requirement] can reject the rest."),
-        ("not-called", "\"not-called\" means that no method of your product ran when the property was tried on wrong code, so nothing was checked. Call the product inside the property. A project that uses a test framework or Proofmark is not part of the product."),
+        ("not-called", "\"not-called\" means that the property ran no method of your product that can be made wrong: constructors and auto-properties stay as they are. Assert something that a method of your product gives. A project that uses a test framework or Proofmark is not part of the product."),
         ("threw", "\"threw\" means that the property ended with an exception on wrong code, not with a failed assertion. Assert on the answer before you use it, for example its count before its first item."),
         ("endless", "\"endless\" means that the property did not end in time on wrong code and was stopped. Bound the loop that waits for an answer of your product."),
         ("out-of-memory", "\"out-of-memory\" means that the property reached the memory limit on wrong code. Bound what grows with an answer of your product."),
         ("crashed", "\"crashed\" means that wrong code ended the process or used up the stack before the property gave a result, for example by a recursion without an end. Assert on the answer before you use it."),
         ("unsupported", "a property with notTried \"unsupported\" was not run on wrong code, because it may do more than compute and this version cannot check that. The property is not wrong. Its detail names what stands in the way."),
         ("fails-alone", "a property with notTried \"fails-alone\" does not pass when only its method is called on your code, so it depends on another test or on set-up code. Let it make what it needs."),
-        ("no-stub", "a property with notTried \"no-stub\" was not run on wrong code, because your product has no method whose body can be replaced."),
+        ("no-stub", "a property with notTried \"no-stub\" was not run on wrong code, because its test project has no product code that can be made wrong. Its detail names why."),
         ("no-result", "a property with notTried \"no-result\" passed, but the run has no result of it on wrong code. Run proofmark test again."),
         (AlwaysBlank, AlwaysBlank + " names the methods of your product that the property calls and that gave only a blank value in this whole run (0, false, null, \"\", an empty list). Implement them, or draw values for which they give something else."),
     ];

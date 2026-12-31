@@ -63,6 +63,8 @@ internal static class Closed
     static bool Asserts(string assembly, string space, string outer, string called) => assembly switch
     {
         "TUnit.Assertions" or "xunit.v3.assert" or "xunit.assert" => true,
+        // 예외를 받아 두는 것과 시험의 취소 토큰. 시험을 찾고 돌리는 나머지는 파일과 프로세스를 쓴다. 프레임워크가 돌지 않는 새 프로세스에서는 취소되지 않는 토큰이다(4.0.4의 IL에서 확인).
+        "xunit.v3.core" => (space, outer, called) is ("Xunit", "Record", "Exception" or "ExceptionAsync") or ("Xunit", "TestContext", "get_Current") or ("Xunit", "ITestContext", "get_CancellationToken"),
         "nunit.framework" or "nunit.framework.legacy" => space switch
         {
             "NUnit.Framework.Constraints" => !NUnitOutside.Contains(called) && !OutsideConstraints.Any(name => outer.StartsWith(name, StringComparison.Ordinal)),
