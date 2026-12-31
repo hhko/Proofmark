@@ -91,6 +91,15 @@ internal sealed class Evidence
         return [.. found.OrderBy(Badness).ThenBy(o => o?.Assertion == true ? 0 : 1).ThenBy(Content, StringComparer.Ordinal)];
     }
 
+    /// <summary>이번 세션에서 property 하나를 목록에 적은 빌드.</summary>
+    public IEnumerable<Guid> BuildsOf(string id) => listing[id].Select(l => l.Build).Distinct();
+
+    /// <summary>빌드 하나에서 property가 검사하는 요구사항. <see cref="CoversOf"/>와 달리 다른 빌드의 것을 합치지 않는다.</summary>
+    public IReadOnlyList<string> CoversIn(Guid build, string id) => listing[id].FirstOrDefault(l => l.Build == build)?.Covers.GetValueOrDefault(id) ?? [];
+
+    /// <summary>빌드 하나에서 property에 일어난 일 모두. 돌지 않았으면 비었다.</summary>
+    public IReadOnlyList<PropertyOutcome> In(Guid build, string id) => [.. outcomes[id].Where(o => o.Build == build)];
+
     static PropertyOutcome? Ended(PropertyOutcome outcome) => outcome.Outcome == "started" ? null : outcome;
 
     static int Badness(PropertyOutcome? outcome) => outcome?.Outcome switch

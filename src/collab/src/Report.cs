@@ -43,8 +43,8 @@ internal sealed record ReportOptions(string Results, string? Project, bool Recor
 /// </summary>
 internal sealed record JudgedBuild(Guid Build, IReadOnlyList<FreshVerdict> Verdicts);
 
-/// <summary>리포트 항목 하나: 판정과, 통과한 property의 red 기록 상태(관문을 켰을 때만).</summary>
-internal sealed record Entry(string Id, PropertyOutcome? Outcome, string Verdict, string? Red);
+/// <summary>리포트 항목 하나: 판정과, 통과한 property의 red 기록 상태(관문을 켰을 때만)나 틀린 코드에서 낸 답(<see cref="ReportOptions"/>의 Judged가 있을 때만).</summary>
+internal sealed record Entry(string Id, PropertyOutcome? Outcome, string Verdict, string? Red, Rejection? Answer = null);
 
 /// <summary>
 /// 결과 폴더를 리포트 하나로 모은다(Q384). 이번 세션이 불러온 어셈블리와 그것이 참조한 라이브러리의 property마다 항목 하나를 ID의 서수 순으로 싣는다.
@@ -70,10 +70,9 @@ internal static class Report
 
     public static int Run(ReportOptions options, TextWriter stdout, TextWriter stderr)
     {
-        if (options.Judged is not null) throw new NotImplementedException();
         var path = Path.GetFullPath(options.Results);
         RedRecords? records = null;
-        if (options.Project is { } project)
+        if (options is { Project: { } project, Judged: null })
         {
             var projectPath = Path.GetFullPath(project);
             if (!Directory.Exists(projectPath))
@@ -156,13 +155,14 @@ internal static class Report
 
         List<(string Id, IReadOnlyList<PropertyOutcome?> Outcomes)> found = [.. evidence.Ids.Select(id => (id, evidence.Of(id)))];
 
-        if (options.Record && Record(records!, found, options.Retrofit, stderr) is { } unwritten)
+        if (options is { Record: true, Judged: null } && Record(records!, found, options.Retrofit, stderr) is { } unwritten)
         {
             stderr.Write($"proofmark: no report, because a red record cannot be written to {records!.Folder}: {unwritten}\n");
             return ExitCodes.CannotRecord;
         }
 
-        List<Entry> entries = [.. found.Select(e => Judge(e.Id, e.Outcomes, options.Gates, options.Proves, records, stderr))];
+        var answers = options.Judged is { } judged ? new Rejections(evidence, judged) : null;
+        List<Entry> entries = [.. found.Select(e => Judge(e.Id, e.Outcomes, options.Gates, options.Proves, records, answers, stderr))];
         stdout.Write(Json(entries, options.Gates, evidence, session));
 
         var count = (string verdict) => entries.Count(e => e.Verdict == verdict);
@@ -175,6 +175,7 @@ internal static class Report
         else
             stderr.Write(string.Create(CultureInfo.InvariantCulture,
                 $"proofmark: {entries.Count} properties: {proven} proven, {notProven} not proven, {failed} failed, {rejected} rejected (no case checked), {cancelled} cancelled, {notRun} not run in session {session}, {stale} with a stale replay token.\n"));
+        foreach (var meaning in Rejections.Explain(entries.Where(e => e.Verdict == NotProven).Select(e => e.Answer).OfType<Rejection>())) stderr.Write($"proofmark: {meaning}\n");
         // Q472: 무효인 기록만 있으면 red는 이미 기록했으므로, 구현 전에 기록하라고 되풀이하지 않는다. 섞이면 둘 다 알린다.
         // Q475: 통과한 property에만 나오므로 구현이 이미 있고, 다시 얻는 red는 retrofit이다. 빌드 설정만 달라도 무효라서 고쳤다고 단정하지 않는다.
         if (entries.Any(e => e.Red == Outdated))
@@ -233,12 +234,14 @@ internal static class Report
     /// <summary>
     /// 항목 하나의 판정: 일어난 일마다 판정하고 가장 나쁜 것. 통과는 관문을 켰을 때 red 기록으로 증명됨과 증명 아님을 가른다. 망가진 기록은 표준 오류에 알린다.
     /// 증명할 수 없는 판정(<paramref name="proves"/>가 거짓)이면 증명됨이었을 통과도 증명 아님이고, red 기록의 상태는 그대로 보인다.
+    /// <paramref name="answers"/>가 있으면 red 기록 대신 틀린 코드에서 낸 답이 가른다(#226).
     /// </summary>
-    static Entry Judge(string id, IReadOnlyList<PropertyOutcome?> outcomes, bool gates, bool proves, RedRecords? records, TextWriter stderr)
+    static Entry Judge(string id, IReadOnlyList<PropertyOutcome?> outcomes, bool gates, bool proves, RedRecords? records, Rejections? answers, TextWriter stderr)
     {
         // 나쁜 것이 앞이므로, 통과가 앞에 있으면 모두 통과다.
         if (outcomes[0] is not { } worst) return new(id, null, NotRun, null);
         if (worst.Outcome != "passed") return new(id, worst, worst.Outcome, null);
+        if (answers?.Of(id) is { } answer) return new(id, worst, answer.IsProven && gates && proves ? Proven : NotProven, null, answer);
         if (!gates) return new(id, worst, NotProven, null);
 
         var record = records?.Read(id) ?? RedRecord.None;
@@ -370,6 +373,7 @@ internal static class Report
     /// 판정과 관계없이 싣는다(Q425). 결과 파일의 covers는 모양만 검사하고 쓰지 않는다.
     /// covers 바로 뒤의 generated는 본문이 닿는, 다른 소스 생성기가 쓴 코드의 이름이다. 그 코드가 바뀌면 사용자 소스가 그대로여도 본문의 뜻이 달라질 수 있음을 알리고, 판정은 바꾸지
     /// 않는다. 닿는 것이 없으면 필드도 없다(#205).
+    /// 틀린 코드에서 낸 답은 verdict 바로 뒤에 stubs, notRejected, notTried, alwaysBlank 순으로 싣고, stubs 말고는 없으면 필드도 없다(#226).
     /// 문자열은 따옴표, 역슬래시, 제어 문자, 짝 없는 서로게이트만 이스케이프한다. ID의 '+'나 한글은 그대로 둔다.
     /// </summary>
     static string Json(List<Entry> entries, bool gates, Evidence evidence, string session)
@@ -379,12 +383,13 @@ internal static class Report
         json.Append("  \"properties\": [");
         for (var i = 0; i < entries.Count; i++)
         {
-            var (id, outcome, verdict, red) = entries[i];
+            var (id, outcome, verdict, red, answer) = entries[i];
             json.Append(i == 0 ? "\n" : ",\n").Append("    {\n");
             List<string> fields = [Field("id", Quote(id))];
             if (evidence.CoversOf(id) is { } requirements) fields.Add(Field("covers", Strings(requirements)));
             if (evidence.GeneratedOf(id) is { } generated) fields.Add(Field("generated", Strings(generated)));
             fields.Add(Field("verdict", Quote(verdict)));
+            if (answer is not null) fields.AddRange(Answer(answer));
             if (red is not null) fields.Add(Field("red", Quote(red)));
             if (outcome is not null)
             {
@@ -404,7 +409,25 @@ internal static class Report
         return json.Append(entries.Count == 0 ? "]\n}\n" : "\n  ]\n}\n").ToString();
     }
 
+    static IEnumerable<string> Answer(Rejection answer)
+    {
+        yield return Field("stubs", Object(6, [("rejected", Number(answer.Rejected)), ("total", Number(answer.Total))]));
+        if (answer.NotRejected.Count > 0)
+            yield return Field("notRejected", "[\n" + string.Join(",\n", answer.NotRejected.Select(s => "        " + Object(8, [("stub", Quote(s.Stub)), ("reason", Quote(s.Reason)), ("detail", Quote(s.Detail))]))) + "\n      ]");
+        if (answer.NotTried is { } untried) yield return Field("notTried", Object(6, [("reason", Quote(untried.Reason)), ("detail", Quote(untried.Detail))]));
+        if (answer.AlwaysBlank.Count > 0) yield return Field(Rejections.AlwaysBlank, Strings(answer.AlwaysBlank));
+    }
+
     static string Field(string name, string value) => "      " + Quote(name) + ": " + value;
+
+    /// <summary>멤버마다 한 줄인 객체. <paramref name="indent"/>는 닫는 괄호의 들여쓰기다.</summary>
+    static string Object(int indent, (string Name, string Value)[] members)
+    {
+        var margin = new string(' ', indent);
+        return "{\n" + string.Join(",\n", members.Select(m => $"{margin}  {Quote(m.Name)}: {m.Value}")) + $"\n{margin}}}";
+    }
+
+    static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>항목 안의 문자열 배열: 원소마다 한 줄.</summary>
     static string Strings(IReadOnlyList<string> values) =>
