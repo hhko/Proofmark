@@ -240,7 +240,7 @@
       "commit": "0b1d8b5f7b2186835e2cf26292f3478f7cca087e",
       "license": "MIT",
       "licenseFile": "LICENSE",
-      "note": "v4.5.3. Microsoft.Testing.Platform and MSTest, the host that runs the stubs. Read for host start, cancellation, stopping one test and exit codes (#239, #246). Samples, tests and workflows are left out for size.",
+      "note": "v4.5.3. Microsoft.Testing.Platform and MSTest, the host that runs the stubs. Read for host start, cancellation, stopping one test and exit codes (#239, #246). Samples, tests and workflows are left out for size. Not MIT: src/Analyzers/MSTest.SourceGeneration, src/Platform/Microsoft.Testing.Extensions.HotReload and src/Platform/Microsoft.Testing.Extensions.Retry ship under LICENSE.PLATFORMTOOLS.txt (Microsoft), so copy nothing from them.",
       "skipPaths": [
         "samples",
         "test",
