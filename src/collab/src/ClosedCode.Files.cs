@@ -1,3 +1,4 @@
+using System.Reflection.Metadata;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 
@@ -43,6 +44,24 @@ internal sealed partial class ClosedCode
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// deps.json이 다른 파일을 가리키는데도 출력 폴더에 바로 놓인 같은 이름의 것. 테스트 도구로 돌리면 앞의 것이 실리고, 새 프로세스에서 property만 부르면 폴더의 것이 실린다. 내용이 같으면 null이다.
+    /// </summary>
+    byte[]? BesideOf(string name, string file, byte[] image) =>
+        folders.Select(folder => Path.Combine(folder, name + ".dll")).FirstOrDefault(File.Exists) is { } beside && beside != file && File.ReadAllBytes(beside) is var other && !other.AsSpan().SequenceEqual(image) ? other : null;
+
+    /// <summary>
+    /// 어느 쪽이 실릴지 모르는 두 파일은 둘 다 닫혀야 한다. 형식이나 메서드 하나에 닿으면 바로 놓인 파일에서 이름이 같은 것에도 닿은 것으로 본다. 거기 없으면 부르는 순간 예외라 도는 코드가 없다.
+    /// </summary>
+    static void AddBeside(Node node, Code beside, List<Node> next)
+    {
+        var reader = node.Code.Reader;
+        var method = node.Handle.Kind == HandleKind.MethodDefinition ? reader.GetMethodDefinition((MethodDefinitionHandle)node.Handle) : default(MethodDefinition?);
+        if (!beside.Types.TryGetValue(NameOf(reader, method?.GetDeclaringType() ?? (TypeDefinitionHandle)node.Handle), out var type)) return;
+        if (method is not { } one) next.Add(new(beside, type));
+        else next.AddRange(beside.Reader.GetTypeDefinition(type).GetMethods().Where(other => beside.Reader.StringComparer.Equals(beside.Reader.GetMethodDefinition(other).Name, reader.GetString(one.Name))).Select(other => new Node(beside, other)));
     }
 
     /// <summary>

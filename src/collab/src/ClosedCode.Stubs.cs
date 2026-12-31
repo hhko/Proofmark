@@ -29,7 +29,9 @@ internal sealed partial class ClosedCode
         foreach (var type in answer.Made.SelectMany(made => Types(reader, made, Blob.Type)))
             if (Touch(code, type, next) is { } wrong) return wrong;
         HashSet<Node> met = [];
-        foreach (var type in answer.Types.SelectMany(one => Types(reader, one, Blob.Type))) AddStarts(code, type, met, next);
+        // 빈 배열은 원소의 형식이 든 어셈블리를 깨우지 않고 만들어진다.
+        foreach (var type in answer.Types.Where(static one => one is not ([0x1D, ..] or [0x10, 0x1D, ..])).SelectMany(one => Types(reader, one, Blob.Type)))
+            if (AddStarts(code, type, met, next) is { } wrong) return wrong;
         return null;
 
         bool IsMakeable(EntityHandle type) => NodeOf(code, type) is { } found && products.Contains(found.Code.Name) && EngineStubs.IsMakeable(found.Code.Reader, (TypeDefinitionHandle)found.Handle);
@@ -38,17 +40,19 @@ internal sealed partial class ClosedCode
     /// <summary>
     /// 형식을 적은 코드가 컴파일될 때 도는 모듈 초기화들: 그 형식과, 기반 형식과, 형식 인자가 든 어셈블리의 것(.NET 11.0.1의 MethodTable::EnsureInstanceActive). 그 형식의 정적 생성자는 이때 돌지 않는다.
     /// </summary>
-    void AddStarts(Code code, EntityHandle type, HashSet<Node> met, List<Node> next)
+    string? AddStarts(Code code, EntityHandle type, HashSet<Node> met, ICollection<Node> next)
     {
         if (type.Kind == HandleKind.TypeSpecification)
         {
-            foreach (var inner in Types(code.Reader, code.Reader.GetBlobBytes(code.Reader.GetTypeSpecification((TypeSpecificationHandle)type).Signature), Blob.Type)) AddStarts(code, inner, met, next);
-            return;
+            foreach (var inner in Types(code.Reader, code.Reader.GetBlobBytes(code.Reader.GetTypeSpecification((TypeSpecificationHandle)type).Signature), Blob.Type)) if (AddStarts(code, inner, met, next) is { } wrong) return wrong;
+            return null;
         }
 
-        if (NodeOf(code, type) is not { } found || !met.Add(found)) return;
+        if (NodeOf(code, type) is not { } found) return type.Kind == HandleKind.TypeReference && IsLost(code, (TypeReferenceHandle)type) ? Lost : null;
+        if (!met.Add(found)) return null;
         var module = MetadataTokens.TypeDefinitionHandle(1);
-        if (found.Code.Reader.GetTypeDefinition(module).GetMethods().Count > 0 && met.Add(new(found.Code, module))) next.Add(new(found.Code, module));
-        if (found.Code.Reader.GetTypeDefinition((TypeDefinitionHandle)found.Handle).BaseType is { IsNil: false } above) AddStarts(found.Code, above, met, next);
+        foreach (var one in found.Code.Beside is { } beside ? [found.Code, beside] : (Code[])[found.Code])
+            if (one.Reader.GetTypeDefinition(module).GetMethods().Count > 0 && met.Add(new(one, module))) next.Add(new(one, module));
+        return Definition(found).BaseType is { IsNil: false } above ? AddStarts(found.Code, above, met, next) : null;
     }
 }

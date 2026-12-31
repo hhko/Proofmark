@@ -31,11 +31,25 @@ internal sealed partial class ClosedCode : IDisposable
 
         public Dictionary<string, TypeDefinitionHandle> Types { get; } = [with(StringComparer.Ordinal)];
 
+        /// <summary>다른 어셈블리로 옮긴 형식마다 그 어셈블리.</summary>
+        public Dictionary<string, string> Moved => field ??= MovedFrom(Reader);
+
         /// <summary>.NET의 멤버를 가리키는 토큰마다 허락한 것이면 null, 아니면 까닭.</summary>
         public Dictionary<int, string?> Members { get; } = [];
 
+        /// <summary>실리는 파일과 따로 출력 폴더에 바로 놓인, 이름이 같고 내용이 다른 것(<see cref="AddBeside"/>).</summary>
+        public Code? Beside { get; init; }
+
         /// <summary>테스트 프레임워크가 하는 일이 더 있는 클래스와 메서드.</summary>
         public HashSet<EntityHandle>? Fixtures { get; set; }
+
+        static Dictionary<string, string> MovedFrom(MetadataReader reader)
+        {
+            Dictionary<string, string> found = [with(StringComparer.Ordinal)];
+            foreach (var type in reader.ExportedTypes.Select(reader.GetExportedType).Where(static one => one.Implementation.Kind == HandleKind.AssemblyReference))
+                found.TryAdd((type.Namespace.IsNil ? "" : reader.GetString(type.Namespace) + ".") + reader.GetString(type.Name), reader.GetString(reader.GetAssemblyReference((AssemblyReferenceHandle)type.Implementation).Name));
+            return found;
+        }
     }
 
     readonly record struct Node(Code Code, EntityHandle Handle);
@@ -100,8 +114,10 @@ internal sealed partial class ClosedCode : IDisposable
 
     public void Dispose()
     {
-        foreach (var code in codes.Values) code?.Pe.Dispose();
+        foreach (var code in Codes) code.Pe.Dispose();
     }
+
+    IEnumerable<Code> Codes => codes.Values.OfType<Code>().SelectMany(static code => code.Beside is { } beside ? [code, beside] : (Code[])[code]);
 
     /// <summary>property가 있는 어셈블리들: 앱, 앱이 참조한 테스트 라이브러리, 나중에 불러온 플러그인.</summary>
     List<Code> Tests(IReadOnlyCollection<string> loaded)
@@ -495,11 +511,17 @@ internal sealed partial class ClosedCode : IDisposable
     {
         if (codes.TryGetValue(name, out var code)) return code;
         if (tools.Contains(name) || FileOf(name) is not { } file) return codes[name] = null;
-        var pe = new PEReader(new MemoryStream(File.ReadAllBytes(file), writable: false));
-        if (!pe.HasMetadata) return codes[name] = null;
-        code = new(name, pe);
-        foreach (var type in code.Reader.TypeDefinitions) code.Types.TryAdd(NameOf(code.Reader, type), type);
-        return codes[name] = code;
+        var image = File.ReadAllBytes(file);
+        return codes[name] = Read(image, BesideOf(name, file, image) is { } other ? Read(other) : null);
+
+        Code? Read(byte[] image, Code? beside = null)
+        {
+            var pe = new PEReader(new MemoryStream(image, writable: false));
+            if (!pe.HasMetadata) return null;
+            Code made = new(name, pe) { Beside = beside };
+            foreach (var type in made.Reader.TypeDefinitions) made.Types.TryAdd(NameOf(made.Reader, type), type);
+            return made;
+        }
     }
 
     /// <summary>깊이 우선으로 따라간다. 닫히지 않은 것을 만나면 거기까지 온 길의 것이 모두 닫히지 않은 것이다.</summary>
@@ -548,6 +570,7 @@ internal sealed partial class ClosedCode : IDisposable
     {
         var (code, reader) = (node.Code, node.Code.Reader);
         kinds = PropertyReach.None;
+        if (code.Beside is { } beside && scan == Scan.Reachable) AddBeside(node, beside, next);
         if (node.Handle.Kind == HandleKind.TypeDefinition)
         {
             var type = reader.GetTypeDefinition((TypeDefinitionHandle)node.Handle);
@@ -565,10 +588,10 @@ internal sealed partial class ClosedCode : IDisposable
                 if (Follow(code, MetadataTokens.GetToken(written), next, scan) is { } wrong) return wrong;
             // 필드의 형식은 IL 어디에도 없을 수 있다: 구조체를 견주면 .NET이 필드마다 그 형식의 Equals를 부르고, 단언은 필드의 값도 읽는다.
             foreach (var held in type.GetFields().Select(reader.GetFieldDefinition).Where(static f => (f.Attributes & FieldAttributes.Static) == 0).SelectMany(f => Types(reader, reader.GetBlobBytes(f.Signature), Blob.Field)))
-                if (Touch(code, held, next) is { } wrong) return wrong;
+                if ((Touch(code, held, next) ?? (scan == Scan.Reachable && ReadsFields ? AddLoaded(code, MetadataTokens.GetToken(held), next) : null)) is { } wrong) return wrong;
             // 종료자는 언제 돌지 모른다.
             if (type.GetMethods().Any(m => reader.StringComparer.Equals(reader.GetMethodDefinition(m).Name, "Finalize"))) kinds = PropertyReach.Timed;
-            AddMarks(code, type, next);
+            if (AddMarks(code, type, next) is { } unknown) return unknown;
             // 그 어셈블리의 모듈 초기화도 돈다.
             var module = MetadataTokens.TypeDefinitionHandle(1);
             if (reader.GetTypeDefinition(module).GetMethods().Count > 0 && node.Handle != (EntityHandle)module) next.Add(new(code, module));
@@ -581,6 +604,8 @@ internal sealed partial class ClosedCode : IDisposable
         var method = reader.GetMethodDefinition((MethodDefinitionHandle)node.Handle);
         var owner = method.GetDeclaringType();
         next.Add(new(code, owner));
+        // 테스트 클래스의 물건은 테스트 도구가 만들어서, 그것을 쓴다고 적힌 IL이 없다.
+        if (scan == Scan.Reachable && ((IsOwn(code) ? AddLoaded(code, MetadataTokens.GetToken(owner), next) : null) ?? AddLoaded(code, method, next)) is { } lost) return lost + Here();
         if ((method.Attributes & MethodAttributes.Abstract) != 0) return null;
         // 네이티브의 것이라고 적은 메서드에 IL 본문도 있을 수 있다. .NET은 그 본문을 돌리지 않는다.
         const MethodImplAttributes Outside = MethodImplAttributes.CodeTypeMask | MethodImplAttributes.ManagedMask | MethodImplAttributes.InternalCall;
@@ -613,6 +638,7 @@ internal sealed partial class ClosedCode : IDisposable
             {
                 var token = BitConverter.ToInt32(il, at);
                 if (Follow(code, token, next, scan) is { } wrong && scan == Scan.Reachable) return wrong + Here();
+                if (scan == Scan.Reachable && AddLoaded(code, token, next) is { } unknown) return unknown + Here();
                 kinds |= VariesAt(code, token, hashes, scan);
                 // ldsfld, ldsflda, stsfld
                 if (operation is 0x7E or 0x7F or 0x80 && scan == Scan.Reachable && !IsOwnStart(token) && IsShared(code, token)) kinds |= PropertyReach.Shares;
@@ -816,7 +842,7 @@ internal sealed partial class ClosedCode : IDisposable
     (MetadataReader Reader, TypeDefinitionHandle Type)? Find(MetadataReader reader, EntityHandle type)
     {
         if (type.Kind == HandleKind.TypeDefinition) return (reader, (TypeDefinitionHandle)type);
-        return type.Kind == HandleKind.TypeReference && codes.Values.FirstOrDefault(c => c?.Reader == reader) is { } code && Resolve(code, (TypeReferenceHandle)type) is { } found ? (found.Code.Reader, (TypeDefinitionHandle)found.Handle) : null;
+        return type.Kind == HandleKind.TypeReference && Codes.FirstOrDefault(c => c.Reader == reader) is { } code && Resolve(code, (TypeReferenceHandle)type) is { } found ? (found.Code.Reader, (TypeDefinitionHandle)found.Handle) : null;
     }
 
     /// <summary>시각이나 시간의 길이를 주고받는 메서드인가.</summary>
@@ -903,6 +929,8 @@ internal sealed partial class ClosedCode : IDisposable
         return type.Kind == HandleKind.AssemblyReference ? reader.GetString(reader.GetAssemblyReference((AssemblyReferenceHandle)type).Name) : null;
     }
 
+    const string Lost = "uses a type that is not in the output folder";
+
     /// <summary>코드가 가리킨 형식. 우리가 보는 어셈블리의 것이면 따라간다. .NET의 형식은 이름만으로는 아무 일도 하지 않는다.</summary>
     string? Touch(Code code, EntityHandle type, List<Node> next)
     {
@@ -913,7 +941,7 @@ internal sealed partial class ClosedCode : IDisposable
                 return null;
             case HandleKind.TypeReference:
                 if (Resolve(code, (TypeReferenceHandle)type) is { } found) next.Add(found);
-                else if (IsLost(code, (TypeReferenceHandle)type)) return "uses a type that is not in the output folder";
+                else if (IsLost(code, (TypeReferenceHandle)type)) return Lost;
                 return null;
             case HandleKind.TypeSpecification:
                 foreach (var inner in Types(code.Reader, code.Reader.GetBlobBytes(code.Reader.GetTypeSpecification((TypeSpecificationHandle)type).Signature), Blob.Type)) if (Touch(code, inner, next) is { } wrong) return wrong;
@@ -936,8 +964,23 @@ internal sealed partial class ClosedCode : IDisposable
         }
 
         Node? found = null;
-        if (scope.Kind == HandleKind.AssemblyReference && Load(reader.GetString(reader.GetAssemblyReference((AssemblyReferenceHandle)scope).Name)) is { } other && other.Types.TryGetValue(space.Length == 0 ? name : space + "." + name, out var definition)) found = new(other, definition);
+        if (scope.Kind == HandleKind.AssemblyReference) found = Locate(reader.GetString(reader.GetAssemblyReference((AssemblyReferenceHandle)scope).Name), space.Length == 0 ? name : space + "." + name);
         return resolved[(code, handle)] = found;
+    }
+
+    /// <summary>그 이름의 어셈블리에 있거나, 거기서 다른 어셈블리로 옮겨 가며 넘긴다고 적어 둔 형식.</summary>
+    Node? Locate(string assembly, string type)
+    {
+        HashSet<Code> met = [];
+        while (Load(assembly) is { } code && met.Add(code))
+        {
+            if (code.Types.TryGetValue(type, out var definition)) return new(code, definition);
+            var outer = type.IndexOf('+') is > 0 and var end ? type[..end] : type;
+            if (!code.Moved.TryGetValue(outer, out var to)) return null;
+            assembly = to;
+        }
+
+        return null;
     }
 
     /// <summary>.NET의 어셈블리에 있는 그 형식인가. 이름이 같은 사용자나 패키지의 형식은 아니다.</summary>

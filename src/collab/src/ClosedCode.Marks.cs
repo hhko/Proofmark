@@ -12,15 +12,23 @@ internal sealed partial class ClosedCode
     readonly Dictionary<(Code, EntityHandle), Node?> marks = [];
 
     /// <summary>이 형식의 메서드에 그런 특성이 있으면 특성의 메서드를 모두 더한다. 생성자와, 이름 있는 인자가 채우는 속성이 불린다. 어셈블리를 찾을 수 없는 특성은 .NET도 만들지 못한다.</summary>
-    void AddMarks(Code code, TypeDefinition type, List<Node> next)
+    string? AddMarks(Code code, TypeDefinition type, List<Node> next)
     {
         foreach (var method in type.GetMethods())
             foreach (var attribute in code.Reader.GetMethodDefinition(method).GetCustomAttributes())
             {
                 var constructor = code.Reader.GetCustomAttribute(attribute).Constructor;
                 if (!marks.TryGetValue((code, constructor), out var mark)) marks[(code, constructor)] = mark = NodeOf(code, MarkOf(code.Reader, constructor)) is { } found && IsOfStates(found) ? found : null;
+                if (mark is { } used && LoadedWith(used) is var (reason, starts))
+                {
+                    if (reason is not null) return reason;
+                    next.AddRange(starts);
+                }
+
                 for (var at = mark; at is { } made; at = NodeOf(made.Code, Definition(made).BaseType)) next.AddRange(Definition(made).GetMethods().Select(one => new Node(made.Code, one)));
             }
+
+        return null;
     }
 
     /// <summary>StateMachineAttribute를 물려받은 특성인가. .NET에서 그것을 물려받은 것들은 다시 물려받을 수 없다.</summary>
