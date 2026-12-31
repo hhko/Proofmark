@@ -23,6 +23,9 @@ public sealed class ClosedCodeReachTests
         ["asks which thread it is on"] = ("_ = Environment.CurrentManagedThreadId;", "", PropertyReach.Timed | PropertyReach.Varies),
         // 컴파일러도 이터레이터에 스레드의 번호를 묻는 코드를 넣는다. 사용자가 순서를 보는 것이 아니다.
         ["walks its own iterator"] = ("Assert.AreEqual(x, Upto(x).Count());", "static IEnumerable<int> Upto(int n) { for (var i = 0; i < n; i++) yield return i; }", PropertyReach.None),
+        // finally는 이터레이터의 따로 된 메서드가 된다. 거기에 쓴 것은 사용자의 것이다.
+        ["asks for the thread at the end of its own iterator"] = ("foreach (var one in Upto(x)) break;", "static IEnumerable<int> Upto(int n) { try { for (var i = 0; i < n; i++) yield return i; } finally { _ = Environment.CurrentManagedThreadId; } }",
+            PropertyReach.Timed | PropertyReach.Varies),
         ["walks its own async iterator"] = ("Assert.AreEqual(1, First().GetAwaiter().GetResult());",
             "static async IAsyncEnumerable<int> Some() { await Task.CompletedTask; yield return 1; } static async Task<int> First() { await foreach (var one in Some()) return one; return 0; }", PropertyReach.None),
         // 돌 때마다 다른 값

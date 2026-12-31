@@ -13,6 +13,7 @@ namespace Proofmark.Cli.Tests;
 /// <item>직접 부른 것은 테스트 코드(도우미, 람다, property 라이브러리를 포함한다)에 그 부름이나 메서드 묶음이 적힌 것이다. 제품이 부른 제품 메서드와 테스트가 만든 가짜는 아니다. 인터페이스나 기반 클래스를 거치면 실제로 돈 구현의 이름이다.</item>
 /// <item>돌지 않은 부름, 예외로만 끝난 메서드, 답이 없는 메서드(void, 결과가 없는 Task와 ValueTask), stub이 바꾸지 않는 것(생성자, 자동 속성)은 싣지 않는다.</item>
 /// <item>빈 값은 default stub의 답과 가릴 수 없는 것이다: 필드가 모두 기본값인 객체와 구조체(물려받은 필드도 본다. 필드가 하나도 없으면 다른 답을 낼 수 없으므로 빈 값이 아니다), 0인 enum, null이거나 0을 담은 Nullable, 빈 Span도 그렇다. 하나씩 내는 열거(이터레이터, LINQ, 비동기 스트림)는 하나라도 냈으면 빈 값이 아니다. 끝까지 열거하지 않은 빈 열거는 정하지 않는다.</item>
+/// <item>인자 없는 생성자로 만든 .NET의 물건도 빈 값이다. 그 형식이 답이면 default stub이 그런 것을 내기 때문이다.</item>
 /// <item>혼자 부르면 떨어지는 property도 떨어지기 전에 본 답을 알린다. 그것이 본 빈 값 아닌 답이 이웃의 증명을 지킨다.</item>
 /// </list>
 /// </summary>
@@ -170,6 +171,21 @@ public sealed class FreshRunCalledTests
             public static async ValueTask<string> Value() { await Task.Yield(); return "a"; }
         }
 
+        /// <summary>인자 없이 만든 .NET의 물건. default stub도 이런 것을 낸다.</summary>
+        public static class BlankObject
+        {
+            public static System.Version Version() => new();
+            public static System.Xml.Linq.XDocument Document() => new();
+            public static System.IO.MemoryStream Bytes() => new();
+        }
+
+        public static class FilledObject
+        {
+            public static System.Version Version() => new(1, 0);
+            public static System.Xml.Linq.XDocument Document() => new(new System.Xml.Linq.XElement("a"));
+            public static System.IO.MemoryStream Bytes() => new([1]);
+        }
+
         public class Parent(int total) { readonly int total = total; }
 
         /// <summary>제 필드는 없고 물려받은 것이 있다.</summary>
@@ -208,6 +224,7 @@ public sealed class FreshRunCalledTests
             public static int Started, Made, Open;
 
             public static IEnumerable<int> All() => all;
+            public static IEnumerable<int> Pass(IEnumerable<int> given) => given;
             public static Task<int> Later() => later;
             public static ref int Slot(int place) => ref slots[place];
 
@@ -254,6 +271,8 @@ public sealed class FreshRunCalledTests
     [
         "AfterAWait()", "Array()", "Cents()", "Fixed()", "Later()", "Listed()", "Map()", "Maybe()", "Number()", "Paper()", "Query(int[])", "Rest()", "Sized()", "Slot()", "Stream(int)", "Text()", "Thing()", "Truth()", "Value()", "Walk(int)",
     ];
+
+    const string Up = "static IEnumerable<int> Up(int n) { for (var i = 1; i <= n; i++) yield return i; } ";
 
     /// <summary>모두 한 번씩 부른다. 받은 목록에는 하나를 더한다: 답은 돌려준 때의 것이다.</summary>
     static string EachOf(string type, int count) => $$"""
@@ -302,6 +321,17 @@ public sealed class FreshRunCalledTests
         ["the type of that name in this namespace"] = new(Check("Assert.AreEqual(1, Shelf.Weigh(Size.Small));"), ["+Goods.Shelf.Weigh(Goods.Size)"]),
         ["a method of the same name in another product"] = new(Check("Assert.AreEqual(0, FromOld.Rate(x));"), ["Goods.Rates.Of(int) in Goods.Old.dll"]),
         ["the method of that name in this product"] = new(Check("Assert.AreEqual(x, FromNew.Rate(x));"), ["+Goods.Rates.Of(int) in Goods.dll"]),
+
+        // ---- 답 ----
+        ["blank objects of .NET"] = new(Check("Assert.AreEqual(new Version(), BlankObject.Version()); Assert.IsNull(BlankObject.Document().Root); Assert.AreEqual(0L, BlankObject.Bytes().Length);"),
+            ["Goods.BlankObject.Bytes()", "Goods.BlankObject.Document()", "Goods.BlankObject.Version()"]),
+        ["objects of .NET that are not blank"] = new(Check("Assert.AreEqual(1, FilledObject.Version().Major); Assert.IsNotNull(FilledObject.Document().Root); Assert.AreEqual(1L, FilledObject.Bytes().Length);"),
+            ["+Goods.FilledObject.Bytes()", "+Goods.FilledObject.Document()", "+Goods.FilledObject.Version()"]),
+        // 받은 바로 그 열거인지 묻는 property는 답을 보는 코드로는 떨어진다. 그래도 다른 메서드가 늘 빈 값만 냈다는 것은 알린다.
+        ["blank beside the very sequence it gave"] = new(Up + Check("var all = Up(x); Assert.AreEqual(0, Blank.Number()); Assert.AreSame(all, Kept.Pass(all)); Assert.AreEqual(x, Kept.Pass(all).Count());"),
+            ["Goods.Blank.Number()", "+Goods.Kept.Pass(IEnumerable<int>)"]),
+        ["blank after the very sequence it gave"] = new(Up + Check("var all = Up(x); Assert.AreSame(all, Kept.Pass(all)); Assert.AreEqual(x, Kept.Pass(all).Count()); Assert.AreEqual(0, Blank.Number());"),
+            ["Goods.Blank.Number()", "+Goods.Kept.Pass(IEnumerable<int>)"]),
 
         // ---- 테스트 코드가 직접 부른 것 ----
         ["from everywhere"] = new("readonly int field = From.Field(1); static readonly int kept = From.StaticField(1); static IEnumerable<int> Walk(int x) { yield return From.Iterator(x); } " + Check("""
