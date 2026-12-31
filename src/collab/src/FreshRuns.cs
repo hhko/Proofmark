@@ -7,7 +7,11 @@ namespace Proofmark.Cli;
 /// 틀린 코드로 다시 부를 앱 하나. Folder는 사용자의 빌드 출력 폴더, App은 앱의 어셈블리 이름(확장자 없음), Products는 틀리게 할 제품 어셈블리의 파일 이름이고, Properties는 부를 property다. 고르는 것은 부르는 쪽의 일이다: 받은 것은
 /// 모두 부른다. Took은 첫 <c>dotnet test</c>에서 이 앱이 쓴 전체 시간이다. 원래 코드로 바로 부른 property 하나를 <see cref="FreshRuns.LimitFor"/>(Took)까지 기다린다.
 /// </summary>
-internal sealed record ClosedApp(string Folder, string App, IReadOnlyList<string> Products, IReadOnlyList<PlannedProperty> Properties, TimeSpan Took);
+internal sealed record ClosedApp(string Folder, string App, IReadOnlyList<string> Products, IReadOnlyList<PlannedProperty> Properties, TimeSpan Took)
+{
+    /// <summary>시험이 잘못 만든 틀린 코드를 넣는 자리(#237). 비어 있으면 <see cref="EngineStubs"/>가 제품에서 만든다.</summary>
+    public IReadOnlyList<EngineStub>? WrongCode { get; init; }
+}
 
 /// <summary>property를 틀린 코드로 물어볼 수 없던 까닭. 이때는 stub마다의 결과가 없다.</summary>
 internal enum Unasked
@@ -17,6 +21,11 @@ internal enum Unasked
 
     /// <summary>제품에 틀리게 할 본문이 없다.</summary>
     NoWrongCode,
+
+    /// <summary>
+    /// 고르기에서 빠졌다. 이 판은 계산만 하는 property만 틀린 코드로 돌린다(Q666, Q670, Q674). <see cref="FreshRuns"/>는 받은 것을 모두 부르므로 이것을 내지 않는다. 고르는 쪽이 만들고, Text에 빠진 까닭을 적는다.
+    /// </summary>
+    LeftOut,
 }
 
 /// <summary>property가 stub 하나를 거부하지 않은 까닭. <see cref="Passed"/>만 약하다는 답이고, 나머지는 답을 얻지 못한 것이다.</summary>
@@ -41,8 +50,20 @@ internal enum Unrejected
 /// <summary>property 하나가 stub 하나에서 낸 결과. Why가 null이면 단언으로 거부했다. Text는 사용자에게 보일 까닭이고 거부했으면 비어 있다.</summary>
 internal sealed record StubResult(string Stub, Unrejected? Why, string Text)
 {
-    public bool IsRejected => Why is null;
+    /// <summary>
+    /// 이 실행에서 틀리게 한 제품의 본문이 한 번이라도 돌았는가(#245). 거짓이면 통과도 실패도 틀린 코드에 대한 답이 아니다: 실패는 거부가 아니고, 통과는 약하다는 뜻이 아니다. 생성자나 자동 속성처럼 틀리게 하지 않는 코드만 돌았어도 거짓이다.
+    /// 본문 밖(정적 초기화, 다른 스레드)에서 돈 것도 센다. 프로세스가 알리기 전에 끝나 모르면 참이다.
+    /// </summary>
+    public bool WrongCodeRan { get; init; } = true;
+
+    public bool IsRejected => Why is null && WrongCodeRan;
 }
+
+/// <summary>
+/// 원래 코드로 부르는 동안 테스트 코드가 직접 부른 제품 메서드 하나. Name은 사용자에게 보일 이름이고, 한 앱에서 메서드마다 다르다. GaveNonBlank는 빈 값이 아닌 답을 한 번이라도 냈는가다. 빈 값은 default stub이 내는 답이다: 0, false, null, "", 빈 목록.
+/// Task와 ValueTask는 그 결과로 본다. -1은 빈 값이 아니다. 답이 없는 메서드(void)는 싣지 않는다.
+/// </summary>
+internal sealed record CalledMethod(string Name, bool GaveNonBlank);
 
 /// <summary>
 /// property 하나의 결과. Why가 null이면 원래 코드로 바로 불러 통과했고, Stubs에 엔진 stub(<see cref="EngineStubs"/>)마다 하나씩 그 묶음의 순서로 결과가 있다. 아니면 Stubs는 비고 Text가 까닭을 말한다.
@@ -53,6 +74,14 @@ internal sealed record FreshVerdict(string Id, Unasked? Why, string Text, IReadO
 {
     /// <summary>거부한 stub의 수. 전체 수는 Stubs의 길이다.</summary>
     public int Rejected => Stubs.Count(static s => s.IsRejected);
+
+    /// <summary>테스트 코드가 직접 부른 제품 메서드마다 하나(#226). 차례에는 뜻이 없다. Why가 있어도 본 것은 있을 수 있다.</summary>
+    public IReadOnlyList<CalledMethod> Called { get; init; } = [];
+
+    /// <summary>
+    /// 엔진 stub을 하나도 거부하지 못한 property에만 더 돌린 틀린 코드의 결과. #368이 채울 자리이고 지금은 늘 비어 있다. 여기의 거부는 "property마다 하나 이상"만 채우고, "같은 요구사항이 합쳐 엔진 stub을 모두"는 채우지 않는다.
+    /// </summary>
+    public IReadOnlyList<StubResult> More { get; init; } = [];
 }
 
 /// <summary>틀린 코드를 돌린 결과를 읽지 못했다. 판정이 아니라 실패다: "증명 안 됨"이나 빈 목록으로 바꾸지 않는다.</summary>
@@ -118,7 +147,7 @@ internal static class FreshRuns
     static List<(string Name, string Folder)> WrongCode(ClosedApp app, string folder)
     {
         List<(string, string)> stubs = [];
-        foreach (var stub in EngineStubs.Of([.. app.Products.Select(product => File.ReadAllBytes(Path.Combine(app.Folder, product)))], new([app.Folder, .. Definitions.Shared])))
+        foreach (var stub in app.WrongCode ?? EngineStubs.Of([.. app.Products.Select(product => File.ReadAllBytes(Path.Combine(app.Folder, product)))], new([app.Folder, .. Definitions.Shared])))
         {
             var place = Directory.CreateDirectory(Path.Combine(folder, stub.Name)).FullName;
             foreach (var assembly in stub.Assemblies) File.WriteAllBytes(Path.Combine(place, assembly.Name + ".dll"), assembly.Image);

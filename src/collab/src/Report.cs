@@ -33,8 +33,15 @@ internal sealed record PropertyOutcome(
 /// report 한 번의 설정. Project가 없으면 red 기록을 읽지도 쓰지도 않는다. Session의 파일만 증거로 센다(Q439). 세션 없는 판정은 없다(Q444).
 /// Proves는 증명됨과 0을 낼 수 있는지다(Q507). proofmark test가 제 세션을 판정할 때만 참이고, 봉인한 세션을 다시 판정하는 report --session은 거짓이다. 돌린
 /// 어셈블리를 지금의 소스에 잇지 못한 proofmark test도 거짓이다(#188). 그 까닭은 proofmark test가 알리므로, Rejudged가 거짓이면 다시 판정한다고 알리지 않는다.
+/// Judged가 있으면 red 기록 대신 틀린 코드를 거부했는지로 증명됨을 정한다(#226, Q537). 비어 있어도 그렇다: 물어본 것이 없으므로 아무것도 증명되지 않는다. 그때는 red 기록을 읽지도 쓰지도 않으므로 Project와 Record를 보지 않는다.
 /// </summary>
-internal sealed record ReportOptions(string Results, string? Project, bool Record, bool Retrofit, bool Gates, string Session, bool Proves, bool Rejudged = true);
+internal sealed record ReportOptions(string Results, string? Project, bool Record, bool Retrofit, bool Gates, string Session, bool Proves, bool Rejudged = true, IReadOnlyList<JudgedBuild>? Judged = null);
+
+/// <summary>
+/// 빌드 하나의 property를 틀린 코드로 물어본 결과(#226). Build는 property를 적은 어셈블리의 빌드다(ID 목록의 build). Verdicts에는 물어본 property와 고르기에서 빠진 property(<see cref="Unasked.LeftOut"/>)가 하나씩 있고, 차례에는 뜻이 없다.
+/// 같은 빌드의 것이 여럿일 수 있다: 두 앱이 property가 있는 라이브러리 하나를 함께 쓴다. 그때도 하나씩 따로 판정한다.
+/// </summary>
+internal sealed record JudgedBuild(Guid Build, IReadOnlyList<FreshVerdict> Verdicts);
 
 /// <summary>리포트 항목 하나: 판정과, 통과한 property의 red 기록 상태(관문을 켰을 때만).</summary>
 internal sealed record Entry(string Id, PropertyOutcome? Outcome, string Verdict, string? Red);
@@ -63,6 +70,7 @@ internal static class Report
 
     public static int Run(ReportOptions options, TextWriter stdout, TextWriter stderr)
     {
+        if (options.Judged is not null) throw new NotImplementedException();
         var path = Path.GetFullPath(options.Results);
         RedRecords? records = null;
         if (options.Project is { } project)

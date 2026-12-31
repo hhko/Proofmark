@@ -408,6 +408,7 @@
 - 참고한 결정: [Q556](evidence.md#q556)
 - 이 결정을 참고한 것: [Q582](evidence.md#q582), [Q584](evidence.md#q584), [Q586](evidence.md#q586), [Q605](#q605), [Q607](evidence.md#q607), [Q614](evidence.md#q614)
 - 이슈와 PR: [#237](https://github.com/hhko/Proofmark/issues/237), [#245](https://github.com/hhko/Proofmark/issues/245), [#246](https://github.com/hhko/Proofmark/issues/246), [#268](https://github.com/hhko/Proofmark/issues/268), [#273](https://github.com/hhko/Proofmark/issues/273)
+- 인용한 파일: [`src/collab/tests/Proofmark.Cli.Tests/RejectionReportTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/RejectionReportTests.cs)
 
 [색인으로](README.md)
 
