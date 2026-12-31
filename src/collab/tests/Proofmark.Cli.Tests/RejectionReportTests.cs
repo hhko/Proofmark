@@ -15,7 +15,8 @@ namespace Proofmark.Cli.Tests;
 /// <item>notRejected의 reason은 여섯이다: passed, threw, not-called, endless, crashed(Q579), 그리고 메모리의 한도에 닿은 out-of-memory. 검사한 사례가 없는 것과 한 번만 떨어진 것도 threw이고 detail이 가른다.</item>
 /// <item>notTried의 reason은 넷이다: unsupported(고르기에서 빠졌다. Q666의 "이 판이 아직 다루지 않는다"), fails-alone(혼자 부르면 원래 코드에서도 통과하지 않는다), no-stub(제품에 틀리게 할 본문이 없다), no-result(결과를 받지 못했다).</item>
 /// <item>detail은 <see cref="StubResult.Text"/>나 <see cref="FreshVerdict.Text"/> 그대로다. no-result의 것만 리포트가 짓는다.</item>
-/// <item>표준 오류는 리포트에 나온 까닭의 뜻과 할 일을 종류마다 말로 알리고, 나오지 않은 종류는 말하지 않는다. 약하다는 말(passed)은 "blank value"와 "an empty list"를 담는다: 맞는 property가 여기 걸리는 까닭은 늘 빈 답에서도 참이기 때문이다.</item>
+/// <item>표준 오류는 증명을 막은 까닭의 뜻과 할 일을 종류마다 말로 알리고, 막지 않은 종류는 말하지 않는다. 약하다는 말(passed)은 "blank value"와 "an empty list"를 담는다: 맞는 property가 여기 걸리는 까닭은 늘 빈 답에서도 참이기 때문이다.</item>
+/// <item>이웃이 대신 거부한 stub의 까닭은 증명을 막지 않으므로 리포트에만 있다. 증명된 항목에서도, 빈 값만 낸 메서드 때문에 막힌 항목에서도 그렇다.</item>
 /// </list>
 /// 환경 변수를 바꾸므로 병렬로 돌리지 않는다.
 /// </summary>
@@ -334,7 +335,7 @@ public sealed class RejectionReportTests
 
     const string One = "Says.One";
 
-    /// <summary>하나만 증명되지 않은 실행의 표준 오류에 있어야 하는 말과 없어야 하는 말.</summary>
+    /// <summary>Says.One의 결과와, 그 실행의 표준 오류에 있어야 하는 말과 없어야 하는 말.</summary>
     sealed record Saying(FreshVerdict Verdict, string[] Has, string[] HasNot);
 
     static readonly Dictionary<string, Saying> Sayings = new(StringComparer.Ordinal)
@@ -342,17 +343,20 @@ public sealed class RejectionReportTests
         // "오름차순이다"를 쓴 사람은 맞는 것을 썼다. 무엇이 통과했는지(빈 목록)를 말해야 고칠 것을 안다.
         ["it passed on wrong code"] = new(Rejects(One, ""), ["\"passed\"", "blank value", "an empty list", "-1"], ["notTried", "not-called", "alwaysBlank"]),
         // 단언이 약하다고 하면 엉뚱한 곳을 고친다(#245).
-        ["it calls no product"] = new(new(One, null, "", [new(EngineStubs.Default, Unrejected.Passed, "it called nothing") { WrongCodeRan = false }]), ["\"not-called\""], ["blank value", "notTried", "alwaysBlank"]),
+        ["it calls no product"] = new(Rejects(One, "") with { Stubs = [.. Rejects(One, "").Stubs.Select(s => s with { WrongCodeRan = false })] }, ["\"not-called\""], ["blank value", "notTried", "alwaysBlank"]),
         // 사용자의 테스트에 틀린 것이 없다(Q666).
         ["it was left out"] = new(NotTried(One, Unasked.LeftOut, "it reads a file"), ["notTried", "\"unsupported\""], ["blank value", "not-called", "alwaysBlank"]),
         ["it fails alone"] = new(NotTried(One, Unasked.FailsAlone, "called on its own with the original code, it checked no case"), ["notTried", "\"fails-alone\""], ["\"unsupported\"", "not-called", "alwaysBlank"]),
-        ["a method gave only blank values"] = new(Rejects(One, "dn") with { Called = [new("Shop.Order.Shipping()", false)] }, ["alwaysBlank"], ["notTried", "not-called", "\"passed\""]),
+        ["a method gave only blank values"] = new(Rejects(One, "d") with { Called = [new("Shop.Order.Shipping()", false)] }, ["alwaysBlank"], ["notTried", "not-called", "\"passed\""]),
         ["everything is proven"] = new(Rejects(One, "dn"), [], ["blank value", "notTried", "not-called", "alwaysBlank"]),
     };
 
     public static IEnumerable<string> SayingNames => Sayings.Keys;
 
-    static readonly Lazy<Build> Two = new(() => Build.Of([new(One, Passes), new("Says.Two", Passes)]));
+    /// <summary>Says.One 옆에는 늘 증명된 둘이 있다. 셋의 요구사항이 같고 둘이 하나씩 거부해 채우므로, 둘의 항목에도 "passed"가 남는다. 그것을 약하다고 하면 고칠 것이 없는 사람이 고치러 간다.</summary>
+    static readonly Lazy<Build> Beside = new(() => Build.Of([new(One, Passes, Covers: ["req~says~1"]), new(Left, Passes, Covers: ["req~says~1"]), new(Right, Passes, Covers: ["req~says~1"])]));
+
+    const string Left = "Says.Left", Right = "Says.Right";
 
     [TestMethod]
     [DynamicData(nameof(SayingNames))]
@@ -360,12 +364,18 @@ public sealed class RejectionReportTests
     {
         var (verdict, has, hasNot) = Sayings[name];
         var results = NewDirectory();
-        using var build = Two.Value.Rerun();
+        using var build = Beside.Value.Rerun();
         try
         {
             build.RunInto(results.FullName);
 
-            var run = Decide(results.FullName, [new(build.Mvid, [verdict, Rejects("Says.Two", "dn")])]);
+            var run = Decide(results.FullName, [new(build.Mvid, [verdict, Rejects(Left, "d"), Rejects(Right, "n")])]);
+
+            foreach (var id in (string[])[Left, Right])
+            {
+                Assert.AreEqual(Proven, run.Verdict(id), run.Stdout);
+                Assert.AreEqual("passed", NotRejectedOf(run.Entry(id)).Single().Reason, run.Stdout);
+            }
 
             foreach (var word in has) StringAssert.Contains(run.Stderr, word);
             foreach (var word in hasNot) Assert.DoesNotContain(word, run.Stderr);

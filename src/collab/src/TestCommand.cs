@@ -6,9 +6,10 @@ namespace Proofmark.Cli;
 
 /// <summary>
 /// test 한 번의 설정. Results가 없으면 이번 호출만의 빈 임시 폴더를 쓴다. TestArgs는 dotnet test에 그대로 넘긴다. Built면 이미 빌드한 출력을 돌리고 지금의 소스에서
-/// 나왔는지 보지 않는다. 명령줄로는 켤 수 없고 <see cref="HarnessEntry.TestBuilt"/>만 켠다.
+/// 나왔는지 보지 않는다. 명령줄로는 켤 수 없고 <see cref="HarnessEntry.TestBuilt"/>만 켠다. ByRejection이면 커밋한 red 기록 대신 틀린 코드로 다시 불러 판정한다(#226).
+/// 역시 명령줄로는 켤 수 없고 <see cref="HarnessEntry.TestByRejection"/>만 켠다.
 /// </summary>
-internal sealed record TestOptions(string? Results, bool Record, bool Retrofit, IReadOnlyList<string> TestArgs, bool Built = false);
+internal sealed record TestOptions(string? Results, bool Record, bool Retrofit, IReadOnlyList<string> TestArgs, bool Built = false, bool ByRejection = false);
 
 /// <summary>
 /// <c>proofmark test</c>(Q444): 이번 실행을 연다. 호출마다 새 세션 값을 만들어 PROOFMARK_SESSION으로 정하고(환경에 이미 있던 값은 쓰지 않는다),
@@ -37,6 +38,7 @@ internal static class TestCommand
 
     public static int Run(TestOptions options, TextWriter stdout, TextWriter stderr)
     {
+        if (options.ByRejection) throw new NotImplementedException();
         if (RefusedArguments.Refuse(options, stderr)) return ExitCodes.Usage;
         var session = Guid.NewGuid().ToString("N");
         var temporary = options.Results is null;

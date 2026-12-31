@@ -1,3 +1,4 @@
+using System.Text.Json;
 using static Proofmark.Cli.Tests.HandMade;
 using static Proofmark.Cli.Tests.Harness;
 
@@ -45,9 +46,11 @@ public sealed class RejectionTests
 
     static readonly string[] Ids = [.. Specs.Select(s => s.Id)];
 
-    /// <summary>이름과 property가 같은 두 빌드(대상 프레임워크 둘). 둘째 빌드에서는 Order.Fee가 req~total~1을 검사하지 않는다(#if로 [Requirement]가 다르다).</summary>
+    /// <summary>
+    /// 이름이 같은 두 빌드(대상 프레임워크 둘). 둘째 빌드에서는 Order.Fee가 req~total~1을 검사하지 않고(#if로 [Requirement]가 다르다), Order.Capital은 아예 없다.
+    /// </summary>
     static readonly Lazy<Build> First = new(() => Build.Of(Specs, "Rejection.Tests", "net11.0"));
-    static readonly Lazy<Build> Second = new(() => Build.Of([.. Specs.Select(s => s.Id == Fee ? s with { Covers = ["req~fee~1"] } : s)], "Rejection.Tests", "net11.0-windows"));
+    static readonly Lazy<Build> Second = new(() => Build.Of([.. Specs.Where(s => s.Id != Capital).Select(s => s.Id == Fee ? s with { Covers = ["req~fee~1"] } : s)], "Rejection.Tests", "net11.0-windows"));
 
     /// <summary>모든 property의 결과. 적지 않은 것은 두 stub을 모두 거부했다.</summary>
     static FreshVerdict[] All(params IEnumerable<FreshVerdict> given)
@@ -163,6 +166,7 @@ public sealed class RejectionTests
     /// <summary>
     /// default를 거부한 property가 negative에서 낸 결과. 단언으로 떨어지지 않은 것은 거부로 세지 않고 까닭이 이름으로 나온다. 까닭의 글은 받은 그대로다.
     /// 틀리게 한 본문이 돌지 않았으면(ran이 거짓) 단언으로 떨어졌어도 거부가 아니다: 시각이나 난수에 기대어 떨어진 것이다.
+    /// 거부로 세지 않을 뿐이다. 같은 결과라도 이웃이 그 stub을 거부한 Sort.Matches는 증명된다: 끊기거나 죽은 것은 약하다는 증거가 아니다.
     /// </summary>
     [TestMethod]
     [DataRow(Unrejected.Passed, true, "passed")]
@@ -175,12 +179,16 @@ public sealed class RejectionTests
     [DataRow(Unrejected.NotByAssertion, false, "not-called")]
     public void Only_an_assertion_that_wrong_code_broke_is_a_rejection(object? why, bool ran, string reason)
     {
-        var run = Decide(All(new FreshVerdict(Alone, null, "", [Refuted(EngineStubs.Default), new(EngineStubs.Negative, (Unrejected?)why, "THE REASON") { WrongCodeRan = ran }])));
+        FreshVerdict Ends(string id) => new(id, null, "", [Refuted(EngineStubs.Default), new(EngineStubs.Negative, (Unrejected?)why, "THE REASON") { WrongCodeRan = ran }]);
+
+        var run = Decide(All(Ends(Alone), Ends(Matches)));
 
         AssertNotProven(run, Alone);
-        var entry = run.Entry(Alone);
-        Assert.AreEqual((1, 2), StubsOf(entry), run.Stdout);
-        CollectionAssert.AreEqual(((string, string, string)[])[(EngineStubs.Negative, reason, "THE REASON")], NotRejectedOf(entry), run.Stdout);
+        foreach (var entry in (JsonElement[])[run.Entry(Alone), run.Entry(Matches)])
+        {
+            Assert.AreEqual((1, 2), StubsOf(entry), run.Stdout);
+            CollectionAssert.AreEqual(((string, string, string)[])[(EngineStubs.Negative, reason, "THE REASON")], NotRejectedOf(entry), run.Stdout);
+        }
     }
 
     // ---- 규칙 8: 틀린 코드로 물어보지 못한 것 ----
@@ -288,7 +296,7 @@ public sealed class RejectionTests
 
     // ---- 규칙 5: 빌드마다 ----
 
-    /// <summary>이름이 같은 두 빌드의 결과를 넣는다. 적지 않은 property는 두 빌드에서 모두 거부했다. Second가 null이면 둘째 빌드의 결과가 없다. Counts는 <see cref="Alone"/>에 기대하는 수다.</summary>
+    /// <summary>이름이 같은 두 빌드의 결과를 넣는다. 적지 않은 property는 두 빌드에서 모두 거부했다. Second가 null이면 둘째 빌드의 결과가 없다. Order.Capital은 첫 빌드에만 있으므로 어느 줄에서나 증명된다. Counts는 <see cref="Alone"/>에 기대하는 수다.</summary>
     sealed record Pair(FreshVerdict[] First, FreshVerdict[]? Second, (int, int) Counts, params string[] NotProven);
 
     static readonly Dictionary<string, Pair> Pairs = new(StringComparer.Ordinal)
@@ -307,7 +315,7 @@ public sealed class RejectionTests
         ["a method is blank in one build only"] = new(
             [Rejects(Alone, "dn") with { Called = [new(Shipping, true)] }], [Rejects(Alone, "dn") with { Called = [new(Shipping, false)] }], (2, 2), Alone),
         // 결과가 있는 빌드만 보면 물어보지 않은 빌드가 증명된다.
-        ["one build was not asked"] = new([], null, (0, 0), Ids),
+        ["one build was not asked"] = new([], null, (0, 0), [.. Ids.Where(id => id != Capital)]),
     };
 
     public static IEnumerable<string> PairNames => Pairs.Keys;
@@ -326,7 +334,7 @@ public sealed class RejectionTests
             one.RunInto(results.FullName);
             two.RunInto(results.FullName);
             Assert.AreNotEqual(one.Mvid, two.Mvid, "Precondition: two builds.");
-            JudgedBuild[] judged = [new(one.Mvid, All(first)), .. second is null ? (JudgedBuild[])[] : [new(two.Mvid, All(second))]];
+            JudgedBuild[] judged = [new(one.Mvid, All(first)), .. second is null ? (JudgedBuild[])[] : [new(two.Mvid, [.. All(second).Where(v => v.Id != Capital)])]];
 
             var run = HandMade.Decide(results.FullName, judged);
 

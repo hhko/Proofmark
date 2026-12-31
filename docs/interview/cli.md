@@ -645,5 +645,6 @@
 
 - 참고한 결정: [Q675](measurement.md#q675), [Q679](mission.md#q679)
 - 이슈와 PR: [#357](https://github.com/hhko/Proofmark/issues/357)
+- 인용한 파일: [`src/collab/tests/Proofmark.Cli.Tests/RejectionCommandTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/RejectionCommandTests.cs)
 
 [색인으로](README.md)
