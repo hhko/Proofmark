@@ -859,8 +859,8 @@ whole() {
   echo "=== the whole way once"
   export KEPT_LOG="$RUNNER_TEMP/kept-log.txt"; [ -n "$x" ] && KEPT_LOG=$(cygpath -m "$KEPT_LOG")
   fast="$GITHUB_WORKSPACE"; [ -n "$x" ] && fast=$(cygpath -m "$fast")
-  (cd "$speed" && timeout 285 dotnet run --project src/collab/benchmarks/speed -c Release -- run --command fast="$fast" --calls installed --apps p10 --situations again,edit,edit-test --rounds 1 --work "$RUNNER_TEMP/work") && return 0
-  echo "@@ FAILED (exit $?): the whole way (124 means over 285 seconds)"; state; return 1
+  (cd "$speed" && timeout 400 dotnet run --project src/collab/benchmarks/speed -c Release -- run --command fast="$fast" --calls installed --apps p10,p200 --situations again,edit,edit-test --rounds 1 --work "$RUNNER_TEMP/work") && return 0
+  echo "@@ FAILED (exit $?): the whole way (124 means over 400 seconds)"; state; return 1
 }
 # 재는 앱은 모두 커밋이 있는 git 저장소 안에 놓인다. 실제 프로젝트가 그렇고, 거기서는 SDK의 git 작업이 모든 소스의 이름을 읽는다. work에는 .gitignore가 있고 bare에는 없다.
 places() {
@@ -1095,8 +1095,13 @@ case "$group" in
     # .gitignore가 없는 저장소에서
     WORK=bare against p10 again,edit,edit-test 5;;
   installed-big)
-    against p200 start,again 15
-    against p200 edit,edit-test 8;;
+    # 사례마다 새로 만들던 것을 다시 쓰는 판(lean)이 먼저다. 그다음이 지금 방식이다.
+    for lean in 1 0; do
+      echo "=== KEPT_LEAN=$lean"; export KEPT_LEAN=$lean
+      against p2000 again,edit,edit-test 5; [ ${#bad[@]} = 0 ] || exit 1
+      against p200 again,edit,edit-test 8
+    done
+    KEPT_LEAN=1 against p200 start,again 15;;
   calls)
     calls || lost "calls";;
   kept)
@@ -1451,6 +1456,9 @@ internal static class Alone
 
     static bool IsWeak(string id) => id.Contains("Weak", StringComparison.Ordinal);
 
+    /// <summary>이름은 약하지만 지금의 규칙으로 증명되는 것이 맞는 셋. 준비에서 받아 둔 제품의 답을 보거나, 틀린 답 때문에 정해진 대로 난 예외를 본문이 잡아 단언으로 바꾼다. 거짓 증명으로 세지 않고 따로 적는다.</summary>
+    static readonly HashSet<string> Known = ["time:Weak.OnlyPrepared", "time:Weak.Buffer", "time:Weak.Counter"];
+
     static string Name(int how) => how switch { 3 => "proven", 2 => "fails with the right code", 9 => "not every wrong code is refused", 10 => "only blank answers", 6 => "no answer", _ => "refuses nothing" };
 
     /// <summary>한 번 물을 때마다 새 프로세스로 보낸 것은 저마다 새 프로세스들에서 다시 돈다. 켜 둔 프로세스는 하나로 두므로, 거기서 도는 것의 프로세스마다 정해지는 값은 하나뿐이다.</summary>
@@ -1467,10 +1475,12 @@ internal static class Alone
             foreach (var id in kept.Unsure) Add(unsure, id, Name(kept.Answers[id].How));
         }
 
-        var falsely = told.Where(static t => IsWeak(t.Key) && t.Value.ContainsKey("proven")).ToList();
+        var falsely = told.Where(t => IsWeak(t.Key) && !Known.Contains($"{part[3]}:{t.Key}") && t.Value.ContainsKey("proven")).ToList();
+        var named = told.Where(t => Known.Contains($"{part[3]}:{t.Key}")).ToList();
         var lost = told.Where(t => !IsWeak(t.Key) && t.Value.GetValueOrDefault("proven") < Times).ToList();
         Console.WriteLine($"## {part[3]}: judged {Times} times in {clock.Elapsed.TotalSeconds:F0}s; {kept.Chosen.Count} here, {kept.Aside.Count + kept.Unresettable.Count} in new processes, {kept.Unsettled.Count} not chosen, {told.Count(static t => IsWeak(t.Key))} weak ones judged");
         Console.WriteLine($"   weak ones proven {falsely.Sum(static f => f.Value["proven"])} times{(falsely.Count == 0 ? "" : ": " + string.Join(' ', falsely.Select(static f => $"{f.Key}={f.Value["proven"]}")))}");
+        if (named.Count > 0) Console.WriteLine($"   weak by name, and rightly proven under the rules: {string.Join("; ", named.Select(static k => $"{k.Key} {string.Join(", ", k.Value.Select(static v => $"{v.Key} x{v.Value}"))}"))}");
         // 약한 것이 한 번이라도 증명되면 실패다. 규칙을 끄고 함정이 정말 걸리는지 볼 때(TRAP=1)는 거꾸로, 하나도 걸리지 않으면 실패다.
         if (falsely.Count > 0 != (Environment.GetEnvironmentVariable("TRAP") == "1"))
         {
@@ -3831,9 +3841,15 @@ internal sealed class Kept : IDisposable
     /// <summary>앱의 사본을 만들고 프로세스를 띄우기 시작한다. 그동안 읽고 고를 수 있다. 다 뜨면 <see cref="Join"/>으로 잇는다.</summary>
     public Task<List<Worker>> Launch(int count) => Task.Run(() =>
     {
-        var clock = Stopwatch.GetTimestamp();
-        Copy(folder, copy);
-        CopyMs = Stopwatch.GetElapsedTime(clock).TotalMilliseconds;
+        // 도는 프로세스가 사본의 파일을 붙잡고 있으므로 한 번만 베낀다. 도구가 바뀌면 모두 끝낸 뒤에 다시 베낀다(Renew).
+        if (!isCopied)
+        {
+            var clock = Stopwatch.GetTimestamp();
+            Copy(folder, copy);
+            CopyMs = Stopwatch.GetElapsedTime(clock).TotalMilliseconds;
+            isCopied = true;
+        }
+
         List<Worker> more = [.. Enumerable.Range(0, count).Select(_ => new Worker(copy, app, hook, map))];
         Parallel.ForEach(more, static w => w.Launch());
         return more;
@@ -3851,6 +3867,7 @@ internal sealed class Kept : IDisposable
     /// <summary>띄운 프로세스마다 이어질 때까지의 ms와, 앱의 폴더를 복사하는 데 든 ms.</summary>
     public List<double> Born { get; } = [];
     public double CopyMs { get; private set; }
+    bool isCopied;
 
     /// <summary>엉뚱한 답의 코드를 사례마다 바꾸는가. 아니면 코드 하나로 모두 돌린다.</summary>
     static readonly bool IsSalted = Environment.GetEnvironmentVariable("KEPT_SALT") != "one";

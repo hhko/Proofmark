@@ -2882,6 +2882,7 @@ internal static class Installed
 =====FILE server/Practice.cs
 using System.Runtime.CompilerServices;
 using EditTry;
+using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
@@ -3910,9 +3911,15 @@ internal sealed class Kept : IDisposable
     /// <summary>앱의 사본을 만들고 프로세스를 띄우기 시작한다. 그동안 읽고 고를 수 있다. 다 뜨면 <see cref="Join"/>으로 잇는다.</summary>
     public Task<List<Worker>> Launch(int count) => Task.Run(() =>
     {
-        var clock = Stopwatch.GetTimestamp();
-        Copy(folder, copy);
-        CopyMs = Stopwatch.GetElapsedTime(clock).TotalMilliseconds;
+        // 도는 프로세스가 사본의 파일을 붙잡고 있으므로 한 번만 베낀다. 도구가 바뀌면 모두 끝낸 뒤에 다시 베낀다(Renew).
+        if (!isCopied)
+        {
+            var clock = Stopwatch.GetTimestamp();
+            Copy(folder, copy);
+            CopyMs = Stopwatch.GetElapsedTime(clock).TotalMilliseconds;
+            isCopied = true;
+        }
+
         List<Worker> more = [.. Enumerable.Range(0, count).Select(_ => new Worker(copy, app, hook, map))];
         Parallel.ForEach(more, static w => w.Launch());
         return more;
@@ -3930,6 +3937,7 @@ internal sealed class Kept : IDisposable
     /// <summary>띄운 프로세스마다 이어질 때까지의 ms와, 앱의 폴더를 복사하는 데 든 ms.</summary>
     public List<double> Born { get; } = [];
     public double CopyMs { get; private set; }
+    bool isCopied;
 
     /// <summary>엉뚱한 답의 코드를 사례마다 바꾸는가. 아니면 코드 하나로 모두 돌린다.</summary>
     static readonly bool IsSalted = Environment.GetEnvironmentVariable("KEPT_SALT") != "one";
@@ -4094,6 +4102,7 @@ internal sealed class Kept : IDisposable
     /// <summary>한 번의 판정. 파일의 크기와 고친 때가 그대로면 코드를 다시 읽지 않는다. <paramref name="isRemade"/>면 그래도 모두 새로 읽고 만든다. <paramref name="seed"/>가 있으면 차례를 섞는다.</summary>
     public (int Proven, int Run, List<string> Not) Judge(bool isRemade, int seed = 0)
     {
+        using var raised = new Raised();
         Spent.Clear();
         began = number + 1;
         Marks[0] = Stopwatch.GetTimestamp();
@@ -4160,6 +4169,8 @@ internal sealed class Kept : IDisposable
         Marks[3] = Stopwatch.GetTimestamp();
         Tell();
         Spent["inside"] = Told.Length == 0 ? 0 : Told.Max(static t => t[0]);
+        // 시킨 때부터 처음 돌기 시작한 때까지와, 모두 끝난 때부터 그 답을 다 읽은 때까지.
+        if (Told.Length > 0) (Spent["begin"], Spent["back"]) = (Stopwatch.GetElapsedTime(sentAt, (long)Told.Min(static t => t[17])).TotalMilliseconds, Stopwatch.GetElapsedTime((long)Told.Max(static t => t[18]), Marks[3]).TotalMilliseconds);
         Marks[4] = Stopwatch.GetTimestamp();
         return (Answers.Values.Count(static a => a.How == 3), Chosen.Count, [.. Answers.Where(static a => a.Value.How != 3).Select(static a => a.Key + ":" + a.Value.How)]);
 
@@ -4401,8 +4412,12 @@ internal sealed class Kept : IDisposable
     /// <summary>마지막 고침에서 컴파일러의 차이로 받은 어셈블리의 수와, 받지 못한 까닭들.</summary>
     public (int Taken, List<string> Why) Deltas { get; private set; } = (0, []);
 
+    /// <summary>마지막으로 시키기 시작한 때.</summary>
+    long sentAt;
+
     void Go(int[] order)
     {
+        sentAt = Stopwatch.GetTimestamp();
         lines = Chosen;
         number++;
         foreach (var i in order.Length == 0 ? Enumerable.Range(0, lines.Count) : order) numbers[i] = number;
@@ -4413,6 +4428,8 @@ internal sealed class Kept : IDisposable
             workers[w].Go(number, order);
             answers[w] = workers[w].Answer(Words * 8);
         }
+
+        Spent["go"] = Spent.GetValueOrDefault("go") + Stopwatch.GetElapsedTime(sentAt).TotalMilliseconds;
     }
 
     void Wait(int[] order)

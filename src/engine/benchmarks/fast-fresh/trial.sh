@@ -73,8 +73,8 @@ whole() {
   echo "=== the whole way once"
   export KEPT_LOG="$RUNNER_TEMP/kept-log.txt"; [ -n "$x" ] && KEPT_LOG=$(cygpath -m "$KEPT_LOG")
   fast="$GITHUB_WORKSPACE"; [ -n "$x" ] && fast=$(cygpath -m "$fast")
-  (cd "$speed" && timeout 285 dotnet run --project src/collab/benchmarks/speed -c Release -- run --command fast="$fast" --calls installed --apps p10 --situations again,edit,edit-test --rounds 1 --work "$RUNNER_TEMP/work") && return 0
-  echo "@@ FAILED (exit $?): the whole way (124 means over 285 seconds)"; state; return 1
+  (cd "$speed" && timeout 400 dotnet run --project src/collab/benchmarks/speed -c Release -- run --command fast="$fast" --calls installed --apps p10,p200 --situations again,edit,edit-test --rounds 1 --work "$RUNNER_TEMP/work") && return 0
+  echo "@@ FAILED (exit $?): the whole way (124 means over 400 seconds)"; state; return 1
 }
 # 재는 앱은 모두 커밋이 있는 git 저장소 안에 놓인다. 실제 프로젝트가 그렇고, 거기서는 SDK의 git 작업이 모든 소스의 이름을 읽는다. work에는 .gitignore가 있고 bare에는 없다.
 places() {
@@ -309,8 +309,13 @@ case "$group" in
     # .gitignore가 없는 저장소에서
     WORK=bare against p10 again,edit,edit-test 5;;
   installed-big)
-    against p200 start,again 15
-    against p200 edit,edit-test 8;;
+    # 사례마다 새로 만들던 것을 다시 쓰는 판(lean)이 먼저다. 그다음이 지금 방식이다.
+    for lean in 1 0; do
+      echo "=== KEPT_LEAN=$lean"; export KEPT_LEAN=$lean
+      against p2000 again,edit,edit-test 5; [ ${#bad[@]} = 0 ] || exit 1
+      against p200 again,edit,edit-test 8
+    done
+    KEPT_LEAN=1 against p200 start,again 15;;
   calls)
     calls || lost "calls";;
   kept)
