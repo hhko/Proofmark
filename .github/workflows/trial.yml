@@ -16,47 +16,16 @@ env:
   PYTHONUTF8: 1
 
 jobs:
-  whole:
+  inputs:
     name: ${{ matrix.group }} (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        # 재는 모양 그대로 한 번 끝까지: property 100개에서 한 회. 이것이 통과해야 아래가 돈다.
-        group: [whole]
+        # property 200개에서 입력(사례) 100, 500, 1,000, 2,000개를 main(100개)과 번갈아.
+        group: [inputs]
         os: [windows-2025, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
-    defaults:
-      run:
-        shell: bash
-        working-directory: src/engine/benchmarks/fast-fresh
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: .NET SDK (global.json)
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          global-json-file: global.json
-      - name: Unpack
-        run: |
-          (cd "$GITHUB_WORKSPACE" && git apply --whitespace=nowarn src/engine/benchmarks/fast-fresh/engine.patch)
-          $(command -v python3 || command -v python) pack.py unpack
-          case "${{ matrix.group }}" in lay-*) $(command -v python3 || command -v python) pack.py lay;; esac
-      - name: Build
-        run: bash trial.sh build ${{ matrix.group }}
-      - name: Run
-        timeout-minutes: 20
-        run: bash trial.sh run ${{ matrix.group }}
-  big:
-    needs: whole
-    name: ${{ matrix.group }} (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        # main(사례 100개)과 시제품(사례 100개와 500개, lean 끔과 켬, 켜 둔 프로세스 하나와 넷)을 번갈아: property 100개와 500개, 2,000개와 1,000개. 시간과 메모리를 함께.
-        group: [five, five-big]
-        os: [windows-2025, ubuntu-24.04]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 170
+    timeout-minutes: 90
     defaults:
       run:
         shell: bash

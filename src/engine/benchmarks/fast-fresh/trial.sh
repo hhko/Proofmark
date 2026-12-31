@@ -34,7 +34,7 @@ case "$group" in
   thrown) apps="nulls throws odd oddest mstest xunit nunit tunit shapes state leaks seeds weak10 time clocks effects pweak unseen N10 BIG"; tool="";;
   answers) apps="odd oddest nulls N10 mstest xunit nunit tunit shapes state leaks seeds weak10 time clocks effects pweak unseen"; tool="tool-weak";;
   alone) apps="p10 endings N10 odd oddest nulls throws chance mstest xunit nunit tunit shapes state leaks seeds weak10 time clocks effects pweak unseen example";;
-  installed|installed-big|kept|whole|big|big-lean|five|five-big) apps="p10";;
+  installed|installed-big|kept|whole|big|big-lean|five|five-big|inputs) apps="p10";;
   parts) apps="p10"; tool="tool-p2000 tool-p200";;
   chain|holes|overlap-*) apps="";;
   costs) apps="N10 heavy heavyo";;
@@ -136,15 +136,17 @@ stages() {
     done; done
   done
 }
-# 기본 사례 수(PropertyOptions.DefaultExamples)만 다른 시제품 둘을 만든다: 지금의 100과, 올리기로 한 500.
+# 기본 사례 수(PropertyOptions.DefaultExamples)만 다른 시제품을 수마다 하나씩 만든다: twos <수>…
 twos() {
-  for n in 100 500; do
-    at="$RUNNER_TEMP/cases$n"
+  local n at from
+  for n in "$@"; do
+    at="$RUNNER_TEMP/cases$n"; from=$SECONDS
     git worktree add -q --detach "$at" HEAD && (cd "$at" && git apply --whitespace=nowarn src/engine/benchmarks/fast-fresh/engine.patch) || return 1
     sed -i "s/int DefaultExamples = 100;/int DefaultExamples = $n;/" "$at/src/engine/src/Prop.cs" && grep -n "int DefaultExamples" "$at/src/engine/src/Prop.cs" || return 1
     # 공개된 상수가 바뀌면 llms.txt도 달라져 빌드가 막는다(PML001). 그 빌드가 알려 주는 명령으로 다시 만든다.
     (cd "$at" && dotnet build src/engine/src/Proofmark.csproj -p:UpdateLlmsTxt=true -v q -nologo -clp:NoSummary && git diff -U0 -- src/engine/src/llms.txt src/engine/src/public-api.txt | grep "^[-+]") || [ $n = 100 ] || return 1
     cp -r "$GITHUB_WORKSPACE/src/collab/src/kept" "$GITHUB_WORKSPACE/src/collab/src/shim" "$at/src/collab/src/" || return 1
+    echo "the copy with $n examples took $((SECONDS - from)) s"
   done
 }
 # main(사례 100개 그대로)과 시제품을 여러 이름으로 한 작업 안에서 번갈아 잰다: five <앱> <상황> <회> <이름>…
@@ -247,7 +249,8 @@ if [ "$1" = build ]; then
   case "$group" in
     joined) client && base;;
     installed|installed-big|big|big-lean) installed && base;;
-    whole|five|five-big) installed && base && $python -X utf8 sizes.py "$speed/src/collab/benchmarks/speed" && twos;;
+    whole|five|five-big) installed && base && $python -X utf8 sizes.py "$speed/src/collab/benchmarks/speed" && twos 100 500;;
+    inputs) installed && base && $python -X utf8 sizes.py "$speed/src/collab/benchmarks/speed" && twos 100 500 1000 2000;;
     # 부르는 앱은 빌드하기 앞의 것을 옮겨 둔다.
     parts) installed && base && export SPEED_AT="$speed/src/collab/benchmarks/speed" && { [ -z "$x" ] || SPEED_AT=$(cygpath -m "$SPEED_AT"); } && $python -X utf8 cold.py write $tool && mkdir -p "$RUNNER_TEMP/work/split" && cp -r tool/new/p2000 tool/new/p200 "$RUNNER_TEMP/work/split/" \
       && $python -X utf8 run.py build $tool && for one in $tool; do dotnet build tool/new/${one#tool-}/edit/product/src/App/App.csproj -v q -nologo -clp:NoSummary || exit 1; done;;
@@ -256,7 +259,7 @@ if [ "$1" = build ]; then
     starts|starts-big|calls) installed && base && export SPEED_AT="$speed/src/collab/benchmarks/speed" && { [ -z "$x" ] || SPEED_AT=$(cygpath -m "$SPEED_AT"); } && $python -X utf8 cold.py write $tool;;
     cold) base && NO_EARLY=1 others $apps $tool;;
     shares) base && NO_EARLY=1 others $tool;;
-    cases) installed && base && twos && NO_EARLY=1 others $tool;;
+    cases) installed && base && twos 100 500 && NO_EARLY=1 others $tool;;
     answers) base && NO_EARLY=1 others $tool;;
     # 하나가 빌드되지 않아도 나머지는 잰다.
     plain) for one in $plain; do $python -X utf8 run.py build $one || echo "@@ not built: $one"; done;;
@@ -297,6 +300,8 @@ case "$group" in
     five p100 again,edit,edit-test 5 f100 f500 old100 old500 one500
     five p500 again,edit,edit-test 5 f100 f500 old100 old500 one500
     five p100,p500 first 3 f100 f500;;
+  # property 200개에서 입력(사례)의 수만 바꾼다. 켜 둔 프로세스는 넷이고 모두 lean이다.
+  inputs) five p200 again,edit,edit-test 5 f100 f500 f1000 f2000;;
   five-big)
     five p2000 again,edit,edit-test 5 f100 f500 old100 old500 one500
     five p1000 again,edit,edit-test 5 f100 f500 old100 old500 one500
