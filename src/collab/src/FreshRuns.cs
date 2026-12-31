@@ -72,7 +72,7 @@ internal static class FreshRuns
 
     /// <summary>
     /// 프로세스 하나의 메모리 한도. 컴퓨터의 크기에 매기지 않으므로, 같은 코드는 어디서나 같은 답을 받는다. 사용자가 제 한도를 정했으면 그것이 한도다.
-    /// 재서 정했다(GitHub의 같은 컴퓨터들, 끝없이 받는 것 여섯 가지): 512MB는 Windows와 Ubuntu에서 늦어도 2초, macOS Intel에서 6.4초에 차고, 1GB는 Windows에서 5.5초가 걸린다. 크게 두면 시간의 한도가 먼저 와서 까닭이 때에 따라 달라진다. 맞는 property가 여기에 닿은 일이 보이면 다시 잰다.
+    /// 재서 정했다(GitHub의 같은 컴퓨터들, 끝없이 받는 것 여섯 가지): 512MB는 Windows와 Ubuntu에서 늦어도 3.2초, macOS Intel에서 6.4초에 차고, 1GB는 Windows에서 5.5초가 걸렸다. 크게 두면 시간의 한도가 먼저 와서 까닭이 때에 따라 달라진다. 맞는 property가 여기에 닿은 일이 보이면 다시 잰다.
     /// </summary>
     const long MemoryLimit = 512L << 20;
 
