@@ -145,16 +145,20 @@ internal static class TestApps
         Property(framework, code, assembly, product, package, optimized, missing, generators).Reach;
 
     /// <summary>클래스 Props의 메서드 P인 property의 계획.</summary>
-    public static PlannedProperty Property(TestFramework framework, string code, string assembly = "", string product = "", string package = "", bool optimized = false, string missing = "", IEnumerable<ISourceGenerator>? generators = null) =>
-        Plan(framework, [Source(framework, code, assembly)], product, package, optimized, missing, generators).Single(p => p.Id == "App.Tests.Props.P");
+    public static PlannedProperty Property(TestFramework framework, string code, string assembly = "", string product = "", string package = "", bool optimized = false, string missing = "", IEnumerable<ISourceGenerator>? generators = null, IReadOnlyList<string>? references = null, IReadOnlyList<string>? beside = null) =>
+        Plan(framework, [Source(framework, code, assembly)], product, package, optimized, missing, generators, references, beside).Single(p => p.Id == "App.Tests.Props.P");
 
-    /// <summary>property마다의 계획. <paramref name="product"/>는 제품 프로젝트 하나를, <paramref name="package"/>는 그것이 쓰는 패키지 하나를 더한다. <paramref name="missing"/>은 폴더에 놓지 않는 어셈블리이고, <paramref name="generators"/>는 제품의 생성기다.</summary>
-    public static IReadOnlyList<PlannedProperty> Plan(TestFramework framework, IReadOnlyList<string> sources, string product = "", string package = "", bool optimized = false, string missing = "", IEnumerable<ISourceGenerator>? generators = null)
+    /// <summary>
+    /// property마다의 계획. <paramref name="product"/>는 제품 프로젝트 하나를, <paramref name="package"/>는 그것이 쓰는 패키지 하나를 더한다. <paramref name="missing"/>은 폴더에 놓지 않는 어셈블리이고, <paramref name="generators"/>는 제품의 생성기다.
+    /// <paramref name="references"/>는 앱과 제품이 더 참조하는 어셈블리의 파일이고, <paramref name="beside"/>는 출력 폴더에 더 놓는 파일이다. 공유 프레임워크의 것은 참조만 하고, 패키지의 것은 놓기도 한다.
+    /// </summary>
+    public static IReadOnlyList<PlannedProperty> Plan(TestFramework framework, IReadOnlyList<string> sources, string product = "", string package = "", bool optimized = false, string missing = "", IEnumerable<ISourceGenerator>? generators = null, IReadOnlyList<string>? references = null, IReadOnlyList<string>? beside = null)
     {
         List<(string Name, byte[] Image)> made = [("Shop", shop.Value)];
+        byte[][] others = [.. (references ?? []).Select(File.ReadAllBytes)];
         if (package.Length > 0) made.Add(("Acme.Tools", Compile("Acme.Tools", package)));
-        if (product.Length > 0) made.Add(("Store", Compile("Store", product, made.Select(m => m.Image), generators)));
-        var app = Build(framework, sources, made.Select(m => m.Image), optimized);
+        if (product.Length > 0) made.Add(("Store", Compile("Store", product, [.. made.Select(m => m.Image), .. others], generators)));
+        var app = Build(framework, sources, [.. made.Select(m => m.Image), .. others], optimized);
         var folder = Directory.CreateTempSubdirectory("proofmark-closed-");
         try
         {
@@ -163,7 +167,7 @@ internal static class TestApps
             Assert.IsTrue(emitted.Success, string.Join("\n", emitted.Diagnostics));
             foreach (var (name, bytes) in made.Where(m => m.Name != missing).Append(("App.Tests", image.ToArray()))) File.WriteAllBytes(Path.Combine(folder.FullName, name + ".dll"), bytes);
             string[] tools = [.. framework.Files, typeof(Prop).Assembly.Location];
-            foreach (var file in tools.Concat(framework.Packages)) File.Copy(file, Path.Combine(folder.FullName, Path.GetFileName(file)), overwrite: true);
+            foreach (var file in tools.Concat(framework.Packages).Concat(beside ?? [])) File.Copy(file, Path.Combine(folder.FullName, Path.GetFileName(file)), overwrite: true);
             return ClosedCode.Of(folder.FullName, tools.Select(t => Path.GetFileName(t)), ["App.Tests.dll"], ["Shop.dll", "Store.dll"], []).Properties;
         }
         finally
@@ -250,11 +254,16 @@ internal static class TestApps
     }
 
     /// <summary>[GeneratedRegex]의 생성기. SDK에 들어 있다.</summary>
-    public static IEnumerable<ISourceGenerator> RegexGenerators()
+    public static IEnumerable<ISourceGenerator> RegexGenerators() => GeneratorsOfSdk("System.Text.RegularExpressions.Generator");
+
+    /// <summary>[LoggerMessage]의 생성기. SDK에 들어 있다.</summary>
+    public static IEnumerable<ISourceGenerator> LoggingGenerators() => GeneratorsOfSdk("Microsoft.Extensions.Logging.Generators");
+
+    static IEnumerable<ISourceGenerator> GeneratorsOfSdk(string name)
     {
         var dotnet = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(typeof(object).Assembly.Location)!, "..", "..", ".."));
         var pack = Directory.EnumerateDirectories(Path.Combine(dotnet, "packs", "Microsoft.NETCore.App.Ref"), Environment.Version.Major + ".*").Order(StringComparer.Ordinal).Last();
-        return GeneratorsIn(Path.Combine(pack, "analyzers", "dotnet", "cs", "System.Text.RegularExpressions.Generator.dll"));
+        return GeneratorsIn(Path.Combine(pack, "analyzers", "dotnet", "cs", name + ".dll"));
     }
 
     public static string RepositoryRoot()

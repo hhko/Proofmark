@@ -121,12 +121,12 @@ internal sealed class FreshApp : IDisposable
                   }
                 }
                 """);
-            // 수첩은 파일과 프로세스를 쓰므로, 그것이 든 앱의 property는 모두 닫히지 않은 것(함께 쓰는 것이 있을 수 있음)으로 읽힌다. 사용자의 앱처럼 보이게, 닿는 것은 수첩이 빈 앱에서 읽는다.
-            string[] projects = ["App.Tests.dll", .. added.Where(a => !a.IsProduct).Select(a => a.Name + ".dll")];
+            // 수첩은 파일과 프로세스를 쓰므로, 그것이 든 앱의 property는 모두 닫히지 않은 것(함께 쓰는 것이 있을 수 있음)으로 읽힌다. 사용자의 앱처럼 보이게, 닿는 것과 빠진 까닭은 수첩이 빈 앱에서 읽는다.
+            string[] projects = ["App.Tests.dll", .. added.Where(a => a is { IsProduct: false, IsPackage: false }).Select(a => a.Name + ".dll")];
             if (library.Length > 0) projects = [.. projects, "App.Library.dll"];
-            var reaches = PlanOf(Folder, framework, projects, products).ToDictionary(p => p.Id!, p => p.Reach, StringComparer.Ordinal);
+            var plain = PlanOf(Folder, framework, projects, products).ToDictionary(p => p.Id!, StringComparer.Ordinal);
             File.WriteAllBytes(Path.Combine(Folder, "App.Tests.dll"), Tests(NotesCode(Notes)));
-            plan = [.. PlanOf(Folder, framework, projects, products).Select(p => p with { Reach = reaches[p.Id!] })];
+            plan = [.. PlanOf(Folder, framework, projects, products).Select(p => p with { Reach = plain[p.Id!].Reach, LeftOut = plain[p.Id!].LeftOut })];
             File.WriteAllText(Path.Combine(root.FullName, "plan.json"), JsonSerializer.Serialize(new Saved(name, plan)));
         }
         catch
@@ -284,8 +284,8 @@ internal sealed class FreshApp : IDisposable
         """;
 }
 
-/// <summary>앱에 더 놓을 어셈블리 하나. 제품이면 틀리게 할 것에 들고, 아니면 테스트 프로젝트의 코드다.</summary>
-internal sealed record AddedAssembly(string Name, byte[] Image, bool IsProduct);
+/// <summary>앱에 더 놓을 어셈블리 하나. 제품이면 틀리게 할 것에 들고, 패키지이면 사용자가 쓰지 않은 코드이고, 둘 다 아니면 테스트 프로젝트의 코드다.</summary>
+internal sealed record AddedAssembly(string Name, byte[] Image, bool IsProduct, bool IsPackage = false);
 
 /// <summary>property 하나에 기대하는 것: 물어볼 수 없던 까닭이거나, 두 엔진 stub에서 저마다의 결과(null이면 거부).</summary>
 internal sealed record Expected(Unasked? Why, Unrejected? OnDefault, Unrejected? OnNegative)
