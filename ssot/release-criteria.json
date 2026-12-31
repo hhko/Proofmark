@@ -1213,13 +1213,13 @@
       "promise": null,
       "milestone": "0.1.0",
       "question": "요구사항 하나가 red, green을 거쳐 '증명됨'으로 판정되는 길이 열려 있는가?",
-      "definition": "세 사례를 판정한다. 엔진이 판정마다 만든 틀린 코드(본문을 비운 stub)를 단언으로 거부하지 못하고 통과한 property는 '증명 아님', 검사를 한 번도 하지 않은 property는 거부, 틀린 코드를 모두 거부하고 구현에서 통과하면 '증명됨'. 커밋한 red 기록에 기대지 않는다. 계산만 하는 property를 판정하고, 파일이나 서버를 쓰는 property는 틀린 코드로 돌리지 않고 까닭과 함께 '증명 아님'으로 둔다. 깊은 판정(공허함, 변이 묶음, 이전 판, 승인 뒤의 약화)은 gate.*, red.*, guard.*가 맡는다",
-      "definitionVersion": 5,
+      "definition": "네 사례를 판정한다. 엔진이 판정마다 만든 틀린 코드(본문을 비운 stub)를 단언으로 거부하지 못하고 통과한 property는 '증명 아님', 검사를 한 번도 하지 않은 property는 거부, 틀린 코드를 모두 거부하고 구현에서 통과하면 '증명됨'. 파일이나 서버를 쓰는 property는 틀린 코드로 돌리지 않고 까닭과 함께 '증명 아님'으로 둔다. 커밋한 red 기록에 기대지 않는다. 깊은 판정(공허함, 변이 묶음, 이전 판, 승인 뒤의 약화)은 gate.*, red.*, guard.*가 맡는다",
+      "definitionVersion": 6,
       "instrument": "src/engine/tests/verdict",
       "baseline": null,
       "subjectRequired": false,
       "rule": "absolute",
-      "threshold": "3/3 사례에서 판정이 정의와 같다",
+      "threshold": "4/4 사례에서 판정이 정의와 같다",
       "status": "evidenced",
       "sources": [
         "roadmap.json 0.1.0 목표"
@@ -1275,6 +1275,63 @@
           "from": "4",
           "to": "5",
           "reason": "판정하는 property를 계산만 하는 것으로 좁히고, 나머지는 까닭과 함께 증명하지 않는다(Q663). 측정 전 변경"
+        },
+        {
+          "date": "2026-12-31",
+          "field": "definition",
+          "from": "5",
+          "to": "6",
+          "reason": "파일이나 서버를 쓰는 property의 사례(Q663)를 정의에만 적고 세지 않았다. 측정 전 변경"
+        },
+        {
+          "date": "2026-12-31",
+          "field": "threshold",
+          "from": "3/3 사례에서 판정이 정의와 같다",
+          "to": "4/4 사례에서 판정이 정의와 같다",
+          "reason": "파일이나 서버를 쓰는 property의 사례(Q663)를 정의에만 적고 세지 않았다. 측정 전 변경"
+        }
+      ]
+    },
+    {
+      "id": "flow.verdict-speed",
+      "category": "flow",
+      "promise": null,
+      "milestone": "0.1.0",
+      "question": "판정이 출발점보다 백 배 빠른가?",
+      "definition": "기준 앱마다 세 상황의 시간을 잰다: 바뀐 것 없이 다시 판정할 때, 제품의 메서드 하나를 고친 뒤 판정할 때, 테스트의 메서드 하나를 고친 뒤 판정할 때. 시간은 설치한 proofmark를 바로 부른 때부터 답이 나올 때까지이고, GitHub의 Windows와 Ubuntu(4코어)에서 다섯 번 잰 가운뎃값이다. 출발점은 같은 상황에서 잰 main의 명령(b122887)과 시제품(569b347) 가운데 빠른 쪽이다. 판정이 하나라도 새 프로세스에서 얻은 것과 다르면 빨라도 실패다. 처음 실행과 CI의 시간은 함께 재어 적지만 이 기준에 넣지 않는다",
+      "definitionVersion": 2,
+      "instrument": "src/collab/benchmarks/speed",
+      "baseline": "main b122887과 시제품 569b347 가운데 빠른 쪽",
+      "subjectRequired": false,
+      "rule": "relative",
+      "threshold": "모든 기준 앱과 세 상황에서 time <= baseline / 100",
+      "status": "evidenced",
+      "sources": [
+        "roadmap.json 0.1.0 목표"
+      ],
+      "reviewWhen": null,
+      "cadence": "on_commit",
+      "history": [
+        {
+          "date": "2026-12-31",
+          "field": "status",
+          "from": "",
+          "to": "evidenced",
+          "reason": "메인테이너가 백 배를 v0.1.0의 목표로 정했다(Q675, Q676, Q679)"
+        },
+        {
+          "date": "2026-12-31",
+          "field": "definition",
+          "from": "1",
+          "to": "2",
+          "reason": "승인받은 말은 \"메서드 하나를 고친 뒤\"인데 제품의 메서드로 좁혀 적었다(Q675). 측정 전 변경"
+        },
+        {
+          "date": "2026-12-31",
+          "field": "threshold",
+          "from": "모든 기준 앱과 두 상황에서 time <= baseline / 100",
+          "to": "모든 기준 앱과 세 상황에서 time <= baseline / 100",
+          "reason": "승인받은 말은 \"메서드 하나를 고친 뒤\"인데 제품의 메서드로 좁혀 적었다(Q675). 측정 전 변경"
         }
       ]
     },

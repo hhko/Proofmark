@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 미션과 범위
 
-결정 32개입니다. [색인으로](README.md)
+결정 34개입니다. [색인으로](README.md)
 
 <a name="q1"></a>
 ## Q1. 자체 엔진과 협업 계층을 함께 개발
@@ -780,5 +780,65 @@
 
 - 이슈와 PR: [PR #22](https://github.com/hhko/Proofmark/pull/22)
 - 담은 파일: [`README.md`](../../README.md)
+
+[색인으로](README.md)
+
+<a name="q676"></a>
+## Q676. 성능 목표는 기능 목표와 함께 이룬다
+
+`지금 유효` · 2026-12-31 · 0.1.0 · 메인테이너가 정함
+
+**질문:** 백 배 목표를 어느 마일스톤에서, 기능과 어떤 차례로 채울까?
+
+**결정:** v0.1.0 안에서 기능과 함께 채운다. 목표의 사례는 맞게 판정하고 시간 목표도 채웠을 때만 됐다고 센다. 새 판정의 PR마다 판정이 맞는지와 걸린 시간을 함께 보인다.
+
+**이유:** 늘어나는 PR을 3\~5개로 어림해 먼저 보였다. 새 판정을 켜기까지 5개이던 것이 8\~10개가 된다. 실제로 늘어난 수는 마일스톤을 닫을 때 견준다.
+
+**배경:** 기능을 다 만든 뒤에 시간을 줄이면 구조를 두 번 고친다. 시간이 목표에 들지 않은 채 켜면 큰 프로젝트에서 쓸 수 없다.
+
+**검토한 안**
+
+- **택함:** v0.1.0에서 기능과 함께 채운다
+- **버림:** 재는 기준만 v0.1.0에 두고 백 배는 v0.1.1에서 채운다
+  - 이유: 첫 출시가 느리고 구조를 두 번 고칠 수 있다
+- **버림:** 기능을 다 만든 뒤 v0.1.0의 끝에서 시간을 줄인다
+  - 이유: 메인테이너가 함께 이루라고 했다
+
+**관계**
+
+- 참고한 결정: [Q665](repository.md#q665), [Q675](measurement.md#q675)
+- 이 결정을 참고한 것: [Q678](measurement.md#q678), [Q679](#q679)
+- 이슈와 PR: [#345](https://github.com/hhko/Proofmark/issues/345), [#246](https://github.com/hhko/Proofmark/issues/246)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
+
+[색인으로](README.md)
+
+<a name="q679"></a>
+## Q679. 시간은 설치한 proofmark를 바로 부른 때부터 센다
+
+`지금 유효` · 2026-12-31 · 0.1.0 · 메인테이너가 정함
+
+**질문:** 백 배의 시간을 어떻게 부른 때부터 세는가?
+
+**결정:** 설치한 `proofmark`를 바로 부른 때부터 답이 나올 때까지 센다. 두 패키지 README의 첫 명령도 `proofmark test`로 바꾼다. `dotnet proofmark test`도 같은 답을 내지만 백 배를 약속하지 않는다.
+
+**이유:** `dotnet`을 거치면 판정이 0초여도 목표를 넘는다. 같은 패키지에서 설치하므로 사용자가 바꿀 것은 명령 한 낱말이다. 저장소가 고정한 버전은 시작 프로그램이 도구 목록 파일에서 읽는다(#360).
+
+**배경:** 작은 앱의 목표는 Windows에서 0.016초다. 아무 일도 하지 않는 .NET 도구를 켜는 데 `dotnet`을 거치면 0.087초, 바로 부르면 0.041초가 걸렸다. .NET을 켜지 않는 시작 프로그램은 0.010초였다(GitHub, 40번의 가운뎃값).
+
+**검토한 안**
+
+- **택함:** 설치한 `proofmark`를 바로 부른 때부터 센다
+- **버림:** `dotnet proofmark test`를 부른 때부터 센다
+  - 이유: 작은 앱에서는 켜는 시간만으로 목표를 넘는다
+- **버림:** 켜진 뒤부터 센다
+  - 이유: 사용자가 기다리는 시간이 아니다
+
+**관계**
+
+- 참고한 결정: [Q385](release.md#q385), [Q675](measurement.md#q675), [Q676](#q676)
+- 이 결정을 참고한 것: [Q682](cli.md#q682)
+- 이슈와 PR: [#354](https://github.com/hhko/Proofmark/issues/354), [#360](https://github.com/hhko/Proofmark/issues/360)
+- 인용한 파일: [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
 [색인으로](README.md)

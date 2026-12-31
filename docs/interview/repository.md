@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 저장소 운영
 
-결정 148개입니다. [색인으로](README.md)
+결정 150개입니다. [색인으로](README.md)
 
 <a name="q4"></a>
 ## Q4. AI 사용을 거부한 jqwik 소스 삭제
@@ -3402,7 +3402,7 @@
 **관계**
 
 - 참고한 결정: [Q474](#q474)
-- 이 결정을 참고한 것: [Q651](#q651)
+- 이 결정을 참고한 것: [Q651](#q651), [Q678](measurement.md#q678)
 - 이슈와 PR: [#201](https://github.com/hhko/Proofmark/issues/201)
 - 인용한 파일: [`.github/workflows/coverage.yml`](../../.github/workflows/coverage.yml), [`src/engine/benchmarks/coverage/History.cs`](../../src/engine/benchmarks/coverage/History.cs), [`src/engine/benchmarks/coverage/Pages.cs`](../../src/engine/benchmarks/coverage/Pages.cs), [`src/engine/benchmarks/coverage/Proofmark.Benchmarks.Coverage.csproj`](../../src/engine/benchmarks/coverage/Proofmark.Benchmarks.Coverage.csproj), [`src/engine/benchmarks/coverage/Site.cs`](../../src/engine/benchmarks/coverage/Site.cs)
 
@@ -3432,6 +3432,7 @@
 **관계**
 
 - 참고한 결정: [Q502](#q502), [Q503](#q503)
+- 이 결정을 참고한 것: [Q678](measurement.md#q678)
 - 이슈와 PR: [#333](https://github.com/hhko/Proofmark/issues/333)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/engine/benchmarks/coverage/History.cs`](../../src/engine/benchmarks/coverage/History.cs), [`src/engine/benchmarks/coverage/Program.cs`](../../src/engine/benchmarks/coverage/Program.cs)
 
@@ -3548,7 +3549,7 @@
 
 **관계**
 
-- 이 결정을 참고한 것: [Q663](evidence.md#q663), [Q672](#q672)
+- 이 결정을 참고한 것: [Q663](evidence.md#q663), [Q672](#q672), [Q677](#q677)
 - 이슈와 PR: [#45](https://github.com/hhko/Proofmark/issues/45), [#288](https://github.com/hhko/Proofmark/issues/288)
 - 인용한 파일: [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
@@ -3610,7 +3611,7 @@
 
 - 이 결정이 일부를 바꾼 것: [Q500](#q500), [Q661](#q661), [Q662](#q662)
 - 참고한 결정: [Q525](evidence.md#q525), [Q532](evidence.md#q532), [Q663](evidence.md#q663)
-- 이 결정을 참고한 것: [Q668](release.md#q668), [Q672](#q672)
+- 이 결정을 참고한 것: [Q668](release.md#q668), [Q672](#q672), [Q676](mission.md#q676), [Q677](#q677), [Q680](#q680), [Q681](measurement.md#q681)
 - 이슈와 PR: [#45](https://github.com/hhko/Proofmark/issues/45), [#340](https://github.com/hhko/Proofmark/issues/340)
 - 인용한 파일: [`AGENTS.md`](../../AGENTS.md), [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
@@ -3619,7 +3620,9 @@
 <a name="q672"></a>
 ## Q672. 마일스톤의 원칙을 숫자로 본다
 
-`지금 유효` · 2026-12-30 · 0.1.0 · 위임받아 에이전트가 정함(메인테이너가 원칙을 숫자로 관리하는지 물었다.)
+`일부 바뀜` · 2026-12-30 · 0.1.0 · 위임받아 에이전트가 정함(메인테이너가 원칙을 숫자로 관리하는지 물었다.)
+
+> **일부를 바꾼 결정:** [Q677](#q677) 마일스톤의 숫자는 정할 것이 있을 때만 잰다
 
 **질문:** 마일스톤을 운영하는 세 원칙을 지키는지 무엇으로 아는가?
 
@@ -3640,6 +3643,71 @@
 **관계**
 
 - 참고한 결정: [Q661](#q661), [Q665](#q665)
+- 이 결정을 참고한 것: [Q680](#q680)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q677"></a>
+## Q677. 마일스톤의 숫자는 정할 것이 있을 때만 잰다
+
+`일부 바뀜` · 2026-12-31 · 0.1.0 · 위임받아 에이전트가 정함(메인테이너가 잴 범위와 그 숫자로 하는 운영이 알맞은지를 관리하지 못한다고 짚었고, 고치는 방법은 메인 에이전트가 정했다.)
+
+> **일부를 바꾼 결정:** [Q680](#q680) 마일스톤의 숫자는 네 질문에 답하고 정한 일을 함께 적는다
+
+**질문:** 마일스톤을 운영하는 숫자가 알맞은지 무엇으로 아는가?
+
+**결정:** 숫자마다 답할 질문과 그 답으로 정하는 일을 하나씩 둔다. 목표는 됐다고 센 사례, 범위는 들어온 이슈와 닫힌 이슈, 흐름은 병합한 PR과 가장 오래 열린 PR, 날짜는 예상의 범위와 하루 전의 예상으로 본다. 하루 동안 병합이 없으면 그날 보고에서 무엇이 막는지와 나눌지를 정한다. 날마다의 숫자와 그것으로 정한 일을 마일스톤의 회고에 적는다. 닫을 때까지 아무것도 정하지 않은 숫자는 뺀다.
+
+**이유:** GitHub의 기록으로 12월 15일부터 30일까지 다시 셌다. 25일부터 28일까지 이슈 14개가 들어오고 하나도 닫히지 않았으며 병합은 5개였다. 병합이 없던 날은 23일, 26일, 27일이다. 26일에 물었다면 마일스톤을 나눈 30일보다 나흘 이르다. 같은 기록에 맞춘 규칙이므로 앞으로의 날에서 맞는지는 아직 모른다.
+
+**배경:** 숫자를 쌓기만 하고 그것으로 정한 일이 없었다. 열린 이슈의 수는 다른 마일스톤으로 옮겨도 줄고, 남은 PR은 손으로 어림한다. 둘만으로는 막힌 것을 알 수 없다.
+
+**검토한 안**
+
+- **택함:** 질문과 정할 일이 있는 숫자만 두고, 쓴 결과를 함께 적는다
+- **버림:** 숫자 셋을 그대로 쌓는다
+  - 이유: 막힌 나흘을 그 셋으로는 알 수 없었다
+- **버림:** 숫자를 더 많이 모은다
+  - 이유: 재는 일이 또 일을 만들고, 정하는 일은 늘지 않는다
+- **버림:** 들어온 이슈가 이틀 이어서 더 많으면 나눈다
+  - 이유: 16일 가운데 6일에 울려 [Q672](#q672)에서 뺐다
+
+**관계**
+
+- 이 결정이 일부를 바꾼 것: [Q672](#q672)
+- 참고한 결정: [Q661](#q661), [Q665](#q665)
+- 이슈와 PR: [#45](https://github.com/hhko/Proofmark/issues/45)
+- 인용한 파일: [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q680"></a>
+## Q680. 마일스톤의 숫자는 네 질문에 답하고 정한 일을 함께 적는다
+
+`지금 유효` · 2026-12-31 · 0.1.0 · 위임받아 에이전트가 정함(메인테이너가 숫자가 의도대로 쓰이는지 확인하고 고치라고 했고, 고치는 방법은 메인 에이전트가 정했다.)
+
+**질문:** 숫자가 마일스톤의 결정을 바꾸게 하려면 무엇을 재야 하는가?
+
+**결정:** 네 질문으로 본다. 목표에 가까워지는가: 맞게 판정한 사례, 켜기까지 끝낸 단계, 시간 목표까지 남은 배수. 새 일을 받을까: 이슈마다 없으면 목표를 이루지 못하는 까닭, 목표를 바꿀 때 어림한 일과 실제로 생긴 일. 무엇이 막는가: 움직이는 PR마다 누가 무엇을 할 차례인지. 언제 끝나는가: 앞선 예상과의 차이를 끝낸 PR과 새로 생긴 PR로 나눈 것. 보고에는 값마다 정한 일을 적고, 가장 오래 열린 PR은 뺀다.
+
+**이유:** 값만 보고하면 정할 것을 묻지 않게 된다. 바꾼 첫 보고에서 #356을 뒤로 옮겼고, 고친 뒤의 시간이 가장 많이 남은 것을 보고 그것을 먼저 하기로 했다. 하루의 결과이므로 닫을 때 다시 본다.
+
+**배경:** 12월 31일 아침까지 숫자 여섯을 정시마다 쟀지만 그것으로 정한 일은 하나였다. 0/4는 켜는 날에야 움직였다. 어림과 견줄 실제 수는 손으로 적게 해 비어 있었다. 가장 오래 열린 PR은 일부러 기다리는 출시 노트였다. 끝날 날짜는 새로 생기는 일을 셈하지 않아 늘 일렀다.
+
+**검토한 안**
+
+- **택함:** 네 질문의 값과 정한 일을 함께 적는다
+- **버림:** 숫자를 그대로 두고 회고에서만 돌아본다
+  - 이유: 열흘 넘게 정한 일이 비어 있었다
+- **버림:** 숫자를 더 모은다
+  - 이유: 모은 여섯 가운데 쓰인 것이 하나였다
+
+**관계**
+
+- 이 결정이 일부를 바꾼 것: [Q677](#q677)
+- 참고한 결정: [Q665](#q665), [Q672](#q672)
+- 이슈와 PR: [#45](https://github.com/hhko/Proofmark/issues/45), [#354](https://github.com/hhko/Proofmark/issues/354)
+- 인용한 파일: [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
 [색인으로](README.md)

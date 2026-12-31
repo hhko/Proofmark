@@ -1404,7 +1404,7 @@
 **관계**
 
 - 참고한 결정: [Q510](#q510), [Q512](#q512)
-- 이 결정을 참고한 것: [Q518](#q518)
+- 이 결정을 참고한 것: [Q518](#q518), [Q675](measurement.md#q675)
 - 이슈와 PR: [#211](https://github.com/hhko/Proofmark/issues/211)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
@@ -1631,7 +1631,7 @@
 
 - 이 결정이 바꾼 것: [Q506](#q506), [Q513](#q513), [Q514](#q514), [Q515](#q515)
 - 이 결정이 일부를 바꾼 것: [Q265](#q265), [Q510](#q510)
-- 이 결정을 참고한 것: [Q526](#q526), [Q527](#q527), [Q528](#q528), [Q665](repository.md#q665), [Q669](#q669)
+- 이 결정을 참고한 것: [Q526](#q526), [Q527](#q527), [Q528](#q528), [Q665](repository.md#q665), [Q669](#q669), [Q675](measurement.md#q675)
 - 이슈와 PR: [#226](https://github.com/hhko/Proofmark/issues/226), [#189](https://github.com/hhko/Proofmark/issues/189)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
@@ -1880,6 +1880,7 @@
 
 - 이 결정을 참고한 것: [Q544](#q544), [Q545](#q545), [Q555](#q555), [Q568](#q568), [Q599](#q599), [Q627](#q627)
 - 이슈와 PR: [#226](https://github.com/hhko/Proofmark/issues/226)
+- 인용한 파일: [`src/collab/src/FreshRuns.cs`](../../src/collab/src/FreshRuns.cs), [`src/collab/tests/Proofmark.Cli.Tests/FreshRunVerdictTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/FreshRunVerdictTests.cs)
 
 [색인으로](README.md)
 
@@ -1962,6 +1963,7 @@
 
 **관계**
 
+- 이 결정을 참고한 것: [Q675](measurement.md#q675)
 - 이슈와 PR: [#236](https://github.com/hhko/Proofmark/issues/236), [#226](https://github.com/hhko/Proofmark/issues/226)
 
 [색인으로](README.md)
@@ -2682,6 +2684,7 @@
 
 - 참고한 결정: [Q577](#q577)
 - 이슈와 PR: [#268](https://github.com/hhko/Proofmark/issues/268)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
 [색인으로](README.md)
 
@@ -4169,7 +4172,7 @@
 - 참고한 결정: [Q525](#q525), [Q663](#q663), [Q666](#q666)
 - 이 결정을 참고한 것: [Q670](#q670), [Q674](#q674)
 - 이슈와 PR: [#345](https://github.com/hhko/Proofmark/issues/345)
-- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/tests/Proofmark.Cli.Tests/ClosedCodeAttackTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ClosedCodeAttackTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/ClosedCodeDangerTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ClosedCodeDangerTests.cs)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/src/FreshHost.cs`](../../src/collab/src/FreshHost.cs), [`src/collab/src/FreshRuns.cs`](../../src/collab/src/FreshRuns.cs), [`src/collab/tests/Proofmark.Cli.Tests/ClosedCodeAttackTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ClosedCodeAttackTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/ClosedCodeDangerTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ClosedCodeDangerTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/FreshRunCleanupTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/FreshRunCleanupTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/FreshRunVerdictTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/FreshRunVerdictTests.cs)
 
 [색인으로](README.md)
 
@@ -4199,7 +4202,7 @@
 - 참고한 결정: [Q669](#q669)
 - 이 결정을 참고한 것: [Q674](#q674)
 - 이슈와 PR: [#345](https://github.com/hhko/Proofmark/issues/345)
-- 인용한 파일: [`src/collab/src/ClosedCode.cs`](../../src/collab/src/ClosedCode.cs), [`src/collab/tests/Proofmark.Cli.Tests/ClosedCodeScopeTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ClosedCodeScopeTests.cs)
+- 인용한 파일: [`src/collab/src/ClosedCode.cs`](../../src/collab/src/ClosedCode.cs), [`src/collab/src/FreshRuns.cs`](../../src/collab/src/FreshRuns.cs), [`src/collab/tests/Proofmark.Cli.Tests/ClosedCodeScopeTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ClosedCodeScopeTests.cs)
 
 [색인으로](README.md)
 
@@ -4227,6 +4230,7 @@
 **관계**
 
 - 참고한 결정: [Q536](#q536), [Q543](#q543), [Q546](#q546), [Q609](github.md#q609)
+- 이 결정을 참고한 것: [Q675](measurement.md#q675)
 - 이슈와 PR: [#343](https://github.com/hhko/Proofmark/issues/343), [#345](https://github.com/hhko/Proofmark/issues/345), [#246](https://github.com/hhko/Proofmark/issues/246)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
@@ -4257,6 +4261,6 @@
 
 - 참고한 결정: [Q669](#q669), [Q670](#q670)
 - 이슈와 PR: [#350](https://github.com/hhko/Proofmark/issues/350), [#345](https://github.com/hhko/Proofmark/issues/345), [#268](https://github.com/hhko/Proofmark/issues/268)
-- 인용한 파일: [`src/collab/tests/Proofmark.Cli.Tests/ClosedCodeAttackTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ClosedCodeAttackTests.cs)
+- 인용한 파일: [`src/collab/tests/Proofmark.Cli.Tests/ClosedCodeAttackTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ClosedCodeAttackTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/FreshRunVerdictTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/FreshRunVerdictTests.cs)
 
 [색인으로](README.md)

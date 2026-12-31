@@ -6,6 +6,7 @@
   -->
   <PropertyGroup>
     <NUnitVersion>5.0.0</NUnitVersion>
+    <NUnit3TestAdapterVersion>6.4.0</NUnit3TestAdapterVersion>
     <TUnitVersion>1.96.0</TUnitVersion>
     <xunitv3Version>4.0.4</xunitv3Version>
   </PropertyGroup>
