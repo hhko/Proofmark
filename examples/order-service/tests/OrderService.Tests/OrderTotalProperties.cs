@@ -6,7 +6,7 @@ namespace OrderService.Tests;
 public sealed class OrderTotalProperties
 {
     [TestMethod, Proposition]
-    [Covers("req~order-total~1")]
+    [Requirement("req~order-total~1")]
     public void Total_is_the_sum_of_price_times_quantity() =>
         Prop.Check(d =>
         {
@@ -15,7 +15,7 @@ public sealed class OrderTotalProperties
         });
 
     [TestMethod, Proposition]
-    [Covers("req~order-total~1")]
+    [Requirement("req~order-total~1")]
     public void Total_is_never_negative() =>
         Prop.Check(d => Assert.IsGreaterThanOrEqualTo(0m, new Order(DrawLines(d)).Total));
 

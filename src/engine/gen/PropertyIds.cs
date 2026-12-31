@@ -35,6 +35,14 @@ internal static class PropertyIds
         return id.ToString();
     }
 
+    /// <summary>형식의 전체 이름. ID에 쓰는 표기 그대로다.</summary>
+    public static string NameOf(INamedTypeSymbol type)
+    {
+        var name = new StringBuilder();
+        AppendDefinition(name, type.OriginalDefinition);
+        return name.ToString();
+    }
+
     /// <summary>명시적 ID를 쓸 수 없으면 true: 비었거나, 앞뒤가 공백이거나, 줄바꿈을 담았다.</summary>
     public static bool IsUnusable(string id) =>
         id.Length == 0 || char.IsWhiteSpace(id[0]) || char.IsWhiteSpace(id[id.Length - 1]) || id.Any(IsLineBreak);

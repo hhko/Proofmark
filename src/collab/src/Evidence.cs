@@ -59,9 +59,18 @@ internal sealed class Evidence
     public IReadOnlyList<string>? CoversOf(string id)
     {
         var here = listing.Contains(id) || unloaded.Contains(id);
-        List<List<string>> found = [.. (here ? listing[id].Select(l => l.Covers).Concat(unloaded[id].Select(l => l.Covers)) : listingElsewhere[id].Select(l => l.Covers))
-            .Select(covers => covers.GetValueOrDefault(id)).OfType<List<string>>()];
-        return found.Count == 0 ? null : [.. found.SelectMany(c => c).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+        return NamesOf(id, here ? listing[id].Select(l => l.Covers).Concat(unloaded[id].Select(l => l.Covers)) : listingElsewhere[id].Select(l => l.Covers));
+    }
+
+    /// <summary>
+    /// property 하나의 본문이 닿는, 다른 소스 생성기가 쓴 코드의 이름(#205). 빌드마다 다르면 모두 싣는다. 어느 목록에도 없으면 null. 불러오지 않은 라이브러리의 것은 참조한 쪽의 목록에 없다.
+    /// </summary>
+    public IReadOnlyList<string>? GeneratedOf(string id) => NamesOf(id, (listing.Contains(id) ? listing : listingElsewhere)[id].Select(l => l.Generated));
+
+    static List<string>? NamesOf(string id, IEnumerable<IReadOnlyDictionary<string, List<string>>> lists)
+    {
+        List<List<string>> found = [.. lists.Select(names => names.GetValueOrDefault(id)).OfType<List<string>>()];
+        return found.Count == 0 ? null : [.. found.SelectMany(n => n).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
     }
 
     /// <summary>property 하나에 이번 세션에서 일어난 일 모두. 돌지 않은 빌드와 끝나지 않은 실행은 null이다. 하나는 있고, 나쁜 것이 앞이다.</summary>

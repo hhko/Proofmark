@@ -7,8 +7,8 @@ using static Proofmark.Cli.Tests.Harness;
 namespace Proofmark.Cli.Tests;
 
 /// <summary>
-/// property에서 요구사항으로 가는 연결(#89, Q416): [Proposition] 메서드에 붙인 [Covers("req~이름~N")]은 결과 파일과 리포트 항목의 covers
-/// 배열에 실린다. [Covers]가 없으면 covers도 없고 판정은 그대로다. 0.1.0은 ID를 검사하지 않는다(없는 ID, 리비전, 형식은 0.4.0의 analyzer).
+/// property에서 요구사항으로 가는 연결(#89, Q416): [Proposition] 메서드에 붙인 [Requirement("req~이름~N")]은 결과 파일과 리포트 항목의 covers
+/// 배열에 실린다. [Requirement]이 없으면 covers도 없고 판정은 그대로다. 0.1.0은 ID를 검사하지 않는다(없는 ID, 리비전, 형식은 0.4.0의 analyzer).
 /// 초안 밖 가정:
 /// <list type="bullet">
 /// <item>covers는 서수 순으로 정렬하고 겹친 것을 하나로 줄인다. 특성의 순서에는 뜻이 없으므로, 특성을 옮겨 적어도 리포트 바이트가 같다.</item>
@@ -21,12 +21,12 @@ namespace Proofmark.Cli.Tests;
 /// </summary>
 [TestClass]
 [DoNotParallelize]
-public sealed class CoversTests
+public sealed class RequirementTests
 {
     const string Many = "Sample.Covers.Many";
     const string None = "Sample.Covers.None";
 
-    /// <summary>순서가 뒤섞이고 겹친 [Covers]. 문화권 정렬이면 대소문자와 숫자의 순서가 달라진다.</summary>
+    /// <summary>순서가 뒤섞이고 겹친 [Requirement]. 문화권 정렬이면 대소문자와 숫자의 순서가 달라진다.</summary>
     static readonly string[] Scrambled = ["req~order-total~2", "req~Order-total~1", "req~주문-총액~1", "req~order-total~10", "req~order-total~2"];
 
     static readonly string[] Sorted = ["req~Order-total~1", "req~order-total~10", "req~order-total~2", "req~주문-총액~1"];
@@ -101,7 +101,7 @@ public sealed class CoversTests
             """.ReplaceLineEndings("\n"), run.Stdout);
     }
 
-    /// <summary>결과 파일이 covers를 싣고, 리포트는 결과 파일의 covers를 그대로 옮긴다. [Covers]가 없으면 둘 다 covers가 없다.</summary>
+    /// <summary>결과 파일이 covers를 싣고, 리포트는 결과 파일의 covers를 그대로 옮긴다. [Requirement]이 없으면 둘 다 covers가 없다.</summary>
     [TestMethod]
     public void Covers_go_from_the_result_file_to_the_report()
     {
@@ -112,8 +112,8 @@ public sealed class CoversTests
         CollectionAssert.AreEqual(Sorted, CoversOf(results[Many]), "Result file: " + results[Many]);
         Assert.AreEqual(JsonValueKind.Array, results[Many].GetProperty("covers").ValueKind);
         CollectionAssert.AreEqual(CoversOf(results[Many]), CoversOf(run.Entry(Many)), run.Stdout);
-        Assert.IsNull(CoversOf(results[None]), "A property without [Covers] has no covers in its result file: " + results[None]);
-        Assert.IsNull(CoversOf(run.Entry(None)), "A property without [Covers] has no covers in the report:\n" + run.Stdout);
+        Assert.IsNull(CoversOf(results[None]), "A property without [Requirement] has no covers in its result file: " + results[None]);
+        Assert.IsNull(CoversOf(run.Entry(None)), "A property without [Requirement] has no covers in the report:\n" + run.Stdout);
     }
 
     /// <summary>
@@ -134,9 +134,9 @@ public sealed class CoversTests
             """;
         string[] layouts =
         [
-            "    [Proposition(Id = \"Sample.Covers.Layout\")]\n    [Covers(\"req~b~1\")]\n    [Covers(\"req~a~1\")]\n    [Covers(\"req~c~2\")]",
-            "    [Covers(\"req~c~2\"), Covers(\"req~a~1\")]\n    [Proposition(Id = \"Sample.Covers.Layout\"), Covers(\"req~b~1\")]",
-            "    [Covers(\"req~a~1\")]\n    [Covers(\"req~a~1\")]\n    [Covers(\"req~b~1\"), Covers(\"req~c~2\"), Covers(\"req~b~1\")]\n    [Proposition(Id = \"Sample.Covers.Layout\")]",
+            "    [Proposition(Id = \"Sample.Covers.Layout\")]\n    [Requirement(\"req~b~1\")]\n    [Requirement(\"req~a~1\")]\n    [Requirement(\"req~c~2\")]",
+            "    [Requirement(\"req~c~2\"), Requirement(\"req~a~1\")]\n    [Proposition(Id = \"Sample.Covers.Layout\"), Requirement(\"req~b~1\")]",
+            "    [Requirement(\"req~a~1\")]\n    [Requirement(\"req~a~1\")]\n    [Requirement(\"req~b~1\"), Requirement(\"req~c~2\"), Requirement(\"req~b~1\")]\n    [Proposition(Id = \"Sample.Covers.Layout\")]",
         ];
 
         List<string> reports = [];
@@ -153,7 +153,7 @@ public sealed class CoversTests
     const string SpelledSource = """
         namespace Built;
 
-        using Covered = Proofmark.CoversAttribute;
+        using Covered = Proofmark.RequirementAttribute;
 
         public static class Ids
         {
@@ -162,46 +162,46 @@ public sealed class CoversTests
 
         public static partial class Props
         {
-            [Proposition(Id = "Sample.Covers.Spelled"), Covers("req~a~1")]
-            [CoversAttribute("req~b~1")]
-            [global::Proofmark.Covers("req~c~1")]
+            [Proposition(Id = "Sample.Covers.Spelled"), Requirement("req~a~1")]
+            [RequirementAttribute("req~b~1")]
+            [global::Proofmark.Requirement("req~c~1")]
             [Covered("req~d~1")]
-            [Covers(Ids.Total)]
-            [Covers("req~" + "e~1")]
-            [Covers(requirement: "req~f~1")]
+            [Requirement(Ids.Total)]
+            [Requirement("req~" + "e~1")]
+            [Requirement(requirement: "req~f~1")]
             public static void P0() => Prop.Check(d => d.Draw(Gen.Int(0, 9)));
 
             [Proposition(Id = "Sample.Covers.OtherNamespace")]
-            [Elsewhere.Covers("req~elsewhere~1")]
+            [Elsewhere.Requirement("req~elsewhere~1")]
             public static void P1() => Prop.Check(d => d.Draw(Gen.Int(0, 9)));
 
             [Proposition(Id = "Sample.Covers.Partial")]
-            [Covers("req~declaration~1")]
+            [Requirement("req~declaration~1")]
             public static partial void P2();
 
-            [Covers(null)]
-            [Covers("req~kept~1")]
+            [Requirement(null)]
+            [Requirement("req~kept~1")]
             [Proposition(Id = "Sample.Covers.Null")]
             public static void P3() => Prop.Check(d => d.Draw(Gen.Int(0, 9)));
 
             [Proposition(Id = "Sample.Covers.Blank")]
-            [Covers(" req~padded~1 ")]
-            [Covers(" ")]
-            [Covers("")]
+            [Requirement(" req~padded~1 ")]
+            [Requirement(" ")]
+            [Requirement("")]
             public static void P4() => Prop.Check(d => d.Draw(Gen.Int(0, 9)));
 
             [Proposition]
-            [Covers("req~generated-id~1")]
+            [Requirement("req~generated-id~1")]
             public static void P5() => Prop.Check(d => d.Draw(Gen.Int(0, 9)));
 
             [Proposition(Id = "Sample.Covers.Async")]
-            [Covers("req~async~1")]
+            [Requirement("req~async~1")]
             public static async Task P6() => await Prop.CheckAsync((d, _) => { d.Draw(Gen.Int(0, 9)); return Task.CompletedTask; });
 
             [Proposition(Id = "Sample.Covers.Neighbor")]
             public static void P7() => Prop.Check(d => d.Draw(Gen.Int(0, 9)));
 
-            [Covers("req~not-a-property~1")]
+            [Requirement("req~not-a-property~1")]
             public static void Helper() { }
         }
         """;
@@ -211,7 +211,7 @@ public sealed class CoversTests
 
         public static partial class Props
         {
-            [Covers("req~implementation~1")]
+            [Requirement("req~implementation~1")]
             public static partial void P2() => Prop.Check(d => d.Draw(Gen.Int(0, 9)));
         }
         """;
@@ -220,7 +220,7 @@ public sealed class CoversTests
         namespace Elsewhere;
 
         [AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]
-        public sealed class CoversAttribute(string requirement) : Attribute
+        public sealed class RequirementAttribute(string requirement) : Attribute
         {
             public string Requirement { get; } = requirement;
         }
@@ -233,8 +233,8 @@ public sealed class CoversTests
     ];
 
     /// <summary>
-    /// [Covers]는 어떻게 적어도(특성 이름 전체, 전역 이름, 별칭, 상수, 이름 있는 인자) 같은 요구사항이다. 다른 네임스페이스의 같은 이름 특성은
-    /// Proofmark의 것이 아니다. 부분 메서드는 두 부분의 [Covers]를 모은다. [Proposition]이 아닌 메서드의 [Covers]는 이웃 property에 섞이지 않는다.
+    /// [Requirement]은 어떻게 적어도(특성 이름 전체, 전역 이름, 별칭, 상수, 이름 있는 인자) 같은 요구사항이다. 다른 네임스페이스의 같은 이름 특성은
+    /// Proofmark의 것이 아니다. 부분 메서드는 두 부분의 [Requirement]을 모은다. [Proposition]이 아닌 메서드의 [Requirement]은 이웃 property에 섞이지 않는다.
     /// 빈 문자열과 공백은 받은 그대로이고(검사는 0.4.0), null은 건너뛴다. 생성한 ID와 async property도 같다.
     /// </summary>
     [TestMethod]
@@ -291,7 +291,7 @@ public sealed class CoversTests
     }
 
     /// <summary>
-    /// [Covers]를 더해도 판정과 종료 코드는 그대로이고, 리포트 항목은 covers 한 줄 묶음만 다르다. 통과, 실패, 거부 모두 같다.
+    /// [Requirement]을 더해도 판정과 종료 코드는 그대로이고, 리포트 항목은 covers 한 줄 묶음만 다르다. 통과, 실패, 거부 모두 같다.
     /// </summary>
     [TestMethod]
     public void Covers_change_nothing_but_the_covers_field()
@@ -395,8 +395,8 @@ public sealed class CoversTests
     }
 
     // Q425: 어셈블리마다의 ID 목록(*.ids.json)도 property마다 covers를 싣고, verdict가 not-run인 항목도 covers를 보인다.
-    // 초안 밖 가정: ID 목록의 covers는 property ID를 키로, 요구사항 ID 배열(서수 순, 겹침 없음)을 값으로 둔 객체다. [Covers]가 있는
-    // property만 키가 되고, 어느 property에도 [Covers]가 없으면 covers 멤버가 없다.
+    // 초안 밖 가정: ID 목록의 covers는 property ID를 키로, 요구사항 ID 배열(서수 순, 겹침 없음)을 값으로 둔 객체다. [Requirement]이 있는
+    // property만 키가 되고, 어느 property에도 [Requirement]이 없으면 covers 멤버가 없다.
 
     const string Ran = "Sample.Covers.Ran";
 
@@ -413,8 +413,8 @@ public sealed class CoversTests
     }
 
     /// <summary>
-    /// [Covers]를 단 property가 이번 실행에서 돌지 않아도(필터로 일부만 돌림) 리포트 항목은 그 covers를 보인다. 일부만 돌릴 때 요구사항 연결이
-    /// 리포트에서 사라지면 추적하는 쪽이 연결이 끊겼다고 읽는다. ID 목록에는 [Covers]가 있는 property만 키로 있다.
+    /// [Requirement]을 단 property가 이번 실행에서 돌지 않아도(필터로 일부만 돌림) 리포트 항목은 그 covers를 보인다. 일부만 돌릴 때 요구사항 연결이
+    /// 리포트에서 사라지면 추적하는 쪽이 연결이 끊겼다고 읽는다. ID 목록에는 [Requirement]이 있는 property만 키로 있다.
     /// </summary>
     [TestMethod]
     public void Not_run_entry_shows_the_covers_of_the_ID_list()
@@ -434,7 +434,7 @@ public sealed class CoversTests
             CollectionAssert.AreEqual((string[])["id", "covers", "verdict"], run.Entry(Many).EnumerateObject().Select(p => p.Name).ToList(), run.Stdout);
             CollectionAssert.AreEqual((string[])["id", "verdict"], run.Entry(None).EnumerateObject().Select(p => p.Name).ToList(), run.Stdout);
             Assert.IsTrue(list.RootElement.TryGetProperty("covers", out var covers) && covers.ValueKind == JsonValueKind.Object, "The ID list carries covers: " + list.RootElement);
-            CollectionAssert.AreEqual((string[])[Many, Ran], covers.EnumerateObject().Select(p => p.Name).ToList(), "Only properties with [Covers], in ordinal order: " + list.RootElement);
+            CollectionAssert.AreEqual((string[])[Many, Ran], covers.EnumerateObject().Select(p => p.Name).ToList(), "Only properties with [Requirement], in ordinal order: " + list.RootElement);
             CollectionAssert.AreEqual(Sorted, covers.GetProperty(Many).EnumerateArray().Select(c => c.GetString()).ToList(), list.RootElement.ToString());
         }
         finally
@@ -443,7 +443,7 @@ public sealed class CoversTests
         }
     }
 
-    /// <summary>어느 property에도 [Covers]가 없으면 ID 목록에도 covers가 없다.</summary>
+    /// <summary>어느 property에도 [Requirement]이 없으면 ID 목록에도 covers가 없다.</summary>
     [TestMethod]
     public void ID_list_without_any_covers_has_no_covers_member()
     {

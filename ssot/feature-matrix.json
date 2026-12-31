@@ -969,7 +969,7 @@
         "dogfood.requirements",
         "flow.thin-verdict"
       ],
-      "note": "조사한 17개 패키지에 충실한 구현이 없다(`src/engine/docs/research/pbt-feature-catalog.md` 5절과 정정 줄). CsCheck는 상태 모델 명세(Spec)의 요구사항에 ID와 문서 인용문을 붙여 위반 메시지와 리포트에 보인다. 요구사항 파일, 잠금, 일반 property와의 연결, 추적 리포트는 없다. 0.1.0에는 요구사항 ID와 property의 연결만 있고, *.req.md(EARS), hash lock, [Covers]/[Derived], analyzer, 추적 리포트는 0.4.0 기준이 요구한다",
+      "note": "조사한 17개 패키지에 충실한 구현이 없다(`src/engine/docs/research/pbt-feature-catalog.md` 5절과 정정 줄). CsCheck는 상태 모델 명세(Spec)의 요구사항에 ID와 문서 인용문을 붙여 위반 메시지와 리포트에 보인다. 요구사항 파일, 잠금, 일반 property와의 연결, 추적 리포트는 없다. 0.1.0에는 요구사항 ID와 property의 연결만 있고, *.req.md(EARS), hash lock, [Requirement]/[Derived], analyzer, 추적 리포트는 0.4.0 기준이 요구한다",
       "cells": {
         "CsCheck": "◐(Spec: 요구사항 ID와 인용문, 상태 모델만)",
         "fscheck": "○",

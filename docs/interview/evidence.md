@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 증거와 판정
 
-결정 157개입니다. [색인으로](README.md)
+결정 158개입니다. [색인으로](README.md)
 
 <a name="q8"></a>
 ## Q8. 요구사항은 EARS 문장과 이름 기반 ID
@@ -555,7 +555,7 @@
 
 - 이 결정을 참고한 것: [Q640](#q640)
 - 이슈와 PR: [PR #79](https://github.com/hhko/Proofmark/pull/79)
-- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/src/Proofmark.Cli.csproj`](../../src/collab/src/Proofmark.Cli.csproj), [`src/engine/gen/HiddenEntryAnalyzer.cs`](../../src/engine/gen/HiddenEntryAnalyzer.cs), [`src/engine/src/Proofmark.csproj`](../../src/engine/src/Proofmark.csproj), [`src/engine/src/ResultFormat.cs`](../../src/engine/src/ResultFormat.cs), [`src/engine/tests/Proofmark.Tests/GeneratorDiagnosticTests.cs`](../../src/engine/tests/Proofmark.Tests/GeneratorDiagnosticTests.cs), [`src/engine/tests/Proofmark.Tests/PackageTests.cs`](../../src/engine/tests/Proofmark.Tests/PackageTests.cs), [`src/engine/tests/Proofmark.Tests/PropTests.cs`](../../src/engine/tests/Proofmark.Tests/PropTests.cs)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/src/Proofmark.Cli.csproj`](../../src/collab/src/Proofmark.Cli.csproj), [`src/engine/gen/GeneratorOutput.cs`](../../src/engine/gen/GeneratorOutput.cs), [`src/engine/gen/HiddenEntryAnalyzer.cs`](../../src/engine/gen/HiddenEntryAnalyzer.cs), [`src/engine/src/Proofmark.csproj`](../../src/engine/src/Proofmark.csproj), [`src/engine/src/ResultFormat.cs`](../../src/engine/src/ResultFormat.cs), [`src/engine/tests/Proofmark.Tests/GeneratorDiagnosticTests.cs`](../../src/engine/tests/Proofmark.Tests/GeneratorDiagnosticTests.cs), [`src/engine/tests/Proofmark.Tests/PackageTests.cs`](../../src/engine/tests/Proofmark.Tests/PackageTests.cs), [`src/engine/tests/Proofmark.Tests/PropTests.cs`](../../src/engine/tests/Proofmark.Tests/PropTests.cs)
 
 [색인으로](README.md)
 
@@ -688,8 +688,9 @@
 
 **관계**
 
+- 이 결정을 참고한 것: [Q671](engine.md#q671)
 - 이슈와 PR: [#89](https://github.com/hhko/Proofmark/issues/89), [PR #95](https://github.com/hhko/Proofmark/pull/95)
-- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/tests/Proofmark.Cli.Tests/CoversTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/CoversTests.cs)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/tests/Proofmark.Cli.Tests/RequirementTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/RequirementTests.cs)
 
 [색인으로](README.md)
 
@@ -823,7 +824,7 @@
 - 참고한 결정: [Q439](#q439)
 - 이 결정을 참고한 것: [Q507](#q507)
 - 이슈와 PR: [#80](https://github.com/hhko/Proofmark/issues/80)
-- 인용한 파일: [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml), [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/src/Program.cs`](../../src/collab/src/Program.cs), [`src/collab/src/Report.cs`](../../src/collab/src/Report.cs), [`src/collab/src/TestCommand.cs`](../../src/collab/src/TestCommand.cs), [`src/collab/tests/Proofmark.Cli.Tests/CoversTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/CoversTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/ExitCodeTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ExitCodeTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/Harness.cs`](../../src/collab/tests/Proofmark.Cli.Tests/Harness.cs), [`src/collab/tests/Proofmark.Cli.Tests/PackageReadmeTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/PackageReadmeTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/SessionTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/SessionTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/TestCommandTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/TestCommandTests.cs), [`src/engine/benchmarks/determinism/Hosts.cs`](../../src/engine/benchmarks/determinism/Hosts.cs), [`src/engine/benchmarks/determinism/Measurement.cs`](../../src/engine/benchmarks/determinism/Measurement.cs), [`src/engine/tests/verdict/CleanRunTests.cs`](../../src/engine/tests/verdict/CleanRunTests.cs), [`ssot/release-criteria.json`](../../ssot/release-criteria.json), [`tools/RepoTools.Tests/RuleCases.cs`](../../tools/RepoTools.Tests/RuleCases.cs), [`tools/RepoTools.Tests/TutorialTests.cs`](../../tools/RepoTools.Tests/TutorialTests.cs), [`tools/RepoTools/Tutorials/TutorialCommands.cs`](../../tools/RepoTools/Tutorials/TutorialCommands.cs), [`tools/RepoTools/Tutorials/Tutorials.cs`](../../tools/RepoTools/Tutorials/Tutorials.cs)
+- 인용한 파일: [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml), [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/src/Program.cs`](../../src/collab/src/Program.cs), [`src/collab/src/Report.cs`](../../src/collab/src/Report.cs), [`src/collab/src/TestCommand.cs`](../../src/collab/src/TestCommand.cs), [`src/collab/tests/Proofmark.Cli.Tests/ExitCodeTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ExitCodeTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/Harness.cs`](../../src/collab/tests/Proofmark.Cli.Tests/Harness.cs), [`src/collab/tests/Proofmark.Cli.Tests/PackageReadmeTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/PackageReadmeTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/RequirementTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/RequirementTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/SessionTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/SessionTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/TestCommandTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/TestCommandTests.cs), [`src/engine/benchmarks/determinism/Hosts.cs`](../../src/engine/benchmarks/determinism/Hosts.cs), [`src/engine/benchmarks/determinism/Measurement.cs`](../../src/engine/benchmarks/determinism/Measurement.cs), [`src/engine/tests/verdict/CleanRunTests.cs`](../../src/engine/tests/verdict/CleanRunTests.cs), [`ssot/release-criteria.json`](../../ssot/release-criteria.json), [`tools/RepoTools.Tests/RuleCases.cs`](../../tools/RepoTools.Tests/RuleCases.cs), [`tools/RepoTools.Tests/TutorialTests.cs`](../../tools/RepoTools.Tests/TutorialTests.cs), [`tools/RepoTools/Tutorials/TutorialCommands.cs`](../../tools/RepoTools/Tutorials/TutorialCommands.cs), [`tools/RepoTools/Tutorials/Tutorials.cs`](../../tools/RepoTools/Tutorials/Tutorials.cs)
 
 [색인으로](README.md)
 
@@ -1851,7 +1852,7 @@
 
 **관계**
 
-- 이 결정을 참고한 것: [Q543](#q543), [Q546](#q546), [Q637](#q637)
+- 이 결정을 참고한 것: [Q543](#q543), [Q546](#q546), [Q637](#q637), [Q673](#q673)
 - 이슈와 PR: [#226](https://github.com/hhko/Proofmark/issues/226)
 
 [색인으로](README.md)
@@ -2020,7 +2021,7 @@
 **관계**
 
 - 참고한 결정: [Q536](#q536)
-- 이 결정을 참고한 것: [Q544](#q544), [Q545](#q545), [Q546](#q546), [Q547](#q547), [Q548](#q548), [Q554](#q554)
+- 이 결정을 참고한 것: [Q544](#q544), [Q545](#q545), [Q546](#q546), [Q547](#q547), [Q548](#q548), [Q554](#q554), [Q673](#q673)
 - 이슈와 PR: [#268](https://github.com/hhko/Proofmark/issues/268), [#275](https://github.com/hhko/Proofmark/issues/275)
 
 [색인으로](README.md)
@@ -2116,7 +2117,7 @@
 **관계**
 
 - 참고한 결정: [Q536](#q536), [Q543](#q543)
-- 이 결정을 참고한 것: [Q577](#q577), [Q593](#q593), [Q596](#q596), [Q601](#q601)
+- 이 결정을 참고한 것: [Q577](#q577), [Q593](#q593), [Q596](#q596), [Q601](#q601), [Q673](#q673)
 - 이슈와 PR: [#268](https://github.com/hhko/Proofmark/issues/268), [#277](https://github.com/hhko/Proofmark/issues/277)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
@@ -4200,6 +4201,35 @@
 - 이 결정을 참고한 것: [Q674](#q674)
 - 이슈와 PR: [#345](https://github.com/hhko/Proofmark/issues/345)
 - 인용한 파일: [`src/collab/src/ClosedCode.cs`](../../src/collab/src/ClosedCode.cs), [`src/collab/src/FreshRuns.cs`](../../src/collab/src/FreshRuns.cs), [`src/collab/tests/Proofmark.Cli.Tests/ClosedCodeScopeTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ClosedCodeScopeTests.cs)
+
+[색인으로](README.md)
+
+<a name="q673"></a>
+## Q673. 계산만 하는 property는 틀린 코드마다 새 프로세스에서 부른다
+
+`지금 유효` · 2026-12-30 · 0.1.0 · 위임받아 에이전트가 정함(검토가 문제 둘을 더 찾은 뒤 메인 에이전트가 방법을 다시 묻고, 구현 에이전트가 시제품으로 견줬다.)
+
+**질문:** 계산만 하는 property에, 한 프로세스에서 틀린 코드와 원래 코드를 바꾸고 되돌리는 일이 필요한가?
+
+**결정:** 필요 없다. 틀린 코드마다 제품 DLL의 사본을 만들고, 새 프로세스에서 테스트 프레임워크 없이 property의 메서드만 부른다. 끝나지 않거나 메모리를 다 쓰면 프로세스를 끝내고, 그 property는 증명하지 않는다. 한 프로세스에서 바꾸는 방식(PR #344)은 파일과 DB를 다루는 다음 마일스톤에서 다시 본다.
+
+**이유:** Windows에서 시제품으로 견줬다. 끝나지 않는 재귀, 메모리를 늘리는 것의 이웃, 틀린 값을 기다리는 정적 생성자, 받아 둔 답에서 새 방식만 맞게 갈랐고, 준비에서 받아 둔 제품의 답만 보는 property는 새 방식만 증명하는데, 그 답이 틀리면 정말 거부한다. 두 방식이 모두 틀리는 모양은 남아 있다. property 200개짜리 앱은 `dotnet test` 뒤에 0.9초가 더 들었다. 작은 앱 넷은 7\~9초로 지금 방식보다 느린데, 프로세스 21개 가운데 19개가 하나씩 다시 확인하는 것이다. 정적 생성자가 20초 걸리는 앱은 305초가 걸려, 전체 시간의 한도가 필요하다.
+
+**배경:** 한 프로세스에서 끊고 되돌리는 코드에서 문제가 되풀이해 나왔다. 엔진이 재귀를 예외로 끊으면 본문이 그것을 잡아 약한 property가 증명됐고, 오래 걸리는 맞는 정적 생성자를 끊어 증명을 잃었다. 새 프로세스에는 끊고 되돌리는 코드가 없어 이런 문제가 나오지 않는다.
+
+**검토한 안**
+
+- **택함:** 틀린 코드마다 새 프로세스를 띄운다
+- **버림:** 한 프로세스에서 바꾸고 되돌린다
+  - 이유: 제품 코드 약 2,300줄을 지켜야 하고, 고칠 때마다 새 문제가 나왔다
+- **버림:** 한 프로세스 방식의 문제를 하나씩 막는다
+  - 이유: 엔진이 본문 안에서 예외를 던지는 한 본문이 그것을 잡을 수 있다
+
+**관계**
+
+- 참고한 결정: [Q536](#q536), [Q543](#q543), [Q546](#q546), [Q609](github.md#q609)
+- 이슈와 PR: [#343](https://github.com/hhko/Proofmark/issues/343), [#345](https://github.com/hhko/Proofmark/issues/345), [#246](https://github.com/hhko/Proofmark/issues/246)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
 [색인으로](README.md)
 

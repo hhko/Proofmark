@@ -55,7 +55,7 @@ public static class PropertyRegistry
     }
 
     /// <summary>
-    /// 생성된 코드만 부른다. property ID 하나와 그 코드 해시, [Covers]가 표시한 요구사항 ID를 등록한다(#89). 엔진은 그 property의 결과 파일에
+    /// 생성된 코드만 부른다. property ID 하나와 그 코드 해시, [Requirement]가 표시한 요구사항 ID를 등록한다(#89). 엔진은 그 property의 결과 파일에
     /// covers로 적는다. 요구사항 ID는 생성기가 컴파일할 때 읽으므로 실행할 때 특성을 리플렉션으로 읽지 않는다. 코드 해시를 정하지 못했으면 null이다.
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
@@ -73,6 +73,19 @@ public static class PropertyRegistry
             else registered.Add(propertyId, codeHash);
             registered.Cover(propertyId, covers);
         }
+    }
+
+    /// <summary>
+    /// 생성된 코드만 부른다. property의 본문이 닿는, 다른 소스 생성기가 쓴 코드의 이름을 더한다(#205). 그 코드는 코드 해시에 들지 않으므로, 생성기를 올려 그것이 바뀌면 사용자
+    /// 소스가 그대로여도 본문의 뜻이 달라질 수 있다. 엔진은 이름을 ID 목록에 적고 리포트가 보인다. 판정을 바꾸지 않으므로 생성된 코드 밖에서 불러도 위조가 되지 않는다.
+    /// </summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static void UsesGenerated(Assembly owner, string propertyId, params string[] members)
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+        ArgumentException.ThrowIfNullOrEmpty(propertyId);
+        ArgumentNullException.ThrowIfNull(members);
+        lock (Gate) OwnerOf(owner).UseGenerated(propertyId, members);
     }
 
     /// <summary>
@@ -198,10 +211,16 @@ public static class PropertyRegistry
         lock (Gate) return owner.Snapshot();
     }
 
-    /// <summary>어셈블리 하나에서 [Covers]가 있는 property의 요구사항 ID, property ID의 서수 순.</summary>
+    /// <summary>어셈블리 하나에서 [Requirement]가 있는 property의 요구사항 ID, property ID의 서수 순.</summary>
     internal static IReadOnlyList<(string Id, IReadOnlyList<string> Covers)> CoversOf(PropertyOwner owner)
     {
         lock (Gate) return owner.CoversSnapshot();
+    }
+
+    /// <summary>어셈블리 하나에서 본문이 생성된 코드에 닿는 property와 그 코드의 이름, property ID의 서수 순.</summary>
+    internal static IReadOnlyList<(string Id, IReadOnlyList<string> Members)> GeneratedOf(PropertyOwner owner)
+    {
+        lock (Gate) return owner.GeneratedSnapshot();
     }
 }
 
@@ -264,9 +283,22 @@ internal sealed class PropertyOwner(Assembly assembly, Dictionary<string, Proper
         lock (PropertyRegistry.Gate) return covers.TryGetValue(propertyId, out var set) && set.Count > 0 ? [.. set] : null;
     }
 
-    /// <summary>[Covers]가 있는 property마다 요구사항 ID, property ID의 서수 순. <see cref="PropertyRegistry"/>의 잠금 아래에서 부른다.</summary>
+    /// <summary>[Requirement]가 있는 property마다 요구사항 ID, property ID의 서수 순. <see cref="PropertyRegistry"/>의 잠금 아래에서 부른다.</summary>
     public IReadOnlyList<(string Id, IReadOnlyList<string> Covers)> CoversSnapshot() =>
         [.. covers.Where(c => c.Value.Count > 0).OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => (c.Key, (IReadOnlyList<string>)[.. c.Value]))];
+
+    /// <summary>생성기가 등록한, property마다 본문이 닿는 생성된 코드의 이름(<see cref="PropertyRegistry.UsesGenerated"/>). <see cref="PropertyRegistry"/>의 잠금 아래에서만 읽고 바꾼다.</summary>
+    readonly SortedDictionary<string, SortedSet<string>> generated = [with(StringComparer.Ordinal)];
+
+    public void UseGenerated(string propertyId, IEnumerable<string> members)
+    {
+        if (!generated.TryGetValue(propertyId, out var set)) generated[propertyId] = set = [with(StringComparer.Ordinal)];
+        set.UnionWith(members);
+    }
+
+    /// <summary>본문이 생성된 코드에 닿는 property마다 그 이름, property ID의 서수 순. <see cref="PropertyRegistry"/>의 잠금 아래에서 부른다.</summary>
+    public IReadOnlyList<(string Id, IReadOnlyList<string> Members)> GeneratedSnapshot() =>
+        [.. generated.Where(g => g.Value.Count > 0 && ids.Contains(g.Key)).Select(g => (g.Key, (IReadOnlyList<string>)[.. g.Value]))];
 
     /// <summary>property 하나의 코드 해시. 등록되지 않았으면 null.</summary>
     public string? CodeHashOf(string propertyId)

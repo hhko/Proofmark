@@ -65,7 +65,14 @@ public sealed partial class GeneratorDiagnosticTests
     /// </summary>
     const string ParameterizedProposition = "PMG012";
 
-    static readonly string[] AllRules = [CallOutsideProposition, SecondCall, NoCall, NotAMethod, SharedType, DuplicateId, InvalidId, NotTopLevel, AsyncBodyToCheck, AsyncVoidProposition, HiddenEntry, ParameterizedProposition];
+    /// <summary>
+    /// 등록할 수 없는 property(#205). ID, [Proposition], Prop.Check 호출, [Requirement]가 다른 소스 생성기의 출력에 있어 Proofmark 생성기가 보지 못하거나,
+    /// 진입점 호출의 인자가 dynamic이라 가로챌 수 없다. 번호와 메커니즘은 테스트 에이전트가 정했다(#205). 다른 생성기의 출력에 있는 사례는
+    /// GeneratedMemberTests가 본다.
+    /// </summary>
+    const string Unregisterable = "PMG013";
+
+    static readonly string[] AllRules = [CallOutsideProposition, SecondCall, NoCall, NotAMethod, SharedType, DuplicateId, InvalidId, NotTopLevel, AsyncBodyToCheck, AsyncVoidProposition, HiddenEntry, ParameterizedProposition, Unregisterable];
 
     /// <summary>
     /// 샘플에 없는 테스트 프레임워크(xUnit, NUnit, TUnit)의 데이터 특성. 실제 어셈블리의 전체 이름을 따른다. MSTest는 테스트 프로세스가 불러온
@@ -308,6 +315,18 @@ public sealed partial class GeneratorDiagnosticTests
         ["async void property awaiting CheckAsync", AsyncVoidProposition, "", (string[])[Props("[Proposition]\n    public async void P() => await Prop.CheckAsync((d, _) => Task.CompletedTask);")]],
         ["async void property calling Check", AsyncVoidProposition, "", (string[])[Props("[Proposition]\n    public async void P() { await Task.Yield(); Prop.Check(d => { }); }")]],
 
+        // 부분 메서드는 async를 구현 쪽에만 쓴다. 특성이 어느 쪽에 있어도 같다(#205)
+        ["partial property whose implementation is async void", AsyncVoidProposition, "Shop.Tests.OrderProperties.P",
+            (string[])[Props("[Proposition]\n    public partial void P();", "public partial class OrderProperties"), Props("public async partial void P() => await Prop.CheckAsync((d, _) => Task.CompletedTask);", "public partial class OrderProperties")]],
+        ["attribute on the async void implementation of a partial property", AsyncVoidProposition, "Shop.Tests.OrderProperties.P",
+            (string[])[Props("public partial void P();", "public partial class OrderProperties"), Props("[Proposition]\n    public async partial void P() => await Prop.CheckAsync((d, _) => Task.CompletedTask);", "public partial class OrderProperties")]],
+        ["partial property whose async void implementation calls Check", AsyncVoidProposition, "Shop.Tests.OrderProperties.P",
+            (string[])[Props("[Proposition]\n    public partial void P();", "public partial class OrderProperties"), Props("public async partial void P() { await Task.Yield(); Prop.Check(d => { }); }", "public partial class OrderProperties")]],
+
+        // 진입점 호출의 인자가 dynamic이면 컴파일러가 가로챌 자리를 주지 않는다. 빌드가 막지 않으면 실행할 때 ID가 없다고 실패한다(#205).
+        // 메시지가 까닭(dynamic)을 댄다(초안 밖 가정)
+        ["entry call with a dynamic argument", Unregisterable, "dynamic", (string[])[Props("[Proposition]\n    public void P() { dynamic body = (Action<Drawer>)(d => { }); Prop.Check(body); }")]],
+
         // 매개변수가 있는 property(Q426). 특성 이름으로 가리지 않는다: 네 프레임워크의 데이터 특성과 특성 없는 매개변수 모두
         ["xUnit theory with inline data", ParameterizedProposition, "CancellationToken",
             (string[])[Props("[Xunit.Theory]\n    [Xunit.InlineData(1)]\n    [Proposition]\n    public void P(int count) => Prop.Check(d => { });"), TestFrameworks]],
@@ -402,9 +421,76 @@ public sealed partial class GeneratorDiagnosticTests
 
         var found = build.Diagnostics.Where(d => d.Id == rule).ToList();
         Assert.IsNotEmpty(found, $"{mistake}: expected {rule}, got:\n{string.Join("\n", build.Diagnostics)}");
+        // 생성기와 분석기가 같은 잘못을 저마다 알리면 사용자는 잘못이 둘이라고 읽는다(#205). ID가 겹치면 두 property에 하나씩이고, 가지마다 부르면 호출마다 하나다.
+        Assert.HasCount(rule == DuplicateId || mistake == "one call in each branch" ? 2 : 1, found, $"{mistake}: {string.Join("\n", build.ProofmarkDiagnostics)}");
+        Assert.IsEmpty(build.ReportedTwice, $"{mistake}: {string.Join("\n", build.ProofmarkDiagnostics)}");
         Assert.IsTrue(found.All(d => d.Severity == DiagnosticSeverity.Error), $"{mistake}: {string.Join("\n", found)}");
         if (mentions.Length > 0)
             Assert.IsTrue(found.Any(d => d.GetMessage(CultureInfo.InvariantCulture).Contains(mentions, StringComparison.Ordinal)), $"{mistake}: no {rule} names {mentions}:\n{string.Join("\n", found)}");
+    }
+
+    /// <summary>
+    /// 컴파일은 되지만 무엇을 부르는지 실행할 때 정해지는(dynamic) 호출(#205). 컴파일러 오류가 없으므로 빌드가 알리지 않으면 아무도 알리지 않는다.
+    /// 인자가 dynamic인 진입점 호출은 등록할 수 없다(PMG013). 이름이 Check나 CheckAsync인 dynamic 변수를 부르는 것은 진입점 호출이 아니므로, 그것만 있으면
+    /// PMG003이다. 이름만 보고 진입점 호출이라고 여기면 증거 없이 통과한다.
+    /// </summary>
+    public static IEnumerable<object[]> LateBoundCalls() =>
+    [
+        ["dynamic body", Unregisterable, "Shop.Tests.OrderProperties.P", Violation(Unregisterable)],
+        ["dynamic body returned by a method", Unregisterable, "Shop.Tests.OrderProperties.P",
+            (string[])[Props("static dynamic Body() => (Action<Drawer>)(d => { });\n\n    [Proposition]\n    public void P() => Prop.Check(Body());")]],
+        ["dynamic options", Unregisterable, "Shop.Tests.OrderProperties.P",
+            (string[])[Props("[Proposition]\n    public void P() { dynamic options = new PropertyOptions(); Prop.Check((Action<Drawer>)(d => { }), options); }")]],
+        ["dynamic body of CheckAsync", Unregisterable, "Shop.Tests.OrderProperties.P",
+            (string[])[Props("[Proposition]\n    public async Task P() { dynamic body = (Func<Drawer, System.Threading.CancellationToken, Task>)((d, _) => Task.CompletedTask); await Prop.CheckAsync(body); }")]],
+        ["dynamic body through using static", Unregisterable, "Shop.Tests.OrderProperties.P",
+            (string[])["using static Proofmark.Prop;\n\n" + Props("[Proposition]\n    public void P() { dynamic body = (Action<Drawer>)(d => { }); Check(body); }")]],
+        ["dynamic body in the implementation of a partial method", Unregisterable, "Shop.Tests.OrderProperties.P",
+            (string[])[Props("[Proposition]\n    public partial void P();", "public partial class OrderProperties"), Props("public partial void P() { dynamic body = (Action<Drawer>)(d => { }); Prop.Check(body); }", "public partial class OrderProperties")]],
+        ["dynamic body of a property with an explicit ID", Unregisterable, "orders.total",
+            (string[])[Props("[Proposition(Id = \"orders.total\")]\n    public void P() { dynamic body = (Action<Drawer>)(d => { }); Prop.Check(body); }")]],
+
+        ["dynamic local named Check", NoCall, "Shop.Tests.OrderProperties.P", (string[])[Props("[Proposition]\n    public void P() { dynamic Check = (Action<int>)(x => { }); Check(3); }")]],
+        ["dynamic local named CheckAsync", NoCall, "Shop.Tests.OrderProperties.P",
+            (string[])[Props("[Proposition]\n    public async Task P() { dynamic CheckAsync = (Func<Task>)(() => Task.CompletedTask); await CheckAsync(); }")]],
+        ["dynamic field named Check", NoCall, "Shop.Tests.OrderProperties.P", (string[])[Props("static readonly dynamic Check = (Action<int>)(x => { });\n\n    [Proposition]\n    public void P() => Check(3);")]],
+        ["dynamic property named Check", NoCall, "Shop.Tests.OrderProperties.P", (string[])[Props("static dynamic Check => (Action<int>)(x => { });\n\n    [Proposition]\n    public void P() => Check(3);")]],
+        ["dynamic parameter named Check of a local function", NoCall, "Shop.Tests.OrderProperties.P",
+            (string[])[Props("[Proposition]\n    public void P() { Run((Action<int>)(x => { })); static void Run(dynamic Check) => Check(3); }")]],
+        ["dynamic local named Check called in a lambda", NoCall, "Shop.Tests.OrderProperties.P",
+            (string[])[Props("[Proposition]\n    public void P() { dynamic Check = (Action<int>)(x => { }); Action run = () => Check(3); run(); }")]],
+    ];
+
+    /// <summary>#205: 까닭은 하나이고, 메시지가 그 property의 ID를 댄다. PMG013은 까닭도 대고, Prop.CheckAsync를 부르는 property에는 그 이름을 댄다(초안 밖 가정).</summary>
+    [TestMethod]
+    [DynamicData(nameof(LateBoundCalls))]
+    public void Call_bound_at_run_time_fails_the_build_with_its_one_reason(string call, string rule, string id, string[] sources)
+    {
+        var build = Build(sources);
+
+        var all = $"{call}:\n{string.Join("\n", build.Diagnostics)}";
+        Assert.IsEmpty(build.Errors.Where(d => d.Id.StartsWith("CS", StringComparison.Ordinal)).ToList(), "Precondition: the compiler accepts the call. " + all);
+        Assert.HasCount(1, build.ProofmarkDiagnostics, all);
+        var found = build.ProofmarkDiagnostics[0];
+        Assert.AreEqual(rule, found.Id, all);
+        Assert.AreEqual(DiagnosticSeverity.Error, found.Severity, all);
+        var message = found.GetMessage(CultureInfo.InvariantCulture);
+        Assert.Contains(id, message, all);
+        if (rule == Unregisterable) Assert.Contains("dynamic", message, all);
+        if (rule == Unregisterable && sources.Any(s => s.Contains("Prop.CheckAsync(", StringComparison.Ordinal))) Assert.Contains("Prop.CheckAsync", message, "Name the call that the property makes. " + all);
+    }
+
+    /// <summary>
+    /// #205: 이름이 같은 file 클래스는 파일마다 다른 형식이고, 만들어지는 ID만 같다. 저마다 한 번 부른 것을 함께 세어 두 번 부른다고(PMG002) 하지 않는다.
+    /// </summary>
+    [TestMethod]
+    public void File_local_classes_of_the_same_name_are_told_only_about_their_ID()
+    {
+        var file = Props("[Proposition]\n    public void P() => Prop.Check(d => { });", "file sealed class OrderProperties");
+
+        var build = Build([file, file]);
+
+        Assert.AreEqual($"{DuplicateId} {DuplicateId}", string.Join(" ", build.ProofmarkDiagnostics.Select(d => d.Id)), string.Join("\n", build.ProofmarkDiagnostics));
     }
 
     /// <summary>
@@ -484,6 +570,7 @@ public sealed partial class GeneratorDiagnosticTests
         ["static class", (string[])[Props("[Proposition]\n    public static void P() => Prop.Check(d => { });", "public static class OrderProperties")]],
         ["sealed class derived from another", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { });", "public sealed class OrderProperties : Base") + "\n\npublic class Base { }\n"]],
         ["partial method", (string[])[Props("[Proposition]\n    public partial void P();", "public partial class OrderProperties"), Props("public partial void P() => Prop.Check(d => { });", "public partial class OrderProperties")]],
+        ["partial method whose implementation is async", (string[])[Props("[Proposition]\n    public partial Task P();", "public partial class OrderProperties"), Props("public async partial Task P() => await Prop.CheckAsync((d, _) => Task.CompletedTask);", "public partial class OrderProperties")]],
         ["IDs that differ from each other", (string[])[Props("[Proposition(Id = \"orders.total\")]\n    public void P() => Prop.Check(d => { });\n\n    [Proposition(Id = \"orders.count\")]\n    public void Q() => Prop.Check(d => { });")]],
         ["ID with inner spaces", (string[])[Props("[Proposition(Id = \"orders total\")]\n    public void P() => Prop.Check(d => { });")]],
         ["user type named PropertyEntry", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { });") + "\n\npublic static class PropertyEntry\n{\n    public static void Check(string id) { }\n}\n\npublic static class Caller\n{\n    public static void Run() => PropertyEntry.Check(\"orders.total\");\n}\n"]],
@@ -500,6 +587,16 @@ public sealed partial class GeneratorDiagnosticTests
         ["Prop through using static", (string[])["using static Proofmark.Prop;\n\nnamespace Shop.Tests;\n\npublic class OrderProperties\n{\n    [Proposition]\n    public void Q() => Check(d => { });\n}\n"]],
         ["Prop qualified with global::", (string[])[Props("[Proposition]\n    public void P() => global::Proofmark.Prop.Check(d => { });")]],
         ["CheckAsync with named arguments out of order", (string[])[Props("[Proposition]\n    public async Task P() => await Prop.CheckAsync(cancellationToken: default, body: (d, _) => Task.CompletedTask);")]],
+
+        // 진입점 호출의 인자가 아닌 dynamic은 막지 않는다. 인자는 원래 형식으로 바꾸면 된다(#205)
+        ["dynamic value inside the body", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { dynamic value = d.Draw(Gen.Int(0, 9)); if (value < 0) throw new InvalidOperationException(); });")]],
+        ["dynamic body cast to its type", (string[])[Props("[Proposition]\n    public void P() { dynamic body = (Action<Drawer>)(d => { }); Prop.Check((Action<Drawer>)body); }")]],
+        ["dynamic variable named Check called beside the entry call", (string[])[Props("[Proposition]\n    public void P() { dynamic Check = (Action<int>)(x => { }); Check(3); Prop.Check(d => { }); }")]],
+
+        // 이름이 같은 file 클래스는 파일마다 다른 형식이다. ID가 다르면 아무 문제가 없다(#205)
+        ["file-local classes of the same name with their own IDs", (string[])[
+            Props("[Proposition(Id = \"orders.one\")]\n    public void P() => Prop.Check(d => { });", "file sealed class OrderProperties"),
+            Props("[Proposition(Id = \"orders.two\")]\n    public void P() => Prop.Check(d => { });", "file sealed class OrderProperties")]],
 
         // 프레임워크가 넣는 CancellationToken 하나는 허용한다(Q426)
         ["single cancellation token", (string[])[Props("[Proposition]\n    public void P(System.Threading.CancellationToken cancellationToken) => Prop.Check(d => { });")]],
@@ -632,6 +729,11 @@ public sealed partial class GeneratorDiagnosticTests
         ["unknown named argument", "CS1739", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(bdy: d => { });")]],
         ["type arguments on a method that is not generic", "CS0308", (string[])[Props("[Proposition]\n    public void P() => Prop.Check<int>(d => { });")]],
         ["options of an unknown type", "CS0246", (string[])[Props("[Proposition]\n    public void P() => Prop.Check(d => { }, new PropertyOptons());")]],
+
+        // 인자에 dynamic이 섞였지만 컴파일러 오류가 그 호출을 설명한다(#205)
+        ["lambda next to a dynamic argument", "CS1977", (string[])[Props("[Proposition]\n    public void P() { dynamic options = new PropertyOptions(); Prop.Check(d => { }, options); }")]],
+        ["method group next to a dynamic argument", "CS1976", (string[])[Props("[Proposition]\n    public void P() { dynamic options = new PropertyOptions(); Prop.Check(Body, options); }\n\n    static void Body(Drawer d) { }")]],
+        ["too many arguments, one of them dynamic", "CS1501", (string[])[Props("[Proposition]\n    public void P() { dynamic body = (Action<Drawer>)(d => { }); Prop.Check(body, null, 3); }")]],
 
         // CheckAsync에 없는 겹지정
         ["CheckAsync with a synchronous body", "CS1593", (string[])[Props("[Proposition]\n    public async Task P() => await Prop.CheckAsync(d => { });")]],

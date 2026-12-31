@@ -4,7 +4,7 @@ using System.Text;
 namespace Proofmark;
 
 /// <summary>
-/// 참조한, property가 있는 라이브러리의 빌드 하나: 이름, 빌드 표지, property ID(서수 순), [Covers]가 있는 property마다 요구사항 ID.
+/// 참조한, property가 있는 라이브러리의 빌드 하나: 이름, 빌드 표지, property ID(서수 순), [Requirement]가 있는 property마다 요구사항 ID.
 /// 컴파일할 때 생성기가 라이브러리의 메타데이터에서 옮긴 것이라, 라이브러리를 불러오지 않아도 안다(Q505). 표지는 이름이 같은 두 빌드를 가른다.
 /// </summary>
 internal sealed record ReferencedLibrary(string Assembly, string Variant, IReadOnlyList<string> Ids, IReadOnlyList<(string Id, IReadOnlyList<string> Covers)> Covers)

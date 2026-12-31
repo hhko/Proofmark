@@ -540,6 +540,7 @@ internal sealed class ClosedCode : IDisposable
         if (node.Handle.Kind == HandleKind.TypeDefinition)
         {
             var type = reader.GetTypeDefinition((TypeDefinitionHandle)node.Handle);
+            if ((type.Attributes & TypeAttributes.Import) != 0) return "uses the COM type " + NameOf(reader, (TypeDefinitionHandle)node.Handle);
             foreach (var handle in type.GetMethods())
             {
                 var one = reader.GetMethodDefinition(handle);
@@ -561,8 +562,8 @@ internal sealed class ClosedCode : IDisposable
             if (reader.GetTypeDefinition(module).GetMethods().Count > 0 && node.Handle != (EntityHandle)module) next.Add(new(code, module));
             return null;
 
-            // 단언이 리플렉션으로 부를 수 있는 것. 부르는 쪽의 IL에는 이름이 없다: 값을 견주거나 글로 적으려고 속성을 읽고, 정해진 이름의 메서드를 찾아 부른다.
-            bool IsFound(MethodDefinition one) => reader.GetString(one.Name) is var name && (Found.Contains(name) || ((one.Attributes & MethodAttributes.Static) == 0 && name.StartsWith("get_", StringComparison.Ordinal)));
+            // 단언이 리플렉션으로 부를 수 있는 것. 부르는 쪽의 IL에는 이름이 없다: 값을 견주거나 글로 적으려고 속성을 읽고, 정해진 이름의 메서드를 찾아 부른다. 정적 속성까지 찾는 것은 NUnit뿐이다.
+            bool IsFound(MethodDefinition one) => reader.GetString(one.Name) is var name && (Found.Contains(name) || (name.StartsWith("get_", StringComparison.Ordinal) && ((one.Attributes & MethodAttributes.Static) == 0 || tools.Contains("nunit.framework"))));
         }
 
         var method = reader.GetMethodDefinition((MethodDefinitionHandle)node.Handle);
@@ -571,8 +572,8 @@ internal sealed class ClosedCode : IDisposable
         if ((method.Attributes & MethodAttributes.Abstract) != 0) return null;
         if (method.RelativeVirtualAddress == 0 || (method.ImplAttributes & MethodImplAttributes.CodeTypeMask) != MethodImplAttributes.IL)
         {
-            // 대리자의 Invoke처럼 런타임이 채우는 것.
-            if (method.RelativeVirtualAddress == 0 && (method.ImplAttributes & MethodImplAttributes.CodeTypeMask) == MethodImplAttributes.Runtime) return null;
+            // 런타임이 채우는 대리자의 생성자와 Invoke. 넘긴 메서드는 만든 자리에서 따라간다.
+            if ((method.ImplAttributes & MethodImplAttributes.CodeTypeMask) == MethodImplAttributes.Runtime && IsOfFramework(code, reader.GetTypeDefinition(owner).BaseType, "System", "MulticastDelegate")) return null;
             // 네이티브 코드로는 무엇이든 알 수 있다. 시간도 그렇고, 제 한도까지 기다릴 수도 있다.
             kinds = Times;
             return "has no IL body" + Here();
@@ -581,7 +582,7 @@ internal sealed class ClosedCode : IDisposable
         var body = code.Pe.GetMethodBody(method.RelativeVirtualAddress);
         var il = body.GetILBytes()!;
         var hashes = reader.StringComparer.Equals(method.Name, "GetHashCode");
-        if (Registration(code, il) is { } starts)
+        if (RegistrationsOf(code).TryGetValue((MethodDefinitionHandle)node.Handle, out var starts))
         {
             next.AddRange(starts);
             return null;
@@ -613,15 +614,54 @@ internal sealed class ClosedCode : IDisposable
         string Here() => " in " + NameOf(reader, owner) + "." + reader.GetString(method.Name);
     }
 
+    readonly Dictionary<Code, Dictionary<MethodDefinitionHandle, List<Node>>> registrations = [];
+
     /// <summary>
-    /// TUnit의 생성기가 만든 등록이면, 그것이 부르는 정적 생성자들. 아니면 null이다. 이름이 아니라 하는 일로 본다: 부르는 것은 모두 TUnit의 등록이거나 그 인자를 만드는 것이고, 대리자를 다른 데 두지 않는다.
+    /// 이 어셈블리의 모듈 초기화가 돌리는 등록과, 그것마다 이어서 돌리는 정적 생성자들. 모듈 초기화가 곧장 부르는 메서드와 거기서 이어지는 정적 생성자만 본다. 비슷하게 생겼어도 property의 본문에서 닿는 것은 여기 없다.
+    /// </summary>
+    Dictionary<MethodDefinitionHandle, List<Node>> RegistrationsOf(Code code)
+    {
+        if (registrations.TryGetValue(code, out var before)) return before;
+        Dictionary<MethodDefinitionHandle, List<Node>> found = registrations[code] = [];
+        var reader = code.Reader;
+        Stack<MethodDefinitionHandle> left = new();
+        if (StartOf(reader, MetadataTokens.TypeDefinitionHandle(1)) is { IsNil: false } first && reader.GetMethodDefinition(first).RelativeVirtualAddress is not 0 and var address)
+        {
+            var il = code.Pe.GetMethodBody(address).GetILBytes()!;
+            for (var at = 0; at < il.Length;)
+            {
+                var operation = il[at++] is 0xFE ? 0xFE00 | il[at++] : il[at - 1];
+                if (operation == 0x28 && MetadataTokens.EntityHandle(BitConverter.ToInt32(il, at)) is { Kind: HandleKind.MethodDefinition } called) left.Push((MethodDefinitionHandle)called);
+                at += SizeOf(il, at, operation);
+            }
+        }
+
+        while (left.TryPop(out var handle))
+        {
+            if (found.ContainsKey(handle) || Registration(code, handle) is not { } starts) continue;
+            found[handle] = starts;
+            foreach (var start in starts) left.Push((MethodDefinitionHandle)start.Handle);
+        }
+
+        return found;
+    }
+
+    static MethodDefinitionHandle StartOf(MetadataReader reader, TypeDefinitionHandle type) => reader.GetTypeDefinition(type).GetMethods().FirstOrDefault(m => reader.StringComparer.Equals(reader.GetMethodDefinition(m).Name, ".cctor"));
+
+    /// <summary>
+    /// TUnit의 생성기가 만든 등록이면, 그것이 부르는 정적 생성자들. 아니면 null이다. 이름이 아니라 하는 일로 본다: 받는 것도 돌려주는 것도 없고, 부르는 것은 모두 TUnit의 등록이거나 그 인자를 만드는 것이고, 제 형식의 필드에만 쓴다.
     /// 등록한 대리자와 형식은 따라가지 않는다. 프레임워크를 시작하지 않으면 다른 클래스의 테스트와 준비 코드는 돌지 않는다(Q670).
     /// </summary>
-    List<Node>? Registration(Code code, byte[] il)
+    List<Node>? Registration(Code code, MethodDefinitionHandle start)
     {
         var reader = code.Reader;
+        var method = reader.GetMethodDefinition(start);
+        var owner = method.GetDeclaringType();
+        // 정적이고 인자가 없는 void
+        if (method.RelativeVirtualAddress == 0 || reader.GetBlobBytes(method.Signature) is not [0x00, 0x00, 0x01]) return null;
+        var il = code.Pe.GetMethodBody(method.RelativeVirtualAddress).GetILBytes()!;
         var (registers, runs) = (false, false);
-        List<TypeDefinitionHandle> named = [];
+        List<EntityHandle> named = [];
         for (var at = 0; at < il.Length;)
         {
             var operation = il[at++] is 0xFE ? 0xFE00 | il[at++] : il[at - 1];
@@ -633,11 +673,11 @@ internal sealed class ClosedCode : IDisposable
                 if (operation is 0x28 or 0x6F or 0x73)
                 {
                     var isOne = Calls(code, handle, Closed.Registers);
-                    if (!isOne && !Calls(code, handle, Closed.Names) && !(operation == 0x73 && IsEmpty(handle))) return null;
+                    if (!isOne && !Calls(code, handle, (names, parent, called, _) => Closed.Names(names, parent, called) && IsOfFramework(code, parent)) && !(operation == 0x73 && IsEmpty(handle))) return null;
                     registers |= isOne;
                     runs |= NameOf(handle) == "RunClassConstructor";
                 }
-                else if (operation == 0xD0) { if (handle.Kind == HandleKind.TypeDefinition) named.Add((TypeDefinitionHandle)handle); }
+                else if (operation == 0xD0) named.Add(handle);
                 else if (operation is 0x7E or 0x80 ? !IsKept(handle, operation == 0x80) : operation != 0xFE06) return null;
             }
 
@@ -645,18 +685,21 @@ internal sealed class ClosedCode : IDisposable
         }
 
         if (!registers) return null;
-        return !runs ? [] : [.. named.Select(StartOf).Where(static m => !m.IsNil).Select(m => new Node(code, m))];
+        if (!runs) return [];
+        // 정적 생성자를 돌리는 형식은 모두 여기 있는 것이어야 한다. 제품의 것이면 등록이 아니라 보통 코드로 따라간다.
+        return named.Any(static t => t.Kind != HandleKind.TypeDefinition) ? null : [.. named.Select(t => StartOf(reader, (TypeDefinitionHandle)t)).Where(static m => !m.IsNil).Select(m => new Node(code, m))];
 
-        // 하는 일이 없는 생성자인가(속성의 자료를 알리는 물건): Object의 생성자만 부르고, 형식에 정적 생성자가 없다.
+        // 하는 일이 없는 물건인가(속성의 자료를 알리는 것): 생성자는 Object의 생성자만 부르고, 정적 생성자와 종료자가 없다.
         bool IsEmpty(EntityHandle handle) => handle.Kind == HandleKind.MethodDefinition && reader.GetMethodDefinition((MethodDefinitionHandle)handle) is var made && made.RelativeVirtualAddress != 0
             && code.Pe.GetMethodBody(made.RelativeVirtualAddress).GetILBytes() is [0x02, 0x28, _, _, _, _, 0x2A] or [0x02, 0x28, _, _, _, _, 0x00, 0x2A]
-            && reader.GetTypeDefinition(made.GetDeclaringType()) is { BaseType.Kind: HandleKind.TypeReference } type && reader.StringComparer.Equals(reader.GetTypeReference((TypeReferenceHandle)type.BaseType).Name, "Object") && StartOf(made.GetDeclaringType()).IsNil;
-
-        MethodDefinitionHandle StartOf(TypeDefinitionHandle type) => reader.GetTypeDefinition(type).GetMethods().FirstOrDefault(m => reader.StringComparer.Equals(reader.GetMethodDefinition(m).Name, ".cctor"));
+            && reader.GetTypeDefinition(made.GetDeclaringType()) is var type && IsOfFramework(code, type.BaseType, "System", "Object") && StartOf(reader, made.GetDeclaringType()).IsNil
+            && !type.GetMethods().Any(m => reader.StringComparer.Equals(reader.GetMethodDefinition(m).Name, "Finalize"));
 
         // 컴파일러가 람다를 담아 두는 필드, 등록이 돌려준 수를 두는 필드, TUnit의 표. 다른 필드를 읽으면 그 형식의 정적 생성자가 돈다.
         bool IsKept(EntityHandle handle, bool isStored) => handle.Kind != HandleKind.FieldDefinition ? !isStored && Calls(code, handle, Closed.Registers)
-            : reader.GetFieldDefinition((FieldDefinitionHandle)handle) is var field && (reader.GetString(field.Name).StartsWith("<>9", StringComparison.Ordinal) || (isStored && reader.GetBlobBytes(field.Signature) is [0x06, 0x08]));
+            : reader.GetFieldDefinition((FieldDefinitionHandle)handle) is var field && (IsLambda(field) || (isStored && field.GetDeclaringType() == owner && reader.GetBlobBytes(field.Signature) is [0x06, 0x08]));
+
+        bool IsLambda(FieldDefinition field) => reader.GetString(field.Name).StartsWith("<>9", StringComparison.Ordinal) && reader.GetTypeDefinition(field.GetDeclaringType()) is var holder && holder.GetDeclaringType() == owner && reader.GetString(holder.Name).StartsWith("<>c", StringComparison.Ordinal);
 
         string? NameOf(EntityHandle handle) => handle.Kind == HandleKind.MemberReference ? reader.GetString(reader.GetMemberReference((MemberReferenceHandle)handle).Name) : null;
     }
@@ -670,7 +713,7 @@ internal sealed class ClosedCode : IDisposable
     }
 
     /// <summary>네 테스트 프레임워크의 단언이 사용자의 형식에서 이름으로 찾아 부르는 메서드(MSTest 4.5.3, xUnit 4.0.4, NUnit 5.0.0, TUnit 1.96.0의 IL에서 확인).</summary>
-    static readonly HashSet<string> Found = ["Equals", "CompareTo", "Contains", "ContainsKey", "TryGetValue", "TryParse", "op_Implicit"];
+    static readonly HashSet<string> Found = ["Equals", "CompareTo", "Contains", "ContainsKey", "TryGetValue", "TryParse", "op_Implicit", "GetAwaiter", "GetResult"];
 
     static bool IsToken(int operation) => operation is 0x27 or 0x28 or >= 0x6F and <= 0x71 or 0x73 or 0x74 or 0x75 or 0x79 or >= 0x7B and <= 0x81 or 0x8C or 0x8D or 0x8F or >= 0xA3 and <= 0xA5 or 0xC2 or 0xC6 or 0xD0 or 0xFE06 or 0xFE07 or 0xFE15 or 0xFE16 or 0xFE1C;
 
@@ -828,6 +871,12 @@ internal sealed class ClosedCode : IDisposable
         if (scope.Kind == HandleKind.AssemblyReference && Load(reader.GetString(reader.GetAssemblyReference((AssemblyReferenceHandle)scope).Name)) is { } other && other.Types.TryGetValue(space.Length == 0 ? name : space + "." + name, out var definition)) found = new(other, definition);
         return resolved[(code, handle)] = found;
     }
+
+    /// <summary>.NET의 어셈블리에 있는 그 형식인가. 이름이 같은 사용자나 패키지의 형식은 아니다.</summary>
+    bool IsOfFramework(Code code, EntityHandle type, string space, string name) => type.Kind == HandleKind.TypeReference && IsOfFramework(code, (TypeReferenceHandle)type)
+        && code.Reader.GetTypeReference((TypeReferenceHandle)type) is { ResolutionScope.Kind: HandleKind.AssemblyReference } found && code.Reader.StringComparer.Equals(found.Name, name) && code.Reader.StringComparer.Equals(found.Namespace, space);
+
+    bool IsOfFramework(Code code, TypeReferenceHandle type) => !IsTool(code.Reader, type) && Resolve(code, type) is null && !IsLost(code, type);
 
     /// <summary>
     /// 코드를 볼 수 없는 형식인가: 폴더에 있는 어셈블리를 가리키는데 거기 없거나(다른 곳으로 넘긴 형식), 어셈블리가 폴더에도 테스트 프레임워크에도 .NET에도 없다. 네임스페이스가 System이어도 .NET의 것이라고 보지 않는다.

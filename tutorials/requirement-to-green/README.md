@@ -65,12 +65,12 @@ EARS 문장과 필드는 영어로 쓰고, 팀의 언어로 옮긴 글은 이 �
 
 ## 2. property를 씁니다
 
-property는 모든 입력에 대해 참이어야 하는 주장입니다. 테스트 메서드에 `[Proposition]`을 붙이고, 안에서 `Prop.Check`를 한 번 부릅니다. `[Covers]`는 이 property가 어느 요구사항을 증명하는지 적습니다.
+property는 모든 입력에 대해 참이어야 하는 주장입니다. 테스트 메서드에 `[Proposition]`을 붙이고, 안에서 `Prop.Check`를 한 번 부릅니다. `[Requirement]`는 이 property가 어느 요구사항을 증명하는지 적습니다.
 
 <!-- snippet: tests/OrderService.Tests/OrderTotalProperties.cs#total-property -->
 ```csharp
 [TestMethod, Proposition]
-[Covers("req~order-total~1")]
+[Requirement("req~order-total~1")]
 public void Total_is_the_sum_of_price_times_quantity() =>
     Prop.Check(d =>
     {

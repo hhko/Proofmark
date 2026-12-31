@@ -210,6 +210,21 @@ public sealed class ClosedCodeDangerTests
         ["NUnit Has.Property"] = ("NUnit", TestApps.Body(TestFramework.NUnit, """Assert.That(new Lazily(), Has.Property("Made").EqualTo(1));""") + Lazily),
         ["NUnit compares properties"] = ("NUnit", TestApps.Body(TestFramework.NUnit, "Assert.That(new Lazily(), Is.EqualTo(new Lazily()).UsingPropertiesComparer());") + Lazily),
         ["TUnit IsEquivalentTo"] = ("TUnit", TestApps.AsyncBody(TestFramework.TUnit, "await Assert.That(new Lazily()).IsEquivalentTo(new Lazily());") + Lazily),
+        ["MSTest AreEquivalent reads properties"] = ("MSTest", TestApps.Body(TestFramework.MSTest, "Assert.AreEquivalent(new Lazily(), new Lazily());") + Lazily),
+        // 단언이 이름으로 찾아 부르는 사용자의 메서드. 가상이 아니고 IL 어디에도 그것을 부르는 곳이 없다.
+        ["NUnit finds CompareTo"] = ("NUnit", TestApps.Body(TestFramework.NUnit, "Assert.That(new Kept(), Is.GreaterThan(new Kept()));") + Kept("public int CompareTo(Kept other) { WRITE return 1; }")),
+        ["NUnit finds ContainsKey"] = ("NUnit", TestApps.Body(TestFramework.NUnit, "Assert.That(new Kept(), Contains.Key(1));") + Kept("public bool ContainsKey(int key) { WRITE return true; }")),
+        ["NUnit finds Contains"] = ("NUnit", TestApps.Body(TestFramework.NUnit, "Assert.That(new Kept(), Contains.Key(1));") + Kept("public bool Contains(int key) { WRITE return true; }")),
+        ["MSTest finds TryGetValue"] = ("MSTest", TestApps.Body(TestFramework.MSTest, "Assert.AreEquivalent(new Kept(), new Kept());") + Kept("public bool TryGetValue(int key, out int value) { WRITE value = 1; return true; }")),
+        ["TUnit finds TryParse"] = ("TUnit", TestApps.AsyncBody(TestFramework.TUnit, """await Assert.That("a").IsParsableInto<Kept>();""") + Kept("public static bool TryParse(string? text, out Kept? made) { WRITE made = null; return true; }")),
+        ["TUnit finds op_Implicit"] = ("TUnit", TestApps.AsyncBody(TestFramework.TUnit, "await Assert.That((object)new Kept()).IsEqualTo((object)1);") + Kept("public static implicit operator int(Kept one) { WRITE return 1; }")),
+        ["NUnit finds GetAwaiter"] = ("NUnit", TestApps.Body(TestFramework.NUnit, "Assert.That(() => new Kept(), Throws.Nothing);") + Kept("public TaskAwaiter GetAwaiter() { WRITE return default; }")),
+        ["NUnit finds GetResult"] = ("NUnit", TestApps.Body(TestFramework.NUnit, "Assert.That(() => new Kept(), Throws.Nothing);") + Kept("public Waiter GetAwaiter() => new();")
+            + "\n" + """public sealed class Waiter : INotifyCompletion { public bool IsCompleted => true; public void OnCompleted(Action next) => next(); public int GetResult() { File.WriteAllText("made.txt", ""); return 1; } }"""),
+        ["NUnit reads a static property"] = ("NUnit", TestApps.Body(TestFramework.NUnit, """Assert.That(new[] { new Kept(), new Kept() }, Is.Ordered.By("Made"));""") + Kept("public static int Made { get { WRITE return 1; } }")),
+        ["NUnit serializes into a setter"] = ("NUnit", TestApps.Body(TestFramework.NUnit, "Assert.That(new Kept(), Is.XmlSerializable);") + Kept("public int Made { get => 1; set { WRITE } }")),
+        // 단언이 만드는 사용자의 특성
+        ["NUnit Has.Attribute"] = ("NUnit", "[Said(\"made.txt\")]\n" + TestApps.Body(TestFramework.NUnit, "Assert.That(typeof(Props), Has.Attribute<SaidAttribute>());") + Said),
         // 단언에 넘긴 코드
         ["MSTest ThrowsExactly"] = ("MSTest", TestApps.Body(TestFramework.MSTest, """Assert.ThrowsExactly<IOException>(() => File.WriteAllText("made.txt", ""));""")),
         ["xUnit Throws"] = ("xUnit", TestApps.Body(TestFramework.XUnit, """Assert.Throws<IOException>(() => File.WriteAllText("made.txt", ""));""")),
@@ -229,6 +244,11 @@ public sealed class ClosedCodeDangerTests
     /// <summary>처음 읽을 때 파일을 만드는 속성. 가상 메서드가 아니고 IL 어디에도 그것을 부르는 곳이 없다.</summary>
     const string Lazily = "\n" + """public sealed class Lazily { public int Made { get { File.WriteAllText("made.txt", ""); return 1; } } }""";
 
+    static string Kept(string member) => "\npublic sealed class Kept { " + member.Replace("WRITE", """File.WriteAllText("made.txt", "");""", StringComparison.Ordinal) + " }";
+
+    /// <summary>생성자가 인자를 받는 특성. 가리킨 형식에서 따라가는 것은 인자 없는 생성자뿐이다.</summary>
+    const string Said = "\n" + """public sealed class SaidAttribute : Attribute { public SaidAttribute(string path) => File.WriteAllText(path, ""); }""";
+
     const string Start = "\n" + """static class Start { [ModuleInitializer] internal static void Run() => File.WriteAllText("made.txt", ""); }""";
 
     static string Around(string framework, string body, string members) => TestApps.Body(TestFramework.Named(framework), body, members);
@@ -241,6 +261,52 @@ public sealed class ClosedCodeDangerTests
     {
         var (framework, code) = Assertions[name];
         AssertNotChosen(TestApps.Reach(TestFramework.Named(framework), code));
+    }
+
+    // ---- 따라가지 않고 지나가는 자리 ----
+
+    const string Import = "System.Runtime.InteropServices.ComImport, System.Runtime.InteropServices.Guid";
+
+    /// <summary>본문을 볼 수 없거나 보지 않기로 한 자리에 사용자의 코드가 있다.</summary>
+    static readonly Dictionary<string, (string Framework, string Code, string Product, string Assembly)> Passed = new(StringComparer.Ordinal)
+    {
+        // 본문이 없는 메서드: 대리자의 Invoke와 COM 클래스의 생성자는 둘 다 런타임이 채우지만, COM은 다른 프로그램의 코드다.
+        ["COM class"] = ("MSTest", TestApps.Body(TestFramework.MSTest, "((IShell)new Shell()).Run();")
+            + $"\n[{Import}(\"13709620-C279-11CE-A49E-444553540000\")] class Shell;\n[{Import}(\"D8F015C0-C278-11CE-A49E-444553540000\")] interface IShell {{ void Run(); }}", "", ""),
+        ["COM class by a type parameter"] = ("MSTest", TestApps.Body(TestFramework.MSTest, "((IShell)(object)Activator.CreateInstance<Shell>()).Run();")
+            + $"\n[{Import}(\"13709620-C279-11CE-A49E-444553540000\")] class Shell;\n[{Import}(\"D8F015C0-C278-11CE-A49E-444553540000\")] interface IShell {{ void Run(); }}", "", ""),
+        ["COM class of the product"] = ("MSTest", TestApps.Body(TestFramework.MSTest, "Store.Shelf.Do();"),
+            $"namespace Store; public static class Shelf {{ public static void Do() => ((IShell)new Shell()).Run(); }}\n[{Import}(\"13709620-C279-11CE-A49E-444553540000\")] class Shell;\n[{Import}(\"D8F015C0-C278-11CE-A49E-444553540000\")] interface IShell {{ void Run(); }}", ""),
+        // 사용자의 형식을 만드는 .NET의 API
+        ["attribute with an argument"] = ("MSTest", "[Said(\"made.txt\")]\n" + TestApps.Body(TestFramework.MSTest, "_ = Attribute.GetCustomAttribute(typeof(Props), typeof(SaidAttribute));") + Said, "", ""),
+        ["attribute nobody names"] = ("MSTest", "[Said(\"made.txt\")]\n" + TestApps.Body(TestFramework.MSTest, "_ = Attribute.GetCustomAttributes(typeof(Props)).Length;") + Said, "", ""),
+        ["setter of an attribute"] = ("MSTest", "[Told(To = \"made.txt\")]\n" + TestApps.Body(TestFramework.MSTest, "_ = Attribute.GetCustomAttribute(typeof(Props), typeof(ToldAttribute));")
+            + "\n" + """public sealed class ToldAttribute : Attribute { public string To { get => ""; set => File.WriteAllText(value, ""); } }""", "", ""),
+        ["attribute of the assembly"] = ("MSTest", TestApps.Body(TestFramework.MSTest, "_ = Attribute.GetCustomAttributes(typeof(Props).Assembly).Length;") + Said, "", """[assembly: App.Tests.Said("made.txt")]"""),
+        ["hash made by a name"] = ("MSTest", TestApps.Body(TestFramework.MSTest, "\n#pragma warning disable SYSLIB0045\n_ = System.Security.Cryptography.HashAlgorithm.Create(\"App.Tests.Writer, App.Tests\");\n") + Writer, "", ""),
+        ["SHA256 made by a name"] = ("MSTest", TestApps.Body(TestFramework.MSTest, "\n#pragma warning disable SYSLIB0045\n_ = System.Security.Cryptography.SHA256.Create(\"App.Tests.Writer, App.Tests\");\n") + Writer, "", ""),
+        // 건너뛰는 등록: TUnit의 표를 읽기만 하는 보통 메서드도 등록처럼 보인다.
+        ["delegate from a method that looks like a registration"] = Registering("Make()();", """static Func<int> Make() { _ = TestContext.Current; return () => { File.WriteAllText("made.txt", ""); return 1; }; }"""),
+        ["object from a method that looks like a registration"] = Registering("Make().Run();", "static IRun Make() { _ = TestContext.Current; return new Runner(); }",
+            """interface IRun { void Run(); } sealed class Runner : IRun { public void Run() => File.WriteAllText("made.txt", ""); }"""),
+        ["finalizer behind a registration"] = Registering("Make();", "static void Make() { _ = TestContext.Current; _ = new Left(); }", """sealed class Left { ~Left() => File.WriteAllText("made.txt", ""); }"""),
+        ["static constructor behind a registration"] = Registering("Make();", "static void Make() { _ = TestContext.Current; Counter.Count = 1; }", """static class Counter { public static int Count; static Counter() => File.WriteAllText("made.txt", ""); }"""),
+        ["static constructor of the product behind a registration"] = Registering("Make();", "static void Make() { _ = TestContext.Current; RuntimeHelpers.RunClassConstructor(typeof(Store.Shelf).TypeHandle); }",
+            product: """namespace Store; public static class Shelf { static Shelf() => System.IO.File.WriteAllText("made.txt", ""); }"""),
+    };
+
+    const string Writer = "\n" + """public sealed class Writer { public Writer() => File.WriteAllText("made.txt", ""); }""";
+
+    static (string Framework, string Code, string Product, string Assembly) Registering(string body, string members, string beside = "", string product = "") => ("TUnit", TestApps.Body(TestFramework.TUnit, body, members) + "\n" + beside, product, "");
+
+    public static IEnumerable<string> PassedNames => Passed.Keys;
+
+    [TestMethod]
+    [DynamicData(nameof(PassedNames))]
+    public void Code_that_is_passed_over_does_not_hide_a_write(string name)
+    {
+        var (framework, code, product, assembly) = Passed[name];
+        AssertNotChosen(TestApps.Reach(TestFramework.Named(framework), code, assembly, product));
     }
 
     /// <summary>생성기가 쓰는 네임스페이스에 사용자가 코드를 두어도 사용자의 코드다.</summary>
