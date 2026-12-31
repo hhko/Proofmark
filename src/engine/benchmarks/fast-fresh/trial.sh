@@ -34,7 +34,8 @@ case "$group" in
   thrown) apps="nulls throws odd oddest mstest xunit nunit tunit shapes state leaks seeds weak10 time clocks effects pweak unseen N10 BIG"; tool="";;
   answers) apps="odd oddest nulls N10 mstest xunit nunit tunit shapes state leaks seeds weak10 time clocks effects pweak unseen"; tool="tool-weak";;
   alone) apps="p10 endings N10 odd oddest nulls throws chance mstest xunit nunit tunit shapes state leaks seeds weak10 time clocks effects pweak unseen example";;
-  installed|installed-big|kept|whole|big|big-lean|five|five-big|inputs|together|together-*) apps="p10";;
+  installed|installed-big|kept|whole|big|big-lean|five|five-big|inputs|together|together-*|once-*) apps="p10";;
+  same) apps="N10 p10 mstest xunit nunit tunit shapes state leaks seeds weak10 time clocks effects pweak unseen odd chance"; tool="tool-weak tool-p200 tool-mixed";;
   parts) apps="p10"; tool="tool-p2000 tool-p200";;
   chain|holes|overlap-*) apps="";;
   costs) apps="N10 heavy heavyo";;
@@ -52,7 +53,7 @@ client() {
 # 견줄 바탕인 main의 명령(b122887)을, 그것을 재려고 만든 도구로 같은 작업 안에서 잰다. 커밋을 꺼내므로 온 기록이 필요하다.
 speed="$RUNNER_TEMP/speed"; main="$RUNNER_TEMP/main"
 base() {
-  git fetch -q --unshallow --tags origin '+refs/heads/*:refs/remotes/origin/*' && git worktree add -q --detach "$speed" 56c2d38 && git worktree add -q --detach "$main" b122887e9c3a6168705b7207c567bf6acf26f68d && places || return 1
+  git fetch -q --unshallow --tags origin '+refs/heads/*:refs/remotes/origin/*' && git worktree add -q --detach "$speed" 56c2d38 && git worktree add -q --detach "$main" c63243a && places || return 1
   # 한 번 부른 것이 답을 내지 않으면 오래 기다리지 않고 그때의 상태를 찍는다. 처음 실행을 재는 묶음에는 property마다 새 프로세스를 띄우는 느린 길이 있어 그대로 둔다.
   case "$group" in first|cases) ;; *) sed -i 's/Limit = TimeSpan.FromMinutes(20)/Limit = TimeSpan.FromMinutes(3)/' "$speed/src/collab/benchmarks/speed/Runs.cs";; esac
   grep -n "Limit = " "$speed/src/collab/benchmarks/speed/Runs.cs"
@@ -69,7 +70,7 @@ memory() {
   else ps -eo pid,ppid,rss,time,args | grep "[d]otnet\|[p]roofmark" | awk '{ $3 = int($3 / 1024) " MB in memory"; print }' | cut -c1-330; fi
 }
 # 재는 모양 그대로 한 번 끝까지: 뒤의 작업들이 재는 이름을 모두 property 100개에서 한 회씩.
-whole() { five p100 again,edit,edit-test 1 plain500 f500 one500 once500; together p10 "two=p10,p10" 1; [ ${#bad[@]} = 0 ]; }
+whole() { five p100 first,again,edit,edit-test 1 once500 once100 onceu500; [ ${#bad[@]} = 0 ]; }
 # 재는 앱은 모두 커밋이 있는 git 저장소 안에 놓인다. 실제 프로젝트가 그렇고, 거기서는 SDK의 git 작업이 모든 소스의 이름을 읽는다. work에는 .gitignore가 있고 bare에는 없다.
 places() {
   local one at
@@ -153,7 +154,8 @@ twos() {
 # 이름의 뒤에 붙은 수는 기본 사례 수다. 앞의 글자는 f면 사례마다 새로 만들던 것을 다시 쓰는 판(lean), old면 쓰지 않는 판, one이면 켜 둔 프로세스가 넷이 아니라 하나인 lean이다. 소스는 사례 수마다 하나이고, 나머지는 켜 둔 프로그램이 제가 설치된
 # 자리의 이름을 보고 고른다. 정말 그렇게 돌았는지는 켜 둔 프로세스가 답에 실은 것으로 본다(told.py): 다르면 실패다.
 # plain이면 처음 빌드를 지금까지처럼 dotnet build에 맡기고(MSBuild와 컴파일러 서버가 남는다), once면 아무것도 켜 두지 않고 명령 하나 안에서만 프로세스를 나눠 쓴다.
-export KEPT_NAMED="old100:KEPT_LEAN=0;old500:KEPT_LEAN=0;one500:KEPT_COUNT=1;plain500:KEPT_BUILD=plain;once500:KEPT_ONCE=1"
+# once의 빌드: once500과 once100은 지금의 명령처럼 .NET의 빌드 서버를 쓰고 남기고, onceu는 쓰지도 남기지도 않는다. 모두 lean은 끈다. 열마다 제 서버를 가지므로 main도 이 판도 저마다 제 앞 실행이 남긴 것을 쓰고, 처음 실행에는 아무것도 없다.
+export KEPT_NAMED="old100:KEPT_LEAN=0;old500:KEPT_LEAN=0;one500:KEPT_COUNT=1;plain500:KEPT_BUILD=plain$(for n in once500:plain once100:plain onceu500:unshared; do printf ";%s:KEPT_ONCE=1;%s:KEPT_LEAN=0;%s:KEPT_BUILD=%s" ${n%:*} ${n%:*} ${n%:*} ${n#*:}; done)"
 # 한 사람이 폴더 여럿을 함께 쓸 때의 메모리와 시간: together <앱들> <이름=앱,앱…;…> <회>
 together() { SPEED_GROUPS="$2" five "$1" again,edit,edit-test "$3" plain500 f500 one500 once500; }
 five() {
@@ -171,9 +173,9 @@ both() {
   for n in 100 500; do at="$RUNNER_TEMP/cases$n"; [ -n "$x" ] && at=$(cygpath -m "$at"); some+=(--command "cases$n=$at"); done
   measure "$1" "$2" "$3" "${some[@]}"
 }
-# property마다 새 프로세스를 셋씩 띄우는 #246의 코드(b3e5db9)와, 그 엔진으로 빌드한 같은 앱
+# property마다 새 프로세스를 셋씩 띄우는 main의 코드(c63243a)와, 그 엔진으로 빌드한 같은 앱
 others() {
-  other="$RUNNER_TEMP/judge246"; git worktree add -q --detach "$other" b3e5db9 || return 1
+  other="$RUNNER_TEMP/judge246"; git worktree add -q --detach "$other" c63243a || return 1
   export SPEED_AT="$speed/src/collab/benchmarks/speed"; [ -n "$x" ] && { other=$(cygpath -m "$other"); SPEED_AT=$(cygpath -m "$SPEED_AT"); }
   $python -X utf8 cold.py build "$other" "$@"
 }
@@ -252,7 +254,9 @@ if [ "$1" = build ]; then
   case "$group" in
     joined) client && base;;
     installed|installed-big|big|big-lean) installed && base;;
-    whole|together-*) installed && base && $python -X utf8 sizes.py "$speed/src/collab/benchmarks/speed" && twos 500;;
+    together-*) installed && base && $python -X utf8 sizes.py "$speed/src/collab/benchmarks/speed" && twos 500;;
+    whole|once-*) installed && base && $python -X utf8 sizes.py "$speed/src/collab/benchmarks/speed" && twos 100 500;;
+    same) base && NO_EARLY=1 others $apps $tool;;
     five|five-big) installed && base && $python -X utf8 sizes.py "$speed/src/collab/benchmarks/speed" && twos 100 500;;
     inputs) installed && base && $python -X utf8 sizes.py "$speed/src/collab/benchmarks/speed" && twos 100 500 1000 2000;;
     # 부르는 앱은 빌드하기 앞의 것을 옮겨 둔다.
@@ -312,6 +316,13 @@ case "$group" in
   together-same)
     together p500 "same=p500,p500,p500,p500;p500=p500" 5
     five p100,p500 first 3 f500 once500;;
+  # 켜 두지 않고 명령 하나 안에서만 프로세스를 나눠 쓰는 판을 main과 번갈아.
+  once-p100) five p100 first,again,edit,edit-test 5 once500 once100 onceu500;;
+  once-*) five ${group#once-} first,again,edit,edit-test 5 once500 once100;;
+  # 그 판의 답과, main의 코드로 property마다 새 프로세스를 띄운 답을 property마다, 틀린 코드마다 견준다.
+  same)
+    # 켜 두지 않는 판이 실제로 내는 답이다: 함께 돌릴 수 없다고 본 것은 이 판도 새 프로세스에서 답한다(KEPT_ALONE=1). 우연히 달라진 것을 가르려고 두 번 한다.
+    for again in 1 2; do go KEPT_ALONE=1 TIMES=1 OTHERS=1 COUNTS=4 "@cold tool-weak tool-p200 tool-mixed N10 p10 mstest xunit nunit tunit shapes state leaks seeds weak10 time clocks effects pweak unseen odd chance"; done;;
   five-big)
     five p2000 again,edit,edit-test 5 f100 f500 old100 old500 one500
     five p1000 again,edit,edit-test 5 f100 f500 old100 old500 one500
