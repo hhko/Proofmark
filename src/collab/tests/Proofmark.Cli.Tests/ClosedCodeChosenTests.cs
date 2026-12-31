@@ -34,6 +34,9 @@ public sealed class ClosedCodeChosenTests
         ["xUnit null and type"] = "Assert.NotNull(new Line(1m, x)); Assert.IsType<Line>(new Line(1m, x));",
         ["xUnit exception"] = "Assert.Throws<ArgumentOutOfRangeException>(() => Numbers.Positive(-x));",
         ["xUnit async exception"] = "await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => Numbers.PositiveAsync(-x));",
+        ["xUnit recorded exception"] = "Assert.IsType<ArgumentOutOfRangeException>(Record.Exception(() => Numbers.Positive(-x))); Assert.IsType<ArgumentOutOfRangeException>(await Record.ExceptionAsync(() => Numbers.PositiveAsync(-x)));",
+        // xUnit의 분석기(xUnit1051)가 이 토큰을 넘기라고 권한다. 프레임워크가 돌지 않는 새 프로세스에서는 취소되지 않는 토큰이다.
+        ["xUnit token of the test"] = "TestContext.Current.CancellationToken.ThrowIfCancellationRequested(); Assert.Equal(x + x, Numbers.Twice(x));",
         ["xUnit several assertions"] = "Assert.Multiple(() => Assert.Equal(x + x, Numbers.Twice(x)), () => Assert.True(x >= 0));",
         ["NUnit equality"] = "Assert.That(Numbers.Twice(x), Is.EqualTo(x + x));",
         ["NUnit classic equality"] = "NUnit.Framework.Legacy.ClassicAssert.AreEqual(x + x, Numbers.Twice(x));",

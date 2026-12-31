@@ -342,11 +342,13 @@ public sealed class RejectionReportTests
     {
         // "오름차순이다"를 쓴 사람은 맞는 것을 썼다. 무엇이 통과했는지(빈 목록)를 말해야 고칠 것을 안다.
         ["it passed on wrong code"] = new(Rejects(One, ""), ["\"passed\"", "blank value", "an empty list", "-1"], ["notTried", "not-called", "alwaysBlank"]),
-        // 단언이 약하다고 하면 엉뚱한 곳을 고친다(#245).
-        ["it calls no product"] = new(Rejects(One, "") with { Stubs = [.. Rejects(One, "").Stubs.Select(s => s with { WrongCodeRan = false })] }, ["\"not-called\""], ["blank value", "notTried", "alwaysBlank"]),
+        // 단언이 약하다고 하면 엉뚱한 곳을 고친다(#245). 생성자나 자동 속성만 부른 사람은 제품을 불렀다: 그것은 틀리게 하지 않는다고 말해야 고칠 것을 안다.
+        ["it calls no product"] = new(Rejects(One, "") with { Stubs = [.. Rejects(One, "").Stubs.Select(s => s with { WrongCodeRan = false })] }, ["\"not-called\"", "constructors", "auto-properties"], ["blank value", "notTried", "alwaysBlank"]),
         // 사용자의 테스트에 틀린 것이 없다(Q666).
         ["it was left out"] = new(NotTried(One, Unasked.LeftOut, "it reads a file"), ["notTried", "\"unsupported\""], ["blank value", "not-called", "alwaysBlank"]),
         ["it fails alone"] = new(NotTried(One, Unasked.FailsAlone, "called on its own with the original code, it checked no case"), ["notTried", "\"fails-alone\""], ["\"unsupported\"", "not-called", "alwaysBlank"]),
+        // 까닭이 여럿이다: 다른 프로젝트를 참조하지 않거나, 뺀 프로젝트만 참조하거나, 제품에 본문이 없다. 하나로 단정하지 않고 detail을 보라고 한다.
+        ["it has no product"] = new(NotTried(One, Unasked.NoWrongCode, "the test project references no other project"), ["notTried", "\"no-stub\"", "detail"], ["your product has no method", "\"unsupported\"", "not-called", "alwaysBlank"]),
         ["a method gave only blank values"] = new(Rejects(One, "d") with { Called = [new("Shop.Order.Shipping()", false)] }, ["alwaysBlank"], ["notTried", "not-called", "\"passed\""]),
         ["everything is proven"] = new(Rejects(One, "dn"), [], ["blank value", "notTried", "not-called", "alwaysBlank"]),
     };
