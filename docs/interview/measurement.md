@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 실험과 측정
 
-결정 71개입니다. [색인으로](README.md)
+결정 72개입니다. [색인으로](README.md)
 
 <a name="q27"></a>
 ## Q27. 출시 기준 수치는 더 조사한 뒤 결정
@@ -1724,7 +1724,7 @@
 
 - 이 결정이 일부를 바꾼 것: [Q693](#q693)
 - 참고한 결정: [Q531](engine.md#q531), [Q696](#q696), [Q697](mission.md#q697), [Q699](#q699)
-- 이 결정을 참고한 것: [Q704](mission.md#q704)
+- 이 결정을 참고한 것: [Q704](mission.md#q704), [Q708](#q708)
 - 이슈와 PR: [#352](https://github.com/hhko/Proofmark/issues/352), [#357](https://github.com/hhko/Proofmark/issues/357), [#358](https://github.com/hhko/Proofmark/issues/358), [#372](https://github.com/hhko/Proofmark/issues/372)
 - 인용한 파일: [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
@@ -1782,5 +1782,31 @@
 
 - 참고한 결정: [Q678](#q678), [Q696](#q696)
 - 이슈와 PR: [#352](https://github.com/hhko/Proofmark/issues/352)
+
+[색인으로](README.md)
+
+<a name="q708"></a>
+## Q708. 성능과 메모리는 참조 코드와 외부 자료를 읽고 고친다
+
+`지금 유효` · 2026-12-31 · 0.1.0 · 메인테이너가 정함(지시는 메인테이너의 것이고, PR에 적을 항목은 에이전트가 정했다)
+
+**질문:** 성능과 메모리를 개선할 때 무엇을 먼저 보고, 그것을 어떻게 남길까?
+
+**결정:** 성능과 메모리를 고치는 일은 시작하기 전에 `reference/`의 코드와 외부 자료를 반드시 읽는다. 그 PR에 읽은 자료와 커밋, 쓴 방법, 쓰지 않은 방법과 까닭, 앞뒤로 잰 값을 적는다. 도움이 되지 않은 것도 적는다. v0.1.0의 "켜도 느려지지 않는다"부터 적용한다.
+
+**이유:** 같은 문제를 이미 푼 도구가 있다. Stryker.NET은 정적 상태에 닿는 변이만 따로 돌리고 나머지는 실행기를 나눠 쓴다. 읽지 않고 만들면 이미 알려진 함정을 다시 만난다. 라이선스의 분류는 그대로 지킨다: copyleft는 아이디어만 쓰고, `reference/`의 코드는 돌리지 않는다.
+
+**배경:** 메인테이너가 성능과 메모리를 개선할 때 외부 자료와 `reference/`의 코드를 반드시 참고하라고 했다. 앞서 막힌 때에 외부 자료를 찾기로는 했지만, 고칠 때마다 읽는다는 규칙은 없었다.
+
+**검토한 안**
+
+- **택함:** 고치기 전에 읽고, PR에 근거와 잰 값을 적는다
+- **버림:** 막혔을 때만 찾는다
+  - 이유: 막힌 것을 알기까지의 시간을 잃는다
+
+**관계**
+
+- 참고한 결정: [Q700](#q700)
+- 이슈와 PR: [#357](https://github.com/hhko/Proofmark/issues/357), [#352](https://github.com/hhko/Proofmark/issues/352)
 
 [색인으로](README.md)
