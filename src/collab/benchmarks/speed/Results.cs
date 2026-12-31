@@ -26,7 +26,7 @@ internal static class Text
         if (rows.Length > 0)
         {
             text.Append(CultureInfo.InvariantCulture, $"\ntime in ms from the call: median [min-max] of {record.Measured.Rounds} rounds\n").Append(ByColumn(rows, [.. Until.All.Select(until => (until.Name, until.Has, (Func<Times, string>)until.Shown))]));
-            text.Append("answer: until the report is complete, which says how many times faster a command is; end: until the process ended, which a caller that waits for it gets\n");
+            text.Append("answer: until the report is complete; end: until the process ended, which says how many times faster a command is\n");
             text.Append("start is the same call with --version, which does no work and gives no report: the part of each time that starting takes\n");
             text.Append("\nlargest memory in MB, of a round that is not timed\n").Append(ByColumn(rows, ("", _ => true, row => row.PeakMemoryBytes is { } bytes ? (bytes / 1e6).ToString("F0", CultureInfo.InvariantCulture) : Unknown.Text)));
         }
@@ -94,7 +94,7 @@ internal static class Text
 /// <summary>시간 하나의 뜻: 부른 때부터 언제까지인가. Has가 거짓인 줄에는 그 시간이 원래 없다.</summary>
 internal sealed record Until(string Name, Func<Times, bool> Has, Func<Times, Spread?> Of)
 {
-    /// <summary>답이 나온 때와 끝난 때. 명령이 몇 배 빠른지는 답이 나온 때로 말하고(Q679, Q682), 끝난 때는 그 아래에 보인다.</summary>
+    /// <summary>답이 나온 때와 끝난 때. 명령이 몇 배 빠른지는 끝난 때로 말한다(flow.verdict-speed). 답을 먼저 보이고 보통 테스트를 이어서 돌리는 명령(Q682)에서 둘이 갈라지므로 답이 나온 때도 보인다.</summary>
     public static readonly Until Answer = new("answer", times => times.Reports, times => times.Answered), End = new("end", _ => true, times => times.Ended);
 
     public static readonly Until[] All = [Answer, End];
@@ -107,8 +107,8 @@ internal sealed record Until(string Name, Func<Times, bool> Has, Func<Times, Spr
 internal sealed record Side(Saved Saved, string? Commit = null);
 
 /// <summary>
-/// 두 열을 견준다. 같은 앱, 같은 상황에서 같은 방법으로 부른 것끼리만이다. 배수는 앞의 가운뎃값을 뒤의 가운뎃값으로 나눈 것이고, 범위가 겹치면 차이를 말하지 않는다. 빠르다거나 느리다는 말은 답이 나온 때에만 쓴다.
-/// 얼마나 빨라야 하는지는 정하지 않는다.
+/// 두 열을 견준다. 같은 앱, 같은 상황에서 같은 방법으로 부른 것끼리만이다. 배수는 앞의 가운뎃값을 뒤의 가운뎃값으로 나눈 것이고, 범위가 겹치면 차이를 말하지 않는다. 빠르다거나 느리다는 말은 끝난 때에만 쓴다.
+/// 얼마나 빨라야 하는지도, 어느 앱과 상황이 그 대상인지도 정하지 않는다. 그것은 출시 기준(ssot/release-criteria.json의 flow.verdict-speed)의 일이고, 여기서는 모든 앱을 같은 방법으로 보인다.
 /// 어느 코드가 몇 배 빠른지는 한 실행 안에서 번갈아 잰 두 열(<see cref="Within(Record)"/>)로만 말한다. GitHub의 러너는 작업마다 다른 기계다. 12-31에 함께 띄운 두 작업의 CPU가 Xeon Platinum 8573C와 EPYC 7763이었다.
 /// CPU의 이름이 같아도 다른 기계일 수 있으므로, 다른 실행의 기록 둘에서는 범위가 떨어져 있어도 빠르다거나 느리다고 말하지 않는다.
 /// </summary>
@@ -136,10 +136,17 @@ internal static class Comparison
     {
         var same = first.Commit == other.Commit && first.Commit != Unknown.Text;
         var rows = Rows(record.Times.Where(t => t.Command == first.Name), record.Times.Where(t => t.Command == other.Name)).ToArray();
+        var wrong = record.Times.Any(t => (t.Command == first.Name || t.Command == other.Name) && t.Wrong.Count + t.UnlikeReference.Count > 0);
         var text = $"\n{first.Name} and {other.Name}, measured in turns in this run{(same ? ", are the SAME commit: any difference is the noise of this machine" : "")}\n"
-            + Shown(rows, first.Name, other.Name, (until, less) => $"{other.Name} {(until == Until.Answer ? less ? "is faster" : "is slower" : less ? "ends sooner" : "ends later")}");
+            + Shown(rows, first.Name, other.Name, Claim);
         return same && rows.Count(row => row.Apart) is > 0 and var apart
             ? text + $"note: the same commit came apart in {apart} of {rows.Length} rows, so this run says nothing about the code where a difference is not larger than that\n" : text;
+
+        // 빠르다는 말만 옮겨 적어도 뜻이 남게 한다. 판정이 하나라도 틀리면 빨라도 실패다. 아무것도 증명하지 않는 명령은 틀렸다고 세지 않으므로, 새 판정을 끈 채로 재면 빠르게만 보인다.
+        string Claim(Row row, bool less) =>
+            $"{other.Name} {(row.Until == Until.Answer ? less ? "answers sooner" : "answers later" : row.One.Reports ? less ? "is faster" : "is slower" : less ? "starts sooner" : "starts later")}"
+            + (row.One.Reports && record.Notes.Any(note => note.StartsWith(Judge.ProvesNothing(row.Other.Column), StringComparison.Ordinal)) ? ", but it proves nothing" : "")
+            + (wrong ? ", but not every verdict was right" : "");
     }
 
     /// <summary>
@@ -203,7 +210,7 @@ internal static class Comparison
         return text.Append("\ndotnet test alone, without the command\n")
             .Append(Shown([.. Rows(first.Times.Where(t => t.Command == Bench.Floor), second.Times.Where(t => t.Command == Bench.Floor))], "before", "after", TwoRuns)).ToString();
 
-        static string TwoRuns(Until until, bool less) => "the ranges are apart, but these can be two machines";
+        static string TwoRuns(Row row, bool less) => "the ranges are apart, but these can be two machines";
     }
 
     static string InOneRun(Record record, Side before, Side after)
@@ -215,10 +222,10 @@ internal static class Comparison
 
     static IEnumerable<MeasuredCommand> Chosen(Record record, string? commit) => record.Commands.Where(c => commit is null || c.Commit == commit);
 
-    /// <summary>견줄 줄 하나: 두 열의 같은 시간. 한쪽이라도 답을 내지 못한 부름이 있으면 Both가 없다.</summary>
+    /// <summary>견줄 줄 하나: 두 열의 같은 시간. 한쪽이라도 답을 내지 못한 부름이 있으면 Both가 없다. 끝난 때도 그렇다. 답을 못 내고 바로 죽은 명령이 빠른 명령으로 읽힌다.</summary>
     readonly record struct Row(Times One, Times Other, Until Until)
     {
-        public (Spread One, Spread Other)? Both => (Until.Of(One), Until.Of(Other)) is ({ } one, { } other) ? (one, other) : null;
+        public (Spread One, Spread Other)? Both => One.Complete && Other.Complete && (Until.Of(One), Until.Of(Other)) is ({ } one, { } other) ? (one, other) : null;
 
         public bool Apart => Both is var (one, other) && (one.Max < other.Min || other.Max < one.Min);
     }
@@ -233,12 +240,12 @@ internal static class Comparison
         select new Row(one, other, until);
 
     /// <param name="apart">범위가 겹치지 않는 줄에서 할 말. 뒤의 것이 더 짧은지를 함께 받는다.</param>
-    static string Shown(IReadOnlyList<Row> rows, string first, string second, Func<Until, bool, string> apart) => Text.Table(
+    static string Shown(IReadOnlyList<Row> rows, string first, string second, Func<Row, bool, string> apart) => rows.Count == 0 ? "nothing was timed, so there is nothing to compare\n" : Text.Table(
     [
         ["app", "situation", "call", "until", first, second, $"{first} / {second}", ""],
         .. rows.Select(row => (string[])[row.One.App, row.One.Situation, row.One.Call, row.Until.Name, row.Until.Shown(row.One), row.Until.Shown(row.Other),
             .. row.Both is var (one, other)
-                ? (string[])[string.Create(CultureInfo.InvariantCulture, $"{one.Median / other.Median:F2}"), row.Apart ? apart(row.Until, other.Median < one.Median) : "cannot tell a difference (the ranges overlap)"]
+                ? (string[])[string.Create(CultureInfo.InvariantCulture, $"{one.Median / other.Median:F2}"), row.Apart ? apart(row, other.Median < one.Median) : "cannot tell a difference (the ranges overlap)"]
                 : ["-", "cannot compare, because a call gave no report"]]),
     ]);
 

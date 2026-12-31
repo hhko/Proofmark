@@ -62,6 +62,9 @@ internal static class Judge
 
     const string Nothing = "no answer";
 
+    /// <summary>아무것도 증명하지 않은 열의 note가 시작하는 말. 견주는 글도 기록의 이 말을 보고 빠르다는 말 뒤에 그렇다고 붙인다.</summary>
+    public static string ProvesNothing(string column) => $"{column} proves nothing: ";
+
     public static Judged Of(IReadOnlyList<Reading> readings, string? reference)
     {
         // red 기록을 쓰는 명령은 기록이 없는 이 앱에서 아무것도 증명하지 않는다. 틀린 판정이 아니라 그 명령의 성질이므로 따로 적는다.

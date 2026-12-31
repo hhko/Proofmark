@@ -839,6 +839,6 @@
 - 참고한 결정: [Q385](release.md#q385), [Q675](measurement.md#q675), [Q676](#q676)
 - 이 결정을 참고한 것: [Q682](cli.md#q682)
 - 이슈와 PR: [#354](https://github.com/hhko/Proofmark/issues/354), [#360](https://github.com/hhko/Proofmark/issues/360)
-- 인용한 파일: [`src/collab/benchmarks/speed/Program.cs`](../../src/collab/benchmarks/speed/Program.cs), [`src/collab/benchmarks/speed/Record.cs`](../../src/collab/benchmarks/speed/Record.cs), [`src/collab/benchmarks/speed/Results.cs`](../../src/collab/benchmarks/speed/Results.cs), [`src/collab/benchmarks/speed/Runs.cs`](../../src/collab/benchmarks/speed/Runs.cs), [`src/collab/tests/Proofmark.Cli.Tests/SpeedBenchmarkTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/SpeedBenchmarkTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/SpeedRecordTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/SpeedRecordTests.cs), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
+- 인용한 파일: [`src/collab/benchmarks/speed/Runs.cs`](../../src/collab/benchmarks/speed/Runs.cs), [`src/collab/tests/Proofmark.Cli.Tests/SpeedBenchmarkTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/SpeedBenchmarkTests.cs), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
 [색인으로](README.md)

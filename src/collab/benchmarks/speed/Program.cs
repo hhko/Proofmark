@@ -16,7 +16,7 @@ namespace Proofmark.Benchmarks.Speed;
 /// <item><c>compare &lt;앞&gt; &lt;뒤&gt; [--records &lt;폴더&gt;]</c>: 두 커밋을 한 실행에서 번갈아 잰 기록이 있으면 그것으로 몇 배인지 말한다. 없으면 다른 실행의 기록 둘을 견주되 어느 쪽이 빠른지는 말하지 않는다. 조건이 하나라도 다르면
 /// 견주지 않고, 두 커밋을 함께 다시 재는 명령을 알린다.</item>
 /// </list>
-/// 시간은 둘 다 프로세스를 띄우기 직전부터 잰 벽시계다. 답이 나온 때(answer)는 리포트의 JSON이 닫힌 때이고, 몇 배 빠른지는 이것으로 말한다(Q679, Q682). 끝난 때(end)는 프로세스가 끝난 때다.
+/// 시간은 둘 다 프로세스를 띄우기 직전부터 잰 벽시계다. 끝난 때(end)는 프로세스가 끝난 때이고, 몇 배 빠른지는 이것으로 말한다(flow.verdict-speed). 답이 나온 때(answer)는 리포트의 JSON이 닫힌 때이고 함께 보인다.
 /// 종료 코드: 0 쟀거나 견주었고 판정이 모두 맞음, 1 틀린 판정이 있음, 2 견줄 수 없거나 기록이 없음, 64 사용법 오류, 65 재거나 기록하지 못함.
 /// </summary>
 public static class Program
@@ -184,7 +184,7 @@ public static class Program
             if (commit is not null && !Git.IsKept(repository, commit)) yield return $"the commit of {name} is neither on origin/main nor under a tag, so it can vanish with its branch, and then this cannot be measured again (tag it)";
         yield return $"dotnet test runs with the engine of {commands[0].Name}";
         foreach (var missing in App.NotSeen(apps)) yield return missing;
-        foreach (var column in judged.Unproving) yield return $"{column} proves nothing: it answers not-proven with \"red\": \"missing\" for every property that passes, because the apps have no red records";
+        foreach (var column in judged.Unproving) yield return $"{Judge.ProvesNothing(column)}it answers not-proven with \"red\": \"missing\" for every property that passes, because the apps have no red records";
         foreach (var (column, runs) in judged.Repeating)
             yield return $"{column} gave the session of an earlier run again in {runs} of {bench.Readings.Count(r => r.Column == column)} runs, so it ran no new test there";
         foreach (var column in bench.WithoutPackages) yield return $"{column} left no project.assets.json in the test project, so nothing shows which packages it used or that it built the tests at all";

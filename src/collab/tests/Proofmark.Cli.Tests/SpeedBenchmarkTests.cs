@@ -271,11 +271,13 @@ public sealed class SpeedBenchmarkTests
             Assert.IsEmpty(family.Left(command));
             Assert.IsTrue(IsLeft(other));
 
-            var late = Leave(command, ["cmd", "/c", "for /l %i in (1,1,500000) do @if %i==500000 (echo {}& echo said>late.txt)"], "(i=0; while [ $i -lt 1000000 ]; do i=$((i+1)); done; echo {}; echo said > late.txt)");
+            // 늦은 답을 다 낸 다음에만 다음 일을 한다. cmd의 echo는 닫힌 파이프에 쓰고도 성공했다고 하므로, 실패를 알리는 type과 cat으로 낸다.
+            File.WriteAllText(Path.Combine(folder.FullName, "say.txt"), "{}\n");
+            var late = Leave(command, ["cmd", "/c", "for /l %i in (1,1,500000) do @if %i==500000 (type say.txt&& echo said>late.txt)"], "(i=0; while [ $i -lt 1000000 ]; do i=$((i+1)); done; cat say.txt && echo said > late.txt)");
             Assert.AreEqual(("", (double?)null), (late.Output, late.Answered));
             Assert.IsGreaterThan(0.0, family.Rest());
             Assert.IsTrue(SpinWait.SpinUntil(() => family.Left(command) is [], TimeSpan.FromSeconds(60)), "The busy program did not end.");
-            // 늦은 답을 내고 그다음 일까지 했다. 장비가 파이프를 닫았으면 답을 내다가 죽었을 것이다.
+            // 늦은 답을 내고 그다음 일까지 했다. 장비가 파이프를 닫았으면 답을 내다가 실패했을 것이다.
             Assert.AreEqual("said", File.ReadAllText(Path.Combine(folder.FullName, "late.txt")).Trim());
         }
         finally

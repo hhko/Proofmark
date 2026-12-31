@@ -80,9 +80,9 @@ internal sealed record MeasuredApp(string Name, int Properties, int PlainTests, 
 /// <summary>
 /// 앱 하나, 상황 하나, 열 하나를 잰 것. Command는 명령의 이름이고 Call은 그것을 부른 방법이다. 값은 모두 잰 차례대로다.
 /// </summary>
-/// <param name="AnsweredMilliseconds">잴 때마다, 부른 때부터 답이 나온 때까지: 리포트가 끝까지 다 온 때다. 명령이 몇 배 빠른지는 이것으로 말한다(Q679). 읽을 수 있는 리포트를 내지 않은 부름은 null이고 파일에는 "none"이다.
+/// <param name="AnsweredMilliseconds">잴 때마다, 부른 때부터 답이 나온 때까지: 리포트가 끝까지 다 온 때다. 읽을 수 있는 리포트를 내지 않은 부름은 null이고 파일에는 "none"이다.
 /// dotnet test와 start에는 원래 없다. 다른 곳의 "none"은 틀린 답이고 Wrong에도 있다.</param>
-/// <param name="EndedMilliseconds">잴 때마다, 부른 때부터 프로세스가 끝난 때까지. 끝나기를 기다리는 쪽(에이전트, CI)은 이때 결과를 받는다.</param>
+/// <param name="EndedMilliseconds">잴 때마다, 부른 때부터 프로세스가 끝난 때까지. 끝나기를 기다리는 쪽(에이전트, CI)은 이때 결과를 받는다. 명령이 몇 배 빠른지는 이것으로 말한다(flow.verdict-speed).</param>
 /// <param name="CpuAfterMilliseconds">잴 때마다, 명령이 끝난 뒤에 켜 둔 프로그램이 쓴 CPU 시간. 끝난 뒤로 미룬 일은 시간에 들지 않으므로 여기 드러난다.</param>
 /// <param name="PeakMemoryBytes">재지 않는 회에서 이 명령의 프로세스(켜 둔 것도) 모두가 한때에 쓴 메모리의 최댓값.</param>
 /// <param name="Wrong">기대와 다른 판정.</param>
@@ -98,6 +98,10 @@ internal sealed record Times(string App, string Situation, string Command, strin
     /// <summary>리포트를 내야 하는 부름인가.</summary>
     [JsonIgnore]
     public bool Reports => Command != Bench.Floor && Situation != Bench.Start;
+
+    /// <summary>답을 내야 하는 부름이 모두 답을 냈는가. 답 없이 일찍 끝난 것은 빠른 것이 아니다.</summary>
+    [JsonIgnore]
+    public bool Complete => !Reports || AnsweredMilliseconds.All(time => time is not null);
 
     /// <summary>답이 나온 때의 가운뎃값과 범위. 한 번이라도 답을 내지 못했으면 말하지 않는다.</summary>
     [JsonIgnore]

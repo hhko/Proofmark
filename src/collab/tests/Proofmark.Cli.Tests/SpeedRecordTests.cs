@@ -195,30 +195,52 @@ public sealed partial class SpeedRecordTests
         };
 
         Assert.AreEqual("\nmain and fast, measured in turns in this run\napp situation call until main fast main / fast\n"
-            + "p10 again installed answer 100 [90.0-120] 10.0 [9.0-12.0] 10.00 fast is faster\n"
-            + "p10 again installed end 101 [91.0-121] 11.0 [10.0-13.0] 9.18 fast ends sooner\n"
+            + "p10 again installed answer 100 [90.0-120] 10.0 [9.0-12.0] 10.00 fast answers sooner\n"
+            + "p10 again installed end 101 [91.0-121] 11.0 [10.0-13.0] 9.18 fast is faster\n"
             + "p10 again dotnet answer 50.0 [40.0-60.0] 55.0 [45.0-70.0] 0.91 cannot tell a difference (the ranges overlap)\n"
             + "p10 again dotnet end 51.0 [41.0-61.0] 56.0 [46.0-71.0] 0.91 cannot tell a difference (the ranges overlap)\n", Flat(Speed.Comparison.Within(record)));
         Assert.AreEqual("", Speed.Comparison.Within(Sample()));
     }
 
     /// <summary>
-    /// 몇 배 빠른지는 답이 나온 때로 말한다(Q679). 답을 먼저 보이고 보통 테스트를 이어서 돌리는 명령(Q682)은 답이 빨라도 늦게 끝날 수 있으므로 끝난 때도 그 아래에 보인다. 답을 한 번이라도 내지 못한 것은 남은 값으로
-    /// 셈하지 않는다.
+    /// 몇 배 빠른지는 끝난 때로 말한다(flow.verdict-speed). 답을 먼저 보이고 보통 테스트를 이어서 돌리는 명령(Q682)은 답이 빨라도 늦게 끝날 수 있다. 답을 한 번이라도 내지 못한 것은 남은 값으로 셈하지 않는다. 그때는 끝난 때로도
+    /// 견주지 않는다. 답을 못 내고 바로 죽은 명령은 언제나 일찍 끝난다.
     /// </summary>
     [TestMethod]
-    public void The_answer_says_how_fast_a_command_is_and_the_end_stands_below()
+    public void The_end_says_how_fast_a_command_is_and_the_answer_stands_above()
     {
         var late = Row("fast", "installed", 10, 9, 12) with { EndedMilliseconds = [300, 290, 310] };
         var record = Sample() with { Commands = [Command("main", First), Command("fast", Second)], Times = [Row("dotnet", "test", 10, 9, 11), Row("main", "installed", 100, 90, 120), late] };
 
         var text = Flat(Speed.Text.Of(record));
         StringAssert.Contains(text, "\napp situation until dotnet test main installed fast installed\np10 again answer no report 100 [90.0-120] 10.0 [9.0-12.0]\np10 again end 10.0 [9.0-11.0] 101 [91.0-121] 300 [290-310]\n");
-        StringAssert.EndsWith(text, "p10 again installed answer 100 [90.0-120] 10.0 [9.0-12.0] 10.00 fast is faster\np10 again installed end 101 [91.0-121] 300 [290-310] 0.34 fast ends later\n");
+        StringAssert.EndsWith(text, "p10 again installed answer 100 [90.0-120] 10.0 [9.0-12.0] 10.00 fast answers sooner\np10 again installed end 101 [91.0-121] 300 [290-310] 0.34 fast is slower\n");
 
-        text = Flat(Speed.Text.Of(record with { Times = [.. record.Times.Take(2), late with { AnsweredMilliseconds = [10, null, 12] }] }));
+        text = Flat(Speed.Text.Of(record with { Times = [.. record.Times.Take(2), late with { AnsweredMilliseconds = [10, null, 12], EndedMilliseconds = [11, 3, 13] }] }));
         StringAssert.Contains(text, "\np10 again answer no report 100 [90.0-120] no report in 1 of 3\n");
-        StringAssert.Contains(text, "\np10 again installed answer 100 [90.0-120] no report in 1 of 3 - cannot compare, because a call gave no report\n");
+        StringAssert.EndsWith(text, "\np10 again installed answer 100 [90.0-120] no report in 1 of 3 - cannot compare, because a call gave no report\n"
+            + "p10 again installed end 101 [91.0-121] 11.0 [3.0-13.0] - cannot compare, because a call gave no report\n");
+    }
+
+    /// <summary>
+    /// 판정이 하나라도 틀린 명령은 빨라도 실패다. 다른 상황에서 틀렸어도 그렇다. 새 판정을 끈 채로 잰 명령은 아무것도 증명하지 않는데, 그것은 틀린 판정으로 세지 않는다. 몇 배인지 말하는 줄마다 그 말이 붙는다.
+    /// </summary>
+    [TestMethod]
+    public void A_command_that_is_wrong_or_proves_nothing_is_never_called_just_fast()
+    {
+        IReadOnlyList<Speed.Difference> wrong = [new("App.Tests.A", "proven", "failed", 1)];
+        var undo = Row("fast", "installed", 10, 9, 12) with { Situation = "undo" };
+        var right = Sample() with { Commands = [Command("main", First), Command("fast", Second)], Times = [Row("main", "installed", 100, 90, 120), Row("fast", "installed", 10, 9, 12), undo] };
+
+        Claims(right, "");
+        Claims(right with { Times = [.. right.Times.Take(2), undo with { Wrong = wrong }] }, ", but not every verdict was right");
+        Claims(right with { Times = [.. right.Times.Take(2), undo with { UnlikeReference = wrong }] }, ", but not every verdict was right");
+        Claims(right with { Notes = [Speed.Judge.ProvesNothing("fast installed") + "why"] }, ", but it proves nothing");
+        // 견주는 앞의 것(main)이 증명하지 않는 것은 새 명령의 흠이 아니다.
+        Claims(right with { Notes = [Speed.Judge.ProvesNothing("main installed") + "why"] }, "");
+
+        static void Claims(Speed.Record record, string but) =>
+            StringAssert.EndsWith(Flat(Speed.Comparison.Within(record)), $" 10.00 fast answers sooner{but}\np10 again installed end 101 [91.0-121] 11.0 [10.0-13.0] 9.18 fast is faster{but}\n");
     }
 
     /// <summary>아무 일도 하지 않는 부름은 리포트를 내지 않는다. 답의 줄은 없고 끝난 때만 있다.</summary>
@@ -231,6 +253,8 @@ public sealed partial class SpeedRecordTests
         var text = Flat(Speed.Text.Of(record));
         StringAssert.Contains(text, "\napp situation until main installed fast installed\np10 start end 6.0 [5.0-7.0] 6.0 [5.0-7.0]\n");
         StringAssert.EndsWith(text, "\napp situation call until main fast main / fast\np10 start installed end 6.0 [5.0-7.0] 6.0 [5.0-7.0] 1.00 cannot tell a difference (the ranges overlap)\n");
+        // 아무 일도 하지 않는 부름이 짧은 것을 명령이 빠르다고 말하지 않는다.
+        StringAssert.EndsWith(Flat(Speed.Text.Of(record with { Times = [Start("main"), Start("fast") with { EndedMilliseconds = [2, 1, 3] }] })), "p10 start installed end 6.0 [5.0-7.0] 2.0 [1.0-3.0] 3.00 fast starts sooner\n");
     }
 
     /// <summary>출발점은 둘(main과 시제품)이고 목표는 둘 중 빠른 쪽에 견준다. 새 명령의 배수가 둘 다 나와야 한다.</summary>
@@ -244,9 +268,9 @@ public sealed partial class SpeedRecordTests
         };
 
         var text = Flat(Speed.Comparison.Within(record));
-        foreach (var line in (string[])["main and proto, measured in turns in this run", "p10 again installed answer 100 [90.0-120] 200 [190-210] 0.50 proto is slower",
-            "main and fast, measured in turns in this run", "p10 again installed answer 100 [90.0-120] 1.0 [1.0-1.0] 100.00 fast is faster",
-            "proto and fast, measured in turns in this run", "p10 again installed answer 200 [190-210] 1.0 [1.0-1.0] 200.00 fast is faster"]) StringAssert.Contains(text, $"\n{line}\n");
+        foreach (var line in (string[])["main and proto, measured in turns in this run", "p10 again installed end 101 [91.0-121] 201 [191-211] 0.50 proto is slower",
+            "main and fast, measured in turns in this run", "p10 again installed end 101 [91.0-121] 2.0 [2.0-2.0] 50.50 fast is faster",
+            "proto and fast, measured in turns in this run", "p10 again installed end 201 [191-211] 2.0 [2.0-2.0] 100.50 fast is faster"]) StringAssert.Contains(text, $"\n{line}\n");
     }
 
     /// <summary>같은 커밋을 두 이름으로 주면 그 차이는 코드가 아니라 이 기계의 흔들림이다.</summary>
@@ -278,7 +302,7 @@ public sealed partial class SpeedRecordTests
         StringAssert.Contains(text, "p10 again installed answer 100 [90.0-120] 1.0 [1.0-1.0] 100.00 the ranges are apart, but these can be two machines\n");
         StringAssert.Contains(text, "\ndotnet test alone, without the command\n");
         StringAssert.Contains(text, "p10 again test end 10.0 [9.0-11.0] 20.0 [19.0-21.0] 0.50 the ranges are apart, but these can be two machines\n");
-        foreach (var claim in (string[])["is faster", "is slower", "ends sooner", "ends later"]) Assert.IsFalse(text.Contains(claim, StringComparison.Ordinal), text);
+        foreach (var claim in (string[])["is faster", "is slower", " sooner", " later"]) Assert.IsFalse(text.Contains(claim, StringComparison.Ordinal), text);
     }
 
     /// <summary>두 커밋을 번갈아 잰 기록이 있으면 그것마다(재는 OS는 둘이다) 말하고, 다른 실행의 것끼리는 견주지 않는다.</summary>
@@ -293,7 +317,7 @@ public sealed partial class SpeedRecordTests
 
         CollectionAssert.AreEqual((string[])["ubuntu.json", "windows.json"], pairs.Select(p => p.Before.Saved.Name).ToArray());
         Assert.AreEqual("ubuntu.json: measured 2026-12-31T00:00:00Z, because: the first baseline\nwrong verdicts: 0\n\nmain and fast, measured in turns in this run\napp situation call until main fast main / fast\n"
-            + "p10 again installed answer 100 [90.0-120] 10.0 [9.0-12.0] 10.00 fast is faster\np10 again installed end 101 [91.0-121] 11.0 [10.0-13.0] 9.18 fast ends sooner\n", Flat(Speed.Comparison.Of(pairs[0].Before, pairs[0].After)));
+            + "p10 again installed answer 100 [90.0-120] 10.0 [9.0-12.0] 10.00 fast answers sooner\np10 again installed end 101 [91.0-121] 11.0 [10.0-13.0] 9.18 fast is faster\n", Flat(Speed.Comparison.Of(pairs[0].Before, pairs[0].After)));
         // 함께 잰 기록이 없고 어느 기록인지도 정해지지 않으면 파일을 대게 한다.
         var unclear = Assert.ThrowsExactly<Speed.UsageException>(() => Speed.Comparison.Pairs([Side("ubuntu.json", both, First), Side("older.json", Sample(), First)], [Side("later.json", Later(both), Second)]));
         Assert.AreEqual($"2 records measured {First}, name one of the files: ubuntu.json, older.json", unclear.Message);
@@ -317,8 +341,10 @@ public sealed partial class SpeedRecordTests
         Assert.IsFalse(text.Contains("not counted", StringComparison.Ordinal), text);
         StringAssert.Contains(Speed.Text.Of(record with { Left = [] }), "\nleft running after p10: not counted\nleft running after plain: not counted\n");
         Assert.IsFalse(Compare(record, Later(record)).Contains("\nplain again", StringComparison.Ordinal));
-        // 시간을 잰 앱이 하나도 없으면 빈 표를 보이지 않는다.
-        Assert.IsFalse(Speed.Text.Of(record with { Times = [unlike] }).Contains("time in ms", StringComparison.Ordinal));
+        // 시간을 잰 앱이 하나도 없으면 빈 표를 보이지 않고, 재지 않았다고 말한다.
+        text = Speed.Text.Of(record with { Commands = [Command("main", First), Command("fast", Second)], Times = [unlike, unlike with { Command = "fast" }] });
+        Assert.IsFalse(text.Contains("time in ms", StringComparison.Ordinal), text);
+        StringAssert.EndsWith(text, "\nmain and fast, measured in turns in this run\nnothing was timed, so there is nothing to compare\n");
     }
 
     /// <summary>파일로 쓰고 읽어도 그대로이고, 틀린 판정이 있으면 보거나 견주어도 1로 끝난다.</summary>
