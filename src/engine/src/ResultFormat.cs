@@ -166,6 +166,11 @@ internal static class ResultFormat
     public const string TurnKey = "Proofmark.Turn";
 
     /// <summary>
+    /// 반증했는지만 묻고 반례는 보이지 않는 실행(CLI의 FreshHost)이 켜는 AppContext 스위치. 켜면 찾은 실패를 줄이지 않고 다시 한 번만 돌린다. 줄이는 데 드는 시간이 검사의 몇 배일 수 있고, 줄이다 만난 다른 값이 틀린 코드에서 끝나지 않을 수 있다.
+    /// </summary>
+    public const string NoShrinkingKey = "Proofmark.NoShrinking";
+
+    /// <summary>
     /// 그 호스트만의 임시 폴더. TEMP(Linux, macOS는 TMPDIR)도 이곳이다. 앱의 정적 상태를 처음으로 되돌릴 때 엔진이 비운다. <see cref="StubVariable"/>이 있을 때만 본다.
     /// </summary>
     public const string StubTemporaryVariable = "PROOFMARK_STUB_TMP";
@@ -371,7 +376,7 @@ internal static class ResultFormat
     /// FileShare.None으로 두 번 열 수 있으면 막지 못한다. 두 번째는 .NET이 flock을 걸지 못해도(ENOTSUP, ENOLCK) 조용히 넘기는 파일 시스템이다. 시험 파일은
     /// <see cref="Temporary"/> 이름이라 읽는 쪽이 열지 않고, 바로 지운다. <paramref name="cached"/>면 폴더마다 한 번만 잰다.
     /// </summary>
-    static bool LocksHold(string folder, bool cached)
+    internal static bool LocksHold(string folder, bool cached)
     {
         if (LockingOff()) return false;
         if (cached && Locking.TryGetValue(folder, out var known)) return known;

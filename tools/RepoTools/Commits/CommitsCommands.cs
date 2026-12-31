@@ -9,8 +9,6 @@ namespace RepoTools.Commits;
 /// </summary>
 internal static class CommitsCommands
 {
-    const char Separator = '\u001e';
-
     public static int Check(Args a)
     {
         a.Only("file");
@@ -30,34 +28,26 @@ internal static class CommitsCommands
         }
 
         // 병합 커밋은 건너뛴다. 메시지는 GitHub가 만들고, 그 안의 커밋들이 이미 이 검사를 통과했다(ADR 0019).
-        var (code, log, _) = Git("log", "--no-merges", "--format=%H%n%B" + Separator);
-        if (code != 0)
+        if (History(Git) is not { } history)
         {
             // git 저장소가 아니거나 아직 커밋이 없으면 볼 이력이 없다.
             Console.WriteLine(Msg.T("commits.noHistory"));
             return 0;
         }
         var evidenceFrom = EvidenceCommits();
-        var count = 0;
         var problemCount = 0;
-        foreach (var entry in log.Split(Separator, StringSplitOptions.RemoveEmptyEntries))
+        foreach (var commit in history)
         {
-            var text = entry.TrimStart('\n');
-            var newline = text.IndexOf('\n');
-            if (newline < 0) continue;
-            var hash = text[..newline];
-            var message = text[(newline + 1)..];
-            count++;
-            List<string> problems = [.. CommitMessage.Lint(message).Problems];
-            if (evidenceFrom.Contains(hash))
-                problems.AddRange(Evidence.Problems(CommitMessage.Clean(message), CommitChange(hash), registry));
+            List<string> problems = [.. CommitMessage.Lint(commit.Message).Problems];
+            if (evidenceFrom.Contains(commit.Hash))
+                problems.AddRange(Evidence.Problems(CommitMessage.Clean(commit.Message), ChangeOf(commit), registry));
             foreach (var p in problems)
             {
-                Console.WriteLine($"✗ {hash[..7]} {p}");
+                Console.WriteLine($"✗ {commit.Hash[..7]} {p}");
                 problemCount++;
             }
         }
-        Console.WriteLine(problemCount == 0 ? Msg.T("commits.ok", ("count", count)) : Msg.T("commits.problems", ("count", problemCount)));
+        Console.WriteLine(problemCount == 0 ? Msg.T("commits.ok", ("count", history.Count)) : Msg.T("commits.problems", ("count", problemCount)));
         return problemCount == 0 ? 0 : 1;
     }
 
@@ -71,13 +61,30 @@ internal static class CommitsCommands
         return [.. Paths(after), first];
     }
 
-    static Evidence.Change CommitChange(string hash)
+    /// <summary>이력의 커밋 하나. 부모는 첫 부모이고, Changed는 그 부모와 다른 파일이다(이름을 바꾼 파일은 앞뒤 이름이 모두 든다).</summary>
+    internal sealed record Commit(string Hash, string? Parent, string Message, List<string> Changed);
+
+    /// <summary>
+    /// 병합이 아닌 커밋을 새것부터 모두 읽는다. git 저장소가 아니거나 커밋이 없으면 null.
+    /// 커밋마다 git을 부르면 이력이 길어지는 만큼 느려진다(커밋 489개에 105~277초). 그래서 바뀐 파일까지 한 번에 읽는다.
+    /// 사용자의 git 설정이 답을 바꾸지 않게, 첫 커밋의 파일을 보이고 이름 바꾸기를 하나로 합치지 않게 한다.
+    /// </summary>
+    internal static List<Commit>? History(Func<string[], (int Code, string Out, string Err)> git)
     {
-        var (_, parents, _) = Git("rev-list", "--parents", "-n", "1", hash);
-        var parent = parents.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Skip(1).FirstOrDefault();
-        var (_, changed, _) = Git("diff-tree", "--no-commit-id", "--name-only", "-r", "--root", hash);
-        return Evidence.Diff(Paths(changed), (path, before) => before ? parent is null ? null : Show(parent + ":" + path) : Show(hash + ":" + path));
+        const char entryStart = '\u001e', messageEnd = '\u001f';
+        var (code, log, _) = git(["-c", "log.showRoot=true", "log", "--no-merges", "--no-renames", "--name-only", "--format=%x1e%H %P%n%B%x1f"]);
+        if (code != 0) return null;
+        return [.. log.Split(entryStart, StringSplitOptions.RemoveEmptyEntries).Select(entry =>
+        {
+            var newline = entry.IndexOf('\n');
+            var end = entry.LastIndexOf(messageEnd);
+            var ids = entry[..newline].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            return new Commit(ids[0], ids.Skip(1).FirstOrDefault(), entry[(newline + 1)..end], Paths(entry[(end + 1)..]));
+        })];
     }
+
+    static Evidence.Change ChangeOf(Commit commit) =>
+        Evidence.Diff(commit.Changed, (path, before) => before ? commit.Parent is null ? null : Show(commit.Parent + ":" + path) : Show(commit.Hash + ":" + path));
 
     static string? Show(string spec)
     {
