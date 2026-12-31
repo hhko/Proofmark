@@ -18,6 +18,9 @@ namespace Proofmark.Cli;
 /// </summary>
 internal sealed class StubImage
 {
+    /// <summary>바꾼 본문이 돌 때마다 <see cref="WrongCode.HasRun"/>에 적는가.</summary>
+    public bool TellsRun { get; init; }
+
     const int StringHeapFlag = 1, GuidHeapFlag = 2, BlobHeapFlag = 4, ExtraDataFlag = 0x40;
     const int TableCount = 45;
     const int SectionHeaderSize = 40;
@@ -109,6 +112,53 @@ internal sealed class StubImage
     /// <summary>원래 본문 앞에 <paramref name="code"/>를 붙인다. 스택에 남기는 것이 없어야 한다.</summary>
     public void Before(MethodDefinitionHandle method, MethodBodyBlock body, byte[] code) =>
         bodies.Add((MetadataTokens.GetRowNumber(method), [.. code, .. body.GetILBytes()!], body.LocalSignature.IsNil ? 0 : MetadataTokens.GetToken(body.LocalSignature), Math.Max(8, body.MaxStack), Regions([], body, code.Length)));
+
+    /// <summary>
+    /// 답을 돌려주는 자리(ret)마다 그 앞에 <paramref name="code"/>를 끼운다. 스택에 있는 답을 받아 같은 형식의 답을 남기는 코드다. ret는 예외 영역 밖에만 있으므로(III.3.57) 끼운 것도 밖이다.
+    /// 짧은 갈림은 거리가 늘어 넘칠 수 있어 모두 긴 것으로 바꾼다. 꼬리 부름(tail.) 바로 뒤의 ret에는 아무것도 끼울 수 없으므로(III.2.4) 그 부름 앞에 <paramref name="unseen"/>을 둔다.
+    /// </summary>
+    public void BeforeReturns(MethodDefinitionHandle method, MethodBodyBlock body, byte[] code, byte[] unseen)
+    {
+        var il = body.GetILBytes()!;
+        var moved = new int[il.Length + 1];
+        List<byte> written = [with(il.Length * 2)];
+        List<(int At, int From, int To)> jumps = [];
+        var bare = -1;
+        for (var at = 0; at < il.Length;)
+        {
+            var start = at;
+            moved[start] = written.Count;
+            var operation = il[at++] is 0xFE ? 0xFE00 | il[at++] : il[at - 1];
+            var end = at + (operation == 0x45 ? 4 + 4 * BitConverter.ToInt32(il, at) : DiskProbe.OperandSize(operation));
+            if (operation == 0xFE14) // tail.
+            {
+                written.AddRange(unseen);
+                bare = end + 5;
+            }
+            else if (operation == 0x2A && start != bare) written.AddRange(code);
+
+            if (operation is (>= 0x2B and <= 0x37) or 0xDE)
+            {
+                written.Add((byte)(operation == 0xDE ? 0xDD : operation + 0x0D));
+                jumps.Add((written.Count, written.Count + 4, end + (sbyte)il[at]));
+                written.AddRange([0, 0, 0, 0]);
+            }
+            else
+            {
+                written.AddRange(il.AsSpan(start, end - start));
+                if (operation is (>= 0x38 and <= 0x44) or 0xDD) jumps.Add((written.Count - 4, written.Count, end + BitConverter.ToInt32(il, at)));
+                else if (operation == 0x45) // switch
+                    for (var place = at + 4; place < end; place += 4) jumps.Add((written.Count - (end - place), written.Count, end + BitConverter.ToInt32(il, place)));
+            }
+
+            at = end;
+        }
+
+        moved[il.Length] = written.Count;
+        byte[] done = [.. written];
+        foreach (var (at, from, to) in jumps) BinaryPrimitives.WriteInt32LittleEndian(done.AsSpan(at), moved[to] - from);
+        bodies.Add((MetadataTokens.GetRowNumber(method), done, body.LocalSignature.IsNil ? 0 : MetadataTokens.GetToken(body.LocalSignature), Math.Max(8, body.MaxStack + 2), Regions([], body, at => moved[at])));
+    }
 
     /// <summary>
     /// 답만 바꿀 때 쓸 것(<see cref="ResultFormat.WaySwapped"/>). Self는 이 메서드 자신을 부를 토큰, Later는 답이 작업이라 끝난 뒤에 바꾸는가, Saves는 되돌릴 ref 인자(번호, 형식의 토큰, 서명), Await는 자신이
@@ -247,6 +297,12 @@ internal sealed class StubImage
         }
 
         code.Label("stub");
+        if (TellsRun)
+        {
+            code.Op(0x17); // ldc.i4.1
+            code.Token(0x80, MemberRef(ToolTypeRef(typeof(WrongCode)), nameof(WrongCode.HasRun), [0x06, 0x02])); // stsfld
+        }
+
         code.Op(stub);
         code.Label("original");
         var by = code.Count;
@@ -389,7 +445,10 @@ internal sealed class StubImage
     }
 
     /// <summary>예외 영역의 표(II.25.4.6). 앞에 붙인 <paramref name="own"/>과, <paramref name="by"/>만큼 밀린 원래 것이다.</summary>
-    byte[] Regions(List<(int From, int Length, int Handler, int HandlerLength)> own, MethodBodyBlock body, int by)
+    byte[] Regions(List<(int From, int Length, int Handler, int HandlerLength)> own, MethodBodyBlock body, int by) => Regions(own, body, at => at + by);
+
+    /// <summary><paramref name="moved"/>는 원래 자리가 옮겨 간 자리다.</summary>
+    byte[] Regions(List<(int From, int Length, int Handler, int HandlerLength)> own, MethodBodyBlock body, Func<int, int> moved)
     {
         if (body.ExceptionRegions.Length + own.Count == 0) return [];
         var regions = new BlobBuilder();
@@ -399,11 +458,11 @@ internal sealed class StubImage
         foreach (var r in body.ExceptionRegions)
         {
             regions.WriteInt32((int)r.Kind);
-            regions.WriteInt32(r.TryOffset + by);
-            regions.WriteInt32(r.TryLength);
-            regions.WriteInt32(r.HandlerOffset + by);
-            regions.WriteInt32(r.HandlerLength);
-            regions.WriteInt32(r.Kind == ExceptionRegionKind.Filter ? r.FilterOffset + by : r.Kind == ExceptionRegionKind.Catch ? MetadataTokens.GetToken(r.CatchType) : 0);
+            regions.WriteInt32(moved(r.TryOffset));
+            regions.WriteInt32(moved(r.TryOffset + r.TryLength) - moved(r.TryOffset));
+            regions.WriteInt32(moved(r.HandlerOffset));
+            regions.WriteInt32(moved(r.HandlerOffset + r.HandlerLength) - moved(r.HandlerOffset));
+            regions.WriteInt32(r.Kind == ExceptionRegionKind.Filter ? moved(r.FilterOffset) : r.Kind == ExceptionRegionKind.Catch ? MetadataTokens.GetToken(r.CatchType) : 0);
         }
 
         return regions.ToArray();
@@ -419,6 +478,9 @@ internal sealed class StubImage
     /// 런타임의 핵심 어셈블리(System.Private.CoreLib)에 있는 형식의 참조. 요청한 버전보다 높은 런타임은 늘 받아들이므로 버전은 .NET Core의 처음 것이다.
     /// </summary>
     public int CoreTypeRef(string space, string name) => FrameworkTypeRef("System.Private.CoreLib", space, name);
+
+    /// <summary>이 CLI에 있는 공개 형식의 참조. 고친 제품을 부르는 프로세스는 이 CLI가 진입점이라 늘 찾는다.</summary>
+    public int ToolTypeRef(Type type) => Row(1, [Code("RS", Row(35, [0, 0, 0, 0, 0, 0, String(type.Assembly.GetName().Name!), 0, 0])), String(type.Name), String(type.Namespace!)]);
 
     public int FrameworkTypeRef(string library, string space, string name)
     {

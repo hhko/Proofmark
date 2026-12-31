@@ -125,6 +125,8 @@ internal static class Closed
             _ when space.StartsWith("TUnit.Assertions", StringComparison.Ordinal) && Clocks.Any(name => called.StartsWith(name, StringComparison.Ordinal)) => PropertyReach.Timed,
             ("System.Diagnostics", "Stopwatch" or "Activity" or "ActivitySource", _) => PropertyReach.Timed,
             ("System", "DateTime" or "DateTimeOffset", "get_Now" or "get_UtcNow" or "get_Today") => PropertyReach.Timed,
+            // 가짜 시계의 기반 클래스를 만드는 것뿐이다.
+            ("System", "TimeProvider", ".ctor") => PropertyReach.None,
             ("System", "TimeProvider" or "GC" or "WeakReference" or "WeakReference`1" or "Progress`1", _) => PropertyReach.Timed,
             ("System", "Environment", "get_TickCount" or "get_TickCount64" or "get_CurrentManagedThreadId" or "get_CpuUsage") => PropertyReach.Timed,
             // 쓴 CPU 시간과 메모리
@@ -182,6 +184,10 @@ internal static class Closed
             _ => Definitions.TakesTime(member, counts: Waits.Any(word => called.Contains(word, StringComparison.Ordinal))),
         };
     }
+
+    /// <summary>때가 되면 저절로 취소되는 토큰을 만드는 .NET의 멤버인가. 부르는 쪽이 취소해야 취소되는 것은 아니다.</summary>
+    public static bool CancelsLater(MetadataReader reader, MemberReference member) =>
+        Of(reader, (TypeReferenceHandle)member.Parent) is ("System.Threading", "CancellationTokenSource", _, _) && (reader.StringComparer.Equals(member.Name, "CancelAfter") || (reader.StringComparer.Equals(member.Name, ".ctor") && Definitions.TakesTime(member, counts: true)));
 
     /// <summary>이 말이 이름에 든 메서드가 받는 수는 기다리는 시간이다.</summary>
     static readonly string[] Waits = ["Wait", "TryEnter", "Join", "Sleep", "Delay", "Spin", "Change", "CancelAfter", "Acquire", "Timeout", "Poll", "Select", "After", "Within", "Retry", "Eventually"];

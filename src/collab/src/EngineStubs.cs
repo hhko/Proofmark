@@ -47,20 +47,35 @@ internal static class EngineStubs
 
     /// <summary>제품 어셈블리 <paramref name="product"/>(PE 바이트)에서 stub 묶음을 만든다. 같은 바이트면 늘 같은 이름, 같은 순서, 같은 바이트다.</summary>
     /// <param name="definitions">제품이 쓰는 다른 어셈블리의 정의. 없으면 .NET의 것만 안다.</param>
-    public static IReadOnlyList<EngineStub> Of(IReadOnlyList<byte[]> product, Definitions? definitions = null)
+    /// <param name="tellsRun">틀린 본문이 돌 때마다 <see cref="WrongCode.HasRun"/>에 적게 한다. 이 CLI가 띄운 프로세스에서만 돌 수 있다.</param>
+    public static IReadOnlyList<EngineStub> Of(IReadOnlyList<byte[]> product, Definitions? definitions = null, bool tellsRun = false)
     {
         ArgumentNullException.ThrowIfNull(product);
         var (makeable, parents) = (Makeable(product), Parents(product));
         definitions ??= new(Definitions.Shared);
-        List<(StubbedAssembly Default, StubbedAssembly Negative, bool Changed, bool Signed)> made = [.. product.Select(image => Make(image, makeable, parents, definitions))];
+        List<(StubbedAssembly Default, StubbedAssembly Negative, bool Changed, bool Signed)> made = [.. product.Select(image => Make(image, makeable, parents, definitions, tellsRun))];
         List<EngineStub> stubs = [];
         if (made.Any(m => m.Changed)) stubs.Add(new(Default, [.. made.Select(m => m.Default)]));
         if (made.Any(m => m.Signed)) stubs.Add(new(Negative, [.. made.Select(m => m.Negative)]));
         return stubs;
     }
 
+    /// <summary>어셈블리마다 틀리게 할 메서드.</summary>
+    internal static IReadOnlyList<IReadOnlyList<MethodDefinitionHandle>> WrittenIn(IReadOnlyList<byte[]> product, Definitions? definitions = null)
+    {
+        var (makeable, parents) = (Makeable(product), Parents(product));
+        return
+        [
+            .. product.Select(image =>
+            {
+                using var pe = new PEReader(new MemoryStream(image, writable: false));
+                return (MethodDefinitionHandle[])[.. Written(pe.GetMetadataReader(), makeable, parents, definitions ?? new(Definitions.Shared)).Select(static w => w.Method)];
+            }),
+        ];
+    }
+
     /// <summary>어셈블리 하나의 두 stub과, 바꾼 본문이 있는지, 두 stub이 다른지.</summary>
-    static (StubbedAssembly Default, StubbedAssembly Negative, bool Changed, bool Signed) Make(byte[] image, HashSet<string> makeable, Dictionary<string, List<string>> parents, Definitions definitions)
+    static (StubbedAssembly Default, StubbedAssembly Negative, bool Changed, bool Signed) Make(byte[] image, HashSet<string> makeable, Dictionary<string, List<string>> parents, Definitions definitions, bool tellsRun)
     {
         using var pe = new PEReader(new MemoryStream(image, writable: false));
         var reader = pe.GetMetadataReader();
@@ -69,7 +84,7 @@ internal static class EngineStubs
         var signed = false;
         StubbedAssembly Stub(bool negative)
         {
-            var stub = new StubImage(image, pe);
+            var stub = new StubImage(image, pe) { TellsRun = tellsRun };
             foreach (var (method, tellsEnd) in written) signed |= new StubBody(reader, stub, method, negative, makeable, definitions) { Pe = pe, TellsEnd = tellsEnd }.Write();
             return new(name, stub.Build());
         }
@@ -422,6 +437,9 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
     /// <summary>형식의 이름(<see cref="EngineStubs.NameOf"/>). 이름 있는 형식이 아니면 빈 문자열이다.</summary>
     internal static string NameOf(MetadataReader reader, byte[] type) =>
         type[0] is Class or ValueType or GenericInstance ? EngineStubs.NameOf(reader, Named(type.AsSpan(type[0] == GenericInstance ? 2 : 1))) : "";
+
+    /// <summary>형식 인자가 하나인 제네릭 형식의 그 인자.</summary>
+    internal static byte[] OnlyArgument(byte[] type) => type[(ArgumentsAt(type) + 1)..];
 
     static byte[] Variables(byte kind, int count) => [.. Compressed(count), .. Enumerable.Range(0, count).SelectMany(i => (byte[])[kind, .. Compressed(i)])];
 

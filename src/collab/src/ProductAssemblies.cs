@@ -16,8 +16,9 @@ internal static class ProductAssemblies
     static readonly string[] Frameworks =
         ["Proofmark", "MSTest.TestFramework", "Microsoft.VisualStudio.TestPlatform.TestFramework", "nunit.framework", "xunit.", "TUnit.", "TUnit", "Microsoft.Testing.Platform"];
 
-    /// <summary>제품의 파일 이름과, 제품에서 뺀 프로젝트마다 까닭. 둘 다 서수 순이다. 까닭은 제품이 하나도 없을 때 알린다.</summary>
+    /// <summary>제품의 파일 이름과, 제품에서 뺀 프로젝트마다 까닭. 둘 다 서수 순이다.</summary>
     /// <param name="tools">테스트 도구의 파일(<see cref="TestTools"/>). 뺀 것으로 알리지 않는다.</param>
+    /// <exception cref="IOException">있는 파일을 읽지 못했다. 빼고 물으면 그 프로젝트의 코드를 틀리게 하지 않은 답이 나온다.</exception>
     public static (IReadOnlyList<string> Files, IReadOnlyList<string> Others) Of(TestApp app, IReadOnlySet<string> tools)
     {
         List<string> products = [], others = [];
@@ -33,6 +34,7 @@ internal static class ProductAssemblies
     /// <summary>사용자의 프로젝트지만 틀리게 하지 않는 까닭. 제품이면 null이다.</summary>
     static string? Unfit(string file)
     {
+        if (!File.Exists(file)) return "is not next to the test project";
         try
         {
             using var pe = new PEReader(File.OpenRead(file));
@@ -42,9 +44,9 @@ internal static class ProductAssemblies
             if (!reader.IsAssembly) return "is not an assembly";
             return IsTestTool(reader.GetString(reader.GetAssemblyDefinition().Name)) || reader.AssemblyReferences.Any(r => IsTestTool(reader.GetString(reader.GetAssemblyReference(r).Name))) ? "uses a test framework or Proofmark" : null;
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or BadImageFormatException)
+        catch (BadImageFormatException)
         {
-            return "cannot be read";
+            return "is not an assembly";
         }
     }
 

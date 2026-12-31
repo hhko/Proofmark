@@ -18,7 +18,7 @@ namespace Proofmark.Cli;
 /// </list>
 /// 읽지 못한 것은 계획에 넣지 않는다. 엔진은 계획에 없는 property를 가장 조심스럽게 다룬다.
 /// </summary>
-internal sealed class ClosedCode : IDisposable
+internal sealed partial class ClosedCode : IDisposable
 {
     /// <summary>어셈블리 하나. Name은 확장자를 뺀 파일 이름이다.</summary>
     sealed class Code(string name, PEReader pe)
@@ -169,7 +169,7 @@ internal sealed class ClosedCode : IDisposable
         var reach = (framed is null ? PropertyReach.Direct : PropertyReach.None)
             // 닫히지 않은 것은 어디에 닿는지 다 알지 못하므로 늘 실행마다 달라질 수 있고, 이웃과 함께 쓰는 것이 있을 수 있다.
             | (open is null ? PropertyReach.Closed | KindsOf(roots) : PropertyReach.Varies | PropertyReach.Shares | TimesOf(roots));
-        string?[] reasons = [open, framed, reach.HasFlag(PropertyReach.Timed) ? TimeIn(roots, open is null) : null];
+        string?[] reasons = [open, framed, reach.HasFlag(PropertyReach.Timed) ? TimeIn(roots, open is null) : null, OrderIn(roots)];
         return (reach, reasons.OfType<string>().ToList() is { Count: > 0 } why ? string.Join("; ", why) : null);
     }
 
@@ -189,7 +189,7 @@ internal sealed class ClosedCode : IDisposable
 
     /// <summary>제 한도를 둘 수 있는가. 모듈 초기화는 앱이 뜰 때 한 번 돌 뿐이고 사례가 기다리는 시간을 정하지 않으므로 거기서부터는 보지 않는다.</summary>
     static PropertyReach LimitsOf(Node[] roots, Func<Node, PropertyReach> kinds, Func<Node, List<Node>> next) =>
-        Reached(roots, node => node.Handle == (EntityHandle)MetadataTokens.TypeDefinitionHandle(1) ? [] : next(node)).Any(node => kinds(node).HasFlag(PropertyReach.Limits)) ? PropertyReach.Limits : PropertyReach.None;
+        Reached(roots, node => IsModule(node) ? [] : next(node)).Any(node => kinds(node).HasFlag(PropertyReach.Limits)) ? PropertyReach.Limits : PropertyReach.None;
 
     /// <summary>
     /// 닫히지 않은 property의 테스트 쪽 코드가 시간을 알 수 있는가, 제 한도를 둘 수 있는가: .NET의 시계나 스레드나 네이티브를 쓰거나, 패키지에 시간의 길이나 시각을 넘기거나 받는다. 제품과 패키지의 본문은 보지 않는다. 드라이버가 안에서
@@ -204,8 +204,8 @@ internal sealed class ClosedCode : IDisposable
         PropertyReach Kinds(Node node) => IsOwn(node.Code) ? InOwn(node).Times : PropertyReach.None;
     }
 
-    /// <summary>테스트 쪽의 코드가 시간이나 순서를 볼 수 있는 자리 하나. 제품 안의 것은 테스트에 보이지 않는다.</summary>
-    string TimeIn(Node[] roots, bool isClosed)
+    /// <summary>테스트 쪽의 코드가 시간이나 순서를 볼 수 있는 자리 하나. 제품 안의 것은 테스트에 보이지 않는다. 네이티브 메서드는 볼 자리가 없고, 닫히지 않은 까닭이 이미 그 이름을 말한다.</summary>
+    string? TimeIn(Node[] roots, bool isClosed)
     {
         const string Sees = "can see time or order";
         foreach (var node in Reached(roots, at => isClosed ? seen[at].Next : IsOwn(at.Code) ? InOwn(at).Next : []).Where(at => isClosed ? !products.Contains(at.Code.Name) : IsOwn(at.Code)))
@@ -218,10 +218,10 @@ internal sealed class ClosedCode : IDisposable
             }
 
             foreach (var (_, token) in Tokens(node))
-                if (VariesAt(node.Code, token, hashes: false, isClosed ? Scan.Reachable : Scan.Own).HasFlag(PropertyReach.Timed)) return $"{Sees}: it uses {MemberOf(reader, token)} in {PlaceOf(reader, (MethodDefinitionHandle)node.Handle)}";
+                if (!IsOfIterator(node, token) && VariesAt(node.Code, token, hashes: false, isClosed ? Scan.Reachable : Scan.Own).HasFlag(PropertyReach.Timed)) return $"{Sees}: it uses {MemberOf(reader, token)} in {PlaceOf(reader, (MethodDefinitionHandle)node.Handle)}";
         }
 
-        return Sees;
+        return isClosed ? Sees : null;
     }
 
     /// <summary>다른 어셈블리의 멤버를 가리키는 토큰의 이름.</summary>
@@ -230,7 +230,11 @@ internal sealed class ClosedCode : IDisposable
         var handle = MetadataTokens.EntityHandle(token);
         if (handle.Kind == HandleKind.MethodSpecification) handle = reader.GetMethodSpecification((MethodSpecificationHandle)handle).Method;
         var member = reader.GetMemberReference((MemberReferenceHandle)handle);
-        return (ParentOf(reader, member) is { Kind: HandleKind.TypeReference } parent ? Closed.NameOf(reader, (TypeReferenceHandle)parent) + "." : "") + reader.GetString(member.Name);
+        var (type, name) = (ParentOf(reader, member) is { Kind: HandleKind.TypeReference } parent ? Closed.NameOf(reader, (TypeReferenceHandle)parent) : "", reader.GetString(member.Name));
+        if (name == ".ctor") return "new " + type;
+        // 속성과 이벤트는 쓴 대로 적는다.
+        foreach (var part in (ReadOnlySpan<string>)["get_", "set_", "add_", "remove_"]) if (name.StartsWith(part, StringComparison.Ordinal)) name = name[part.Length..];
+        return type.Length == 0 ? name : type + "." + name;
     }
 
     /// <summary>
@@ -284,14 +288,16 @@ internal sealed class ClosedCode : IDisposable
     bool IsOwn(Code code) => own.Contains(code.Name) && !products.Contains(code.Name);
 
     /// <summary>
-    /// 한 property의 본문과 거기서 부르는 테스트 코드가 곧장 부르는 제품 메서드. 정적 생성자와 픽스처만 부르는 것, 패키지만 부르는 것(모델 설정, 마이그레이션)은 없다. 가상 메서드는 이름이 같은 것을
+    /// 한 property를 부르면 도는 테스트 코드(본문, 필드의 초기화, 거기서 부르는 것)가 곧장 부르는 제품 메서드. 픽스처만 부르는 것과 패키지만 부르는 것은 없다. 가상 메서드는 이름이 같은 것을
     /// 모두 넣는다: 어느 것이 불릴지 여기서 알 수 없다.
     /// </summary>
     Dictionary<string, IReadOnlyList<int>> CallsOf(Node root)
     {
         Dictionary<string, HashSet<int>> rows = [with(StringComparer.OrdinalIgnoreCase)];
         HashSet<string> names = [with(StringComparer.Ordinal)];
-        HashSet<Node> met = [root];
+        // 테스트 클래스의 인스턴스도 이 property를 부를 때 만든다.
+        var home = root.Code.Reader.GetMethodDefinition((MethodDefinitionHandle)root.Handle).GetDeclaringType();
+        HashSet<Node> met = [root, new(root.Code, home), .. root.Code.Reader.GetTypeDefinition(home).GetMethods().Where(m => root.Code.Reader.StringComparer.Equals(root.Code.Reader.GetMethodDefinition(m).Name, ".ctor")).Select(m => new Node(root.Code, m))];
         Stack<Node> left = new(met);
         while (left.TryPop(out var node))
         {
@@ -299,9 +305,9 @@ internal sealed class ClosedCode : IDisposable
             if (node.Handle.Kind == HandleKind.TypeDefinition)
             {
                 if (!IsOwn(node.Code)) continue;
-                // 상태 기계만 따라간다. 람다의 형식에는 정적 생성자의 람다도 들어 있다.
+                // 그 형식을 쓰면 저절로 도는 것: 상태 기계와 정적 생성자. 람다의 형식에는 부르지 않는 다른 람다도 들어 있다.
                 foreach (var step in reader.GetTypeDefinition((TypeDefinitionHandle)node.Handle).GetMethods())
-                    if (reader.StringComparer.Equals(reader.GetMethodDefinition(step).Name, "MoveNext") && met.Add(new(node.Code, step))) left.Push(new(node.Code, step));
+                    if (reader.GetString(reader.GetMethodDefinition(step).Name) is "MoveNext" or ".cctor" && met.Add(new(node.Code, step))) left.Push(new(node.Code, step));
             }
             else if (IsOwn(node.Code))
             {
@@ -457,7 +463,9 @@ internal sealed class ClosedCode : IDisposable
         var fixtures = code.Fixtures ??= FixturesOf(code);
         if (fixtures.TryGetValue(test, out var mark)) return $"has [{mark}], so the test framework does more than call it";
         if (heirs.TryGetValue(new(code, handle), out var some)) return $"is in a class that {SourceName(some[0].Code.Reader, (TypeDefinitionHandle)some[0].Handle)} inherits, so the test framework calls it there too";
-        if ((reader.GetTypeDefinition(handle).Attributes & TypeAttributes.Abstract) != 0) return "is in an abstract class";
+        // 정적 클래스에는 abstract와 sealed가 함께 붙는다. 만들 인스턴스가 없을 뿐 부를 수 있다.
+        var isStatic = (reader.GetTypeDefinition(handle).Attributes & (TypeAttributes.Abstract | TypeAttributes.Sealed)) == (TypeAttributes.Abstract | TypeAttributes.Sealed);
+        if (!isStatic && (reader.GetTypeDefinition(handle).Attributes & TypeAttributes.Abstract) != 0) return "is in an abstract class";
         var method = reader.GetMethodDefinition(test);
         // 재정의한 메서드에는 기반 메서드의 특성도 걸린다.
         if ((method.Attributes & (MethodAttributes.Virtual | MethodAttributes.NewSlot)) == MethodAttributes.Virtual) return "overrides a method of its base class";
@@ -476,7 +484,7 @@ internal sealed class ClosedCode : IDisposable
             else return $"is in {name}, which inherits a class of another assembly";
         }
 
-        return reader.GetTypeDefinition(handle).GetMethods().Any(m => reader.GetMethodDefinition(m) is var made && reader.StringComparer.Equals(made.Name, ".ctor") && made.DecodeSignature(IdTypes.Instance, null).ParameterTypes.Length == 0)
+        return isStatic || reader.GetTypeDefinition(handle).GetMethods().Any(m => reader.GetMethodDefinition(m) is var made && reader.StringComparer.Equals(made.Name, ".ctor") && made.DecodeSignature(IdTypes.Instance, null).ParameterTypes.Length == 0)
             ? null : $"is in {SourceName(reader, handle)}, which has no constructor without parameters";
     }
 
@@ -550,10 +558,13 @@ internal sealed class ClosedCode : IDisposable
         }
     }
 
-    bool IsTool(MetadataReader reader, EntityHandle type)
+    bool IsTool(MetadataReader reader, EntityHandle type) => PackageOf(reader, type) is not (null or "Proofmark") and var name && tools.Contains(name);
+
+    /// <summary>형식이 있다고 적힌 어셈블리의 이름. 이 어셈블리의 것이면 없다.</summary>
+    static string? PackageOf(MetadataReader reader, EntityHandle type)
     {
         while (type.Kind == HandleKind.TypeReference) type = reader.GetTypeReference((TypeReferenceHandle)type).ResolutionScope;
-        return type.Kind == HandleKind.AssemblyReference && reader.GetString(reader.GetAssemblyReference((AssemblyReferenceHandle)type).Name) is not "Proofmark" and var name && tools.Contains(name);
+        return type.Kind == HandleKind.AssemblyReference ? reader.GetString(reader.GetAssemblyReference((AssemblyReferenceHandle)type).Name) : null;
     }
 
     /// <summary>기반 형식이 우리가 보는 어셈블리의 것이면 그것.</summary>
@@ -683,7 +694,7 @@ internal sealed class ClosedCode : IDisposable
             {
                 var token = BitConverter.ToInt32(il, at);
                 if (Follow(code, token, next, scan) is { } wrong && scan == Scan.Reachable) return wrong + Here();
-                kinds |= VariesAt(code, token, hashes, scan);
+                if (!IsOfIterator(node, token)) kinds |= VariesAt(code, token, hashes, scan);
                 // ldsfld, ldsflda, stsfld
                 if (operation is 0x7E or 0x7F or 0x80 && scan == Scan.Reachable && !IsOwnStart(token) && IsShared(code, token)) kinds |= PropertyReach.Shares;
             }
@@ -858,6 +869,18 @@ internal sealed class ClosedCode : IDisposable
         }
 
         return kindsAt[(code, token, hashes, scan)] = kind;
+    }
+
+    /// <summary>
+    /// 이터레이터를 만든 스레드가 지금의 스레드인지 묻는, 컴파일러가 넣은 부름인가. 사용자가 스레드를 보는 것이 아니다. 사용자의 코드는 MoveNext에만 있다.
+    /// </summary>
+    static bool IsOfIterator(Node node, int token)
+    {
+        var reader = node.Code.Reader;
+        var method = reader.GetMethodDefinition((MethodDefinitionHandle)node.Handle);
+        return MetadataTokens.EntityHandle(token) is { Kind: HandleKind.MemberReference } member && reader.StringComparer.Equals(reader.GetMemberReference((MemberReferenceHandle)member).Name, "get_CurrentManagedThreadId")
+            && !reader.StringComparer.Equals(method.Name, "MoveNext")
+            && reader.GetTypeDefinition(method.GetDeclaringType()).GetFields().Any(field => reader.StringComparer.Equals(reader.GetFieldDefinition(field).Name, "<>l__initialThreadId"));
     }
 
     /// <summary>바뀔 수 있는 정적 필드인가. .NET이 내놓은 정적 필드는 모두 읽기 전용이다.</summary>

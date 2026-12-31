@@ -4,6 +4,7 @@ namespace Proofmark.Cli;
 /// 이번 세션에서 통과한 property를 틀린 코드로 물어본다(#226). 앱마다 제품과 도구를 가리고, 계산만 하는 property를 골라(<see cref="ClosedCode"/>) 새 프로세스에서 부른다(<see cref="FreshRuns"/>).
 /// <list type="bullet">
 /// <item>묻지 않은 것도 까닭과 함께 답에 넣는다. 답이 없는 것과 이 판이 다루지 않는 것은 사용자가 할 일이 다르다(Q666).</item>
+/// <item>틀린 코드로 부른 앱마다 어느 프로젝트를 틀리게 했고 어느 것을 그대로 두었는지 표준 오류에 한 줄로 알린다. 그대로 둔 프로젝트를 부르는 property는 이웃이 부른 다른 제품의 거부로 증명될 수 있다.</item>
 /// <item>앱 하나를 틀린 코드로 돌리지 못하면 까닭을 표준 오류에 알리고 그 앱의 답을 비운다. 원래 코드의 결과와 다른 앱의 답은 멀쩡하므로 리포트는 그대로 쓴다. 답이 없는 property는 증명되지 않는다.</item>
 /// </list>
 /// </summary>
@@ -24,7 +25,7 @@ internal static class JudgedBuilds
             found.UnionWith(here);
             try
             {
-                judged.AddRange(Of(app, here, took, stop));
+                judged.AddRange(Of(app, here, evidence, took, stderr, stop));
             }
             catch (Exception error) when (error is FreshRunException or IOException or UnauthorizedAccessException)
             {
@@ -36,7 +37,7 @@ internal static class JudgedBuilds
         return [.. judged, .. LeftOut(passed.Except(found), "is in an assembly that is not next to a test project of this run")];
     }
 
-    static List<JudgedBuild> Of(TestApp app, IReadOnlySet<(Guid Build, string Id)> passed, TimeSpan took, CancellationToken stop)
+    static List<JudgedBuild> Of(TestApp app, IReadOnlySet<(Guid Build, string Id)> passed, Evidence evidence, TimeSpan took, TextWriter stderr, CancellationToken stop)
     {
         HashSet<string> tools;
         try
@@ -52,8 +53,11 @@ internal static class JudgedBuilds
         var (products, others) = ProductAssemblies.Of(app, tools);
         List<PlannedProperty> planned = [.. ClosedCode.Of(app.Folder, tools, app.Projects.Where(file => !tools.Contains(file)), products, loaded: []).Properties.Where(p => p.Id is { } id && passed.Contains((p.Build, id)))];
         List<PlannedProperty> chosen = [.. planned.Where(p => p.LeftOut is null)];
-        var answers = (products.Count > 0 ? FreshRuns.Judge(new(app.Folder, app.Name, products, chosen, took), Path.GetTempPath(), stop)
+        Dictionary<string, ulong> seeds = [with(StringComparer.Ordinal)];
+        foreach (var property in chosen) if (evidence.SeedIn(property.Build, property.Id!) is { } seed) seeds[property.Id!] = seed;
+        var answers = (products.Count > 0 ? FreshRuns.Judge(new(app.Folder, app.Name, products, chosen, took) { Seeds = seeds }, Path.GetTempPath(), stop)
             : chosen.Select(p => new FreshVerdict(p.Id!, Unasked.NoWrongCode, others.Count > 0 ? string.Join("; ", others) : "the test project references no other project", []))).ToDictionary(v => v.Id, StringComparer.Ordinal);
+        if (products.Count > 0 && chosen.Count > 0) stderr.Write($"proofmark: {app.Name} ran on wrong code in {string.Join(", ", products)}.{(others.Count > 0 ? $" Left as they are: {string.Join("; ", others)}." : "")}\n");
         return
         [
             .. planned.GroupBy(p => p.Build).Select(group => new JudgedBuild(group.Key, [.. group.Select(p => p.LeftOut is { } why ? LeftOut(p.Id!, why) : answers[p.Id!])])),

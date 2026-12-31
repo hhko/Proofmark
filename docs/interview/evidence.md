@@ -3127,7 +3127,7 @@
 - 참고한 결정: [Q555](#q555)
 - 이 결정을 참고한 것: [Q624](#q624)
 - 이슈와 PR: [#308](https://github.com/hhko/Proofmark/issues/308), [#279](https://github.com/hhko/Proofmark/issues/279)
-- 인용한 파일: [`src/collab/tests/Proofmark.Cli.Tests/ClosedCodeOrderTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ClosedCodeOrderTests.cs)
+- 인용한 파일: [`src/collab/src/ClosedCode.Order.cs`](../../src/collab/src/ClosedCode.Order.cs), [`src/collab/tests/Proofmark.Cli.Tests/ClosedCodeOrderTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ClosedCodeOrderTests.cs)
 
 [색인으로](README.md)
 
@@ -4263,6 +4263,6 @@
 
 - 참고한 결정: [Q669](#q669), [Q670](#q670)
 - 이슈와 PR: [#350](https://github.com/hhko/Proofmark/issues/350), [#345](https://github.com/hhko/Proofmark/issues/345), [#268](https://github.com/hhko/Proofmark/issues/268)
-- 인용한 파일: [`src/collab/src/FreshRuns.cs`](../../src/collab/src/FreshRuns.cs), [`src/collab/src/PlannedProperty.cs`](../../src/collab/src/PlannedProperty.cs), [`src/collab/tests/Proofmark.Cli.Tests/ClosedCodeOrderTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ClosedCodeOrderTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/ClosedCodeReachTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ClosedCodeReachTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/FreshRunVerdictTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/FreshRunVerdictTests.cs)
+- 인용한 파일: [`src/collab/src/ClosedCode.Order.cs`](../../src/collab/src/ClosedCode.Order.cs), [`src/collab/src/FreshRuns.cs`](../../src/collab/src/FreshRuns.cs), [`src/collab/src/PlannedProperty.cs`](../../src/collab/src/PlannedProperty.cs), [`src/collab/tests/Proofmark.Cli.Tests/ClosedCodeOrderTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ClosedCodeOrderTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/ClosedCodeReachTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ClosedCodeReachTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/FreshRunVerdictTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/FreshRunVerdictTests.cs)
 
 [색인으로](README.md)

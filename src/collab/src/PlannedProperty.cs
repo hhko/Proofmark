@@ -38,7 +38,7 @@ internal sealed record PlannedProperty(string? Id, string Assembly, int Token, P
 
     /// <summary>
     /// 틀린 코드로 돌리지 않는 까닭. null이면 고른 것이다: 계산만 하고(<see cref="PropertyReach.Closed"/>), 그 메서드만 불러도 되고(<see cref="PropertyReach.Direct"/>), 시간과 순서를 볼 수 없다(<see cref="PropertyReach.Timed"/>가 아님, Q674).
-    /// 사용자에게 보이는 글이고 동사로 시작한다. 까닭이 여럿이면 모두 있다: 하나를 고친 뒤에야 다음 것을 알게 되지 않는다.
+    /// 사용자에게 보이는 글이고 동사로 시작한다. 갈래(닿는 것, 메서드만 부를 수 없는 모양, 시간, 차례)마다 처음 찾은 것을 하나씩 준다.
     /// </summary>
     public string? LeftOut { get; init; }
 }
