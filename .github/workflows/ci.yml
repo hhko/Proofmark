@@ -178,7 +178,7 @@ jobs:
           if-no-files-found: ignore
 
   # 틀린 코드로 판정하는 테스트. 프로세스를 수천 개 띄워 CLI 테스트의 절반 가까운 시간을 쓰므로 다른 기계에서 나란히 돌립니다.
-  # 한 작업에 두면 Windows에서 16분이 걸려 단계의 제한(17분)에 닿았습니다. 필수 검사인 determinism이 이 작업의 결과를 함께 봅니다.
+  # 한 작업에 두면 Windows와 macOS에서 단계의 제한(17분)을 넘었습니다. 필수 검사인 determinism이 이 작업의 결과를 함께 봅니다.
   judging:
     name: judging (${{ matrix.os }})
     strategy:

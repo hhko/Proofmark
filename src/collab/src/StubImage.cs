@@ -8,6 +8,30 @@ using System.Text;
 
 namespace Proofmark.Cli;
 
+/// <summary>본문에 적을 토큰을 주는 것. 같은 것을 다시 물으면 같은 토큰이다.</summary>
+internal interface ITokens
+{
+    int TypeSpec(ReadOnlySpan<byte> signature);
+
+    /// <summary>형식 참조 <paramref name="like"/>와 같은 곳(어셈블리)에 있는 다른 형식의 참조.</summary>
+    int TypeRefNear(TypeReferenceHandle like, string space, string name);
+
+    /// <summary>런타임의 핵심 어셈블리(System.Private.CoreLib)에 있는 형식의 참조.</summary>
+    int CoreTypeRef(string space, string name);
+
+    int FrameworkTypeRef(string library, string space, string name);
+
+    /// <summary>이 CLI에 있는 공개 형식의 참조.</summary>
+    int ToolTypeRef(Type type);
+
+    /// <summary>멤버 참조. <paramref name="parent"/>는 TypeRef나 TypeSpec의 토큰이다.</summary>
+    int MemberRef(int parent, string name, ReadOnlySpan<byte> signature);
+
+    int MethodSpec(int memberRef, ReadOnlySpan<byte> instantiation);
+
+    int UserString(string text);
+}
+
 /// <summary>
 /// 어셈블리 이미지 하나에서 메서드 본문 일부만 바꾼 새 이미지를 만든다(#226, <see cref="EngineStubs"/>와 <see cref="DiskProbe"/>가 쓴다). 형식은 ECMA-335 II.22~II.25이고 읽기는 SDK의
 /// System.Reflection.Metadata로 한다.
@@ -16,7 +40,7 @@ namespace Proofmark.Cli;
 /// 어셈블리를 처음부터 다시 쓰면 그것들을 하나씩 옮겨야 하고, 빠뜨린 것이 stub 실행의 예외가 되어 올바른 property가 증명되지 않는다.
 /// 행과 힙이 늘면 인덱스의 폭(2바이트나 4바이트)이 바뀔 수 있어 테이블은 다시 부호화한다. 같은 입력과 같은 순서의 호출은 늘 같은 바이트다.
 /// </summary>
-internal sealed class StubImage
+internal sealed class StubImage : ITokens
 {
     /// <summary>바꾼 본문이 돌 때마다 <see cref="WrongCode.HasRun"/>에 적는가.</summary>
     public bool TellsRun { get; init; }
@@ -470,7 +494,6 @@ internal sealed class StubImage
 
     public int TypeSpec(ReadOnlySpan<byte> signature) => Row(27, [Blob(signature)]);
 
-    /// <summary>형식 참조 <paramref name="like"/>와 같은 곳(어셈블리)에 있는 다른 형식의 참조.</summary>
     public int TypeRefNear(TypeReferenceHandle like, string space, string name) =>
         Row(1, [rows[1][MetadataTokens.GetRowNumber(like) - 1][0], String(name), String(space)]);
 
@@ -488,7 +511,6 @@ internal sealed class StubImage
         return Row(1, [Code("RS", row), String(name), String(space)]);
     }
 
-    /// <summary>멤버 참조. <paramref name="parent"/>는 TypeRef나 TypeSpec의 토큰이다.</summary>
     public int MemberRef(int parent, string name, ReadOnlySpan<byte> signature) => Row(10, [Code("MP", parent), String(name), Blob(signature)]);
 
     public int MethodSpec(int memberRef, ReadOnlySpan<byte> instantiation) => Row(43, [Code("MD", memberRef), Blob(instantiation)]);

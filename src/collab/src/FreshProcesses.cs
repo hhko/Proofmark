@@ -40,16 +40,10 @@ internal sealed class FreshProcesses(ClosedApp app, string folder, int width, lo
     /// <summary>
     /// 사용자가 켜 두었어도 여기서는 끄는 .NET의 설정. .NET은 이 이름을 옛 이름(COMPlus_)보다 먼저 읽는다.
     /// 앞의 다섯은 진단이다. 파일을 남기거나 느리게 하고, 끼어든 코드가 답을 바꿀 수 있다. 차례로 Windows의 이벤트 로그, 덤프, 연결을 받는 진단(디버거, 프로파일러, 임시 폴더에 두는 소켓: 끊긴 프로세스는 그것을 지우지 못한다), 추적 파일, perf의 이름표.
-    /// 뒤의 둘은 GC다. 배경 GC를 켜 두면 아직 치우지 않은 것 때문에 자리가 남아도 받지 못하고, 전체 GC 뒤의 힙에도 그것이 섞여 있다. 한도의 60%를 쓰는 맞는 property가 60번 가운데 2~11번 한도에 닿은 것으로 보였다. 이것만은 앱의 설정 파일이 켜라고 적었으면 .NET이 그것을 따른다.
+    /// 뒤의 둘은 GC다. 배경 GC를 켜 두면 힙에 아직 치우지 않은 것이 많이 섞여, 메모리를 끝없이 받는 것을 늦게 알아본다. 네 OS에서 가장 늦은 것이 2.0~3.2초에서 2.8~3.9초가 됐다. 이것만은 앱의 설정 파일이 켜라고 적었으면 .NET이 그것을 따른다.
     /// Server GC는 프로세스마다 코어 수만큼 스레드를 둔다. 프로세스를 이미 코어마다 하나씩 띄우므로 서로 방해가 된다: 코어 넷인 Ubuntu에서 전체가 2~4% 느렸다.
     /// </summary>
     static readonly string[] Off = ["DOTNET_logFatalError", "DOTNET_DbgEnableMiniDump", "DOTNET_EnableDiagnostics", "DOTNET_EnableEventPipe", "DOTNET_PerfMapEnabled", "DOTNET_gcConcurrent", "DOTNET_gcServer"];
-
-    /// <summary>
-    /// 다음 GC까지 오래된 세대와 큰 개체의 힙이 살아 있는 것의 1.5배까지만 자라게 한다. .NET이 작게 돌 때 스스로 두는 값이다. 두지 않으면 4.5배여서, 큰 배열을 받고 버리는 맞는 property는 230MB만 쥐고 있어도 .NET의 한도에 거듭 닿는다.
-    /// 거기 닿으면 비운 자리가 많아도 드물게 받지 못한다(<see cref="FreshHost"/>).
-    /// </summary>
-    const string ConserveMemory = "5";
 
     readonly CancellationTokenSource ending = CancellationTokenSource.CreateLinkedTokenSource(stop);
     readonly SemaphoreSlim free = new(width);
@@ -160,7 +154,6 @@ internal sealed class FreshProcesses(ClosedApp app, string folder, int width, lo
         foreach (var name in start.Environment.Keys.Where(static name => Dropped.Any(head => name.StartsWith(head, StringComparison.OrdinalIgnoreCase))).ToArray()) start.Environment.Remove(name);
         start.Environment[ResultFormat.Variable] = place;
         foreach (var name in Off) start.Environment[name] = "0";
-        start.Environment["DOTNET_GCConserveMemory"] = ConserveMemory;
         if (FreshHost.DiesWithParent) start.KillOnParentExit = true;
         else start.RedirectStandardInput = true;
         return start;
