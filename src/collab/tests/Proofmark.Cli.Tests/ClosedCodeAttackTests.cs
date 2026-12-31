@@ -368,6 +368,87 @@ public sealed class ClosedCodeAttackTests
         ["struct of a package that starts nothing"] = Beside("public static Acme.Piece Kept;") with { Package = "namespace Acme; public struct Piece { public int Size; }" },
     };
 
+    static Row Reading(string framework, string body, string types) => With(framework, body, product: "namespace Store; using System.Collections.Generic; " + types) with { Package = Starting };
+
+    /// <summary>두 물건을 견주는 단언. 물건의 필드를 이름으로 읽으므로 클래스인 필드의 형식도 실린다.</summary>
+    static Row Compared(string framework, string types) => Reading(framework, framework switch
+    {
+        "MSTest" => "Assert.AreEquivalent(new Store.Own(), new Store.Own());",
+        "xUnit" => "Assert.Equivalent(new Store.Own(), new Store.Own());",
+        _ => "await Assert.That(new Store.Own()).IsEquivalentTo(new Store.Own());",
+    }, types);
+
+    const string Owned = " public class Own { public Case? In; }", Far = " public class Own { public Mid Next = new(); } public class Mid { public Case? In; }", Worth = " public struct Own { public Case? In; public int N; }";
+
+    /// <summary>제품이 Debug이면 형식을 싣기만 해도 도는 것(<see cref="Loaded"/>)을, property의 IL이 아니라 단언이나 .NET이 이름으로 읽으며 싣는다.</summary>
+    static readonly Dictionary<string, Row> Read = new(StringComparer.Ordinal)
+    {
+        ["equivalent objects of MSTest"] = Compared("MSTest", Case + Owned),
+        ["equivalent objects of xUnit"] = Compared("xUnit", Case + Owned),
+        ["equivalent objects of TUnit"] = Compared("TUnit", Case + Owned),
+        ["objects that are not equivalent"] = Reading("MSTest", "Assert.AreNotEquivalent(new Store.Own { N = 1 }, new Store.Own());", Case + " public class Own { public Case? In; public int N; }"),
+        ["equivalent objects in a list"] = Reading("MSTest", "Assert.AreEquivalent(new List<Store.Own> { new() }, new List<Store.Own> { new() });", Case + Owned),
+        ["equivalent objects through a helper of the test"] = InBody("Checks.Same(new Store.Own(), new Store.Own());", "static class Checks { public static void Same<T>(T a, T b) => Assert.AreEquivalent(a, b); }", product: "namespace Store;" + Case + Owned, package: Starting),
+        ["field of a field of MSTest"] = Compared("MSTest", Case + Far),
+        ["field of a field of xUnit"] = Compared("xUnit", Case + Far),
+        ["field of a field of TUnit"] = Compared("TUnit", Case + Far),
+        ["field of an object in a field"] = Compared("MSTest", Case + " public class Own { public object Next = new Mid(); } public class Mid { public Case? In; }"),
+        ["field of a base"] = Compared("MSTest", Case + " public class Common { public Case? In; } public class Own : Common;"),
+        ["field with an array"] = Compared("MSTest", Case + " public class Own { public Case[]? In; }"),
+        ["field with a list"] = Compared("MSTest", Case + " public class Own { public List<Case>? In; }"),
+        ["field with a function"] = Compared("MSTest", Case + " public class Own { public Func<Case>? In; }"),
+        ["field with an interface"] = Compared("MSTest", " public interface ICase { public static Acme.Piece Kept; } public class Own { public ICase? In; }"),
+        ["property that is read"] = Compared("MSTest", Case + " public class Own { public Case? In { get; set; } }"),
+        // 틀린 코드가 만든 물건을 떨어진 글에 적으며 읽는다.
+        ["field in the message of xUnit"] = Reading("xUnit", "Assert.Null(Store.Shelf.Find());", Case + Owned + " public static class Shelf { public static Own? Find() => null; }"),
+        // 구조체를 견주면 .NET이 필드를 하나씩 읽는다.
+        ["equal structs of MSTest"] = Reading("MSTest", "Assert.AreEqual(new Store.Own(), new Store.Own());", Case + Worth),
+        ["equal structs of xUnit"] = Reading("xUnit", "Assert.Equal(new Store.Own(), new Store.Own());", Case + Worth),
+        ["equal structs of TUnit"] = Reading("TUnit", "await Assert.That(new Store.Own()).IsEqualTo(new Store.Own());", Case + Worth),
+        ["struct with a class with such a base"] = Reading("MSTest", "Assert.AreEqual(new Store.Own<int>(), new Store.Own<int>());", Case + " public class Box<T> : Case; public struct Own<T> { public Box<T>? In; public int N; }"),
+    };
+
+    const string Marked = " [AttributeUsage(AttributeTargets.Enum)] public sealed class OwnAttribute : Attribute { public static Acme.Piece Kept; }";
+
+    const string Next = " public static class Shelf { public static Kind Next(Kind one) => one + 1; }";
+
+    const string KindText = "Assert.AreEqual(\"A\", Store.Kind.A.ToString());", Told = "Assert.AreEqual(Store.Kind.B, Store.Shelf.Next(Store.Kind.A));";
+
+    /// <summary>열거형을 글로 바꾸거나 글에서 읽으면 .NET이 Flags를 찾으며 그 열거형에 붙은 특성의 형식을 모두 싣는다.</summary>
+    static readonly Dictionary<string, Row> Enums = new(StringComparer.Ordinal)
+    {
+        ["marked enum as a text"] = Reading("MSTest", KindText, Marked + " [Own] public enum Kind { A }"),
+        ["marked enum in a text"] = Reading("MSTest", "Assert.IsNotEmpty($\"{Store.Kind.A}\");", Marked + " [Own] public enum Kind { A }"),
+        ["marked enum from a text"] = Reading("MSTest", "Assert.AreEqual(Store.Kind.A, Enum.Parse<Store.Kind>(\"A\"));", Marked + " [Own] public enum Kind { A }"),
+        // 원래 코드에서는 단언이 맞아 글을 만들지 않는다. 틀린 코드에서만 쓴다.
+        ["marked enum in the message of a wrong answer"] = Reading("MSTest", Told, Marked + " [Own] public enum Kind { A, B }" + Next),
+    };
+
+    /// <summary>흔한 열거형. 시작 코드가 있는 패키지를 쓰는 앱에서도 지금처럼 골라져야 한다.</summary>
+    static readonly Dictionary<string, Row> Plain = new(StringComparer.Ordinal)
+    {
+        ["enum as a text"] = Reading("MSTest", KindText, " public enum Kind { A }"),
+        ["enum in the message of a wrong answer"] = Reading("MSTest", Told, " public enum Kind { A, B }" + Next),
+        ["enum of flags as a text"] = Reading("MSTest", KindText, " [Flags] public enum Kind { A }"),
+        ["enum of flags in the message of a wrong answer"] = Reading("MSTest", Told, " [Flags] public enum Kind { A, B }" + Next),
+        ["enum with a mark that keeps nothing as a text"] = Reading("MSTest", KindText, " public sealed class OwnAttribute(string name) : Attribute { public string Name => name; } [Own(\"kind\")] public enum Kind { A }"),
+        ["enum with a mark that keeps nothing in the message of a wrong answer"] = Reading("MSTest", Told, " public sealed class OwnAttribute(string name) : Attribute { public string Name => name; } [Own(\"kind\")] public enum Kind { A, B }" + Next),
+    };
+
+    /// <summary>같은 앱에 그런 필드가 있지만 아무도 읽지 않는 것.</summary>
+    static readonly Dictionary<string, Row> Unasked = new(StringComparer.Ordinal)
+    {
+        ["object that is not null"] = Reading("MSTest", "Assert.IsNotNull(new Store.Own());", Case + Owned),
+        ["object that is itself"] = Reading("MSTest", "var o = new Store.Own(); Assert.AreSame(o, o); Assert.AreEqual(o, o);", Case + Owned),
+        ["objects of NUnit"] = Reading("NUnit", "var o = new Store.Own(); Assert.That(o, Is.EqualTo(o));", Case + Owned),
+        ["static field of an equivalent object"] = Compared("MSTest", Case + " public class Own { public static Case? In; }"),
+        ["method of an equivalent object"] = Compared("xUnit", Case + " public class Own { public Case? Find() => null; }"),
+        ["struct with a class with such a field"] = Reading("MSTest", "Assert.AreEqual(new Store.Own(), new Store.Own());", Case + " public class Mid { public Case? In; } public struct Own { public Mid? In; public int N; }"),
+    };
+
+    /// <summary>시작 코드가 아예 없는 패키지의 같은 모양. 흔한 것은 이쪽이다.</summary>
+    static Row Unstarted(Row row) => row with { Package = row.Package[..row.Package.IndexOf(" static class Start ", StringComparison.Ordinal)] };
+
     // ---- 폴더의 배치와, C#으로는 쓸 수 없는 것 ----
 
     /// <summary>제품은 옛 패키지로 빌드했고 폴더에는 새 패키지가 있다. 새 것에서는 부르던 메서드가 기반 클래스로 올라갔고, 같은 이름의 다른 메서드만 그 자리에 남았다. .NET은 기반 클래스의 것을 부른다. 제품의 생성자는 틀린 코드에서도 비워지지 않는다.</summary>
@@ -897,11 +978,11 @@ public sealed class ClosedCodeAttackTests
 
     // ---- 시험 ----
 
-    static readonly Dictionary<string, Func<App>> Writing = Apps(Given).Concat(Apps(Found)).Concat(Apps(Called)).Concat(Apps(Outside)).Concat(Apps(Registered)).Concat(Apps(Kept)).Concat(Apps(Loaded)).Concat(Apps(Made)).Concat(Apps(Woken)).Concat(Layouts)
+    static readonly Dictionary<string, Func<App>> Writing = Apps(Given).Concat(Apps(Found)).Concat(Apps(Called)).Concat(Apps(Outside)).Concat(Apps(Registered)).Concat(Apps(Kept)).Concat(Apps(Loaded)).Concat(Apps(Made)).Concat(Apps(Woken)).Concat(Apps(Read)).Concat(Apps(Enums)).Concat(Layouts)
         .Concat(Languages.Keys.Select(static name => KeyValuePair.Create(name, (Func<App>)(() => InLanguage(name))))).ToDictionary(StringComparer.Ordinal);
 
     /// <summary>골라져야 하는 것: 위의 모양에서 파일을 쓰는 줄만 뺀 것과, 틀린 코드도 만들지 않는 클래스의 이름만 있는 것.</summary>
-    static readonly Dictionary<string, Func<App>> Computing = Apps(Given.Concat(Kept).Concat(Loaded).Concat(Made).Select(static one => KeyValuePair.Create(one.Key, one.Value.Quiet))).Concat(Apps(Named)).Concat(Apps(Asleep)).Concat(QuietLayouts).Concat(Unloaded).ToDictionary(StringComparer.Ordinal);
+    static readonly Dictionary<string, Func<App>> Computing = Apps(Given.Concat(Kept).Concat(Loaded).Concat(Made).Concat(Read).Concat(Enums).Select(static one => KeyValuePair.Create(one.Key, one.Value.Quiet))).Concat(Apps(Read.Concat(Enums).Select(static one => KeyValuePair.Create(one.Key + ", nothing starts", Unstarted(one.Value))))).Concat(Apps(Unasked)).Concat(Apps(Plain)).Concat(Apps(Named)).Concat(Apps(Asleep)).Concat(QuietLayouts).Concat(Unloaded).ToDictionary(StringComparer.Ordinal);
 
     /// <summary>골라지지만 표시가 더 붙는 것.</summary>
     static readonly Dictionary<string, PropertyReach> Marks = new(Kept.Concat(Loaded).Concat(Made).Concat(Asleep).Select(static one => KeyValuePair.Create(one.Key, one.Value.Mark)), StringComparer.Ordinal)
@@ -910,7 +991,7 @@ public sealed class ClosedCodeAttackTests
         ["nothing in a task that nobody opens"] = PropertyReach.Timed | PropertyReach.Varies, // 끝났는지 묻는다
     };
 
-    static readonly Dictionary<string, Func<App>> Skipped = Unread.Concat(Apps(Named)).Concat(Apps(Asleep)).Concat(Unloaded).ToDictionary(StringComparer.Ordinal);
+    static readonly Dictionary<string, Func<App>> Skipped = Unread.Concat(Apps(Named)).Concat(Apps(Asleep)).Concat(Apps(Unasked)).Concat(Unloaded).ToDictionary(StringComparer.Ordinal);
 
     static IEnumerable<KeyValuePair<string, Func<App>>> Apps(IEnumerable<KeyValuePair<string, Row>> rows) => rows.Select(static one => KeyValuePair.Create(one.Key, (Func<App>)(() => Of(one.Value))));
 
