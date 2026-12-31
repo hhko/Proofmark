@@ -264,10 +264,36 @@ public sealed class GeneratorIncrementalTests
     }
 
     /// <summary>
-    /// 같은 소스를 처음 보는 생성기가 하는 말. 새 드라이버로 돌리는 것만으로는 모자라다. 생성기가 구문 트리나 컴파일을 열쇠로 값을 기억해 두면 새 드라이버도 그 값을 쓰므로, 모든 파일을 다시 읽어 새 트리로
-    /// 새 컴파일을 만든다.
+    /// 같은 소스를 처음 보는 생성기가 하는 말. 새 드라이버로 돌리는 것만으로는 모자라다. 생성기가 정적인 자리에 값을 기억해 두면 새 드라이버도 그 값을 쓰고, 두 쪽이 함께 틀리면 같다고 나온다. 그래서 견주는
+    /// 쪽은 따로 한 번 더 읽은 생성기로 돌리고, 그 생성기도 앞에서 견줄 때의 값을 쓰지 못하게 처음 보는 소스를 준다.
     /// </summary>
-    static string ToldAnew(CSharpCompilation app) => Told(Sample.Driver().RunGenerators(CSharpCompilation.Create(app.AssemblyName, app.SyntaxTrees.Select(t => Parse(t.ToString(), t)), app.References, app.Options)));
+    static string ToldAnew(CSharpCompilation app) => Told(Anew(app));
+
+    /// <summary>처음 보는 소스로 한 번 돌린, 켜 둔 쪽과 아무것도 나눠 쓰지 않는 드라이버.</summary>
+    internal static GeneratorDriver Anew(CSharpCompilation app) => CSharpGeneratorDriver.Create(
+        Apart.Value.Select(static type => Activator.CreateInstance(type, nonPublic: true) is IIncrementalGenerator incremental ? incremental.AsSourceGenerator() : throw new AssertFailedException($"{type} is not an incremental generator.")),
+        parseOptions: Sample.ParseOptions).RunGenerators(Unseen(app));
+
+    /// <summary>생성기의 어셈블리를 다른 문맥에 한 번 더 읽은 것. 정적인 자리가 따로 있고, Roslyn은 같은 것을 쓴다.</summary>
+    static readonly Lazy<Type[]> Apart = new(static () =>
+        [.. new System.Runtime.Loader.AssemblyLoadContext("another copy of the generator").LoadFromAssemblyPath(System.Reflection.Assembly.Load("Proofmark.Generators").Location).GetTypes().Where(static t => !t.IsAbstract && t.IsDefined(typeof(GeneratorAttribute), inherit: false))]);
+
+    static int marks;
+
+    /// <summary>번호만 다른 어셈블리 특성 하나를 담은 파일. 생성기의 말은 그 값에도 이 파일의 이름에도 기대지 않는다.</summary>
+    static SyntaxTree Mark(int number, ParseOptions options) =>
+        CSharpSyntaxTree.ParseText($"[assembly: System.Reflection.AssemblyMetadata(\"mark\", \"{number}\")]\n", (CSharpParseOptions)options, PathOf("Mark" + number), System.Text.Encoding.UTF8);
+
+    /// <summary>켜 둔 드라이버로 돌릴 앱. 견주는 쪽(<see cref="Unseen"/>)이 바꿀 표지 파일을 더해 둔다. 견주는 쪽에만 더하면, 앱 전체의 글을 해시하는 생성기는 정말로 다른 말을 한다.</summary>
+    internal static CSharpCompilation Marked(CSharpCompilation app) => app.AddSyntaxTrees(Mark(0, Sample.ParseOptions));
+
+    /// <summary>뜻이 같은, 아무도 본 적이 없는 소스: 모든 파일을 새 트리로 읽고, 표지 파일의 이름과 값을 번마다 다르게 한다. 구문 트리나 글이나 다른 파일의 선언을 열쇠로 기억해 둔 값은 여기에 쓸 수 없다.</summary>
+    internal static CSharpCompilation Unseen(CSharpCompilation app)
+    {
+        var mark = app.SyntaxTrees.Single(static t => t.FilePath == PathOf("Mark0"));
+        var next = Mark(Interlocked.Increment(ref marks), mark.Options);
+        return CSharpCompilation.Create(app.AssemblyName, app.SyntaxTrees.Select(t => t == mark ? next : Parse(t.ToString(), t)), app.References, app.Options);
+    }
 
     /// <summary><paramref name="like"/>의 자리에 놓을 새 트리.</summary>
     static SyntaxTree Parse(string text, SyntaxTree like) => CSharpSyntaxTree.ParseText(text, (CSharpParseOptions)like.Options, like.FilePath, like.Encoding);
@@ -280,7 +306,7 @@ public sealed class GeneratorIncrementalTests
     [DynamicData(nameof(Traps))]
     public void A_change_that_reaches_a_file_nobody_edited_is_seen(Trap trap)
     {
-        var app = Sample.Compilation(trap.Files, references: [Shelf(1)]);
+        var app = Marked(Sample.Compilation(trap.Files, references: [Shelf(1)]));
         app = app.WithOptions(trap.Options(app.Options));
         var driver = Sample.Driver().RunGenerators(app);
         var before = Told(driver);
@@ -297,7 +323,7 @@ public sealed class GeneratorIncrementalTests
     [TestMethod]
     public void Two_projects_that_share_a_file_do_not_share_answers()
     {
-        var shared = Sample.Compilation([Reader("Shelf.Work(\"a\")")]);
+        var shared = Marked(Sample.Compilation([Reader("Shelf.Work(\"a\")")]));
         CSharpCompilation[] apps = [.. new[] { 1, 2 }.Select(version => shared.AddReferences(Shelf(version)))];
         string[] expected = [.. apps.Select(ToldAnew)];
         Assert.AreNotEqual(expected[0], expected[1], "Precondition: the two projects get different answers.");
@@ -379,6 +405,9 @@ public sealed class GeneratorIncrementalTests
 
         // 본문처럼 보이지만 선언인 값.
         new("a constant", [Named("Limits.Name"), In("Limits", "public static class Limits { public const string Name = \"first\"; }")], Edit("Limits", "first", "second")),
+        // 구문 오류가 있는 값은 없는 값이 된다. 해석기가 건너뛴 토큰은 구문 트리의 토큰으로 나오지 않아, 토큰만 견주면 오류가 생긴 것도 없어진 것도 보이지 않는다.
+        new("a syntax error in the value of a constant", [Named("Limits.Name"), In("Limits", "public static class Limits { public const string Name = \"first\"; }")], Edit("Limits", "\"first\"", "\"first\" \"first\"")),
+        new("a syntax error that is gone from the value of a constant", [Named("Limits.Name"), In("Limits", "public static class Limits { public const string Name = \"first\" \"first\"; }")], Edit("Limits", "\"first\" \"first\"", "\"first\"")),
         new("the value of an enum member", [Named("(int)Level.High == 1 ? \"one\" : \"more\""), In("Level", "public enum Level { Low, High = 1 }")], Edit("Level", "High = 1", "High = 2")),
         new("a parameter that stops being optional", [Reader("Counts.Of(1)"), In("Counts", "public static class Counts { public static void Of(int x, int y = 0) { } public static Task Of(long x) => Task.CompletedTask; }")], Edit("Counts", "int y = 0", "int y")),
         new("the argument of an attribute",
@@ -414,7 +443,7 @@ public sealed class GeneratorIncrementalTests
     {
         var random = new Random(1);
         var files = Start();
-        var app = Sample.Compilation(files.Select(f => (f.Key, f.Value)));
+        var app = Marked(Sample.Compilation(files.Select(f => (f.Key, f.Value))));
         var driver = Sample.Driver().RunGenerators(app);
         List<string> made = [];
         for (var step = 1; step <= 120; step++)
