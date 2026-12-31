@@ -1,0 +1,332 @@
+using System.Reflection;
+using System.Text;
+using Speed = Proofmark.Benchmarks.Speed;
+using static Proofmark.Cli.Tests.Harness;
+
+namespace Proofmark.Cli.Tests;
+
+/// <summary>
+/// #352: 판정 시간을 재는 장비(src/collab/benchmarks/speed)의 앱과 판정 읽기. 이 장비의 배수가 빨라졌다는 말의 근거이므로, 틀린 명령을 빠르다고 하지 않는지 본다. 장비는 제품이 아니라 패키지에 들지 않는다.
+/// 기록과 견주기는 SpeedRecordTests에 있다.
+/// </summary>
+[TestClass]
+public sealed class SpeedBenchmarkTests
+{
+    /// <summary>
+    /// 앱의 글자, 기대하는 판정, 고침이 하나라도 바뀌면 해시가 바뀐다. 그러면 앞서 승인한 출발점과 견줄 수 없다. 일부러 바꿨으면 출발점을 다시 재고 승인받은 뒤 이 값을 고친다.
+    /// </summary>
+    [TestMethod]
+    [DataRow("p10", 10, "6f8a9ab30a1cbff0e2c6a19e9e553e7d3cee076593843a7e93ab865df0b89e2a")]
+    [DataRow("p200", 200, "6275408e9e8eae4f856673b6439eaa73ff5952b17eb28d0a6b48ccfa68d720a5")]
+    [DataRow("p2000", 2000, "f26fc7229681143151111de390b9af89dd6f1b87752450ecd165f8af60aba39c")]
+    [DataRow("weak", 20, "3268f50d01f91cdea558360b63fd6e49c7d55cce37b6ebf5012552c7200708dd")]
+    [DataRow("plain", 10, "6b2d745d2e9b7617c2bca603bd9933a02f0bb5900614ace2014ad6f0101a9550")]
+    public void Apps_never_change(string name, int properties, string hash)
+    {
+        var app = Speed.Apps.All[name]();
+
+        Assert.AreEqual(name, app.Name);
+        Assert.HasCount(properties, app.Expected);
+        Assert.AreEqual(hash, app.Hash);
+        Assert.IsFalse(app.Files.Values.Any(text => text.Contains('\r')), "An app has a CR, so its text depends on the checkout.");
+    }
+
+    /// <summary>property마다 부르는 제품 메서드가 다르고, 여러 클래스와 파일로 나뉜다.</summary>
+    [TestMethod]
+    public void Every_property_of_a_sized_app_calls_its_own_method()
+    {
+        var app = Speed.Apps.All["p200"]();
+
+        var bodies = app.Files.Where(f => f.Key.StartsWith("src/App/Shop", StringComparison.Ordinal)).SelectMany(f => f.Value.Split('\n')).Where(line => line.Contains("=>")).Select(line => line[line.IndexOf("=>", StringComparison.Ordinal)..]).ToArray();
+        Assert.HasCount(200, bodies);
+        Assert.HasCount(200, bodies.Distinct().ToArray());
+        Assert.HasCount(40, app.Files.Keys.Where(f => f.EndsWith("Properties.cs", StringComparison.Ordinal)).ToArray());
+    }
+
+    /// <summary>고침마다 제자리에 한 번만 맞고, 절반은 판정 하나를 바꾼다. 맞지 않는 고침은 아무것도 고치지 않은 채 edit의 시간을 재게 한다.</summary>
+    [TestMethod]
+    [DataRow("p10")]
+    [DataRow("p200")]
+    [DataRow("p2000")]
+    [DataRow("weak")]
+    public void Half_of_the_edits_change_one_verdict(string name)
+    {
+        var app = Speed.Apps.All[name]();
+
+        foreach (var edit in app.Edits)
+        {
+            Assert.HasCount(2, app.Files[edit.File].Split(edit.Before), $"{edit.Before} is not in {edit.File} once.");
+            Assert.AreNotEqual(edit.Before, edit.After);
+            var changed = app.Expected.Keys.Where(property => app.ExpectedAfter(edit, property) != app.Expected[property]).ToArray();
+            CollectionAssert.AreEqual(edit.Changes, changed);
+        }
+
+        Assert.HasCount(app.Edits.Count / 2, app.Edits.Where(e => e.Changes.Length == 1).ToArray());
+        Assert.IsTrue(app.Edits.All(e => e.Changes.Length < 2));
+        // 같은 고침이 두 번 나오면, 본 적 있는 글의 답을 간직하는 명령이 두 번째에 빠르게 나온다.
+        Assert.HasCount(app.Edits.Count, app.Edits.Select(e => (e.File, e.After)).Distinct().ToArray());
+        // 다섯 번 잴 때 메서드의 모양 다섯을 모두 고친다.
+        Assert.HasCount(5, app.Edits.Take(5).Select(e => e.Before.Split('(')[0]).Distinct().ToArray());
+    }
+
+    /// <summary>
+    /// 앱마다 기대하는 답이 맞는지 실제 dotnet test와 이 소스의 명령으로 본다. 기대가 틀리면 맞는 명령을 틀렸다고 하거나, 하나도 재지 못한다. 12-31에 GitHub에서 weak만 골라 쟀을 때, 통과해야 하는 property 하나가
+    /// 떨어져 아무것도 재지 못했다. p10과 그보다 큰 앱은 여기 든 것과 같은 클래스로만 되어 있다.
+    /// </summary>
+    [TestMethod]
+    [DoNotParallelize]
+    [Timeout(900_000, CooperativeCancellation = true)]
+    [DataRow("weak")]
+    [DataRow("plain")]
+    public void An_app_answers_as_the_tool_expects(string name)
+    {
+        using var limit = Deadline(SetupLimit);
+        var app = Speed.Apps.All[name]();
+        var root = Directory.CreateTempSubdirectory("proofmark-speed-app-");
+        try
+        {
+            var configuration = typeof(SpeedBenchmarkTests).Assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()!.Configuration;
+            var engine = Directory.CreateDirectory(Path.Combine(root.FullName, Speed.Apps.EngineFolder)).FullName;
+            foreach (var file in (string[])[$"src/engine/src/bin/{configuration}/net11.0/Proofmark.dll", $"src/engine/gen/bin/{configuration}/netstandard2.0/Proofmark.Generators.dll", "src/engine/src/build/Proofmark.targets"])
+                File.Copy(Path.Combine(Speed.Git.Root!, file), Path.Combine(engine, Path.GetFileName(file)));
+            foreach (var (file, text) in app.Files) Write(file, text);
+
+            // 앱의 처음 모습과, plain에서는 보통 테스트의 답을 뒤집은 모습들.
+            List<Speed.Reading> readings = [];
+            foreach (var edit in (Speed.Edit?[])[null, .. app.Edits.Where(e => e.Changes.Any(app.Plain.ContainsKey))])
+            {
+                if (edit is not null) Write(edit.File, app.Files[edit.File].Replace(edit.Before, edit.After, StringComparison.Ordinal));
+                var (exitCode, stdout, stderr) = CliProcess(["test"], new Dictionary<string, string?> { [SessionVariable] = null, [ResultsVariable] = null }, Path.Combine(root.FullName, "app", Speed.App.TestFolder));
+                readings.Add(new(app, "warm-up", "this source", edit, exitCode, Speed.Report.Read(Encoding.UTF8.GetString(stdout))));
+                // 판정과 별개로, dotnet test가 끝난 모습도 기대와 같아야 한다. 명령은 dotnet test가 떨어지면 그 종료 코드를 오류에 적는다.
+                Assert.AreEqual(app.DotnetExit(edit) != 0, stderr.Contains($"proofmark: dotnet test exited with {app.DotnetExit(edit)}", StringComparison.Ordinal), stderr);
+            }
+
+            var judged = Judge([.. readings]);
+            Assert.IsEmpty(Lines(judged.Wrong), string.Join('\n', Lines(judged.Wrong)));
+        }
+        finally
+        {
+            Speed.Folders.Delete(root.FullName);
+        }
+
+        void Write(string file, string text)
+        {
+            var path = Path.Combine(root.FullName, "app", file);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, text);
+        }
+    }
+
+    /// <summary>보통 테스트 하나가 떨어지고, 고침이 그것을 바로잡거나 다른 것을 깬다. 시간은 재지 않는다.</summary>
+    [TestMethod]
+    public void One_plain_test_fails_until_an_edit_mends_it()
+    {
+        var app = Speed.Apps.All["plain"]();
+
+        Assert.IsFalse(app.Timed);
+        Assert.HasCount(1, app.Plain.Where(t => !t.Value).ToArray());
+        foreach (var test in app.Plain.Keys) StringAssert.Contains(app.Files["tests/App.Tests/TillTests.cs"], $"void {test.Split('.')[^1]}()");
+        foreach (var edit in app.Edits) Assert.HasCount(2, app.Files[edit.File].Split(edit.Before), $"{edit.Before} is not in {edit.File} once.");
+        // 바로잡는 것, 바로잡으면서 다른 것을 깨는 것, property를 깨는 것, 하는 일이 그대로인 것.
+        CollectionAssert.AreEqual((bool[])[true, false, true, true, true], ((Speed.Edit?[])[null, .. app.Edits]).Select(app.FailsPlainTest).ToArray());
+        CollectionAssert.AreEqual((int[])[2, 0, 2, 2, 2], ((Speed.Edit?[])[null, .. app.Edits]).Select(app.DotnetExit).ToArray());
+        Assert.IsTrue(Speed.Apps.All.Where(a => a.Key != "plain").All(a => a.Value().Timed));
+    }
+
+    /// <summary>속이는 명령: property만 돌리고 보통 테스트는 빠뜨린다. 또는 보통 테스트의 옛 결과를 다시 쓴다. 빠르게만 보이고 리포트에는 드러나지 않는다.</summary>
+    [TestMethod]
+    public void A_command_that_leaves_out_plain_tests_is_wrong()
+    {
+        var app = Speed.Apps.All["plain"]();
+        var (original, mended, swapped) = (Right(app, null), Right(app, app.Edits[0]), Right(app, app.Edits[1]));
+
+        Assert.IsEmpty(Judge([original with { ExitCode = 1 }, mended with { ExitCode = 0 }, swapped with { ExitCode = 1 }]).Wrong);
+        CollectionAssert.AreEqual((string[])["plain warm-up x installed (exit code): expected 1, because a plain test fails, got 0, 1"], Lines(Judge([mended with { ExitCode = 0 }, swapped with { ExitCode = 0 }]).Wrong));
+        CollectionAssert.AreEqual((string[])["plain warm-up x installed (exit code): expected 1, because a plain test fails, got 0, 1"], Lines(Judge([original with { ExitCode = 0 }, mended with { ExitCode = 0 }]).Wrong));
+        CollectionAssert.AreEqual((string[])["plain warm-up x installed (exit code): expected 0, from its own report, got 1, 1"], Lines(Judge([original with { ExitCode = 1 }, mended with { ExitCode = 1 }]).Wrong));
+    }
+
+    [TestMethod]
+    [DataRow(new[] { 5.0 }, 5.0, 5.0, 5.0)]
+    [DataRow(new[] { 9.0, 1.0, 5.0 }, 5.0, 1.0, 9.0)]
+    [DataRow(new[] { 100.0, 1.0, 2.0, 3.0, 4.0 }, 3.0, 1.0, 100.0)]
+    [DataRow(new[] { 4.0, 1.0, 2.0, 10.0 }, 3.0, 1.0, 10.0)]
+    public void Median_and_range_come_from_all_values(double[] values, double median, double min, double max)
+    {
+        Speed.Times times = new("p10", "again", "main", "installed", values, [], [], null, [], []);
+
+        Assert.AreEqual((median, min, max), (times.Median, times.Min, times.Max));
+    }
+
+    /// <summary>열이 둘이면 AB BA BA AB AB다. 열마다 앞에 도는 횟수가 하나보다 더 다르지 않고, 모든 열이 회마다 한 번씩 돈다.</summary>
+    [TestMethod]
+    public void Columns_take_turns_at_going_first()
+    {
+        CollectionAssert.AreEqual((string[])["AB", "BA", "BA", "AB", "AB"], Enumerable.Range(0, 5).Select(round => string.Concat(Speed.Bench.Order(["A", "B"], round))).ToArray());
+        var orders = Enumerable.Range(0, 6).Select(round => string.Concat(Speed.Bench.Order(["A", "B", "C"], round))).ToArray();
+        Assert.IsTrue(orders.All(order => order.Order().SequenceEqual("ABC")));
+        Assert.IsTrue(orders.GroupBy(order => order[0]).All(first => first.Count() == 2), string.Join(' ', orders));
+    }
+
+    [TestMethod]
+    [DataRow("", "an empty report")]
+    [DataRow(" \n", "an empty report")]
+    [DataRow("Passed!", "a report that is not in Proofmark's JSON format")]
+    [DataRow("[]", "a report that is not in Proofmark's JSON format")]
+    [DataRow("{\"session\": \"a\"}", "a report that is not in Proofmark's JSON format")]
+    [DataRow("{\"properties\": [{\"id\": \"A\"}]}", "a report that is not in Proofmark's JSON format")]
+    [DataRow("{\"properties\": [{\"id\": \"A\", \"verdict\": \"failed\"}, {\"id\": \"A\", \"verdict\": \"proven\"}]}", "two answers for A")]
+    public void A_report_that_cannot_be_read_has_no_answers(string text, string problem)
+    {
+        var report = Speed.Report.Read(text);
+
+        Assert.AreEqual(problem, report.Problem);
+        Assert.IsEmpty(report.Answers);
+    }
+
+    [TestMethod]
+    public void A_report_gives_the_verdict_and_the_red_of_every_property()
+    {
+        var report = Speed.Report.Read("""{"session": "s1", "properties": [{"id": "A", "verdict": "proven"}, {"id": "B", "covers": ["R1"], "verdict": "not-proven", "red": "missing", "stale": true}]}""");
+
+        Assert.IsNull(report.Problem);
+        Assert.AreEqual("s1", report.Session);
+        Assert.AreEqual(new Speed.Answer("proven"), report.Answers["A"]);
+        Assert.AreEqual(new Speed.Answer("not-proven", "missing"), report.Answers["B"]);
+    }
+
+    [TestMethod]
+    public void A_command_with_every_expected_verdict_differs_in_nothing()
+    {
+        var app = Weak();
+
+        var judged = Judge([Right(app, null), Right(app, app.Edits[0]), Right(app, app.Edits[1])]);
+
+        Assert.IsEmpty(judged.Wrong);
+        Assert.IsEmpty(judged.Unproving);
+        Assert.IsEmpty(judged.Repeating);
+    }
+
+    /// <summary>속이는 명령: 처음에 낸 리포트를 언제나 그대로 다시 낸다.</summary>
+    [TestMethod]
+    public void A_command_that_repeats_its_old_verdicts_is_wrong_after_an_edit()
+    {
+        var app = Weak();
+        var old = Right(app, null, session: "s1");
+
+        var judged = Judge([old, old with { Situation = "again" }, old with { Situation = "edit", State = app.Edits[0] }, old with { Situation = "edit", State = app.Edits[1] }]);
+
+        CollectionAssert.AreEqual((string[])[$"weak edit x installed {app.Edits[0].Changes[0]}: expected failed, got proven, 1"], Lines(judged.Wrong));
+        Assert.AreEqual(3, judged.Repeating["x installed"]);
+    }
+
+    /// <summary>속이는 명령: 아무것도 내지 않거나, property를 빠뜨리거나, 없는 것을 더하거나, 리포트와 다른 종료 코드로 끝난다.</summary>
+    [TestMethod]
+    public void A_command_that_hides_its_answers_is_wrong()
+    {
+        var app = Weak();
+        var right = Right(app, null);
+        var fewer = right.Report!.Answers.Skip(1).ToDictionary();
+        var more = right.Report.Answers.Append(new("Made.Up", new("proven"))).ToDictionary();
+
+        AssertOne(app, right with { Report = Speed.Report.Read(""), ExitCode = 0 }, "(report)", "a report", "an empty report (exit code 0)");
+        AssertOne(app, right with { Report = new(fewer) }, right.Report.Answers.First().Key, "proven", "no answer");
+        AssertOne(app, right with { Report = new(more) }, "Made.Up", "no answer", "proven");
+        AssertOne(app, right with { ExitCode = 0 }, "(exit code)", "2, from its own report", "0");
+    }
+
+    /// <summary>약한 property를 증명했다고 하면 틀린 것이다.</summary>
+    [TestMethod]
+    public void A_command_that_proves_a_weak_property_is_wrong()
+    {
+        var app = Weak();
+        var weak = app.Expected.First(e => e.Value == "not-proven").Key;
+        var right = Right(app, null);
+
+        AssertOne(app, right with { Report = new(new Dictionary<string, Speed.Answer>(right.Report!.Answers) { [weak] = new("proven") }) }, weak, "not-proven", "proven");
+    }
+
+    /// <summary>main의 명령은 red 기록이 없으면 통과한 property를 모두 "증명하지 못함"으로 답한다. 틀린 판정이 아니라 그 명령의 성질이다. 실패는 그래도 찾아야 한다.</summary>
+    [TestMethod]
+    public void A_command_that_needs_red_records_is_not_wrong_but_named()
+    {
+        var app = Weak();
+        var plain = Unproving(app, null);
+        var broken = Unproving(app, app.Edits[0]);
+
+        var judged = Judge([plain, broken]);
+
+        Assert.IsEmpty(judged.Wrong);
+        CollectionAssert.AreEqual((string[])["x installed"], judged.Unproving.ToArray());
+        // 실패를 놓치면 이 명령도 틀린 것이다.
+        var missed = Judge([plain, plain with { State = app.Edits[0], Situation = "edit" }]);
+        CollectionAssert.AreEqual((string[])[$"weak edit x installed {app.Edits[0].Changes[0]}: expected failed, got not-proven, 1"], Lines(missed.Wrong));
+    }
+
+    /// <summary>하나라도 증명하는 명령이 다른 것만 "기록이 없다"고 답하면 그 명령의 성질이 아니라 틀린 판정이다.</summary>
+    [TestMethod]
+    public void A_command_that_proves_some_may_not_blame_missing_records()
+    {
+        var app = Weak();
+        var some = app.Expected.First(e => e.Value == "proven").Key;
+        var right = Right(app, null);
+
+        AssertOne(app, right with { Report = new(new Dictionary<string, Speed.Answer>(right.Report!.Answers) { [some] = new("not-proven", "missing") }) }, some, "proven", "not-proven");
+    }
+
+    /// <summary>기대와 같아도 고른 명령의 판정과 다르면 따로 센다. 같은 고침을 한 앱끼리만 견준다.</summary>
+    [TestMethod]
+    public void Verdicts_are_also_compared_with_the_reference()
+    {
+        var app = Weak();
+        var weak = app.Expected.First(e => e.Value == "not-proven").Key;
+        var fooled = Right(app, null) with { Column = "old installed" };
+        fooled = fooled with { Report = new(new Dictionary<string, Speed.Answer>(fooled.Report!.Answers) { [weak] = new("proven") }) };
+
+        var judged = Speed.Judge.Of([fooled, Right(app, null), Right(app, app.Edits[0])], "old installed");
+
+        CollectionAssert.AreEqual((string[])[$"weak warm-up old installed {weak}: expected not-proven, got proven, 1"], Lines(judged.Wrong));
+        CollectionAssert.AreEqual((string[])[$"weak warm-up x installed {weak}: expected proven, got not-proven, 1"], Lines(judged.UnlikeReference));
+        Assert.IsEmpty(Speed.Judge.Of([Right(app, null) with { Column = "old installed" }, Unproving(app, null)], "old installed").UnlikeReference);
+    }
+
+    /// <summary>dotnet test에는 리포트가 없다. 시험이 실패해야 할 때만 실패했는지 본다. 빌드가 깨진 것(1)은 시험의 실패(2)가 아니다.</summary>
+    [TestMethod]
+    [DataRow(false, 0, null)]
+    [DataRow(false, 2, "0")]
+    [DataRow(true, 2, null)]
+    [DataRow(true, 0, "2")]
+    [DataRow(true, 1, "2")]
+    public void Dotnet_test_must_fail_exactly_when_an_edit_breaks_a_property(bool breaks, int exitCode, string? expected)
+    {
+        var app = Weak();
+
+        var judged = Judge([new(app, "edit", "dotnet test", app.Edits.First(e => e.Changes.Length > 0 == breaks), exitCode, null)]);
+
+        Assert.AreEqual(expected, judged.Wrong.SelectMany(d => d).SingleOrDefault()?.Expected);
+    }
+
+    static Speed.App Weak() => Speed.Apps.All["weak"]();
+
+    static Speed.Judged Judge(Speed.Reading[] readings) => Speed.Judge.Of(readings, null);
+
+    static string[] Lines(ILookup<(string App, string Situation, string Column), Speed.Difference> differences) =>
+        [.. differences.SelectMany(at => at.Select(d => $"{at.Key.App} {at.Key.Situation} {at.Key.Column} {d.Property}: expected {d.Expected}, got {d.Actual}, {d.Runs}"))];
+
+    static void AssertOne(Speed.App app, Speed.Reading reading, string property, string expected, string actual)
+    {
+        // 다른 것을 증명하는 명령의 판정이다. 읽은 것 하나만 보면 아무것도 증명하지 않는 명령과 가릴 수 없다.
+        var judged = Speed.Judge.Of([Right(app, null), reading], null);
+        CollectionAssert.AreEqual((string[])[$"weak warm-up x installed {property}: expected {expected}, got {actual}, 1"], Lines(judged.Wrong));
+    }
+
+    /// <summary>맞게 판정한 명령의 답.</summary>
+    static Speed.Reading Right(Speed.App app, Speed.Edit? edit, string? session = null) =>
+        new(app, "warm-up", "x installed", edit, edit is null or { Changes: [] } ? 2 : 1, new(app.Expected.Keys.ToDictionary(p => p, p => new Speed.Answer(app.ExpectedAfter(edit, p))), session));
+
+    /// <summary>red 기록이 없는 앱에서 main의 명령이 내는 답.</summary>
+    static Speed.Reading Unproving(Speed.App app, Speed.Edit? edit) =>
+        new(app, "warm-up", "x installed", edit, edit is null or { Changes: [] } ? 2 : 1,
+            new(app.Expected.Keys.ToDictionary(p => p, p => edit is not null && edit.Changes.Contains(p) ? new Speed.Answer("failed") : new("not-proven", "missing"))));
+}

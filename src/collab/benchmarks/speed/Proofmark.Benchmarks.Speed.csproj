@@ -8,4 +8,8 @@
     <OutputType>Exe</OutputType>
     <RootNamespace>Proofmark.Benchmarks.Speed</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- 앱, 판정 읽기, 기록, 견주기의 시험은 CLI 테스트에 있다(SpeedBenchmarkTests, SpeedRecordTests). -->
+    <InternalsVisibleTo Include="Proofmark.Cli.Tests" />
+  </ItemGroup>
 </Project>

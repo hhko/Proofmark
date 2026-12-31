@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -5,10 +6,11 @@ using System.Text;
 namespace Proofmark.Benchmarks.Speed;
 
 /// <summary>
-/// 고정한 앱 하나. 파일의 글자, property마다 나와야 하는 판정, 잴 때 하는 고침이 언제 어디서 만들어도 같다. Files의 경로는 앱 폴더를 기준으로 '/'로 나눈다.
+/// 고정한 앱 하나. 파일의 글자, 테스트마다 나와야 하는 답, 잴 때 하는 고침이 언제 어디서 만들어도 같다. Files의 경로는 앱 폴더를 기준으로 '/'로 나눈다.
 /// Expected는 property ID마다 맞게 판정하는 명령의 답이다. Hash는 이 모두의 SHA-256이고, 해시가 다른 두 앱에서 잰 시간은 견주지 않는다.
 /// </summary>
-internal sealed record App(string Name, IReadOnlyDictionary<string, string> Files, IReadOnlyDictionary<string, string> Expected, IReadOnlyList<Edit> Edits)
+/// <param name="Plain">property가 아닌 보통 테스트의 ID마다, 통과하는가. 리포트에는 나오지 않고 종료 코드로만 안다. 이런 테스트가 든 앱은 답만 보고 시간은 재지 않는다.</param>
+internal sealed record App(string Name, IReadOnlyDictionary<string, string> Files, IReadOnlyDictionary<string, string> Expected, IReadOnlyList<Edit> Edits, IReadOnlyDictionary<string, bool> Plain)
 {
     /// <summary>명령을 부르는 폴더. README가 말하는 대로 테스트 프로젝트의 폴더다.</summary>
     public const string TestFolder = "tests/App.Tests";
@@ -16,20 +18,30 @@ internal sealed record App(string Name, IReadOnlyDictionary<string, string> File
     /// <summary>줄 끝은 늘 LF다. 이 소스를 CRLF로 받은 곳에서도 같은 앱이 나온다.</summary>
     public IReadOnlyDictionary<string, string> Files { get; } = Files.ToDictionary(f => f.Key, f => f.Value.ReplaceLineEndings("\n"));
 
-    public string Hash { get; } = HashOf([.. Pairs(Files), .. Pairs(Expected), .. Edits.SelectMany(e => (string[])[e.File, e.Before, e.After, e.Breaks ?? ""])]);
+    public string Hash { get; } =
+        HashOf([.. Pairs(Files), .. Pairs(Expected), .. Pairs(Plain.ToDictionary(t => t.Key, t => t.Value ? "passes" : "fails")), .. Edits.SelectMany(e => (string[])[e.File, e.Before, e.After, string.Join(',', e.Changes)])]);
+
+    /// <summary>시간을 재는 앱인가. 아니면 답이 맞는지만 본다.</summary>
+    public bool Timed => Plain.Count == 0;
 
     /// <summary><paramref name="edit"/>을 한 뒤의 판정. 고친 메서드를 부르는 property만 바뀐다.</summary>
-    public string ExpectedAfter(Edit? edit, string property) => edit?.Breaks == property ? Verdict.Failed : Expected[property];
+    public string ExpectedAfter(Edit? edit, string property) => edit is not null && edit.Changes.Contains(property) ? Verdict.Failed : Expected[property];
+
+    /// <summary><paramref name="edit"/>을 한 뒤에 떨어지는 보통 테스트가 있는가. 그러면 어떤 명령이든 실패(1)로 끝나야 한다.</summary>
+    public bool FailsPlainTest(Edit? edit) => Plain.Any(test => test.Value == (edit is not null && edit.Changes.Contains(test.Key)));
+
+    /// <summary>명령 없이 dotnet test만 돌렸을 때의 종료 코드. 2는 떨어진 테스트가 있다는 뜻이다. 빌드가 깨지면 1이다.</summary>
+    public int DotnetExit(Edit? edit) => FailsPlainTest(edit) || Expected.Keys.Any(property => ExpectedAfter(edit, property) == Verdict.Failed) ? 2 : 0;
 
     static IEnumerable<string> Pairs(IReadOnlyDictionary<string, string> parts) => parts.OrderBy(p => p.Key, StringComparer.Ordinal).SelectMany(p => (string[])[p.Key, p.Value]);
 
-    /// <summary>글마다 앞에 길이를 적는다. 그러지 않으면 글의 경계가 다른 두 앱이 같은 해시를 낼 수 있다.</summary>
+    /// <summary>글마다 앞에 길이를 적는다. 그러지 않으면 글의 경계가 다른 두 앱이 같은 해시를 낼 수 있다. 줄 끝은 앱을 쓸 때처럼 LF로 본다.</summary>
     static string HashOf(IReadOnlyList<string> parts)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         foreach (var part in parts)
         {
-            var bytes = Encoding.UTF8.GetBytes(part);
+            var bytes = Encoding.UTF8.GetBytes(part.ReplaceLineEndings("\n"));
             hash.AppendData(BitConverter.GetBytes(bytes.Length));
             hash.AppendData(bytes);
         }
@@ -39,10 +51,10 @@ internal sealed record App(string Name, IReadOnlyDictionary<string, string> File
 }
 
 /// <summary>
-/// 제품 메서드 하나의 본문을 고치는 것. Breaks는 이 고침으로 실패해야 하는 property의 ID이고, 하는 일이 그대로인 고침이면 null이다.
+/// 제품 메서드 하나의 본문을 고치는 것. Changes는 이 고침으로 답이 바뀌는 테스트의 ID이고, 하는 일이 그대로인 고침이면 비어 있다. property는 실패하게 되고, 보통 테스트는 답이 뒤집힌다.
 /// 고침의 절반은 판정을 바꾼다. 옛 판정을 다시 쓰는 명령은 여기서 틀린 답을 낸다.
 /// </summary>
-internal sealed record Edit(string File, string Before, string After, string? Breaks);
+internal sealed record Edit(string File, string Before, string After, params string[] Changes);
 
 /// <summary>리포트의 판정 가운데 앱이 기대하는 것.</summary>
 internal static class Verdict
@@ -111,7 +123,9 @@ internal static class Apps
         """;
 
     /// <summary>
-    /// 이웃이 바꾼 것을 보는 약한 property가 쓰는 제품. 메서드는 모두 true를 돌려주고, 프로세스에 남는 것(제품의 static, 지금 스레드의 문화, 정규식 캐시의 크기, 배열 풀)을 하나씩 바꾼다.
+    /// 이웃이 바꾼 것을 보는 약한 property가 쓰는 제품. 메서드는 모두 true를 돌려주고, 프로세스에 남는 것(제품의 static, 스레드의 기본 문화, 정규식 캐시의 크기, 배열 풀)을 하나씩 바꾼다.
+    /// CultureInfo.CurrentCulture에 바로 적은 값은 그 시험 메서드 안에서만 보인다. 이웃의 CurrentCulture까지 바꾸는 것은 DefaultThreadCurrentCulture다.
+    /// 배열 풀은 스레드마다 하나, 코어마다 여럿을 간직한다. 넷을 돌려주므로 이웃이 어느 스레드에서 돌아도 하나를 받는다.
     /// </summary>
     const string Office = """
         using System.Buffers;
@@ -134,7 +148,7 @@ internal static class Apps
 
             public static bool SpeakGerman()
             {
-                CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+                CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("de-DE");
                 return true;
             }
 
@@ -146,9 +160,13 @@ internal static class Apps
 
             public static bool FillShelf(int number)
             {
-                var shelf = ArrayPool<int>.Shared.Rent(1000);
-                Array.Fill(shelf, number);
-                ArrayPool<int>.Shared.Return(shelf);
+                int[][] shelves = [ArrayPool<int>.Shared.Rent(1000), ArrayPool<int>.Shared.Rent(1000), ArrayPool<int>.Shared.Rent(1000), ArrayPool<int>.Shared.Rent(1000)];
+                foreach (var shelf in shelves)
+                {
+                    Array.Fill(shelf, number);
+                    ArrayPool<int>.Shared.Return(shelf);
+                }
+
                 return true;
             }
         }
@@ -192,6 +210,47 @@ internal static class Apps
             """, Verdict.NotProven),
     ];
 
+    /// <summary>보통 테스트가 부르는 제품. Change는 일부러 틀렸다. 낸 돈과 값이 같을 때만 맞는다.</summary>
+    const string Till = """
+        namespace App;
+
+        public static class Till
+        {
+            public static int Sum(int[] prices) => prices.Sum();
+
+            public static string Receipt(string name, int price) => $"{name}: {price}";
+
+            public static bool IsEnough(int paid, int price) => paid >= price;
+
+            public static int Change(int paid, int price) => price - paid;
+        }
+
+        """;
+
+    const string TillTests = """
+        namespace App.Tests;
+
+        [TestClass]
+        public sealed class TillTests
+        {
+            [TestMethod]
+            public void Sum_adds_every_price() => Assert.AreEqual(6, Till.Sum([1, 2, 3]));
+
+            [TestMethod]
+            public void Receipt_shows_the_price() => Assert.AreEqual("tea: 3", Till.Receipt("tea", 3));
+
+            [TestMethod]
+            public void The_exact_price_is_enough() => Assert.IsTrue(Till.IsEnough(5, 5));
+
+            [TestMethod]
+            public void Change_is_what_is_left() => Assert.AreEqual(3, Till.Change(10, 7));
+
+            [TestMethod]
+            public void The_exact_price_leaves_nothing() => Assert.AreEqual(0, Till.Change(5, 5));
+        }
+
+        """;
+
     /// <summary>이름으로 고르는 앱. 이름의 수는 property의 수다.</summary>
     public static readonly IReadOnlyDictionary<string, Func<App>> All = new Dictionary<string, Func<App>>(StringComparer.Ordinal)
     {
@@ -199,6 +258,7 @@ internal static class Apps
         ["p200"] = () => Sized("p200", 200),
         ["p2000"] = () => Sized("p2000", 2000),
         ["weak"] = Weak,
+        ["plain"] = WithPlainTests,
     };
 
     /// <summary>property가 <paramref name="count"/>개인 앱. 모두 맞는 property다.</summary>
@@ -206,7 +266,7 @@ internal static class Apps
     {
         var shops = count / PerShop;
         Dictionary<string, string> files = Common(), expected = Shops(shops, files);
-        return new(name, files, expected, Edits(shops));
+        return new(name, files, expected, Edits(shops), ReadOnlyDictionary<string, bool>.Empty);
     }
 
     /// <summary>맞는 property 열넷과 약한 property 여섯.</summary>
@@ -217,7 +277,29 @@ internal static class Apps
         files["src/App/Office.cs"] = Office;
         files[$"{App.TestFolder}/OfficeProperties.cs"] = TestClass("OfficeProperties", OfficeProperties.Select(p => (p.Property, p.Check)));
         foreach (var (property, _, verdict) in OfficeProperties) expected["App.Tests.OfficeProperties." + property] = verdict;
-        return new("weak", files, expected, Edits(Shops));
+        return new("weak", files, expected, Edits(Shops), ReadOnlyDictionary<string, bool>.Empty);
+    }
+
+    /// <summary>
+    /// p10과 같은 앱에 보통 테스트 다섯을 더한 것. 넷은 통과하고 하나는 떨어진다. 보통 테스트를 빠뜨리는 명령은 빠르게만 보이므로 여기서 종료 코드로 알아챈다. 고침 하나는 떨어지는 테스트를 바로잡고, 하나는 그것을
+    /// 바로잡으면서 통과하던 테스트를 깬다. 보통 테스트의 옛 실패나 옛 통과를 다시 쓰는 명령은 거기서 틀린 답을 낸다.
+    /// </summary>
+    static App WithPlainTests()
+    {
+        const int Shops = 2;
+        const string Fails = "App.Tests.TillTests.Change_is_what_is_left", Passes = "App.Tests.TillTests.The_exact_price_leaves_nothing";
+        Dictionary<string, string> files = Common(), expected = Apps.Shops(Shops, files);
+        files["src/App/Till.cs"] = Till;
+        files[App.TestFolder + "/TillTests.cs"] = TillTests;
+        Edit[] edits = [new("src/App/Till.cs", "price - paid", "paid - price", Fails), new("src/App/Till.cs", "price - paid", "paid == price ? 1 : paid - price", Fails, Passes), .. Edits(Shops).Take(2)];
+        return new("plain", files, expected, edits, new Dictionary<string, bool>
+        {
+            ["App.Tests.TillTests.Sum_adds_every_price"] = true,
+            ["App.Tests.TillTests.Receipt_shows_the_price"] = true,
+            ["App.Tests.TillTests.The_exact_price_is_enough"] = true,
+            [Passes] = true,
+            [Fails] = false,
+        });
     }
 
     static Dictionary<string, string> Common() => new()
@@ -262,7 +344,7 @@ internal static class Apps
             var number = round * 7 % shops;
             var shape = Shapes(number)[round % PerShop];
             var breaks = round % 2 == 0;
-            edits.Add(new(ShopFile(number), Method(shape, shape.Body), Method(shape, breaks ? shape.Broken : shape.Same), breaks ? $"App.Tests.{ShopName(number)}Properties.{shape.Property}" : null));
+            edits.Add(new(ShopFile(number), Method(shape, shape.Body), Method(shape, breaks ? shape.Broken : shape.Same), breaks ? [$"App.Tests.{ShopName(number)}Properties.{shape.Property}"] : []));
         }
 
         return edits;

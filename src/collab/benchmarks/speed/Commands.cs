@@ -1,5 +1,5 @@
-using System.Diagnostics;
 using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Xml.Linq;
 
 namespace Proofmark.Benchmarks.Speed;
@@ -17,54 +17,122 @@ internal static class Calls
 }
 
 /// <summary>
+/// --command 하나가 가리키는 코드. 폴더이면 지금의 그 폴더이고, 커밋 id나 tag이면 이 저장소의 그 커밋이다.
+/// </summary>
+/// <param name="Repository">커밋과 tag를 물을 저장소: 받은 폴더, 커밋으로 받았으면 이 장비의 저장소.</param>
+/// <param name="Folder">코드가 있는 폴더. 커밋으로 받았으면 꺼내기 전까지 null이다.</param>
+/// <param name="Commit">코드의 커밋. git에 담긴 코드가 아니면 null이다.</param>
+/// <param name="Clean">코드가 그 커밋 그대로인가. 아니면 커밋 id가 그 코드를 가리키지 않는다.</param>
+internal sealed record Source(string Name, string Repository, string? Folder, string? Commit, bool Clean)
+{
+    public const string Tool = "src/collab/src/Proofmark.Cli.csproj", Engine = "src/engine/src/Proofmark.csproj";
+
+    /// <summary>폴더가 먼저다. 같은 이름의 가지나 tag가 있어도 눈앞의 폴더를 재지 않고 다른 코드를 재는 일이 없다.</summary>
+    public static Source Of(string name, string value)
+    {
+        if (Directory.Exists(value))
+        {
+            var folder = Path.GetFullPath(value);
+            foreach (var project in (string[])[Tool, Engine])
+                if (!File.Exists(Path.Combine(folder, project))) throw new UsageException($"--command {name}: there is no {project} in {folder}");
+            return new(name, folder, folder, Git.Head(folder, Tool), Git.IsClean(folder));
+        }
+
+        return Git.Root is { } repository && Git.Commit(repository, value) is { } commit
+            ? new(name, repository, null, commit, Clean: true)
+            : throw new UsageException($"--command {name}: '{value}' is neither a folder nor a commit or tag of this repository");
+    }
+
+    /// <summary>커밋으로 받았으면 그 커밋을 <paramref name="folder"/>에 꺼낸다. 옛 코드를 따로 복사해 두지 않으므로, 기준이 되는 코드는 언제나 그 커밋 자체다.</summary>
+    public Source Ready(string folder)
+    {
+        if (Folder is not null) return this;
+        Console.Error.WriteLine($"speed: {Name}: checking out {Commit}");
+        Git.CheckOut(Repository, Commit!, folder);
+        return this with { Folder = folder };
+    }
+
+    /// <summary>이 코드를 가리키는 커밋. 커밋하지 않은 고침이 있으면 없다. HEAD를 적으면 서로 다른 두 코드가 같은 커밋으로 보여, 코드의 차이를 기계의 흔들림이라고 하게 된다.</summary>
+    public string? Named => Clean ? Commit : null;
+
+    /// <summary>이 코드를 기록할 수 없는 까닭. 기록은 몇 달 뒤에 커밋 id만으로 같은 코드를 다시 만들 수 있어야 한다.</summary>
+    public string? Unrecordable =>
+        Commit is null ? $"{Name} is not in a git repository, so no commit names its code"
+        : !Clean ? $"{Name} has changes that are not committed, so its commit does not name its code"
+        : !Git.HasHistory(Repository) ? $"{Name} comes from a shallow clone, so its version and its nearest tag are not known (fetch the whole history with tags)"
+        : null;
+}
+
+/// <summary>
 /// 설치한 명령 하나. 사용자가 설치하는 길 그대로 dotnet pack으로 만든 패키지를 dotnet tool로 설치한다. <paramref name="Folder"/>는 장비가 만든 폴더다. 패키지, 설치한 도구, .NET CLI의 홈,
 /// NuGet 캐시, 엔진의 DLL을 명령마다 따로 두므로, 판의 이름이 같은 두 명령이 섞이지 않고 이 컴퓨터의 전역 도구와 설정은 그대로다.
 /// </summary>
-/// <param name="Commit">패키지에 적힌 커밋. 패키지에 없으면 null이다.</param>
-/// <param name="Changed">소스 폴더에 커밋하지 않은 고침이 있었나.</param>
+/// <param name="Packages">도구의 패키지와, 앱이 참조하는 엔진의 패키지.</param>
+/// <param name="Sdk">패키지를 빌드한 SDK. 소스 폴더의 global.json이 고른다.</param>
 /// <param name="Ways">부르는 방법마다 하나.</param>
-internal sealed record Command(string Name, string Folder, string Version, string? Commit, bool Changed, IReadOnlyList<Call> Ways)
+internal sealed record Command(string Name, string Folder, Source Source, IReadOnlyList<Package> Packages, string Sdk, IReadOnlyList<Call> Ways)
 {
-    const string Package = "Proofmark.Cli", Tool = "proofmark";
+    public const string Configuration = "Release";
 
-    /// <summary>앱이 참조하는 엔진. 소스 폴더에서의 자리다. 도구를 패키지로 만들 때 함께 Release로 빌드된다.</summary>
-    static readonly string[] EngineFiles =
-    [
-        "src/engine/src/bin/Release/net11.0/Proofmark.dll",
-        "src/engine/gen/bin/Release/netstandard2.0/Proofmark.Generators.dll",
-        "src/engine/src/build/Proofmark.targets",
-    ];
+    const string Tool = "proofmark", ToolPackage = "Proofmark.Cli", EnginePackage = "Proofmark";
+
+    /// <summary>앱이 참조하는 엔진. 엔진의 패키지 안에서의 자리다. 재는 것이 기록에 적은 그 패키지이도록 빌드 폴더가 아니라 패키지에서 꺼낸다.</summary>
+    static readonly string[] EngineFiles = ["lib/net11.0/Proofmark.dll", "analyzers/dotnet/cs/Proofmark.Generators.dll", "build/Proofmark.targets"];
 
     public string Engine => Path.Combine(Folder, "engine");
 
-    /// <summary><paramref name="source"/>는 Proofmark의 소스 폴더다. 거기서 Release로 빌드하므로, 재는 것은 늘 지금의 소스다.</summary>
-    public static Command Install(string name, string source, string folder, IReadOnlyList<string> calls, Family family)
+    string PackageFolder => Path.Combine(Folder, "packages");
+
+    public string Version => Packages.Single(p => p.Id == ToolPackage).Version;
+
+    /// <summary>
+    /// 소스에서 Release로 빌드해 설치한다. 그래서 재는 것은 늘 지금의 소스다. <paramref name="earlier"/>에 같은 커밋이 있으면 그 패키지를 그대로 쓴다. 그래야 둘의 차이가 이 기계의 흔들림뿐이다.
+    /// </summary>
+    public static Command Install(Source source, string folder, IReadOnlyList<string> calls, IReadOnlyList<Command> earlier, Family family)
     {
-        var project = Path.Combine(source, "src", "collab", "src", Package + ".csproj");
-        if (!File.Exists(project)) throw new UsageException($"--command {name}: there is no src/collab/src/{Package}.csproj in {source}");
+        var name = source.Name;
         var packages = Directory.CreateDirectory(Path.Combine(folder, "packages")).FullName;
         var temp = Directory.CreateDirectory(Path.Combine(folder, "tmp")).FullName;
         var tool = Path.Combine(folder, "tool");
         var servers = Path.GetFileName(Path.GetDirectoryName(folder)) + "-" + name;
         object setup = new();
         family.Turn(setup);
-        void Dotnet(string step, string at, IReadOnlyDictionary<string, string?> environment, params string[] arguments)
+        Ran Dotnet(string step, string at, IReadOnlyDictionary<string, string?> environment, params string[] arguments)
         {
             Console.Error.WriteLine($"speed: {name}: {step}");
-            Clock.Run(new("setup", "dotnet"), arguments, at, environment, Path.Combine(folder, step.Replace(' ', '-'))).Succeeded($"{name}: {step}");
+            var ran = Clock.Run(new("setup", "dotnet"), arguments, at, environment, Path.Combine(folder, step.Replace(' ', '-')));
+            ran.Succeeded($"{name}: {step}");
+            return ran;
         }
 
         try
         {
-            // 소스 폴더의 빌드는 평소의 NuGet 캐시와 홈으로 한다. 장비의 임시 캐시로 복원하면, 그 폴더가 사라진 뒤 소스 폴더의 다음 빌드가 깨진다.
-            Dotnet("dotnet pack", source, Surroundings.OwnServers(servers), "pack", project, "-c", "Release", "-o", packages);
-            var (version, commit) = Read(packages);
-            foreach (var file in EngineFiles) Copy(Path.Combine(source, file), Path.Combine(folder, "engine"));
+            string sdk;
+            if (source.Named is { } commit && earlier.FirstOrDefault(c => c.Source.Named == commit) is { } same)
+            {
+                foreach (var file in Directory.GetFiles(same.PackageFolder)) File.Copy(file, Path.Combine(packages, Path.GetFileName(file)));
+                sdk = same.Sdk;
+            }
+            else
+            {
+                // 소스 폴더의 빌드는 평소의 NuGet 캐시와 홈으로 한다. 장비의 임시 캐시로 복원하면, 그 폴더가 사라진 뒤 소스 폴더의 다음 빌드가 깨진다.
+                source = source.Ready(Path.Combine(folder, "source"));
+                var own = Surroundings.OwnServers(servers);
+                sdk = Dotnet("dotnet version", source.Folder!, own, "--version").Output.Trim();
+                Dotnet("dotnet pack Proofmark", source.Folder!, own, "pack", Source.Engine, "-c", Configuration, "-o", packages);
+                Dotnet("dotnet pack Proofmark.Cli", source.Folder!, own, "pack", Source.Tool, "-c", Configuration, "-o", packages);
+                // 만드는 동안 누가 고쳤을 수 있다.
+                source = source with { Commit = Git.Head(source.Folder!, Source.Tool), Clean = Git.IsClean(source.Folder!) };
+            }
+
+            Package[] made = [.. ((string[])[ToolPackage, EnginePackage]).Select(id => Read(packages, id, source))];
+            var version = made[0].Version;
+            Unpack(packages, made[1], Path.Combine(folder, "engine"));
 
             var settings = Path.Combine(folder, "tool.config");
             File.WriteAllText(settings, $"""<configuration><packageSources><clear /><add key="{name}" value="{packages}" /></packageSources></configuration>""" + "\n");
             var environment = Surroundings.Of(folder, temp, servers);
-            Dotnet("dotnet tool install", folder, environment, "tool", "install", Package, "--version", version, "--tool-path", tool, "--configfile", settings);
+            Dotnet("dotnet tool install", folder, environment, "tool", "install", ToolPackage, "--version", version, "--tool-path", tool, "--configfile", settings);
             if (calls.Contains(Calls.Dotnet))
             {
                 // 앱보다 위에 있는 폴더의 목록이다. 앱의 글자는 그대로다. 사용자의 목록과 같은 모양이다(dotnet new tool-manifest, dotnet tool install).
@@ -73,7 +141,7 @@ internal sealed record Command(string Name, string Folder, string Version, strin
                       "version": 1,
                       "isRoot": true,
                       "tools": {
-                        "{{Package.ToLowerInvariant()}}": { "version": "{{version}}", "commands": ["{{Tool}}"], "rollForward": false }
+                        "{{ToolPackage.ToLowerInvariant()}}": { "version": "{{version}}", "commands": ["{{Tool}}"], "rollForward": false }
                       }
                     }
 
@@ -81,7 +149,7 @@ internal sealed record Command(string Name, string Folder, string Version, strin
                 Dotnet("dotnet tool restore", folder, environment, "tool", "restore", "--configfile", settings);
             }
 
-            return new(name, folder, version, commit, Changes(source), [.. calls.Select(call => call switch
+            return new(name, folder, source, made, sdk, [.. calls.Select(call => call switch
             {
                 Calls.Installed => new Call(call, Shim(name, tool)),
                 Calls.Dotnet => new(call, "dotnet", Tool),
@@ -92,6 +160,14 @@ internal sealed record Command(string Name, string Folder, string Version, strin
         {
             family.End(setup);
         }
+    }
+
+    /// <summary>기록에 적을 것. 저장소에서 커밋을 찾아 그 시각과 지금의 tag를 붙인다. 부른 프로그램은 이 컴퓨터의 경로가 아니라 작업 폴더에서의 자리로 적는다.</summary>
+    public MeasuredCommand Measured(string argument, Personal personal)
+    {
+        var commit = Source.Named ?? Unknown.Text;
+        return new(Name, commit, Git.Committed(Source.Repository, commit), Git.Tags(Source.Repository, commit), Git.Describe(Source.Repository, commit), Packages, Sdk, Configuration,
+            [.. Ways.Select(way => new MeasuredCall(way.Name, personal.Hide(way.Program).Replace('\\', '/'), [.. way.First.Append(argument).Select(a => personal.Hide(a).Replace('\\', '/'))]))]);
     }
 
     /// <summary>설치가 놓은 얇은 실행 파일. 이름은 SDK와 도구의 종류가 정한다.</summary>
@@ -109,28 +185,30 @@ internal sealed record Command(string Name, string Folder, string Version, strin
         throw new NotMeasuredException($"{name}: the installed tool does not say which file it runs.");
     }
 
-    /// <summary>방금 만든 패키지에 적힌 판과 커밋. 폴더의 상태가 아니라 재는 그 패키지에서 읽는다.</summary>
-    static (string Version, string? Commit) Read(string packages)
+    /// <summary>방금 만든 패키지에 적힌 판과 커밋. 폴더의 상태가 아니라 재는 그 패키지에서 읽는다. 패키지의 커밋이 소스의 커밋과 다르면 다른 코드를 재는 것이다.</summary>
+    static Package Read(string packages, string id, Source source)
     {
-        var file = Directory.GetFiles(packages, Package + ".*.nupkg") is [var only] ? only : throw new NotMeasuredException($"dotnet pack did not make one {Package} package.");
-        using var package = ZipFile.OpenRead(file);
-        using var stream = package.Entries.Single(e => e.FullName.EndsWith(".nuspec", StringComparison.OrdinalIgnoreCase)).Open();
-        var nuspec = XDocument.Load(stream).Descendants().ToLookup(e => e.Name.LocalName);
-        return (nuspec["version"].First().Value, nuspec["repository"].FirstOrDefault()?.Attribute("commit")?.Value);
+        List<Package> found = [];
+        foreach (var file in Directory.GetFiles(packages, id + ".*.nupkg"))
+        {
+            using var package = ZipFile.OpenRead(file);
+            using var stream = package.Entries.Single(e => e.FullName.EndsWith(".nuspec", StringComparison.OrdinalIgnoreCase)).Open();
+            var nuspec = XDocument.Load(stream).Descendants().ToLookup(e => e.Name.LocalName);
+            if (nuspec["id"].First().Value != id) continue;
+            if (source.Commit is not null && nuspec["repository"].FirstOrDefault()?.Attribute("commit")?.Value is { } commit && commit != source.Commit)
+                throw new NotMeasuredException($"{source.Name}: the package {id} says it was built from {commit}, not from {source.Commit}.");
+            found.Add(new(id, nuspec["version"].First().Value, Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(file)))));
+        }
+
+        return found is [var only] ? only : throw new NotMeasuredException($"{source.Name}: dotnet pack made {found.Count} {id} packages, not one.");
     }
 
-    static bool Changes(string source)
+    static void Unpack(string packages, Package engine, string folder)
     {
-        using var git = Process.Start(new ProcessStartInfo("git", ["status", "--porcelain"]) { WorkingDirectory = source, RedirectStandardOutput = true, UseShellExecute = false })!;
-        var changes = git.StandardOutput.ReadToEnd();
-        git.WaitForExit();
-        return changes.Trim().Length > 0;
-    }
-
-    static void Copy(string file, string folder)
-    {
-        if (!File.Exists(file)) throw new NotMeasuredException($"there is no {file}.");
-        File.Copy(file, Path.Combine(Directory.CreateDirectory(folder).FullName, Path.GetFileName(file)));
+        Directory.CreateDirectory(folder);
+        using var package = ZipFile.OpenRead(Path.Combine(packages, $"{engine.Id}.{engine.Version}.nupkg"));
+        foreach (var file in EngineFiles)
+            (package.GetEntry(file) ?? throw new NotMeasuredException($"the package {engine.Id} {engine.Version} has no {file}.")).ExtractToFile(Path.Combine(folder, Path.GetFileName(file)));
     }
 }
 

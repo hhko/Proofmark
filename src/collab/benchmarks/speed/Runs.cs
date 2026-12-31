@@ -1,18 +1,19 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 
 namespace Proofmark.Benchmarks.Speed;
 
 /// <summary>
 /// 한 번 부른 것: 벽시계 시간(ms), 종료 코드, 끝난 그때까지 나온 표준 출력과 오류. 명령이 끝난 뒤에 켜 둔 프로그램이 이어서 쓴 답은 그 시간 안에 낸 답이 아니므로 들지 않는다.
-/// After는 끝난 뒤에 켜 둔 프로그램이 쓴 CPU 시간(ms)이다.
+/// After는 끝난 뒤에 켜 둔 프로그램이 쓴 CPU 시간(ms), Peak는 부름이 도는 동안 쓴 메모리(바이트)의 최댓값이고 보지 않았으면 0이다.
 /// </summary>
-internal sealed record Ran(double Time, int ExitCode, string Output, string Error, double After = 0)
+internal sealed record Ran(double Time, int ExitCode, string Output, string Error, double After = 0, long Peak = 0)
 {
-    /// <summary>준비에 쓰는 명령(패키지 만들기, 설치)은 성공해야 한다. 아니면 출력의 끝을 보이고 멈춘다.</summary>
-    public void Succeeded(string what)
+    /// <summary>준비에 쓰는 명령(패키지 만들기, 설치)은 성공해야 한다. 아니면 출력의 끝을 보이고 멈춘다. 떨어지는 테스트가 든 앱의 dotnet test에서는 0이 아닌 <paramref name="expected"/>가 맞는 답이다.</summary>
+    public void Succeeded(string what, int expected = 0)
     {
-        if (ExitCode != 0) throw new NotMeasuredException($"{what} exited with {ExitCode}.\n{Tail()}");
+        if (ExitCode != expected) throw new NotMeasuredException($"{what} exited with {ExitCode}, not {expected}.\n{Tail()}");
     }
 
     /// <summary>출력의 마지막 스무 줄. 표준 오류가 뒤에 온다.</summary>
@@ -58,6 +59,9 @@ internal static class Clock
     /// </summary>
     static bool HasConsole { get; } = !OperatingSystem.IsWindows() || GetConsoleCP() != 0;
 
+    /// <summary>기록에 적을 말. 새 콘솔은 프로세스(conhost)를 하나 더 띄우므로 짧은 부름일수록 큰 몫을 차지한다.</summary>
+    public static string Console => HasConsole ? "shared with the tool" : "new for every call";
+
     [DllImport("kernel32", ExactSpelling = true)]
     static extern uint GetConsoleCP();
 }
@@ -66,7 +70,7 @@ internal static class Clock
 internal sealed record Call(string Name, string Program, params string[] First);
 
 /// <summary>자식 프로세스의 환경 변수. 모든 열이 같은 규칙으로 받는다.</summary>
-internal static class Surroundings
+internal static partial class Surroundings
 {
     /// <summary>이 장비를 띄운 dotnet run이나 다른 측정이 남긴 것. 그대로 물려주면 사용자가 부를 때와 다르게 돈다.</summary>
     static bool Inherited(string name) =>
@@ -98,5 +102,27 @@ internal static class Surroundings
         own["NUGET_PACKAGES"] = Path.Combine(command, "nuget");
         foreach (var name in (string[])["TMP", "TEMP", "TMPDIR"]) own[name] = temp;
         return own;
+    }
+
+    /// <summary>기록에 적을 이름. .NET, MSBuild, NuGet, 시험 러너가 읽고, CI라는 이름은 이것들이 하는 일을 바꾼다.</summary>
+    static bool Affects(string name) =>
+        ((string[])["DOTNET_", "COMPlus_", "MSBUILD", "NUGET_", "TESTINGPLATFORM_"]).Any(start => name.StartsWith(start, StringComparison.OrdinalIgnoreCase)) || name.Equals("CI", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>값이 비밀일 수 있는 이름(NUGET_AUTH_TOKEN 같은 것).</summary>
+    [GeneratedRegex("TOKEN|SECRET|PASSWORD|CREDENTIAL|KEY|AUTH|_PAT$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Secret();
+
+    /// <summary>
+    /// 재는 명령에 준 환경 변수 가운데 속도를 바꿀 수 있는 것과 이 장비가 스스로 준 것. 자리마다 다른 값은 그 자리를 가리키는 글자로 적는다. 기록은 공개 저장소에 두므로 비밀일 수 있는 값과 인터넷 주소는 적지 않는다.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> Recorded(IDictionary<string, string?> inherited, Personal personal)
+    {
+        var own = Of("<command>", "<place>/tmp", "<place>");
+        Apply(inherited, own);
+        SortedDictionary<string, string> recorded = [with(StringComparer.Ordinal)];
+        foreach (var (name, value) in inherited)
+            if (own.ContainsKey(name)) recorded[name] = value!.Replace('\\', '/');
+            else if (Affects(name)) recorded[name] = Secret().IsMatch(name) ? "<hidden>" : value!.Contains("://", StringComparison.Ordinal) ? "<address>" : personal.Hide(value);
+        return recorded;
     }
 }

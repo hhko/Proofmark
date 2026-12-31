@@ -14,6 +14,8 @@
     <ProjectReference Include="../../../engine/src/Proofmark.csproj" />
     <!-- 작업대가 생성기 어셈블리를 불러와 샘플에 붙인다. 이 프로젝트 자신에는 분석기로 붙이지 않는다. -->
     <ProjectReference Include="../../../engine/gen/Proofmark.Generators.csproj" ReferenceOutputAssembly="true" />
+    <!-- 판정 시간을 재는 장비(#352). 제품이 아니다. 프로세스를 띄우지 않고 볼 수 있는 부분만 시험한다. -->
+    <ProjectReference Include="../../benchmarks/speed/Proofmark.Benchmarks.Speed.csproj" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
     <Compile Include="../../../engine/tests/Proofmark.Tests/Sample.cs" Link="Sample.cs" />
   </ItemGroup>

@@ -43,6 +43,19 @@ internal abstract class Family
     }
 
     /// <summary>
+    /// <paramref name="owner"/>의 자손이 지금 쓰는 실제 메모리(바이트)의 합. 차례 동안 새로 보이는 것은 그 임자의 것이다. 여러 프로세스가 함께 쓰는 메모리는 저마다 센다.
+    /// </summary>
+    public long Memory(object owner)
+    {
+        var alive = Alive();
+        long sum = 0;
+        foreach (var process in Process.GetProcesses())
+            using (process)
+                if (alive.ContainsKey(process.Id) && owners.GetValueOrDefault(process.Id, last!) == owner) sum += process.WorkingSet64;
+        return sum;
+    }
+
+    /// <summary>
     /// 자손이 모두 쉴 때까지 기다리고, 그동안 자손이 쓴 CPU 시간(ms)을 돌려준다. 답을 낸 뒤에 켜 둔 프로그램이 하는 일은 그 명령의 시간에 들지 않는다. 그래서 따로 적고, 다음에 재는 것을 늦추지 않게 한다.
     /// </summary>
     public double Rest()

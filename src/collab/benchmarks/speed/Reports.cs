@@ -45,15 +45,14 @@ internal sealed record Report(IReadOnlyDictionary<string, Answer> Answers, strin
 /// <summary>
 /// 한 번 부른 것에서 읽은 것. State는 그때 앱의 고침이고, 원본 그대로면 null이다. Report가 null이면 판정하지 않는 열(dotnet test)이고, 종료 코드만 본다.
 /// </summary>
-internal sealed record Reading(App App, string When, string Column, Edit? State, int ExitCode, Report? Report);
+internal sealed record Reading(App App, string Situation, string Column, Edit? State, int ExitCode, Report? Report);
 
 /// <summary>
-/// 다른 판정 하나. Against는 견준 상대다: 앱이 기대하는 판정이면 null, 아니면 --reference로 고른 명령의 이름. Runs는 그렇게 답한 횟수, First는 그 가운데 첫 번이다.
+/// 견준 결과. Wrong은 앱이 기대하는 판정과 다른 것이고, UnlikeReference는 --reference로 고른 명령의 판정과 다른 것이다. Unproving은 아무것도 증명하지 않는 열이고, Repeating은 앞서 낸 실행의 이름을 다시 낸
+/// 열과 그 횟수다.
 /// </summary>
-internal sealed record Difference(string Column, string? Against, string App, string Property, string Expected, string Actual, int Runs, string First);
-
-/// <summary>견준 결과. Unproving은 아무것도 증명하지 않는 열이고, Repeating은 앞서 낸 실행의 이름을 다시 낸 열과 그 횟수다.</summary>
-internal sealed record Judged(IReadOnlyList<Difference> Differences, IReadOnlyList<string> Unproving, IReadOnlyDictionary<string, int> Repeating);
+internal sealed record Judged(ILookup<(string App, string Situation, string Column), Difference> Wrong, ILookup<(string App, string Situation, string Column), Difference> UnlikeReference,
+    IReadOnlyList<string> Unproving, IReadOnlyDictionary<string, int> Repeating);
 
 /// <summary>읽은 판정을 앱이 기대하는 판정, 그리고 --reference로 고른 명령의 판정과 견준다.</summary>
 internal static class Judge
@@ -73,31 +72,26 @@ internal static class Judge
             return answers.Any(a => a.NoRecord) && !answers.Any(a => a.Verdict == Verdict.Proven);
         }).Select(column => column.Key)];
 
-        List<(Reading Reading, string? Against, string Property, string Expected, string Actual)> found = [];
-        foreach (var reading in readings)
-            found.AddRange(AgainstExpected(reading, unproving.Contains(reading.Column)).Select(d => (reading, (string?)null, d.Property, d.Expected, d.Actual)));
-        if (reference is not null)
-        {
-            var known = readings.Where(r => r.Column == reference && r.Report is { Problem: null }).ToLookup(r => (r.App.Name, r.State));
-            foreach (var reading in readings.Where(r => r.Column != reference && r.Report is { Problem: null }))
-                if (known[(reading.App.Name, reading.State)].FirstOrDefault() is { } other)
-                    found.AddRange(AgainstReference(reading.Report!, other.Report!, unproving.Contains(reading.Column) || unproving.Contains(reference))
-                        .Select(d => (reading, (string?)reference, d.Property, d.Expected, d.Actual)));
-        }
-
+        var known = readings.Where(r => r.Column == reference && r.Report is { Problem: null }).ToLookup(r => (r.App.Name, r.State));
         return new(
-            [.. found.GroupBy(d => (d.Reading.Column, d.Against, App: d.Reading.App.Name, d.Property, d.Expected, d.Actual))
-                .Select(g => new Difference(g.Key.Column, g.Key.Against, g.Key.App, g.Key.Property, g.Key.Expected, g.Key.Actual, g.Count(), g.First().Reading.When))],
+            Count(readings, reading => AgainstExpected(reading, unproving.Contains(reading.Column))),
+            Count(readings.Where(r => r.Column != reference && r.Report is { Problem: null }), reading => known[(reading.App.Name, reading.State)].FirstOrDefault() is { } other
+                ? AgainstReference(reading.Report!, other.Report!, unproving.Contains(reading.Column) || unproving.Contains(reference!)) : []),
             [.. unproving.Order(StringComparer.Ordinal)],
             Repeats(readings));
     }
+
+    /// <summary>같은 상황에서 같은 것을 같게 답한 횟수를 센다.</summary>
+    static ILookup<(string App, string Situation, string Column), Difference> Count(IEnumerable<Reading> readings, Func<Reading, IEnumerable<(string Property, string Expected, string Actual)>> differences) =>
+        readings.SelectMany(reading => differences(reading).Select(d => (Where: (reading.App.Name, reading.Situation, reading.Column), What: d))).GroupBy(d => d)
+            .ToLookup(g => g.Key.Where, g => new Difference(g.Key.What.Property, g.Key.What.Expected, g.Key.What.Actual, g.Count()));
 
     static IEnumerable<(string Property, string Expected, string Actual)> AgainstExpected(Reading reading, bool unproving)
     {
         if (reading.Report is not { } report)
         {
-            // dotnet test는 property가 약한지 모른다. 실패만 안다. 2는 시험의 실패이고, 1은 빌드가 깨진 것이라 고침이 잘못된 것이다.
-            var expected = reading.State?.Breaks is null ? 0 : 2;
+            // dotnet test는 property가 약한지 모른다. 실패만 안다.
+            var expected = reading.App.DotnetExit(reading.State);
             if (reading.ExitCode != expected) yield return (ExitCode, $"{expected}", $"{reading.ExitCode}");
             yield break;
         }
@@ -117,7 +111,9 @@ internal static class Judge
 
         foreach (var (property, answer) in report.Answers)
             if (!reading.App.Expected.ContainsKey(property)) yield return (property, Nothing, answer.Verdict);
-        if (reading.ExitCode != ExitOf(report)) yield return (ExitCode, $"{ExitOf(report)}, from its own report", $"{reading.ExitCode}");
+        // 리포트는 property만 안다. 보통 테스트의 실패는 종료 코드로만 말한다.
+        var (exit, reason) = reading.App.FailsPlainTest(reading.State) ? (1, "because a plain test fails") : (ExitOf(report), "from its own report");
+        if (reading.ExitCode != exit) yield return (ExitCode, $"{exit}, {reason}", $"{reading.ExitCode}");
     }
 
     static IEnumerable<(string Property, string Expected, string Actual)> AgainstReference(Report report, Report reference, bool unproving)
