@@ -120,10 +120,11 @@ internal sealed class Site
 /// 아무것도 바꾸지 않고 다시(again). 하나를 모든 열에서 잰 다음에 다음 것으로 간다.</item>
 /// </list>
 /// 회마다 열의 차례가 바뀐다(<see cref="Order"/>). 부름과 부름 사이에는 켜 둔 프로그램이 쉴 때까지 기다린다. 보통 테스트가 든 앱은 재지 않고 답만 본다(<see cref="Check"/>).
+/// 부를 때마다 시간은 둘이다. 부르기 직전부터 답이 나온 때까지, 그리고 프로세스가 끝난 때까지. 표준 출력은 파이프로 받는다.
 /// </summary>
 internal sealed class Bench(IReadOnlyList<Column> columns, string work, Family family, int rounds, IReadOnlyList<string> situations)
 {
-    public const int Definition = 2;
+    public const int Definition = 3;
 
     /// <summary>
     /// 견주는 상황. start는 아무 일도 하지 않는 부름, again은 성공한 뒤 아무것도 바꾸지 않고 다시, edit는 제품 메서드 하나의 본문을 고친 바로 뒤, edit-test는 테스트 프로젝트의 메서드 하나의 본문을 고친 바로 뒤,
@@ -169,7 +170,8 @@ internal sealed class Bench(IReadOnlyList<Column> columns, string work, Family f
     /// <summary>잰 것 모두. 다르게 나온 판정은 그 판정이 나온 상황의 줄에 적는다.</summary>
     public IReadOnlyList<Times> Times(Judged judged) =>
     [
-        .. values.Select(v => new Times(v.Key.App, v.Key.Situation, v.Key.Column.Command, v.Key.Column.Call.Name, [.. v.Value.Timed.Select(r => Math.Round(r.Time, 1))], [.. v.Value.Timed.Select(r => r.ExitCode)],
+        .. values.Select(v => new Times(v.Key.App, v.Key.Situation, v.Key.Column.Command, v.Key.Column.Call.Name,
+            [.. v.Value.Timed.Select(r => r.Answered is { } answered ? Math.Round(answered, 1) : (double?)null)], [.. v.Value.Timed.Select(r => Math.Round(r.Ended, 1))], [.. v.Value.Timed.Select(r => r.ExitCode)],
             [.. v.Value.Timed.Select(r => r.After)], v.Value.Peaks.Where(peak => peak > 0).Select(peak => (long?)peak).Max(),
             [.. judged.Wrong[(v.Key.App, v.Key.Situation, v.Key.Column.Name)]], [.. judged.UnlikeReference[(v.Key.App, v.Key.Situation, v.Key.Column.Name)]])),
     ];
@@ -256,7 +258,7 @@ internal sealed class Bench(IReadOnlyList<Column> columns, string work, Family f
                 }
 
                 if (others.Contains(Start))
-                    foreach (var column in order) Add(app, column, Start, open[column].Nothing(!timed), timed);
+                    foreach (var column in order) Add(app, column, Start, open[column].Nothing(!timed).With(null), timed);
                 if (others.Contains(Again))
                     foreach (var column in order) Test(app, column, open[column], Again, timed);
             }
@@ -306,8 +308,8 @@ internal sealed class Bench(IReadOnlyList<Column> columns, string work, Family f
     void Test(App app, Column column, Site site, string situation, bool timed)
     {
         var ran = site.Test(watched: !timed);
-        Add(app, column, situation, ran, timed);
         var report = column.Judges ? Report.Read(ran.Output) : null;
+        Add(app, column, situation, ran.With(report), timed);
         Readings.Add(new(app, situation, column.Name, site.State, ran.ExitCode, report));
         // 리포트를 내지 못한 까닭은 명령의 오류 출력에 있다. 열마다 한 번만 보인다.
         if (report?.Problem is not null && explained.Add(column))

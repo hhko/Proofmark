@@ -202,11 +202,12 @@ public sealed class SpeedBenchmarkTests
             Assert.IsEmpty(family.Left(command));
             Assert.IsTrue(IsLeft(other));
 
-            var late = Leave(command, ["cmd", "/c", "for /l %i in (1,1,500000) do @if %i==500000 echo late"], "(i=0; while [ $i -lt 1000000 ]; do i=$((i+1)); done; echo late)");
-            Assert.AreEqual("", late.Output);
+            var late = Leave(command, ["cmd", "/c", "for /l %i in (1,1,500000) do @if %i==500000 (echo {}& echo said>late.txt)"], "(i=0; while [ $i -lt 1000000 ]; do i=$((i+1)); done; echo {}; echo said > late.txt)");
+            Assert.AreEqual(("", (double?)null), (late.Output, late.Answered));
             Assert.IsGreaterThan(0.0, family.Rest());
             Assert.IsTrue(SpinWait.SpinUntil(() => family.Left(command) is [], TimeSpan.FromSeconds(60)), "The busy program did not end.");
-            Assert.AreEqual("late", File.ReadAllText(Path.Combine(folder.FullName, $"run{runs}.out")).Trim());
+            // 늦은 답을 내고 그다음 일까지 했다. 장비가 파이프를 닫았으면 답을 내다가 죽었을 것이다.
+            Assert.AreEqual("said", File.ReadAllText(Path.Combine(folder.FullName, "late.txt")).Trim());
         }
         finally
         {
@@ -215,7 +216,7 @@ public sealed class SpeedBenchmarkTests
             Speed.Folders.Delete(folder.FullName);
         }
 
-        // 부른 명령은 바로 끝나고 프로그램만 남는다.
+        // 부른 명령은 바로 끝나고 프로그램만 남는다. 프로그램은 표준 출력을 물려받아 쥐고 있다.
         Speed.Ran Leave(object owner, string[] windows, string linux)
         {
             family.Turn(owner);
@@ -226,6 +227,82 @@ public sealed class SpeedBenchmarkTests
         bool IsLeft(object owner) => family.Left(owner) is [var name] && name.Equals(OperatingSystem.IsWindows() ? "ping" : "sleep", StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// 답이 나온 때는 리포트가 닫힌 때다(Q679). 첫 글자가 온 때도, 프로세스가 끝난 때도 아니다. 답을 먼저 보이고 보통 테스트를 이어서 돌리는 명령(Q682)에서 둘이 갈라진다. 뒤에 다른 글을 내면 답이 아니다.
+    /// 여기의 명령은 글 셋을 1초쯤씩 쉬며 내고, 쉰 시간의 절반까지만 따진다. 바쁜 기계에서 글을 조금 늦게 받아도 떨어지지 않는다.
+    /// </summary>
+    [TestMethod]
+    [DoNotParallelize]
+    [Timeout(120_000, CooperativeCancellation = true)]
+    public void An_answer_comes_when_its_report_is_closed()
+    {
+        const double HalfRest = 500;
+        var folder = Directory.CreateTempSubdirectory("proofmark-speed-answer-");
+        try
+        {
+            File.WriteAllText(Path.Combine(folder.FullName, "say.cmd"), "@type 1.txt\r\n@ping -n 2 127.0.0.1 >nul\r\n@type 2.txt\r\n@ping -n 2 127.0.0.1 >nul\r\n@type 3.txt\r\n");
+            File.WriteAllText(Path.Combine(folder.FullName, "say.sh"), "cat 1.txt; sleep 1; cat 2.txt; sleep 1; cat 3.txt\n");
+
+            var split = Say(OneReport[..20], OneReport[20..] + "\n", "");
+            Assert.IsGreaterThan(HalfRest, split.Answered!.Value);
+            Assert.IsGreaterThan(HalfRest, split.Ended - split.Answered.Value);
+
+            // 파이프에 한 번에 담기지 않는 리포트도 잃지 않는다.
+            var large = "{\"properties\": [" + string.Join(", ", Enumerable.Range(0, 5000).Select(i => $"{{\"id\": \"App.Tests.Properties{i}\", \"verdict\": \"proven\"}}")) + "]}";
+            var early = Say(large, "", "");
+            Assert.IsTrue(large == early.Output, $"{early.Output.Length} of {large.Length} characters arrived.");
+            Assert.IsGreaterThan(HalfRest * 2, early.Ended - early.Answered!.Value);
+
+            var followed = Say(OneReport, "", "Passed!\n");
+            Assert.AreEqual((OneReport + "Passed!\n", (double?)null), (followed.Output, followed.Answered));
+        }
+        finally
+        {
+            Speed.Folders.Delete(folder.FullName);
+        }
+
+        Speed.Ran Say(params string[] texts)
+        {
+            foreach (var (i, text) in texts.Index()) File.WriteAllText(Path.Combine(folder.FullName, $"{i + 1}.txt"), text);
+            Speed.Call call = OperatingSystem.IsWindows() ? new("say", "cmd", "/c", @".\say.cmd") : new("say", "sh", "say.sh");
+            return Speed.Clock.Run(call, [], folder.FullName, ReadOnlyDictionary<string, string?>.Empty, Path.Combine(folder.FullName, "log"));
+        }
+    }
+
+    const string OneReport = """{"properties": [{"id": "}", "verdict": "proven"}]}""";
+
+    /// <summary>표준 출력에는 리포트 하나만 있어야 한다. 닫히지 않았거나 앞뒤에 다른 글이 있으면 답이 나온 때가 없고, 판정도 읽지 않는다. 한 바이트가 한 조각으로 온 것으로 친다.</summary>
+    [TestMethod]
+    [DataRow("", OneReport, "", true)]
+    [DataRow("", OneReport, "\r\n ", true)]
+    [DataRow("\n", OneReport, "\n", true)]
+    [DataRow("", OneReport, "Passed!\n", false)]
+    [DataRow("", OneReport, OneReport, false)]
+    [DataRow("Restore complete\n", OneReport, "", false)]
+    [DataRow("", "{\"properties\": [{\"id\": \"A\"", "", false)]
+    [DataRow("", "", "", false)]
+    public void Only_a_single_closed_report_is_an_answer(string before, string report, string after, bool answers)
+    {
+        var text = before + report + after;
+
+        long? expected = answers ? before.Length + report.Length : null;
+
+        Assert.AreEqual(expected, Speed.Clock.Closed(Encoding.UTF8.GetBytes(text), [.. Enumerable.Range(1, text.Length).Select(i => new Speed.Piece(i, i))]));
+        Assert.AreEqual(answers, Speed.Report.Read(text).Problem is null);
+    }
+
+    /// <summary>JSON이 닫혔어도 읽을 수 있는 리포트가 아니면 답이 나온 때가 없다. 리포트를 내지 않는 부름(dotnet test, start)도 같다.</summary>
+    [TestMethod]
+    public void A_call_without_a_readable_report_has_no_answer_time()
+    {
+        Speed.Ran ran = new(10, 11, 0, OneReport, "");
+
+        Assert.AreEqual(10, ran.With(Speed.Report.Read(ran.Output)).Answered);
+        Assert.IsNull(ran.With(Speed.Report.Read("{}")).Answered);
+        Assert.IsNull(ran.With(null).Answered);
+        Assert.AreEqual(11, ran.With(null).Ended);
+    }
+
     [TestMethod]
     [DataRow(new[] { 5.0 }, 5.0, 5.0, 5.0)]
     [DataRow(new[] { 9.0, 1.0, 5.0 }, 5.0, 1.0, 9.0)]
@@ -233,9 +310,8 @@ public sealed class SpeedBenchmarkTests
     [DataRow(new[] { 4.0, 1.0, 2.0, 10.0 }, 3.0, 1.0, 10.0)]
     public void Median_and_range_come_from_all_values(double[] values, double median, double min, double max)
     {
-        Speed.Times times = new("p10", "again", "main", "installed", values, [], [], null, [], []);
-
-        Assert.AreEqual((median, min, max), (times.Median, times.Min, times.Max));
+        Assert.AreEqual(new Speed.Spread(median, min, max), Speed.Spread.Of(values));
+        Assert.IsNull(Speed.Spread.Of([]));
     }
 
     /// <summary>열이 둘이면 AB BA BA AB AB다. 열마다 앞에 도는 횟수가 하나보다 더 다르지 않고, 모든 열이 회마다 한 번씩 돈다.</summary>

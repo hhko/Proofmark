@@ -10,7 +10,7 @@ namespace Proofmark.Benchmarks.Speed;
 
 /// <summary>
 /// 한 번 잰 것의 모두이고, run --record가 쓰는 파일이다. 몇 달 뒤에 이 파일만 보고 느려진 것이 우리 코드 때문인지 기계나 .NET 때문인지 가리고, 그때의 코드를 다시 잴 수 있어야 한다.
-/// 열쇠는 명령마다의 커밋이다. 가운뎃값과 범위는 적지 않는다. 읽을 때 <see cref="Times.Milliseconds"/>에서 셈한다.
+/// 열쇠는 명령마다의 커밋이다. 가운뎃값과 범위는 적지 않는다. 읽을 때 잰 값 모두에서 셈한다(<see cref="Spread"/>).
 /// </summary>
 /// <param name="Format">이 파일의 모양.</param>
 /// <param name="Definition">상황의 뜻과 재는 차례. <see cref="Bench"/>에 적혀 있다.</param>
@@ -21,7 +21,7 @@ internal sealed record Record(int Format, int Definition, Measured Measured, str
     IReadOnlyList<Times> Times, IReadOnlyList<LeftRunning> Left, IReadOnlyList<string> Notes)
 {
     /// <summary>파일의 모양이 바뀌면 올린다.</summary>
-    public const int CurrentFormat = 1;
+    public const int CurrentFormat = 2;
 
     static readonly JsonSerializerOptions Layout = new()
     {
@@ -43,7 +43,8 @@ internal sealed record Record(int Format, int Definition, Measured Measured, str
         try
         {
             var record = saved.Fields.Deserialize<Record>(Layout)!;
-            return record.Times.All(t => t.ExitCodes.Count == t.Milliseconds.Count) ? record : throw new NotComparableException($"{saved.Name} has a time without an exit code");
+            return record.Times.All(t => t.ExitCodes.Count == t.EndedMilliseconds.Count && t.AnsweredMilliseconds.Count == t.EndedMilliseconds.Count) ? record
+                : throw new NotComparableException($"{saved.Name} does not have an answer time, an end time and an exit code for every call");
         }
         catch (Exception error) when (error is JsonException or InvalidOperationException or FormatException)
         {
@@ -77,32 +78,43 @@ internal sealed record MeasuredApp(string Name, int Properties, string Hash, IRe
 /// <summary>
 /// 앱 하나, 상황 하나, 열 하나를 잰 것. Command는 명령의 이름이고 Call은 그것을 부른 방법이다. 값은 모두 잰 차례대로다.
 /// </summary>
-/// <param name="CpuAfterMilliseconds">잴 때마다, 명령이 끝난 뒤에 켜 둔 프로그램이 쓴 CPU 시간. 답을 낸 뒤로 미룬 일은 시간에 들지 않으므로 여기 드러난다.</param>
+/// <param name="AnsweredMilliseconds">잴 때마다, 부른 때부터 답이 나온 때까지: 리포트가 끝까지 다 온 때다. 명령이 몇 배 빠른지는 이것으로 말한다(Q679). 읽을 수 있는 리포트를 내지 않은 부름은 null이고 파일에는 "none"이다.
+/// dotnet test와 start에는 원래 없다. 다른 곳의 "none"은 틀린 답이고 Wrong에도 있다.</param>
+/// <param name="EndedMilliseconds">잴 때마다, 부른 때부터 프로세스가 끝난 때까지. 끝나기를 기다리는 쪽(에이전트, CI)은 이때 결과를 받는다.</param>
+/// <param name="CpuAfterMilliseconds">잴 때마다, 명령이 끝난 뒤에 켜 둔 프로그램이 쓴 CPU 시간. 끝난 뒤로 미룬 일은 시간에 들지 않으므로 여기 드러난다.</param>
 /// <param name="PeakMemoryBytes">재지 않는 회에서 이 명령의 프로세스(켜 둔 것도) 모두가 한때에 쓴 메모리의 최댓값.</param>
 /// <param name="Wrong">기대와 다른 판정.</param>
 /// <param name="UnlikeReference">--reference로 고른 명령과 다른 판정.</param>
 internal sealed record Times(string App, string Situation, string Command, string Call,
-    [property: JsonConverter(typeof(OneLine<double>))] IReadOnlyList<double> Milliseconds, [property: JsonConverter(typeof(OneLine<int>))] IReadOnlyList<int> ExitCodes,
+    [property: JsonConverter(typeof(OneLine<double?>))] IReadOnlyList<double?> AnsweredMilliseconds, [property: JsonConverter(typeof(OneLine<double>))] IReadOnlyList<double> EndedMilliseconds,
+    [property: JsonConverter(typeof(OneLine<int>))] IReadOnlyList<int> ExitCodes,
     [property: JsonConverter(typeof(OneLine<double>))] IReadOnlyList<double> CpuAfterMilliseconds, long? PeakMemoryBytes, IReadOnlyList<Difference> Wrong, IReadOnlyList<Difference> UnlikeReference)
 {
     [JsonIgnore]
     public string Column => Command + " " + Call;
 
+    /// <summary>리포트를 내야 하는 부름인가.</summary>
     [JsonIgnore]
-    public double Median => MedianOf(Milliseconds);
+    public bool Reports => Command != Bench.Floor && Situation != Bench.Start;
+
+    /// <summary>답이 나온 때의 가운뎃값과 범위. 한 번이라도 답을 내지 못했으면 말하지 않는다.</summary>
+    [JsonIgnore]
+    public Spread? Answered => AnsweredMilliseconds.All(time => time is not null) ? Spread.Of(AnsweredMilliseconds.OfType<double>()) : null;
 
     [JsonIgnore]
-    public double Min => Milliseconds.Min();
+    public Spread? Ended => Spread.Of(EndedMilliseconds);
+}
 
-    [JsonIgnore]
-    public double Max => Milliseconds.Max();
-
-    /// <summary>가운뎃값. 수가 짝이면 가운데 둘의 평균이다.</summary>
-    public static double MedianOf(IEnumerable<double> values)
+/// <summary>잰 값들의 가운뎃값과 범위. 가운뎃값은 값의 수가 짝이면 가운데 둘의 평균이다.</summary>
+internal readonly record struct Spread(double Median, double Min, double Max)
+{
+    /// <summary>값이 하나도 없으면 null이다.</summary>
+    public static Spread? Of(IEnumerable<double> values)
     {
         double[] sorted = [.. values.Order()];
+        if (sorted.Length == 0) return null;
         var middle = sorted.Length / 2;
-        return sorted.Length % 2 == 1 ? sorted[middle] : Math.Round((sorted[middle - 1] + sorted[middle]) / 2, 1);
+        return new(sorted.Length % 2 == 1 ? sorted[middle] : Math.Round((sorted[middle - 1] + sorted[middle]) / 2, 1), sorted[0], sorted[^1]);
     }
 }
 
@@ -168,27 +180,27 @@ internal static class Unknown
     public static string Time(DateTimeOffset time) => time.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
 }
 
-/// <summary>모르는 수는 null이고, 파일에는 "unknown"으로 적는다.</summary>
-internal sealed class NumberOrUnknown<T> : JsonConverter<T?> where T : struct, INumber<T>
+/// <summary>모르는 수는 null이고, 파일에는 "unknown"으로 적는다. 모르는 것이 아니라 없는 수의 자리에는 <paramref name="word"/>를 적는다.</summary>
+internal sealed class NumberOrUnknown<T>(string word = Unknown.Text) : JsonConverter<T?> where T : struct, INumber<T>
 {
     public override bool HandleNull => true;
 
     public override T? Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options) =>
         reader.TokenType == JsonTokenType.Number ? T.Parse(Encoding.UTF8.GetString(reader.ValueSpan), CultureInfo.InvariantCulture)
-        : reader.TokenType == JsonTokenType.String && reader.GetString() == Unknown.Text ? null
-        : throw new JsonException($"a number or \"{Unknown.Text}\" is needed");
+        : reader.TokenType == JsonTokenType.String && reader.GetString() == word ? null
+        : throw new JsonException($"a number or \"{word}\" is needed");
 
     public override void Write(Utf8JsonWriter writer, T? value, JsonSerializerOptions options)
     {
         if (value is { } number) writer.WriteRawValue(number.ToString(null, CultureInfo.InvariantCulture));
-        else writer.WriteStringValue(Unknown.Text);
+        else writer.WriteStringValue(word);
     }
 }
 
-/// <summary>목록을 한 줄에 쓴다. 기준으로 승인할 파일은 사람이 읽는다.</summary>
+/// <summary>목록을 한 줄에 쓴다. 기준으로 승인할 파일은 사람이 읽는다. 없는 수(답이 나온 때)는 "none"이다. 빈칸이나 0으로 적으면 잰 값으로 읽힌다.</summary>
 internal sealed class OneLine<T> : JsonConverter<IReadOnlyList<T>>
 {
-    static readonly JsonSerializerOptions Compact = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    static readonly JsonSerializerOptions Compact = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, Converters = { new NumberOrUnknown<double>("none") } };
 
     public override IReadOnlyList<T> Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options) => JsonSerializer.Deserialize<T[]>(ref reader, Compact)!;
 

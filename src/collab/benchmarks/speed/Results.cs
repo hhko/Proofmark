@@ -20,32 +20,40 @@ internal static class Text
         foreach (var command in record.Commands)
             text.Append($"{command.Name}: commit {Short(command.Commit)} of {command.Committed}, {(command.Tags.Count > 0 ? string.Join(", ", command.Tags) : $"no tag ({command.Describe})")}, {string.Join(", ", command.Packages.Select(p => $"{p.Id} {p.Version}"))}\n");
 
-        Times[] rows = [.. record.Times.Where(t => t.Milliseconds.Count > 0 && Bench.Compared.Contains(t.Situation)).OrderBy(t => record.Apps.Select(a => a.Name).ToList().IndexOf(t.App)).ThenBy(t => Array.IndexOf(Bench.Compared, t.Situation))];
+        Times[] rows = [.. record.Times.Where(t => t.EndedMilliseconds.Count > 0 && Bench.Compared.Contains(t.Situation)).OrderBy(t => record.Apps.Select(a => a.Name).ToList().IndexOf(t.App)).ThenBy(t => Array.IndexOf(Bench.Compared, t.Situation))];
         if (rows.Length > 0)
         {
-            text.Append(CultureInfo.InvariantCulture, $"\ntime in ms: median [min-max] of {record.Measured.Rounds} rounds\n").Append(ByColumn(rows, Shown));
-            text.Append("start is the same call with --version, which does no work: the part of each time that starting takes\n");
-            text.Append("\nlargest memory in MB, of a round that is not timed\n").Append(ByColumn(rows, row => row.PeakMemoryBytes is { } bytes ? (bytes / 1e6).ToString("F0", CultureInfo.InvariantCulture) : Unknown.Text));
+            text.Append(CultureInfo.InvariantCulture, $"\ntime in ms from the call: median [min-max] of {record.Measured.Rounds} rounds\n").Append(ByColumn(rows, [.. Until.All.Select(until => (until.Name, until.Has, (Func<Times, string>)until.Shown))]));
+            text.Append("answer: until the report is complete, which says how many times faster a command is; end: until the process ended, which a caller that waits for it gets\n");
+            text.Append("start is the same call with --version, which does no work and gives no report: the part of each time that starting takes\n");
+            text.Append("\nlargest memory in MB, of a round that is not timed\n").Append(ByColumn(rows, ("", _ => true, row => row.PeakMemoryBytes is { } bytes ? (bytes / 1e6).ToString("F0", CultureInfo.InvariantCulture) : Unknown.Text)));
         }
 
         foreach (var app in record.Apps.Where(app => rows.All(t => t.App != app.Name))) text.Append($"{app.Name}: only its answers were checked, not its time\n");
-        foreach (var left in record.Left.Where(l => l.Programs.Count > 0))
-            text.Append(CultureInfo.InvariantCulture, $"left running after {left.App}: {left.Column}: {string.Join(", ", left.Programs.Select(p => $"{p.Value} {p.Key}"))}{After(rows, left)}\n");
+        // 남은 것이 없는 것과 세지 않은 것은 다르다. 둘 다 말한다.
+        foreach (var left in record.Left)
+            text.Append(CultureInfo.InvariantCulture, $"left running after {left.App}: {left.Column}: {(left.Programs.Count == 0 ? "nothing" : string.Join(", ", left.Programs.Select(p => $"{p.Value} {p.Key}")))}{After(rows, left)}\n");
+        foreach (var app in record.Apps.Where(app => record.Left.All(l => l.App != app.Name))) text.Append($"left running after {app.Name}: not counted\n");
         return text.Append(Comparison.Within(record)).ToString();
     }
 
-    static string ByColumn(Times[] rows, Func<Times, string> cell)
+    /// <summary>앱과 상황마다 한 줄이다. 값의 종류가 여럿이면 종류마다 한 줄이고, 어느 열에도 없는 종류는 뺀다.</summary>
+    static string ByColumn(Times[] rows, params (string Name, Func<Times, bool> Has, Func<Times, string> Shown)[] kinds)
     {
         string[] columns = [.. rows.Select(t => t.Column).Distinct()];
-        return Table([["app", "situation", .. columns], .. rows.GroupBy(t => (t.App, t.Situation)).Select(row => (string[])[row.Key.App, row.Key.Situation, .. columns.Select(c => row.FirstOrDefault(t => t.Column == c) is { } one ? cell(one) : "-")])]);
+        var lines = from row in rows.GroupBy(t => (t.App, t.Situation))
+                    from kind in kinds
+                    where row.Any(kind.Has)
+                    select (string[])[row.Key.App, row.Key.Situation, .. Label(kind.Name), .. columns.Select(c => row.FirstOrDefault(t => t.Column == c) is { } one ? kind.Shown(one) : "-")];
+        return Table([["app", "situation", .. Label("until"), .. columns], .. lines]);
+
+        string[] Label(string name) => kinds.Length > 1 ? [name] : [];
     }
 
     /// <summary>답만 본 앱에서는 재지 않으므로, 0이라고 적지 않고 아무 말도 하지 않는다.</summary>
-    static string After(Times[] rows, LeftRunning left)
-    {
-        double[] after = [.. rows.Where(t => t.App == left.App && t.Column == left.Column && t.Situation != Bench.Start).SelectMany(t => t.CpuAfterMilliseconds)];
-        return after.Length == 0 ? "" : string.Create(CultureInfo.InvariantCulture, $"; CPU time of these programs after an answer: {Times.MedianOf(after):F0} ms (median)");
-    }
+    static string After(Times[] rows, LeftRunning left) =>
+        Spread.Of(rows.Where(t => t.App == left.App && t.Column == left.Column && t.Situation != Bench.Start).SelectMany(t => t.CpuAfterMilliseconds)) is { } after
+            ? string.Create(CultureInfo.InvariantCulture, $"; CPU time of these programs after the end: {after.Median:F0} ms (median)") : "";
 
     /// <summary>틀린 판정의 수와 이름. 없으면 없다고 적는다.</summary>
     public static string Wrong(Record record, string from)
@@ -66,7 +74,7 @@ internal static class Text
         return text.ToString();
     }
 
-    public static string Shown(Times times) => $"{Shown(times.Median)} [{Shown(times.Min)}-{Shown(times.Max)}]";
+    public static string Shown(Spread times) => $"{Shown(times.Median)} [{Shown(times.Min)}-{Shown(times.Max)}]";
 
     /// <summary>100ms보다 짧으면 소수 한 자리까지 보인다.</summary>
     static string Shown(double time) => time.ToString(time < 100 ? "F1" : "F0", CultureInfo.InvariantCulture);
@@ -82,11 +90,24 @@ internal static class Text
     }
 }
 
+/// <summary>시간 하나의 뜻: 부른 때부터 언제까지인가. Has가 거짓인 줄에는 그 시간이 원래 없다.</summary>
+internal sealed record Until(string Name, Func<Times, bool> Has, Func<Times, Spread?> Of)
+{
+    /// <summary>답이 나온 때와 끝난 때. 명령이 몇 배 빠른지는 답이 나온 때로 말하고(Q679, Q682), 끝난 때는 그 아래에 보인다.</summary>
+    public static readonly Until Answer = new("answer", times => times.Reports, times => times.Answered), End = new("end", _ => true, times => times.Ended);
+
+    public static readonly Until[] All = [Answer, End];
+
+    /// <summary>답이 나온 때가 없으면 없다고 적는다. 0이나 빈칸은 아주 빠른 것으로 읽힌다.</summary>
+    public string Shown(Times times) => Of(times) is { } spread ? Text.Shown(spread) : times.Reports ? $"no report in {times.AnsweredMilliseconds.Count(time => time is null)} of {times.AnsweredMilliseconds.Count}" : "no report";
+}
+
 /// <summary>견줄 한쪽. Commit이 있으면 기록에서 그 커밋을 잰 열만 본다.</summary>
 internal sealed record Side(Saved Saved, string? Commit = null);
 
 /// <summary>
-/// 두 열을 견준다. 같은 앱, 같은 상황에서 같은 방법으로 부른 것끼리만이다. 배수는 앞의 가운뎃값을 뒤의 가운뎃값으로 나눈 것이고, 범위가 겹치면 차이를 말하지 않는다. 얼마나 빨라야 하는지는 정하지 않는다.
+/// 두 열을 견준다. 같은 앱, 같은 상황에서 같은 방법으로 부른 것끼리만이다. 배수는 앞의 가운뎃값을 뒤의 가운뎃값으로 나눈 것이고, 범위가 겹치면 차이를 말하지 않는다. 빠르다거나 느리다는 말은 답이 나온 때에만 쓴다.
+/// 얼마나 빨라야 하는지는 정하지 않는다.
 /// 어느 코드가 몇 배 빠른지는 한 실행 안에서 번갈아 잰 두 열(<see cref="Within(Record)"/>)로만 말한다. GitHub의 러너는 작업마다 다른 기계다. 12-31에 함께 띄운 두 작업의 CPU가 Xeon Platinum 8573C와 EPYC 7763이었다.
 /// CPU의 이름이 같아도 다른 기계일 수 있으므로, 다른 실행의 기록 둘에서는 범위가 떨어져 있어도 빠르다거나 느리다고 말하지 않는다.
 /// </summary>
@@ -115,8 +136,8 @@ internal static class Comparison
         var same = first.Commit == other.Commit && first.Commit != Unknown.Text;
         var rows = Rows(record.Times.Where(t => t.Command == first.Name), record.Times.Where(t => t.Command == other.Name)).ToArray();
         var text = $"\n{first.Name} and {other.Name}, measured in turns in this run{(same ? ", are the SAME commit: any difference is the noise of this machine" : "")}\n"
-            + Shown(rows, first.Name, other.Name, row => row.One.Median > row.Other.Median ? $"{other.Name} is faster" : $"{other.Name} is slower");
-        return same && rows.Count(Apart) is > 0 and var apart
+            + Shown(rows, first.Name, other.Name, (until, less) => $"{other.Name} {(until == Until.Answer ? less ? "is faster" : "is slower" : less ? "ends sooner" : "ends later")}");
+        return same && rows.Count(row => row.Apart) is > 0 and var apart
             ? text + $"note: the same commit came apart in {apart} of {rows.Length} rows, so this run says nothing about the code where a difference is not larger than that\n" : text;
     }
 
@@ -181,7 +202,7 @@ internal static class Comparison
         return text.Append("\ndotnet test alone, without the command\n")
             .Append(Shown([.. Rows(first.Times.Where(t => t.Command == Bench.Floor), second.Times.Where(t => t.Command == Bench.Floor))], "before", "after", TwoRuns)).ToString();
 
-        static string TwoRuns((Times One, Times Other) _) => "the ranges are apart, but these can be two machines";
+        static string TwoRuns(Until until, bool less) => "the ranges are apart, but these can be two machines";
     }
 
     static string InOneRun(Record record, Side before, Side after)
@@ -193,21 +214,31 @@ internal static class Comparison
 
     static IEnumerable<MeasuredCommand> Chosen(Record record, string? commit) => record.Commands.Where(c => commit is null || c.Commit == commit);
 
-    static IEnumerable<(Times One, Times Other)> Rows(IEnumerable<Times> before, IEnumerable<Times> after) =>
+    /// <summary>견줄 줄 하나: 두 열의 같은 시간. 한쪽이라도 답을 내지 못한 부름이 있으면 Both가 없다.</summary>
+    readonly record struct Row(Times One, Times Other, Until Until)
+    {
+        public (Spread One, Spread Other)? Both => (Until.Of(One), Until.Of(Other)) is ({ } one, { } other) ? (one, other) : null;
+
+        public bool Apart => Both is var (one, other) && (one.Max < other.Min || other.Max < one.Min);
+    }
+
+    static IEnumerable<Row> Rows(IEnumerable<Times> before, IEnumerable<Times> after) =>
         from one in before
-        where Bench.Compared.Contains(one.Situation) && one.Milliseconds.Count > 0
+        where Bench.Compared.Contains(one.Situation) && one.EndedMilliseconds.Count > 0
         from other in after
-        where (other.App, other.Situation, other.Call) == (one.App, one.Situation, one.Call) && other.Milliseconds.Count > 0
-        select (one, other);
+        where (other.App, other.Situation, other.Call) == (one.App, one.Situation, one.Call) && other.EndedMilliseconds.Count > 0
+        from until in Until.All
+        where until.Has(one)
+        select new Row(one, other, until);
 
-    static bool Apart((Times One, Times Other) row) => row.One.Max < row.Other.Min || row.Other.Max < row.One.Min;
-
-    /// <param name="apart">범위가 겹치지 않는 줄에서 할 말.</param>
-    static string Shown(IReadOnlyList<(Times One, Times Other)> rows, string first, string second, Func<(Times One, Times Other), string> apart) => Text.Table(
+    /// <param name="apart">범위가 겹치지 않는 줄에서 할 말. 뒤의 것이 더 짧은지를 함께 받는다.</param>
+    static string Shown(IReadOnlyList<Row> rows, string first, string second, Func<Until, bool, string> apart) => Text.Table(
     [
-        ["app", "situation", "call", first, second, $"{first} / {second}", ""],
-        .. rows.Select(row => (string[])[row.One.App, row.One.Situation, row.One.Call, Text.Shown(row.One), Text.Shown(row.Other), string.Create(CultureInfo.InvariantCulture, $"{row.One.Median / row.Other.Median:F2}"),
-            Apart(row) ? apart(row) : "cannot tell a difference (the ranges overlap)"]),
+        ["app", "situation", "call", "until", first, second, $"{first} / {second}", ""],
+        .. rows.Select(row => (string[])[row.One.App, row.One.Situation, row.One.Call, row.Until.Name, row.Until.Shown(row.One), row.Until.Shown(row.Other),
+            .. row.Both is var (one, other)
+                ? (string[])[string.Create(CultureInfo.InvariantCulture, $"{one.Median / other.Median:F2}"), row.Apart ? apart(row.Until, other.Median < one.Median) : "cannot tell a difference (the ranges overlap)"]
+                : ["-", "cannot compare, because a call gave no report"]]),
     ]);
 
     static bool Fits(string path, string[] patterns) => patterns.Any(pattern => Regex.IsMatch(path, "^" + Regex.Escape(pattern).Replace(@"\*\*", ".+").Replace(@"\*", @"[^.]+") + "$"));

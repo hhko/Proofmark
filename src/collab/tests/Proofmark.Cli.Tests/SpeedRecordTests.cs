@@ -30,7 +30,7 @@ public sealed partial class SpeedRecordTests
     {
         var record = Sample() with
         {
-            Times = [Row("main", "installed", 100.5, 90, 120.1) with { PeakMemoryBytes = null, Wrong = [new("App.Tests.A", "failed", "proven", 2)] }],
+            Times = [Row("main", "installed", 100.5, 90, 120.5) with { PeakMemoryBytes = null, Wrong = [new("App.Tests.A", "failed", "proven", 2)] }, Row("dotnet", "test", 10, 9, 11), Row("fast", "installed", 1, 2, 3) with { AnsweredMilliseconds = [1, null, 3] }],
             Left = [new("p10", "main installed", new Dictionary<string, int> { ["MSBuild"] = 1 })],
         };
         var culture = CultureInfo.CurrentCulture;
@@ -49,10 +49,15 @@ public sealed partial class SpeedRecordTests
         var read = Speed.Record.Of(Speed.Saved.Read("x.json", json));
 
         Assert.AreEqual(json, read.Json());
-        CollectionAssert.AreEqual((double[])[100.5, 90, 120.1], read.Times[0].Milliseconds.ToArray());
+        CollectionAssert.AreEqual((double?[])[100.5, 90, 120.5], read.Times[0].AnsweredMilliseconds.ToArray());
+        CollectionAssert.AreEqual((double[])[101.5, 91, 121.5], read.Times[0].EndedMilliseconds.ToArray());
+        CollectionAssert.AreEqual((double?[])[1, null, 3], read.Times[2].AnsweredMilliseconds.ToArray());
         Assert.IsNull(read.Times[0].PeakMemoryBytes);
         Assert.AreEqual(2, read.WrongVerdicts);
-        StringAssert.Contains(json, "\"milliseconds\": [100.5, 90, 120.1],\n");
+        StringAssert.Contains(json, "\"answeredMilliseconds\": [100.5, 90, 120.5],\n      \"endedMilliseconds\": [101.5, 91, 121.5],\n");
+        // 답이 나온 때가 없으면 0도 빈칸도 아닌 "none"이다.
+        StringAssert.Contains(json, "\"answeredMilliseconds\": [\"none\", \"none\", \"none\"],\n      \"endedMilliseconds\": [10, 9, 11],\n");
+        StringAssert.Contains(json, "\"answeredMilliseconds\": [1, \"none\", 3],\n");
         StringAssert.Contains(json, "\"peakMemoryBytes\": \"unknown\",\n");
         StringAssert.EndsWith(json, "}\n");
         Assert.IsFalse(json.Contains('\r'));
@@ -60,12 +65,26 @@ public sealed partial class SpeedRecordTests
         Assert.IsFalse(Regex.IsMatch(json, "\"(median|min|max)\"", RegexOptions.IgnoreCase));
     }
 
+    /// <summary>앞의 형식에는 답이 나온 때가 없었다. 없는 값을 짐작해 채우지 않고 읽지 않는다.</summary>
+    [TestMethod]
+    public void A_record_of_an_older_format_is_not_read() =>
+        Assert.AreEqual("x.json has format 1, and this tool reads format 2", Assert.ThrowsExactly<Speed.NotComparableException>(() => Speed.Record.Of(Speed.Saved.Read("x.json", "{\"format\": 1}"))).Message);
+
+    /// <summary>부름마다 두 시간과 종료 코드가 모두 있어야 한다. 하나를 빠뜨린 기록은 다른 부름의 값과 짝을 지어 읽힌다.</summary>
+    [TestMethod]
+    public void A_record_with_a_missing_time_is_not_read()
+    {
+        foreach (var broken in (Speed.Times[])[Row("main", "installed", 1, 2) with { AnsweredMilliseconds = [1] }, Row("main", "installed", 1, 2) with { EndedMilliseconds = [2] }, Row("main", "installed", 1, 2) with { ExitCodes = [0] }])
+            Assert.AreEqual("record.json does not have an answer time, an end time and an exit code for every call",
+                Assert.ThrowsExactly<Speed.NotComparableException>(() => Speed.Record.Of(Saved(Sample() with { Times = [broken] }))).Message);
+    }
+
     [TestMethod]
     [DataRow("not JSON")]
     [DataRow("[]")]
     [DataRow("{}")]
-    [DataRow("{\"format\": 1}")]
-    [DataRow("{\"format\": 1, \"format\": 1}")]
+    [DataRow("{\"format\": 2}")]
+    [DataRow("{\"format\": 2, \"format\": 2}")]
     public void A_file_that_is_not_a_record_is_not_read(string text) =>
         StringAssert.StartsWith(Assert.ThrowsExactly<Speed.NotComparableException>(() => Speed.Record.Of(Speed.Saved.Read("x.json", text))).Message, "x.json is not a record of this tool");
 
@@ -160,7 +179,7 @@ public sealed partial class SpeedRecordTests
         NotCompared(installed, dotnet, "calls (installed, then dotnet). ");
         var text = Compare(both, installed);
         StringAssert.Contains(text, "note: only one record has these calls: dotnet\n");
-        StringAssert.Contains(text, "p10 again installed 100 [90.0-120] 100 [90.0-120] 1.00 cannot tell a difference (the ranges overlap)\n");
+        StringAssert.Contains(text, "p10 again installed answer 100 [90.0-120] 100 [90.0-120] 1.00 cannot tell a difference (the ranges overlap)\n");
         Assert.IsFalse(text.Contains("p10 again dotnet", StringComparison.Ordinal), text);
         NotCompared(both, both with { Apps = [both.Apps[0] with { Name = "p200" }] }, "apps (p10, then p200). ");
     }
@@ -175,10 +194,43 @@ public sealed partial class SpeedRecordTests
             Times = [Row("main", "installed", 100, 90, 120), Row("fast", "installed", 10, 9, 12), Row("main", "dotnet", 50, 40, 60), Row("fast", "dotnet", 55, 45, 70), Row("fast", "direct", 1, 1, 1)],
         };
 
-        Assert.AreEqual("\nmain and fast, measured in turns in this run\napp situation call main fast main / fast\n"
-            + "p10 again installed 100 [90.0-120] 10.0 [9.0-12.0] 10.00 fast is faster\n"
-            + "p10 again dotnet 50.0 [40.0-60.0] 55.0 [45.0-70.0] 0.91 cannot tell a difference (the ranges overlap)\n", Flat(Speed.Comparison.Within(record)));
+        Assert.AreEqual("\nmain and fast, measured in turns in this run\napp situation call until main fast main / fast\n"
+            + "p10 again installed answer 100 [90.0-120] 10.0 [9.0-12.0] 10.00 fast is faster\n"
+            + "p10 again installed end 101 [91.0-121] 11.0 [10.0-13.0] 9.18 fast ends sooner\n"
+            + "p10 again dotnet answer 50.0 [40.0-60.0] 55.0 [45.0-70.0] 0.91 cannot tell a difference (the ranges overlap)\n"
+            + "p10 again dotnet end 51.0 [41.0-61.0] 56.0 [46.0-71.0] 0.91 cannot tell a difference (the ranges overlap)\n", Flat(Speed.Comparison.Within(record)));
         Assert.AreEqual("", Speed.Comparison.Within(Sample()));
+    }
+
+    /// <summary>
+    /// 몇 배 빠른지는 답이 나온 때로 말한다(Q679). 답을 먼저 보이고 보통 테스트를 이어서 돌리는 명령(Q682)은 답이 빨라도 늦게 끝날 수 있으므로 끝난 때도 그 아래에 보인다. 답을 한 번이라도 내지 못한 것은 남은 값으로
+    /// 셈하지 않는다.
+    /// </summary>
+    [TestMethod]
+    public void The_answer_says_how_fast_a_command_is_and_the_end_stands_below()
+    {
+        var late = Row("fast", "installed", 10, 9, 12) with { EndedMilliseconds = [300, 290, 310] };
+        var record = Sample() with { Commands = [Command("main", First), Command("fast", Second)], Times = [Row("dotnet", "test", 10, 9, 11), Row("main", "installed", 100, 90, 120), late] };
+
+        var text = Flat(Speed.Text.Of(record));
+        StringAssert.Contains(text, "\napp situation until dotnet test main installed fast installed\np10 again answer no report 100 [90.0-120] 10.0 [9.0-12.0]\np10 again end 10.0 [9.0-11.0] 101 [91.0-121] 300 [290-310]\n");
+        StringAssert.EndsWith(text, "p10 again installed answer 100 [90.0-120] 10.0 [9.0-12.0] 10.00 fast is faster\np10 again installed end 101 [91.0-121] 300 [290-310] 0.34 fast ends later\n");
+
+        text = Flat(Speed.Text.Of(record with { Times = [.. record.Times.Take(2), late with { AnsweredMilliseconds = [10, null, 12] }] }));
+        StringAssert.Contains(text, "\np10 again answer no report 100 [90.0-120] no report in 1 of 3\n");
+        StringAssert.Contains(text, "\np10 again installed answer 100 [90.0-120] no report in 1 of 3 - cannot compare, because a call gave no report\n");
+    }
+
+    /// <summary>아무 일도 하지 않는 부름은 리포트를 내지 않는다. 답의 줄은 없고 끝난 때만 있다.</summary>
+    [TestMethod]
+    public void A_call_that_does_no_work_has_only_an_end()
+    {
+        Speed.Times Start(string command) => Row(command, "installed", 5, 4, 6) with { Situation = "start", AnsweredMilliseconds = [null, null, null] };
+        var record = Sample() with { Commands = [Command("main", First), Command("fast", Second)], Times = [Start("main"), Start("fast")] };
+
+        var text = Flat(Speed.Text.Of(record));
+        StringAssert.Contains(text, "\napp situation until main installed fast installed\np10 start end 6.0 [5.0-7.0] 6.0 [5.0-7.0]\n");
+        StringAssert.EndsWith(text, "\napp situation call until main fast main / fast\np10 start installed end 6.0 [5.0-7.0] 6.0 [5.0-7.0] 1.00 cannot tell a difference (the ranges overlap)\n");
     }
 
     /// <summary>출발점은 둘(main과 시제품)이고 목표는 둘 중 빠른 쪽에 견준다. 새 명령의 배수가 둘 다 나와야 한다.</summary>
@@ -192,9 +244,9 @@ public sealed partial class SpeedRecordTests
         };
 
         var text = Flat(Speed.Comparison.Within(record));
-        foreach (var line in (string[])["main and proto, measured in turns in this run", "p10 again installed 100 [90.0-120] 200 [190-210] 0.50 proto is slower",
-            "main and fast, measured in turns in this run", "p10 again installed 100 [90.0-120] 1.0 [1.0-1.0] 100.00 fast is faster",
-            "proto and fast, measured in turns in this run", "p10 again installed 200 [190-210] 1.0 [1.0-1.0] 200.00 fast is faster"]) StringAssert.Contains(text, $"\n{line}\n");
+        foreach (var line in (string[])["main and proto, measured in turns in this run", "p10 again installed answer 100 [90.0-120] 200 [190-210] 0.50 proto is slower",
+            "main and fast, measured in turns in this run", "p10 again installed answer 100 [90.0-120] 1.0 [1.0-1.0] 100.00 fast is faster",
+            "proto and fast, measured in turns in this run", "p10 again installed answer 200 [190-210] 1.0 [1.0-1.0] 200.00 fast is faster"]) StringAssert.Contains(text, $"\n{line}\n");
     }
 
     /// <summary>같은 커밋을 두 이름으로 주면 그 차이는 코드가 아니라 이 기계의 흔들림이다.</summary>
@@ -207,7 +259,7 @@ public sealed partial class SpeedRecordTests
         var text = Speed.Comparison.Within(steady);
         StringAssert.StartsWith(text, "\na and b, measured in turns in this run, are the SAME commit: any difference is the noise of this machine\n");
         Assert.IsFalse(text.Contains("came apart", StringComparison.Ordinal), text);
-        StringAssert.Contains(Speed.Comparison.Within(shaken), "note: the same commit came apart in 1 of 1 rows, so this run says nothing about the code where a difference is not larger than that\n");
+        StringAssert.Contains(Speed.Comparison.Within(shaken), "note: the same commit came apart in 2 of 2 rows, so this run says nothing about the code where a difference is not larger than that\n");
     }
 
     /// <summary>
@@ -221,12 +273,12 @@ public sealed partial class SpeedRecordTests
         StringAssert.Contains(text, "note: these are two runs, so a difference can also come from the machine. To say how many times faster or slower the code is, measure the commits together in one run:\n"
             + $" dotnet run -c Release --project src/collab/benchmarks/speed -- run --command main={First} --command fast={Second} --apps p10 --calls installed,dotnet\n");
         StringAssert.Contains(text, "\nmain (111111111111) before and main (111111111111) after, are the SAME commit: any difference is the machine or .NET, not the code\n");
-        StringAssert.Contains(text, "p10 again installed 100 [90.0-120] 200 [190-220] 0.50 the ranges are apart, but these can be two machines\n");
+        StringAssert.Contains(text, "p10 again installed answer 100 [90.0-120] 200 [190-220] 0.50 the ranges are apart, but these can be two machines\n");
         StringAssert.Contains(text, "\nmain (111111111111) before and fast (222222222222) after\n");
-        StringAssert.Contains(text, "p10 again installed 100 [90.0-120] 1.0 [1.0-1.0] 100.00 the ranges are apart, but these can be two machines\n");
+        StringAssert.Contains(text, "p10 again installed answer 100 [90.0-120] 1.0 [1.0-1.0] 100.00 the ranges are apart, but these can be two machines\n");
         StringAssert.Contains(text, "\ndotnet test alone, without the command\n");
-        StringAssert.Contains(text, "p10 again test 10.0 [9.0-11.0] 20.0 [19.0-21.0] 0.50 the ranges are apart, but these can be two machines\n");
-        foreach (var claim in (string[])["is faster", "is slower"]) Assert.IsFalse(text.Contains(claim, StringComparison.Ordinal), text);
+        StringAssert.Contains(text, "p10 again test end 10.0 [9.0-11.0] 20.0 [19.0-21.0] 0.50 the ranges are apart, but these can be two machines\n");
+        foreach (var claim in (string[])["is faster", "is slower", "ends sooner", "ends later"]) Assert.IsFalse(text.Contains(claim, StringComparison.Ordinal), text);
     }
 
     /// <summary>두 커밋을 번갈아 잰 기록이 있으면 그것마다(재는 OS는 둘이다) 말하고, 다른 실행의 것끼리는 견주지 않는다.</summary>
@@ -240,8 +292,8 @@ public sealed partial class SpeedRecordTests
         var pairs = Speed.Comparison.Pairs([Side("ubuntu.json", both, First), Side("windows.json", windows, First), Side("older.json", Sample(), First)], [Side("ubuntu.json", both, Second), Side("windows.json", windows, Second)]);
 
         CollectionAssert.AreEqual((string[])["ubuntu.json", "windows.json"], pairs.Select(p => p.Before.Saved.Name).ToArray());
-        Assert.AreEqual("ubuntu.json: measured 2026-12-31T00:00:00Z, because: the first baseline\nwrong verdicts: 0\n\nmain and fast, measured in turns in this run\napp situation call main fast main / fast\n"
-            + "p10 again installed 100 [90.0-120] 10.0 [9.0-12.0] 10.00 fast is faster\n", Flat(Speed.Comparison.Of(pairs[0].Before, pairs[0].After)));
+        Assert.AreEqual("ubuntu.json: measured 2026-12-31T00:00:00Z, because: the first baseline\nwrong verdicts: 0\n\nmain and fast, measured in turns in this run\napp situation call until main fast main / fast\n"
+            + "p10 again installed answer 100 [90.0-120] 10.0 [9.0-12.0] 10.00 fast is faster\np10 again installed end 101 [91.0-121] 11.0 [10.0-13.0] 9.18 fast ends sooner\n", Flat(Speed.Comparison.Of(pairs[0].Before, pairs[0].After)));
         // 함께 잰 기록이 없고 어느 기록인지도 정해지지 않으면 파일을 대게 한다.
         var unclear = Assert.ThrowsExactly<Speed.UsageException>(() => Speed.Comparison.Pairs([Side("ubuntu.json", both, First), Side("older.json", Sample(), First)], [Side("later.json", Later(both), Second)]));
         Assert.AreEqual($"2 records measured {First}, name one of the files: ubuntu.json, older.json", unclear.Message);
@@ -253,14 +305,17 @@ public sealed partial class SpeedRecordTests
     {
         var unlike = Row("main", "installed") with { App = "plain", Wrong = [new("(exit code)", "1, because a plain test fails", "0", 5)] };
         var left = new Dictionary<string, int> { ["MSBuild"] = 1 };
-        var record = Sample() with { Apps = [.. Sample().Apps, Sample().Apps[0] with { Name = "plain" }], Times = [.. Sample().Times, unlike], Left = [new("p10", "main installed", left), new("plain", "main installed", left)] };
+        var record = Sample() with { Apps = [.. Sample().Apps, Sample().Apps[0] with { Name = "plain" }], Times = [.. Sample().Times, unlike], Left = [new("p10", "main installed", left), new("plain", "main installed", left), new("plain", "main dotnet", left.Take(0).ToDictionary())] };
 
         var text = Flat(Speed.Text.Of(record));
         StringAssert.StartsWith(text, "WRONG VERDICTS: 5\n main installed differs from the expected verdicts: 5\n plain again (exit code): expected 1, because a plain test fails, got 0 (5 times)\n");
         StringAssert.Contains(text, "\nplain: only its answers were checked, not its time\n");
         Assert.IsFalse(text.Contains("\nplain again", StringComparison.Ordinal), text);
-        // 답을 낸 뒤의 CPU 시간도 재지 않았으므로 0이라고 하지 않는다.
-        StringAssert.Contains(text, "\nleft running after p10: main installed: 1 MSBuild; CPU time of these programs after an answer: 0 ms (median)\nleft running after plain: main installed: 1 MSBuild\n");
+        // 끝난 뒤의 CPU 시간도 재지 않았으므로 0이라고 하지 않는다. 남은 것이 없는 것과 세지 않은 것은 다른 말이다.
+        StringAssert.Contains(text, "\nleft running after p10: main installed: 1 MSBuild; CPU time of these programs after the end: 0 ms (median)\n"
+            + "left running after plain: main installed: 1 MSBuild\nleft running after plain: main dotnet: nothing\n");
+        Assert.IsFalse(text.Contains("not counted", StringComparison.Ordinal), text);
+        StringAssert.Contains(Speed.Text.Of(record with { Left = [] }), "\nleft running after p10: not counted\nleft running after plain: not counted\n");
         Assert.IsFalse(Compare(record, Later(record)).Contains("\nplain again", StringComparison.Ordinal));
         // 시간을 잰 앱이 하나도 없으면 빈 표를 보이지 않는다.
         Assert.IsFalse(Speed.Text.Of(record with { Times = [unlike] }).Contains("time in ms", StringComparison.Ordinal));
@@ -276,7 +331,7 @@ public sealed partial class SpeedRecordTests
         var shown = Call("show", saved);
         Assert.AreEqual(0, shown.Code);
         StringAssert.StartsWith(shown.Output, "record.json: measured 2026-12-31T00:00:00Z, because: the first baseline\nwrong verdicts: 0\n");
-        StringAssert.Contains(Flat(shown.Output), "\napp situation dotnet test main installed main dotnet\np10 again 10.0 [9.0-11.0] 100 [90.0-120] 50.0 [40.0-60.0]\n");
+        StringAssert.Contains(Flat(shown.Output), "\napp situation until dotnet test main installed main dotnet\np10 again answer no report 100 [90.0-120] 50.0 [40.0-60.0]\np10 again end 10.0 [9.0-11.0] 101 [91.0-121] 51.0 [41.0-61.0]\n");
         Assert.AreEqual(1, Call("show", wrong).Code);
         Assert.AreEqual(0, Call("compare", saved, saved).Code);
         var compared = Call("compare", saved, wrong);
@@ -456,7 +511,7 @@ public sealed partial class SpeedRecordTests
 
         StringAssert.Contains(text, "\nmain (111111111111) before and fast (222222222222) after\n");
         Assert.HasCount(1, text.Split('\n').Where(line => line.Contains(" before and ", StringComparison.Ordinal)).ToArray());
-        StringAssert.Contains(text, "p10 again installed 100 [90.0-120] 10.0 [9.0-12.0] 10.00 ");
+        StringAssert.Contains(text, "p10 again installed answer 100 [90.0-120] 10.0 [9.0-12.0] 10.00 ");
     }
 
     [TestMethod]
@@ -589,7 +644,12 @@ public sealed partial class SpeedRecordTests
         return output.Trim();
     }
 
-    static Speed.Times Row(string command, string call, params double[] values) => new("p10", "again", command, call, values, [.. values.Select(_ => 0)], [.. values.Select(_ => 0.0)], 1000, [], []);
+    /// <summary>명령은 답을 내고 1ms 뒤에 끝난다. dotnet test에는 답이 없고 끝난 때만 있다.</summary>
+    static Speed.Times Row(string command, string call, params double[] values)
+    {
+        var answers = command != "dotnet";
+        return new("p10", "again", command, call, [.. values.Select(value => answers ? value : (double?)null)], [.. values.Select(value => answers ? value + 1 : value)], [.. values.Select(_ => 0)], [.. values.Select(_ => 0.0)], 1000, [], []);
+    }
 
     static Speed.MeasuredCommand Command(string name, string commit) =>
         new(name, commit, "2026-12-30T00:00:00Z", [], "vpre-0.1.0-594-g1111111", [new("Proofmark.Cli", "0.0.0-alpha.0.155", "ab"), new("Proofmark", "0.0.0-alpha.0.155", "cd")], "11.0.100", "Release",
