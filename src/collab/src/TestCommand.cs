@@ -165,7 +165,7 @@ internal static class TestCommand
     }
 
     /// <summary>이 CLI를 띄운 dotnet 호스트(dotnet tool과 SDK가 DOTNET_HOST_PATH로 알린다). 없으면 PATH의 dotnet.</summary>
-    static string Dotnet() =>
+    internal static string Dotnet() =>
         Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") is { Length: > 0 } host && File.Exists(host) ? host : "dotnet";
 
     static void TryDelete(string folder)

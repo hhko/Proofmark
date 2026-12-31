@@ -28,6 +28,7 @@ public static class Program
     /// </summary>
     public static int Main(string[] args)
     {
+        if (args is [FreshHost.Command, ..]) return FreshHost.Run(args);
         using var stdout = Writer(Console.IsOutputRedirected, Console.OpenStandardOutput);
         using var stderr = Writer(Console.IsErrorRedirected, Console.OpenStandardError);
         stderr.AutoFlush = true;
