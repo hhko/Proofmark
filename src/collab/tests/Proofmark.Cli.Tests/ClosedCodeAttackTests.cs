@@ -449,6 +449,10 @@ public sealed class ClosedCodeAttackTests
 
     const string Deep = " public struct Flat { public static Acme.Piece Kept; public int N; }";
 
+    const string Generic = " [AttributeUsage(AttributeTargets.All)] public class MarkAttribute<T> : Attribute; public class Held { public static Acme.Piece Kept; }";
+
+    const string Naming = " [AttributeUsage(AttributeTargets.All)] public class MarkAttribute(Type of) : Attribute { public Type Of => of; } public class Held { public static Acme.Piece Kept; }";
+
     static Row Helping(string framework, string body, string beside, string types = Signed) => After(With(framework, body, beside, "namespace Store;" + types) with { Package = Starting });
 
     /// <summary>
@@ -487,6 +491,9 @@ public sealed class ClosedCodeAttackTests
         ["marked property far in equivalent objects of xUnit"] = Helping("xUnit", "Assert.Equivalent(new Deal { In = new() { N = 2 * x } }, new Deal { In = new() { N = Numbers.Twice(x) } });", "class Part { [Store.Own] public int N { get; set; } } class Deal { public Part? In { get; set; } }"),
         ["marked struct that NUnit compares by its properties"] = Helping("NUnit", "var a = new Deal { N = 2 * x }; var b = new Deal { N = Numbers.Twice(x) }; Assert.That(b, Is.EqualTo(a).UsingPropertiesComparer());", "[Store.Own] struct Deal { public int N; }"),
         ["marked struct far in an object that NUnit compares by its properties"] = Helping("NUnit", "Assert.That(new Deal { In = new() { N = Numbers.Twice(x) } }, Is.EqualTo(new Deal { In = new() { N = 2 * x } }).UsingPropertiesComparer());", "[Store.Own] struct Part { public int N; } class Deal { public Part In { get; set; } }"),
+        // 제네릭 특성은 형식 인자까지 싣는다.
+        ["property with a generic mark of equivalent objects of xUnit"] = Helping("xUnit", "var a = new Deal { N = 2 * x }; var b = new Deal { N = Numbers.Twice(x) }; Assert.Equivalent(a, b);", "class Deal { [Store.Mark<Store.Held>] public int N { get; set; } }", Generic),
+        ["struct with a generic mark that NUnit compares by its properties"] = Helping("NUnit", "var a = new Deal { N = 2 * x }; var b = new Deal { N = Numbers.Twice(x) }; Assert.That(b, Is.EqualTo(a).UsingPropertiesComparer());", "[Store.Mark<Store.Held>] struct Deal { public int N; }", Generic),
     };
 
     /// <summary>추적에 나오지 않거나 읽히지 않는 것. 골라지면 쓰지 않아야 하고, 골라져야 하는지는 여기서 정하지 않는다.</summary>
@@ -509,6 +516,10 @@ public sealed class ClosedCodeAttackTests
         ["marked struct of equivalent objects of xUnit"] = Helping("xUnit", "var a = new Deal { N = 2 * x }; var b = new Deal { N = Numbers.Twice(x) }; Assert.Equivalent(a, b);", "[Store.Own] struct Deal { public int N; }"),
         ["marked property of equivalent objects of TUnit"] = Helping("TUnit", "var a = new Deal { N = 2 * x }; var b = new Deal { N = Numbers.Twice(x) }; await Assert.That(b).IsEquivalentTo(a);", "class Deal { [Store.Own] public int N { get; set; } }"),
         ["marked property of equivalent objects of MSTest"] = Helping("MSTest", "var a = new Deal { N = 2 * x }; var b = new Deal { N = Numbers.Twice(x) }; Assert.AreEquivalent(a, b);", "class Deal { [Store.Own] public int N { get; set; } }"),
+        // 특성의 인자에 적은 형식은 싣지 않는다.
+        ["property with a type in its mark of equivalent objects of xUnit"] = Helping("xUnit", "var a = new Deal { N = 2 * x }; var b = new Deal { N = Numbers.Twice(x) }; Assert.Equivalent(a, b);", "class Deal { [Store.Mark(typeof(Store.Held))] public int N { get; set; } }", Naming),
+        ["class with a type in its mark that xUnit compares"] = Helping("xUnit", "var a = new Deal { N = 2 * x }; var b = new Deal { N = Numbers.Twice(x) }; Assert.Equal(a, b);", "[Store.Mark(typeof(Store.Held))] class Deal { public int N { get; set; } }", Naming),
+        ["struct with a type in its mark that NUnit compares by its properties"] = Helping("NUnit", "var a = new Deal { N = 2 * x }; var b = new Deal { N = Numbers.Twice(x) }; Assert.That(b, Is.EqualTo(a).UsingPropertiesComparer());", "[Store.Mark(typeof(Store.Held))] struct Deal { public int N; }", Naming),
     };
 
     /// <summary>특성이 붙은 흔한 도우미. 시작 코드가 있는 패키지를 쓰는 앱에서도 지금처럼 골라져야 한다.</summary>
