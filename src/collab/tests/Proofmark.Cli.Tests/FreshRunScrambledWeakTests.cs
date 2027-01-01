@@ -8,9 +8,7 @@ namespace Proofmark.Cli.Tests;
 /// 줄마다 원래 코드와 엔진 stub 둘에서 통과하고 scrambled에서도 통과해야 한다. 틀린 코드가 깨져 예외로 끝나면 저절로 맞으므로, 까닭이 passed인 것까지 본다(<see cref="AnyReason"/>은 빼고).
 /// 초안에 없어 메인 에이전트가 정한 것(#368):
 /// <list type="bullet">
-/// <item>답이 있는 메서드는 원래 본문이 제 필드에 쓸 때만 자기 상태도 엉뚱하게 바꾼다. 그래도 같은 객체에 같은 것을 두 번 물으면 같은 답이다.</item>
-/// <item>답이 있는 메서드가 쓰는 필드는 그 형식의 어느 엉뚱한 답에도 들지 않는다. 캐시와 진짜 상태를 가를 수 없어서다.</item>
-/// <item>비공개 도우미로 쓰는 것, 필드가 가리키는 목록의 내용을 바꾸는 것, 정적 필드에 쓰는 것은 제 필드에 쓰는 것으로 치지 않는다. 증명을 잃을 뿐이라 여기서 시험하지 않는다.</item>
+/// <item>엉뚱한 답은 제품의 형식을 새로 만들지 않고 제품 객체의 안을 바꾸지 않는다. 만들 수 없으면 빈 답이고, 그것도 틀린 코드다(<see cref="FreshRunScrambledLimitTests"/>).</item>
 /// <item>차례만 다른 두 HashSet이나 Dictionary는 같은 값이다. 목록과 배열은 차례도 값의 일부다(<see cref="FreshRunScrambledProofTests"/>).</item>
 /// </list>
 /// </summary>
@@ -82,6 +80,7 @@ public sealed class FreshRunScrambledWeakTests
         {
             public static int Sum(List<int> items) => items.Sum();
             public static List<int> Merge(List<int> one, List<int> two) => [.. one, .. two];
+            public static int First(IEnumerable<int> items) => items.First();
             public static int Largest(IEnumerable<int> items) => items.DefaultIfEmpty().Max();
             public static int Total(Dictionary<int, int> counts) => counts.Sum(c => c.Key * c.Value);
             public static int Weigh(Box box) => box.Items.Sum();
@@ -140,6 +139,8 @@ public sealed class FreshRunScrambledWeakTests
         ["its own answer, not the product's"] = "_ = Depot.Work.Merge(items, []); var own = items.Order().ToList(); for (var i = 1; i < own.Count; i++) Assert.IsLessThanOrEqualTo(own[i], own[i - 1]);",
         // ---- 답을 보지 않거나 무엇이든 되는 것 ----
         ["it never throws"] = "try { _ = Depot.Work.Slug(\" A\" + x).Length + Depot.Work.Average(items); } catch (Exception error) { Assert.Fail(error.Message); }",
+        // 내용을 보려고 읽다가 사용자의 단언이 떨어진 것이다. 밖으로 내면 답을 보지 않고도 거부가 된다.
+        ["a sequence that asserts when read too far"] = "IEnumerable<int> Two() { yield return x; Assert.Fail(\"read past the first\"); } _ = Depot.Work.First(Two());",
         ["the type of the answer"] = "object answer = Depot.Work.Merge(items, []); Assert.IsInstanceOfType<List<int>>(answer);",
         ["the answer is not null"] = "Assert.IsNotNull(Depot.Work.Merge(items, []));",
         ["the same money twice"] = "Depot.Money one = new(x, \"KRW\"), two = new(1, \"KRW\"); Assert.AreEqual(Depot.Work.Plus(one, two), Depot.Work.Plus(one, two));",
@@ -158,12 +159,13 @@ public sealed class FreshRunScrambledWeakTests
         ["answers kept by input"] = "var key = x % 5; Kept.By.TryAdd(key, Depot.Work.Sum([key])); Assert.AreEqual(Kept.By[key], Depot.Work.Sum([key]));",
     };
 
-    /// <summary>거부가 아니기만 하면 되는 것. 앞의 둘은 다시 떨어지지 않는 실패이고, 뒤의 둘은 답을 만들거나 쓰다가 형식의 규칙(통화, 날짜의 끝)에 걸려 예외로 끝나도 된다.</summary>
-    static readonly string[] AnyReason = ["an answer kept from the first case", "answers kept by input", "the same money twice", "the day after is later"];
+    /// <summary>거부가 아니기만 하면 되는 것. 앞의 둘은 다시 떨어지지 않는 실패이고, 마지막은 날짜의 끝에 걸려 예외로 끝나도 된다.</summary>
+    static readonly string[] AnyReason = ["an answer kept from the first case", "answers kept by input", "the day after is later"];
 
     const string Beside = "\npublic static class Kept { public static int? First; public static readonly Dictionary<int, int> By = []; }\n";
 
-    static readonly Lazy<FreshApp> App = new(() => new(TestFramework.MSTest, CodeOf(Bodies.Select(static b => (b.Key, $"{Mark} public void P() => Prop.Check(d => {{ var x = d.Draw(Gen.Int(1, 100)); var items = d.Draw(Gen.List(Gen.Int(-50, 50), 0, 12)); {b.Value} }});"))) + Beside,
+    /// <summary>사례를 천 개 돌린다: 사례마다 입력도 틀린 코드도 다르므로, 드물게만 거부되는 것이 드러난다.</summary>
+    static readonly Lazy<FreshApp> App = new(() => new(TestFramework.MSTest, CodeOf(Bodies.Select(static b => (b.Key, $"{Mark} public void P() => Prop.Check(d => {{ var x = d.Draw(Gen.Int(1, 100)); var items = d.Draw(Gen.List(Gen.Int(-50, 50), 0, 12)); {b.Value} }}, new PropertyOptions {{ Examples = 1000 }});"))) + Beside,
         added: new AddedAssembly("Depot", TestApps.Compile("Depot", Product), IsProduct: true)));
 
     static readonly Lazy<IReadOnlyList<FreshVerdict>> Verdicts = new(() => App.Value.Judge());
@@ -186,6 +188,7 @@ public sealed class FreshRunScrambledWeakTests
         var more = verdicts.Single(v => v.Id == id).More;
         Assert.HasCount(1, more, Shown(verdicts));
         Assert.AreEqual(Scrambled, more[0].Stub);
+        Assert.IsTrue(more[0].WrongCodeRan, "The method was left as it is, so passing says nothing.");
         Assert.IsFalse(more[0].IsRejected, "A weak property has a proof.");
         if (!AnyReason.Contains(id)) Assert.AreEqual(Unrejected.Passed, more[0].Why, more[0].Text);
     }

@@ -27,7 +27,7 @@ public sealed class RejectionCommandTests
 {
     /// <summary>
     /// 출시 기준 <c>flow.thin-verdict</c>의 네 사례. 요구사항은 "목록을 오름차순으로 정렬한다" 하나다. 정렬은 부호 있는 수를 돌려주지 않으므로 stub은 default 하나다: 언제나 빈 목록이다.
-    /// 차례와 개수를 보는 것은 빈 목록을 거부한다. 차례만 보는 것과 결과를 보지 않는 것은 빈 목록에서도 통과한다. 뒤의 것은 강한 이웃과 요구사항이 같아도 증명되지 않는다.
+    /// 차례와 개수를 보는 것은 빈 목록을 거부한다. 차례만 보는 것과 결과를 보지 않는 것은 빈 목록에서도 통과하므로 scrambled를 한 번 더 돌린다(#368). 차례만 보는 것은 그것을 거부하지만 요구사항이 없어 증명되지 않는다. 뒤의 것은 강한 이웃과 요구사항이 같아도 증명되지 않는다.
     /// </summary>
     [TestMethod]
     [Timeout(900_000, CooperativeCancellation = true)]
@@ -101,12 +101,12 @@ public sealed class RejectionCommandTests
         var run = Repository.Test("--record", "--", "--project", shop.At("tests/Shelf.Tests"));
 
         AssertEntries(run,
-            ("Sort.Ascending", NotProven, "0/1", "passed"),
+            ("Sort.Ascending", NotProven, "1/2", "passed"),
             ("Sort.AscendingAndCount", Proven, "1/1", ""),
             ("Sort.FromFile", NotProven, "0/0", "unsupported"),
             ("Sort.Matches", Proven, "1/1", ""),
             ("Sort.NoCase", Rejected, "", ""),
-            ("Sort.Unseen", NotProven, "0/1", "passed"));
+            ("Sort.Unseen", NotProven, "0/2", "passed passed"));
         Assert.AreEqual(1, run.ExitCode, run.Stderr);
         StringAssert.Contains(NotTriedOf(run.Entry("Sort.FromFile"))!.Value.Detail, "File", "The reason says what the property touches.");
         StringAssert.Contains(run.Stderr, "an empty list", "The standard error says what passed: an empty list is ascending too.");
@@ -186,7 +186,7 @@ public sealed class RejectionCommandTests
         AssertEntries(first, ("Multi.Total", Proven, "2/2", ""), ("Web.Tax", Proven, "2/2", ""), ("Web.Total", Proven, "2/2", ""));
         AssertWrongCode(first, "Multi ran on wrong code in Rules.dll, Shop.dll.", "Web ran on wrong code in Rules.dll, Shop.dll.");
         Assert.AreEqual(0, first.ExitCode, first.Stderr);
-        AssertEntries(second, ("Contract.Total", NotProven, "0/0", "unsupported"), ("Multi.Total", NotProven, "0/2", "passed passed"), ("Web.Shipping", NotProven, "2/2", "Shop.Order.Shipping(int)"), ("Web.Tax", Proven, "2/2", ""), ("Web.Total", Proven, "2/2", ""));
+        AssertEntries(second, ("Contract.Total", NotProven, "0/0", "unsupported"), ("Multi.Total", NotProven, "0/3", "passed passed passed"), ("Web.Shipping", NotProven, "2/2", "Shop.Order.Shipping(int)"), ("Web.Tax", Proven, "2/2", ""), ("Web.Total", Proven, "2/2", ""));
         AssertWrongCode(second, "Multi ran on wrong code in Rules.dll, Shop.dll.", "Web ran on wrong code in Rules.dll, Shop.dll. Left as they are: Contract.dll uses a test framework or Proofmark.");
         Assert.AreEqual(1, second.ExitCode, second.Stderr);
 
@@ -229,7 +229,7 @@ public sealed class RejectionCommandTests
 
         var run = Repository.Test("--", "--solution", shop.At("Shop.slnx"));
 
-        AssertEntries(run, [.. projects.Keys.SelectMany(name => ((string, string, string, string)[])[($"{name}.Strong", Proven, "2/2", ""), ($"{name}.Weak", NotProven, "0/2", "passed passed")])]);
+        AssertEntries(run, [.. projects.Keys.SelectMany(name => ((string, string, string, string)[])[($"{name}.Strong", Proven, "2/2", ""), ($"{name}.Weak", NotProven, "0/3", "passed passed passed")])]);
         Assert.AreEqual(2, run.ExitCode, run.Stderr);
 
         static string Package(string id, string? versionOf = null) => $"""<PackageReference Include="{id}" Version="{TestFramework.Version(versionOf ?? id)}" />""";
@@ -248,14 +248,14 @@ public sealed class RejectionCommandTests
         shop.Write("src/Shop/Shop.cs", TestApps.Shop);
         shop.Write("Shop.slnx", """<Solution><Project Path="tests/Fine/Fine.csproj" /><Project Path="tests/Lost/Lost.csproj" /><Project Path="tests/Torn/Torn.csproj" /></Solution>""");
         string[] explored = [.. Enumerable.Range(0, 8).Select(static i => $"Explored{i}")];
-        // 뽑은 값의 끝 비트가 0이면 default에서, 그 앞의 비트가 0이면 negative에서도 통과한다.
+        // 뽑은 값의 끝 비트가 0이면 default에서, 그 앞의 비트가 0이면 negative에서도 통과한다. 사례가 하나뿐이라, 엉뚱한 답(#368)이 우연히 0이나 -1이어도 통과하지 않게 여덟 번 묻는다.
         App("Fine", string.Concat(explored.Select(static name => $$"""
             [TestMethod, Proposition(Id = "Fine.{{name}}")]
             public void {{name}}() => Prop.Check(d =>
             {
                 var x = d.Draw(Gen.Int(1, 1_000_000));
-                var twice = Numbers.Twice(x);
-                Assert.IsTrue(twice == x + x || (twice == 0 && (x & 1) == 0) || (twice == -1 && (x & 2) == 0));
+                bool Always(int blank) => Enumerable.Range(x, 8).All(n => Numbers.Twice(n) == blank);
+                Assert.IsTrue(Numbers.Twice(x) == x + x || ((x & 1) == 0 && Always(0)) || ((x & 2) == 0 && Always(-1)));
             }, new PropertyOptions { Explore = true, Examples = 1 });
 
             """)) + $"[TestMethod] public void Runs_them_again() {{ for (var i = 0; i < 9; i++) {{ {string.Concat(explored.Select(static name => name + "(); "))} }} }}");
@@ -293,7 +293,7 @@ public sealed class RejectionCommandTests
             var x = 0;
             Prop.Check("Sample.Seed", d => x = d.Draw(Gen.Int(1, 1_000_000)), new() { Seed = ulong.Parse(run.Entry(id).GetProperty("seed").GetString()!, CultureInfo.InvariantCulture), Examples = 1 });
             var rejected = (x & 1) + (x >> 1 & 1);
-            return (id, rejected == 2 ? Proven : NotProven, $"{rejected}/2", rejected switch { 0 => "passed passed", 1 => "passed", _ => "" });
+            return (id, rejected == 2 ? Proven : NotProven, rejected == 0 ? "1/3" : $"{rejected}/2", rejected switch { 0 => "passed passed", 1 => "passed", _ => "" });
         }
     }
 
