@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    측정 장비 src/collab/benchmarks/speed(#352, Q675). 제품 코드가 아니다. 고정한 앱에서 proofmark test가 걸리는 시간을 재고, 판정이 맞는지 함께 본다.
+    명령은 사용자가 설치하는 것과 같게 dotnet pack으로 만들어 임시 폴더에 설치하고 부른다. 앱은 장비가 쓰고(Apps.cs), 저장소의 프로젝트를 참조하지 않는다.
+    Windows와 Linux에서만 잰다. 다른 OS에서는 빌드만 된다.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Proofmark.Benchmarks.Speed</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- 앱, 판정 읽기, 기록, 견주기의 시험은 CLI 테스트에 있다(SpeedBenchmarkTests, SpeedRecordTests). -->
+    <InternalsVisibleTo Include="Proofmark.Cli.Tests" />
+  </ItemGroup>
+</Project>
