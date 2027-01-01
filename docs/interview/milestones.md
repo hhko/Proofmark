@@ -397,7 +397,7 @@
 - [Q552](github.md#q552) 결정은 정한 날 기록한다
 - [Q553](evidence.md#q553) #268, #269, #273도 0.1.0에
 - [Q554](evidence.md#q554) 속도를 푼 뒤에 병합한다
-- [Q555](evidence.md#q555) stub이 돌려주는 값
+- [Q555](evidence.md#q555) stub이 돌려주는 값 (일부 바뀜: [Q717](evidence.md#q717))
 - [Q556](evidence.md#q556) stub 결과의 형식
 - [Q557](github.md#q557) Project 보기의 이름
 - [Q558](docs.md#q558) 참조 아이디어의 상태는 한 파일에
@@ -559,6 +559,7 @@
 - [Q714](evidence.md#q714) 엉뚱한 답은 제품의 객체를 만들지도 바꾸지도 않는다
 - [Q715](mission.md#q715) v0.1.0의 이슈를 다시 가려 셋을 더하고 하나를 옮기기
 - [Q716](repository.md#q716) 바꾸기 전에 그것을 말하는 자리를 모두 찾는다
+- [Q717](evidence.md#q717) 만들 수 있으면 빈 물건, 끝까지 null이면 거부가 아니다
 
 바뀌거나 거둔 결정:
 
