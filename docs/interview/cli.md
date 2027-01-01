@@ -406,7 +406,7 @@
 **관계**
 
 - 참고한 결정: [Q556](evidence.md#q556)
-- 이 결정을 참고한 것: [Q582](evidence.md#q582), [Q584](evidence.md#q584), [Q586](evidence.md#q586), [Q605](#q605), [Q607](evidence.md#q607), [Q614](evidence.md#q614)
+- 이 결정을 참고한 것: [Q582](evidence.md#q582), [Q584](evidence.md#q584), [Q586](evidence.md#q586), [Q605](#q605), [Q607](evidence.md#q607), [Q614](evidence.md#q614), [Q687](evidence.md#q687), [Q688](evidence.md#q688)
 - 이슈와 PR: [#237](https://github.com/hhko/Proofmark/issues/237), [#245](https://github.com/hhko/Proofmark/issues/245), [#246](https://github.com/hhko/Proofmark/issues/246), [#268](https://github.com/hhko/Proofmark/issues/268), [#273](https://github.com/hhko/Proofmark/issues/273)
 
 [색인으로](README.md)
@@ -620,7 +620,9 @@
 <a name="q682"></a>
 ## Q682. 보통 테스트는 답을 보인 뒤에 이어서 돌린다
 
-`지금 유효` · 2026-12-31 · 0.1.0 · 위임받아 에이전트가 정함
+`일부 바뀜` · 2026-12-31 · 0.1.0 · 위임받아 에이전트가 정함
+
+> **일부를 바꾼 결정:** [Q685](mission.md#q685) 백 배의 시간은 명령이 끝날 때까지 센다
 
 **질문:** 켜 둔 프로그램으로 판정할 때 property가 아닌 보통 테스트는 어떻게 하는가?
 

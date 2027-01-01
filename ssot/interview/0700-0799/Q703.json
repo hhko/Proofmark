@@ -1,0 +1,32 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 703,
+  "date": "2026-12-31",
+  "milestone": "0.1.0",
+  "title": "새 판정을 켜기 전의 main을 첫 기준점으로 남긴다",
+  "question": "빨라졌는지 견줄 첫 기록은 언제, 무엇으로 남길까?",
+  "decision": "새 판정을 켜기 전의 main을 GitHub의 Windows와 Ubuntu에서 재어 `src/collab/benchmarks/baselines/`에 남긴다. property 100, 500, 1,000, 2,000개의 앱으로 재고, 입력의 수와 메모리를 함께 적는다.",
+  "by": "maintainer",
+  "byNote": "메인테이너가 이 방법으로 재어 남기는 것을 승인했다. 잰 값은 PR #361에서 보고 승인한다",
+  "topic": "실험과 측정",
+  "related": [
+    678,
+    696
+  ],
+  "background": "기록으로 식별하기로 하고도(Q678) 재는 도구만 있고 기록이 하나도 없는 것을 메인테이너가 짚었다.",
+  "reason": "새 판정을 켜면 main의 명령이 달라지므로, 지금의 명령이 얼마나 걸리는지를 켜기 전에 남겨 두어야 뒤의 값을 견줄 수 있다.",
+  "options": [
+    {
+      "text": "켜기 전의 main을 지금 잰다",
+      "chosen": true
+    },
+    {
+      "text": "성능의 일을 시작할 때 잰다",
+      "chosen": false,
+      "why": "그사이에 바뀐 것이 기록에 남지 않는다"
+    }
+  ],
+  "issues": [
+    352
+  ]
+}

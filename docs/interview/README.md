@@ -3,7 +3,7 @@
 
 이슈, PR, 커밋, 코드가 `Qn`으로 적은 번호의 질문과 결정입니다. 번호는 에이전트와 메인테이너가 나눈 인터뷰의 질문 번호이고, 라운드가 바뀌어도 이어서 매깁니다.
 
-결정 682개를 주제로 나누었습니다. 지금 유효한 것을 먼저, 바뀌거나 거둔 것을 뒤에 둡니다. 에이전트가 위임으로 정한 것만 모은 목록은 [따로](delegated.md) 있고, 정한 때의 마일스톤으로 모은 [목록](milestones.md)도 있습니다.
+결정 712개를 주제로 나누었습니다. 지금 유효한 것을 먼저, 바뀌거나 거둔 것을 뒤에 둡니다. 에이전트가 위임으로 정한 것만 모은 목록은 [따로](delegated.md) 있고, 정한 때의 마일스톤으로 모은 [목록](milestones.md)도 있습니다.
 
 - **원문이 아닙니다:** 질문과 결정을 짧게 줄였습니다. Q471까지는 2026-12-20에 대화 기록에서 되살렸고, 대화 기록은 공개하지 않습니다. 되살리지 못한 배경이나 이유는 지어내지 않고 뺐습니다.
 - **정한 사람:** 메인테이너가 정한 것은 질문에 직접 답한 것이고, 위임은 메인테이너가 맡긴 범위에서 에이전트가 정한 것입니다. 위임한 번호의 질문은 물은 말이 아니라 무엇을 정했는지를 적은 것입니다.
@@ -12,16 +12,16 @@
 
 | 주제 | 결정 |
 |---|---|
-| [미션과 범위](mission.md) | 34 |
+| [미션과 범위](mission.md) | 41 |
 | [저장소 운영](repository.md) | 150 |
 | [출시와 패키지](release.md) | 36 |
-| [증거와 판정](evidence.md) | 158 |
+| [증거와 판정](evidence.md) | 172 |
 | [생성기와 축소](generators.md) | 13 |
 | [CLI와 리포트](cli.md) | 25 |
 | [용어](terms.md) | 9 |
 | [엔진](engine.md) | 37 |
-| [GitHub와 협업](github.md) | 92 |
-| [실험과 측정](measurement.md) | 65 |
+| [GitHub와 협업](github.md) | 93 |
+| [실험과 측정](measurement.md) | 73 |
 | [문서와 튜토리얼](docs.md) | 31 |
 | [빌드 진단](diagnostics.md) | 32 |
 
@@ -47,8 +47,15 @@
 - [Q260](mission.md#q260) 정체성 층 없이 세 층으로
 - [Q261](mission.md#q261) CsCheck Spec 고유 기능은 1.0 밖
 - [Q277](mission.md#q277) 약속 2의 문구 바로잡기
-- [Q676](mission.md#q676) 성능 목표는 기능 목표와 함께 이룬다
-- [Q679](mission.md#q679) 시간은 설치한 proofmark를 바로 부른 때부터 센다
+- [Q676](mission.md#q676) 성능 목표는 기능 목표와 함께 이룬다 (일부 바뀜: [Q698](mission.md#q698), [Q704](mission.md#q704))
+- [Q679](mission.md#q679) 시간은 설치한 proofmark를 바로 부른 때부터 센다 (일부 바뀜: [Q685](mission.md#q685))
+- [Q685](mission.md#q685) 백 배의 시간은 명령이 끝날 때까지 센다 (일부 바뀜: [Q696](measurement.md#q696))
+- [Q697](mission.md#q697) 기능과 성능과 메모리를 모두 채워야 출시한다 (일부 바뀜: [Q704](mission.md#q704))
+- [Q698](mission.md#q698) 기본 기능을 먼저, 성능과 메모리를 다음에 한다
+- [Q704](mission.md#q704) 흔한 테스트와 성능을 저마다 뒤의 마일스톤으로 나눈다 (일부 바뀜: [Q709](mission.md#q709), [Q712](mission.md#q712))
+- [Q709](mission.md#q709) 흔한 테스트를 v0.1.1로, 파일과 DB를 v0.1.2로, 서버와 웹을 v0.1.3으로
+- [Q711](mission.md#q711) 번호 바꾸기를 먼저 내고, 차례에 맞지 않는 이슈 셋을 옮기기
+- [Q712](mission.md#q712) v0.1.0에서 속도 조건을 빼고 성능과 메모리를 마지막 0.1.x에 모으기
 
 바뀌거나 거둔 결정:
 
@@ -357,7 +364,7 @@
 - [Q581](evidence.md#q581) 차례를 지킬 수 없는 호스트는 띄우지 않는다
 - [Q582](evidence.md#q582) 약한 property의 시험 기준
 - [Q584](evidence.md#q584) 손으로 쓴 stub을 돌리는 시험 틀
-- [Q585](evidence.md#q585) 느리고 매번 달라지는 property의 되풀이
+- [Q585](evidence.md#q585) 느리고 매번 달라지는 property의 되풀이 (일부 바뀜: [Q683](evidence.md#q683))
 - [Q586](evidence.md#q586) 다른 테스트가 도중에 멈춘 때의 실패
 - [Q593](evidence.md#q593) 엔진이 다시 돌린 준비 코드가 막혔을 때
 - [Q594](evidence.md#q594) 이름 찾기와 새 프로세스 API를 막는 기준
@@ -368,11 +375,11 @@
 - [Q601](evidence.md#q601) 첫 실행에서 거부한 것은 바로 견준다
 - [Q602](evidence.md#q602) 죽은 호스트가 적은 거부
 - [Q603](evidence.md#q603) 환경 변수와 현재 폴더도 되돌린다
-- [Q606](evidence.md#q606) 탐색 모드의 seed를 세션에서 정한다
+- [Q606](evidence.md#q606) 탐색 모드의 seed를 세션에서 정한다 (일부 바뀜: [Q689](evidence.md#q689))
 - [Q607](evidence.md#q607) 까닭이 여럿이면 그 property를 끝낸 것을 말한다
 - [Q608](evidence.md#q608) 늘 막히는 정적 생성자는 런타임에 맡긴다
 - [Q612](evidence.md#q612) 시간 표는 GitHub의 컴퓨터에서 잰다
-- [Q613](evidence.md#q613) 나중에 불리는 람다도 틀리게 만든다
+- [Q613](evidence.md#q613) 나중에 불리는 람다도 틀리게 만든다 (일부 바뀜: [Q694](evidence.md#q694))
 - [Q614](evidence.md#q614) 막힌 서버는 사본을 만들 수 있을 때만 허락하라고 한다
 - [Q615](evidence.md#q615) 같은 시간을 들여도 실패하면 거부로 센다
 - [Q616](evidence.md#q616) 두 표에 따라 새 방식으로 계속 만든다
@@ -410,8 +417,22 @@
 - [Q666](evidence.md#q666) 아직 다루지 않는 property는 남은 작업(2)으로 알린다
 - [Q669](evidence.md#q669) 틀린 코드의 프로세스에서는 테스트 프레임워크를 시작하지 않는다
 - [Q670](evidence.md#q670) 준비 코드가 있는 클래스의 property만 뺀다
-- [Q673](evidence.md#q673) 계산만 하는 property는 틀린 코드마다 새 프로세스에서 부른다
-- [Q674](evidence.md#q674) 순서와 시간이 보이는 property는 첫 마일스톤에서 고르지 않는다
+- [Q673](evidence.md#q673) 계산만 하는 property는 틀린 코드마다 새 프로세스에서 부른다 (일부 바뀜: [Q687](evidence.md#q687))
+- [Q674](evidence.md#q674) 순서와 시간이 보이는 property는 첫 마일스톤에서 고르지 않는다 (일부 바뀜: [Q692](evidence.md#q692))
+- [Q683](evidence.md#q683) 우연한 증명은 값이 언제 정해지는지로 갈라 막는다
+- [Q684](evidence.md#q684) 두 테스트로 나눠 쓴 정렬도 첫 마일스톤에서 증명한다 (일부 바뀜: [Q686](evidence.md#q686))
+- [Q686](evidence.md#q686) 더하는 틀린 코드는 받은 값에서 셈한 엉뚱한 답으로 한다
+- [Q687](evidence.md#q687) 끊긴 실행은 거부로 세지 않을 뿐이고 property를 빼지 않는다
+- [Q688](evidence.md#q688) 예외로 끝난 사례는 지나가고 단언으로 떨어지는 사례를 찾는다
+- [Q689](evidence.md#q689) 탐색 모드의 판정은 첫 실행이 적은 seed로 한다
+- [Q690](evidence.md#q690) 스택의 바닥에 닿은 실행은 거부로 세지 않는다
+- [Q691](evidence.md#q691) 어느 프로젝트를 틀리게 했는지 앱마다 알린다
+- [Q692](evidence.md#q692) 생성자가 띄운 일은 막지 않고, 때가 되면 취소되는 토큰만 막는다
+- [Q694](evidence.md#q694) 생성자에만 있는 규칙도 첫 마일스톤에서 증명한다
+- [Q701](evidence.md#q701) 계산만 하는 .NET은 한계로 적지 않고 연다
+- [Q705](evidence.md#q705) .NET의 공개 멤버는 전수 표로 한 번에 나누고 v0.1.3에 둔다
+- [Q706](evidence.md#q706) 엉뚱한 답을 내는 메서드는 원래 제 필드에 쓰던 것만 상태도 바꾼다
+- [Q707](evidence.md#q707) .NET의 새 버전은 표로, 읽을 수 없는 코드는 선언으로 넓힌다
 
 바뀌거나 거둔 결정:
 
@@ -469,7 +490,7 @@
 - [Q595](cli.md#q595) CLI가 스레드를 쓰는 방법
 - [Q604](cli.md#q604) 호스트를 죽이지 않은 예외의 까닭
 - [Q605](cli.md#q605) stub 실행에 없는 옛 파일을 말한다
-- [Q682](cli.md#q682) 보통 테스트는 답을 보인 뒤에 이어서 돌린다
+- [Q682](cli.md#q682) 보통 테스트는 답을 보인 뒤에 이어서 돌린다 (일부 바뀜: [Q685](mission.md#q685))
 
 ## 용어
 
@@ -615,6 +636,7 @@
 - [Q643](github.md#q643) 끝난 구현은 바로 PR로 열고, 에이전트는 맡은 일이 끝나면 끝낸다
 - [Q657](github.md#q657) PR #324는 맞는 부분만 먼저 병합하고, `await`의 나머지는 #313에 남긴다
 - [Q659](github.md#q659) 진행하는 PR은 셋까지만 두고, 병합할 수 있는 것을 먼저 병합한다
+- [Q695](github.md#q695) 판정의 시험을 따로 떼어 나란히 돌린다
 
 바뀌거나 거둔 결정:
 
@@ -674,9 +696,17 @@
 - [Q436](measurement.md#q436) 실제 xUnit과 MSTest로 결정성 재기
 - [Q445](measurement.md#q445) 축소 과제를 제품 기본값으로 재기
 - [Q480](measurement.md#q480) 최소 반례 기준의 문턱
-- [Q675](measurement.md#q675) 판정을 백 배 빠르게 한다
+- [Q675](measurement.md#q675) 판정을 백 배 빠르게 한다 (일부 바뀜: [Q696](measurement.md#q696))
 - [Q678](measurement.md#q678) 측정 기록은 커밋으로 식별하고 조건을 모두 적는다
 - [Q681](measurement.md#q681) 커밋마다 속도를 저절로 견주는 일은 v0.1.1에서 한다
+- [Q693](measurement.md#q693) 켠 뒤 첫 번째 부름도 백 배로 센다 (일부 바뀜: [Q696](measurement.md#q696), [Q700](measurement.md#q700))
+- [Q696](measurement.md#q696) 시간 목표는 사람이 느끼는 시간으로 정한다
+- [Q699](measurement.md#q699) 메모리의 목표도 property 수마다 두고 시간과 함께 잰다
+- [Q700](measurement.md#q700) 시간과 메모리 목표의 숫자 (일부 바뀜: [Q702](measurement.md#q702))
+- [Q702](measurement.md#q702) 메모리의 목표는 여러 프로젝트를 함께 쓰는 때로 정한다
+- [Q703](measurement.md#q703) 새 판정을 켜기 전의 main을 첫 기준점으로 남긴다
+- [Q708](measurement.md#q708) 성능과 메모리는 참조 코드와 외부 자료를 읽고 고친다
+- [Q710](measurement.md#q710) 느려지지 않는다는 조건을 정적 상태를 쓰는 앱에서도 재기 (일부 바뀜: [Q712](mission.md#q712))
 
 바뀌거나 거둔 결정:
 

@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # GitHub와 협업
 
-결정 92개입니다. [색인으로](README.md)
+결정 93개입니다. [색인으로](README.md)
 
 <a name="q21"></a>
 ## Q21. 커밋은 Conventional Commits와 일곱 규칙
@@ -2121,6 +2121,7 @@
 **관계**
 
 - 참고한 결정: [Q610](#q610), [Q611](#q611)
+- 이 결정을 참고한 것: [Q695](#q695)
 - 이슈와 PR: [#310](https://github.com/hhko/Proofmark/issues/310)
 - 인용한 파일: [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml), [`.github/workflows/rerun.yml`](../../.github/workflows/rerun.yml), [`docs/how-we-work.md`](../../docs/how-we-work.md)
 
@@ -2292,5 +2293,33 @@
 - 참고한 결정: [Q643](#q643), [Q655](repository.md#q655)
 - 이슈와 PR: [#45](https://github.com/hhko/Proofmark/issues/45)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q695"></a>
+## Q695. 판정의 시험을 따로 떼어 나란히 돌린다
+
+`지금 유효` · 2026-12-31 · 0.1.0 · 위임받아 에이전트가 정함
+
+**질문:** CLI 시험이 CI의 시간 제한에 닿으면 어떻게 할까?
+
+**결정:** 새 프로세스를 띄우는 판정의 시험(이름이 `FreshRun`이나 `Rejection`으로 시작하는 클래스)을 `judging` 작업으로 떼어, OS마다 나머지 시험과 나란히 돌린다. 병합에 꼭 필요한 검사 `determinism`이 이 작업의 결과도 함께 본다. 시험은 하나도 빼지 않는다.
+
+**이유:** 나눈 두 묶음은 2,419개와 277개이고, 더하면 전체 2,696개와 같다. 나란히 돌므로 기다리는 시간도 준다.
+
+**배경:** 끝나지 않는 틀린 코드를 끊는 시험(#246)을 더하니 CLI 시험이 Windows에서 제한 17분 가운데 15분 57초를 썼다. 뒤의 PR이 시험을 더하면 넘는다.
+
+**검토한 안**
+
+- **택함:** 판정의 시험을 떼어 나란히 돌린다
+- **버림:** 제한 시간을 늘린다
+  - 이유: 기다리는 시간이 그대로 늘고, 멈춘 시험을 늦게 안다
+- **버림:** 판정의 시험을 밤에만 돌린다
+  - 이유: 틀린 판정을 병합한 뒤에야 안다
+
+**관계**
+
+- 참고한 결정: [Q626](#q626)
+- 이슈와 PR: [#246](https://github.com/hhko/Proofmark/issues/246), [#226](https://github.com/hhko/Proofmark/issues/226)
 
 [색인으로](README.md)
