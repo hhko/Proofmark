@@ -39,7 +39,7 @@ case "$group" in
   small-same|small-whole) apps="N10 p10 mstest xunit nunit tunit shapes state leaks seeds weak10 time clocks effects pweak unseen odd chance"; tool="tool-weak tool-p200 tool-mixed";;
   small-libraries) apps="libraries";;
   mid-answers|mid-rule) apps="N10 p10 mstest xunit nunit tunit shapes state leaks seeds weak10 time clocks effects pweak unseen odd chance restarts"; tool="tool-weak tool-p200 tool-mixed";;
-  mid-cost) apps="p10";;
+  mid-cost|mid-times) apps="p10";;
   small-*) apps="p10";;
   parts) apps="p10"; tool="tool-p2000 tool-p200";;
   chain|holes|overlap-*) apps="";;
@@ -193,14 +193,15 @@ smalls() {
   for one in "$@"; do
     at="$RUNNER_TEMP/small-$one"
     git worktree add -q --detach "$at" 72fe703 && (cd "$at" && git apply --whitespace=nowarn "$GITHUB_WORKSPACE/src/engine/benchmarks/fast-fresh/small.patch") \
-      && sed -i "s/const string Shape = \"after\"/const string Shape = \"$one\"/" "$at/src/collab/src/TestCommand.cs" && grep -n "const string Shape" "$at/src/collab/src/TestCommand.cs" || return 1
+      && sed -i "s/const string Shape = \"after\"/const string Shape = \"${one/rounds/beside}\"/" "$at/src/collab/src/TestCommand.cs" && grep -n "const string Shape" "$at/src/collab/src/TestCommand.cs" || return 1
+    [ "$one" != rounds ] || { sed -i 's/GetEnvironmentVariable("SMALL_RELOAD") ?? ""/GetEnvironmentVariable("SMALL_RELOAD") ?? "rounds"/' "$at/src/collab/src/FreshHost.cs" && grep -n '?? "rounds"' "$at/src/collab/src/FreshHost.cs"; } || return 1
   done
 }
 # main과 작은 안의 두 모양을 번갈아 잰다: small <앱> <상황> <회>
 small() {
   echo "=== small: $*"
   local some=(--command main="$main") one at
-  for one in after beside; do at="$RUNNER_TEMP/small-$one"; [ -n "$x" ] && at=$(cygpath -m "$at"); some+=(--command "$one=$at"); done
+  for one in ${SMALL_SHAPES:-after beside}; do at="$RUNNER_TEMP/small-$one"; [ -n "$x" ] && at=$(cygpath -m "$at"); some+=(--command "$one=$at"); done
   measure "$1" "$2" "$3" "${some[@]}"
 }
 # 지금 명령이 하던 것이 모양마다 남는가: 보통 테스트의 실패, 증거와 봉인, red 기록, 반례, 넘긴 인자. 프레임워크마다의 거르기도 본다.
@@ -292,7 +293,9 @@ if [ "$1" = build ]; then
     small-libraries) $python -X utf8 run.py build libraries && base && smalls beside && NO_EARLY=1 COLD_JUDGE=mid others p10;;
     mid-rule) base && NO_EARLY=1 others $apps $tool;;
     mid-cost) $python -X utf8 run.py build libraries && $python -m pip install -q psutil && base && smalls beside && NO_EARLY=1 COLD_JUDGE=mid others p10 tool-h200 tool-p500;;
-    mid-answers|small-same) base && smalls beside && NO_EARLY=1 COLD_JUDGE=mid others $apps $tool;;
+    mid-times) $python -m pip install -q psutil && base && smalls beside rounds && NO_EARLY=1 COLD_JUDGE=mid others p10 tool-p500;;
+    mid-answers) $python -X utf8 run.py build libraries && base && smalls beside && NO_EARLY=1 COLD_JUDGE=mid others $apps $tool;;
+    small-same) base && smalls beside && NO_EARLY=1 COLD_JUDGE=mid others $apps $tool;;
     small-whole) base && smalls after beside && NO_EARLY=1 COLD_JUDGE=mid others $apps $tool;;
     small-*) base && smalls after beside;;
     five|five-big) installed && base && $python -X utf8 sizes.py "$speed/src/collab/benchmarks/speed" && twos 100 500;;
@@ -369,8 +372,17 @@ case "$group" in
   mid-answers)
     COLD_JUDGE=mid $python -X utf8 cold.py small $tool $apps || lost "answers together"
     told="$RUNNER_TEMP/told"; [ -n "$x" ] && told=$(cygpath -m "$told"); mkdir -p "$told"
-    for again in 1 2; do SMALL_RELOAD=1 SMALL_TOLD="$told" COLD_JUDGE=mid $python -X utf8 cold.py small $tool $apps || lost "answers with new load contexts $again"; done
-    sort "$told"/*.txt | tail -60;;
+    for how in rounds rounds each; do echo "=== $how"; SMALL_RELOAD=$how SMALL_TOLD="$told" COLD_JUDGE=mid $python -X utf8 cold.py small $tool $apps || lost "answers with new load contexts, $how"; done
+    sort "$told"/*.txt | tail -60
+    # 부딪힘을 무시하고 모두 함께 돌린 판. 여기서 다르게 나오지 않는 사례는 아무것도 시험하지 않는 것이다.
+    echo "=== blind, must differ"; SMALL_RELOAD=blind COLD_JUDGE=mid $python -X utf8 cold.py small restarts shapes state && lost "blind runs did not differ"
+    SMALL="after/cold/mid/bin/Debug/net11.0/Proofmark.Cli.Tests.dll" $python -X utf8 run.py libraries || lost "libraries";;
+  mid-times)
+    SMALL_SHAPES="beside rounds" small p500,o31,g31,s31,h500 first,again,edit,edit-test 5
+    at="$RUNNER_TEMP/small-beside"; [ -n "$x" ] && at=$(cygpath -m "$at"); cli="$at/src/collab/src/bin/Debug/net11.0/Proofmark.Cli.dll"
+    copies="$RUNNER_TEMP/work/parity"; [ -n "$x" ] && copies=$(cygpath -m "$copies")
+    $python -X utf8 parity.py "$cli" tool/old/p500 p500 normal || lost "parity p500"
+    $python -X utf8 runs.py "$cli" "$copies/p500/normal/beside" reload || lost "reload p500";;
   mid-rule) for again in 1 2; do go KEPT_ALONE=1 TIMES=1 OTHERS=1 COUNTS=4 "@cold $tool $apps"; done;;
   mid-cost)
     at="$RUNNER_TEMP/small-beside"; [ -n "$x" ] && at=$(cygpath -m "$at"); cli="$at/src/collab/src/bin/Debug/net11.0/Proofmark.Cli.dll"

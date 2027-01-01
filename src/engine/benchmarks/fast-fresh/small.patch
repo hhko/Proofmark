@@ -77,10 +77,10 @@ index 0000000..b6e0655
 +}
 diff --git a/src/collab/src/ClosedCode.Apart.cs b/src/collab/src/ClosedCode.Apart.cs
 new file mode 100644
-index 0000000..bb7445b
+index 0000000..1222ccc
 --- /dev/null
 +++ b/src/collab/src/ClosedCode.Apart.cs
-@@ -0,0 +1,153 @@
+@@ -0,0 +1,155 @@
 +using System.Reflection.Metadata;
 +using System.Reflection.Metadata.Ecma335;
 +
@@ -98,7 +98,9 @@ index 0000000..bb7445b
 +    /// <summary>이 property를 혼자 돌려야 하는 까닭. 없으면 null이다.</summary>
 +    string? ApartOf(Node[] roots, PropertyReach reach)
 +    {
-+        if (reach.HasFlag(PropertyReach.Shares) && Environment.GetEnvironmentVariable("SMALL_RELOAD") != "1") return "a static value that can change";
++        if (reach.HasFlag(PropertyReach.Shares) && FreshHost.Renews.Length == 0) return "a static value that can change";
++        // 모든 문맥이 함께 쓰는 어셈블리의 정적 필드는 새로 생기지 않는다.
++        if (reach.HasFlag(PropertyReach.Shares) && TouchedBy(roots).Any(static field => FreshHost.IsShared(field))) return "a static value of a library that every context shares";
 +        if (reach.HasFlag(PropertyReach.Varies) || reach.HasFlag(PropertyReach.Timed)) return "a value that differs from run to run";
 +        HashSet<string> all = [.. Reached(roots, node => seen[node].Next).SelectMany(StirredBy)];
 +        if (!all.Contains("System.Console.get_Out") && !all.Contains("System.Console.get_Error")) all.Remove("System.IO.TextWriter.set_NewLine");
@@ -108,10 +110,10 @@ index 0000000..bb7445b
 +    }
 +
 +    /// <summary>시제품의 셈: 라이브러리의 공개 메서드 하나하나를, 그것만 부르는 property처럼 본다. 닫혔고 시계와 스레드에 닿지 않는 것마다 혼자 돌려야 하는 까닭이다.</summary>
-+    public static (int All, List<(string Name, bool Shares, bool Varies, string? Apart, string Static)> Fit) MembersOf(string folder, string name)
++    public static (int All, List<(string Name, bool Shares, bool Varies, string? Apart, string Static, HashSet<string> Touched)> Fit) MembersOf(string folder, string name)
 +    {
 +        using var closed = new ClosedCode(folder, [], [], [name + ".dll"]);
-+        List<(string, bool, bool, string?, string)> fit = [];
++        List<(string, bool, bool, string?, string, HashSet<string>)> fit = [];
 +        var all = 0;
 +        if (closed.Load(name) is not { } code) return (0, fit);
 +        foreach (var type in code.Reader.TypeDefinitions.Where(IsPublic))
@@ -125,7 +127,7 @@ index 0000000..bb7445b
 +                // 제품이 시계를 보아도 테스트는 보지 못하지만, 라이브러리의 메서드만 보고는 가릴 수 없으므로 시계에 닿는 것은 뺀다.
 +                if (Reached(roots, node => closed.seen[node].Next).Any(node => closed.seen[node].Kinds.HasFlag(PropertyReach.Timed))) continue;
 +                var reach = closed.KindsOf(roots);
-+                fit.Add((SourceName(code.Reader, type) + "." + code.Reader.GetString(method.Name), reach.HasFlag(PropertyReach.Shares), reach.HasFlag(PropertyReach.Varies), closed.ApartOf(roots, reach), reach.HasFlag(PropertyReach.Shares) ? string.Join('|', closed.StaticsOf(roots) is var (kind, field) ? [kind.ToString(), field, closed.StartsOf(roots)] : Array.Empty<string>()) : ""));
++                fit.Add((SourceName(code.Reader, type) + "." + code.Reader.GetString(method.Name), reach.HasFlag(PropertyReach.Shares), reach.HasFlag(PropertyReach.Varies), closed.ApartOf(roots, reach), reach.HasFlag(PropertyReach.Shares) ? string.Join('|', closed.StaticsOf(roots) is var (kind, field) ? [kind.ToString(), field, closed.StartsOf(roots)] : Array.Empty<string>()) : "", closed.TouchedBy(roots)));
 +            }
 +
 +        return (all, fit);
@@ -236,10 +238,10 @@ index 0000000..bb7445b
 +}
 diff --git a/src/collab/src/ClosedCode.Statics.cs b/src/collab/src/ClosedCode.Statics.cs
 new file mode 100644
-index 0000000..1cd2cb6
+index 0000000..ad3b47c
 --- /dev/null
 +++ b/src/collab/src/ClosedCode.Statics.cs
-@@ -0,0 +1,401 @@
+@@ -0,0 +1,420 @@
 +using System.Reflection;
 +using System.Reflection.Emit;
 +using System.Reflection.Metadata;
@@ -320,6 +322,25 @@ index 0000000..1cd2cb6
 +        }
 +
 +        return string.Join('+', why);
++    }
++
++    /// <summary>닿을 수 있는, 바뀔 수 있는 정적 필드들의 이름(어셈블리:형식.필드).</summary>
++    HashSet<string> TouchedBy(Node[] roots) => [with(StringComparer.Ordinal), .. Reached(roots, n => seen[n].Next).SelectMany(n => touchedIn.TryGetValue(n, out var known) ? known : touchedIn[n] = [.. FieldsIn(n).Distinct()])];
++
++    readonly Dictionary<Node, string[]> touchedIn = [];
++
++    IEnumerable<string> FieldsIn(Node node)
++    {
++        if (node.Handle.Kind != HandleKind.MethodDefinition) yield break;
++        var method = node.Code.Reader.GetMethodDefinition((MethodDefinitionHandle)node.Handle);
++        var isStart = node.Code.Reader.StringComparer.Equals(method.Name, ".cctor");
++        foreach (var (operation, token) in Tokens(node))
++        {
++            if (operation is not (0x7E or 0x7F or 0x80) || !IsShared(node.Code, token)) continue;
++            if (FieldAt(node.Code, token) is not var (code, field)) { yield return ""; continue; }
++            var owner = code.Reader.GetFieldDefinition(field).GetDeclaringType();
++            if (!(isStart && code == node.Code && owner == method.GetDeclaringType())) yield return code.Name + ":" + NameOf(code.Reader, owner) + "." + code.Reader.GetString(code.Reader.GetFieldDefinition(field).Name);
++        }
 +    }
 +
 +    static bool IsThreadStatic(MetadataReader reader, CustomAttribute attribute) => attribute.Constructor.Kind == HandleKind.MemberReference && reader.GetMemberReference((MemberReferenceHandle)attribute.Constructor).Parent is { Kind: HandleKind.TypeReference } parent
@@ -642,30 +663,31 @@ index 0000000..1cd2cb6
 +    }
 +}
 diff --git a/src/collab/src/ClosedCode.cs b/src/collab/src/ClosedCode.cs
-index 091aa05..8bbac8f 100644
+index 091aa05..ee6410d 100644
 --- a/src/collab/src/ClosedCode.cs
 +++ b/src/collab/src/ClosedCode.cs
-@@ -109,7 +109,8 @@ internal sealed partial class ClosedCode : IDisposable
+@@ -109,7 +109,9 @@ internal sealed partial class ClosedCode : IDisposable
              }
          }
  
 -        return new(properties);
 +        var together = properties.Where(static p => p.Apart is null && p.Id is not null).Select(static p => (p.Assembly, p.Token)).ToHashSet();
++        if (FreshHost.Renews.Length > 0) Rounds.Assign(properties);
 +        return new(properties) { NeedsFramework = code.NeedsFramework(together) };
      }
  
      public void Dispose()
-@@ -171,7 +172,7 @@ internal sealed partial class ClosedCode : IDisposable
+@@ -171,7 +173,7 @@ internal sealed partial class ClosedCode : IDisposable
              var mark = method.GetCustomAttributes().FirstOrDefault(a => EngineStubs.AttributeType(reader, reader.GetCustomAttribute(a)) == ("Proofmark", "PropositionAttribute"));
              if (mark.IsNil) continue;
              var (reach, leftOut) = ReachOf(code, handle);
 -            yield return new(IdOf(reader, method, mark), name, MetadataTokens.GetToken(handle), reach, CallsOf(new(code, handle))) { Build = build, LeftOut = leftOut };
-+            yield return new(IdOf(reader, method, mark), name, MetadataTokens.GetToken(handle), reach, CallsOf(new(code, handle))) { Build = build, LeftOut = leftOut, Apart = leftOut is null ? ApartOf([new(code, handle), new(code, method.GetDeclaringType())], reach) : "" };
++            yield return new(IdOf(reader, method, mark), name, MetadataTokens.GetToken(handle), reach, CallsOf(new(code, handle))) { Build = build, LeftOut = leftOut, Apart = leftOut is null ? ApartOf([new(code, handle), new(code, method.GetDeclaringType())], reach) : "", Touched = leftOut is null && FreshHost.Renews.Length > 0 ? TouchedBy([new(code, handle), new(code, method.GetDeclaringType())]) : [] };
          }
      }
  
 diff --git a/src/collab/src/FreshHost.cs b/src/collab/src/FreshHost.cs
-index b87bfbf..2a4a3a3 100644
+index b87bfbf..0ccdf3c 100644
 --- a/src/collab/src/FreshHost.cs
 +++ b/src/collab/src/FreshHost.cs
 @@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
@@ -698,7 +720,7 @@ index b87bfbf..2a4a3a3 100644
          property.Start();
          if (DiesWithParent) property.Join();
          else
-@@ -81,6 +88,98 @@ internal static class FreshHost
+@@ -81,6 +88,107 @@ internal static class FreshHost
          return 0;
      }
  
@@ -722,32 +744,41 @@ index b87bfbf..2a4a3a3 100644
 +        AppContext.SetSwitch(ResultFormat.PassOverKey, isWrong);
 +        LoadFrom(product, folder);
 +        long began = 0;
++        var current = 0;
 +        var most = long.Parse(limit, CultureInfo.InvariantCulture);
 +        var property = new Thread(() =>
 +        {
 +            foreach (var line in File.ReadLines(list))
 +            {
 +                var parts = line.Split('\t');
-+                if (reloads) reload = new Reload(product, folder);
++                var round = int.Parse(parts[5], CultureInfo.InvariantCulture);
++                if (round != current)
++                {
++                    if (reload is not null)
++                    {
++                        lets.Add(new(reload));
++                        reload.Unload();
++                    }
++
++                    (reload, current) = (round == 0 ? null : new Reload(product, folder), round);
++                }
++
 +                if (parts[4].Length > 0) AppContext.SetData(ResultFormat.ExploredSeedKey, ulong.Parse(parts[4], CultureInfo.InvariantCulture));
 +                WrongCode.HasRun = metBottom = false;
 +                if (!isWrong) Answers.Begin(int.Parse(places, CultureInfo.InvariantCulture), product);
 +                Volatile.Write(ref began, Environment.TickCount64);
 +                Write(Bytes(Next + parts[0]));
-+                Call(parts[1], Guid.Parse(parts[2]), int.Parse(parts[3], CultureInfo.InvariantCulture), isWrong, isLast: false, evidence.Length > 0);
-+                if (reload is not null)
-+                {
-+                    lets.Add(new(reload));
-+                    reload.Unload();
-+                    reload = null;
-+                }
++                // 스레드마다의 값(문화권, ThreadStatic)과 실행 문맥(AsyncLocal)은 정적 필드가 아니지만 이웃에게 남는다. property마다 새 스레드에서 부르고 문맥을 넘기지 않는다.
++                var own = new Thread(() => Call(parts[1], Guid.Parse(parts[2]), int.Parse(parts[3], CultureInfo.InvariantCulture), isWrong, isLast: false, evidence.Length > 0));
++                own.UnsafeStart();
++                own.Join();
 +            }
 +
 +            if (Environment.GetEnvironmentVariable("SMALL_TOLD") is { Length: > 0 } told)
 +            {
 +                var alive = lets.Count(static one => one.IsAlive);
 +                for (var i = 0; i < 10; i++) { GC.Collect(); GC.WaitForPendingFinalizers(); }
-+                File.AppendAllText(Path.Combine(told, $"{Environment.ProcessId}.txt"), string.Create(CultureInfo.InvariantCulture, $"reload {reloads}; {lets.Count} contexts, {alive} not gone at the end, {lets.Count(static one => one.IsAlive)} after collecting; {(DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds:F0} ms; private {Process.GetCurrentProcess().PrivateMemorySize64 >> 20} MB\n"));
++                File.AppendAllText(Path.Combine(told, $"{Environment.ProcessId}.txt"), string.Create(CultureInfo.InvariantCulture, $"reload {Renews}; {lets.Count} contexts, {alive} not gone at the end, {lets.Count(static one => one.IsAlive)} after collecting; {(DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds:F0} ms; private {Process.GetCurrentProcess().PrivateMemorySize64 >> 20} MB\n"));
 +            }
 +
 +            Exit(really: true);
@@ -797,7 +828,7 @@ index b87bfbf..2a4a3a3 100644
      /// <summary>
      /// 틀린 코드가 이 프로세스를 죽여도 사용자의 컴퓨터에 기록을 남기지 않는다. 여기서 볼 수 있는 죽음(Debug.Assert, 다른 스레드의 예외)은 까닭을 적고 조용히 끝낸다. 볼 수 없는 것(끝없는 재귀, FailFast)은 운영체제가 적지 않게 한다: Windows의 오류 보고, Linux의 코어 덤프.
      /// .NET이 적는 것은 띄우는 쪽이 환경 변수로 끈다. 기본 청취자를 떼면 Debug.WriteLine이 Linux의 시스템 로그에 적는 것도 없어진다.
-@@ -161,7 +260,7 @@ internal static class FreshHost
+@@ -161,7 +269,7 @@ internal static class FreshHost
          return null;
      };
  
@@ -806,7 +837,7 @@ index b87bfbf..2a4a3a3 100644
      {
          MethodBase method;
          try
-@@ -175,7 +274,7 @@ internal static class FreshHost
+@@ -175,7 +283,7 @@ internal static class FreshHost
          }
  
          Write(Bytes(Called));
@@ -815,7 +846,7 @@ index b87bfbf..2a4a3a3 100644
          try
          {
              Invoke(method);
-@@ -183,9 +282,13 @@ internal static class FreshHost
+@@ -183,9 +291,13 @@ internal static class FreshHost
          catch (Exception error)
          {
              last = Threw + error.GetType().FullName;
@@ -830,7 +861,7 @@ index b87bfbf..2a4a3a3 100644
      }
  
      /// <summary>엔진을 먼저 읽는다. 읽지 못하는 엔진을 메서드가 부를 때 알면, property가 던진 것과 가릴 수 없다.</summary>
-@@ -193,7 +296,7 @@ internal static class FreshHost
+@@ -193,7 +305,7 @@ internal static class FreshHost
      static MethodBase Find(string assembly, Guid build, int token)
      {
          AssemblyLoadContext.Default.LoadFromAssemblyName(new() { Name = "Proofmark" });
@@ -839,21 +870,31 @@ index b87bfbf..2a4a3a3 100644
          // 계획을 세운 뒤에 다시 빌드했으면 같은 토큰이 다른 메서드일 수 있다.
          return module.ModuleVersionId == build ? module.ResolveMethod(token)! : throw new InvalidOperationException($"{assembly} was built again while it was being judged");
      }
-@@ -213,6 +316,23 @@ internal static class FreshHost
+@@ -213,6 +325,33 @@ internal static class FreshHost
          }
      }
  
-+    static readonly bool reloads = Environment.GetEnvironmentVariable("SMALL_RELOAD") == "1";
++    /// <summary>재기: 비었으면 정적 상태에 닿는 것을 새 프로세스로 보내고, rounds면 부딪히는 것만 새 문맥으로 나누고, each면 property마다 새 문맥에 싣는다.</summary>
++    public static readonly string Renews = Environment.GetEnvironmentVariable("SMALL_RELOAD") ?? "";
++
++    static readonly string[] shared = ["Proofmark", "MSTest.", "Microsoft.VisualStudio.TestPlatform", "Microsoft.Testing.", "nunit.", "xunit.", "TUnit."];
++
++    /// <summary>엔진과 테스트 도구는 모든 문맥이 함께 쓴다.</summary>
++    public static bool IsShared(string assembly) => shared.Any(one => assembly.StartsWith(one, StringComparison.Ordinal));
++
 +    static readonly List<WeakReference> lets = [];
 +    static Reload? reload;
 +
 +    /// <summary>재기: 제품과 테스트를 property마다 새로 싣는 문맥. 엔진과 테스트 도구는 함께 쓴다.</summary>
 +    sealed class Reload(string product, string folder) : AssemblyLoadContext(isCollectible: true)
 +    {
++        static readonly string runtime = RuntimeEnvironment.GetRuntimeDirectory();
++
 +        [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = NotTrimmed)]
 +        protected override Assembly? Load(AssemblyName name)
 +        {
-+            if (name.Name is null or "Proofmark" || name.Name.StartsWith("Microsoft.", StringComparison.Ordinal) || name.Name.StartsWith("MSTest", StringComparison.Ordinal) || name.Name.StartsWith("System", StringComparison.Ordinal)) return null;
++            // 이름이 Microsoft나 System으로 시작해도 앱이 배포한 것이면 정적 상태가 있을 수 있으므로 새로 싣는다. 함께 쓰는 것은 엔진, 테스트 도구, 런타임이 가진 것뿐이다.
++            if (name.Name is null || IsShared(name.Name) || File.Exists(Path.Combine(runtime, name.Name + ".dll"))) return null;
 +            foreach (var at in (string[])[product, folder])
 +                if (Path.Combine(at, name.Name + ".dll") is var path && File.Exists(path)) return LoadFromAssemblyPath(path);
 +            return null;
@@ -864,7 +905,7 @@ index b87bfbf..2a4a3a3 100644
  
      /// <summary>앱과 .NET이 준 글을 한 줄로 만든다. 터미널을 바꿀 수 있는 제어 문자는 빈칸이 된다.</summary>
 diff --git a/src/collab/src/FreshProcesses.cs b/src/collab/src/FreshProcesses.cs
-index 8e5d665..abf224d 100644
+index 8e5d665..fc47028 100644
 --- a/src/collab/src/FreshProcesses.cs
 +++ b/src/collab/src/FreshProcesses.cs
 @@ -1,6 +1,7 @@
@@ -893,7 +934,7 @@ index 8e5d665..abf224d 100644
 +            {
 +                var place = Directory.CreateDirectory(Path.Combine(folder, Interlocked.Increment(ref calls).ToString(CultureInfo.InvariantCulture))).FullName;
 +                var (report, list, evidence) = (Path.Combine(place, "report"), Path.Combine(place, "list"), session?.Results ?? place);
-+                await File.WriteAllLinesAsync(list, properties.Skip(from).Select((p, i) => string.Create(CultureInfo.InvariantCulture, $"{from + i}\t{p.Assembly}\t{p.Build}\t{p.Token}\t{(app.Seeds.TryGetValue(p.Id!, out var seed) ? seed.ToString(CultureInfo.InvariantCulture) : "")}")), ending.Token);
++                await File.WriteAllLinesAsync(list, properties.Skip(from).Select((p, i) => string.Create(CultureInfo.InvariantCulture, $"{from + i}\t{p.Assembly}\t{p.Build}\t{p.Token}\t{(app.Seeds.TryGetValue(p.Id!, out var seed) ? seed.ToString(CultureInfo.InvariantCulture) : "")}\t{p.Round}")), ending.Token);
 +                var start = StartOf(place, evidence, [FreshHost.ManyCommand, report, memory.ToString(CultureInfo.InvariantCulture), app.Folder, product.Folder, product.Watched?.ToString(CultureInfo.InvariantCulture) ?? "",
 +                    list, ((long)limit.TotalMilliseconds).ToString(CultureInfo.InvariantCulture), session is null ? "" : app.App]);
 +                if (session is { } own) start.Environment[ResultFormat.SessionVariable] = own.Session;
@@ -1042,7 +1083,7 @@ index 8e5d665..abf224d 100644
          ? new(Unrejected.OutOfMemory, OutOfMemory, default)
          : new(Unrejected.NotByAssertion, $"{how} {type}, not by an assertion", default);
 diff --git a/src/collab/src/FreshRuns.cs b/src/collab/src/FreshRuns.cs
-index d02ff40..b5d3ecd 100644
+index d02ff40..d4b52fd 100644
 --- a/src/collab/src/FreshRuns.cs
 +++ b/src/collab/src/FreshRuns.cs
 @@ -15,6 +15,15 @@ internal sealed record ClosedApp(string Folder, string App, IReadOnlyList<string
@@ -1066,7 +1107,7 @@ index d02ff40..b5d3ecd 100644
          var original = new ChangedProduct(Write(folder, "original", watched.Assemblies), watched.Methods.Count);
          var plain = new Lazy<ChangedProduct>(() => new(Write(folder, "plain", [.. watched.Assemblies.Zip(images, static (one, image) => one with { Image = image })]), 0));
 -        Task<Ending>[] originals = [.. properties.Select(p => OriginalOf(processes, p, original, plain, longest))];
-+        PlannedProperty[] together = app.OneByOne ? [] : [.. properties.Where(static p => p.Apart is null)];
++        PlannedProperty[] together = app.OneByOne ? [] : [.. properties.Where(static p => p.Apart is null).OrderBy(static p => p.Round)];
 +        var places = together.Select(static (p, i) => (p, i)).ToDictionary(static x => x.p, static x => x.i);
 +        // 증거는 빌드가 만든 그대로의 제품에서만 얻는다. 답을 보는 코드를 끼운 제품에서는 맞는 property가 떨어질 수 있다. 얼마나 오래 돌든 끊지 않는다: 테스트 프레임워크도 끊지 않는다.
 +        var evidence = together.Length == 0 || app.Evidence is null ? null : processes.CallMany(together, new("", 0), TimeSpan.FromDays(1), app.Evidence, app.Tell);
@@ -1160,7 +1201,7 @@ index c03e1f0..3ba229f 100644
  
      static IEnumerable<JudgedBuild> LeftOut(IEnumerable<(Guid Build, string Id)> properties, string why) =>
 diff --git a/src/collab/src/PlannedProperty.cs b/src/collab/src/PlannedProperty.cs
-index 605d535..e91feb7 100644
+index 605d535..4fb6368 100644
 --- a/src/collab/src/PlannedProperty.cs
 +++ b/src/collab/src/PlannedProperty.cs
 @@ -26,7 +26,11 @@ internal enum PropertyReach
@@ -1176,13 +1217,19 @@ index 605d535..e91feb7 100644
  
  /// <summary>
  /// property 하나: 있는 어셈블리, 메서드의 토큰, 닿을 수 있는 것, 본문이 곧장 부르는 제품 메서드(어셈블리마다 MethodDef의 행 번호). ID가 없으면 하나로 정할 수 없는 메서드(인자를 받거나 제네릭)다.
-@@ -41,4 +45,7 @@ internal sealed record PlannedProperty(string? Id, string Assembly, int Token, P
+@@ -41,4 +45,13 @@ internal sealed record PlannedProperty(string? Id, string Assembly, int Token, P
      /// 사용자에게 보이는 글이고 동사로 시작한다. 갈래(닿는 것, 메서드만 부를 수 없는 모양, 시간, 차례)마다 처음 찾은 것을 하나씩 준다.
      /// </summary>
      public string? LeftOut { get; init; }
 +
 +    /// <summary>이웃과 한 프로세스에서 돌리지 않는 까닭. null이면 차례로 돌려도 된다. 틀린 코드로 돌리지 않는 것이면 비어 있다.</summary>
 +    public string? Apart { get; init; } = "";
++
++    /// <summary>닿을 수 있는, 바뀔 수 있는 정적 필드들. 그 형식들의 정적 생성자가 닿는 것도 든다. 주인을 모르는 것은 빈 글자다.</summary>
++    public HashSet<string> Touched { get; init; } = [];
++
++    /// <summary>같은 묶음의 property는 같은 정적 필드에 닿지 않는다. 묶음이 바뀌면 제품과 테스트를 새 문맥에 싣는다. 0은 처음 문맥이다.</summary>
++    public int Round { get; init; }
  }
 diff --git a/src/collab/src/Program.cs b/src/collab/src/Program.cs
 index 884d30f..0acd0ff 100644
@@ -1196,6 +1243,53 @@ index 884d30f..0acd0ff 100644
          using var stdout = Writer(Console.IsOutputRedirected, Console.OpenStandardOutput);
          using var stderr = Writer(Console.IsErrorRedirected, Console.OpenStandardError);
          stderr.AutoFlush = true;
+diff --git a/src/collab/src/Rounds.cs b/src/collab/src/Rounds.cs
+new file mode 100644
+index 0000000..ec37fa4
+--- /dev/null
++++ b/src/collab/src/Rounds.cs
+@@ -0,0 +1,41 @@
++namespace Proofmark.Cli;
++
++/// <summary>
++/// 정적 상태를 나눠 쓰는 묶음. property에 필요한 것은 새 프로세스가 아니라 아무도 건드리지 않은 정적 필드다. 같은 필드에 닿을 수 있는 둘만 다른 묶음에 넣으면, 묶음 안에서는 누구도 이웃이 남긴 것을 볼 수 없다.
++/// </summary>
++internal static class Rounds
++{
++    /// <summary>함께 돌릴 property마다 들어갈 수 있는 첫 묶음을 준다. 어느 필드인지 모르는 것에 닿으면 정적 필드에 닿는 누구와도 함께 두지 않는다.</summary>
++    public static void Assign(List<PlannedProperty> properties)
++    {
++        if (FreshHost.Renews == "blind") return;
++        if (FreshHost.Renews == "each")
++        {
++            for (var i = 0; i < properties.Count; i++) properties[i] = properties[i] with { Round = i + 1 };
++            return;
++        }
++
++        var rounds = Of([.. properties.Select(static p => p is { Apart: null, LeftOut: null } ? p.Touched : [])]);
++        for (var i = 0; i < properties.Count; i++) properties[i] = properties[i] with { Round = rounds[i] };
++    }
++
++    public static int[] Of(IReadOnlyList<HashSet<string>> touched)
++    {
++        List<HashSet<string>> taken = [];
++        return [.. touched.Select(Place)];
++
++        int Place(HashSet<string> fields)
++        {
++            if (fields.Count == 0) return 0;
++            var at = taken.FindIndex(round => !round.Contains("") && !fields.Contains("") && !round.Overlaps(fields));
++            if (at < 0)
++            {
++                at = taken.Count;
++                taken.Add([with(StringComparer.Ordinal)]);
++            }
++
++            taken[at].UnionWith(fields);
++            return at;
++        }
++    }
++}
 diff --git a/src/collab/src/TestCommand.cs b/src/collab/src/TestCommand.cs
 index 3715c92..1dd6fdd 100644
 --- a/src/collab/src/TestCommand.cs

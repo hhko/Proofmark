@@ -1118,7 +1118,7 @@ if wrong: print('@@TOLD WRONG', len(wrong), sorted(set(wrong))[:10]); sys.exit(1
 if not rows: print('@@TOLD WRONG no answer was written down'); sys.exit(1)
 
 =====FILE small-apps.py
-"""python small-apps.py <재는 도구의 Apps.cs>  앱을 더한다: h200과 h500은 property와 보통 테스트가 반씩, s1·s5·s10은 property 500개 가운데 그만큼(%)이 바뀔 수 있는 정적 필드를 만진다."""
+"""python small-apps.py <재는 도구의 Apps.cs>  앱을 더한다: h200과 h500은 property와 보통 테스트가 반씩, 뒤의 넷은 property 500개 가운데 그만큼(%)이 바뀔 수 있는 정적 필드를 만진다: s는 모두 한 필드, g는 다섯씩 한 필드, o는 저마다 다른 필드."""
 import pathlib, sys
 f = pathlib.Path(sys.argv[1]); t = f.read_text(encoding='utf-8')
 def put(a, b):
@@ -1127,22 +1127,25 @@ def put(a, b):
 put('        ["mixed"] = Mixed,\n', '''        ["mixed"] = () => Mixed("mixed", 2, StallCount),
         ["h200"] = () => Mixed("h200", 20, 25),
         ["h500"] = () => Mixed("h500", 50, 63),
-        ["s1"] = () => Sharing("s1", 5),
-        ["s5"] = () => Sharing("s5", 25),
-        ["s10"] = () => Sharing("s10", 50),
+        ["s5"] = () => Sharing("s5", 25, 1),
+        ["s31"] = () => Sharing("s31", 155, 1),
+        ["g31"] = () => Sharing("g31", 155, 31),
+        ["o31"] = () => Sharing("o31", 155, 155),
 ''')
-put('    static App Mixed()\n    {\n        const int Shops = 2;\n', '''    static App Sharing(string name, int sharing)
+put('    static App Mixed()\n    {\n        const int Shops = 2;\n', '''    static App Sharing(string name, int sharing, int fields)
     {
         var app = Sized(name, 500);
         var files = app.Files.ToDictionary(StringComparer.Ordinal);
-        files[$"{App.TestFolder}/Seen.cs"] = "namespace App.Tests;\\n\\ninternal static class Seen\\n{\\n    public static int Count;\\n}\\n";
+        files[$"{App.TestFolder}/Seen.cs"] = "namespace App.Tests;\\n\\ninternal static class Seen\\n{\\n" + string.Concat(Enumerable.Range(0, fields).Select(static f => $"    public static int Count{f};\\n")) + "}\\n";
         const string Start = "Prop.Check(d =>\\n    {\\n";
         for (var number = 0; number < sharing; number++)
         {
-            var (file, text) = (TestFile(number), files[TestFile(number)]);
+            var file = TestFile(number % (500 / PerShop));
+            var text = files[file];
             var at = text.IndexOf(Start, StringComparison.Ordinal);
+            for (var skip = number / (500 / PerShop); skip > 0 && at >= 0; skip--) at = text.IndexOf(Start, at + 1, StringComparison.Ordinal);
             if (at < 0) throw new InvalidOperationException("no property in " + file);
-            files[file] = text.Insert(at + Start.Length, "        Seen.Count++;\\n");
+            files[file] = text.Insert(at + Start.Length, $"        Seen.Count{number % fields}++;\\n");
         }
 
         return new(name, files, app.Expected, app.Edits, app.TestEdits, [], ReadOnlyDictionary<string, string>.Empty);
@@ -1232,7 +1235,7 @@ if what == 'launch':
     for n in ways: print('@@launch', AT.name, '|', n, '|', told(seen[n]), 'ms, five times |', last[n])
 else:
     sets = {'as it is': {}, 'gen0 32 MB': {'DOTNET_GCgen0size': '0x2000000'}, 'gen0 8 MB': {'DOTNET_GCgen0size': '0x800000'}, 'conserve 5': {'DOTNET_GCConserveMemory': '5'}}
-    if what == 'reload': told_at = AT / 'told'; told_at.mkdir(exist_ok=True); sets = {'together': {'SMALL_TOLD': str(told_at)}, 'a new load context for each': {'SMALL_RELOAD': '1', 'SMALL_TOLD': str(told_at)}}
+    if what == 'reload': told_at = AT / 'told'; told_at.mkdir(exist_ok=True); sets = {'together': {'SMALL_TOLD': str(told_at)}, 'only where they clash': {'SMALL_RELOAD': 'rounds', 'SMALL_TOLD': str(told_at)}, 'a new load context for each': {'SMALL_RELOAD': 'each', 'SMALL_TOLD': str(told_at)}}
     seen = {n: [] for n in sets}
     for i in range(6 if what == 'reload' else 4):
         for n, more in sets.items():
@@ -1243,7 +1246,7 @@ else:
                     total = 0
                     for c in psutil.Process(p.pid).children(recursive=True) if psutil.pid_exists(p.pid) else []:
                         try:
-                            if any(w in ('call-properties', 'call-one-property') for w in c.cmdline()): m = c.memory_info(); total += m.private; tops[c.pid] = max(tops.get(c.pid, 0), m.peak_pagefile)
+                            if any(w in ('call-properties', 'call-one-property') for w in c.cmdline()): m = c.memory_info().private if os.name == 'nt' else c.memory_full_info().uss; total += m; tops[c.pid] = max(tops.get(c.pid, 0), m)
                         except psutil.Error: pass
                     peak[0] = max(peak[0], total)
             w = threading.Thread(target=lambda: [None for _ in [0] if not guard(watch)]); 
@@ -1438,7 +1441,7 @@ case "$group" in
   small-same|small-whole) apps="N10 p10 mstest xunit nunit tunit shapes state leaks seeds weak10 time clocks effects pweak unseen odd chance"; tool="tool-weak tool-p200 tool-mixed";;
   small-libraries) apps="libraries";;
   mid-answers|mid-rule) apps="N10 p10 mstest xunit nunit tunit shapes state leaks seeds weak10 time clocks effects pweak unseen odd chance restarts"; tool="tool-weak tool-p200 tool-mixed";;
-  mid-cost) apps="p10";;
+  mid-cost|mid-times) apps="p10";;
   small-*) apps="p10";;
   parts) apps="p10"; tool="tool-p2000 tool-p200";;
   chain|holes|overlap-*) apps="";;
@@ -1592,14 +1595,15 @@ smalls() {
   for one in "$@"; do
     at="$RUNNER_TEMP/small-$one"
     git worktree add -q --detach "$at" 72fe703 && (cd "$at" && git apply --whitespace=nowarn "$GITHUB_WORKSPACE/src/engine/benchmarks/fast-fresh/small.patch") \
-      && sed -i "s/const string Shape = \"after\"/const string Shape = \"$one\"/" "$at/src/collab/src/TestCommand.cs" && grep -n "const string Shape" "$at/src/collab/src/TestCommand.cs" || return 1
+      && sed -i "s/const string Shape = \"after\"/const string Shape = \"${one/rounds/beside}\"/" "$at/src/collab/src/TestCommand.cs" && grep -n "const string Shape" "$at/src/collab/src/TestCommand.cs" || return 1
+    [ "$one" != rounds ] || { sed -i 's/GetEnvironmentVariable("SMALL_RELOAD") ?? ""/GetEnvironmentVariable("SMALL_RELOAD") ?? "rounds"/' "$at/src/collab/src/FreshHost.cs" && grep -n '?? "rounds"' "$at/src/collab/src/FreshHost.cs"; } || return 1
   done
 }
 # main과 작은 안의 두 모양을 번갈아 잰다: small <앱> <상황> <회>
 small() {
   echo "=== small: $*"
   local some=(--command main="$main") one at
-  for one in after beside; do at="$RUNNER_TEMP/small-$one"; [ -n "$x" ] && at=$(cygpath -m "$at"); some+=(--command "$one=$at"); done
+  for one in ${SMALL_SHAPES:-after beside}; do at="$RUNNER_TEMP/small-$one"; [ -n "$x" ] && at=$(cygpath -m "$at"); some+=(--command "$one=$at"); done
   measure "$1" "$2" "$3" "${some[@]}"
 }
 # 지금 명령이 하던 것이 모양마다 남는가: 보통 테스트의 실패, 증거와 봉인, red 기록, 반례, 넘긴 인자. 프레임워크마다의 거르기도 본다.
@@ -1691,7 +1695,9 @@ if [ "$1" = build ]; then
     small-libraries) $python -X utf8 run.py build libraries && base && smalls beside && NO_EARLY=1 COLD_JUDGE=mid others p10;;
     mid-rule) base && NO_EARLY=1 others $apps $tool;;
     mid-cost) $python -X utf8 run.py build libraries && $python -m pip install -q psutil && base && smalls beside && NO_EARLY=1 COLD_JUDGE=mid others p10 tool-h200 tool-p500;;
-    mid-answers|small-same) base && smalls beside && NO_EARLY=1 COLD_JUDGE=mid others $apps $tool;;
+    mid-times) $python -m pip install -q psutil && base && smalls beside rounds && NO_EARLY=1 COLD_JUDGE=mid others p10 tool-p500;;
+    mid-answers) $python -X utf8 run.py build libraries && base && smalls beside && NO_EARLY=1 COLD_JUDGE=mid others $apps $tool;;
+    small-same) base && smalls beside && NO_EARLY=1 COLD_JUDGE=mid others $apps $tool;;
     small-whole) base && smalls after beside && NO_EARLY=1 COLD_JUDGE=mid others $apps $tool;;
     small-*) base && smalls after beside;;
     five|five-big) installed && base && $python -X utf8 sizes.py "$speed/src/collab/benchmarks/speed" && twos 100 500;;
@@ -1768,8 +1774,17 @@ case "$group" in
   mid-answers)
     COLD_JUDGE=mid $python -X utf8 cold.py small $tool $apps || lost "answers together"
     told="$RUNNER_TEMP/told"; [ -n "$x" ] && told=$(cygpath -m "$told"); mkdir -p "$told"
-    for again in 1 2; do SMALL_RELOAD=1 SMALL_TOLD="$told" COLD_JUDGE=mid $python -X utf8 cold.py small $tool $apps || lost "answers with new load contexts $again"; done
-    sort "$told"/*.txt | tail -60;;
+    for how in rounds rounds each; do echo "=== $how"; SMALL_RELOAD=$how SMALL_TOLD="$told" COLD_JUDGE=mid $python -X utf8 cold.py small $tool $apps || lost "answers with new load contexts, $how"; done
+    sort "$told"/*.txt | tail -60
+    # 부딪힘을 무시하고 모두 함께 돌린 판. 여기서 다르게 나오지 않는 사례는 아무것도 시험하지 않는 것이다.
+    echo "=== blind, must differ"; SMALL_RELOAD=blind COLD_JUDGE=mid $python -X utf8 cold.py small restarts shapes state && lost "blind runs did not differ"
+    SMALL="after/cold/mid/bin/Debug/net11.0/Proofmark.Cli.Tests.dll" $python -X utf8 run.py libraries || lost "libraries";;
+  mid-times)
+    SMALL_SHAPES="beside rounds" small p500,o31,g31,s31,h500 first,again,edit,edit-test 5
+    at="$RUNNER_TEMP/small-beside"; [ -n "$x" ] && at=$(cygpath -m "$at"); cli="$at/src/collab/src/bin/Debug/net11.0/Proofmark.Cli.dll"
+    copies="$RUNNER_TEMP/work/parity"; [ -n "$x" ] && copies=$(cygpath -m "$copies")
+    $python -X utf8 parity.py "$cli" tool/old/p500 p500 normal || lost "parity p500"
+    $python -X utf8 runs.py "$cli" "$copies/p500/normal/beside" reload || lost "reload p500";;
   mid-rule) for again in 1 2; do go KEPT_ALONE=1 TIMES=1 OTHERS=1 COUNTS=4 "@cold $tool $apps"; done;;
   mid-cost)
     at="$RUNNER_TEMP/small-beside"; [ -n "$x" ] && at=$(cygpath -m "$at"); cli="$at/src/collab/src/bin/Debug/net11.0/Proofmark.Cli.dll"
@@ -7815,7 +7830,7 @@ internal static class SmallAndEach
     {
         if (args is ["libraries", var from, ..])
         {
-            List<(string Name, bool Shares, bool Varies, string? Apart, string Static)> every = [];
+            List<(string Name, bool Shares, bool Varies, string? Apart, string Static, HashSet<string> Touched)> every = [];
             var methods = 0;
             foreach (var name in args[2..])
             {
@@ -7828,15 +7843,25 @@ internal static class SmallAndEach
 
             Print("ALL", methods, every);
             foreach (var why in every.Where(static f => f.Apart is not null).GroupBy(static f => f.Apart).OrderByDescending(static g => g.Count()).Take(20)) Console.WriteLine($"  {why.Count(),5} {why.Key} ({string.Join(", ", why.Select(static f => f.Name).Take(2))})");
-            foreach (var library in every.Where(static f => f.Shares).GroupBy(static f => f.Name.Split(':')[0]).Append<IEnumerable<(string Name, bool Shares, bool Varies, string? Apart, string Static)>>(every.Where(static f => f.Shares)))
-                Console.WriteLine($"@@statics {(library is IGrouping<string, (string, bool, bool, string?, string)> one ? one.Key : "ALL")}: {library.Count()} | {string.Join("; ", library.GroupBy(static f => f.Static.Split('|')[0]).OrderByDescending(static g => g.Count()).Select(static g => $"{g.Key} {g.Count()}"))} | settled and nothing else apart {library.Count(static f => f.Static.StartsWith("Settled", StringComparison.Ordinal) && !f.Varies)}");
+            foreach (var library in every.Where(static f => f.Shares).GroupBy(static f => f.Name.Split(':')[0]).Append<IEnumerable<(string Name, bool Shares, bool Varies, string? Apart, string Static, HashSet<string> Touched)>>(every.Where(static f => f.Shares)))
+                Console.WriteLine($"@@statics {(library is IGrouping<string, (string, bool, bool, string?, string, HashSet<string>)> one ? one.Key : "ALL")}: {library.Count()} | {string.Join("; ", library.GroupBy(static f => f.Static.Split('|')[0]).OrderByDescending(static g => g.Count()).Select(static g => $"{g.Key} {g.Count()}"))} | settled and nothing else apart {library.Count(static f => f.Static.StartsWith("Settled", StringComparison.Ordinal) && !f.Varies)}");
+            // 정적 상태에 닿는 것을 부딪히는 것끼리만 나눌 때의 묶음 수. 라이브러리 하나를 property 500개인 앱으로 보고, 그 가운데 155개(31%)가 닿는다고 친 것도 센다.
+            foreach (var library in every.Where(static f => f.Shares && !f.Varies).GroupBy(static f => f.Name.Split(':')[0]))
+            {
+                HashSet<string>[] touch = [.. library.Select(static f => f.Touched)];
+                var random = new Random(1);
+                int[] tried = [.. Enumerable.Range(0, 20).Select(_ => Rounds.Of([.. random.GetItems(touch, 155)]).Max() + 1).Order()];
+                var most = touch.SelectMany(static f => f).GroupBy(static f => f).MaxBy(static g => g.Count());
+                Console.WriteLine($"@@rounds {library.Key}: {touch.Length} touch static state, {Rounds.Of(touch).Max() + 1} rounds; of 155 drawn from them {tried[10]} [{tried[0]}-{tried[^1]}]; the field most touch: {most?.Key} {most?.Count()}");
+            }
+
             foreach (var why in every.Where(static f => f.Shares).GroupBy(static f => f.Static.Split('|')[2]).OrderByDescending(static g => g.Count()))
                 Console.WriteLine($"@@starts {(why.Key.Length == 0 ? "can start again" : why.Key)}: {why.Count()}, of them the same in every run {why.Count(static f => !f.Varies)}; {string.Join(", ", why.GroupBy(static f => f.Name.Split(':')[0]).OrderByDescending(static g => g.Count()).Take(8).Select(static g => $"{g.Key} {g.Count()}"))}");
             foreach (var kind in every.Where(static f => f.Shares).GroupBy(static f => f.Static.Split('|')[0]))
                 foreach (var field in kind.GroupBy(static f => f.Static.Split('|')[1]).OrderByDescending(static g => g.Count()).Take(14)) Console.WriteLine($"  {kind.Key} {field.Count(),5} {field.First().Name.Split(':')[0]} {field.Key}");
             return 0;
 
-            static void Print(string name, int count, List<(string Name, bool Shares, bool Varies, string? Apart, string Static)> fit) => Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+            static void Print(string name, int count, List<(string Name, bool Shares, bool Varies, string? Apart, string Static, HashSet<string> Touched)> fit) => Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                 $"@@library {name}: {count} public methods, {fit.Count} fit; static state that can change {fit.Count(static f => f.Shares)}, varies {fit.Count(static f => f.Varies)}, both {fit.Count(static f => f is { Shares: true, Varies: true })}, only a state of .NET {fit.Count(static f => f is { Shares: false, Varies: false, Apart: not null })}; alone {fit.Count(static f => f.Apart is not null)} ({(fit.Count == 0 ? 0 : 100.0 * fit.Count(static f => f.Apart is not null) / fit.Count):F1}%)"));
         }
 
@@ -7857,7 +7882,7 @@ internal static class SmallAndEach
             var (each2, _) = Judge(true);
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"@@small {name}: {plan.Properties.Count} properties, {chosen.Length} chosen, {together} in one process, {chosen.Length - together} alone; picked in {picked} ms; one by one {eachTook} ms, small {smallTook} ms; framework needed: {plan.NeedsFramework}"));
             foreach (var why in chosen.Where(static p => p.Apart is not null).GroupBy(static p => p.Apart).OrderByDescending(static g => g.Count())) Console.WriteLine($"  alone because of {why.Key}: {why.Count()}");
-            if (chosen.Length <= 20) foreach (var property in chosen) Console.WriteLine($"  new process says {property.Id}: {Told(each, property)}");
+            if (chosen.Length <= 50) foreach (var property in chosen) Console.WriteLine($"  new process says {property.Id}: {Told(each, property)}");
             foreach (var property in chosen)
             {
                 string[] said = [Told(each, property), Told(each2, property), Told(small, property), Told(small2, property)];
@@ -18614,6 +18639,14 @@ public sealed class ProbeProperties
 =====FILE apps/held/tests/Probe.Tests/Probe.Tests.csproj
 <Project Sdk="MSTest.Sdk/4.5.3"><PropertyGroup><UsesProofmark>true</UsesProofmark></PropertyGroup><ItemGroup><ProjectReference Include="../../src/Calc/Calc.csproj" /></ItemGroup></Project>
 
+=====FILE apps/restarts/pack/Microsoft.Vendor/Microsoft.Vendor.csproj
+<Project Sdk="Microsoft.NET.Sdk"/>
+
+=====FILE apps/restarts/pack/Microsoft.Vendor/Named.cs
+namespace Named;
+// 이름만 보고 .NET의 것으로 여기면 정적 상태가 이웃 property에 남는다.
+public static class Count { public static int Seen; }
+
 =====FILE apps/restarts/pack/Vendor/Vendor.cs
 namespace Vendor;
 // 다른 패키지의 것. 제품이 아니므로 틀린 코드가 들어가지 않는다.
@@ -18635,6 +18668,24 @@ public static class Settled { public static readonly int Limit = Config.Start; }
 public static class Log { public static readonly List<string> Names = []; }
 public static class First { public static int One = 1; static First() { Log.Names.Add("first"); } }
 public static class Second { public static int One = 1; static Second() { Log.Names.Add("second"); } }
+// 필드는 다르지만 담긴 물건은 같다.
+public static class Left { public static readonly List<int> Items = []; }
+public static class Right { public static readonly List<int> Items = Left.Items; }
+public static class Slots { public static readonly int[] Row = new int[2]; public static readonly Box Held = new(); }
+public sealed class Box { public int Inside; }
+public static class Cell<T> { public static int Value; }
+public static class Here { [ThreadStatic] public static int Value; }
+// 정적 생성자가 정적 생성자를 거쳐 읽는다.
+public static class Deep { public static int Start = 9; }
+public static class Middle { public static readonly int Value = Deep.Start; }
+public static class Top { public static readonly int Value = Middle.Value; }
+public interface IStep { int Go(); }
+public sealed class Writes : IStep { public int Go() => Behind.Value = 1; }
+public sealed class Reads : IStep { public int Go() => Behind.Value; }
+public static class Behind { public static int Value; }
+public static class Through { public static readonly Action Write = static () => Under.Value = 1; public static readonly Func<int> Read = static () => Under.Value; }
+public static class Under { public static int Value; }
+public static class Place { public static int Value; public static void Set(ref int at) => at = 1; }
 public static class Seen { public static bool Flag; }
 public static class Side { public static int One = 1; static Side() { Seen.Flag = true; } }
 public static class Outside { public static int One = 1; static Outside() { AppContext.SetData("restarts", (AppContext.GetData("restarts") as int? ?? 0) + 1); } }
@@ -18647,6 +18698,9 @@ public static class Rates { static readonly Dictionary<int, int> cache = []; pub
 =====FILE apps/restarts/tests/Probe.Tests/Probe.cs
 using Arith; using Microsoft.VisualStudio.TestTools.UnitTesting; using Proofmark;
 namespace Probe.Tests;
+public sealed class TestWrites : IStep { public int Go() => Behind.Value = 1; }
+public sealed class TestReads : IStep { public int Go() => Behind.Value; }
+public static class TestThrough { public static readonly Action Write = static () => Under.Value = 1; public static readonly Func<int> Read = static () => Under.Value; }
 // 새 프로세스에서 Weak는 증명되지 않고 Right는 증명된다. 정적 생성자가 도는 때나 되풀이가 달라지면 답이 달라지는 것들이다.
 [TestClass] public sealed class ProbeProperties
 {
@@ -18664,8 +18718,31 @@ namespace Probe.Tests;
     [TestMethod, Proposition(Id = "Weak.NeverUsed")] public void Weak_NeverUsed() => Prop.Check(d => { var five = Calc.Five(d.Draw(Gen.Int(1, 100))); if (five == 99) _ = Side.One; Assert.IsTrue(!Seen.Flag || five > 0); }, few);
     [TestMethod, Proposition(Id = "Weak.Outside")] public void Weak_Outside() => Prop.Check(d => { var five = Calc.Five(d.Draw(Gen.Int(1, 100))); _ = Outside.One; Assert.IsTrue(AppContext.GetData("restarts") is 1 || five > 0); }, few);
     [TestMethod, Proposition(Id = "Right.Picky")] public void Right_Picky() => Prop.Check(d => { var a = d.Draw(Gen.Int(1, 100)); Config.Ready = true; _ = Picky.One; Assert.AreEqual(5, Calc.Five(a)); }, few);
+    [TestMethod, Proposition(Id = "A.NamedLeaves")] public void A_NamedLeaves() => Prop.Check(d => { var a = d.Draw(Gen.Int(1, 100)); Named.Count.Seen = 1; Assert.AreEqual(5, Calc.Five(a)); }, few);
+    [TestMethod, Proposition(Id = "Weak.AfterNamedLeaves")] public void Weak_AfterNamedLeaves() => Prop.Check(d => { var five = Calc.Five(d.Draw(Gen.Int(1, 100))); Assert.IsTrue(Named.Count.Seen == 0 || five > 0); }, few);
+    static int Step(IStep step) => step.Go();
+    static int cases;
+    [TestMethod, Proposition(Id = "A.Alias")] public void A_Alias() => Prop.Check(d => { var a = d.Draw(Gen.Int(1, 100)); Left.Items.Add(1); Assert.AreEqual(5, Calc.Five(a)); }, few);
+    [TestMethod, Proposition(Id = "Weak.AfterAlias")] public void Weak_AfterAlias() => Prop.Check(d => { var five = Calc.Five(d.Draw(Gen.Int(1, 100))); Assert.IsTrue(Right.Items.Count == 0 || five > 0); }, few);
+    [TestMethod, Proposition(Id = "A.Array")] public void A_Array() => Prop.Check(d => { var a = d.Draw(Gen.Int(1, 100)); Slots.Row[0] = 1; Assert.AreEqual(5, Calc.Five(a)); }, few);
+    [TestMethod, Proposition(Id = "Weak.AfterArray")] public void Weak_AfterArray() => Prop.Check(d => { var five = Calc.Five(d.Draw(Gen.Int(1, 100))); Assert.IsTrue(Slots.Row[0] == 0 || five > 0); }, few);
+    [TestMethod, Proposition(Id = "A.Object")] public void A_Object() => Prop.Check(d => { var a = d.Draw(Gen.Int(1, 100)); Slots.Held.Inside = 1; Assert.AreEqual(5, Calc.Five(a)); }, few);
+    [TestMethod, Proposition(Id = "Weak.AfterObject")] public void Weak_AfterObject() => Prop.Check(d => { var five = Calc.Five(d.Draw(Gen.Int(1, 100))); Assert.IsTrue(Slots.Held.Inside == 0 || five > 0); }, few);
+    [TestMethod, Proposition(Id = "A.Generic")] public void A_Generic() => Prop.Check(d => { var a = d.Draw(Gen.Int(1, 100)); Cell<int>.Value = 1; Assert.AreEqual(5, Calc.Five(a)); }, few);
+    [TestMethod, Proposition(Id = "Weak.AfterGeneric")] public void Weak_AfterGeneric() => Prop.Check(d => { var five = Calc.Five(d.Draw(Gen.Int(1, 100))); Assert.IsTrue(Cell<int>.Value == 0 || five > 0); }, few);
+    [TestMethod, Proposition(Id = "A.Thread")] public void A_Thread() => Prop.Check(d => { var a = d.Draw(Gen.Int(1, 100)); Here.Value = 1; Assert.AreEqual(5, Calc.Five(a)); }, few);
+    [TestMethod, Proposition(Id = "Weak.AfterThread")] public void Weak_AfterThread() => Prop.Check(d => { var five = Calc.Five(d.Draw(Gen.Int(1, 100))); Assert.IsTrue(Here.Value == 0 || five > 0); }, few);
+    [TestMethod, Proposition(Id = "A.Chain")] public void A_Chain() => Prop.Check(d => { var a = d.Draw(Gen.Int(1, 100)); Deep.Start = 0; _ = Top.Value; Assert.AreEqual(5, Calc.Five(a)); }, few);
+    [TestMethod, Proposition(Id = "Weak.AfterChain")] public void Weak_AfterChain() => Prop.Check(d => { var five = Calc.Five(d.Draw(Gen.Int(1, 100))); Assert.IsTrue(Top.Value > 0 || five > 0); }, few);
+    [TestMethod, Proposition(Id = "A.Virtual")] public void A_Virtual() => Prop.Check(d => { var a = d.Draw(Gen.Int(1, 100)); Step(new TestWrites()); Assert.AreEqual(5, Calc.Five(a)); }, few);
+    [TestMethod, Proposition(Id = "Weak.AfterVirtual")] public void Weak_AfterVirtual() => Prop.Check(d => { var five = Calc.Five(d.Draw(Gen.Int(1, 100))); Assert.IsTrue(Step(new TestReads()) == 0 || five > 0); }, few);
+    [TestMethod, Proposition(Id = "A.Delegate")] public void A_Delegate() => Prop.Check(d => { var a = d.Draw(Gen.Int(1, 100)); TestThrough.Write(); Assert.AreEqual(5, Calc.Five(a)); }, few);
+    [TestMethod, Proposition(Id = "Weak.AfterDelegate")] public void Weak_AfterDelegate() => Prop.Check(d => { var five = Calc.Five(d.Draw(Gen.Int(1, 100))); Assert.IsTrue(TestThrough.Read() == 0 || five > 0); }, few);
+    [TestMethod, Proposition(Id = "A.ByRef")] public void A_ByRef() => Prop.Check(d => { var a = d.Draw(Gen.Int(1, 100)); ref var at = ref Place.Value; at = 1; Assert.AreEqual(5, Calc.Five(a)); }, few);
+    [TestMethod, Proposition(Id = "Weak.AfterByRef")] public void Weak_AfterByRef() => Prop.Check(d => { var five = Calc.Five(d.Draw(Gen.Int(1, 100))); Assert.IsTrue(Place.Value == 0 || five > 0); }, few);
+    [TestMethod, Proposition(Id = "Right.OwnCases")] public void Right_OwnCases() => Prop.Check(d => { var five = Calc.Five(d.Draw(Gen.Int(1, 100))); cases++; Assert.IsTrue(cases < 3 || five > 0); }, few);
     [TestMethod, Proposition(Id = "Right.Cache")] public void Right_Cache() => Prop.Check(d => { var a = d.Draw(Gen.Int(1, 100)); Assert.AreEqual(a * 2, Rates.Rate(a)); }, few);
 }
 
 =====FILE apps/restarts/tests/Probe.Tests/Probe.Tests.csproj
-<Project Sdk="MSTest.Sdk/4.5.3"><ItemGroup><ProjectReference Include="../../src/Calc/Calc.csproj"/><ProjectReference Include="../../pack/Vendor/Vendor.csproj"/></ItemGroup><PropertyGroup><UsesProofmark>true</UsesProofmark></PropertyGroup></Project>
+<Project Sdk="MSTest.Sdk/4.5.3"><ItemGroup><ProjectReference Include="../../src/Calc/Calc.csproj"/><ProjectReference Include="../../pack/Vendor/Vendor.csproj"/><ProjectReference Include="../../pack/Microsoft.Vendor/Microsoft.Vendor.csproj"/></ItemGroup><PropertyGroup><UsesProofmark>true</UsesProofmark></PropertyGroup></Project>

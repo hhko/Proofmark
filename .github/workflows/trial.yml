@@ -22,11 +22,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 시간을 재는 것은 mid-cost 하나뿐이다.
-        group: [small-parity, mid-answers, mid-rule, mid-cost]
+        # 시간을 재는 것은 mid-times 하나뿐이다.
+        group: [mid-answers, mid-times]
         os: [windows-2025, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 120
+    timeout-minutes: 240
     defaults:
       run:
         shell: bash
