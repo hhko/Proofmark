@@ -418,7 +418,7 @@ internal sealed partial class StubBody(MetadataReader reader, ITokens image, Met
         if (MethodPlace is not null && !TellsEnd) ReadReceived(definition, types);
         var awaited = PushAnswer(definition, returned, types);
         var value = awaited ?? returned;
-        if (MethodPlace is not null && !TellsEnd) ChangeReceived(definition, body, types, value is [Void] || IsNamed(value, Tasks, "Task") || IsNamed(value, Tasks, "ValueTask"));
+        if (MethodPlace is not null && !TellsEnd && (value is [Void] || IsNamed(value, Tasks, "Task") || IsNamed(value, Tasks, "ValueTask"))) ChangeReceived();
         code.Add(0x2A); // ret
         to.Prepend(handle, body, [.. code], depth, locals, localsBefore, countBefore, AnswerOf(definition, returned, types, awaited));
         return differs || IsSigned(returned);
@@ -578,12 +578,7 @@ internal sealed partial class StubBody(MetadataReader reader, ITokens image, Met
         {
             var many = PushNone(item);
             byte[] cancel = [ValueType, .. Coded(Framework("System.Threading", "CancellationToken"))];
-            if (IsReference(type.AsSpan(2), Generic, "IAsyncEnumerable`1"))
-            {
-                Scramble(type);
-                return;
-            }
-
+            if (IsReference(type.AsSpan(2), Generic, "IAsyncEnumerable`1")) return;
             LoadDefault(cancel);
             Emit([0x6F], image.MemberRef(image.TypeSpec([.. many, .. item]), "GetAsyncEnumerator", [0x20, 0x01, GenericInstance, Class, .. Coded(Framework(Generic, "IAsyncEnumerator`1")), 0x01, TypeVariable, 0x00, .. cancel]));
             return;

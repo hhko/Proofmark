@@ -153,7 +153,7 @@ internal static class FreshRuns
         List<(string Name, ChangedProduct Product)> stubs = await Task.Run(() => (app.WrongCode ?? EngineStubs.Of(images, definitions, tellsRun: true)).Select(stub => (stub.Name, new ChangedProduct(Write(folder, stub.Name, stub.Assemblies), null))).ToList(), CancellationToken.None);
         if (stubs.Count == 0) return [.. properties.Select(static p => new FreshVerdict(p.Id!, Unasked.NoWrongCode, "the product has no method that can be made wrong", []))];
         // 엔진 stub을 하나도 거부하지 못한 property가 있을 때만 만든다. 시험이 틀린 코드를 준 앱에서는 만들지 않는다.
-        var scrambled = app.WrongCode is null ? new Lazy<Task<ChangedProduct>>(() => Task.Run(() => Scrambled(folder, images, definitions), CancellationToken.None)) : null;
+        var scrambled = app.WrongCode is null ? new Lazy<Task<ChangedProduct>>(() => Task.Run(() => new ChangedProduct(Write(folder, ScrambledAnswers.Name, EngineStubs.Scrambled(images, definitions)), null), CancellationToken.None)) : null;
         return await Task.WhenAll(properties.Zip(originals, (property, original) => VerdictOf(processes, property, original, watched.Methods, stubs, scrambled, app.WrongCode is null)));
     }
 
@@ -228,20 +228,12 @@ internal static class FreshRuns
         {
             var answer = await processes.Call(property, product, limit);
             if (original.MetBottom && answer.MetBottom) answer = await processes.Call(property, product = product with { PassesBottom = true }, limit);
-            if (answer.Why is not null || !answer.Saw.StartsWith(FreshHost.RanAt, StringComparison.Ordinal)) return answer;
-            var again = await processes.Call(property, product with { OnlyCase = int.Parse(answer.Saw.AsSpan(FreshHost.RanAt.Length), CultureInfo.InvariantCulture) }, limit);
+            if (answer.Why is not null || !answer.Saw.StartsWith(FreshHost.Ran, StringComparison.Ordinal)) return answer;
+            var again = await processes.Call(property, product with { OnlyCase = int.Parse(answer.Saw.AsSpan(FreshHost.Ran.Length), CultureInfo.InvariantCulture) }, limit);
             return again.Why == Unrejected.Passed ? answer with { Why = Unrejected.NotByAssertion, How = "failed an assertion only after other cases: the failing case alone did not fail it" } : again;
         }
 
         async Task<TimeSpan> Limit() => await running is { IsChecked: true } passed ? LimitFor(passed.Took) : TimeSpan.Zero;
-    }
-
-    static ChangedProduct Scrambled(string folder, byte[][] images, Definitions definitions)
-    {
-        var made = EngineStubs.Scrambled(images, definitions);
-        var place = Write(folder, ScrambledAnswers.Name, made.Assemblies);
-        File.WriteAllText(Path.Combine(place, WrongAnswers.WritesFile), made.Writes);
-        return new(place, null);
     }
 
     /// <summary>고친 제품을 제 폴더에 쓰고 그 폴더를 돌려준다.</summary>
