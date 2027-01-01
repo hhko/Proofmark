@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 미션과 범위
 
-결정 38개입니다. [색인으로](README.md)
+결정 39개입니다. [색인으로](README.md)
 
 <a name="q1"></a>
 ## Q1. 자체 엔진과 협업 계층을 함께 개발
@@ -941,7 +941,9 @@
 <a name="q704"></a>
 ## Q704. 흔한 테스트와 성능을 저마다 뒤의 마일스톤으로 나눈다
 
-`지금 유효` · 2026-12-31 · 0.1.0 · 메인테이너가 정함(메인테이너가 두 마일스톤을 제안했고, v0.1.0에 남길 기준과 이슈의 나눔은 에이전트가 정해 승인을 받았다)
+`일부 바뀜` · 2026-12-31 · 0.1.0 · 메인테이너가 정함(메인테이너가 두 마일스톤을 제안했고, v0.1.0에 남길 기준과 이슈의 나눔은 에이전트가 정해 승인을 받았다)
+
+> **일부를 바꾼 결정:** [Q709](#q709) 흔한 테스트를 v0.1.1로, 파일과 DB를 v0.1.2로, 서버와 웹을 v0.1.3으로
 
 **질문:** v0.1.0에 남은 일과 아직 검증하지 못한 모양을 어떻게 나눌까?
 
@@ -965,6 +967,35 @@
 - 참고한 결정: [Q663](evidence.md#q663), [Q665](repository.md#q665), [Q700](measurement.md#q700), [Q702](measurement.md#q702)
 - 이 결정을 참고한 것: [Q705](evidence.md#q705)
 - 이슈와 PR: [#377](https://github.com/hhko/Proofmark/issues/377), [#357](https://github.com/hhko/Proofmark/issues/357), [#358](https://github.com/hhko/Proofmark/issues/358), [#360](https://github.com/hhko/Proofmark/issues/360), [#364](https://github.com/hhko/Proofmark/issues/364), [#372](https://github.com/hhko/Proofmark/issues/372)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
+
+[색인으로](README.md)
+
+<a name="q709"></a>
+## Q709. 흔한 테스트를 v0.1.1로, 파일과 DB를 v0.1.2로, 서버와 웹을 v0.1.3으로
+
+`지금 유효` · 2027-01-01 · 0.1.0 · 메인테이너가 정함(차례와 단언 패키지의 자리는 메인테이너가 권고를 받아들였고, 번호를 바꾸는 것은 에이전트가 정해 알렸다)
+
+**질문:** v0.1.0 다음에 무엇을 먼저 내고, 번호를 어떻게 할까?
+
+**결정:** 준비 코드, 가짜 객체, 단언 패키지를 파일과 DB보다 먼저 낸다. 단언 패키지는 이 묶음에 그대로 둔다. 번호는 내는 차례를 따른다: 흔한 테스트는 v0.1.3에서 v0.1.1로, 파일과 DB는 v0.1.1에서 v0.1.2로, 서버와 웹은 v0.1.2에서 v0.1.3으로 바꾼다. 시간과 메모리는 v0.1.4 그대로다. 이 기록보다 앞선 결정과 회고에 적힌 번호는 옛 번호다.
+
+**이유:** 가장 많은 사용자의 테스트를 먼저 다룬다. 번호를 그대로 두면 0.1.3을 낸 뒤에 더 낮은 0.1.1을 내게 된다.
+
+**배경:** 공개 저장소의 시험을 세어 보니, 준비 코드까지 다루면 판정할 수 있는 시험이 약 28%p 늘고 파일과 DB는 약 2%p 늘었다. 세 마일스톤은 아직 낸 적이 없고 태그도 없다.
+
+**검토한 안**
+
+- **택함:** 차례를 바꾸고 번호도 바꾼다
+- **버림:** 차례만 바꾸고 번호는 둔다
+  - 이유: 낸 차례와 버전의 크기가 어긋난다
+- **버림:** 파일과 DB를 먼저 낸다
+  - 이유: 늘어나는 시험이 훨씬 적다
+
+**관계**
+
+- 이 결정이 일부를 바꾼 것: [Q704](#q704)
+- 이슈와 PR: [#386](https://github.com/hhko/Proofmark/issues/386), [#394](https://github.com/hhko/Proofmark/issues/394)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
 [색인으로](README.md)
