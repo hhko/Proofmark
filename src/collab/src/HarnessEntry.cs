@@ -44,4 +44,16 @@ internal static class HarnessEntry
         ArgumentNullException.ThrowIfNull(stderr);
         return Program.TestOptionsOf(arguments, stderr, out var options) ?? TestCommand.Run(options with { Built = true }, stdout, stderr);
     }
+
+    /// <summary>
+    /// proofmark test처럼 빌드하고 돌린 뒤, 커밋한 red 기록 대신 통과한 property를 틀린 코드로 다시 불러 판정한다(#226). red 기록은 읽지도 쓰지도 않는다.
+    /// 인자, 거부, 출력의 자리, 종료 코드는 proofmark test와 같다. 새 판정이 기본이 되면 이 길은 없어진다.
+    /// </summary>
+    public static int TestByRejection(IReadOnlyList<string> arguments, TextWriter stdout, TextWriter stderr)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+        ArgumentNullException.ThrowIfNull(stdout);
+        ArgumentNullException.ThrowIfNull(stderr);
+        return Program.TestOptionsOf(arguments, stderr, out var options) ?? TestCommand.Run(options with { ByRejection = true }, stdout, stderr);
+    }
 }

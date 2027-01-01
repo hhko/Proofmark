@@ -6,9 +6,10 @@ namespace Proofmark.Cli;
 
 /// <summary>
 /// test 한 번의 설정. Results가 없으면 이번 호출만의 빈 임시 폴더를 쓴다. TestArgs는 dotnet test에 그대로 넘긴다. Built면 이미 빌드한 출력을 돌리고 지금의 소스에서
-/// 나왔는지 보지 않는다. 명령줄로는 켤 수 없고 <see cref="HarnessEntry.TestBuilt"/>만 켠다.
+/// 나왔는지 보지 않는다. 명령줄로는 켤 수 없고 <see cref="HarnessEntry.TestBuilt"/>만 켠다. ByRejection이면 커밋한 red 기록 대신 틀린 코드로 다시 불러 판정한다(#226).
+/// 역시 명령줄로는 켤 수 없고 <see cref="HarnessEntry.TestByRejection"/>만 켠다.
 /// </summary>
-internal sealed record TestOptions(string? Results, bool Record, bool Retrofit, IReadOnlyList<string> TestArgs, bool Built = false);
+internal sealed record TestOptions(string? Results, bool Record, bool Retrofit, IReadOnlyList<string> TestArgs, bool Built = false, bool ByRejection = false);
 
 /// <summary>
 /// <c>proofmark test</c>(Q444): 이번 실행을 연다. 호출마다 새 세션 값을 만들어 PROOFMARK_SESSION으로 정하고(환경에 이미 있던 값은 쓰지 않는다),
@@ -22,6 +23,7 @@ internal sealed record TestOptions(string? Results, bool Record, bool Retrofit, 
 /// 기록은 돌린 본문의 코드 해시에 묶이므로, 옛 빌드의 red가 다른 본문을 증명하지 않는다.</item>
 /// <item>red 기록의 테스트 프로젝트: dotnet test 인자의 <c>--project &lt;폴더 또는 프로젝트 파일&gt;</c>, 없으면 현재 폴더. --record는 그 폴더의 .proofmark/red/에 쓰고, --retrofit은 그 기록에 표시한다(Q475).</item>
 /// <item>출력: dotnet test의 출력(표준 출력과 오류)은 모두 표준 오류로 보낸다. 표준 출력은 리포트 JSON 하나뿐이다.</item>
+/// <item>틀린 코드(#226, 아직 <see cref="TestOptions.ByRejection"/>일 때만): 통과한 property를 틀린 코드로 다시 부르고(<see cref="JudgedBuilds"/>) 그 답으로 판정한다.</item>
 /// <item>종료 코드: 리포트의 것이다. 다만 dotnet test가 실패로 끝났는데(빌드 실패, property가 아닌 테스트의 실패) 리포트가 실패를 보지 못했으면 1이다.
 /// 테스트가 하나도 돌지 않은 끝(Microsoft.Testing.Platform의 8)은 실패로 보지 않는다. 돌지 않은 property는 리포트에서 not-run이다. 설정이
 /// 종료 코드를 무시하게 해도 실패는 남는다(<see cref="ExitCodeGuard"/>).</item>
@@ -46,7 +48,9 @@ internal static class TestCommand
         {
             stderr.Write($"proofmark: session {session}; results in {results}.\n");
             using var build = options.Built ? null : new ThisBuild(session);
+            var started = Stopwatch.GetTimestamp();
             var testExit = DotnetTest(options, build, session, results, stderr);
+            var took = Stopwatch.GetElapsedTime(started);
             try
             {
                 Seal(results, session);
@@ -61,10 +65,13 @@ internal static class TestCommand
             foreach (var problem in problems) stderr.Write($"proofmark: {problem}.\n");
             var current = problems.Count == 0;
             if (!current) stderr.Write("proofmark: this run cannot be tied to the current source, so no property is proven.\n");
-            var reportExit = Report.Run(new(results, project, options.Record, options.Retrofit, Gates: true, Session: session, Proves: current, Rejudged: false), stdout, stderr);
+            var reportExit = Report.Run(new(results, project, options.Record, options.Retrofit, Gates: true, Session: session, Proves: current, Rejudged: false), options.ByRejection ? Ask : null, stdout, stderr);
             if (testExit is 0 or ZeroTests || reportExit is not (ExitCodes.Passed or ExitCodes.Remaining)) return reportExit;
             stderr.Write(string.Create(CultureInfo.InvariantCulture, $"proofmark: dotnet test exited with {testExit}, so this run failed. See its output above.\n"));
             return ExitCodes.Failed;
+
+            // 지금의 소스에 잇지 못한 실행은 무엇을 거부해도 증명되지 않는다. 사용자의 코드를 다시 돌리지 않는다.
+            IReadOnlyList<JudgedBuild> Ask(Evidence evidence) => current && build is not null ? JudgedBuilds.Of(build.Apps(), evidence, took, stderr, CancellationToken.None) : [];
         }
         finally
         {

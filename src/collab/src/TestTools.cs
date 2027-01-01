@@ -89,7 +89,7 @@ internal static class TestTools
             if (error is FileNotFoundException)
                 throw new InvalidOperationException("The test app has no .deps.json file next to it, and Proofmark needs that file to tell your code and its packages from the test framework. "
                     + "Build the app without <GenerateDependencyFile>false</GenerateDependencyFile>, and test the build output instead of a single file or a NativeAOT app.", error);
-            throw new InvalidOperationException($"Proofmark needs {deps} to tell your code and its packages from the test framework, and could not read it: {error.Message}", error);
+            throw new InvalidOperationException($"Proofmark needs {app}.deps.json to tell your code and its packages from the test framework, and could not read it ({error.GetType().Name})", error);
         }
     }
 

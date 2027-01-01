@@ -171,6 +171,18 @@ internal static class ResultFormat
     public const string NoShrinkingKey = "Proofmark.NoShrinking";
 
     /// <summary>
+    /// 틀린 코드로 부르는 실행(CLI의 FreshHost)이 켜는 AppContext 스위치. 켜면 단언이 아닌 예외로 끝난 사례에서 멈추지 않고, 단언으로 떨어지는 사례를 정한 사례의 수까지 찾는다. 처음 떨어진 사례에서 멈추면, 어느 사례가 먼저인지를
+    /// 정하는 seed가 property의 ID에서 나오므로 이름만 바꿔도 판정이 달라질 수 있다.
+    /// </summary>
+    public const string PassOverKey = "Proofmark.PassOver";
+
+    /// <summary>
+    /// 새 프로세스에서 다시 부르는 실행(CLI의 FreshHost)이 두는 AppContext의 값(ulong). 실행마다 새 seed를 고르는 property(Explore)가 첫 실행이 결과에 적은 seed로 돈다. 새로 고르면 첫 실행이 보지 않은
+    /// 사례로 판정하고, 부를 때마다 답이 달라진다. 코드에 적은 seed와 property의 ID에서 나오는 seed는 바꾸지 않는다.
+    /// </summary>
+    public const string ExploredSeedKey = "Proofmark.ExploredSeed";
+
+    /// <summary>
     /// 그 호스트만의 임시 폴더. TEMP(Linux, macOS는 TMPDIR)도 이곳이다. 앱의 정적 상태를 처음으로 되돌릴 때 엔진이 비운다. <see cref="StubVariable"/>이 있을 때만 본다.
     /// </summary>
     public const string StubTemporaryVariable = "PROOFMARK_STUB_TMP";
