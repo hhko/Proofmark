@@ -10,16 +10,16 @@ namespace Proofmark.Cli;
 /// <summary>
 /// 새 프로세스에서 원래 코드로 property 하나를 부르는 동안, 제품 메서드마다 빈 값이 아닌 답을 낸 적이 있는지 본다(#226). 제품의 본문에 끼운 코드가 부르므로(<see cref="AnswerWatch"/>) 공개 형식이다. 사용자가 부르는 것이 아니다.
 /// <para>
-/// 빈 값은 default stub의 답과 가릴 수 없는 것이다: 0, false, null, "", 빈 컬렉션, 필드가 모두 기본값인 제품의 객체와 구조체. -1은 아니다. 작업은 그 결과로 본다.
+/// 빈 값은 default stub의 답과 가릴 수 없는 것이다: 0, false, null, "", 빈 컬렉션, 필드가 모두 기본값인 제품의 객체와 구조체, .NET의 클래스가 답이면 default stub이 만드는 것과 같은 물건(<see cref="BlankObjects.IsBlank"/>). -1은 아니다. 작업은 그 결과로 본다.
 /// </para>
 /// <para>
-/// 원래 코드가 하는 일을 바꾸지 않는다: 제품의 코드를 부르지 않고, 예외를 내지 않는다. 하나씩 내는 열거는 앞당겨 펼치지 않고, 부르는 쪽이 펼칠 때 보도록 감싼다(<see cref="WatchedMany{T}"/>).
+/// 원래 코드가 하는 일을 바꾸지 않는다: 제품의 코드를 부르지 않고, 예외를 내지 않는다. 하나씩 내는 열거는 앞당겨 펼치지 않고, 부르는 쪽이 펼칠 때 보도록 감싼다(<see cref="WatchedMany{T}"/>). 감싼 것을 알아보는 테스트에는 감싸지 않고, 그런 열거는 빈 값이 아니라고 적는다.
 /// 알 수 없으면 빈 값이 아니라고 적는다. "늘 빈 값이었다"는 본 것만 말한다.
 /// </para>
 /// </summary>
 public static class Answers
 {
-    const string NotTrimmed = "The CLI is a dotnet tool: it is neither trimmed nor compiled ahead of time.";
+    internal const string NotTrimmed = "The CLI is a dotnet tool: it is neither trimmed nor compiled ahead of time.";
 
     /// <summary>자리마다: 빈 값을 냈다, 빈 값이 아닌 것을 냈다. 둘 다 한 번 1이 되면 그대로이므로 여러 스레드가 함께 적어도 된다.</summary>
     static byte[] blank = [], filled = [];
@@ -27,8 +27,11 @@ public static class Answers
     /// <summary>제품을 놓은 폴더. 여기 있는 어셈블리의 형식만 제품의 것이다.</summary>
     static string home = "";
 
-    /// <summary>앱을 읽기 전에 부른다. <paramref name="places"/>는 보는 메서드의 수다.</summary>
-    internal static void Begin(int places, string product) => (blank, filled, home) = (new byte[places], new byte[places], product);
+    /// <summary>하나씩 내는 열거를 감싸는가.</summary>
+    static bool wraps = true;
+
+    /// <summary>앱을 읽기 전에 부른다. <paramref name="places"/>는 보는 메서드의 수다. <paramref name="wraps"/>가 거짓이면 언제나 받은 답을 그대로 돌려준다.</summary>
+    internal static void Begin(int places, string product, bool wraps) => (blank, filled, home, Answers.wraps) = (new byte[places], new byte[places], product, wraps);
 
     /// <summary>자리마다 한 글자: 답한 적이 없으면 0, 빈 값만 냈으면 1, 아닌 것을 낸 적이 있으면 2. 아직 보지 못한 작업을 마저 본 뒤에 적는다.</summary>
     internal static string Told()
@@ -59,7 +62,7 @@ public static class Answers
         if (filled[place] != 0) return ref value;
         try
         {
-            Note(place, Unsafe.IsNullRef(ref value) || (IsBlankValue(ref value, out var one) ?? IsBlank(one, null) ?? false));
+            Note(place, Unsafe.IsNullRef(ref value) || (IsBlankValue(ref value, out var one) ?? IsBlank(one, typeof(T)) ?? false));
         }
         catch (Exception)
         {
@@ -95,8 +98,12 @@ public static class Answers
             return value;
         }
 
-        var watched = Many.Of(one!.GetType())!.Watch(one, place);
-        if (typeof(T).IsInstanceOfType(watched)) return Unsafe.As<object, T>(ref watched);
+        if (wraps && typeof(T).IsInterface)
+        {
+            var watched = Many.Of(one!.GetType())!.Watch(one, place);
+            if (typeof(T).IsInstanceOfType(watched)) return Unsafe.As<object, T>(ref watched);
+        }
+
         filled[place] = 1;
         return value;
     }
@@ -132,8 +139,8 @@ public static class Answers
         return true;
     }
 
-    /// <summary>객체나 담은 값이 빈 값인가. 하나씩 내는 열거라 아직 알 수 없고 <paramref name="declared"/>로 돌려주는 것이면 감쌀 수 있으므로 null이다.</summary>
-    static bool? IsBlank(object? value, Type? declared)
+    /// <summary>객체나 담은 값이 빈 값인가. 하나씩 내는 열거라 아직 알 수 없으면 null이다. <paramref name="declared"/>는 메서드가 적은 답의 형식이다.</summary>
+    static bool? IsBlank(object? value, Type declared)
     {
         switch (value)
         {
@@ -149,14 +156,9 @@ public static class Answers
 
         var type = value.GetType();
         if (IsProduct(type) && !IsGenerated(type)) return IsUnset(value);
-        if (Many.Of(type) is { } many)
-        {
-            if (many.Count(value) is { } count) return count == 0;
-            return declared is { IsInterface: true } ? null : false;
-        }
-
-        // 다른 패키지와 .NET의 클래스에는 stub이 null을 준다. 비어 보이는 객체라도 그것과 다르다.
-        return type.IsValueType && (LengthOf(type)?.GetValue(value) is 0 or 0L || IsUnset(value));
+        if (Many.Of(type) is { } many) return many.Count(value) is { } count ? count == 0 : null;
+        // 다른 패키지의 클래스에는 stub이 null을 준다. 비어 보이는 객체라도 그것과 다르다.
+        return type.IsValueType ? LengthOf(type)?.GetValue(value) is 0 or 0L || IsUnset(value) : BlankObjects.IsBlank(value, declared);
     }
 
     /// <summary>제품의 이미지에 있는 형식인가. 테스트가 만든 형식이나 패키지의 형식에는 stub이 빈 객체를 만들어 주지 않는다.</summary>
@@ -180,7 +182,7 @@ public static class Answers
 
     /// <summary>물려받은 것까지, 객체마다 갖는 필드.</summary>
     [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = NotTrimmed), UnconditionalSuppressMessage("Trimming", "IL2075", Justification = NotTrimmed)]
-    static FieldInfo[] FieldsOf(Type type) => fields.GetOrAdd(type, static type =>
+    internal static FieldInfo[] FieldsOf(Type type) => fields.GetOrAdd(type, static type =>
     {
         List<FieldInfo> all = [];
         for (var at = type; at is not null; at = at.BaseType) all.AddRange(at.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly));
@@ -239,7 +241,7 @@ public static class Answers
 
         public override bool IsBlankIn(object work) => IsBlankResult(((Task<T>)work).Result);
 
-        public static bool IsBlankResult(T result) => IsBlankValue(ref result, out var one) ?? IsBlank(one, null) ?? false;
+        public static bool IsBlankResult(T result) => IsBlankValue(ref result, out var one) ?? IsBlank(one, typeof(T)) ?? false;
     }
 
     sealed class ValueResult<T> : Result

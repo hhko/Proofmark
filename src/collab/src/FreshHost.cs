@@ -28,6 +28,9 @@ internal static class FreshHost
     /// </summary>
     public const string Called = "called", Ran = "ran", NotRan = "not ran", Returned = "returned", Threw = "threw ", Full = "full", Bottom = "bottom", Broken = "broken ", Asserted = "asserted", Crashed = "crashed ";
 
+    /// <summary>답을 보기만 하고 감싸지 않게 하는 표시(<see cref="Answers"/>).</summary>
+    public const string AsGiven = "=";
+
     const string NotTrimmed = "The CLI is a dotnet tool: it is neither trimmed nor compiled ahead of time, and it loads the build output of the user.";
 
     /// <summary>사용자가 정한 한도에서는 살아 있는 것이 그 이만큼을 넘으면 닿은 것이다. 끝없이 받는 것 여섯 가지에서 받지 못한 때의 힙은 한도의 0.977~0.996이었다(Windows, Ubuntu, macOS, 한도 200~517MB).</summary>
@@ -49,7 +52,7 @@ internal static class FreshHost
     [SupportedOSPlatformGuard("linux")]
     public static bool DiesWithParent => OperatingSystem.IsWindows() || OperatingSystem.IsLinux();
 
-    /// <summary>인자: 기록 파일, 메모리의 한도(바이트), 앱의 출력 폴더, 고친 제품의 폴더, 답을 보는 메서드의 수(틀린 코드면 빈 글자이고, 스택의 끝에 닿아도 이어 갈 것이면 Bottom), property의 어셈블리 이름과 빌드, 메서드의 토큰, 첫 실행이 새로 고른 seed(없으면 빈 글자).</summary>
+    /// <summary>인자: 기록 파일, 메모리의 한도(바이트), 앱의 출력 폴더, 고친 제품의 폴더, 답을 보는 메서드의 수(답을 감싸지 않을 것이면 뒤에 AsGiven이 붙는다, 틀린 코드면 빈 글자이고, 스택의 끝에 닿아도 이어 갈 것이면 Bottom), property의 어셈블리 이름과 빌드, 메서드의 토큰, 첫 실행이 새로 고른 seed(없으면 빈 글자).</summary>
     public static int Run(string[] args)
     {
         if (args is not [Command, var file, var memory, var folder, var changed, var places, var assembly, var build, var token, var seed]) return ExitCodes.Usage;
@@ -60,7 +63,7 @@ internal static class FreshHost
         EndWhenFull(LimitMemory(long.Parse(memory, CultureInfo.InvariantCulture)));
         if (places != Bottom) SeeBottom(isWrong);
         if (isWrong) EndWhenUnanswered();
-        else Answers.Begin(int.Parse(places, CultureInfo.InvariantCulture), product);
+        else Answers.Begin(int.Parse(places.Replace(AsGiven, "", StringComparison.Ordinal), CultureInfo.InvariantCulture), product, wraps: !places.EndsWith(AsGiven, StringComparison.Ordinal));
         AppContext.SetData("APP_CONTEXT_BASE_DIRECTORY", folder + Path.DirectorySeparatorChar);
         AppContext.SetSwitch(ResultFormat.NoShrinkingKey, true);
         AppContext.SetSwitch(ResultFormat.PassOverKey, isWrong);

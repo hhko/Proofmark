@@ -152,13 +152,15 @@ internal static class FreshRuns
     }
 
     /// <summary>
-    /// 원래 코드로 부른다. 답을 보는 코드는 하나씩 내는 열거를 감싸 돌려주므로(<see cref="Answers"/>), 받은 바로 그 열거인지 묻거나 제 형식으로 바꾸는 맞는 property는 그것 때문에 떨어진다. 떨어졌으면 답을 보지 않는 원래 코드로 한 번 더
-    /// 부르고, 통과하면 그것이 원래 코드의 결과다. 그때 불린 메서드의 답은 알 수 없으므로 빈 값이라고 하지 않는다.
+    /// 원래 코드로 부른다. 답을 보는 코드는 하나씩 내는 열거를 감싸 돌려주므로(<see cref="Answers"/>), 받은 바로 그 열거인지 묻거나 제 형식으로 바꾸는 맞는 property는 그것 때문에 떨어진다. 떨어졌으면 답을 보기만 하고
+    /// 받은 그대로 돌려주게 해서 다시 부르고, 통과하면 그것이 원래 코드의 결과다. 떨어진 데서 멈춘 앞의 것이 본 답은 쓰지 않는다. 그래도 떨어지면 답을 보지 않는 원래 코드로 부른다. 그때 불린 메서드의 답은 알 수 없으므로 빈 값이라고 하지 않는다.
     /// </summary>
     static async Task<Ending> OriginalOf(FreshProcesses processes, PlannedProperty property, ChangedProduct watched, Lazy<ChangedProduct> plain, Task<TimeSpan> limit)
     {
         var seen = await processes.Call(property, watched, limit);
         if (seen.IsChecked || seen.Why is not (null or Unrejected.NotByAssertion)) return seen;
+        var given = await processes.Call(property, watched with { AsGiven = true }, limit);
+        if (given.IsChecked) return given;
         var again = await processes.Call(property, plain.Value, limit);
         return again.IsChecked ? again with { Saw = string.Concat(seen.Saw.Select(static one => one == '1' ? '2' : one)) } : seen;
     }

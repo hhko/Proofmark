@@ -1,9 +1,11 @@
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
 using System.Net.Http;
 using System.Net.Mail;
+using System.Reflection;
 using System.Security.Claims;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -60,12 +62,59 @@ public static class BlankObjects
     {
         try
         {
-            if (Known.TryGetValue(typeof(T).FullName ?? "", out var make)) return make() as T;
-            return typeof(T).IsAbstract || typeof(T).GetConstructor(Type.EmptyTypes) is null ? null : Activator.CreateInstance<T>();
+            return Make(typeof(T)) as T;
         }
         catch (Exception)
         {
             return null;
         }
+    }
+
+    static object? Make([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] Type type) =>
+        Known.TryGetValue(type.FullName ?? "", out var make) ? make() : type.IsAbstract || type.GetConstructor(Type.EmptyTypes) is null ? null : Activator.CreateInstance(type);
+
+    // ---- 받은 물건이 빈 것인가 ----
+
+    /// <summary>형식마다 견줄 빈 물건 둘. 아무에게도 주지 않으므로 늘 비어 있다. 둘 사이에서도 다른 필드(만든 차례나 시각)는 견주지 않는다.</summary>
+    static readonly ConcurrentDictionary<Type, (object First, object Second)?> pairs = [];
+
+    /// <summary>
+    /// 원래 코드가 준 <paramref name="value"/>가 답의 형식이 <paramref name="declared"/>일 때 <see cref="Of"/>가 내는 것과 같은가. 필드로 견주고, 물건의 메서드는 부르지 않는다. 형식이 다르면(object나 기반 클래스로 돌려주는 것) stub의 답과 다르므로 거짓이다. 필드가 없는 형식은 다른 답을 낼 수 없으므로 빈 것이라고 하지 않는다.
+    /// </summary>
+    internal static bool IsBlank(object value, Type declared)
+    {
+        // 제네릭 클래스와 다른 형식 안에 든 클래스에는 stub이 이것을 쓰지 않는다.
+        if (declared.IsValueType || declared.IsGenericType || declared.IsNested || Answers.FieldsOf(value.GetType()).Length == 0) return false;
+        return pairs.GetOrAdd(declared, static type => IsOfFramework(type) && PairOf(type) is { } made ? made : null) is var (first, second) && IsSame(value, first, second, [with(ReferenceEqualityComparer.Instance)]);
+    }
+
+    [UnconditionalSuppressMessage("Trimming", "IL2067", Justification = Answers.NotTrimmed)]
+    static (object, object)? PairOf(Type type) => Make(type) is { } made ? (made, Make(type)!) : null;
+
+    /// <summary><see cref="EngineStubs"/>가 빈 물건을 줄 형식을 가리는 것과 같은 목록이다.</summary>
+    static bool IsOfFramework(Type type) => Definitions.Frameworks.Value.Contains(type.Assembly.GetName().Name ?? "");
+
+    /// <summary>빈 물건 <paramref name="first"/>에 있는 만큼만 따라가므로, 받은 물건이 아무리 커도 오래 걸리지 않는다.</summary>
+    static bool IsSame(object? value, object? first, object? second, Dictionary<object, object> met)
+    {
+        if (ReferenceEquals(value, first)) return true;
+        // 빈 것끼리도 달라지는 자리다.
+        if (first?.GetType() != second?.GetType()) return true;
+        if (value is null || first is null || second is null || value.GetType() is var type && type != first.GetType()) return false;
+        if (type.IsPrimitive || type.IsEnum || type == typeof(string)) return !first.Equals(second) || value.Equals(first);
+        // 이미 만난 것이면, 받은 물건에서도 그 자리의 것이 하나여야 한다.
+        if (!type.IsValueType && !met.TryAdd(first, value)) return ReferenceEquals(met[first], value);
+        if (value is Array all)
+        {
+            var (some, others) = ((Array)first, (Array)second);
+            if (some.Length != others.Length) return true;
+            if (all.Length != some.Length || all.Rank != some.Rank) return false;
+            var (left, right, other) = (all.GetEnumerator(), some.GetEnumerator(), others.GetEnumerator());
+            while (left.MoveNext() && right.MoveNext() && other.MoveNext()) if (!IsSame(left.Current, right.Current, other.Current, met)) return false;
+            return true;
+        }
+
+        // 포인터가 가리키는 것은 견주지 않는다. 알 수 없으면 빈 것이 아니다.
+        return Array.TrueForAll(Answers.FieldsOf(type), field => !field.FieldType.IsPointer && !field.FieldType.IsFunctionPointer && IsSame(field.GetValue(value), field.GetValue(first), field.GetValue(second), met));
     }
 }

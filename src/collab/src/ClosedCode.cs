@@ -122,7 +122,9 @@ internal sealed partial class ClosedCode : IDisposable
     /// <summary>property가 있는 어셈블리들: 앱, 앱이 참조한 테스트 라이브러리, 나중에 불러온 플러그인.</summary>
     List<Code> Tests(IReadOnlyCollection<string> loaded)
     {
-        List<string> files = [.. Directory.EnumerateFiles(folders[0], "*.dll", SearchOption.AllDirectories).Where(f => !f.EndsWith(".resources.dll", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal), .. loaded];
+        var placed = Directory.EnumerateFiles(folders[0], "*.dll", SearchOption.AllDirectories).ToLookup(static f => f.EndsWith(".resources.dll", StringComparison.OrdinalIgnoreCase));
+        satellites = placed[true].ToLookup(static f => Path.GetFileName(f)[..^".resources.dll".Length], StringComparer.OrdinalIgnoreCase);
+        List<string> files = [.. placed[false].Order(StringComparer.Ordinal), .. loaded];
         List<Code> tests = [];
         foreach (var file in Together.Where(files, HasProperties))
         {
@@ -181,7 +183,7 @@ internal sealed partial class ClosedCode : IDisposable
         var type = code.Reader.GetMethodDefinition(test).GetDeclaringType();
         Node[] roots = [new(code, test), new(code, type)];
         var framed = FrameOf(code, type, test);
-        var open = Walk(roots[0]) ?? Walk(roots[1]);
+        var open = Walk(roots[0]) ?? Walk(roots[1]) ?? ReaderIn(roots);
         var reach = (framed is null ? PropertyReach.Direct : PropertyReach.None)
             // 닫히지 않은 것은 어디에 닿는지 다 알지 못하므로 늘 실행마다 달라질 수 있고, 이웃과 함께 쓰는 것이 있을 수 있다.
             | (open is null ? PropertyReach.Closed | KindsOf(roots) : PropertyReach.Varies | PropertyReach.Shares | TimesOf(roots));
@@ -921,14 +923,14 @@ internal sealed partial class ClosedCode : IDisposable
     }
 
     /// <summary>
-    /// 이터레이터를 만든 스레드가 지금의 스레드인지 묻는, 컴파일러가 넣은 부름인가. 사용자가 스레드를 보는 것이 아니다. 사용자의 코드는 MoveNext에만 있다.
+    /// 이터레이터를 만든 스레드가 지금의 스레드인지 묻는, 컴파일러가 넣은 부름인가. 사용자가 스레드를 보는 것이 아니다. 컴파일러는 이터레이터의 생성자와 열거자를 주는 메서드에만 넣는다. 사용자의 코드는 MoveNext와, finally마다 따로 된 메서드에 있다.
     /// </summary>
     static bool IsOfIterator(Node node, int token)
     {
         var reader = node.Code.Reader;
         var method = reader.GetMethodDefinition((MethodDefinitionHandle)node.Handle);
         return MetadataTokens.EntityHandle(token) is { Kind: HandleKind.MemberReference } member && reader.StringComparer.Equals(reader.GetMemberReference((MemberReferenceHandle)member).Name, "get_CurrentManagedThreadId")
-            && !reader.StringComparer.Equals(method.Name, "MoveNext")
+            && (reader.StringComparer.Equals(method.Name, ".ctor") || reader.GetString(method.Name) is var name && (name.EndsWith(".GetEnumerator", StringComparison.Ordinal) || name.EndsWith(".GetAsyncEnumerator", StringComparison.Ordinal)))
             && reader.GetTypeDefinition(method.GetDeclaringType()).GetFields().Any(field => reader.StringComparer.Equals(reader.GetFieldDefinition(field).Name, "<>l__initialThreadId"));
     }
 
