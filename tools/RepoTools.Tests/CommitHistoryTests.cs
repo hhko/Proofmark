@@ -98,6 +98,24 @@ public sealed class CommitHistoryTests
         }
     }
 
+    /// <summary>GitHub는 PR을 main과 합친 커밋에서 검사한다. 거기서도 main에 없는 커밋만, 오래된 것부터 본다.</summary>
+    [TestMethod]
+    public void ReadsOnlyWhatMainDoesNotHave()
+    {
+        Assert.IsEmpty(CommitsCommands.Unmerged(Git));
+        Do("update-ref", "refs/remotes/origin/main", "HEAD^1~2");
+        try
+        {
+            var messages = CommitsCommands.Unmerged(Git).Select(c => c.Message.Trim()).ToList();
+            CollectionAssert.AreEquivalent((string[])["chore: change nothing", "docs: add a page", "docs: add another page"], messages);
+            Assert.AreEqual("chore: change nothing", messages[0]);
+        }
+        finally
+        {
+            Do("update-ref", "-d", "refs/remotes/origin/main");
+        }
+    }
+
     [TestMethod]
     public void NothingToReadOutsideARepository() => Assert.IsNull(CommitsCommands.History(_ => (128, "", "fatal: not a git repository")));
 }

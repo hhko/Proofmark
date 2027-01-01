@@ -24,6 +24,10 @@
   - 이유: 어댑터를 유지하는 비용이 들고 차별점이 흐려진다.
 - **버림:** 제한 조건 없이 자체 엔진과 협업 계층을 만든다.
 
+**관계**
+
+- 인용한 파일: [`tools/RepoTools.Tests/RuleCases.cs`](../../tools/RepoTools.Tests/RuleCases.cs)
+
 [색인으로](README.md)
 
 <a name="q2"></a>
@@ -52,6 +56,10 @@
 - **버림:** 판정자 보호, 두 단계 작성과 사람 승인, 특정 도구에 묶이지 않는 .NET 네이티브를 핵심으로 둔다.
   - 이유: 핵심은 세 개로 제한하고 나머지는 지원 기능으로 둔다.
 
+**관계**
+
+- 인용한 파일: [`tools/RepoTools.Tests/RuleCases.cs`](../../tools/RepoTools.Tests/RuleCases.cs)
+
 [색인으로](README.md)
 
 <a name="q3"></a>
@@ -73,6 +81,10 @@
   - 이유: 비결정적인 구성 요소가 바깥에 있어야 패키지가 결정적으로 동작한다.
 - **버림:** 패키지가 LLM API를 직접 불러 property를 생성한다.
   - 이유: 비결정성과 함께 API 키, 모델 종속, 비용 문제가 패키지 안으로 들어온다.
+
+**관계**
+
+- 인용한 파일: [`tools/RepoTools.Tests/RuleCases.cs`](../../tools/RepoTools.Tests/RuleCases.cs)
 
 [색인으로](README.md)
 

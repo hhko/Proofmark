@@ -39,6 +39,13 @@ internal static class RuleCases
 
     static IEnumerable<string> EvidenceProblems(string message, Evidence.Change change) => Evidence.Problems(Commits.CommitMessage.Clean(message), change, FakeRegistry);
 
+    /// <summary>커밋을 오래된 것부터 "제목|바뀐 파일"로 적는다. 꼬리말이 있으면 "제목|바뀐 파일|결정 번호"다. Q1은 이 이슈에 대한 메인테이너의 결정, Q2는 맡긴 결정, Q3은 다른 이슈의 것이다.</summary>
+    static IEnumerable<string> RoundProblems(params string[] commits) => Rounds.Problems(
+        commits.Select(c => c.Split('|')).Select((c, i) => new CommitsCommands.Commit($"{i}", null, c[0] + "\n\n본문.\n\nRefs #7" + (c.Length > 2 ? "\n\nDecision: " + c[2] : ""), [c[1]])),
+        id => id switch { 1 => new("maintainer", [7]), 2 => new("delegated", [7]), 3 => new("maintainer", [8]), _ => null });
+
+    const string Fix = "fix(collab): x|src/collab/src/A.cs", Attack = "test(collab): x|src/collab/tests/T/A.cs";
+
     static IEnumerable<string> Inspect(string path, string line) => IdsCommands.Inspect(path, line, Known, out _);
 
     /// <summary>문서 한 편을 refs check처럼 줄마다 검사한다.</summary>
@@ -416,6 +423,16 @@ internal static class RuleCases
         Red(Rules.CommitEvidence, "run records found by path without trailer", () => EvidenceProblems("feat: add a thing\n\n본문.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>", Evidence.Diff(["experiments/red-check-value/results/runs.jsonl"], (_, before) => before ? null : "{}"))),
         Green(Rules.CommitEvidence, "run records with trailer", () => EvidenceProblems("feat: add a thing\n\n본문.\n\nExperiment: exp:red-check-value\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>", new([], [], ["red-check-value"]))), // refs-ignore: 꼬리말 사례
         Green(Rules.CommitEvidence, "no evidence change, no trailer", () => EvidenceProblems("feat: add a thing\n\n본문.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>", Evidence.Change.None)),
+        Red(Rules.CommitRounds, "third round", () => RoundProblems(Attack, Fix, Attack, Fix, Attack, Fix, Attack)),
+        Red(Rules.CommitRounds, "third round with a delegated decision", () => RoundProblems(Fix, Attack, Fix, Attack, Fix, Attack + "|Q2")),
+        Red(Rules.CommitRounds, "third round with a decision on another issue", () => RoundProblems(Fix, Attack, Fix, Attack, Fix, Attack + "|Q3")),
+        Red(Rules.CommitRounds, "decision that does not exist", () => RoundProblems(Fix, Attack + "|Q4")),
+        Red(Rules.CommitRounds, "the same decision twice", () => RoundProblems(Fix, Attack, Fix, Attack, Fix, Attack + "|Q1", Fix, Attack, Fix, Attack + "|Q1")),
+        Red(Rules.CommitRounds, "third round after the decision", () => RoundProblems(Fix, Attack + "|Q1", Fix, Attack, Fix, Attack)),
+        Green(Rules.CommitRounds, "first tests and two rounds", () => RoundProblems(Attack, Fix, Attack, Fix, Attack, Fix)),
+        Green(Rules.CommitRounds, "tests in a row are one round", () => RoundProblems(Fix, Attack, Attack, Attack, Attack)),
+        Green(Rules.CommitRounds, "fixes outside the product are no round", () => RoundProblems("fix(tools): x|tools/A.cs", Attack, "fix(tools): x|tools/A.cs", Attack, "fix(tools): x|tools/A.cs", Attack)),
+        Green(Rules.CommitRounds, "maintainer's decision on this issue", () => RoundProblems(Fix, Attack, Fix, Attack, Fix, Attack + "|Q1")),
         Red(Rules.TutorialSnippet, "block differs from the region", () => Tutorial("<!-- snippet: src/Order.cs#total -->\n```csharp\npublic decimal Total => 1m;\n\npublic int Count => 0;\n```", OrderFile)),
         Red(Rules.TutorialSnippet, "block is longer than the region", () => Tutorial("<!-- snippet: src/Order.cs#total -->\n```csharp\npublic decimal Total => 0m;\n\npublic int Count => 0;\nextra\n```", OrderFile)),
         Red(Rules.TutorialSnippet, "region missing", () => Tutorial("<!-- snippet: src/Order.cs#none -->\n```csharp\nx\n```", OrderFile)),

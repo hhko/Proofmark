@@ -89,6 +89,9 @@ internal static class InterviewCommands
         return items;
     }
 
+    /// <summary>번호의 결정. 없으면 null. 원본의 문제는 interview check가 알린다.</summary>
+    internal static InterviewItem? Find(int id) => Load(out _).FirstOrDefault(i => i.Id == id);
+
     static IReadOnlyList<ItemTopic> Topics() => Ids.Ids.LoadItemTypes().Types.FirstOrDefault(t => t.Id == "interview")?.Topics ?? [];
 
     static string TopicNames() => string.Join(", ", Topics().Select(t => t.Title));

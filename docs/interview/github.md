@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # GitHub와 협업
 
-결정 93개입니다. [색인으로](README.md)
+결정 94개입니다. [색인으로](README.md)
 
 <a name="q21"></a>
 ## Q21. 커밋은 Conventional Commits와 일곱 규칙
@@ -2059,7 +2059,7 @@
 
 - 이 결정이 일부를 바꾼 것: [Q609](#q609)
 - 참고한 결정: [Q591](#q591)
-- 이 결정을 참고한 것: [Q643](#q643), [Q645](evidence.md#q645), [Q657](#q657), [Q658](evidence.md#q658)
+- 이 결정을 참고한 것: [Q643](#q643), [Q645](evidence.md#q645), [Q657](#q657), [Q658](evidence.md#q658), [Q718](#q718), [Q719](repository.md#q719)
 - 이슈와 PR: [#275](https://github.com/hhko/Proofmark/issues/275), [#308](https://github.com/hhko/Proofmark/issues/308), [#313](https://github.com/hhko/Proofmark/issues/313), [#315](https://github.com/hhko/Proofmark/issues/315)
 - 인용한 파일: [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
@@ -2321,5 +2321,33 @@
 
 - 참고한 결정: [Q626](#q626)
 - 이슈와 PR: [#246](https://github.com/hhko/Proofmark/issues/246), [#226](https://github.com/hhko/Proofmark/issues/226)
+
+[색인으로](README.md)
+
+<a name="q718"></a>
+## Q718. 재공격에서 나온 문제는 꺼 둔 조각의 병합을 막지 않는다
+
+`지금 유효` · 2027-01-01 · 0.1.0 · 메인테이너가 정함
+
+**질문:** 고르기, 판정, 엉뚱한 답의 세 PR이 공격할 때마다 새 문제가 나와 병합되지 않는다. 어떻게 할까?
+
+**결정:** 이미 정한 원칙([Q618](#q618))대로 재공격을 지난 데까지 병합하고, 남은 문제는 이슈와 작은 PR로 뺀다. 병합을 위해 더 공격하지 않는다. 약한 테스트가 증명되는 것, 사용자의 파일이 바뀌는 것처럼 지금 고칠 문제는 새 판정을 켜기 전에 모두 닫고 고친 곳만 다시 본다.
+
+**이유:** 병합은 빨라지고, 켜기 전에 막을 문제의 수는 줄지 않는다.
+
+**배경:** 세 PR이 모두 두 바퀴를 넘겼지만 메인 에이전트는 묻지 않고 계속 고쳤다. 새 판정은 시험이 부르는 입구에서만 켜지므로, 병합해도 사용자가 보는 판정은 그대로다.
+
+**검토한 안**
+
+- **택함:** 재공격을 지난 데까지 병합하고 남은 것을 이슈로 뺀다
+- **버림:** 고칠 문제가 0개가 될 때까지 붙잡는다
+  - 이유: 하루가 지나도 기능 PR이 하나도 병합되지 않았다
+
+**관계**
+
+- 참고한 결정: [Q500](repository.md#q500), [Q618](#q618), [Q665](repository.md#q665)
+- 이 결정을 참고한 것: [Q719](repository.md#q719)
+- 이슈와 PR: [#226](https://github.com/hhko/Proofmark/issues/226), [#246](https://github.com/hhko/Proofmark/issues/246), [#362](https://github.com/hhko/Proofmark/issues/362), [#368](https://github.com/hhko/Proofmark/issues/368)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
 [색인으로](README.md)

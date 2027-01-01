@@ -21,6 +21,7 @@ internal static class CommitsCommands
             var (_, staged, _) = Git("diff", "--cached", "--name-only");
             var change = Evidence.Diff(Paths(staged), (path, before) => Show((before ? "HEAD:" : ":") + path));
             problems.AddRange(Evidence.Problems(CommitMessage.Clean(text), change, registry));
+            problems.AddRange(Rounds.Problems([.. Unmerged(Git), new("this commit", null, text, Paths(staged))], Ruling));
             foreach (var w in warnings) Console.WriteLine("! " + w);
             foreach (var p in problems) Console.WriteLine("✗ " + p);
             if (problems.Count > 0) Console.WriteLine(Msg.T("commits.rejected"));
@@ -47,9 +48,27 @@ internal static class CommitsCommands
                 problemCount++;
             }
         }
+        foreach (var p in Rounds.Problems(Unmerged(Git), Ruling))
+        {
+            Console.WriteLine("✗ " + p);
+            problemCount++;
+        }
         Console.WriteLine(problemCount == 0 ? Msg.T("commits.ok", ("count", history.Count)) : Msg.T("commits.problems", ("count", problemCount)));
         return problemCount == 0 ? 0 : 1;
     }
+
+    /// <summary>
+    /// main에 아직 없는 커밋을 오래된 것부터. GitHub는 PR을 main과 합친 커밋에서 검사하므로 거기서도 그 PR의 커밋만 남는다.
+    /// origin/main이 없는 클론에서는 견줄 것이 없어 비운다.
+    /// </summary>
+    internal static List<Commit> Unmerged(Func<string[], (int Code, string Out, string Err)> git)
+    {
+        var commits = History(git, "refs/remotes/origin/main..HEAD") ?? [];
+        commits.Reverse();
+        return commits;
+    }
+
+    static Rounds.Ruling? Ruling(int id) => Interview.InterviewCommands.Find(id) is { } item ? new(item.By, item.Issues ?? []) : null;
 
     /// <summary>증거 규칙 파일이 들어온 커밋과 그 뒤의 커밋. 파일이 아직 커밋되지 않았으면 빈 집합.</summary>
     static HashSet<string> EvidenceCommits()
@@ -69,10 +88,10 @@ internal static class CommitsCommands
     /// 커밋마다 git을 부르면 이력이 길어지는 만큼 느려진다(커밋 489개에 105~277초). 그래서 바뀐 파일까지 한 번에 읽는다.
     /// 사용자의 git 설정이 답을 바꾸지 않게, 첫 커밋의 파일을 보이고 이름 바꾸기를 하나로 합치지 않게 한다.
     /// </summary>
-    internal static List<Commit>? History(Func<string[], (int Code, string Out, string Err)> git)
+    internal static List<Commit>? History(Func<string[], (int Code, string Out, string Err)> git, string range = "HEAD")
     {
         const char entryStart = '\u001e', messageEnd = '\u001f';
-        var (code, log, _) = git(["-c", "log.showRoot=true", "log", "--no-merges", "--no-renames", "--name-only", "--format=%x1e%H %P%n%B%x1f"]);
+        var (code, log, _) = git(["-c", "log.showRoot=true", "log", "--no-merges", "--no-renames", "--name-only", "--format=%x1e%H %P%n%B%x1f", range]);
         if (code != 0) return null;
         return [.. log.Split(entryStart, StringSplitOptions.RemoveEmptyEntries).Select(entry =>
         {

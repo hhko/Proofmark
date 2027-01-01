@@ -62,6 +62,7 @@ internal static class Rules
     public static readonly Rule CommitLanguage = new("commits check#language", "ADR 0011");
     public static readonly Rule CommitEvidenceRef = new("commits check#evidence-ref", "ADR 0011");
     public static readonly Rule CommitEvidence = new("commits check#evidence", "ADR 0011");
+    public static readonly Rule CommitRounds = new("commits check#rounds", DocSyntax.Commit + " 1939131");
     public static readonly Rule TutorialSnippet = new("tutorial check#snippet", "ADR 0007");
     public static readonly Rule TutorialLocal = new("tutorial check#local", "ADR 0007");
     public static readonly Rule TutorialMarker = new("tutorial check#marker", "ADR 0007");
@@ -123,6 +124,7 @@ internal static class Rules
         CommitLanguage,
         CommitEvidenceRef,
         CommitEvidence,
+        CommitRounds,
         TutorialSnippet,
         TutorialLocal,
         TutorialMarker,
