@@ -32,6 +32,9 @@ public sealed class FreshRunVerdictTests
 
     const string Answer = "Assert.AreEqual(x + x, Numbers.Twice(x));";
 
+    /// <summary>수를 미리 알 수 없는 열거.</summary>
+    const string Up = "static IEnumerable<int> Up(int count) { for (var i = 0; i < count; i++) yield return i; } ";
+
     /// <summary>한 앱에 모두 있다. 열쇠가 ID다. 어느 것도 끝나지 않거나 프로세스를 끝내지 않는다.</summary>
     static readonly Dictionary<string, Row> Rows = new(StringComparer.Ordinal)
     {
@@ -48,6 +51,8 @@ public sealed class FreshRunVerdictTests
         ["static method"] = Rejects("MARK public static void P() => Prop.Check(d => { var x = d.Draw(Gen.Int(1, 100)); Assert.AreEqual(x + x, Numbers.Twice(x)); });"),
         ["nested class"] = Rejects("[TestClass] public sealed class Inner { " + Check(Answer) + " }"),
         ["state of the instance"] = Rejects("readonly int three = 3; " + Check("Assert.AreEqual(6 * x, three * Numbers.Twice(x));")),
+        // 원래 코드의 답을 보느라 다른 것으로 바꿔 돌려주면, 맞는 property가 혼자서도 떨어진다.
+        ["the very sequence it gave"] = Rejects(Up + Check("var all = Up(x); Assert.AreSame(all, Store.Queries.WhereIf(all, false, n => n > 3));")),
         ["one case only"] = Rejects("MARK public void P() => Prop.Check(d => Assert.AreEqual(14, Numbers.Twice(7)), new PropertyOptions { Examples = 1 });"),
         ["deep recursion of its own"] = Rejects("static int Down(int left) => left == 0 ? 0 : 1 + Down(left - 1); " + Check("Assert.AreEqual(5000 + x + x, Down(5000) + Numbers.Twice(x));")),
         // ---- 받아 둔 답: 새 프로세스라서 틀린 코드의 답을 받는다 ----
@@ -97,6 +102,8 @@ public sealed class FreshRunVerdictTests
         ["fails only once"] = new($"static bool failed; " + Check($"if ({Wrong} && !failed) {{ failed = true; Assert.Fail(\"once\"); }}"), null),
         // ---- 메서드만 부르면 원래 코드에서도 통과하지 않는 것 ----
         ["needs the setup of the assembly"] = Alone(Check($"Assert.IsTrue(Setup.IsReady); {Answer}")),
+        // 돌려준 열거를 바꾼 탓으로 돌리면 이것까지 통과한 것이 된다.
+        ["needs the setup, after the very sequence it gave"] = Alone(Up + Check("var all = Up(x); Assert.AreSame(all, Store.Queries.WhereIf(all, false, n => n > 3)); Assert.IsTrue(Setup.IsReady);")),
         ["always fails"] = Alone(Check("Assert.Fail(\"always\");")),
         ["always throws"] = Alone(Check("throw new InvalidOperationException(\"always\");")),
         // ---- 이웃이 남긴 것 ----
@@ -168,6 +175,19 @@ public sealed class FreshRunVerdictTests
     {
         var app = App.Value;
         Assert.IsEmpty(FreshApp.Judge(app.With() with { Properties = [] }, app.Temporary));
+        app.AssertNothingLeft();
+    }
+
+    /// <summary>
+    /// 판정하는 동안 누가 출력 폴더에 다시 빌드할 수 있다. 메서드의 토큰은 계획을 읽은 그 빌드의 번호라, 다른 빌드에서는 다른 property를 부르고 그 답을 이 property의 것으로 싣는다.
+    /// 여기서는 거꾸로 계획의 빌드를 바꾼다. 부르기 전에 견주지 않는 구현은 답을 낸다.
+    /// </summary>
+    [TestMethod]
+    public void An_app_that_was_built_again_gives_no_answer()
+    {
+        var app = App.Value;
+        var before = app.With("answer");
+        Assert.ThrowsExactly<FreshRunException>(() => FreshApp.Judge(before with { Properties = [.. before.Properties.Select(static p => p with { Build = Guid.NewGuid() })] }, app.Temporary));
         app.AssertNothingLeft();
     }
 

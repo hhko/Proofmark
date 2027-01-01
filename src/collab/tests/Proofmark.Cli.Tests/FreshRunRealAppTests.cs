@@ -35,7 +35,8 @@ public sealed class FreshRunRealAppTests
     {
         ArgumentNullException.ThrowIfNull(context);
         using var limit = Harness.Deadline(Harness.SetupLimit);
-        root = Directory.CreateTempSubdirectory("proofmark-fresh-real-");
+        // 링크가 풀린 경로로 쓴다. macOS의 임시 폴더는 링크인 /var 아래라, 그대로 쓰면 restore가 거쳐 온 프로젝트 참조를 잃는다.
+        root = new(FolderCopy.Real(Directory.CreateTempSubdirectory("proofmark-fresh-real-").FullName));
         var repo = TestApps.RepositoryRoot();
         File.Copy(Path.Combine(repo, "global.json"), Path.Combine(root.FullName, "global.json"));
         Write("Apps.slnx", "<Solution>\n" + string.Join("\n", Projects.Keys.Select(name => $"""  <Project Path="{name}/{name}.csproj" />""")) + "\n</Solution>");

@@ -27,9 +27,25 @@ internal static class Closed
         ["System.Text"] = ["*"],
         ["System.Runtime.CompilerServices"] = ["Async*", "Task*", "Value*", "Configured*", "IAsync*", "INotify*", "ICritical*", "Default*", "Defensive*", "Iterator*", "Unsafe", "Runtime*", "Is*", "Inline*", "ConditionalWeakTable", "StrongBox", "ITuple", "Tuple*", "Switch*", "Compiler*", "YieldAwaitable", "FormattableStringFactory"],
         ["System.Diagnostics"] = ["Stopwatch", "Debug", "UnreachableException", "Activity", "ActivitySource", "TagList", "ActivityContext"],
-        ["System.Runtime.InteropServices"] = ["MemoryMarshal", "CollectionsMarshal", "ImmutableCollectionsMarshal", "GCHandle"],
+        ["System.Runtime.InteropServices"] = ["MemoryMarshal", "CollectionsMarshal", "ImmutableCollectionsMarshal", "GCHandle", "OSPlatform"],
         ["System.Security.Cryptography"] = ["SHA*", "MD5", "HMAC*", "RandomNumberGenerator", "CryptographicOperations", "HashAlgorithm", "IncrementalHash"],
         ["System.IO"] = ["MemoryStream", "StringReader", "StringWriter", "TextReader", "TextWriter", "Stream", "BinaryReader", "BinaryWriter", "IOException", "EndOfStreamException", "InvalidDataException", "FileNotFoundException", "DirectoryNotFoundException"],
+        // 로거를 부르는 쪽과 아무 일도 하지 않는 로거. 로거가 하는 일은 인터페이스 뒤에 있고, 그 코드는 ClosedCode가 따라간다. 진짜 로거를 만드는 것(LoggerFactory, 콘솔과 이벤트 로그)은 같은 네임스페이스에 있지만 적지 않는다.
+        ["Microsoft.Extensions.Logging"] = ["ILogger", "ILoggerFactory", "ILoggerProvider", "IExternalScopeProvider", "ISupportExternalScope", "EventId", "LogLevel", "LogDefineOptions", "LoggerExtensions", "LoggerFactoryExtensions", "LoggerMessage", "LoggerMessageAttribute", "LoggerExternalScopeProvider", "Logger"],
+        ["Microsoft.Extensions.Logging.Abstractions"] = ["NullLogger", "NullLoggerFactory", "NullLoggerProvider", "LogEntry"],
+        // 주소와 글을 셈하는 것. 이름을 물어보거나(Dns) 보내는 것(Socket, SmtpClient, HttpClient)은 같은 네임스페이스에 있지만 적지 않는다.
+        ["System.Net"] = ["IPAddress", "IPEndPoint", "IPNetwork", "EndPoint", "WebUtility"],
+        ["System.Net.Http"] = ["HttpMethod"],
+        ["System.Net.Mail"] = ["MailAddress", "MailAddressCollection"],
+        ["System.Web"] = ["HttpUtility"],
+        ["System.Drawing"] = ["Color", "ColorTranslator", "Point", "PointF", "Size", "SizeF", "Rectangle", "RectangleF"],
+        ["System.Security.Claims"] = ["Claim", "ClaimsIdentity", "ClaimTypes", "ClaimValueTypes"],
+        ["System.Security.Principal"] = ["IIdentity", "IPrincipal", "GenericIdentity", "GenericPrincipal"],
+        ["System.Runtime.Serialization"] = ["SerializationInfo", "SerializationException", "StreamingContext", "ISerializable"],
+        // 경로를 받는 Load, Save, Create는 Opens가 막는다. 받은 글에서 사용자의 형식을 만드는 것(XmlSerializer, JsonSerializer)과 바깥의 파일을 찾아 읽는 것(XmlUrlResolver)은 적지 않는다.
+        ["System.Xml.Linq"] = ["XName", "XNamespace", "XObject", "XNode", "XContainer", "XElement", "XAttribute", "XDocument", "XDocumentType", "XDeclaration", "XText", "XCData", "XComment", "XProcessingInstruction", "XNodeEqualityComparer", "XNodeDocumentOrderComparer", "XObjectChangeEventArgs", "Extensions"],
+        ["System.Xml"] = ["XmlConvert", "XmlException", "XmlQualifiedName", "XmlNameTable", "NameTable", "XmlNamespaceManager", "IXmlLineInfo", "IXmlNamespaceResolver", "XmlReader", "XmlWriter", "XmlWriterSettings"],
+        ["System.Text.Json"] = ["JsonDocument", "JsonElement", "JsonProperty", "JsonEncodedText", "JsonException", "JsonDocumentOptions", "JsonReaderOptions", "JsonReaderState", "JsonWriterOptions", "Utf8JsonReader", "Utf8JsonWriter"],
         ["System.ComponentModel"] = ["INotifyPropertyChanged", "PropertyChangedEventArgs", "PropertyChangedEventHandler", "InvalidEnumArgumentException", "Win32Exception"],
     };
 
@@ -46,7 +62,18 @@ internal static class Closed
         ["System.Console"] = ["Write", "WriteLine", "get_Out", "get_Error", "SetOut", "SetError"],
         ["System.Reflection.MemberInfo"] = ["get_Name", "op_Equality", "op_Inequality"],
         ["System.Runtime.CompilerServices.RuntimeHelpers"] = ["InitializeArray", "GetHashCode", "Equals", "EnsureSufficientExecutionStack", "TryEnsureSufficientExecutionStack", "IsReferenceOrContainsReferences", "CreateSpan", "GetSubArray", "get_OffsetToStringData"],
-        ["System.IO.Path"] = ["Combine", "Join", "GetFileName", "GetFileNameWithoutExtension", "GetExtension", "GetDirectoryName", "ChangeExtension", "GetInvalidFileNameChars", "GetInvalidPathChars", "IsPathRooted"],
+        ["System.IO.Path"] = ["Combine", "Join", "GetFileName", "GetFileNameWithoutExtension", "GetExtension", "GetDirectoryName", "ChangeExtension", "GetInvalidFileNameChars", "GetInvalidPathChars", "IsPathRooted", "IsPathFullyQualified", "GetPathRoot", "HasExtension", "EndsInDirectorySeparator", "TrimEndingDirectorySeparator",
+            "DirectorySeparatorChar", "AltDirectorySeparatorChar", "PathSeparator", "VolumeSeparatorChar"],
+        // 어느 운영체제인가. 그 판을 묻는 것은 이 컴퓨터에 달렸으므로 적지 않는다.
+        ["System.OperatingSystem"] = ["IsOSPlatform", "IsWindows", "IsLinux", "IsMacOS", "IsMacCatalyst", "IsAndroid", "IsIOS", "IsTvOS", "IsWatchOS", "IsBrowser", "IsWasi", "IsFreeBSD"],
+        ["System.Runtime.InteropServices.RuntimeInformation"] = ["IsOSPlatform"],
+        // 지금 사용자를 묻는 것(Current)과 그것을 정하는 두 대리자는 적지 않는다.
+        ["System.Security.Claims.ClaimsPrincipal"] = [".ctor", "AddIdentity", "AddIdentities", "Clone", "CreateClaimsIdentity", "FindAll", "FindFirst", "HasClaim", "IsInRole", "WriteTo", "get_Claims", "get_Identities", "get_Identity", "get_CustomSerializationData"],
+        // 어셈블리에 든 글만 읽는다. GetObject와 GetResourceSet은 자료에 적힌 형식을 만든다.
+        ["System.Resources.ResourceManager"] = [".ctor", "GetString", "get_BaseName", "get_IgnoreCase", "set_IgnoreCase"],
+        // 스키마와 XmlResolver는 바깥의 파일을 읽는 길이다.
+        ["System.Xml.XmlReaderSettings"] = [".ctor", "Clone", "Reset", "get_Async", "set_Async", "get_CheckCharacters", "set_CheckCharacters", "get_CloseInput", "set_CloseInput", "get_ConformanceLevel", "set_ConformanceLevel", "get_DtdProcessing", "set_DtdProcessing",
+            "get_IgnoreComments", "set_IgnoreComments", "get_IgnoreProcessingInstructions", "set_IgnoreProcessingInstructions", "get_IgnoreWhitespace", "set_IgnoreWhitespace", "get_MaxCharactersFromEntities", "set_MaxCharactersFromEntities", "get_MaxCharactersInDocument", "set_MaxCharactersInDocument"],
     };
 
     /// <summary>System.Threading에서 이름을 주면 다른 프로세스와 함께 쓰는 형식.</summary>
@@ -59,8 +86,11 @@ internal static class Closed
         if (assembly == "Proofmark") return null;
         var called = reader.GetString(member.Name);
         if (assembly is not null && tools.Contains(assembly)) return Asserts(assembly, space, outer, called) ? null : $"uses {space}.{outer}.{called} of the test framework";
-        return Allows(reader, space, outer, name, called, member) ? null : $"uses {space}.{outer}{(name == outer ? "" : "+" + name)}.{called}";
+        return Allows(reader, space, outer, name, called, member) ? null : $"uses {NameOf(reader, parent)}.{called}";
     }
+
+    /// <summary>사용자에게 보일 형식의 이름. 중첩한 형식은 맨 바깥과 맨 안의 이름만 적는다.</summary>
+    public static string NameOf(MetadataReader reader, TypeReferenceHandle type) => Of(reader, type) is var (space, outer, name, _) ? $"{(space.Length == 0 ? "" : space + ".")}{outer}{(name == outer ? "" : "+" + name)}" : "";
 
     /// <summary>
     /// 메모리 안에서 끝나는 단언인가. xUnit과 TUnit의 단언 어셈블리와 MSTest의 Assert는 글로 받은 경로로 파일을 열지 않는다(IL에서 확인). NUnit은 단언과 나머지가 한 어셈블리에 있고 파일을 여는 단언도 있어 하나하나 적는다.
@@ -69,6 +99,8 @@ internal static class Closed
     static bool Asserts(string assembly, string space, string outer, string called) => assembly switch
     {
         "TUnit.Assertions" or "xunit.v3.assert" or "xunit.assert" => true,
+        // 예외를 받아 두는 것과 시험의 취소 토큰. 시험을 찾고 돌리는 나머지는 파일과 프로세스를 쓴다. 프레임워크가 돌지 않는 새 프로세스에서는 취소되지 않는 토큰이다(4.0.4의 IL에서 확인).
+        "xunit.v3.core" => (space, outer, called) is ("Xunit", "Record", "Exception" or "ExceptionAsync") or ("Xunit", "TestContext", "get_Current") or ("Xunit", "ITestContext", "get_CancellationToken"),
         "nunit.framework" or "nunit.framework.legacy" => space switch
         {
             "NUnit.Framework.Constraints" => !NUnitOutside.Contains(called) && !OutsideConstraints.Any(name => outer.StartsWith(name, StringComparison.Ordinal)),
@@ -131,6 +163,8 @@ internal static class Closed
             _ when space.StartsWith("TUnit.Assertions", StringComparison.Ordinal) && Clocks.Any(name => called.StartsWith(name, StringComparison.Ordinal)) => PropertyReach.Timed,
             ("System.Diagnostics", "Stopwatch" or "Activity" or "ActivitySource", _) => PropertyReach.Timed,
             ("System", "DateTime" or "DateTimeOffset", "get_Now" or "get_UtcNow" or "get_Today") => PropertyReach.Timed,
+            // 가짜 시계의 기반 클래스를 만드는 것뿐이다.
+            ("System", "TimeProvider", ".ctor") => PropertyReach.None,
             ("System", "TimeProvider" or "GC" or "WeakReference" or "WeakReference`1" or "Progress`1", _) => PropertyReach.Timed,
             ("System", "Environment", "get_TickCount" or "get_TickCount64" or "get_CurrentManagedThreadId" or "get_CpuUsage") => PropertyReach.Timed,
             // 쓴 CPU 시간과 메모리
@@ -189,6 +223,10 @@ internal static class Closed
         };
     }
 
+    /// <summary>때가 되면 저절로 취소되는 토큰을 만드는 .NET의 멤버인가. 부르는 쪽이 취소해야 취소되는 것은 아니다.</summary>
+    public static bool CancelsLater(MetadataReader reader, MemberReference member) =>
+        Of(reader, (TypeReferenceHandle)member.Parent) is ("System.Threading", "CancellationTokenSource", _, _) && (reader.StringComparer.Equals(member.Name, "CancelAfter") || (reader.StringComparer.Equals(member.Name, ".ctor") && Definitions.TakesTime(member, counts: true)));
+
     /// <summary>이 말이 이름에 든 메서드가 받는 수는 기다리는 시간이다.</summary>
     static readonly string[] Waits = ["Wait", "TryEnter", "Join", "Sleep", "Delay", "Spin", "Change", "CancelAfter", "Acquire", "Timeout", "Poll", "Select", "After", "Within", "Retry", "Eventually"];
 
@@ -203,6 +241,12 @@ internal static class Closed
         if (Members.TryGetValue(space + "." + outer, out var known)) return known.Contains(called);
         return Spaces.Any(s => space.StartsWith(s, StringComparison.Ordinal) && (space.Length == s.Length || space[s.Length] == '.')) || (Types.TryGetValue(space, out var types) && types.Any(t => Fits(t, outer)));
     }
+
+    /// <summary>
+    /// 인자 없는 생성자로 만들어도 메모리 안의 일뿐인 형식인가. System.Threading에서는 운영체제의 것을 여는 형식(Mutex)도 이름 없이 만드는 코드를 허락하므로, 틀린 코드가 만들 것은 따로 적는다.
+    /// </summary>
+    public static bool CanMake(MetadataReader reader, TypeReferenceHandle type) =>
+        Of(reader, type) is var (space, outer, name, _) && outer == name && (space == "System.Threading" ? outer is "CancellationTokenSource" or "Lock" or "ManualResetEventSlim" or "ReaderWriterLock" or "ReaderWriterLockSlim" : IsAllowed(reader, type, ".ctor"));
 
     /// <summary>목록에 적은 이름에 맞는가. 제네릭 형식은 이름 뒤에 형식 인자의 수가 붙는다.</summary>
     static bool Fits(string listed, string name) => listed[^1] == '*' ? name.AsSpan().StartsWith(listed.AsSpan(..^1)) : listed[0] == '*' ? name.AsSpan().EndsWith(listed.AsSpan(1))
@@ -225,6 +269,8 @@ internal static class Closed
     static bool Allows(MetadataReader reader, string space, string outer, string name, string called, MemberReference member)
     {
         if (Makes(space, outer, called, TakesText(reader, member))) return false;
+        // 셋째 인자는 자료를 담을 사용자의 형식이다. .NET이 만들므로 부르는 쪽의 IL에는 그 생성자가 없다.
+        if ((space, outer, called) is ("System.Resources", "ResourceManager", ".ctor") && reader.GetBlobBytes(member.Signature)[1] > 2) return false;
         if (Members.TryGetValue(space + "." + outer, out var known)) return known.Contains(called) || (known.Contains(called + "`1") && member.GetKind() == MemberReferenceKind.Method && reader.GetBlobBytes(member.Signature)[0] == 0x10);
         if (Spaces.Any(s => space.StartsWith(s, StringComparison.Ordinal) && (space.Length == s.Length || space[s.Length] == '.'))) return true;
         if (Types.TryGetValue(space, out var types)) return types.Any(t => Fits(t, outer)) || (space == "System.IO" && outer is "StreamReader" or "StreamWriter" && !TakesText(reader, member));
@@ -235,7 +281,11 @@ internal static class Closed
     /// 허락한 네임스페이스에 있지만 사용자의 형식을 만드는 .NET의 멤버인가: 붙은 특성을 찾는 것은 그 생성자와 속성을 부르고, 이름을 받는 Create는 그 이름의 형식을 만든다. 부르는 쪽의 IL에는 그 형식이 없다.
     /// </summary>
     static bool Makes(string space, string outer, string called, bool takesText) =>
+        Opens(space, called, takesText) ||
         (space == "System" && outer == "Attribute" && called is "GetCustomAttribute" or "GetCustomAttributes" or "IsDefined") || (space == "System.Security.Cryptography" && called == "Create" && takesText);
+
+    /// <summary>받은 글을 경로로 보고 파일을 여는 XML의 멤버인가. 글 자체를 읽는 것은 Parse다.</summary>
+    static bool Opens(string space, string called, bool takesText) => takesText && space is "System.Xml" or "System.Xml.Linq" && called is "Load" or "Save" or "Create";
 
     /// <summary>문자열을 받는가. 이름이나 경로를 주면 이 프로세스 밖의 것을 연다.</summary>
     static bool TakesText(MetadataReader reader, MemberReference member) => reader.GetBlobBytes(member.Signature).Contains((byte)0x0E);

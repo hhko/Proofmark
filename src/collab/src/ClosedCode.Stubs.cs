@@ -22,15 +22,15 @@ internal sealed partial class ClosedCode
     {
         var reader = code.Reader;
         var signature = reader.GetBlobReader(reader.GetMethodDefinition(method).Signature);
-        // 클래스(0x12)도 제네릭(0x15)도 없으면 만들 물건이 없다.
-        if (signature.IndexOf(0x12) < 0 && signature.IndexOf(0x15) < 0) return null;
+        // 이름 있는 형식(0x11, 0x12)이 없으면 만들 물건도, 깨울 어셈블리도 없다.
+        if (signature.IndexOf(0x11) < 0 && signature.IndexOf(0x12) < 0) return null;
         if (!generated.TryGetValue(code, out var accessors)) generated[code] = accessors = EngineStubs.GeneratedAccessors(reader);
         if (EngineStubs.MadeBy(reader, method, accessors, IsMakeable) is not { } answer) return null;
         foreach (var type in answer.Made.SelectMany(made => Types(reader, made, Blob.Type)))
             if (Touch(code, type, next) is { } wrong) return wrong;
         HashSet<Node> met = [];
-        // 빈 배열은 원소의 형식이 든 어셈블리를 깨우지 않고 만들어진다.
-        foreach (var type in answer.Types.Where(static one => one is not ([0x1D, ..] or [0x10, 0x1D, ..])).SelectMany(one => Types(reader, one, Blob.Type)))
+        // 빈 배열은 원소의 형식이 든 어셈블리를 깨우지 않고 만들어진다. 다만 돌려주는 것(맨 앞)은 원래 코드에서도 답을 보는 제네릭 메서드(Answers.Tell)의 형식 인자가 되고, 그때는 배열이어도 깨운다.
+        foreach (var type in answer.Types.Where(static (one, at) => at == 0 || one is not ([0x1D, ..] or [0x10, 0x1D, ..])).SelectMany(one => Types(reader, one, Blob.Type)))
             if (AddStarts(code, type, met, next) is { } wrong) return wrong;
         return null;
 

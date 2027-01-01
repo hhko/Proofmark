@@ -7,8 +7,17 @@ namespace Proofmark.Cli;
 
 /// <summary>
 /// 부름 하나가 끝난 모양. Why가 null이면 단언으로 반증했다(결과 파일의 red와 같은 기준). How는 사용자에게 보일 말로, property를 주어로 이어진다. IsChecked는 사례를 검사하고 통과했는지, Took은 그 프로세스가 쓴 시간(<see cref="FreshClock"/>)이다.
+/// Saw는 그동안 제품에 대해 본 것이고(<see cref="FreshHost.Called"/>의 다음 줄), 메서드가 끝나기 전에 멈췄으면 비어 있다. 스택의 끝에 닿았으면 어느 쪽이든 끝이 Bottom이다.
 /// </summary>
-internal sealed record Ending(Unrejected? Why, string How, TimeSpan Took, bool IsChecked = false);
+internal sealed record Ending(Unrejected? Why, string How, TimeSpan Took, bool IsChecked = false, string Saw = "")
+{
+    public bool MetBottom => Saw.EndsWith(FreshHost.Bottom, StringComparison.Ordinal);
+}
+
+/// <summary>
+/// 부를 때 앱의 것 대신 읽을 제품이 있는 폴더. Watched는 답을 보게 한 메서드의 수이고(<see cref="AnswerWatch"/>), null이면 틀린 코드다. AsGiven이 null이 아니면 답을 보기만 하고 감싸지 않으며, 거기 적힌 번호의 메서드가 돌려주는 열거는 먼저 펼쳐 본다. 틀린 코드는 스택의 끝에 닿으면 거기서 끝나고, PassesBottom이면 이어 간다.
+/// </summary>
+internal sealed record ChangedProduct(string Folder, int? Watched, bool PassesBottom = false, IReadOnlyList<int>? AsGiven = null);
 
 /// <summary>
 /// 앱 하나의 property를 저마다 새 프로세스(<see cref="FreshHost"/>)에서 부르고, 남긴 것을 읽는다. 한 프로세스는 property 하나를 한 번만 부르므로, 앞의 부름이 남긴 상태가 결과에 스며들 길이 없다.
@@ -47,9 +56,9 @@ internal sealed class FreshProcesses(ClosedApp app, string folder, int width, lo
     int calls;
 
     /// <summary>
-    /// property 하나를 부르고 끝나기를 기다린다. <paramref name="wrong"/>은 틀리게 한 제품이 있는 폴더이고 원래 코드면 비어 있다. <paramref name="limit"/>은 돌기 시작한 뒤에 알아도 된다: 알 때까지는 끊지 않는다. 0이면 답이 필요 없어진 것이다.
+    /// property 하나를 부르고 끝나기를 기다린다. <paramref name="limit"/>은 돌기 시작한 뒤에 알아도 된다: 알 때까지는 끊지 않는다. 0이면 답이 필요 없어진 것이다.
     /// </summary>
-    public async Task<Ending> Call(PlannedProperty property, string wrong, Task<TimeSpan> limit)
+    public async Task<Ending> Call(PlannedProperty property, ChangedProduct product, Task<TimeSpan> limit)
     {
         // 부른 차례대로 줄을 서고, 프로세스를 띄우는 일부터는 다른 스레드에서 나란히 한다.
         await free.WaitAsync(ending.Token).ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
@@ -59,7 +68,7 @@ internal sealed class FreshProcesses(ClosedApp app, string folder, int width, lo
             var place = Directory.CreateDirectory(Path.Combine(folder, Interlocked.Increment(ref calls).ToString(CultureInfo.InvariantCulture))).FullName;
             try
             {
-                return await Call(property, wrong, limit, place);
+                return await Call(property, product, limit, place);
             }
             finally
             {
@@ -77,10 +86,10 @@ internal sealed class FreshProcesses(ClosedApp app, string folder, int width, lo
         }
     }
 
-    async Task<Ending> Call(PlannedProperty property, string wrong, Task<TimeSpan> limit, string place)
+    async Task<Ending> Call(PlannedProperty property, ChangedProduct product, Task<TimeSpan> limit, string place)
     {
         var report = Path.Combine(place, "report");
-        var start = StartOf(property, wrong, place, report);
+        var start = StartOf(property, product, place, report);
         bool isInTime;
         TimeSpan took;
         using (var process = Process.Start(start)!)
@@ -105,7 +114,9 @@ internal sealed class FreshProcesses(ClosedApp app, string folder, int width, lo
             [FreshHost.Called, FreshHost.Full] => new(Unrejected.OutOfMemory, OutOfMemory, took),
             [FreshHost.Called, FreshHost.Asserted] => new(Unrejected.Ended, "failed a Debug.Assert, which ends the process", took),
             [FreshHost.Called, var crashed] when crashed.StartsWith(FreshHost.Crashed, StringComparison.Ordinal) => new(Unrejected.Ended, $"left {crashed[FreshHost.Crashed.Length..]} unhandled on another thread, which ends the process", took),
-            [FreshHost.Called, var last] => ResultOf(place, property.Id!, last) with { Took = took },
+            [FreshHost.Called, FreshHost.Bottom] => new(Unrejected.Ended, $"reached the end of the stack ({nameof(InsufficientExecutionStackException)}), for example by an endless recursion", took, Saw: FreshHost.Bottom),
+            [FreshHost.Called, var broken] => ByException("failed with", broken[FreshHost.Broken.Length..]) with { Took = took },
+            [FreshHost.Called, var saw, var last] => ResultOf(place, property.Id!, last) with { Took = took, Saw = saw },
             [FreshHost.Called] or [] when !isInTime => new(Unrejected.Stopped, "did not end in time", took),
             [FreshHost.Called] => new(Unrejected.Ended, "ended the process, for example by an endless recursion", took),
             [var reason, ..] => throw new FreshRunException($"Proofmark cannot call {property.Id} of {app.App} on its own: {reason}"),
@@ -125,12 +136,13 @@ internal sealed class FreshProcesses(ClosedApp app, string folder, int width, lo
         }
     }
 
-    ProcessStartInfo StartOf(PlannedProperty property, string wrong, string place, string report)
+    ProcessStartInfo StartOf(PlannedProperty property, ChangedProduct product, string place, string report)
     {
         var start = new ProcessStartInfo(TestCommand.Dotnet(),
         [
             "exec", "--runtimeconfig", Path.Combine(app.Folder, app.App + ".runtimeconfig.json"), "--depsfile", dependencies.Value, Path.Combine(AppContext.BaseDirectory, "Proofmark.Cli.dll"),
-            FreshHost.Command, report, memory.ToString(CultureInfo.InvariantCulture), app.Folder, wrong, property.Assembly, property.Token.ToString(CultureInfo.InvariantCulture),
+            FreshHost.Command, report, memory.ToString(CultureInfo.InvariantCulture), app.Folder, product.Folder, (product.Watched is { } count ? count.ToString(CultureInfo.InvariantCulture) + (product.AsGiven is { } ahead ? FreshHost.AsGiven + string.Join(',', ahead) : "") : product.PassesBottom ? FreshHost.Bottom : ""), property.Assembly, property.Build.ToString(), property.Token.ToString(CultureInfo.InvariantCulture),
+            app.Seeds.TryGetValue(property.Id!, out var seed) ? seed.ToString(CultureInfo.InvariantCulture) : "",
         ])
         {
             WorkingDirectory = place,

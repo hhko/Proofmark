@@ -107,6 +107,20 @@ internal sealed class Definitions(params IEnumerable<string> folders)
     /// <summary>이 CLI가 도는 .NET의 어셈블리들의 이름.</summary>
     public static Lazy<HashSet<string>> Frameworks { get; } = new(static () => [with(StringComparer.OrdinalIgnoreCase), .. Shared.SelectMany(static folder => Directory.EnumerateFiles(folder, "*.dll")).Select(static file => Path.GetFileNameWithoutExtension(file))]);
 
+    /// <summary>
+    /// 이 CLI가 도는 .NET에도 있는 어셈블리인가: 이름과 서명한 키가 같다. 패키지의 판이 공유 프레임워크보다 높으면 빌드가 같은 어셈블리를 출력 폴더에 놓는다. 이름만 같은 사용자의 어셈블리는 아니다.
+    /// </summary>
+    public static bool IsOfFramework(string name, MetadataReader reader) => KeyOf(reader) is { Length: > 0 } key && keys.GetOrAdd(name, static name =>
+    {
+        if (Shared.Select(folder => Path.Combine(folder, name + ".dll")).FirstOrDefault(File.Exists) is not { } file) return [];
+        using var pe = new PEReader(File.OpenRead(file));
+        return pe.HasMetadata ? KeyOf(pe.GetMetadataReader()) : [];
+    }).AsSpan().SequenceEqual(key);
+
+    static readonly ConcurrentDictionary<string, byte[]> keys = [with(StringComparer.OrdinalIgnoreCase)];
+
+    static byte[] KeyOf(MetadataReader reader) => reader.IsAssembly && reader.GetAssemblyDefinition().PublicKey is { IsNil: false } key ? reader.GetBlobBytes(key) : [];
+
     /// <summary>다른 형식 안에 든 형식까지 찾는다.</summary>
     (MetadataReader Reader, TypeDefinitionHandle Type)? FindInside(MetadataReader user, TypeReferenceHandle type)
     {

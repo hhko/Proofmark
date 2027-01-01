@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Proofmark.Cli;
 
 /// <summary>
@@ -90,6 +92,24 @@ internal sealed class Evidence
         if (found.Count == 0 || unloaded.Contains(id)) found.Add(null);
         return [.. found.OrderBy(Badness).ThenBy(o => o?.Assertion == true ? 0 : 1).ThenBy(Content, StringComparer.Ordinal)];
     }
+
+    /// <summary>이번 세션에서 property 하나를 목록에 적은 빌드.</summary>
+    public IEnumerable<Guid> BuildsOf(string id) => listing[id].Select(l => l.Build).Distinct();
+
+    /// <summary>빌드 하나에서 property가 검사하는 요구사항. <see cref="CoversOf"/>와 달리 다른 빌드의 것을 합치지 않는다.</summary>
+    public IReadOnlyList<string> CoversIn(Guid build, string id) => listing[id].FirstOrDefault(l => l.Build == build)?.Covers.GetValueOrDefault(id) ?? [];
+
+    /// <summary>빌드 하나에서 property에 일어난 일 모두. 돌지 않았으면 비었다.</summary>
+    public IReadOnlyList<PropertyOutcome> In(Guid build, string id) => [.. outcomes[id].Where(o => o.Build == build)];
+
+    /// <summary>그 빌드에서 돌았고, 일어난 일이 모두 통과인가.</summary>
+    public bool HasPassed(Guid build, string id) => In(build, id) is { Count: > 0 } ended && ended.All(o => o.Outcome == "passed");
+
+    /// <summary>그 빌드에서 실행마다 새로 고르는 seed로 돌았으면 그 seed. 여러 번 돌았으면 리포트에 실리는 실행의 것이다(<see cref="Of"/>의 차례).</summary>
+    public ulong? SeedIn(Guid build, string id) => Of(id).FirstOrDefault(o => o?.Build == build)?.Seed is { } seed ? ulong.Parse(seed, CultureInfo.InvariantCulture) : null;
+
+    /// <summary>이번 세션에서 원래 코드를 통과한 property와 그 빌드. 분석기를 끈 빌드의 것은 증거가 아니므로 없다(Q442).</summary>
+    public IReadOnlySet<(Guid Build, string Id)> Passed => lists.Where(l => l.AnalyzersOff.Count == 0).SelectMany(l => l.Ids.Select(id => (l.Build, id))).Where(p => HasPassed(p.Build, p.id)).ToHashSet();
 
     static PropertyOutcome? Ended(PropertyOutcome outcome) => outcome.Outcome == "started" ? null : outcome;
 

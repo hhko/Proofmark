@@ -47,20 +47,35 @@ internal static class EngineStubs
 
     /// <summary>제품 어셈블리 <paramref name="product"/>(PE 바이트)에서 stub 묶음을 만든다. 같은 바이트면 늘 같은 이름, 같은 순서, 같은 바이트다.</summary>
     /// <param name="definitions">제품이 쓰는 다른 어셈블리의 정의. 없으면 .NET의 것만 안다.</param>
-    public static IReadOnlyList<EngineStub> Of(IReadOnlyList<byte[]> product, Definitions? definitions = null)
+    /// <param name="tellsRun">틀린 본문이 돌 때마다 <see cref="WrongCode.HasRun"/>에 적게 한다. 이 CLI가 띄운 프로세스에서만 돌 수 있다.</param>
+    public static IReadOnlyList<EngineStub> Of(IReadOnlyList<byte[]> product, Definitions? definitions = null, bool tellsRun = false)
     {
         ArgumentNullException.ThrowIfNull(product);
         var (makeable, parents) = (Makeable(product), Parents(product));
         definitions ??= new(Definitions.Shared);
-        List<(StubbedAssembly Default, StubbedAssembly Negative, bool Changed, bool Signed)> made = [.. product.Select(image => Make(image, makeable, parents, definitions))];
+        List<(StubbedAssembly Default, StubbedAssembly Negative, bool Changed, bool Signed)> made = [.. product.Select(image => Make(image, makeable, parents, definitions, tellsRun))];
         List<EngineStub> stubs = [];
         if (made.Any(m => m.Changed)) stubs.Add(new(Default, [.. made.Select(m => m.Default)]));
         if (made.Any(m => m.Signed)) stubs.Add(new(Negative, [.. made.Select(m => m.Negative)]));
         return stubs;
     }
 
+    /// <summary>어셈블리마다 틀리게 할 메서드.</summary>
+    internal static IReadOnlyList<IReadOnlyList<MethodDefinitionHandle>> WrittenIn(IReadOnlyList<byte[]> product, Definitions? definitions = null)
+    {
+        var (makeable, parents) = (Makeable(product), Parents(product));
+        return
+        [
+            .. product.Select(image =>
+            {
+                using var pe = new PEReader(new MemoryStream(image, writable: false));
+                return (MethodDefinitionHandle[])[.. Written(pe.GetMetadataReader(), makeable, parents, definitions ?? new(Definitions.Shared)).Select(static w => w.Method)];
+            }),
+        ];
+    }
+
     /// <summary>어셈블리 하나의 두 stub과, 바꾼 본문이 있는지, 두 stub이 다른지.</summary>
-    static (StubbedAssembly Default, StubbedAssembly Negative, bool Changed, bool Signed) Make(byte[] image, HashSet<string> makeable, Dictionary<string, List<string>> parents, Definitions definitions)
+    static (StubbedAssembly Default, StubbedAssembly Negative, bool Changed, bool Signed) Make(byte[] image, HashSet<string> makeable, Dictionary<string, List<string>> parents, Definitions definitions, bool tellsRun)
     {
         using var pe = new PEReader(new MemoryStream(image, writable: false));
         var reader = pe.GetMetadataReader();
@@ -69,7 +84,7 @@ internal static class EngineStubs
         var signed = false;
         StubbedAssembly Stub(bool negative)
         {
-            var stub = new StubImage(image, pe);
+            var stub = new StubImage(image, pe) { TellsRun = tellsRun };
             foreach (var (method, tellsEnd) in written) signed |= new StubBody(reader, stub, method, negative, IsMade, definitions) { Pe = pe, TellsEnd = tellsEnd }.Write(stub);
             return new(name, stub.Build());
         }
@@ -435,6 +450,8 @@ internal sealed class StubBody(MetadataReader reader, ITokens image, MethodDefin
 
         public int FrameworkTypeRef(string library, string space, string name) => 0;
 
+        public int ToolTypeRef(Type type) => 0;
+
         public int MemberRef(int parent, string name, ReadOnlySpan<byte> signature) => 0;
 
         public int MethodSpec(int memberRef, ReadOnlySpan<byte> instantiation) => 0;
@@ -488,6 +505,9 @@ internal sealed class StubBody(MetadataReader reader, ITokens image, MethodDefin
     /// <summary>형식의 이름(<see cref="EngineStubs.NameOf"/>). 이름 있는 형식이 아니면 빈 문자열이다.</summary>
     internal static string NameOf(MetadataReader reader, byte[] type) =>
         type[0] is Class or ValueType or GenericInstance ? EngineStubs.NameOf(reader, Named(type.AsSpan(type[0] == GenericInstance ? 2 : 1))) : "";
+
+    /// <summary>형식 인자가 하나인 제네릭 형식의 그 인자.</summary>
+    internal static byte[] OnlyArgument(byte[] type) => type[(ArgumentsAt(type) + 1)..];
 
     static byte[] Variables(byte kind, int count) => [.. Compressed(count), .. Enumerable.Range(0, count).SelectMany(i => (byte[])[kind, .. Compressed(i)])];
 
@@ -845,6 +865,12 @@ internal sealed class StubBody(MetadataReader reader, ITokens image, MethodDefin
             }
 
             if (PushFrameworkEmpty(type, minus, isOuter: false)) return true;
+            if (MakesObject(reader, type))
+            {
+                // static !!0 BlankObjects.Of<T>()
+                Emit([0x28], image.MethodSpec(image.MemberRef(image.ToolTypeRef(typeof(BlankObjects)), nameof(BlankObjects.Of), [0x10, 0x01, 0x00, MethodVariable, 0x00]), [0x0A, 0x01, .. type]));
+                return true;
+            }
         }
 
         if (type[generic ? 1 : 0] != Class || !makeable(named)) return false;
@@ -892,6 +918,22 @@ internal sealed class StubBody(MetadataReader reader, ITokens image, MethodDefin
         New(TokenOf(type));
         return true;
     }
+
+    /// <summary><see cref="BlankObjects"/>의 물건을 낼 형식인가: 만들어도 되는 .NET의 클래스.</summary>
+    static bool MakesObject(MetadataReader reader, byte[] type) => type[0] == Class && Named(type.AsSpan(1)) is { Kind: HandleKind.TypeReference } named
+        && IsOfFramework(reader, reader.GetTypeReference((TypeReferenceHandle)named)) && BlankObjects.IsKnown(reader, (TypeReferenceHandle)named);
+
+    /// <summary>답의 형식이 이것인 메서드에서 default stub이 내는 것. 작업과 ref는 그 안의 것으로 본다. 답을 보는 쪽이 자리에 함께 적는다.</summary>
+    internal static int BlankOf(MetadataReader reader, byte[] returned)
+    {
+        if (returned is [ByRef, .. var place]) return BlankOf(reader, place);
+        if (returned[0] == GenericInstance && EngineStubs.Unscoped(NameOf(reader, returned)) is "System.Threading.Tasks.Task`1" or "System.Threading.Tasks.ValueTask`1") returned = OnlyArgument(returned);
+        return returned[0] is TypeVariable or MethodVariable ? Answers.Null : MakesObject(reader, returned) ? Answers.Object : 0;
+    }
+
+    /// <summary>.NET의 어셈블리에 바로 있는 형식인가. 다른 패키지의 것은 적기만 해도 그 패키지의 시작 코드가 돌 수 있다.</summary>
+    static bool IsOfFramework(MetadataReader reader, TypeReference type) => type.ResolutionScope.Kind == HandleKind.AssemblyReference
+        && Definitions.Frameworks.Value.Contains(reader.GetString(reader.GetAssemblyReference((AssemblyReferenceHandle)type.ResolutionScope).Name));
 
     /// <summary>newobj instance void .ctor()</summary>
     void New(int type) => Emit([0x73], image.MemberRef(type, ".ctor", [0x20, 0x00, Void]));
