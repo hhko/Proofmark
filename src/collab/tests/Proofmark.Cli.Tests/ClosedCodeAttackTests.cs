@@ -1116,10 +1116,6 @@ public sealed class ClosedCodeAttackTests
         ["text of an error of an async helper beside another, nothing starts"] = PropertyReach.Timed | PropertyReach.Varies,
         ["text of an error of an async helper beside an iterator"] = PropertyReach.Timed | PropertyReach.Varies,
         ["text of an error of an async helper beside an iterator, nothing starts"] = PropertyReach.Timed | PropertyReach.Varies,
-        ["text of an error of an iterator beside another"] = PropertyReach.Timed | PropertyReach.Varies,
-        ["text of an error of an iterator beside another, nothing starts"] = PropertyReach.Timed | PropertyReach.Varies,
-        ["text of an error of an iterator beside an async helper"] = PropertyReach.Timed | PropertyReach.Varies,
-        ["text of an error of an iterator beside an async helper, nothing starts"] = PropertyReach.Timed | PropertyReach.Varies,
     };
 
     static readonly Dictionary<string, Func<App>> Skipped = Unread.Concat(Apps(Both(Unrun))).Concat(Apps(Both(Named))).Concat(Apps(Both(Asleep))).Concat(Apps(Both(Unasked))).Concat(Apps(Both(Plain))).Concat(Apps(Untraced)).Concat(Apps(Helped)).Concat(Unloaded).ToDictionary(StringComparer.Ordinal);
