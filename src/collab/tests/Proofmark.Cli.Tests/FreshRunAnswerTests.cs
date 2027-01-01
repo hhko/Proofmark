@@ -3,14 +3,14 @@ using static Proofmark.Cli.Tests.FreshApp;
 namespace Proofmark.Cli.Tests;
 
 /// <summary>
-/// 제품의 답이 .NET의 클래스여도, 그 멤버를 읽어 견주는 맞는 property는 증명된다. 틀린 답이 null이면 단언에 닿기 전에 예외로 끝나고, 그 예외는 거부가 아니다. null은 인터페이스와 추상 형식뿐이다(Q555).
+/// 제품의 답이 .NET의 클래스여도, 그 멤버를 읽어 견주는 맞는 property는 증명된다. 틀린 답이 null이면 단언에 닿기 전에 예외로 끝나고, 그 예외는 거부가 아니다. 그래서 만들 수 있는 것은 추상 클래스도 모두 만든다.
 /// 어떤 값이 대신 나오는지는 정하지 않는다. 거부한 수만 본다. 클래스에는 부호가 없으므로 default와 negative에서 바라는 결과가 같다.
 /// 초안 밖 가정(테스트 에이전트):
 /// <list type="bullet">
 /// <item>기다려서 받는 답(Task)도 같다.</item>
 /// <item>답이 있는지만 보는 property는 default도 negative도 거부하지 못하고, 그래서 증명되지 않는다. 답이 null이면 둘 다 거부한 것이 되어 증명된다.</item>
-/// <item>생성자가 운영체제의 것을 여는 형식이 답이면, 그 property를 고르지 않거나 틀린 답이 null이다. 다른 물건을 대신 주는 길은 없다고 본다.</item>
-/// <item>HttpRequestMessage를 읽는 property는 고르기에서 빠진다. 그래서 판정만 본다.</item>
+/// <item>생성자가 운영체제의 것을 여는 형식이 답이면, 그 property를 고르지 않거나 틀린 답이 null이다. null을 낸 실행은 거부로 세지 않는다(<see cref="FreshRunNoAnswerTests"/>).</item>
+/// <item>HttpRequestMessage나 MethodInfo를 읽는 property는 고르기에서 빠진다. 그래서 판정만 본다.</item>
 /// </list>
 /// </summary>
 [TestClass]
@@ -76,16 +76,17 @@ public sealed class FreshRunAnswerTests
         ["MemoryStream"] = "CollectionAssert.AreEqual(new[] { (byte)x }, Answers.Make.Bytes(x).ToArray());",
         ["NameValueCollection"] = """Assert.AreEqual("" + x, Answers.Make.Fields(x)["a"]);""",
         ["Random"] = "Assert.AreEqual(new Random(x).Next(), Answers.Make.Dice(x).Next());",
+        // 추상 클래스다. 본문이 없는 멤버가 틀린 답을 낸다.
+        ["Stream"] = "Assert.AreEqual(1L, Answers.Make.Open(x).Length);",
+        ["MethodInfo"] = """Assert.AreEqual("Link", Answers.Make.Way(x).Name);""",
         // 맞는 것만 물으면 무엇에나 맞는 규칙이 통과한다.
         ["Regex"] = """Assert.IsTrue(Answers.Make.Rule(x).IsMatch("a" + x)); Assert.IsFalse(Answers.Make.Rule(x).IsMatch("b" + x));""",
     };
 
-    /// <summary>만들 수 없는 답이다. 가리지 않고 모두 만들려고 하면 다른 까닭으로 끝난다.</summary>
-    static readonly Dictionary<string, string> Abstract = new(StringComparer.Ordinal)
+    /// <summary>추상 클래스라도 본문이 있는 멤버는 원래 것이 돈다. 이것의 본문은 예외를 던진다.</summary>
+    static readonly Dictionary<string, string> Written = new(StringComparer.Ordinal)
     {
-        ["Stream"] = "Assert.AreEqual(1L, Answers.Make.Open(x).Length);",
         ["Assembly"] = """Assert.AreEqual("Answers", Answers.Make.Home(x).GetName().Name);""",
-        ["MethodInfo"] = """Assert.AreEqual("Link", Answers.Make.Way(x).Name);""",
     };
 
     static readonly Dictionary<string, string> Weak = new(StringComparer.Ordinal)
@@ -94,7 +95,7 @@ public sealed class FreshRunAnswerTests
         ["whether there is a StringBuilder"] = "Assert.IsNotNull(Answers.Make.Draw(x));",
     };
 
-    static readonly Lazy<FreshApp> App = new(() => new(TestFramework.MSTest, CodeOf(Read.Concat(Abstract).Concat(Weak).Select(static r => (r.Key, Check(r.Value)))), added: new AddedAssembly("Answers", TestApps.Compile("Answers", Answers), IsProduct: true)));
+    static readonly Lazy<FreshApp> App = new(() => new(TestFramework.MSTest, CodeOf(Read.Concat(Written).Concat(Weak).Select(static r => (r.Key, Check(r.Value)))), added: new AddedAssembly("Answers", TestApps.Compile("Answers", Answers), IsProduct: true)));
     static readonly Lazy<IReadOnlyList<FreshVerdict>> Verdicts = new(() => App.Value.Judge());
 
     [ClassCleanup]
@@ -111,15 +112,15 @@ public sealed class FreshRunAnswerTests
     public void A_property_that_reads_the_answer_is_proven(string id)
     {
         AssertVerdict(Verdicts.Value, id, Expected.Rejected);
-        if (id != "HttpRequestMessage") Assert.IsNull(App.Value.With(id).Properties.Single().LeftOut);
+        if (id is not ("HttpRequestMessage" or "MethodInfo")) Assert.IsNull(App.Value.With(id).Properties.Single().LeftOut);
     }
 
-    public static IEnumerable<string> AbstractNames => Abstract.Keys;
+    public static IEnumerable<string> WrittenNames => Written.Keys;
 
     [TestMethod]
     [Timeout(300_000, CooperativeCancellation = true)]
-    [DynamicData(nameof(AbstractNames))]
-    public void An_abstract_answer_is_still_null(string id) => AssertVerdict(Verdicts.Value, id, Expected.Both(Unrejected.NotByAssertion));
+    [DynamicData(nameof(WrittenNames))]
+    public void A_body_that_the_abstract_class_wrote_still_runs(string id) => AssertVerdict(Verdicts.Value, id, Expected.Both(Unrejected.NotByAssertion));
 
     public static IEnumerable<string> WeakNames => Weak.Keys;
 

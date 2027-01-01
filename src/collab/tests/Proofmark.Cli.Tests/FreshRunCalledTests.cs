@@ -187,6 +187,13 @@ public sealed class FreshRunCalledTests
             public static System.IO.MemoryStream Bytes() => new([1]);
         }
 
+        /// <summary>하나씩 내는 열거를 작업에 담아 준다.</summary>
+        public static class Later
+        {
+            public static Task<IEnumerable<int>> Above(int[] all, int limit) => Task.FromResult(all.Where(n => n > limit));
+            public static async Task<IEnumerable<int>> Below(int[] all, int limit) { await Task.Yield(); return all.Where(n => n < limit); }
+        }
+
         public class Parent(int total) { readonly int total = total; }
 
         /// <summary>제 필드는 없고 물려받은 것이 있다.</summary>
@@ -328,9 +335,14 @@ public sealed class FreshRunCalledTests
             ["Goods.BlankObject.Bytes()", "Goods.BlankObject.Document()", "Goods.BlankObject.Version()"]),
         ["objects of .NET that are not blank"] = new(Check("Assert.AreEqual(1, FilledObject.Version().Major); Assert.IsNotNull(FilledObject.Document().Root); Assert.AreEqual(1L, FilledObject.Bytes().Length);"),
             ["+Goods.FilledObject.Bytes()", "+Goods.FilledObject.Document()", "+Goods.FilledObject.Version()"]),
-        // 형식 인자가 답이면 default stub은 null을 낸다. 빈 물건을 그대로 돌려준 것은 그것과 다르다.
+        // 작업에 담긴 열거는 감싸 돌려줄 수 없다. 그래도 하나도 내지 않은 것은 빈 값이다.
+        ["a sequence in a task that gives nothing"] = new(Check("Assert.IsEmpty(await Later.Above([1, 2], 100)); Assert.IsEmpty(await Later.Below([1, 2], 0));" + End),
+            ["Goods.Later.Above(int[], int)", "Goods.Later.Below(int[], int)", AtTheEnd]),
+        ["a sequence in a task that gives some"] = new(Check("Assert.HasCount(1, await Later.Above([1, 2], 1)); Assert.HasCount(1, await Later.Below([1, 2], 2));" + End),
+            ["+Goods.Later.Above(int[], int)", "+Goods.Later.Below(int[], int)", AtTheEnd]),
+        // 형식 인자가 답이어도 default stub은 부를 때의 형식의 빈 물건을 낸다. 빈 물건을 받아 그대로 돌려준 것은 그것과 같다.
         ["the very object of .NET that it was given"] = new(Check("var one = new Version(); Assert.AreSame(one, Shelf.Pick(one)); Assert.AreSame(one, new Box<Version>(one).Open()); Assert.AreSame(one, await Shelf.PickLater(one));"),
-            ["+Goods.Box<T>.Open()", "+Goods.Shelf.Pick<T>(T)", "+Goods.Shelf.PickLater<T>(T)"]),
+            ["Goods.Box<T>.Open()", "Goods.Shelf.Pick<T>(T)", "Goods.Shelf.PickLater<T>(T)"]),
         // 받은 바로 그 열거인지 묻는 property는 답을 보는 코드로는 떨어진다. 그래도 다른 메서드가 늘 빈 값만 냈다는 것은 알린다.
         ["blank beside the very sequence it gave"] = new(Up + Check("var all = Up(x); Assert.AreEqual(0, Blank.Number()); Assert.AreSame(all, Kept.Pass(all)); Assert.AreEqual(x, Kept.Pass(all).Count());"),
             ["Goods.Blank.Number()", "+Goods.Kept.Pass(IEnumerable<int>)"]),

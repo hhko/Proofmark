@@ -328,12 +328,12 @@ public sealed class EngineStubMembersTests
             (EngineStubs.Default,
             [
                 "static field 0", "in a collection 0", "async 0", "static constructor 0", "local function 0", "called there 0", "property 0", "interface 0", "primary constructor 0", "field 0", "base call 0",
-                "generic type 0", "generic local function ''", "struct 0", "nested none",
+                "generic type 0", "generic local function ''", "struct 0", "nested 0",
             ]),
             (EngineStubs.Negative,
             [
                 "static field -1", "in a collection -1", "async -1", "static constructor -1", "local function -1", "called there -1", "property -1", "interface -1", "primary constructor -1", "field -1",
-                "base call -1", "generic type -1", "generic local function ''", "struct -1", "nested none",
+                "base call -1", "generic type -1", "generic local function ''", "struct -1", "nested -1",
             ]));
 
     /// <summary>
