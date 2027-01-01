@@ -15,9 +15,9 @@ internal sealed record Ending(Unrejected? Why, string How, TimeSpan Took, bool I
 }
 
 /// <summary>
-/// 부를 때 앱의 것 대신 읽을 제품이 있는 폴더. Watched는 답을 보게 한 메서드의 수이고(<see cref="AnswerWatch"/>), null이면 틀린 코드다. 틀린 코드는 스택의 끝에 닿으면 거기서 끝나고, PassesBottom이면 이어 간다.
+/// 부를 때 앱의 것 대신 읽을 제품이 있는 폴더. Watched는 답을 보게 한 메서드의 수이고(<see cref="AnswerWatch"/>), null이면 틀린 코드다. 틀린 코드는 스택의 끝에 닿으면 거기서 끝나고, PassesBottom이면 이어 간다. OnlyCase가 있으면 그 번호의 사례 하나만 돈다.
 /// </summary>
-internal sealed record ChangedProduct(string Folder, int? Watched, bool PassesBottom = false);
+internal sealed record ChangedProduct(string Folder, int? Watched, bool PassesBottom = false, int? OnlyCase = null);
 
 /// <summary>
 /// 앱 하나의 property를 저마다 새 프로세스(<see cref="FreshHost"/>)에서 부르고, 남긴 것을 읽는다. 한 프로세스는 property 하나를 한 번만 부르므로, 앞의 부름이 남긴 상태가 결과에 스며들 길이 없다.
@@ -149,6 +149,7 @@ internal sealed class FreshProcesses(ClosedApp app, string folder, int width, lo
             "exec", "--runtimeconfig", Path.Combine(app.Folder, app.App + ".runtimeconfig.json"), "--depsfile", dependencies.Value, Path.Combine(AppContext.BaseDirectory, "Proofmark.Cli.dll"),
             FreshHost.Command, report, memory.ToString(CultureInfo.InvariantCulture), app.Folder, product.Folder, product.Watched?.ToString(CultureInfo.InvariantCulture) ?? (product.PassesBottom ? FreshHost.Bottom : ""), property.Assembly, property.Build.ToString(), property.Token.ToString(CultureInfo.InvariantCulture),
             app.Seeds.TryGetValue(property.Id!, out var seed) ? seed.ToString(CultureInfo.InvariantCulture) : "",
+            product.OnlyCase?.ToString(CultureInfo.InvariantCulture) ?? "",
         ])
         {
             WorkingDirectory = place,

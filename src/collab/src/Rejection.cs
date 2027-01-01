@@ -11,12 +11,16 @@ internal sealed record NotTried(string Reason, string Detail);
 /// </summary>
 internal sealed record Rejection(int Rejected, int Total, IReadOnlyList<UnrejectedStub> NotRejected, NotTried? NotTried, IReadOnlyList<string> AlwaysBlank, bool Lacks)
 {
+    /// <summary>엔진 stub을 하나도 거부하지 못해 엉뚱한 답으로 한 번 더 돌렸는가(#368). 수와 NotRejected에는 이미 들어 있다.</summary>
+    public bool AskedMore { get; init; }
+
     public bool IsProven => NotTried is null && !Lacks && AlwaysBlank.Count == 0;
 
     /// <summary>증명을 막은 까닭의 이름. 표준 오류는 이것만 설명한다.</summary>
     public IEnumerable<string> Obstacles =>
     [
         .. NotTried is { } untried ? [untried.Reason] : Lacks ? NotRejected.Select(s => s.Reason) : [],
+        .. NotTried is null && Lacks && AskedMore && NotRejected.Any(static s => s.Reason == Rejections.Passed) ? [ScrambledAnswers.Name] : (string[])[],
         .. AlwaysBlank.Count > 0 ? [Rejections.AlwaysBlank] : (string[])[],
     ];
 
@@ -27,14 +31,14 @@ internal sealed record Rejection(int Rejected, int Total, IReadOnlyList<Unreject
 /// <summary>
 /// 증명됨의 규칙(Q537). 앱 하나(<see cref="JudgedBuild"/>)의 결과 안에서만 보고, 이번 세션의 빌드마다 따로 본다. 요구사항도 그 빌드의 것이다: #if로 다를 수 있다.
 /// <list type="number">
-/// <item>property마다 엔진 stub을 하나 이상 단언으로 거부한다. 이것이 없으면 약한 property가 이웃의 거부로 증명된다.</item>
+/// <item>property마다 엔진 stub을 하나 이상 단언으로 거부한다. 하나도 거부하지 못한 것은 받은 값에서 셈한 엉뚱한 답(<see cref="ScrambledAnswers"/>)을 거부해도 된다. 이것이 없으면 약한 property가 이웃의 거부로 증명된다.</item>
 /// <item>요구사항마다 그것을 검사하는 property가 합쳐 stub을 모두 거부한다. 요구사항이 없는 property는 혼자 모두 거부한다. 이 빌드에서 돌아 원래 코드를 통과한 이웃만 센다.</item>
 /// <item>property가 직접 부른 제품 메서드마다, 이 빌드에서 돈 property 가운데 누군가 빈 값이 아닌 답을 보았다. 이것이 없으면 아직 쓰지 않은 메서드를 부른 property가 증명된다.</item>
 /// </list>
 /// </summary>
 internal sealed class Rejections(Evidence evidence, IReadOnlyList<JudgedBuild> judged)
 {
-    public const string AlwaysBlank = "alwaysBlank";
+    public const string AlwaysBlank = "alwaysBlank", Passed = "passed";
 
     static readonly Rejection NoResult = new(0, 0, [], new("no-result", "the run gave no result of this property on wrong code"), [], Lacks: true);
 
@@ -57,7 +61,8 @@ internal sealed class Rejections(Evidence evidence, IReadOnlyList<JudgedBuild> j
 
     static readonly (string Reason, string Text)[] Meanings =
     [
-        ("passed", "\"passed\" means that the property also holds on wrong code: \"default\" makes the methods of your product give a blank value (0, false, null, \"\", an empty list), and \"negative\" makes them give -1. Assert something that such an answer breaks. Once the property rejects at least one of them itself, a property with the same [Requirement] can reject the rest."),
+        (Passed, "\"passed\" means that the property also holds on wrong code: \"default\" makes the methods of your product give a blank value (0, false, null, \"\", an empty list), and \"negative\" makes them give -1. Assert something that such an answer breaks. Once the property rejects at least one of them itself, a property with the same [Requirement] can reject the rest."),
+        (ScrambledAnswers.Name, "\"scrambled\" is wrong code that runs only when a property rejected neither of those: it makes the methods of your product give an answer computed from what they receive, but not the right one, and a method without an answer changes the collections and the object it receives in the same way. To reject it is enough for the property itself. The properties with its [Requirement], or the property alone without one, still have to reject \"default\" and \"negative\"."),
         ("not-called", "\"not-called\" means that the property ran no method of your product that can be made wrong: constructors and auto-properties stay as they are. Assert something that a method of your product gives. A project that uses a test framework or Proofmark is not part of the product."),
         ("threw", "\"threw\" means that the property ended with an exception on wrong code, not with a failed assertion. Assert on the answer before you use it, for example its count before its first item."),
         ("endless", "\"endless\" means that the property did not end in time on wrong code and was stopped. Bound the loop that waits for an answer of your product."),
@@ -72,7 +77,7 @@ internal sealed class Rejections(Evidence evidence, IReadOnlyList<JudgedBuild> j
 
     static string ReasonOf(StubResult stub) => !stub.WrongCodeRan ? "not-called" : stub.Why switch
     {
-        Unrejected.Passed => "passed",
+        Unrejected.Passed => Passed,
         Unrejected.NotByAssertion => "threw",
         Unrejected.Stopped => "endless",
         Unrejected.OutOfMemory => "out-of-memory",
@@ -119,7 +124,10 @@ internal sealed class Rejections(Evidence evidence, IReadOnlyList<JudgedBuild> j
                 return new(0, 0, [], new(ReasonOf(verdict.Why ?? Unasked.NoWrongCode), verdict.Text), blank, Lacks: true);
             var requirements = evidence.CoversIn(Build, verdict.Id);
             var isComplete = verdict.Stubs.All(stub => requirements.Count == 0 ? stub.IsRejected : requirements.All(requirement => rejected.Contains((requirement, stub.Stub))));
-            return new(verdict.Rejected, verdict.Stubs.Count, [.. verdict.Stubs.Where(s => !s.IsRejected).Select(s => new UnrejectedStub(s.Stub, ReasonOf(s), s.Text))], null, blank, Lacks: verdict.Rejected == 0 || !isComplete);
+            // 더 돌린 틀린 코드(#368)의 거부는 이 property 자신의 몫만 채운다. 요구사항에 모으지 않으므로 isComplete에는 들지 않는다.
+            StubResult[] all = [.. verdict.Stubs, .. verdict.More];
+            var own = all.Count(static s => s.IsRejected);
+            return new(own, all.Length, [.. all.Where(static s => !s.IsRejected).Select(static s => new UnrejectedStub(s.Stub, ReasonOf(s), s.Text))], null, blank, Lacks: own == 0 || !isComplete) { AskedMore = verdict.More.Count > 0 };
         }
     }
 }

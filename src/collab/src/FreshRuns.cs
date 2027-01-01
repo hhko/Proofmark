@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Globalization;
 using System.Text.Json;
 
 namespace Proofmark.Cli;
@@ -83,7 +84,7 @@ internal sealed record FreshVerdict(string Id, Unasked? Why, string Text, IReadO
     public IReadOnlyList<CalledMethod> Called { get; init; } = [];
 
     /// <summary>
-    /// 엔진 stub을 하나도 거부하지 못한 property에만 더 돌린 틀린 코드의 결과. #368이 채울 자리이고 지금은 늘 비어 있다. 여기의 거부는 "property마다 하나 이상"만 채우고, "같은 요구사항이 합쳐 엔진 stub을 모두"는 채우지 않는다.
+    /// 엔진 stub을 하나도 거부하지 못한 property에만 더 돌린 틀린 코드의 결과. 이름은 <see cref="ScrambledAnswers.Name"/>이고, 돌리지 않았으면 비어 있다(#368). 여기의 거부는 "property마다 하나 이상"만 채우고, "같은 요구사항이 합쳐 엔진 stub을 모두"는 채우지 않는다.
     /// </summary>
     public IReadOnlyList<StubResult> More { get; init; } = [];
 }
@@ -148,7 +149,9 @@ internal static class FreshRuns
         Task<Ending>[] originals = [.. properties.Select(p => OriginalOf(processes, p, original, plain, longest))];
         List<(string Name, ChangedProduct Product)> stubs = await Task.Run(() => (app.WrongCode ?? EngineStubs.Of(images, definitions, tellsRun: true)).Select(stub => (stub.Name, new ChangedProduct(Write(folder, stub.Name, stub.Assemblies), null))).ToList(), CancellationToken.None);
         if (stubs.Count == 0) return [.. properties.Select(static p => new FreshVerdict(p.Id!, Unasked.NoWrongCode, "the product has no method that can be made wrong", []))];
-        return await Task.WhenAll(properties.Zip(originals, (property, original) => VerdictOf(processes, property, original, watched.Methods, stubs, app.WrongCode is null)));
+        // 엔진 stub을 하나도 거부하지 못한 property가 있을 때만 만든다. 시험이 틀린 코드를 준 앱에서는 만들지 않는다.
+        var scrambled = app.WrongCode is null ? new Lazy<Task<ChangedProduct>>(() => Task.Run(() => Scrambled(folder, images, definitions), CancellationToken.None)) : null;
+        return await Task.WhenAll(properties.Zip(originals, (property, original) => VerdictOf(processes, property, original, watched.Methods, stubs, scrambled, app.WrongCode is null)));
     }
 
     /// <summary>
@@ -166,7 +169,7 @@ internal static class FreshRuns
     /// <summary>
     /// 틀린 코드로 부른 것은 원래 코드의 것이 끝나기 전에도 돈다. 그 답이 나오면 한도를 정하고, 통과하지 않았으면 물을 것이 없으므로 끊는다.
     /// </summary>
-    static async Task<FreshVerdict> VerdictOf(FreshProcesses processes, PlannedProperty property, Task<Ending> running, IReadOnlyList<WatchedMethod> watched, IReadOnlyList<(string Name, ChangedProduct Product)> stubs, bool tellsRun)
+    static async Task<FreshVerdict> VerdictOf(FreshProcesses processes, PlannedProperty property, Task<Ending> running, IReadOnlyList<WatchedMethod> watched, IReadOnlyList<(string Name, ChangedProduct Product)> stubs, Lazy<Task<ChangedProduct>>? scrambled, bool tellsRun)
     {
         var limit = Limit();
         var asked = Task.WhenAll(stubs.Select(stub => processes.Call(property, stub.Product, limit)));
@@ -179,9 +182,30 @@ internal static class FreshRuns
         if (!original.IsChecked) return new(property.Id!, Unasked.FailsAlone, $"called on its own with the original code, it {original.How}", []) { Called = called };
         // 원래 코드에서도 스택의 끝에 닿고 통과하는 property다. 거기서 끊은 것은 틀린 코드 때문이 아닐 수 있으므로 끊지 않고 다시 부른다.
         if (original.MetBottom) answers = await Task.WhenAll(stubs.Zip(answers, (stub, answer) => answer.MetBottom ? processes.Call(property, stub.Product with { PassesBottom = true }, limit) : Task.FromResult(answer)));
-        return new(property.Id!, null, "", [.. stubs.Zip(answers, (stub, answer) => new StubResult(stub.Name, answer.Why, answer.Why is null ? "" : answer.How) { WrongCodeRan = !tellsRun || answer.Saw != FreshHost.NotRan })]) { Called = called };
+        IReadOnlyList<StubResult> results = [.. stubs.Zip(answers, (stub, answer) => ResultOf(stub.Name, answer))];
+        return new(property.Id!, null, "", results) { Called = called, More = scrambled is null || results.Any(static r => r.IsRejected) ? [] : [ResultOf(ScrambledAnswers.Name, await ScrambledOf(await scrambled.Value))] };
+
+        StubResult ResultOf(string name, Ending answer) => new(name, answer.Why, answer.Why is null ? "" : answer.How) { WrongCodeRan = !tellsRun || answer.Saw != FreshHost.NotRan };
+
+        // 사례마다 다른 코드이므로, 앞 사례의 답을 담아 두고 견주기만 해도 떨어진다. 그 사례 하나를 처음부터 다시 돌려도 떨어질 때만 거부다(#368).
+        async Task<Ending> ScrambledOf(ChangedProduct product)
+        {
+            var answer = await processes.Call(property, product, limit);
+            if (original.MetBottom && answer.MetBottom) answer = await processes.Call(property, product = product with { PassesBottom = true }, limit);
+            if (answer.Why is not null || !answer.Saw.StartsWith(FreshHost.RanAt, StringComparison.Ordinal)) return answer;
+            var again = await processes.Call(property, product with { OnlyCase = int.Parse(answer.Saw.AsSpan(FreshHost.RanAt.Length), CultureInfo.InvariantCulture) }, limit);
+            return again.Why == Unrejected.Passed ? answer with { Why = Unrejected.NotByAssertion, How = "failed an assertion only after other cases: the failing case alone did not fail it" } : again;
+        }
 
         async Task<TimeSpan> Limit() => await running is { IsChecked: true } passed ? LimitFor(passed.Took) : TimeSpan.Zero;
+    }
+
+    static ChangedProduct Scrambled(string folder, byte[][] images, Definitions definitions)
+    {
+        var made = EngineStubs.Scrambled(images, definitions);
+        var place = Write(folder, ScrambledAnswers.Name, made.Assemblies);
+        File.WriteAllText(Path.Combine(place, WrongAnswers.WritesFile), made.Writes);
+        return new(place, null);
     }
 
     /// <summary>고친 제품을 제 폴더에 쓰고 그 폴더를 돌려준다.</summary>

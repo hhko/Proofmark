@@ -37,7 +37,7 @@ internal sealed record StubbedAssembly(string Name, byte[] Image);
 /// <item>어셈블리 이름, 버전, 형식과 메서드의 서명은 그대로라 테스트 어셈블리를 다시 빌드하지 않고 바꿔 넣을 수 있다.</item>
 /// </list>
 /// </summary>
-internal static class EngineStubs
+internal static partial class EngineStubs
 {
     /// <summary>모든 본문이 반환 형식의 빈 값을 돌려주는 stub의 이름.</summary>
     public const string Default = "default";
@@ -325,7 +325,7 @@ internal static class EngineStubs
 /// 지역 변수를 읽어 만들므로 어떤 형식(제네릭 T, ref struct, 포인터)이든 같은 방법이다. ref 반환은 빈 값을 담은 새 자리를 가리킨다. 배열에 담을 수 없는 형식(ref struct)이면 null 참조라, 읽으면
 /// NullReferenceException이다.
 /// </summary>
-internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDefinitionHandle handle, bool negative, HashSet<string> makeable, Definitions definitions)
+internal sealed partial class StubBody(MetadataReader reader, StubImage image, MethodDefinitionHandle handle, bool negative, HashSet<string> makeable, Definitions definitions)
 {
     const string Generic = "System.Collections.Generic", Tasks = "System.Threading.Tasks", Compiler = "System.Runtime.CompilerServices";
 
@@ -395,6 +395,7 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
         var async = ((int)reader.GetMethodDefinition(handle).ImplAttributes & 0x2000) != 0;
         var definition = reader.GetMethodDefinition(handle);
         var (returned, types) = TypesOf(reader, definition);
+        if (MethodPlace is not null && !TellsEnd) ReadReceived(definition, types);
         foreach (var parameterHandle in definition.GetParameters())
         {
             var parameter = reader.GetParameter(parameterHandle);
@@ -406,6 +407,7 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
         var value = async ? Argument(returned, "System.Threading.Tasks", "Task`1") ?? Argument(returned, "System.Threading.Tasks", "ValueTask`1") ?? [Void] : returned;
         if (TellsEnd) code.Add(0x17); // true이고 ValueTaskSourceStatus.Succeeded다
         else if (value is not [Void]) Push(value, negative);
+        if (MethodPlace is not null && !TellsEnd) ChangeReceived(definition, body, types, value is [Void] || IsNamed(value, Tasks, "Task") || IsNamed(value, Tasks, "ValueTask"));
         code.Add(0x2A); // ret
         image.Prepend(handle, body, [.. code], depth, locals, localsBefore, countBefore, AnswerOf(definition, returned, types, async ? value : null));
         return IsSigned(returned);
@@ -510,7 +512,12 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
         {
             var many = PushNone(item);
             byte[] cancel = [ValueType, .. Coded(Framework("System.Threading", "CancellationToken"))];
-            if (IsReference(type.AsSpan(2), Generic, "IAsyncEnumerable`1")) return;
+            if (IsReference(type.AsSpan(2), Generic, "IAsyncEnumerable`1"))
+            {
+                Scramble(type);
+                return;
+            }
+
             LoadDefault(cancel);
             Emit([0x6F], image.MemberRef(image.TypeSpec([.. many, .. item]), "GetAsyncEnumerator", [0x20, 0x01, GenericInstance, Class, .. Coded(Framework(Generic, "IAsyncEnumerator`1")), 0x01, TypeVariable, 0x00, .. cancel]));
             return;
@@ -537,6 +544,7 @@ internal sealed class StubBody(MetadataReader reader, StubImage image, MethodDef
         }
 
         if ((!minus || !PushMinusOne(type)) && !PushEmpty(type, minus)) LoadDefault(type);
+        Scramble(type);
     }
 
     /// <summary>쌓은 값을 그 값으로 끝난 작업으로 바꾼다: static Task&lt;!!0&gt; FromResult&lt;T&gt;(!!0). <paramref name="open"/>은 Task&lt;T&gt;의 서명에서 형식 인자의 앞까지다.</summary>
