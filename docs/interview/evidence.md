@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 증거와 판정
 
-결정 173개입니다. [색인으로](README.md)
+결정 174개입니다. [색인으로](README.md)
 
 <a name="q8"></a>
 ## Q8. 요구사항은 EARS 문장과 이름 기반 ID
@@ -1878,7 +1878,7 @@
 
 **관계**
 
-- 이 결정을 참고한 것: [Q544](#q544), [Q545](#q545), [Q555](#q555), [Q568](#q568), [Q599](#q599), [Q627](#q627), [Q684](#q684), [Q686](#q686), [Q687](#q687), [Q688](#q688), [Q689](#q689), [Q690](#q690)
+- 이 결정을 참고한 것: [Q544](#q544), [Q545](#q545), [Q555](#q555), [Q568](#q568), [Q599](#q599), [Q627](#q627), [Q684](#q684), [Q686](#q686), [Q687](#q687), [Q688](#q688), [Q689](#q689), [Q690](#q690), [Q717](#q717)
 - 이슈와 PR: [#226](https://github.com/hhko/Proofmark/issues/226)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/src/FreshRuns.cs`](../../src/collab/src/FreshRuns.cs), [`src/collab/tests/Proofmark.Cli.Tests/FreshRunVerdictTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/FreshRunVerdictTests.cs), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
@@ -2289,7 +2289,9 @@
 <a name="q555"></a>
 ## Q555. stub이 돌려주는 값
 
-`지금 유효` · 2026-12-24 · 0.1.0 · 위임받아 에이전트가 정함
+`일부 바뀜` · 2026-12-24 · 0.1.0 · 위임받아 에이전트가 정함
+
+> **일부를 바꾼 결정:** [Q717](#q717) 만들 수 있으면 빈 물건, 끝까지 null이면 거부가 아니다
 
 **질문:** 본문을 비운 메서드가 무엇을 돌려줄까?
 
@@ -3418,7 +3420,7 @@
 **관계**
 
 - 참고한 결정: [Q537](#q537), [Q599](#q599)
-- 이 결정을 참고한 것: [Q686](#q686)
+- 이 결정을 참고한 것: [Q686](#q686), [Q717](#q717)
 - 이슈와 PR: [#282](https://github.com/hhko/Proofmark/issues/282), [#226](https://github.com/hhko/Proofmark/issues/226)
 
 [색인으로](README.md)
@@ -4726,5 +4728,34 @@
 - 참고한 결정: [Q684](#q684)
 - 이슈와 PR: [#368](https://github.com/hhko/Proofmark/issues/368), [#366](https://github.com/hhko/Proofmark/issues/366)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q717"></a>
+## Q717. 만들 수 있으면 빈 물건, 끝까지 null이면 거부가 아니다
+
+`지금 유효` · 2027-01-01 · 0.1.0 · 위임받아 에이전트가 정함
+
+**질문:** 틀린 본문이 객체를 돌려줄 때 null 대신 무엇을 줄까?
+
+**결정:** 인터페이스, 추상 클래스, 대리자, 만들 수 있는 패키지와 .NET의 클래스에는 멤버가 모두 그 stub의 답을 내는 빈 물건을 준다. 형식 인자는 부를 때의 형식에 같은 규칙을 쓴다. 끝까지 만들지 못해 null을 준 실행은 떨어져도 거부로 세지 않고, 리포트가 `no-answer`와 형식의 이름을 적는다.
+
+**이유:** 빈 물건을 주자 증명된 약한 property가 38개에서 2개로 줄고, 거부한 맞는 property는 54개에서 83개로 늘었다. 남은 null을 거부로 세지 않으면 맞는 property 4개를 잃고 약한 것 13개를 막는다. 틀린 증명을 막는 쪽을 골랐다.
+
+**배경:** null을 주면 "null이 아니다"만 보는 약한 property가 그 틀린 코드를 거부해 증명됐다. 답의 모양 54가지로 재니 그런 것이 38개였다. 반대로 답의 멤버를 읽는 맞는 property는 단언 전에 예외로 끝나 증명되지 않았다.
+
+**검토한 안**
+
+- **택함:** 빈 물건을 주고, 남은 null은 거부로 세지 않는다
+- **버림:** 남은 null도 거부로 센다
+  - 이유: null이 아닌지만 보는 약한 property 13개가 증명된다
+- **버림:** null을 그대로 준다
+  - 이유: 약한 property 38개가 증명된다
+
+**관계**
+
+- 이 결정이 일부를 바꾼 것: [Q555](#q555)
+- 참고한 결정: [Q537](#q537), [Q627](#q627)
+- 이슈와 PR: [#226](https://github.com/hhko/Proofmark/issues/226), [#281](https://github.com/hhko/Proofmark/issues/281)
 
 [색인으로](README.md)

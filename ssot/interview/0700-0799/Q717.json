@@ -1,0 +1,40 @@
+{
+  "$schema": "../../schemas/interview.schema.json",
+  "id": 717,
+  "date": "2027-01-01",
+  "milestone": "0.1.0",
+  "title": "만들 수 있으면 빈 물건, 끝까지 null이면 거부가 아니다",
+  "question": "틀린 본문이 객체를 돌려줄 때 null 대신 무엇을 줄까?",
+  "decision": "인터페이스, 추상 클래스, 대리자, 만들 수 있는 패키지와 .NET의 클래스에는 멤버가 모두 그 stub의 답을 내는 빈 물건을 준다. 형식 인자는 부를 때의 형식에 같은 규칙을 쓴다. 끝까지 만들지 못해 null을 준 실행은 떨어져도 거부로 세지 않고, 리포트가 `no-answer`와 형식의 이름을 적는다.",
+  "by": "delegated",
+  "topic": "증거와 판정",
+  "amends": [
+    555
+  ],
+  "related": [
+    537,
+    627
+  ],
+  "background": "null을 주면 \"null이 아니다\"만 보는 약한 property가 그 틀린 코드를 거부해 증명됐다. 답의 모양 54가지로 재니 그런 것이 38개였다. 반대로 답의 멤버를 읽는 맞는 property는 단언 전에 예외로 끝나 증명되지 않았다.",
+  "reason": "빈 물건을 주자 증명된 약한 property가 38개에서 2개로 줄고, 거부한 맞는 property는 54개에서 83개로 늘었다. 남은 null을 거부로 세지 않으면 맞는 property 4개를 잃고 약한 것 13개를 막는다. 틀린 증명을 막는 쪽을 골랐다.",
+  "options": [
+    {
+      "text": "빈 물건을 주고, 남은 null은 거부로 세지 않는다",
+      "chosen": true
+    },
+    {
+      "text": "남은 null도 거부로 센다",
+      "chosen": false,
+      "why": "null이 아닌지만 보는 약한 property 13개가 증명된다"
+    },
+    {
+      "text": "null을 그대로 준다",
+      "chosen": false,
+      "why": "약한 property 38개가 증명된다"
+    }
+  ],
+  "issues": [
+    226,
+    281
+  ]
+}
