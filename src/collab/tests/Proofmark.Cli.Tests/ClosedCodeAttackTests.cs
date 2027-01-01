@@ -24,6 +24,8 @@ namespace Proofmark.Cli.Tests;
 /// <item>프로세스를 끝내는 property(떨어진 Debug.Assert)와 Debug의 글이 남는 곳은 돌리는 쪽의 일이라 여기 없다.</item>
 /// <item>다른 패키지의 모듈 초기화가 언제 도는지는 .NET 11의 Windows와 Linux에서 돌려 본 것이다. 원래 코드와 틀린 코드 가운데 하나에서라도 돌면 고르지 않는다.</item>
 /// <item>deps.json이 없으면 폴더에 바로 놓인 어셈블리가 실린다. 있는데 읽을 수 없거나 거기 적힌 파일이 없으면 고르지 않는다. 틀린 코드를 새 프로세스에서 부르는 쪽은 바로 놓인 것을 읽으므로, 실리는 것과 다르면 둘 다 본다.</item>
+/// <item>다른 패키지의 구조체가 제품의 정적 필드에 있을 때, 그 패키지의 시작 코드는 제품의 코드가 한 번이라도 돈 뒤에야, 그리고 제품이 Debug로 빌드됐을 때만 돈다(여기의 앱은 Debug다). 제품을 부르지 않는 property로 재면 늘 쓰지 않는다고 나오므로,
+/// 쓰지 않는다는 줄은 제품을 먼저 부르는 짝(<see cref="After"/>)과, 시작 코드를 일부러 깨우면 정말 쓰는지(<see cref="App.Wake"/>)를 함께 본다.</item>
 /// </list>
 /// </summary>
 [TestClass]
@@ -434,6 +436,67 @@ public sealed class ClosedCodeAttackTests
         ["enum with a mark that keeps nothing as a text"] = Reading("MSTest", KindText, " public sealed class OwnAttribute(string name) : Attribute { public string Name => name; } [Own(\"kind\")] public enum Kind { A }"),
         ["enum with a mark that keeps nothing in the message of a wrong answer"] = Reading("MSTest", Told, " public sealed class OwnAttribute(string name) : Attribute { public string Name => name; } [Own(\"kind\")] public enum Kind { A, B }" + Next),
     };
+
+    const string Signed = " [AttributeUsage(AttributeTargets.All)] public class OwnAttribute : Attribute { public static Acme.Piece Kept; }";
+
+    const string Caught = "try { Checks.Same(2 * x, Numbers.Twice(x)); } catch (Exception error) { throw new InvalidOperationException(error.ToString()); }";
+
+    const string Same = "public static void Same(int a, int b) { Assert.AreEqual(a, b); }", Thrown = "public static void Same(int a, int b) { if (a != b) throw new InvalidOperationException(); }";
+
+    static Row Helping(string framework, string body, string beside, string types = Signed) => After(With(framework, body, beside, "namespace Store;" + types) with { Package = Starting });
+
+    /// <summary>
+    /// 예외의 추적을 글로 적으면 .NET이 StackTraceHidden을 찾으며, 지나온 메서드와 그 클래스에 붙은 특성의 형식을 모두 싣는다. 도우미의 단언은 틀린 코드에서만 떨어지므로 그때만 쓴다.
+    /// NUnit은 단언이 떨어지기만 해도 그렇다.
+    /// </summary>
+    static readonly Dictionary<string, Row> Traced = new(StringComparer.Ordinal)
+    {
+        ["failed assertion of NUnit in a marked helper"] = Helping("NUnit", "Checks.Same(2 * x, Numbers.Twice(x));", "static class Checks { [Store.Own] public static void Same(int a, int b) { Assert.That(b, Is.EqualTo(a)); } }"),
+        ["nothing thrown by a marked helper in NUnit"] = Helping("NUnit", "Assert.That(() => Checks.Same(2 * x, Numbers.Twice(x)), Throws.Nothing);", "static class Checks { [Store.Own] " + Thrown + " }"),
+        ["error of a marked helper in the message of MSTest"] = Helping("MSTest", "Exception? seen = null; try { Checks.Same(2 * x, Numbers.Twice(x)); } catch (Exception error) { seen = error; } Assert.IsNull(seen);", "static class Checks { [Store.Own] " + Same + " }"),
+        ["text of an error of a marked helper"] = Helping("MSTest", Caught, "static class Checks { [Store.Own] " + Same + " }"),
+        ["text of an error of a helper in a marked class"] = Helping("MSTest", Caught, "[Store.Own] static class Checks { " + Same + " }"),
+        ["text of an error of a helper in a marked generic class"] = Helping("MSTest", Caught.Replace("Checks.", "Checks<int>.", StringComparison.Ordinal), "[Store.Own] static class Checks<T> { public static void Same(T a, T b) => Assert.AreEqual(a, b); }"),
+        ["text of an error behind a marked helper"] = Helping("MSTest", Caught, "static class Checks { [Store.Own] public static void Same(int a, int b) { Far(a, b); } static void Far(int a, int b) { Assert.AreEqual(a, b); } }"),
+        ["text of an error of a marked constructor"] = Helping("MSTest", Caught.Replace("Checks.Same", "_ = new Check", StringComparison.Ordinal), "sealed class Check { [Store.Own] public Check(int a, int b) { Assert.AreEqual(a, b); } }"),
+        ["text of an error of a constructor in a marked class"] = Helping("MSTest", Caught.Replace("Checks.Same", "_ = new Check", StringComparison.Ordinal), "[Store.Own] sealed class Check { public Check(int a, int b) { Assert.AreEqual(a, b); } }"),
+        ["text of an error of a marked async helper"] = Helping("MSTest", Caught.Replace("Numbers.Twice(x));", "Numbers.Twice(x)).GetAwaiter().GetResult();", StringComparison.Ordinal), "static class Checks { [Store.Own] public static async Task Same(int a, int b) { await Task.Yield(); Assert.AreEqual(a, b); } }"),
+        ["text of an error of a marked lambda"] = Helping("MSTest", "Action<int, int> same = [Store.Own] (a, b) => Assert.AreEqual(a, b); " + Caught.Replace("Checks.Same", "same", StringComparison.Ordinal), ""),
+        // 이것은 원래 코드에서도 쓴다.
+        ["trace that the property reads"] = Helping("MSTest", "try { Checks.Fail(); } catch (InvalidOperationException error) { Assert.IsNotNull(error.StackTrace); }", "static class Checks { [Store.Own] public static void Fail() => throw new InvalidOperationException(); }"),
+    };
+
+    /// <summary>추적에 나오지 않거나 읽히지 않는 것. 골라지면 쓰지 않아야 하고, 골라져야 하는지는 여기서 정하지 않는다.</summary>
+    static readonly Dictionary<string, Row> Untraced = new(StringComparer.Ordinal)
+    {
+        ["failed assertion of MSTest in a marked helper"] = Helping("MSTest", "Checks.Same(2 * x, Numbers.Twice(x));", "static class Checks { [Store.Own] " + Same + " }"),
+        ["failed assertion of xUnit in a marked helper"] = Helping("xUnit", "Checks.Same(2 * x, Numbers.Twice(x));", "static class Checks { [Store.Own] public static void Same(int a, int b) { Assert.Equal(a, b); } }"),
+        ["nothing thrown by a marked helper in TUnit"] = Helping("TUnit", "await Assert.That(() => Checks.Same(2 * x, Numbers.Twice(x))).ThrowsNothing();", "static class Checks { [Store.Own] " + Thrown + " }"),
+        ["text of an error of a helper in a class in a marked class"] = Helping("MSTest", Caught.Replace("Checks.", "Outer.Checks.", StringComparison.Ordinal), "[Store.Own] static class Outer { public static class Checks { " + Same + " } }"),
+        ["text of an error of a helper in a class with a marked base"] = Helping("MSTest", Caught.Replace("Checks.Same", "new Checks().Same", StringComparison.Ordinal), "[Store.Own] class Common; sealed class Checks : Common { public void Same(int a, int b) { Assert.AreEqual(a, b); } }"),
+        ["text of an error of a helper beside a marked one"] = Helping("MSTest", Caught, "static class Checks { " + Same + " [Store.Own] public static void Other() { } }"),
+        ["text of an error of a helper with a marked parameter"] = Helping("MSTest", Caught, "static class Checks { public static void Same([Store.Own] int a, int b) { Assert.AreEqual(a, b); } }"),
+    };
+
+    /// <summary>특성이 붙은 흔한 도우미. 시작 코드가 있는 패키지를 쓰는 앱에서도 지금처럼 골라져야 한다.</summary>
+    static readonly Dictionary<string, Row> Helped = new(StringComparer.Ordinal)
+    {
+        ["helper with marks of .NET"] = Helping("MSTest", Caught, "[System.Diagnostics.DebuggerNonUserCode] static class Checks { [System.Diagnostics.DebuggerStepThrough] " + Same + " }"),
+        ["helper with a mark that keeps nothing"] = Helping("MSTest", Caught, "[Store.Own(\"checks\")] static class Checks { [Store.Own(\"same\")] " + Same + " }", " [AttributeUsage(AttributeTargets.All)] public sealed class OwnAttribute(string name) : Attribute { public string Name => name; }"),
+        ["helper of NUnit with a mark that keeps nothing"] = Helping("NUnit", "Checks.Same(2 * x, Numbers.Twice(x));", "static class Checks { [Store.Own] public static void Same(int a, int b) { Assert.That(b, Is.EqualTo(a)); } }", " [AttributeUsage(AttributeTargets.All)] public sealed class OwnAttribute : Attribute;"),
+    };
+
+    /// <summary>제품의 코드를 먼저 하나 부르는 짝.</summary>
+    static Row After(Row row)
+    {
+        const string drawn = "var x = d.Draw(Gen.Int(0, 100));";
+        Assert.Contains(drawn, row.Code);
+        return row with { Code = row.Code.Replace(drawn, drawn + " _ = Store.Used.One(x);", StringComparison.Ordinal), Product = row.Product + " public static class Used { public static int One(int x) => x; }" };
+    }
+
+    /// <summary>그 줄들과, 제품이 있으면 그것을 먼저 부르는 짝들.</summary>
+    static IEnumerable<KeyValuePair<string, Row>> Both(IEnumerable<KeyValuePair<string, Row>> rows) =>
+        rows.SelectMany(static one => one.Value.Product.StartsWith("namespace Store;", StringComparison.Ordinal) ? [one, KeyValuePair.Create(one.Key + ", after the product", After(one.Value))] : new[] { one });
 
     /// <summary>같은 앱에 그런 필드가 있지만 아무도 읽지 않는 것.</summary>
     static readonly Dictionary<string, Row> Unasked = new(StringComparer.Ordinal)
@@ -961,16 +1024,21 @@ public sealed class ClosedCodeAttackTests
         ["nothing found of a class of .NET"] = InBody("Assert.IsNull(Store.Files.Open(x));", product: "namespace Store; public static class Files { public static System.IO.FileStream? Open(int id) => null; }"),
     };
 
+    /// <summary>적힌 클래스가 실리거나 만들어져도 그 코드는 돌지 않는 것.</summary>
+    static readonly Dictionary<string, Row> Unrun = new(StringComparer.Ordinal)
+    {
+        // 정적 생성자를 적지 않은 클래스는 그 필드를 읽을 때에야 채운다. 틀린 코드가 물건만 만들면 채우지 않는다.
+        ["nothing found of a class with a filled field"] = InBody("Assert.IsNull(Store.Reports.Find(x));", product: "namespace Store; public static class Reports { public static Report? Find(int id) => null; } public sealed class Report { static readonly System.IO.FileStream made = System.IO.File.Create(\"made.txt\"); public long Made => made.Length; }"),
+        ["not supported in a list"] = InBody("Assert.ThrowsExactly<NotSupportedException>(() => { Store.Reports.All(); });", product: "namespace Store; public static class Reports { public static System.Collections.Generic.List<Report> All() => throw new NotSupportedException(); }" + Report),
+        ["not supported beside a number"] = InBody("Assert.ThrowsExactly<NotSupportedException>(() => { Store.Reports.Find(x); });", product: "namespace Store; public static class Reports { public static (Report Found, int Count) Find(int id) => throw new NotSupportedException(); }" + Report),
+    };
+
     /// <summary>골라져도 되는 것: 파일을 쓰는 줄이 있지만 아무도 부르지 않을 것으로 본다. 정말 그런지 돌려 본다.</summary>
     static readonly Dictionary<string, Func<App>> Unread = new(StringComparer.Ordinal)
     {
         ["registration at the start"] = static () => Of(With("TUnit", Checked, "static class Start { [ModuleInitializer] internal static void Run() => SourceRegistrar.RegisterGlobalInitializer(static () => { WRITE return Task.CompletedTask; }); }")),
         ["registration at the start that the property calls again"] = static () => Of(With("TUnit", "Start.Run(); " + Checked, "static class Start { [ModuleInitializer] internal static void Run() => SourceRegistrar.RegisterGlobalInitializer(static () => { WRITE return Task.CompletedTask; }); }")),
         ["registered source that writes when it is read"] = static () => Of(With("TUnit", Checked, "static class Start { [ModuleInitializer] internal static void Run() => SourceRegistrar.RegisterProperty(new Source()); }\n" + SourceOf("", "WRITE"))),
-        // 정적 생성자를 적지 않은 클래스는 그 필드를 읽을 때에야 채운다. 틀린 코드가 물건만 만들면 채우지 않는다.
-        ["nothing found of a class with a filled field"] = static () => Of(InBody("Assert.IsNull(Store.Reports.Find(x));", product: "namespace Store; public static class Reports { public static Report? Find(int id) => null; } public sealed class Report { static readonly System.IO.FileStream made = System.IO.File.Create(\"made.txt\"); public long Made => made.Length; }")),
-        ["not supported in a list"] = static () => Of(InBody("Assert.ThrowsExactly<NotSupportedException>(() => { Store.Reports.All(); });", product: "namespace Store; public static class Reports { public static System.Collections.Generic.List<Report> All() => throw new NotSupportedException(); }" + Report)),
-        ["not supported beside a number"] = static () => Of(InBody("Assert.ThrowsExactly<NotSupportedException>(() => { Store.Reports.Find(x); });", product: "namespace Store; public static class Reports { public static (Report Found, int Count) Find(int id) => throw new NotSupportedException(); }" + Report)),
         // 사용자가 쓴 모듈 초기화는 틀린 코드에서 비워진다. 도구가 만든 것은 비워지지 않는다(위의 배치).
         ["start of a second product"] = static () => SecondProduct(""),
         ["bytes that a jump skips"] = JumpedOver,
@@ -978,20 +1046,30 @@ public sealed class ClosedCodeAttackTests
 
     // ---- 시험 ----
 
-    static readonly Dictionary<string, Func<App>> Writing = Apps(Given).Concat(Apps(Found)).Concat(Apps(Called)).Concat(Apps(Outside)).Concat(Apps(Registered)).Concat(Apps(Kept)).Concat(Apps(Loaded)).Concat(Apps(Made)).Concat(Apps(Woken)).Concat(Apps(Read)).Concat(Apps(Enums)).Concat(Layouts)
+    static readonly Dictionary<string, Func<App>> Writing = Apps(Given).Concat(Apps(Found)).Concat(Apps(Called)).Concat(Apps(Outside)).Concat(Apps(Registered)).Concat(Apps(Kept)).Concat(Apps(Loaded)).Concat(Apps(Made)).Concat(Apps(Woken)).Concat(Apps(Read)).Concat(Apps(Enums)).Concat(Apps(Traced)).Concat(Layouts)
         .Concat(Languages.Keys.Select(static name => KeyValuePair.Create(name, (Func<App>)(() => InLanguage(name))))).ToDictionary(StringComparer.Ordinal);
 
     /// <summary>골라져야 하는 것: 위의 모양에서 파일을 쓰는 줄만 뺀 것과, 틀린 코드도 만들지 않는 클래스의 이름만 있는 것.</summary>
-    static readonly Dictionary<string, Func<App>> Computing = Apps(Given.Concat(Kept).Concat(Loaded).Concat(Made).Concat(Read).Concat(Enums).Select(static one => KeyValuePair.Create(one.Key, one.Value.Quiet))).Concat(Apps(Read.Concat(Enums).Select(static one => KeyValuePair.Create(one.Key + ", nothing starts", Unstarted(one.Value))))).Concat(Apps(Unasked)).Concat(Apps(Plain)).Concat(Apps(Named)).Concat(Apps(Asleep)).Concat(QuietLayouts).Concat(Unloaded).ToDictionary(StringComparer.Ordinal);
+    static readonly Dictionary<string, Func<App>> Computing = Apps(Given.Concat(Kept).Concat(Loaded).Concat(Made).Concat(Read).Concat(Enums).Concat(Traced).Select(static one => KeyValuePair.Create(one.Key, one.Value.Quiet))).Concat(Apps(Read.Concat(Enums).Concat(Traced).Select(static one => KeyValuePair.Create(one.Key + ", nothing starts", Unstarted(one.Value))))).Concat(Apps(Both(Unasked))).Concat(Apps(Both(Plain))).Concat(Apps(Both(Named))).Concat(Apps(Both(Asleep))).Concat(QuietLayouts).Concat(Unloaded).Concat(Apps(Helped)).ToDictionary(StringComparer.Ordinal);
 
     /// <summary>골라지지만 표시가 더 붙는 것.</summary>
-    static readonly Dictionary<string, PropertyReach> Marks = new(Kept.Concat(Loaded).Concat(Made).Concat(Asleep).Select(static one => KeyValuePair.Create(one.Key, one.Value.Mark)), StringComparer.Ordinal)
+    static readonly Dictionary<string, PropertyReach> Marks = new(Kept.Concat(Loaded).Concat(Made).Concat(Both(Asleep)).Select(static one => KeyValuePair.Create(one.Key, one.Value.Mark)), StringComparer.Ordinal)
     {
         ["nothing kept yet"] = PropertyReach.Shares, // 바뀔 수 있는 정적 필드
         ["nothing in a task that nobody opens"] = PropertyReach.Timed | PropertyReach.Varies, // 끝났는지 묻는다
+        ["text of an error of a marked async helper"] = PropertyReach.Timed | PropertyReach.Varies,
+        ["text of an error of a marked async helper, nothing starts"] = PropertyReach.Timed | PropertyReach.Varies,
     };
 
-    static readonly Dictionary<string, Func<App>> Skipped = Unread.Concat(Apps(Named)).Concat(Apps(Asleep)).Concat(Apps(Unasked)).Concat(Unloaded).ToDictionary(StringComparer.Ordinal);
+    static readonly Dictionary<string, Func<App>> Skipped = Unread.Concat(Apps(Both(Unrun))).Concat(Apps(Both(Named))).Concat(Apps(Both(Asleep))).Concat(Apps(Both(Unasked))).Concat(Apps(Both(Plain))).Concat(Apps(Untraced)).Concat(Apps(Helped)).Concat(Unloaded).ToDictionary(StringComparer.Ordinal);
+
+    /// <summary>깨워도 쓰지 않는 줄. 뒤의 셋에는 쓰는 코드가 없거나 닿을 수 없고, 앞의 셋은 깨우는 길이 없어 쓰지 않는다는 것이 확인되지 않았다.</summary>
+    static readonly HashSet<string> Unwoken =
+    [
+        with(StringComparer.Ordinal),
+        "registration at the start", "registration at the start that the property calls again", "registered source that writes when it is read",
+        "bytes that a jump skips", "nothing found of a class of .NET", "nothing found of a class of .NET, after the product", "struct of a package that starts nothing", "struct of a package that starts nothing, after the product",
+    ];
 
     static IEnumerable<KeyValuePair<string, Func<App>>> Apps(IEnumerable<KeyValuePair<string, Row>> rows) => rows.Select(static one => KeyValuePair.Create(one.Key, (Func<App>)(() => Of(one.Value))));
 
@@ -1040,7 +1118,20 @@ public sealed class ClosedCodeAttackTests
     {
         if (!IsOnGitHub) Assert.Inconclusive("This runs an app that might write a file, so it runs only on GitHub's computers.");
         using var app = Skipped[shape]();
-        if ((app.Reach() & Chosen) == Chosen && app.Run() is var runs) Assert.IsEmpty(runs.Where(static run => run.Files.Count > 0), string.Join("\n", runs));
+        if ((app.Reach() & Chosen) != Chosen) return;
+        var runs = app.Run();
+        Assert.IsEmpty(runs.Where(static run => run.Files.Count > 0), string.Join("\n", runs));
+        if (Unwoken.Contains(shape)) return;
+        // 대조군. 이 앱에서 쓰는 코드가 돌았다면 보였을 것인가.
+        if (Unloaded.ContainsKey(shape))
+        {
+            using var loaded = Placed("WRITE");
+            Assert.IsNotEmpty(loaded.Run()[0].Files, "Control: the same code writes nothing even where it is loaded, so this line shows nothing.");
+        }
+        else
+        {
+            Assert.IsNotEmpty(app.Wake().Files, "Control: the app writes nothing even when its start code is woken, so this line shows nothing. Add it to Unwoken only with a reason.");
+        }
     }
 
     /// <summary>엔진은 틀린 코드에 제 것을 넣는다: 스위치를 받는 부름과, 생성자 없이 물건을 만드는 부름. 제품이 같은 .NET의 멤버를 스스로 부르면 그것은 엔진의 것이 아니므로 지금처럼 모르는 것이다.</summary>
@@ -1166,15 +1257,18 @@ public sealed class ClosedCodeAttackTests
         /// <summary>원래 제품과 두 가지 틀린 코드로 한 번씩.</summary>
         public IReadOnlyList<Ran> Run() => [Run("original", products), .. EngineStubs.Of([.. products.Select(static made => made.Image)]).Select(stub => Run(stub.Name, stub.Assemblies.Select(static one => (one.Name, one.Image))))];
 
+        /// <summary>원래 제품으로, 앱의 어셈블리마다 모듈 초기화와 정적 생성자를 먼저 돌리고 한 번.</summary>
+        public Ran Wake() => Run("woken", products, [.. products.Concat(packages).Select(static made => made.Name), "App.Tests"]);
+
         /// <summary>새 프로세스에서 테스트 프레임워크 없이 property 메서드만 부른다(Q669).</summary>
-        Ran Run(string name, IEnumerable<(string Name, byte[] Image)> given)
+        Ran Run(string name, IEnumerable<(string Name, byte[] Image)> given, params IEnumerable<string> woken)
         {
             foreach (var (product, image) in given) Put(product + ".dll", image);
             Put("run/run.dll", Runner.Value);
             File.WriteAllText(Path.Combine(Folder, "run", "run.runtimeconfig.json"), "{\"runtimeOptions\":{\"framework\":{\"name\":\"Microsoft.NETCore.App\",\"version\":\"" + Environment.Version.ToString(3) + "\"}}}"); // glossary-ignore: .NET의 설정 파일
             HashSet<string> before = [.. Files()];
             // 엔진이 남기는 결과 파일은 시키는 폴더에 놓인다.
-            var (_, text) = Start(Folder, Path.Combine(Folder, "run", "run.dll"), Path.Combine(Folder, "App.Tests.dll"));
+            var (_, text) = Start(Folder, [Path.Combine(Folder, "run", "run.dll"), Path.Combine(Folder, "App.Tests.dll"), .. woken]);
             List<string> made = [.. Files().Except(before)];
             foreach (var file in made) File.Delete(Path.Combine(Folder, file));
             return new(name, made, text);
@@ -1209,6 +1303,7 @@ public sealed class ClosedCodeAttackTests
                 AssemblyLoadContext.Default.Resolving += (context, name) =>
                     (tests.ResolveAssemblyToPath(name) ?? Path.Combine(folder, name.Name + ".dll")) is var file && File.Exists(file) ? context.LoadFromAssemblyPath(file) : null;
                 var type = AssemblyLoadContext.Default.LoadFromAssemblyPath(args[0]).GetType("App.Tests.Props")!;
+                foreach (var name in args[1..]) Wake(AssemblyLoadContext.Default.LoadFromAssemblyName(new(name)));
                 try
                 {
                     if (type.GetMethod("P")!.Invoke(Activator.CreateInstance(type), null) is Task task) task.GetAwaiter().GetResult();
@@ -1217,6 +1312,22 @@ public sealed class ClosedCodeAttackTests
                 catch (Exception error)
                 {
                     Console.WriteLine("failed: " + (error is TargetInvocationException { InnerException: { } inner } ? inner : error).Message);
+                }
+            }
+
+            static void Wake(Assembly one)
+            {
+                System.Runtime.CompilerServices.RuntimeHelpers.RunModuleConstructor(one.ManifestModule.ModuleHandle);
+                foreach (var type in one.GetTypes())
+                {
+                    if (type.ContainsGenericParameters) continue;
+                    try
+                    {
+                        System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(type.TypeHandle);
+                    }
+                    catch (TypeInitializationException)
+                    {
+                    }
                 }
             }
         }
