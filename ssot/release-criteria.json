@@ -1336,42 +1336,42 @@
       ]
     },
     {
-      "id": "flow.file-verdict",
+      "id": "flow.verdict-memory",
       "category": "flow",
       "promise": null,
-      "milestone": "0.1.1",
-      "question": "파일과 DB를 쓰는 요구사항도 사용자의 것을 바꾸지 않고 증명되는가?",
-      "definition": "파일과 SQLite, PostgreSQL을 쓰는 맞는 property는 '증명됨', 약한 property는 '증명 아님'이다. 틀린 코드를 돌리는 동안 사용자의 파일과 DB가 바뀌지 않는다",
+      "milestone": "0.1.4",
+      "question": "여러 프로젝트를 함께 켜도 메모리를 지금 명령보다 더 쓰지 않는가?",
+      "definition": "두 묶음을 저마다 함께 돌린다: property 100, 500, 1,000, 2,000개인 앱 넷, property 500개인 앱의 사본 넷. 명령이 띄운 프로그램의 메모리를 여러 프로그램이 나눠 쓰는 몫은 겹치지 않게 더해, 돌 때 가장 클 때와 끝나고 60초 쉰 뒤를 잰다. 앱 하나만 돌릴 때도 크기마다 잰다. verdict-speed의 시간과 같은 실행에서 잰다",
       "definitionVersion": 1,
-      "instrument": "src/engine/tests/verdict",
-      "baseline": null,
+      "instrument": "src/collab/benchmarks/speed",
+      "baseline": "같은 앱을 같은 때에 돌린, 새 판정을 켜기 전의 main(c63243a)",
       "subjectRequired": false,
-      "rule": "absolute",
-      "threshold": "모든 사례에서 판정이 정의와 같고, 바뀐 것이 0개다",
+      "rule": "relative",
+      "threshold": "모든 묶음과 앱에서, 돌 때와 쉰 뒤 모두 memory <= baseline",
       "status": "evidenced",
       "sources": [
-        "roadmap.json 0.1.1 목표"
+        "roadmap.json 0.1.4 목표"
       ],
       "reviewWhen": null,
       "cadence": "on_commit",
       "history": [
         {
-          "date": "2026-12-30",
+          "date": "2026-12-31",
           "field": "status",
           "from": "",
           "to": "evidenced",
-          "reason": "걸어 다니는 골격을 테스트의 종류로 나눴다(Q663)"
+          "reason": "메인테이너가 기능, 성능, 메모리를 모두 채우고(Q697) 여러 프로젝트를 함께 쓰는 때로 재기로 했다(Q702)"
         }
       ]
     },
     {
-      "id": "flow.server-verdict",
+      "id": "flow.file-verdict",
       "category": "flow",
       "promise": null,
       "milestone": "0.1.2",
-      "question": "서버와 웹 앱을 쓰는 요구사항도 바깥에 닿지 않고 증명되는가?",
-      "definition": "테스트 안에서 띄운 서버와 ASP.NET 앱을 쓰는 맞는 property는 '증명됨', 약한 property는 '증명 아님'이다. 틀린 코드를 돌리는 동안 허락하지 않은 서버에 닿지 않는다",
-      "definitionVersion": 1,
+      "question": "파일과 DB를 쓰는 요구사항도 사용자의 것을 바꾸지 않고 증명되는가?",
+      "definition": "파일과 SQLite, PostgreSQL을 쓰는 맞는 property는 '증명됨', 약한 property는 '증명 아님'이다. 틀린 코드를 돌리는 동안 사용자의 파일과 DB가 바뀌지 않는다",
+      "definitionVersion": 2,
       "instrument": "src/engine/tests/verdict",
       "baseline": null,
       "subjectRequired": false,
@@ -1390,6 +1390,85 @@
           "from": "",
           "to": "evidenced",
           "reason": "걸어 다니는 골격을 테스트의 종류로 나눴다(Q663)"
+        },
+        {
+          "date": "2027-01-01",
+          "field": "milestone",
+          "from": "0.1.1",
+          "to": "0.1.2",
+          "reason": "흔한 테스트를 파일과 DB보다 먼저 내기로 해 번호를 바꿨다(Q709). 재는 뜻은 그대로다"
+        }
+      ]
+    },
+    {
+      "id": "flow.server-verdict",
+      "category": "flow",
+      "promise": null,
+      "milestone": "0.1.3",
+      "question": "서버와 웹 앱을 쓰는 요구사항도 바깥에 닿지 않고 증명되는가?",
+      "definition": "테스트 안에서 띄운 서버와 ASP.NET 앱을 쓰는 맞는 property는 '증명됨', 약한 property는 '증명 아님'이다. 틀린 코드를 돌리는 동안 허락하지 않은 서버에 닿지 않는다",
+      "definitionVersion": 2,
+      "instrument": "src/engine/tests/verdict",
+      "baseline": null,
+      "subjectRequired": false,
+      "rule": "absolute",
+      "threshold": "모든 사례에서 판정이 정의와 같고, 바뀐 것이 0개다",
+      "status": "evidenced",
+      "sources": [
+        "roadmap.json 0.1.3 목표"
+      ],
+      "reviewWhen": null,
+      "cadence": "on_commit",
+      "history": [
+        {
+          "date": "2026-12-30",
+          "field": "status",
+          "from": "",
+          "to": "evidenced",
+          "reason": "걸어 다니는 골격을 테스트의 종류로 나눴다(Q663)"
+        },
+        {
+          "date": "2027-01-01",
+          "field": "milestone",
+          "from": "0.1.2",
+          "to": "0.1.3",
+          "reason": "흔한 테스트를 파일과 DB보다 먼저 내기로 해 번호를 바꿨다(Q709). 재는 뜻은 그대로다"
+        }
+      ]
+    },
+    {
+      "id": "flow.setup-verdict",
+      "category": "flow",
+      "promise": null,
+      "milestone": "0.1.1",
+      "question": "준비 코드와 흔한 테스트 도구를 쓰는 요구사항도 증명되는가?",
+      "definition": "준비와 정리 코드, 인자, 가짜 객체, 단언 패키지를 쓰는 맞는 property는 '증명됨', 약한 property는 '증명 아님'이다. 틀린 코드에서 준비가 깨져 난 실패는 거부로 세지 않는다. 다루지 않는 모양은 까닭과 함께 '증명 아님'으로 둔다",
+      "definitionVersion": 2,
+      "instrument": "src/engine/tests/verdict",
+      "baseline": null,
+      "subjectRequired": false,
+      "rule": "absolute",
+      "threshold": "모든 사례에서 판정이 정의와 같다",
+      "status": "evidenced",
+      "sources": [
+        "roadmap.json 0.1.1 목표"
+      ],
+      "reviewWhen": null,
+      "cadence": "on_commit",
+      "history": [
+        {
+          "date": "2026-12-31",
+          "field": "status",
+          "from": "",
+          "to": "evidenced",
+          "reason": "공개 저장소의 시험을 세어, 흔한데 고르지 않는 모양을 한 마일스톤으로 묶었다(Q704)"
+        },
+        {
+          "date": "2027-01-01",
+          "field": "milestone",
+          "from": "0.1.3",
+          "to": "0.1.1",
+          "reason": "흔한 테스트를 파일과 DB보다 먼저 내기로 해 번호를 바꿨다(Q709). 재는 뜻은 그대로다"
         }
       ]
     },

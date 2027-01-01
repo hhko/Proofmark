@@ -912,8 +912,9 @@
 
 **관계**
 
-- 이 결정을 참고한 것: [Q554](evidence.md#q554)
+- 이 결정을 참고한 것: [Q554](evidence.md#q554), [Q696](measurement.md#q696), [Q700](measurement.md#q700)
 - 이슈와 PR: [#202](https://github.com/hhko/Proofmark/issues/202), [#163](https://github.com/hhko/Proofmark/issues/163)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
 [색인으로](README.md)
 
