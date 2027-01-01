@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 증거와 판정
 
-결정 174개입니다. [색인으로](README.md)
+결정 176개입니다. [색인으로](README.md)
 
 <a name="q8"></a>
 ## Q8. 요구사항은 EARS 문장과 이름 기반 ID
@@ -1878,7 +1878,7 @@
 
 **관계**
 
-- 이 결정을 참고한 것: [Q544](#q544), [Q545](#q545), [Q555](#q555), [Q568](#q568), [Q599](#q599), [Q627](#q627), [Q684](#q684), [Q686](#q686), [Q687](#q687), [Q688](#q688), [Q689](#q689), [Q690](#q690), [Q717](#q717)
+- 이 결정을 참고한 것: [Q544](#q544), [Q545](#q545), [Q555](#q555), [Q568](#q568), [Q599](#q599), [Q627](#q627), [Q684](#q684), [Q686](#q686), [Q687](#q687), [Q688](#q688), [Q689](#q689), [Q690](#q690), [Q717](#q717), [Q723](#q723)
 - 이슈와 PR: [#226](https://github.com/hhko/Proofmark/issues/226)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/src/FreshRuns.cs`](../../src/collab/src/FreshRuns.cs), [`src/collab/src/Rejection.cs`](../../src/collab/src/Rejection.cs), [`src/collab/src/Report.cs`](../../src/collab/src/Report.cs), [`src/collab/tests/Proofmark.Cli.Tests/FreshRunVerdictTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/FreshRunVerdictTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/RejectionTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/RejectionTests.cs), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
@@ -4728,6 +4728,7 @@
 
 - 이 결정이 일부를 바꾼 것: [Q686](#q686), [Q706](#q706)
 - 참고한 결정: [Q684](#q684)
+- 이 결정을 참고한 것: [Q720](#q720)
 - 이슈와 PR: [#368](https://github.com/hhko/Proofmark/issues/368), [#366](https://github.com/hhko/Proofmark/issues/366)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
@@ -4758,7 +4759,64 @@
 
 - 이 결정이 일부를 바꾼 것: [Q555](#q555)
 - 참고한 결정: [Q537](#q537), [Q627](#q627)
+- 이 결정을 참고한 것: [Q723](#q723)
 - 이슈와 PR: [#226](https://github.com/hhko/Proofmark/issues/226), [#281](https://github.com/hhko/Proofmark/issues/281)
 - 인용한 파일: [`src/collab/src/FreshRuns.cs`](../../src/collab/src/FreshRuns.cs), [`src/collab/src/WrongCode.cs`](../../src/collab/src/WrongCode.cs)
+
+[색인으로](README.md)
+
+<a name="q720"></a>
+## Q720. 제품의 객체를 만들지 않는 대가를 v0.1.0에서 받아들인다
+
+`지금 유효` · 2027-01-01 · 0.1.0 · 위임받아 에이전트가 정함
+
+**질문:** 엉뚱한 답이 제품의 객체를 만들지 않아([Q714](#q714)) 맞는 property 일부가 증명되지 않는다. v0.1.0에서 받아들일까?
+
+**결정:** 받아들이고 README와 출시 노트에 적는다. 밖에서 부를 수 있는 생성자로 객체를 만드는 안은 v0.1.1에서 한다.
+
+**이유:** 생성자로 만드는 시제품은 맞는 property 83개 가운데 거부한 것을 67개에서 77개로 늘렸지만, 공격해 보지 않았다. 까닭과 함께 증명을 잃는 것은 지금 고칠 문제가 아니고, 틀린 증명은 지금 고칠 문제다.
+
+**배경:** 오픈 소스의 계산만 하는 시험 2,048개 가운데 제품의 객체나 상태를 단언하는 것은 25.4%이고, 이 규칙으로 증명을 잃을 수 있는 것은 2.9%다. 예로 쓴 시험을 센 것이라 property에서는 더 클 수 있다.
+
+**검토한 안**
+
+- **택함:** 받아들이고 두 글에 적는다
+- **버림:** 생성자로 만드는 안을 v0.1.0에 넣는다
+  - 이유: 공격하지 않은 코드 235줄이 더 들어온다
+
+**관계**
+
+- 참고한 결정: [Q665](repository.md#q665), [Q714](#q714)
+- 이슈와 PR: [#368](https://github.com/hhko/Proofmark/issues/368), [#409](https://github.com/hhko/Proofmark/issues/409)
+
+[색인으로](README.md)
+
+<a name="q723"></a>
+## Q723. 거부를 증거로 세는 규칙을 모양마다 고치지 않고 다시 정한다
+
+`지금 유효` · 2027-01-01 · 0.1.0 · 메인테이너가 정함
+
+**질문:** 틀린 증명을 찾을 때마다 하나씩 막으면 새 모양이 끝없이 나온다. 어떻게 할까?
+
+**결정:** 모양을 하나씩 막는 일을 멈추고, 실제 코드가 낼 수 있는 틀린 답을 거부했을 때만 증거로 세는 규칙을 찾는다. 모아 둔 사례에서 틀린 증명이 0이고, 지금 증명되는 맞는 테스트를 하나도 잃지 않아야 바꾼다. 결과를 보고 이 기준을 낮추지 않는다.
+
+**이유:** 모르는 모양이 "증명됨"이 아니라 "증명 못 함"으로 틀리면 공격에 끝이 생긴다. 맞는 테스트까지 잃으면 그것도 회피다. 규칙은 아직 가설이고, 사례에 대 본 표를 보인 뒤 정한다.
+
+**배경:** 지금은 틀린 코드에서 단언이 떨어지면 일단 증거로 세고, 잘못된 경우를 찾을 때마다 뺀다. #412, #414, #418은 모두 실제 코드가 낼 수 없는 답을 거부한 것까지 센 일이다.
+
+**검토한 안**
+
+- **택함:** 인정하는 답만 세는 규칙을 찾고, 맞는 것을 잃지 않을 때 바꾼다
+- **버림:** 흔한 모양만 막고 드문 것은 한계로 적는다
+  - 이유: 사용자는 "증명됨"을 믿고 코드를 읽지 않는다. 에이전트는 드문 모양도 만든다
+- **버림:** 약점을 남긴 시험판을 먼저 낸다
+  - 이유: 틀린 증명이 그대로 남는다
+- **버림:** 모양을 찾을 때마다 막는다
+  - 이유: 끝이 없다
+
+**관계**
+
+- 참고한 결정: [Q500](repository.md#q500), [Q537](#q537), [Q665](repository.md#q665), [Q717](#q717)
+- 이슈와 PR: [#226](https://github.com/hhko/Proofmark/issues/226), [#412](https://github.com/hhko/Proofmark/issues/412), [#414](https://github.com/hhko/Proofmark/issues/414), [#418](https://github.com/hhko/Proofmark/issues/418)
 
 [색인으로](README.md)
