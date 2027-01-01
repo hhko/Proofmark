@@ -1088,6 +1088,7 @@
 **관계**
 
 - 참고한 결정: [Q705](evidence.md#q705), [Q707](evidence.md#q707), [Q712](#q712)
+- 이 결정을 참고한 것: [Q716](repository.md#q716)
 - 이슈와 PR: [#400](https://github.com/hhko/Proofmark/issues/400)
 - 인용한 파일: [`docs/research/release-criteria-review.md`](../../docs/research/release-criteria-review.md), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
