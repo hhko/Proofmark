@@ -5,7 +5,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http;
 using System.Net.Mail;
-using System.Reflection;
+using System.Reflection.Metadata;
 using System.Security.Claims;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -17,6 +17,7 @@ namespace Proofmark.Cli;
 /// 틀린 코드가 .NET의 클래스를 돌려줄 때 낼 빈 물건(<see cref="EngineStubs"/>). 고친 제품이 부르므로 공개 형식이다. 사용자가 부르는 것이 아니다.
 /// <para>
 /// null을 주면 답의 멤버를 읽는 맞는 property가 단언에 닿기 전에 예외로 끝나 증명을 잃는다(Q555: null은 인터페이스와 추상 형식뿐이다). 생성자를 돌리지 않고 만든 것도 멤버를 읽는 순간 예외이므로, .NET의 공개된 길로만 만든다.
+/// 생성자가 소켓이나 뮤텍스처럼 운영체제의 것을 여는 형식도 있다. 그래서 고른 코드에 그 생성자를 허락한 형식과 아래에 적은 형식만 만들고(<see cref="IsKnown"/>), 나머지는 null이다.
 /// 바꿀 수 있는 것은 부를 때마다 새것을 준다: 받은 쪽이 바꿔도 다음 답은 비어 있다.
 /// </para>
 /// </summary>
@@ -38,6 +39,7 @@ public static class BlankObjects
         ["System.IO.StringReader"] = static () => new StringReader(""),
         ["System.Net.IPAddress"] = static () => new IPAddress(0L),
         ["System.Net.IPEndPoint"] = static () => new IPEndPoint(0L, 0),
+        ["System.Net.Http.HttpRequestMessage"] = static () => new HttpRequestMessage(),
         ["System.Net.Http.HttpMethod"] = static () => new HttpMethod("BLANK"),
         ["System.Net.Mail.MailAddress"] = static () => new MailAddress("blank@blank.invalid"),
         ["System.Security.Claims.Claim"] = static () => new Claim("", ""),
@@ -55,6 +57,11 @@ public static class BlankObjects
         ["System.Xml.Linq.XComment"] = static () => new XComment(""),
         ["System.Xml.Linq.XDeclaration"] = static () => new XDeclaration(null, null, null),
     };
+
+    /// <summary>
+    /// 이 .NET의 형식을 만들어도 되는가. 고른 property의 원래 코드도 표(<see cref="Closed"/>)에 있는 생성자만 부르므로, 표에 없는 형식을 돌려주는 메서드는 대개 고르지 않는 것이거나 null만 낸다. 다른 형식 안에 든 것은 만들지 않는다.
+    /// </summary>
+    internal static bool IsKnown(MetadataReader reader, TypeReferenceHandle type) => Closed.CanMake(reader, type) || Known.ContainsKey(EngineStubs.Unscoped(EngineStubs.NameOf(reader, type)));
 
     /// <summary>빈 물건 하나. 만드는 길을 모르거나 만들다 예외가 나면 null이다. 추상 형식과 대리자도 그렇다.</summary>
     [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "The original code never made this object, so a failure to make one must not look like its answer.")]
@@ -75,46 +82,35 @@ public static class BlankObjects
 
     // ---- 받은 물건이 빈 것인가 ----
 
-    /// <summary>형식마다 견줄 빈 물건 둘. 아무에게도 주지 않으므로 늘 비어 있다. 둘 사이에서도 다른 필드(만든 차례나 시각)는 견주지 않는다.</summary>
-    static readonly ConcurrentDictionary<Type, (object First, object Second)?> pairs = [];
+    /// <summary>형식마다 견줄 빈 물건. 아무에게도 주지 않으므로 늘 비어 있다.</summary>
+    static readonly ConcurrentDictionary<Type, object?> blanks = [];
 
     /// <summary>
-    /// 원래 코드가 준 <paramref name="value"/>가 답의 형식이 <paramref name="declared"/>일 때 <see cref="Of"/>가 내는 것과 같은가. 필드로 견주고, 물건의 메서드는 부르지 않는다. 형식이 다르면(object나 기반 클래스로 돌려주는 것) stub의 답과 다르므로 거짓이다. 필드가 없는 형식은 다른 답을 낼 수 없으므로 빈 것이라고 하지 않는다.
+    /// 답의 형식이 <paramref name="declared"/>일 때 <see cref="Of"/>가 내는 것과, 원래 코드가 준 <paramref name="value"/>가 같은가. 그 형식의 답에 stub이 이것을 쓰는지는 부르는 쪽이 안다(<see cref="Answers.Object"/>). 필드로 견주고, 물건의 메서드는 부르지 않는다.
+    /// 만들 때마다 달라지는 것(무작위 열쇠)은 빈 것이라고 하지 않는다. 필드가 없는 형식도 다른 답을 낼 수 없으므로 그렇다.
     /// </summary>
-    internal static bool IsBlank(object value, Type declared)
-    {
-        // 제네릭 클래스와 다른 형식 안에 든 클래스에는 stub이 이것을 쓰지 않는다.
-        if (declared.IsValueType || declared.IsGenericType || declared.IsNested || Answers.FieldsOf(value.GetType()).Length == 0) return false;
-        return pairs.GetOrAdd(declared, static type => IsOfFramework(type) && PairOf(type) is { } made ? made : null) is var (first, second) && IsSame(value, first, second, [with(ReferenceEqualityComparer.Instance)]);
-    }
-
     [UnconditionalSuppressMessage("Trimming", "IL2067", Justification = Answers.NotTrimmed)]
-    static (object, object)? PairOf(Type type) => Make(type) is { } made ? (made, Make(type)!) : null;
+    internal static bool IsBlank(object value, Type declared) =>
+        Answers.FieldsOf(value.GetType()).Length > 0 && blanks.GetOrAdd(declared, static type => Make(type)) is { } blank && IsSame(value, blank, [with(ReferenceEqualityComparer.Instance)]);
 
-    /// <summary><see cref="EngineStubs"/>가 빈 물건을 줄 형식을 가리는 것과 같은 목록이다.</summary>
-    static bool IsOfFramework(Type type) => Definitions.Frameworks.Value.Contains(type.Assembly.GetName().Name ?? "");
-
-    /// <summary>빈 물건 <paramref name="first"/>에 있는 만큼만 따라가므로, 받은 물건이 아무리 커도 오래 걸리지 않는다.</summary>
-    static bool IsSame(object? value, object? first, object? second, Dictionary<object, object> met)
+    /// <summary>빈 물건에 있는 만큼만 따라가므로, 받은 물건이 아무리 커도 오래 걸리지 않는다.</summary>
+    static bool IsSame(object? value, object? blank, Dictionary<object, object> met)
     {
-        if (ReferenceEquals(value, first)) return true;
-        // 빈 것끼리도 달라지는 자리다.
-        if (first?.GetType() != second?.GetType()) return true;
-        if (value is null || first is null || second is null || value.GetType() is var type && type != first.GetType()) return false;
-        if (type.IsPrimitive || type.IsEnum || type == typeof(string)) return !first.Equals(second) || value.Equals(first);
+        if (ReferenceEquals(value, blank)) return true;
+        if (value is null || blank is null || value.GetType() is var type && type != blank.GetType()) return false;
+        if (type.IsPrimitive || type.IsEnum || type == typeof(string)) return value.Equals(blank);
         // 이미 만난 것이면, 받은 물건에서도 그 자리의 것이 하나여야 한다.
-        if (!type.IsValueType && !met.TryAdd(first, value)) return ReferenceEquals(met[first], value);
+        if (!type.IsValueType && !met.TryAdd(blank, value)) return ReferenceEquals(met[blank], value);
         if (value is Array all)
         {
-            var (some, others) = ((Array)first, (Array)second);
-            if (some.Length != others.Length) return true;
+            var some = (Array)blank;
             if (all.Length != some.Length || all.Rank != some.Rank) return false;
-            var (left, right, other) = (all.GetEnumerator(), some.GetEnumerator(), others.GetEnumerator());
-            while (left.MoveNext() && right.MoveNext() && other.MoveNext()) if (!IsSame(left.Current, right.Current, other.Current, met)) return false;
+            var (left, right) = (all.GetEnumerator(), some.GetEnumerator());
+            while (left.MoveNext() && right.MoveNext()) if (!IsSame(left.Current, right.Current, met)) return false;
             return true;
         }
 
         // 포인터가 가리키는 것은 견주지 않는다. 알 수 없으면 빈 것이 아니다.
-        return Array.TrueForAll(Answers.FieldsOf(type), field => !field.FieldType.IsPointer && !field.FieldType.IsFunctionPointer && IsSame(field.GetValue(value), field.GetValue(first), field.GetValue(second), met));
+        return Array.TrueForAll(Answers.FieldsOf(type), field => !field.FieldType.IsPointer && !field.FieldType.IsFunctionPointer && IsSame(field.GetValue(value), field.GetValue(blank), met));
     }
 }

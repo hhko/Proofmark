@@ -69,7 +69,7 @@ internal static class AnswerWatch
         if (((int)method.ImplAttributes & 0x2000) != 0) returned = StubBody.OnlyArgument(returned);
 
         var answers = image.ToolTypeRef(typeof(Answers));
-        byte[] at = [0x20, .. BitConverter.GetBytes(place)]; // ldc.i4
+        byte[] at = [0x20, .. BitConverter.GetBytes(place | StubBody.BlankOf(reader, returned))]; // ldc.i4
         byte[] code = returned switch
         {
             [ByRef, .. var target] => [.. at, 0x28, .. Told(nameof(Answers.TellPlace), target, ByRef)],

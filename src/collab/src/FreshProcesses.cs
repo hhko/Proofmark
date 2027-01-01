@@ -15,9 +15,9 @@ internal sealed record Ending(Unrejected? Why, string How, TimeSpan Took, bool I
 }
 
 /// <summary>
-/// 부를 때 앱의 것 대신 읽을 제품이 있는 폴더. Watched는 답을 보게 한 메서드의 수이고(<see cref="AnswerWatch"/>), null이면 틀린 코드다. AsGiven이면 답을 보기만 하고 감싸지 않는다. 틀린 코드는 스택의 끝에 닿으면 거기서 끝나고, PassesBottom이면 이어 간다.
+/// 부를 때 앱의 것 대신 읽을 제품이 있는 폴더. Watched는 답을 보게 한 메서드의 수이고(<see cref="AnswerWatch"/>), null이면 틀린 코드다. AsGiven이 null이 아니면 답을 보기만 하고 감싸지 않으며, 거기 적힌 번호의 메서드가 돌려주는 열거는 먼저 펼쳐 본다. 틀린 코드는 스택의 끝에 닿으면 거기서 끝나고, PassesBottom이면 이어 간다.
 /// </summary>
-internal sealed record ChangedProduct(string Folder, int? Watched, bool PassesBottom = false, bool AsGiven = false);
+internal sealed record ChangedProduct(string Folder, int? Watched, bool PassesBottom = false, IReadOnlyList<int>? AsGiven = null);
 
 /// <summary>
 /// 앱 하나의 property를 저마다 새 프로세스(<see cref="FreshHost"/>)에서 부르고, 남긴 것을 읽는다. 한 프로세스는 property 하나를 한 번만 부르므로, 앞의 부름이 남긴 상태가 결과에 스며들 길이 없다.
@@ -141,7 +141,7 @@ internal sealed class FreshProcesses(ClosedApp app, string folder, int width, lo
         var start = new ProcessStartInfo(TestCommand.Dotnet(),
         [
             "exec", "--runtimeconfig", Path.Combine(app.Folder, app.App + ".runtimeconfig.json"), "--depsfile", dependencies.Value, Path.Combine(AppContext.BaseDirectory, "Proofmark.Cli.dll"),
-            FreshHost.Command, report, memory.ToString(CultureInfo.InvariantCulture), app.Folder, product.Folder, (product.Watched is { } count ? count.ToString(CultureInfo.InvariantCulture) + (product.AsGiven ? FreshHost.AsGiven : "") : product.PassesBottom ? FreshHost.Bottom : ""), property.Assembly, property.Build.ToString(), property.Token.ToString(CultureInfo.InvariantCulture),
+            FreshHost.Command, report, memory.ToString(CultureInfo.InvariantCulture), app.Folder, product.Folder, (product.Watched is { } count ? count.ToString(CultureInfo.InvariantCulture) + (product.AsGiven is { } ahead ? FreshHost.AsGiven + string.Join(',', ahead) : "") : product.PassesBottom ? FreshHost.Bottom : ""), property.Assembly, property.Build.ToString(), property.Token.ToString(CultureInfo.InvariantCulture),
             app.Seeds.TryGetValue(property.Id!, out var seed) ? seed.ToString(CultureInfo.InvariantCulture) : "",
         ])
         {

@@ -145,7 +145,7 @@ internal static class FreshRuns
         var watched = AnswerWatch.Of(images, properties.Select(static p => p.Calls), definitions);
         var original = new ChangedProduct(Write(folder, "original", watched.Assemblies), watched.Methods.Count);
         var plain = new Lazy<ChangedProduct>(() => new(Write(folder, "plain", [.. watched.Assemblies.Zip(images, static (one, image) => one with { Image = image })]), 0));
-        Task<Ending>[] originals = [.. properties.Select(p => OriginalOf(processes, p, original, plain, longest))];
+        Task<Ending>[] originals = [.. properties.Select(p => OriginalOf(processes, p, original, watched.Methods, plain, longest))];
         List<(string Name, ChangedProduct Product)> stubs = await Task.Run(() => (app.WrongCode ?? EngineStubs.Of(images, definitions, tellsRun: true)).Select(stub => (stub.Name, new ChangedProduct(Write(folder, stub.Name, stub.Assemblies), null))).ToList(), CancellationToken.None);
         if (stubs.Count == 0) return [.. properties.Select(static p => new FreshVerdict(p.Id!, Unasked.NoWrongCode, "the product has no method that can be made wrong", []))];
         return await Task.WhenAll(properties.Zip(originals, (property, original) => VerdictOf(processes, property, original, watched.Methods, stubs, app.WrongCode is null)));
@@ -155,15 +155,44 @@ internal static class FreshRuns
     /// 원래 코드로 부른다. 답을 보는 코드는 하나씩 내는 열거를 감싸 돌려주므로(<see cref="Answers"/>), 받은 바로 그 열거인지 묻거나 제 형식으로 바꾸는 맞는 property는 그것 때문에 떨어진다. 떨어졌으면 답을 보기만 하고
     /// 받은 그대로 돌려주게 해서 다시 부르고, 통과하면 그것이 원래 코드의 결과다. 떨어진 데서 멈춘 앞의 것이 본 답은 쓰지 않는다. 그래도 떨어지면 답을 보지 않는 원래 코드로 부른다. 그때 불린 메서드의 답은 알 수 없으므로 빈 값이라고 하지 않는다.
     /// </summary>
-    static async Task<Ending> OriginalOf(FreshProcesses processes, PlannedProperty property, ChangedProduct watched, Lazy<ChangedProduct> plain, Task<TimeSpan> limit)
+    static async Task<Ending> OriginalOf(FreshProcesses processes, PlannedProperty property, ChangedProduct watched, IReadOnlyList<WatchedMethod> methods, Lazy<ChangedProduct> plain, Task<TimeSpan> limit)
     {
         var seen = await processes.Call(property, watched, limit);
         if (seen.IsChecked || seen.Why is not (null or Unrejected.NotByAssertion)) return seen;
-        var given = await processes.Call(property, watched with { AsGiven = true }, limit);
-        if (given.IsChecked) return given;
+        var given = await processes.Call(property, watched with { AsGiven = [] }, limit);
+        if (given.IsChecked) return given with { Saw = await SawOf(processes, property, watched, methods, seen.Saw, given) };
         var again = await processes.Call(property, plain.Value, limit);
         return again.IsChecked ? again with { Saw = string.Concat(seen.Saw.Select(static one => one == '1' ? '2' : one)) } : seen;
     }
+
+    /// <summary>
+    /// 받은 그대로 돌려준 실행이 본 답에서, 무엇을 냈는지 모르는 열거를 채운다. 떨어진 첫 실행에서 하나라도 냈으면 그것이 답이다. 나머지는 열거를 먼저 펼쳐 보게 해서 다시 부르고, 그 실행의 답만 쓴다. 먼저 펼친 탓에 떨어졌으면 그때까지 본 빈 값은 믿지 않고,
+    /// 이미 안 것은 빼고 또 부른다. 새로 안 것이 없으면 그친다. 그래도 모르는 것은 빈 값이라고 하지 않는다.
+    /// </summary>
+    static async Task<string> SawOf(FreshProcesses processes, PlannedProperty property, ChangedProduct watched, IReadOnlyList<WatchedMethod> methods, string before, Ending given)
+    {
+        var told = given.Saw.ToCharArray();
+        int[] left = [.. Enumerable.Range(0, methods.Count).Where(i => told[i] == Answers.Unknown && IsCalled(property, methods[i]))];
+        Learn(before, isWhole: false);
+        while (left.Length > 0)
+        {
+            var (count, one) = (left.Length, await processes.Call(property, watched with { AsGiven = left }, Task.FromResult(LimitFor(given.Took))));
+            Learn(one.Saw, one.IsChecked);
+            if (left.Length == count) break;
+        }
+
+        return new([.. told.Select(static one => one == Answers.Unknown ? '2' : one)]);
+
+        void Learn(string saw, bool isWhole)
+        {
+            if (saw.Length < methods.Count) return;
+            foreach (var i in left) if (saw[i] == '2' || isWhole) told[i] = saw[i];
+            left = [.. left.Where(i => told[i] == Answers.Unknown)];
+        }
+    }
+
+    /// <summary>이 property의 테스트 코드가 직접 부르는 메서드인가.</summary>
+    static bool IsCalled(PlannedProperty property, WatchedMethod method) => property.Calls.GetValueOrDefault(method.Assembly)?.Contains(method.Row) == true;
 
     /// <summary>
     /// 틀린 코드로 부른 것은 원래 코드의 것이 끝나기 전에도 돈다. 그 답이 나오면 한도를 정하고, 통과하지 않았으면 물을 것이 없으므로 끊는다.
@@ -177,7 +206,7 @@ internal static class FreshRuns
         var original = await running;
         var answers = await asked;
         // 여럿이 부르는 메서드를 한꺼번에 보게 했으므로, 이 property의 테스트 코드가 부르는 것만 가린다.
-        IReadOnlyList<CalledMethod> called = [.. watched.Zip(original.Saw).Where(m => m.Second != '0' && property.Calls.GetValueOrDefault(m.First.Assembly)?.Contains(m.First.Row) == true).Select(static m => new CalledMethod(m.First.Name, m.Second == '2'))];
+        IReadOnlyList<CalledMethod> called = [.. watched.Zip(original.Saw).Where(m => m.Second != '0' && IsCalled(property, m.First)).Select(static m => new CalledMethod(m.First.Name, m.Second == '2'))];
         if (!original.IsChecked) return new(property.Id!, Unasked.FailsAlone, $"called on its own with the original code, it {original.How}", []) { Called = called };
         // 원래 코드에서도 스택의 끝에 닿고 통과하는 property다. 거기서 끊은 것은 틀린 코드 때문이 아닐 수 있으므로 끊지 않고 다시 부른다.
         if (original.MetBottom) answers = await Task.WhenAll(stubs.Zip(answers, (stub, answer) => answer.MetBottom ? processes.Call(property, stub.Product with { PassesBottom = true }, limit) : Task.FromResult(answer)));

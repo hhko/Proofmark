@@ -865,7 +865,7 @@ internal sealed class StubBody(MetadataReader reader, ITokens image, MethodDefin
             }
 
             if (PushFrameworkEmpty(type, minus, isOuter: false)) return true;
-            if (type[0] == Class && IsOfFramework(reference))
+            if (MakesObject(reader, type))
             {
                 // static !!0 BlankObjects.Of<T>()
                 Emit([0x28], image.MethodSpec(image.MemberRef(image.ToolTypeRef(typeof(BlankObjects)), nameof(BlankObjects.Of), [0x10, 0x01, 0x00, MethodVariable, 0x00]), [0x0A, 0x01, .. type]));
@@ -919,8 +919,20 @@ internal sealed class StubBody(MetadataReader reader, ITokens image, MethodDefin
         return true;
     }
 
+    /// <summary><see cref="BlankObjects"/>의 물건을 낼 형식인가: 만들어도 되는 .NET의 클래스.</summary>
+    static bool MakesObject(MetadataReader reader, byte[] type) => type[0] == Class && Named(type.AsSpan(1)) is { Kind: HandleKind.TypeReference } named
+        && IsOfFramework(reader, reader.GetTypeReference((TypeReferenceHandle)named)) && BlankObjects.IsKnown(reader, (TypeReferenceHandle)named);
+
+    /// <summary>답의 형식이 이것인 메서드에서 default stub이 내는 것. 작업과 ref는 그 안의 것으로 본다. 답을 보는 쪽이 자리에 함께 적는다.</summary>
+    internal static int BlankOf(MetadataReader reader, byte[] returned)
+    {
+        if (returned is [ByRef, .. var place]) return BlankOf(reader, place);
+        if (returned[0] == GenericInstance && EngineStubs.Unscoped(NameOf(reader, returned)) is "System.Threading.Tasks.Task`1" or "System.Threading.Tasks.ValueTask`1") returned = OnlyArgument(returned);
+        return returned[0] is TypeVariable or MethodVariable ? Answers.Null : MakesObject(reader, returned) ? Answers.Object : 0;
+    }
+
     /// <summary>.NET의 어셈블리에 바로 있는 형식인가. 다른 패키지의 것은 적기만 해도 그 패키지의 시작 코드가 돌 수 있다.</summary>
-    bool IsOfFramework(TypeReference type) => type.ResolutionScope.Kind == HandleKind.AssemblyReference
+    static bool IsOfFramework(MetadataReader reader, TypeReference type) => type.ResolutionScope.Kind == HandleKind.AssemblyReference
         && Definitions.Frameworks.Value.Contains(reader.GetString(reader.GetAssemblyReference((AssemblyReferenceHandle)type.ResolutionScope).Name));
 
     /// <summary>newobj instance void .ctor()</summary>
