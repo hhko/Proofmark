@@ -61,6 +61,13 @@ internal sealed class Definitions(params IEnumerable<string> folders)
     public bool IsImported(MetadataReader user, TypeReference type) =>
         !user.StringComparer.StartsWith(type.Namespace, "System") && Find(user, type) is var (reader, found) && (reader.GetTypeDefinition(found).Attributes & TypeAttributes.Import) != 0;
 
+    /// <summary>인터페이스나 추상 클래스나 대리자인가. 정의를 찾지 못하면 null이다.</summary>
+    public bool? IsOpen(MetadataReader user, TypeReferenceHandle type) => Find(user, user.GetTypeReference(type)) is var (reader, found) ? !EngineStubs.IsMakeable(reader, found) : null;
+
+    /// <summary>.NET의 것이 아닌 형식의 정의. 찾지 못했거나 .NET의 것이면 null이다.</summary>
+    public (MetadataReader Reader, TypeDefinitionHandle Type)? OfUser(MetadataReader user, TypeReferenceHandle type) =>
+        Find(user, user.GetTypeReference(type)) is var (reader, found) && !Frameworks.Value.Contains(reader.GetString(reader.GetAssemblyDefinition().Name)) ? (reader, found) : null;
+
     /// <summary>ref struct인가. 정의를 찾지 못하면(다른 형식 안의 형식도) null이다.</summary>
     public bool? IsByRefLike(MetadataReader user, TypeReferenceHandle type)
     {
@@ -106,6 +113,20 @@ internal sealed class Definitions(params IEnumerable<string> folders)
 
     /// <summary>이 CLI가 도는 .NET의 어셈블리들의 이름.</summary>
     public static Lazy<HashSet<string>> Frameworks { get; } = new(static () => [with(StringComparer.OrdinalIgnoreCase), .. Shared.SelectMany(static folder => Directory.EnumerateFiles(folder, "*.dll")).Select(static file => Path.GetFileNameWithoutExtension(file))]);
+
+    /// <summary>
+    /// 이 CLI가 도는 .NET에도 있는 어셈블리인가: 이름과 서명한 키가 같다. 패키지의 판이 공유 프레임워크보다 높으면 빌드가 같은 어셈블리를 출력 폴더에 놓는다. 이름만 같은 사용자의 어셈블리는 아니다.
+    /// </summary>
+    public static bool IsOfFramework(string name, MetadataReader reader) => KeyOf(reader) is { Length: > 0 } key && keys.GetOrAdd(name, static name =>
+    {
+        if (Shared.Select(folder => Path.Combine(folder, name + ".dll")).FirstOrDefault(File.Exists) is not { } file) return [];
+        using var pe = new PEReader(File.OpenRead(file));
+        return pe.HasMetadata ? KeyOf(pe.GetMetadataReader()) : [];
+    }).AsSpan().SequenceEqual(key);
+
+    static readonly ConcurrentDictionary<string, byte[]> keys = [with(StringComparer.OrdinalIgnoreCase)];
+
+    static byte[] KeyOf(MetadataReader reader) => reader.IsAssembly && reader.GetAssemblyDefinition().PublicKey is { IsNil: false } key ? reader.GetBlobBytes(key) : [];
 
     /// <summary>다른 형식 안에 든 형식까지 찾는다.</summary>
     (MetadataReader Reader, TypeDefinitionHandle Type)? FindInside(MetadataReader user, TypeReferenceHandle type)

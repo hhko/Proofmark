@@ -260,10 +260,15 @@ internal sealed class PropertyRun
     readonly Action<PropertyResult>? record;
     readonly string? codeHash;
     readonly IReadOnlyList<string>? covers;
+    readonly bool passesOver = AppContext.TryGetSwitch(ResultFormat.PassOverKey, out var isOn) && isOn;
     bool replayPending;
     bool stale;
     int attempts;
     int passed;
+
+    // 단언이 아닌 예외로 끝나 지나간 사례의 수와 그 첫 사례(PassOverKey를 켠 실행에만 있다).
+    int passedOver;
+    (int Case, Failure Failure) firstPassedOver;
 
     // 지금 돌고 있는 사례.
     int caseIndex;
@@ -331,7 +336,7 @@ internal sealed class PropertyRun
 
         var replay = options.Replay is { } text ? FromOptions(propertyId, text) : FromEnvironment(propertyId);
         var explored = replay is null && options.Explore;
-        var seed = replay?.Seed ?? options.Seed ?? (explored ? NewSeed() : Prop.SeedFor(propertyId));
+        var seed = replay?.Seed ?? options.Seed ?? (explored ? AppContext.GetData(ResultFormat.ExploredSeedKey) as ulong? ?? NewSeed() : Prop.SeedFor(propertyId));
         return new(propertyId, seed, options.Examples, replay, explored, registered, record, registered?.CodeHashOf(propertyId), registered?.CoversOf(propertyId));
     }
 
@@ -389,7 +394,7 @@ internal sealed class PropertyRun
         }
         else
         {
-            if (passed >= examples || attempts >= maxAttempts)
+            if (passed + passedOver >= examples || attempts >= maxAttempts)
             {
                 drawer = null!;
                 return false;
@@ -439,6 +444,9 @@ internal sealed class PropertyRun
                 return null;
             case DiscardedCaseException discarded:
                 Discarded(discarded.Reason);
+                return null;
+            case not null when passesOver && !Refutations.ByAssertion(error, observed):
+                if (passedOver++ == 0) firstPassedOver = (caseIndex, Current(error));
                 return null;
             default:
                 Found(error);
@@ -596,11 +604,12 @@ internal sealed class PropertyRun
 
     /// <summary>
     /// 실패 없이 사례를 다 돌았다(찾은 실패는 <see cref="Settle"/>이 맺는다). 검사한 사례가 있으면 통과를 적는다. 검사한 사례가 하나도 없으면 증거가
-    /// 없으므로 테스트를 실패시키고, 결과에는 거부(rejected)로 적는다.
+    /// 없으므로 테스트를 실패시키고, 결과에는 거부(rejected)로 적는다. 예외로 끝난 사례를 지나왔으면 그 첫 사례의 실패다.
     /// </summary>
     [StackTraceHidden]
     public void Finish()
     {
+        if (passedOver > 0) throw Report(firstPassedOver.Case, firstPassedOver.Failure, reproduced: null);
         if (passed > 0)
         {
             Record(new(PropertyId, PropertyResult.Passed, Stale: stale, Seed: RecordedSeed, CodeHash: codeHash));

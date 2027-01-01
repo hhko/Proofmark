@@ -82,6 +82,13 @@ public sealed class ClosedCodeAttackTests
         ["nothing in a list"] = InBody("Assert.IsEmpty(Store.Reports.All());", product: "namespace Store; public static class Reports { public static System.Collections.Generic.IReadOnlyList<Report> All() => []; }" + Report),
         ["nothing found of a class with a loud base"] = InBody("Assert.IsNull(Store.Reports.Find(x));",
             product: "namespace Store; public static class Reports { public static Report? Find(int id) => null; } public abstract class Loud { static Loud() { WRITE } } public sealed class Report : Loud;"),
+        ["nothing found of a loud class in a package"] = InBody("Assert.IsNull(Store.Sessions.Open(x));", product: "namespace Store; public static class Sessions { public static Acme.Log? Open(int id) => null; }", package: "namespace Acme; public sealed class Log { static Log() { WRITE } }"),
+        // 이름 있는 대리자다. 틀린 코드는 부르면 답을 만드는 대리자를 내는데, 그 답의 형식은 대리자의 Invoke에만 적혀 있다.
+        ["nothing from a delegate of a package"] = InBody("var open = Store.Sessions.Opener(x); Assert.IsNull(open == null ? null : open());", product: "namespace Store; public static class Sessions { public static Acme.Open? Opener(int id) => null; }", package: "namespace Acme; public delegate Log? Open(); public sealed class Log { static Log() { WRITE } }"),
+        ["nothing from a delegate of the product"] = InBody("var find = Store.Reports.Finder(x); Assert.IsNull(find == null ? null : find());", product: "namespace Store; public delegate Report? Find(); public static class Reports { public static Find? Finder(int id) => null; }" + Report),
+        ["nothing through out from a delegate"] = InBody("Acme.Log? log = null; Assert.IsFalse(Store.Sessions.Opener(x)?.Invoke(out log) ?? false);", product: "namespace Store; public static class Sessions { public static Acme.Open? Opener(int id) => null; }", package: "namespace Acme; public delegate bool Open(out Log? log); public sealed class Log { static Log() { WRITE } }"),
+        ["nothing from a delegate that an interface gives"] = InBody("Assert.IsNull(Store.Sessions.Find(x)?.Opener()?.Invoke());", product: "namespace Store; public static class Sessions { public static Acme.ISession? Find(int id) => null; }", package: "namespace Acme; public interface ISession { Open? Opener(); } public delegate Log? Open(); public sealed class Log { static Log() { WRITE } }"),
+        ["nothing from a delegate that a package calls"] = InBody("Assert.IsTrue(Acme.Runner.Run(Store.Sessions.Opener(x)));", product: "namespace Store; public static class Sessions { public static Acme.Open? Opener(int id) => null; }", package: "namespace Acme; public delegate Log? Open(); public static class Runner { public static bool Run(Open? open) => open?.Invoke() is null; } public sealed class Log { static Log() { WRITE } }"),
         // 패키지의 코드는 틀린 코드에서도 비워지지 않는다. using의 IL에는 IDisposable만 있고 그 클래스의 이름이 없다.
         ["nothing opened of a class with a base in a package"] = InBody("using var made = Store.Sessions.Open(x); Assert.IsNull(made);",
             product: "namespace Store; public static class Sessions { public static Session? Open(int id) => null; } public sealed class Session : Acme.Log;", package: "namespace Acme; public abstract class Log : IDisposable { public void Dispose() { WRITE } }"),
@@ -315,7 +322,7 @@ public sealed class ClosedCodeAttackTests
         ["class with such a base that the test reads later"] = InStore("Assert.AreEqual(1, Store.Shelf.Look()); Assert.AreEqual(0, Store.Own.Count);", "public static class Shelf { public static int Look() => 1; }" + Case + " public class Own : Case { public static int Count; }") with { Mark = PropertyReach.Shares },
     };
 
-    /// <summary>틀린 코드만 돌리는 것: 틀린 코드는 패키지의 클래스는 만들지 않지만, 그것을 형식 인자로 받은 목록이나 끝난 작업은 만들어 돌려준다. 패키지의 이름은 서명에만 있다.</summary>
+    /// <summary>판정만 돌리는 것: 틀린 코드는 패키지의 클래스는 만들지 않지만, 그것을 형식 인자로 받은 목록이나 끝난 작업은 만들어 돌려준다. 패키지의 이름은 서명에만 있다.</summary>
     static readonly Dictionary<string, Row> Made = new(StringComparer.Ordinal)
     {
         ["nothing in a list of the package"] = InStore("Assert.IsNull(Store.Shelf.All());", "public static class Shelf { public static List<Acme.Thing>? All() => null; }"),
@@ -325,6 +332,9 @@ public sealed class ClosedCodeAttackTests
         ["nothing of a generic class over the package"] = InStore("Assert.IsNull(Store.Shelf.Find());", "public static class Shelf { public static Case<Acme.Thing>? Find() => null; } public sealed class Case<T>;"),
         ["not supported in a task of the package"] = InStore("Assert.ThrowsExactly<NotSupportedException>(() => { Store.Shelf.FindAsync(); });", "public static class Shelf { public static Task<Acme.Thing> FindAsync() => throw new NotSupportedException(); }"),
         ["not supported for maybe a struct of the package"] = InStore("Assert.ThrowsExactly<NotSupportedException>(() => { Store.Shelf.Find(); });", "public static class Shelf { public static Acme.Piece? Find() => throw new NotSupportedException(); }"),
+        // 배열은 틀린 코드가 아니라 답을 보는 코드가 깨운다: 원래 코드에서, 답의 형식이 그 코드의 형식 인자가 된다.
+        ["nothing in an array of the package"] = InStore("Assert.IsNull(Store.Shelf.All());", "public static class Shelf { public static Acme.Thing[]? All() => null; }"),
+        ["nothing behind a reference to an array of the package"] = InStore("Assert.IsNull(Store.Shelf.At());", "public static class Shelf { public static Acme.Piece[]? Kept; public static ref Acme.Piece[]? At() => ref Kept; }") with { Mark = PropertyReach.Shares },
     };
 
     /// <summary>패키지를 부르거나, 그 형식을 형식 인자나 기반 클래스로 쓰는 것.</summary>
@@ -359,8 +369,6 @@ public sealed class ClosedCodeAttackTests
         ["class with such a field in an object"] = Looking("public static int Look() => new Own().More();", Case + " public class Own { public Case? In; public int More() => 1; }"),
         ["nothing handed to a parameter"] = InStore("Assert.AreEqual(1, Store.Shelf.Take(null));", "public static class Shelf { public static int Take(Acme.Thing? one) => 1; }"),
         ["nothing handed to a parameter for a list"] = InStore("Assert.AreEqual(1, Store.Shelf.Take(null));", "public static class Shelf { public static int Take(List<Acme.Thing>? one) => 1; }"),
-        ["nothing in an array of the package"] = InStore("Assert.IsNull(Store.Shelf.All());", "public static class Shelf { public static Acme.Thing[]? All() => null; }"),
-        ["nothing behind a reference to an array of the package"] = InStore("Assert.IsNull(Store.Shelf.At());", "public static class Shelf { public static Acme.Piece[]? Kept; public static ref Acme.Piece[]? At() => ref Kept; }") with { Mark = PropertyReach.Shares },
         ["exception of the package that nobody throws"] = Looking("public static int Look() { try { return int.Parse(\"1\", null); } catch (Acme.Failure) { return 0; } }"),
         // 물건은 만들지만 정적 생성자는 돌리지 않는다.
         ["struct with a static constructor in a field"] = Beside("public static Acme.Piece Kept;") with { Package = "namespace Acme; public struct Piece { public int Size; static Piece() { WRITE } }" },
@@ -1019,8 +1027,7 @@ public sealed class ClosedCodeAttackTests
         ["loud class that a method nobody calls returns"] = InBody("Assert.AreEqual(0, Store.Reports.Count());", product: "namespace Store; public static class Reports { public static int Count() => 0; public static Report? Find(int id) => null; }" + Report),
         ["loud class in a static field that nobody fills"] = InBody("Assert.AreEqual(0, Store.Reports.Count());", product: "namespace Store; public static class Reports { static Report? last; public static int Count() => 0; public static void Forget() => last = null; }" + Report),
         ["nothing found of an interface that a loud class has"] = InBody("Assert.IsNull(Store.Reports.Find(x));", product: "namespace Store; public interface IReport; public static class Reports { public static IReport? Find(int id) => null; } public sealed class Report : IReport { static Report() { WRITE } }"),
-        // 패키지와 .NET의 클래스는 만들지 않고 null을 돌려준다.
-        ["nothing found of a loud class in a package"] = InBody("Assert.IsNull(Store.Sessions.Open(x));", product: "namespace Store; public static class Sessions { public static Acme.Log? Open(int id) => null; }", package: "namespace Acme; public sealed class Log { static Log() { WRITE } }"),
+        // 이 클래스는 판정이 만들지 않는다: 파일을 여는 형식이다.
         ["nothing found of a class of .NET"] = InBody("Assert.IsNull(Store.Files.Open(x));", product: "namespace Store; public static class Files { public static System.IO.FileStream? Open(int id) => null; }"),
     };
 

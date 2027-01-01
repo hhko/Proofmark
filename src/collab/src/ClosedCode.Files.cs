@@ -60,7 +60,7 @@ internal sealed partial class ClosedCode
         var reader = node.Code.Reader;
         var method = node.Handle.Kind == HandleKind.MethodDefinition ? reader.GetMethodDefinition((MethodDefinitionHandle)node.Handle) : default(MethodDefinition?);
         if (!beside.Types.TryGetValue(NameOf(reader, method?.GetDeclaringType() ?? (TypeDefinitionHandle)node.Handle), out var type)) return;
-        if (method is not { } one) next.Add(new(beside, type));
+        if (method is not { } one) next.Add(new(beside, type, node.IsBlank));
         else next.AddRange(beside.Reader.GetTypeDefinition(type).GetMethods().Where(other => beside.Reader.StringComparer.Equals(beside.Reader.GetMethodDefinition(other).Name, reader.GetString(one.Name))).Select(other => new Node(beside, other)));
     }
 

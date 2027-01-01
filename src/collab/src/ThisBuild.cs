@@ -6,6 +6,9 @@ using System.Text.Json;
 
 namespace Proofmark.Cli;
 
+/// <summary>이번 실행이 만든 테스트 앱 하나. Folder는 출력 폴더, Name은 앱의 어셈블리 이름(확장자 없음), Projects는 그 폴더에 놓인 사용자 프로젝트의 파일 이름이고 앱의 것도 있다.</summary>
+internal sealed record TestApp(string Folder, string Name, IReadOnlyList<string> Projects);
+
 /// <summary>
 /// 판정한 어셈블리가 지금의 소스에서 나왔는지 본다(#188). 옛 어셈블리를 돌리는 길(인자, 속성, 환경 변수, 수정 시각이 오래된 고침)을 나열해 막으면 새 길이 남으므로,
 /// 어떻게 빌드했는지가 아니라 나온 것을 확인한다. 확인할 수 없으면 증명하지 않는다.
@@ -19,6 +22,7 @@ namespace Proofmark.Cli;
 /// </list>
 /// 경로는 견주지 않는다. PathMap과 심볼릭 링크가 PDB의 경로를 바꾸기 때문이다. 파일 이름과 체크섬으로 짝짓는다.
 /// 패키지나 파일로 참조한 남의 어셈블리는 보지 않는다. 소스가 이 저장소의 것이 아니다.
+/// 같은 기록이 이번에 만든 테스트 앱과 그 안의 사용자 프로젝트도 알려 준다(<see cref="Apps"/>).
 /// </summary>
 internal sealed class ThisBuild : IDisposable
 {
@@ -66,6 +70,7 @@ internal sealed class ThisBuild : IDisposable
     readonly string targets;
     readonly ConcurrentDictionary<(string Path, string Algorithm), string?> checksums = [];
     readonly Dictionary<string, PortableBuild> builds = [with(Paths)];
+    List<Built>? records;
 
     /// <summary>
     /// 타깃을 이번 호출만의 임시 폴더에 쓴다. MSBuild는 가져온 파일을 경로와 수정 시각으로 기억하므로 경로가 호출마다 달라야 하고, 컴파일의 입력 가운데 가장 새 프로젝트
@@ -102,16 +107,36 @@ internal sealed class ThisBuild : IDisposable
     sealed record Built(string Project, string Target, string Configuration, bool Test, string? Symbols, IReadOnlyList<(string Target, string Project)> References,
         IReadOnlySet<string> Local, IReadOnlyList<string> Sources);
 
+    /// <summary>빌드 기록 전부. dotnet test가 끝난 뒤에 부르므로 한 번만 읽는다.</summary>
+    List<Built> Records() => records ??= [.. Directory.EnumerateFiles(folder, "*" + RecordSuffix).Order(StringComparer.Ordinal).Select(Read)];
+
+    /// <summary>
+    /// 이번에 만든 테스트 앱들. 사용자의 프로젝트는 프로젝트 참조를 건너서도 따라가 찾는다. 앱의 deps.json은 파일로 참조한 남의 DLL과, restore가 놓친 프로젝트(심볼릭 링크를 지나거나 중간 프로젝트가 참조를 숨길 때)를 똑같이 적으므로 그것으로 가리지 않는다.
+    /// <see cref="Problems"/>가 문제를 찾지 못했을 때만 맞다: 출력 폴더의 사본이 그 프로젝트의 것인지는 거기서 본다.
+    /// </summary>
+    public IReadOnlyList<TestApp> Apps()
+    {
+        var byTarget = Records().ToLookup(r => r.Target, Paths);
+        return [.. Records().Where(r => r.Test).Select(r => r.Target).Distinct(Paths).Where(File.Exists).Order(StringComparer.Ordinal).Select(App)];
+
+        TestApp App(string target)
+        {
+            var output = Path.GetDirectoryName(target)!;
+            // 분석기로 참조한 프로젝트처럼 출력에 놓이지 않은 것은 앱의 코드가 아니다.
+            return new(output, Path.GetFileNameWithoutExtension(target), [.. Reached(target, byTarget).Prepend(target).Select(t => Path.GetFileName(t)).Distinct(StringComparer.OrdinalIgnoreCase).Where(file => File.Exists(Path.Combine(output, file)))]);
+        }
+    }
+
     /// <summary>
     /// 결과 폴더 <paramref name="results"/>의 세션 <paramref name="session"/>이 돌린 어셈블리와 모든 테스트 프로젝트가 지금의 소스에서 나왔는지. 아니거나 확인할 수 없으면
     /// 어셈블리마다 한 문장(끝의 마침표 없이)이고, 모두 맞으면 비었다.
     /// </summary>
     public IReadOnlyList<string> Problems(string results, string session)
     {
-        List<Built> records = [];
+        List<Built> records;
         try
         {
-            records.AddRange(Directory.EnumerateFiles(folder, "*" + RecordSuffix).Order(StringComparer.Ordinal).Select(Read));
+            records = Records();
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
@@ -158,31 +183,31 @@ internal sealed class ThisBuild : IDisposable
     static bool IsExternal(string assembly, List<Built> records) =>
         records.Any(r => r.Local.Contains(assembly + ".dll")) && !records.SelectMany(r => r.References).Any(r => Paths.Equals(Path.GetFileNameWithoutExtension(r.Target), assembly));
 
-    /// <summary>테스트의 출력 폴더에 복사된, 참조한 프로젝트의 어셈블리 가운데 그 프로젝트의 출력과 다른 첫 번째.</summary>
+    /// <summary>테스트의 출력 폴더에 복사된, 참조한 프로젝트의 어셈블리 가운데 그 프로젝트의 출력과 다른 첫 번째. 이름이 같은 출력이 여럿이면(대상 프레임워크마다 하나) 그 가운데 하나와 같으면 된다.</summary>
     string? StaleCopy(string target, ILookup<string, Built> byTarget)
     {
         var output = Path.GetDirectoryName(target)!;
+        return Reached(target, byTarget).GroupBy(t => Path.GetFileName(t), Paths).Select(g => (Copy: Path.Combine(output, g.Key), Projects: g)).OrderBy(c => c.Copy, StringComparer.Ordinal)
+            .FirstOrDefault(c => File.Exists(c.Copy) && PortableBuild.MvidOf(c.Copy) is var copy && c.Projects.All(t => BuildOf(byTarget[t].First()).Mvid != copy)).Copy;
+    }
+
+    /// <summary>이 출력에서 프로젝트 참조를 따라가 닿는, 이번에 빌드한 출력들. 자신은 없다.</summary>
+    static List<string> Reached(string target, ILookup<string, Built> byTarget)
+    {
+        List<string> reached = [];
         HashSet<string> seen = [with(Paths), target];
         Queue<string> pending = [with((string[])[target])];
-        // 이름이 같은 출력이 여럿이면(대상 프레임워크마다 하나) 그 가운데 하나와 같으면 된다.
-        Dictionary<string, HashSet<Guid?>> known = [with(Paths)];
         while (pending.TryDequeue(out var current))
         {
-            foreach (var built in byTarget[current])
+            foreach (var (reference, _) in byTarget[current].SelectMany(built => built.References))
             {
-                foreach (var (reference, _) in built.References)
-                {
-                    if (!seen.Add(reference) || !byTarget.Contains(reference)) continue;
-                    pending.Enqueue(reference);
-                    var name = Path.GetFileName(reference);
-                    if (!known.TryGetValue(name, out var mvids)) known[name] = mvids = [];
-                    mvids.Add(BuildOf(byTarget[reference].First()).Mvid);
-                }
+                if (!seen.Add(reference) || !byTarget.Contains(reference)) continue;
+                pending.Enqueue(reference);
+                reached.Add(reference);
             }
         }
 
-        return known.Select(k => (Copy: Path.Combine(output, k.Key), Mvids: k.Value)).OrderBy(c => c.Copy, StringComparer.Ordinal)
-            .FirstOrDefault(c => File.Exists(c.Copy) && !c.Mvids.Contains(PortableBuild.MvidOf(c.Copy))).Copy;
+        return reached;
     }
 
     PortableBuild BuildOf(Built built)

@@ -22,10 +22,14 @@ internal static class FreshHost
     public const string Command = "call-one-property";
 
     /// <summary>
-    /// 기록의 줄. 앱을 읽고 메서드를 찾았으면 부르기 직전에 Called를 적는다. 그 앞에서 실패했으면 그 까닭이 첫 줄이다. 부른 뒤에는 나머지 가운데 하나만 적는다: 돌아옴, 던진 예외의 형식, 메모리의 한도에 닿음, 떨어진 Debug.Assert, 다른 스레드가 잡지 않은 예외의 형식.
+    /// 기록의 줄. 앱을 읽고 메서드를 찾았으면 부르기 직전에 Called를 적는다. 그 앞에서 실패했으면 그 까닭이 첫 줄이다. 메서드가 끝나면 두 줄을 적는다: 그동안 제품에 대해 본 것(원래 코드면 <see cref="Answers.Told"/>이고 스택의 끝에 닿은 일이 있었으면 뒤에 Bottom이 붙는다, 틀린 코드면 Ran이나 NotRan이고, 답으로 만들지 못한 형식이 있으면 Unmade와 그 이름)과, 돌아왔는지 던졌는지다.
+    /// 끝나기 전에 멈춘 것이면 까닭 한 줄만 적는다: 메모리의 한도에 닿음, 스택의 끝에 닿음, 돌지 못하는 틀린 코드가 낸 예외의 형식, 떨어진 Debug.Assert, 다른 스레드가 잡지 않은 예외의 형식.
     /// 그 줄이 없으면 이 프로세스가 볼 수 없는 방식으로 끝난 것이다.
     /// </summary>
-    public const string Called = "called", Returned = "returned", Threw = "threw ", Full = "full", Asserted = "asserted", Crashed = "crashed ";
+    public const string Called = "called", Ran = "ran", NotRan = "not ran", Unmade = "unmade ", Returned = "returned", Threw = "threw ", Full = "full", Bottom = "bottom", Broken = "broken ", Asserted = "asserted", Crashed = "crashed ";
+
+    /// <summary>답을 보기만 하고 감싸지 않게 하는 표시(<see cref="Answers"/>). 뒤에 먼저 펼쳐 볼 메서드의 번호를 쉼표로 잇는다.</summary>
+    public const char AsGiven = '=';
 
     const string NotTrimmed = "The CLI is a dotnet tool: it is neither trimmed nor compiled ahead of time, and it loads the build output of the user.";
 
@@ -36,26 +40,42 @@ internal static class FreshHost
     static readonly byte[] fullLine = Bytes(Full);
 
     static SafeFileHandle report = null!;
+
+    /// <summary>고친 제품의 폴더.</summary>
+    static string product = null!;
     static long written;
     static int isOver;
+    static bool metBottom;
 
     /// <summary>띄운 쪽이 죽으면 운영체제가 이 프로세스도 끝내는가(<see cref="ProcessStartInfo.KillOnParentExit"/>). macOS에는 그런 것이 없어, 띄운 쪽이 쥔 표준 입력이 끊기는 것으로 안다.</summary>
     [SupportedOSPlatformGuard("windows")]
     [SupportedOSPlatformGuard("linux")]
     public static bool DiesWithParent => OperatingSystem.IsWindows() || OperatingSystem.IsLinux();
 
-    /// <summary>인자: 기록 파일, 메모리의 한도(바이트), 앱의 출력 폴더, 틀리게 한 제품의 폴더(원래 코드면 빈 글자), property의 어셈블리 이름, 메서드의 토큰.</summary>
+    /// <summary>인자: 기록 파일, 메모리의 한도(바이트), 앱의 출력 폴더, 고친 제품의 폴더, 답을 보는 메서드의 수(답을 감싸지 않을 것이면 뒤에 AsGiven과 먼저 펼쳐 볼 메서드의 번호들이 붙는다, 틀린 코드면 빈 글자이고, 스택의 끝에 닿아도 이어 갈 것이면 Bottom), property의 어셈블리 이름과 빌드, 메서드의 토큰, 첫 실행이 새로 고른 seed(없으면 빈 글자).</summary>
     public static int Run(string[] args)
     {
-        if (args is not [Command, var file, var memory, var folder, var wrong, var assembly, var token]) return ExitCodes.Usage;
+        if (args is not [Command, var file, var memory, var folder, var changed, var places, var assembly, var build, var token, var seed]) return ExitCodes.Usage;
+        product = changed;
+        var isWrong = places is "" or Bottom;
         report = File.OpenHandle(file, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
         LeaveNoTrace();
-        EndWhenFull(LimitMemory(long.Parse(memory, CultureInfo.InvariantCulture)), wrong.Length > 0);
+        EndWhenFull(LimitMemory(long.Parse(memory, CultureInfo.InvariantCulture)));
+        if (places != Bottom) SeeBottom(isWrong);
+        if (isWrong) EndWhenUnanswered();
+        else
+        {
+            var parts = places.Split(AsGiven);
+            Answers.Begin(int.Parse(parts[0], CultureInfo.InvariantCulture), product, parts is [_, var ahead] ? ahead.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(static at => int.Parse(at, CultureInfo.InvariantCulture)) : null);
+        }
+
         AppContext.SetData("APP_CONTEXT_BASE_DIRECTORY", folder + Path.DirectorySeparatorChar);
         AppContext.SetSwitch(ResultFormat.NoShrinkingKey, true);
-        LoadFrom(wrong, folder);
+        AppContext.SetSwitch(ResultFormat.PassOverKey, isWrong);
+        if (seed.Length > 0) AppContext.SetData(ResultFormat.ExploredSeedKey, ulong.Parse(seed, CultureInfo.InvariantCulture));
+        LoadFrom(product, folder);
         // 테스트 도구는 스레드 풀에서 부른다. 주 스레드는 스택의 크기가 달라, 깊은 재귀가 여기서만 넘칠 수 있다.
-        var property = new Thread(() => Call(assembly, int.Parse(token, CultureInfo.InvariantCulture)));
+        var property = new Thread(() => Call(assembly, Guid.Parse(build), int.Parse(token, CultureInfo.InvariantCulture), isWrong));
         property.Start();
         if (DiesWithParent) property.Join();
         else
@@ -98,19 +118,44 @@ internal static class FreshHost
     }
 
     /// <summary>
-    /// 살아 있는 것이 <paramref name="full"/>을 넘거나 메모리를 받지 못하면 까닭을 적고 끝낸다. 예외를 던지게 두면 본문이 그것을 단언으로 바꿀 수 있다: Assert.Throws는 모든 예외를 잡는다.
-    /// 원래 코드에서는 예외를 막지 않고 살아 있는 것만 본다. 너무 큰 것을 받지 못하기를 바라는 property는 그대로 통과한다.
+    /// 살아 있는 것이 <paramref name="full"/>을 넘으면 까닭을 적고 끝낸다. 원래 코드에서는 이것만 본다: 너무 큰 것을 받지 못하기를 바라는 property는 그대로 통과한다.
     /// </summary>
-    static void EndWhenFull(long full, bool isWrong)
+    static void EndWhenFull(long full)
     {
         Exit(really: false);
         _ = new Watch(full);
-        if (!isWrong) return;
-        AppDomain.CurrentDomain.FirstChanceException += static (_, e) =>
-        {
-            if (e.Exception is OutOfMemoryException) End(fullLine);
-        };
     }
+
+    /// <summary>
+    /// 틀린 코드의 답이 아닌 예외가 나면 그 자리에서 까닭을 적고 끝낸다: 메모리가 모자람, 우리가 잘못 만들어 돌지 못하는 본문. 던지게 두면 본문이 그것을 단언으로 바꿀 수 있다: Assert.Throws는 모든 예외를 잡는다.
+    /// </summary>
+    static void EndWhenUnanswered() => AppDomain.CurrentDomain.FirstChanceException += static (_, e) =>
+    {
+        switch (e.Exception)
+        {
+            case OutOfMemoryException:
+                End(fullLine);
+                break;
+            case InvalidProgramException or TypeLoadException or MemberAccessException or BadImageFormatException or FileNotFoundException or FileLoadException:
+                if (IsThrownInProduct(e.Exception)) End(Bytes(Broken + e.Exception.GetType().FullName));
+                break;
+        }
+    };
+
+    /// <summary>
+    /// 틀린 코드가 스택의 끝까지 내려가게 한 것도 답이 아니므로 거기서 끝낸다. 원래 코드에서는 닿았다는 것만 적어 둔다: 스스로 거기까지 가 보고 예외를 잡는 맞는 property가 있다. 그런 것은 틀린 코드로 다시 부르고, 그때는 이것을 부르지 않는다.
+    /// </summary>
+    static void SeeBottom(bool ends) => AppDomain.CurrentDomain.FirstChanceException += (_, e) =>
+    {
+        if (e.Exception is not InsufficientExecutionStackException) return;
+        metBottom = true;
+        if (ends) End(Bytes(Bottom));
+    };
+
+    /// <summary>본문을 컴파일하지 못해 나는 예외의 맨 위 프레임은 그 메서드다. 테스트가 스스로 만난 같은 예외(없는 생성자를 찾는 것 등)는 다른 곳에서 난다.</summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = NotTrimmed)]
+    [UnconditionalSuppressMessage("SingleFile", "IL3000", Justification = NotTrimmed)]
+    static bool IsThrownInProduct(Exception error) => new StackTrace(error, false).GetFrame(0)?.GetMethod()?.Module.Assembly is { IsDynamic: false } thrower && Path.GetDirectoryName(thrower.Location) == product;
 
     /// <summary>앱의 어셈블리를 찾는 곳. 프레임워크의 것은 런타임이 먼저 찾는다. 문화권마다의 리소스 어셈블리는 그 이름의 폴더에 있다.</summary>
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = NotTrimmed)]
@@ -124,12 +169,12 @@ internal static class FreshHost
         return null;
     };
 
-    static void Call(string assembly, int token)
+    static void Call(string assembly, Guid build, int token, bool isWrong)
     {
         MethodBase method;
         try
         {
-            method = Find(assembly, token);
+            method = Find(assembly, build, token);
         }
         catch (Exception error)
         {
@@ -148,15 +193,17 @@ internal static class FreshHost
             last = Threw + error.GetType().FullName;
         }
 
-        End(Bytes(last));
+        End([.. Bytes(isWrong ? WrongCode.Unmade is { } type ? Unmade + type : WrongCode.HasRun ? Ran : NotRan : Answers.Told() + (metBottom ? Bottom : "")), .. Bytes(last)]);
     }
 
     /// <summary>엔진을 먼저 읽는다. 읽지 못하는 엔진을 메서드가 부를 때 알면, property가 던진 것과 가릴 수 없다.</summary>
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = NotTrimmed)]
-    static MethodBase Find(string assembly, int token)
+    static MethodBase Find(string assembly, Guid build, int token)
     {
         AssemblyLoadContext.Default.LoadFromAssemblyName(new() { Name = "Proofmark" });
-        return AssemblyLoadContext.Default.LoadFromAssemblyName(new() { Name = assembly }).ManifestModule.ResolveMethod(token)!;
+        var module = AssemblyLoadContext.Default.LoadFromAssemblyName(new() { Name = assembly }).ManifestModule;
+        // 계획을 세운 뒤에 다시 빌드했으면 같은 토큰이 다른 메서드일 수 있다.
+        return module.ModuleVersionId == build ? module.ResolveMethod(token)! : throw new InvalidOperationException($"{assembly} was built again while it was being judged");
     }
 
     [UnconditionalSuppressMessage("Trimming", "IL2072", Justification = NotTrimmed)]
