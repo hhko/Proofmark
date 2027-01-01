@@ -32,6 +32,7 @@ public sealed class FreshFolderTests
                 Assert.IsLessThan(Limit, clock.Elapsed, "The judgment waited for leftovers that cannot be deleted.");
             }
 
+            Assert.IsLessThan(Limit, clock.Elapsed, "The judgment waited at its end for leftovers that cannot be deleted.");
             Assert.HasCount(Leftovers, Directory.GetFileSystemEntries(temporary), "The judgment cleared what it made itself, and only the leftovers are there.");
             Release();
             Assert.IsTrue(SpinWait.SpinUntil(IsCleared, Limit), "The leftovers that can be deleted now are not gone.");
