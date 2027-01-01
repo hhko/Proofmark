@@ -350,7 +350,7 @@
 - [Q497](evidence.md#q497) 그대로인 제품 코드
 - [Q498](repository.md#q498) 인터뷰 파일의 폴더
 - [Q499](repository.md#q499) 마일스톤을 닫기 전의 코드 리뷰
-- [Q500](repository.md#q500) 공격과 고침의 되풀이를 끝내기 (일부 바뀜: [Q665](repository.md#q665))
+- [Q500](repository.md#q500) 공격과 고침의 되풀이를 끝내기 (일부 바뀜: [Q665](repository.md#q665), [Q719](repository.md#q719))
 - [Q501](docs.md#q501) 함께 싣는 한국어는 전체를 1:1로
 - [Q502](repository.md#q502) CI에서 커버리지를 재고 합격선은 두지 않는다
 - [Q503](repository.md#q503) README에 커버리지 뱃지를 둔다
@@ -560,6 +560,9 @@
 - [Q715](mission.md#q715) v0.1.0의 이슈를 다시 가려 셋을 더하고 하나를 옮기기
 - [Q716](repository.md#q716) 바꾸기 전에 그것을 말하는 자리를 모두 찾는다
 - [Q717](evidence.md#q717) 만들 수 있으면 빈 물건, 끝까지 null이면 거부가 아니다
+- [Q718](github.md#q718) 재공격에서 나온 문제는 꺼 둔 조각의 병합을 막지 않는다
+- [Q719](repository.md#q719) 공격과 고침의 바퀴는 커밋에서 기계가 센다
+- [Q720](evidence.md#q720) 제품의 객체를 만들지 않는 대가를 v0.1.0에서 받아들인다
 
 바뀌거나 거둔 결정:
 

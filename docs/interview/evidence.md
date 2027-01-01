@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 증거와 판정
 
-결정 174개입니다. [색인으로](README.md)
+결정 175개입니다. [색인으로](README.md)
 
 <a name="q8"></a>
 ## Q8. 요구사항은 EARS 문장과 이름 기반 ID
@@ -4726,6 +4726,7 @@
 
 - 이 결정이 일부를 바꾼 것: [Q686](#q686), [Q706](#q706)
 - 참고한 결정: [Q684](#q684)
+- 이 결정을 참고한 것: [Q720](#q720)
 - 이슈와 PR: [#368](https://github.com/hhko/Proofmark/issues/368), [#366](https://github.com/hhko/Proofmark/issues/366)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
@@ -4757,5 +4758,31 @@
 - 이 결정이 일부를 바꾼 것: [Q555](#q555)
 - 참고한 결정: [Q537](#q537), [Q627](#q627)
 - 이슈와 PR: [#226](https://github.com/hhko/Proofmark/issues/226), [#281](https://github.com/hhko/Proofmark/issues/281)
+
+[색인으로](README.md)
+
+<a name="q720"></a>
+## Q720. 제품의 객체를 만들지 않는 대가를 v0.1.0에서 받아들인다
+
+`지금 유효` · 2027-01-01 · 0.1.0 · 위임받아 에이전트가 정함
+
+**질문:** 엉뚱한 답이 제품의 객체를 만들지 않아([Q714](#q714)) 맞는 property 일부가 증명되지 않는다. v0.1.0에서 받아들일까?
+
+**결정:** 받아들이고 README와 출시 노트에 적는다. 밖에서 부를 수 있는 생성자로 객체를 만드는 안은 v0.1.1에서 한다.
+
+**이유:** 생성자로 만드는 시제품은 맞는 property 83개 가운데 거부한 것을 67개에서 77개로 늘렸지만, 공격해 보지 않았다. 까닭과 함께 증명을 잃는 것은 지금 고칠 문제가 아니고, 틀린 증명은 지금 고칠 문제다.
+
+**배경:** 오픈 소스의 계산만 하는 시험 2,048개 가운데 제품의 객체나 상태를 단언하는 것은 25.4%이고, 이 규칙으로 증명을 잃을 수 있는 것은 2.9%다. 예로 쓴 시험을 센 것이라 property에서는 더 클 수 있다.
+
+**검토한 안**
+
+- **택함:** 받아들이고 두 글에 적는다
+- **버림:** 생성자로 만드는 안을 v0.1.0에 넣는다
+  - 이유: 공격하지 않은 코드 235줄이 더 들어온다
+
+**관계**
+
+- 참고한 결정: [Q665](repository.md#q665), [Q714](#q714)
+- 이슈와 PR: [#368](https://github.com/hhko/Proofmark/issues/368), [#409](https://github.com/hhko/Proofmark/issues/409)
 
 [색인으로](README.md)
