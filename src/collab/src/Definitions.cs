@@ -61,6 +61,13 @@ internal sealed class Definitions(params IEnumerable<string> folders)
     public bool IsImported(MetadataReader user, TypeReference type) =>
         !user.StringComparer.StartsWith(type.Namespace, "System") && Find(user, type) is var (reader, found) && (reader.GetTypeDefinition(found).Attributes & TypeAttributes.Import) != 0;
 
+    /// <summary>인터페이스나 추상 클래스나 대리자인가. 정의를 찾지 못하면 null이다.</summary>
+    public bool? IsOpen(MetadataReader user, TypeReferenceHandle type) => Find(user, user.GetTypeReference(type)) is var (reader, found) ? !EngineStubs.IsMakeable(reader, found) : null;
+
+    /// <summary>.NET의 것이 아닌 형식의 정의. 찾지 못했거나 .NET의 것이면 null이다.</summary>
+    public (MetadataReader Reader, TypeDefinitionHandle Type)? OfUser(MetadataReader user, TypeReferenceHandle type) =>
+        Find(user, user.GetTypeReference(type)) is var (reader, found) && !Frameworks.Value.Contains(reader.GetString(reader.GetAssemblyDefinition().Name)) ? (reader, found) : null;
+
     /// <summary>ref struct인가. 정의를 찾지 못하면(다른 형식 안의 형식도) null이다.</summary>
     public bool? IsByRefLike(MetadataReader user, TypeReferenceHandle type)
     {

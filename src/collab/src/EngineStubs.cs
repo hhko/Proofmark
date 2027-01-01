@@ -26,7 +26,7 @@ internal sealed record StubbedAssembly(string Name, byte[] Image);
 /// <item>빈 값은 형식에 맞는 틀린 값이다: 수와 구조체는 기본값, Nullable은 빈 값을 담은 것, string은 "", 배열과 흔한 컬렉션은 빈 것, 스스로 정한 빈 것(Empty)이 있는 .NET의 형식은 그것, .NET의 다른 형식 안에 든
 /// 것(구조체 열거자, 사전의 키와 값의 모음)은 빈 바깥 형식에서 얻은 것, 만들 수 있는 클래스와 record는
 /// 생성자를 돌리지 않아 필드가 모두 기본값인 객체다. null이면 맞는 property도 단언 전에 NullReferenceException으로 끝나 증명되지 않는다. 형식을 여기서 알 수
-/// 없거나(제네릭 T, 패키지의 클래스) 만들 수 없으면(다른 인터페이스, 추상 클래스, 대리자) 기본값(null)이다. nullable 표시(string?)는 보지 않는다.</item>
+/// 없으면(제네릭 T, 인터페이스, 추상 클래스, 대리자, 패키지의 클래스) 도는 순간의 형식을 보고 만들고(<see cref="BlankObjects"/>), 그것도 안 되면 기본값(null)이다. nullable 표시(string?)는 보지 않는다.</item>
 /// <item>negative가 default와 같은 코드면(부호 있는 수를 돌려주는 메서드가 없으면) 묶음에 넣지 않는다. 바꿀 본문이 하나도 없으면 묶음은 비고, 빈 묶음으로는 증명되지 않는다.</item>
 /// <item>바꾸는 것: 사용자가 쓴 메서드, 연산자, 속성 접근자, 인터페이스의 기본 구현, 제네릭 메서드. Task와 ValueTask(제네릭 포함)는 그런 값으로 이미 끝난 작업을,
 /// void는 아무것도 하지 않고 끝나는 본문을 돌려준다. out 인자는 두 stub 모두 default의 빈 값이다.</item>
@@ -85,11 +85,9 @@ internal static class EngineStubs
         StubbedAssembly Stub(bool negative)
         {
             var stub = new StubImage(image, pe) { TellsRun = tellsRun };
-            foreach (var (method, tellsEnd) in written) signed |= new StubBody(reader, stub, method, negative, IsMade, definitions) { Pe = pe, TellsEnd = tellsEnd }.Write(stub);
+            foreach (var (method, tellsEnd) in written) signed |= new StubBody(reader, stub, method, negative, definitions) { Pe = pe, TellsEnd = tellsEnd }.Write(stub);
             return new(name, stub.Build());
         }
-
-        bool IsMade(EntityHandle type) => makeable.Contains(NameOf(reader, type));
 
         var zero = written.Count == 0 ? new(name, image) : Stub(negative: false);
         return (zero, signed ? Stub(negative: true) : zero, written.Count > 0, signed);
@@ -228,16 +226,13 @@ internal static class EngineStubs
         return (isWritten && name is not (".ctor" or ".cctor" or ['<', ..]) && !IsMarkedGenerated(reader, method.GetCustomAttributes()) && !generated.Contains(handle)) || IsInStart(reader, type, name);
     }
 
-    /// <summary>
-    /// 본문이 있는 이 제품 메서드가 틀리면 답으로 무엇을 만드는가. 틀리게 하지 않는 메서드면 null이다. 원래대로 두는 것(<see cref="IsKept"/>)은 가리지 않는다: 그 답(만들 줄 모르는 awaiter)에는 만드는 것이 없다.
-    /// </summary>
+    /// <summary>본문이 있는 이 제품 메서드를 틀리게 하는가. 원래대로 두는 것(<see cref="IsKept"/>)은 가리지 않는다: 그 답을 만드는 것으로 보아도 더 살필 뿐이다.</summary>
     /// <param name="generated">이 어셈블리에서 생성기가 만든 접근자(<see cref="GeneratedAccessors"/>).</param>
-    /// <param name="makeable">생성자 없이 만들 수 있는 제품의 클래스인가.</param>
-    internal static StubAnswer? MadeBy(MetadataReader reader, MethodDefinitionHandle handle, HashSet<MethodDefinitionHandle> generated, Func<EntityHandle, bool> makeable)
+    internal static bool IsWrong(MetadataReader reader, MethodDefinitionHandle handle, HashSet<MethodDefinitionHandle> generated)
     {
         var method = reader.GetMethodDefinition(handle);
         var type = method.GetDeclaringType();
-        return CanCallItself(reader, method) && IsOwn(reader, type, !IsGenerated(reader, type), handle, generated) ? StubBody.MadeBy(reader, handle, makeable) : null;
+        return CanCallItself(reader, method) && IsOwn(reader, type, !IsGenerated(reader, type), handle, generated);
     }
 
     static bool IsAwaiter(Dictionary<string, List<string>> parents, string type) =>
@@ -343,16 +338,12 @@ internal static class EngineStubs
     }
 }
 
-/// <summary>틀린 답 하나. Types는 돌려주는 형식과 out 인자의 형식이고, Made는 그 답에 담으려고 새로 만드는 제품의 클래스다(형식 인자까지). 모두 서명의 바이트다.</summary>
-internal sealed record StubAnswer(IReadOnlyList<byte[]> Types, IReadOnlyList<byte[]> Made);
-
 /// <summary>
 /// 메서드 하나의 stub 본문: out 인자에 빈 값을 두고 반환 형식의 빈 값이나 -1을 돌려준다. 형식은 메서드 서명의 바이트 그대로 다룬다(II.23.2). 기본값은 초기화한
 /// 지역 변수를 읽어 만들므로 어떤 형식(제네릭 T, ref struct, 포인터)이든 같은 방법이다. ref 반환은 빈 값을 담은 새 자리를 가리킨다. 배열에 담을 수 없는 형식(ref struct)이면 null 참조라, 읽으면
 /// NullReferenceException이다.
 /// </summary>
-/// <param name="definitions">없으면 본문을 쓰지 않고 무엇을 만드는지만 본다(<see cref="MadeBy"/>).</param>
-internal sealed class StubBody(MetadataReader reader, ITokens image, MethodDefinitionHandle handle, bool negative, Func<EntityHandle, bool> makeable, Definitions? definitions)
+internal sealed class StubBody(MetadataReader reader, ITokens image, MethodDefinitionHandle handle, bool negative, Definitions definitions)
 {
     const string Generic = "System.Collections.Generic", Tasks = "System.Threading.Tasks", Compiler = "System.Runtime.CompilerServices";
 
@@ -402,7 +393,7 @@ internal sealed class StubBody(MetadataReader reader, ITokens image, MethodDefin
 
     readonly byte[] signature = reader.GetBlobBytes(reader.GetMethodDefinition(handle).Signature);
     readonly List<byte> code = [];
-    readonly List<byte[]> locals = [], answers = [], made = [];
+    readonly List<byte[]> locals = [];
     public PEReader? Pe { get; init; }
 
     /// <summary>기다리는 일이 끝났는지 답하는 메서드(<see cref="EngineStubs.TellsEnd"/>)인가. 그러면 빈 값이 아니라 끝났다고 답한다.</summary>
@@ -410,6 +401,9 @@ internal sealed class StubBody(MetadataReader reader, ITokens image, MethodDefin
 
     byte[] localsBefore = [];
     int countBefore;
+
+    /// <summary>negative가 만드는 물건의 멤버가 default의 것과 다른 수를 낸다.</summary>
+    bool differs;
 
     /// <summary>빈 배열 하나를 만들며 한꺼번에 쌓는 차원의 수.</summary>
     int depth;
@@ -424,52 +418,13 @@ internal sealed class StubBody(MetadataReader reader, ITokens image, MethodDefin
         var awaited = PushAnswer(definition, returned, types);
         code.Add(0x2A); // ret
         to.Prepend(handle, body, [.. code], depth, locals, localsBefore, countBefore, AnswerOf(definition, returned, types, awaited));
-        return IsSigned(returned);
-    }
-
-    /// <summary>이 메서드가 틀리면 답으로 무엇을 만드는가. 본문을 쓸 때와 같은 길을 지나며 보므로 둘이 어긋나지 않는다.</summary>
-    internal static StubAnswer MadeBy(MetadataReader reader, MethodDefinitionHandle handle, Func<EntityHandle, bool> makeable)
-    {
-        var body = new StubBody(reader, NoTokens.Instance, handle, negative: false, makeable, definitions: null);
-        var definition = reader.GetMethodDefinition(handle);
-        var (returned, types) = TypesOf(reader, definition);
-        body.PushAnswer(definition, returned, types);
-        return new([returned, .. body.answers], body.made);
-    }
-
-    /// <summary>토큰을 만들지 않는다. 본문을 쓰지 않고 지나기만 할 때 쓴다.</summary>
-    sealed class NoTokens : ITokens
-    {
-        public static NoTokens Instance { get; } = new();
-
-        public int TypeSpec(ReadOnlySpan<byte> signature) => 0;
-
-        public int TypeRefNear(TypeReferenceHandle like, string space, string name) => 0;
-
-        public int CoreTypeRef(string space, string name) => 0;
-
-        public int FrameworkTypeRef(string library, string space, string name) => 0;
-
-        public int ToolTypeRef(Type type) => 0;
-
-        public int MemberRef(int parent, string name, ReadOnlySpan<byte> signature) => 0;
-
-        public int MethodSpec(int memberRef, ReadOnlySpan<byte> instantiation) => 0;
-
-        public int UserString(string text) => 0;
+        return differs || IsSigned(returned);
     }
 
     /// <summary>out 인자를 채우고 답을 쌓는다. 런타임이 async를 맡는 메서드면 그 작업이 담는 값의 형식을 돌려준다.</summary>
     byte[]? PushAnswer(MethodDefinition definition, byte[] returned, List<byte[]> types)
     {
-        foreach (var parameterHandle in definition.GetParameters())
-        {
-            var parameter = reader.GetParameter(parameterHandle);
-            if (parameter.SequenceNumber == 0 || (parameter.Attributes & (ParameterAttributes.In | ParameterAttributes.Out)) != ParameterAttributes.Out) continue;
-            if (types[parameter.SequenceNumber - 1] is not [ByRef, .. var target]) continue;
-            Clear(parameter.SequenceNumber - 1 + ((signature[0] & 0x20) != 0 ? 1 : 0), target);
-            answers.Add(target);
-        }
+        foreach (var (at, target) in OutsOf(reader, definition, types)) Clear(at + ((signature[0] & 0x20) != 0 ? 1 : 0), target);
 
         // 런타임이 async를 맡는 메서드의 본문은 작업이 아니라 그 값을 돌려준다.
         var async = ((int)definition.ImplAttributes & 0x2000) != 0;
@@ -477,6 +432,48 @@ internal sealed class StubBody(MetadataReader reader, ITokens image, MethodDefin
         if (TellsEnd) code.Add(0x17); // true이고 ValueTaskSourceStatus.Succeeded다
         else if (value is not [Void]) Push(value, negative);
         return async ? value : null;
+    }
+
+    /// <summary>out 인자마다 그 차례와 형식.</summary>
+    static IEnumerable<(int At, byte[] Type)> OutsOf(MetadataReader reader, MethodDefinition method, List<byte[]> types) => method.GetParameters().Select(reader.GetParameter)
+        .Where(static one => one.SequenceNumber > 0 && (one.Attributes & (ParameterAttributes.In | ParameterAttributes.Out)) == ParameterAttributes.Out)
+        .Select(one => (At: one.SequenceNumber - 1, Type: types[one.SequenceNumber - 1])).Where(static one => one.Type[0] == ByRef).Select(static one => (one.At, one.Type[1..]));
+
+    /// <summary>메서드가 답으로 주는 형식들: 돌려주는 것이 맨 앞이고, 나머지는 out 인자의 것이다.</summary>
+    internal static List<byte[]> AnswersOf(MetadataReader reader, MethodDefinition method)
+    {
+        var (returned, types) = TypesOf(reader, method);
+        return [returned, .. OutsOf(reader, method, types).Select(static one => one.Type)];
+    }
+
+    /// <summary>
+    /// 답의 형식에서, 빈 값을 만들면 물건이 생기는 형식들의 정의나 참조(형식 인자까지). 배열과 컬렉션은 비어 있으므로 원소의 형식은 <paramref name="isMade"/>가 거짓이다: 적기만 한다.
+    /// </summary>
+    internal static IEnumerable<(EntityHandle Type, bool IsMade)> MadeIn(MetadataReader reader, byte[] type, bool isMade = true)
+    {
+        switch (type[0])
+        {
+            case ByRef or 0x1D or 0x0F or 0x45:
+                return MadeIn(reader, type[1..], isMade && type[0] is ByRef or 0x45);
+            case 0x14:
+                return MadeIn(reader, type[1..], isMade: false);
+            case RequiredModifier or OptionalModifier:
+                var after = 1;
+                Number(type, ref after);
+                return MadeIn(reader, type[after..], isMade);
+            case Class or ValueType:
+                return [(Named(type.AsSpan(1)), isMade)];
+            case GenericInstance:
+                var named = Named(type.AsSpan(2));
+                var name = named.Kind == HandleKind.TypeReference ? EngineStubs.Unscoped(EngineStubs.NameOf(reader, named)) : "";
+                var isHeld = isMade && !(Implementations.ContainsKey(name) || Collections.Contains(name) || name is Generic + ".IEnumerator`1" or Generic + ".IAsyncEnumerable`1" or Generic + ".IAsyncEnumerator`1" || name.StartsWith("System.Collections.Immutable.", StringComparison.Ordinal));
+                List<(EntityHandle, bool)> found = [(named, isMade)];
+                var at = ArgumentsAt(type);
+                for (var left = Number(type, ref at); left > 0; left--) found.AddRange(MadeIn(reader, Type(type, ref at), isHeld));
+                return found;
+            default:
+                return [];
+        }
     }
 
     /// <summary>지역 변수들의 서명과 그 수.</summary>
@@ -724,7 +721,7 @@ internal sealed class StubBody(MetadataReader reader, ITokens image, MethodDefin
         code.AddRange([0x2B, 0]); // br.s
         var end = code.Count;
         foreach (var from in toDefault) code[from - 1] = (byte)(code.Count - from);
-        LoadDefault(type);
+        Push(type, minus);
         code[end - 1] = (byte)(code.Count - end);
     }
 
@@ -736,7 +733,7 @@ internal sealed class StubBody(MetadataReader reader, ITokens image, MethodDefin
             [0x00, 0x01, Class, .. Coded(Framework("System", "Type")), ValueType, .. Coded(Framework("System", "RuntimeTypeHandle"))]));
     }
 
-    /// <summary>배열과 목록에 담을 수 없는 형식(ref struct, 포인터)인가. 정의를 찾지 못한 구조체면 null이다. 무엇을 만드는지만 볼 때는 담을 수 있다고 본다: 그러면 그 안에 만드는 것도 센다.</summary>
+    /// <summary>배열과 목록에 담을 수 없는 형식(ref struct, 포인터)인가. 정의를 찾지 못한 구조체면 null이다.</summary>
     bool? IsByRefLike(byte[] type)
     {
         if (type[0] is 0x0F or 0x1B or 0x16) return true;
@@ -754,7 +751,7 @@ internal sealed class StubBody(MetadataReader reader, ITokens image, MethodDefin
         return named.Kind switch
         {
             HandleKind.TypeDefinition => Definitions.IsByRefLike(reader, (TypeDefinitionHandle)named),
-            HandleKind.TypeReference => definitions is null ? false : definitions.IsByRefLike(reader, (TypeReferenceHandle)named),
+            HandleKind.TypeReference => definitions.IsByRefLike(reader, (TypeReferenceHandle)named),
             _ => null,
         };
     }
@@ -784,6 +781,9 @@ internal sealed class StubBody(MetadataReader reader, ITokens image, MethodDefin
     {
         switch (type[0])
         {
+            case TypeVariable or MethodVariable when IsByRefLike(type) == false:
+                PushBlank(nameof(BlankObjects.Variable), type, minus);
+                return true;
             case 0x0E: // string: 빈 char 배열로 만들면 ""다
                 code.Add(0x14); // ldnull
                 Emit([0x73], image.MemberRef(Framework("System", "String"), ".ctor", [0x20, 0x01, Void, 0x1D, 0x03])); // newobj string(char[])
@@ -801,7 +801,7 @@ internal sealed class StubBody(MetadataReader reader, ITokens image, MethodDefin
                 Emit([0x73], image.MemberRef(image.TypeSpec(type), ".ctor", [0x20, (byte)rank, Void, .. Enumerable.Repeat((byte)0x08, rank)]));
                 return true;
             case 0x1C: // object
-                New(Framework("System", "Object"));
+                PushBlank(nameof(BlankObjects.Value), type, minus);
                 return true;
             case Class or ValueType or GenericInstance:
                 break;
@@ -865,24 +865,20 @@ internal sealed class StubBody(MetadataReader reader, ITokens image, MethodDefin
             }
 
             if (PushFrameworkEmpty(type, minus, isOuter: false)) return true;
-            if (MakesObject(reader, type))
-            {
-                // static !!0 BlankObjects.Of<T>()
-                Emit([0x28], image.MethodSpec(image.MemberRef(image.ToolTypeRef(typeof(BlankObjects)), nameof(BlankObjects.Of), [0x10, 0x01, 0x00, MethodVariable, 0x00]), [0x0A, 0x01, .. type]));
-                return true;
-            }
         }
 
-        if (type[generic ? 1 : 0] != Class || !makeable(named)) return false;
-        made.Add(type);
-        // 생성자를 돌리지 않는다: 어떤 인자가 필요한지 모르고, 제품의 생성자는 그대로라 예외를 던질 수 있다. 반쯤 만든 객체의 종료자도 돌리지 않는다.
-        var token = TokenOf(type);
-        PushTypeOf(token);
-        Emit([0x28], image.MemberRef(Framework("System.Runtime.CompilerServices", "RuntimeHelpers"), "GetUninitializedObject", [0x00, 0x01, 0x1C, Class, .. Coded(Framework("System", "Type"))]));
-        code.Add(0x25); // dup
-        Emit([0x28], image.MemberRef(Framework("System", "GC"), "SuppressFinalize", [0x00, 0x01, Void, 0x1C]));
-        Emit([0x74], token); // castclass
+        if (type[generic ? 1 : 0] == ValueType ? !HoldsMore(type, named) : IsByRefLike(type) == true) return false;
+        differs |= minus && type[generic ? 1 : 0] == Class && IsOpen(named);
+        PushBlank(nameof(BlankObjects.Value), type, minus);
         return true;
+    }
+
+    /// <summary>기본값 말고 담을 것이 있을 수 있는 구조체인가: 튜플이거나, 수가 아닌 필드가 있는 제품과 패키지의 것. 정의를 찾지 못했으면 기본값이다.</summary>
+    bool HoldsMore(byte[] type, EntityHandle named)
+    {
+        if (named.Kind == HandleKind.TypeReference && EngineStubs.Unscoped(EngineStubs.NameOf(reader, named)) is var name && (name == Generic + ".KeyValuePair`2" || name.StartsWith("System.ValueTuple`", StringComparison.Ordinal))) return !TakesByRefLike(type);
+        if (IsByRefLike(type) != false || (named.Kind == HandleKind.TypeDefinition ? (reader, (TypeDefinitionHandle)named) : definitions.OfUser(reader, (TypeReferenceHandle)named)) is not var (other, found)) return false;
+        return other.GetTypeDefinition(found).GetFields().Select(other.GetFieldDefinition).Any(field => (field.Attributes & FieldAttributes.Static) == 0 && other.GetBlobBytes(field.Signature)[1] is not (>= 0x02 and <= 0x0D or 0x18 or 0x19));
     }
 
     /// <summary>
@@ -893,7 +889,7 @@ internal sealed class StubBody(MetadataReader reader, ITokens image, MethodDefin
     {
         if (PushWait(type, minus)) return true;
         var generic = type[0] == GenericInstance;
-        if (TypeReference(type.AsSpan(generic ? 2 : 1)) is not { } named || definitions?.EmptySourceOf(reader, named) is not { } source) return false;
+        if (TypeReference(type.AsSpan(generic ? 2 : 1)) is not { } named || definitions.EmptySourceOf(reader, named) is not { } source) return false;
         byte[] arguments = generic ? type[ArgumentsAt(type)..] : [];
         // 멤버의 서명은 그 형식의 정의에서 본 자신이다: 형식 인자가 제 형식 변수다.
         byte[] self = generic ? [.. type[..ArgumentsAt(type)], .. Variables(TypeVariable, arguments[0])] : type;
@@ -919,21 +915,16 @@ internal sealed class StubBody(MetadataReader reader, ITokens image, MethodDefin
         return true;
     }
 
-    /// <summary><see cref="BlankObjects"/>의 물건을 낼 형식인가: 만들어도 되는 .NET의 클래스.</summary>
-    static bool MakesObject(MetadataReader reader, byte[] type) => type[0] == Class && Named(type.AsSpan(1)) is { Kind: HandleKind.TypeReference } named
-        && IsOfFramework(reader, reader.GetTypeReference((TypeReferenceHandle)named)) && BlankObjects.IsKnown(reader, (TypeReferenceHandle)named);
+    /// <summary>멤버마다 stub의 답을 내는 물건(<see cref="BlankTypes"/>)을 만들 형식인가: 인터페이스, 추상 클래스, 대리자. 정의를 찾지 못하면 아니라고 본다.</summary>
+    bool IsOpen(EntityHandle named) => named.Kind == HandleKind.TypeDefinition ? !EngineStubs.IsMakeable(reader, (TypeDefinitionHandle)named)
+        : definitions.IsOpen(reader, (TypeReferenceHandle)named) == true && !BlankObjects.IsKnown(EngineStubs.Unscoped(EngineStubs.NameOf(reader, named)));
 
-    /// <summary>답의 형식이 이것인 메서드에서 default stub이 내는 것. 작업과 ref는 그 안의 것으로 본다. 답을 보는 쪽이 자리에 함께 적는다.</summary>
-    internal static int BlankOf(MetadataReader reader, byte[] returned)
+    /// <summary>도는 순간의 형식을 보고 만드는 빈 값: static !!0 BlankObjects.<paramref name="name"/>&lt;T&gt;(bool)</summary>
+    void PushBlank(string name, byte[] type, bool minus)
     {
-        if (returned is [ByRef, .. var place]) return BlankOf(reader, place);
-        if (returned[0] == GenericInstance && EngineStubs.Unscoped(NameOf(reader, returned)) is "System.Threading.Tasks.Task`1" or "System.Threading.Tasks.ValueTask`1") returned = OnlyArgument(returned);
-        return returned[0] is TypeVariable or MethodVariable ? Answers.Null : MakesObject(reader, returned) ? Answers.Object : 0;
+        code.Add(minus ? (byte)0x17 : (byte)0x16);
+        Emit([0x28], image.MethodSpec(image.MemberRef(image.ToolTypeRef(typeof(BlankObjects)), name, [0x10, 0x01, 0x01, MethodVariable, 0x00, 0x02]), [0x0A, 0x01, .. type]));
     }
-
-    /// <summary>.NET의 어셈블리에 바로 있는 형식인가. 다른 패키지의 것은 적기만 해도 그 패키지의 시작 코드가 돌 수 있다.</summary>
-    static bool IsOfFramework(MetadataReader reader, TypeReference type) => type.ResolutionScope.Kind == HandleKind.AssemblyReference
-        && Definitions.Frameworks.Value.Contains(reader.GetString(reader.GetAssemblyReference((AssemblyReferenceHandle)type.ResolutionScope).Name));
 
     /// <summary>newobj instance void .ctor()</summary>
     void New(int type) => Emit([0x73], image.MemberRef(type, ".ctor", [0x20, 0x00, Void]));
@@ -945,7 +936,7 @@ internal sealed class StubBody(MetadataReader reader, ITokens image, MethodDefin
     internal static byte[] Coded(int typeRef) => Compressed((typeRef & 0xFFFFFF) << 2 | 1);
 
     /// <summary>제네릭 형식의 서명에서 형식 인자의 수가 있는 자리.</summary>
-    static int ArgumentsAt(byte[] type)
+    internal static int ArgumentsAt(byte[] type)
     {
         var at = 2;
         Number(type, ref at);
@@ -1061,7 +1052,7 @@ internal sealed class StubBody(MetadataReader reader, ITokens image, MethodDefin
     }
 
     /// <summary>다음 형식 하나의 바이트. 앞의 사용자 지정 수식자(init 접근자의 modreq 등)는 뺀다.</summary>
-    static byte[] Type(byte[] blob, ref int at)
+    internal static byte[] Type(byte[] blob, ref int at)
     {
         while (blob[at] is RequiredModifier or OptionalModifier)
         {

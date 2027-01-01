@@ -22,11 +22,11 @@ internal static class FreshHost
     public const string Command = "call-one-property";
 
     /// <summary>
-    /// 기록의 줄. 앱을 읽고 메서드를 찾았으면 부르기 직전에 Called를 적는다. 그 앞에서 실패했으면 그 까닭이 첫 줄이다. 메서드가 끝나면 두 줄을 적는다: 그동안 제품에 대해 본 것(원래 코드면 <see cref="Answers.Told"/>이고 스택의 끝에 닿은 일이 있었으면 뒤에 Bottom이 붙는다, 틀린 코드면 Ran이나 NotRan)과, 돌아왔는지 던졌는지다.
+    /// 기록의 줄. 앱을 읽고 메서드를 찾았으면 부르기 직전에 Called를 적는다. 그 앞에서 실패했으면 그 까닭이 첫 줄이다. 메서드가 끝나면 두 줄을 적는다: 그동안 제품에 대해 본 것(원래 코드면 <see cref="Answers.Told"/>이고 스택의 끝에 닿은 일이 있었으면 뒤에 Bottom이 붙는다, 틀린 코드면 Ran이나 NotRan이고, 답으로 만들지 못한 형식이 있으면 Unmade와 그 이름)과, 돌아왔는지 던졌는지다.
     /// 끝나기 전에 멈춘 것이면 까닭 한 줄만 적는다: 메모리의 한도에 닿음, 스택의 끝에 닿음, 돌지 못하는 틀린 코드가 낸 예외의 형식, 떨어진 Debug.Assert, 다른 스레드가 잡지 않은 예외의 형식.
     /// 그 줄이 없으면 이 프로세스가 볼 수 없는 방식으로 끝난 것이다.
     /// </summary>
-    public const string Called = "called", Ran = "ran", NotRan = "not ran", Returned = "returned", Threw = "threw ", Full = "full", Bottom = "bottom", Broken = "broken ", Asserted = "asserted", Crashed = "crashed ";
+    public const string Called = "called", Ran = "ran", NotRan = "not ran", Unmade = "unmade ", Returned = "returned", Threw = "threw ", Full = "full", Bottom = "bottom", Broken = "broken ", Asserted = "asserted", Crashed = "crashed ";
 
     /// <summary>답을 보기만 하고 감싸지 않게 하는 표시(<see cref="Answers"/>). 뒤에 먼저 펼쳐 볼 메서드의 번호를 쉼표로 잇는다.</summary>
     public const char AsGiven = '=';
@@ -193,7 +193,7 @@ internal static class FreshHost
             last = Threw + error.GetType().FullName;
         }
 
-        End([.. Bytes(isWrong ? WrongCode.HasRun ? Ran : NotRan : Answers.Told() + (metBottom ? Bottom : "")), .. Bytes(last)]);
+        End([.. Bytes(isWrong ? WrongCode.Unmade is { } type ? Unmade + type : WrongCode.HasRun ? Ran : NotRan : Answers.Told() + (metBottom ? Bottom : "")), .. Bytes(last)]);
     }
 
     /// <summary>엔진을 먼저 읽는다. 읽지 못하는 엔진을 메서드가 부를 때 알면, property가 던진 것과 가릴 수 없다.</summary>

@@ -60,6 +60,7 @@ internal sealed class Rejections(Evidence evidence, IReadOnlyList<JudgedBuild> j
         ("passed", "\"passed\" means that the property also holds on wrong code: \"default\" makes the methods of your product give a blank value (0, false, null, \"\", an empty list), and \"negative\" makes them give -1. Assert something that such an answer breaks. Once the property rejects at least one of them itself, a property with the same [Requirement] can reject the rest."),
         ("not-called", "\"not-called\" means that the property ran no method of your product that can be made wrong: constructors and auto-properties stay as they are. Assert something that a method of your product gives. A project that uses a test framework or Proofmark is not part of the product."),
         ("threw", "\"threw\" means that the property ended with an exception on wrong code, not with a failed assertion. Assert on the answer before you use it, for example its count before its first item."),
+        ("no-answer", "\"no-answer\" means that the property failed on wrong code after Proofmark gave null for an answer, because it cannot make an object of that type. Its detail names the type. A failure on null says nothing about the property. Let the method give a value or a type of your product that holds what you assert."),
         ("endless", "\"endless\" means that the property did not end in time on wrong code and was stopped. Bound the loop that waits for an answer of your product."),
         ("out-of-memory", "\"out-of-memory\" means that the property reached the memory limit on wrong code. Bound what grows with an answer of your product."),
         ("crashed", "\"crashed\" means that wrong code ended the process or used up the stack before the property gave a result, for example by a recursion without an end. Assert on the answer before you use it."),
@@ -74,6 +75,7 @@ internal sealed class Rejections(Evidence evidence, IReadOnlyList<JudgedBuild> j
     {
         Unrejected.Passed => "passed",
         Unrejected.NotByAssertion => "threw",
+        Unrejected.NoAnswer => "no-answer",
         Unrejected.Stopped => "endless",
         Unrejected.OutOfMemory => "out-of-memory",
         Unrejected.Ended => "crashed",

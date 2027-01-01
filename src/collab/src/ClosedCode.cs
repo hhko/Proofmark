@@ -52,7 +52,8 @@ internal sealed partial class ClosedCode : IDisposable
         }
     }
 
-    readonly record struct Node(Code Code, EntityHandle Handle);
+    /// <param name="IsBlank">틀린 코드가 이 형식의 빈 물건을 만드는가(<see cref="WhenBlank"/>).</param>
+    readonly record struct Node(Code Code, EntityHandle Handle, bool IsBlank = false);
 
     /// <summary>본문을 훑는 방식. 닿을 수 있는 것을 볼 때는 닫히지 않은 것을 만나면 멈추고, 테스트 쪽 코드만 볼 때는 끝까지 본다.</summary>
     enum Scan
@@ -676,6 +677,7 @@ internal sealed partial class ClosedCode : IDisposable
         var (code, reader) = (node.Code, node.Code.Reader);
         kinds = PropertyReach.None;
         if (code.Beside is { } beside && scan == Scan.Reachable) AddBeside(node, beside, next);
+        if (node.IsBlank) return WhenBlank(node, next);
         if (node.Handle.Kind == HandleKind.TypeDefinition)
         {
             var type = reader.GetTypeDefinition((TypeDefinitionHandle)node.Handle);
@@ -881,11 +883,14 @@ internal sealed partial class ClosedCode : IDisposable
             case HandleKind.MethodSpecification:
                 var made = reader.GetMethodSpecification((MethodSpecificationHandle)handle);
                 foreach (var type in Types(reader, reader.GetBlobBytes(made.Signature), Blob.Arguments)) if (Touch(code, type, next) is { } bad) return bad;
+                if (scan == Scan.Reachable && IsFollowed(made.Method) && AddArguments(code, reader.GetBlobBytes(made.Signature), 1, next) is { } lost) return lost;
                 return Follow(code, MetadataTokens.GetToken(made.Method), next, scan);
             case HandleKind.MemberReference:
                 var member = reader.GetMemberReference((MemberReferenceHandle)handle);
                 if (member.Parent.Kind == HandleKind.MethodDefinition) return Follow(code, MetadataTokens.GetToken(member.Parent), next, scan);
                 if (Touch(code, member.Parent, next) is { } wrong) return wrong;
+                if (scan == Scan.Reachable && member.Parent.Kind == HandleKind.TypeSpecification && IsFollowed(handle) && reader.GetBlobBytes(reader.GetTypeSpecification((TypeSpecificationHandle)member.Parent).Signature) is [0x15, ..] and var whole
+                    && AddArguments(code, whole, StubBody.ArgumentsAt(whole), next) is { } missing) return missing;
                 var name = reader.GetString(member.Name);
                 if (ParentOf(reader, member) is not { Kind: HandleKind.TypeDefinition or HandleKind.TypeReference } parent) return IsOfArray(reader, member) ? null : "refers to " + name + " in a way that is not known";
                 if (NodeOf(code, parent) is { } found) return member.GetKind() == MemberReferenceKind.Field ? null : Own(code, token, found, next);
@@ -893,6 +898,9 @@ internal sealed partial class ClosedCode : IDisposable
             default:
                 return "refers to " + handle.Kind;
         }
+
+        // 우리가 본문을 따라가는 메서드인가. 그러면 그 안에서 제품의 제네릭 메서드에 형식 인자를 건넬 수 있다.
+        bool IsFollowed(EntityHandle method) => method.Kind == HandleKind.MethodDefinition || (ParentOf(reader, reader.GetMemberReference((MemberReferenceHandle)method)) is { Kind: HandleKind.TypeDefinition or HandleKind.TypeReference } parent && NodeOf(code, parent) is not null);
     }
 
     /// <summary>멤버가 있는 형식의 정의나 참조. 이름 있는 형식의 것이 아니면 null이다.</summary>

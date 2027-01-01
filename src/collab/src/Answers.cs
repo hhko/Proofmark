@@ -24,7 +24,7 @@ public static class Answers
     /// <summary>자리마다: 빈 값을 냈다, 빈 값이 아닌 것을 냈다. 둘 다 한 번 1이 되면 그대로이므로 여러 스레드가 함께 적어도 된다.</summary>
     static byte[] blank = [], filled = [];
 
-    /// <summary>자리마다: 하나씩 내는 열거를 받은 그대로 돌려주어, 무엇을 냈는지 모른다.</summary>
+    /// <summary>자리마다: 하나씩 내는 열거를 감싸지 않고 돌려주어, 무엇을 냈는지 모른다.</summary>
     static byte[] unknown = [];
 
     /// <summary>제품을 놓은 폴더. 여기 있는 어셈블리의 형식만 제품의 것이다.</summary>
@@ -32,13 +32,6 @@ public static class Answers
 
     /// <summary>먼저 펼쳐 볼 자리들. null이면 하나씩 내는 열거를 감싼다.</summary>
     static HashSet<int>? ahead;
-
-    /// <summary>
-    /// 메서드의 자리에 함께 적는, 답의 형식에서 default stub이 내는 것(<see cref="StubBody.BlankOf"/>). 답의 형식이 형식 인자면 <see cref="Null"/>이고, <see cref="BlankObjects"/>의 물건을 내면 <see cref="Object"/>다. 어느 쪽인지는 부를 때의 형식으로는 알 수 없다.
-    /// </summary>
-    internal const int Null = 1 << 30, Object = 1 << 29;
-
-    static int IndexOf(int place) => place & ~(Null | Object);
 
     /// <summary>앱을 읽기 전에 부른다. <paramref name="places"/>는 보는 메서드의 수다. <paramref name="ahead"/>가 null이 아니면 언제나 받은 답을 그대로 돌려주고, 거기 적힌 자리의 열거는 먼저 펼쳐 본다.</summary>
     internal static void Begin(int places, string product, IEnumerable<int>? ahead) => (blank, filled, unknown, home, Answers.ahead) = (new byte[places], new byte[places], new byte[places], product, ahead?.ToHashSet());
@@ -76,7 +69,7 @@ public static class Answers
         if (IsOver(place)) return ref value;
         try
         {
-            Note(place, Unsafe.IsNullRef(ref value) || (IsBlankValue(ref value, out var one) ?? IsBlank(one, typeof(T), place) ?? false));
+            Note(place, Unsafe.IsNullRef(ref value) || (IsBlankValue(ref value, out var one) ?? IsBlank(one, typeof(T)) ?? false));
         }
         catch (Exception)
         {
@@ -92,10 +85,10 @@ public static class Answers
         if (!isAhead) Note(place, isBlank: false);
     }
 
-    static void Note(int place, bool isBlank) => (isBlank ? blank : filled)[IndexOf(place)] = 1;
+    static void Note(int place, bool isBlank) => (isBlank ? blank : filled)[place] = 1;
 
     /// <summary>더 볼 것이 없는가. 먼저 펼쳐 보는 동안 도는 것은 property가 부른 것이 아니므로 보지 않는다.</summary>
-    static bool IsOver(int place) => isAhead || filled[IndexOf(place)] != 0;
+    static bool IsOver(int place) => isAhead || filled[place] != 0;
 
     static T Look<T>(T value, int place) where T : allows ref struct
     {
@@ -112,7 +105,7 @@ public static class Answers
             return value;
         }
 
-        if (IsBlank(one, typeof(T), place) is { } seen)
+        if (IsBlank(one, typeof(T)) is { } seen)
         {
             Note(place, seen);
             return value;
@@ -166,11 +159,9 @@ public static class Answers
     }
 
     /// <summary>객체나 담은 값이 빈 값인가. 하나씩 내는 열거라 아직 알 수 없으면 null이다. <paramref name="declared"/>는 답의 형식이다.</summary>
-    static bool? IsBlank(object? value, Type declared, int place)
+    static bool? IsBlank(object? value, Type declared)
     {
         if (value is null) return true;
-        // stub은 null을 낸다. 비어 보이는 것도 그것과 다르다.
-        if ((place & Null) != 0 && !declared.IsValueType) return false;
         switch (value)
         {
             case string text: return text.Length == 0;
@@ -185,8 +176,7 @@ public static class Answers
         var type = value.GetType();
         if (IsProduct(type) && !IsGenerated(type)) return IsUnset(value);
         if (Many.Of(type) is { } many) return many.Count(value) is { } count ? count == 0 : null;
-        // 다른 패키지의 클래스에는 stub이 null을 준다. 비어 보이는 객체라도 그것과 다르다.
-        return type.IsValueType ? LengthOf(type)?.GetValue(value) is 0 or 0L || IsUnset(value) : (place & Object) != 0 && BlankObjects.IsBlank(value, declared);
+        return type.IsValueType ? LengthOf(type)?.GetValue(value) is 0 or 0L || IsUnset(value) : BlankObjects.IsOfFramework(type) ? BlankObjects.IsBlank(value, declared) : IsUnset(value);
     }
 
     /// <summary>제품의 이미지에 있는 형식인가. 테스트가 만든 형식이나 패키지의 형식에는 stub이 빈 객체를 만들어 주지 않는다.</summary>
@@ -220,15 +210,20 @@ public static class Answers
     /// <summary>필드가 있는가. 없으면 하나뿐인 값이라, 그것이 답인 메서드는 늘 같은 답을 낸다.</summary>
     static bool HasState(Type type) => type.IsPrimitive || FieldsOf(type).Length > 0;
 
-    /// <summary>필드가 모두 기본값인가. 필드가 없으면 아니다. 사용자의 Equals는 부르지 않는다.</summary>
-    static bool IsUnset(object value) => FieldsOf(value.GetType()) is { Length: > 0 } all && Array.TrueForAll(all, field => field.GetValue(value) switch
+    /// <summary>필드가 모두 빈 값인가. null도 빈 값으로 본다. 필드가 없으면 아니다. 사용자의 코드는 부르지 않는다.</summary>
+    static bool IsUnset(object value, int depth = 0) => FieldsOf(value.GetType()) is { Length: > 0 } all && Array.TrueForAll(all, field => field.GetValue(value) switch
     {
         null => true,
+        string text => text.Length == 0,
+        Array array => array.Length == 0,
         _ when Nullable.GetUnderlyingType(field.FieldType) is not null => false,
         double number => number == 0,
         float number => number == 0,
         decimal number => number == 0,
-        var held => held.GetType() is { IsValueType: true } type && (type.IsPrimitive || type.IsEnum ? IsZero(held, type) : IsZero(held, type) || IsUnset(held)),
+        var held when held.GetType() is { IsValueType: true } type => type.IsPrimitive || type.IsEnum ? IsZero(held, type) : IsZero(held, type) || IsUnset(held),
+        var held when BlankObjects.IsOfFramework(held.GetType()) => Many.Of(held.GetType()) is { } many ? many.Count(held) == 0 : BlankObjects.IsBlank(held, field.FieldType),
+        // 사용자의 컬렉션은 그 코드를 불러야 안다. 서로를 담은 물건은 끝이 없을 수 있다.
+        var held => depth < 8 && Many.Of(held.GetType()) is null && IsUnset(held, depth + 1),
     });
 
     sealed class Raw { public byte First; }
@@ -259,17 +254,22 @@ public static class Answers
         /// <summary>기다릴 작업. 이미 값을 담은 ValueTask나, 한 번만 꺼낼 수 있어 보지 않는 것이면 null이다.</summary>
         public abstract Task? TaskOf(object work);
 
-        /// <summary>작업이 낸 값이 빈 값인가. 알 수 없으면 아니다.</summary>
-        public abstract bool IsBlankIn(object work, int place);
+        /// <summary>작업이 낸 값을 보고 적는다. 하나씩 내는 열거는 감싸 돌려줄 수 없다: 부르는 쪽은 이미 그 작업을 받았다. 그래서 무엇을 내는지 모른다고 적고, 다시 부를 때 먼저 펼쳐 본다.</summary>
+        public abstract void Look(object work, int place);
     }
 
     sealed class TaskResult<T> : Result
     {
         public override Task TaskOf(object work) => (Task)work;
 
-        public override bool IsBlankIn(object work, int place) => IsBlankResult(((Task<T>)work).Result, place);
+        public override void Look(object work, int place) => Look(((Task<T>)work).Result, place);
 
-        public static bool IsBlankResult(T result, int place) => IsBlankValue(ref result, out var one) ?? IsBlank(one, typeof(T), place) ?? false;
+        public static void Look(T result, int place)
+        {
+            if ((IsBlankValue(ref result, out var one) ?? IsBlank(one, typeof(T))) is { } known) Note(place, known);
+            else if (ahead is null) unknown[place] = 1;
+            else LookAhead(one!, place);
+        }
     }
 
     sealed class ValueResult<T> : Result
@@ -277,12 +277,13 @@ public static class Answers
         public override Task? TaskOf(object work) => InsideOf((ValueTask<T>)work) as Task;
 
         // 다른 원천(IValueTaskSource)의 값은 한 번만 꺼낼 수 있다. 여기서 꺼내면 기다리는 쪽이 받지 못한다.
-        public override bool IsBlankIn(object work, int place) => InsideOf((ValueTask<T>)work) switch
+        public override void Look(object work, int place)
         {
-            null => TaskResult<T>.IsBlankResult(((ValueTask<T>)work).Result, place),
-            Task<T> task => TaskResult<T>.IsBlankResult(task.Result, place),
-            _ => false,
-        };
+            var inside = InsideOf((ValueTask<T>)work);
+            if (inside is null) TaskResult<T>.Look(((ValueTask<T>)work).Result, place);
+            else if (inside is Task<T> task) TaskResult<T>.Look(task.Result, place);
+            else Note(place, isBlank: false);
+        }
 
         [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_obj")]
         static extern ref object? Inside(ref ValueTask<T> work);
@@ -303,7 +304,7 @@ public static class Answers
             if (Interlocked.Exchange(ref isTold, 1) != 0 || task is { IsCompletedSuccessfully: false }) return true;
             try
             {
-                Note(place, result.IsBlankIn(work, place));
+                result.Look(work, place);
             }
             catch (Exception)
             {
@@ -416,9 +417,9 @@ public static class Answers
     /// </summary>
     static void LookAhead(object many, int place)
     {
-        if (!ahead!.Contains(IndexOf(place)))
+        if (!ahead!.Contains(place))
         {
-            unknown[IndexOf(place)] = 1;
+            unknown[place] = 1;
             return;
         }
 
@@ -428,7 +429,7 @@ public static class Answers
 
     static void Settle(object many, int place)
     {
-        if (filled[IndexOf(place)] == 0 && Ahead(many, static (kind, many) => kind.Last(many), out var isAny)) Note(place, isAny != true);
+        if (filled[place] == 0 && Ahead(many, static (kind, many) => kind.Last(many), out var isAny)) Note(place, isAny != true);
     }
 
     /// <summary>예외로 끝나면 거짓이다.</summary>

@@ -2312,7 +2312,6 @@
 - 참고한 결정: [Q537](#q537)
 - 이 결정을 참고한 것: [Q613](#q613), [Q624](#q624), [Q647](#q647)
 - 이슈와 PR: [#226](https://github.com/hhko/Proofmark/issues/226), [#281](https://github.com/hhko/Proofmark/issues/281)
-- 인용한 파일: [`src/collab/src/BlankObjects.cs`](../../src/collab/src/BlankObjects.cs)
 
 [색인으로](README.md)
 
@@ -4760,5 +4759,6 @@
 - 이 결정이 일부를 바꾼 것: [Q555](#q555)
 - 참고한 결정: [Q537](#q537), [Q627](#q627)
 - 이슈와 PR: [#226](https://github.com/hhko/Proofmark/issues/226), [#281](https://github.com/hhko/Proofmark/issues/281)
+- 인용한 파일: [`src/collab/src/FreshRuns.cs`](../../src/collab/src/FreshRuns.cs), [`src/collab/src/WrongCode.cs`](../../src/collab/src/WrongCode.cs)
 
 [색인으로](README.md)

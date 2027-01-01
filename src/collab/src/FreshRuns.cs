@@ -41,6 +41,9 @@ internal enum Unrejected
     /// <summary>틀린 코드에서 실패했지만 단언이 떨어진 것이 아니다: 다른 예외, 검사한 사례가 없음, 판정 보류, 다시 실패하지 않은 실패.</summary>
     NotByAssertion,
 
+    /// <summary>틀린 코드에서 단언이 떨어졌지만, 그 앞에서 답을 만들지 못해 null을 주었다(Q717). 답이 있는지만 묻는 약한 property도 그러면 떨어진다.</summary>
+    NoAnswer,
+
     /// <summary>틀린 코드에서 제한 시간(<see cref="FreshRuns.LimitFor"/>) 안에 끝나지 않아 끊었다.</summary>
     Stopped,
 
@@ -158,7 +161,9 @@ internal static class FreshRuns
     static async Task<Ending> OriginalOf(FreshProcesses processes, PlannedProperty property, ChangedProduct watched, IReadOnlyList<WatchedMethod> methods, Lazy<ChangedProduct> plain, Task<TimeSpan> limit)
     {
         var seen = await processes.Call(property, watched, limit);
-        if (seen.IsChecked || seen.Why is not (null or Unrejected.NotByAssertion)) return seen;
+        // 작업에 담긴 열거는 감싸지 못했으므로 무엇을 냈는지 아직 모른다.
+        if (seen.IsChecked) return Enumerable.Range(0, methods.Count).Any(i => seen.Saw[i] == Answers.Unknown && IsCalled(property, methods[i])) ? seen with { Saw = await SawOf(processes, property, watched, methods, "", seen) } : seen;
+        if (seen.Why is not (null or Unrejected.NotByAssertion)) return seen;
         var given = await processes.Call(property, watched with { AsGiven = [] }, limit);
         if (given.IsChecked) return given with { Saw = await SawOf(processes, property, watched, methods, seen.Saw, given) };
         var again = await processes.Call(property, plain.Value, limit);
@@ -166,7 +171,7 @@ internal static class FreshRuns
     }
 
     /// <summary>
-    /// 받은 그대로 돌려준 실행이 본 답에서, 무엇을 냈는지 모르는 열거를 채운다. 떨어진 첫 실행에서 하나라도 냈으면 그것이 답이다. 나머지는 열거를 먼저 펼쳐 보게 해서 다시 부르고, 그 실행의 답만 쓴다. 먼저 펼친 탓에 떨어졌으면 그때까지 본 빈 값은 믿지 않고,
+    /// 통과한 실행이 본 답에서, 무엇을 냈는지 모르는 열거를 채운다. 떨어진 첫 실행(<paramref name="before"/>)이 있고 거기서 하나라도 냈으면 그것이 답이다. 나머지는 열거를 먼저 펼쳐 보게 해서 다시 부르고, 그 실행의 답만 쓴다. 먼저 펼친 탓에 떨어졌으면 그때까지 본 빈 값은 믿지 않고,
     /// 이미 안 것은 빼고 또 부른다. 새로 안 것이 없으면 그친다. 그래도 모르는 것은 빈 값이라고 하지 않는다.
     /// </summary>
     static async Task<string> SawOf(FreshProcesses processes, PlannedProperty property, ChangedProduct watched, IReadOnlyList<WatchedMethod> methods, string before, Ending given)
@@ -206,7 +211,7 @@ internal static class FreshRuns
         var original = await running;
         var answers = await asked;
         // 여럿이 부르는 메서드를 한꺼번에 보게 했으므로, 이 property의 테스트 코드가 부르는 것만 가린다.
-        IReadOnlyList<CalledMethod> called = [.. watched.Zip(original.Saw).Where(m => m.Second != '0' && IsCalled(property, m.First)).Select(static m => new CalledMethod(m.First.Name, m.Second == '2'))];
+        IReadOnlyList<CalledMethod> called = [.. watched.Zip(original.Saw).Where(m => m.Second != '0' && IsCalled(property, m.First)).Select(static m => new CalledMethod(m.First.Name, m.Second != '1'))];
         if (!original.IsChecked) return new(property.Id!, Unasked.FailsAlone, $"called on its own with the original code, it {original.How}", []) { Called = called };
         // 원래 코드에서도 스택의 끝에 닿고 통과하는 property다. 거기서 끊은 것은 틀린 코드 때문이 아닐 수 있으므로 끊지 않고 다시 부른다.
         if (original.MetBottom) answers = await Task.WhenAll(stubs.Zip(answers, (stub, answer) => answer.MetBottom ? processes.Call(property, stub.Product with { PassesBottom = true }, limit) : Task.FromResult(answer)));

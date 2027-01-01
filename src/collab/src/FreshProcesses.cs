@@ -116,7 +116,8 @@ internal sealed class FreshProcesses(ClosedApp app, string folder, int width, lo
             [FreshHost.Called, var crashed] when crashed.StartsWith(FreshHost.Crashed, StringComparison.Ordinal) => new(Unrejected.Ended, $"left {crashed[FreshHost.Crashed.Length..]} unhandled on another thread, which ends the process", took),
             [FreshHost.Called, FreshHost.Bottom] => new(Unrejected.Ended, $"reached the end of the stack ({nameof(InsufficientExecutionStackException)}), for example by an endless recursion", took, Saw: FreshHost.Bottom),
             [FreshHost.Called, var broken] => ByException("failed with", broken[FreshHost.Broken.Length..]) with { Took = took },
-            [FreshHost.Called, var saw, var last] => ResultOf(place, property.Id!, last) with { Took = took, Saw = saw },
+            [FreshHost.Called, var saw, var last] => (ResultOf(place, property.Id!, last) is { Why: null } failed && saw.StartsWith(FreshHost.Unmade, StringComparison.Ordinal) ? new(Unrejected.NoAnswer, $"failed an assertion after an answer that is null, because Proofmark cannot make a {saw[FreshHost.Unmade.Length..]}", default)
+                : ResultOf(place, property.Id!, last)) with { Took = took, Saw = saw },
             [FreshHost.Called] or [] when !isInTime => new(Unrejected.Stopped, "did not end in time", took),
             [FreshHost.Called] => new(Unrejected.Ended, "ended the process, for example by an endless recursion", took),
             [var reason, ..] => throw new FreshRunException($"Proofmark cannot call {property.Id} of {app.App} on its own: {reason}"),

@@ -237,6 +237,11 @@ internal static class Closed
     public static bool IsAllowed(MetadataReader reader, TypeReferenceHandle parent, string called)
     {
         var (space, outer, _, _) = Of(reader, parent);
+        return IsAllowed(space, outer, called);
+    }
+
+    static bool IsAllowed(string space, string outer, string called)
+    {
         if (Makes(space, outer, called, takesText: true)) return false;
         if (Members.TryGetValue(space + "." + outer, out var known)) return known.Contains(called);
         return Spaces.Any(s => space.StartsWith(s, StringComparison.Ordinal) && (space.Length == s.Length || space[s.Length] == '.')) || (Types.TryGetValue(space, out var types) && types.Any(t => Fits(t, outer)));
@@ -245,8 +250,8 @@ internal static class Closed
     /// <summary>
     /// 인자 없는 생성자로 만들어도 메모리 안의 일뿐인 형식인가. System.Threading에서는 운영체제의 것을 여는 형식(Mutex)도 이름 없이 만드는 코드를 허락하므로, 틀린 코드가 만들 것은 따로 적는다.
     /// </summary>
-    public static bool CanMake(MetadataReader reader, TypeReferenceHandle type) =>
-        Of(reader, type) is var (space, outer, name, _) && outer == name && (space == "System.Threading" ? outer is "CancellationTokenSource" or "Lock" or "ManualResetEventSlim" or "ReaderWriterLock" or "ReaderWriterLockSlim" : IsAllowed(reader, type, ".ctor"));
+    public static bool CanMake(Type type) => !type.IsNested && type.Namespace is { } space
+        && (space == "System.Threading" ? type.Name is "CancellationTokenSource" or "Lock" or "ManualResetEventSlim" or "ReaderWriterLock" or "ReaderWriterLockSlim" : IsAllowed(space, type.Name, ".ctor"));
 
     /// <summary>목록에 적은 이름에 맞는가. 제네릭 형식은 이름 뒤에 형식 인자의 수가 붙는다.</summary>
     static bool Fits(string listed, string name) => listed[^1] == '*' ? name.AsSpan().StartsWith(listed.AsSpan(..^1)) : listed[0] == '*' ? name.AsSpan().EndsWith(listed.AsSpan(1))

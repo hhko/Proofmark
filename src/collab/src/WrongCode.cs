@@ -11,4 +11,9 @@ public static class WrongCode
     /// <summary>참이 된 뒤에는 그대로다.</summary>
     [SuppressMessage("Usage", "CA2211:Non-constant fields should not be visible", Justification = "The code Proofmark puts into the product writes it; a call could be observed as a deeper stack.")]
     public static bool HasRun;
+
+    /// <summary>
+    /// 답으로 만들지 못해 null을 준 형식 가운데 처음 것(<see cref="BlankObjects"/>). 있으면 그 뒤에 떨어진 것은 거부로 세지 않는다(Q717): 답이 있는지만 묻는 약한 property도 null이면 떨어진다.
+    /// </summary>
+    internal static string? Unmade;
 }
