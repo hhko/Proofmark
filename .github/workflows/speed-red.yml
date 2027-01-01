@@ -1,0 +1,75 @@
+# 임시 측정입니다. main에 병합하지 않고, 다 재면 브랜치째 지웁니다.
+# red 기록이 있는 프로젝트와 없는 프로젝트에서 main이 걸리는 시간을 같은 기계에서 번갈아 잰다(#352). 먼저 모든 앱을 한 번씩 끝까지 돌려 보고, 두 OS가 모두 통과하면 다섯 번 잰다. 기록 하나에 앱이 모두 들게 한 작업에서 이어 잰다.
+name: Speed with red records
+
+on:
+  push:
+    branches: [trial-speed-red]
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+  # 도구의 커밋이 기록에 남으므로, 곧 지울 이 파일의 커밋이 아니라 도구의 커밋을 꺼낸다.
+  TOOL: 6d5ab82e14248cef06a0adadf18b437d6dedc4c0
+
+jobs:
+  try:
+    name: try (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: bash
+    steps: &steps
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          ref: ${{ env.TOOL }}
+
+      - name: .NET SDK (global.json)
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: 도구의 시험
+        if: ${{ github.job == 'try' }}
+        run: dotnet test --project src/collab/tests/Proofmark.Cli.Tests --filter "FullyQualifiedName~.Speed" --output Detailed
+
+      - name: 재기
+        run: |
+          mkdir -p "$RUNNER_TEMP/times" "$RUNNER_TEMP/work"
+          if [ "$GITHUB_JOB" = try ]; then how="--rounds 1"; else how="--rounds 5"; fi
+          dotnet run --project src/collab/benchmarks/speed -c Release -- run --command main=c63243a --command recorded=c63243a --red recorded \
+            --apps p100,p500,p1000,p2000,p500-shared --calls installed $how \
+            --work "$RUNNER_TEMP/work" --record "$RUNNER_TEMP/times/${{ matrix.os }}.json" \
+            --reason "main with and without red records, before the new verdict is turned on"
+
+      - name: 잰 값 올리기
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ github.job }}-${{ matrix.os }}
+          path: ${{ runner.temp }}/times/
+          if-no-files-found: ignore
+
+  measure:
+    name: measure (${{ matrix.os }})
+    needs: try
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 340
+    defaults:
+      run:
+        shell: bash
+    steps: *steps
