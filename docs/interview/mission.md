@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 미션과 범위
 
-결정 42개입니다. [색인으로](README.md)
+결정 43개입니다. [색인으로](README.md)
 
 <a name="q1"></a>
 ## Q1. 자체 엔진과 협업 계층을 함께 개발
@@ -1058,7 +1058,7 @@
 
 - 이 결정이 일부를 바꾼 것: [Q704](#q704), [Q710](measurement.md#q710)
 - 참고한 결정: [Q696](measurement.md#q696), [Q698](#q698), [Q700](measurement.md#q700)
-- 이 결정을 참고한 것: [Q713](#q713)
+- 이 결정을 참고한 것: [Q713](#q713), [Q715](#q715)
 - 이슈와 PR: [#352](https://github.com/hhko/Proofmark/issues/352), [#369](https://github.com/hhko/Proofmark/issues/369)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
@@ -1090,5 +1090,34 @@
 - 참고한 결정: [Q705](evidence.md#q705), [Q707](evidence.md#q707), [Q712](#q712)
 - 이슈와 PR: [#400](https://github.com/hhko/Proofmark/issues/400)
 - 인용한 파일: [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
+
+[색인으로](README.md)
+
+<a name="q715"></a>
+## Q715. v0.1.0의 이슈를 다시 가려 셋을 더하고 하나를 옮기기
+
+`지금 유효` · 2027-01-01 · 0.1.0 · 메인테이너가 정함
+
+**질문:** v0.1.0에 열린 이슈는 모두 필요하고, 빠진 것은 없는가?
+
+**결정:** 네 사례를 실제 명령으로 재는 시험, 설계 결정의 수락, 최신 테스트 도구에서의 확인을 새 이슈로 둔다. 생성된 JSON과 정규식(#355)은 v0.1.1로 옮긴다. 입력을 버리는 공개 API(#157)는 v0.1.1로, 파일을 쓰는 property의 시간(#239)은 v0.1.2로 나눈다.
+
+**이유:** 맞는 property가 까닭과 함께 증명을 잃는 것은 지금 고칠 문제에 들지 않는다([Q665](repository.md#q665)). 대신 v0.1.0에서는 생성된 JSON과 정규식을 쓰는 property가 증명되지 않는다. 남은 PR은 0\~1개 느는 것으로 어림했다.
+
+**배경:** 열린 이슈 35개를 목표에 꼭 필요한지로 가렸다. 새 셋은 출시 검사와 약속에 있는데 맡은 이슈가 없었다. 옮기는 것은 없어도 틀린 증명이 나지 않거나 v0.1.0이 판정하지 않는 모양이다.
+
+**검토한 안**
+
+- **택함:** 셋을 더하고 하나를 옮기고 둘을 나눈다
+- **버림:** 지금 목록을 그대로 둔다
+  - 이유: 출시 검사가 막는 일이 맡은 이슈 없이 남는다
+- **버림:** #355를 v0.1.0에 남긴다
+  - 이유: 지금 되는 증명이 이어지지만 PR이 하나 더 든다
+
+**관계**
+
+- 참고한 결정: [Q665](repository.md#q665), [Q712](#q712)
+- 이슈와 PR: [#355](https://github.com/hhko/Proofmark/issues/355), [#157](https://github.com/hhko/Proofmark/issues/157), [#239](https://github.com/hhko/Proofmark/issues/239)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
 [색인으로](README.md)
