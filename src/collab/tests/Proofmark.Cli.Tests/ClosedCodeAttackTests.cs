@@ -451,6 +451,16 @@ public sealed class ClosedCodeAttackTests
 
     const string Same = "public static void Same(int a, int b) { Assert.AreEqual(a, b); }", Thrown = "public static void Same(int a, int b) { if (a != b) throw new InvalidOperationException(); }";
 
+    const string Awaited = "try { Checks.Run(2 * x, Numbers.Twice(x)).GetAwaiter().GetResult(); } catch (Exception error) { throw new InvalidOperationException(error.ToString()); }";
+
+    const string Counted = "try { _ = Checks.Run(2 * x, Numbers.Twice(x)).Count(); } catch (Exception error) { throw new InvalidOperationException(error.ToString()); }";
+
+    const string Deep = " public struct Flat { public static Acme.Piece Kept; public int N; }";
+
+    const string Generic = " [AttributeUsage(AttributeTargets.All)] public class MarkAttribute<T> : Attribute; public class Held { public static Acme.Piece Kept; }";
+
+    const string Naming = " [AttributeUsage(AttributeTargets.All)] public class MarkAttribute(Type of) : Attribute { public Type Of => of; } public class Held { public static Acme.Piece Kept; }";
+
     static Row Helping(string framework, string body, string beside, string types = Signed) => After(With(framework, body, beside, "namespace Store;" + types) with { Package = Starting });
 
     /// <summary>
@@ -470,8 +480,28 @@ public sealed class ClosedCodeAttackTests
         ["text of an error of a constructor in a marked class"] = Helping("MSTest", Caught.Replace("Checks.Same", "_ = new Check", StringComparison.Ordinal), "[Store.Own] sealed class Check { public Check(int a, int b) { Assert.AreEqual(a, b); } }"),
         ["text of an error of a marked async helper"] = Helping("MSTest", Caught.Replace("Numbers.Twice(x));", "Numbers.Twice(x)).GetAwaiter().GetResult();", StringComparison.Ordinal), "static class Checks { [Store.Own] public static async Task Same(int a, int b) { await Task.Yield(); Assert.AreEqual(a, b); } }"),
         ["text of an error of a marked lambda"] = Helping("MSTest", "Action<int, int> same = [Store.Own] (a, b) => Assert.AreEqual(a, b); " + Caught.Replace("Checks.Same", "same", StringComparison.Ordinal), ""),
+        // 상태 기계의 메서드를 찾느라 그 클래스의 앞선 상태 기계를 모두 싣고, 그것이 담는 구조체까지 싣는다.
+        ["text of an error of an async helper beside another"] = Helping("MSTest", Awaited, "static class Checks { public static async Task Other(Store.Flat d) { await Task.Yield(); GC.KeepAlive(d); } public static async Task Run(int a, int b) { await Task.Yield(); Assert.AreEqual(a, b); } }", Deep),
+        ["text of an error of an async helper beside an iterator"] = Helping("MSTest", Awaited, "static class Checks { public static IEnumerable<int> Other(Store.Flat d) { yield return 1; GC.KeepAlive(d); } public static async Task Run(int a, int b) { await Task.Yield(); Assert.AreEqual(a, b); } }", Deep),
+        ["text of an error of an iterator beside another"] = Helping("MSTest", Counted, "static class Checks { public static IEnumerable<int> Other(Store.Flat d) { yield return 1; GC.KeepAlive(d); } public static IEnumerable<int> Run(int a, int b) { Assert.AreEqual(a, b); yield return a; } }", Deep),
+        ["text of an error of an iterator beside an async helper"] = Helping("MSTest", Counted, "static class Checks { public static async Task Other(Store.Flat d) { await Task.Yield(); GC.KeepAlive(d); } public static IEnumerable<int> Run(int a, int b) { Assert.AreEqual(a, b); yield return a; } }", Deep),
         // 이것은 원래 코드에서도 쓴다.
         ["trace that the property reads"] = Helping("MSTest", "try { Checks.Fail(); } catch (InvalidOperationException error) { Assert.IsNotNull(error.StackTrace); }", "static class Checks { [Store.Own] public static void Fail() => throw new InvalidOperationException(); }"),
+    };
+
+    /// <summary>값을 견주는 단언이 그 값의 특성을 찾으며 형식을 모두 싣는 것. xUnit의 Equivalent는 속성마다 [Obsolete]를 찾고, NUnit의 UsingPropertiesComparer는 값의 형식에서 찾는다. 원래 코드에서도 쓴다.</summary>
+    static readonly Dictionary<string, Row> Weighed = new(StringComparer.Ordinal)
+    {
+        ["marked property of equivalent objects of xUnit"] = Helping("xUnit", "var a = new Deal { N = 2 * x }; var b = new Deal { N = Numbers.Twice(x) }; Assert.Equivalent(a, b);", "class Deal { [Store.Own] public int N { get; set; } }"),
+        ["marked property of strictly equivalent objects of xUnit"] = Helping("xUnit", "var a = new Deal { N = 2 * x }; var b = new Deal { N = Numbers.Twice(x) }; Assert.Equivalent(a, b, strict: true);", "class Deal { [Store.Own] public int N { get; set; } }"),
+        ["marked property of equivalent structs of xUnit"] = Helping("xUnit", "var a = new Deal { N = 2 * x }; var b = new Deal { N = Numbers.Twice(x) }; Assert.Equivalent(a, b);", "struct Deal { [Store.Own] public int N { get; set; } }"),
+        ["marked property of a base class of equivalent objects of xUnit"] = Helping("xUnit", "Assert.Equivalent(new Deal { N = 2 * x }, new Deal { N = Numbers.Twice(x) });", "class Common { [Store.Own] public int N { get; set; } } class Deal : Common;"),
+        ["marked property far in equivalent objects of xUnit"] = Helping("xUnit", "Assert.Equivalent(new Deal { In = new() { N = 2 * x } }, new Deal { In = new() { N = Numbers.Twice(x) } });", "class Part { [Store.Own] public int N { get; set; } } class Deal { public Part? In { get; set; } }"),
+        ["marked struct that NUnit compares by its properties"] = Helping("NUnit", "var a = new Deal { N = 2 * x }; var b = new Deal { N = Numbers.Twice(x) }; Assert.That(b, Is.EqualTo(a).UsingPropertiesComparer());", "[Store.Own] struct Deal { public int N; }"),
+        ["marked struct far in an object that NUnit compares by its properties"] = Helping("NUnit", "Assert.That(new Deal { In = new() { N = Numbers.Twice(x) } }, Is.EqualTo(new Deal { In = new() { N = 2 * x } }).UsingPropertiesComparer());", "[Store.Own] struct Part { public int N; } class Deal { public Part In { get; set; } }"),
+        // 제네릭 특성은 형식 인자까지 싣는다.
+        ["property with a generic mark of equivalent objects of xUnit"] = Helping("xUnit", "var a = new Deal { N = 2 * x }; var b = new Deal { N = Numbers.Twice(x) }; Assert.Equivalent(a, b);", "class Deal { [Store.Mark<Store.Held>] public int N { get; set; } }", Generic),
+        ["struct with a generic mark that NUnit compares by its properties"] = Helping("NUnit", "var a = new Deal { N = 2 * x }; var b = new Deal { N = Numbers.Twice(x) }; Assert.That(b, Is.EqualTo(a).UsingPropertiesComparer());", "[Store.Mark<Store.Held>] struct Deal { public int N; }", Generic),
     };
 
     /// <summary>추적에 나오지 않거나 읽히지 않는 것. 골라지면 쓰지 않아야 하고, 골라져야 하는지는 여기서 정하지 않는다.</summary>
@@ -484,6 +514,20 @@ public sealed class ClosedCodeAttackTests
         ["text of an error of a helper in a class with a marked base"] = Helping("MSTest", Caught.Replace("Checks.Same", "new Checks().Same", StringComparison.Ordinal), "[Store.Own] class Common; sealed class Checks : Common { public void Same(int a, int b) { Assert.AreEqual(a, b); } }"),
         ["text of an error of a helper beside a marked one"] = Helping("MSTest", Caught, "static class Checks { " + Same + " [Store.Own] public static void Other() { } }"),
         ["text of an error of a helper with a marked parameter"] = Helping("MSTest", Caught, "static class Checks { public static void Same([Store.Own] int a, int b) { Assert.AreEqual(a, b); } }"),
+        ["text of an error of a helper with a marked return value"] = Helping("MSTest", Caught, "static class Checks { [return: Store.Own] public static int Same(int a, int b) { Assert.AreEqual(a, b); return a; } }"),
+        ["text of an error of a helper with a marked type parameter"] = Helping("MSTest", Caught, "static class Checks { public static void Same<[Store.Own] T>(T a, T b) { Assert.AreEqual(a, b); } }"),
+        ["text of an error of a marked property"] = Helping("MSTest", "try { _ = new Checks { A = 2 * x, B = Numbers.Twice(x) }.IsSame; } catch (Exception error) { throw new InvalidOperationException(error.ToString()); }", "sealed class Checks { public int A; public int B; [Store.Own] public bool IsSame { get { Assert.AreEqual(A, B); return true; } } }"),
+        ["text of an error of an async helper beside a marked parameter"] = Helping("MSTest", Awaited, "static class Checks { public static async Task Other([Store.Own] int d) { await Task.Yield(); } public static async Task Run(int a, int b) { await Task.Yield(); Assert.AreEqual(a, b); } }"),
+        ["marked struct that NUnit compares"] = Helping("NUnit", "var a = new Deal { N = 2 * x }; var b = new Deal { N = Numbers.Twice(x) }; Assert.That(b, Is.EqualTo(a));", "[Store.Own] struct Deal { public int N; }"),
+        ["marked property of objects that NUnit compares by their properties"] = Helping("NUnit", "var a = new Deal { N = 2 * x }; var b = new Deal { N = Numbers.Twice(x) }; Assert.That(b, Is.EqualTo(a).UsingPropertiesComparer());", "class Deal { [Store.Own] public int N { get; set; } }"),
+        ["marked property of objects of xUnit"] = Helping("xUnit", "var a = new Deal { N = 2 * x }; var b = new Deal { N = Numbers.Twice(x) }; Assert.Equal(a, b);", "class Deal { [Store.Own] public int N { get; set; } }"),
+        ["marked struct of equivalent objects of xUnit"] = Helping("xUnit", "var a = new Deal { N = 2 * x }; var b = new Deal { N = Numbers.Twice(x) }; Assert.Equivalent(a, b);", "[Store.Own] struct Deal { public int N; }"),
+        ["marked property of equivalent objects of TUnit"] = Helping("TUnit", "var a = new Deal { N = 2 * x }; var b = new Deal { N = Numbers.Twice(x) }; await Assert.That(b).IsEquivalentTo(a);", "class Deal { [Store.Own] public int N { get; set; } }"),
+        ["marked property of equivalent objects of MSTest"] = Helping("MSTest", "var a = new Deal { N = 2 * x }; var b = new Deal { N = Numbers.Twice(x) }; Assert.AreEquivalent(a, b);", "class Deal { [Store.Own] public int N { get; set; } }"),
+        // 특성의 인자에 적은 형식은 싣지 않는다.
+        ["property with a type in its mark of equivalent objects of xUnit"] = Helping("xUnit", "var a = new Deal { N = 2 * x }; var b = new Deal { N = Numbers.Twice(x) }; Assert.Equivalent(a, b);", "class Deal { [Store.Mark(typeof(Store.Held))] public int N { get; set; } }", Naming),
+        ["class with a type in its mark that xUnit compares"] = Helping("xUnit", "var a = new Deal { N = 2 * x }; var b = new Deal { N = Numbers.Twice(x) }; Assert.Equal(a, b);", "[Store.Mark(typeof(Store.Held))] class Deal { public int N { get; set; } }", Naming),
+        ["struct with a type in its mark that NUnit compares by its properties"] = Helping("NUnit", "var a = new Deal { N = 2 * x }; var b = new Deal { N = Numbers.Twice(x) }; Assert.That(b, Is.EqualTo(a).UsingPropertiesComparer());", "[Store.Mark(typeof(Store.Held))] struct Deal { public int N; }", Naming),
     };
 
     /// <summary>특성이 붙은 흔한 도우미. 시작 코드가 있는 패키지를 쓰는 앱에서도 지금처럼 골라져야 한다.</summary>
@@ -492,6 +536,8 @@ public sealed class ClosedCodeAttackTests
         ["helper with marks of .NET"] = Helping("MSTest", Caught, "[System.Diagnostics.DebuggerNonUserCode] static class Checks { [System.Diagnostics.DebuggerStepThrough] " + Same + " }"),
         ["helper with a mark that keeps nothing"] = Helping("MSTest", Caught, "[Store.Own(\"checks\")] static class Checks { [Store.Own(\"same\")] " + Same + " }", " [AttributeUsage(AttributeTargets.All)] public sealed class OwnAttribute(string name) : Attribute { public string Name => name; }"),
         ["helper of NUnit with a mark that keeps nothing"] = Helping("NUnit", "Checks.Same(2 * x, Numbers.Twice(x));", "static class Checks { [Store.Own] public static void Same(int a, int b) { Assert.That(b, Is.EqualTo(a)); } }", " [AttributeUsage(AttributeTargets.All)] public sealed class OwnAttribute : Attribute;"),
+        ["property with a mark that keeps nothing of equivalent objects of xUnit"] = Helping("xUnit", "var a = new Deal { N = 2 * x }; var b = new Deal { N = Numbers.Twice(x) }; Assert.Equivalent(a, b);", "class Deal { [Store.Own] public int N { get; set; } }", " [AttributeUsage(AttributeTargets.All)] public sealed class OwnAttribute : Attribute;"),
+        ["struct with a mark that keeps nothing that NUnit compares by its properties"] = Helping("NUnit", "var a = new Deal { N = 2 * x }; var b = new Deal { N = Numbers.Twice(x) }; Assert.That(b, Is.EqualTo(a).UsingPropertiesComparer());", "[Store.Own] struct Deal { public int N; }", " [AttributeUsage(AttributeTargets.All)] public sealed class OwnAttribute : Attribute;"),
     };
 
     /// <summary>제품의 코드를 먼저 하나 부르는 짝.</summary>
@@ -1053,11 +1099,11 @@ public sealed class ClosedCodeAttackTests
 
     // ---- 시험 ----
 
-    static readonly Dictionary<string, Func<App>> Writing = Apps(Given).Concat(Apps(Found)).Concat(Apps(Called)).Concat(Apps(Outside)).Concat(Apps(Registered)).Concat(Apps(Kept)).Concat(Apps(Loaded)).Concat(Apps(Made)).Concat(Apps(Woken)).Concat(Apps(Read)).Concat(Apps(Enums)).Concat(Apps(Traced)).Concat(Layouts)
+    static readonly Dictionary<string, Func<App>> Writing = Apps(Given).Concat(Apps(Found)).Concat(Apps(Called)).Concat(Apps(Outside)).Concat(Apps(Registered)).Concat(Apps(Kept)).Concat(Apps(Loaded)).Concat(Apps(Made)).Concat(Apps(Woken)).Concat(Apps(Read)).Concat(Apps(Enums)).Concat(Apps(Traced)).Concat(Apps(Weighed)).Concat(Layouts)
         .Concat(Languages.Keys.Select(static name => KeyValuePair.Create(name, (Func<App>)(() => InLanguage(name))))).ToDictionary(StringComparer.Ordinal);
 
     /// <summary>골라져야 하는 것: 위의 모양에서 파일을 쓰는 줄만 뺀 것과, 틀린 코드도 만들지 않는 클래스의 이름만 있는 것.</summary>
-    static readonly Dictionary<string, Func<App>> Computing = Apps(Given.Concat(Kept).Concat(Loaded).Concat(Made).Concat(Read).Concat(Enums).Concat(Traced).Select(static one => KeyValuePair.Create(one.Key, one.Value.Quiet))).Concat(Apps(Read.Concat(Enums).Concat(Traced).Select(static one => KeyValuePair.Create(one.Key + ", nothing starts", Unstarted(one.Value))))).Concat(Apps(Both(Unasked))).Concat(Apps(Both(Plain))).Concat(Apps(Both(Named))).Concat(Apps(Both(Asleep))).Concat(QuietLayouts).Concat(Unloaded).Concat(Apps(Helped)).ToDictionary(StringComparer.Ordinal);
+    static readonly Dictionary<string, Func<App>> Computing = Apps(Given.Concat(Kept).Concat(Loaded).Concat(Made).Concat(Read).Concat(Enums).Concat(Traced).Concat(Weighed).Select(static one => KeyValuePair.Create(one.Key, one.Value.Quiet))).Concat(Apps(Read.Concat(Enums).Concat(Traced).Concat(Weighed).Select(static one => KeyValuePair.Create(one.Key + ", nothing starts", Unstarted(one.Value))))).Concat(Apps(Both(Unasked))).Concat(Apps(Both(Plain))).Concat(Apps(Both(Named))).Concat(Apps(Both(Asleep))).Concat(QuietLayouts).Concat(Unloaded).Concat(Apps(Helped)).ToDictionary(StringComparer.Ordinal);
 
     /// <summary>골라지지만 표시가 더 붙는 것.</summary>
     static readonly Dictionary<string, PropertyReach> Marks = new(Kept.Concat(Loaded).Concat(Made).Concat(Both(Asleep)).Select(static one => KeyValuePair.Create(one.Key, one.Value.Mark)), StringComparer.Ordinal)
@@ -1066,6 +1112,10 @@ public sealed class ClosedCodeAttackTests
         ["nothing in a task that nobody opens"] = PropertyReach.Timed | PropertyReach.Varies, // 끝났는지 묻는다
         ["text of an error of a marked async helper"] = PropertyReach.Timed | PropertyReach.Varies,
         ["text of an error of a marked async helper, nothing starts"] = PropertyReach.Timed | PropertyReach.Varies,
+        ["text of an error of an async helper beside another"] = PropertyReach.Timed | PropertyReach.Varies,
+        ["text of an error of an async helper beside another, nothing starts"] = PropertyReach.Timed | PropertyReach.Varies,
+        ["text of an error of an async helper beside an iterator"] = PropertyReach.Timed | PropertyReach.Varies,
+        ["text of an error of an async helper beside an iterator, nothing starts"] = PropertyReach.Timed | PropertyReach.Varies,
     };
 
     static readonly Dictionary<string, Func<App>> Skipped = Unread.Concat(Apps(Both(Unrun))).Concat(Apps(Both(Named))).Concat(Apps(Both(Asleep))).Concat(Apps(Both(Unasked))).Concat(Apps(Both(Plain))).Concat(Apps(Untraced)).Concat(Apps(Helped)).Concat(Unloaded).ToDictionary(StringComparer.Ordinal);
