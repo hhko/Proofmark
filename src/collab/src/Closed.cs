@@ -12,9 +12,17 @@ internal static class Closed
     static readonly string[] Spaces = ["System.Collections", "System.Text.RegularExpressions", "System.Text.Unicode", "System.Text.Encodings", "System.Numerics", "System.Globalization", "System.Buffers", "System.Threading.Tasks", "System.Threading.Channels",
         "System.Runtime.Intrinsics", "System.Diagnostics.CodeAnalysis", "System.Runtime.ExceptionServices", "System.Diagnostics.Metrics", "System.Diagnostics.Contracts"];
 
-    /// <summary>네임스페이스에서 허락하는 형식. 별표는 그 앞까지만 본다.</summary>
+    /// <summary>네임스페이스에서 허락하는 형식. 별표는 그 앞이나 뒤만 본다.</summary>
     static readonly Dictionary<string, string[]> Types = new(StringComparer.Ordinal)
     {
+        ["System"] =
+        [
+            "Object", "ValueType", "Enum", "Boolean", "Char*", "String*", "FormattableString", "Byte", "SByte", "Int*", "UInt*", "Half", "Single", "Double", "Decimal", "DBNull", "Guid", "Version", "Index", "Range", "HashCode",
+            "Nullable*", "Tuple*", "ValueTuple*", "Array*", "Span*", "ReadOnlySpan*", "Memory*", "ReadOnlyMemory*", "SequencePosition", "Buffer", "BitConverter", "Convert", "Math*", "Random", "Date*", "Time*", "Uri*", "*UriParser",
+            "Lazy*", "WeakReference*", "GC*", "Progress*", "ConsoleKeyInfo", "MarshalByRefObject", "ContextBoundObject",
+            "Action*", "Func*", "Predicate*", "Comparison*", "Converter*", "AsyncCallback", "EventHandler*", "*EventHandler", "*EventArgs", "*Exception", "*Attribute",
+            "IAsync*", "ICloneable", "IComparable*", "IConvertible", "ICustomFormatter", "IDisposable", "IEquatable*", "IFormat*", "IObserv*", "IParsable*", "IProgress*", "IServiceProvider", "ISpan*", "IUtf8*",
+        ],
         ["System.Linq"] = ["*"],
         ["System.Text"] = ["*"],
         ["System.Runtime.CompilerServices"] = ["Async*", "Task*", "Value*", "Configured*", "IAsync*", "INotify*", "ICritical*", "Default*", "Defensive*", "Iterator*", "Unsafe", "Runtime*", "Is*", "Inline*", "ConditionalWeakTable", "StrongBox", "ITuple", "Tuple*", "Switch*", "Compiler*", "YieldAwaitable", "FormattableStringFactory"],
@@ -30,15 +38,16 @@ internal static class Closed
     {
         ["System.Environment"] = ["get_NewLine", "get_ProcessorCount", "get_CurrentManagedThreadId", "get_TickCount", "get_TickCount64", "get_Is64BitProcess"],
         ["System.Activator"] = ["CreateInstance`1"],
+        // 대리자의 형식 자신과 그 Invoke는 괜찮다. Delegate의 정적 메서드는 리플렉션이다.
+        ["System.Delegate"] = ["Combine", "Remove", "op_Equality", "op_Inequality", "Equals", "get_Target"],
+        // 모듈이나 주소로 다른 형식을 찾아 주는 것은 없다. 그렇게 찾은 형식의 이름은 IL에 없다.
+        ["System.RuntimeTypeHandle"] = ["get_Value", "ToIntPtr", "op_Equality", "op_Inequality", "Equals", "GetHashCode"],
         ["System.Type"] = ["GetTypeFromHandle", "op_Equality", "op_Inequality", "Equals", "GetHashCode", "ToString", "get_FullName", "get_Namespace", "get_IsValueType", "get_IsEnum", "get_IsClass", "get_IsGenericType", "GetTypeCode", "IsAssignableFrom", "IsInstanceOfType", "get_BaseType", "get_TypeHandle", "get_Assembly"],
         ["System.Console"] = ["Write", "WriteLine", "get_Out", "get_Error", "SetOut", "SetError"],
         ["System.Reflection.MemberInfo"] = ["get_Name", "op_Equality", "op_Inequality"],
         ["System.Runtime.CompilerServices.RuntimeHelpers"] = ["InitializeArray", "GetHashCode", "Equals", "EnsureSufficientExecutionStack", "TryEnsureSufficientExecutionStack", "IsReferenceOrContainsReferences", "CreateSpan", "GetSubArray", "get_OffsetToStringData"],
         ["System.IO.Path"] = ["Combine", "Join", "GetFileName", "GetFileNameWithoutExtension", "GetExtension", "GetDirectoryName", "ChangeExtension", "GetInvalidFileNameChars", "GetInvalidPathChars", "IsPathRooted"],
     };
-
-    /// <summary>System 네임스페이스에서 허락하지 않는 형식.</summary>
-    static readonly string[] Unknown = ["AppDomain", "AppContext", "Delegate", "MulticastDelegate", "RuntimeMethodHandle", "RuntimeFieldHandle", "ArgIterator", "TypedReference", "Environment", "Activator", "Type", "Console", "OperatingSystem"];
 
     /// <summary>System.Threading에서 이름을 주면 다른 프로세스와 함께 쓰는 형식.</summary>
     static readonly string[] Named = ["Mutex", "Semaphore", "EventWaitHandle"];
@@ -192,8 +201,12 @@ internal static class Closed
         var (space, outer, _, _) = Of(reader, parent);
         if (Makes(space, outer, called, takesText: true)) return false;
         if (Members.TryGetValue(space + "." + outer, out var known)) return known.Contains(called);
-        return Spaces.Any(s => space.StartsWith(s, StringComparison.Ordinal) && (space.Length == s.Length || space[s.Length] == '.')) || (Types.TryGetValue(space, out var types) && types.Any(t => t[^1] == '*' ? outer.StartsWith(t[..^1], StringComparison.Ordinal) : outer == t)) || (space == "System" && !Unknown.Contains(outer));
+        return Spaces.Any(s => space.StartsWith(s, StringComparison.Ordinal) && (space.Length == s.Length || space[s.Length] == '.')) || (Types.TryGetValue(space, out var types) && types.Any(t => Fits(t, outer)));
     }
+
+    /// <summary>목록에 적은 이름에 맞는가. 제네릭 형식은 이름 뒤에 형식 인자의 수가 붙는다.</summary>
+    static bool Fits(string listed, string name) => listed[^1] == '*' ? name.AsSpan().StartsWith(listed.AsSpan(..^1)) : listed[0] == '*' ? name.AsSpan().EndsWith(listed.AsSpan(1))
+        : name.StartsWith(listed, StringComparison.Ordinal) && (name.Length == listed.Length || name[listed.Length] == '`');
 
     static (string Space, string Outer, string Name, string? Assembly) Of(MetadataReader reader, TypeReferenceHandle handle)
     {
@@ -214,11 +227,8 @@ internal static class Closed
         if (Makes(space, outer, called, TakesText(reader, member))) return false;
         if (Members.TryGetValue(space + "." + outer, out var known)) return known.Contains(called) || (known.Contains(called + "`1") && member.GetKind() == MemberReferenceKind.Method && reader.GetBlobBytes(member.Signature)[0] == 0x10);
         if (Spaces.Any(s => space.StartsWith(s, StringComparison.Ordinal) && (space.Length == s.Length || space[s.Length] == '.'))) return true;
-        if (Types.TryGetValue(space, out var types)) return types.Any(t => t[^1] == '*' ? outer.StartsWith(t[..^1], StringComparison.Ordinal) : outer == t || outer.StartsWith(t + "`", StringComparison.Ordinal)) || (space == "System.IO" && outer is "StreamReader" or "StreamWriter" && !TakesText(reader, member));
-        if (space == "System.Threading") return !outer.EndsWith("Acl", StringComparison.Ordinal) && outer != "ThreadPoolBoundHandle" && !(Named.Contains(outer) && TakesText(reader, member));
-        // 대리자의 형식 자신과 그 Invoke는 괜찮다. Delegate의 정적 메서드는 리플렉션이다.
-        if (space == "System") return !Unknown.Contains(outer) || (outer is "Delegate" && called is "Combine" or "Remove" or "op_Equality" or "op_Inequality" or "Equals" or "get_Target");
-        return false;
+        if (Types.TryGetValue(space, out var types)) return types.Any(t => Fits(t, outer)) || (space == "System.IO" && outer is "StreamReader" or "StreamWriter" && !TakesText(reader, member));
+        return space == "System.Threading" && !outer.EndsWith("Acl", StringComparison.Ordinal) && outer != "ThreadPoolBoundHandle" && !(Named.Contains(outer) && TakesText(reader, member));
     }
 
     /// <summary>
