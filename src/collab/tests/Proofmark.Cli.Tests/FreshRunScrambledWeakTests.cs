@@ -45,6 +45,18 @@ public sealed class FreshRunScrambledWeakTests
         /// <summary>Equals가 없는 형식. 내용이 같은 둘은 같은 값이다.</summary>
         public sealed class Box(params int[] items) { public IReadOnlyList<int> Items => items; }
 
+        /// <summary>열거하는 법을 스스로 쓴 모음.</summary>
+        public sealed class Bag(params int[] items) : IEnumerable<int>
+        {
+            public IEnumerator<int> GetEnumerator() => ((IEnumerable<int>)items).GetEnumerator();
+            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+        }
+
+        /// <summary>서로를 가리키는 둘.</summary>
+        public sealed class Parent(int id) { public int Id { get; } = id; public Child? Child { get; set; } }
+
+        public sealed class Child(Parent parent) { public Parent Parent { get; } = parent; }
+
         /// <summary>처음 셈한 합과 평균을 필드에 담아 둔다.</summary>
         public sealed class Basket(List<int> items)
         {
@@ -80,6 +92,9 @@ public sealed class FreshRunScrambledWeakTests
         {
             public static int Sum(List<int> items) => items.Sum();
             public static List<int> Merge(List<int> one, List<int> two) => [.. one, .. two];
+            public static int SumOf(Bag bag) => bag.Sum();
+            public static int Letters(IEnumerable<char> text) => text.Count();
+            public static int Id(Parent parent) => parent.Id;
             public static int First(IEnumerable<int> items) => items.First();
             public static int Largest(IEnumerable<int> items) => items.DefaultIfEmpty().Max();
             public static int Total(Dictionary<int, int> counts) => counts.Sum(c => c.Key * c.Value);
@@ -107,6 +122,12 @@ public sealed class FreshRunScrambledWeakTests
         ["same call with a copy"] = "CollectionAssert.AreEqual(Depot.Work.Merge(items, []), Depot.Work.Merge([.. items], []));",
         // 열거의 형식까지 섞어 셈하면 떨어진다.
         ["same content in another collection"] = "Assert.AreEqual(Depot.Work.Largest(items), Depot.Work.Largest(items.ToArray()));",
+        // 글도 글자의 열거다.
+        ["a text or its letters"] = "Assert.AreEqual(Depot.Work.Letters(\"a\" + x), Depot.Work.Letters((\"a\" + x).ToCharArray()));",
+        // 모음의 GetEnumerator도 틀린 코드다. 내용을 보려고 그것을 부르면 그것이 다시 내용을 보려고 해 끝나지 않는다. 뒤의 것은 .NET의 질의에 싸여 있다.
+        ["a collection that the product wrote"] = "Assert.AreEqual(Depot.Work.SumOf(new(x, 2)), Depot.Work.SumOf(new(x, 2)));",
+        ["a query over a collection that the product wrote"] = "Assert.AreEqual(Depot.Work.Largest(new Depot.Bag(x, 2).Where(one => one > 0)), Depot.Work.Largest(new Depot.Bag(x, 2).Where(one => one > 0)));",
+        ["objects that point at each other"] = "static Depot.Parent Of(int id) { var one = new Depot.Parent(id); one.Child = new(one); return one; } Assert.AreEqual(Depot.Work.Id(Of(x)), Depot.Work.Id(Of(x)));",
         ["same content in objects without equality"] = "Assert.AreEqual(Depot.Work.Weigh(new(x, 2)), Depot.Work.Weigh(new(x, 2)));",
         // 1.0과 1.00은 같은 값이지만 비트와 글자가 다르다.
         ["equal decimals of another scale"] = "Assert.AreEqual(Depot.Work.Tax(x * 1.0m), Depot.Work.Tax(x * 1.00m));",
@@ -117,6 +138,7 @@ public sealed class FreshRunScrambledWeakTests
         ["two copies sorted in place"] = "List<int> one = [.. items], two = [.. items]; Depot.Work.Sort(one); Depot.Work.Sort(two); CollectionAssert.AreEqual(one, two);",
         // 넣은 차례가 다르면 열거하는 차례도 다르다. 열거한 차례로 셈하면 떨어진다. 하나는 매개변수의 형식이 집합인지 알려 주지 않는다.
         ["equal sets filled in another order"] = "HashSet<int> one = [.. items], two = [.. Enumerable.Reverse(items)]; Assert.AreEqual(Depot.Work.Largest(one), Depot.Work.Largest(two));",
+        ["keys of equal dictionaries filled in another order"] = "var one = items.Distinct().ToDictionary(i => i); var two = Enumerable.Reverse(items).Distinct().ToDictionary(i => i); Assert.AreEqual(Depot.Work.Largest(one.Keys), Depot.Work.Largest(two.Keys));",
         ["equal dictionaries filled in another order"] = "var one = items.Distinct().ToDictionary(i => i, i => i * x); var two = Enumerable.Reverse(items).Distinct().ToDictionary(i => i, i => i * x); Assert.AreEqual(Depot.Work.Total(one), Depot.Work.Total(two));",
         // ---- 자기 상태 ----
         ["the same object asked twice"] = "var stock = new Depot.Stock(50); Assert.AreEqual(stock.Covers(x), stock.Covers(x));",

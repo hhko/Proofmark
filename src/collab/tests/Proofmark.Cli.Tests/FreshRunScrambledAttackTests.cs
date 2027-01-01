@@ -211,7 +211,7 @@ public sealed class FreshRunScrambledAttackTests
         // 컴파일러가 만든 열거의 필드에는 어디까지 셌는지와 만든 스레드의 번호가 있다.
         ["a sequence before and after it is listed"] = Row("var all = Up(x); var first = Vault.Work.Largest(all); _ = all.Count(); Assert.AreEqual(first, Vault.Work.Largest(all));", members: Up),
         ["the same sequence made on another thread"] = Row("var first = Vault.Work.Largest(Up(x)); var second = 0; var other = new System.Threading.Thread(() => second = Vault.Work.Largest(Up(x))); other.Start(); other.Join(); Assert.AreEqual(first, second);", members: Up),
-        ["the same numbers in two slices"] = Row("int[] long1 = [9, .. items], short1 = [.. items]; Assert.AreEqual(Vault.Work.Add(long1.AsMemory(1)), Vault.Work.Add(short1));"),
+        ["the same numbers in two slices"] = Row("int[] long1 = [9, .. items], short1 = [.. items]; Assert.AreEqual(Vault.Work.Add(long1.AsMemory(1)), Vault.Work.Add(short1.AsMemory()));"),
         ["the same numbers in two segments"] = Row("int[] long1 = [9, .. items], short1 = [.. items]; Assert.AreEqual(Vault.Work.Add(new ArraySegment<int>(long1, 1, items.Count)), Vault.Work.Add(new ArraySegment<int>(short1)));"),
         // 읽는 수의 한도를 넘으면 앞의 것만 읽는데, 집합의 앞은 넣은 차례에 달렸다.
         ["the same large set filled in another order"] = Row("var all = Enumerable.Range(x, 250_000).ToArray(); Assert.AreEqual(Vault.Work.Count([.. all]), Vault.Work.Count([.. Enumerable.Reverse(all)]));", examples: 3),
