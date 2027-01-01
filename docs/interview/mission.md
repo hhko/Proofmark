@@ -965,7 +965,7 @@
 
 - 이 결정이 일부를 바꾼 것: [Q676](#q676), [Q697](#q697)
 - 참고한 결정: [Q663](evidence.md#q663), [Q665](repository.md#q665), [Q700](measurement.md#q700), [Q702](measurement.md#q702)
-- 이 결정을 참고한 것: [Q705](evidence.md#q705)
+- 이 결정을 참고한 것: [Q705](evidence.md#q705), [Q710](measurement.md#q710)
 - 이슈와 PR: [#377](https://github.com/hhko/Proofmark/issues/377), [#357](https://github.com/hhko/Proofmark/issues/357), [#358](https://github.com/hhko/Proofmark/issues/358), [#360](https://github.com/hhko/Proofmark/issues/360), [#364](https://github.com/hhko/Proofmark/issues/364), [#372](https://github.com/hhko/Proofmark/issues/372)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 

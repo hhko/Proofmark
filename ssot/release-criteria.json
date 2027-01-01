@@ -1319,13 +1319,13 @@
       "promise": null,
       "milestone": "0.1.0",
       "question": "새 판정을 켜도 명령이 느려지지 않는가?",
-      "definition": "property 100, 500, 1,000, 2,000개인 앱에서 처음 실행, 바뀐 것 없이 다시 부를 때, 메서드 하나를 고친 뒤의 시간을 잰다. 입력의 수는 저마다의 기본값이다. 시간은 설치한 proofmark를 부른 때부터 명령이 끝날 때까지이고, GitHub의 Windows와 Ubuntu에서 baseline과 번갈아 다섯 번 잰 가운뎃값이다. 판정이 하나라도 property마다 새 프로세스에서 얻은 것과 다르면 실패다",
-      "definitionVersion": 1,
+      "definition": "property 100, 500, 1,000, 2,000개인 앱과, 500개 가운데 약 3분의 1이 바뀔 수 있는 정적 상태에 닿는 앱에서 처음 실행, 바뀐 것 없이 다시 부를 때, 메서드 하나를 고친 뒤의 시간을 잰다. 입력의 수는 저마다의 기본값이다. 시간은 설치한 proofmark를 부른 때부터 명령이 끝날 때까지이고, GitHub의 Windows와 Ubuntu에서 baseline과 번갈아 다섯 번 잰 가운뎃값이다. 판정이 하나라도 property마다 새 프로세스에서 얻은 것과 다르면 실패다",
+      "definitionVersion": 2,
       "instrument": "src/collab/benchmarks/speed",
       "baseline": "새 판정을 켜기 전의 main(c63243a)",
       "subjectRequired": false,
       "rule": "relative",
-      "threshold": "모든 크기와 상황에서 time <= baseline",
+      "threshold": "모든 앱과 상황에서 time <= baseline",
       "status": "evidenced",
       "sources": [
         "roadmap.json 0.1.0 목표"
@@ -1339,6 +1339,20 @@
           "from": "",
           "to": "evidenced",
           "reason": "성능의 목표를 뒤로 옮기면서, 켤 때 느려지지 않는 것은 v0.1.0에 남겼다(Q704)"
+        },
+        {
+          "date": "2027-01-01",
+          "field": "definition",
+          "from": "property 100, 500, 1,000, 2,000개인 앱에서 처음 실행, 바뀐 것 없이 다시 부를 때, 메서드 하나를 고친 뒤의 시간을 잰다. 입력의 수는 저마다의 기본값이다. 시간은 설치한 proofmark를 부른 때부터 명령이 끝날 때까지이고, GitHub의 Windows와 Ubuntu에서 baseline과 번갈아 다섯 번 잰 가운뎃값이다. 판정이 하나라도 property마다 새 프로세스에서 얻은 것과 다르면 실패다",
+          "to": "property 100, 500, 1,000, 2,000개인 앱과, 500개 가운데 약 3분의 1이 바뀔 수 있는 정적 상태에 닿는 앱에서 처음 실행, 바뀐 것 없이 다시 부를 때, 메서드 하나를 고친 뒤의 시간을 잰다. 입력의 수는 저마다의 기본값이다. 시간은 설치한 proofmark를 부른 때부터 명령이 끝날 때까지이고, GitHub의 Windows와 Ubuntu에서 baseline과 번갈아 다섯 번 잰 가운뎃값이다. 판정이 하나라도 property마다 새 프로세스에서 얻은 것과 다르면 실패다",
+          "reason": "재는 앱에 정적 상태를 쓰는 것이 없어, 통과해도 실제 프로젝트는 느릴 수 있었다(Q710)"
+        },
+        {
+          "date": "2027-01-01",
+          "field": "threshold",
+          "from": "모든 크기와 상황에서 time <= baseline",
+          "to": "모든 앱과 상황에서 time <= baseline",
+          "reason": "앱이 늘어 크기만으로 가리킬 수 없다(Q710)"
         }
       ]
     },

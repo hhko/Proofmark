@@ -185,7 +185,7 @@
 | ID | 마일스톤 | 질문 | 통과 기준 | 상태 | 측정 장비 · 주기 |
 |---|---|---|---|---|---|
 | `flow.thin-verdict` | 0.1.0 | 요구사항 하나가 red, green을 거쳐 '증명됨'으로 판정되는 길이 열려 있는가? | 4/4 사례에서 판정이 정의와 같다 | 근거 있음 | `src/engine/tests/verdict` · on_commit |
-| `flow.verdict-time` | 0.1.0 | 새 판정을 켜도 명령이 느려지지 않는가? | 모든 크기와 상황에서 time <= baseline (대비 새 판정을 켜기 전의 main(c63243a)) | 근거 있음 | `src/collab/benchmarks/speed` · on_commit |
+| `flow.verdict-time` | 0.1.0 | 새 판정을 켜도 명령이 느려지지 않는가? | 모든 앱과 상황에서 time <= baseline (대비 새 판정을 켜기 전의 main(c63243a)) | 근거 있음 | `src/collab/benchmarks/speed` · on_commit |
 | `flow.setup-verdict` | 0.1.1 | 준비 코드와 흔한 테스트 도구를 쓰는 요구사항도 증명되는가? | 모든 사례에서 판정이 정의와 같다 | 근거 있음 | `src/engine/tests/verdict` · on_commit |
 | `flow.file-verdict` | 0.1.2 | 파일과 DB를 쓰는 요구사항도 사용자의 것을 바꾸지 않고 증명되는가? | 모든 사례에서 판정이 정의와 같고, 바뀐 것이 0개다 | 근거 있음 | `src/engine/tests/verdict` · on_commit |
 | `flow.server-verdict` | 0.1.3 | 서버와 웹 앱을 쓰는 요구사항도 바깥에 닿지 않고 증명되는가? | 모든 사례에서 판정이 정의와 같고, 바뀐 것이 0개다 | 근거 있음 | `src/engine/tests/verdict` · on_commit |
