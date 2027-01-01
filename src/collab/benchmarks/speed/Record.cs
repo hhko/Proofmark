@@ -66,8 +66,10 @@ internal sealed record Measured(string Start, string End, int Rounds, int WarmUp
 /// <summary>잰 명령. Commit이 열쇠다. Tags는 잴 때 그 커밋을 가리키던 이름일 뿐이고, 뒤에 붙은 tag는 여기 없다.</summary>
 /// <param name="Describe">가장 가까운 tag에서 몇 커밋 뒤인가.</param>
 /// <param name="Sdk">이 패키지들을 빌드한 SDK.</param>
+/// <param name="RedRecords">앱의 모든 property에 red 기록을 두고 쟀는가. 두지 않은 명령의 줄에는 이 칸이 없다. 칸이 생기기 전의 기록은 모두 두지 않고 잰 것이다.</param>
 /// <param name="ExamplesPerProperty">property마다 도는 입력의 수. 잰 엔진에서 읽은 것이고, 모르면 null이다. 적게 도는 명령은 그만큼 빨라 보인다.</param>
-internal sealed record MeasuredCommand(string Name, string Commit, string Committed, [property: JsonConverter(typeof(OneLine<string>))] IReadOnlyList<string> Tags, string Describe, IReadOnlyList<Package> Packages, string Sdk, string Configuration, int? ExamplesPerProperty, IReadOnlyList<MeasuredCall> Calls);
+internal sealed record MeasuredCommand(string Name, string Commit, string Committed, [property: JsonConverter(typeof(OneLine<string>))] IReadOnlyList<string> Tags, string Describe, IReadOnlyList<Package> Packages, string Sdk, string Configuration, int? ExamplesPerProperty, IReadOnlyList<MeasuredCall> Calls,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool RedRecords = false);
 
 /// <summary>설치한 패키지 하나.</summary>
 internal sealed record Package(string Id, string Version, string Sha256);

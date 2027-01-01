@@ -7,11 +7,12 @@ namespace Proofmark.Benchmarks.Speed;
 /// 판정 시간을 재는 장비의 진입점(#352, Q675). 고정한 앱(<see cref="Apps"/>)에서 proofmark test가 걸리는 시간을 재고, 그때 낸 판정이 맞는지 함께 본다.
 /// 빠른데 틀린 명령을 빠르다고 말하지 않으려고, 틀린 판정이 하나라도 있으면 그 수와 이름을 맨 앞에 쓰고 1로 끝난다.
 /// <list type="bullet">
-/// <item><c>run --command &lt;이름&gt;=&lt;커밋 id, tag, 또는 Proofmark의 소스 폴더&gt; [--command ...] [--calls installed,dotnet,direct] [--reference &lt;이름&gt;] [--apps p100,p500,p1000,p2000,weak,mixed,plain]
+/// <item><c>run --command &lt;이름&gt;=&lt;커밋 id, tag, 또는 Proofmark의 소스 폴더&gt; [--command ...] [--calls installed,dotnet,direct] [--reference &lt;이름&gt;] [--red &lt;이름&gt;] [--apps p100,p500,p1000,p2000,weak,mixed,plain,p100-shared,p500-shared]
 /// [--situations start,again,edit,edit-test,edit-plain,first] [--rounds &lt;수&gt;] [--work &lt;폴더&gt;] [--record &lt;파일&gt; --reason &lt;글&gt;]</c>: 명령마다 도구를 패키지로 만들어 임시 폴더에 설치하고, dotnet test만 돌린 것과
-/// 번갈아 잰다. 같은 커밋을 두 이름으로 주면 그 차이가 이 기계의 흔들림이다. 앱 mixed에는 property와 보통 테스트가 함께 있고, 앱 plain은 시간을 재지 않고 떨어지는 보통 테스트까지 답하는지만 본다. --reference는 앱이 기대하는 판정에 더해, 고른 명령의 판정과도 견준다. 표는 표준 출력에 쓴다. --record는 잰 값과 그 조건 모두를
+/// 번갈아 잰다. 같은 커밋을 두 이름으로 주면 그 차이가 이 기계의 흔들림이다. 앱 mixed에는 property와 보통 테스트가 함께 있고, 앱 plain은 시간을 재지 않고 떨어지는 보통 테스트까지 답하는지만 본다. --reference는 앱이 기대하는 판정에 더해, 고른 명령의 판정과도 견준다. --red로 고른 명령은 모든 property에 red 기록이 있는 앱에서 잰다. 기록은 그 명령의 test --record로 만든다. 같은 커밋을 다른 이름으로 함께 주면 기록이 있을 때와 없을 때를 번갈아 잰다. 표는 표준 출력에 쓴다. --record는 잰 값과 그 조건 모두를
 /// 새 파일에 쓰고, --reason은 왜 이 기준을 두거나 바꾸는지다. 커밋하지 않은 고침이 있으면 커밋 id가 그 코드를 가리키지 않으므로 기록하지 않는다. 만든 것은 모두 --work(기본은 임시 폴더) 아래의 새 폴더에
 /// 두고 끝나면 지운다.</item>
+/// <item><c>write &lt;앱&gt; &lt;새 폴더&gt;</c>: 재는 앱을 그 폴더의 app에 글자 그대로 쓴다. 이 장비로 재지 못하는 시제품을 같은 앱에서 잴 때 쓴다. 앱은 옆의 proofmark 폴더에서 엔진(Proofmark.dll, Proofmark.Generators.dll, Proofmark.targets)을 찾으므로 거기 넣는다.</item>
 /// <item><c>show &lt;기록&gt; [--records &lt;폴더&gt;]</c>: 기록을 표로 보인다. 기록은 파일이거나, 커밋 id나 tag다. 뒤의 둘은 --records(기본은 src/collab/benchmarks/baselines)에서 찾는다.</item>
 /// <item><c>compare &lt;앞&gt; &lt;뒤&gt; [--records &lt;폴더&gt;]</c>: 두 커밋을 한 실행에서 번갈아 잰 기록이 있으면 그것으로 몇 배인지 말한다. 없으면 다른 실행의 기록 둘을 견주되 어느 쪽이 빠른지는 말하지 않는다. 조건이 하나라도 다르면
 /// 견주지 않고, 두 커밋을 함께 다시 재는 명령을 알린다.</item>
@@ -27,7 +28,8 @@ public static class Program
         {
             return args switch
             {
-                ["run", .. var rest] => Run(Options(rest, "--command", "--calls", "--reference", "--apps", "--situations", "--rounds", "--work", "--record", "--reason")),
+                ["write", var app, var place] => Write(app, place),
+                ["run", .. var rest] => Run(Options(rest, "--command", "--calls", "--reference", "--red", "--apps", "--situations", "--rounds", "--work", "--record", "--reason")),
                 ["show", var record, .. var rest] => Show(Found(record, Options(rest, "--records"))),
                 ["compare", var before, var after, .. var rest] => Compare(Found(before, Options(rest, "--records")), Found(after, Options(rest, "--records"))),
                 _ => throw new UsageException("give one of the commands run, show <record>, compare <before> <after>"),
@@ -55,6 +57,23 @@ public static class Program
         Record[] records = [.. found.Select(side => Record.Of(side.Saved))];
         foreach (var (side, record) in found.Zip(records)) Console.Write($"{side.Saved.Name}: measured {record.Measured.Start}, because: {record.Reason}\n{Text.Of(record)}\n");
         return records.Any(r => r.WrongVerdicts > 0) ? 1 : 0;
+    }
+
+    static int Write(string name, string place)
+    {
+        if (!Apps.All.TryGetValue(name, out var make)) throw new UsageException($"write takes {string.Join(", ", Apps.All.Keys)}, not '{name}'");
+        var folder = Path.GetFullPath(place);
+        if (Directory.Exists(folder) || File.Exists(folder)) throw new UsageException($"write needs a new folder, and {Path.GetFileName(folder)} exists");
+        var app = make();
+        foreach (var (file, text) in app.Files)
+        {
+            var path = Path.Combine(folder, "app", file);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, text);
+        }
+
+        Console.Write($"{name} ({app.Hash}) is in app; put the engine in {Apps.EngineFolder} next to it and run the tests in app/{App.TestFolder}\n");
+        return 0;
     }
 
     static int Compare(IReadOnlyList<Side> befores, IReadOnlyList<Side> afters)
@@ -88,6 +107,10 @@ public static class Program
                     throw new UsageException($"--rounds takes at most {edits.Count - Bench.WarmUps} with {situation}, because {app.Name} has that many edits to time and a repeated edit can be answered from a cache");
         var reference = options["--reference"].FirstOrDefault();
         if (reference is not null && !sources.Any(s => s.Name == reference)) throw new UsageException($"--reference takes the name of a --command, not '{reference}'");
+        var red = options["--red"].FirstOrDefault();
+        if (red is not null && !sources.Any(s => s.Name == red)) throw new UsageException($"--red takes the name of a --command, not '{red}'");
+        if (red is not null && reference is not null) throw new UsageException("--red and --reference do not go together, because a command with red records gives other verdicts after a property is edited");
+        if (red is not null && apps.FirstOrDefault(app => app.Stub is null) is { } unfit) throw new UsageException($"--red needs apps where a red of every property can be recorded ({string.Join(", ", Apps.All.Where(app => app.Value().Stub is not null).Select(app => app.Key))}), not {unfit.Name}");
         var (file, reason) = Recording(options);
         if (file is not null) Refuse([.. sources.Select(s => s.Unrecordable), ToolProblem()]);
 
@@ -105,14 +128,14 @@ public static class Program
             List<Column> columns =
             [
                 new(Bench.Floor, new("test", "dotnet"), "test", commands[0], Judges: false),
-                .. commands.SelectMany(command => command.Ways.Select(way => new Column(command.Name, way, "test", command))),
+                .. commands.SelectMany(command => command.Ways.Select(way => new Column(command.Name, way, "test", command, Red: command.Name == red))),
             ];
             Bench bench = new(columns, work, family, rounds, situations);
             var dotnet = bench.Warm(apps[0], personal);
             var outside = Outside.Look(commands);
             Record draft = new(Record.CurrentFormat, Bench.Definition,
                 new(Unknown.Time(DateTimeOffset.UtcNow), Unknown.Text, rounds, Bench.WarmUps, [.. Enumerable.Range(0, rounds).Select(round => (IReadOnlyList<string>)[.. Bench.Order(columns, round).Select(c => c.Name)])], Clock.Console, reference ?? "none", family.MemoryIs, Bench.RestSeconds),
-                reason, ToolCommit ?? Unknown.Text, Machine.Here(work), dotnet, [.. commands.Select(c => c.Measured("test", personal))], [], [], [], []);
+                reason, ToolCommit ?? Unknown.Text, Machine.Here(work), dotnet, [.. commands.Select(c => c.Measured("test", personal, c.Name == red))], [], [], [], []);
             // 다 잰 뒤에 거절하면 잰 것을 잃으므로, 재기 전에 먼저 본다.
             if (file is not null) Refuse(Shows(personal, draft));
 
@@ -124,7 +147,7 @@ public static class Program
                 Apps = [.. apps.Select(app => new MeasuredApp(app.Name, app.Expected.Count, app.Plain.Count, app.Timed, app.Hash, bench.Packages[app.Name]))],
                 Times = bench.Times(judged),
                 Left = bench.Left,
-                Notes = [.. Notes(commands, apps, judged, bench, [.. Outside.Look(commands).Except(outside).Select(f => f.Name)]).Select(personal.Hide)],
+                Notes = [.. Notes(commands, apps, judged, bench, red, [.. Outside.Look(commands).Except(outside).Select(f => f.Name)]).Select(personal.Hide)],
             };
             Console.Write(Text.Of(record));
             if (file is not null)
@@ -177,12 +200,13 @@ public static class Program
         typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+') is [_, var commit] ? commit : null;
 
     /// <summary>시간을 읽을 때 알아야 하는 것. 틀린 판정은 아니다.</summary>
-    static IEnumerable<string> Notes(IReadOnlyList<Command> commands, IReadOnlyList<App> apps, Judged judged, Bench bench, IReadOnlyList<string> outside)
+    static IEnumerable<string> Notes(IReadOnlyList<Command> commands, IReadOnlyList<App> apps, Judged judged, Bench bench, string? red, IReadOnlyList<string> outside)
     {
         foreach (var problem in commands.Select(c => c.Source.Unrecordable).Append(ToolProblem()).OfType<string>()) yield return problem;
         foreach (var (name, repository, commit) in commands.Select(c => (c.Name, c.Source.Repository, c.Source.Named)).Append(("this tool", Git.Root ?? ".", Git.Root is null ? null : ToolCommit)))
             if (commit is not null && !Git.IsKept(repository, commit)) yield return $"the commit of {name} is neither on origin/main nor under a tag, so it can vanish with its branch, and then this cannot be measured again (tag it)";
         yield return $"dotnet test runs with the engine of {commands[0].Name}";
+        if (red is not null) yield return $"every property has a red record for {red}, made by its own test --record while every product method returned its default value, and no other command has any; after edit-test the edited property has an outdated record, so a pass of it is right to be not-proven";
         foreach (var missing in App.NotSeen(apps)) yield return missing;
         foreach (var column in judged.Unproving) yield return $"{Judge.ProvesNothing(column)}it answers not-proven with \"red\": \"missing\" for every property that passes, because the apps have no red records";
         foreach (var (column, runs) in judged.Repeating)

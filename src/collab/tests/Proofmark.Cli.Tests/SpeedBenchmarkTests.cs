@@ -26,6 +26,8 @@ public sealed class SpeedBenchmarkTests
     [DataRow("weak", 20, "81855a7d0b6955ac6c816cf94288bde29d8c7eaf6b21d6dd82ed0cd4d1b2cfa5")]
     [DataRow("mixed", 10, "af38362665382dcdf0635f8de47f2375aef7ba106361fb9e7aaec62da06ff1bd")]
     [DataRow("plain", 11, "18fde5dc5cd584e8357ffb582637b9cae8f9326316299478723f043e668ea877")]
+    [DataRow("p100-shared", 100, "99eb22def1d268021f53eaac9ab0c9b89d01b857170b1a92d4854c198524547c")]
+    [DataRow("p500-shared", 500, "a43feca49a5863b99f0d4489926e9999d622da08723aed92bff2294a2a5c5de4")]
     public void Apps_never_change(string name, int properties, string hash)
     {
         var app = Speed.Apps.All[name]();
@@ -48,6 +50,31 @@ public sealed class SpeedBenchmarkTests
         Assert.HasCount(100, app.Files.Keys.Where(f => f.EndsWith("Properties.cs", StringComparison.Ordinal)).ToArray());
     }
 
+    /// <summary>
+    /// 정적 상태가 있는 앱은 상태가 없는 같은 크기의 앱과 제품 파일의 글만 다르다. 백 개마다 서른한 개가 저마다의 정적 상태에 닿고, 상태의 모양 여섯이 고르게 나온다. 재는 다섯 회의 고침 가운데 둘이 그런 메서드를 고친다.
+    /// </summary>
+    [TestMethod]
+    [DataRow("p100", 31)]
+    [DataRow("p500", 155)]
+    public void Shared_state_is_all_that_differs(string name, int shared)
+    {
+        Speed.App plain = Speed.Apps.All[name](), app = Speed.Apps.All[name + "-shared"]();
+
+        CollectionAssert.AreEquivalent(plain.Files.Keys.ToArray(), app.Files.Keys.ToArray());
+        Assert.IsTrue(plain.Files.Where(f => app.Files[f.Key] != f.Value).All(f => f.Key.StartsWith("src/App/Shop", StringComparison.Ordinal)));
+        CollectionAssert.AreEqual(plain.Expected.ToArray(), app.Expected.ToArray());
+        CollectionAssert.AreEqual(plain.TestEdits.Select(e => e.After).ToArray(), app.TestEdits.Select(e => e.After).ToArray());
+        CollectionAssert.AreEqual(plain.Edits.Select(e => e.File).ToArray(), app.Edits.Select(e => e.File).ToArray());
+
+        var product = string.Concat(app.Files.Where(f => f.Key.StartsWith("src/App/Shop", StringComparison.Ordinal)).Select(f => f.Value));
+        Assert.HasCount(shared, Regex.Matches(product, @"=> .*\bShop\d+\w+\.Extra\(").ToArray());
+        Assert.HasCount(shared, Regex.Matches(product, @"public static int Extra\(").ToArray());
+        int[] kinds = [.. ((string[])["ConcurrentDictionary<", "static long calls", "text", "List<int> Numbers", "static readonly int[]", "static readonly int extra"]).Select(kind => product.Split("internal static class ").Count(part => part.Contains(kind, StringComparison.Ordinal)))];
+        Assert.AreEqual(shared, kinds.Sum());
+        Assert.IsLessThanOrEqualTo(1, kinds.Max() - kinds.Min());
+        Assert.HasCount(2, app.Edits.Take(5).Where(e => e.Before.Contains(".Extra(", StringComparison.Ordinal)).ToArray());
+    }
+
     /// <summary>제품의 고침도 테스트의 고침도 절반은 판정 하나를 바꾼다. 테스트의 고침에는 단언을 틀리게 한 것과 약하게 한 것이 모두 있다.</summary>
     [TestMethod]
     [DataRow("p100")]
@@ -55,6 +82,8 @@ public sealed class SpeedBenchmarkTests
     [DataRow("p1000")]
     [DataRow("p2000")]
     [DataRow("weak")]
+    [DataRow("p100-shared")]
+    [DataRow("p500-shared")]
     public void Half_of_the_edits_change_one_verdict(string name)
     {
         var app = Speed.Apps.All[name]();
@@ -109,11 +138,7 @@ public sealed class SpeedBenchmarkTests
         var root = Directory.CreateTempSubdirectory("proofmark-speed-app-");
         try
         {
-            var configuration = typeof(SpeedBenchmarkTests).Assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()!.Configuration;
-            var engine = Directory.CreateDirectory(Path.Combine(root.FullName, Speed.Apps.EngineFolder)).FullName;
-            foreach (var file in (string[])[$"src/engine/src/bin/{configuration}/net11.0/Proofmark.dll", $"src/engine/gen/bin/{configuration}/netstandard2.0/Proofmark.Generators.dll", "src/engine/src/build/Proofmark.targets"])
-                File.Copy(Path.Combine(Speed.Git.Root!, file), Path.Combine(engine, Path.GetFileName(file)));
-
+            WriteEngine(root.FullName);
             List<Speed.Reading> readings = [];
             Dictionary<string, string> written = [];
             Speed.Edit[][] states = name switch
@@ -154,6 +179,71 @@ public sealed class SpeedBenchmarkTests
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllText(path, text);
         }
+    }
+
+    /// <summary>
+    /// red 기록을 사용자처럼 만들면 이 소스의 명령이 모든 property를 증명한다: 제품이 기본값만 돌려줄 때 모두 떨어지고, 제품을 되돌리면 모두 proven이다. 제품을 고친 뒤에는 떨어진 것만 바뀌고, 테스트를 고친 뒤에는 그 property의 기록만 낡는다.
+    /// </summary>
+    [TestMethod]
+    [DoNotParallelize]
+    [Timeout(900_000, CooperativeCancellation = true)]
+    [DataRow("p100")]
+    [DataRow("p100-shared")]
+    public void A_recorded_red_proves_every_property(string name)
+    {
+        using var limit = Deadline(SetupLimit);
+        var app = Speed.Apps.All[name]();
+        var root = Directory.CreateTempSubdirectory("proofmark-speed-red-");
+        try
+        {
+            WriteEngine(root.FullName);
+            foreach (var (file, text) in app.Files) Write(file, app.Stub!.GetValueOrDefault(file, text));
+            var red = Test("--record");
+            Assert.AreEqual("1, 100 failed", $"{red.ExitCode}, {red.Report.Answers.Count(a => a.Value.Verdict == "failed")} failed", red.Error);
+            Assert.HasCount(100, Directory.GetFiles(Path.Combine(root.FullName, "app", Speed.App.TestFolder, ".proofmark", "red")));
+
+            List<Speed.Reading> readings = [];
+            foreach (var (state, edits) in ((Speed.Edit?, Speed.Edit[])[])
+            [
+                (null, []), (new("", "", "", app.Edits.SelectMany(e => e.Changes).ToDictionary()), [.. app.Edits]), .. app.TestEdits.Take(3).Select(edit => ((Speed.Edit?)edit, (Speed.Edit[])[edit])),
+            ])
+            {
+                foreach (var (file, text) in app.Files) Write(file, edits.Where(e => e.File == file).Aggregate(text, (now, e) => now.Replace(e.Before, e.After, StringComparison.Ordinal)));
+                var (exitCode, report, _) = Test();
+                readings.Add(new(app, "warm-up", "this source", state, exitCode, report, Red: true));
+            }
+
+            Assert.AreEqual(100, readings[0].Report!.Answers.Count(a => a.Value.Verdict == "proven"));
+            var judged = Judge([.. readings]);
+            Assert.IsEmpty(Lines(judged.Wrong), string.Join('\n', Lines(judged.Wrong)));
+        }
+        finally
+        {
+            Speed.Folders.Delete(root.FullName);
+        }
+
+        (int ExitCode, Speed.Report Report, string Error) Test(params string[] more)
+        {
+            var (exitCode, stdout, stderr) = CliProcess(["test", .. more], new Dictionary<string, string?> { [SessionVariable] = null, [ResultsVariable] = null }, Path.Combine(root.FullName, "app", Speed.App.TestFolder));
+            return (exitCode, Speed.Report.Read(Encoding.UTF8.GetString(stdout)), stderr);
+        }
+
+        // 그대로인 파일은 다시 쓰지 않는다. 고친 시각이 바뀌면 모두 다시 빌드한다.
+        void Write(string file, string text)
+        {
+            var path = Path.Combine(root.FullName, "app", file);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            if (!File.Exists(path) || File.ReadAllText(path) != text) File.WriteAllText(path, text);
+        }
+    }
+
+    /// <summary>이 소스의 엔진을 앱이 찾는 자리에 둔다.</summary>
+    static void WriteEngine(string root)
+    {
+        var configuration = typeof(SpeedBenchmarkTests).Assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()!.Configuration;
+        var engine = Directory.CreateDirectory(Path.Combine(root, Speed.Apps.EngineFolder)).FullName;
+        foreach (var file in (string[])[$"src/engine/src/bin/{configuration}/net11.0/Proofmark.dll", $"src/engine/gen/bin/{configuration}/netstandard2.0/Proofmark.Generators.dll", "src/engine/src/build/Proofmark.targets"])
+            File.Copy(Path.Combine(Speed.Git.Root!, file), Path.Combine(engine, Path.GetFileName(file)));
     }
 
     /// <summary>
@@ -527,6 +617,69 @@ public sealed class SpeedBenchmarkTests
         var right = Right(app, null);
 
         AssertOne(app, right with { Report = new(new Dictionary<string, Speed.Answer>(right.Report!.Answers) { [some] = new("not-proven", "missing") }) }, some, "proven", "not-proven");
+    }
+
+    /// <summary>기록을 만들어 준 열은 "기록이 없다"고 답할 수 없다. 모두 그렇게 답해도 그 명령의 성질이 아니라 기록이 쓰이지 않은 것이다.</summary>
+    [TestMethod]
+    public void A_command_with_red_records_must_prove_every_property()
+    {
+        var app = Speed.Apps.All["p100"]();
+
+        Assert.IsEmpty(Judge([Right(app, null) with { Red = true }]).Wrong);
+
+        var judged = Judge([Unproving(app, null) with { Red = true }]);
+        Assert.IsEmpty(judged.Unproving);
+        Assert.HasCount(100, Lines(judged.Wrong));
+        Assert.IsTrue(Lines(judged.Wrong).All(line => line.EndsWith("expected proven, got not-proven, 1", StringComparison.Ordinal)));
+    }
+
+    /// <summary>본문을 고친 property의 기록은 낡는다. 뜻이 그대로인 고침 뒤에도 그 property만 증명이 아니고, 까닭은 낡은 기록이어야 한다. 실패는 그대로 실패다.</summary>
+    [TestMethod]
+    public void After_a_test_edit_the_record_of_that_property_is_outdated()
+    {
+        var app = Speed.Apps.All["p100"]();
+        foreach (var edit in app.TestEdits)
+        {
+            var property = edit.Property!;
+            var right = Right(app, edit) with { Red = true };
+            if (app.ExpectedAfter(edit, property) == "failed")
+            {
+                Assert.IsEmpty(Judge([right]).Wrong);
+                continue;
+            }
+
+            Assert.IsEmpty(Judge([Answering(right, property, new("not-proven", "outdated")) with { ExitCode = 2 }]).Wrong);
+            var kept = Judge([Answering(right, property, new("proven")) with { ExitCode = 0 }]);
+            CollectionAssert.AreEqual((string[])[$"p100 warm-up x installed {property}: expected not-proven with an outdated red, got proven, 1"], Lines(kept.Wrong));
+            var lost = Judge([Answering(right, property, new("not-proven", "missing")) with { ExitCode = 2 }]);
+            CollectionAssert.AreEqual((string[])[$"p100 warm-up x installed {property}: expected not-proven with an outdated red, got not-proven with red missing, 1"], Lines(lost.Wrong));
+        }
+
+        // 제품을 고쳐도 기록은 그대로다.
+        Assert.IsTrue(app.Edits.All(edit => edit.Property is null));
+        Assert.IsEmpty(Judge([Right(app, app.Edits[1]) with { Red = true }]).Wrong);
+
+        static Speed.Reading Answering(Speed.Reading reading, string property, Speed.Answer answer) =>
+            reading with { Report = new(new Dictionary<string, Speed.Answer>(reading.Report!.Answers) { [property] = answer }) };
+    }
+
+    /// <summary>red 기록을 만들 때 쓰는 제품. 제품의 파일만 바꾸고, 모든 메서드가 기본값을 돌려준다. 약한 property나 보통 테스트가 있는 앱에는 없다.</summary>
+    [TestMethod]
+    public void The_stub_returns_the_default_value_everywhere()
+    {
+        var app = Speed.Apps.All["p100"]();
+
+        CollectionAssert.AreEqual(app.Files.Keys.Where(f => f.StartsWith("src/App/Shop", StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToArray(), app.Stub!.Keys.Order(StringComparer.Ordinal).ToArray());
+        foreach (var (file, text) in app.Stub)
+        {
+            string[] stub = [.. text.Split('\n')], real = [.. app.Files[file].Split('\n')];
+            CollectionAssert.AreEqual(real.Select(Head).ToArray(), stub.Select(Head).ToArray());
+            Assert.HasCount(5, stub.Where(line => line.EndsWith("=> default!;", StringComparison.Ordinal)).ToArray());
+        }
+
+        foreach (var name in (string[])["weak", "mixed", "plain"]) Assert.IsNull(Speed.Apps.All[name]().Stub);
+
+        static string Head(string line) => line.Split(" => ")[0];
     }
 
     /// <summary>기대와 같아도 고른 명령의 판정과 다르면 따로 센다. 같은 고침을 한 앱끼리만 견준다.</summary>

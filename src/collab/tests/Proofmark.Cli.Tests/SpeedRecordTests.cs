@@ -292,6 +292,34 @@ public sealed partial class SpeedRecordTests
         StringAssert.Contains(Speed.Comparison.Within(shaken), "note: the same commit came apart in 2 of 2 rows, so this run says nothing about the code where a difference is not larger than that\n");
     }
 
+    /// <summary>red 기록이 있을 때와 없을 때를 같은 커밋으로 번갈아 잰 것은 흔들림이 아니다. 어느 쪽에 기록이 있는지 말한다.</summary>
+    [TestMethod]
+    public void The_same_commit_with_and_without_red_records_is_not_noise()
+    {
+        var record = Sample() with { Commands = [Command("main", First), Command("recorded", First) with { RedRecords = true }], Times = [Row("main", "installed", 100, 90, 120), Row("recorded", "installed", 200, 190, 210)] };
+
+        var text = Flat(Speed.Text.Of(record));
+
+        StringAssert.Contains(text, "\nmain and recorded, measured in turns in this run, are the same commit, but only recorded has a red record for every property\n");
+        StringAssert.Contains(text, ", 100 inputs per property, with a red record for every property\n");
+        StringAssert.Contains(text, "recorded is slower");
+        foreach (var noise in (string[])["SAME commit", "came apart"]) Assert.IsFalse(text.Contains(noise, StringComparison.Ordinal), text);
+    }
+
+    /// <summary>칸이 생기기 전의 기록은 그대로 읽히고, red 기록 없이 잰 기록의 글자는 달라지지 않는다. 다른 실행끼리는 기록이 있는 쪽과 없는 쪽을 견주지 않는다.</summary>
+    [TestMethod]
+    public void Only_a_command_with_red_records_has_that_field()
+    {
+        var with = Sample() with { Commands = [Command("main", First) with { RedRecords = true }] };
+
+        Assert.IsFalse(Sample().Json().Contains("redRecords", StringComparison.Ordinal));
+        Assert.IsFalse(Speed.Record.Of(Saved(Sample())).Commands[0].RedRecords);
+        Assert.IsTrue(Speed.Record.Of(Saved(with)).Commands[0].RedRecords);
+        var text = Compare(Sample(), Later(with));
+        StringAssert.Contains(text, "note: one record was measured with red records and the other without, so no command is compared\n");
+        Assert.IsFalse(text.Contains(" before and ", StringComparison.Ordinal), text);
+    }
+
     /// <summary>
     /// 다른 실행의 기록 둘은 조건이 모두 같아도 다른 기계일 수 있다. 범위가 떨어져 있어도 어느 쪽이 빠른지 말하지 않고, 한 실행에서 다시 재는 명령을 알린다. 두 실행에 같은 커밋이 있으면 그 차이는 코드의 것이 아니다.
     /// </summary>
@@ -423,7 +451,7 @@ public sealed partial class SpeedRecordTests
         Speed.Source source = new("main", folder.FullName, folder.FullName, null, false);
         Speed.Command command = new("main", folder.FullName, source, [new("Proofmark.Cli", "1.0.0", "ab")], "11.0.100",
             [new("installed", Path.Combine(folder.FullName, "tool", "proofmark")), new("direct", "dotnet", Path.Combine(folder.FullName, "tool", "Proofmark.Cli.dll"))]);
-        var record = Sample() with { Machine = Speed.Machine.Here(folder.FullName), Dotnet = Sample().Dotnet with { Environment = environment }, Commands = [command.Measured("test", personal)] };
+        var record = Sample() with { Machine = Speed.Machine.Here(folder.FullName), Dotnet = Sample().Dotnet with { Environment = environment }, Commands = [command.Measured("test", personal, red: false)] };
         var json = record.Json();
 
         StringAssert.Contains(json, "\"program\": \"<work>/tool/proofmark\",\n");
@@ -504,7 +532,7 @@ public sealed partial class SpeedRecordTests
         StringAssert.StartsWith(Speed.Source.Of("x", Path.Combine(folder.FullName, "shallow")).Unrecordable, "x comes from a shallow clone");
 
         string? Unrecordable() => Speed.Source.Of("x", folder.FullName).Unrecordable;
-        Speed.MeasuredCommand Measured() => new Speed.Command("x", folder.FullName, Speed.Source.Of("x", folder.FullName), [], "11.0.100", []).Measured("test", new([], []));
+        Speed.MeasuredCommand Measured() => new Speed.Command("x", folder.FullName, Speed.Source.Of("x", folder.FullName), [], "11.0.100", []).Measured("test", new([], []), red: false);
     }
 
     /// <summary>까닭이 없는 기록과 있는 파일을 덮는 기록은 재기 전에 거절한다.</summary>
@@ -521,6 +549,9 @@ public sealed partial class SpeedRecordTests
         Expect("--reason is kept only in a record", "--reason", "the first baseline");
         Expect("there is already a file existing.json", "--record", existing, "--reason", "the first baseline");
         Expect("--reason contains <home>", "--record", Path.Combine(folder.FullName, "new.json"), "--reason", $"{Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)} was slow");
+        Expect("--red takes the name of a --command, not 'y'", "--red", "y");
+        Expect("--red needs apps where a red of every property can be recorded (p100, p500, p1000, p2000, p100-shared, p500-shared), not weak", "--red", "x", "--apps", "p100,weak");
+        Expect("--red and --reference do not go together", "--red", "x", "--reference", "x", "--apps", "p100");
         // 고침은 저마다 한 번만 잰다. 재지 않는 회가 둘을 쓴다.
         Expect("--rounds takes at most 8 with edit,", "--rounds", "9");
         Expect("--rounds takes at most 8 with edit-test,", "--rounds", "9", "--situations", "edit-test");
@@ -533,6 +564,23 @@ public sealed partial class SpeedRecordTests
             Assert.AreEqual(64, result.Code, result.Error);
             StringAssert.Contains(result.Error, message);
         }
+    }
+
+    /// <summary>장비로 재지 못하는 시제품도 같은 글자의 앱에서 재게 한다. 있는 폴더는 건드리지 않는다.</summary>
+    [TestMethod]
+    public void An_app_is_written_to_a_new_folder()
+    {
+        var place = Path.Combine(folder.FullName, "here");
+
+        var result = Call("write", "p100-shared", place);
+
+        Assert.AreEqual(0, result.Code, result.Error);
+        var app = Speed.Apps.All["p100-shared"]();
+        StringAssert.Contains(result.Output, app.Hash);
+        foreach (var (file, text) in app.Files) Assert.AreEqual(text, File.ReadAllText(Path.Combine(place, "app", file)));
+        Assert.HasCount(app.Files.Count, Directory.GetFiles(place, "*", SearchOption.AllDirectories));
+        Assert.AreEqual(64, Call("write", "p100-shared", place).Code);
+        Assert.AreEqual(64, Call("write", "p3", place + "2").Code);
     }
 
     /// <summary>tag는 잰 뒤에 붙을 수도 옮겨질 수도 있다. 기록에 적힌 글자가 아니라 지금 git이 가리키는 커밋으로 찾는다.</summary>

@@ -3,7 +3,8 @@ using System.Globalization;
 namespace Proofmark.Benchmarks.Speed;
 
 /// <summary>표의 열 하나: 어느 명령을 어떻게 부르는가. Judges가 거짓이면 견줄 바닥인 <c>dotnet test</c>다. 리포트가 없으므로 종료 코드만 본다.</summary>
-internal sealed record Column(string Command, Call Call, string Test, Command Home, bool Judges = true)
+/// <param name="Red">앱의 모든 property에 red 기록이 있는가. 기록은 이 명령이 만든다(<see cref="Bench.MakeRed"/>).</param>
+internal sealed record Column(string Command, Call Call, string Test, Command Home, bool Judges = true, bool Red = false)
 {
     public string Name => Command + " " + Call.Name;
 }
@@ -20,10 +21,16 @@ internal sealed class Site
     readonly Dictionary<string, string?> environment;
     int calls;
 
-    public Site(Column column, App app, string folder, Family family)
+    public Site(Column column, App app, string folder, Family family, IReadOnlyDictionary<string, byte[]>? records)
     {
         (this.column, this.app, this.folder, this.family) = (column, app, folder, family);
         foreach (var (file, text) in app.Files) Write(file, text);
+        if (records is not null)
+        {
+            Directory.CreateDirectory(RedFolder);
+            foreach (var (file, bytes) in records) File.WriteAllBytes(Path.Combine(RedFolder, file), bytes);
+        }
+
         var engine = Directory.CreateDirectory(Path.Combine(folder, Apps.EngineFolder)).FullName;
         foreach (var file in Directory.GetFiles(column.Home.Engine)) File.Copy(file, Path.Combine(engine, Path.GetFileName(file)));
         // 서버의 이름은 실행과 자리마다 다른 폴더의 이름에서 온다.
@@ -42,10 +49,26 @@ internal sealed class Site
     }
 
     /// <summary>사용자가 부르는 것과 같게, 테스트 프로젝트의 폴더에서 부른다.</summary>
-    public Ran Test(bool watched) => Run(column.Test, watched);
+    public Ran Test(bool watched) => Run(watched, column.Test);
+
+    /// <summary>사용자가 red 기록을 만드는 것과 같게 한다: 제품을 <see cref="App.Stub"/>으로 바꾸고 --record로 부른다. 이 자리의 제품은 그대로 둔다.</summary>
+    public Ran MakeRed()
+    {
+        foreach (var (file, text) in app.Stub!) Write(file, text);
+        return Run(watched: false, column.Test, "--record");
+    }
+
+    /// <summary>이 자리의 red 기록: 파일의 이름과 바이트.</summary>
+    public IReadOnlyDictionary<string, byte[]> Records()
+    {
+        Dictionary<string, byte[]> records = [];
+        if (Directory.Exists(RedFolder))
+            foreach (var file in Directory.EnumerateFiles(RedFolder)) records[Path.GetFileName(file)] = File.ReadAllBytes(file);
+        return records;
+    }
 
     /// <summary>아무 일도 하지 않는 부름. 걸리는 시간은 켜지는 시간뿐이다. 이 옵션을 모르는 명령은 종료 코드 64로 끝나지만, 거기까지 하는 일은 같다.</summary>
-    public Ran Nothing(bool watched) => Run("--version", watched);
+    public Ran Nothing(bool watched) => Run(watched, "--version");
 
     /// <summary>이 자리의 테스트 프로젝트가 빌드된 뒤의 .NET: SDK와 런타임, 앱의 설정.</summary>
     public Dotnet DotnetHere(Personal personal)
@@ -64,7 +87,7 @@ internal sealed class Site
     static readonly TimeSpan Beat = TimeSpan.FromMilliseconds(10);
 
     /// <summary><paramref name="watched"/>이면 부름이 끝날 때까지 이 자리의 프로세스가 쓰는 메모리를 본다. 보는 일도 CPU를 쓰므로, 이렇게 부른 시간은 쓰지 않는다.</summary>
-    Ran Run(string argument, bool watched)
+    Ran Run(bool watched, params string[] arguments)
     {
         family.Turn(this);
         long? peak = 0;
@@ -76,7 +99,7 @@ internal sealed class Site
         if (watched) watch.Start();
         try
         {
-            var ran = Clock.Run(column.Call, [argument], TestFolder, environment, Path.Combine(folder, "run" + ++calls));
+            var ran = Clock.Run(column.Call, arguments, TestFolder, environment, Path.Combine(folder, "run" + ++calls));
             Volatile.Write(ref done, true);
             if (!watched) return ran with { After = family.Rest() };
             watch.Join();
@@ -106,6 +129,8 @@ internal sealed class Site
     }
 
     string TestFolder => Path.Combine(folder, "app", App.TestFolder);
+
+    string RedFolder => Path.Combine(TestFolder, ".proofmark", "red");
 
     /// <summary>빌드와 restore가 테스트 프로젝트의 폴더에 만든 파일 하나의 글. 없으면 null이다.</summary>
     string? Made(string name) => Directory.EnumerateFiles(TestFolder, name, SearchOption.AllDirectories).FirstOrDefault() is { } file ? File.ReadAllText(file) : null;
@@ -166,6 +191,7 @@ internal sealed class Bench(IReadOnlyList<Column> columns, string work, Family f
     readonly Dictionary<(string App, string Situation, Column Column), (List<Ran> Timed, List<long?> Peaks)> values = [];
     readonly Dictionary<string, IReadOnlyDictionary<string, string>> packages = [];
     readonly HashSet<Column> explained = [];
+    readonly Dictionary<(Command Home, string App), IReadOnlyDictionary<string, byte[]>> records = [];
     int sites;
 
     public List<Reading> Readings { get; } = [];
@@ -223,8 +249,31 @@ internal sealed class Bench(IReadOnlyList<Column> columns, string work, Family f
         return dotnet!;
     }
 
+    /// <summary>
+    /// <paramref name="app"/>의 red 기록을 만든다. 손으로 쓰지 않고, 다른 자리에서 사용자처럼 만든다. 모든 property가 떨어지고 기록이 property마다 하나여야 한다. 뒤에 여는 자리마다 이 기록을 둔다(사용자는 커밋해 둔다).
+    /// 기록이 정말 쓰였는지는 판정이 본다. 하나라도 proven이 아니면 틀린 판정이다.
+    /// </summary>
+    void MakeRed(App app, Column column)
+    {
+        Console.Error.WriteLine($"speed: {app.Name}: recording a red for every property with {column.Name}");
+        var site = Open(column, app);
+        try
+        {
+            var ran = site.MakeRed();
+            var (failed, made) = (Report.Read(ran.Output).Answers.Count(a => a.Value.Verdict == Verdict.Failed), site.Records());
+            if (ran.ExitCode != 1 || failed != app.Expected.Count || made.Count != app.Expected.Count)
+                throw new NotMeasuredException($"{column.Name} test --record on {app.Name} without its implementation ended with exit code {ran.ExitCode}, {failed} failures and {made.Count} red records for {app.Expected.Count} properties. Its error output ends with:\n{ran.Tail()}");
+            records[(column.Home, app.Name)] = made;
+        }
+        finally
+        {
+            site.Close();
+        }
+    }
+
     public void Measure(App app)
     {
+        foreach (var column in columns.Where(c => c.Red).DistinctBy(c => c.Home)) MakeRed(app, column);
         if (!app.Timed)
         {
             Check(app);
@@ -333,14 +382,14 @@ internal sealed class Bench(IReadOnlyList<Column> columns, string work, Family f
 
     void Say(App app, string what, int round) => Console.Error.WriteLine($"speed: {app.Name}: {what}, {(round < 0 ? "a round that is not timed" : $"round {round + 1} of {rounds}")}");
 
-    Site Open(Column column, App app) => new(column, app, Path.Combine(work, column.Home.Name, (++sites).ToString(CultureInfo.InvariantCulture)), family);
+    Site Open(Column column, App app) => new(column, app, Path.Combine(work, column.Home.Name, (++sites).ToString(CultureInfo.InvariantCulture)), family, column.Red ? records.GetValueOrDefault((column.Home, app.Name)) : null);
 
     void Test(App app, Column column, Site site, string situation, bool timed)
     {
         var ran = site.Test(watched: !timed);
         var report = column.Judges ? Report.Read(ran.Output) : null;
         Add(app, column, situation, ran.With(report), timed);
-        Readings.Add(new(app, situation, column.Name, site.State, ran.ExitCode, report));
+        Readings.Add(new(app, situation, column.Name, site.State, ran.ExitCode, report, column.Red));
         // 리포트를 내지 못한 까닭은 명령의 오류 출력에 있다. 열마다 한 번만 보인다.
         if (report?.Problem is not null && explained.Add(column))
             Console.Error.WriteLine($"speed: {column.Name} gave {report.Problem} on {app.Name} with exit code {ran.ExitCode}. Its error output ends with:\n{ran.Tail()}");

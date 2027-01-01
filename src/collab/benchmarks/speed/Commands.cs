@@ -166,11 +166,11 @@ internal sealed record Command(string Name, string Folder, Source Source, IReadO
     }
 
     /// <summary>기록에 적을 것. 저장소에서 커밋을 찾아 그 시각과 지금의 tag를 붙인다. 부른 프로그램은 이 컴퓨터의 경로가 아니라 작업 폴더에서의 자리로 적는다.</summary>
-    public MeasuredCommand Measured(string argument, Personal personal)
+    public MeasuredCommand Measured(string argument, Personal personal, bool red)
     {
         var commit = Source.Named ?? Unknown.Text;
         return new(Name, commit, Git.Committed(Source.Repository, commit), Git.Tags(Source.Repository, commit), Git.Describe(Source.Repository, commit), Packages, Sdk, Configuration, Examples(Path.Combine(Engine, "Proofmark.dll")),
-            [.. Ways.Select(way => new MeasuredCall(way.Name, personal.Hide(way.Program).Replace('\\', '/'), [.. way.First.Append(argument).Select(a => personal.Hide(a).Replace('\\', '/'))]))]);
+            [.. Ways.Select(way => new MeasuredCall(way.Name, personal.Hide(way.Program).Replace('\\', '/'), [.. way.First.Append(argument).Select(a => personal.Hide(a).Replace('\\', '/'))]))], red);
     }
 
     /// <summary>

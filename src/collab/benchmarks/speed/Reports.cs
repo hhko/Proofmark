@@ -7,6 +7,9 @@ internal readonly record struct Answer(string Verdict, string? Red = null)
 {
     /// <summary>red 기록이 없어 증명하지 않은 통과. 기록을 쓰는 명령은 이 앱의 모든 통과에 이렇게 답한다.</summary>
     public bool NoRecord => this is { Verdict: Speed.Verdict.NotProven, Red: "missing" };
+
+    /// <summary>red 기록을 만든 뒤에 property의 본문이 달라져 증명하지 않은 통과.</summary>
+    public bool OldRecord => this is { Verdict: Speed.Verdict.NotProven, Red: "outdated" };
 }
 
 /// <summary>명령이 표준 출력에 낸 JSON 리포트. 읽지 못하면 Problem이 까닭이고 답은 없다. Session은 명령이 그 실행에 붙인 이름이다.</summary>
@@ -43,9 +46,9 @@ internal sealed record Report(IReadOnlyDictionary<string, Answer> Answers, strin
 }
 
 /// <summary>
-/// 한 번 부른 것에서 읽은 것. State는 그때 앱의 고침이고, 원본 그대로면 null이다. Report가 null이면 판정하지 않는 열(dotnet test)이고, 종료 코드만 본다.
+/// 한 번 부른 것에서 읽은 것. State는 그때 앱의 고침이고, 원본 그대로면 null이다. Red이면 앱의 모든 property에 red 기록이 있었다. Report가 null이면 판정하지 않는 열(dotnet test)이고, 종료 코드만 본다.
 /// </summary>
-internal sealed record Reading(App App, string Situation, string Column, Edit? State, int ExitCode, Report? Report);
+internal sealed record Reading(App App, string Situation, string Column, Edit? State, int ExitCode, Report? Report, bool Red = false);
 
 /// <summary>
 /// 견준 결과. Wrong은 앱이 기대하는 판정과 다른 것이고, UnlikeReference는 --reference로 고른 명령의 판정과 다른 것이다. Unproving은 아무것도 증명하지 않는 열이고, Repeating은 앞서 낸 실행의 이름을 다시 낸
@@ -68,8 +71,8 @@ internal static class Judge
     public static Judged Of(IReadOnlyList<Reading> readings, string? reference)
     {
         // red 기록을 쓰는 명령은 기록이 없는 이 앱에서 아무것도 증명하지 않는다. 틀린 판정이 아니라 그 명령의 성질이므로 따로 적는다.
-        // 하나라도 증명하는 명령이 다른 것만 이렇게 답하면 틀린 것이다.
-        HashSet<string> unproving = [.. readings.GroupBy(r => r.Column).Where(column =>
+        // 하나라도 증명하는 명령이 다른 것만 이렇게 답하면 틀린 것이다. 기록을 만들어 준 열에서도 틀린 것이다.
+        HashSet<string> unproving = [.. readings.GroupBy(r => r.Column).Where(column => column.All(r => !r.Red)).Where(column =>
         {
             var answers = column.SelectMany(r => r.Report?.Answers.Values ?? []).ToArray();
             return answers.Any(a => a.NoRecord) && !answers.Any(a => a.Verdict == Verdict.Proven);
@@ -109,6 +112,11 @@ internal static class Judge
         {
             var verdict = reading.App.ExpectedAfter(reading.State, property);
             if (!report.Answers.TryGetValue(property, out var answer)) yield return (property, verdict, Nothing);
+            // 본문을 고친 property의 기록은 낡았으므로, 통과해도 증명이 아니다. 실패는 그대로 실패다.
+            else if (reading.Red && reading.State?.Property == property && verdict != Verdict.Failed)
+            {
+                if (!answer.OldRecord) yield return (property, $"{Verdict.NotProven} with an outdated red", answer.Red is { } red ? $"{answer.Verdict} with red {red}" : answer.Verdict);
+            }
             else if (answer.Verdict != verdict && !(unproving && answer.NoRecord && verdict == Verdict.Proven)) yield return (property, verdict, answer.Verdict);
         }
 

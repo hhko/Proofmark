@@ -18,7 +18,7 @@ internal static class Text
         var (machine, dotnet) = (record.Machine, record.Dotnet);
         text.Append($"machine: {machine.Os} {machine.OsBuild} {machine.OsArchitecture}, {machine.Cpu}, {Known(machine.PhysicalCores)} cores, {Known(machine.LogicalCores)} threads, {Known(machine.CpuBusyPercent)}% busy and {Known(machine.FreeMemoryBytes is { } free ? Math.Round(free / 1e9, 1) : null)} GB free just before; SDK {dotnet.Sdk}, runtime {dotnet.Runtime}\n"); // glossary-ignore: .NET의 런타임
         foreach (var command in record.Commands)
-            text.Append($"{command.Name}: commit {Short(command.Commit)} of {command.Committed}, {(command.Tags.Count > 0 ? string.Join(", ", command.Tags) : $"no tag ({command.Describe})")}, {string.Join(", ", command.Packages.Select(p => $"{p.Id} {p.Version}"))}, {Inputs(command)}\n");
+            text.Append($"{command.Name}: commit {Short(command.Commit)} of {command.Committed}, {(command.Tags.Count > 0 ? string.Join(", ", command.Tags) : $"no tag ({command.Describe})")}, {string.Join(", ", command.Packages.Select(p => $"{p.Id} {p.Version}"))}, {Inputs(command)}{(command.RedRecords ? ", with a red record for every property" : "")}\n");
 
         Times[] rows = [.. record.Times.Where(t => t.EndedMilliseconds.Count > 0 && Bench.Compared.Contains(t.Situation)).OrderBy(t => record.Apps.Select(a => a.Name).ToList().IndexOf(t.App)).ThenBy(t => Array.IndexOf(Bench.Compared, t.Situation))];
         foreach (var app in record.Apps)
@@ -138,10 +138,11 @@ internal static class Comparison
 
     static string Within(Record record, MeasuredCommand first, MeasuredCommand other)
     {
-        var same = first.Commit == other.Commit && first.Commit != Unknown.Text;
+        var commit = first.Commit == other.Commit && first.Commit != Unknown.Text;
+        var same = commit && first.RedRecords == other.RedRecords;
         var rows = Rows(record.Times.Where(t => t.Command == first.Name), record.Times.Where(t => t.Command == other.Name)).ToArray();
         var wrong = record.Times.Any(t => (t.Command == first.Name || t.Command == other.Name) && t.Wrong.Count + t.UnlikeReference.Count > 0);
-        var text = $"\n{first.Name} and {other.Name}, measured in turns in this run{(same ? ", are the SAME commit: any difference is the noise of this machine" : "")}\n"
+        var text = $"\n{first.Name} and {other.Name}, measured in turns in this run{(same ? ", are the SAME commit: any difference is the noise of this machine" : commit ? $", are the same commit, but only {(other.RedRecords ? other : first).Name} has a red record for every property" : "")}\n"
             + Shown(rows, first.Name, other.Name, Claim) + Uneven(first, other);
         return same && rows.Count(row => row.Apart) is > 0 and var apart
             ? text + $"note: the same commit came apart in {apart} of {rows.Length} rows, so this run says nothing about the code where a difference is not larger than that\n" : text;
@@ -203,7 +204,10 @@ internal static class Comparison
         foreach (var note in notes.Concat(first.Notes.Select(n => "before: " + n)).Concat(second.Notes.Select(n => "after: " + n))) text.Append("note: ").Append(note).Append('\n');
         text.Append($"note: these are two runs, so a difference can also come from the machine. To say how many times faster or slower the code is, measure the commits together in one run:\n  {Together(one, other)}\n");
 
-        foreach (var (was, now) in from was in Chosen(first, before.Commit) from now in Chosen(second, after.Commit) select (was, now))
+        // red 기록이 있는 프로젝트와 없는 프로젝트의 시간은 같은 일을 견준 것이 아니다.
+        (MeasuredCommand Was, MeasuredCommand Now)[] pairs = [.. from was in Chosen(first, before.Commit) from now in Chosen(second, after.Commit) where was.RedRecords == now.RedRecords select (was, now)];
+        if (pairs.Length == 0) text.Append("note: one record was measured with red records and the other without, so no command is compared\n");
+        foreach (var (was, now) in pairs)
         {
             var same = was.Commit == now.Commit ? ", are the SAME commit: any difference is the machine or .NET, not the code" : "";
             text.Append($"\n{was.Name} ({Text.Short(was.Commit)}) before and {now.Name} ({Text.Short(now.Commit)}) after{same}\n")

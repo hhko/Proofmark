@@ -14,8 +14,9 @@ namespace Proofmark.Benchmarks.Speed;
 /// <param name="PlainEdits">보통 테스트 하나의 본문을 고치는 것. 보통 테스트의 시간까지 재는 앱에만 있다.</param>
 /// <param name="Plain">property가 아닌 보통 테스트의 ID마다 passed 또는 failed. 리포트에는 나오지 않고 종료 코드로만 안다.</param>
 /// <param name="Timed">시간을 재는 앱인가. 아니면 답이 맞는지만 본다.</param>
+/// <param name="Stub">모든 제품 메서드가 기본값만 돌려주는 제품의 파일. 이것으로 바꾸면 모든 property가 단언으로 떨어져 red 기록을 만들 수 있다. 약한 property나 보통 테스트가 있는 앱에는 없다. 재는 앱이 아니므로 해시에 들지 않는다.</param>
 internal sealed record App(string Name, IReadOnlyDictionary<string, string> Files, IReadOnlyDictionary<string, string> Expected, IReadOnlyList<Edit> Edits, IReadOnlyList<Edit> TestEdits, IReadOnlyList<Edit> PlainEdits,
-    IReadOnlyDictionary<string, string> Plain, bool Timed = true)
+    IReadOnlyDictionary<string, string> Plain, bool Timed = true, IReadOnlyDictionary<string, string>? Stub = null)
 {
     /// <summary>명령을 부르는 폴더. README가 말하는 대로 테스트 프로젝트의 폴더다.</summary>
     public const string TestFolder = "tests/App.Tests";
@@ -64,7 +65,8 @@ internal sealed record App(string Name, IReadOnlyDictionary<string, string> File
 /// 메서드 하나의 본문을 고치는 것. Changes는 이 고침으로 답이 바뀌는 테스트의 ID마다 새 답이고, 하는 일이 그대로인 고침이면 비어 있다.
 /// 고침의 절반은 답을 바꾼다. 옛 판정을 다시 쓰는 명령은 여기서 틀린 답을 낸다.
 /// </summary>
-internal sealed record Edit(string File, string Before, string After, IReadOnlyDictionary<string, string> Changes);
+/// <param name="Property">이 고침이 본문을 고치는 property의 ID. 뜻이 그대로여도 본문이 달라지므로 그 property의 red 기록은 낡는다. 제품이나 보통 테스트를 고치는 것이면 null이다.</param>
+internal sealed record Edit(string File, string Before, string After, IReadOnlyDictionary<string, string> Changes, string? Property = null);
 
 /// <summary>리포트의 판정 가운데 앱이 기대하는 것. Passed는 리포트에 나오지 않는, 보통 테스트의 답이다.</summary>
 internal static class Verdict
@@ -295,14 +297,20 @@ internal static class Apps
         ["weak"] = Weak,
         ["mixed"] = Mixed,
         ["plain"] = WithPlainTests,
+        ["p100-shared"] = () => Sized("p100-shared", 100, shared: true),
+        ["p500-shared"] = () => Sized("p500-shared", 500, shared: true),
     };
 
-    /// <summary>property가 <paramref name="count"/>개인 앱. 모두 맞는 property다.</summary>
-    static App Sized(string name, int count)
+    /// <summary>
+    /// property가 <paramref name="count"/>개인 앱. 모두 맞는 property다. <paramref name="shared"/>이면 백 개마다 서른한 개의 제품 메서드가 저마다 제품의 정적 상태에 닿는다(<see cref="State"/>). 나머지와 고치는 자리, 테스트의 글은 같다.
+    /// 31%는 12-31에 라이브러리 29개의 공개 메서드 17,989개를 IL로 세어 5,655개(31.4%)가 바뀔 수 있는 정적 상태 같은 것에 닿은 데서 왔다. 그 셈에는 상태의 모양마다의 수가 없어 모양은 고르게 섞었다.
+    /// </summary>
+    static App Sized(string name, int count, bool shared = false)
     {
         var shops = count / PerShop;
-        Dictionary<string, string> files = Common(), expected = Shops(shops, files);
-        return new(name, files, expected, Edits(shops), TestEdits(shops), [], ReadOnlyDictionary<string, string>.Empty);
+        Dictionary<string, string> files = Common(), expected = Shops(shops, files, shared);
+        return new(name, files, expected, Edits(shops, shared), TestEdits(shops), [], ReadOnlyDictionary<string, string>.Empty,
+            Stub: Enumerable.Range(0, shops).ToDictionary(ShopFile, number => ShopClass(number, _ => "default!", shared)));
     }
 
     /// <summary>맞는 property 열넷과 약한 property 여섯.</summary>
@@ -479,21 +487,13 @@ internal static class Apps
     };
 
     /// <summary>제품 클래스와 그 메서드마다 property 하나. 파일을 <paramref name="files"/>에 더하고 기대하는 판정을 돌려준다.</summary>
-    static Dictionary<string, string> Shops(int count, Dictionary<string, string> files)
+    static Dictionary<string, string> Shops(int count, Dictionary<string, string> files, bool shared = false)
     {
         Dictionary<string, string> expected = [];
         for (var number = 0; number < count; number++)
         {
             var (shop, shapes) = (ShopName(number), Shapes(number));
-            files[ShopFile(number)] = $$"""
-                namespace App;
-
-                public static class {{shop}}
-                {
-                {{string.Join("\n\n", shapes.Select(s => "    " + Method(s, s.Body)))}}
-                }
-
-                """;
+            files[ShopFile(number)] = ShopClass(number, shape => shape.Body, shared);
             files[TestFile(number)] = TestClass(shop + "Properties", shapes.Select(s => (s.Property, Filled(number, s, s.Check, s.Same))));
             foreach (var shape in shapes) expected[TestId(number, shape)] = Verdict.Proven;
         }
@@ -501,14 +501,130 @@ internal static class Apps
         return expected;
     }
 
+    /// <summary>제품 클래스 하나의 글. 메서드마다의 본문은 <paramref name="body"/>가 정한다.</summary>
+    static string ShopClass(int number, Func<Shape, string> body, bool shared) => $$"""
+        namespace App;
+
+        public static class {{ShopName(number)}}
+        {
+        {{string.Join("\n\n", Products(number, shared).Select(s => "    " + Method(s, body(s))))}}
+        }
+
+        """ + string.Concat(Enumerable.Range(0, PerShop).Where(at => shared && IsShared(number, at)).Select(at => "\n" + State(number, at)));
+
+    /// <summary>제품 메서드의 글. 정적 상태에 닿는 메서드는 더하는 수를 상수로 적지 않고 저마다의 정적 상태에서 얻는다. 얻는 값은 같으므로 property가 맞다고 적는 식은 <see cref="Shapes(int)"/>의 것 그대로다.</summary>
+    static Shape[] Products(int shop, bool shared) =>
+        shared ? [.. Shapes(shop).Select((shape, at) => IsShared(shop, at) ? Shapes(shop, $"{StateName(shop, at)}.Extra({Inputs[at]})")[at] : shape)] : Shapes(shop);
+
+    /// <summary>메서드마다 정적 상태에 넘기는 입력.</summary>
+    static readonly string[] Inputs = ["quantity", "number", "count", "amount", "parcel.Weight"];
+
+    /// <summary>메서드마다의 정적 상태를 가진 클래스의 이름에서 상점 뒤에 오는 글자.</summary>
+    static readonly string[] StateNames = ["Postage", "Numbers", "Shelf", "Rates", "Boxes"];
+
+    static string StateName(int shop, int at) => ShopName(shop) + StateNames[at];
+
+    /// <summary>이어지는 백 개의 메서드마다 서른한 개이고, 클래스와 메서드의 모양에 고루 퍼진다.</summary>
+    static bool IsShared(int shop, int at) => (shop * PerShop + at) * SharedOfHundred % 100 < SharedOfHundred;
+
+    const int SharedOfHundred = 31;
+
+    /// <summary>
+    /// 정적 상태 하나를 가진 클래스. 메서드마다 따로라 이웃 메서드까지 정적 상태에 닿게 하지 않는다. 모양 여섯을 차례로 쓴다: 입력마다 답을 담는 캐시, 부를 때마다 느는 계수기, 처음 쓸 때 만드는 값(??=와 Lazy를 번갈아),
+    /// 바뀔 수 있는 목록, 바뀌지 않는 조회표, 다른 형식의 바뀔 수 있는 값을 읽는 정적 생성자. 어느 것이든 Extra는 언제나 같은 수를 돌려준다.
+    /// </summary>
+    static string State(int shop, int at)
+    {
+        var (name, n) = (StateName(shop, at), shop + 1);
+        var turn = Enumerable.Range(0, shop * PerShop + at).Count(before => IsShared(before / PerShop, before % PerShop));
+        return (turn % 6) switch
+        {
+            0 => $$"""
+                internal static class {{name}}
+                {
+                    static readonly System.Collections.Concurrent.ConcurrentDictionary<int, int> known = new();
+
+                    public static int Extra(int input) => known.GetOrAdd(input, _ => {{n}});
+                }
+
+                """,
+            1 => $$"""
+                internal static class {{name}}
+                {
+                    static long calls;
+
+                    public static int Extra(int input)
+                    {
+                        calls += input;
+                        return {{n}};
+                    }
+                }
+
+                """,
+            2 when turn / 6 % 2 == 0 => $$"""
+                internal static class {{name}}
+                {
+                    static string? text;
+
+                    public static int Extra(int input) => input < 0 ? 0 : (text ??= new string('x', {{n}})).Length;
+                }
+
+                """,
+            2 => $$"""
+                internal static class {{name}}
+                {
+                    static readonly Lazy<string> text = new(() => new string('x', {{n}}));
+
+                    public static int Extra(int input) => input < 0 ? 0 : text.Value.Length;
+                }
+
+                """,
+            3 => $$"""
+                internal static class {{name}}
+                {
+                    public static List<int> Numbers { get; } = [{{n}}, {{n}}];
+
+                    public static int Extra(int input) => Numbers[input & 1];
+                }
+
+                """,
+            4 => $$"""
+                internal static class {{name}}
+                {
+                    static readonly int[] numbers = [{{n}}, {{n}}, {{n}}, {{n}}];
+
+                    public static int Extra(int input) => numbers[input & 3];
+                }
+
+                """,
+            _ => $$"""
+                internal static class {{name}}Settings
+                {
+                    public static int Start { get; set; } = {{n}};
+                }
+
+                internal static class {{name}}
+                {
+                    static readonly int extra;
+
+                    static {{name}}() => extra = {{name}}Settings.Start;
+
+                    public static int Extra(int input) => input < 0 ? 0 : extra;
+                }
+
+                """,
+        };
+    }
+
     /// <summary>회마다 하나씩, 제품 메서드 하나를 고치는 것. 틀리게 고친 것과 하는 일이 그대로인 것이 번갈아 나온다.</summary>
-    static List<Edit> Edits(int shops)
+    static List<Edit> Edits(int shops, bool shared = false)
     {
         List<Edit> edits = [];
         foreach (var (round, number, shape) in Picked(shops))
         {
-            var (body, verdict) = round % 2 == 0 ? (shape.Broken, Verdict.Failed) : (shape.Same, Verdict.Proven);
-            edits.Add(new(ShopFile(number), Method(shape, shape.Body), Method(shape, body), Changed(TestId(number, shape), verdict)));
+            var product = Products(number, shared)[round % PerShop];
+            var (body, verdict) = round % 2 == 0 ? (product.Broken, Verdict.Failed) : (product.Same, Verdict.Proven);
+            edits.Add(new(ShopFile(number), Method(product, product.Body), Method(product, body), Changed(TestId(number, shape), verdict)));
         }
 
         return edits;
@@ -525,7 +641,7 @@ internal static class Apps
         {
             var (right, verdict) = (round % 4) switch { 0 => (shape.Broken, Verdict.Failed), 2 => (shape.Call, Verdict.NotProven), _ => (shape.Body, Verdict.Proven) };
             var line = shape.Check.Split('\n').Single(l => l.Contains(Right, StringComparison.Ordinal)).Trim();
-            edits.Add(new(TestFile(number), Filled(number, shape, line, shape.Same), Filled(number, shape, line, right), Changed(TestId(number, shape), verdict)));
+            edits.Add(new(TestFile(number), Filled(number, shape, line, shape.Same), Filled(number, shape, line, right), Changed(TestId(number, shape), verdict), TestId(number, shape)));
         }
 
         return edits;
@@ -579,9 +695,11 @@ internal static class Apps
     sealed record Shape(string Method, string Body, string Same, string Broken, string Property, string Call, string Check);
 
     /// <summary>클래스 하나에 드는 메서드 다섯: 셈, 글자, 목록, 갈림, 레코드. 클래스마다 더하는 수가 달라 본문이 같은 메서드가 없다.</summary>
-    static Shape[] Shapes(int shop)
+    static Shape[] Shapes(int shop) => Shapes(shop, (shop + 1).ToString(CultureInfo.InvariantCulture));
+
+    /// <param name="n">더하는 수를 얻는 식.</param>
+    static Shape[] Shapes(int shop, string n)
     {
-        var n = (shop + 1).ToString(CultureInfo.InvariantCulture);
         return
         [
             new("int Total(int price, int quantity)", $"price * quantity + {n}", $"{n} + quantity * price", $"price * quantity - {n}", "Total_adds_the_postage", "Shop.Total(price, quantity)", """
