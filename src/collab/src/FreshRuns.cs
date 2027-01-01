@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Text.Json;
 
@@ -7,7 +8,14 @@ namespace Proofmark.Cli;
 /// 틀린 코드로 다시 부를 앱 하나. Folder는 사용자의 빌드 출력 폴더, App은 앱의 어셈블리 이름(확장자 없음), Products는 틀리게 할 제품 어셈블리의 파일 이름이고, Properties는 부를 property다. 고르는 것은 부르는 쪽의 일이다: 받은 것은
 /// 모두 부른다. Took은 첫 <c>dotnet test</c>에서 이 앱이 쓴 전체 시간이다. 원래 코드로 바로 부른 property 하나를 <see cref="FreshRuns.LimitFor"/>(Took)까지 기다린다.
 /// </summary>
-internal sealed record ClosedApp(string Folder, string App, IReadOnlyList<string> Products, IReadOnlyList<PlannedProperty> Properties, TimeSpan Took);
+internal sealed record ClosedApp(string Folder, string App, IReadOnlyList<string> Products, IReadOnlyList<PlannedProperty> Properties, TimeSpan Took)
+{
+    /// <summary>시험이 잘못 만든 틀린 코드를 넣는 자리(#237). 비어 있으면 <see cref="EngineStubs"/>가 제품에서 만든다.</summary>
+    public IReadOnlyList<EngineStub>? WrongCode { get; init; }
+
+    /// <summary>실행마다 새 seed를 고르는 property(Explore)마다, 첫 실행이 고른 seed. 그 사례로 다시 부른다(Q606). 코드에 seed를 적었거나 아무것도 적지 않은 property는 여기 없다: 다시 불러도 같은 사례가 나온다.</summary>
+    public IReadOnlyDictionary<string, ulong> Seeds { get; init; } = ReadOnlyDictionary<string, ulong>.Empty;
+}
 
 /// <summary>property를 틀린 코드로 물어볼 수 없던 까닭. 이때는 stub마다의 결과가 없다.</summary>
 internal enum Unasked
@@ -17,6 +25,11 @@ internal enum Unasked
 
     /// <summary>제품에 틀리게 할 본문이 없다.</summary>
     NoWrongCode,
+
+    /// <summary>
+    /// 고르기에서 빠졌다. 이 판은 계산만 하는 property만 틀린 코드로 돌린다(Q666, Q670, Q674). <see cref="FreshRuns"/>는 받은 것을 모두 부르므로 이것을 내지 않는다. 고르는 쪽이 만들고, Text에 빠진 까닭을 적는다.
+    /// </summary>
+    LeftOut,
 }
 
 /// <summary>property가 stub 하나를 거부하지 않은 까닭. <see cref="Passed"/>만 약하다는 답이고, 나머지는 답을 얻지 못한 것이다.</summary>
@@ -27,6 +40,9 @@ internal enum Unrejected
 
     /// <summary>틀린 코드에서 실패했지만 단언이 떨어진 것이 아니다: 다른 예외, 검사한 사례가 없음, 판정 보류, 다시 실패하지 않은 실패.</summary>
     NotByAssertion,
+
+    /// <summary>틀린 코드에서 단언이 떨어졌지만, 그 앞에서 답을 만들지 못해 null을 주었다(Q717). 답이 있는지만 묻는 약한 property도 그러면 떨어진다.</summary>
+    NoAnswer,
 
     /// <summary>틀린 코드에서 제한 시간(<see cref="FreshRuns.LimitFor"/>) 안에 끝나지 않아 끊었다.</summary>
     Stopped,
@@ -41,8 +57,20 @@ internal enum Unrejected
 /// <summary>property 하나가 stub 하나에서 낸 결과. Why가 null이면 단언으로 거부했다. Text는 사용자에게 보일 까닭이고 거부했으면 비어 있다.</summary>
 internal sealed record StubResult(string Stub, Unrejected? Why, string Text)
 {
-    public bool IsRejected => Why is null;
+    /// <summary>
+    /// 이 실행에서 틀리게 한 제품의 본문이 한 번이라도 돌았는가(#245). 거짓이면 통과도 실패도 틀린 코드에 대한 답이 아니다: 실패는 거부가 아니고, 통과는 약하다는 뜻이 아니다. 생성자나 자동 속성처럼 틀리게 하지 않는 코드만 돌았어도 거짓이다.
+    /// 본문 밖(정적 초기화, 다른 스레드)에서 돈 것도 센다. 프로세스가 알리기 전에 끝나 모르면 참이다.
+    /// </summary>
+    public bool WrongCodeRan { get; init; } = true;
+
+    public bool IsRejected => Why is null && WrongCodeRan;
 }
+
+/// <summary>
+/// 원래 코드로 부르는 동안 테스트 코드가 직접 부른 제품 메서드 하나. Name은 사용자에게 보일 이름이고, 한 앱에서 메서드마다 다르다. GaveNonBlank는 빈 값이 아닌 답을 한 번이라도 냈는가다. 빈 값은 default stub이 내는 답이다: 0, false, null, "", 빈 목록.
+/// Task와 ValueTask는 그 결과로 본다. -1은 빈 값이 아니다. 답이 없는 메서드(void)는 싣지 않는다.
+/// </summary>
+internal sealed record CalledMethod(string Name, bool GaveNonBlank);
 
 /// <summary>
 /// property 하나의 결과. Why가 null이면 원래 코드로 바로 불러 통과했고, Stubs에 엔진 stub(<see cref="EngineStubs"/>)마다 하나씩 그 묶음의 순서로 결과가 있다. 아니면 Stubs는 비고 Text가 까닭을 말한다.
@@ -53,6 +81,14 @@ internal sealed record FreshVerdict(string Id, Unasked? Why, string Text, IReadO
 {
     /// <summary>거부한 stub의 수. 전체 수는 Stubs의 길이다.</summary>
     public int Rejected => Stubs.Count(static s => s.IsRejected);
+
+    /// <summary>테스트 코드가 직접 부른 제품 메서드마다 하나(#226). 차례에는 뜻이 없다. Why가 있어도 본 것은 있을 수 있다.</summary>
+    public IReadOnlyList<CalledMethod> Called { get; init; } = [];
+
+    /// <summary>
+    /// 엔진 stub을 하나도 거부하지 못한 property에만 더 돌린 틀린 코드의 결과. #368이 채울 자리이고 지금은 늘 비어 있다. 여기의 거부는 "property마다 하나 이상"만 채우고, "같은 요구사항이 합쳐 엔진 stub을 모두"는 채우지 않는다.
+    /// </summary>
+    public IReadOnlyList<StubResult> More { get; init; } = [];
 }
 
 /// <summary>틀린 코드를 돌린 결과를 읽지 못했다. 판정이 아니라 실패다: "증명 안 됨"이나 빈 목록으로 바꾸지 않는다.</summary>
@@ -107,40 +143,88 @@ internal static class FreshRuns
         var memory = Math.Min(MemoryLimit, available / 2);
         await using var processes = new FreshProcesses(app, folder, width, memory, stop);
         var longest = Task.FromResult(LimitFor(app.Took));
-        Task<Ending>[] originals = [.. properties.Select(p => processes.Call(p, "", longest))];
-        var stubs = await Task.Run(() => WrongCode(app, folder), CancellationToken.None);
+        byte[][] images = [.. app.Products.Select(product => File.ReadAllBytes(Path.Combine(app.Folder, product)))];
+        var definitions = new Definitions([app.Folder, .. Definitions.Shared]);
+        var watched = AnswerWatch.Of(images, properties.Select(static p => p.Calls), definitions);
+        var original = new ChangedProduct(Write(folder, "original", watched.Assemblies), watched.Methods.Count);
+        var plain = new Lazy<ChangedProduct>(() => new(Write(folder, "plain", [.. watched.Assemblies.Zip(images, static (one, image) => one with { Image = image })]), 0));
+        Task<Ending>[] originals = [.. properties.Select(p => OriginalOf(processes, p, original, watched.Methods, plain, longest))];
+        List<(string Name, ChangedProduct Product)> stubs = await Task.Run(() => (app.WrongCode ?? EngineStubs.Of(images, definitions, tellsRun: true)).Select(stub => (stub.Name, new ChangedProduct(Write(folder, stub.Name, stub.Assemblies), null))).ToList(), CancellationToken.None);
         if (stubs.Count == 0) return [.. properties.Select(static p => new FreshVerdict(p.Id!, Unasked.NoWrongCode, "the product has no method that can be made wrong", []))];
-        return await Task.WhenAll(properties.Zip(originals, (property, original) => VerdictOf(processes, property, original, stubs)));
+        return await Task.WhenAll(properties.Zip(originals, (property, original) => VerdictOf(processes, property, original, watched.Methods, stubs, app.WrongCode is null)));
     }
+
+    /// <summary>
+    /// 원래 코드로 부른다. 답을 보는 코드는 하나씩 내는 열거를 감싸 돌려주므로(<see cref="Answers"/>), 받은 바로 그 열거인지 묻거나 제 형식으로 바꾸는 맞는 property는 그것 때문에 떨어진다. 떨어졌으면 답을 보기만 하고
+    /// 받은 그대로 돌려주게 해서 다시 부르고, 통과하면 그것이 원래 코드의 결과다. 떨어진 데서 멈춘 앞의 것이 본 답은 쓰지 않는다. 그래도 떨어지면 답을 보지 않는 원래 코드로 부른다. 그때 불린 메서드의 답은 알 수 없으므로 빈 값이라고 하지 않는다.
+    /// </summary>
+    static async Task<Ending> OriginalOf(FreshProcesses processes, PlannedProperty property, ChangedProduct watched, IReadOnlyList<WatchedMethod> methods, Lazy<ChangedProduct> plain, Task<TimeSpan> limit)
+    {
+        var seen = await processes.Call(property, watched, limit);
+        // 작업에 담긴 열거는 감싸지 못했으므로 무엇을 냈는지 아직 모른다.
+        if (seen.IsChecked) return Enumerable.Range(0, methods.Count).Any(i => seen.Saw[i] == Answers.Unknown && IsCalled(property, methods[i])) ? seen with { Saw = await SawOf(processes, property, watched, methods, "", seen) } : seen;
+        if (seen.Why is not (null or Unrejected.NotByAssertion)) return seen;
+        var given = await processes.Call(property, watched with { AsGiven = [] }, limit);
+        if (given.IsChecked) return given with { Saw = await SawOf(processes, property, watched, methods, seen.Saw, given) };
+        var again = await processes.Call(property, plain.Value, limit);
+        return again.IsChecked ? again with { Saw = string.Concat(seen.Saw.Select(static one => one == '1' ? '2' : one)) } : seen;
+    }
+
+    /// <summary>
+    /// 통과한 실행이 본 답에서, 무엇을 냈는지 모르는 열거를 채운다. 떨어진 첫 실행(<paramref name="before"/>)이 있고 거기서 하나라도 냈으면 그것이 답이다. 나머지는 열거를 먼저 펼쳐 보게 해서 다시 부르고, 그 실행의 답만 쓴다. 먼저 펼친 탓에 떨어졌으면 그때까지 본 빈 값은 믿지 않고,
+    /// 이미 안 것은 빼고 또 부른다. 새로 안 것이 없으면 그친다. 그래도 모르는 것은 빈 값이라고 하지 않는다.
+    /// </summary>
+    static async Task<string> SawOf(FreshProcesses processes, PlannedProperty property, ChangedProduct watched, IReadOnlyList<WatchedMethod> methods, string before, Ending given)
+    {
+        var told = given.Saw.ToCharArray();
+        int[] left = [.. Enumerable.Range(0, methods.Count).Where(i => told[i] == Answers.Unknown && IsCalled(property, methods[i]))];
+        Learn(before, isWhole: false);
+        while (left.Length > 0)
+        {
+            var (count, one) = (left.Length, await processes.Call(property, watched with { AsGiven = left }, Task.FromResult(LimitFor(given.Took))));
+            Learn(one.Saw, one.IsChecked);
+            if (left.Length == count) break;
+        }
+
+        return new([.. told.Select(static one => one == Answers.Unknown ? '2' : one)]);
+
+        void Learn(string saw, bool isWhole)
+        {
+            if (saw.Length < methods.Count) return;
+            foreach (var i in left) if (saw[i] == '2' || isWhole) told[i] = saw[i];
+            left = [.. left.Where(i => told[i] == Answers.Unknown)];
+        }
+    }
+
+    /// <summary>이 property의 테스트 코드가 직접 부르는 메서드인가.</summary>
+    static bool IsCalled(PlannedProperty property, WatchedMethod method) => property.Calls.GetValueOrDefault(method.Assembly)?.Contains(method.Row) == true;
 
     /// <summary>
     /// 틀린 코드로 부른 것은 원래 코드의 것이 끝나기 전에도 돈다. 그 답이 나오면 한도를 정하고, 통과하지 않았으면 물을 것이 없으므로 끊는다.
     /// </summary>
-    static async Task<FreshVerdict> VerdictOf(FreshProcesses processes, PlannedProperty property, Task<Ending> running, IReadOnlyList<(string Name, string Folder)> stubs)
+    static async Task<FreshVerdict> VerdictOf(FreshProcesses processes, PlannedProperty property, Task<Ending> running, IReadOnlyList<WatchedMethod> watched, IReadOnlyList<(string Name, ChangedProduct Product)> stubs, bool tellsRun)
     {
         var limit = Limit();
-        var asked = Task.WhenAll(stubs.Select(stub => processes.Call(property, stub.Folder, limit)));
+        var asked = Task.WhenAll(stubs.Select(stub => processes.Call(property, stub.Product, limit)));
         // 함께 기다린다. 하나가 실패하면 나머지는 취소되고, 취소된 것부터 기다리면 실패한 까닭을 잃는다.
         await Task.WhenAll(running, asked);
         var original = await running;
         var answers = await asked;
-        if (!original.IsChecked) return new(property.Id!, Unasked.FailsAlone, $"called on its own with the original code, it {original.How}", []);
-        return new(property.Id!, null, "", [.. stubs.Zip(answers, static (stub, answer) => new StubResult(stub.Name, answer.Why, answer.Why is null ? "" : answer.How))]);
+        // 여럿이 부르는 메서드를 한꺼번에 보게 했으므로, 이 property의 테스트 코드가 부르는 것만 가린다.
+        IReadOnlyList<CalledMethod> called = [.. watched.Zip(original.Saw).Where(m => m.Second != '0' && IsCalled(property, m.First)).Select(static m => new CalledMethod(m.First.Name, m.Second != '1'))];
+        if (!original.IsChecked) return new(property.Id!, Unasked.FailsAlone, $"called on its own with the original code, it {original.How}", []) { Called = called };
+        // 원래 코드에서도 스택의 끝에 닿고 통과하는 property다. 거기서 끊은 것은 틀린 코드 때문이 아닐 수 있으므로 끊지 않고 다시 부른다.
+        if (original.MetBottom) answers = await Task.WhenAll(stubs.Zip(answers, (stub, answer) => answer.MetBottom ? processes.Call(property, stub.Product with { PassesBottom = true }, limit) : Task.FromResult(answer)));
+        return new(property.Id!, null, "", [.. stubs.Zip(answers, (stub, answer) => new StubResult(stub.Name, answer.Why, answer.Why is null ? "" : answer.How) { WrongCodeRan = !tellsRun || answer.Saw != FreshHost.NotRan })]) { Called = called };
 
         async Task<TimeSpan> Limit() => await running is { IsChecked: true } passed ? LimitFor(passed.Took) : TimeSpan.Zero;
     }
 
-    /// <summary>틀리게 한 제품을 stub마다 제 폴더에 쓴다. 묶음의 순서를 지킨다.</summary>
-    static List<(string Name, string Folder)> WrongCode(ClosedApp app, string folder)
+    /// <summary>고친 제품을 제 폴더에 쓰고 그 폴더를 돌려준다.</summary>
+    static string Write(string folder, string name, IReadOnlyList<StubbedAssembly> product)
     {
-        List<(string, string)> stubs = [];
-        foreach (var stub in EngineStubs.Of([.. app.Products.Select(product => File.ReadAllBytes(Path.Combine(app.Folder, product)))], new([app.Folder, .. Definitions.Shared])))
-        {
-            var place = Directory.CreateDirectory(Path.Combine(folder, stub.Name)).FullName;
-            foreach (var assembly in stub.Assemblies) File.WriteAllBytes(Path.Combine(place, assembly.Name + ".dll"), assembly.Image);
-            stubs.Add((stub.Name, place));
-        }
-
-        return stubs;
+        var place = Directory.CreateDirectory(Path.Combine(folder, name)).FullName;
+        foreach (var assembly in product) File.WriteAllBytes(Path.Combine(place, assembly.Name + ".dll"), assembly.Image);
+        return place;
     }
 }

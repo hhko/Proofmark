@@ -343,14 +343,14 @@ public sealed class EngineStubsTests
         Assert.AreEqual(default(DateTime), loaded.Call("Shop.Calc", "Epoch"));
         Assert.AreEqual(0, loaded.Call("Shop.Calc", "Add", 1, 2, 3), "Every overload is stubbed.");
         var first = loaded.Type("Shop.Calc").GetMethod("First")!;
-        Assert.AreEqual(0, first.MakeGenericMethod(typeof(int)).Invoke(null, [5, 6]), "A generic method returns default(T).");
-        Assert.IsNull(first.MakeGenericMethod(typeof(string)).Invoke(null, ["a", "b"]), "A generic T is default(T) whatever its argument: the stub cannot know it.");
+        Assert.AreEqual(0, first.MakeGenericMethod(typeof(int)).Invoke(null, [5, 6]), "A generic method returns default(T) for a value type.");
+        Assert.AreEqual("", first.MakeGenericMethod(typeof(string)).Invoke(null, ["a", "b"]), "A generic T is the same as its type written out: the stub asks for it when it runs.");
     }
 
     /// <summary>
     /// stub은 형식에 맞는 틀린 값을 돌려준다. null을 돌려주면 맞는 property도 단언 전에 NullReferenceException으로 끝나고, 그 예외는 거부가 아니라서 증명되지 않는다.
     /// string은 "", 배열과 흔한 컬렉션 형식과 인터페이스는 빈 것, 만들 수 있는 클래스와 record는 필드가 모두 기본값인 객체(생성자와 필드 초기화는 돌지 않는다),
-    /// Task와 ValueTask는 그런 값으로 끝난 작업이다. 만들 수 없는 형식(다른 인터페이스, 추상 클래스)만 null이다. nullable로 표시한 반환(string?, Line?)도 같은
+    /// Task와 ValueTask는 그런 값으로 끝난 작업이다. 다른 인터페이스와 추상 클래스는 멤버가 모두 그 stub의 답을 내는 물건이다. 그것도 null이면 답이 있는지만 묻는 약한 property가 두 stub을 모두 거부한다. nullable로 표시한 반환(string?, Line?)도 같은
     /// 값이다(초안 밖 가정: null을 돌려주면 null을 다루지 않는 맞는 property가 막히고, null이 아닌 값은 "없으면 null" property를 단언으로 거부한다). 두 stub이 같다.
     /// </summary>
     [TestMethod]
@@ -380,9 +380,14 @@ public sealed class EngineStubsTests
         var receipt = loaded.Call("Shop.Calc", "MakeReceipt", 3);
         Assert.IsNotNull(receipt, $"{name}: a class with a constructor is made too.");
         Assert.AreEqual(0, receipt.GetType().GetProperty("Total")!.GetValue(receipt), name);
-        Assert.IsNull(receipt.GetType().GetProperty("Note")!.GetValue(receipt), $"{name}: every field is the default value; no constructor or field initializer runs.");
-        Assert.IsNull(loaded.Call("Shop.Calc", "Rate"), $"{name}: an interface cannot be made, so it is null.");
-        Assert.IsNull(loaded.Call("Shop.Calc", "MakeShape"), $"{name}: an abstract class cannot be made, so it is null.");
+        Assert.AreEqual("", receipt.GetType().GetProperty("Note")!.GetValue(receipt), $"{name}: every field holds the blank value of its type; no constructor or field initializer runs.");
+        var number = name == EngineStubs.Negative ? -1 : 0;
+        var rate = loaded.Call("Shop.Calc", "Rate");
+        Assert.IsNotNull(rate, $"{name}: an interface is an object whose members are wrong.");
+        Assert.AreEqual(number, loaded.Type("Shop.IRate").GetMethod("Percent")!.Invoke(rate, [300]), $"{name}: a body in the interface is wrong too.");
+        var shape = loaded.Call("Shop.Calc", "MakeShape");
+        Assert.IsNotNull(shape, $"{name}: an abstract class is an object whose members are wrong.");
+        Assert.AreEqual(number, loaded.Type("Shop.Shape").GetMethod("Sides")!.Invoke(shape, null), $"{name}: an abstract member gives the answer of the stub.");
 
         Assert.AreEqual("", ((Task<string>)loaded.Call("Shop.Calc", "NameAsync", 3)!).Result, $"{name}: a task holds the same value.");
         var items = (System.Collections.IEnumerable)loaded.Type("Shop.Calc").GetMethod("ItemsAsync")!.ReturnType.GetProperty("Result")!.GetValue(loaded.Call("Shop.Calc", "ItemsAsync", 3))!;

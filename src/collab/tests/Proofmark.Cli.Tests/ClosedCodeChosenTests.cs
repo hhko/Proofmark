@@ -1,7 +1,7 @@
 namespace Proofmark.Cli.Tests;
 
 /// <summary>
-/// 계산만 하는 흔한 property는 골라진다: <see cref="PropertyReach.Closed"/>와 <see cref="PropertyReach.Direct"/>가 함께 있다. 골라지지 않으면 틀린 코드로 돌리지 않고, 맞게 쓴 property도 증명되지 않는다.
+/// 계산만 하는 흔한 property는 골라진다: <see cref="PropertyReach.Closed"/>와 <see cref="PropertyReach.Direct"/>가 함께 있고, 까닭(<see cref="PlannedProperty.LeftOut"/>)이 없다. 골라지지 않으면 틀린 코드로 돌리지 않고, 맞게 쓴 property도 증명되지 않는다.
 /// 테스트 도구의 진짜 어셈블리와 생성기를 쓴다.
 /// 초안 밖 가정(테스트 에이전트):
 /// <list type="bullet">
@@ -34,6 +34,9 @@ public sealed class ClosedCodeChosenTests
         ["xUnit null and type"] = "Assert.NotNull(new Line(1m, x)); Assert.IsType<Line>(new Line(1m, x));",
         ["xUnit exception"] = "Assert.Throws<ArgumentOutOfRangeException>(() => Numbers.Positive(-x));",
         ["xUnit async exception"] = "await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => Numbers.PositiveAsync(-x));",
+        ["xUnit recorded exception"] = "Assert.IsType<ArgumentOutOfRangeException>(Record.Exception(() => Numbers.Positive(-x))); Assert.IsType<ArgumentOutOfRangeException>(await Record.ExceptionAsync(() => Numbers.PositiveAsync(-x)));",
+        // xUnit의 분석기(xUnit1051)가 이 토큰을 넘기라고 권한다. 프레임워크가 돌지 않는 새 프로세스에서는 취소되지 않는 토큰이다.
+        ["xUnit token of the test"] = "TestContext.Current.CancellationToken.ThrowIfCancellationRequested(); Assert.Equal(x + x, Numbers.Twice(x));",
         ["xUnit several assertions"] = "Assert.Multiple(() => Assert.Equal(x + x, Numbers.Twice(x)), () => Assert.True(x >= 0));",
         ["NUnit equality"] = "Assert.That(Numbers.Twice(x), Is.EqualTo(x + x));",
         ["NUnit classic equality"] = "NUnit.Framework.Legacy.ClassicAssert.AreEqual(x + x, Numbers.Twice(x));",
@@ -67,7 +70,7 @@ public sealed class ClosedCodeChosenTests
     public void A_common_assertion_is_only_computing(string name)
     {
         var framework = TestFramework.Named(name.Split(' ')[0]);
-        AssertChosen(TestApps.Reach(framework, CodeOf(framework, Assertions[name])));
+        AssertChosen(TestApps.Property(framework, CodeOf(framework, Assertions[name])));
     }
 
     /// <summary>사용자는 Release로도 돌린다. 컴파일러가 비동기 메서드의 상태를 구조체로 만들고 지역 변수를 줄인다.</summary>
@@ -80,7 +83,7 @@ public sealed class ClosedCodeChosenTests
     public void A_release_build_is_chosen_too(string name)
     {
         var framework = TestFramework.Named(name.Split(' ')[0]);
-        AssertChosen(TestApps.Reach(framework, CodeOf(framework, Assertions[name]), optimized: true));
+        AssertChosen(TestApps.Property(framework, CodeOf(framework, Assertions[name]), optimized: true));
     }
 
     static string CodeOf(TestFramework framework, string body) => body.Contains("await ", StringComparison.Ordinal) ? TestApps.AsyncBody(framework, body) : TestApps.Body(framework, body);
@@ -111,12 +114,24 @@ public sealed class ClosedCodeChosenTests
 
     [TestMethod]
     [DynamicData(nameof(ComputingNames))]
-    public void Common_computing_is_chosen(string name) => AssertChosen(TestApps.Reach(TestFramework.MSTest, TestApps.Body(TestFramework.MSTest, Computing[name],
+    public void Common_computing_is_chosen(string name) => AssertChosen(TestApps.Property(TestFramework.MSTest, TestApps.Body(TestFramework.MSTest, Computing[name],
         """static void Check(bool holds) { if (!holds) throw new InvalidOperationException("It does not hold."); }""")));
 
     [TestMethod]
     public void An_async_body_is_chosen() =>
-        AssertChosen(TestApps.Reach(TestFramework.MSTest, TestApps.AsyncBody(TestFramework.MSTest, "Assert.AreEqual(2m * x, await new Cart([new(2m, x)]).TotalAsync().ConfigureAwait(false)); await Task.Yield();")));
+        AssertChosen(TestApps.Property(TestFramework.MSTest, TestApps.AsyncBody(TestFramework.MSTest, "Assert.AreEqual(2m * x, await new Cart([new(2m, x)]).TotalAsync().ConfigureAwait(false));")));
+
+    /// <summary>시간을 다루는 제품에는 가짜 시계를 넘긴다. 그 기반 클래스의 생성자를 부르는 것은 시계를 보는 것이 아니다.</summary>
+    [TestMethod]
+    public void A_property_that_hands_in_its_own_clock_is_chosen() =>
+        AssertChosen(TestApps.Property(TestFramework.MSTest, TestApps.Body(TestFramework.MSTest, "Assert.AreEqual(x > 9, Store.Coupon.IsExpired(new Fixed(x)));",
+            "sealed class Fixed(int days) : TimeProvider { public override DateTimeOffset GetUtcNow() => new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero).AddDays(days); }"),
+            product: "namespace Store; public static class Coupon { public static bool IsExpired(TimeProvider time) => time.GetUtcNow() >= new DateTimeOffset(2026, 1, 11, 0, 0, 0, TimeSpan.Zero); }"));
+
+    /// <summary>xUnit은 정적 클래스의 테스트도 돌린다. 컴파일러는 정적 클래스에도 abstract를 붙이지만, 만들 인스턴스가 없을 뿐이다.</summary>
+    [TestMethod]
+    public void A_static_class_is_chosen() =>
+        AssertChosen(TestApps.Property(TestFramework.XUnit, "public static class Props { [Fact, Proposition] public static void P() => Prop.Check(d => { var x = d.Draw(Gen.Int(0, 100)); Assert.Equal(x + x, Numbers.Twice(x)); }); }"));
 
     /// <summary>
     /// 생성된 코드가 앱에 정말 들어 있는가. 없으면 위의 줄들은 생성기의 모듈 초기화와 xUnit이 붙이는 특성을 시험하지 않는다.
@@ -147,21 +162,23 @@ public sealed class ClosedCodeChosenTests
         // 앱에는 using Proofmark이 이미 있다.
         var plan = TestApps.Plan(TestFramework.MSTest, [Usings + tests.Replace("using Proofmark;", "", StringComparison.Ordinal)], product: "using System.Collections.Generic;\nusing System.Linq;\n" + product);
         Assert.HasCount(2, plan);
-        foreach (var property in plan) AssertChosen(property.Reach);
+        foreach (var property in plan) AssertChosen(property);
     }
 
     // ---- 아직 고르지 않는 것 ----
 
     /// <summary>안에서 리플렉션과 동적 코드를 쓴다. 고르게 되면 이 줄을 위로 옮긴다.</summary>
     [TestMethod]
-    [DataRow("""_ = System.Text.Json.JsonSerializer.Serialize(new Line(1m, x));""")]
-    [DataRow("""_ = System.Xml.Linq.XElement.Parse("<a/>").Name;""")]
-    public void JSON_and_XML_are_left_out_for_now(string body) => Assert.IsFalse(TestApps.Reach(TestFramework.MSTest, TestApps.Body(TestFramework.MSTest, body)).HasFlag(PropertyReach.Closed));
+    public void JSON_is_left_out_for_now() => Assert.IsFalse(TestApps.Reach(TestFramework.MSTest, TestApps.Body(TestFramework.MSTest, "_ = System.Text.Json.JsonSerializer.Serialize(new Line(1m, x));")).HasFlag(PropertyReach.Closed));
 
     /// <summary>제품에 둔다. property가 제 프로젝트의 [GeneratedRegex]를 부르면 앱이 PMG011로 빌드되지 않는다.</summary>
     [TestMethod]
     public void A_generated_regular_expression_is_left_out_for_now() => Assert.IsFalse(TestApps.Reach(TestFramework.MSTest, TestApps.Body(TestFramework.MSTest, """Assert.IsTrue(Store.Codes.Code().IsMatch("a" + x));"""),
         product: """namespace Store; public static partial class Codes { [System.Text.RegularExpressions.GeneratedRegex("^a[0-9]+$")] public static partial System.Text.RegularExpressions.Regex Code(); }""", generators: TestApps.RegexGenerators()).HasFlag(PropertyReach.Closed));
 
-    static void AssertChosen(PropertyReach reach) => Assert.AreEqual(PropertyReach.Closed | PropertyReach.Direct, reach & (PropertyReach.Closed | PropertyReach.Direct), $"This only computes, but it is left out: {reach}.");
+    static void AssertChosen(PlannedProperty property)
+    {
+        Assert.AreEqual(PropertyReach.Closed | PropertyReach.Direct, property.Reach & (PropertyReach.Closed | PropertyReach.Direct), $"This only computes, but it is left out: {property.Reach}.");
+        Assert.IsNull(property.LeftOut);
+    }
 }

@@ -50,6 +50,12 @@ internal sealed class FreshApp : IDisposable
             public static int Double(int x) => x + x;
         }
 
+        public static class Queries
+        {
+            /// <summary>조건이 거짓이면 받은 것을 그대로 돌려준다.</summary>
+            public static System.Collections.Generic.IEnumerable<int> WhereIf(System.Collections.Generic.IEnumerable<int> all, bool isAsked, Func<int, bool> test) => isAsked ? System.Linq.Enumerable.Where(all, test) : all;
+        }
+
         /// <summary>.NET의 상태를 바꾸고 바꿨다고 답하는 것 넷과, 그 상태에 따라 답하는 것 넷.</summary>
         public static class Ambient
         {
@@ -88,11 +94,15 @@ internal sealed class FreshApp : IDisposable
     /// <summary>한 번의 판정을 기다리는 한도. 값은 가설이다.</summary>
     public static readonly TimeSpan JudgeLimit = TimeSpan.FromMinutes(5);
 
+    static readonly string[] Products = ["Shop.dll", "Store.dll"];
+
     readonly DirectoryInfo root;
     readonly IReadOnlyList<PlannedProperty> plan;
+    readonly IReadOnlyList<string> products = Products;
 
-    public FreshApp(TestFramework framework, string code, string settings = "", string library = "", string name = "app")
+    public FreshApp(TestFramework framework, string code, string settings = "", string library = "", string name = "app", params IReadOnlyList<AddedAssembly> added)
     {
+        products = [.. Products, .. added.Where(a => a.IsProduct).Select(a => a.Name + ".dll")];
         root = Directory.CreateTempSubdirectory("proofmark-fresh-");
         Folder = root.CreateSubdirectory(name).FullName;
         Notes = root.CreateSubdirectory("notes").FullName;
@@ -101,11 +111,13 @@ internal sealed class FreshApp : IDisposable
         try
         {
             Dictionary<string, byte[]> images = new(StringComparer.Ordinal) { ["Shop"] = TestApps.ShopImage, ["Store"] = StoreImage.Value };
+            foreach (var one in added.Where(a => a.Culture.Length == 0)) images.Add(one.Name, one.Image);
             if (library.Length > 0) images["App.Library"] = Emit(TestApps.Build(framework, [TestApps.Source(framework, library)], images.Values, optimized: false, "App.Library"));
             byte[][] references = [.. images.Values];
             byte[] Tests(string notes) => Emit(TestApps.Build(framework, [TestApps.Source(framework, code + notes)], references, optimized: false, "App.Tests", "DEBUG"));
             images["App.Tests"] = Tests("\nstatic class Notes { public static void Write(string what) { } public static void Wait() { } }");
             foreach (var (assembly, image) in images) File.WriteAllBytes(Path.Combine(Folder, assembly + ".dll"), image);
+            foreach (var one in added.Where(a => a.Culture.Length > 0)) File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(Folder, one.Culture)).FullName, one.Name + ".dll"), one.Image);
             foreach (var file in framework.Files.Concat(framework.Packages).Append(typeof(Prop).Assembly.Location)) File.Copy(file, Path.Combine(Folder, Path.GetFileName(file)), overwrite: true);
             File.WriteAllText(RuntimeConfig, $$"""
                 {
@@ -116,11 +128,12 @@ internal sealed class FreshApp : IDisposable
                   }
                 }
                 """);
-            // 수첩은 파일과 프로세스를 쓰므로, 그것이 든 앱의 property는 모두 닫히지 않은 것(함께 쓰는 것이 있을 수 있음)으로 읽힌다. 사용자의 앱처럼 보이게, 닿는 것은 수첩이 빈 앱에서 읽는다.
-            string[] projects = library.Length > 0 ? ["App.Tests.dll", "App.Library.dll"] : ["App.Tests.dll"];
-            var reaches = PlanOf(Folder, framework, projects).ToDictionary(p => p.Id!, p => p.Reach, StringComparer.Ordinal);
+            // 수첩은 파일과 프로세스를 쓰므로, 그것이 든 앱의 property는 모두 닫히지 않은 것(함께 쓰는 것이 있을 수 있음)으로 읽힌다. 사용자의 앱처럼 보이게, 닿는 것과 빠진 까닭은 수첩이 빈 앱에서 읽는다.
+            string[] projects = ["App.Tests.dll", .. added.Where(a => a is { IsProduct: false, IsPackage: false }).Select(a => a.Name + ".dll")];
+            if (library.Length > 0) projects = [.. projects, "App.Library.dll"];
+            var plain = PlanOf(Folder, framework, projects, products).ToDictionary(p => p.Id!, StringComparer.Ordinal);
             File.WriteAllBytes(Path.Combine(Folder, "App.Tests.dll"), Tests(NotesCode(Notes)));
-            plan = [.. PlanOf(Folder, framework, projects).Select(p => p with { Reach = reaches[p.Id!] })];
+            plan = [.. PlanOf(Folder, framework, projects, products).Select(p => p with { Reach = plain[p.Id!].Reach, LeftOut = plain[p.Id!].LeftOut })];
             File.WriteAllText(Path.Combine(root.FullName, "plan.json"), JsonSerializer.Serialize(new Saved(name, plan)));
         }
         catch
@@ -200,7 +213,7 @@ internal sealed class FreshApp : IDisposable
     public TimeSpan Took { get; init; } = TimeSpan.FromSeconds(5);
 
     /// <summary>준 차례대로 담은 앱. 주지 않으면 property 모두다.</summary>
-    public ClosedApp With(params IReadOnlyList<string> ids) => new(Folder, "App.Tests", ["Shop.dll", "Store.dll"], ids.Count == 0 ? plan : [.. ids.Select(id => plan.Single(p => p.Id == id))], Took);
+    public ClosedApp With(params IReadOnlyList<string> ids) => new(Folder, "App.Tests", products, ids.Count == 0 ? plan : [.. ids.Select(id => plan.Single(p => p.Id == id))], Took);
 
     public IReadOnlyList<FreshVerdict> Judge(params IReadOnlyList<string> ids) => Judge(With(ids), Temporary);
 
@@ -250,8 +263,8 @@ internal sealed class FreshApp : IDisposable
 
     // ---- 컴파일 ----
 
-    static IReadOnlyList<PlannedProperty> PlanOf(string folder, TestFramework framework, IReadOnlyList<string> projects) =>
-        ClosedCode.Of(folder, framework.Files.Append(typeof(Prop).Assembly.Location).Select(f => Path.GetFileName(f)), projects, ["Shop.dll", "Store.dll"], []).Properties;
+    static IReadOnlyList<PlannedProperty> PlanOf(string folder, TestFramework framework, IReadOnlyList<string> projects, IReadOnlyList<string> products) =>
+        ClosedCode.Of(folder, framework.Files.Append(typeof(Prop).Assembly.Location).Select(f => Path.GetFileName(f)), projects, products, []).Properties;
 
     static byte[] Emit(Microsoft.CodeAnalysis.Compilation app)
     {
@@ -290,6 +303,10 @@ internal sealed class FreshApp : IDisposable
         }
         """;
 }
+
+/// <summary>앱에 더 놓을 어셈블리 하나. 제품이면 틀리게 할 것에 들고, 패키지이면 사용자가 쓰지 않은 코드이고, 둘 다 아니면 테스트 프로젝트의 코드다.</summary>
+/// <param name="Culture">위성 어셈블리의 문화권. 빌드는 그 이름의 하위 폴더에 놓고 컴파일러에는 넘기지 않는다.</param>
+internal sealed record AddedAssembly(string Name, byte[] Image, bool IsProduct, bool IsPackage = false, string Culture = "");
 
 /// <summary>property 하나에 기대하는 것: 물어볼 수 없던 까닭이거나, 두 엔진 stub에서 저마다의 결과(null이면 거부).</summary>
 internal sealed record Expected(Unasked? Why, Unrejected? OnDefault, Unrejected? OnNegative)

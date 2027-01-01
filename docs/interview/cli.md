@@ -408,6 +408,7 @@
 - 참고한 결정: [Q556](evidence.md#q556)
 - 이 결정을 참고한 것: [Q582](evidence.md#q582), [Q584](evidence.md#q584), [Q586](evidence.md#q586), [Q605](#q605), [Q607](evidence.md#q607), [Q614](evidence.md#q614), [Q687](evidence.md#q687), [Q688](evidence.md#q688)
 - 이슈와 PR: [#237](https://github.com/hhko/Proofmark/issues/237), [#245](https://github.com/hhko/Proofmark/issues/245), [#246](https://github.com/hhko/Proofmark/issues/246), [#268](https://github.com/hhko/Proofmark/issues/268), [#273](https://github.com/hhko/Proofmark/issues/273)
+- 인용한 파일: [`src/collab/tests/Proofmark.Cli.Tests/RejectionReportTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/RejectionReportTests.cs)
 
 [색인으로](README.md)
 
@@ -646,6 +647,6 @@
 
 - 참고한 결정: [Q675](measurement.md#q675), [Q679](mission.md#q679)
 - 이슈와 PR: [#357](https://github.com/hhko/Proofmark/issues/357)
-- 인용한 파일: [`src/collab/benchmarks/speed/Results.cs`](../../src/collab/benchmarks/speed/Results.cs), [`src/collab/tests/Proofmark.Cli.Tests/SpeedBenchmarkTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/SpeedBenchmarkTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/SpeedRecordTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/SpeedRecordTests.cs)
+- 인용한 파일: [`src/collab/benchmarks/speed/Results.cs`](../../src/collab/benchmarks/speed/Results.cs), [`src/collab/tests/Proofmark.Cli.Tests/RejectionCommandTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/RejectionCommandTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/SpeedBenchmarkTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/SpeedBenchmarkTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/SpeedRecordTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/SpeedRecordTests.cs)
 
 [색인으로](README.md)
