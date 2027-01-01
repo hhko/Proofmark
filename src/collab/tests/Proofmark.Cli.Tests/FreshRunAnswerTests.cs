@@ -9,6 +9,7 @@ namespace Proofmark.Cli.Tests;
 /// <list type="bullet">
 /// <item>기다려서 받는 답(Task)도 같다.</item>
 /// <item>답이 있는지만 보는 property는 default도 negative도 거부하지 못하고, 그래서 증명되지 않는다. 답이 null이면 둘 다 거부한 것이 되어 증명된다.</item>
+/// <item>생성자가 운영체제의 것을 여는 형식이 답이면, 그 property를 고르지 않거나 틀린 답이 null이다. 다른 물건을 대신 주는 길은 없다고 본다.</item>
 /// <item>HttpRequestMessage를 읽는 property는 고르기에서 빠진다. 그래서 판정만 본다.</item>
 /// </list>
 /// </summary>
@@ -126,4 +127,31 @@ public sealed class FreshRunAnswerTests
     [Timeout(300_000, CooperativeCancellation = true)]
     [DynamicData(nameof(WeakNames))]
     public void A_property_that_only_asks_whether_there_is_an_answer_is_not_proven(string id) => AssertVerdict(Verdicts.Value, id, Expected.Both(Unrejected.Passed));
+
+    /// <summary>
+    /// 생성자가 소켓, 파이프, 타이머처럼 운영체제의 것을 열거나 뒤에 도는 코드에 영향을 주는 .NET의 클래스. 원래 코드는 만들지 않는데 판정이 만들면, 판정할 때마다 그것이 열린다.
+    /// </summary>
+    static readonly Dictionary<string, (string Members, string Body)> Opening = new(StringComparer.Ordinal)
+    {
+        ["a socket"] = ("public static System.Net.Sockets.UdpClient? Find(int x) => null;", "Assert.IsNull(Opened.Find(x));"),
+        ["a pipe"] = ("public static System.IO.Pipes.AnonymousPipeServerStream? Find(int x) => null;", "Assert.IsNull(Opened.Find(x));"),
+        ["a lock of the system"] = ("public static System.Threading.Mutex? Find(int x) => null;", "Assert.IsNull(Opened.Find(x));"),
+        ["a timer"] = ("public static System.Timers.Timer? Find(int x) => null;", "Assert.IsNull(Opened.Find(x));"),
+        ["a transaction around what follows"] = ("public static System.Transactions.TransactionScope? Find(int x) => null;", "Assert.IsNull(Opened.Find(x));"),
+        ["a socket in a task"] = ("public static Task<System.Net.Sockets.UdpClient?> Find(int x) => Task.FromResult<System.Net.Sockets.UdpClient?>(null);", "Assert.IsNull(await Opened.Find(x));"),
+        ["a socket through out"] = ("public static void Find(int x, out System.Net.Sockets.UdpClient? found) => found = null;", "Opened.Find(x, out var found); Assert.IsNull(found);"),
+    };
+
+    /// <summary>답이 없는지만 묻는 property다. 거부했으면 틀린 코드가 그 물건을 만든 것이다.</summary>
+    [TestMethod]
+    [Timeout(300_000, CooperativeCancellation = true)]
+    public void A_wrong_answer_opens_nothing_of_the_system()
+    {
+        var product = TestApps.Compile("Openings", "namespace Openings;\n" + string.Join("\n", Opening.Values.Select(static (row, i) => $"public static class Opened{i} {{ {row.Members} }}")));
+        using var app = new FreshApp(TestFramework.MSTest, "using Openings;\n" + CodeOf(Opening.Select(static (row, i) => (row.Key, Check(row.Value.Body.Replace("Opened.", $"Opened{i}.", StringComparison.Ordinal))))), added: new AddedAssembly("Openings", product, IsProduct: true));
+        string[] chosen = [.. app.With().Properties.Where(static p => p.LeftOut is null).Select(static p => p.Id!)];
+        if (chosen.Length == 0) return;
+        var made = app.Judge(chosen).Where(static v => v.Rejected > 0).Select(static v => v.Id);
+        Assert.IsEmpty(made, "The wrong code made what the original code never makes:\n" + string.Join("\n", made));
+    }
 }

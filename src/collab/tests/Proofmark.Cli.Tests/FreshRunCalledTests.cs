@@ -13,7 +13,7 @@ namespace Proofmark.Cli.Tests;
 /// <item>직접 부른 것은 테스트 코드(도우미, 람다, property 라이브러리를 포함한다)에 그 부름이나 메서드 묶음이 적힌 것이다. 제품이 부른 제품 메서드와 테스트가 만든 가짜는 아니다. 인터페이스나 기반 클래스를 거치면 실제로 돈 구현의 이름이다.</item>
 /// <item>돌지 않은 부름, 예외로만 끝난 메서드, 답이 없는 메서드(void, 결과가 없는 Task와 ValueTask), stub이 바꾸지 않는 것(생성자, 자동 속성)은 싣지 않는다.</item>
 /// <item>빈 값은 default stub의 답과 가릴 수 없는 것이다: 필드가 모두 기본값인 객체와 구조체(물려받은 필드도 본다. 필드가 하나도 없으면 다른 답을 낼 수 없으므로 빈 값이 아니다), 0인 enum, null이거나 0을 담은 Nullable, 빈 Span도 그렇다. 하나씩 내는 열거(이터레이터, LINQ, 비동기 스트림)는 하나라도 냈으면 빈 값이 아니다. 끝까지 열거하지 않은 빈 열거는 정하지 않는다.</item>
-/// <item>인자 없는 생성자로 만든 .NET의 물건도 빈 값이다. 그 형식이 답이면 default stub이 그런 것을 내기 때문이다.</item>
+/// <item>인자 없는 생성자로 만든 .NET의 물건도 빈 값이다. 그 형식이 답이면 default stub이 그런 것을 내기 때문이다. 답의 형식이 형식 인자(T)면 stub은 null을 내므로 빈 값이 아니다.</item>
 /// <item>혼자 부르면 떨어지는 property도 떨어지기 전에 본 답을 알린다. 그것이 본 빈 값 아닌 답이 이웃의 증명을 지킨다.</item>
 /// </list>
 /// </summary>
@@ -41,6 +41,7 @@ public sealed class FreshRunCalledTests
             public static string Price(string name) => name;
             public static string Shout(this string text) => text + "!";
             public static T Pick<T>(T one) => one;
+            public static Task<T> PickLater<T>(T one) => Task.FromResult(one);
             public static int Sum(IReadOnlyList<int> all) => all.Sum();
             public static bool IsThree(int x) => x == 3;
             public static int Outer(int x) => Within(x) + 1;
@@ -327,6 +328,9 @@ public sealed class FreshRunCalledTests
             ["Goods.BlankObject.Bytes()", "Goods.BlankObject.Document()", "Goods.BlankObject.Version()"]),
         ["objects of .NET that are not blank"] = new(Check("Assert.AreEqual(1, FilledObject.Version().Major); Assert.IsNotNull(FilledObject.Document().Root); Assert.AreEqual(1L, FilledObject.Bytes().Length);"),
             ["+Goods.FilledObject.Bytes()", "+Goods.FilledObject.Document()", "+Goods.FilledObject.Version()"]),
+        // 형식 인자가 답이면 default stub은 null을 낸다. 빈 물건을 그대로 돌려준 것은 그것과 다르다.
+        ["the very object of .NET that it was given"] = new(Check("var one = new Version(); Assert.AreSame(one, Shelf.Pick(one)); Assert.AreSame(one, new Box<Version>(one).Open()); Assert.AreSame(one, await Shelf.PickLater(one));"),
+            ["+Goods.Box<T>.Open()", "+Goods.Shelf.Pick<T>(T)", "+Goods.Shelf.PickLater<T>(T)"]),
         // 받은 바로 그 열거인지 묻는 property는 답을 보는 코드로는 떨어진다. 그래도 다른 메서드가 늘 빈 값만 냈다는 것은 알린다.
         ["blank beside the very sequence it gave"] = new(Up + Check("var all = Up(x); Assert.AreEqual(0, Blank.Number()); Assert.AreSame(all, Kept.Pass(all)); Assert.AreEqual(x, Kept.Pass(all).Count());"),
             ["Goods.Blank.Number()", "+Goods.Kept.Pass(IEnumerable<int>)"]),
