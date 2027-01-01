@@ -1060,7 +1060,7 @@
 - 참고한 결정: [Q696](measurement.md#q696), [Q698](#q698), [Q700](measurement.md#q700)
 - 이 결정을 참고한 것: [Q713](#q713), [Q715](#q715)
 - 이슈와 PR: [#352](https://github.com/hhko/Proofmark/issues/352), [#369](https://github.com/hhko/Proofmark/issues/369)
-- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+- 인용한 파일: [`docs/research/release-criteria-review.md`](../../docs/research/release-criteria-review.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
 [색인으로](README.md)
 
@@ -1089,7 +1089,7 @@
 
 - 참고한 결정: [Q705](evidence.md#q705), [Q707](evidence.md#q707), [Q712](#q712)
 - 이슈와 PR: [#400](https://github.com/hhko/Proofmark/issues/400)
-- 인용한 파일: [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
+- 인용한 파일: [`docs/research/release-criteria-review.md`](../../docs/research/release-criteria-review.md), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
 [색인으로](README.md)
 
@@ -1102,7 +1102,7 @@
 
 **결정:** 네 사례를 실제 명령으로 재는 시험, 설계 결정의 수락, 최신 테스트 도구에서의 확인을 새 이슈로 둔다. 생성된 JSON과 정규식(#355)은 v0.1.1로 옮긴다. 입력을 버리는 공개 API(#157)는 v0.1.1로, 파일을 쓰는 property의 시간(#239)은 v0.1.2로 나눈다.
 
-**이유:** 맞는 property가 까닭과 함께 증명을 잃는 것은 지금 고칠 문제에 들지 않는다([Q665](repository.md#q665)). 대신 v0.1.0에서는 생성된 JSON과 정규식을 쓰는 property가 증명되지 않는다. 남은 PR은 0\~1개 느는 것으로 어림했다.
+**이유:** 맞는 property가 까닭과 함께 증명을 잃는 것은 지금 고칠 문제에 들지 않는다([Q665](repository.md#q665)). 대신 v0.1.0에서는 생성된 JSON과 정규식을 쓰는 property가 증명되지 않고, README와 출시 노트에 그렇게 적는다. 남은 PR은 0\~1개 느는 것으로 어림했다.
 
 **배경:** 열린 이슈 35개를 목표에 꼭 필요한지로 가렸다. 새 셋은 출시 검사와 약속에 있는데 맡은 이슈가 없었다. 옮기는 것은 없어도 틀린 증명이 나지 않거나 v0.1.0이 판정하지 않는 모양이다.
 
