@@ -2346,7 +2346,7 @@
 **관계**
 
 - 참고한 결정: [Q500](repository.md#q500), [Q618](#q618), [Q665](repository.md#q665)
-- 이 결정을 참고한 것: [Q719](repository.md#q719)
+- 이 결정을 참고한 것: [Q719](repository.md#q719), [Q721](repository.md#q721)
 - 이슈와 PR: [#226](https://github.com/hhko/Proofmark/issues/226), [#246](https://github.com/hhko/Proofmark/issues/246), [#362](https://github.com/hhko/Proofmark/issues/362), [#368](https://github.com/hhko/Proofmark/issues/368)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 

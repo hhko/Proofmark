@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 저장소 운영
 
-결정 152개입니다. [색인으로](README.md)
+결정 153개입니다. [색인으로](README.md)
 
 <a name="q4"></a>
 ## Q4. AI 사용을 거부한 jqwik 소스 삭제
@@ -3347,7 +3347,7 @@
 **관계**
 
 - 참고한 결정: [Q344](#q344), [Q414](#q414), [Q415](#q415), [Q499](#q499)
-- 이 결정을 참고한 것: [Q718](github.md#q718)
+- 이 결정을 참고한 것: [Q718](github.md#q718), [Q721](#q721)
 - 이슈와 PR: [#199](https://github.com/hhko/Proofmark/issues/199), [#86](https://github.com/hhko/Proofmark/issues/86), [#198](https://github.com/hhko/Proofmark/issues/198)
 - 인용한 파일: [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
@@ -3747,7 +3747,9 @@
 <a name="q719"></a>
 ## Q719. 공격과 고침의 바퀴는 커밋에서 기계가 센다
 
-`지금 유효` · 2027-01-01 · 0.1.0 · 메인테이너가 정함
+`일부 바뀜` · 2027-01-01 · 0.1.0 · 메인테이너가 정함
+
+> **일부를 바꾼 결정:** [Q721](#q721) 공격과 고침의 바퀴를 세는 검사는 넣지 않는다
 
 **질문:** 원칙이 있는데 지켜지지 않은 것은, 사건과 수로 걸리는 절차가 없어서가 아닌가?
 
@@ -3771,5 +3773,35 @@
 - 참고한 결정: [Q618](github.md#q618), [Q718](github.md#q718)
 - 이슈와 PR: [#226](https://github.com/hhko/Proofmark/issues/226), [#362](https://github.com/hhko/Proofmark/issues/362), [#368](https://github.com/hhko/Proofmark/issues/368)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q721"></a>
+## Q721. 공격과 고침의 바퀴를 세는 검사는 넣지 않는다
+
+`지금 유효` · 2027-01-01 · 0.1.0 · 메인테이너가 정함
+
+**질문:** 바퀴를 커밋에서 세는 검사([Q719](#q719))를 병합할까?
+
+**결정:** 병합하지 않고 이슈를 닫는다. 두 바퀴를 돌고도 고칠 문제가 남으면 메인테이너에게 묻는 규칙([Q500](#q500))은 그대로 둔다.
+
+**이유:** 놓친 일의 대부분은 기록에 흔적이 없거나 내용을 읽어야 보인다. 모양 하나를 막는 검사를 더하면 지킬 것만 늘고 다음 것을 막지 못한다.
+
+**배경:** 만든 뒤에, 12월 24일부터 메인테이너가 먼저 찾은 72건에 대 보았다. 바퀴 세기는 1건을 잡았고, 그 1건 때문에 만든 검사였다.
+
+**검토한 안**
+
+- **택함:** 병합하지 않고 닫는다
+- **버림:** 이미 만들었으니 병합한다
+  - 이유: 72건 가운데 1건만 잡고, 시험과 고침을 한 커밋에 섞으면 세지 못한다
+- **버림:** GitHub의 기록으로 울리는 감시자로 넓힌다
+  - 이유: 17건을 잡지만 9일에 344번 울리고, 알고도 말하지 않은 14건은 잡지 못한다
+
+**관계**
+
+- 이 결정이 일부를 바꾼 것: [Q719](#q719)
+- 참고한 결정: [Q500](#q500), [Q718](github.md#q718)
+- 이슈와 PR: [#362](https://github.com/hhko/Proofmark/issues/362), [#410](https://github.com/hhko/Proofmark/issues/410)
+- 인용한 파일: [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
 [색인으로](README.md)
