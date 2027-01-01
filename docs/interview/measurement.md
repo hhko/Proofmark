@@ -1755,7 +1755,7 @@
 - 참고한 결정: [Q697](mission.md#q697), [Q699](#q699)
 - 이 결정을 참고한 것: [Q704](mission.md#q704)
 - 이슈와 PR: [#352](https://github.com/hhko/Proofmark/issues/352), [#357](https://github.com/hhko/Proofmark/issues/357)
-- 인용한 파일: [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
+- 인용한 파일: [`docs/research/release-criteria-review.md`](../../docs/research/release-criteria-review.md), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
 [색인으로](README.md)
 
