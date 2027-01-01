@@ -1539,7 +1539,7 @@
 - 참고한 결정: [Q517](evidence.md#q517), [Q525](evidence.md#q525), [Q540](evidence.md#q540), [Q673](evidence.md#q673)
 - 이 결정을 참고한 것: [Q676](mission.md#q676), [Q678](#q678), [Q679](mission.md#q679), [Q682](cli.md#q682), [Q685](mission.md#q685), [Q693](#q693)
 - 이슈와 PR: [#246](https://github.com/hhko/Proofmark/issues/246), [#345](https://github.com/hhko/Proofmark/issues/345)
-- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/benchmarks/speed/Program.cs`](../../src/collab/benchmarks/speed/Program.cs), [`src/collab/benchmarks/speed/Proofmark.Benchmarks.Speed.csproj`](../../src/collab/benchmarks/speed/Proofmark.Benchmarks.Speed.csproj), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
 [색인으로](README.md)
 

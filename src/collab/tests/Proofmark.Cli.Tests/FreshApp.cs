@@ -104,7 +104,7 @@ internal sealed class FreshApp : IDisposable
             if (library.Length > 0) images["App.Library"] = Emit(TestApps.Build(framework, [TestApps.Source(framework, library)], images.Values, optimized: false, "App.Library"));
             byte[][] references = [.. images.Values];
             byte[] Tests(string notes) => Emit(TestApps.Build(framework, [TestApps.Source(framework, code + notes)], references, optimized: false, "App.Tests", "DEBUG"));
-            images["App.Tests"] = Tests("\nstatic class Notes { public static void Write(string what) { } }");
+            images["App.Tests"] = Tests("\nstatic class Notes { public static void Write(string what) { } public static void Wait() { } }");
             foreach (var (assembly, image) in images) File.WriteAllBytes(Path.Combine(Folder, assembly + ".dll"), image);
             foreach (var file in framework.Files.Concat(framework.Packages).Append(typeof(Prop).Assembly.Location)) File.Copy(file, Path.Combine(Folder, Path.GetFileName(file)), overwrite: true);
             File.WriteAllText(RuntimeConfig, $$"""
@@ -261,13 +261,26 @@ internal sealed class FreshApp : IDisposable
         return image.ToArray();
     }
 
-    /// <summary>앱을 불러온 프로세스마다 제 번호와 시작한 때를 적는 코드. 앱의 코드도 <c>Notes.Write</c>로 말을 남긴다.</summary>
+    /// <summary><c>Notes.Wait</c>에서 기다리는 앱을 보낸다. 뒤에 오는 것은 기다리지 않는다.</summary>
+    public void Release() => File.WriteAllText(Path.Combine(Root, Gate), "");
+
+    /// <summary>앱이 기다리는 파일의 이름. 수첩의 옆에 놓인다.</summary>
+    const string Gate = "released";
+
+    /// <summary>앱을 불러온 프로세스마다 제 번호와 시작한 때를 적는 코드. 앱의 코드도 <c>Notes.Write</c>로 말을 남기고, <c>Notes.Wait</c>로 시험이 보낼 때까지 기다린다.</summary>
     public static string NotesCode(string folder) => $$"""
 
         static class Notes
         {
             [ModuleInitializer]
             internal static void Enter() => Write("process");
+
+            public static void Wait()
+            {
+                if (File.Exists({{SymbolDisplay.FormatLiteral(Path.Combine(folder, "..", Gate), quote: true)}})) return;
+                Write("waiting");
+                while (!File.Exists({{SymbolDisplay.FormatLiteral(Path.Combine(folder, "..", Gate), quote: true)}})) System.Threading.Thread.Sleep(10);
+            }
 
             public static void Write(string what)
             {
@@ -322,8 +335,10 @@ internal sealed record FreshAppFolder(string Folder, string Notes, string Tempor
     /// <summary>띄운 프로세스와 임시 파일이 남지 않았다.</summary>
     public void AssertNothingLeft()
     {
-        Assert.IsEmpty(Living(), "Processes that ran the app are still alive.");
-        Assert.IsEmpty(Directory.GetFileSystemEntries(Temporary, "*", SearchOption.AllDirectories), "Temporary files are left.");
+        var living = Living();
+        Assert.IsEmpty(living, "Processes that ran the app are still alive: " + string.Join(", ", living));
+        var left = Directory.GetFileSystemEntries(Temporary, "*", SearchOption.AllDirectories);
+        Assert.IsEmpty(left, "Temporary files are left:\n" + string.Join('\n', left.Select(entry => Path.GetRelativePath(Temporary, entry)).Order(StringComparer.Ordinal)));
     }
 
     /// <summary>출력 폴더의 모든 파일과 폴더: 이름, 고친 때, 내용.</summary>
