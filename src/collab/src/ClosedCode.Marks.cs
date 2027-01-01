@@ -1,4 +1,5 @@
 using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
 
 namespace Proofmark.Cli;
 
@@ -34,6 +35,41 @@ internal sealed partial class ClosedCode
             var (reason, starts) = LoadedWith(mark);
             next.AddRange(starts);
             return reason;
+        }
+    }
+
+    /// <summary>
+    /// 돌 수 있는 메서드는 모두 예외의 추적에 나올 수 있고, 추적을 글로 적으면 .NET이 그 메서드와 그것을 적은 클래스에 붙은 특성의 형식을 모두 싣는다(StackTraceHidden을 찾는다).
+    /// 물려받은 특성은 찾지 않으므로 기반 클래스, 바깥 클래스, 재정의된 메서드의 것은 싣지 않는다. 상태 기계만은 바깥 클래스의 메서드를 차례로 보며 제 메서드를 찾고,
+    /// 그때 이웃의 상태 기계까지 싣는다(특성의 인자이다). 찾으면 멈추지만 순서는 따지지 않는다. .NET 11.0.0에서 돌려 확인했다.
+    /// </summary>
+    string? AddTraced(Code code, MethodDefinition method, List<Node> next)
+    {
+        var reader = code.Reader;
+        var owner = reader.GetTypeDefinition(method.GetDeclaringType());
+        if ((AddAll(method.GetCustomAttributes()) ?? AddAll(owner.GetCustomAttributes())) is { } wrong) return wrong;
+        if (owner.GetDeclaringType() is not { IsNil: false } outer || !IsOfSteps(owner)) return null;
+        foreach (var beside in reader.GetTypeDefinition(outer).GetMethods())
+            if (AddAll(reader.GetMethodDefinition(beside).GetCustomAttributes()) is { } other) return other;
+        foreach (var beside in reader.GetTypeDefinition(outer).GetNestedTypes())
+            if (IsOfSteps(reader.GetTypeDefinition(beside)) && AddLoaded(code, MetadataTokens.GetToken(beside), next) is { } other) return other;
+        return null;
+
+        bool IsOfSteps(TypeDefinition type) => type.GetInterfaceImplementations().Select(i => reader.GetInterfaceImplementation(i).Interface).Any(IsStep);
+
+        bool IsStep(EntityHandle type) => IsOfFramework(code, type, "System.Runtime.CompilerServices", "IAsyncStateMachine") || IsOfFramework(code, type, "System.Collections", "IEnumerator");
+
+        string? AddAll(CustomAttributeHandleCollection attributes)
+        {
+            foreach (var constructor in attributes.Select(one => reader.GetCustomAttribute(one).Constructor))
+            {
+                // 형식을 찾을 수 없는 특성은 .NET도 싣지 못하고 넘어간다.
+                var mark = MarkOf(reader, constructor);
+                if (mark.Kind == HandleKind.TypeReference && NodeOf(code, mark) is null && IsLost(code, (TypeReferenceHandle)mark)) continue;
+                if (AddLoaded(code, MetadataTokens.GetToken(constructor), next) is { } reason) return reason;
+            }
+
+            return null;
         }
     }
 

@@ -605,7 +605,7 @@ internal sealed partial class ClosedCode : IDisposable
         var owner = method.GetDeclaringType();
         next.Add(new(code, owner));
         // 테스트 클래스의 물건은 테스트 도구가 만들어서, 그것을 쓴다고 적힌 IL이 없다.
-        if (scan == Scan.Reachable && ((IsOwn(code) ? AddLoaded(code, MetadataTokens.GetToken(owner), next) : null) ?? AddLoaded(code, method, next)) is { } lost) return lost + Here();
+        if (scan == Scan.Reachable && ((IsOwn(code) ? AddLoaded(code, MetadataTokens.GetToken(owner), next) : null) ?? AddLoaded(code, method, next) ?? AddTraced(code, method, next)) is { } lost) return lost + Here();
         if ((method.Attributes & MethodAttributes.Abstract) != 0) return null;
         // 네이티브의 것이라고 적은 메서드에 IL 본문도 있을 수 있다. .NET은 그 본문을 돌리지 않는다.
         const MethodImplAttributes Outside = MethodImplAttributes.CodeTypeMask | MethodImplAttributes.ManagedMask | MethodImplAttributes.InternalCall;
