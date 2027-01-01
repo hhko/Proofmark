@@ -138,8 +138,7 @@ public static class BlankObjects
         }
         catch (Exception)
         {
-            Miss(typeof(T));
-            return default;
+            return Missing(typeof(T)) is T one ? one : default;
         }
         finally
         {
@@ -211,17 +210,33 @@ public static class BlankObjects
         if (type.IsAbstract || typeof(Delegate).IsAssignableFrom(type)) return minus => BlankTypes.Make(type, minus);
         if (!IsOfFramework(type)) return minus => Filled(type, () => RuntimeHelpers.GetUninitializedObject(type), minus);
         if (Closed.CanMake(type) && type.GetConstructor(Type.EmptyTypes) is not null) return _ => Activator.CreateInstance(type);
-        return _ =>
-        {
-            Miss(type);
-            return null;
-        };
+        return _ => Missing(type);
     }
 
-    /// <summary>만들지 못한 형식을 적는다. 밖에서 읽을 수 없는 필드에 담을 것이면 적지 않는다.</summary>
-    static void Miss(Type type)
+    /// <summary>
+    /// 만들지 못한 형식의 답: null이고, 그 형식을 적는다. 밖에서 읽을 수 없는 필드에 담을 것이면 생성자를 돌리지 않은 물건을 준다. 그 필드를 내주는 코드(생성기 표시가 붙은 것, 패키지의 것)는 틀린 코드에서도 원래대로 돌아, null이면 있는지만 묻는 약한 property가 떨어진다.
+    /// 그렇다고 형식을 적으면 그 필드를 읽지 않는 맞는 property까지 거부를 잃는다. 이 물건은 아무것도 열지 않았고, 쓰면 null처럼 예외다.
+    /// </summary>
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "A type that gives no object at all is told by its name.")]
+    [UnconditionalSuppressMessage("Trimming", "IL2067", Justification = Answers.NotTrimmed)]
+    static object? Missing(Type type)
     {
-        if (!isHidden) WrongCode.Unmade ??= (type.IsGenericType ? type.GetGenericTypeDefinition() : type).FullName ?? type.Name;
+        if (isHidden)
+        {
+            try
+            {
+                var one = RuntimeHelpers.GetUninitializedObject(type);
+                GC.SuppressFinalize(one);
+                return one;
+            }
+            catch (Exception)
+            {
+                // 추상이거나, 정적 생성자가 던진다.
+            }
+        }
+
+        WrongCode.Unmade ??= (type.IsGenericType ? type.GetGenericTypeDefinition() : type).FullName ?? type.Name;
+        return null;
     }
 
     // ---- 물건의 안 ----
@@ -235,7 +250,8 @@ public static class BlankObjects
     static readonly ConcurrentDictionary<Type, (FieldInfo Field, bool IsSeen)[]> insides = [];
 
     /// <summary>
-    /// 필드마다 그 형식의 빈 값을 담은 물건. 수는 negative에서도 0이다. 답 하나 안에서 같은 클래스는 하나만 만든다: 형식들이 서로를 담으면 물건의 수가 끝없이 늘어난다. 저를 담는 것은 null로 끝난다.
+    /// 필드마다 그 형식의 빈 값을 담은 물건. 수는 negative에서도 0이다. 답 하나 안에서 같은 클래스는 하나만 만든다: 형식들이 서로를 담으면 물건의 수가 끝없이 늘어난다.
+    /// 저를 담는 것은 null로 끝나고, 그 일을 적는다(<see cref="WrongCode.IsCut"/>). 끝이 없게 하라고 했으면 저를 담는다(<see cref="WrongCode.IsEndless"/>).
     /// 생성자도 종료자도 돌리지 않는다.
     /// </summary>
     internal static object? Filled(Type type, Func<object> raw, bool minus)
@@ -243,11 +259,21 @@ public static class BlankObjects
         var fields = insides.GetOrAdd(type, static type => FieldsToFill(type));
         var isOuter = making is null;
         making ??= [];
-        if (!type.IsValueType && !making.TryAdd(type, null)) return making[type];
+        if (!type.IsValueType && !making.TryAdd(type, null))
+        {
+            WrongCode.IsCut |= making[type] is null;
+            return making[type];
+        }
+
         try
         {
             var one = raw();
-            if (!type.IsValueType) GC.SuppressFinalize(one);
+            if (!type.IsValueType)
+            {
+                GC.SuppressFinalize(one);
+                if (WrongCode.IsEndless) making[type] = one;
+            }
+
             foreach (var (field, isSeen) in fields)
             {
                 var before = isHidden;
@@ -281,8 +307,7 @@ public static class BlankObjects
         }
         catch (Exception)
         {
-            Miss(type);
-            return null;
+            return Missing(type);
         }
     }
 

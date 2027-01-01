@@ -215,7 +215,13 @@ internal static class FreshRuns
         if (!original.IsChecked) return new(property.Id!, Unasked.FailsAlone, $"called on its own with the original code, it {original.How}", []) { Called = called };
         // 원래 코드에서도 스택의 끝에 닿고 통과하는 property다. 거기서 끊은 것은 틀린 코드 때문이 아닐 수 있으므로 끊지 않고 다시 부른다.
         if (original.MetBottom) answers = await Task.WhenAll(stubs.Zip(answers, (stub, answer) => answer.MetBottom ? processes.Call(property, stub.Product with { PassesBottom = true }, limit) : Task.FromResult(answer)));
+        answers = await Task.WhenAll(stubs.Zip(answers, (stub, answer) => answer is { Why: null, Saw: FreshHost.Cut } ? WithoutEnd(stub.Product, answer) : Task.FromResult(answer)));
         return new(property.Id!, null, "", [.. stubs.Zip(answers, (stub, answer) => new StubResult(stub.Name, answer.Why, answer.Why is null ? "" : answer.How) { WrongCodeRan = !tellsRun || answer.Saw != FreshHost.NotRan })]) { Called = called };
+
+        // 저를 담는 형식을 null로 끊은 실행이 떨어졌다. 그 자리가 있는지만 묻는 약한 것도, 안쪽의 값을 보거나 끝까지 걷는 맞는 것도 그렇다. 끝이 없게 해서 다시 부르면 갈린다: 약한 것은 몇 겹을 묻든 통과한다.
+        // 맞는 것은 또 떨어지거나 끝나지 않는다. 통과하지 않은 것은 모두 앞의 답을 바꾸지 않는다.
+        async Task<Ending> WithoutEnd(ChangedProduct product, Ending answer) =>
+            await processes.Call(property, product with { IsEndless = true, PassesBottom = original.MetBottom }, limit) is { Why: Unrejected.Passed } passed ? passed : answer;
 
         async Task<TimeSpan> Limit() => await running is { IsChecked: true } passed ? LimitFor(passed.Took) : TimeSpan.Zero;
     }
