@@ -297,20 +297,36 @@ internal static class Apps
         ["weak"] = Weak,
         ["mixed"] = Mixed,
         ["plain"] = WithPlainTests,
-        ["p100-shared"] = () => Sized("p100-shared", 100, shared: true),
-        ["p500-shared"] = () => Sized("p500-shared", 500, shared: true),
+        ["p100-shared"] = () => Sized("p100-shared", 100, Statics.Own),
+        ["p500-shared"] = () => Sized("p500-shared", 500, Statics.Own),
+        ["p100-groups"] = () => Sized("p100-groups", 100, new([23, 3, 2, 1, 1, 1])),
+        ["p500-groups"] = () => Sized("p500-groups", 500, new([117, 14, 7, 5, 4, 2, 1, 1, 1, 1, 1, 1])),
+        ["p100-one"] = () => Sized("p100-one", 100, new([31])),
+        ["p500-one"] = () => Sized("p500-one", 500, new([155])),
     };
 
     /// <summary>
-    /// property가 <paramref name="count"/>개인 앱. 모두 맞는 property다. <paramref name="shared"/>이면 백 개마다 서른한 개의 제품 메서드가 저마다 제품의 정적 상태에 닿는다(<see cref="State"/>). 나머지와 고치는 자리, 테스트의 글은 같다.
+    /// property가 <paramref name="count"/>개인 앱. 모두 맞는 property다. <paramref name="statics"/>가 있으면 백 개마다 서른한 개의 제품 메서드가 제품의 정적 상태에 닿는다. 나머지와 고치는 자리, 테스트의 글은 같다.
     /// 31%는 12-31에 라이브러리 29개의 공개 메서드 17,989개를 IL로 세어 5,655개(31.4%)가 바뀔 수 있는 정적 상태 같은 것에 닿은 데서 왔다. 그 셈에는 상태의 모양마다의 수가 없어 모양은 고르게 섞었다.
     /// </summary>
-    static App Sized(string name, int count, bool shared = false)
+    static App Sized(string name, int count, Statics? statics = null)
     {
         var shops = count / PerShop;
-        Dictionary<string, string> files = Common(), expected = Shops(shops, files, shared);
-        return new(name, files, expected, Edits(shops, shared), TestEdits(shops), [], ReadOnlyDictionary<string, string>.Empty,
-            Stub: Enumerable.Range(0, shops).ToDictionary(ShopFile, number => ShopClass(number, _ => "default!", shared)));
+        Dictionary<string, string> files = Common(), expected = Shops(shops, files, statics);
+        if (statics is { Groups.Count: > 0 }) files["src/App/Common.cs"] = Common(statics);
+        return new(name, files, expected, Edits(shops, statics), TestEdits(shops), [], ReadOnlyDictionary<string, string>.Empty,
+            Stub: Enumerable.Range(0, shops).ToDictionary(ShopFile, number => ShopClass(number, _ => "default!", statics)));
+    }
+
+    /// <summary>
+    /// 정적 상태를 메서드들이 어떻게 나눠 쓰는가. <paramref name="Groups"/>는 상태 하나를 함께 쓰는 메서드의 수이고, 비었으면 메서드마다 제 상태가 있다(<see cref="State"/>).
+    /// p500-groups의 크기는 센 값이다(2027-01-01). 31%를 얻은 라이브러리에서 메서드마다 닿는 정적 필드를 모두 읽고, 뒤에 바뀌지 않는 것으로 드러난 필드를 뺀 뒤, 가장 많은 메서드가 닿는 필드와 그 메서드를 덜어 내기를 되풀이했다.
+    /// 남은 메서드가 20개 이상인 라이브러리 15개에서 순위마다의 평균 몫(첫째 75%, 둘째 9%, 셋째 4%)을 155개와 31개에 나눴다. 첫째의 몫은 라이브러리마다 22%에서 100%까지 다르다.
+    /// 필드에 닿는 것만 셌고 쓰는지 읽기만 하는지는 세지 않았다. p500-one은 센 것이 아니라 가장 나쁜 경우다: 모두가 하나를 쓴다.
+    /// </summary>
+    sealed record Statics(IReadOnlyList<int> Groups)
+    {
+        public static readonly Statics Own = new([]);
     }
 
     /// <summary>맞는 property 열넷과 약한 property 여섯.</summary>
@@ -487,13 +503,13 @@ internal static class Apps
     };
 
     /// <summary>제품 클래스와 그 메서드마다 property 하나. 파일을 <paramref name="files"/>에 더하고 기대하는 판정을 돌려준다.</summary>
-    static Dictionary<string, string> Shops(int count, Dictionary<string, string> files, bool shared = false)
+    static Dictionary<string, string> Shops(int count, Dictionary<string, string> files, Statics? statics = null)
     {
         Dictionary<string, string> expected = [];
         for (var number = 0; number < count; number++)
         {
             var (shop, shapes) = (ShopName(number), Shapes(number));
-            files[ShopFile(number)] = ShopClass(number, shape => shape.Body, shared);
+            files[ShopFile(number)] = ShopClass(number, shape => shape.Body, statics);
             files[TestFile(number)] = TestClass(shop + "Properties", shapes.Select(s => (s.Property, Filled(number, s, s.Check, s.Same))));
             foreach (var shape in shapes) expected[TestId(number, shape)] = Verdict.Proven;
         }
@@ -502,19 +518,50 @@ internal static class Apps
     }
 
     /// <summary>제품 클래스 하나의 글. 메서드마다의 본문은 <paramref name="body"/>가 정한다.</summary>
-    static string ShopClass(int number, Func<Shape, string> body, bool shared) => $$"""
+    static string ShopClass(int number, Func<Shape, string> body, Statics? statics) => $$"""
         namespace App;
 
         public static class {{ShopName(number)}}
         {
-        {{string.Join("\n\n", Products(number, shared).Select(s => "    " + Method(s, body(s))))}}
+        {{string.Join("\n\n", Products(number, statics).Select(s => "    " + Method(s, body(s))))}}
         }
 
-        """ + string.Concat(Enumerable.Range(0, PerShop).Where(at => shared && IsShared(number, at)).Select(at => "\n" + State(number, at)));
+        """ + string.Concat(Enumerable.Range(0, PerShop).Where(at => statics is { Groups.Count: 0 } && IsShared(number, at)).Select(at => "\n" + State(number, at)));
 
-    /// <summary>제품 메서드의 글. 정적 상태에 닿는 메서드는 더하는 수를 상수로 적지 않고 저마다의 정적 상태에서 얻는다. 얻는 값은 같으므로 property가 맞다고 적는 식은 <see cref="Shapes(int)"/>의 것 그대로다.</summary>
-    static Shape[] Products(int shop, bool shared) =>
-        shared ? [.. Shapes(shop).Select((shape, at) => IsShared(shop, at) ? Shapes(shop, $"{StateName(shop, at)}.Extra({Inputs[at]})")[at] : shape)] : Shapes(shop);
+    /// <summary>제품 메서드의 글. 정적 상태에 닿는 메서드는 더하는 수를 상수로 적지 않고 정적 상태에서 얻는다. 얻는 값은 같으므로 property가 맞다고 적는 식은 <see cref="Shapes(int)"/>의 것 그대로다.</summary>
+    static Shape[] Products(int shop, Statics? statics) =>
+        statics is null ? Shapes(shop) : [.. Shapes(shop).Select((shape, at) => IsShared(shop, at) ? Shapes(shop, Extra(shop, at, statics))[at] : shape)];
+
+    /// <summary>더하는 수를 정적 상태에서 얻는 식. 함께 쓰는 상태에는 저마다의 수를 넘긴다.</summary>
+    static string Extra(int shop, int at, Statics statics)
+    {
+        if (statics.Groups.Count == 0) return $"{StateName(shop, at)}.Extra({Inputs[at]})";
+        // 한 무리의 메서드가 이웃한 클래스에 몰리지 않게 12씩 건너뛴다. 12는 31과도 155와도 공약수가 없어 모두 한 번씩 나온다.
+        var (place, group) = (Turn(shop, at) * 12 % statics.Groups.Sum(), 0);
+        while (place >= statics.Groups[group]) place -= statics.Groups[group++];
+        return $"{CommonName(group)}.Extra({Inputs[at]}, {shop + 1})";
+    }
+
+    static string CommonName(int group) => $"Common{group:00}";
+
+    /// <summary>
+    /// 여러 메서드가 함께 쓰는 정적 상태들. 모양 셋을 차례로 쓴다: 캐시, 계수기, 설정 물건. 무리가 하나뿐이면 그 하나가 셋을 모두 가진다. 어느 것이든 Extra는 넘긴 수를 그대로 돌려주므로 먼저 돈 property가 답을 바꾸지 않는다.
+    /// </summary>
+    static string Common(Statics statics)
+    {
+        const string Cache = "    static readonly System.Collections.Concurrent.ConcurrentDictionary<(int Input, int Extra), int> known = new();\n\n";
+        const string Counter = "    static long calls;\n\n";
+        const string Settings = "    public static CommonSettings Settings { get; } = new();\n\n";
+        return "namespace App;\n\npublic sealed class CommonSettings\n{\n    public int Scale { get; set; } = 1;\n}\n" + string.Concat(statics.Groups.Select((_, group) => (statics.Groups.Count == 1 ? 3 : group % 3) switch
+        {
+            0 => Class(group, Cache + "    public static int Extra(int input, int extra) => known.GetOrAdd((input, extra), key => key.Extra);"),
+            1 => Class(group, Counter + "    public static int Extra(int input, int extra)\n    {\n        calls += input;\n        return extra;\n    }"),
+            2 => Class(group, Settings + "    public static int Extra(int input, int extra) => input < 0 ? 0 : extra * Settings.Scale;"),
+            _ => Class(group, Cache + Counter + Settings + "    public static int Extra(int input, int extra)\n    {\n        calls += input;\n        return known.GetOrAdd((input, extra), key => key.Extra) * Settings.Scale;\n    }"),
+        }));
+
+        static string Class(int group, string body) => $"\ninternal static class {CommonName(group)}\n{{\n{body}\n}}\n";
+    }
 
     /// <summary>메서드마다 정적 상태에 넘기는 입력.</summary>
     static readonly string[] Inputs = ["quantity", "number", "count", "amount", "parcel.Weight"];
@@ -529,6 +576,9 @@ internal static class Apps
 
     const int SharedOfHundred = 31;
 
+    /// <summary>정적 상태에 닿는 메서드 가운데 몇째인가.</summary>
+    static int Turn(int shop, int at) => Enumerable.Range(0, shop * PerShop + at).Count(before => IsShared(before / PerShop, before % PerShop));
+
     /// <summary>
     /// 정적 상태 하나를 가진 클래스. 메서드마다 따로라 이웃 메서드까지 정적 상태에 닿게 하지 않는다. 모양 여섯을 차례로 쓴다: 입력마다 답을 담는 캐시, 부를 때마다 느는 계수기, 처음 쓸 때 만드는 값(??=와 Lazy를 번갈아),
     /// 바뀔 수 있는 목록, 바뀌지 않는 조회표, 다른 형식의 바뀔 수 있는 값을 읽는 정적 생성자. 어느 것이든 Extra는 언제나 같은 수를 돌려준다.
@@ -536,7 +586,7 @@ internal static class Apps
     static string State(int shop, int at)
     {
         var (name, n) = (StateName(shop, at), shop + 1);
-        var turn = Enumerable.Range(0, shop * PerShop + at).Count(before => IsShared(before / PerShop, before % PerShop));
+        var turn = Turn(shop, at);
         return (turn % 6) switch
         {
             0 => $$"""
@@ -617,12 +667,12 @@ internal static class Apps
     }
 
     /// <summary>회마다 하나씩, 제품 메서드 하나를 고치는 것. 틀리게 고친 것과 하는 일이 그대로인 것이 번갈아 나온다.</summary>
-    static List<Edit> Edits(int shops, bool shared = false)
+    static List<Edit> Edits(int shops, Statics? statics = null)
     {
         List<Edit> edits = [];
         foreach (var (round, number, shape) in Picked(shops))
         {
-            var product = Products(number, shared)[round % PerShop];
+            var product = Products(number, statics)[round % PerShop];
             var (body, verdict) = round % 2 == 0 ? (product.Broken, Verdict.Failed) : (product.Same, Verdict.Proven);
             edits.Add(new(ShopFile(number), Method(product, product.Body), Method(product, body), Changed(TestId(number, shape), verdict)));
         }

@@ -320,6 +320,18 @@ public sealed partial class SpeedRecordTests
         Assert.IsFalse(text.Contains(" before and ", StringComparison.Ordinal), text);
     }
 
+    /// <summary>다시 재라고 권하는 명령을 그대로 부르면 같은 것을 다시 잰다. 같은 커밋이라도 red 기록이 있는 것과 없는 것은 따로 재고, 기록을 만들 수 없는 앱은 권하지 않는다.</summary>
+    [TestMethod]
+    public void The_suggested_command_keeps_the_red_records()
+    {
+        var weak = Sample().Apps[0] with { Name = "weak" };
+        var before = Sample() with { Apps = [.. Sample().Apps, weak], Commands = [Command("main", First), Command("recorded", First) with { RedRecords = true }] };
+        var after = Sample() with { Apps = [.. Sample().Apps, weak], Commands = [Command("recorded", Second) with { RedRecords = true }] };
+
+        StringAssert.Contains(Compare(before, Later(after)), $" -- run --command main={First} --command recorded={First} --command recorded3={Second} --red recorded --red recorded3 --apps p100 --calls ");
+        StringAssert.Contains(Compare(before with { Commands = [before.Commands[0]] }, Later(before with { Commands = [Command("main", Second)] })), $" -- run --command main={First} --command main2={Second} --apps p100,weak --calls ");
+    }
+
     /// <summary>
     /// 다른 실행의 기록 둘은 조건이 모두 같아도 다른 기계일 수 있다. 범위가 떨어져 있어도 어느 쪽이 빠른지 말하지 않고, 한 실행에서 다시 재는 명령을 알린다. 두 실행에 같은 커밋이 있으면 그 차이는 코드의 것이 아니다.
     /// </summary>
@@ -444,6 +456,14 @@ public sealed partial class SpeedRecordTests
         Assert.AreEqual(Path.Combine("<home>", "sdk"), environment["DOTNET_ROOT"]);
         Assert.AreEqual(Path.Combine("<temp>", "http"), environment["NUGET_HTTP_CACHE_PATH"]);
         Assert.AreEqual(("0", "1", "<hidden>", "<address>"), (environment["COMPlus_TieredPGO"], environment["TESTINGPLATFORM_TELEMETRY_OPTOUT"], environment["NUGET_AUTH_TOKEN"], environment["DOTNET_INSTALL_FEED"]));
+        // 홈 밖의 폴더에는 회사나 일의 이름이 들 수 있다. 누구에게나 같은 설치 폴더만 그대로 적는다.
+        foreach (var (value, shown) in ((string, string)[])
+        [
+            (@"D:\Acme\sdk", "<folder>"), ("D:/Acme/sdk", "<folder>"), ("/opt/acme/sdk", "<folder>"), (@"\\acme\share", "<folder>"), ("a.dll;/srv/acme/b.dll", "<folder>"), ($"{home};/srv/acme", "<folder>"), ("-bl:/srv/acme/log", "<folder>"),
+            (@"C:\Program Files\dotnet", @"C:\Program Files\dotnet"), ("/usr/share/dotnet/", "/usr/share/dotnet/"), ("/usr/share/dotnet/acme", "<folder>"), ("1", "1"), ("Major", "Major"), (home, "<home>"), ("bin/log", "bin/log"),
+        ])
+            Assert.AreEqual(shown, Speed.Surroundings.Recorded(new Dictionary<string, string?> { ["DOTNET_X"] = value }, personal)["DOTNET_X"], value);
+
         // 이 장비가 스스로 준 것도 적는다. 자리마다 다른 값은 이 컴퓨터의 경로가 아니라 자리를 가리키는 글자다.
         Assert.AreEqual(("<command>/nuget", "<place>", "<place>/tmp"), (environment["NUGET_PACKAGES"], environment["MSBUILDNODEHANDSHAKESALT"], environment["TMP"]));
         Assert.IsFalse(environment.Keys.Any(name => name is "PATH" or "HOME" or "MSBUILDDEBUGPATH"), string.Join(' ', environment.Keys));
@@ -550,7 +570,7 @@ public sealed partial class SpeedRecordTests
         Expect("there is already a file existing.json", "--record", existing, "--reason", "the first baseline");
         Expect("--reason contains <home>", "--record", Path.Combine(folder.FullName, "new.json"), "--reason", $"{Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)} was slow");
         Expect("--red takes the name of a --command, not 'y'", "--red", "y");
-        Expect("--red needs apps where a red of every property can be recorded (p100, p500, p1000, p2000, p100-shared, p500-shared), not weak", "--red", "x", "--apps", "p100,weak");
+        Expect("--red needs apps where a red of every property can be recorded (p100, p500, p1000, p2000, p100-shared, p500-shared, p100-groups, p500-groups, p100-one, p500-one), not weak", "--red", "x", "--apps", "p100,weak");
         Expect("--red and --reference do not go together", "--red", "x", "--reference", "x", "--apps", "p100");
         // 고침은 저마다 한 번만 잰다. 재지 않는 회가 둘을 쓴다.
         Expect("--rounds takes at most 8 with edit,", "--rounds", "9");

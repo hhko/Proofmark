@@ -28,6 +28,10 @@ public sealed class SpeedBenchmarkTests
     [DataRow("plain", 11, "18fde5dc5cd584e8357ffb582637b9cae8f9326316299478723f043e668ea877")]
     [DataRow("p100-shared", 100, "99eb22def1d268021f53eaac9ab0c9b89d01b857170b1a92d4854c198524547c")]
     [DataRow("p500-shared", 500, "a43feca49a5863b99f0d4489926e9999d622da08723aed92bff2294a2a5c5de4")]
+    [DataRow("p100-groups", 100, "9d5b0e87c1461a75c23c72e3bd2a90817923c9503b67f464a053543e79d64350")]
+    [DataRow("p500-groups", 500, "43d40cae369636874c386826681d973cf67e1e039d422bd60b38f91f8bd032f5")]
+    [DataRow("p100-one", 100, "7a82f8f034fc958b42f4999ac83c92bd109899d31fb99eeaa22eeee6afe4d701")]
+    [DataRow("p500-one", 500, "9fbfb8efb5b8f57860f6ec3917346ec0a02de935801933887fd96b8e6f2bbd50")]
     public void Apps_never_change(string name, int properties, string hash)
     {
         var app = Speed.Apps.All[name]();
@@ -75,6 +79,35 @@ public sealed class SpeedBenchmarkTests
         Assert.HasCount(2, app.Edits.Take(5).Where(e => e.Before.Contains(".Extra(", StringComparison.Ordinal)).ToArray());
     }
 
+    /// <summary>
+    /// 여러 메서드가 정적 상태를 함께 쓰는 앱은 제 상태가 있는 앱과 같은 메서드가 상태에 닿고, 상태 하나를 쓰는 메서드의 수만 다르다. 가장 큰 무리는 여러 클래스에 퍼져 있다.
+    /// </summary>
+    [TestMethod]
+    [DataRow("p100", "groups", "23 3 2 1 1 1")]
+    [DataRow("p500", "groups", "117 14 7 5 4 2 1 1 1 1 1 1")]
+    [DataRow("p100", "one", "31")]
+    [DataRow("p500", "one", "155")]
+    public void Methods_share_the_static_state(string name, string kind, string sizes)
+    {
+        Speed.App own = Speed.Apps.All[name + "-shared"](), app = Speed.Apps.All[$"{name}-{kind}"]();
+        const string Common = "src/App/Common.cs";
+
+        CollectionAssert.AreEquivalent(own.Files.Keys.Append(Common).ToArray(), app.Files.Keys.ToArray());
+        Assert.IsTrue(own.Files.Where(f => app.Files[f.Key] != f.Value).All(f => f.Key.StartsWith("src/App/Shop", StringComparison.Ordinal)));
+        CollectionAssert.AreEqual(own.Expected.ToArray(), app.Expected.ToArray());
+        CollectionAssert.AreEqual(own.TestEdits.Select(e => e.After).ToArray(), app.TestEdits.Select(e => e.After).ToArray());
+        CollectionAssert.AreEqual(Touching(own), Touching(app));
+        Assert.HasCount(2, app.Edits.Take(5).Where(e => e.Before.Contains(".Extra(", StringComparison.Ordinal)).ToArray());
+
+        // 수를 두 번 쓰는 메서드는 한 줄에서 두 번 부른다.
+        var groups = app.Files.SelectMany(f => f.Value.Split('\n').SelectMany(line => Regex.Matches(line, @"\b(Common\d\d)\.Extra\(").Select(m => m.Groups[1].Value).Distinct()).Select(state => (State: state, File: f.Key))).GroupBy(use => use.State).OrderBy(g => g.Key, StringComparer.Ordinal).ToArray();
+        Assert.AreEqual(sizes, string.Join(' ', groups.Select(g => g.Count())));
+        Assert.HasCount(groups.Length, Regex.Matches(app.Files[Common], @"static class Common\d\d\b").ToArray());
+        Assert.IsGreaterThan(groups[0].Count() / 2, groups[0].Select(use => use.File).Distinct().Count());
+
+        static string[] Touching(Speed.App app) => [.. app.Files.Where(f => f.Key.StartsWith("src/App/Shop", StringComparison.Ordinal)).SelectMany(f => f.Value.Split('\n')).Where(line => line.Contains(".Extra(", StringComparison.Ordinal)).Select(line => line[..line.IndexOf("=>", StringComparison.Ordinal)])];
+    }
+
     /// <summary>제품의 고침도 테스트의 고침도 절반은 판정 하나를 바꾼다. 테스트의 고침에는 단언을 틀리게 한 것과 약하게 한 것이 모두 있다.</summary>
     [TestMethod]
     [DataRow("p100")]
@@ -84,6 +117,10 @@ public sealed class SpeedBenchmarkTests
     [DataRow("weak")]
     [DataRow("p100-shared")]
     [DataRow("p500-shared")]
+    [DataRow("p100-groups")]
+    [DataRow("p500-groups")]
+    [DataRow("p100-one")]
+    [DataRow("p500-one")]
     public void Half_of_the_edits_change_one_verdict(string name)
     {
         var app = Speed.Apps.All[name]();
@@ -189,7 +226,17 @@ public sealed class SpeedBenchmarkTests
     [Timeout(900_000, CooperativeCancellation = true)]
     [DataRow("p100")]
     [DataRow("p100-shared")]
-    public void A_recorded_red_proves_every_property(string name)
+    public void A_recorded_red_proves_every_property(string name) => ProvesEveryProperty(name);
+
+    /// <summary>여러 메서드가 정적 상태를 함께 써도 판정은 같다.</summary>
+    [TestMethod]
+    [DoNotParallelize]
+    [Timeout(900_000, CooperativeCancellation = true)]
+    [DataRow("p100-groups")]
+    [DataRow("p100-one")]
+    public void Methods_that_share_static_state_are_proven_too(string name) => ProvesEveryProperty(name);
+
+    void ProvesEveryProperty(string name)
     {
         using var limit = Deadline(SetupLimit);
         var app = Speed.Apps.All[name]();

@@ -203,8 +203,18 @@ internal static partial class Surroundings
     [GeneratedRegex("TOKEN|SECRET|PASSWORD|CREDENTIAL|KEY|AUTH|_PAT$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Secret();
 
+    /// <summary>폴더의 처음부터 적은 경로가 든 값. 경로에는 회사나 사람의 이름이 들 수 있다. &lt;home&gt; 같은 글자로 바꾼 뒤의 것은 아니다.</summary>
+    [GeneratedRegex(@"(?<![A-Za-z0-9_.>\\/-])[\\/]|(?<![A-Za-z0-9_])[A-Za-z]:[\\/]", RegexOptions.CultureInvariant)]
+    private static partial Regex Rooted();
+
+    /// <summary>.NET의 설치 도구가 누구에게나 똑같이 쓰는 폴더. 사람을 알려 주지 않으므로 그대로 적는다.</summary>
+    static readonly string[] Common = [@"C:\Program Files\dotnet", @"C:\Program Files (x86)\dotnet", "/usr/share/dotnet", "/usr/lib/dotnet", "/usr/local/share/dotnet"];
+
+    static string Placed(string value, Personal personal) =>
+        personal.Hide(value) is var hidden && !Common.Contains(Path.TrimEndingDirectorySeparator(value), StringComparer.OrdinalIgnoreCase) && Rooted().IsMatch(hidden) ? "<folder>" : hidden;
+
     /// <summary>
-    /// 재는 명령에 준 환경 변수 가운데 속도를 바꿀 수 있는 것과 이 장비가 스스로 준 것. 자리마다 다른 값은 그 자리를 가리키는 글자로 적는다. 기록은 공개 저장소에 두므로 비밀일 수 있는 값과 인터넷 주소는 적지 않는다.
+    /// 재는 명령에 준 환경 변수 가운데 속도를 바꿀 수 있는 것과 이 장비가 스스로 준 것. 자리마다 다른 값은 그 자리를 가리키는 글자로 적는다. 기록은 공개 저장소에 두므로 비밀일 수 있는 값, 인터넷 주소, 홈과 임시 폴더 밖의 경로는 적지 않는다.
     /// </summary>
     public static IReadOnlyDictionary<string, string> Recorded(IDictionary<string, string?> inherited, Personal personal)
     {
@@ -213,7 +223,7 @@ internal static partial class Surroundings
         SortedDictionary<string, string> recorded = [with(StringComparer.Ordinal)];
         foreach (var (name, value) in inherited)
             if (own.ContainsKey(name)) recorded[name] = value!.Replace('\\', '/');
-            else if (Affects(name)) recorded[name] = Secret().IsMatch(name) ? "<hidden>" : value!.Contains("://", StringComparison.Ordinal) ? "<address>" : personal.Hide(value);
+            else if (Affects(name)) recorded[name] = Secret().IsMatch(name) ? "<hidden>" : value!.Contains("://", StringComparison.Ordinal) ? "<address>" : Placed(value, personal);
         return recorded;
     }
 }

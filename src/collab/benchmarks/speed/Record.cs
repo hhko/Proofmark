@@ -151,6 +151,9 @@ internal sealed record Saved(string Name, JsonObject Fields)
     /// <summary>이 기록이 잰 커밋과 그때의 이름.</summary>
     public IReadOnlyList<(string Name, string Commit)> Commits => [.. Objects("commands").Select(c => (Value(c, "name"), Value(c, "commit")))];
 
+    /// <summary>red 기록을 두고 잰 명령의 이름.</summary>
+    public IReadOnlyList<string> Red => [.. Objects("commands").Where(c => Value(c, "redRecords") == "true").Select(c => Value(c, "name"))];
+
     public IReadOnlyList<string> Apps => [.. Objects("apps").Select(a => Value(a, "name"))];
 
     public IReadOnlyList<string> Situations => [.. Objects("times").Select(t => Value(t, "situation")).Where(Bench.Compared.Contains).Distinct()];

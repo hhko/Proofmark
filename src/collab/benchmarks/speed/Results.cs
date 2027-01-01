@@ -263,13 +263,17 @@ internal static class Comparison
 
     static bool Fits(string path, string[] patterns) => patterns.Any(pattern => Regex.IsMatch(path, "^" + Regex.Escape(pattern).Replace(@"\*\*", ".+").Replace(@"\*", @"[^.]+") + "$"));
 
-    /// <summary>두 기록의 커밋을 한 실행에서 번갈아 재는 명령. 같은 이름이 다른 커밋을 가리키면 뒤의 것에 번호를 붙인다.</summary>
+    /// <summary>
+    /// 두 기록의 커밋을 한 실행에서 번갈아 재는 명령. 같은 이름이 다른 커밋을 가리키면 뒤의 것에 번호를 붙인다. red 기록을 두고 잰 명령은 그렇게 다시 재고, 그때는 기록을 만들 수 있는 앱만 적는다.
+    /// </summary>
     static string Together(Saved one, Saved other)
     {
-        List<(string Name, string Commit)> commands = [];
-        foreach (var (name, commit) in one.Commits.Concat(other.Commits).DistinctBy(c => c.Commit))
-            commands.Add((commands.Any(c => c.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) ? $"{name}{commands.Count + 1}" : name, commit));
-        return $"dotnet run -c Release --project src/collab/benchmarks/speed -- run {string.Join(' ', commands.Select(c => $"--command {c.Name}={c.Commit}"))} --apps {string.Join(',', one.Apps.Union(other.Apps))} --calls {string.Join(',', one.Calls.Union(other.Calls))}";
+        List<(string Name, string Commit, bool Red)> commands = [];
+        foreach (var (name, commit, red) in ((Saved[])[one, other]).SelectMany(saved => saved.Commits.Select(c => (c.Name, c.Commit, Red: saved.Red.Contains(c.Name)))).DistinctBy(c => (c.Commit, c.Red)))
+            commands.Add((commands.Any(c => c.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) ? $"{name}{commands.Count + 1}" : name, commit, red));
+        var reds = string.Concat(commands.Where(c => c.Red).Select(c => $" --red {c.Name}"));
+        var apps = one.Apps.Union(other.Apps).Where(app => reds.Length == 0 || Apps.All.TryGetValue(app, out var make) && make().Stub is not null);
+        return $"dotnet run -c Release --project src/collab/benchmarks/speed -- run {string.Join(' ', commands.Select(c => $"--command {c.Name}={c.Commit}"))}{reds} --apps {string.Join(',', apps)} --calls {string.Join(',', one.Calls.Union(other.Calls))}";
     }
 }
 
