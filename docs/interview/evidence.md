@@ -4631,9 +4631,9 @@
 **관계**
 
 - 참고한 결정: [Q701](#q701), [Q704](mission.md#q704)
-- 이 결정을 참고한 것: [Q707](#q707)
+- 이 결정을 참고한 것: [Q707](#q707), [Q713](mission.md#q713)
 - 이슈와 PR: [#394](https://github.com/hhko/Proofmark/issues/394), [#226](https://github.com/hhko/Proofmark/issues/226)
-- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
 [색인으로](README.md)
 
@@ -4689,6 +4689,8 @@
 **관계**
 
 - 참고한 결정: [Q701](#q701), [Q705](#q705)
+- 이 결정을 참고한 것: [Q713](mission.md#q713)
 - 이슈와 PR: [#394](https://github.com/hhko/Proofmark/issues/394), [#395](https://github.com/hhko/Proofmark/issues/395)
+- 인용한 파일: [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
 [색인으로](README.md)

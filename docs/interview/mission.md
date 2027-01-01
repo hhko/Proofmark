@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 미션과 범위
 
-결정 41개입니다. [색인으로](README.md)
+결정 42개입니다. [색인으로](README.md)
 
 <a name="q1"></a>
 ## Q1. 자체 엔진과 협업 계층을 함께 개발
@@ -1058,7 +1058,37 @@
 
 - 이 결정이 일부를 바꾼 것: [Q704](#q704), [Q710](measurement.md#q710)
 - 참고한 결정: [Q696](measurement.md#q696), [Q698](#q698), [Q700](measurement.md#q700)
+- 이 결정을 참고한 것: [Q713](#q713)
 - 이슈와 PR: [#352](https://github.com/hhko/Proofmark/issues/352), [#369](https://github.com/hhko/Proofmark/issues/369)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q713"></a>
+## Q713. 출시 기준 54개를 모두 다시 보고 지금의 판정에 맞추기
+
+`지금 유효` · 2027-01-01 · 0.1.0 · 메인테이너가 정함
+
+**질문:** 마일스톤이 바뀐 뒤 출시 기준도 모두 다시 봐야 할까?
+
+**결정:** 마일스톤을 바꾸는 PR을 먼저 병합하고, 바로 다음 PR에서 기준 54개마다 유지, 변경, 합침, 폐기 가운데 하나를 정한다. 마일스톤을 닫을 때마다 다음 마일스톤의 기준을 다시 본다.
+
+**이유:** 기준이 지금의 판정과 다르면 통과해도 목표를 이뤘다고 말할 수 없다. 번호를 바꾸는 PR에 함께 담으면 그것이 더 늦어진다.
+
+**배경:** 기준 가운데 둘은 이제 증거가 아닌 red 기록을 여전히 말하고, 하나는 v0.1.0의 기준과 같은 것을 재며, 새 마일스톤의 셋은 사례의 수를 정하지 않았다.
+
+**검토한 안**
+
+- **택함:** 번호를 바꾸는 PR을 병합한 뒤 따로 정리한다
+- **버림:** 번호를 바꾸는 PR에 함께 담는다
+  - 이유: 검사와 승인을 처음부터 다시 받아 main의 로드맵이 더 늦게 바뀐다
+- **버림:** 마일스톤을 시작할 때마다 그 기준만 본다
+  - 이유: 지금 서로 겹치거나 어긋난 것이 그때까지 남는다
+
+**관계**
+
+- 참고한 결정: [Q705](evidence.md#q705), [Q707](evidence.md#q707), [Q712](#q712)
+- 이슈와 PR: [#400](https://github.com/hhko/Proofmark/issues/400)
+- 인용한 파일: [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
 [색인으로](README.md)
