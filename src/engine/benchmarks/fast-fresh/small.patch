@@ -1,0 +1,1371 @@
+diff --git a/src/collab/src/BesideTests.cs b/src/collab/src/BesideTests.cs
+new file mode 100644
+index 0000000..b6e0655
+--- /dev/null
++++ b/src/collab/src/BesideTests.cs
+@@ -0,0 +1,71 @@
++using System.Globalization;
++using System.Security.Cryptography;
++
++namespace Proofmark.Cli;
++
++/// <summary>
++/// 시제품: 빌드한 뒤 dotnet test를 기다리지 않고 판정한다. 한 프로세스에서 차례로 부를 수 있는 property(<see cref="PlannedProperty.Apart"/>가 null)는 여기서 부르고, 그 원래 코드의 실행이 이번 세션의 증거가 된다.
++/// 나머지(보통 테스트, 준비 코드가 있는 것, 혼자 돌려야 하는 property)는 테스트 프레임워크가 돌린다.
++/// </summary>
++/// <param name="Known">이미 판정한 property마다의 답.</param>
++/// <param name="Skipped">프레임워크에서 뺄 property의 ID.</param>
++/// <param name="NeedsFramework">프레임워크가 돌릴 것이 있는가.</param>
++/// <param name="LeavesProperties">그 가운데 property가 있는가. 있으면 프레임워크가 끝난 뒤에야 답할 수 있다.</param>
++internal sealed record BesideTests(Task<IReadOnlyDictionary<string, FreshVerdict>> Known, IReadOnlyList<string> Skipped, bool NeedsFramework, bool LeavesProperties, string? Framework)
++{
++    public static BesideTests Begin(IReadOnlyList<TestApp> apps, string results, string session, Action<string> tell, CancellationToken stop)
++    {
++        List<string> skipped = [];
++        List<Task<IReadOnlyList<FreshVerdict>>> judging = [];
++        var (needs, leaves) = (false, false);
++        string? framework = null;
++        foreach (var app in apps)
++        {
++            HashSet<string> tools;
++            try
++            {
++                tools = TestTools.In(app.Folder, app.Name).Tools;
++            }
++            catch (InvalidOperationException)
++            {
++                (needs, leaves) = (true, true);
++                continue;
++            }
++
++            framework ??= tools.Contains("MSTest.TestFramework.dll") ? "MSTest" : tools.Contains("nunit.framework.dll") ? "NUnit" : tools.Contains("xunit.v3.core.dll") ? "xunit" : tools.Contains("TUnit.Core.dll") ? "TUnit" : null;
++            var (products, _) = ProductAssemblies.Of(app, tools);
++            var plan = ClosedCode.Of(app.Folder, tools, app.Projects.Where(file => !tools.Contains(file)), products, loaded: []);
++            List<PlannedProperty> together = products.Count == 0 ? [] : [.. plan.Properties.Where(static p => p.Id is not null && p.Apart is null)];
++            needs |= plan.NeedsFramework || together.Count == 0;
++            leaves |= together.Count < plan.Properties.Count;
++            // 혼자 돌려야 하는 것의 원래 결과는 프레임워크가 돌린 것이 증거다. 틀린 코드에서의 답은 그것을 기다리지 않고 먼저 물어 둔다.
++            List<PlannedProperty> alone = products.Count == 0 ? [] : [.. plan.Properties.Where(static p => p.Id is not null && p.LeftOut is null && p.Apart is not null)];
++            if (together.Count + alone.Count == 0) continue;
++            skipped.AddRange(together.Select(static p => p.Id!));
++            // 실행마다 새 seed를 고르는 property가 원래 코드와 틀린 코드에서 같은 사례를 보게 한다.
++            var seeds = together.ToDictionary(static p => p.Id!, static _ => BitConverter.ToUInt64(RandomNumberGenerator.GetBytes(sizeof(ulong))), StringComparer.Ordinal);
++            var asked = new ClosedApp(app.Folder, app.Name, products, [.. together, .. alone], TimeSpan.FromSeconds(5)) { Seeds = seeds, Evidence = (results, session), Tell = tell };
++            judging.Add(Task.Run(() => FreshRuns.Judge(asked, Path.GetTempPath(), stop), stop));
++        }
++
++        return new(All(), skipped, needs, leaves, framework);
++
++        async Task<IReadOnlyDictionary<string, FreshVerdict>> All() => (await Task.WhenAll(judging)).SelectMany(static some => some).ToDictionary(static v => v.Id, StringComparer.Ordinal);
++    }
++
++    /// <summary>프레임워크에 이 property들을 빼고 돌리게 하는 인자. 명령줄의 길이를 넘지 않게 응답 파일로 준다. 뺄 줄 모르는 프레임워크면 null이다.</summary>
++    public string? Filter(string folder)
++    {
++        List<string> lines = Framework switch
++        {
++            "MSTest" or "NUnit" => ["--filter", string.Join('&', Skipped.Select(static id => "FullyQualifiedName!=" + id))],
++            "xunit" => [.. Skipped.SelectMany(static id => (string[])["--filter-not-method", id])],
++// TUnit의 거르기는 경로 전체를 뺄 수 없고 이름만 뺄 수 있다. 이름이 같은 보통 테스트까지 빠지므로 쓰지 않는다: 모두 돌린다.
++            _ => [],
++        };
++        if (lines.Count == 0 || Skipped.Count == 0) return null;
++        var file = Path.Combine(folder, string.Create(CultureInfo.InvariantCulture, $"skip-{Skipped.Count}.rsp"));
++        File.WriteAllLines(file, lines.Select(static line => line.StartsWith("--", StringComparison.Ordinal) ? line : "\"" + line + "\""));
++        return "@" + file;
++    }
++}
+diff --git a/src/collab/src/ClosedCode.Apart.cs b/src/collab/src/ClosedCode.Apart.cs
+new file mode 100644
+index 0000000..bb7445b
+--- /dev/null
++++ b/src/collab/src/ClosedCode.Apart.cs
+@@ -0,0 +1,153 @@
++using System.Reflection.Metadata;
++using System.Reflection.Metadata.Ecma335;
++
++namespace Proofmark.Cli;
++
++/// <summary>
++/// 이웃과 한 프로세스에서 차례로 돌려도 되는 property를 가린다: 바뀔 수 있는 정적 상태, 실행마다 달라지는 것, .NET이 프로세스마다 하나씩 들고 있는 상태에 닿지 않는 것. 모르면 닿는다고 본다.
++/// </summary>
++internal sealed partial class ClosedCode
++{
++    const string Frozen = "System.Collections.Immutable.ImmutableArray`1.AsMemory";
++
++    readonly Dictionary<Node, List<string>> stirredBy = [];
++
++    /// <summary>이 property를 혼자 돌려야 하는 까닭. 없으면 null이다.</summary>
++    string? ApartOf(Node[] roots, PropertyReach reach)
++    {
++        if (reach.HasFlag(PropertyReach.Shares) && Environment.GetEnvironmentVariable("SMALL_RELOAD") != "1") return "a static value that can change";
++        if (reach.HasFlag(PropertyReach.Varies) || reach.HasFlag(PropertyReach.Timed)) return "a value that differs from run to run";
++        HashSet<string> all = [.. Reached(roots, node => seen[node].Next).SelectMany(StirredBy)];
++        if (!all.Contains("System.Console.get_Out") && !all.Contains("System.Console.get_Error")) all.Remove("System.IO.TextWriter.set_NewLine");
++        if (!all.Contains(Frozen)) all.Remove("System.Runtime.InteropServices.MemoryMarshal.TryGetArray");
++        all.ExceptWith(["System.Console.get_Out", "System.Console.get_Error", Frozen]);
++        return all.Order(StringComparer.Ordinal).FirstOrDefault();
++    }
++
++    /// <summary>시제품의 셈: 라이브러리의 공개 메서드 하나하나를, 그것만 부르는 property처럼 본다. 닫혔고 시계와 스레드에 닿지 않는 것마다 혼자 돌려야 하는 까닭이다.</summary>
++    public static (int All, List<(string Name, bool Shares, bool Varies, string? Apart, string Static)> Fit) MembersOf(string folder, string name)
++    {
++        using var closed = new ClosedCode(folder, [], [], [name + ".dll"]);
++        List<(string, bool, bool, string?, string)> fit = [];
++        var all = 0;
++        if (closed.Load(name) is not { } code) return (0, fit);
++        foreach (var type in code.Reader.TypeDefinitions.Where(IsPublic))
++            foreach (var handle in code.Reader.GetTypeDefinition(type).GetMethods())
++            {
++                var method = code.Reader.GetMethodDefinition(handle);
++                if ((method.Attributes & System.Reflection.MethodAttributes.MemberAccessMask) != System.Reflection.MethodAttributes.Public || method.RelativeVirtualAddress == 0) continue;
++                all++;
++                Node[] roots = [new(code, handle), new(code, type)];
++                if (closed.Walk(roots[0]) is not null || closed.Walk(roots[1]) is not null) continue;
++                // 제품이 시계를 보아도 테스트는 보지 못하지만, 라이브러리의 메서드만 보고는 가릴 수 없으므로 시계에 닿는 것은 뺀다.
++                if (Reached(roots, node => closed.seen[node].Next).Any(node => closed.seen[node].Kinds.HasFlag(PropertyReach.Timed))) continue;
++                var reach = closed.KindsOf(roots);
++                fit.Add((SourceName(code.Reader, type) + "." + code.Reader.GetString(method.Name), reach.HasFlag(PropertyReach.Shares), reach.HasFlag(PropertyReach.Varies), closed.ApartOf(roots, reach), reach.HasFlag(PropertyReach.Shares) ? string.Join('|', closed.StaticsOf(roots) is var (kind, field) ? [kind.ToString(), field, closed.StartsOf(roots)] : Array.Empty<string>()) : ""));
++            }
++
++        return (all, fit);
++
++        bool IsPublic(TypeDefinitionHandle at)
++        {
++            for (; !at.IsNil; at = code.Reader.GetTypeDefinition(at).GetDeclaringType())
++                if ((code.Reader.GetTypeDefinition(at).Attributes & System.Reflection.TypeAttributes.VisibilityMask) is not (System.Reflection.TypeAttributes.Public or System.Reflection.TypeAttributes.NestedPublic)) return false;
++            return true;
++        }
++    }
++
++    List<string> StirredBy(Node node)
++    {
++        if (stirredBy.TryGetValue(node, out var before)) return before;
++        List<string> found = stirredBy[node] = [];
++        if (node.Handle.Kind != HandleKind.MethodDefinition) return found;
++        var reader = node.Code.Reader;
++        // GetHashCode를 정의하는 데 쓰는 해시는 드러나지 않는다(Closed.Varies와 같다).
++        var hashes = reader.StringComparer.Equals(reader.GetMethodDefinition((MethodDefinitionHandle)node.Handle).Name, "GetHashCode");
++        foreach (var (operation, token) in Tokens(node))
++        {
++            if (operation is not (0x28 or 0x6F or 0x73 or 0xFE06 or 0xFE07)) continue;
++            var handle = MetadataTokens.EntityHandle(token);
++            if (handle.Kind == HandleKind.MethodSpecification) handle = reader.GetMethodSpecification((MethodSpecificationHandle)handle).Method;
++            if (handle.Kind != HandleKind.MemberReference) continue;
++            var member = reader.GetMemberReference((MemberReferenceHandle)handle);
++            if (ParentOf(reader, member) is not { Kind: HandleKind.TypeReference } parent) continue;
++            var type = reader.GetTypeReference((TypeReferenceHandle)parent);
++            if (type.ResolutionScope.Kind != HandleKind.AssemblyReference) continue;
++            var (space, name, called) = (reader.GetString(type.Namespace), reader.GetString(type.Name), reader.GetString(member.Name));
++            if (IsSeeded(space, name, called, hashes) || IsStirring(space, name, called, () => IsMadeByCompiler(node))) found.Add($"{space}.{name}.{called}");
++        }
++
++        return found;
++    }
++
++    /// <summary>
++    /// 이 앱의 테스트 프로젝트에 테스트 프레임워크가 돌려야 하는 것이 있는가: <paramref name="called"/>에 없는 메서드에 .NET과 Proofmark의 것이 아닌 특성이 붙어 있다. 무엇인지 모르는 특성도 센다.
++    /// </summary>
++    bool NeedsFramework(IReadOnlySet<(string Assembly, int Token)> called) => own.Where(name => !products.Contains(name)).Select(Load).OfType<Code>().Any(code =>
++        code.Reader.CustomAttributes.Select(code.Reader.GetCustomAttribute).Where(static a => a.Parent.Kind == HandleKind.MethodDefinition).Any(a =>
++            !called.Contains((AssemblyName(code.Reader), MetadataTokens.GetToken(a.Parent)))
++            && EngineStubs.AttributeType(code.Reader, a) is var (space, _) && space != "Proofmark" && space != "System" && !space.StartsWith("System.", StringComparison.Ordinal)));
++
++    static bool IsStirring(string space, string name, string called, Func<bool> isMade) => (space, name) switch
++    {
++        ("System", "Console") => called is "SetOut" or "SetError" or "SetIn" or "get_Out" or "get_Error",
++        ("System.IO", "TextWriter") => called == "set_NewLine",
++        ("System.Globalization", "CultureInfo") => called is "set_DefaultThreadCurrentCulture" or "set_DefaultThreadCurrentUICulture" or "ClearCachedData",
++        ("System.Text.RegularExpressions", "Regex") => called == "set_CacheSize",
++        ("System.Buffers", "ArrayPool`1" or "MemoryPool`1") => called == "get_Shared",
++        ("System.Text", "Encoding") => called == "RegisterProvider",
++        ("System.Diagnostics", "Debug") => called.StartsWith("set_", StringComparison.Ordinal) || called is "SetProvider" or "Indent" or "Unindent",
++        ("System.Diagnostics.Contracts", "Contract") => called.EndsWith("_ContractFailed", StringComparison.Ordinal),
++        ("System.Runtime.ExceptionServices", "ExceptionHandling") => true,
++        // 문자열은 프로세스가 함께 쓴다. 그 속을 가리키는 것을 얻으면 바꿀 수 있다.
++        ("System", "String") => called is "Intern" or "IsInterned" or "GetPinnableReference",
++        ("System", "UriParser") => called == "Register",
++        ("System.Runtime.CompilerServices", "RuntimeHelpers") => called == "get_OffsetToStringData",
++        ("System.Runtime.InteropServices", "MemoryMarshal") => !IsView(called) && !isMade(),
++        ("System.Runtime.CompilerServices", "Unsafe") or ("System.Runtime.InteropServices", "ImmutableCollectionsMarshal") => !isMade(),
++        ("System.Collections.Immutable", "ImmutableArray`1") => called == "AsMemory",
++        _ => false,
++    };
++
++    /// <summary>
++    /// 상태도 없고 받은 것보다 더 하게 해 주지도 않는 것(.NET 11.0.1의 소스로 확인했다). 쓸 수 있는 메모리는 쓸 수 있는 것으로, 읽기 전용은 읽기 전용으로 달리 보여 주거나, 길이를 보고 읽고 쓴다. 나머지(AsMemory, GetReference, CreateSpan, CreateReadOnlySpan)는
++    /// 읽기 전용을 쓸 수 있게 하거나 길이를 보지 않으므로 그대로 둔다.
++    /// </summary>
++    static bool IsView(string called) => called is "AsBytes" or "Cast" or "AsRef" or "Read" or "TryRead" or "Write" or "TryWrite" or "ToEnumerable" or "TryGetString";
++
++    /// <summary>
++    /// 글의 해시에 따라 결과가 달라질 수 있는 것. 그 씨앗은 프로세스마다 하나라, 같은 프로세스에서 아무리 되풀이해도 같은 답이 나온다. 새 프로세스들에서 확인해야 우연을 안다.
++    /// 부를 때마다 새로 뽑는 난수(Random, Guid)는 켜 둔 프로세스에서 되풀이해도 드러난다.
++    /// </summary>
++    static bool IsSeeded(string space, string name, string called, bool hashes) => (space, name) switch
++    {
++        ("System", "HashCode") => !hashes,
++        ("System.Runtime.CompilerServices", "ConditionalWeakTable`2") => true,
++        _ when IsUnsettled(space, name) => true,
++        _ => called == "GetHashCode" && !hashes,
++    };
++
++    /// <summary>컴파일러가 컬렉션 식과 인라인 배열에 쓰는 도구인가.</summary>
++    static bool IsMadeByCompiler(Node node) => node.Code.Reader.GetString(node.Code.Reader.GetTypeDefinition(node.Code.Reader.GetMethodDefinition((MethodDefinitionHandle)node.Handle).GetDeclaringType()).Name).StartsWith("<PrivateImplementationDetails>", StringComparison.Ordinal);
++
++    /// <summary>
++    /// System.Collections 아래에서, 늘어서는 차례가 넣은 것과 견주는 것만으로 정해지는 형식. 시제품의 orders가 프로세스 100개에서 확인한 것만 적는다. 여기 없는 것은 모두 차례가 프로세스마다 다를 수 있다고 본다: 막는 이름을 적으면
++    /// 빠뜨린 것이 조용히 지나간다. 인터페이스와 열거자는 저를 만든 것이 차례를 정한다. .NET의 다른 네임스페이스가 해시 차례의 것을 돌려주지 않는지는 시제품의 seeds가 .NET의 IL에서 본다.
++    /// </summary>
++    static readonly Dictionary<string, string[]> Settled = new(StringComparer.Ordinal)
++    {
++        ["System.Collections"] = ["ArrayList", "BitArray", "CaseInsensitiveComparer", "CollectionBase", "Comparer", "DictionaryEntry", "Queue", "ReadOnlyCollectionBase", "SortedList", "Stack", "StructuralComparisons",
++            "ICollection", "IComparer", "IDictionary", "IDictionaryEnumerator", "IEnumerable", "IEnumerator", "IEqualityComparer", "IList", "IStructuralComparable", "IStructuralEquatable"],
++        ["System.Collections.Generic"] = ["CollectionExtensions", "Comparer`1", "Dictionary`2", "EqualityComparer`1", "HashSet`1", "KeyNotFoundException", "KeyValuePair", "KeyValuePair`2", "LinkedList`1", "LinkedListNode`1", "List`1", "OrderedDictionary`2", "PriorityQueue`2", "Queue`1",
++            "ReferenceEqualityComparer", "SortedDictionary`2", "SortedList`2", "SortedSet`1", "Stack`1", "IAlternateEqualityComparer`2", "IAsyncEnumerable`1", "IAsyncEnumerator`1", "ICollection`1", "IComparer`1", "IDictionary`2", "IEnumerable`1", "IEnumerator`1", "IEqualityComparer`1", "IList`1",
++            "IReadOnlyCollection`1", "IReadOnlyDictionary`2", "IReadOnlyList`1", "IReadOnlySet`1", "ISet`1"],
++        ["System.Collections.ObjectModel"] = ["Collection`1", "KeyedCollection`2", "ObservableCollection`1", "ReadOnlyCollection", "ReadOnlyCollection`1", "ReadOnlyDictionary`2", "ReadOnlyObservableCollection`1", "ReadOnlySet`1"],
++        ["System.Collections.Specialized"] = ["BitVector32", "ListDictionary", "NameObjectCollectionBase", "NameValueCollection", "OrderedDictionary", "StringCollection", "StringEnumerator", "INotifyCollectionChanged", "NotifyCollectionChangedAction", "NotifyCollectionChangedEventArgs", "NotifyCollectionChangedEventHandler", "IOrderedDictionary"],
++        ["System.Collections.Concurrent"] = ["ConcurrentQueue`1", "ConcurrentStack`1", "BlockingCollection`1", "IProducerConsumerCollection`1"],
++        ["System.Collections.Immutable"] = ["ImmutableArray", "ImmutableArray`1", "ImmutableList", "ImmutableList`1", "ImmutableQueue", "ImmutableQueue`1", "ImmutableStack", "ImmutableStack`1", "ImmutableSortedDictionary", "ImmutableSortedDictionary`2", "ImmutableSortedSet", "ImmutableSortedSet`1",
++            "IImmutableDictionary`2", "IImmutableList`1", "IImmutableQueue`1", "IImmutableSet`1", "IImmutableStack`1"],
++    };
++
++    /// <summary>System.Collections 아래의 것이고 차례를 확인하지 않은 형식인가.</summary>
++    static bool IsUnsettled(string space, string name) => (space == "System.Collections" || space.StartsWith("System.Collections.", StringComparison.Ordinal)) && !(Settled.TryGetValue(space, out var some) && some.Contains(name));
++}
+diff --git a/src/collab/src/ClosedCode.Statics.cs b/src/collab/src/ClosedCode.Statics.cs
+new file mode 100644
+index 0000000..1cd2cb6
+--- /dev/null
++++ b/src/collab/src/ClosedCode.Statics.cs
+@@ -0,0 +1,401 @@
++using System.Reflection;
++using System.Reflection.Emit;
++using System.Reflection.Metadata;
++using System.Reflection.Metadata.Ecma335;
++
++namespace Proofmark.Cli;
++
++/// <summary>
++/// 시제품의 셈: 바뀔 수 있다고 본 정적 필드가 정말 무엇인가. 읽은 어셈블리의 IL 전부에서 그 필드를 쓰는 자리와, 읽은 값이 어디로 가는지를 본다. 한 줄로 이어지는 명령만 따라가고, 모르면 모른다고 한다.
++/// </summary>
++internal sealed partial class ClosedCode
++{
++    /// <summary>차례가 곧 나쁜 정도다. property는 닿는 필드 가운데 가장 나쁜 것을 따른다.</summary>
++    internal enum StaticKind { Settled, Cache, Unknown, Changes }
++
++    sealed class Uses
++    {
++        public bool IsWrittenLater, IsAddressed, Escapes, IsFilled, IsChanged, IsTestedForNull;
++        public Node? Made;
++    }
++
++    static readonly Dictionary<int, OpCode> Codes2 = typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static).Select(static f => (OpCode)f.GetValue(null)!).ToDictionary(static o => o.Value & 0xFFFF);
++    static readonly HashSet<string> Looks = ["get_Item", "TryGetValue", "ContainsKey", "Contains", "get_Count", "get_Length", "IndexOf", "BinarySearch", "get_Keys", "get_Values", "ToArray", "CopyTo", "get_IsEmpty", "AsSpan", "op_Implicit", "SequenceEqual", "get_Comparer", "GetLength", "Equals", "GetValueOrDefault", "Any", "All", "First", "Select", "Where", "ToList", "Copy", "BlockCopy", "ConstrainedCopy", "Clone", "get_Rank", "GetLowerBound", "GetUpperBound"];
++    static readonly HashSet<string> Fills = ["Add", "TryAdd", "GetOrAdd", "AddOrUpdate", "set_Item", "GetValue", "get_Value", "get_IsValueCreated", "Rent", "Return", "TryTake", "Push", "TryPop", "Enqueue", "TryDequeue"];
++    Dictionary<(Code, int), Uses>? usesOf;
++
++    /// <summary>이 메서드들이 닿는, 바뀔 수 있다고 본 정적 필드의 가장 나쁜 종류와 그 필드의 이름.</summary>
++    (StaticKind Kind, string Field) StaticsOf(Node[] roots)
++    {
++        usesOf ??= ReadUses();
++        var (worst, named) = (StaticKind.Settled, "");
++        foreach (var node in Reached(roots, n => seen[n].Next).Where(static n => n.Handle.Kind == HandleKind.MethodDefinition))
++            if ((staticsIn.TryGetValue(node, out var known) ? known : staticsIn[node] = StaticsIn(node)) is { Field.Length: > 0 } one && (one.Kind > worst || named.Length == 0)) (worst, named) = one;
++        return (worst, named);
++    }
++
++    readonly Dictionary<Node, (StaticKind Kind, string Field)> staticsIn = [];
++
++    (StaticKind Kind, string Field) StaticsIn(Node node)
++    {
++        var (worst, named) = (StaticKind.Settled, "");
++        {
++            var reader = node.Code.Reader;
++            var method = reader.GetMethodDefinition((MethodDefinitionHandle)node.Handle);
++            foreach (var (operation, token) in Tokens(node))
++            {
++                if (operation is not (0x7E or 0x7F or 0x80) || !IsShared(node.Code, token)) continue;
++                if (reader.StringComparer.Equals(method.Name, ".cctor") && FieldAt(node.Code, token) is var (own, at) && own == node.Code && reader.GetFieldDefinition(at).GetDeclaringType() == method.GetDeclaringType()) continue;
++                var (kind, name) = FieldAt(node.Code, token) is var (code, field) ? (KindOf(code, field, []), NameOf(code.Reader, code.Reader.GetFieldDefinition(field).GetDeclaringType()) + "." + code.Reader.GetString(code.Reader.GetFieldDefinition(field).Name)) : (StaticKind.Unknown, "?");
++                if (kind > worst || named.Length == 0) (worst, named) = (kind, name);
++            }
++        }
++
++        return (worst, named);
++    }
++
++    readonly Dictionary<Node, bool> looksElsewhere = [];
++
++    /// <summary>정적 생성자를 다시 돌려 되돌릴 수 있는가: 못 하는 까닭(제네릭 형식, 스레드마다의 값, 모르는 것)과, 정적 생성자가 다른 형식의 바뀌는 값에 닿아 도는 때가 답을 바꿀 수 있는가.</summary>
++    string StartsOf(Node[] roots)
++    {
++        SortedSet<string> why = [with(StringComparer.Ordinal)];
++        foreach (var node in Reached(roots, n => seen[n].Next))
++        {
++            if (node.Handle.Kind == HandleKind.TypeDefinition)
++            {
++                if (StartOf(node) is { } start && (looksElsewhere.TryGetValue(node, out var known) ? known : looksElsewhere[node] = seen.ContainsKey(start) && Reached([start], n => seen[n].Next).Any(n => SharedOwners(n).Any(owner => owner is null || owner != node)))) why.Add("starts by another");
++                continue;
++            }
++
++            foreach (var owner in SharedOwners(node))
++            {
++                if (owner is not { } at) { why.Add("unknown"); continue; }
++                var type = at.Code.Reader.GetTypeDefinition((TypeDefinitionHandle)at.Handle);
++                if (type.GetGenericParameters().Count > 0) why.Add("generic");
++                if (type.GetFields().Any(f => at.Code.Reader.GetFieldDefinition(f).GetCustomAttributes().Any(a => IsThreadStatic(at.Code.Reader, at.Code.Reader.GetCustomAttribute(a))))) why.Add("thread-static");
++            }
++        }
++
++        return string.Join('+', why);
++    }
++
++    static bool IsThreadStatic(MetadataReader reader, CustomAttribute attribute) => attribute.Constructor.Kind == HandleKind.MemberReference && reader.GetMemberReference((MemberReferenceHandle)attribute.Constructor).Parent is { Kind: HandleKind.TypeReference } parent
++        && reader.StringComparer.Equals(reader.GetTypeReference((TypeReferenceHandle)parent).Name, "ThreadStaticAttribute");
++
++    static Node? StartOf(Node type) => type.Code.Reader.GetTypeDefinition((TypeDefinitionHandle)type.Handle).GetMethods().Where(m => type.Code.Reader.StringComparer.Equals(type.Code.Reader.GetMethodDefinition(m).Name, ".cctor")).Select(m => (Node?)new Node(type.Code, m)).FirstOrDefault();
++
++    /// <summary>이 메서드가 닿는, 바뀔 수 있는 정적 필드의 주인들. 제 형식의 정적 생성자가 채우는 것은 뺀다. 찾지 못한 것은 null이다.</summary>
++    Node?[] SharedOwners(Node node) => ownersIn.TryGetValue(node, out var known) ? known : ownersIn[node] = [.. OwnersIn(node).Distinct()];
++
++    readonly Dictionary<Node, Node?[]> ownersIn = [];
++
++    IEnumerable<Node?> OwnersIn(Node node)
++    {
++        if (node.Handle.Kind != HandleKind.MethodDefinition) yield break;
++        var method = node.Code.Reader.GetMethodDefinition((MethodDefinitionHandle)node.Handle);
++        var isStart = node.Code.Reader.StringComparer.Equals(method.Name, ".cctor");
++        foreach (var (operation, token) in Tokens(node))
++        {
++            if (operation is not (0x7E or 0x7F or 0x80) || !IsShared(node.Code, token)) continue;
++            Node? owner = FieldAt(node.Code, token) is var (code, field) ? new Node(code, code.Reader.GetFieldDefinition(field).GetDeclaringType()) : null;
++            if (!(isStart && owner == new Node(node.Code, method.GetDeclaringType()))) yield return owner;
++        }
++    }
++
++    (Code Code, FieldDefinitionHandle Field)? FieldAt(Code code, int token)
++    {
++        var handle = MetadataTokens.EntityHandle(token);
++        if (handle.Kind == HandleKind.FieldDefinition) return (code, (FieldDefinitionHandle)handle);
++        if (handle.Kind != HandleKind.MemberReference) return null;
++        var member = code.Reader.GetMemberReference((MemberReferenceHandle)handle);
++        if (member.GetKind() != MemberReferenceKind.Field || ParentOf(code.Reader, member) is not { } parent || Find(code.Reader, parent) is not var (reader, type)) return null;
++        var name = code.Reader.GetString(member.Name);
++        foreach (var field in reader.GetTypeDefinition(type).GetFields())
++            if (reader.StringComparer.Equals(reader.GetFieldDefinition(field).Name, name)) return (Codes.First(c => c.Reader == reader), field);
++        return null;
++    }
++
++    readonly Dictionary<(Code, int), StaticKind> kindOfField = [];
++
++    StaticKind KindOf(Code code, FieldDefinitionHandle handle, HashSet<(Code, int)> open)
++    {
++        var key = (code, MetadataTokens.GetToken(handle));
++        if (kindOfField.TryGetValue(key, out var known)) return known;
++        // 모든 답은 본 것 가운데 가장 나쁜 것이다. 한 셈 안에서 이미 본 것은 거기서 세었으므로 다시 보지 않고, 뿌리의 답만 적어 둔다.
++        var isRoot = open.Count == 0;
++        if (!open.Add(key)) return StaticKind.Settled;
++        var field = code.Reader.GetFieldDefinition(handle);
++        var uses = usesOf!.GetValueOrDefault(key) ?? new();
++        var outside = (field.Attributes & FieldAttributes.InitOnly) == 0 && (uses.IsWrittenLater || uses.IsAddressed || (field.Attributes & FieldAttributes.FieldAccessMask) == FieldAttributes.Public && IsSeen(code.Reader, field.GetDeclaringType()));
++        // 늦게 쓰지만 비었는지 먼저 묻는 것은 처음 부를 때 채우는 캐시로 본다.
++        var kind = outside ? uses.IsTestedForNull && !uses.IsAddressed ? StaticKind.Cache : StaticKind.Changes : HeldBy(code, field, uses, open);
++        return isRoot ? kindOfField[key] = kind : kind;
++    }
++
++    static bool IsSeen(MetadataReader reader, TypeDefinitionHandle at)
++    {
++        for (; !at.IsNil; at = reader.GetTypeDefinition(at).GetDeclaringType())
++            if ((reader.GetTypeDefinition(at).Attributes & TypeAttributes.VisibilityMask) is not (TypeAttributes.Public or TypeAttributes.NestedPublic)) return false;
++        return true;
++    }
++
++    /// <summary>필드는 다시 쓰이지 않는다. 담긴 물건은?</summary>
++    StaticKind HeldBy(Code code, FieldDefinition field, Uses uses, HashSet<(Code, int)> open)
++    {
++        var blob = code.Reader.GetBlobBytes(field.Signature);
++        var at = 1;
++        while (blob[at] is 0x1F or 0x20) { at++; StubBody.Number(blob, ref at); }
++        if (blob[at] is >= 0x02 and <= 0x0E or 0x18 or 0x19) return StaticKind.Settled;
++        // 만든 자리가 바로 보이면 그 형식이다. 아니면 적힌 형식과 그것을 물려받은 모든 형식이다.
++        if (uses.Made is { } made) return OfType(made.Code, (TypeDefinitionHandle)made.Handle, open, isExact: true);
++        if (blob[at] is 0x11 or 0x12 or 0x15)
++        {
++            var isGeneric = blob[at] == 0x15;
++            var value = blob[at + (isGeneric ? 1 : 0)] == 0x11;
++            at += isGeneric ? 2 : 1;
++            var coded = StubBody.Number(blob, ref at);
++            EntityHandle type = (coded & 3) switch { 0 => MetadataTokens.TypeDefinitionHandle(coded >> 2), 1 => MetadataTokens.TypeReferenceHandle(coded >> 2), _ => MetadataTokens.TypeSpecificationHandle(coded >> 2) };
++            if (Find(code.Reader, type) is var (reader, own)) return OfType(Codes.First(c => c.Reader == reader), own, open, value);
++            if (type.Kind == HandleKind.TypeReference && code.Reader.GetTypeReference((TypeReferenceHandle)type) is var named)
++            {
++                var name = code.Reader.GetString(named.Name);
++                if (name is "Lazy`1" or "ConcurrentDictionary`2" or "ConditionalWeakTable`2" or "ThreadLocal`1" or "ArrayPool`1" or "ConcurrentBag`1" or "ConcurrentQueue`1" or "ConcurrentStack`1") return StaticKind.Cache;
++                if (name is "Object" or "Encoding" or "UTF8Encoding" or "CultureInfo" or "CompareInfo" or "IFormatProvider" or "NumberFormatInfo" or "MethodInfo" or "ConstructorInfo" or "FieldInfo" or "PropertyInfo" or "Assembly" or "Func*" or "Comparison`1" or "IEqualityComparer`1" or "IComparer`1" or "EqualityComparer`1" or "Comparer`1" || name.StartsWith("Func`", StringComparison.Ordinal) || name.StartsWith("Action", StringComparison.Ordinal))
++                    return name is "Object" or "IFormatProvider" ? StaticKind.Unknown : StaticKind.Settled;
++            }
++        }
++
++        // 배열과 컬렉션: 읽은 자리마다 보기만 하면 바뀌지 않는다. 담긴 것이 물건이면 그 물건도 그래야 하는데, 꺼낸 것이 어디로 가는지는 보지 않으므로 담긴 형식을 본다.
++        if (uses.IsChanged || uses.IsAddressed) return StaticKind.Changes;
++        if (uses.IsFilled) return StaticKind.Cache;
++        return uses.Escapes ? StaticKind.Unknown : ElementsOf(code, blob, open);
++    }
++
++    StaticKind ElementsOf(Code code, byte[] blob, HashSet<(Code, int)> open)
++    {
++        var worst = StaticKind.Settled;
++        try
++        {
++            foreach (var type in Types(code.Reader, blob, Blob.Field))
++            {
++                if (type.Kind == HandleKind.TypeSpecification) return StaticKind.Unknown;
++                if (Find(code.Reader, type) is var (reader, own)) worst = Max(worst, OfType(Codes.First(c => c.Reader == reader), own, open, isExact: false));
++                else if (type.Kind == HandleKind.TypeReference && code.Reader.GetString(code.Reader.GetTypeReference((TypeReferenceHandle)type).Name) is not ("Dictionary`2" or "HashSet`1" or "List`1" or "SortedList`2" or "SortedDictionary`2" or "ReadOnlyCollection`1" or "IReadOnlyList`1" or "IReadOnlyDictionary`2" or "IList`1" or "IDictionary`2" or "IEnumerable`1" or "ICollection`1"
++                    or "KeyValuePair`2" or "Type" or "Guid" or "DateTime" or "TimeSpan" or "Decimal" or "Regex" or "BigInteger" or "Version" or "Uri" or "Char" or "DateTimeOffset" or "Nullable`1" or "ValueTuple`2" or "ValueTuple`3" or "Tuple`2" or "MethodInfo" or "DayOfWeek" or "BitArray" or "UnicodeCategory")) worst = Max(worst, StaticKind.Unknown);
++            }
++        }
++        catch (Exception error) when (error is BadImageFormatException or IndexOutOfRangeException or InvalidOperationException)
++        {
++            return StaticKind.Unknown;
++        }
++
++        return worst;
++    }
++
++    static StaticKind Max(StaticKind one, StaticKind other) => one > other ? one : other;
++
++    Dictionary<(MetadataReader, TypeDefinitionHandle), List<(Code, TypeDefinitionHandle)>>? under;
++
++    StaticKind OfType(Code code, TypeDefinitionHandle type, HashSet<(Code, int)> open, bool isExact)
++    {
++        var worst = StaticKind.Settled;
++        if (!open.Add((code, MetadataTokens.GetToken(type) | (isExact ? 1 << 30 : 0)))) return worst;
++        for (var (at, from) = (type, code); ;)
++        {
++            var definition = from.Reader.GetTypeDefinition(at);
++            foreach (var field in definition.GetFields())
++                if ((from.Reader.GetFieldDefinition(field).Attributes & (FieldAttributes.Static | FieldAttributes.SpecialName)) == 0) worst = Max(worst, KindOf(from, field, open));
++            if (worst == StaticKind.Changes || definition.BaseType.IsNil) break;
++            if (Find(from.Reader, definition.BaseType) is not var (reader, above))
++            {
++                var named = definition.BaseType.Kind == HandleKind.TypeReference ? from.Reader.GetString(from.Reader.GetTypeReference((TypeReferenceHandle)definition.BaseType).Name) : "";
++                if (named is not ("Object" or "ValueType" or "Enum" or "MulticastDelegate" or "Attribute" or "EqualityComparer`1" or "Comparer`1")) worst = Max(worst, StaticKind.Unknown);
++                break;
++            }
++
++            (at, from) = (above, Codes.First(c => c.Reader == reader));
++        }
++
++        if (isExact || worst == StaticKind.Changes) return worst;
++        if (under is null)
++        {
++            under = [];
++            foreach (var other in Codes)
++                foreach (var handle in other.Reader.TypeDefinitions)
++                {
++                    var one = other.Reader.GetTypeDefinition(handle);
++                    foreach (var above in one.GetInterfaceImplementations().Select(i => other.Reader.GetInterfaceImplementation(i).Interface).Prepend(one.BaseType))
++                        if (!above.IsNil && Named(other.Reader, above) is { IsNil: false } named && Find(other.Reader, named) is { } found) (under.TryGetValue(found, out var list) ? list : under[found] = []).Add((other, handle));
++                }
++        }
++
++        foreach (var (other, handle) in under.GetValueOrDefault((code.Reader, type)) ?? []) worst = Max(worst, OfType(other, handle, open, isExact: false));
++        // 바깥에서 물려받을 수 있는 인터페이스나 추상 형식의 물건은 여기 없는 형식일 수 있다. 라이브러리가 스스로 담은 것이므로 여기 있는 형식으로 본다.
++        return worst;
++    }
++
++    /// <summary>모든 메서드에서 필드마다 쓰는 자리를 모은다. 인스턴스 필드도 본다.</summary>
++    Dictionary<(Code, int), Uses> ReadUses()
++    {
++        Dictionary<(Code, int), Uses> all = [];
++        foreach (var code in Codes.ToArray())
++            foreach (var handle in code.Reader.MethodDefinitions)
++            {
++                var method = code.Reader.GetMethodDefinition(handle);
++                if (method.RelativeVirtualAddress == 0) continue;
++                try
++                {
++                    Read(code, method, code.Pe.GetMethodBody(method.RelativeVirtualAddress).GetILBytes()!);
++                }
++                catch (Exception error) when (error is BadImageFormatException or KeyNotFoundException)
++                {
++                }
++            }
++
++        return all;
++
++        Uses Of(Code code, FieldDefinitionHandle field) => all.TryGetValue((code, MetadataTokens.GetToken(field)), out var uses) ? uses : all[(code, MetadataTokens.GetToken(field))] = new();
++
++        void Read(Code code, MethodDefinition method, byte[] il)
++        {
++            var reader = code.Reader;
++            var name = reader.GetString(method.Name);
++            // 스택의 자리마다 어느 필드에서 온 값인가. 갈라지는 곳에서는 스택에 남은 것을 모두 놓친 것으로 본다.
++            List<Uses?> stack = [];
++            HashSet<int> labels = [];
++            for (var at = 0; at < il.Length;)
++            {
++                var operation = il[at++] is 0xFE ? 0xFE00 | il[at++] : il[at - 1];
++                var size = SizeOf(il, at, operation);
++                if (operation is >= 0x2B and <= 0x37 or 0xDE) labels.Add(at + 1 + (sbyte)il[at]);
++                else if (operation is >= 0x38 and <= 0x44 or 0xDD) labels.Add(at + 4 + BitConverter.ToInt32(il, at));
++                else if (operation == 0x45) for (var i = 1; i <= BitConverter.ToInt32(il, at); i++) labels.Add(at + size + BitConverter.ToInt32(il, at + 4 * i));
++                at += size;
++            }
++
++            Node? made = null;
++            for (var at = 0; at < il.Length;)
++            {
++                if (labels.Contains(at)) Lose();
++                var operation = il[at++] is 0xFE ? 0xFE00 | il[at++] : il[at - 1];
++                var size = SizeOf(il, at, operation);
++                var token = IsToken(operation) ? BitConverter.ToInt32(il, at) : 0;
++                at += size;
++                switch (operation)
++                {
++                    case 0x25: // dup
++                        stack.Add(stack.Count > 0 ? stack[^1] : null);
++                        continue;
++                    case 0x7E or 0x7F or 0x7B or 0x7C: // ldsfld, ldsflda, ldfld, ldflda
++                        if (operation is 0x7B or 0x7C) Pop();
++                        var loaded = FieldAt(code, token) is var (own, field) ? Of(own, field) : null;
++                        if (operation is 0x7F or 0x7C)
++                        {
++                            if (at < il.Length && !IsRead(code, il, at)) loaded?.IsAddressed = true;
++                            stack.Add(null);
++                        }
++                        else stack.Add(loaded);
++                        made = null;
++                        continue;
++                    case 0x80 or 0x7D: // stsfld, stfld
++                        Pop()?.Escapes = true;
++                        if (operation == 0x7D) Pop();
++                        if (FieldAt(code, token) is var (to, into))
++                        {
++                            var written = Of(to, into);
++                            var isOwn = to == code && reader.GetFieldDefinition(into).GetDeclaringType() == method.GetDeclaringType() && name == (operation == 0x80 ? ".cctor" : ".ctor");
++                            if (!isOwn) written.IsWrittenLater = true;
++                            else if (made is { } type) written.Made = type;
++                        }
++
++                        made = null;
++                        continue;
++                    case 0x73: // newobj
++                        Call(token, isNew: true);
++                        var ctor = MetadataTokens.EntityHandle(token);
++                        made = ctor.Kind == HandleKind.MethodDefinition ? new Node(code, reader.GetMethodDefinition((MethodDefinitionHandle)ctor).GetDeclaringType()) : null;
++                        continue;
++                    case 0x28 or 0x6F: // call, callvirt
++                        Call(token, isNew: false);
++                        made = null;
++                        continue;
++                    case 0x29:
++                        Lose();
++                        continue;
++                }
++
++                made = null;
++                var code2 = Codes2[operation < 0x100 ? operation : operation & 0xFFFF];
++                var pops = Count(code2.StackBehaviourPop);
++                if (code2.FlowControl is FlowControl.Branch or FlowControl.Cond_Branch or FlowControl.Return or FlowControl.Throw)
++                {
++                    // 비었는지 묻는 갈래
++                    if (operation is 0x2C or 0x2D or 0x39 or 0x3A && stack.Count > 0 && stack[^1] is { } asked) { asked.IsTestedForNull = true; Pop(); }
++                    Lose();
++                    continue;
++                }
++
++                // 배열에서 꺼내기(ldelem), 길이(ldlen), 값으로 넣기(stelem), 주소 얻기(ldelema)
++                var isLoad = operation is >= 0x90 and <= 0x9A or 0xA3 or 0x8E;
++                var isStore = operation is >= 0x9B and <= 0xA2 or 0xA4;
++                var isPlace = operation == 0x8F;
++                for (var i = 0; i < pops; i++)
++                {
++                    if (Pop() is not { } used) continue;
++                    var isArray = i == pops - 1;
++                    if (isLoad && isArray || operation == 0x26) continue;
++                    if (isStore && isArray || isPlace && !IsRead(code, il, at)) used.IsChanged = true;
++                    else if (!isPlace && operation is not (0x75 or 0xFE01 or 0xFE03)) used.Escapes = true;
++                }
++
++                for (var i = Pushes(code2.StackBehaviourPush); i > 0; i--) stack.Add(null);
++            }
++
++            void Lose()
++            {
++                foreach (var one in stack) one?.Escapes = true;
++                stack.Clear();
++            }
++
++            Uses? Pop()
++            {
++                if (stack.Count == 0) return null;
++                var last = stack[^1];
++                stack.RemoveAt(stack.Count - 1);
++                return last;
++            }
++
++            void Call(int token, bool isNew)
++            {
++                var handle = MetadataTokens.EntityHandle(token);
++                if (handle.Kind == HandleKind.MethodSpecification) handle = reader.GetMethodSpecification((MethodSpecificationHandle)handle).Method;
++                var (signature, called) = handle.Kind == HandleKind.MethodDefinition ? (reader.GetMethodDefinition((MethodDefinitionHandle)handle).Signature, reader.GetMethodDefinition((MethodDefinitionHandle)handle).Name) : (reader.GetMemberReference((MemberReferenceHandle)handle).Signature, reader.GetMemberReference((MemberReferenceHandle)handle).Name);
++                var blob = reader.GetBlobBytes(signature);
++                var place = 0;
++                var head = blob[place++];
++                if ((head & 0x10) != 0) StubBody.Number(blob, ref place);
++                var arguments = StubBody.Number(blob, ref place);
++                var returns = blob[place] != 0x01;
++                var word = reader.GetString(called);
++                // 우리가 보는 메서드에 넘긴 것은 그 안에서 바뀔 수 있다. .NET의 것만 이름으로 안다.
++                var isOurs = handle.Kind == HandleKind.MethodDefinition || ParentOf(reader, reader.GetMemberReference((MemberReferenceHandle)handle)) is { } parent && Find(reader, parent) is not null;
++                for (var i = arguments + ((head & 0x20) != 0 && !isNew ? 1 : 0); i > 0; i--)
++                {
++                    if (Pop() is not { } used) continue;
++                    if (isOurs && (i > 1 || (head & 0x20) == 0)) used.Escapes = true;
++                    else if (!isOurs && Fills.Contains(word)) used.IsFilled = true;
++                    else if (!isOurs && word is "Remove" or "Clear" or "Sort" or "Reverse" or "Insert" or "AddRange" or "Fill" or "SetValue" or "RemoveAt" or "UnionWith") used.IsChanged = true;
++                    else if (!isOurs && !Looks.Contains(word)) used.Escapes = true;
++                }
++
++                if (isNew || returns) stack.Add(null);
++            }
++        }
++
++        static int Count(StackBehaviour pop) => pop switch { StackBehaviour.Pop0 => 0, StackBehaviour.Pop1 or StackBehaviour.Popi or StackBehaviour.Popref => 1, StackBehaviour.Pop1_pop1 or StackBehaviour.Popi_pop1 or StackBehaviour.Popi_popi or StackBehaviour.Popi_popi8 or StackBehaviour.Popi_popr4 or StackBehaviour.Popi_popr8 or StackBehaviour.Popref_pop1 or StackBehaviour.Popref_popi => 2, StackBehaviour.Varpop => 0, _ => 3 };
++        static int Pushes(StackBehaviour push) => push switch { StackBehaviour.Push0 or StackBehaviour.Varpush => 0, StackBehaviour.Push1_push1 => 2, _ => 1 };
++        // 주소를 얻은 바로 다음에 읽기만 하는가: ldfld, ldobj, ldind, 읽기 전용이라고 적은 부름
++        static bool IsRead(Code code, byte[] il, int at) => il[at] is 0x7B or 0x71 or >= 0x46 and <= 0x50;
++    }
++}
+diff --git a/src/collab/src/ClosedCode.cs b/src/collab/src/ClosedCode.cs
+index 091aa05..8bbac8f 100644
+--- a/src/collab/src/ClosedCode.cs
++++ b/src/collab/src/ClosedCode.cs
+@@ -109,7 +109,8 @@ internal sealed partial class ClosedCode : IDisposable
+             }
+         }
+ 
+-        return new(properties);
++        var together = properties.Where(static p => p.Apart is null && p.Id is not null).Select(static p => (p.Assembly, p.Token)).ToHashSet();
++        return new(properties) { NeedsFramework = code.NeedsFramework(together) };
+     }
+ 
+     public void Dispose()
+@@ -171,7 +172,7 @@ internal sealed partial class ClosedCode : IDisposable
+             var mark = method.GetCustomAttributes().FirstOrDefault(a => EngineStubs.AttributeType(reader, reader.GetCustomAttribute(a)) == ("Proofmark", "PropositionAttribute"));
+             if (mark.IsNil) continue;
+             var (reach, leftOut) = ReachOf(code, handle);
+-            yield return new(IdOf(reader, method, mark), name, MetadataTokens.GetToken(handle), reach, CallsOf(new(code, handle))) { Build = build, LeftOut = leftOut };
++            yield return new(IdOf(reader, method, mark), name, MetadataTokens.GetToken(handle), reach, CallsOf(new(code, handle))) { Build = build, LeftOut = leftOut, Apart = leftOut is null ? ApartOf([new(code, handle), new(code, method.GetDeclaringType())], reach) : "" };
+         }
+     }
+ 
+diff --git a/src/collab/src/FreshHost.cs b/src/collab/src/FreshHost.cs
+index b87bfbf..2a4a3a3 100644
+--- a/src/collab/src/FreshHost.cs
++++ b/src/collab/src/FreshHost.cs
+@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
+ using System.Runtime.Loader;
+ using System.Runtime.Versioning;
+ using System.Text;
++using System.Text.Json;
+ using Microsoft.Win32.SafeHandles;
+ 
+ namespace Proofmark.Cli;
+@@ -21,6 +22,12 @@ internal static class FreshHost
+     /// <summary>진입점이 이 일을 알아보는 첫 인자. 사용자가 부르는 명령이 아니므로 사용법에 적지 않는다.</summary>
+     public const string Command = "call-one-property";
+ 
++    /// <summary>차례로 돌려도 되는 property 여럿을(<see cref="PlannedProperty.Apart"/>가 null) 이 프로세스 하나에서 차례로 부르는 첫 인자.</summary>
++    public const string ManyCommand = "call-properties";
++
++    /// <summary>여럿을 부를 때 property마다 맨 앞의 줄, 한도를 넘긴 것의 마지막 줄, 사용자에게 보일 실패의 글.</summary>
++    public const string Next = "next ", Slow = "slow", Said = "said ";
++
+     /// <summary>
+     /// 기록의 줄. 앱을 읽고 메서드를 찾았으면 부르기 직전에 Called를 적는다. 그 앞에서 실패했으면 그 까닭이 첫 줄이다. 메서드가 끝나면 두 줄을 적는다: 그동안 제품에 대해 본 것(원래 코드면 <see cref="Answers.Told"/>이고 스택의 끝에 닿은 일이 있었으면 뒤에 Bottom이 붙는다, 틀린 코드면 Ran이나 NotRan)과, 돌아왔는지 던졌는지다.
+     /// 끝나기 전에 멈춘 것이면 까닭 한 줄만 적는다: 메모리의 한도에 닿음, 스택의 끝에 닿음, 돌지 못하는 틀린 코드가 낸 예외의 형식, 떨어진 Debug.Assert, 다른 스레드가 잡지 않은 예외의 형식.
+@@ -67,7 +74,7 @@ internal static class FreshHost
+         if (seed.Length > 0) AppContext.SetData(ResultFormat.ExploredSeedKey, ulong.Parse(seed, CultureInfo.InvariantCulture));
+         LoadFrom(product, folder);
+         // 테스트 도구는 스레드 풀에서 부른다. 주 스레드는 스택의 크기가 달라, 깊은 재귀가 여기서만 넘칠 수 있다.
+-        var property = new Thread(() => Call(assembly, Guid.Parse(build), int.Parse(token, CultureInfo.InvariantCulture), isWrong));
++        var property = new Thread(() => Call(assembly, Guid.Parse(build), int.Parse(token, CultureInfo.InvariantCulture), isWrong, isLast: true, isTold: false));
+         property.Start();
+         if (DiesWithParent) property.Join();
+         else
+@@ -81,6 +88,98 @@ internal static class FreshHost
+         return 0;
+     }
+ 
++    /// <summary>
++    /// 인자: 기록 파일, 메모리의 한도, 앱의 출력 폴더, 고친 제품의 폴더, 답을 보는 메서드의 수(틀린 코드면 빈 글자), 부를 것의 목록(줄마다 어셈블리, 빌드, 토큰, seed), 하나의 한도(밀리초), 결과를 증거로 쓰는가.
++    /// 하나가 답을 내지 못하고 끝나면 프로세스가 끝난다. 띄운 쪽이 그것은 혼자, 나머지는 새 프로세스에서 다시 부른다.
++    /// </summary>
++    public static int RunMany(string[] args)
++    {
++        if (args is not [ManyCommand, var file, var memory, var folder, var changed, var places, var list, var limit, var evidence]) return ExitCodes.Usage;
++        product = changed;
++        var isWrong = places.Length == 0;
++        report = File.OpenHandle(file, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
++        LeaveNoTrace();
++        EndWhenFull(LimitMemory(long.Parse(memory, CultureInfo.InvariantCulture)));
++        SeeBottom(isWrong);
++        if (isWrong) EndWhenUnanswered();
++        if (evidence.Length > 0) TellDeployed(folder, evidence);
++        AppContext.SetData("APP_CONTEXT_BASE_DIRECTORY", folder + Path.DirectorySeparatorChar);
++        AppContext.SetSwitch(ResultFormat.NoShrinkingKey, evidence.Length == 0);
++        AppContext.SetSwitch(ResultFormat.PassOverKey, isWrong);
++        LoadFrom(product, folder);
++        long began = 0;
++        var most = long.Parse(limit, CultureInfo.InvariantCulture);
++        var property = new Thread(() =>
++        {
++            foreach (var line in File.ReadLines(list))
++            {
++                var parts = line.Split('\t');
++                if (reloads) reload = new Reload(product, folder);
++                if (parts[4].Length > 0) AppContext.SetData(ResultFormat.ExploredSeedKey, ulong.Parse(parts[4], CultureInfo.InvariantCulture));
++                WrongCode.HasRun = metBottom = false;
++                if (!isWrong) Answers.Begin(int.Parse(places, CultureInfo.InvariantCulture), product);
++                Volatile.Write(ref began, Environment.TickCount64);
++                Write(Bytes(Next + parts[0]));
++                Call(parts[1], Guid.Parse(parts[2]), int.Parse(parts[3], CultureInfo.InvariantCulture), isWrong, isLast: false, evidence.Length > 0);
++                if (reload is not null)
++                {
++                    lets.Add(new(reload));
++                    reload.Unload();
++                    reload = null;
++                }
++            }
++
++            if (Environment.GetEnvironmentVariable("SMALL_TOLD") is { Length: > 0 } told)
++            {
++                var alive = lets.Count(static one => one.IsAlive);
++                for (var i = 0; i < 10; i++) { GC.Collect(); GC.WaitForPendingFinalizers(); }
++                File.AppendAllText(Path.Combine(told, $"{Environment.ProcessId}.txt"), string.Create(CultureInfo.InvariantCulture, $"reload {reloads}; {lets.Count} contexts, {alive} not gone at the end, {lets.Count(static one => one.IsAlive)} after collecting; {(DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds:F0} ms; private {Process.GetCurrentProcess().PrivateMemorySize64 >> 20} MB\n"));
++            }
++
++            Exit(really: true);
++        });
++        var watch = new Thread(() =>
++        {
++            while (true)
++            {
++                Thread.Sleep(100);
++                if (Volatile.Read(ref began) is > 0 and var since && Environment.TickCount64 - since > most) End(Bytes(Slow));
++            }
++        }) { IsBackground = true };
++        property.Start();
++        watch.Start();
++        if (DiesWithParent) property.Join();
++        else
++        {
++            using var parent = Console.OpenStandardInput();
++            _ = parent.ReadByte();
++            Exit(really: true);
++        }
++
++        return 0;
++    }
++
++    /// <summary>
++    /// 엔진은 앱이 배포한 라이브러리를 .NET이 deps.json에서 정한 목록으로 안다. 이 프로세스는 앱의 deps.json으로 뜨지 않았으므로, 앱으로 떴을 때 .NET이 줄 값을 그 deps.json에서 정해 알린다. deps.json이 없거나 읽지 못하면 그대로 둔다: 엔진이 모른다고 적는다.
++    /// </summary>
++    static void TellDeployed(string folder, string app)
++    {
++        const string Files = "APP_CONTEXT_DEPS_FILES", Trusted = "TRUSTED_PLATFORM_ASSEMBLIES";
++        try
++        {
++            var deps = Path.Combine(folder, app + ".deps.json");
++            using var document = JsonDocument.Parse(File.ReadAllBytes(deps));
++            IEnumerable<string> own = document.RootElement.GetProperty("targets").EnumerateObject().SelectMany(static target => target.Value.EnumerateObject())
++                .SelectMany(static library => library.Value.TryGetProperty("runtime", out var assets) ? assets.EnumerateObject().Select(static a => Path.GetFileName(a.Name)) : []).Select(file => Path.Combine(folder, file)); // glossary-ignore: deps.json의 키
++            var framework = (AppContext.GetData(Trusted) as string ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries).Where(static path => !path.StartsWith(AppContext.BaseDirectory, StringComparison.OrdinalIgnoreCase));
++            AppContext.SetData(Trusted, string.Join(Path.PathSeparator, [.. framework, .. own.Distinct(StringComparer.OrdinalIgnoreCase)]));
++            AppContext.SetData(Files, string.Join(';', [deps, .. (AppContext.GetData(Files) as string ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries).Where(static path => !path.EndsWith(Path.DirectorySeparatorChar + "deps.json", StringComparison.Ordinal))]));
++        }
++        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or KeyNotFoundException or InvalidOperationException)
++        {
++        }
++    }
++
+     /// <summary>
+     /// 틀린 코드가 이 프로세스를 죽여도 사용자의 컴퓨터에 기록을 남기지 않는다. 여기서 볼 수 있는 죽음(Debug.Assert, 다른 스레드의 예외)은 까닭을 적고 조용히 끝낸다. 볼 수 없는 것(끝없는 재귀, FailFast)은 운영체제가 적지 않게 한다: Windows의 오류 보고, Linux의 코어 덤프.
+     /// .NET이 적는 것은 띄우는 쪽이 환경 변수로 끈다. 기본 청취자를 떼면 Debug.WriteLine이 Linux의 시스템 로그에 적는 것도 없어진다.
+@@ -161,7 +260,7 @@ internal static class FreshHost
+         return null;
+     };
+ 
+-    static void Call(string assembly, Guid build, int token, bool isWrong)
++    static void Call(string assembly, Guid build, int token, bool isWrong, bool isLast, bool isTold)
+     {
+         MethodBase method;
+         try
+@@ -175,7 +274,7 @@ internal static class FreshHost
+         }
+ 
+         Write(Bytes(Called));
+-        var last = Returned;
++        var (last, said) = (Returned, "");
+         try
+         {
+             Invoke(method);
+@@ -183,9 +282,13 @@ internal static class FreshHost
+         catch (Exception error)
+         {
+             last = Threw + error.GetType().FullName;
++            if (isTold) said = Said + Convert.ToBase64String(Encoding.UTF8.GetBytes(error.ToString()));
+         }
+ 
+-        End([.. Bytes(isWrong ? WrongCode.HasRun ? Ran : NotRan : Answers.Told() + (metBottom ? Bottom : "")), .. Bytes(last)]);
++        byte[] lines = [.. Bytes(isWrong ? WrongCode.HasRun ? Ran : NotRan : Answers.Told() + (metBottom ? Bottom : "")), .. Bytes(last), .. said.Length > 0 ? Bytes(said) : []];
++        if (isLast) End(lines);
++        else if (Volatile.Read(ref isOver) == 0) Write(lines);
++        else Thread.Sleep(Timeout.Infinite);
+     }
+ 
+     /// <summary>엔진을 먼저 읽는다. 읽지 못하는 엔진을 메서드가 부를 때 알면, property가 던진 것과 가릴 수 없다.</summary>
+@@ -193,7 +296,7 @@ internal static class FreshHost
+     static MethodBase Find(string assembly, Guid build, int token)
+     {
+         AssemblyLoadContext.Default.LoadFromAssemblyName(new() { Name = "Proofmark" });
+-        var module = AssemblyLoadContext.Default.LoadFromAssemblyName(new() { Name = assembly }).ManifestModule;
++        var module = (reload ?? AssemblyLoadContext.Default).LoadFromAssemblyName(new() { Name = assembly }).ManifestModule;
+         // 계획을 세운 뒤에 다시 빌드했으면 같은 토큰이 다른 메서드일 수 있다.
+         return module.ModuleVersionId == build ? module.ResolveMethod(token)! : throw new InvalidOperationException($"{assembly} was built again while it was being judged");
+     }
+@@ -213,6 +316,23 @@ internal static class FreshHost
+         }
+     }
+ 
++    static readonly bool reloads = Environment.GetEnvironmentVariable("SMALL_RELOAD") == "1";
++    static readonly List<WeakReference> lets = [];
++    static Reload? reload;
++
++    /// <summary>재기: 제품과 테스트를 property마다 새로 싣는 문맥. 엔진과 테스트 도구는 함께 쓴다.</summary>
++    sealed class Reload(string product, string folder) : AssemblyLoadContext(isCollectible: true)
++    {
++        [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = NotTrimmed)]
++        protected override Assembly? Load(AssemblyName name)
++        {
++            if (name.Name is null or "Proofmark" || name.Name.StartsWith("Microsoft.", StringComparison.Ordinal) || name.Name.StartsWith("MSTest", StringComparison.Ordinal) || name.Name.StartsWith("System", StringComparison.Ordinal)) return null;
++            foreach (var at in (string[])[product, folder])
++                if (Path.Combine(at, name.Name + ".dll") is var path && File.Exists(path)) return LoadFromAssemblyPath(path);
++            return null;
++        }
++    }
++
+     static byte[] Bytes(string line) => Encoding.UTF8.GetBytes(OneLine(line) + "\n");
+ 
+     /// <summary>앱과 .NET이 준 글을 한 줄로 만든다. 터미널을 바꿀 수 있는 제어 문자는 빈칸이 된다.</summary>
+diff --git a/src/collab/src/FreshProcesses.cs b/src/collab/src/FreshProcesses.cs
+index 8e5d665..abf224d 100644
+--- a/src/collab/src/FreshProcesses.cs
++++ b/src/collab/src/FreshProcesses.cs
+@@ -1,6 +1,7 @@
+ using System.ComponentModel;
+ using System.Diagnostics;
+ using System.Globalization;
++using System.Text;
+ using System.Text.Json;
+ 
+ namespace Proofmark.Cli;
+@@ -86,10 +87,78 @@ internal sealed class FreshProcesses(ClosedApp app, string folder, int width, lo
+         }
+     }
+ 
++    /// <summary>
++    /// property 여럿을 프로세스 하나에서 차례로 부른다. 차례대로 하나씩의 답이고, 답을 내지 못한 것(프로세스가 죽거나 <paramref name="limit"/>을 넘김)은 null이다: 그것은 혼자 다시 불러야 한다.
++    /// <paramref name="session"/>이 있으면 엔진이 그 결과 폴더와 세션에 증거를 남긴다. 실패한 것의 글은 <paramref name="tell"/>로 알린다.
++    /// </summary>
++    public async Task<Ending?[]> CallMany(IReadOnlyList<PlannedProperty> properties, ChangedProduct product, TimeSpan limit, (string Results, string Session)? session, Action<string>? tell)
++    {
++        var endings = new Ending?[properties.Count];
++        for (var from = 0; from < properties.Count;)
++        {
++            await free.WaitAsync(ending.Token).ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
++            try
++            {
++                var place = Directory.CreateDirectory(Path.Combine(folder, Interlocked.Increment(ref calls).ToString(CultureInfo.InvariantCulture))).FullName;
++                var (report, list, evidence) = (Path.Combine(place, "report"), Path.Combine(place, "list"), session?.Results ?? place);
++                await File.WriteAllLinesAsync(list, properties.Skip(from).Select((p, i) => string.Create(CultureInfo.InvariantCulture, $"{from + i}\t{p.Assembly}\t{p.Build}\t{p.Token}\t{(app.Seeds.TryGetValue(p.Id!, out var seed) ? seed.ToString(CultureInfo.InvariantCulture) : "")}")), ending.Token);
++                var start = StartOf(place, evidence, [FreshHost.ManyCommand, report, memory.ToString(CultureInfo.InvariantCulture), app.Folder, product.Folder, product.Watched?.ToString(CultureInfo.InvariantCulture) ?? "",
++                    list, ((long)limit.TotalMilliseconds).ToString(CultureInfo.InvariantCulture), session is null ? "" : app.App]);
++                if (session is { } own) start.Environment[ResultFormat.SessionVariable] = own.Session;
++                using (var process = Process.Start(start)!)
++                {
++                    var exit = process.WaitForExitAsync(CancellationToken.None);
++                    try
++                    {
++                        await exit.WaitAsync(ending.Token);
++                    }
++                    finally
++                    {
++                        if (!exit.IsCompleted) Kill(process);
++                        await exit;
++                    }
++                }
++
++                var results = ResultsIn(evidence);
++                var (lines, reached) = (File.Exists(report) ? await File.ReadAllLinesAsync(report, ending.Token) : [], from);
++                for (var at = 0; at < lines.Length;)
++                {
++                    var one = int.Parse(lines[at++].AsSpan(FreshHost.Next.Length), CultureInfo.InvariantCulture);
++                    var to = at;
++                    while (to < lines.Length && !lines[to].StartsWith(FreshHost.Next, StringComparison.Ordinal)) to++;
++                    reached = one + 1;
++                    if (lines[at..to] is [FreshHost.Called, var saw, var last, .. var said] && (last == FreshHost.Returned || last.StartsWith(FreshHost.Threw, StringComparison.Ordinal)))
++                    {
++                        endings[one] = ResultOf(results.GetValueOrDefault(properties[one].Id!) ?? [], last) with { Saw = saw };
++                        if (said is [var text] && tell is not null) tell($"failed {properties[one].Id}\n{Encoding.UTF8.GetString(Convert.FromBase64String(text[FreshHost.Said.Length..]))}\n");
++                    }
++
++                    at = to;
++                }
++
++                if (reached == from) throw new FreshRunException($"Proofmark cannot start {app.App} to call its properties: {await Complaint(start, limit)}");
++                from = reached;
++                FreshFolder.Delete(place);
++            }
++            catch
++            {
++                await ending.CancelAsync();
++                throw;
++            }
++            finally
++            {
++                free.Release();
++            }
++        }
++
++        return endings;
++    }
++
+     async Task<Ending> Call(PlannedProperty property, ChangedProduct product, Task<TimeSpan> limit, string place)
+     {
+         var report = Path.Combine(place, "report");
+-        var start = StartOf(property, product, place, report);
++        var start = StartOf(place, place, [FreshHost.Command, report, memory.ToString(CultureInfo.InvariantCulture), app.Folder, product.Folder, product.Watched?.ToString(CultureInfo.InvariantCulture) ?? (product.PassesBottom ? FreshHost.Bottom : ""),
++            property.Assembly, property.Build.ToString(), property.Token.ToString(CultureInfo.InvariantCulture), app.Seeds.TryGetValue(property.Id!, out var seed) ? seed.ToString(CultureInfo.InvariantCulture) : ""]);
+         bool isInTime;
+         TimeSpan took;
+         using (var process = Process.Start(start)!)
+@@ -116,7 +185,7 @@ internal sealed class FreshProcesses(ClosedApp app, string folder, int width, lo
+             [FreshHost.Called, var crashed] when crashed.StartsWith(FreshHost.Crashed, StringComparison.Ordinal) => new(Unrejected.Ended, $"left {crashed[FreshHost.Crashed.Length..]} unhandled on another thread, which ends the process", took),
+             [FreshHost.Called, FreshHost.Bottom] => new(Unrejected.Ended, $"reached the end of the stack ({nameof(InsufficientExecutionStackException)}), for example by an endless recursion", took, Saw: FreshHost.Bottom),
+             [FreshHost.Called, var broken] => ByException("failed with", broken[FreshHost.Broken.Length..]) with { Took = took },
+-            [FreshHost.Called, var saw, var last] => ResultOf(place, property.Id!, last) with { Took = took, Saw = saw },
++            [FreshHost.Called, var saw, var last] => ResultOf(ResultsIn(place).GetValueOrDefault(property.Id!) ?? [], last) with { Took = took, Saw = saw },
+             [FreshHost.Called] or [] when !isInTime => new(Unrejected.Stopped, "did not end in time", took),
+             [FreshHost.Called] => new(Unrejected.Ended, "ended the process, for example by an endless recursion", took),
+             [var reason, ..] => throw new FreshRunException($"Proofmark cannot call {property.Id} of {app.App} on its own: {reason}"),
+@@ -136,13 +205,12 @@ internal sealed class FreshProcesses(ClosedApp app, string folder, int width, lo
+         }
+     }
+ 
+-    ProcessStartInfo StartOf(PlannedProperty property, ChangedProduct product, string place, string report)
++    ProcessStartInfo StartOf(string place, string results, string[] arguments)
+     {
+         var start = new ProcessStartInfo(TestCommand.Dotnet(),
+         [
+             "exec", "--runtimeconfig", Path.Combine(app.Folder, app.App + ".runtimeconfig.json"), "--depsfile", dependencies.Value, Path.Combine(AppContext.BaseDirectory, "Proofmark.Cli.dll"),
+-            FreshHost.Command, report, memory.ToString(CultureInfo.InvariantCulture), app.Folder, product.Folder, product.Watched?.ToString(CultureInfo.InvariantCulture) ?? (product.PassesBottom ? FreshHost.Bottom : ""), property.Assembly, property.Build.ToString(), property.Token.ToString(CultureInfo.InvariantCulture),
+-            app.Seeds.TryGetValue(property.Id!, out var seed) ? seed.ToString(CultureInfo.InvariantCulture) : "",
++            .. arguments,
+         ])
+         {
+             WorkingDirectory = place,
+@@ -152,7 +220,7 @@ internal sealed class FreshProcesses(ClosedApp app, string folder, int width, lo
+             InheritedHandles = [],
+         };
+         foreach (var name in start.Environment.Keys.Where(static name => Dropped.Any(head => name.StartsWith(head, StringComparison.OrdinalIgnoreCase))).ToArray()) start.Environment.Remove(name);
+-        start.Environment[ResultFormat.Variable] = place;
++        start.Environment[ResultFormat.Variable] = results;
+         foreach (var name in Off) start.Environment[name] = "0";
+         if (FreshHost.DiesWithParent) start.KillOnParentExit = true;
+         else start.RedirectStandardInput = true;
+@@ -176,22 +244,19 @@ internal sealed class FreshProcesses(ClosedApp app, string folder, int width, lo
+     }
+ 
+     /// <summary>엔진이 이 property에 적은 결과와 메서드가 끝난 모양(<paramref name="last"/>)에서 답을 정한다. 결과 파일이 먼저다: 본문 밖에서 예외를 삼켜도 반증은 반증이다.</summary>
+-    static Ending ResultOf(string place, string id, string last)
++    static Ending ResultOf(List<(string Outcome, bool IsAssertion, bool IsOnce, string Exception)> results, string last)
+     {
+         var isChecked = false;
+-        foreach (var file in Directory.EnumerateFiles(place, "*" + ResultFormat.ResultSuffix))
++        foreach (var (outcome, isAssertion, isOnce, exception) in results)
+         {
+-            using var document = JsonDocument.Parse(File.ReadAllBytes(file));
+-            var result = document.RootElement;
+-            if (result.GetProperty("id").GetString() != id) continue;
+-            switch (result.GetProperty("outcome").GetString())
++            switch (outcome)
+             {
+-                case "failed" when result.TryGetProperty("assertion", out _):
++                case "failed" when isAssertion:
+                     return new(null, "failed an assertion", default);
+-                case "failed" when result.TryGetProperty("reproduced", out _):
++                case "failed" when isOnce:
+                     return new(Unrejected.NotByAssertion, "failed only once: the same values did not fail again", default);
+                 case "failed":
+-                    return ByException("failed with", FreshHost.OneLine(result.GetProperty("exception").GetString()!));
++                    return ByException("failed with", FreshHost.OneLine(exception));
+                 case "rejected":
+                     return new(Unrejected.NotByAssertion, "checked no case", default);
+                 case "passed":
+@@ -204,6 +269,22 @@ internal sealed class FreshProcesses(ClosedApp app, string folder, int width, lo
+         return isChecked ? new(Unrejected.Passed, "passed", default, IsChecked: true) : new(Unrejected.Passed, "returned without checking a case", default);
+     }
+ 
++    /// <summary>엔진이 폴더에 적은 결과를 property의 ID마다.</summary>
++    static Dictionary<string, List<(string Outcome, bool IsAssertion, bool IsOnce, string Exception)>> ResultsIn(string place)
++    {
++        Dictionary<string, List<(string, bool, bool, string)>> found = [with(StringComparer.Ordinal)];
++        foreach (var file in Directory.EnumerateFiles(place, "*" + ResultFormat.ResultSuffix))
++        {
++            using var document = JsonDocument.Parse(File.ReadAllBytes(file));
++            var result = document.RootElement;
++            var id = result.GetProperty("id").GetString()!;
++            (found.TryGetValue(id, out var some) ? some : found[id] = []).Add((result.GetProperty("outcome").GetString()!, result.TryGetProperty("assertion", out _), result.TryGetProperty("reproduced", out _),
++                result.TryGetProperty("exception", out var exception) ? exception.GetString() ?? "" : ""));
++        }
++
++        return found;
++    }
++
+     static Ending ByException(string how, string type) => type == typeof(OutOfMemoryException).FullName
+         ? new(Unrejected.OutOfMemory, OutOfMemory, default)
+         : new(Unrejected.NotByAssertion, $"{how} {type}, not by an assertion", default);
+diff --git a/src/collab/src/FreshRuns.cs b/src/collab/src/FreshRuns.cs
+index d02ff40..b5d3ecd 100644
+--- a/src/collab/src/FreshRuns.cs
++++ b/src/collab/src/FreshRuns.cs
+@@ -15,6 +15,15 @@ internal sealed record ClosedApp(string Folder, string App, IReadOnlyList<string
+ 
+     /// <summary>실행마다 새 seed를 고르는 property(Explore)마다, 첫 실행이 고른 seed. 그 사례로 다시 부른다(Q606). 코드에 seed를 적었거나 아무것도 적지 않은 property는 여기 없다: 다시 불러도 같은 사례가 나온다.</summary>
+     public IReadOnlyDictionary<string, ulong> Seeds { get; init; } = ReadOnlyDictionary<string, ulong>.Empty;
++
++    /// <summary>원래 코드의 실행이 이번 세션의 증거가 되면 그 결과 폴더와 세션. 그러면 테스트 프레임워크는 이 property들을 돌리지 않는다.</summary>
++    public (string Results, string Session)? Evidence { get; init; }
++
++    /// <summary>증거가 되는 실행에서 실패한 property의 글을 알리는 곳.</summary>
++    public Action<string>? Tell { get; init; }
++
++    /// <summary>시제품의 스위치: 참이면 지금까지처럼 모든 property를 하나씩 새 프로세스에서 부른다.</summary>
++    public bool OneByOne { get; init; }
+ }
+ 
+ /// <summary>property를 틀린 코드로 물어볼 수 없던 까닭. 이때는 stub마다의 결과가 없다.</summary>
+@@ -145,10 +154,32 @@ internal static class FreshRuns
+         var watched = AnswerWatch.Of(images, properties.Select(static p => p.Calls), definitions);
+         var original = new ChangedProduct(Write(folder, "original", watched.Assemblies), watched.Methods.Count);
+         var plain = new Lazy<ChangedProduct>(() => new(Write(folder, "plain", [.. watched.Assemblies.Zip(images, static (one, image) => one with { Image = image })]), 0));
+-        Task<Ending>[] originals = [.. properties.Select(p => OriginalOf(processes, p, original, plain, longest))];
++        PlannedProperty[] together = app.OneByOne ? [] : [.. properties.Where(static p => p.Apart is null)];
++        var places = together.Select(static (p, i) => (p, i)).ToDictionary(static x => x.p, static x => x.i);
++        // 증거는 빌드가 만든 그대로의 제품에서만 얻는다. 답을 보는 코드를 끼운 제품에서는 맞는 property가 떨어질 수 있다. 얼마나 오래 돌든 끊지 않는다: 테스트 프레임워크도 끊지 않는다.
++        var evidence = together.Length == 0 || app.Evidence is null ? null : processes.CallMany(together, new("", 0), TimeSpan.FromDays(1), app.Evidence, app.Tell);
++        var many = together.Length == 0 ? null : processes.CallMany(together, original, LimitFor(app.Took), null, null);
++        Task<Ending>[] originals = [.. properties.Select(FirstOf)];
+         List<(string Name, ChangedProduct Product)> stubs = await Task.Run(() => (app.WrongCode ?? EngineStubs.Of(images, definitions, tellsRun: true)).Select(stub => (stub.Name, new ChangedProduct(Write(folder, stub.Name, stub.Assemblies), null))).ToList(), CancellationToken.None);
+         if (stubs.Count == 0) return [.. properties.Select(static p => new FreshVerdict(p.Id!, Unasked.NoWrongCode, "the product has no method that can be made wrong", []))];
+-        return await Task.WhenAll(properties.Zip(originals, (property, original) => VerdictOf(processes, property, original, watched.Methods, stubs, app.WrongCode is null)));
++        Task<Ending?[]>[]? wrong = together.Length == 0 ? null : [.. stubs.Select(stub => processes.CallMany(together, stub.Product, LimitFor(TimeSpan.Zero), null, null))];
++        Func<PlannedProperty, int, Task<TimeSpan>, Task<Ending>> stubMany = (property, stub, limit) => OneOf(property, stubs[stub].Product, wrong?[stub], limit);
++        // 증거를 남기는 실행이 끝나야 세션을 봉인할 수 있다.
++        if (evidence is not null) await evidence;
++        return await Task.WhenAll(properties.Zip(originals, (property, original) => VerdictOf(processes, property, original, watched.Methods, stubs, app.WrongCode is null, stubMany)));
++
++        async Task<Ending> FirstOf(PlannedProperty property)
++        {
++            if (many is null || !places.TryGetValue(property, out var at)) return await OriginalOf(processes, property, original, plain, longest);
++            var seen = (await many)[at];
++            if (seen is { IsChecked: true }) return seen;
++            // 증거가 되는 실행이 이미 떨어졌으면 그것이 답이다. 아니면 혼자 다시 불러 가린다.
++            return evidence is not null && (await evidence)[at] is { IsChecked: false } failed ? failed : await OriginalOf(processes, property, original, plain, longest);
++        }
++
++        // 여럿이 함께 돈 것에 답이 있으면 그것이고, 없으면 혼자 부른 것이다.
++        async Task<Ending> OneOf(PlannedProperty property, ChangedProduct product, Task<Ending?[]>? batch, Task<TimeSpan> limit) =>
++            batch is not null && places.TryGetValue(property, out var at) && (await batch)[at] is { } answer ? answer : await processes.Call(property, product, limit);
+     }
+ 
+     /// <summary>
+@@ -166,10 +197,10 @@ internal static class FreshRuns
+     /// <summary>
+     /// 틀린 코드로 부른 것은 원래 코드의 것이 끝나기 전에도 돈다. 그 답이 나오면 한도를 정하고, 통과하지 않았으면 물을 것이 없으므로 끊는다.
+     /// </summary>
+-    static async Task<FreshVerdict> VerdictOf(FreshProcesses processes, PlannedProperty property, Task<Ending> running, IReadOnlyList<WatchedMethod> watched, IReadOnlyList<(string Name, ChangedProduct Product)> stubs, bool tellsRun)
++    static async Task<FreshVerdict> VerdictOf(FreshProcesses processes, PlannedProperty property, Task<Ending> running, IReadOnlyList<WatchedMethod> watched, IReadOnlyList<(string Name, ChangedProduct Product)> stubs, bool tellsRun, Func<PlannedProperty, int, Task<TimeSpan>, Task<Ending>> call)
+     {
+         var limit = Limit();
+-        var asked = Task.WhenAll(stubs.Select(stub => processes.Call(property, stub.Product, limit)));
++        var asked = Task.WhenAll(stubs.Select((_, stub) => call(property, stub, limit)));
+         // 함께 기다린다. 하나가 실패하면 나머지는 취소되고, 취소된 것부터 기다리면 실패한 까닭을 잃는다.
+         await Task.WhenAll(running, asked);
+         var original = await running;
+diff --git a/src/collab/src/JudgedBuilds.cs b/src/collab/src/JudgedBuilds.cs
+index c03e1f0..3ba229f 100644
+--- a/src/collab/src/JudgedBuilds.cs
++++ b/src/collab/src/JudgedBuilds.cs
+@@ -11,7 +11,7 @@ namespace Proofmark.Cli;
+ internal static class JudgedBuilds
+ {
+     /// <param name="took">첫 dotnet test가 걸린 시간(<see cref="ClosedApp.Took"/>).</param>
+-    public static IReadOnlyList<JudgedBuild> Of(IReadOnlyList<TestApp> apps, Evidence evidence, TimeSpan took, TextWriter stderr, CancellationToken stop)
++    public static IReadOnlyList<JudgedBuild> Of(IReadOnlyList<TestApp> apps, Evidence evidence, TimeSpan took, TextWriter stderr, IReadOnlyDictionary<string, FreshVerdict>? known, bool isOneByOne, CancellationToken stop)
+     {
+         var passed = evidence.Passed;
+         HashSet<(Guid Build, string Id)> found = [];
+@@ -25,7 +25,7 @@ internal static class JudgedBuilds
+             found.UnionWith(here);
+             try
+             {
+-                judged.AddRange(Of(app, here, evidence, took, stderr, stop));
++                judged.AddRange(Of(app, here, evidence, took, stderr, known, isOneByOne, stop));
+             }
+             catch (Exception error) when (error is FreshRunException or IOException or UnauthorizedAccessException)
+             {
+@@ -37,7 +37,7 @@ internal static class JudgedBuilds
+         return [.. judged, .. LeftOut(passed.Except(found), "is in an assembly that is not next to a test project of this run")];
+     }
+ 
+-    static List<JudgedBuild> Of(TestApp app, IReadOnlySet<(Guid Build, string Id)> passed, Evidence evidence, TimeSpan took, TextWriter stderr, CancellationToken stop)
++    static List<JudgedBuild> Of(TestApp app, IReadOnlySet<(Guid Build, string Id)> passed, Evidence evidence, TimeSpan took, TextWriter stderr, IReadOnlyDictionary<string, FreshVerdict>? known, bool isOneByOne, CancellationToken stop)
+     {
+         HashSet<string> tools;
+         try
+@@ -55,7 +55,7 @@ internal static class JudgedBuilds
+         List<PlannedProperty> chosen = [.. planned.Where(p => p.LeftOut is null)];
+         Dictionary<string, ulong> seeds = [with(StringComparer.Ordinal)];
+         foreach (var property in chosen) if (evidence.SeedIn(property.Build, property.Id!) is { } seed) seeds[property.Id!] = seed;
+-        var answers = (products.Count > 0 ? FreshRuns.Judge(new(app.Folder, app.Name, products, chosen, took) { Seeds = seeds }, Path.GetTempPath(), stop)
++        var answers = (products.Count > 0 ? [.. chosen.Where(IsKnown).Select(p => known![p.Id!]), .. FreshRuns.Judge(new(app.Folder, app.Name, products, [.. chosen.Where(p => !IsKnown(p))], took) { Seeds = seeds, OneByOne = isOneByOne }, Path.GetTempPath(), stop)]
+             : chosen.Select(p => new FreshVerdict(p.Id!, Unasked.NoWrongCode, others.Count > 0 ? string.Join("; ", others) : "the test project references no other project", []))).ToDictionary(v => v.Id, StringComparer.Ordinal);
+         if (products.Count > 0 && chosen.Count > 0) stderr.Write($"proofmark: {app.Name} ran on wrong code in {string.Join(", ", products)}.{(others.Count > 0 ? $" Left as they are: {string.Join("; ", others)}." : "")}\n");
+         return
+@@ -64,6 +64,9 @@ internal static class JudgedBuilds
+             // 메타데이터에서 ID나 본문을 읽지 못한 것.
+             .. LeftOut(passed.Except(planned.Select(p => (p.Build, p.Id!))), "could not be read from its assembly"),
+         ];
++
++        // 프레임워크가 고른 seed로 돈 것은 그 사례로 다시 물어야 한다.
++        bool IsKnown(PlannedProperty p) => known?.ContainsKey(p.Id!) == true && (p.Apart is null || !seeds.ContainsKey(p.Id!));
+     }
+ 
+     static IEnumerable<JudgedBuild> LeftOut(IEnumerable<(Guid Build, string Id)> properties, string why) =>
+diff --git a/src/collab/src/PlannedProperty.cs b/src/collab/src/PlannedProperty.cs
+index 605d535..e91feb7 100644
+--- a/src/collab/src/PlannedProperty.cs
++++ b/src/collab/src/PlannedProperty.cs
+@@ -26,7 +26,11 @@ internal enum PropertyReach
+ }
+ 
+ /// <summary>앱 하나의 계획.</summary>
+-internal sealed record PlannedApp(IReadOnlyList<PlannedProperty> Properties);
++internal sealed record PlannedApp(IReadOnlyList<PlannedProperty> Properties)
++{
++    /// <summary>한 프로세스에서 차례로 부를 수 있는 property 말고도 테스트 프레임워크가 돌릴 것이 있다: 보통 테스트, 준비 코드, 나머지 property.</summary>
++    public bool NeedsFramework { get; init; } = true;
++}
+ 
+ /// <summary>
+ /// property 하나: 있는 어셈블리, 메서드의 토큰, 닿을 수 있는 것, 본문이 곧장 부르는 제품 메서드(어셈블리마다 MethodDef의 행 번호). ID가 없으면 하나로 정할 수 없는 메서드(인자를 받거나 제네릭)다.
+@@ -41,4 +45,7 @@ internal sealed record PlannedProperty(string? Id, string Assembly, int Token, P
+     /// 사용자에게 보이는 글이고 동사로 시작한다. 갈래(닿는 것, 메서드만 부를 수 없는 모양, 시간, 차례)마다 처음 찾은 것을 하나씩 준다.
+     /// </summary>
+     public string? LeftOut { get; init; }
++
++    /// <summary>이웃과 한 프로세스에서 돌리지 않는 까닭. null이면 차례로 돌려도 된다. 틀린 코드로 돌리지 않는 것이면 비어 있다.</summary>
++    public string? Apart { get; init; } = "";
+ }
+diff --git a/src/collab/src/Program.cs b/src/collab/src/Program.cs
+index 884d30f..0acd0ff 100644
+--- a/src/collab/src/Program.cs
++++ b/src/collab/src/Program.cs
+@@ -29,6 +29,7 @@ public static class Program
+     public static int Main(string[] args)
+     {
+         if (args is [FreshHost.Command, ..]) return FreshHost.Run(args);
++        if (args is [FreshHost.ManyCommand, ..]) return FreshHost.RunMany(args);
+         using var stdout = Writer(Console.IsOutputRedirected, Console.OpenStandardOutput);
+         using var stderr = Writer(Console.IsErrorRedirected, Console.OpenStandardError);
+         stderr.AutoFlush = true;
+diff --git a/src/collab/src/TestCommand.cs b/src/collab/src/TestCommand.cs
+index 3715c92..1dd6fdd 100644
+--- a/src/collab/src/TestCommand.cs
++++ b/src/collab/src/TestCommand.cs
+@@ -37,8 +37,15 @@ internal static class TestCommand
+     /// <summary>.NET SDK의 스위치. 1이면 dotnet이 UTF-8 대신 콘솔의 코드 페이지로 쓴다.</summary>
+     const string DefaultEncodingVariable = "DOTNET_CLI_CONSOLE_USE_DEFAULT_ENCODING";
+ 
++    /// <summary>
++    /// 시제품의 모양. off: 켜기 전. each: dotnet test 뒤에 property마다 새 프로세스. after: dotnet test 뒤에, 함께 돌려도 되는 것은 한 프로세스에서. beside: 빌드만 하고 판정하며, 프레임워크가 돌릴 것이 있으면 나란히 돌린다.
++    /// </summary>
++    const string Shape = "after";
++
+     public static int Run(TestOptions options, TextWriter stdout, TextWriter stderr)
+     {
++        var shape = Environment.GetEnvironmentVariable("SMALL_SHAPE") ?? Shape;
++        options = options with { ByRejection = options.ByRejection || shape != "off" };
+         if (RefusedArguments.Refuse(options, stderr)) return ExitCodes.Usage;
+         var session = Guid.NewGuid().ToString("N");
+         var temporary = options.Results is null;
+@@ -49,7 +56,46 @@ internal static class TestCommand
+             stderr.Write($"proofmark: session {session}; results in {results}.\n");
+             using var build = options.Built ? null : new ThisBuild(session);
+             var started = Stopwatch.GetTimestamp();
+-            var testExit = DotnetTest(options, build, session, results, stderr);
++            BesideTests? beside = null;
++            Task<int>? plain = null;
++            int testExit;
++            // 뜻을 아는 인자만 있을 때다. 거르기, 커버리지, 결과 파일처럼 프레임워크에 하는 말이 있으면 dotnet test가 그대로 받는다.
++            if (shape == "beside" && build is not null && options.TestArgs is [] or ["--project", _])
++            {
++                testExit = Dotnet(options, build, session, results, stderr, ["build", .. options.TestArgs.Skip(1), .. build.Arguments]);
++                Mark("built");
++                if (testExit == 0)
++                {
++                    Directory.CreateDirectory(results);
++                    beside = BesideTests.Begin(build.Apps(), results, session, stderr.Write, CancellationToken.None);
++                    Mark("picked");
++                    if (beside.NeedsFramework)
++                    {
++                        // 보통 테스트만 남았으면 답이 그것을 기다리지 않는다. 그 실행은 이 세션의 증거가 아니다.
++                        var (own, place) = beside.LeavesProperties ? (session, results) : (Guid.NewGuid().ToString("N"), Path.Combine(build.Folder, "plain"));
++                        var filter = beside.Filter(build.Folder);
++                        plain = Task.Run(() => Dotnet(options, build, own, place, stderr, ["test", .. options.TestArgs, "--no-build", .. ExitCodeGuard.Arguments(), .. filter is null ? (string[])[] : ["--", filter]]));
++                        if (beside.LeavesProperties) testExit = plain.GetAwaiter().GetResult();
++                    }
++
++                    try
++                    {
++                        _ = beside.Known.GetAwaiter().GetResult();
++                    }
++                    catch (FreshRunException error)
++                    {
++                        stderr.Write($"proofmark: {error.Message}\n");
++                    }
++
++                    Mark("judged");
++                }
++            }
++            else
++            {
++                testExit = DotnetTest(options, build, session, results, stderr);
++                Mark("tested");
++            }
++
+             var took = Stopwatch.GetElapsedTime(started);
+             try
+             {
+@@ -66,12 +112,22 @@ internal static class TestCommand
+             var current = problems.Count == 0;
+             if (!current) stderr.Write("proofmark: this run cannot be tied to the current source, so no property is proven.\n");
+             var reportExit = Report.Run(new(results, project, options.Record, options.Retrofit, Gates: true, Session: session, Proves: current, Rejudged: false), options.ByRejection ? Ask : null, stdout, stderr);
++            Mark("answered");
++            if (plain is not null && !beside!.LeavesProperties)
++            {
++                stdout.Flush();
++                testExit = plain.GetAwaiter().GetResult();
++                Mark("plain tests ended");
++            }
++
+             if (testExit is 0 or ZeroTests || reportExit is not (ExitCodes.Passed or ExitCodes.Remaining)) return reportExit;
+             stderr.Write(string.Create(CultureInfo.InvariantCulture, $"proofmark: dotnet test exited with {testExit}, so this run failed. See its output above.\n"));
+             return ExitCodes.Failed;
+ 
+             // 지금의 소스에 잇지 못한 실행은 무엇을 거부해도 증명되지 않는다. 사용자의 코드를 다시 돌리지 않는다.
+-            IReadOnlyList<JudgedBuild> Ask(Evidence evidence) => current && build is not null ? JudgedBuilds.Of(build.Apps(), evidence, took, stderr, CancellationToken.None) : [];
++            IReadOnlyList<JudgedBuild> Ask(Evidence evidence) => current && build is not null ? JudgedBuilds.Of(build.Apps(), evidence, took, stderr, beside is { Known.IsCompletedSuccessfully: true } ? beside.Known.Result : null, shape == "each", CancellationToken.None) : [];
++
++            void Mark(string what) => stderr.Write(string.Create(CultureInfo.InvariantCulture, $"@@small {shape} {what} {(DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds:F0}\n"));
+         }
+         finally
+         {
+@@ -134,6 +190,15 @@ internal static class TestCommand
+     /// 사용자의 환경이 코드 페이지로 쓰라고 정해 두었어도 이 자식에게는 UTF-8로 쓰게 한다(#221).
+     /// </summary>
+     static int DotnetTest(TestOptions options, ThisBuild? build, string session, string results, TextWriter stderr)
++    {
++        // 더하는 인자는 사용자의 것 뒤에 두어 이긴다. 안쪽 -- 뒤는 테스트 앱의 것이므로 그 앞이다.
++        List<string> arguments = ["test", .. options.TestArgs];
++        var end = arguments.IndexOf("--");
++        arguments.InsertRange(end < 0 ? arguments.Count : end, [.. build?.Arguments ?? ["--no-build"], .. ExitCodeGuard.Arguments()]);
++        return Dotnet(options, build, session, results, stderr, arguments);
++    }
++
++    static int Dotnet(TestOptions options, ThisBuild? build, string session, string results, TextWriter stderr, IReadOnlyList<string> arguments)
+     {
+         var info = new ProcessStartInfo(Dotnet())
+         {
+@@ -143,10 +208,6 @@ internal static class TestCommand
+             StandardOutputEncoding = Encoding.UTF8,
+             StandardErrorEncoding = Encoding.UTF8,
+         };
+-        // 더하는 인자는 사용자의 것 뒤에 두어 이긴다. 안쪽 -- 뒤는 테스트 앱의 것이므로 그 앞이다.
+-        List<string> arguments = ["test", .. options.TestArgs];
+-        var end = arguments.IndexOf("--");
+-        arguments.InsertRange(end < 0 ? arguments.Count : end, [.. build?.Arguments ?? ["--no-build"], .. ExitCodeGuard.Arguments()]);
+         foreach (var argument in arguments) info.ArgumentList.Add(argument);
+         build?.Set(info.Environment);
+         ExitCodeGuard.Set(info.Environment);
+diff --git a/src/collab/src/ThisBuild.cs b/src/collab/src/ThisBuild.cs
+index feb1730..761cb8e 100644
+--- a/src/collab/src/ThisBuild.cs
++++ b/src/collab/src/ThisBuild.cs
+@@ -66,7 +66,9 @@ internal sealed class ThisBuild : IDisposable
+ 
+     static readonly StringComparer Paths = OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
+ 
+-    readonly string folder;
++    /// <summary>이번 호출만의 임시 폴더.</summary>
++    public string Folder { get; }
++
+     readonly string targets;
+     readonly ConcurrentDictionary<(string Path, string Algorithm), string?> checksums = [];
+     readonly Dictionary<string, PortableBuild> builds = [with(Paths)];
+@@ -78,16 +80,16 @@ internal sealed class ThisBuild : IDisposable
+     /// </summary>
+     public ThisBuild(string session)
+     {
+-        folder = Path.Combine(Path.GetTempPath(), "proofmark-build-" + session);
+-        targets = Path.Combine(folder, "Proofmark.ThisBuild.targets");
+-        Directory.CreateDirectory(folder);
++        Folder = Path.Combine(Path.GetTempPath(), "proofmark-build-" + session);
++        targets = Path.Combine(Folder, "Proofmark.ThisBuild.targets");
++        Directory.CreateDirectory(Folder);
+         File.WriteAllText(targets, Targets, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+         File.SetLastWriteTimeUtc(targets, new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+     }
+ 
+     /// <summary>dotnet test에 더할 인자. MSBuild가 값에서 다르게 읽는 글자는 이스케이프한다.</summary>
+     public IReadOnlyList<string> Arguments =>
+-        [$"-p:{FolderProperty}={folder.Replace("%", "%25", StringComparison.Ordinal).Replace(";", "%3B", StringComparison.Ordinal).Replace(",", "%2C", StringComparison.Ordinal)}"];
++        [$"-p:{FolderProperty}={Folder.Replace("%", "%25", StringComparison.Ordinal).Replace(";", "%3B", StringComparison.Ordinal).Replace(",", "%2C", StringComparison.Ordinal)}"];
+ 
+     public void Set(IDictionary<string, string?> environment) =>
+         environment[ImportVariable] = environment.TryGetValue(ImportVariable, out var others) && !string.IsNullOrWhiteSpace(others) ? others + ";" + targets : targets;
+@@ -96,7 +98,7 @@ internal sealed class ThisBuild : IDisposable
+     {
+         try
+         {
+-            Directory.Delete(folder, recursive: true);
++            Directory.Delete(Folder, recursive: true);
+         }
+         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+         {
+@@ -108,7 +110,7 @@ internal sealed class ThisBuild : IDisposable
+         IReadOnlySet<string> Local, IReadOnlyList<string> Sources);
+ 
+     /// <summary>빌드 기록 전부. dotnet test가 끝난 뒤에 부르므로 한 번만 읽는다.</summary>
+-    List<Built> Records() => records ??= [.. Directory.EnumerateFiles(folder, "*" + RecordSuffix).Order(StringComparer.Ordinal).Select(Read)];
++    List<Built> Records() => records ??= [.. Directory.EnumerateFiles(Folder, "*" + RecordSuffix).Order(StringComparer.Ordinal).Select(Read)];
+ 
+     /// <summary>
+     /// 이번에 만든 테스트 앱들. 사용자의 프로젝트는 프로젝트 참조를 건너서도 따라가 찾는다. 앱의 deps.json은 파일로 참조한 남의 DLL과, restore가 놓친 프로젝트(심볼릭 링크를 지나거나 중간 프로젝트가 참조를 숨길 때)를 똑같이 적으므로 그것으로 가리지 않는다.

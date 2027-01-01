@@ -17,48 +17,16 @@ env:
 
 jobs:
   whole:
-    # 재는 모양 그대로 한 번 끝까지. 여기서 틀린 판정이 나오면 뒤의 것은 돌지 않는다.
+    # 단계의 표, 정적 상태를 새로 얻는 방법마다의 답, 그 값.
     name: ${{ matrix.group }} (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        group: [whole]
+        # 시간을 재는 것은 mid-cost 하나뿐이다.
+        group: [small-parity, mid-answers, mid-rule, mid-cost]
         os: [windows-2025, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-    defaults:
-      run:
-        shell: bash
-        working-directory: src/engine/benchmarks/fast-fresh
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: .NET SDK (global.json)
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          global-json-file: global.json
-      - name: Unpack
-        run: |
-          (cd "$GITHUB_WORKSPACE" && git apply --whitespace=nowarn src/engine/benchmarks/fast-fresh/engine.patch)
-          $(command -v python3 || command -v python) pack.py unpack
-          case "${{ matrix.group }}" in lay-*) $(command -v python3 || command -v python) pack.py lay;; esac
-      - name: Build
-        run: bash trial.sh build ${{ matrix.group }}
-      - name: Run
-        run: bash trial.sh run ${{ matrix.group }}
-
-  once:
-    # 켜 두지 않는 판이 빌드하는 동안 미리 읽고 고르고 띄우면 얼마나 줄어드는가. main과 번갈아 잰다.
-    needs: whole
-    name: ${{ matrix.group }} (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      max-parallel: 4
-      matrix:
-        # 크기마다 나눠, 먼저 끝난 크기부터 읽는다.
-        group: [ahead-p100, ahead-p2000, ahead-p500, ahead-p1000]
-        os: [windows-2025, ubuntu-24.04]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 240
+    timeout-minutes: 120
     defaults:
       run:
         shell: bash

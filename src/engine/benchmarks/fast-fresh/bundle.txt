@@ -514,6 +514,7 @@ if what == 'scanned': sys.exit(subprocess.run(['dotnet', str(exe), 'scanned', st
 if what == 'folder': sys.exit(subprocess.run(['dotnet', str(exe), 'folder', *(str(out(a)) for a in apps)], stdin=subprocess.DEVNULL).returncode)
 if what == 'libraries':  # 진짜 라이브러리의 공개 메서드 하나하나를 property처럼 센다
     names = 'Newtonsoft.Json Humanizer NodaTime MathNet.Numerics CsvHelper YamlDotNet Markdig MoreLinq FluentValidation AutoMapper Semver UnitsNet Stateless Superpower Scriban C5 QuikGraph ICSharpCode.SharpZipLib BouncyCastle.Cryptography Google.Protobuf DiffPlex HtmlAgilityPack AngleSharp NuGet.Versioning Cronos Ardalis.GuardClauses OneOf LanguageExt.Core Jint'.split()
+    if 'SMALL' in os.environ: exe = pathlib.Path(os.environ['SMALL']).resolve()
     sys.exit(subprocess.run(['dotnet', str(exe), 'libraries', str(F / 'libraries/bin/Debug/net11.0'), *(apps or names)], stdin=subprocess.DEVNULL).returncode)
 if what == 'plain':  # 보통 테스트를 직접 부른 결과를 프레임워크가 부른 결과와 맞댄다
     ran = subprocess.run(['dotnet', str(exe), 'plain', str(hook), *map(one, apps)], stdin=subprocess.DEVNULL, capture_output=True); said = ran.stdout.decode('utf-8', 'replace') + ran.stderr.decode('utf-8', 'replace')
@@ -549,7 +550,7 @@ python cold.py run <앱>…                            환경 변수: TIMES, OTH
 import os, pathlib, shutil, subprocess, sys
 F = pathlib.Path(__file__).resolve().parent; A, OLD, TOOL = F / 'apps', F / 'old', F / 'tool'
 FRAMEWORKS = ('mstest', 'xunit', 'nunit', 'tunit')
-JUDGE = F / 'after/cold/judge246'; EARLY = F / 'out/early'
+JUDGE = F / 'after/cold' / os.environ.get('COLD_JUDGE', 'judge246'); EARLY = F / 'out/early'
 ENGINE = F / 'repo/src/engine' if (F / 'repo/src/engine').is_dir() else F.parents[1]
 def root(a, old=False): return (TOOL / ('old' if old else 'new') / a[5:]) if a.startswith('tool-') else (OLD if old else A) / a
 def project(a, old=False): return next((root(a, old) / ('' if a in FRAMEWORKS else 'app/tests/App.Tests' if a.startswith('tool-') else 'tests/Probe.Tests')).glob('*.csproj'))
@@ -570,13 +571,18 @@ def tools(names, engine, old):
         beside = at / name / 'proofmark'; beside.mkdir(exist_ok=True)
         for file in ('src/bin/Release/net11.0/Proofmark.dll', 'gen/bin/Release/netstandard2.0/Proofmark.Generators.dll', 'src/build/Proofmark.targets'): shutil.copy(engine / file, beside)
     return True
+if sys.argv[1] == 'small':  # 그쪽 엔진으로 빌드한 앱에서 작은 안과 하나씩의 답을 견준다
+    def there(a):
+        products = 'App' if a.startswith('tool-') else 'Shop' if a in FRAMEWORKS else ','.join(['Calc', *sorted(p.name for p in (A / a / 'src').iterdir() if p.name != 'Calc')])
+        return '|'.join([str(out(a, True)), 'App.Tests' if a.startswith('tool-') else 'Subject.' + a if a in FRAMEWORKS else 'Probe.Tests', products, a])
+    sys.exit(subprocess.run(['dotnet', str(JUDGE / 'bin/Debug/net11.0/Proofmark.Cli.Tests.dll'), *map(there, sys.argv[2:])], stdin=subprocess.DEVNULL).returncode)
 if sys.argv[1] == 'write': sys.exit(not tools([a[5:] for a in sys.argv[2:]], ENGINE, False))  # 재는 도구의 앱만 쓴다
 if sys.argv[1] == 'build':
     there, apps = pathlib.Path(sys.argv[2]).resolve(), sys.argv[3:]
     engine = f'-p:EngineAt={(there / "src/engine").as_posix()}/'
     good = all([build(there / 'src/engine/gen/Proofmark.Generators.csproj', '-c', 'Release'), build(there / 'src/engine/src/Proofmark.csproj', '-c', 'Release')])
-    shutil.copy(JUDGE / 'project.xml', JUDGE / 'judge246.csproj')
-    good &= build(JUDGE / 'judge246.csproj', f'-p:Judge246={there.as_posix()}', '-p:Optimize=true')
+    shutil.copy(JUDGE / 'project.xml', JUDGE / f'{JUDGE.name}.csproj')
+    good &= build(JUDGE / f'{JUDGE.name}.csproj', f'-p:Judge246={there.as_posix()}', '-p:Optimize=true')
     if of := [a[5:] for a in apps if a.startswith('tool-')]:
         good &= tools(of, ENGINE, False) and tools(of, there / 'src/engine', True)
         for a in apps:
@@ -1111,6 +1117,279 @@ for one in lost[:20]: print('@@TOLD lost', one)
 if wrong: print('@@TOLD WRONG', len(wrong), sorted(set(wrong))[:10]); sys.exit(1)
 if not rows: print('@@TOLD WRONG no answer was written down'); sys.exit(1)
 
+=====FILE small-apps.py
+"""python small-apps.py <재는 도구의 Apps.cs>  앱을 더한다: h200과 h500은 property와 보통 테스트가 반씩, s1·s5·s10은 property 500개 가운데 그만큼(%)이 바뀔 수 있는 정적 필드를 만진다."""
+import pathlib, sys
+f = pathlib.Path(sys.argv[1]); t = f.read_text(encoding='utf-8')
+def put(a, b):
+    global t
+    assert t.count(a) == 1, (t.count(a), a[:80]); t = t.replace(a, b)
+put('        ["mixed"] = Mixed,\n', '''        ["mixed"] = () => Mixed("mixed", 2, StallCount),
+        ["h200"] = () => Mixed("h200", 20, 25),
+        ["h500"] = () => Mixed("h500", 50, 63),
+        ["s1"] = () => Sharing("s1", 5),
+        ["s5"] = () => Sharing("s5", 25),
+        ["s10"] = () => Sharing("s10", 50),
+''')
+put('    static App Mixed()\n    {\n        const int Shops = 2;\n', '''    static App Sharing(string name, int sharing)
+    {
+        var app = Sized(name, 500);
+        var files = app.Files.ToDictionary(StringComparer.Ordinal);
+        files[$"{App.TestFolder}/Seen.cs"] = "namespace App.Tests;\\n\\ninternal static class Seen\\n{\\n    public static int Count;\\n}\\n";
+        const string Start = "Prop.Check(d =>\\n    {\\n";
+        for (var number = 0; number < sharing; number++)
+        {
+            var (file, text) = (TestFile(number), files[TestFile(number)]);
+            var at = text.IndexOf(Start, StringComparison.Ordinal);
+            if (at < 0) throw new InvalidOperationException("no property in " + file);
+            files[file] = text.Insert(at + Start.Length, "        Seen.Count++;\\n");
+        }
+
+        return new(name, files, app.Expected, app.Edits, app.TestEdits, [], ReadOnlyDictionary<string, string>.Empty);
+    }
+
+    static App Mixed(string name, int Shops, int stalls)
+    {
+''')
+put('for (var number = 0; number < StallCount; number++)', 'for (var number = 0; number < stalls; number++)')
+put('? edit : PlainEdit(round, "src', '? edit : PlainEdit(round, stalls, "src')
+put('Select(round => PlainEdit(round, App.TestFolder', 'Select(round => PlainEdit(round, stalls, App.TestFolder')
+put('static Edit PlainEdit(int round, string file', 'static Edit PlainEdit(int round, int stalls, string file')
+put('round * 7 % StallCount', 'round * 7 % stalls')
+put('return new("mixed", files', 'return new(name, files')
+f.write_text(t, encoding='utf-8', newline='\n')
+
+=====FILE parity.py
+"""지금 명령이 하던 것이 모양마다 남는지 본다. python parity.py <CLI의 DLL> <앱의 폴더(git 저장소 안)> <이름> [case,…]
+모양: off(켜기 전), after(dotnet test 뒤에 판정), beside(빌드만 하고 판정, 보통 테스트는 나란히). 같은 앱의 새 사본에서 경우마다 한 번씩 부른다."""
+import collections, json, os, pathlib, re, shutil, subprocess, sys
+CLI, FROM, NAME = pathlib.Path(sys.argv[1]).resolve(), pathlib.Path(sys.argv[2]).resolve(), sys.argv[3]
+AT = pathlib.Path(os.environ.get('RUNNER_TEMP', 'out')).resolve() / 'work' / 'parity' / NAME
+SUM = re.compile(r'(\w+) \* (\w+) \+ (\d+)|(\d+) \+ (\w+) \* (\w+)')
+def first(folder, pattern, skip=('bin', 'obj')):
+    for f in sorted(folder.rglob('*.cs')):
+        if not set(skip) & set(f.relative_to(folder).parts) and re.search(pattern, f.read_text(encoding='utf-8')): return f
+def change(f, pattern, to):
+    t = f.read_text(encoding='utf-8'); new, n = re.subn(pattern, to, t, count=1); assert n == 1, (f, pattern); f.write_text(new, encoding='utf-8', newline='\n')
+def plain_fails(app): change(first(app / 'tests', r'Assert\.AreEqual\(\d+, Stall'), r'Assert\.AreEqual\((\d+), Stall', r'Assert.AreEqual(9\1, Stall')
+def property_fails(app): change(first(app / 'src', SUM.pattern), SUM.pattern, '-7')
+def breaks(app): f = first(app / 'tests', 'Proposition'); f.write_text(f.read_text(encoding='utf-8') + '\nclass {', encoding='utf-8')
+CASES = {
+    'normal': (None, []), 'plain-fails': (plain_fails, []), 'property-fails': (property_fails, []), 'property-fails-record': (property_fails, ['--record']), 'build-fails': (breaks, []),
+    'filter': (None, ['--', '--', '--filter', 'FullyQualifiedName~Shop00']), 'release': (None, ['--', '-c', 'Release']), 'trx': (None, ['--', '--', '--report-trx']),
+}
+def files(folder): return [f for f in sorted(folder.rglob('*')) if f.is_file()] if folder.is_dir() else []
+wanted = sys.argv[4].split(',') if len(sys.argv) > 4 else list(CASES)
+for case in wanted:
+    edit, more = CASES[case]; seen = {}
+    if case == 'plain-fails' and not first(FROM / 'app/tests', r'Assert\.AreEqual\(\d+, Stall'): continue
+    for shape in ('off', 'after', 'beside'):
+        at = AT / case / shape; shutil.rmtree(at, ignore_errors=True); at.mkdir(parents=True)
+        for part in ('app', 'proofmark'): shutil.copytree(FROM / part, at / part, ignore=shutil.ignore_patterns('bin', 'obj'))
+        if edit: edit(at / 'app')
+        results = at / 'results'; tests = at / 'app/tests/App.Tests'
+        ran = subprocess.run(['dotnet', str(CLI), 'test', '--results', str(results), *more], cwd=tests, env={**os.environ, 'SMALL_SHAPE': shape, 'DOTNET_CLI_UI_LANGUAGE': 'en'}, capture_output=True, stdin=subprocess.DEVNULL)
+        out, err = ran.stdout.decode('utf-8', 'replace'), ran.stderr.decode('utf-8', 'replace')
+        try: report = json.loads(out)
+        except ValueError: report = None
+        def walk(x):
+            if isinstance(x, dict):
+                if isinstance(x.get('verdict'), str): yield x
+                for v in x.values(): yield from walk(v)
+            elif isinstance(x, list):
+                for v in x: yield from walk(v)
+        verdicts = list(walk(report)) if report is not None else []
+        kinds = collections.Counter(f.suffix if f.name.count('.') < 2 else '.' + f.name.split('.', 1)[1][-24:] for f in files(results))
+        failed = [v for v in verdicts if v['verdict'] == 'failed']
+        marks = [l[8:] for l in err.splitlines() if l.startswith('@@small')]
+        print(f"@@parity {NAME} | {case} | {shape} | exit {ran.returncode} | verdicts {dict(collections.Counter(v['verdict'] for v in verdicts))} | result files {sum(kinds.values())} | red files {len([f for f in files(tests) if '.proofmark' in f.parts])}"
+              f" | counterexample in the report {sum('counterexample' in v for v in failed)}, on the screen {len(re.findall('counterexample|Falsified|falsified', err))} | trx {len([f for f in files(at / 'app') if f.suffix == '.trx'])} | {'; '.join(marks)}")
+        print('   kinds of result files:', dict(kinds))
+        if ran.returncode not in (0, 1, 2) or report is None or os.environ.get('SAY') == 'all': print('   stderr:', '\n   | '.join(l[:300] for l in err.splitlines() if not l.startswith('@@small'))[-2500:])
+        for l in [l for l in err.splitlines() if re.search(r'total:|failed:|succeeded:|skipped:|합계|실패|error', l)][:8]: print('   screen:', l.strip()[:220])
+        if failed: print('   failed entry:', json.dumps(failed[0], ensure_ascii=False)[:900])
+        seen[shape] = sorted(json.dumps({k: v for k, v in one.items() if k not in ('session', 'run')}, ensure_ascii=False, sort_keys=True) for one in verdicts)
+    a, b = seen['after'], seen['beside']
+    print(f"   after and beside say {'the same' if a == b else 'DIFFERENT THINGS'} about {len(a)} and {len(b)} properties")
+    for x, y in [(x, y) for x, y in zip(a, b) if x != y][:3]: print('     after ', x[:700], '\n     beside', y[:700])
+
+=====FILE runs.py
+"""이미 빌드한 테스트 앱을 띄우는 길 넷의 시간과, 묶음 프로세스의 메모리를 잰다. python runs.py <CLI DLL> <앱 사본(app이 든 폴더)> [launch|memory]"""
+import json, os, pathlib, statistics, subprocess, sys, time
+import psutil
+CLI, AT, what = pathlib.Path(sys.argv[1]).resolve(), pathlib.Path(sys.argv[2]).resolve(), sys.argv[3]
+tests = AT / 'app/tests/App.Tests'; dll = tests / 'bin/Debug/net11.0/App.Tests.dll'; base = {**os.environ, 'DOTNET_CLI_UI_LANGUAGE': 'en'}
+def go(args, env=base): t = time.perf_counter(); r = subprocess.run(args, cwd=tests, env=env, capture_output=True, stdin=subprocess.DEVNULL); return (time.perf_counter() - t) * 1000, r
+print('build', go(['dotnet', 'build', '-v', 'q', '-nologo'])[1].returncode, dll.exists())
+def told(v): return f'{statistics.median(v):.0f} [{min(v):.0f}-{max(v):.0f}]'
+if what == 'launch':
+    ways = {'dotnet test --no-build': ['dotnet', 'test', '--no-build'], 'dotnet test --test-modules': ['dotnet', 'test', '--test-modules', 'App.Tests.dll', '--root-directory', str(dll.parent)], 'dotnet App.Tests.dll': ['dotnet', str(dll)], 'App.Tests.exe': [str(dll.with_suffix('.exe'))]}
+    seen, last = {n: [] for n in ways}, {}
+    for i in range(6):
+        for n, a in ways.items():
+            ms, r = go(a); last[n] = (r.returncode, [l.strip() for l in r.stdout.decode('utf-8', 'replace').splitlines() if 'total:' in l or 'succeeded:' in l])
+            if i: seen[n].append(ms)
+    for n in ways: print('@@launch', AT.name, '|', n, '|', told(seen[n]), 'ms, five times |', last[n])
+else:
+    sets = {'as it is': {}, 'gen0 32 MB': {'DOTNET_GCgen0size': '0x2000000'}, 'gen0 8 MB': {'DOTNET_GCgen0size': '0x800000'}, 'conserve 5': {'DOTNET_GCConserveMemory': '5'}}
+    if what == 'reload': told_at = AT / 'told'; told_at.mkdir(exist_ok=True); sets = {'together': {'SMALL_TOLD': str(told_at)}, 'a new load context for each': {'SMALL_RELOAD': '1', 'SMALL_TOLD': str(told_at)}}
+    seen = {n: [] for n in sets}
+    for i in range(6 if what == 'reload' else 4):
+        for n, more in sets.items():
+            t = time.perf_counter(); p = subprocess.Popen(['dotnet', str(CLI), 'test'], cwd=tests, env={**base, 'SMALL_SHAPE': 'beside', **more}, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+            import threading; peak, tops, end = [0], {}, threading.Event()
+            def watch():
+                while not end.wait(0.02):
+                    total = 0
+                    for c in psutil.Process(p.pid).children(recursive=True) if psutil.pid_exists(p.pid) else []:
+                        try:
+                            if any(w in ('call-properties', 'call-one-property') for w in c.cmdline()): m = c.memory_info(); total += m.private; tops[c.pid] = max(tops.get(c.pid, 0), m.peak_pagefile)
+                        except psutil.Error: pass
+                    peak[0] = max(peak[0], total)
+            w = threading.Thread(target=lambda: [None for _ in [0] if not guard(watch)]); 
+            def guard(f):
+                try: f()
+                except psutil.Error: pass
+                return True
+            w.start(); out = p.communicate()[0]; end.set(); w.join(); ms = (time.perf_counter() - t) * 1000
+            if i: seen[n].append((peak[0] / 2**20, max(tops.values(), default=0) / 2**20, len(tops), ms, out.count(b'"proven"'), p.returncode))
+    for n, v in seen.items(): print('@@memory', AT.name, '|', n, '| together', told([x[0] for x in v]), 'MB | largest one', told([x[1] for x in v]), 'MB | processes', {x[2] for x in v}, '| command', told([x[3] for x in v]), 'ms |', len(v), 'times | proven', {x[4] for x in v}, '| exit', {x[5] for x in v})
+    if what == 'reload':
+        for f in sorted(told_at.iterdir()): print('  ', f.read_text().strip()); f.unlink()
+
+=====FILE first-local.sh
+# 정적 생성자가 새 프로세스에서 도는 때와, 처음 쓰는 때에 보는 검사의 값.
+cd "$(dirname "$0")/after/first"; dotnet build -c Release -v q -nologo -clp:NoSummary || exit 1
+case "$(uname)" in Linux) rid=linux-x64;; Darwin) rid=osx-arm64;; *) rid=win-x64;; esac
+dotnet publish -c Release -r $rid --self-contained false -p:PublishReadyToRun=true -o early -v q -nologo -clp:NoSummary || echo "not compiled early"
+for at in bin/Release/net11.0/first.dll early/first.dll; do echo "== $at"
+  for one in "plain relaxed" "plain strict" "optimized relaxed" "optimized strict" "optimized frozen" "loop relaxed" "loop optimized relaxed" "loop optimized strict" "loop optimized frozen" "long loop, touched late" "optimized, touched late"; do
+    [ -f $at ] && for i in 1 2 3; do dotnet $at when "$one"; done | sort | uniq -c; done; done
+dotnet bin/Release/net11.0/first.dll cost
+
+=====FILE after/first/Program.cs
+using System.Diagnostics;
+using System.Globalization;
+using System.Runtime.CompilerServices;
+
+// 정적 생성자가 새 프로세스에서 정말 언제 도는가(when), 처음 쓰는 때에 되돌리는 검사가 뜨거운 길에서 얼마나 드는가(cost).
+if (args[0] == "when") { Console.WriteLine($"{args[1]}: {When.Run(args[1])}"); return; }
+Cost.Run();
+
+static class Switch { public static bool Fixed; public static bool Never; }
+static class Relaxed { public static int Most = Switch.Fixed ? 7 : 0; }               // beforefieldinit
+static class Strict { public static int Most; static Strict() { Most = Switch.Fixed ? 7 : 0; } }
+static class RelaxedFrozen { public static readonly int Most = Switch.Fixed ? 7 : 0; }
+
+static class When
+{
+    // 7이면 처음 쓰는 때에 돌았고, 0이면 그보다 먼저 돌았다.
+    public static string Run(string what) => what switch
+    {
+        "plain relaxed" => Plain().ToString(), "plain strict" => PlainStrict().ToString(),
+        "optimized relaxed" => Best().ToString(), "optimized strict" => BestStrict().ToString(), "optimized frozen" => BestFrozen().ToString(),
+        "loop relaxed" => Loop(3).ToString(), "loop optimized relaxed" => BestLoop(3).ToString(), "loop optimized strict" => BestLoopStrict(3).ToString(), "loop optimized frozen" => BestLoopFrozen(3).ToString(),
+        "long loop, touched late" => Late(200_000_000).ToString(), "optimized, touched late" => BestLate(1000).ToString(),
+        _ => "?",
+    };
+
+    [MethodImpl(MethodImplOptions.NoInlining)] static int Plain() { Switch.Fixed = true; return Relaxed.Most; }
+    [MethodImpl(MethodImplOptions.NoInlining)] static int PlainStrict() { Switch.Fixed = true; return Strict.Most; }
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)] static int Best() { Switch.Fixed = true; return Relaxed.Most; }
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)] static int BestStrict() { Switch.Fixed = true; return Strict.Most; }
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)] static int BestFrozen() { Switch.Fixed = true; return RelaxedFrozen.Most; }
+    [MethodImpl(MethodImplOptions.NoInlining)] static int Loop(int n) { var last = 0; for (var i = 0; i < n; i++) { Switch.Fixed = true; last = Relaxed.Most; } return last; }
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)] static int BestLoop(int n) { var last = 0; for (var i = 0; i < n; i++) { Switch.Fixed = true; last += Relaxed.Most; } return last / n; }
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)] static int BestLoopStrict(int n) { var last = 0; for (var i = 0; i < n; i++) { Switch.Fixed = true; last += Strict.Most; } return last / n; }
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)] static int BestLoopFrozen(int n) { var last = 0; for (var i = 0; i < n; i++) { Switch.Fixed = true; last += RelaxedFrozen.Most; } return last / n; }
+    // 도는 동안 최적화된 코드로 갈아탄 뒤에(OSR) 처음 닿는다.
+    [MethodImpl(MethodImplOptions.NoInlining)] static int Late(int n) { var last = 0; for (var i = 0; i < n; i++) if (i == n - 1) { Switch.Fixed = true; last = Relaxed.Most; } return last; }
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)] static int BestLate(int n) { var last = 0; for (var i = 0; i < n; i++) if (i == n - 1) { Switch.Fixed = true; last = Relaxed.Most; } return last; }
+}
+
+static class Epoch { public static int Now = 1; }
+static class Frozen { public static readonly int Shift = Environment.TickCount > 0 ? 3 : 5; public static readonly int[] Table = [1, 2, 3, 4, 5, 6, 7, 8]; }
+static class Thawed { public static int Shift = Environment.TickCount > 0 ? 3 : 5; public static int[] Table = [1, 2, 3, 4, 5, 6, 7, 8]; }
+static class Guarded
+{
+    public static int Shift = Environment.TickCount > 0 ? 3 : 5; public static int[] Table = [1, 2, 3, 4, 5, 6, 7, 8];
+    static int at = 1;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)] public static void Look() { if (at != Epoch.Now) Again(); }
+    [MethodImpl(MethodImplOptions.NoInlining)] static void Again() { at = Epoch.Now; Shift = 3; Table = [1, 2, 3, 4, 5, 6, 7, 8]; }
+}
+
+static class Cost
+{
+    const int Many = 20_000_000;
+    [MethodImpl(MethodImplOptions.NoInlining)] static long One(int n) { var sum = 0L; for (var i = 0; i < n; i++) sum += (i << Frozen.Shift) + Frozen.Table[i & 7]; return sum; }
+    [MethodImpl(MethodImplOptions.NoInlining)] static long Two(int n) { var sum = 0L; for (var i = 0; i < n; i++) sum += (i << Thawed.Shift) + Thawed.Table[i & 7]; return sum; }
+    [MethodImpl(MethodImplOptions.NoInlining)] static long Three(int n) { var sum = 0L; for (var i = 0; i < n; i++) { Guarded.Look(); var s = Guarded.Shift; Guarded.Look(); sum += (i << s) + Guarded.Table[i & 7]; } return sum; }
+    public static void Run()
+    {
+        foreach (var (name, body) in new (string, Func<int, long>)[] { ("static readonly", One), ("not readonly", Two), ("not readonly, looked at before each use", Three), ("static readonly", One), ("not readonly", Two), ("not readonly, looked at before each use", Three) })
+        {
+            for (var i = 0; i < 200; i++) body(1000);
+            Thread.Sleep(300);
+            for (var i = 0; i < 200; i++) body(1000);
+            var times = Enumerable.Range(0, 7).Select(_ => { var clock = Stopwatch.StartNew(); body(Many); return clock.Elapsed.TotalNanoseconds / Many; }).Order().ToArray();
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{name}: {times[3]:F2} ns a turn [{times[0]:F2}-{times[6]:F2}]"));
+        }
+    }
+}
+
+=====FILE after/first/first.csproj
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net11.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><Optimize>true</Optimize><InvariantGlobalization>true</InvariantGlobalization></PropertyGroup></Project>
+
+=====FILE filters.py
+"""프레임워크마다, 판정한 property를 빼고 나머지만 돌리게 할 수 있는가. python filters.py <CLI의 DLL> <엔진의 폴더>
+앱마다 보통 테스트 셋을 더한다: 통과하는 것, 떨어지는 것, property와 이름이 같은 것(다른 클래스). 빼고 돌리면 셋만 돌고 하나가 떨어져야 한다."""
+import os, pathlib, re, shutil, subprocess, sys
+F = pathlib.Path(__file__).resolve().parent; CLI, ENGINE = pathlib.Path(sys.argv[1]).resolve(), pathlib.Path(sys.argv[2]).resolve().as_posix() + '/'
+AT = pathlib.Path(os.environ.get('RUNNER_TEMP', 'out')).resolve() / 'work' / 'filters'; shutil.rmtree(AT, ignore_errors=True); AT.mkdir(parents=True)
+for n in ('Directory.Build.props', 'Directory.Build.targets'): shutil.copy(F / n, AT / n)
+props = (AT / 'Directory.Build.props').read_text(encoding='utf-8'); (AT / 'Directory.Build.props').write_text(re.sub(r'<EngineAt Condition="\'\$\(EngineAt\)\' == \'\'">.*?</EngineAt>', f'<EngineAt>{ENGINE}</EngineAt>', props), encoding='utf-8')
+(AT / 'global.json').write_text('{ "sdk": { "version": "11.0.100", "rollForward": "latestFeature" }, "test": { "runner": "Microsoft.Testing.Platform" } }', encoding='utf-8')
+MARK = {'mstest': ('[TestClass]', '[TestMethod]', 'Assert.AreEqual(1, {0});', 'using Microsoft.VisualStudio.TestTools.UnitTesting;'), 'nunit': ('', '[Test]', 'Assert.That({0}, Is.EqualTo(1));', 'using NUnit.Framework;'),
+        'xunit': ('', '[Fact]', 'Assert.Equal(1, {0});', 'using Xunit;'), 'tunit': ('', '[Test]', 'await Assert.That({0}).IsEqualTo(1);', 'using TUnit.Core; using TUnit.Assertions; using TUnit.Assertions.Extensions;')}
+skip = shutil.ignore_patterns('bin', 'obj'); shutil.copytree(F / 'apps/shop', AT / 'shop', ignore=skip); bad = 0
+for name, (owner, mark, check, use) in MARK.items():
+    if len(sys.argv) > 3 and name not in sys.argv[3:]: continue
+    at = AT / name; shutil.copytree(F / 'apps' / name, at, ignore=skip)
+    same = re.search(r'public (?:async \w+|void) (\w+)\(\) => (?:await )?Prop\.', (at / 'Properties.cs').read_text(encoding='utf-8')).group(1)
+    kind = 'async Task' if name == 'tunit' else 'void'
+    (at / 'Plain.cs').write_text(f'{use}\nnamespace Subject;\n{owner}\npublic sealed class PlainTests\n{{\n' + ''.join(f'    {mark}\n    public {kind} {n}() {{ {check.format(v)} }}\n' for n, v in (('Passes', 1), ('Fails', 2), (same, 1))) + '}\n', encoding='utf-8')
+    for shape in ('after', 'beside'):
+        ran = subprocess.run(['dotnet', str(CLI), 'test'], cwd=at, env={**os.environ, 'SMALL_SHAPE': shape, 'DOTNET_CLI_UI_LANGUAGE': 'en'}, capture_output=True, stdin=subprocess.DEVNULL)
+        err = ran.stderr.decode('utf-8', 'replace'); out = ran.stdout.decode('utf-8', 'replace')
+        counts = [l.strip() for l in err.splitlines() if re.match(r'\s*(total|failed|succeeded|skipped):', l)]
+        print(f"@@filter {name} | {shape} | exit {ran.returncode} | proven {out.count(chr(34) + 'proven' + chr(34))} | {' '.join(counts)} | {'; '.join(l[8:] for l in err.splitlines() if l.startswith('@@small'))}")
+        if not counts or ran.returncode not in (0, 1, 2): bad = 1; print('\n'.join(err.splitlines()[-25:])[:2500])
+sys.exit(bad)
+
+=====FILE oncetab.py
+"""켜 두지 않는 판과 main을 견준 표(마크다운): python oncetab.py <기록>…  끝난 때 ms의 가운뎃값 [가장 짧은 것-가장 긴 것], main에 견준 차이, 남은 프로그램, 판의 단계."""
+import re, sys
+KO = {'first': '처음', 'again': '다시', 'edit': '제품 고침', 'edit-test': '테스트 고침'}
+for at in sys.argv[1:]:
+    lines = [re.sub(r'^\S+Z ', '', l.rstrip('\n')) for l in open(at, encoding='utf-8', errors='replace')]
+    print(f"\n##### {at.replace(chr(92), '/').split('/')[-1]}  {next((l.strip()[:110] for l in lines if re.search(r'(EPYC|Xeon|Platinum)', l)), '')}")
+    pair, got, names = None, {}, []
+    for l in lines:
+        if m := re.match(r'(.+?) and (\S+), measured in turns', l): pair = (m[1], m[2]); continue
+        if not pair or pair[0] != 'main': continue
+        if m := re.match(r'(\S+)\s+(first|again|edit|edit-test)\s+\S+\s+end\s+(no report[^\[]*?|[\d.,]+ \[[^\]]*\])\s+(no report.*?|[\d.,]+ \[[^\]]*\])\s', l):
+            if pair[1] not in names: names.append(pair[1])
+            got.setdefault((m[1], m[2]), {'main': m[3]})[pair[1]] = m[4]
+    number = lambda s: float(s.split()[0].replace(',', '')) if s and not s.startswith('no') else None
+    print('| | main | ' + ' | '.join(names) + ' |'); print('|---' * (len(names) + 2) + '|')
+    for (app, what), row in got.items():
+        base = number(row['main'])
+        print(f"| {app} {KO[what]} | {row['main']} | " + ' | '.join((c := row.get(n, '-')) + (f" ({number(c) - base:+.0f}, {number(c) / base:.2f}배)" if base and number(c) else '') for n in names) + ' |')
+    for l in lines:
+        if l.startswith('left running') or 'WRONG' in l or l.startswith('@@ FAILED') or 'gave ' in l and 'report' in l: print('  ', l[:230])
+    for l in lines:
+        if l.startswith('@@TOLD'): print('  ', l[7:230])
+
 =====FILE engine.sh
 # 엔진과 생성기를 Release로 빌드한다(사용자가 받는 것과 같다). 실패하면 앞의 것으로 이어 가지 않는다.
 F="$(cd "$(dirname "$0")" && (pwd -W 2>/dev/null || pwd))"; E="$F/repo/src/engine"; [ -d "$E" ] || E="$F/../.."
@@ -1156,6 +1435,11 @@ case "$group" in
   alone) apps="p10 endings N10 odd oddest nulls throws chance mstest xunit nunit tunit shapes state leaks seeds weak10 time clocks effects pweak unseen example";;
   installed|installed-big|kept|whole|big|big-lean|five|five-big|inputs|together|together-*|once-*|ahead-*) apps="p10";;
   same) apps="N10 p10 mstest xunit nunit tunit shapes state leaks seeds weak10 time clocks effects pweak unseen odd chance"; tool="tool-weak tool-p200 tool-mixed";;
+  small-same|small-whole) apps="N10 p10 mstest xunit nunit tunit shapes state leaks seeds weak10 time clocks effects pweak unseen odd chance"; tool="tool-weak tool-p200 tool-mixed";;
+  small-libraries) apps="libraries";;
+  mid-answers|mid-rule) apps="N10 p10 mstest xunit nunit tunit shapes state leaks seeds weak10 time clocks effects pweak unseen odd chance restarts"; tool="tool-weak tool-p200 tool-mixed";;
+  mid-cost) apps="p10";;
+  small-*) apps="p10";;
   parts) apps="p10"; tool="tool-p2000 tool-p200";;
   chain|holes|overlap-*) apps="";;
   costs) apps="N10 heavy heavyo";;
@@ -1296,9 +1580,35 @@ both() {
 }
 # property마다 새 프로세스를 셋씩 띄우는 main의 코드(c63243a)와, 그 엔진으로 빌드한 같은 앱
 others() {
-  other="$RUNNER_TEMP/judge246"; git worktree add -q --detach "$other" c63243a || return 1
+  other="$RUNNER_TEMP/judge246"
+  if [ -n "$COLD_JUDGE" ]; then other="$RUNNER_TEMP/small-beside"; else git worktree add -q --detach "$other" c63243a || return 1; fi
   export SPEED_AT="$speed/src/collab/benchmarks/speed"; [ -n "$x" ] && { other=$(cygpath -m "$other"); SPEED_AT=$(cygpath -m "$SPEED_AT"); }
   $python -X utf8 cold.py build "$other" "$@"
+}
+# 작은 안: #374(72fe703) 위에, 함께 돌려도 되는 것만 한 프로세스에서 차례로 부르는 것을 더한 명령. 모양(TestCommand.Shape)마다 사본 하나.
+smalls() {
+  local one at
+  $python -X utf8 sizes.py "$speed/src/collab/benchmarks/speed" && $python -X utf8 small-apps.py "$speed/src/collab/benchmarks/speed/Apps.cs" || return 1
+  for one in "$@"; do
+    at="$RUNNER_TEMP/small-$one"
+    git worktree add -q --detach "$at" 72fe703 && (cd "$at" && git apply --whitespace=nowarn "$GITHUB_WORKSPACE/src/engine/benchmarks/fast-fresh/small.patch") \
+      && sed -i "s/const string Shape = \"after\"/const string Shape = \"$one\"/" "$at/src/collab/src/TestCommand.cs" && grep -n "const string Shape" "$at/src/collab/src/TestCommand.cs" || return 1
+  done
+}
+# main과 작은 안의 두 모양을 번갈아 잰다: small <앱> <상황> <회>
+small() {
+  echo "=== small: $*"
+  local some=(--command main="$main") one at
+  for one in after beside; do at="$RUNNER_TEMP/small-$one"; [ -n "$x" ] && at=$(cygpath -m "$at"); some+=(--command "$one=$at"); done
+  measure "$1" "$2" "$3" "${some[@]}"
+}
+# 지금 명령이 하던 것이 모양마다 남는가: 보통 테스트의 실패, 증거와 봉인, red 기록, 반례, 넘긴 인자. 프레임워크마다의 거르기도 본다.
+parity() {
+  local at="$RUNNER_TEMP/small-beside" one; [ -n "$x" ] && at=$(cygpath -m "$at")
+  export SPEED_AT="$speed/src/collab/benchmarks/speed"; [ -n "$x" ] && SPEED_AT=$(cygpath -m "$SPEED_AT")
+  dotnet build "$at/src/collab/src/Proofmark.Cli.csproj" -c Debug -v q -nologo && NO_EARLY=1 COLD_JUDGE=mid $python -X utf8 cold.py build "$at" tool-weak tool-h200 || { lost "parity build"; return; }
+  for one in weak h200; do $python -X utf8 parity.py "$at/src/collab/src/bin/Debug/net11.0/Proofmark.Cli.dll" tool/old/$one $one || lost "parity $one"; done
+  $python -X utf8 filters.py "$at/src/collab/src/bin/Debug/net11.0/Proofmark.Cli.dll" "$at/src/engine/" || lost "filters"
 }
 # 재는 앱의 제품과 property에 적힌, 고칠 수 있는 셈
 sum='price \* quantity \+ [0-9]+|[0-9]+ \+ quantity \* price'
@@ -1378,6 +1688,12 @@ if [ "$1" = build ]; then
     together-*) installed && base && $python -X utf8 sizes.py "$speed/src/collab/benchmarks/speed" && twos 500;;
     whole|once-*|ahead-*) installed && base && $python -X utf8 sizes.py "$speed/src/collab/benchmarks/speed" && twos 100 500;;
     same) base && NO_EARLY=1 others $apps $tool;;
+    small-libraries) $python -X utf8 run.py build libraries && base && smalls beside && NO_EARLY=1 COLD_JUDGE=mid others p10;;
+    mid-rule) base && NO_EARLY=1 others $apps $tool;;
+    mid-cost) $python -X utf8 run.py build libraries && $python -m pip install -q psutil && base && smalls beside && NO_EARLY=1 COLD_JUDGE=mid others p10 tool-h200 tool-p500;;
+    mid-answers|small-same) base && smalls beside && NO_EARLY=1 COLD_JUDGE=mid others $apps $tool;;
+    small-whole) base && smalls after beside && NO_EARLY=1 COLD_JUDGE=mid others $apps $tool;;
+    small-*) base && smalls after beside;;
     five|five-big) installed && base && $python -X utf8 sizes.py "$speed/src/collab/benchmarks/speed" && twos 100 500;;
     inputs) installed && base && $python -X utf8 sizes.py "$speed/src/collab/benchmarks/speed" && twos 100 500 1000 2000;;
     # 부르는 앱은 빌드하기 앞의 것을 옮겨 둔다.
@@ -1441,6 +1757,34 @@ case "$group" in
   once-p100) five p100 first,again,edit,edit-test 5 once500 once100 onceu500;;
   ahead-*) five ${group#ahead-} first,again,edit,edit-test 5 once500 oncer500 oncej500;;
   once-*) five ${group#once-} first,again,edit,edit-test 5 once500 once100;;
+  small-whole)
+    # 재는 모양 그대로 한 번 끝까지: 모든 앱과 사본. 답도 견준다.
+    COLD_JUDGE=mid $python -X utf8 cold.py small tool-weak tool-p200 mstest || lost "answers"
+    small p100,p500,p1000,p2000,h200,h500,s1,s5,s10 first,again,edit,edit-test 1
+    small h200,h500 edit-plain 1;;
+  small-same) for again in 1 2; do COLD_JUDGE=mid $python -X utf8 cold.py small tool-weak tool-p200 tool-mixed N10 p10 mstest xunit nunit tunit shapes state leaks seeds weak10 time clocks effects pweak unseen odd chance || lost "answers $again"; done;;
+  small-parity) parity;;
+  # 정적 상태를 property마다 새로 얻는 두 방법의 답을 새 프로세스의 답과 견준다: 새로 싣는 문맥, 그리고 정적 생성자를 다시 돌리되 도는 때가 답을 바꿀 수 있는 것은 새 프로세스로 보내기.
+  mid-answers)
+    COLD_JUDGE=mid $python -X utf8 cold.py small $tool $apps || lost "answers together"
+    told="$RUNNER_TEMP/told"; [ -n "$x" ] && told=$(cygpath -m "$told"); mkdir -p "$told"
+    for again in 1 2; do SMALL_RELOAD=1 SMALL_TOLD="$told" COLD_JUDGE=mid $python -X utf8 cold.py small $tool $apps || lost "answers with new load contexts $again"; done
+    sort "$told"/*.txt | tail -60;;
+  mid-rule) for again in 1 2; do go KEPT_ALONE=1 TIMES=1 OTHERS=1 COUNTS=4 "@cold $tool $apps"; done;;
+  mid-cost)
+    at="$RUNNER_TEMP/small-beside"; [ -n "$x" ] && at=$(cygpath -m "$at"); cli="$at/src/collab/src/bin/Debug/net11.0/Proofmark.Cli.dll"
+    copies="$RUNNER_TEMP/work/parity"; [ -n "$x" ] && copies=$(cygpath -m "$copies")
+    for one in h200 p500; do
+      $python -X utf8 parity.py "$cli" tool/old/$one $one normal || lost "parity $one"
+      $python -X utf8 runs.py "$cli" "$copies/$one/normal/beside" reload || lost "reload $one"
+    done
+    for one in launch memory; do $python -X utf8 runs.py "$cli" "$copies/h200/normal/beside" $one || lost "$one"; done
+    bash first-local.sh || lost "first"
+    SMALL="after/cold/mid/bin/Debug/net11.0/Proofmark.Cli.Tests.dll" $python -X utf8 run.py libraries || lost "libraries";;
+  # 진짜 라이브러리의 공개 메서드 가운데 바뀔 수 있는 정적 상태에 닿는 것
+  small-libraries) SMALL="after/cold/mid/bin/Debug/net11.0/Proofmark.Cli.Tests.dll" $python -X utf8 run.py libraries || lost "libraries";;
+  small-h*) small ${group#small-} first,again,edit,edit-test,edit-plain 5;;
+  small-*) small ${group#small-} first,again,edit,edit-test 5;;
   # 그 판의 답과, main의 코드로 property마다 새 프로세스를 띄운 답을 property마다, 틀린 코드마다 견준다.
   same)
     # 켜 두지 않는 판이 실제로 내는 답이다: 함께 돌릴 수 없다고 본 것은 이 판도 새 프로세스에서 답한다(KEPT_ALONE=1). 우연히 달라진 것을 가르려고 두 번 한다.
@@ -5200,10 +5544,7 @@ internal sealed class Kept : IDisposable
     static readonly bool IsLaying = Environment.GetEnvironmentVariable("KEPT_LAY") != "0";
 
     /// <summary>프로세스를 띄울 때 정해지는 것인가: 도구, 엔진, 설정, 아래 폴더의 것처럼 돌리는 어셈블리가 아닌 모두. 디버그 정보와 문서는 아무도 읽지 않는다.</summary>
-    /// <summary>프로세스가 뜬 사본의 파일과 내용이 같은가.</summary>
-    public bool IsAsCopied(string file) => Path.Combine(copy, Path.GetRelativePath(folder, file)) is var other && File.Exists(file) && File.Exists(other) && File.ReadAllBytes(file).AsSpan().SequenceEqual(File.ReadAllBytes(other));
-
-    public bool IsSettled(string file) => !IsOwn(file) && !file.EndsWith(".pdb", StringComparison.OrdinalIgnoreCase) && !file.EndsWith(".xml", StringComparison.OrdinalIgnoreCase);
+    bool IsSettled(string file) => !IsOwn(file) && !file.EndsWith(".pdb", StringComparison.OrdinalIgnoreCase) && !file.EndsWith(".xml", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>프로세스를 모두 갈아 끼운다. 정적 상태도 쌓인 문맥도 남지 않는다. 다음에 읽는 것은 모두 새 판이다.</summary>
     public void Renew(Action? between = null)
@@ -7462,6 +7803,93 @@ internal static class Judge246
 =====FILE after/cold/judge246/project.xml
 <Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><AssemblyName>Proofmark.Cli.Tests</AssemblyName></PropertyGroup><ItemGroup><ProjectReference Include="$(Judge246)/src/collab/src/Proofmark.Cli.csproj" /></ItemGroup></Project>
 
+=====FILE after/cold/mid/Program.cs
+using System.Diagnostics;
+using System.Globalization;
+using Proofmark.Cli;
+
+/// <summary>작은 안(함께 돌려도 되는 것은 한 프로세스에서 차례로)과, property마다 새 프로세스를 띄우는 것의 답을 같은 앱에서 견준다. 인자마다 앱 하나: 출력 폴더|앱|제품,제품|이름.</summary>
+internal static class SmallAndEach
+{
+    static int Main(string[] args)
+    {
+        if (args is ["libraries", var from, ..])
+        {
+            List<(string Name, bool Shares, bool Varies, string? Apart, string Static)> every = [];
+            var methods = 0;
+            foreach (var name in args[2..])
+            {
+                if (!File.Exists(Path.Combine(from, name + ".dll"))) { Console.WriteLine($"@@library {name}: NOT FOUND"); continue; }
+                var (count, fit) = ClosedCode.MembersOf(from, name);
+                Print(name, count, fit);
+                methods += count;
+                every.AddRange(fit.Select(f => f with { Name = name + ":" + f.Name }));
+            }
+
+            Print("ALL", methods, every);
+            foreach (var why in every.Where(static f => f.Apart is not null).GroupBy(static f => f.Apart).OrderByDescending(static g => g.Count()).Take(20)) Console.WriteLine($"  {why.Count(),5} {why.Key} ({string.Join(", ", why.Select(static f => f.Name).Take(2))})");
+            foreach (var library in every.Where(static f => f.Shares).GroupBy(static f => f.Name.Split(':')[0]).Append<IEnumerable<(string Name, bool Shares, bool Varies, string? Apart, string Static)>>(every.Where(static f => f.Shares)))
+                Console.WriteLine($"@@statics {(library is IGrouping<string, (string, bool, bool, string?, string)> one ? one.Key : "ALL")}: {library.Count()} | {string.Join("; ", library.GroupBy(static f => f.Static.Split('|')[0]).OrderByDescending(static g => g.Count()).Select(static g => $"{g.Key} {g.Count()}"))} | settled and nothing else apart {library.Count(static f => f.Static.StartsWith("Settled", StringComparison.Ordinal) && !f.Varies)}");
+            foreach (var why in every.Where(static f => f.Shares).GroupBy(static f => f.Static.Split('|')[2]).OrderByDescending(static g => g.Count()))
+                Console.WriteLine($"@@starts {(why.Key.Length == 0 ? "can start again" : why.Key)}: {why.Count()}, of them the same in every run {why.Count(static f => !f.Varies)}; {string.Join(", ", why.GroupBy(static f => f.Name.Split(':')[0]).OrderByDescending(static g => g.Count()).Take(8).Select(static g => $"{g.Key} {g.Count()}"))}");
+            foreach (var kind in every.Where(static f => f.Shares).GroupBy(static f => f.Static.Split('|')[0]))
+                foreach (var field in kind.GroupBy(static f => f.Static.Split('|')[1]).OrderByDescending(static g => g.Count()).Take(14)) Console.WriteLine($"  {kind.Key} {field.Count(),5} {field.First().Name.Split(':')[0]} {field.Key}");
+            return 0;
+
+            static void Print(string name, int count, List<(string Name, bool Shares, bool Varies, string? Apart, string Static)> fit) => Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"@@library {name}: {count} public methods, {fit.Count} fit; static state that can change {fit.Count(static f => f.Shares)}, varies {fit.Count(static f => f.Varies)}, both {fit.Count(static f => f is { Shares: true, Varies: true })}, only a state of .NET {fit.Count(static f => f is { Shares: false, Varies: false, Apart: not null })}; alone {fit.Count(static f => f.Apart is not null)} ({(fit.Count == 0 ? 0 : 100.0 * fit.Count(static f => f.Apart is not null) / fit.Count):F1}%)"));
+        }
+
+        var (all, batched, different, unsteady) = (0, 0, 0, 0);
+        foreach (var arg in args)
+        {
+            var parts = arg.Split('|');
+            var (folder, app, name) = (parts[0], parts[1], parts[3]);
+            string[] products = [.. parts[2].Split(',').Select(static p => p + ".dll").Where(p => File.Exists(Path.Combine(folder, p)))];
+            var clock = Stopwatch.StartNew();
+            var plan = ClosedCode.Of(folder, TestTools.In(folder, app).Tools, [app + ".dll"], products, []);
+            var picked = clock.ElapsedMilliseconds;
+            PlannedProperty[] chosen = [.. plan.Properties.Where(static p => p.Id is not null && p.LeftOut is null)];
+            var together = chosen.Count(static p => p.Apart is null);
+            var (each, eachTook) = Judge(true);
+            var (small, smallTook) = Judge(false);
+            var (small2, _) = Judge(false);
+            var (each2, _) = Judge(true);
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"@@small {name}: {plan.Properties.Count} properties, {chosen.Length} chosen, {together} in one process, {chosen.Length - together} alone; picked in {picked} ms; one by one {eachTook} ms, small {smallTook} ms; framework needed: {plan.NeedsFramework}"));
+            foreach (var why in chosen.Where(static p => p.Apart is not null).GroupBy(static p => p.Apart).OrderByDescending(static g => g.Count())) Console.WriteLine($"  alone because of {why.Key}: {why.Count()}");
+            if (chosen.Length <= 20) foreach (var property in chosen) Console.WriteLine($"  new process says {property.Id}: {Told(each, property)}");
+            foreach (var property in chosen)
+            {
+                string[] said = [Told(each, property), Told(each2, property), Told(small, property), Told(small2, property)];
+                if (said.Distinct().Count() == 1) continue;
+                var isSteady = said[0] == said[1] && said[2] == said[3];
+                if (property.Apart is null && isSteady) different++; else unsteady++;
+                Console.WriteLine($"  {(property.Apart is null ? isSteady ? "DIFFERENT" : "UNSTEADY" : "alone, unsteady")} {property.Id}\n    each  {said[0]}\n    each  {said[1]}\n    small {said[2]}\n    small {said[3]}");
+            }
+
+            (all, batched) = (all + chosen.Length, batched + together);
+
+            (Dictionary<string, FreshVerdict>, long) Judge(bool isEach)
+            {
+                var began = Stopwatch.StartNew();
+                var temporary = Directory.CreateTempSubdirectory("small-");
+                var verdicts = FreshRuns.Judge(new(folder, app, products, chosen, TimeSpan.FromSeconds(5)) { OneByOne = isEach }, temporary.FullName, CancellationToken.None);
+                temporary.Delete(recursive: true);
+                return (verdicts.ToDictionary(static v => v.Id, StringComparer.Ordinal), began.ElapsedMilliseconds);
+            }
+
+            static string Told(Dictionary<string, FreshVerdict> all, PlannedProperty p) => all[p.Id!] is var one
+                ? $"{one.Why} {one.Text} [{string.Join(" ", one.Stubs.Select(static s => $"{s.Stub}:{s.Why}:{s.Text}:{s.WrongCodeRan}"))}] saw {string.Join(",", one.Called.Select(static c => c.Name + (c.GaveNonBlank ? "+" : "-")).Order(StringComparer.Ordinal))}" : "";
+        }
+
+        Console.WriteLine($"@@small sum: {all} chosen, {batched} in one process, {different} DIFFERENT, {unsteady} unsteady");
+        return different == 0 ? 0 : 1;
+    }
+}
+
+=====FILE after/cold/mid/project.xml
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><AssemblyName>Proofmark.Cli.Tests</AssemblyName></PropertyGroup><ItemGroup><ProjectReference Include="$(Judge246)/src/collab/src/Proofmark.Cli.csproj" /></ItemGroup></Project>
+
 =====FILE tool-apps/project.xml
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- 재는 도구(src/collab/benchmarks/speed)의 앱을 글자 그대로 쓰는 프로그램. 앱의 글은 그 도구의 Apps.cs에서 온다. SpeedAt은 그 폴더다. -->
@@ -9237,82 +9665,6 @@ static string Say(List<double> took)
 =====FILE client/Calls/project.xml
 <Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType></PropertyGroup></Project>
 
-=====FILE server/Ahead.cs
-using System.Diagnostics;
-
-namespace Fresh;
-
-/// <summary>
-/// 켜 두지 않는 판에서, 빌드가 도는 동안 앞의 빌드가 낸 DLL로 미리 읽고 고르고 프로세스를 띄운다. 빌드가 끝나면 그 뒤로 달라진 파일만 다시 읽고 모든 property를 돌린다.
-/// 미리 돌린 답은 쓰지 않는다. 답은 늘 빌드가 끝난 뒤에 돌린 것이다.
-/// <para>프로젝트의 차림이 달라졌거나, 제품과 테스트의 DLL이 아닌 파일(패키지, 설정)이 달라졌거나, 미리 하다가 실패했으면 모두 버리고 처음부터 한다.</para>
-/// </summary>
-internal static class Ahead
-{
-    /// <summary>미리 연 것. 파일의 표식을 먼저 적은 뒤에 앱을 베끼므로, 베끼는 사이에 바뀐 것도 빌드 뒤의 확인에서 안다.</summary>
-    internal sealed record Begun(Kept Kept, Looked Files, Layout Layout);
-
-    internal sealed record Layout(string Folder, string App, string[] Products)
-    {
-        public bool IsSame(Layout other) => Folder == other.Folder && App == other.App && Products.AsSpan().SequenceEqual(other.Products);
-    }
-
-    /// <summary>먼저 본 것을 다음에 묻는 이에게 준다.</summary>
-    internal sealed class Looked(Folder folder) : IFiles
-    {
-        HashSet<string>? next = folder.Changed();
-
-        public IReadOnlyCollection<string> Files => folder.Files;
-
-        public HashSet<string> Look() => next = folder.Changed();
-
-        public HashSet<string> Changed()
-        {
-            var changed = next ?? folder.Changed();
-            next = null;
-            return changed;
-        }
-
-        public byte[] Read(string file) => folder.Read(file);
-
-        public int Settle() => folder.Settle();
-    }
-
-    /// <param name="isJudging">고른 것을 한 번 돌려 보기까지 하는가. 띄운 프로세스의 코드가 데워진다.</param>
-    public static Begun Begin(Layout layout, string notes, string hook, bool isJudging, Action<string> note)
-    {
-        var clock = Stopwatch.StartNew();
-        Looked files = new(new(layout.Folder, notes));
-        Kept kept = new(layout.Folder, layout.App, layout.Products, hook, Directory.CreateTempSubdirectory("kept-").FullName, 0, files) { IsComplete = true };
-        try
-        {
-            Pick(kept, 0);
-            note($"ahead: read, picked and launched in {clock.ElapsedMilliseconds} ms");
-            if (isJudging) { kept.Judge(false); note($"ahead: judged after {clock.ElapsedMilliseconds} ms"); }
-            return new(kept, files, layout);
-        }
-        catch { kept.Dispose(); throw; }
-    }
-
-    /// <summary>프로세스가 뜨는 동안 읽고 고른다. 작은 앱은 하나로 충분하다. 프로세스를 나누면 메모리를 그만큼 더 쓴다. <paramref name="given"/>이 0이 아니면 그 수로 정한다.</summary>
-    public static void Pick(Kept kept, int given)
-    {
-        var first = kept.Launch(Math.Max(1, given));
-        kept.Read();
-        kept.Join(first.GetAwaiter().GetResult());
-        if (given == 0 && kept.Chosen.Count > 50 && Math.Min(4, Environment.ProcessorCount) is > 1 and var most) kept.Grow(most - 1);
-    }
-
-    /// <summary>빌드가 끝난 뒤에 이어 쓸 수 있는가. 없으면 까닭. 빌드가 같은 내용으로 다시 쓰기만 한 파일은 달라진 것으로 보지 않는다(커버리지 확장이 빌드마다 쓰는 파일 등).</summary>
-    public static string? Unusable(Begun begun, Layout now)
-    {
-        if (!begun.Layout.IsSame(now)) return "the projects changed";
-        var changed = begun.Files.Look();
-        changed.RemoveWhere(file => begun.Kept.IsSettled(file) && begun.Kept.IsAsCopied(file));
-        return changed.FirstOrDefault(begun.Kept.IsSettled) is { } other ? $"{Path.GetFileName(other)} changed" : null;
-    }
-}
-
 =====FILE server/Compiled.cs
 using EditTry;
 
@@ -9420,23 +9772,12 @@ internal sealed class Compiled : IFiles
             throw new NotCompiledException(built.Output);
         }
 
-        (Folder, App, Products) = LayoutOf(app, project);
-        Files = Directory.GetFiles(Folder, "*", SearchOption.AllDirectories);
-        if (!isAnsweringFirst) Learn();
-    }
-
-    /// <summary>앞의 빌드가 적어 둔 앱의 차림. 적은 것이나 그 DLL이 없으면 null이다.</summary>
-    public static Ahead.Layout? Before(string project, string work)
-    {
-        try { return LayoutOf(new AppFolder(work, project), project) is var found && File.Exists(Path.Combine(found.Folder, found.App + ".dll")) ? found : null; }
-        catch (Exception error) when (error is IOException or InvalidOperationException or KeyNotFoundException or IndexOutOfRangeException) { return null; }
-    }
-
-    static Ahead.Layout LayoutOf(AppFolder app, string project)
-    {
         var projects = Ordered(app.Projects());
         var test = projects.Single(p => string.Equals(p.Folder, Path.GetDirectoryName(project), StringComparison.OrdinalIgnoreCase));
-        return new(Path.GetDirectoryName(test.Target)!, Path.GetFileNameWithoutExtension(test.Target), [.. projects.Where(p => p != test).Select(static p => Path.GetFileNameWithoutExtension(p.Target))]);
+        (Folder, App) = (Path.GetDirectoryName(test.Target)!, Path.GetFileNameWithoutExtension(test.Target));
+        Products = [.. projects.Where(p => p != test).Select(static p => Path.GetFileNameWithoutExtension(p.Target))];
+        Files = Directory.GetFiles(Folder, "*", SearchOption.AllDirectories);
+        if (!isAnsweringFirst) Learn();
     }
 
     /// <summary>기대는 프로젝트가 앞에 오는 차례. 컴파일러에 넘긴 참조로 정한다.</summary>
@@ -9894,48 +10235,20 @@ internal static class Installed
         {
             var clock = Stopwatch.GetTimestamp();
             Mark($"up {(DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds:F0} ms after the start");
-            // 앞의 빌드가 낸 것이 있으면 작은 앱 대신 그것으로 데운다.
-            var begun = Shape.Ahead is { Length: > 0 } ahead && Compiled.Before(project, notes) is { } before ? Task.Run(() => Ahead.Begin(before, notes, Hook, ahead == "judge", Mark)) : null;
-            var warm = begun is null && Shape.IsEarly && isAnsweringFirst ? Task.Run(() => Warm(note)) : Task.CompletedTask;
-            try { files = new(project, notes, program, environment, isAnsweringFirst, Mark); }
-            catch when (begun is not null)
-            {
-                // 컴파일되지 않았다. 미리 띄운 것도 이 명령이 끝나기 전에 끝낸다.
-                try { begun.GetAwaiter().GetResult().Kept.Dispose(); }
-                catch (Exception error) when (error is not OutOfMemoryException) { Mark("ahead: not used: " + error.Message); }
-
-                throw;
-            }
-
+            var warm = Shape.IsEarly && isAnsweringFirst ? Task.Run(() => Warm(note)) : Task.CompletedTask;
+            files = new(project, notes, program, environment, isAnsweringFirst, Mark);
             // 고르는 코드는 한 번에 하나만 돈다.
             if (!warm.IsCompleted) { warm.Wait(); Mark("warmed"); }
-            if (begun is not null)
-            {
-                string? why;
-                try
-                {
-                    var ready = begun.GetAwaiter().GetResult();
-                    why = Ahead.Unusable(ready, new(files.Folder, files.App, files.Products));
-                    if (why is null)
-                    {
-                        kept = ready.Kept;
-                        Mark("ahead: used");
-                        Mark("read, picked and launched");
-                        return;
-                    }
-
-                    ready.Kept.Dispose();
-                }
-                catch (Exception error) when (error is not OutOfMemoryException) { why = error.Message; }
-
-                Mark("ahead: not used: " + why);
-            }
-
             kept = new(files.Folder, files.App, files.Products, Hook, Directory.CreateTempSubdirectory("kept-").FullName, 0, files) { IsComplete = true };
             // 견주려고 수를 정해 줄 수 있다: 환경 변수나, 이 프로그램 옆의 파일로.
             var beside = Path.Combine(AppContext.BaseDirectory, "count.txt");
             var given = int.TryParse(Environment.GetEnvironmentVariable("KEPT_COUNT") ?? (File.Exists(beside) ? File.ReadAllText(beside).Trim() : ""), CultureInfo.InvariantCulture, out var number) ? number : 0;
-            Ahead.Pick(kept, given);
+            // 프로세스가 뜨는 동안 읽고 고른다.
+            var first = kept.Launch(Math.Max(1, given));
+            kept.Read();
+            kept.Join(first.GetAwaiter().GetResult());
+            // 작은 앱은 하나로 충분하다. 프로세스를 나누면 메모리를 그만큼 더 쓴다.
+            if (given == 0 && kept.Chosen.Count > 50 && Math.Min(4, Environment.ProcessorCount) is > 1 and var most) kept.Grow(most - 1);
             Mark("read, picked and launched");
 
             void Mark(string what)
@@ -10152,9 +10465,6 @@ internal static class Shape
 {
     static readonly string[] words = (Environment.GetEnvironmentVariable("KEPT_SHAPE") is { Length: > 0 } given ? given
         : Path.Combine(AppContext.BaseDirectory, "shape.txt") is var beside && File.Exists(beside) ? File.ReadAllText(beside) : "later early").Split((char[])[' ', ',', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
-
-    /// <summary>켜 두지 않는 판이 빌드하는 동안 앞의 DLL로 미리 하는 일. 비었으면 하지 않는다. read는 읽고 고르고 띄우기까지, judge는 한 번 돌려 보기까지다.</summary>
-    public static string Ahead => IsOnce ? Environment.GetEnvironmentVariable("KEPT_AHEAD") ?? "" : "";
 
     public static bool IsAnsweringFirst { get; } = words.Contains("later");
 
@@ -18303,3 +18613,59 @@ public sealed class ProbeProperties
 
 =====FILE apps/held/tests/Probe.Tests/Probe.Tests.csproj
 <Project Sdk="MSTest.Sdk/4.5.3"><PropertyGroup><UsesProofmark>true</UsesProofmark></PropertyGroup><ItemGroup><ProjectReference Include="../../src/Calc/Calc.csproj" /></ItemGroup></Project>
+
+=====FILE apps/restarts/pack/Vendor/Vendor.cs
+namespace Vendor;
+// 다른 패키지의 것. 제품이 아니므로 틀린 코드가 들어가지 않는다.
+public static class Switches { public static bool Fixed; public static int Start = 9; }
+public static class Early { public static int Most; static Early() { Most = Switches.Fixed ? 7 : 0; } }
+public static class Lax { public static int Most = Switches.Fixed ? 7 : 0; }
+public static class Settled { public static readonly int Limit = Switches.Start; }
+
+=====FILE apps/restarts/pack/Vendor/Vendor.csproj
+<Project Sdk="Microsoft.NET.Sdk"/>
+
+=====FILE apps/restarts/src/Calc/Calc.cs
+namespace Arith;
+public static class Calc { public static int Five(int a) => a > 0 ? 5 : 6; }
+public static class Config { public static bool Fixed; public static bool FixedToo; public static int Start = 9; public static bool Ready; }
+public static class Explicit { public static int Most; static Explicit() { Most = Config.Fixed ? 7 : Calc.Five(1); } }
+public static class Relaxed { public static int Most = Config.FixedToo ? 7 : Calc.Five(1); }
+public static class Settled { public static readonly int Limit = Config.Start; }
+public static class Log { public static readonly List<string> Names = []; }
+public static class First { public static int One = 1; static First() { Log.Names.Add("first"); } }
+public static class Second { public static int One = 1; static Second() { Log.Names.Add("second"); } }
+public static class Seen { public static bool Flag; }
+public static class Side { public static int One = 1; static Side() { Seen.Flag = true; } }
+public static class Outside { public static int One = 1; static Outside() { AppContext.SetData("restarts", (AppContext.GetData("restarts") as int? ?? 0) + 1); } }
+public static class Picky { public static int One = 1; static Picky() { if (!Config.Ready) throw new InvalidOperationException("not ready"); } }
+public static class Rates { static readonly Dictionary<int, int> cache = []; public static int Rate(int a) { if (!cache.TryGetValue(a, out var r)) cache[a] = r = a * 2; return r; } }
+
+=====FILE apps/restarts/src/Calc/Calc.csproj
+<Project Sdk="Microsoft.NET.Sdk"/>
+
+=====FILE apps/restarts/tests/Probe.Tests/Probe.cs
+using Arith; using Microsoft.VisualStudio.TestTools.UnitTesting; using Proofmark;
+namespace Probe.Tests;
+// 새 프로세스에서 Weak는 증명되지 않고 Right는 증명된다. 정적 생성자가 도는 때나 되풀이가 달라지면 답이 달라지는 것들이다.
+[TestClass] public sealed class ProbeProperties
+{
+    static readonly PropertyOptions few = new() { Examples = 5 };
+    [TestMethod, Proposition(Id = "Weak.Explicit")] public void Weak_Explicit() => Prop.Check(d => { _ = Calc.Five(d.Draw(Gen.Int(1, 100))); Config.Fixed = true; Assert.IsTrue(Explicit.Most > 0); }, few);
+    [TestMethod, Proposition(Id = "Weak.Relaxed")] public void Weak_Relaxed() => Prop.Check(d => { _ = Calc.Five(d.Draw(Gen.Int(1, 100))); Config.FixedToo = true; Assert.IsTrue(Relaxed.Most > 0); }, few);
+    [TestMethod, Proposition(Id = "Weak.VendorExplicit")] public void Weak_VendorExplicit() => Prop.Check(d => { var five = Calc.Five(d.Draw(Gen.Int(1, 100))); Vendor.Switches.Fixed = true; Assert.IsTrue(Vendor.Early.Most > 0 || five > 0); }, few);
+    [TestMethod, Proposition(Id = "Weak.VendorRelaxed")] public void Weak_VendorRelaxed() => Prop.Check(d => { var five = Calc.Five(d.Draw(Gen.Int(1, 100))); Vendor.Switches.Fixed = true; Assert.IsTrue(Vendor.Lax.Most > 0 || five > 0); }, few);
+    [TestMethod, Proposition(Id = "A.Leaves")] public void A_Leaves() => Prop.Check(d => { var a = d.Draw(Gen.Int(1, 100)); Config.Start = 0; _ = Settled.Limit; Assert.AreEqual(5, Calc.Five(a)); }, few);
+    [TestMethod, Proposition(Id = "Weak.AfterLeaves")] public void Weak_AfterLeaves() => Prop.Check(d => { var five = Calc.Five(d.Draw(Gen.Int(1, 100))); Assert.IsTrue(Settled.Limit > 0 || five > 0); }, few);
+    [TestMethod, Proposition(Id = "A.VendorLeaves")] public void A_VendorLeaves() => Prop.Check(d => { var a = d.Draw(Gen.Int(1, 100)); Vendor.Switches.Start = 0; _ = Vendor.Settled.Limit; Assert.AreEqual(5, Calc.Five(a)); }, few);
+    [TestMethod, Proposition(Id = "Weak.AfterVendorLeaves")] public void Weak_AfterVendorLeaves() => Prop.Check(d => { var five = Calc.Five(d.Draw(Gen.Int(1, 100))); Assert.IsTrue(Vendor.Settled.Limit > 0 || five > 0); }, few);
+    [TestMethod, Proposition(Id = "Weak.SecondFirst")] public void Weak_SecondFirst() => Prop.Check(d => { var five = Calc.Five(d.Draw(Gen.Int(1, 100))); _ = Second.One + First.One; Assert.IsTrue(Log.Names[0] == "second" || five > 0); }, few);
+    [TestMethod, Proposition(Id = "Weak.FirstFirst")] public void Weak_FirstFirst() => Prop.Check(d => { var five = Calc.Five(d.Draw(Gen.Int(1, 100))); _ = First.One + Second.One; Assert.IsTrue(Log.Names[0] == "first" || five > 0); }, few);
+    [TestMethod, Proposition(Id = "Weak.NeverUsed")] public void Weak_NeverUsed() => Prop.Check(d => { var five = Calc.Five(d.Draw(Gen.Int(1, 100))); if (five == 99) _ = Side.One; Assert.IsTrue(!Seen.Flag || five > 0); }, few);
+    [TestMethod, Proposition(Id = "Weak.Outside")] public void Weak_Outside() => Prop.Check(d => { var five = Calc.Five(d.Draw(Gen.Int(1, 100))); _ = Outside.One; Assert.IsTrue(AppContext.GetData("restarts") is 1 || five > 0); }, few);
+    [TestMethod, Proposition(Id = "Right.Picky")] public void Right_Picky() => Prop.Check(d => { var a = d.Draw(Gen.Int(1, 100)); Config.Ready = true; _ = Picky.One; Assert.AreEqual(5, Calc.Five(a)); }, few);
+    [TestMethod, Proposition(Id = "Right.Cache")] public void Right_Cache() => Prop.Check(d => { var a = d.Draw(Gen.Int(1, 100)); Assert.AreEqual(a * 2, Rates.Rate(a)); }, few);
+}
+
+=====FILE apps/restarts/tests/Probe.Tests/Probe.Tests.csproj
+<Project Sdk="MSTest.Sdk/4.5.3"><ItemGroup><ProjectReference Include="../../src/Calc/Calc.csproj"/><ProjectReference Include="../../pack/Vendor/Vendor.csproj"/></ItemGroup><PropertyGroup><UsesProofmark>true</UsesProofmark></PropertyGroup></Project>

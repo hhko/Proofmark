@@ -36,6 +36,11 @@ case "$group" in
   alone) apps="p10 endings N10 odd oddest nulls throws chance mstest xunit nunit tunit shapes state leaks seeds weak10 time clocks effects pweak unseen example";;
   installed|installed-big|kept|whole|big|big-lean|five|five-big|inputs|together|together-*|once-*|ahead-*) apps="p10";;
   same) apps="N10 p10 mstest xunit nunit tunit shapes state leaks seeds weak10 time clocks effects pweak unseen odd chance"; tool="tool-weak tool-p200 tool-mixed";;
+  small-same|small-whole) apps="N10 p10 mstest xunit nunit tunit shapes state leaks seeds weak10 time clocks effects pweak unseen odd chance"; tool="tool-weak tool-p200 tool-mixed";;
+  small-libraries) apps="libraries";;
+  mid-answers|mid-rule) apps="N10 p10 mstest xunit nunit tunit shapes state leaks seeds weak10 time clocks effects pweak unseen odd chance restarts"; tool="tool-weak tool-p200 tool-mixed";;
+  mid-cost) apps="p10";;
+  small-*) apps="p10";;
   parts) apps="p10"; tool="tool-p2000 tool-p200";;
   chain|holes|overlap-*) apps="";;
   costs) apps="N10 heavy heavyo";;
@@ -176,9 +181,35 @@ both() {
 }
 # property마다 새 프로세스를 셋씩 띄우는 main의 코드(c63243a)와, 그 엔진으로 빌드한 같은 앱
 others() {
-  other="$RUNNER_TEMP/judge246"; git worktree add -q --detach "$other" c63243a || return 1
+  other="$RUNNER_TEMP/judge246"
+  if [ -n "$COLD_JUDGE" ]; then other="$RUNNER_TEMP/small-beside"; else git worktree add -q --detach "$other" c63243a || return 1; fi
   export SPEED_AT="$speed/src/collab/benchmarks/speed"; [ -n "$x" ] && { other=$(cygpath -m "$other"); SPEED_AT=$(cygpath -m "$SPEED_AT"); }
   $python -X utf8 cold.py build "$other" "$@"
+}
+# 작은 안: #374(72fe703) 위에, 함께 돌려도 되는 것만 한 프로세스에서 차례로 부르는 것을 더한 명령. 모양(TestCommand.Shape)마다 사본 하나.
+smalls() {
+  local one at
+  $python -X utf8 sizes.py "$speed/src/collab/benchmarks/speed" && $python -X utf8 small-apps.py "$speed/src/collab/benchmarks/speed/Apps.cs" || return 1
+  for one in "$@"; do
+    at="$RUNNER_TEMP/small-$one"
+    git worktree add -q --detach "$at" 72fe703 && (cd "$at" && git apply --whitespace=nowarn "$GITHUB_WORKSPACE/src/engine/benchmarks/fast-fresh/small.patch") \
+      && sed -i "s/const string Shape = \"after\"/const string Shape = \"$one\"/" "$at/src/collab/src/TestCommand.cs" && grep -n "const string Shape" "$at/src/collab/src/TestCommand.cs" || return 1
+  done
+}
+# main과 작은 안의 두 모양을 번갈아 잰다: small <앱> <상황> <회>
+small() {
+  echo "=== small: $*"
+  local some=(--command main="$main") one at
+  for one in after beside; do at="$RUNNER_TEMP/small-$one"; [ -n "$x" ] && at=$(cygpath -m "$at"); some+=(--command "$one=$at"); done
+  measure "$1" "$2" "$3" "${some[@]}"
+}
+# 지금 명령이 하던 것이 모양마다 남는가: 보통 테스트의 실패, 증거와 봉인, red 기록, 반례, 넘긴 인자. 프레임워크마다의 거르기도 본다.
+parity() {
+  local at="$RUNNER_TEMP/small-beside" one; [ -n "$x" ] && at=$(cygpath -m "$at")
+  export SPEED_AT="$speed/src/collab/benchmarks/speed"; [ -n "$x" ] && SPEED_AT=$(cygpath -m "$SPEED_AT")
+  dotnet build "$at/src/collab/src/Proofmark.Cli.csproj" -c Debug -v q -nologo && NO_EARLY=1 COLD_JUDGE=mid $python -X utf8 cold.py build "$at" tool-weak tool-h200 || { lost "parity build"; return; }
+  for one in weak h200; do $python -X utf8 parity.py "$at/src/collab/src/bin/Debug/net11.0/Proofmark.Cli.dll" tool/old/$one $one || lost "parity $one"; done
+  $python -X utf8 filters.py "$at/src/collab/src/bin/Debug/net11.0/Proofmark.Cli.dll" "$at/src/engine/" || lost "filters"
 }
 # 재는 앱의 제품과 property에 적힌, 고칠 수 있는 셈
 sum='price \* quantity \+ [0-9]+|[0-9]+ \+ quantity \* price'
@@ -258,6 +289,12 @@ if [ "$1" = build ]; then
     together-*) installed && base && $python -X utf8 sizes.py "$speed/src/collab/benchmarks/speed" && twos 500;;
     whole|once-*|ahead-*) installed && base && $python -X utf8 sizes.py "$speed/src/collab/benchmarks/speed" && twos 100 500;;
     same) base && NO_EARLY=1 others $apps $tool;;
+    small-libraries) $python -X utf8 run.py build libraries && base && smalls beside && NO_EARLY=1 COLD_JUDGE=mid others p10;;
+    mid-rule) base && NO_EARLY=1 others $apps $tool;;
+    mid-cost) $python -X utf8 run.py build libraries && $python -m pip install -q psutil && base && smalls beside && NO_EARLY=1 COLD_JUDGE=mid others p10 tool-h200 tool-p500;;
+    mid-answers|small-same) base && smalls beside && NO_EARLY=1 COLD_JUDGE=mid others $apps $tool;;
+    small-whole) base && smalls after beside && NO_EARLY=1 COLD_JUDGE=mid others $apps $tool;;
+    small-*) base && smalls after beside;;
     five|five-big) installed && base && $python -X utf8 sizes.py "$speed/src/collab/benchmarks/speed" && twos 100 500;;
     inputs) installed && base && $python -X utf8 sizes.py "$speed/src/collab/benchmarks/speed" && twos 100 500 1000 2000;;
     # 부르는 앱은 빌드하기 앞의 것을 옮겨 둔다.
@@ -321,6 +358,34 @@ case "$group" in
   once-p100) five p100 first,again,edit,edit-test 5 once500 once100 onceu500;;
   ahead-*) five ${group#ahead-} first,again,edit,edit-test 5 once500 oncer500 oncej500;;
   once-*) five ${group#once-} first,again,edit,edit-test 5 once500 once100;;
+  small-whole)
+    # 재는 모양 그대로 한 번 끝까지: 모든 앱과 사본. 답도 견준다.
+    COLD_JUDGE=mid $python -X utf8 cold.py small tool-weak tool-p200 mstest || lost "answers"
+    small p100,p500,p1000,p2000,h200,h500,s1,s5,s10 first,again,edit,edit-test 1
+    small h200,h500 edit-plain 1;;
+  small-same) for again in 1 2; do COLD_JUDGE=mid $python -X utf8 cold.py small tool-weak tool-p200 tool-mixed N10 p10 mstest xunit nunit tunit shapes state leaks seeds weak10 time clocks effects pweak unseen odd chance || lost "answers $again"; done;;
+  small-parity) parity;;
+  # 정적 상태를 property마다 새로 얻는 두 방법의 답을 새 프로세스의 답과 견준다: 새로 싣는 문맥, 그리고 정적 생성자를 다시 돌리되 도는 때가 답을 바꿀 수 있는 것은 새 프로세스로 보내기.
+  mid-answers)
+    COLD_JUDGE=mid $python -X utf8 cold.py small $tool $apps || lost "answers together"
+    told="$RUNNER_TEMP/told"; [ -n "$x" ] && told=$(cygpath -m "$told"); mkdir -p "$told"
+    for again in 1 2; do SMALL_RELOAD=1 SMALL_TOLD="$told" COLD_JUDGE=mid $python -X utf8 cold.py small $tool $apps || lost "answers with new load contexts $again"; done
+    sort "$told"/*.txt | tail -60;;
+  mid-rule) for again in 1 2; do go KEPT_ALONE=1 TIMES=1 OTHERS=1 COUNTS=4 "@cold $tool $apps"; done;;
+  mid-cost)
+    at="$RUNNER_TEMP/small-beside"; [ -n "$x" ] && at=$(cygpath -m "$at"); cli="$at/src/collab/src/bin/Debug/net11.0/Proofmark.Cli.dll"
+    copies="$RUNNER_TEMP/work/parity"; [ -n "$x" ] && copies=$(cygpath -m "$copies")
+    for one in h200 p500; do
+      $python -X utf8 parity.py "$cli" tool/old/$one $one normal || lost "parity $one"
+      $python -X utf8 runs.py "$cli" "$copies/$one/normal/beside" reload || lost "reload $one"
+    done
+    for one in launch memory; do $python -X utf8 runs.py "$cli" "$copies/h200/normal/beside" $one || lost "$one"; done
+    bash first-local.sh || lost "first"
+    SMALL="after/cold/mid/bin/Debug/net11.0/Proofmark.Cli.Tests.dll" $python -X utf8 run.py libraries || lost "libraries";;
+  # 진짜 라이브러리의 공개 메서드 가운데 바뀔 수 있는 정적 상태에 닿는 것
+  small-libraries) SMALL="after/cold/mid/bin/Debug/net11.0/Proofmark.Cli.Tests.dll" $python -X utf8 run.py libraries || lost "libraries";;
+  small-h*) small ${group#small-} first,again,edit,edit-test,edit-plain 5;;
+  small-*) small ${group#small-} first,again,edit,edit-test 5;;
   # 그 판의 답과, main의 코드로 property마다 새 프로세스를 띄운 답을 property마다, 틀린 코드마다 견준다.
   same)
     # 켜 두지 않는 판이 실제로 내는 답이다: 함께 돌릴 수 없다고 본 것은 이 판도 새 프로세스에서 답한다(KEPT_ALONE=1). 우연히 달라진 것을 가르려고 두 번 한다.

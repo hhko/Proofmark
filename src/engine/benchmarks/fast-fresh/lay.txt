@@ -5082,3 +5082,157 @@ internal static class FreshServe
         }
     }
 }
+
+=====FILE repo/src/collab/src/ClosedCode.Starts.cs
+using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+
+namespace Proofmark.Cli;
+
+/// <summary>
+/// 시제품: 원래와 틀린 코드를 한 문맥에서 스위치로 고를 때, 돌릴 때마다 다시 시작해야 하는 형식들. 바뀔 수 있는 정적 필드에 닿는 형식과, 정적 생성자가 제품의 메서드에 닿는
+/// 형식이다. 뒤의 것은 필드가 읽기 전용이라도 그 값이 코드에 달려 있다: 원래 코드로 구한 값이 틀린 코드에 보이면 약한 property가 증명된다.
+/// </summary>
+internal sealed partial class ClosedCode
+{
+    /// <summary>property의 ID마다: 다시 시작할 형식들(앞의 것이 뒤의 것보다 먼저 시작한다)과, 다시 시작할 수 없는 까닭.</summary>
+    public Dictionary<string, (List<(string Assembly, int Type)> Types, List<string> Not)> Starts { get; } = [with(StringComparer.Ordinal)];
+
+    /// <summary>property의 ID마다, 읽었을 때 한 번만 도는 코드가 닿는 메서드.</summary>
+    public Dictionary<string, HashSet<(string Assembly, int Token)>> Once { get; } = [with(StringComparer.Ordinal)];
+
+    /// <summary>정적 생성자가 실행마다 달라지는 값에 닿는 property의 ID. 그 값은 프로세스마다 하나로 굳을 수 있다.</summary>
+    public HashSet<string> Keeps { get; } = [with(StringComparer.Ordinal)];
+
+    readonly Dictionary<Node, List<Node>> sharedIn = [];
+    readonly Dictionary<Node, (List<Node> Value, Bits Reads)> neededBy = [];
+    readonly Dictionary<Node, (bool Value, Bits Reads)> startsWithProduct = [];
+
+    void StartsOf(string id, params Node[] roots)
+    {
+        if (roots.Any(r => known.GetValueOrDefault(r, "?") is not null)) return;
+        List<Node> reached = [.. Reached(roots, node => Seen(node).Next)];
+        StirsOf(id, reached);
+        HashSet<Node> all = [.. reached.SelectMany(SharedIn), .. reached.Where(StartsWithProduct)];
+        List<string> not = [];
+        List<Node> order = [];
+        HashSet<Node> done = [], open = [];
+        foreach (var type in all)
+        {
+            Visit(type);
+            var reader = type.Code.Reader;
+            var one = reader.GetTypeDefinition((TypeDefinitionHandle)type.Handle);
+            if (one.GetGenericParameters().Count > 0) not.Add("generic " + NameOf(reader, (TypeDefinitionHandle)type.Handle));
+            foreach (var field in one.GetFields().Select(reader.GetFieldDefinition))
+                if (field.GetCustomAttributes().Any(a => EngineStubs.AttributeType(reader, reader.GetCustomAttribute(a)) == ("System", "ThreadStaticAttribute"))) not.Add("thread-static " + NameOf(reader, (TypeDefinitionHandle)type.Handle));
+        }
+
+        // 다시 시작하지 않는 형식의 정적 생성자와 모듈 초기화는 읽었을 때 한 번 돈다. 거기서 닿는 메서드를 고치면 얹어도 옛 값이 남는다.
+        Once[id] = [.. reached.Where(n => n.Handle.Kind == HandleKind.TypeDefinition && !done.Contains(n)).Select(StartOf).OfType<Node>().SelectMany(start => Reached([start], node => Seen(node).Next))
+            .Where(static n => n.Handle.Kind == HandleKind.MethodDefinition).Select(static n => (n.Code.Name, MetadataTokens.GetToken(n.Handle)))];
+        Keeps.Remove(id);
+        if (reached.Where(static n => n.Handle.Kind == HandleKind.TypeDefinition).Select(StartOf).OfType<Node>().Any(start => Reached([start], node => Seen(node).Next).Any(n => (Seen(n).Kinds & (PropertyReach.Varies | PropertyReach.Timed)) != 0))) Keeps.Add(id);
+        Starts[id] = ([.. order.Select(static t => (AssemblyName(t.Code.Reader), MetadataTokens.GetToken(t.Handle)))], not);
+
+        void Visit(Node type)
+        {
+            if (done.Contains(type)) return;
+            if (!open.Add(type))
+            {
+                not.Add("a circle at " + NameOf(type.Code.Reader, (TypeDefinitionHandle)type.Handle));
+                return;
+            }
+
+            foreach (var other in NeededBy(type).Where(all.Contains)) Visit(other);
+            open.Remove(type);
+            if (done.Add(type)) order.Add(type);
+        }
+    }
+
+    /// <summary>이 메서드가 닿는 바뀔 수 있는 정적 필드의 형식들. 제 형식의 정적 생성자가 채우는 것은 빼고 센다.</summary>
+    List<Node> SharedIn(Node node)
+    {
+        Touched(node);
+        if (sharedIn.TryGetValue(node, out var before)) return before;
+        List<Node> found = sharedIn[node] = [];
+        foreach (var (operation, token) in TokensOf(node))
+            if (operation is 0x7E or 0x7F or 0x80 && IsShared(node.Code, token) && OwnerOf(node.Code, token) is { } owner && !(owner == TypeAt(node) && IsStart(node))) found.Add(owner);
+        return found;
+    }
+
+    /// <summary>정적 생성자가 제품의 메서드에 닿을 수 있는 형식인가. .NET을 거쳐 불리는 것(견주기, 글로 적기)까지 넓게 본다. 컴파일러가 람다를 담아 두는 형식에는 값이 없다.</summary>
+    bool StartsWithProduct(Node type)
+    {
+        if (type.Handle.Kind != HandleKind.TypeDefinition || SharedFields.IsGenerated(type.Code.Reader.GetString(type.Code.Reader.GetTypeDefinition((TypeDefinitionHandle)type.Handle).Name))) return false;
+        return Whole(startsWithProduct, type, () => StartOf(type) is { } start && Reached([start], node => Seen(node).Next).Any(m => m.Handle.Kind == HandleKind.MethodDefinition && products.Contains(m.Code.Name) && m.Code.Reader.GetString(m.Code.Reader.GetMethodDefinition((MethodDefinitionHandle)m.Handle).Name) is not (".ctor" or ".cctor")));
+    }
+
+    static Node? StartOf(Node type) => type.Code.Reader.GetTypeDefinition((TypeDefinitionHandle)type.Handle).GetMethods().Select(m => new Node(type.Code, m)).Where(IsStart).Select(static m => (Node?)m).FirstOrDefault();
+
+    static bool IsStart(Node node) => node.Handle.Kind == HandleKind.MethodDefinition && node.Code.Reader.StringComparer.Equals(node.Code.Reader.GetMethodDefinition((MethodDefinitionHandle)node.Handle).Name, ".cctor");
+
+    static Node TypeAt(Node method) => new(method.Code, method.Code.Reader.GetMethodDefinition((MethodDefinitionHandle)method.Handle).GetDeclaringType());
+
+    /// <summary>이 형식의 정적 생성자가 도는 동안 먼저 시작해야 하는 형식들.</summary>
+    List<Node> NeededBy(Node type)
+    {
+        return Whole(neededBy, type, () =>
+        {
+            List<Node> needed = [];
+            if (StartOf(type) is not { } start) return needed;
+            foreach (var method in CallsFrom(start).Append(start))
+            {
+                if (TypeAt(method) is var at && at != type) needed.Add(at);
+                foreach (var (operation, token) in TokensOf(method))
+                    if (operation is 0x7E or 0x7F or 0x80 && OwnerOf(method.Code, token) is { } owner && owner != type) needed.Add(owner);
+            }
+
+            return needed;
+        });
+    }
+
+    /// <summary>한 메서드가 부르는 메서드를 끝까지 따라간다. 형식을 거쳐 닿을 수 있는 것(가상 메서드)은 이름이 IL에 있을 때만 본다.</summary>
+    IEnumerable<Node> CallsFrom(Node root)
+    {
+        HashSet<Node> met = [root];
+        Stack<Node> left = new(met);
+        while (left.TryPop(out var node))
+            foreach (var (operation, token) in TokensOf(node))
+            {
+                if (operation is not (0x28 or 0x6F or 0x73 or 0xFE06 or 0xFE07)) continue;
+                List<Node> next = [];
+                Follow(node.Code, token, next, Scan.Own);
+                foreach (var to in next.Where(static n => n.Handle.Kind == HandleKind.MethodDefinition))
+                    if (met.Add(to))
+                    {
+                        left.Push(to);
+                        yield return to;
+                    }
+            }
+    }
+
+    List<(int Operation, int Token)> TokensOf(Node node)
+    {
+        List<(int, int)> tokens = [];
+        if (node.Handle.Kind != HandleKind.MethodDefinition || BodyOf(node) is not { } body) return tokens;
+        var il = body.Code;
+        for (var at = 0; at < il.Length;)
+        {
+            var operation = il[at++] is 0xFE ? 0xFE00 | il[at++] : il[at - 1];
+            if (IsToken(operation)) tokens.Add((operation, BitConverter.ToInt32(il, at)));
+            at += SizeOf(il, at, operation);
+        }
+
+        return tokens;
+    }
+
+    /// <summary>정적 필드가 있는 형식. 우리가 보는 어셈블리의 것이 아니면 null이다.</summary>
+    Node? OwnerOf(Code code, int token)
+    {
+        var (reader, handle) = (code.Reader, MetadataTokens.EntityHandle(token));
+        if (handle.Kind == HandleKind.FieldDefinition) return new(code, reader.GetFieldDefinition((FieldDefinitionHandle)handle).GetDeclaringType());
+        if (handle.Kind != HandleKind.MemberReference || ParentOf(reader, reader.GetMemberReference((MemberReferenceHandle)handle)) is not { } parent) return null;
+        return parent.Kind == HandleKind.TypeDefinition ? new(code, parent) : parent.Kind == HandleKind.TypeReference ? Resolve(code, (TypeReferenceHandle)parent) : null;
+    }
+}

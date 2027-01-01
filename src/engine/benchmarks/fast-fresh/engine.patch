@@ -1393,10 +1393,10 @@ index 0000000..3fd02f4
 +}
 diff --git a/src/collab/src/ClosedCode.Starts.cs b/src/collab/src/ClosedCode.Starts.cs
 new file mode 100644
-index 0000000..5dc4ca7
+index 0000000..9b49785
 --- /dev/null
 +++ b/src/collab/src/ClosedCode.Starts.cs
-@@ -0,0 +1,152 @@
+@@ -0,0 +1,156 @@
 +using System.Reflection;
 +using System.Reflection.Metadata;
 +using System.Reflection.Metadata.Ecma335;
@@ -1440,6 +1440,10 @@ index 0000000..5dc4ca7
 +            foreach (var field in one.GetFields().Select(reader.GetFieldDefinition))
 +                if (field.GetCustomAttributes().Any(a => EngineStubs.AttributeType(reader, reader.GetCustomAttribute(a)) == ("System", "ThreadStaticAttribute"))) not.Add("thread-static " + NameOf(reader, (TypeDefinitionHandle)type.Handle));
 +        }
++
++        // 정적 생성자가 다른 형식의 바뀌는 값에 닿으면, 도는 때와 차례가 답을 바꾼다. 여기서는 시작하기 전에 모두 돌리므로 .NET이 처음 쓸 때 돌리는 것과 다를 수 있다.
++        foreach (var type in reached.Where(static n => n.Handle.Kind == HandleKind.TypeDefinition))
++            if (StartOf(type) is { } start && Reached([start], node => Seen(node).Next).Any(n => SharedIn(n).Any(owner => owner != type))) not.Add("starts by another " + NameOf(type.Code.Reader, (TypeDefinitionHandle)type.Handle));
 +
 +        // 다시 시작하지 않는 형식의 정적 생성자와 모듈 초기화는 읽었을 때 한 번 돈다. 거기서 닿는 메서드를 고치면 얹어도 옛 값이 남는다.
 +        Once[id] = [.. reached.Where(n => n.Handle.Kind == HandleKind.TypeDefinition && !done.Contains(n)).Select(StartOf).OfType<Node>().SelectMany(start => Reached([start], node => Seen(node).Next))
