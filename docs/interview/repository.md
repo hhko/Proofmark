@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 저장소 운영
 
-결정 153개입니다. [색인으로](README.md)
+결정 154개입니다. [색인으로](README.md)
 
 <a name="q4"></a>
 ## Q4. AI 사용을 거부한 jqwik 소스 삭제
@@ -3313,7 +3313,7 @@
 
 **관계**
 
-- 이 결정을 참고한 것: [Q500](#q500)
+- 이 결정을 참고한 것: [Q500](#q500), [Q722](#q722)
 - 이슈와 PR: [#198](https://github.com/hhko/Proofmark/issues/198)
 - 인용한 파일: [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
@@ -3771,6 +3771,7 @@
 
 - 이 결정이 일부를 바꾼 것: [Q500](#q500)
 - 참고한 결정: [Q618](github.md#q618), [Q718](github.md#q718)
+- 이 결정을 참고한 것: [Q722](#q722)
 - 이슈와 PR: [#226](https://github.com/hhko/Proofmark/issues/226), [#362](https://github.com/hhko/Proofmark/issues/362), [#368](https://github.com/hhko/Proofmark/issues/368)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
@@ -3801,7 +3802,39 @@
 
 - 이 결정이 일부를 바꾼 것: [Q719](#q719)
 - 참고한 결정: [Q500](#q500), [Q718](github.md#q718)
+- 이 결정을 참고한 것: [Q722](#q722)
 - 이슈와 PR: [#362](https://github.com/hhko/Proofmark/issues/362), [#410](https://github.com/hhko/Proofmark/issues/410)
 - 인용한 파일: [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q722"></a>
+## Q722. 보고를 반박하는 에이전트는 크게 다치는 세 순간에만 부른다
+
+`지금 유효` · 2027-01-01 · 0.1.0 · 메인테이너가 정함
+
+**질문:** 일하지 않은 에이전트가 보고를 반박하게 하는 것을 언제 쓸까?
+
+**결정:** 마일스톤마다 세 번만 부른다: 사용자가 받는 판정을 바꾸는 PR을 병합하기 전, 출시 글의 승인을 묻기 전, 마일스톤을 닫기 전. 요약을 주지 않고 사실부터 직접 찾게 하며, 찾은 것과 뒤에 드러난 것을 나란히 적는다. 쓸 만한 것을 하나도 찾지 못하면 그만둔다.
+
+**이유:** 보고와 PR마다 부르면 토큰이 많이 든다. 세 순간은 틀리면 되돌리기 어렵다. 메인테이너가 먼저 찾은 비율은 에이전트가 적는 양과 메인테이너가 보는 양에 따라 내려가므로 성패를 재는 데 쓰지 않는다.
+
+**배경:** 메인테이너가 먼저 찾은 72건의 대부분은 세는 검사로 잡히지 않았다. 지난 보고로 미리 시험하는 안은 에이전트를 35번 부르고, 답이 자료와 규칙에 일부 들어 있어 통과해도 증거가 약했다.
+
+**검토한 안**
+
+- **택함:** 크게 다치는 세 순간에만 부른다
+- **버림:** 보고와 PR마다 부른다
+  - 이유: 토큰이 많이 든다
+- **버림:** 지난 보고 34개로 먼저 시험한다
+  - 이유: 통과해도 증거가 약하고 에이전트를 35번 부른다
+- **버림:** 부르지 않는다
+  - 이유: 72건 같은 일을 메인테이너만 찾게 된다
+
+**관계**
+
+- 참고한 결정: [Q499](#q499), [Q719](#q719), [Q721](#q721)
+- 이슈와 PR: [#239](https://github.com/hhko/Proofmark/issues/239), [#410](https://github.com/hhko/Proofmark/issues/410)
+- 인용한 파일: [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/how-we-work.md`](../../docs/how-we-work.md)
 
 [색인으로](README.md)
