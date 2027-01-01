@@ -1880,7 +1880,7 @@
 
 - 이 결정을 참고한 것: [Q544](#q544), [Q545](#q545), [Q555](#q555), [Q568](#q568), [Q599](#q599), [Q627](#q627), [Q684](#q684), [Q686](#q686), [Q687](#q687), [Q688](#q688), [Q689](#q689), [Q690](#q690)
 - 이슈와 PR: [#226](https://github.com/hhko/Proofmark/issues/226)
-- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/src/FreshRuns.cs`](../../src/collab/src/FreshRuns.cs), [`src/collab/tests/Proofmark.Cli.Tests/FreshRunVerdictTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/FreshRunVerdictTests.cs)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/src/FreshRuns.cs`](../../src/collab/src/FreshRuns.cs), [`src/collab/tests/Proofmark.Cli.Tests/FreshRunVerdictTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/FreshRunVerdictTests.cs), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
 [색인으로](README.md)
 
@@ -4338,7 +4338,7 @@
 - 참고한 결정: [Q537](#q537), [Q599](#q599), [Q663](#q663), [Q665](repository.md#q665)
 - 이 결정을 참고한 것: [Q694](#q694)
 - 이슈와 PR: [#368](https://github.com/hhko/Proofmark/issues/368), [#366](https://github.com/hhko/Proofmark/issues/366)
-- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
 [색인으로](README.md)
 
@@ -4373,7 +4373,7 @@
 - 참고한 결정: [Q537](#q537), [Q627](#q627), [Q674](#q674), [Q676](mission.md#q676)
 - 이 결정을 참고한 것: [Q706](#q706)
 - 이슈와 PR: [#368](https://github.com/hhko/Proofmark/issues/368), [#366](https://github.com/hhko/Proofmark/issues/366), [#282](https://github.com/hhko/Proofmark/issues/282)
-- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
 [색인으로](README.md)
 
@@ -4573,6 +4573,7 @@
 - 이 결정이 일부를 바꾼 것: [Q613](#q613)
 - 참고한 결정: [Q663](#q663), [Q665](repository.md#q665), [Q684](#q684)
 - 이슈와 PR: [#375](https://github.com/hhko/Proofmark/issues/375), [#226](https://github.com/hhko/Proofmark/issues/226)
+- 인용한 파일: [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
 [색인으로](README.md)
 

@@ -1661,8 +1661,9 @@
 
 - 이 결정이 일부를 바꾼 것: [Q675](#q675), [Q685](mission.md#q685), [Q693](#q693)
 - 참고한 결정: [Q531](engine.md#q531), [Q676](mission.md#q676), [Q679](mission.md#q679)
-- 이 결정을 참고한 것: [Q697](mission.md#q697), [Q699](#q699), [Q700](#q700), [Q703](#q703)
+- 이 결정을 참고한 것: [Q697](mission.md#q697), [Q699](#q699), [Q700](#q700), [Q703](#q703), [Q712](mission.md#q712)
 - 이슈와 PR: [#352](https://github.com/hhko/Proofmark/issues/352), [#357](https://github.com/hhko/Proofmark/issues/357), [#358](https://github.com/hhko/Proofmark/issues/358), [#372](https://github.com/hhko/Proofmark/issues/372)
+- 인용한 파일: [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
 [색인으로](README.md)
 
@@ -1723,8 +1724,9 @@
 
 - 이 결정이 일부를 바꾼 것: [Q693](#q693)
 - 참고한 결정: [Q531](engine.md#q531), [Q696](#q696), [Q697](mission.md#q697), [Q699](#q699)
-- 이 결정을 참고한 것: [Q704](mission.md#q704), [Q708](#q708)
+- 이 결정을 참고한 것: [Q704](mission.md#q704), [Q708](#q708), [Q712](mission.md#q712)
 - 이슈와 PR: [#352](https://github.com/hhko/Proofmark/issues/352), [#357](https://github.com/hhko/Proofmark/issues/357), [#358](https://github.com/hhko/Proofmark/issues/358), [#372](https://github.com/hhko/Proofmark/issues/372)
+- 인용한 파일: [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
 [색인으로](README.md)
 
@@ -1813,7 +1815,9 @@
 <a name="q710"></a>
 ## Q710. 느려지지 않는다는 조건을 정적 상태를 쓰는 앱에서도 재기
 
-`지금 유효` · 2027-01-01 · 0.1.0 · 메인테이너가 정함
+`일부 바뀜` · 2027-01-01 · 0.1.0 · 메인테이너가 정함
+
+> **일부를 바꾼 결정:** [Q712](mission.md#q712) v0.1.0에서 속도 조건을 빼고 성능과 메모리를 마지막 0.1.x에 모으기
 
 **질문:** 재는 앱 넷을 통과하면 켜도 느려지지 않는다고 말할 수 있을까?
 
@@ -1835,6 +1839,6 @@
 
 - 참고한 결정: [Q703](#q703), [Q704](mission.md#q704)
 - 이슈와 PR: [#352](https://github.com/hhko/Proofmark/issues/352)
-- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
 [색인으로](README.md)

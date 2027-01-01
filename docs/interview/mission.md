@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 미션과 범위
 
-결정 40개입니다. [색인으로](README.md)
+결정 41개입니다. [색인으로](README.md)
 
 <a name="q1"></a>
 ## Q1. 자체 엔진과 협업 계층을 함께 개발
@@ -878,6 +878,7 @@
 - 참고한 결정: [Q663](evidence.md#q663), [Q675](measurement.md#q675), [Q676](#q676)
 - 이 결정을 참고한 것: [Q693](measurement.md#q693)
 - 이슈와 PR: [#352](https://github.com/hhko/Proofmark/issues/352), [#357](https://github.com/hhko/Proofmark/issues/357)
+- 인용한 파일: [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
 [색인으로](README.md)
 
@@ -934,6 +935,7 @@
 
 - 이 결정이 일부를 바꾼 것: [Q676](#q676)
 - 참고한 결정: [Q697](#q697)
+- 이 결정을 참고한 것: [Q712](#q712)
 
 [색인으로](README.md)
 
@@ -943,6 +945,8 @@
 `일부 바뀜` · 2026-12-31 · 0.1.0 · 메인테이너가 정함(메인테이너가 두 마일스톤을 제안했고, v0.1.0에 남길 기준과 이슈의 나눔은 에이전트가 정해 승인을 받았다)
 
 > **일부를 바꾼 결정:** [Q709](#q709) 흔한 테스트를 v0.1.1로, 파일과 DB를 v0.1.2로, 서버와 웹을 v0.1.3으로
+
+> **일부를 바꾼 결정:** [Q712](#q712) v0.1.0에서 속도 조건을 빼고 성능과 메모리를 마지막 0.1.x에 모으기
 
 **질문:** v0.1.0에 남은 일과 아직 검증하지 못한 모양을 어떻게 나눌까?
 
@@ -1025,6 +1029,36 @@
 
 - 참고한 결정: [Q709](#q709)
 - 이슈와 PR: [#277](https://github.com/hhko/Proofmark/issues/277), [#280](https://github.com/hhko/Proofmark/issues/280), [#283](https://github.com/hhko/Proofmark/issues/283)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q712"></a>
+## Q712. v0.1.0에서 속도 조건을 빼고 성능과 메모리를 마지막 0.1.x에 모으기
+
+`지금 유효` · 2027-01-01 · 0.1.0 · 메인테이너가 정함
+
+**질문:** 새 판정을 켜도 느려지지 않는다는 조건을 v0.1.0에 두어야 할까?
+
+**결정:** v0.1.0부터 v0.1.3까지는 기능을 확보하고, 성능과 메모리의 목표는 모두 v0.1.4에 둔다. v0.1.0에서는 벤치마크 기준점을 기록하고, 잰 시간을 README와 출시 노트에 그대로 적는다.
+
+**이유:** 느려지지 않는 것은 제약이지 목표가 아니다. 그때까지는 property마다 프로세스를 띄워 200개의 판정에 Windows 36초, Ubuntu 23초가 든다. nuget.org에 올릴지는 잰 시간을 보고 메인테이너와 함께 정한다.
+
+**배경:** 이 조건에 드는 PR은 남은 22개 가운데 5개쯤으로 어림했고 방법도 정해지지 않았다. 빠르게 하는 시제품에서는 거짓 증명의 길이 두 번 나왔다. 견주는 상대는 출시한 적 없는 main이라, 느려졌다고 느낄 사용자가 아직 없다.
+
+**검토한 안**
+
+- **택함:** 성능과 메모리를 모두 v0.1.4에 둔다
+- **버림:** 느려지지 않는다는 조건을 v0.1.0에 남긴다
+  - 이유: 방법이 정해지지 않아 기능이 준비되어도 내지 못한다
+- **버림:** 백 배 목표를 그대로 둔다
+  - 이유: 이미 사람이 느끼는 시간으로 바꾸기로 했다
+
+**관계**
+
+- 이 결정이 일부를 바꾼 것: [Q704](#q704), [Q710](measurement.md#q710)
+- 참고한 결정: [Q696](measurement.md#q696), [Q698](#q698), [Q700](measurement.md#q700)
+- 이슈와 PR: [#352](https://github.com/hhko/Proofmark/issues/352), [#369](https://github.com/hhko/Proofmark/issues/369)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
 [색인으로](README.md)
