@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 저장소 운영
 
-결정 150개입니다. [색인으로](README.md)
+결정 151개입니다. [색인으로](README.md)
 
 <a name="q4"></a>
 ## Q4. AI 사용을 거부한 jqwik 소스 삭제
@@ -3708,6 +3708,35 @@
 - 이 결정이 일부를 바꾼 것: [Q677](#q677)
 - 참고한 결정: [Q665](#q665), [Q672](#q672)
 - 이슈와 PR: [#45](https://github.com/hhko/Proofmark/issues/45), [#354](https://github.com/hhko/Proofmark/issues/354)
+- 인용한 파일: [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q716"></a>
+## Q716. 바꾸기 전에 그것을 말하는 자리를 모두 찾는다
+
+`지금 유효` · 2027-01-01 · 0.1.0 · 메인테이너가 정함
+
+**질문:** 결정이나 목표를 바꿀 때 관련된 글이 낡은 채 남는 것을 어떻게 막을까?
+
+**결정:** 결정, 목표, 마일스톤, 이슈의 배치를 바꾸면 그것을 말하는 자리를 모두 찾아, 자리마다 고치거나 그대로 둘 까닭을 적은 뒤에 커밋한다. 찾는 곳은 저장소의 글과 시험, 아직 올리지 않은 초안, 약속과 위험 장부, 열린 이슈와 PR의 본문이다.
+
+**이유:** 앞에도 함께 고치겠다고 다짐했지만 기억에 기대어 되풀이됐다. 그래서 다짐 대신 커밋이 막히게 한다. 이슈 번호만 찾으면 번호를 적지 않은 글을 놓치므로, 그것을 부르는 모든 말로 찾고 이미 아는 자리가 걸리는지 먼저 본다.
+
+**배경:** 이틀 사이 판정의 방식, 속도 목표, 마일스톤의 차례를 바꾸면서 로드맵, 백 배라는 옛 목표, 출시 기준, README 초안에 낡은 글이 남았다. 네 번 모두 메인테이너가 찾았다.
+
+**검토한 안**
+
+- **택함:** 찾아서 답한 뒤에만 커밋된다
+- **버림:** 바꿀 때마다 주의한다
+  - 이유: 이미 여러 번 다짐했고 되풀이됐다
+- **버림:** 마일스톤을 닫을 때 한 번에 찾는다
+  - 이유: 그때까지 낡은 글을 보고 일한다
+
+**관계**
+
+- 참고한 결정: [Q552](github.md#q552), [Q713](mission.md#q713)
+- 이슈와 PR: [#400](https://github.com/hhko/Proofmark/issues/400)
 - 인용한 파일: [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
 [색인으로](README.md)
