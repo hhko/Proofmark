@@ -74,7 +74,7 @@ internal sealed partial class ClosedCode : IDisposable
 
     readonly Dictionary<Node, (List<Node> Next, PropertyReach Times)> looked = [];
     readonly Dictionary<(Code, TypeReferenceHandle), Node?> resolved = [];
-    readonly Dictionary<(Code, int, bool, Scan), PropertyReach> kindsAt = [];
+    readonly Dictionary<(Code, int, Scan), PropertyReach> kindsAt = [];
     readonly Dictionary<(Code, int), bool> sharedAt = [];
 
     /// <summary>클래스마다, 그것을 곧장 물려받은 클래스. 그 안의 테스트는 물려받은 것마다 한 번씩 돈다.</summary>
@@ -189,7 +189,10 @@ internal sealed partial class ClosedCode : IDisposable
             // 닫히지 않은 것은 어디에 닿는지 다 알지 못하므로 늘 실행마다 달라질 수 있고, 이웃과 함께 쓰는 것이 있을 수 있다.
             | (open is null ? PropertyReach.Closed | KindsOf(roots) : PropertyReach.Varies | PropertyReach.Shares | TimesOf(roots));
         string?[] reasons = [open, framed, reach.HasFlag(PropertyReach.Timed) ? TimeIn(roots, open is null) : null, OrderIn(roots)];
-        return (reach, reasons.OfType<string>().ToList() is { Count: > 0 } why ? string.Join("; ", why) : null);
+        if (reasons.OfType<string>().ToList() is { Count: > 0 } why) return (reach, string.Join("; ", why));
+        // 본문을 모두 따라가야 하므로, 다른 까닭이 없을 때만 본다.
+        var (once, more) = SettledIn(roots, (reach & (PropertyReach.Varies | PropertyReach.Timed)) != 0);
+        return (reach | more, once);
     }
 
     /// <summary>닫힌 property가 닿는 것 가운데 실행마다 달라지거나 함께 쓰는 것. 시간은 제품이 아닌 코드가 볼 수 있을 때만 보는 것이고, 제품만 보면 실행마다 달라질 뿐이다.</summary>
@@ -237,7 +240,7 @@ internal sealed partial class ClosedCode : IDisposable
             }
 
             foreach (var (_, token) in Tokens(node))
-                if (!IsOfIterator(node, token) && VariesAt(node.Code, token, hashes: false, isClosed ? Scan.Reachable : Scan.Own).HasFlag(PropertyReach.Timed)) return $"{Sees}: it uses {MemberOf(reader, token)} in {PlaceOf(reader, (MethodDefinitionHandle)node.Handle)}";
+                if (!IsOfIterator(node, token) && VariesAt(node.Code, token, isClosed ? Scan.Reachable : Scan.Own).HasFlag(PropertyReach.Timed)) return $"{Sees}: it uses {MemberOf(reader, token)} in {PlaceOf(reader, (MethodDefinitionHandle)node.Handle)}";
         }
 
         return isClosed ? Sees : null;
@@ -728,7 +731,6 @@ internal sealed partial class ClosedCode : IDisposable
         if (products.Contains(code.Name) && WhenWrong(code, (MethodDefinitionHandle)node.Handle, next) is { } made) return made + Here();
         var body = code.Pe.GetMethodBody(method.RelativeVirtualAddress);
         var il = body.GetILBytes()!;
-        var hashes = reader.StringComparer.Equals(method.Name, "GetHashCode");
         if (RegistrationsOf(code).TryGetValue((MethodDefinitionHandle)node.Handle, out var starts))
         {
             next.AddRange(starts);
@@ -746,7 +748,7 @@ internal sealed partial class ClosedCode : IDisposable
                 var token = BitConverter.ToInt32(il, at);
                 if (Follow(code, token, next, scan) is { } wrong && scan == Scan.Reachable) return wrong + Here();
                 if (scan == Scan.Reachable && AddLoaded(code, token, next) is { } unknown) return unknown + Here();
-                if (!IsOfIterator(node, token)) kinds |= VariesAt(code, token, hashes, scan);
+                if (!IsOfIterator(node, token)) kinds |= VariesAt(code, token, scan);
                 // ldsfld, ldsflda, stsfld
                 if (operation is 0x7E or 0x7F or 0x80 && scan == Scan.Reachable && !IsOwnStart(token) && IsShared(code, token)) kinds |= PropertyReach.Shares;
             }
@@ -910,9 +912,9 @@ internal sealed partial class ClosedCode : IDisposable
     static bool IsOfArray(MetadataReader reader, MemberReference member) =>
         member.Parent.Kind == HandleKind.TypeSpecification && reader.GetBlobReader(reader.GetTypeSpecification((TypeSpecificationHandle)member.Parent).Signature).ReadByte() is 0x14 or 0x1D;
 
-    PropertyReach VariesAt(Code code, int token, bool hashes, Scan scan)
+    PropertyReach VariesAt(Code code, int token, Scan scan)
     {
-        if (kindsAt.TryGetValue((code, token, hashes, scan), out var before)) return before;
+        if (kindsAt.TryGetValue((code, token, scan), out var before)) return before;
         var reader = code.Reader;
         var handle = MetadataTokens.EntityHandle(token);
         if (handle.Kind == HandleKind.MethodSpecification) handle = reader.GetMethodSpecification((MethodSpecificationHandle)handle).Method;
@@ -920,14 +922,14 @@ internal sealed partial class ClosedCode : IDisposable
         if (handle.Kind == HandleKind.MemberReference && reader.GetMemberReference((MemberReferenceHandle)handle) is var member && ParentOf(reader, member) is { Kind: HandleKind.TypeReference } parent)
         {
             var found = Resolve(code, (TypeReferenceHandle)parent);
-            if (found is null) kind = Closed.Varies(reader, member, (TypeReferenceHandle)parent, hashes);
+            if (found is null) kind = Closed.Varies(reader, member, (TypeReferenceHandle)parent);
             // 닫힌 코드에서는 패키지의 본문까지 따라가 보므로 시계를 직접 만난다.
             if (kind == PropertyReach.None && scan == Scan.Own && (found is { } other ? !IsOwn(other.Code) && !products.Contains(other.Code.Name) : Closed.TellsTime(reader, (TypeReferenceHandle)parent)) && HasTime(reader, member)) kind = PropertyReach.Timed;
             // 우리가 보는 코드(제품, 다른 프로젝트, 닫힌 코드의 패키지)에 넘긴 것은 그 본문이 말한다.
             if (found is not { } followed || (scan == Scan.Own && !IsOwn(followed.Code) && !products.Contains(followed.Code.Name))) kind |= Closed.Limits(reader, member, (TypeReferenceHandle)parent) ? PropertyReach.Limits : PropertyReach.None;
         }
 
-        return kindsAt[(code, token, hashes, scan)] = kind;
+        return kindsAt[(code, token, scan)] = kind;
     }
 
     /// <summary>

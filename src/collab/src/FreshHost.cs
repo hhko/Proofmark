@@ -16,7 +16,7 @@ namespace Proofmark.Cli;
 /// 그래서 출력 폴더를 복사하지 않고, 정적 초기화까지 처음부터 틀린 코드로 돈다.
 /// property의 결과는 엔진이 결과 파일에 적는다. 여기서는 그 메서드가 어떻게 끝났는지만 기록 파일에 한 줄씩 적는다. 적은 뒤에는 앱이 남긴 스레드나 종료 처리를 기다리지 않고 바로 끝낸다.
 /// </summary>
-internal static class FreshHost
+internal static partial class FreshHost
 {
     /// <summary>진입점이 이 일을 알아보는 첫 인자. 사용자가 부르는 명령이 아니므로 사용법에 적지 않는다.</summary>
     public const string Command = "call-one-property";
@@ -52,10 +52,10 @@ internal static class FreshHost
     [SupportedOSPlatformGuard("linux")]
     public static bool DiesWithParent => OperatingSystem.IsWindows() || OperatingSystem.IsLinux();
 
-    /// <summary>인자: 기록 파일, 메모리의 한도(바이트), 앱의 출력 폴더, 고친 제품의 폴더, 답을 보는 메서드의 수(답을 감싸지 않을 것이면 뒤에 AsGiven과 먼저 펼쳐 볼 메서드의 번호들이 붙는다, 틀린 코드면 빈 글자이고, 스택의 끝에 닿아도 이어 갈 것이면 Bottom), property의 어셈블리 이름과 빌드, 메서드의 토큰, 첫 실행이 새로 고른 seed(없으면 빈 글자).</summary>
+    /// <summary>인자: 기록 파일, 메모리의 한도(바이트), 앱의 출력 폴더, 고친 제품의 폴더, 답을 보는 메서드의 수(답을 감싸지 않을 것이면 뒤에 AsGiven과 먼저 펼쳐 볼 메서드의 번호들이 붙는다, 틀린 코드면 빈 글자이고, 스택의 끝에 닿아도 이어 갈 것이면 Bottom), property의 어셈블리 이름과 빌드, 메서드의 토큰, 첫 실행이 새로 고른 seed(없으면 빈 글자). 거듭 부를 것이면 뒤에 <see cref="Again"/>이 붙는다.</summary>
     public static int Run(string[] args)
     {
-        if (args is not [Command, var file, var memory, var folder, var changed, var places, var assembly, var build, var token, var seed]) return ExitCodes.Usage;
+        if (args is not [Command, var file, var memory, var folder, var changed, var places, var assembly, var build, var token, var seed, .. var times]) return ExitCodes.Usage;
         product = changed;
         var isWrong = places is "" or Bottom;
         report = File.OpenHandle(file, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
@@ -75,8 +75,9 @@ internal static class FreshHost
         if (seed.Length > 0) AppContext.SetData(ResultFormat.ExploredSeedKey, ulong.Parse(seed, CultureInfo.InvariantCulture));
         LoadFrom(product, folder);
         // 테스트 도구는 스레드 풀에서 부른다. 주 스레드는 스택의 크기가 달라, 깊은 재귀가 여기서만 넘칠 수 있다.
-        var property = new Thread(() => Call(assembly, Guid.Parse(build), int.Parse(token, CultureInfo.InvariantCulture), isWrong));
+        var property = new Thread(() => Call(assembly, Guid.Parse(build), int.Parse(token, CultureInfo.InvariantCulture), isWrong, times is [Again]));
         property.Start();
+        if (times is [Again] && !DiesWithParent) TakeTurns();
         if (DiesWithParent) property.Join();
         else
         {
@@ -169,7 +170,7 @@ internal static class FreshHost
         return null;
     };
 
-    static void Call(string assembly, Guid build, int token, bool isWrong)
+    static void Call(string assembly, Guid build, int token, bool isWrong, bool isAgain)
     {
         MethodBase method;
         try
@@ -183,6 +184,13 @@ internal static class FreshHost
         }
 
         Write(Bytes(Called));
+        if (isAgain) CallAgain(method, isWrong);
+        End([.. Result(method, isWrong)]);
+    }
+
+    /// <summary>메서드를 부르고, 적을 두 줄을 돌려준다.</summary>
+    static byte[] Result(MethodBase method, bool isWrong)
+    {
         var last = Returned;
         try
         {
@@ -193,7 +201,7 @@ internal static class FreshHost
             last = Threw + error.GetType().FullName;
         }
 
-        End([.. Bytes(isWrong ? WrongCode.Unmade is { } type ? Unmade + type : WrongCode.HasRun ? Ran : NotRan : Answers.Told() + (metBottom ? Bottom : "")), .. Bytes(last)]);
+        return [.. Bytes(isWrong ? WrongCode.Unmade is { } type ? Unmade + type : WrongCode.HasRun ? Ran : NotRan : Answers.Told() + (metBottom ? Bottom : "")), .. Bytes(last)];
     }
 
     /// <summary>엔진을 먼저 읽는다. 읽지 못하는 엔진을 메서드가 부를 때 알면, property가 던진 것과 가릴 수 없다.</summary>

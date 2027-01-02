@@ -60,8 +60,8 @@ internal sealed partial class ClosedCode
     static IEnumerable<Node> Methods(Node type, params string[] names) =>
         type.Code.Reader.GetTypeDefinition((TypeDefinitionHandle)type.Handle).GetMethods().Select(method => new Node(type.Code, method)).Where(method => names.Contains(NameIn(method)));
 
-    /// <summary>서명 속의 형식. 제네릭 매개 변수는 부르는 곳의 인자로 바꾼 것이다. <paramref name="IsAwaitable"/>은 GetAwaiter를 가진, .NET의 것이 아닌 형식이다.</summary>
-    sealed record Shape(string Name, ImmutableArray<Shape> Args, bool IsAwaitable = false)
+    /// <summary>서명 속의 형식. 제네릭 매개 변수는 부르는 곳의 인자로 바꾼 것이다. <paramref name="IsAwaitable"/>은 GetAwaiter를 가진, .NET의 것이 아닌 형식이다. <paramref name="Home"/>은 우리가 보는 어셈블리의 형식이면 그 정의다.</summary>
+    sealed record Shape(string Name, ImmutableArray<Shape> Args, bool IsAwaitable = false, Node? Home = null, bool IsStruct = false)
     {
         const string Compiler = "System.Runtime.CompilerServices.";
 
@@ -83,15 +83,15 @@ internal sealed partial class ClosedCode
 
     sealed class Shapes(ClosedCode all, Code code) : ISignatureTypeProvider<Shape, Scope>
     {
-        static Shape Named(string name) => new(name, []);
+        static Shape Named(string name, bool isStruct = false) => new(name, [], IsStruct: isStruct);
 
         bool IsAwaitable(Node type) => all.awaitable.TryGetValue(type, out var before) ? before : all.awaitable[type] = Methods(type, "GetAwaiter").Any();
 
-        public Shape GetPrimitiveType(PrimitiveTypeCode typeCode) => Named(typeCode.ToString());
+        public Shape GetPrimitiveType(PrimitiveTypeCode typeCode) => Named(typeCode.ToString(), typeCode is not (PrimitiveTypeCode.String or PrimitiveTypeCode.Object or PrimitiveTypeCode.Void));
 
-        public Shape GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle handle, byte rawTypeKind) => new(NameOf(reader, handle), [], IsAwaitable(new(code, handle)));
+        public Shape GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle handle, byte rawTypeKind) => new(NameOf(reader, handle), [], IsAwaitable(new(code, handle)), new(code, handle), rawTypeKind == 0x11);
 
-        public Shape GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind) => new(IdTypes.Instance.GetTypeFromReference(reader, handle, 0), [], all.Resolve(code, handle) is { } found && IsAwaitable(found));
+        public Shape GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind) => all.Resolve(code, handle) is var found && new Shape(IdTypes.Instance.GetTypeFromReference(reader, handle, 0), [], found is { } ours && IsAwaitable(ours), found, rawTypeKind == 0x11) is var shape ? shape : throw new InvalidOperationException();
 
         public Shape GetTypeFromSpecification(MetadataReader reader, Scope genericContext, TypeSpecificationHandle handle, byte rawTypeKind) => reader.GetTypeSpecification(handle).DecodeSignature(this, genericContext);
 
@@ -137,7 +137,7 @@ internal sealed partial class ClosedCode
     readonly record struct Step(int At, int Operation, int Value, int To);
 
     /// <summary>메서드 하나의 명령을 차례로 보며, 얻은 작업을 그 자리에서 기다리는지 안다.</summary>
-    sealed class Body
+    sealed partial class Body
     {
         public const string Sees = "can see time or order: ";
 

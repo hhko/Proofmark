@@ -4310,7 +4310,7 @@
 - 이 결정이 일부를 바꾼 것: [Q585](#q585)
 - 참고한 결정: [Q517](#q517), [Q518](#q518), [Q525](#q525), [Q665](repository.md#q665), [Q670](#q670), [Q674](#q674)
 - 이슈와 PR: [#268](https://github.com/hhko/Proofmark/issues/268), [#362](https://github.com/hhko/Proofmark/issues/362)
-- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/tests/Proofmark.Cli.Tests/ClosedCodeSettledTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ClosedCodeSettledTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/FreshRunSettledTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/FreshRunSettledTests.cs)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/src/ClosedCode.Settled.cs`](../../src/collab/src/ClosedCode.Settled.cs), [`src/collab/src/FreshHost.Rounds.cs`](../../src/collab/src/FreshHost.Rounds.cs), [`src/collab/src/FreshProcesses.Rounds.cs`](../../src/collab/src/FreshProcesses.Rounds.cs), [`src/collab/src/FreshRuns.cs`](../../src/collab/src/FreshRuns.cs), [`src/collab/src/PlannedProperty.cs`](../../src/collab/src/PlannedProperty.cs), [`src/collab/tests/Proofmark.Cli.Tests/ClosedCodeSettledTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/ClosedCodeSettledTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/FreshRunSettledTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/FreshRunSettledTests.cs)
 
 [색인으로](README.md)
 

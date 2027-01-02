@@ -24,7 +24,7 @@ internal sealed record ChangedProduct(string Folder, int? Watched, bool PassesBo
 /// 앱의 어셈블리와 런타임 설정(runtimeconfig.json)은 출력 폴더의 것을 그대로 읽고, 파일은 <paramref name="folder"/> 아래에만 만든다. 한 번에 <paramref name="width"/>개까지 나란히 띄운다.
 /// 하나가 실패하면 나머지도 멈춘다. 다 쓰면 <see cref="DisposeAsync"/>를 기다려야 한다: 그때까지는 띄운 프로세스가 남아 있을 수 있다.
 /// </summary>
-internal sealed class FreshProcesses(ClosedApp app, string folder, int width, long memory, CancellationToken stop) : IAsyncDisposable
+internal sealed partial class FreshProcesses(ClosedApp app, string folder, int width, long memory, CancellationToken stop) : IAsyncDisposable
 {
     /// <summary>
     /// 앱의 deps.json 대신 주는 빈 것. 앱의 어셈블리는 <see cref="FreshHost"/>가 찾는다. 이것이 없으면 .NET이 이 CLI의 폴더에 있는 것들을 앱의 것보다 먼저 읽는다.
@@ -65,7 +65,7 @@ internal sealed class FreshProcesses(ClosedApp app, string folder, int width, lo
         try
         {
             if (limit is { IsCompletedSuccessfully: true, Result.Ticks: 0 }) return new(Unrejected.Stopped, "", TimeSpan.Zero);
-            var place = Directory.CreateDirectory(Path.Combine(folder, Interlocked.Increment(ref calls).ToString(CultureInfo.InvariantCulture))).FullName;
+            var place = NewPlace();
             try
             {
                 return await Call(property, product, limit, place);
@@ -85,6 +85,8 @@ internal sealed class FreshProcesses(ClosedApp app, string folder, int width, lo
             free.Release();
         }
     }
+
+    string NewPlace() => Directory.CreateDirectory(Path.Combine(folder, Interlocked.Increment(ref calls).ToString(CultureInfo.InvariantCulture))).FullName;
 
     async Task<Ending> Call(PlannedProperty property, ChangedProduct product, Task<TimeSpan> limit, string place)
     {
@@ -213,8 +215,10 @@ internal sealed class FreshProcesses(ClosedApp app, string folder, int width, lo
     public async ValueTask DisposeAsync()
     {
         await ending.CancelAsync();
+        await several.WaitAsync(CancellationToken.None);
         for (var one = 0; one < width; one++) await free.WaitAsync(CancellationToken.None);
         ending.Dispose();
         free.Dispose();
+        several.Dispose();
     }
 }
