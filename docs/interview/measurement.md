@@ -1865,6 +1865,7 @@
 **관계**
 
 - 참고한 결정: [Q723](evidence.md#q723), [Q724](evidence.md#q724)
+- 이 결정을 참고한 것: [Q726](evidence.md#q726)
 - 이슈와 PR: [#226](https://github.com/hhko/Proofmark/issues/226), [#248](https://github.com/hhko/Proofmark/issues/248)
 
 [색인으로](README.md)
