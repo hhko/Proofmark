@@ -14,6 +14,7 @@ Snapshot date: 2026-12-08. Generated from `ssot/references.json` by `dotnet task
 | CsCheck | permissive | https://github.com/AnthonyLloyd/CsCheck | e52092858dffbaf705dcd75cb5fd843d72fa0477 | Apache-2.0 | `LICENSE` |
 | ephyra | permissive | https://github.com/datadog-labs/ephyra | d39a4cfd46596fa921cd5526084b44ca78187368 | MIT | `LICENSE` |
 | fast-check | permissive | https://github.com/dubzzz/fast-check | 7d3b9ca02463f9c9ff610f03a39f878ee229f653 | MIT | `LICENSE` |
+| fitspec | permissive | https://github.com/rudymatela/fitspec | 250d610c6c5cbebdac415c8c678ec12a686c2495 | BSD-3-Clause | `LICENSE` |
 | fscheck | permissive | https://github.com/fscheck/fscheck | 1ef52cfc65d5c318f5ee4da467df9087ad03e34c | BSD-3-Clause | `License.txt` |
 | fsharp-hedgehog | permissive | https://github.com/hedgehogqa/fsharp-hedgehog | 21f554f68465c67de8d1cacf3eb66ade3f847b7c | Apache-2.0 | `LICENSE` |
 | haskell-hedgehog | permissive | https://github.com/hedgehogqa/haskell-hedgehog | 7845181d887d2f082ea537b6992d37f243314c46 | BSD-3-Clause | `hedgehog/LICENSE` |

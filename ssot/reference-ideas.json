@@ -162,6 +162,12 @@
       "commit": "66ccdc7faec4d4c32d8090fecbd659fff987db8f",
       "date": "2026-12-25",
       "note": "src/collab/docs/research/libraries/blood.md"
+    },
+    {
+      "dir": "fitspec",
+      "commit": "250d610c6c5cbebdac415c8c678ec12a686c2495",
+      "date": "2027-01-02",
+      "note": "src/collab/docs/research/libraries/fitspec.md"
     }
   ],
   "ideas": [
@@ -975,6 +981,100 @@
       "decision": "held",
       "reason": "일부만 견주는 Equals가 얼마나 흔한지 세지 않았다",
       "note": "src/collab/docs/research/spec-strength.md"
+    },
+    {
+      "id": "same-wrong-answer-for-same-input",
+      "idea": "같은 입력에는 언제나 같은 바꾼 답을 낸다",
+      "from": [
+        "fitspec"
+      ],
+      "decision": "adopted",
+      "issues": [
+        226
+      ],
+      "note": "src/collab/docs/research/libraries/fitspec.md"
+    },
+    {
+      "id": "apparent-unless-exhausted",
+      "idea": "다 해 보지 않았으면 겉보기라고 말한다",
+      "from": [
+        "fitspec"
+      ],
+      "decision": "undecided",
+      "issues": [
+        226
+      ],
+      "reason": "\"증명됨\"의 뜻을 정할 때 함께 본다",
+      "note": "src/collab/docs/research/libraries/fitspec.md"
+    },
+    {
+      "id": "pool-before-blocking",
+      "idea": "막을 때는 property 하나가 아니라 함께 지키는 것을 합쳐 센다",
+      "from": [
+        "infineon-2022",
+        "hughes-2019"
+      ],
+      "decision": "undecided",
+      "issues": [
+        226,
+        418
+      ],
+      "reason": "우리 사례로 잰 뒤 정한다",
+      "note": "src/collab/docs/research/spec-strength-gates.md"
+    },
+    {
+      "id": "mutant-kinds-that-found-gaps",
+      "idea": "빈틈을 실제로 많이 찾은 변이의 종류부터 쓴다",
+      "from": [
+        "CsCheck"
+      ],
+      "decision": "undecided",
+      "issues": [
+        226,
+        227
+      ],
+      "reason": "우리 사례로 잰 뒤 정한다",
+      "note": "src/collab/docs/research/spec-strength-gates.md"
+    },
+    {
+      "id": "survivors-not-all-matter",
+      "idea": "놓친 것이 모두 고칠 것은 아니라고 보고, 막기 전에 사람이 볼 것을 가른다",
+      "from": [
+        "arxiv-1807.05030"
+      ],
+      "decision": "undecided",
+      "issues": [
+        226
+      ],
+      "reason": "우리 사례로 잰 뒤 정한다",
+      "note": "src/collab/docs/research/spec-strength-gates.md"
+    },
+    {
+      "id": "capture-objects-while-running",
+      "idea": "제품의 객체를 지어내지 않고 실행 중에 담은 것을 쓴다",
+      "from": [
+        "ocat-2010"
+      ],
+      "decision": "undecided",
+      "issues": [
+        368,
+        375
+      ],
+      "reason": "우리 사례로 잰 뒤 정한다",
+      "note": "src/collab/docs/research/spec-strength-gates.md"
+    },
+    {
+      "id": "only-visible-outcome-must-settle",
+      "idea": "무작위가 있어도 판정에 보이는 결과가 정해져 있으면 받아들인다",
+      "from": [
+        "hypothesis"
+      ],
+      "decision": "undecided",
+      "issues": [
+        268
+      ],
+      "reason": "우리 사례로 잰 뒤 정한다",
+      "note": "src/collab/docs/research/spec-strength-gates.md"
     }
   ]
 }

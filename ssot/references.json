@@ -246,6 +246,15 @@
         "test",
         ".github"
       ]
+    },
+    {
+      "dir": "fitspec",
+      "category": "permissive",
+      "repo": "rudymatela/fitspec",
+      "commit": "250d610c6c5cbebdac415c8c678ec12a686c2495",
+      "license": "BSD-3-Clause",
+      "licenseFile": "LICENSE",
+      "note": "Measures how completely a set of properties pins down a function: it feeds functions whose answers differ from the original on a few inputs and shows the smallest one that passes. Read when deciding which wrong code a proven property must reject (#226, #418)."
     }
   ]
 }
