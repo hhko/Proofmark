@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 증거와 판정
 
-결정 176개입니다. [색인으로](README.md)
+결정 177개입니다. [색인으로](README.md)
 
 <a name="q8"></a>
 ## Q8. 요구사항은 EARS 문장과 이름 기반 ID
@@ -1878,7 +1878,7 @@
 
 **관계**
 
-- 이 결정을 참고한 것: [Q544](#q544), [Q545](#q545), [Q555](#q555), [Q568](#q568), [Q599](#q599), [Q627](#q627), [Q684](#q684), [Q686](#q686), [Q687](#q687), [Q688](#q688), [Q689](#q689), [Q690](#q690), [Q717](#q717), [Q723](#q723)
+- 이 결정을 참고한 것: [Q544](#q544), [Q545](#q545), [Q555](#q555), [Q568](#q568), [Q599](#q599), [Q627](#q627), [Q684](#q684), [Q686](#q686), [Q687](#q687), [Q688](#q688), [Q689](#q689), [Q690](#q690), [Q717](#q717), [Q723](#q723), [Q724](#q724)
 - 이슈와 PR: [#226](https://github.com/hhko/Proofmark/issues/226)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`src/collab/docs/research/libraries/fitspec.md`](../../src/collab/docs/research/libraries/fitspec.md), [`src/collab/docs/research/spec-strength.md`](../../src/collab/docs/research/spec-strength.md), [`src/collab/src/FreshRuns.cs`](../../src/collab/src/FreshRuns.cs), [`src/collab/src/Rejection.cs`](../../src/collab/src/Rejection.cs), [`src/collab/src/Report.cs`](../../src/collab/src/Report.cs), [`src/collab/tests/Proofmark.Cli.Tests/FreshRunVerdictTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/FreshRunVerdictTests.cs), [`src/collab/tests/Proofmark.Cli.Tests/RejectionTests.cs`](../../src/collab/tests/Proofmark.Cli.Tests/RejectionTests.cs), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
 
@@ -4817,7 +4817,35 @@
 **관계**
 
 - 참고한 결정: [Q500](repository.md#q500), [Q537](#q537), [Q665](repository.md#q665), [Q717](#q717)
+- 이 결정을 참고한 것: [Q724](#q724), [Q725](measurement.md#q725)
 - 이슈와 PR: [#226](https://github.com/hhko/Proofmark/issues/226), [#412](https://github.com/hhko/Proofmark/issues/412), [#414](https://github.com/hhko/Proofmark/issues/414), [#418](https://github.com/hhko/Proofmark/issues/418)
 - 인용한 파일: [`ssot/reference-ideas.json`](../../ssot/reference-ideas.json)
+
+[색인으로](README.md)
+
+<a name="q724"></a>
+## Q724. 판정 방식보다 "증명됨"의 정의를 먼저 정한다
+
+`지금 유효` · 2027-01-02 · 0.1.0 · 메인테이너가 정함
+
+**질문:** "증명됨"은 무엇을 약속하는 말이고, 무엇을 약속하지 않는가?
+
+**결정:** 판정 방식을 고르기 전에 "증명됨"의 대상, 제외하는 것, 전제를 글로 정한다. 근거는 논문, 참조 저장소, 우리가 잰 값에서 얻는다. 잰 값은 몇 개 중 몇 개인지와 95% 상한을 함께 적고, 0개를 보장이라고 말하지 않는다. [Q723](#q723)의 기준은 낮추지 않는다. 정의의 문장은 잰 값을 보인 뒤 따로 승인받는다.
+
+**이유:** 무엇을 약속하는지 정해야 무엇이 틀린 증명인지 정해진다. 이 정의가 다른 도구와 다른 우리의 강점이 된다.
+
+**배경:** 정의 없이 판정 방식만 여럿 만들어 쟀고 어느 것도 기준을 채우지 못했다. 코드와 단언이 같은데 이름표가 다른 사례가 있어, 요구사항 없이는 충분한 테스트를 가를 수 없었다.
+
+**검토한 안**
+
+- **택함:** 정의를 먼저 정하고 그것으로 방식을 고른다
+- **버림:** 방식을 더 만들어 재고 가장 나은 것을 고른다
+  - 이유: 무엇을 약속하는지 모른 채 고르게 된다
+
+**관계**
+
+- 참고한 결정: [Q537](#q537), [Q723](#q723)
+- 이 결정을 참고한 것: [Q725](measurement.md#q725)
+- 이슈와 PR: [#226](https://github.com/hhko/Proofmark/issues/226)
 
 [색인으로](README.md)

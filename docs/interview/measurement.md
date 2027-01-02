@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 실험과 측정
 
-결정 73개입니다. [색인으로](README.md)
+결정 74개입니다. [색인으로](README.md)
 
 <a name="q27"></a>
 ## Q27. 출시 기준 수치는 더 조사한 뒤 결정
@@ -1840,5 +1840,31 @@
 - 참고한 결정: [Q703](#q703), [Q704](mission.md#q704)
 - 이슈와 PR: [#352](https://github.com/hhko/Proofmark/issues/352)
 - 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md), [`ssot/release-criteria.json`](../../ssot/release-criteria.json)
+
+[색인으로](README.md)
+
+<a name="q725"></a>
+## Q725. 실제로 고친 버그로 판정 규칙을 잰다
+
+`지금 유효` · 2027-01-02 · 0.1.0 · 메인테이너가 정함
+
+**질문:** AI가 쓴 사례만으로 판정 규칙을 믿을 수 있는가?
+
+**결정:** 공개 저장소에서 실제로 고친 버그를 모아, 버그가 있을 때도 통과하던 옛 테스트를 약한 테스트로 쓴다. 남의 코드는 GitHub의 임시 기계에서만 빌드하고 돌리며, 권한과 비밀 값을 넘기지 않는다. 고르는 규칙은 모으기 전에 글로 고정하고, 뺀 것도 까닭과 함께 적는다.
+
+**이유:** 현실이 붙인 이름표는 규칙을 만든 쪽의 생각에 치우치지 않는다.
+
+**배경:** 지금까지 잰 사례는 모두 AI 에이전트가 썼다. 봉한 사례는 20개뿐이라 모두 막아도 비슷한 약한 테스트의 13.9%까지 증명될 수 있다.
+
+**검토한 안**
+
+- **택함:** 실제로 고친 버그로 잰다
+- **버림:** AI가 쓴 사례를 더 늘린다
+  - 이유: 실제 테스트와 다르면 차이를 알 수 없다
+
+**관계**
+
+- 참고한 결정: [Q723](evidence.md#q723), [Q724](evidence.md#q724)
+- 이슈와 PR: [#226](https://github.com/hhko/Proofmark/issues/226), [#248](https://github.com/hhko/Proofmark/issues/248)
 
 [색인으로](README.md)
