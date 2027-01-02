@@ -4,128 +4,128 @@
     {
       "dir": "CsCheck",
       "commit": "e52092858dffbaf705dcd75cb5fd843d72fa0477",
-      "date": "2026-12-24",
-      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+      "date": "2027-01-02",
+      "note": "src/collab/docs/research/libraries/CsCheck.md"
     },
     {
       "dir": "ephyra",
       "commit": "d39a4cfd46596fa921cd5526084b44ca78187368",
-      "date": "2026-12-24",
-      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+      "date": "2027-01-02",
+      "note": "src/collab/docs/research/libraries/ephyra.md"
     },
     {
       "dir": "fscheck",
       "commit": "1ef52cfc65d5c318f5ee4da467df9087ad03e34c",
-      "date": "2026-12-24",
-      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+      "date": "2027-01-02",
+      "note": "src/collab/docs/research/libraries/fscheck.md"
     },
     {
       "dir": "quickcheck",
       "commit": "3d8fe8686024760006ca1ca656cbdd82cd71f11e",
-      "date": "2026-12-24",
-      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+      "date": "2027-01-02",
+      "note": "src/collab/docs/research/libraries/quickcheck.md"
     },
     {
       "dir": "fsharp-hedgehog",
       "commit": "21f554f68465c67de8d1cacf3eb66ade3f847b7c",
-      "date": "2026-12-24",
-      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+      "date": "2027-01-02",
+      "note": "src/collab/docs/research/libraries/fsharp-hedgehog.md"
     },
     {
       "dir": "haskell-hedgehog",
       "commit": "7845181d887d2f082ea537b6992d37f243314c46",
-      "date": "2026-12-24",
-      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+      "date": "2027-01-02",
+      "note": "src/collab/docs/research/libraries/haskell-hedgehog.md"
     },
     {
       "dir": "fast-check",
       "commit": "7d3b9ca02463f9c9ff610f03a39f878ee229f653",
-      "date": "2026-12-24",
-      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+      "date": "2027-01-02",
+      "note": "src/collab/docs/research/libraries/fast-check.md"
     },
     {
       "dir": "proptest",
       "commit": "70cf37d46b7d83393b6ed94c611f8c52209f585d",
-      "date": "2026-12-24",
-      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+      "date": "2027-01-02",
+      "note": "src/collab/docs/research/libraries/proptest.md"
     },
     {
       "dir": "scalacheck",
       "commit": "32d482ce5359bafe02dc535df9a153c54e2e4767",
-      "date": "2026-12-24",
-      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+      "date": "2027-01-02",
+      "note": "src/collab/docs/research/libraries/scalacheck.md"
     },
     {
       "dir": "rapidcheck",
       "commit": "2c3c4365aca21ef4e612768fdc95b1ce8b39a651",
-      "date": "2026-12-24",
-      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+      "date": "2027-01-02",
+      "note": "src/collab/docs/research/libraries/rapidcheck.md"
     },
     {
       "dir": "qcheck",
       "commit": "77ef95f60e4c15c867e4c4fd2305fc3edfc67462",
-      "date": "2026-12-24",
-      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+      "date": "2027-01-02",
+      "note": "src/collab/docs/research/libraries/qcheck.md"
     },
     {
       "dir": "smallcheck",
       "commit": "433ada587bf4ff898031aaa5530c0b7aaab10e3a",
-      "date": "2026-12-24",
-      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+      "date": "2027-01-02",
+      "note": "src/collab/docs/research/libraries/smallcheck.md"
     },
     {
       "dir": "coyote",
       "commit": "4d2f9dd4e0fdeb528557e7058f3e4379c184c6da",
-      "date": "2026-12-24",
-      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+      "date": "2027-01-02",
+      "note": "src/collab/docs/research/libraries/coyote.md"
     },
     {
       "dir": "stryker-net",
       "commit": "66294b6cc0c2e924fa03e974d62c09b9ed82c6da",
-      "date": "2026-12-24",
-      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+      "date": "2027-01-02",
+      "note": "src/collab/docs/research/libraries/stryker-net.md"
     },
     {
       "dir": "hypothesis",
       "commit": "29d9e1d8226a72a41db70cf5950b17f2626d9bf2",
-      "date": "2026-12-24",
-      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+      "date": "2027-01-02",
+      "note": "src/collab/docs/research/libraries/hypothesis.md"
     },
     {
       "dir": "rapid",
       "commit": "6706a6fd83736ba24aaf55ef2621fdf00c2c27e8",
-      "date": "2026-12-24",
-      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+      "date": "2027-01-02",
+      "note": "src/collab/docs/research/libraries/rapid.md"
     },
     {
       "dir": "chaos_theory",
       "commit": "08a96e102b0efdb1768077de18d447acba81711a",
-      "date": "2026-12-24",
-      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+      "date": "2027-01-02",
+      "note": "src/collab/docs/research/libraries/chaos_theory.md"
     },
     {
       "dir": "test.check",
       "commit": "5ba3a25b60cf66ff531db8f44d89145abfacfa5c",
-      "date": "2026-12-24",
-      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+      "date": "2027-01-02",
+      "note": "src/collab/docs/research/libraries/test.check.md"
     },
     {
       "dir": "proper",
       "commit": "9b0da8778206b0f264c942fabca45d0f9bda2e7b",
-      "date": "2026-12-24",
-      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+      "date": "2027-01-02",
+      "note": "src/collab/docs/research/libraries/proper.md"
     },
     {
       "dir": "pbt-frameworks",
       "commit": "c8760c2c656f121dfe7146329d2b2730f923d0ac",
-      "date": "2026-12-24",
-      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+      "date": "2027-01-02",
+      "note": "src/collab/docs/research/libraries/pbt-frameworks.md"
     },
     {
       "dir": "shrinking-challenge",
       "commit": "54c577b0ab68e3f83da4175af412745b5964bb10",
-      "date": "2026-12-24",
-      "note": "src/collab/docs/research/reference-ideas-for-evidence.md"
+      "date": "2027-01-02",
+      "note": "src/collab/docs/research/libraries/shrinking-challenge.md"
     },
     {
       "dir": "rattle",
@@ -1075,6 +1075,229 @@
       ],
       "reason": "우리 사례로 잰 뒤 정한다",
       "note": "src/collab/docs/research/spec-strength-gates.md"
+    },
+    {
+      "id": "public-api-values",
+      "idea": "틀린 답에 넣을 물건을 공개 생성자와 공개 함수로만 만들고 예외가 나면 버린다",
+      "from": [
+        "proper"
+      ],
+      "decision": "undecided",
+      "issues": [
+        375,
+        418
+      ],
+      "reason": "예외를 던지지 않는 만들기 함수와 부작용을 어떻게 가릴지 재어 본다",
+      "note": "src/collab/docs/research/libraries/proper.md"
+    },
+    {
+      "id": "existing-subtypes-only",
+      "idea": "추상 형식의 값은 있는 하위 형식으로만 만들고 없으면 만들지 못했다고 말한다",
+      "from": [
+        "hypothesis"
+      ],
+      "decision": "undecided",
+      "issues": [
+        418
+      ],
+      "reason": "새 증명 규칙과 함께 정한다",
+      "note": "src/collab/docs/research/libraries/hypothesis.md"
+    },
+    {
+      "id": "repeat-only-rejecting-case",
+      "idea": "거부한 사례만 다시 돌려 같은 자리의 단언이 거부하는지 본다",
+      "from": [
+        "rapid",
+        "hypothesis"
+      ],
+      "decision": "undecided",
+      "issues": [
+        268
+      ],
+      "reason": "사례 하나만 보면 놓치는 우연이 늘 수 있어 시간과 놓친 수를 함께 잰다",
+      "note": "src/collab/docs/research/libraries/rapid.md"
+    },
+    {
+      "id": "compare-draws-and-values",
+      "idea": "결과가 같아도 뽑은 값이나 견준 값이 다르면 바깥 상태 탓이라 말한다",
+      "from": [
+        "chaos_theory"
+      ],
+      "decision": "undecided",
+      "issues": [
+        268
+      ],
+      "reason": "되풀이 방법을 정할 때 함께 본다",
+      "note": "src/collab/docs/research/libraries/chaos_theory.md"
+    },
+    {
+      "id": "answer-from-argument-hash",
+      "idea": "인자의 해시로 틀린 답을 셈해 같은 인자에 같은 답을 준다",
+      "from": [
+        "proper"
+      ],
+      "decision": "undecided",
+      "issues": [
+        368
+      ],
+      "reason": "해시가 실행마다 다른 인자에는 쓸 수 없다",
+      "note": "src/collab/docs/research/libraries/proper.md"
+    },
+    {
+      "id": "answer-on-demand",
+      "idea": "물어본 입력에만 답을 짓고 기억한다",
+      "from": [
+        "qcheck",
+        "fscheck"
+      ],
+      "decision": "undecided",
+      "issues": [
+        368
+      ],
+      "reason": "드는 메모리와 시간을 재지 않았다",
+      "note": "src/collab/docs/research/libraries/qcheck.md"
+    },
+    {
+      "id": "answer-by-input-layer",
+      "idea": "늘 같은 답 다음에 빈 입력과 나머지를 가르는 틀린 답을 둔다",
+      "from": [
+        "smallcheck"
+      ],
+      "decision": "undecided",
+      "issues": [
+        226,
+        418
+      ],
+      "reason": "새 증명 규칙의 표에서 못 막은 것에 대 본다",
+      "note": "src/collab/docs/research/libraries/smallcheck.md"
+    },
+    {
+      "id": "say-single-value-type",
+      "idea": "형식 인자의 값이 하나뿐이면 틀린 답을 만들 수 없다고 말한다",
+      "from": [
+        "quickcheck"
+      ],
+      "decision": "undecided",
+      "issues": [
+        226
+      ],
+      "reason": "새 증명 규칙과 함께 정한다",
+      "note": "src/collab/docs/research/libraries/quickcheck.md"
+    },
+    {
+      "id": "change-one-field",
+      "idea": "답의 필드를 하나씩 바꿔 아무 property도 보지 않는 필드를 이름으로 알린다",
+      "from": [
+        "CsCheck"
+      ],
+      "decision": "undecided",
+      "issues": [
+        226
+      ],
+      "reason": "막지 않고 알리는 방법의 후보다. 알림의 수를 재지 않았다",
+      "note": "src/collab/docs/research/libraries/CsCheck.md"
+    },
+    {
+      "id": "tell-exhausted-from-sampled",
+      "idea": "끝까지 본 것과 일부만 본 것을 다른 말로 알린다",
+      "from": [
+        "CsCheck",
+        "scalacheck"
+      ],
+      "decision": "undecided",
+      "issues": [
+        345
+      ],
+      "reason": "리포트의 말을 정할 때 본다",
+      "note": "src/collab/docs/research/libraries/CsCheck.md"
+    },
+    {
+      "id": "match-properties-to-defects",
+      "idea": "property와 결함을 모두 맞대어 어느 쪽이 비는지 본다",
+      "from": [
+        "ephyra"
+      ],
+      "decision": "undecided",
+      "issues": [
+        226
+      ],
+      "reason": "요구사항으로 묶은 사례로 재어 본다",
+      "note": "src/collab/docs/research/libraries/ephyra.md"
+    },
+    {
+      "id": "sort-with-extra-element",
+      "idea": "원소를 하나 더 끼우는 정렬을 약한 테스트의 사례로 둔다",
+      "from": [
+        "fsharp-hedgehog"
+      ],
+      "decision": "undecided",
+      "issues": [
+        226
+      ],
+      "reason": "이미 가진 사례와 겹치는지 본 뒤 더한다",
+      "note": "src/collab/docs/research/libraries/fsharp-hedgehog.md"
+    },
+    {
+      "id": "compare-static-state",
+      "idea": "정적 상태를 앞뒤로 견주어 바뀐 이름을 알린다",
+      "from": [
+        "fast-check"
+      ],
+      "decision": "undecided",
+      "issues": [
+        268
+      ],
+      "reason": "새 프로세스로 부르는 지금 방식에서 필요한지 먼저 본다",
+      "note": "src/collab/docs/research/libraries/fast-check.md"
+    },
+    {
+      "id": "nodes-then-links",
+      "idea": "물건을 먼저 만들고 나중에 이어 도는 구조를 만든다",
+      "from": [
+        "fast-check"
+      ],
+      "decision": "undecided",
+      "issues": [
+        414
+      ],
+      "reason": "만든 뒤 바꿀 수 있는 속성이 있을 때만 된다",
+      "note": "src/collab/docs/research/libraries/fast-check.md"
+    },
+    {
+      "id": "depth-per-type",
+      "idea": "재귀 깊이를 형식마다 세고 한도에서 빈 값을 쓴다",
+      "from": [
+        "fsharp-hedgehog"
+      ],
+      "decision": "undecided",
+      "issues": [
+        412,
+        414
+      ],
+      "reason": "지금 고친 방법의 시간을 줄이는지 재어 본다",
+      "note": "src/collab/docs/research/libraries/fsharp-hedgehog.md"
+    },
+    {
+      "id": "pass-when-time-runs-out",
+      "idea": "시간이 모자라면 적게 보고도 통과시킨다",
+      "from": [
+        "rapid",
+        "chaos_theory"
+      ],
+      "decision": "rejected",
+      "reason": "컴퓨터의 빠르기에 따라 판정이 달라진다",
+      "note": "src/collab/docs/research/libraries/rapid.md"
+    },
+    {
+      "id": "pass-when-nothing-was-broken",
+      "idea": "틀린 코드를 하나도 만들지 못했으면 통과로 둔다",
+      "from": [
+        "stryker-net",
+        "scalacheck"
+      ],
+      "decision": "rejected",
+      "reason": "틀린 코드를 거부한 것만 증거로 센다",
+      "note": "src/collab/docs/research/libraries/stryker-net.md"
     }
   ]
 }
