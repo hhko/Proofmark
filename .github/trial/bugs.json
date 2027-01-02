@@ -1,0 +1,445 @@
+[
+ {
+  "n": 1,
+  "id": "mathnet-numerics-1072",
+  "repo": "mathnet/mathnet-numerics",
+  "fixCommit": "4bef5fefda6b90d8a157b0e2c28046b2859304e9",
+  "parentCommit": "14e79005afdfde1ac25365ecef9f58665855bfc8",
+  "cwd": ".",
+  "project": "src/Numerics.Tests/Numerics.Tests.csproj",
+  "framework": "net8.0",
+  "runner": "nunit",
+  "history": "one",
+  "oldTests": [
+   "MathNet.Numerics.Tests.LinearAlgebraTests.Double.DenseVectorTests.CanComputeNorm",
+   "MathNet.Numerics.Tests.LinearAlgebraTests.Double.DenseVectorTests.CanComputeSquareNorm"
+  ],
+  "newTests": [
+   "MathNet.Numerics.Tests.SpecialFunctionsTests.SpecialFunctionsTests.HypotenuseWhenArgumentIsNanReturnesNan",
+   "MathNet.Numerics.Tests.SpecialFunctionsTests.SpecialFunctionsTests.L2NormOfVectorWhenElementsNanReturnsNan"
+  ]
+ },
+ {
+  "n": 2,
+  "id": "kiota-7021",
+  "repo": "microsoft/kiota",
+  "fixCommit": "e8ed25f8cc0db93891423ade1b70cd1500c22d98",
+  "parentCommit": "80819b842507c66c5e75ddd0cf25cd3e8c75f961",
+  "cwd": ".",
+  "project": "tests/Kiota.Builder.Tests/Kiota.Builder.Tests.csproj",
+  "framework": "net9.0",
+  "runner": "xunit2",
+  "history": "one",
+  "oldTests": [
+   "Kiota.Builder.Tests.Extensions.StringExtensionsTests.CleansUpSymbolNames"
+  ],
+  "newTests": [
+   "Kiota.Builder.Tests.Extensions.StringExtensionsTests.CleansUpSymbolNames"
+  ]
+ },
+ {
+  "n": 3,
+  "id": "kiota-6835",
+  "repo": "microsoft/kiota",
+  "fixCommit": "2582d3c3b4b6b5eb3c51dec6feef25cee3229ac9",
+  "parentCommit": "ef579c271a8cc958bd8127b88e2d35256e639763",
+  "cwd": ".",
+  "project": "tests/Kiota.Builder.Tests/Kiota.Builder.Tests.csproj",
+  "framework": "net9.0",
+  "runner": "xunit2",
+  "history": "one",
+  "oldTests": [
+   "Kiota.Builder.Tests.Writers.CSharp.CodeMethodWriterTests.WritesModelFactoryBodyForUnionPrimitiveTypes"
+  ],
+  "newTests": [
+   "Kiota.Builder.Tests.Writers.CSharp.CodeMethodWriterTests.WritesModelFactoryBodyForUnionPrimitiveTypes"
+  ]
+ },
+ {
+  "n": 4,
+  "id": "btcpayserver-6386",
+  "repo": "btcpayserver/btcpayserver",
+  "fixCommit": "b3abc8f161a62013622968ea1e933565111cf505",
+  "parentCommit": "e80296fa858c84e123b2c2965a14b17b21ce8e3b",
+  "cwd": ".",
+  "project": "BTCPayServer.Tests/BTCPayServer.Tests.csproj",
+  "framework": "net8.0",
+  "runner": "xunit2",
+  "history": "one",
+  "oldTests": [
+   "BTCPayServer.Tests.FastTests.CanParseDerivationSchemes"
+  ],
+  "newTests": [
+   "BTCPayServer.Tests.FastTests.CanParseDerivationSchemes"
+  ]
+ },
+ {
+  "n": 5,
+  "id": "humanizer-2187",
+  "repo": "Humanizr/Humanizer",
+  "fixCommit": "67d0ccc17c3e888381e7e828db4259fde72687c6",
+  "parentCommit": "113c49b7003887751a4f8e06c67a4447a6785374",
+  "cwd": ".",
+  "project": "tests/Humanizer.Tests/Humanizer.Tests.csproj",
+  "framework": "net11.0",
+  "runner": "xunit3",
+  "history": "full",
+  "oldTests": [
+   "ByteSizeUnitSystemLocaleTests.RomanianExplicitFullWordsUseDeAtNumericBoundaries",
+   "ByteSizeUnitSystemLocaleTests.RomanianExplicitSharedUnitWordsUseDeAtNumericBoundaries",
+   "ByteSizeUnitSystemLocaleTests.RomanianExplicitWordCompositesUseDeAtNumericBoundaries",
+   "Humanizer.Tests.FractionalTimeSpanHumanizeTests.UsesVisibleDecimalOperandsForLocaleGrammar"
+  ],
+  "newTests": [
+   "ByteSizeUnitSystemLocaleTests.RomanianExplicitSharedUnitWordsUseDeAtNumericBoundaries",
+   "Humanizer.Tests.FractionalTimeSpanHumanizeTests.UsesVisibleDecimalOperandsForLocaleGrammar"
+  ]
+ },
+ {
+  "n": 6,
+  "id": "humanizer-2183",
+  "repo": "Humanizr/Humanizer",
+  "fixCommit": "113c49b7003887751a4f8e06c67a4447a6785374",
+  "parentCommit": "2e3dfd3fbad0e7467521b8c2c7eee56d77cdc5ba",
+  "cwd": ".",
+  "project": "tests/Humanizer.Tests/Humanizer.Tests.csproj",
+  "framework": "net11.0",
+  "runner": "xunit3",
+  "history": "full",
+  "oldTests": [
+   "ToFullWordsTests.ReturnsPluralBits",
+   "ToFullWordsTests.ReturnsPluralKilobytes",
+   "ToFullWordsTests.UnitAgreesWithTheDisplayedNumber"
+  ],
+  "newTests": [
+   "ToFullWordsTests.DataUnitsAboveOneArePlural",
+   "Humanizer.Tests.Localisation.da.DanishDataUnitFractionTests.ToFullWords_UsesTheSingularBelowTwo",
+   "Humanizer.Tests.Localisation.fr.FrenchDataUnitFractionTests.ToFullWords_UsesTheSingularBelowTwo",
+   "Humanizer.Tests.Localisation.pt_BR.BrazilianPortugueseDataUnitFractionTests.ToFullWords_UsesTheSingularBelowTwo"
+  ]
+ },
+ {
+  "n": 7,
+  "id": "humanizer-1904",
+  "repo": "Humanizr/Humanizer",
+  "fixCommit": "76dbe8c3fd54520c3c4791458dbe47cc87942077",
+  "parentCommit": "27e173307d0f8638b9d10ae740dfecc213cee8e4",
+  "cwd": ".",
+  "project": "tests/Humanizer.Tests/Humanizer.Tests.csproj",
+  "framework": "net11.0",
+  "runner": "xunit3",
+  "history": "full",
+  "oldTests": [
+   "ByteRateTests.ComparesNormalizedRates",
+   "ByteRateTests.EqualsNormalizedRates",
+   "ByteRateTests.DoesNotEqualDifferentOrNullRates",
+   "ByteRateTests.UntypedComparisonRejectsOtherTypes"
+  ],
+  "newTests": [
+   "ByteRateTests.EqualityAndComparisonDistinguishRuntimeTypes",
+   "ByteRateTests.ComparisonDistinguishesEqualNamedTypesAcrossLoadContexts"
+  ]
+ },
+ {
+  "n": 8,
+  "id": "nodatime-1928",
+  "repo": "nodatime/nodatime",
+  "fixCommit": "fa91eefaa39153da91ca27adf6834c1411eaf136",
+  "parentCommit": "3d290520894faa6f16c80eebac8c5ebbf9df136a",
+  "cwd": ".",
+  "project": "src/NodaTime.Test/NodaTime.Test.csproj",
+  "framework": "net10.0",
+  "runner": "nunit",
+  "history": "one",
+  "oldTests": [
+   "NodaTime.Test.PeriodTest.BetweenLocalDateTimes_NotInt64Representable"
+  ],
+  "newTests": [
+   "NodaTime.Test.PeriodTest.BetweenLocalDateTimes_NotInt64Representable_SubsecondUnits"
+  ]
+ },
+ {
+  "n": 9,
+  "id": "nodatime-1913",
+  "repo": "nodatime/nodatime",
+  "fixCommit": "6ed7abb822f3a02638b71baa70d26371ec09ea7e",
+  "parentCommit": "8a2831b4ea311bb0edd125939a645518d4701a0e",
+  "cwd": ".",
+  "project": "src/NodaTime.Test/NodaTime.Test.csproj",
+  "framework": "net10.0",
+  "runner": "nunit",
+  "history": "one",
+  "oldTests": [
+   "NodaTime.Test.LocalDateTest.PlusMonths_Simple",
+   "NodaTime.Test.LocalDateTest.PlusMonths_ChangingYear",
+   "NodaTime.Test.LocalDateTest.PlusMonths_WithTruncation"
+  ],
+  "newTests": [
+   "NodaTime.Test.LocalDateTest.PlusMonths_OutOfRange"
+  ]
+ },
+ {
+  "n": 10,
+  "id": "nodatime-1910",
+  "repo": "nodatime/nodatime",
+  "fixCommit": "a6080513a19dab0312f3245910ec90aced51c83e",
+  "parentCommit": "357be71a9b53f5a625dc220e524ef0452c8fec45",
+  "cwd": ".",
+  "project": "src/NodaTime.Test/NodaTime.Test.csproj",
+  "framework": "net10.0",
+  "runner": "nunit",
+  "history": "one",
+  "oldTests": [
+   "NodaTime.Test.Text.PeriodPatternTest+PeriodPatternNormalizingIsoTest.ParseFailures",
+   "NodaTime.Test.Text.PeriodPatternTest+PeriodPatternNormalizingIsoTest.Parse",
+   "NodaTime.Test.Text.PeriodPatternTest+PeriodPatternNormalizingIsoTest.ParseNull"
+  ],
+  "newTests": [
+   "NodaTime.Test.Text.PeriodPatternTest+PeriodPatternNormalizingIsoTest.ParseFailures",
+   "NodaTime.Test.Text.PeriodPatternTest+PeriodPatternNormalizingIsoTest.Parse"
+  ]
+ },
+ {
+  "n": 11,
+  "id": "markdig-1037",
+  "repo": "xoofx/markdig",
+  "fixCommit": "8830415c210147e4d001a801ab7cf2ec41d5716b",
+  "parentCommit": "5679fcd5e42eb40936f99a1afcd6301f7a6e7e74",
+  "cwd": "src",
+  "project": "src/Markdig.Tests/Markdig.Tests.csproj",
+  "framework": "net10.0",
+  "runner": "nunit",
+  "history": "full",
+  "oldTests": [
+   "Markdig.Tests.RoundtripSpecs.TestUnorderedList.Test",
+   "Markdig.Tests.RoundtripSpecs.TestUnorderedList.TestParagraph",
+   "Markdig.Tests.RoundtripSpecs.TestUnorderedList.TestNewline",
+   "Markdig.Tests.RoundtripSpecs.TestOrderedList.Test",
+   "Markdig.Tests.RoundtripSpecs.TestOrderedList.TestNewline"
+  ],
+  "newTests": [
+   "Markdig.Tests.TestContainerBlocks.RemovingBlankLinesDetachesOnlyTheMarkers",
+   "Markdig.Tests.TestParser.ListTightnessWithTrackTrivia",
+   "Markdig.Tests.TestParser.ListWithManyParagraphsPreservesChildOrder"
+  ]
+ },
+ {
+  "n": 12,
+  "id": "markdig-1036",
+  "repo": "xoofx/markdig",
+  "fixCommit": "5679fcd5e42eb40936f99a1afcd6301f7a6e7e74",
+  "parentCommit": "714eb5e8c336a64ce2e094849f7b204d5a85f5e2",
+  "cwd": "src",
+  "project": "src/Markdig.Tests/Markdig.Tests.csproj",
+  "framework": "net10.0",
+  "runner": "nunit",
+  "history": "full",
+  "oldTests": [
+   "Markdig.Tests.TestMediaLinks.TestBuiltInHosts"
+  ],
+  "newTests": [
+   "Markdig.Tests.TestMediaLinks.TestYouTubeStartTime"
+  ]
+ },
+ {
+  "n": 13,
+  "id": "markdig-1025",
+  "repo": "xoofx/markdig",
+  "fixCommit": "908a51c2ab8669ff86c6755fe19e9a2e221609cb",
+  "parentCommit": "37b170ae5600a59116e4e240b33cb278ab8b21ed",
+  "cwd": "src",
+  "project": "src/Markdig.Tests/Markdig.Tests.csproj",
+  "framework": "net10.0",
+  "runner": "nunit",
+  "history": "full",
+  "oldTests": [
+   "Markdig.Tests.TestNewLine.Test",
+   "Markdig.Tests.TestPlainText.TestPlainEnsureNewLine"
+  ],
+  "newTests": [
+   "Markdig.Tests.TestNewLine.Test",
+   "Markdig.Tests.TestPlainText.TestPlainEnsureNewLine"
+  ]
+ },
+ {
+  "n": 14,
+  "id": "scriban-713",
+  "repo": "scriban/scriban",
+  "fixCommit": "0427c96ca4cdc7b3b314d25b574f00dfb978d93e",
+  "parentCommit": "02f269d60b56f489b4637c8ef7e9ed7ae7177c92",
+  "cwd": "src",
+  "project": "src/Scriban.Tests/Scriban.Tests.csproj",
+  "framework": "net10.0",
+  "runner": "nunit",
+  "history": "full",
+  "oldTests": [
+   "Scriban.Tests.TestRuntime.ArrayComparisonShouldWorkWithinLimits",
+   "Scriban.Tests.TestRuntime.TestLoop"
+  ],
+  "newTests": [
+   "Scriban.Tests.TestRuntime.LiquidContainsLooksForAnItemInAList",
+   "Scriban.Tests.TestRuntime.LiquidContainsDoesNotExecuteQueries",
+   "Scriban.Tests.TestRuntime.LiquidContainsStopsAtMatchAndRespectsLoopLimit"
+  ]
+ },
+ {
+  "n": 15,
+  "id": "scriban-707",
+  "repo": "scriban/scriban",
+  "fixCommit": "ff22cd8c8577a75140347d21909497bde9273833",
+  "parentCommit": "39fec3435629c6396d1491dd5e873051db83e859",
+  "cwd": "src",
+  "project": "src/Scriban.Tests/Scriban.Tests.csproj",
+  "framework": "net10.0",
+  "runner": "nunit",
+  "history": "full",
+  "oldTests": [
+   "Scriban.Tests.TestJsonSupport.TestTypeSerialization.Can_serialize_special_types_and_structs_to_json"
+  ],
+  "newTests": [
+   "Scriban.Tests.TestJsonSupport.TestTypeSerialization.BigIntegerChecksSignAndRemainingJsonBudget",
+   "Scriban.Tests.TestJsonSupport.TestTypeSerialization.RejectsOversizedBigIntegerBeforeAllocatingDecimalText"
+  ]
+ },
+ {
+  "n": 16,
+  "id": "scriban-690",
+  "repo": "scriban/scriban",
+  "fixCommit": "cf09047a407451f6a9dbfa0a824c9a7379d711c4",
+  "parentCommit": "a11477946359f6b817d2894e9e44a1587e42efbd",
+  "cwd": "src",
+  "project": "src/Scriban.Tests/Scriban.Tests.csproj",
+  "framework": "net10.0",
+  "runner": "nunit",
+  "history": "full",
+  "oldTests": [
+   "Scriban.Tests.TestRuntime.TestDateParse"
+  ],
+  "newTests": [
+   "Scriban.Tests.TestDateParseCulturePatterns.ParseInvariantShortDate",
+   "Scriban.Tests.TestDateParseCulturePatterns.ParseCombinedStandardPatterns"
+  ]
+ },
+ {
+  "n": 17,
+  "id": "fluid-1340",
+  "repo": "sebastienros/fluid",
+  "fixCommit": "4801e3ef87362e227d558a960c249d2d3d0bf751",
+  "parentCommit": "1174fc76fbcf262f6c1326bc7ccf653ef313c01b",
+  "cwd": ".",
+  "project": "Fluid.Tests/Fluid.Tests.csproj",
+  "framework": "net10.0",
+  "runner": "xunit3",
+  "history": "one",
+  "oldTests": [
+   "Fluid.Tests.MiscFiltersTests.Handleize",
+   "Fluid.Tests.MiscFiltersTests.HandleizeLargeInput"
+  ],
+  "newTests": [
+   "Fluid.Tests.MiscFiltersTests.Handleize"
+  ]
+ },
+ {
+  "n": 18,
+  "id": "fluid-1221",
+  "repo": "sebastienros/fluid",
+  "fixCommit": "323dace0cfd545e4df88c81d8402420b1595c63a",
+  "parentCommit": "6d33f0146f6f7389f009738cce7a687e9e86493f",
+  "cwd": ".",
+  "project": "Fluid.Tests/Fluid.Tests.csproj",
+  "framework": "net10.0",
+  "runner": "xunit3",
+  "history": "one",
+  "oldTests": [
+   "Fluid.Tests.ForRangeTests.OffsetContinueFollowsTheRange",
+   "Fluid.Tests.ForRangeTests.RangesBehaveLikeLiquidRanges"
+  ],
+  "newTests": [
+   "Fluid.Tests.ForRangeTests.OffsetContinueFollowsTheRange",
+   "Fluid.Tests.SourceGenerationTests.GeneratedRanges_RenderLikeTheInterpreter"
+  ]
+ },
+ {
+  "n": 19,
+  "id": "fluid-1220",
+  "repo": "sebastienros/fluid",
+  "fixCommit": "6d33f0146f6f7389f009738cce7a687e9e86493f",
+  "parentCommit": "24142270bc33e086af823ab07a7e1d08bc78a2d4",
+  "cwd": ".",
+  "project": "Fluid.Tests/Fluid.Tests.csproj",
+  "framework": "net10.0",
+  "runner": "xunit3",
+  "history": "one",
+  "oldTests": [
+   "Fluid.Tests.NumberFiltersTests.Round",
+   "Fluid.Tests.NumberFiltersTests.TimesWithDecimalPointFromObject",
+   "Fluid.Tests.NumberFiltersTests.TimesMaintainsScale",
+   "Fluid.Tests.MiscFiltersTests.Date",
+   "Fluid.Tests.MiscFiltersTests.DateFormatsLikeRuby"
+  ],
+  "newTests": [
+   "Fluid.Tests.NumberFiltersTests.ConvertsValuesToNumbersLikeLiquid",
+   "Fluid.Tests.MiscFiltersTests.DateFormatsLikeRuby"
+  ]
+ },
+ {
+  "n": 20,
+  "id": "ncalc-668",
+  "repo": "ncalc/ncalc",
+  "fixCommit": "ec0980274aea0b55bee810ae6dbfd342a07572b1",
+  "parentCommit": "2b1feb3a907c6e81c3c8f7d7e2faa877e11b7a90",
+  "cwd": ".",
+  "project": "test/NCalc.Tests/NCalc.Tests.csproj",
+  "framework": "net10.0",
+  "runner": "tunit",
+  "history": "full",
+  "oldTests": [
+   "NCalc.Tests.MathsTests.Should_Add_All_Numeric_Types_Issue_58",
+   "NCalc.Tests.MathsTests.ShouldNotConvertRealTypes",
+   "NCalc.Tests.MathsTests.ShouldAllowIntegerWithUlongMath"
+  ],
+  "newTests": [
+   "NCalc.Tests.MathsTests.ShouldHaveConsistentBehaviour"
+  ]
+ },
+ {
+  "n": 21,
+  "id": "ncalc-648",
+  "repo": "ncalc/ncalc",
+  "fixCommit": "c6df5557476b9725daefc40cc62aa614e794f776",
+  "parentCommit": "f4433d4955f8982dd2ba8a7f06fbfb995e619e45",
+  "cwd": ".",
+  "project": "test/NCalc.Tests/NCalc.Tests.csproj",
+  "framework": "net10.0",
+  "runner": "tunit",
+  "history": "full",
+  "oldTests": [
+   "NCalc.Tests.SerializationTests.Value_Serialization_Test"
+  ],
+  "newTests": [
+   "NCalc.Tests.SerializationTests.ShouldSerializeDateTimeValuesInTheCurrentCulture",
+   "NCalc.Tests.SerializationTests.ShouldSerializeDateTimeValuesSoTheyParseBack",
+   "NCalc.Tests.SerializationTests.ShouldSerializeDateTimeParameterValuesSoTheyParseBack"
+  ]
+ },
+ {
+  "n": 22,
+  "id": "ncalc-646",
+  "repo": "ncalc/ncalc",
+  "fixCommit": "00fe6f9a05463db0dadf31184de3786d95df32d9",
+  "parentCommit": "2f42a3fc302559fba1ee7267ca7acffee9081257",
+  "cwd": ".",
+  "project": "test/NCalc.Tests/NCalc.Tests.csproj",
+  "framework": "net10.0",
+  "runner": "tunit",
+  "history": "full",
+  "oldTests": [
+   "NCalc.Tests.SerializationTests.Value_Serialization_Test",
+   "NCalc.Tests.SerializationTests.ArraySerializationTest"
+  ],
+  "newTests": [
+   "NCalc.Tests.SerializationTests.ShouldSerializeStringLiteralsSoTheyParseBack",
+   "NCalc.Tests.SerializationTests.ShouldEscapeStringParameterValues"
+  ]
+ }
+]

@@ -1,0 +1,76 @@
+# 실제로 고친 버그 22개에서 옛 테스트가 버그가 있던 코드에서 통과했는지 확인합니다. 임시 브랜치에서만 돕니다.
+# 남의 코드를 빌드하고 실행하므로 권한을 모두 끄고, secrets와 토큰을 넘기지 않으며, 결과 파일을 올리지 않습니다.
+# 결과는 로그의 RESULT 줄에만 있습니다. 작업이 초록이라는 것은 세 가지를 끝까지 돌렸다는 뜻일 뿐입니다.
+name: trial-real-bugs
+
+on:
+  push:
+    branches: [trial-real-bugs]
+
+permissions: {}
+
+jobs:
+  check:
+    name: ${{ matrix.n }} ${{ matrix.id }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        # sdk는 그 저장소의 global.json이 고르는 판, runtime은 대상 프레임워크의 런타임이 그 SDK에 없을 때 더 받는 판입니다.
+        include:
+          - { n: 1, id: mathnet-numerics-1072, sdk: '8.0.100', runtime: '', fallback: '8.0.1xx' }
+          - { n: 2, id: kiota-7021, sdk: '9.0.x', runtime: '', fallback: '9.0.x' }
+          - { n: 3, id: kiota-6835, sdk: '9.0.x', runtime: '', fallback: '9.0.x' }
+          - { n: 4, id: btcpayserver-6386, sdk: '8.0.x', runtime: '', fallback: '8.0.x' }
+          - { n: 5, id: humanizer-2187, sdk: '11.0.100-rc.1.26425.128', runtime: '', fallback: '11.0.1xx' }
+          - { n: 6, id: humanizer-2183, sdk: '11.0.100-rc.1.26425.128', runtime: '', fallback: '11.0.1xx' }
+          - { n: 7, id: humanizer-1904, sdk: '11.0.100-preview.6.26359.118', runtime: '', fallback: '11.0.1xx' }
+          - { n: 8, id: nodatime-1928, sdk: '10.0.101', runtime: '', fallback: '10.0.1xx' }
+          - { n: 9, id: nodatime-1913, sdk: '10.0.101', runtime: '', fallback: '10.0.1xx' }
+          - { n: 10, id: nodatime-1910, sdk: '10.0.101', runtime: '', fallback: '10.0.1xx' }
+          - { n: 11, id: markdig-1037, sdk: '10.0.100', runtime: '', fallback: '10.0.1xx' }
+          - { n: 12, id: markdig-1036, sdk: '10.0.100', runtime: '', fallback: '10.0.1xx' }
+          - { n: 13, id: markdig-1025, sdk: '10.0.100', runtime: '', fallback: '10.0.1xx' }
+          - { n: 14, id: scriban-713, sdk: '10.0.100', runtime: '', fallback: '10.0.1xx' }
+          - { n: 15, id: scriban-707, sdk: '10.0.100', runtime: '', fallback: '10.0.1xx' }
+          - { n: 16, id: scriban-690, sdk: '10.0.100', runtime: '', fallback: '10.0.1xx' }
+          - { n: 17, id: fluid-1340, sdk: '11.0.100', runtime: '10.0.x', fallback: '11.0.1xx' }
+          - { n: 18, id: fluid-1221, sdk: '10.0.100', runtime: '', fallback: '10.0.1xx' }
+          - { n: 19, id: fluid-1220, sdk: '10.0.100', runtime: '', fallback: '10.0.1xx' }
+          - { n: 20, id: ncalc-668, sdk: '11.0.100', runtime: '10.0.x', fallback: '11.0.1xx' }
+          - { n: 21, id: ncalc-648, sdk: '11.0.100', runtime: '10.0.x', fallback: '11.0.1xx' }
+          - { n: 22, id: ncalc-646, sdk: '11.0.100', runtime: '10.0.x', fallback: '11.0.1xx' }
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/trial
+
+      # 러너에 미리 깔린 SDK가 골라지지 않게 빈 폴더에 받습니다.
+      - name: .NET SDK
+        id: sdk
+        continue-on-error: true
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: |
+            ${{ matrix.sdk }}
+            ${{ matrix.runtime }}
+
+      # 미리 보기 판이 내려갔을 때만 같은 계열의 정식 판을 받습니다. 쓴 판은 로그의 SDK 줄에 나옵니다.
+      - name: .NET SDK (대신할 판)
+        if: steps.sdk.outcome == 'failure'
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: |
+            ${{ matrix.fallback }}
+            ${{ matrix.runtime }}
+
+      - name: 세 가지 돌리기
+        run: bash .github/trial/check.sh ${{ matrix.n }}
