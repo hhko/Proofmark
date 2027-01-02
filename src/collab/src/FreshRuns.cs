@@ -227,7 +227,7 @@ internal static class FreshRuns
         {
             int[] rejected = [.. Enumerable.Range(0, results.Length).Where(i => results[i].IsRejected)];
             if (rejected.Length == 0) return;
-            var always = await processes.AlwaysReject(property, plain.Value, [.. rejected.Select(i => stubs[i].Product with { PassesBottom = original.MetBottom })], tellsRun, await limit);
+            var always = await processes.AlwaysReject(property, plain.Value, [.. rejected.Select(i => stubs[i].Product with { PassesBottom = original.MetBottom })], [.. rejected.Select(i => FreshProcesses.CaseOf(answers[i]))], tellsRun, await limit);
             foreach (var (i, isSteady) in rejected.Zip(always))
                 if (!isSteady) results[i] = results[i] with { Why = Unrejected.Varied, Text = $"failed an assertion, but not every time your code passed: both were called {FreshProcesses.Times} times in turn" };
         }

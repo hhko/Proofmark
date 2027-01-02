@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Globalization;
 
@@ -19,10 +20,12 @@ internal sealed partial class FreshProcesses
 
     /// <summary>
     /// 틀린 코드마다, 번갈아 부르는 동안 원래 코드는 늘 통과하고 그 틀린 코드는 늘 단언으로 떨어졌는가. 부름마다 <paramref name="limit"/>까지 기다린다.
+    /// 먼저 그 틀린 코드를 거부한 사례(<paramref name="cases"/>) 하나만 돈다. 한 사례가 우연히 떨어질 확률이 p면 원래 코드에서 모두 통과하고 틀린 코드에서 모두 떨어질 확률은 (p(1-p))의 <see cref="Times"/>제곱을 넘지 않는다.
+    /// 그렇게 되지 않은 틀린 코드만 같은 프로세스에서 사례를 모두 돌며 다시 본다. 맞는 property도 앞 사례가 남긴 것에 기대면 그 사례 하나로는 떨어지지 않는다. 프로세스를 새로 띄우면 프로세스마다 정해지는 값에 기댄 약한 property가 우연히 맞을 기회를 한 번 더 얻는다.
     /// </summary>
-    public async Task<bool[]> AlwaysReject(PlannedProperty property, ChangedProduct original, IReadOnlyList<ChangedProduct> wrong, bool tellsRun, TimeSpan limit)
+    public async Task<bool[]> AlwaysReject(PlannedProperty property, ChangedProduct original, IReadOnlyList<ChangedProduct> wrong, IReadOnlyList<int> cases, bool tellsRun, TimeSpan limit)
     {
-        var always = await InOneProcessEach(property, original, wrong, tellsRun, limit);
+        var always = await InOneProcessEach(property, original, wrong, cases, tellsRun, limit);
         if (always.All(static one => one) || !property.Reach.HasFlag(PropertyReach.Shares)) return always;
         // 앞의 부름이 남긴 정적 상태 때문에 갈렸을 수 있다. 부를 때마다 새 프로세스를 띄워, 갈린 것만 다시 본다.
         int[] left = [.. Enumerable.Range(0, wrong.Count).Where(i => !always[i])];
@@ -37,12 +40,15 @@ internal sealed partial class FreshProcesses
         return always;
     }
 
+    /// <summary>틀린 코드를 부른 결과에서, 마지막에 돈 사례의 번호. 떨어졌으면 떨어진 사례다.</summary>
+    public static int CaseOf(Ending answer) => answer.Saw.StartsWith(FreshHost.Ran, StringComparison.Ordinal) ? int.Parse(answer.Saw.AsSpan(FreshHost.Ran.Length), CultureInfo.InvariantCulture) : FreshHost.NoCase;
+
     string App => app.App;
 
     /// <summary>틀린 본문이 돈 뒤에 단언으로 떨어졌는가.</summary>
     static bool IsRejection(Ending answer, bool tellsRun) => answer.Why is null && !(tellsRun && answer.Saw == FreshHost.NotRan);
 
-    async Task<bool[]> InOneProcessEach(PlannedProperty property, ChangedProduct original, IReadOnlyList<ChangedProduct> wrong, bool tellsRun, TimeSpan limit)
+    async Task<bool[]> InOneProcessEach(PlannedProperty property, ChangedProduct original, IReadOnlyList<ChangedProduct> wrong, IReadOnlyList<int> cases, bool tellsRun, TimeSpan limit)
     {
         // 함께 떠 있는 프로세스만큼 자리를 잡는다. 자리의 수가 메모리의 한도를 지킨다.
         var (places, taken) = (Math.Min(width, wrong.Count + 1), 0);
@@ -62,14 +68,9 @@ internal sealed partial class FreshProcesses
 
             folder = NewPlace();
             foreach (var product in wrong.Prepend(original)) running.Add(new(this, property, product, Directory.CreateDirectory(Path.Combine(folder, running.Count.ToString(CultureInfo.InvariantCulture))).FullName));
-            var always = Enumerable.Repeat(true, wrong.Count).ToArray();
-            for (var time = 1; time <= Times && always.Contains(true); time++)
-            {
-                if (!(await running[0].Next(time, limit)).IsChecked) return new bool[wrong.Count];
-                await Task.WhenAll(Enumerable.Range(0, wrong.Count).Where(i => always[i]).Select(async i => always[i] = IsRejection(await running[i + 1].Next(time, limit), tellsRun)));
-            }
-
-            return always;
+            var always = await Alternate([.. cases.Select(static one => one != FreshHost.NoCase)], cases);
+            var whole = await Alternate([.. always.Select(static one => !one)], [.. cases.Select(static _ => FreshHost.NoCase)]);
+            return [.. always.Zip(whole, static (one, all) => one || all)];
         }
         catch
         {
@@ -82,9 +83,23 @@ internal sealed partial class FreshProcesses
             if (folder.Length > 0) FreshFolder.Delete(folder);
             if (taken > 0) free.Release(taken);
         }
+
+        async Task<bool[]> Alternate(bool[] always, IReadOnlyList<int> only)
+        {
+            for (var time = 1; time <= Times && always.Contains(true); time++)
+            {
+                foreach (var same in Enumerable.Range(0, wrong.Count).Where(i => always[i]).GroupBy(i => only[i]).ToArray())
+                {
+                    var passes = (await running[0].Next(same.Key, limit)).IsChecked;
+                    await Task.WhenAll(same.Select(async i => always[i] = passes && IsRejection(await running[i + 1].Next(same.Key, limit), tellsRun)));
+                }
+            }
+
+            return always;
+        }
     }
 
-    /// <summary>한 프로세스에서 거듭 부르는 것 하나. 부를 때마다 표준 입력으로 한 바이트를 보내고, 끝나면 표준 출력으로 한 바이트를 받는다.</summary>
+    /// <summary>한 프로세스에서 거듭 부르는 것 하나. 부를 때마다 표준 입력으로 돌 사례의 번호를 보내고, 끝나면 표준 출력으로 한 바이트를 받는다.</summary>
     sealed class Rounds : IAsyncDisposable
     {
         readonly FreshProcesses all;
@@ -92,6 +107,7 @@ internal sealed partial class FreshProcesses
         readonly string place, report;
         readonly Process process;
         readonly byte[] heard = new byte[256];
+        int time;
 
         public Rounds(FreshProcesses all, PlannedProperty property, ChangedProduct product, string place)
         {
@@ -102,11 +118,12 @@ internal sealed partial class FreshProcesses
             process = Process.Start(start)!;
         }
 
-        /// <summary><paramref name="time"/>번째로 부른 결과. 첫 번째에는 프로세스가 뜨는 시간도 든다.</summary>
-        public async Task<Ending> Next(int time, TimeSpan limit)
+        /// <summary>한 번 더 부른 결과. 첫 번째에는 프로세스가 뜨는 시간도 든다. <paramref name="only"/>는 돌 사례의 번호이고, <see cref="FreshHost.NoCase"/>면 모두 돈다.</summary>
+        public async Task<Ending> Next(int only, TimeSpan limit)
         {
+            time++;
             var clock = new FreshClock(process);
-            var answer = Answer(time);
+            var answer = Answer(only);
             if (!await clock.EndsIn(answer, Task.FromResult(limit), all.ending.Token)) return new(Unrejected.Stopped, "did not end in time", clock.Total);
             return (await answer) switch
             {
@@ -118,11 +135,13 @@ internal sealed partial class FreshProcesses
         }
 
         /// <summary>기록에 그 번째의 줄까지 있거나 프로세스가 끝났을 때의 기록. 앱이 콘솔에 쓴 글도 같은 길로 오므로, 받은 것은 볼 때가 됐다는 뜻일 뿐이다.</summary>
-        async Task<string[]> Answer(int time)
+        async Task<string[]> Answer(int only)
         {
+            var turn = new byte[sizeof(int)];
+            BinaryPrimitives.WriteInt32LittleEndian(turn, only);
             try
             {
-                await process.StandardInput.BaseStream.WriteAsync(heard.AsMemory(0, 1));
+                await process.StandardInput.BaseStream.WriteAsync(turn);
                 await process.StandardInput.BaseStream.FlushAsync();
                 while (await process.StandardOutput.BaseStream.ReadAsync(heard) > 0)
                     if (Lines() is var lines && lines.Length > 2 * time) return lines;
