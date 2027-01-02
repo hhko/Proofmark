@@ -1,0 +1,176 @@
+[
+ {
+  "n": 1,
+  "id": "mathnet-numerics-1072",
+  "repo": "mathnet/mathnet-numerics",
+  "fixCommit": "4bef5fefda6b90d8a157b0e2c28046b2859304e9",
+  "parentCommit": "14e79005afdfde1ac25365ecef9f58665855bfc8",
+  "cwd": ".",
+  "project": "src/Numerics.Tests/Numerics.Tests.csproj",
+  "framework": "net8.0",
+  "runner": "nunit",
+  "history": "one",
+  "oldTests": [
+   "MathNet.Numerics.Tests.LinearAlgebraTests.Double.DenseVectorTests.CanComputeNorm",
+   "MathNet.Numerics.Tests.LinearAlgebraTests.Double.DenseVectorTests.CanComputeSquareNorm"
+  ],
+  "examples": 4
+ },
+ {
+  "n": 7,
+  "id": "humanizer-1904",
+  "repo": "Humanizr/Humanizer",
+  "fixCommit": "76dbe8c3fd54520c3c4791458dbe47cc87942077",
+  "parentCommit": "27e173307d0f8638b9d10ae740dfecc213cee8e4",
+  "cwd": ".",
+  "project": "tests/Humanizer.Tests/Humanizer.Tests.csproj",
+  "framework": "net11.0",
+  "runner": "xunit3",
+  "history": "full",
+  "oldTests": [
+   "ByteRateTests.ComparesNormalizedRates",
+   "ByteRateTests.EqualsNormalizedRates",
+   "ByteRateTests.DoesNotEqualDifferentOrNullRates",
+   "ByteRateTests.UntypedComparisonRejectsOtherTypes"
+  ],
+  "examples": 4
+ },
+ {
+  "n": 8,
+  "id": "nodatime-1928",
+  "repo": "nodatime/nodatime",
+  "fixCommit": "fa91eefaa39153da91ca27adf6834c1411eaf136",
+  "parentCommit": "3d290520894faa6f16c80eebac8c5ebbf9df136a",
+  "cwd": ".",
+  "project": "src/NodaTime.Test/NodaTime.Test.csproj",
+  "framework": "net10.0",
+  "runner": "nunit",
+  "history": "one",
+  "oldTests": [
+   "NodaTime.Test.PeriodTest.BetweenLocalDateTimes_NotInt64Representable"
+  ],
+  "examples": 10
+ },
+ {
+  "n": 9,
+  "id": "nodatime-1913",
+  "repo": "nodatime/nodatime",
+  "fixCommit": "6ed7abb822f3a02638b71baa70d26371ec09ea7e",
+  "parentCommit": "8a2831b4ea311bb0edd125939a645518d4701a0e",
+  "cwd": ".",
+  "project": "src/NodaTime.Test/NodaTime.Test.csproj",
+  "framework": "net10.0",
+  "runner": "nunit",
+  "history": "one",
+  "oldTests": [
+   "NodaTime.Test.LocalDateTest.PlusMonths_Simple",
+   "NodaTime.Test.LocalDateTest.PlusMonths_ChangingYear",
+   "NodaTime.Test.LocalDateTest.PlusMonths_WithTruncation"
+  ],
+  "examples": 10
+ },
+ {
+  "n": 10,
+  "id": "nodatime-1910",
+  "repo": "nodatime/nodatime",
+  "fixCommit": "a6080513a19dab0312f3245910ec90aced51c83e",
+  "parentCommit": "357be71a9b53f5a625dc220e524ef0452c8fec45",
+  "cwd": ".",
+  "project": "src/NodaTime.Test/NodaTime.Test.csproj",
+  "framework": "net10.0",
+  "runner": "nunit",
+  "history": "one",
+  "oldTests": [
+   "NodaTime.Test.Text.PeriodPatternTest+PeriodPatternNormalizingIsoTest.ParseFailures",
+   "NodaTime.Test.Text.PeriodPatternTest+PeriodPatternNormalizingIsoTest.Parse",
+   "NodaTime.Test.Text.PeriodPatternTest+PeriodPatternNormalizingIsoTest.ParseNull"
+  ],
+  "examples": 8
+ },
+ {
+  "n": 14,
+  "id": "scriban-713",
+  "repo": "scriban/scriban",
+  "fixCommit": "0427c96ca4cdc7b3b314d25b574f00dfb978d93e",
+  "parentCommit": "02f269d60b56f489b4637c8ef7e9ed7ae7177c92",
+  "cwd": "src",
+  "project": "src/Scriban.Tests/Scriban.Tests.csproj",
+  "framework": "net10.0",
+  "runner": "nunit",
+  "history": "full",
+  "oldTests": [
+   "Scriban.Tests.TestRuntime.ArrayComparisonShouldWorkWithinLimits",
+   "Scriban.Tests.TestRuntime.TestLoop"
+  ],
+  "examples": 8
+ },
+ {
+  "n": 15,
+  "id": "scriban-707",
+  "repo": "scriban/scriban",
+  "fixCommit": "ff22cd8c8577a75140347d21909497bde9273833",
+  "parentCommit": "39fec3435629c6396d1491dd5e873051db83e859",
+  "cwd": "src",
+  "project": "src/Scriban.Tests/Scriban.Tests.csproj",
+  "framework": "net10.0",
+  "runner": "nunit",
+  "history": "full",
+  "oldTests": [
+   "Scriban.Tests.TestJsonSupport.TestTypeSerialization.Can_serialize_special_types_and_structs_to_json"
+  ],
+  "examples": 14
+ },
+ {
+  "n": 16,
+  "id": "scriban-690",
+  "repo": "scriban/scriban",
+  "fixCommit": "cf09047a407451f6a9dbfa0a824c9a7379d711c4",
+  "parentCommit": "a11477946359f6b817d2894e9e44a1587e42efbd",
+  "cwd": "src",
+  "project": "src/Scriban.Tests/Scriban.Tests.csproj",
+  "framework": "net10.0",
+  "runner": "nunit",
+  "history": "full",
+  "oldTests": [
+   "Scriban.Tests.TestRuntime.TestDateParse"
+  ],
+  "examples": 8
+ },
+ {
+  "n": 17,
+  "id": "fluid-1340",
+  "repo": "sebastienros/fluid",
+  "fixCommit": "4801e3ef87362e227d558a960c249d2d3d0bf751",
+  "parentCommit": "1174fc76fbcf262f6c1326bc7ccf653ef313c01b",
+  "cwd": ".",
+  "project": "Fluid.Tests/Fluid.Tests.csproj",
+  "framework": "net10.0",
+  "runner": "xunit3",
+  "history": "one",
+  "oldTests": [
+   "Fluid.Tests.MiscFiltersTests.Handleize",
+   "Fluid.Tests.MiscFiltersTests.HandleizeLargeInput"
+  ],
+  "examples": 4
+ },
+ {
+  "n": 19,
+  "id": "fluid-1220",
+  "repo": "sebastienros/fluid",
+  "fixCommit": "6d33f0146f6f7389f009738cce7a687e9e86493f",
+  "parentCommit": "24142270bc33e086af823ab07a7e1d08bc78a2d4",
+  "cwd": ".",
+  "project": "Fluid.Tests/Fluid.Tests.csproj",
+  "framework": "net10.0",
+  "runner": "xunit3",
+  "history": "one",
+  "oldTests": [
+   "Fluid.Tests.NumberFiltersTests.Round",
+   "Fluid.Tests.NumberFiltersTests.TimesWithDecimalPointFromObject",
+   "Fluid.Tests.NumberFiltersTests.TimesMaintainsScale",
+   "Fluid.Tests.MiscFiltersTests.Date",
+   "Fluid.Tests.MiscFiltersTests.DateFormatsLikeRuby"
+  ],
+  "examples": 6
+ }
+]
