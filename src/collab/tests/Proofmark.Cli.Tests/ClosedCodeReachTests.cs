@@ -32,7 +32,6 @@ public sealed class ClosedCodeReachTests
         ["random without a seed"] = ("_ = new Random().Next();", "", PropertyReach.Varies),
         ["random with a seed"] = ("_ = new Random(7).Next();", "", PropertyReach.None),
         ["new GUID"] = ("_ = Guid.NewGuid();", "", PropertyReach.Varies),
-        ["hash of a string"] = ("""_ = "a".GetHashCode();""", "", PropertyReach.Varies),
         ["defines a hash"] = ("_ = new Key();", """sealed class Key { public override int GetHashCode() => HashCode.Combine(1, 2); }""", PropertyReach.None),
         // 다른 property와 함께 쓰는 것
         ["changeable static field"] = ("count++;", "static int count;", PropertyReach.Shares),
@@ -57,7 +56,7 @@ public sealed class ClosedCodeReachTests
         var (body, members, more) = Rows[name];
         var property = TestApps.Property(TestFramework.MSTest, TestApps.Body(TestFramework.MSTest, body, members));
         Assert.AreEqual(Plain | more, property.Reach);
-        // 시간이나 순서를 볼 수 있는 것만 틀린 코드로 돌리지 않는다(Q674). 제 한도만 두거나 돌 때마다 달라지는 것은 돌린다.
+        // 시간이나 순서를 볼 수 있는 것만 틀린 코드로 돌리지 않는다(Q674). 제 한도만 두거나 부를 때마다 달라지는 것은 돌린다. 프로세스마다 하나인 것(글의 해시)은 <see cref="ClosedCodeSettledTests"/>가 본다.
         Assert.AreEqual(more.HasFlag(PropertyReach.Timed), property.LeftOut is not null, property.LeftOut);
     }
 

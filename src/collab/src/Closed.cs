@@ -147,15 +147,14 @@ internal static class Closed
     }
 
     /// <summary>
-    /// 같은 코드를 다시 돌려도 결과가 달라질 수 있거나, 나란히 도는 다른 property가 볼 수 있는 멤버인가. <see cref="PropertyReach.Timed"/>는 시간이나 함께 도는 것에서 알 수 있는 것, <see cref="PropertyReach.Varies"/>는 난수와 해시처럼 시간은 아닌 것이다. 잠들기만 하는 것(Thread.Sleep)은 들지 않는다: 잠든 시간은 시계나 다른 것과의 경주로만 드러나고, 그것은 따로 센다.
-    /// 해시는 <c>GetHashCode</c>를 정의하는 데 쓰면 세지 않는다(<paramref name="hashes"/>): 그 값은 표를 찾는 데만 쓰이고, 표의 순서에 드러나는 형식은 따로 센다.
+    /// 같은 코드를 다시 돌려도 결과가 달라질 수 있거나, 나란히 도는 다른 property가 볼 수 있는 멤버인가. <see cref="PropertyReach.Timed"/>는 시간이나 함께 도는 것에서 알 수 있는 것, <see cref="PropertyReach.Varies"/>는 난수처럼 시간은 아닌 것이다. 잠들기만 하는 것(Thread.Sleep)은 들지 않는다: 잠든 시간은 시계나 다른 것과의 경주로만 드러나고, 그것은 따로 센다.
+    /// 해시와 주소처럼 프로세스마다 하나로 정해지는 값은 되풀이해도 같으므로 여기서 세지 않는다. 그것이 드러나는지는 <see cref="ClosedCode"/>가 값을 따라가 본다.
     /// </summary>
-    public static PropertyReach Varies(MetadataReader reader, MemberReference member, TypeReferenceHandle parent, bool hashes)
+    public static PropertyReach Varies(MetadataReader reader, MemberReference member, TypeReferenceHandle parent)
     {
         var (space, outer, _, _) = Of(reader, parent);
         var called = reader.GetString(member.Name);
         bool Empty() => member.GetKind() == MemberReferenceKind.Method && reader.GetBlobBytes(member.Signature) is [0x20, 0, ..];
-        if (called == "GetHashCode" || (space == "System" && outer == "HashCode")) return hashes ? PropertyReach.None : PropertyReach.Varies;
         return (space, outer, called) switch
         {
             // 기다렸다가 다시 보거나 오늘과 견주는 단언
@@ -191,9 +190,7 @@ internal static class Closed
             ("System.Linq", "Enumerable", "Shuffle") => PropertyReach.Varies,
             ("System.Security.Cryptography", "RandomNumberGenerator", _) => PropertyReach.Varies,
             ("System.Security.Cryptography", _, ".ctor") when outer.StartsWith("HMAC", StringComparison.Ordinal) && Empty() => PropertyReach.Varies,
-            ("System.Collections.Concurrent" or "System.Collections.Frozen", _, _) => PropertyReach.Varies,
-            ("System.Collections", "Hashtable", _) => PropertyReach.Varies,
-            ("System.Collections.Immutable", _, _) when outer.StartsWith("ImmutableDictionary", StringComparison.Ordinal) || outer.StartsWith("ImmutableHashSet", StringComparison.Ordinal) => PropertyReach.Varies,
+            ("System.Collections.Concurrent", _, _) when outer.Contains("Partitioner", StringComparison.Ordinal) => PropertyReach.Varies,
             ("System.Buffers", _, _) when outer.StartsWith("ArrayPool", StringComparison.Ordinal) || outer.StartsWith("MemoryPool", StringComparison.Ordinal) => PropertyReach.Varies,
             ("System.Runtime.CompilerServices", _, _) when outer.StartsWith("ConditionalWeakTable", StringComparison.Ordinal) => PropertyReach.Varies,
             _ => PropertyReach.None,

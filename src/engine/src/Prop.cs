@@ -261,6 +261,8 @@ internal sealed class PropertyRun
     readonly string? codeHash;
     readonly IReadOnlyList<string>? covers;
     readonly bool passesOver = AppContext.TryGetSwitch(ResultFormat.PassOverKey, out var isOn) && isOn;
+    readonly Action<int>? tellsCase = AppContext.GetData(ResultFormat.CaseKey) as Action<int>;
+    readonly int? onlyCase = AppContext.GetData(ResultFormat.OnlyCaseKey) as int?;
     bool replayPending;
     bool stale;
     int attempts;
@@ -394,14 +396,16 @@ internal sealed class PropertyRun
         }
         else
         {
-            if (passed + passedOver >= examples || attempts >= maxAttempts)
+            if (passed + passedOver >= examples || attempts >= (onlyCase is null ? maxAttempts : 1))
             {
                 drawer = null!;
                 return false;
             }
 
             caseIsReplay = false;
-            caseIndex = attempts++;
+            caseIndex = onlyCase ?? attempts;
+            attempts++;
+            tellsCase?.Invoke(caseIndex);
             var caseSeed = new SplitMix64(Seed ^ ((ulong)caseIndex * 0x9E3779B97F4A7C15UL)).Next();
             source = ChoiceSource.Random(caseSeed);
         }

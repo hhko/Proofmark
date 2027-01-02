@@ -44,6 +44,9 @@ internal enum Unrejected
     /// <summary>틀린 코드에서 단언이 떨어졌지만, 그 앞에서 답을 만들지 못해 null을 주었다(Q717). 답이 있는지만 묻는 약한 property도 그러면 떨어진다.</summary>
     NoAnswer,
 
+    /// <summary>틀린 코드에서 단언이 떨어졌지만, 부를 때마다 새로 정해지는 값에 닿는 property라 번갈아 거듭 부르니 결과가 갈렸다(Q683). 틀린 코드와 상관없이 떨어진 것일 수 있다.</summary>
+    Varied,
+
     /// <summary>틀린 코드에서 제한 시간(<see cref="FreshRuns.LimitFor"/>) 안에 끝나지 않아 끊었다.</summary>
     Stopped,
 
@@ -151,7 +154,7 @@ internal static class FreshRuns
         Task<Ending>[] originals = [.. properties.Select(p => OriginalOf(processes, p, original, watched.Methods, plain, longest))];
         List<(string Name, ChangedProduct Product)> stubs = await Task.Run(() => (app.WrongCode ?? EngineStubs.Of(images, definitions, tellsRun: true)).Select(stub => (stub.Name, new ChangedProduct(Write(folder, stub.Name, stub.Assemblies), null))).ToList(), CancellationToken.None);
         if (stubs.Count == 0) return [.. properties.Select(static p => new FreshVerdict(p.Id!, Unasked.NoWrongCode, "the product has no method that can be made wrong", []))];
-        return await Task.WhenAll(properties.Zip(originals, (property, original) => VerdictOf(processes, property, original, watched.Methods, stubs, app.WrongCode is null)));
+        return await Task.WhenAll(properties.Zip(originals, (property, original) => VerdictOf(processes, property, original, watched.Methods, plain, stubs, app.WrongCode is null)));
     }
 
     /// <summary>
@@ -202,7 +205,7 @@ internal static class FreshRuns
     /// <summary>
     /// 틀린 코드로 부른 것은 원래 코드의 것이 끝나기 전에도 돈다. 그 답이 나오면 한도를 정하고, 통과하지 않았으면 물을 것이 없으므로 끊는다.
     /// </summary>
-    static async Task<FreshVerdict> VerdictOf(FreshProcesses processes, PlannedProperty property, Task<Ending> running, IReadOnlyList<WatchedMethod> watched, IReadOnlyList<(string Name, ChangedProduct Product)> stubs, bool tellsRun)
+    static async Task<FreshVerdict> VerdictOf(FreshProcesses processes, PlannedProperty property, Task<Ending> running, IReadOnlyList<WatchedMethod> watched, Lazy<ChangedProduct> plain, IReadOnlyList<(string Name, ChangedProduct Product)> stubs, bool tellsRun)
     {
         var limit = Limit();
         var asked = Task.WhenAll(stubs.Select(stub => processes.Call(property, stub.Product, limit)));
@@ -215,7 +218,19 @@ internal static class FreshRuns
         if (!original.IsChecked) return new(property.Id!, Unasked.FailsAlone, $"called on its own with the original code, it {original.How}", []) { Called = called };
         // 원래 코드에서도 스택의 끝에 닿고 통과하는 property다. 거기서 끊은 것은 틀린 코드 때문이 아닐 수 있으므로 끊지 않고 다시 부른다.
         if (original.MetBottom) answers = await Task.WhenAll(stubs.Zip(answers, (stub, answer) => answer.MetBottom ? processes.Call(property, stub.Product with { PassesBottom = true }, limit) : Task.FromResult(answer)));
-        return new(property.Id!, null, "", [.. stubs.Zip(answers, (stub, answer) => new StubResult(stub.Name, answer.Why, answer.Why is null ? "" : answer.How) { WrongCodeRan = !tellsRun || answer.Saw != FreshHost.NotRan })]) { Called = called };
+        StubResult[] results = [.. stubs.Zip(answers, (stub, answer) => new StubResult(stub.Name, answer.Why, answer.Why is null ? "" : answer.How) { WrongCodeRan = !tellsRun || answer.Saw != FreshHost.NotRan })];
+        if (property.Reach.HasFlag(PropertyReach.Varies)) await KeepSteady(results);
+        return new(property.Id!, null, "", results) { Called = called };
+
+        // 한 번 거부한 것만 거듭 부른다. 나머지는 이미 거부가 아니다.
+        async Task KeepSteady(StubResult[] results)
+        {
+            int[] rejected = [.. Enumerable.Range(0, results.Length).Where(i => results[i].IsRejected)];
+            if (rejected.Length == 0) return;
+            var always = await processes.AlwaysReject(property, plain.Value, [.. rejected.Select(i => stubs[i].Product with { PassesBottom = original.MetBottom })], [.. rejected.Select(i => FreshProcesses.CaseOf(answers[i]))], tellsRun, await limit);
+            foreach (var (i, isSteady) in rejected.Zip(always))
+                if (!isSteady) results[i] = results[i] with { Why = Unrejected.Varied, Text = $"failed an assertion, but not every time your code passed: both were called {FreshProcesses.Times} times in turn" };
+        }
 
         async Task<TimeSpan> Limit() => await running is { IsChecked: true } passed ? LimitFor(passed.Took) : TimeSpan.Zero;
     }

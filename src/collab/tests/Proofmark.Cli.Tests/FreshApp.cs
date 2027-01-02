@@ -115,7 +115,7 @@ internal sealed class FreshApp : IDisposable
             if (library.Length > 0) images["App.Library"] = Emit(TestApps.Build(framework, [TestApps.Source(framework, library)], images.Values, optimized: false, "App.Library"));
             byte[][] references = [.. images.Values];
             byte[] Tests(string notes) => Emit(TestApps.Build(framework, [TestApps.Source(framework, code + notes)], references, optimized: false, "App.Tests", "DEBUG"));
-            images["App.Tests"] = Tests("\nstatic class Notes { public static void Write(string what) { } public static void Wait() { } }");
+            images["App.Tests"] = Tests("\nstatic class Notes { public static void Write(string what) { } public static void Wait() { } public static int Next(string what) => 0; public static int Count(string what) => 0; }");
             foreach (var (assembly, image) in images) File.WriteAllBytes(Path.Combine(Folder, assembly + ".dll"), image);
             foreach (var one in added.Where(a => a.Culture.Length > 0)) File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(Folder, one.Culture)).FullName, one.Name + ".dll"), one.Image);
             foreach (var file in framework.Files.Concat(framework.Packages).Append(typeof(Prop).Assembly.Location)) File.Copy(file, Path.Combine(Folder, Path.GetFileName(file)), overwrite: true);
@@ -242,6 +242,9 @@ internal sealed class FreshApp : IDisposable
 
     public string Output() => Outside.Output();
 
+    /// <summary>앱의 코드가 <c>Notes.Next</c>로 그 이름을 센 횟수.</summary>
+    public int Counted(string what) => Directory.Exists(Path.Combine(Root, Counts)) ? Directory.GetFiles(Path.Combine(Root, Counts), what + ".*").Length : 0;
+
     /// <summary>결과를 견줄 수 있는 글로. 까닭의 글도 같아야 같은 결과다.</summary>
     public static string Shown(IEnumerable<FreshVerdict> verdicts) =>
         string.Join('\n', verdicts.Select(v => $"{v.Id}: " + (v.Why is null ? string.Join("; ", v.Stubs.Select(s => $"{s.Stub} {(s.IsRejected ? "rejected" : $"{s.Why} ({s.Text})")}")) : $"{v.Why} ({v.Text})")));
@@ -280,7 +283,10 @@ internal sealed class FreshApp : IDisposable
     /// <summary>앱이 기다리는 파일의 이름. 수첩의 옆에 놓인다.</summary>
     const string Gate = "released";
 
-    /// <summary>앱을 불러온 프로세스마다 제 번호와 시작한 때를 적는 코드. 앱의 코드도 <c>Notes.Write</c>로 말을 남기고, <c>Notes.Wait</c>로 시험이 보낼 때까지 기다린다.</summary>
+    /// <summary>앱이 센 것을 두는 폴더의 이름. 수첩의 옆에 놓인다.</summary>
+    const string Counts = "counts";
+
+    /// <summary>앱을 불러온 프로세스마다 제 번호와 시작한 때를 적는 코드. 앱의 코드도 <c>Notes.Write</c>로 말을 남기고, <c>Notes.Wait</c>로 시험이 보낼 때까지 기다린다. <c>Notes.Next</c>는 그 이름을 몇 번째 세는지(1부터) 돌려주고, 프로세스가 달라도 이어 센다.</summary>
     public static string NotesCode(string folder) => $$"""
 
         static class Notes
@@ -293,6 +299,27 @@ internal sealed class FreshApp : IDisposable
                 if (File.Exists({{SymbolDisplay.FormatLiteral(Path.Combine(folder, "..", Gate), quote: true)}})) return;
                 Write("waiting");
                 while (!File.Exists({{SymbolDisplay.FormatLiteral(Path.Combine(folder, "..", Gate), quote: true)}})) System.Threading.Thread.Sleep(10);
+            }
+
+            public static int Count(string what) => Directory.CreateDirectory({{SymbolDisplay.FormatLiteral(Path.Combine(folder, "..", Counts), quote: true)}}).GetFiles(what + ".*").Length;
+
+            public static int Next(string what)
+            {
+                var place = Directory.CreateDirectory({{SymbolDisplay.FormatLiteral(Path.Combine(folder, "..", Counts), quote: true)}}).FullName;
+                for (var n = 1; ; n++)
+                {
+                    var file = Path.Combine(place, string.Create(CultureInfo.InvariantCulture, $"{what}.{n}"));
+                    if (File.Exists(file)) continue;
+                    try
+                    {
+                        new FileStream(file, FileMode.CreateNew).Dispose();
+                        return n;
+                    }
+                    catch (IOException) when (File.Exists(file))
+                    {
+                        // 다른 프로세스가 먼저 세었다.
+                    }
+                }
             }
 
             public static void Write(string what)
