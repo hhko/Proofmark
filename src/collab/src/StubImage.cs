@@ -45,6 +45,9 @@ internal sealed class StubImage : ITokens
     /// <summary>바꾼 본문이 돌 때마다 <see cref="WrongCode.HasRun"/>에 적는가.</summary>
     public bool TellsRun { get; init; }
 
+    /// <summary>받은 모음을 읽는 동안(<see cref="WrongAnswers.IsReading"/>)에는 원래 본문을 돌게 하는가.</summary>
+    public bool KeepsReading { get; init; }
+
     const int StringHeapFlag = 1, GuidHeapFlag = 2, BlobHeapFlag = 4, ExtraDataFlag = 0x40;
     const int TableCount = 45;
     const int SectionHeaderSize = 40;
@@ -321,6 +324,12 @@ internal sealed class StubImage : ITokens
         }
 
         code.Label("stub");
+        if (KeepsReading)
+        {
+            code.Token(0x28, MemberRef(ToolTypeRef(typeof(WrongAnswers)), "get_" + nameof(WrongAnswers.IsReading), [0x00, 0x00, 0x02])); // call
+            code.Jump(0x3A, "original"); // brtrue
+        }
+
         if (TellsRun)
         {
             code.Op(0x17); // ldc.i4.1

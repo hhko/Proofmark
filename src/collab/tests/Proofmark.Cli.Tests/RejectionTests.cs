@@ -309,6 +309,8 @@ public sealed class RejectionTests
         ["the worse of two builds is shown"] = new([Rejects(Alone, "d")], [Rejects(Alone, "")], (0, 2), Alone),
         // 빌드의 차례는 우리가 정하지 못한다. 한쪽만 두면 거부한 수를 보지 않고 먼저 온 것을 싣는 구현이 통과한다.
         ["the worse of two builds is shown wherever it is"] = new([Rejects(Alone, "")], [Rejects(Alone, "d")], (0, 2), Alone),
+        // 더 돌린 틀린 코드(#368)의 거부를 세지 않고 견주면 둘이 똑같이 나빠 보여, 그것을 거부한 빌드의 답이 실린다.
+        ["scrambled is rejected in one build only"] = new([Rejects(Alone, "s")], [Rejects(Alone, "p")], (0, 3), Alone),
         // 요구사항도 빌드마다 채운다.
         ["a requirement is complete in one build only"] = new([Rejects(Matches, "d"), Rejects(Ascending, "n")], [Rejects(Matches, "n"), Rejects(Ascending, "n")], (2, 2), Matches, Ascending),
         // 누가 그 요구사항을 검사하는지도 빌드마다 다르다. 리포트의 covers(두 빌드의 것을 합친 목록)로 묶으면 둘째 빌드에서 Order.Fee의 거부를 빌린다.

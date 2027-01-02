@@ -183,6 +183,16 @@ internal static class ResultFormat
     public const string ExploredSeedKey = "Proofmark.ExploredSeed";
 
     /// <summary>
+    /// 사례를 하나 시작할 때마다 그 번호로 부르는 대리자(<see cref="Action{T}"/>, int)를 두는 AppContext의 이름. 떨어진 사례를 다시 돌릴 때는 부르지 않는다: 같은 번호다. CLI의 FreshHost가 사례마다 다른 틀린 코드를 쓰려고 둔다(#368).
+    /// </summary>
+    public const string CaseKey = "Proofmark.Case";
+
+    /// <summary>
+    /// 이 번호의 사례 하나만 돌라는 AppContext의 값(int). 앞 사례가 남긴 것 때문에 떨어졌는지, 그 사례가 스스로 떨어지는지를 새 프로세스에서 가린다(#368).
+    /// </summary>
+    public const string OnlyCaseKey = "Proofmark.OnlyCase";
+
+    /// <summary>
     /// 그 호스트만의 임시 폴더. TEMP(Linux, macOS는 TMPDIR)도 이곳이다. 앱의 정적 상태를 처음으로 되돌릴 때 엔진이 비운다. <see cref="StubVariable"/>이 있을 때만 본다.
     /// </summary>
     public const string StubTemporaryVariable = "PROOFMARK_STUB_TMP";

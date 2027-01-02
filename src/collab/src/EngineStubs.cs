@@ -37,7 +37,7 @@ internal sealed record StubbedAssembly(string Name, byte[] Image);
 /// <item>어셈블리 이름, 버전, 형식과 메서드의 서명은 그대로라 테스트 어셈블리를 다시 빌드하지 않고 바꿔 넣을 수 있다.</item>
 /// </list>
 /// </summary>
-internal static class EngineStubs
+internal static partial class EngineStubs
 {
     /// <summary>모든 본문이 반환 형식의 빈 값을 돌려주는 stub의 이름.</summary>
     public const string Default = "default";
@@ -343,7 +343,7 @@ internal static class EngineStubs
 /// 지역 변수를 읽어 만들므로 어떤 형식(제네릭 T, ref struct, 포인터)이든 같은 방법이다. ref 반환은 빈 값을 담은 새 자리를 가리킨다. 배열에 담을 수 없는 형식(ref struct)이면 null 참조라, 읽으면
 /// NullReferenceException이다.
 /// </summary>
-internal sealed class StubBody(MetadataReader reader, ITokens image, MethodDefinitionHandle handle, bool negative, Definitions definitions)
+internal sealed partial class StubBody(MetadataReader reader, ITokens image, MethodDefinitionHandle handle, bool negative, Definitions definitions)
 {
     const string Generic = "System.Collections.Generic", Tasks = "System.Threading.Tasks", Compiler = "System.Runtime.CompilerServices";
 
@@ -415,7 +415,10 @@ internal sealed class StubBody(MetadataReader reader, ITokens image, MethodDefin
         var body = Pe!.GetMethodBody(definition.RelativeVirtualAddress);
         (localsBefore, countBefore) = LocalsOf(reader, body);
         var (returned, types) = TypesOf(reader, definition);
+        if (MethodPlace is not null && !TellsEnd) ReadReceived(definition, types);
         var awaited = PushAnswer(definition, returned, types);
+        var value = awaited ?? returned;
+        if (MethodPlace is not null && !TellsEnd && (value is [Void] || IsNamed(value, Tasks, "Task") || IsNamed(value, Tasks, "ValueTask"))) ChangeReceived();
         code.Add(0x2A); // ret
         to.Prepend(handle, body, [.. code], depth, locals, localsBefore, countBefore, AnswerOf(definition, returned, types, awaited));
         return differs || IsSigned(returned);
@@ -602,6 +605,7 @@ internal sealed class StubBody(MetadataReader reader, ITokens image, MethodDefin
         }
 
         if ((!minus || !PushMinusOne(type)) && !PushEmpty(type, minus)) LoadDefault(type);
+        Scramble(type);
     }
 
     /// <summary>쌓은 값을 그 값으로 끝난 작업으로 바꾼다: static Task&lt;!!0&gt; FromResult&lt;T&gt;(!!0). <paramref name="open"/>은 Task&lt;T&gt;의 서명에서 형식 인자의 앞까지다.</summary>

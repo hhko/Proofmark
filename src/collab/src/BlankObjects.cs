@@ -124,7 +124,7 @@ public static class BlankObjects
     };
 
     /// <summary>
-    /// <typeparamref name="T"/>의 빈 값. <paramref name="minus"/>면 부호 있는 수는 -1이고, 만든 물건의 멤버가 내는 수도 그렇다. 만드는 길을 모르거나 만들다 예외가 나면 기본값(null)이고, 그 형식을 적는다(<see cref="WrongCode.Unmade"/>).
+    /// <typeparamref name="T"/>의 빈 값. <paramref name="minus"/>면 부호 있는 수는 -1이고, 만든 물건의 멤버가 내는 수도 그렇다. 만드는 길을 모르거나 만들다 예외가 나면 기본값(null)이고, 그 형식을 적는다(<see cref="UnmadeAnswers"/>).
     /// </summary>
     [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "The original code never made this object, so a failure to make one must not look like its answer.")]
     public static T? Value<T>(bool minus)
@@ -221,7 +221,7 @@ public static class BlankObjects
     /// <summary>만들지 못한 형식을 적는다. 밖에서 읽을 수 없는 필드에 담을 것이면 적지 않는다.</summary>
     static void Miss(Type type)
     {
-        if (!isHidden) WrongCode.Unmade ??= (type.IsGenericType ? type.GetGenericTypeDefinition() : type).FullName ?? type.Name;
+        if (!isHidden) UnmadeAnswers.Add((type.IsGenericType ? type.GetGenericTypeDefinition() : type).FullName ?? type.Name);
     }
 
     // ---- 물건의 안 ----
