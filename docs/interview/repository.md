@@ -1,7 +1,7 @@
 <!-- 생성됨: ssot/interview/ → dotnet tasks.cs -- interview render. 직접 편집하지 마세요. -->
 # 저장소 운영
 
-결정 151개입니다. [색인으로](README.md)
+결정 154개입니다. [색인으로](README.md)
 
 <a name="q4"></a>
 ## Q4. AI 사용을 거부한 jqwik 소스 삭제
@@ -3313,7 +3313,7 @@
 
 **관계**
 
-- 이 결정을 참고한 것: [Q500](#q500)
+- 이 결정을 참고한 것: [Q500](#q500), [Q722](#q722)
 - 이슈와 PR: [#198](https://github.com/hhko/Proofmark/issues/198)
 - 인용한 파일: [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
@@ -3325,6 +3325,8 @@
 `일부 바뀜` · 2026-12-20 · 0.1.0 · 메인테이너가 정함
 
 > **일부를 바꾼 결정:** [Q665](#q665) 마일스톤의 원칙은 셋이다
+
+> **일부를 바꾼 결정:** [Q719](#q719) 공격과 고침의 바퀴는 커밋에서 기계가 센다
 
 **질문:** 테스트와 구현, 리뷰의 되풀이를 어떻게 끝낼까?
 
@@ -3345,6 +3347,7 @@
 **관계**
 
 - 참고한 결정: [Q344](#q344), [Q414](#q414), [Q415](#q415), [Q499](#q499)
+- 이 결정을 참고한 것: [Q718](github.md#q718), [Q721](#q721), [Q723](evidence.md#q723)
 - 이슈와 PR: [#199](https://github.com/hhko/Proofmark/issues/199), [#86](https://github.com/hhko/Proofmark/issues/86), [#198](https://github.com/hhko/Proofmark/issues/198)
 - 인용한 파일: [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
@@ -3611,7 +3614,7 @@
 
 - 이 결정이 일부를 바꾼 것: [Q500](#q500), [Q661](#q661), [Q662](#q662)
 - 참고한 결정: [Q525](evidence.md#q525), [Q532](evidence.md#q532), [Q663](evidence.md#q663)
-- 이 결정을 참고한 것: [Q668](release.md#q668), [Q672](#q672), [Q676](mission.md#q676), [Q677](#q677), [Q680](#q680), [Q681](measurement.md#q681), [Q683](evidence.md#q683), [Q684](evidence.md#q684), [Q694](evidence.md#q694), [Q697](mission.md#q697), [Q704](mission.md#q704), [Q715](mission.md#q715)
+- 이 결정을 참고한 것: [Q668](release.md#q668), [Q672](#q672), [Q676](mission.md#q676), [Q677](#q677), [Q680](#q680), [Q681](measurement.md#q681), [Q683](evidence.md#q683), [Q684](evidence.md#q684), [Q694](evidence.md#q694), [Q697](mission.md#q697), [Q704](mission.md#q704), [Q715](mission.md#q715), [Q718](github.md#q718), [Q720](evidence.md#q720), [Q723](evidence.md#q723)
 - 이슈와 PR: [#45](https://github.com/hhko/Proofmark/issues/45), [#340](https://github.com/hhko/Proofmark/issues/340)
 - 인용한 파일: [`AGENTS.md`](../../AGENTS.md), [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
 
@@ -3738,5 +3741,100 @@
 - 참고한 결정: [Q552](github.md#q552), [Q713](mission.md#q713)
 - 이슈와 PR: [#400](https://github.com/hhko/Proofmark/issues/400)
 - 인용한 파일: [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/how-we-work.md`](../../docs/how-we-work.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q719"></a>
+## Q719. 공격과 고침의 바퀴는 커밋에서 기계가 센다
+
+`일부 바뀜` · 2027-01-01 · 0.1.0 · 메인테이너가 정함
+
+> **일부를 바꾼 결정:** [Q721](#q721) 공격과 고침의 바퀴를 세는 검사는 넣지 않는다
+
+**질문:** 원칙이 있는데 지켜지지 않은 것은, 사건과 수로 걸리는 절차가 없어서가 아닌가?
+
+**결정:** 그렇다. 이 일에 한해 도구의 동결을 풀어, `commits check`가 한 PR의 바퀴를 커밋에서 센다. 세 바퀴째의 시험 커밋을 막고, 그 이슈에 대한 메인테이너의 결정을 꼬리말로 대야 더 돌 수 있다.
+
+**이유:** 제품을 고친 커밋 뒤에 온 시험 커밋을 한 바퀴로 세면 적어 넣을 것이 없다. 병합한 PR 116개 가운데 두 바퀴를 넘긴 것은 8개이고, 막힌 세 PR은 모두 걸린다. 결정 파일은 메인테이너가 승인해야 main에 들어가므로 에이전트가 혼자 풀지 못한다.
+
+**배경:** 거버넌스 보류 목록의 84, 87, 91, 93, 94, 97번이 모두 어긴 것을 메인테이너가 짚을 때까지 모른 일이다. 고친 것은 규칙 문장이나 한 컴퓨터에만 있는 검사였다. 적어 넣어야 도는 장치는 적는 사람이 잊으면 함께 멈춘다.
+
+**검토한 안**
+
+- **택함:** 커밋에서 세어 hook과 CI가 막는다
+- **버림:** 공격할 때마다 표에 적고 표를 본다
+  - 이유: 어긴 사람이 적는 일까지 맡는다
+- **버림:** 규칙 문장을 더한다
+  - 이유: 같은 까닭으로 여섯 번 되풀이됐다
+
+**관계**
+
+- 이 결정이 일부를 바꾼 것: [Q500](#q500)
+- 참고한 결정: [Q618](github.md#q618), [Q718](github.md#q718)
+- 이 결정을 참고한 것: [Q722](#q722)
+- 이슈와 PR: [#226](https://github.com/hhko/Proofmark/issues/226), [#362](https://github.com/hhko/Proofmark/issues/362), [#368](https://github.com/hhko/Proofmark/issues/368)
+- 인용한 파일: [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q721"></a>
+## Q721. 공격과 고침의 바퀴를 세는 검사는 넣지 않는다
+
+`지금 유효` · 2027-01-01 · 0.1.0 · 메인테이너가 정함
+
+**질문:** 바퀴를 커밋에서 세는 검사([Q719](#q719))를 병합할까?
+
+**결정:** 병합하지 않고 이슈를 닫는다. 두 바퀴를 돌고도 고칠 문제가 남으면 메인테이너에게 묻는 규칙([Q500](#q500))은 그대로 둔다.
+
+**이유:** 놓친 일의 대부분은 기록에 흔적이 없거나 내용을 읽어야 보인다. 모양 하나를 막는 검사를 더하면 지킬 것만 늘고 다음 것을 막지 못한다.
+
+**배경:** 만든 뒤에, 12월 24일부터 메인테이너가 먼저 찾은 72건에 대 보았다. 바퀴 세기는 1건을 잡았고, 그 1건 때문에 만든 검사였다.
+
+**검토한 안**
+
+- **택함:** 병합하지 않고 닫는다
+- **버림:** 이미 만들었으니 병합한다
+  - 이유: 72건 가운데 1건만 잡고, 시험과 고침을 한 커밋에 섞으면 세지 못한다
+- **버림:** GitHub의 기록으로 울리는 감시자로 넓힌다
+  - 이유: 17건을 잡지만 9일에 344번 울리고, 알고도 말하지 않은 14건은 잡지 못한다
+
+**관계**
+
+- 이 결정이 일부를 바꾼 것: [Q719](#q719)
+- 참고한 결정: [Q500](#q500), [Q718](github.md#q718)
+- 이 결정을 참고한 것: [Q722](#q722)
+- 이슈와 PR: [#362](https://github.com/hhko/Proofmark/issues/362), [#410](https://github.com/hhko/Proofmark/issues/410)
+- 인용한 파일: [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/retrospectives/walking-skeleton.md`](../../docs/retrospectives/walking-skeleton.md)
+
+[색인으로](README.md)
+
+<a name="q722"></a>
+## Q722. 보고를 반박하는 에이전트는 크게 다치는 세 순간에만 부른다
+
+`지금 유효` · 2027-01-01 · 0.1.0 · 메인테이너가 정함
+
+**질문:** 일하지 않은 에이전트가 보고를 반박하게 하는 것을 언제 쓸까?
+
+**결정:** 마일스톤마다 세 번만 부른다: 사용자가 받는 판정을 바꾸는 PR을 병합하기 전, 출시 글의 승인을 묻기 전, 마일스톤을 닫기 전. 요약을 주지 않고 사실부터 직접 찾게 하며, 찾은 것과 뒤에 드러난 것을 나란히 적는다. 쓸 만한 것을 하나도 찾지 못하면 그만둔다.
+
+**이유:** 보고와 PR마다 부르면 토큰이 많이 든다. 세 순간은 틀리면 되돌리기 어렵다. 메인테이너가 먼저 찾은 비율은 에이전트가 적는 양과 메인테이너가 보는 양에 따라 내려가므로 성패를 재는 데 쓰지 않는다.
+
+**배경:** 메인테이너가 먼저 찾은 72건의 대부분은 세는 검사로 잡히지 않았다. 지난 보고로 미리 시험하는 안은 에이전트를 35번 부르고, 답이 자료와 규칙에 일부 들어 있어 통과해도 증거가 약했다.
+
+**검토한 안**
+
+- **택함:** 크게 다치는 세 순간에만 부른다
+- **버림:** 보고와 PR마다 부른다
+  - 이유: 토큰이 많이 든다
+- **버림:** 지난 보고 34개로 먼저 시험한다
+  - 이유: 통과해도 증거가 약하고 에이전트를 35번 부른다
+- **버림:** 부르지 않는다
+  - 이유: 72건 같은 일을 메인테이너만 찾게 된다
+
+**관계**
+
+- 참고한 결정: [Q499](#q499), [Q719](#q719), [Q721](#q721)
+- 이슈와 PR: [#239](https://github.com/hhko/Proofmark/issues/239), [#410](https://github.com/hhko/Proofmark/issues/410)
+- 인용한 파일: [`docs/governance-holdout.md`](../../docs/governance-holdout.md), [`docs/how-we-work.md`](../../docs/how-we-work.md)
 
 [색인으로](README.md)

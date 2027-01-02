@@ -701,7 +701,7 @@ internal sealed partial class ClosedCode : IDisposable
                 if ((Touch(code, held, next) ?? (scan == Scan.Reachable && ReadsFields ? AddLoaded(code, MetadataTokens.GetToken(held), next) : null)) is { } wrong) return wrong;
             // 종료자는 언제 돌지 모른다.
             if (type.GetMethods().Any(m => reader.StringComparer.Equals(reader.GetMethodDefinition(m).Name, "Finalize"))) kinds = PropertyReach.Timed;
-            if (AddMarks(code, type, next) is { } unknown) return unknown;
+            if ((AddMarks(code, type, next) ?? (scan == Scan.Reachable ? AddMarked(code, type, next) : null)) is { } unknown) return unknown;
             // 그 어셈블리의 모듈 초기화도 돈다.
             var module = MetadataTokens.TypeDefinitionHandle(1);
             if (reader.GetTypeDefinition(module).GetMethods().Count > 0 && node.Handle != (EntityHandle)module) next.Add(new(code, module));
