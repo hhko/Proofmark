@@ -86,7 +86,9 @@ internal sealed partial class FreshProcesses(ClosedApp app, string folder, int w
         }
     }
 
-    string NewPlace() => Directory.CreateDirectory(Path.Combine(folder, Interlocked.Increment(ref calls).ToString(CultureInfo.InvariantCulture))).FullName;
+    string NewPlace() => NewPlace(folder);
+
+    string NewPlace(string folder) => Directory.CreateDirectory(Path.Combine(folder, Interlocked.Increment(ref calls).ToString(CultureInfo.InvariantCulture))).FullName;
 
     async Task<Ending> Call(PlannedProperty property, ChangedProduct product, Task<TimeSpan> limit, string place)
     {

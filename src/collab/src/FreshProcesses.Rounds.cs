@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 
@@ -19,9 +20,10 @@ internal sealed partial class FreshProcesses
     readonly SemaphoreSlim several = new(1);
 
     /// <summary>
-    /// 틀린 코드마다, 번갈아 부르는 동안 원래 코드는 늘 통과하고 그 틀린 코드는 늘 단언으로 떨어졌는가. 부름마다 <paramref name="limit"/>까지 기다린다.
+    /// 틀린 코드마다, 함께 부르는 동안 원래 코드는 늘 통과하고 그 틀린 코드는 늘 단언으로 떨어졌는가. 부름마다 <paramref name="limit"/>까지 기다린다.
     /// 먼저 그 틀린 코드를 거부한 사례(<paramref name="cases"/>) 하나만 돈다. 한 사례가 우연히 떨어질 확률이 p면 원래 코드에서 모두 통과하고 틀린 코드에서 모두 떨어질 확률은 (p(1-p))의 <see cref="Times"/>제곱을 넘지 않는다.
     /// 그렇게 되지 않은 틀린 코드만 같은 프로세스에서 사례를 모두 돌며 다시 본다. 맞는 property도 앞 사례가 남긴 것에 기대면 그 사례 하나로는 떨어지지 않는다. 프로세스를 새로 띄우면 프로세스마다 정해지는 값에 기댄 약한 property가 우연히 맞을 기회를 한 번 더 얻는다.
+    /// 거부로 셀 것이 남았으면 그 뒤에 원래 코드로 사례를 모두 <see cref="Times"/>번 돌고, 한 번이라도 떨어지면 아무것도 거부로 세지 않는다.
     /// </summary>
     public async Task<bool[]> AlwaysReject(PlannedProperty property, ChangedProduct original, IReadOnlyList<ChangedProduct> wrong, IReadOnlyList<int> cases, bool tellsRun, TimeSpan limit)
     {
@@ -50,10 +52,13 @@ internal sealed partial class FreshProcesses
 
     async Task<bool[]> InOneProcessEach(PlannedProperty property, ChangedProduct original, IReadOnlyList<ChangedProduct> wrong, IReadOnlyList<int> cases, bool tellsRun, TimeSpan limit)
     {
+        var always = new bool[wrong.Count];
+        // 사례가 같은 것끼리 원래 코드 하나와 묶는다. 한 프로세스의 원래 코드가 두 사례를 겪으면 하나만 겪는 틀린 코드와 조건이 갈리고, 약한 property가 그것을 알아챌 수 있다.
+        int[][] groups = [.. Enumerable.Range(0, wrong.Count).GroupBy(i => cases[i]).Select(static same => same.ToArray())];
         // 함께 떠 있는 프로세스만큼 자리를 잡는다. 자리의 수가 메모리의 한도를 지킨다.
-        var (places, taken) = (Math.Min(width, wrong.Count + 1), 0);
-        List<Rounds> running = [];
-        var folder = "";
+        var (places, taken) = (Math.Min(width, wrong.Count + groups.Length), 0);
+        ConcurrentBag<Rounds> running = [];
+        var (folder, left, isSteady) = ("", Times, true);
         try
         {
             await several.WaitAsync(ending.Token).ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
@@ -67,10 +72,15 @@ internal sealed partial class FreshProcesses
             }
 
             folder = NewPlace();
-            foreach (var product in wrong.Prepend(original)) running.Add(new(this, property, product, Directory.CreateDirectory(Path.Combine(folder, running.Count.ToString(CultureInfo.InvariantCulture))).FullName));
-            var always = await Alternate([.. cases.Select(static one => one != FreshHost.NoCase)], cases);
-            var whole = await Alternate([.. always.Select(static one => !one)], [.. cases.Select(static _ => FreshHost.NoCase)]);
-            return [.. always.Zip(whole, static (one, all) => one || all)];
+            var plains = await Task.WhenAll(groups.Select(Alternate));
+            if (!always.Contains(true)) return always;
+            // 견주기가 끝난 프로세스는 끝내고 자리를 돌려준다. 거부가 남은 묶음의 원래 코드 하나만 남긴다.
+            var (plain, started) = plains[Array.FindIndex(groups, group => group.Any(i => always[i]))];
+            foreach (var one in running) if (one != plain) await one.DisposeAsync();
+            if (taken > 1) free.Release(taken - 1);
+            taken = 1;
+            await KeepPassing(plain, started);
+            return isSteady ? always : new bool[wrong.Count];
         }
         catch
         {
@@ -84,18 +94,87 @@ internal sealed partial class FreshProcesses
             if (taken > 0) free.Release(taken);
         }
 
-        async Task<bool[]> Alternate(bool[] always, IReadOnlyList<int> only)
+        Rounds Start(ChangedProduct product)
         {
-            for (var time = 1; time <= Times && always.Contains(true); time++)
+            var one = new Rounds(this, property, product, NewPlace(folder));
+            running.Add(one);
+            return one;
+        }
+
+        // 원래 코드는 사례를 모두 돌아도 늘 통과해야 한다. 사례 하나로는 다른 사례에서 가끔 떨어지는 테스트를 모른다. 견주는 동안이 아니라 마친 뒤에 돌므로 견주는 조건은 그대로다.
+        async Task KeepPassing(Rounds plain, TimeSpan started)
+        {
+            var one = await Pass(plain);
+            // 새 프로세스가 맡을 몫이 프로세스를 띄우는 것보다 오래 걸릴 때만, 지금 비어 있는 자리에서 나란히 돈다.
+            List<Task> others = [];
+            while (isSteady && one * left / (others.Count + 2) > started && free.Wait(0)) others.Add(Beside());
+            await Task.WhenAll([PassAll(plain), .. others]);
+        }
+
+        async Task Beside()
+        {
+            try
             {
-                foreach (var same in Enumerable.Range(0, wrong.Count).Where(i => always[i]).GroupBy(i => only[i]).ToArray())
-                {
-                    var passes = (await running[0].Next(same.Key, limit)).IsChecked;
-                    await Task.WhenAll(same.Select(async i => always[i] = passes && IsRejection(await running[i + 1].Next(same.Key, limit), tellsRun)));
-                }
+                // 자리를 돌려주기 전에 프로세스를 끝낸다.
+                await using var one = new Rounds(this, property, original, NewPlace(folder));
+                await PassAll(one);
+            }
+            finally
+            {
+                free.Release();
+            }
+        }
+
+        async Task PassAll(Rounds one)
+        {
+            while (isSteady && Volatile.Read(ref left) > 0) await Pass(one);
+        }
+
+        async Task<TimeSpan> Pass(Rounds one)
+        {
+            if (Interlocked.Decrement(ref left) < 0) return TimeSpan.Zero;
+            var clock = Stopwatch.StartNew();
+            if (!(await one.Next(FreshHost.NoCase, limit)).IsChecked) isSteady = false;
+            return clock.Elapsed;
+        }
+
+        async Task<(Rounds Process, TimeSpan Started)> Alternate(int[] group)
+        {
+            var clock = Stopwatch.StartNew();
+            var started = TimeSpan.Zero;
+            var (plain, changed, ended) = (Start(original), group.Select(i => Start(wrong[i])).ToArray(), new bool[group.Length]);
+            var found = cases[group[0]] == FreshHost.NoCase ? new bool[group.Length] : await Rejects(cases[group[0]], [.. group.Select(static _ => true)]);
+            if (found.Contains(false))
+            {
+                var whole = await Rejects(FreshHost.NoCase, [.. found.Select(static one => !one)]);
+                // 여기서 원래 코드가 이미 사례를 모두 그만큼 돌았다.
+                if (whole.Contains(true)) left = 0;
+                found = [.. found.Zip(whole, static (one, all) => one || all)];
             }
 
-            return always;
+            foreach (var (i, isFound) in group.Zip(found)) always[i] = isFound;
+            return (plain, started);
+
+            // 원래 코드와 함께 부르고, 모두 끝나야 다음으로 간다. 이미 어긋난 것도 함께 불러 부른 횟수를 맞춘다.
+            async Task<bool[]> Rejects(int only, bool[] asked)
+            {
+                var all = (bool[])asked.Clone();
+                for (var time = 1; time <= Times && all.Contains(true); time++)
+                {
+                    var passes = plain.Next(only, limit);
+                    await Task.WhenAll([passes, .. changed.Select(async (one, at) =>
+                    {
+                        if (!asked[at] || ended[at]) return;
+                        var answer = await one.Next(only, limit);
+                        ended[at] = answer.Why == Unrejected.Stopped;
+                        all[at] &= IsRejection(answer, tellsRun);
+                    })]);
+                    if (started == TimeSpan.Zero) started = clock.Elapsed;
+                    if (!(await passes).IsChecked) return new bool[group.Length];
+                }
+
+                return all;
+            }
         }
     }
 
@@ -108,6 +187,7 @@ internal sealed partial class FreshProcesses
         readonly Process process;
         readonly byte[] heard = new byte[256];
         int time;
+        bool isOver;
 
         public Rounds(FreshProcesses all, PlannedProperty property, ChangedProduct product, string place)
         {
@@ -165,6 +245,8 @@ internal sealed partial class FreshProcesses
 
         public async ValueTask DisposeAsync()
         {
+            if (isOver) return;
+            isOver = true;
             if (!process.HasExited) Kill(process);
             await process.WaitForExitAsync(CancellationToken.None);
             process.Dispose();
