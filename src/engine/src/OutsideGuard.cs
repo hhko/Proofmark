@@ -71,9 +71,14 @@ internal static class OutsideGuard
         }
     }
 
-    /// <summary>이 스레드가 방금 지우거나 옮기려는 폴더 안의, 스스로 만든 것의 나머지 경로.</summary>
+    /// <summary>이 스레드의 이번 호출이 지우거나 옮기는 것. 그런 호출이 아니면 null이다.</summary>
     [ThreadStatic]
-    static IReadOnlyList<string>? moved;
+    static Leaving? leaving;
+
+    /// <param name="Path">지금 있는 자리. 보낸 것이면 사본의 것이다.</param>
+    /// <param name="IsLink">기호 링크 자신인가.</param>
+    /// <param name="Inside">폴더면 그 안의, 스스로 만든 것의 나머지 경로.</param>
+    sealed record Leaving(string Path, bool IsLink, IReadOnlyList<string> Inside);
 
     /// <summary>이 스레드가 지금 여러 파일을 푸는 폴더. 풀기 전에 비어 있었거나 안의 것이 모두 제 것일 때만 있다.</summary>
     [ThreadStatic]
@@ -122,6 +127,9 @@ internal static class OutsideGuard
                     // 이미 연 파일이라 다른 곳으로 보낼 수 없다. Linux에서는 읽기로 연 손잡이로도 시각과 권한이 바뀐다.
                     if (NameOf(opened) is not { } own) Block("change a file through a handle that does not tell its name");
                     else Write(own, shadows: false);
+                    break;
+                case ResultFormat.DiskOwn when leaving is not null && PathOf(value) is { } path:
+                    Land(path, value!);
                     break;
                 case ResultFormat.DiskOwn or ResultFormat.DiskOpen when writes && PathOf(value) is { } path:
                     Write(path);
@@ -334,7 +342,8 @@ internal static class OutsideGuard
         if (IsMine(path)) return;
         if (shadows && StubShadow.Of(path) is not null)
         {
-            moved = null;
+            // 사본으로 옮기는 폴더 안의 링크도 거기에 만드는 것과 같다.
+            if (leaving is { Path: var from } && !StubShadow.Holds(from) && Directory.Exists(from) && Inside(from).FirstOrDefault(IsLink) is { } link) BlockLink(path + link[from.Length..]);
             return;
         }
 
@@ -346,9 +355,8 @@ internal static class OutsideGuard
         }
 
         Make(path);
-        // 방금 옮긴 폴더면 그 안에 만든 것도 새 자리에서 제 것이다. 새 자리에는 아무것도 없었으므로 남의 것이 섞이지 않는다.
-        foreach (var inside in moved ?? []) Make(path + inside);
-        moved = null;
+        // 옮기는 폴더면 그 안에 만든 것도 새 자리에서 제 것이다. 새 자리에는 아무것도 없었으므로 남의 것이 섞이지 않는다.
+        foreach (var inside in leaving?.Inside ?? []) Make(path + inside);
         // Directory.CreateDirectory는 없는 부모도 만든다.
         for (var parent = Path.GetDirectoryName(path); parent is not null && !Directory.Exists(parent); parent = Path.GetDirectoryName(parent)) Make(parent);
     }
@@ -367,9 +375,11 @@ internal static class OutsideGuard
         }
     }
 
-    /// <summary>링크 자신의 경로. 링크를 지우거나 만들 때 가리키는 곳은 그대로다. 그래서 마지막 이름은 풀지 않는다.</summary>
-    static string Itself(string path) =>
-        Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(path)) is { } parent ? Path.Combine(Real(parent), Path.GetFileName(Path.TrimEndingDirectorySeparator(path))) : path;
+    /// <summary>
+    /// 링크 자신의 경로. 링크를 지우거나 만들 때 가리키는 곳은 그대로다. 그래서 마지막 이름은 풀지 않는다. 뒤에 구분자를 붙여 적으면 macOS는 링크가 가리키는 폴더를 옮기거나 지운다. Windows는 그래도 링크로 보고, Linux는 거절한다.
+    /// </summary>
+    public static string Itself(string path) => OperatingSystem.IsMacOS() && Path.EndsInDirectorySeparator(path) ? Real(path)
+        : Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(path)) is { } parent ? Path.Combine(Real(parent), Path.GetFileName(Path.TrimEndingDirectorySeparator(path))) : path;
 
     /// <summary>
     /// 기호 링크를 만든다. 보낸 폴더의 사본에 두면 사용자가 적은 대로 원본을 가리켜, 링크에 쓰는 것이 원본에 쓰는 것이 된다. 제자리에 만드는 것은 된다: 거기에 쓰는 것은 링크를 풀어 가린다.
@@ -378,9 +388,23 @@ internal static class OutsideGuard
     {
         path = Itself(path);
         var isSent = StubShadow.Holds(path) || StubShadow.Sends(path) || StubAllowed.RootOf(path) is not null;
-        if (isSent || (!IsMine(path) && (Path.Exists(path) || new FileInfo(path).LinkTarget is not null)))
-            Block($"make the symbolic link {path} (a run on wrong code can make one only in a temporary folder or under a new name)");
+        if (isSent || (!IsMine(path) && (Path.Exists(path) || new FileInfo(path).LinkTarget is not null))) BlockLink(path);
         Make(path);
+    }
+
+    [DoesNotReturn]
+    static void BlockLink(string path) => Block($"make the symbolic link {path} (a run on wrong code can make one only in a temporary folder or under a new name)");
+
+    /// <summary>
+    /// 옮기는 것을 그 이름에 놓는다. .NET은 그 이름이 기호 링크여도 따라가지 않고 링크를 갈아 치운다. 링크를 옮기면 거기에 링크가 생긴다.
+    /// </summary>
+    static void Land(string path, object value)
+    {
+        var isLink = IsLink(path);
+        if (leaving!.IsLink) Link(path);
+        else if (!isLink) Write(path);
+        else if (!IsMine(Itself(path))) BlockPath(path, "change " + path);
+        if (isLink || leaving.IsLink) StubShadow.Keep(value);
     }
 
     /// <summary>제자리에 있는 링크인가. 보낸 것 안에는 링크가 없다(<see cref="FolderCopy.Make"/>, <see cref="Link"/>).</summary>
@@ -394,13 +418,16 @@ internal static class OutsideGuard
     {
         path = Itself(path);
         var isLink = IsLink(path);
+        // File.Replace는 둘을 없앤다: 옮기는 것과, 그 자리에 있던 것. 링크면 무엇이 옮겨지는지가 운영 체제마다 다르다.
+        if (leaving is { } first && (first.IsLink || isLink)) Block($"replace {path} with {first.Path}, one of which is a symbolic link");
         if (!isLink && StubShadow.Of(path) is { } shadow)
         {
             // 옮기면 그 안의 것도 새 자리에서 제 것이다.
-            moved = Directory.Exists(shadow) ? [.. Inside(shadow).Select(entry => entry[shadow.Length..])] : [];
+            leaving = new(shadow, false, Directory.Exists(shadow) ? [.. Inside(shadow).Select(entry => entry[shadow.Length..])] : []);
             return;
         }
 
+        leaving = new(path, isLink, []);
         if (!isLink && !Path.Exists(path)) return;
         if (!IsMine(path))
         {
@@ -409,15 +436,15 @@ internal static class OutsideGuard
         }
 
         if (isLink || !Directory.Exists(path)) return;
-        foreach (var entry in Inside(path))
-            if (!IsMine(entry))
-            {
-                if (StubShadow.Ask(path)) return;
-                BlockPath(entry, $"delete or move {path}, which holds {entry}");
-            }
+        List<string> inside = [.. Inside(path)];
+        if (inside.Find(entry => !IsMine(entry)) is { } other)
+        {
+            if (StubShadow.Ask(path)) return;
+            BlockPath(other, $"delete or move {path}, which holds {other}");
+        }
 
-        moved = [.. Mine.Keys.Where(mine => mine != path && IsIn(mine, path)).Select(mine => mine[path.Length..])];
-        foreach (var gone in moved) Mine.TryRemove(path + gone, out _);
+        leaving = leaving with { Inside = [.. inside.Select(entry => entry[path.Length..])] };
+        foreach (var gone in inside) Mine.TryRemove(gone, out _);
     }
 
     /// <summary>폴더에 여러 파일을 푼다. 이미 있는 폴더면 그 안의 것을 덮을 수 있으므로, 비어 있거나 안의 것이 모두 제 것일 때만 된다.</summary>
@@ -712,7 +739,10 @@ internal static class OutsideGuard
         return Has(path);
     }
 
-    static bool Has(string path) => Mine.ContainsKey(path) || StubShadow.Holds(path) || (copy is not null && IsIn(path, copy)) || (temporary is not null && IsIn(path, temporary));
+    static bool Has(string path) => Mine.ContainsKey(path) || IsPrivate(path);
+
+    /// <summary>이 호스트에만 있는 폴더(사본, 제 임시 폴더, 보낸 자리)에 있는가. 앞 실행은 이 폴더들을 모른다.</summary>
+    public static bool IsPrivate(string path) => StubShadow.Holds(path) || (copy is not null && IsIn(path, copy)) || (temporary is not null && IsIn(path, temporary));
 
     public static bool IsIn(string path, string folder) =>
         path.StartsWith(folder, OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase)
@@ -729,7 +759,14 @@ internal static class OutsideGuard
     [ThreadStatic]
     static Dictionary<string, string>? real;
 
-    public static void Forget() => real?.Clear();
+    /// <param name="isNew">새 호출의 첫 알림인가.</param>
+    public static void Forget(bool isNew)
+    {
+        real?.Clear();
+        if (!isNew) return;
+        leaving = null;
+        StubShadow.Release();
+    }
 
     /// <summary><see cref="ResultFormat.StubLoadsVariable"/>의 것과, 원래 출력 폴더.</summary>
     static readonly Dictionary<string, string> Loads = [with(OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase)];
@@ -739,12 +776,11 @@ internal static class OutsideGuard
     static readonly HashSet<string> Left = [with(OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase)];
 
     /// <summary>그 경로가 앞 명령의 stub이 남긴 것이거나 그 안인가. 그러면 남긴 것을 돌려준다.</summary>
-    public static string? LeftAt(string path)
-    {
-        if (Left.Count == 0) return null;
-        path = Real(path);
-        return Left.FirstOrDefault(left => IsIn(path, left));
-    }
+    public static string? LeftAt(string path) => Left.Count == 0 ? null : LeftHere(Real(path));
+
+    /// <summary><see cref="LeftAt"/>과 같지만, 링크면 가리키는 것이 아니라 링크 자신을 본다.</summary>
+    /// <param name="path">폴더까지는 링크를 푼 경로.</param>
+    public static string? LeftHere(string path) => Left.FirstOrDefault(left => IsIn(path, left));
 
     /// <summary>바로 뒤의 <see cref="ResultFormat.OutsideInvoke"/>가 이름으로 찾을 멤버와 찾는 방법, 형식을 찾을 어셈블리. 감싼 코드가 같은 스레드에서 바로 앞에 넘긴다.</summary>
     [ThreadStatic]
@@ -885,7 +921,9 @@ internal static class OutsideGuard
             .. OutsideCalls.Reaches(space, type.Name, method.Name, instance, method is MethodInfo { ReturnType: var answer } && answer != typeof(void), arguments, DriverPart.None),
             .. OutsideCalls.Probes(space, type.Name, method.Name, instance, arguments),
         ];
-        return (kinds.Exists(Changes) || (isBlind && kinds.Exists(Reads)), kinds.Select(static k => k.Kind).FirstOrDefault(IsWait));
+        // XML의 주소를 푸는 객체를 바꿔 넘기지 못하면(StubXml), 그것이 어느 파일을 여는지도 알 수 없다.
+        var hides = isBlind && actual is null && Array.Exists(parameters, static one => one.ParameterType == typeof(System.Xml.XmlResolver));
+        return (hides || kinds.Exists(Changes) || (isBlind && kinds.Exists(Reads)), kinds.Select(static k => k.Kind).FirstOrDefault(IsWait));
 
         static bool IsWait(string kind) => kind == ResultFormat.OutsideEnd || kind.StartsWith(ResultFormat.OutsideWait, StringComparison.Ordinal);
         // 데이터베이스 연결은 형식으로 안다(Opens). 파일에서 불러오는 어셈블리는 불러온 뒤에 다시 본다(Loaded).
@@ -981,6 +1019,7 @@ internal static class OutsideGuard
     [DoesNotReturn]
     public static void Block(string what, string? place = null)
     {
+        DiskTrace.Handed();
         Note(what, place);
         throw new StubBlockedException(what, place);
     }

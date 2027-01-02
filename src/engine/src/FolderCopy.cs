@@ -140,28 +140,49 @@ internal static class FolderCopy
         }
     }
 
-    /// <summary>폴더 링크를 모두 푼 경로. 사본 안의 링크를 거쳐 바깥에 쓰는 것을 알아본다.</summary>
-    public static string Real(string path)
+    /// <summary>링크를 모두 푼 경로. 사본 안의 링크를 거쳐 바깥에 쓰는 것을 알아본다.</summary>
+    public static string Real(string path) => Follow(path, null);
+
+    /// <inheritdoc cref="Real"/>
+    /// <remarks>운영 체제처럼 위에서부터 한 이름씩 간다. 링크에 적힌 상대 경로와 ..은 적은 글자가 아니라 그때까지 정말 온 폴더에서 시작한다.</remarks>
+    /// <param name="path">완전한 경로.</param>
+    /// <param name="passed">지나는 링크 자신의 경로를 하나씩 받는다.</param>
+    public static string Follow(string path, Action<string>? passed)
     {
         path = Path.TrimEndingDirectorySeparator(Plain(path));
-        for (var links = 0; links < 40; links++)
+        var at = Path.GetPathRoot(path) ?? "";
+        List<string> names = [.. Names(path[at.Length..])];
+        var (links, isGone) = (0, false);
+        for (var i = 0; i < names.Count; i++)
         {
-            string? next = null;
-            for (var at = path; at is not null; at = Path.GetDirectoryName(at))
+            if (names[i] == "..")
             {
-                // 감싼 호출마다, 폴더의 깊이만큼 되풀이한다. 그래서 속성을 한 번만 묻고, 링크일 수 있을 때만 연다. 없으면 -1이다.
-                var attributes = new FileInfo(at).Attributes;
-                if (attributes == (FileAttributes)(-1) || (attributes & FileAttributes.ReparsePoint) == 0) continue;
-                if (((attributes & FileAttributes.Directory) != 0 ? (FileSystemInfo)new DirectoryInfo(at) : new FileInfo(at)) is { LinkTarget: not null } link && link.ResolveLinkTarget(returnFinalTarget: true) is { } target)
-                    next = Path.TrimEndingDirectorySeparator(Path.GetFullPath(target.FullName + path[at.Length..]));
-                if (next is not null) break;
+                at = Path.GetDirectoryName(at) ?? at;
+                continue;
             }
 
-            if (next is null) return path;
-            path = next;
+            var next = Path.Join(at, names[i]);
+            // 감싼 호출마다, 폴더의 깊이만큼 되풀이한다. 그래서 속성을 한 번만 묻고, 링크일 수 있을 때만 연다. 없으면 -1이고, 그 아래에도 없다.
+            var attributes = isGone ? (FileAttributes)(-1) : new FileInfo(next).Attributes;
+            isGone = attributes == (FileAttributes)(-1);
+            if (isGone || (attributes & FileAttributes.ReparsePoint) == 0 || ((attributes & FileAttributes.Directory) != 0 ? (FileSystemInfo)new DirectoryInfo(next) : new FileInfo(next)).LinkTarget is not { Length: > 0 } target)
+            {
+                at = next;
+                continue;
+            }
+
+            // Windows는 한 경로에서 링크를 63개까지 지나고, 다른 운영 체제는 그보다 적다.
+            if (++links > 63) throw new IOException("The path has too many links.");
+            passed?.Invoke(next);
+            // Windows는 링크에 적힌 글자에서 ..을 먼저 없앤다.
+            if (OperatingSystem.IsWindows()) target = Plain(Path.GetFullPath(target, at));
+            if (Path.IsPathRooted(target)) at = Path.GetPathRoot(target)!;
+            names.InsertRange(i + 1, Names(Path.IsPathRooted(target) ? target[at.Length..] : target));
         }
 
-        throw new IOException("The path has too many links.");
+        return at;
+
+        static IEnumerable<string> Names(string path) => path.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries).Where(static name => name != ".");
     }
 
     /// <summary>Windows에서 앞에 \\?\나 \\.\를 붙여 적은 파일의 보통 경로. 드라이브나 공유가 아니면(파이프, 장치) 그대로다.</summary>

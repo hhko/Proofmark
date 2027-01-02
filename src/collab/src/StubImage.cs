@@ -36,7 +36,7 @@ internal interface ITokens
 /// 어셈블리 이미지 하나에서 메서드 본문 일부만 바꾼 새 이미지를 만든다(#226, <see cref="EngineStubs"/>와 <see cref="DiskProbe"/>가 쓴다). 형식은 ECMA-335 II.22~II.25이고 읽기는 SDK의
 /// System.Reflection.Metadata로 한다.
 /// 원래의 바이트는 거의 그대로 둔다: 새 본문과 새 메타데이터를 담은 절 하나를 뒤에 붙이고, 헤더가 그것을 가리키게 한다. 메타데이터에는 행을 테이블 끝에만
-/// 더하므로(더하는 테이블은 모두 정렬이 필요 없는 것이다) 있던 토큰, 힙의 오프셋, 바꾸지 않은 본문, 리소스, 상수 데이터가 모두 제자리에 있다. MetadataBuilder로
+/// 더하므로(차례가 있는 테이블은 하나이고, 거기에서도 새 행은 끝에 온다) 있던 토큰, 힙의 오프셋, 바꾸지 않은 본문, 리소스, 상수 데이터가 모두 제자리에 있다. MetadataBuilder로
 /// 어셈블리를 처음부터 다시 쓰면 그것들을 하나씩 옮겨야 하고, 빠뜨린 것이 stub 실행의 예외가 되어 올바른 property가 증명되지 않는다.
 /// 행과 힙이 늘면 인덱스의 폭(2바이트나 4바이트)이 바뀔 수 있어 테이블은 다시 부호화한다. 같은 입력과 같은 순서의 호출은 늘 같은 바이트다.
 /// </summary>
@@ -517,10 +517,19 @@ internal sealed class StubImage : ITokens
 
     /// <summary>정적 메서드를 더하고 그 토큰을 돌려준다. 더한 메서드는 모두 새 형식 하나에 있다.</summary>
     /// <param name="filter">예외를 걸러 보는(filter) 영역 하나. 없으면 null이다.</param>
-    public int AddMethod(string name, ReadOnlySpan<byte> signature, byte[] code, int stack, byte[]? locals = null, (int From, int Length, int Filter, int Handler, int HandlerLength)? filter = null)
+    /// <param name="isGeneric">형식 인자를 하나 받는가. 서명에도 그렇게 적혀 있어야 한다.</param>
+    public int AddMethod(string name, ReadOnlySpan<byte> signature, byte[] code, int stack, byte[]? locals = null, (int From, int Length, int Filter, int Handler, int HandlerLength)? filter = null, bool isGeneric = false)
     {
         // 형식의 메서드는 제 시작부터 다음 형식의 시작까지이므로, 마지막에 더한 형식이 마지막에 더한 메서드를 모두 갖는다.
         if (holder == 0) holder = Row(2, [0x180, String("<ProofmarkDisk>"), 0, Code("TD", CoreTypeRef("System", "Object")), (uint)rows[4].Count + 1, (uint)rows[6].Count + 1]);
+        if (isGeneric)
+        {
+            // 형식 인자의 테이블은 주인의 차례로 적는다. 새 메서드의 번호는 모든 메서드보다 크지만, 제네릭 형식의 번호가 더 클 수 있다. 그러면 빈 메서드로 번호를 채운다.
+            while (rows[42] is [.., var last] && last[2] > Code("TM", 6 << 24 | (rows[6].Count + 1))) AddMethod("", [0, 0, 0x01], [0x2A], 0);
+            if (rows[42].Count == 0) tablesHeader[16 + 42 / 8] |= 1 << 42 % 8;
+            rows[42].Add([0, 0, Code("TM", 6 << 24 | (rows[6].Count + 1)), String("T")]);
+        }
+
         rows[6].Add([0, 0, 0x93, String(name), Blob(signature), (uint)rows[8].Count + 1]);
         var regions = new BlobBuilder();
         if (filter is var (from, length, at, handler, handlerLength))

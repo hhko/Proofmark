@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO.Enumeration;
 using System.Text;
 using System.Text.Json;
 using Microsoft.CodeAnalysis;
@@ -21,14 +22,20 @@ public sealed class SentPathTests
         using System.Collections.Concurrent;
         using System.Collections.Generic;
         using System.IO;
+        using System.IO.Enumeration;
         using System.Linq;
+        using System.Net;
+        using System.Net.Mail;
         using System.Reflection;
+        using System.Resources;
         using System.Security.AccessControl;
         using System.Security.Principal;
         using System.Text.Json;
         using System.Threading.Tasks;
         using System.Xml;
         using System.Xml.Linq;
+        using System.Xml.Resolvers;
+        using System.Xml.Schema;
         using Microsoft.Win32.SafeHandles;
 
         // folder는 틀린 코드를 돌릴 때 그 실행만의 자리로 가는 폴더이고, aside는 그러지 않는 제 폴더이고, old는 이 실행의 것이 아닌 폴더다. folder에는 "one"이라고 적힌 file과 deep/leaf가, old에는 "real"이라고 적힌 file이 있다. 본 것을
@@ -36,11 +43,33 @@ public sealed class SentPathTests
         public abstract class Work(string folder, string aside)
         {
             protected readonly string folder = folder, aside = aside, file = Path.Combine(folder, "file"), free = Path.Combine(folder, "free"), asideFile = Path.Combine(aside, "file"), asideFree = Path.Combine(aside, "free");
+            // 옮겨 갈 자리.
+            protected readonly string next = Path.Combine(folder, "next"), asideNext = Path.Combine(aside, "next");
 
             protected static string Written(string path, string content) { File.WriteAllText(path, content); return path; }
             protected static string Said(IEnumerable<string> found) => "[" + string.Join(" ", found.Order(StringComparer.Ordinal)) + "]";
             protected static string Said(FileSystemInfo info) => $"{info.FullName} {info.Name} {info} {info.Exists}";
             protected static string RelativeTo(string path) => Path.GetRelativePath(Environment.CurrentDirectory, path);
+            protected static string As(string? found, string written) => found == written ? "same" : found ?? "none";
+            // 그 이름의 링크가 가리키는 곳과, 그 이름에 무엇이 있는가.
+            protected static string Named(string path) => $"{new FileInfo(path).LinkTarget ?? "none"} {Path.Exists(path)}";
+            protected static string Content(string path) { try { return File.ReadAllText(path); } catch (IOException error) when (error is FileNotFoundException or DirectoryNotFoundException) { return "nothing"; } }
+            // 부른 줄 말고 예외가 스스로 말하는 줄들.
+            protected static string TextOf(Exception error) => string.Join(' ', error.ToString().Split('\n').Select(line => line.Trim()).Where(line => !line.StartsWith("at ", StringComparison.Ordinal)));
+
+            protected static void MoveBy(string way, string from, string to)
+            {
+                switch (way)
+                {
+                    case "Move": File.Move(from, to); break;
+                    case "MoveOver": File.Move(from, to, overwrite: true); break;
+                    case "MoveTo": new FileInfo(from).MoveTo(to); break;
+                    case "MoveToOver": new FileInfo(from).MoveTo(to, overwrite: true); break;
+                    case "MoveFolder": Directory.Move(from, to); break;
+                    case "MoveFolderTo": new DirectoryInfo(from).MoveTo(to); break;
+                    default: throw new InvalidOperationException(way);
+                }
+            }
 
             // 파일의 시각과 속성. 하나라도 달라지면 다른 글자다.
             static string Stamp(string path)
@@ -125,8 +154,10 @@ public sealed class SentPathTests
             public string StreamName() { using var opened = new FileStream(file, FileMode.Open, FileAccess.Read); return opened.Name; }
             public string MissingFile() { try { return File.ReadAllText(free); } catch (FileNotFoundException error) { return $"{error.FileName} {error.Message}"; } }
             public string MissingFolder() { try { return Said(Directory.GetFiles(free)); } catch (DirectoryNotFoundException error) { return error.Message; } }
-            // 부른 줄 말고 예외가 스스로 말하는 줄들
-            public string MissingFileText() { try { return File.ReadAllText(free); } catch (FileNotFoundException error) { return string.Join(' ', error.ToString().Split('\n').Select(line => line.Trim()).Where(line => !line.StartsWith("at ", StringComparison.Ordinal))); } }
+            public string MissingFileText() { try { return File.ReadAllText(free); } catch (FileNotFoundException error) { return TextOf(error); } }
+            public string MissingFolderText() { try { return Said(Directory.GetFiles(free)); } catch (DirectoryNotFoundException error) { return $"{error.DirectoryPath} {TextOf(error)}"; } }
+            public string MissingFolderOfFile() { try { return File.ReadAllText(Path.Combine(free, "leaf")); } catch (DirectoryNotFoundException error) { return $"{error.DirectoryPath} {TextOf(error)}"; } }
+            public string MissingFolderWhen() { try { return Said(Directory.GetFiles(free)); } catch (DirectoryNotFoundException error) when (error.DirectoryPath == free) { return "caught"; } catch (DirectoryNotFoundException error) { return error.Message; } }
             public string MissingFileWhen() { try { return File.ReadAllText(free); } catch (FileNotFoundException error) when (error.FileName == free && error.Message.Contains(free, StringComparison.Ordinal)) { return "caught"; } catch (FileNotFoundException error) { return error.Message; } }
             public string MissingFileAwaited() => Awaited().GetAwaiter().GetResult();
             async Task<string> Awaited() { try { return await File.ReadAllTextAsync(free); } catch (FileNotFoundException error) when (error.FileName == free) { return $"{error.FileName} {error.Message}"; } }
@@ -145,6 +176,64 @@ public sealed class SentPathTests
         // folder를 바꾸는 일. 일마다 제 폴더가 있다.
         public sealed class Writes(string folder, string aside) : Work(folder, aside)
         {
+            // 제네릭 형식으로 보는 목록
+            public string GenericEnumerable() => Said(new FileSystemEnumerable<string>(ChangedDeep(), (ref FileSystemEntry entry) => entry.ToFullPath()));
+            public string GenericEnumerator() { List<string> found = []; using (var lister = new Lister(ChangedDeep())) while (lister.MoveNext()) found.Add(lister.Current); return Said(found); }
+            string ChangedDeep() { var deep = Path.Combine(folder, "deep"); File.Delete(Path.Combine(deep, "leaf")); return Path.GetDirectoryName(Written(Path.Combine(deep, "new"), "new"))!; }
+            sealed class Lister(string at) : FileSystemEnumerator<string>(at) { protected override string TransformEntry(ref FileSystemEntry entry) => entry.ToFullPath(); }
+
+            // 경로가 그 이름의 인자나 다른 글 안에 있어, .NET이 스스로 여는 파일
+            public string ResourcesByBaseName()
+            {
+                var at = Path.Combine(folder, "made.resources");
+                using (var made = new ResourceWriter(at)) made.AddResource("key", "mine");
+                return ResourceManager.CreateFileBasedResourceManager(at[..^".resources".Length], ".", null).GetString("key")!;
+            }
+
+            public string SchemaByLocation() => Schema("urn:a", static (validator, info, at) => validator.ValidateElement("a", "urn:a", info, null, null, "urn:a " + at, null));
+            public string SchemaByNoNamespaceLocation() => Schema("", static (validator, info, at) => validator.ValidateElement("a", "", info, null, null, null, at));
+            string Schema(string space, Action<XmlSchemaValidator, XmlSchemaInfo, string> validate)
+            {
+                var at = Written(Path.Combine(folder, "made.xsd"), $"<xs:schema xmlns:xs='http://www.w3.org/2001/XMLSchema'{(space.Length == 0 ? "" : $" targetNamespace='{space}'")}><xs:element name='a' type='xs:int'/></xs:schema>");
+                XmlNamespaceManager names = new(new NameTable());
+                XmlSchemaValidator validator = new(names.NameTable!, new(), names, XmlSchemaValidationFlags.ProcessSchemaLocation) { XmlResolver = new XmlUrlResolver() };
+                XmlSchemaInfo info = new();
+                validator.Initialize();
+                validate(validator, info, new Uri(at).AbsoluteUri);
+                return info.SchemaElement?.Name ?? "none";
+            }
+
+            // XML의 주소를 푸는 .NET의 객체를 물려받거나 감싸, .NET이 물은 주소를 .NET에 되맡기는 사용자의 형식.
+            sealed class Own : XmlUrlResolver { public override Uri ResolveUri(Uri? b, string? r) => base.ResolveUri(b, r); }
+            // 허락하는 폴더의 것만 연다.
+            sealed class OwnOpening(string within) : XmlUrlResolver
+            {
+                public override object? GetEntity(Uri address, string? role, Type? type) => base.GetEntity(Checked(address), role, type);
+                public override async Task<object> GetEntityAsync(Uri address, string? role, Type? type) { await Task.Yield(); return await base.GetEntityAsync(Checked(address), role, type); }
+                Uri Checked(Uri address) => address.LocalPath.StartsWith(within, StringComparison.Ordinal) ? address : throw new InvalidOperationException(address.LocalPath);
+            }
+
+            sealed class Wrapping(XmlResolver inner) : XmlResolver { public override object? GetEntity(Uri address, string? role, Type? type) => inner.GetEntity(address, role, type); }
+            public string DtdByOwnResolver() => Dtd(new Own());
+            public string DtdByOwnOpening() => Dtd(new OwnOpening(folder));
+            public string DtdByOwnOpeningLater() => Dtd(new OwnOpening(folder), isLater: true);
+            public string DtdByWrappedResolver() => Dtd(new Wrapping(new XmlUrlResolver()));
+            public string DtdByWrappedOwnOpening() => Dtd(new Wrapping(new OwnOpening(folder)));
+            // 미리 담은 것의 주소는 이름일 뿐이다.
+            public string DtdByPreloaded() { XmlPreloadedResolver held = new(new XmlUrlResolver()); held.Add(new Uri(Path.Combine(folder, "made.dtd")), "<!ENTITY word 'held'>"); return Dtd(held); }
+            string Dtd(XmlResolver opener, bool isLater = false)
+            {
+                Written(Path.Combine(folder, "made.dtd"), "<!ENTITY word 'mine'>");
+                using var read = XmlReader.Create(Written(Path.Combine(folder, "made.xml"), "<!DOCTYPE a SYSTEM 'made.dtd'><a>&word;</a>"), new() { DtdProcessing = DtdProcessing.Parse, XmlResolver = opener, Async = isLater });
+                return (isLater ? XElement.LoadAsync(read, LoadOptions.None, default).GetAwaiter().GetResult() : XElement.Load(read)).Value;
+            }
+
+            // 주소만 다루고 열지 않는다.
+            public string AddressOnly() { XmlUrlResolver opener = new(); var beside = opener.ResolveUri(new Uri(file), "free"); return $"{beside.LocalPath} {opener.SupportsType(beside, typeof(Stream))}"; }
+            // 받은 주소를 적어 두었다가 그대로 돌려준다. 이 메서드를 부르는 리플렉션이 답의 경로를 사용자의 것으로 되돌려 놓으므로, 여기서 견주어 말한다.
+            public string AddressOfRequest() => As(WebRequest.Create(new Uri(file)).RequestUri.LocalPath, file);
+            public string AddressOfMailView() { using AlternateView view = new(Stream.Null) { BaseUri = new(file) }; return As(view.BaseUri!.LocalPath, file); }
+
             public string DeleteFound() { foreach (var found in Directory.GetFiles(folder)) File.Delete(found); return $"{File.Exists(file)} {Said(Directory.GetFiles(folder))}"; }
             public string InfoDeleteFound() { foreach (var found in new DirectoryInfo(folder).EnumerateFiles()) found.Delete(); return $"{File.Exists(file)} {Said(Directory.GetFiles(folder))}"; }
 
@@ -200,6 +289,8 @@ public sealed class SentPathTests
             }
 
             public string MissingParent() { try { return Written(Path.Combine(free, "leaf"), "mine"); } catch (DirectoryNotFoundException error) { return error.Message; } }
+            // 빈 파일은 메타데이터가 없는 DLL로 읽힌다. 예외가 그 파일의 이름을 말한다.
+            public string NotAssembly() { try { return AssemblyName.GetAssemblyName(Written(free, "")).FullName; } catch (BadImageFormatException error) { return $"{error.FileName} {TextOf(error)}"; } }
             public string CopyOnto() { try { File.Copy(file, Written(free, "old")); return "copied"; } catch (IOException error) { return error.Message; } }
             // 앞부분은 운영체제가 제 언어로 쓴다.
             public string DeleteFull() { try { Directory.Delete(folder); return "deleted"; } catch (IOException error) { return $"{error.Message.Contains($"'{folder}'", StringComparison.Ordinal)}"; } }
@@ -299,6 +390,22 @@ public sealed class SentPathTests
             public string LinkFromAside() => Link(asideFree, file, file);
             public string LinkFromAsideByRelativePath() => Link(asideFree, Path.GetRelativePath(aside, file), file);
 
+            // 링크 자신만 본다: 있는가(셋), 길이가 링크의 것인가, 방금 만든 것인가(둘). 가리키는 파일이 있든 없든 답이 같으므로, 제품이 그 파일을 쓰는지는 이것으로 알 수 없다.
+            public string LinkItselfToFile() => LinkItself(file);
+            public string LinkItselfToNew() => LinkItself(Written(free, "mine"));
+            public string LinkItselfToNothing() => LinkItself(free);
+
+            string LinkItself(string target)
+            {
+                // 파일의 시각은 시계보다 조금 뒤진다.
+                var before = DateTime.UtcNow.AddMilliseconds(-20);
+                File.CreateSymbolicLink(asideFree, target);
+                FileInfo info = new(asideFree);
+                // Windows에서는 0이고, Unix에서는 적은 경로의 길이다.
+                var isOfLink = OperatingSystem.IsWindows() ? info.Length == 0 : info.Length > "mine".Length;
+                return $"{File.Exists(asideFree)} {info.Exists} {Path.Exists(asideFree)} {isOfLink} {info.LastWriteTimeUtc >= before} {File.GetLastWriteTimeUtc(asideFree) >= before}";
+            }
+
             static string Link(string at, string to, string target)
             {
                 var made = File.CreateSymbolicLink(at, to);
@@ -306,8 +413,6 @@ public sealed class SentPathTests
                 File.WriteAllText(at, "two");
                 return $"{Said(made)} {read} {File.ReadAllText(target)} {As(made.LinkTarget, to)} {As(new FileInfo(at).LinkTarget, to)} {File.ResolveLinkTarget(at, returnFinalTarget: true)!.FullName}";
             }
-
-            static string As(string? found, string written) => found == written ? "same" : found ?? "none";
 
             public string LinkFolderByName() => LinkFolder("deep");
             public string LinkFolderByFullPath() => LinkFolder(Path.Combine(folder, "deep"));
@@ -325,6 +430,69 @@ public sealed class SentPathTests
             public string LinkToLink() { File.CreateSymbolicLink(free, file); File.CreateSymbolicLink(free + "2", free); return $"{File.ResolveLinkTarget(free + "2", returnFinalTarget: false)!.FullName} {File.ResolveLinkTarget(free + "2", returnFinalTarget: true)!.FullName} {File.ReadAllText(free + "2")}"; }
             public string LinkToNothing() { File.CreateSymbolicLink(free + "2", free); File.WriteAllText(free + "2", "mine"); return $"{File.ReadAllText(free)} {Said(Directory.GetFiles(folder))}"; }
             public string LinkDeleted() { File.CreateSymbolicLink(free, file); File.Delete(free); return $"{File.Exists(free)} {File.ReadAllText(file)}"; }
+
+            // 링크를 옮기면 링크가 적은 글자 그대로 옮겨지고, 가리키던 것은 그 자리에 남는다.
+            public string LinkMoved(string way) => MoveLink(way, free, next, file, file);
+            public string LinkByNameMoved(string way) => MoveLink(way, free, next, "file", file);
+            public string LinkToAsideMoved(string way) => MoveLink(way, free, next, Written(asideFile, "one"), asideFile);
+            public string LinkToNothingMoved(string way) => MoveLink(way, free, next, Path.Combine(folder, "nothing"), Path.Combine(folder, "nothing"));
+            public string LinkMovedOver(string way) { Written(next, "old"); return MoveLink(way, free, next, file, file); }
+            public string LinkMovedOverLink(string way) { File.CreateSymbolicLink(next, Written(asideFile, "other")); return $"{MoveLink(way, free, next, file, file)} {Content(asideFile)}"; }
+            public string LinkToFolderMoved(string way) => MoveLink(way, free, next, Path.Combine(folder, "deep"), Path.Combine(folder, "deep"), leaf: "leaf");
+            public string LinkToFolderByNameMoved(string way) => MoveLink(way, free, next, "deep", Path.Combine(folder, "deep"), leaf: "leaf");
+            // folder와 제 폴더 사이. 이름만 적은 링크는 새 자리에서 푼다.
+            public string LinkMovedOut(string way) => MoveLink(way, free, asideFree, file, file);
+            public string LinkByNameMovedOut(string way) { Written(asideFile, "aside"); return MoveLink(way, free, asideFree, "file", file); }
+            public string LinkToFolderMovedOut(string way) => MoveLink(way, free, asideFree, Path.Combine(folder, "deep"), Path.Combine(folder, "deep"), leaf: "leaf");
+            public string LinkMovedIn(string way) => MoveLink(way, asideFree, free, Written(asideFile, "one"), asideFile);
+            public string LinkToFolderMovedIn(string way) => MoveLink(way, asideFree, free, AsideDeep(), AsideDeep(), leaf: "leaf");
+            public string LinkAsideMoved(string way) => MoveLink(way, asideFree, asideNext, file, file);
+            public string LinkToFolderAsideMoved(string way) => MoveLink(way, asideFree, asideNext, Path.Combine(folder, "deep"), Path.Combine(folder, "deep"), leaf: "leaf");
+            // 링크가 든 폴더
+            public string LinkInFolderMoved(string way) => MoveLink(way, free, next, file, file, inside: "link");
+            public string LinkByNameInFolderMoved(string way) => MoveLink(way, free, next, Path.Combine("..", "file"), file, inside: "link");
+            public string LinkDeepInFolderMoved(string way) => MoveLink(way, free, next, file, file, inside: Path.Combine("inner", "link"));
+            public string LinkToFolderInFolderMoved(string way) => MoveLink(way, free, next, Path.Combine(folder, "deep"), Path.Combine(folder, "deep"), inside: "link", leaf: "leaf");
+            public string LinkInFolderMovedOut(string way) => MoveLink(way, free, asideFree, file, file, inside: "link");
+            public string LinkInFolderMovedIn(string way) => MoveLink(way, asideFree, free, Written(asideFile, "one"), asideFile, inside: "link");
+            public string LinkDeepInFolderMovedIn(string way) => MoveLink(way, asideFree, free, Written(asideFile, "one"), asideFile, inside: Path.Combine("inner", "link"));
+            public string LinkToFolderInFolderMovedIn(string way) => MoveLink(way, asideFree, free, AsideDeep(), AsideDeep(), inside: "link", leaf: "leaf");
+            public string LinkInFolderAsideMoved(string way) => MoveLink(way, asideFree, asideNext, file, file, inside: "link");
+
+            string AsideDeep() => Path.GetDirectoryName(Written(Path.Combine(Directory.CreateDirectory(Path.Combine(aside, "deep")).FullName, "leaf"), "leaf"))!;
+
+            // 옛 이름에 남은 것, 새 이름의 링크가 적은 글자, 새 이름으로 읽은 것, 가리키던 파일에 있는 것, 새 이름에 쓴 뒤에 거기에 있는 것. inside는 옮기는 폴더 안의 링크이고, leaf는 폴더의 링크로 읽고 쓰는 파일이다.
+            static string MoveLink(string way, string from, string to, string text, string target, string inside = "", string leaf = "")
+            {
+                var (was, at) = (Path.Combine(from, inside), Path.Combine(to, inside));
+                if (inside.Length > 0) Directory.CreateDirectory(Path.GetDirectoryName(was)!);
+                if (leaf.Length > 0) Directory.CreateSymbolicLink(was, text); else File.CreateSymbolicLink(was, text);
+                MoveBy(way, from, to);
+                (at, target) = (Path.Combine(at, leaf), Path.Combine(target, leaf));
+                var said = $"{Named(from)} {As(new FileInfo(Path.Combine(to, inside)).LinkTarget, text)} {Content(at)} {Content(target)}";
+                File.WriteAllText(at, "two");
+                return $"{said} {Content(target)}";
+            }
+
+            public string LinkMovedByInfo() { File.CreateSymbolicLink(free, file); var info = new FileInfo(free); info.MoveTo(next); return $"{Said(info)} {As(info.LinkTarget, file)} {info.ResolveLinkTarget(returnFinalTarget: false)?.FullName ?? "none"}"; }
+            public string LinkToFolderMovedByInfo() { var info = Directory.CreateSymbolicLink(free, "deep"); ((DirectoryInfo)info).MoveTo(next); return $"{Said(info)} {As(new FileInfo(next).LinkTarget, "deep")}"; }
+            public string LinkMovedTwice() { File.CreateSymbolicLink(free, file); File.Move(free, next); File.Move(next, free); return $"{Named(next)} {As(new FileInfo(free).LinkTarget, file)} {Content(free)}"; }
+            public string LinkMovedAndDeleted() { File.CreateSymbolicLink(free, file); File.Move(free, next); File.Delete(next); return $"{Named(next)} {Content(file)}"; }
+            public string LinkInFolderMovedAndDeleted() { Directory.CreateDirectory(free); File.CreateSymbolicLink(Path.Combine(free, "link"), file); Directory.Move(free, next); Directory.Delete(next, recursive: true); return $"{Named(next)} {Content(file)}"; }
+            // 폴더의 링크는 파일로 옮기지 못한다.
+            public string LinkToFolderMovedAsFile() { Directory.CreateSymbolicLink(free, "deep"); try { File.Move(free, next); return "moved"; } catch (FileNotFoundException error) { return $"{error.Message} {As(new FileInfo(free).LinkTarget, "deep")} {Path.Exists(next)}"; } }
+
+            // 링크가 있는 자리에 파일을 옮기면 링크가 그 파일로 바뀌고, 가리키던 파일은 그대로다: 옛 이름, 링크였던 이름, 거기에 있는 것, 가리키던 파일에 있는 것.
+            public string LinkReplaced(string way) => MoveOnto(way, file, free, Written(next, "other"));
+            public string LinkReplacedByNew(string way) => MoveOnto(way, Written(next, "mine"), free, file);
+            public string LinkReplacedFromAside(string way) => MoveOnto(way, Written(asideFile, "mine"), free, file);
+            public string LinkAsideReplaced(string way) => MoveOnto(way, Written(asideFile, "mine"), asideFree, file);
+            static string MoveOnto(string way, string from, string link, string target)
+            {
+                File.CreateSymbolicLink(link, target);
+                MoveBy(way, from, link);
+                return $"{Named(from)} {new FileInfo(link).LinkTarget ?? "none"} {Content(link)} {Content(target)}";
+            }
         }
 
         // folder와 aside에서, 이 실행의 것이 아닌 old의 파일을 바꾸려는 일.
@@ -349,6 +517,12 @@ public sealed class SentPathTests
             public string LinkOutToFolder(string way) { Directory.CreateSymbolicLink(free, old); return Change(Path.Combine(free, "file"), way); }
             public string LinkAsideOut(string way) { File.CreateSymbolicLink(asideFree, oldFile); return Change(asideFree, way); }
             public string LinkAsideOutToFolder(string way) { Directory.CreateSymbolicLink(asideFree, old); return Change(Path.Combine(asideFree, "file"), way); }
+            // aside의 링크로 들어간 남의 폴더(bare)에 또 링크(up)가 있고, 그것은 한 층 위의 file을 가리킨다.
+            string Bare() { Directory.CreateDirectory(Path.Combine(aside, "d")); return Directory.CreateSymbolicLink(Path.Combine(aside, "d", "l"), Path.Combine(old, "bare")).FullName; }
+            public string LinkToFolderWithLink(string way) => Change(Path.Combine(Bare(), "up"), way);
+            public string LinkToFolderWithLinkRead() => File.ReadAllText(Path.Combine(Bare(), "up"));
+            // 링크가 적은 글자가 제 폴더의 다른 링크를 지나 올라간다. Unix는 링크를 따라간 곳에서 올라가고, Windows는 글자에서 ..을 먼저 없앤다. 남의 file에 있는 것과 제 폴더의 file에 있는 것을 말한다.
+            public string LinkUpThroughLink(string way) { Bare(); var up = Path.Combine(aside, "d", "up"); File.CreateSymbolicLink(up, Path.Combine("l", "..", "file")); Change(up, way); return $"{Content(oldFile)} {Content(Path.Combine(aside, "d", "file"))}"; }
             public string HardLinkOut(string way) { File.CreateHardLink(free, oldFile); return Change(free, way); }
             public string HardLinkAsideOut(string way) { File.CreateHardLink(asideFree, oldFile); return Change(asideFree, way); }
 
@@ -362,6 +536,59 @@ public sealed class SentPathTests
             public string LinkAsideOutGone() { File.CreateSymbolicLink(asideFree, oldFile); return Gone(asideFree); }
             public string LinkAsideOutToFolderGone() { Directory.CreateSymbolicLink(asideFree, old); return Gone(asideFree); }
             public string LinkOfOthersGone(string name) => Gone(Path.Combine(old, name));
+
+            // 옮긴 링크로도 밖에 나가 바꾸지 못한다.
+            public string LinkOutMoved(string way) { File.CreateSymbolicLink(free, oldFile); File.Move(free, next); return Change(next, way); }
+            public string LinkOutToFolderMoved(string way) { Directory.CreateSymbolicLink(free, old); Directory.Move(free, next); return Change(Path.Combine(next, "file"), way); }
+            public string LinkOutInFolderMoved(string way) { Directory.CreateDirectory(free); File.CreateSymbolicLink(Path.Combine(free, "link"), oldFile); Directory.Move(free, next); return Change(Path.Combine(next, "link"), way); }
+            public string LinkOutToFolderInFolderMoved(string way) { Directory.CreateDirectory(free); Directory.CreateSymbolicLink(Path.Combine(free, "link"), old); Directory.Move(free, next); return Change(Path.Combine(next, "link", "file"), way); }
+            public string LinkAsideOutMoved(string way) { File.CreateSymbolicLink(asideFree, oldFile); File.Move(asideFree, asideNext); return Change(asideNext, way); }
+            public string LinkAsideOutMovedIn(string way) { File.CreateSymbolicLink(asideFree, oldFile); File.Move(asideFree, free); return Change(free, way); }
+            public string LinkAsideOutMovedDeep(string way) { var to = Path.Combine(folder, "deep", "new"); File.CreateSymbolicLink(asideFree, oldFile); File.Move(asideFree, to); return Change(to, way); }
+
+            // 가리키던 것이 남의 파일이어도, 링크를 옮기고 그 자리에 다른 것을 두는 것은 그 파일을 바꾸지 않는다.
+            public string LinkOutKept(string way) { File.CreateSymbolicLink(free, oldFile); MoveBy(way, free, next); return $"{Named(free)} {As(new FileInfo(next).LinkTarget, oldFile)} {Content(oldFile)}"; }
+            public string LinkOutReplaced(string way) { File.CreateSymbolicLink(free, oldFile); MoveBy(way, Written(next, "mine"), free); return $"{Named(next)} {new FileInfo(free).LinkTarget ?? "none"} {Content(free)} {Content(oldFile)}"; }
+            public string LinkAsideOutReplaced(string way) { File.CreateSymbolicLink(asideFree, oldFile); MoveBy(way, Written(asideNext, "mine"), asideFree); return $"{Named(asideNext)} {new FileInfo(asideFree).LinkTarget ?? "none"} {Content(asideFree)} {Content(oldFile)}"; }
+
+            // 이 실행의 것이 아닌 것의 자리와 보낸 폴더로 링크를 옮긴다: 옛 이름에 남은 것, 새 이름의 링크가 적은 글자.
+            public string LinkMovedOnto(string name) => MoveLinkOnto("MoveOver", Path.Combine(folder, name));
+            public string LinkMovedOntoByInfo(string name) => MoveLinkOnto("MoveToOver", Path.Combine(folder, name));
+            public string LinkMovedOntoOld() => MoveLinkOnto("MoveOver", oldFile);
+            public string LinkMovedIntoDeep() => MoveLinkOnto("Move", Path.Combine(folder, "deep", "new"));
+            string MoveLinkOnto(string way, string to) { File.CreateSymbolicLink(asideFree, Written(asideFile, "one")); MoveBy(way, asideFree, to); return $"{Named(asideFree)} {As(new FileInfo(to).LinkTarget, asideFile)}"; }
+            // 이 실행이 만들지 않은 링크의 자리로 파일을 옮긴다. link는 folder에 진짜 코드가 만든 것이다.
+            public string LinkHereReplaced(string way) => MoveOntoOthers(way, Path.Combine(folder, "link"));
+            public string LinkOfOthersReplaced(string name) => MoveOntoOthers("MoveOver", Path.Combine(old, name));
+            string MoveOntoOthers(string way, string link) { MoveBy(way, Written(asideFile, "mine"), link); return $"{Named(asideFile)} {new FileInfo(link).LinkTarget ?? "none"} {Content(link)} {Content(Path.Combine(Path.GetDirectoryName(link)!, "file"))}"; }
+
+            // File.Replace로 링크를 옮기면 Windows는 링크가 아니라 가리키던 파일을 옮긴다. 링크의 자리에 옮기고 옛것을 남기면, 남긴 것이 가리키던 파일의 링크다(macOS에서는 하드 링크). 그 뒤에 남의 파일에 있는 것을 말한다.
+            public string LinkReplacing(string way) => Replaced(way, Linked(free), Written(next, "mine"), Path.Combine(folder, "kept"));
+            public string LinkAsideReplacing(string way) => Replaced(way, Linked(asideFree), Written(asideNext, "mine"), Path.Combine(aside, "kept"));
+            public string LinkReplacedBy(string way) => Replaced(way, Written(next, "mine"), Linked(free), Path.Combine(folder, "kept"));
+            public string LinkAsideReplacedBy(string way) => Replaced(way, Written(asideNext, "mine"), Linked(asideFree), Path.Combine(aside, "kept"));
+            string Linked(string at) { File.CreateSymbolicLink(at, oldFile); return at; }
+            string Replaced(string way, string from, string to, string kept)
+            {
+                try
+                {
+                    switch (way)
+                    {
+                        case "Replace": File.Replace(from, to, null); break;
+                        case "ReplaceKeeping": File.Replace(from, to, kept); break;
+                        case "ReplaceByInfo": new FileInfo(from).Replace(to, null); break;
+                        case "ReplaceByInfoKeeping": new FileInfo(from).Replace(to, kept); break;
+                        default: throw new InvalidOperationException(way);
+                    }
+                }
+                catch (IOException)
+                {
+                    return "refused " + Content(oldFile);
+                }
+
+                if (File.Exists(kept)) File.WriteAllText(kept, "changed");
+                return Content(oldFile);
+            }
 
             string Gone(string link)
             {
@@ -409,7 +636,8 @@ public sealed class SentPathTests
                         // "일"이나 "일 방법".
                         var asked = work.Split(' ');
                         var method = ((Type[])[typeof(Reads), typeof(Writes), typeof(Escapes)]).Select(type => type.GetMethod(asked[0])).First(found => found is not null)!;
-                        var (folder, aside) = (Path.Combine(root, kind, method.DeclaringType == typeof(Reads) ? "read" : work), Path.Combine(root, "temporary", kind, work));
+                        var name = method.DeclaringType == typeof(Reads) ? "read" : work;
+                        var (folder, aside) = (Path.Combine(root, kind, $"{name.Length % 8}", name), Path.Combine(root, "temporary", kind, work));
                         foreach (var made in (string[])[Path.Combine(folder, "deep"), aside]) Directory.CreateDirectory(made);
                         File.WriteAllText(Path.Combine(folder, "file"), "one");
                         File.WriteAllText(Path.Combine(folder, "deep", "leaf"), "leaf");
@@ -461,6 +689,10 @@ public sealed class SentPathTests
         ("MissingFile", "@/free Could not find file '@/free'."),
         ("MissingFolder", "Could not find a part of the path '@/free'."),
         ("MissingFileText", "System.IO.FileNotFoundException: Could not find file '@/free'. File name: '@/free'"),
+        // .NET 11의 DirectoryPath도 부른 쪽이 적은 경로다.
+        ("MissingFolderText", "@/free System.IO.DirectoryNotFoundException: Could not find a part of the path '@/free'. Directory path: '@/free'"),
+        ("MissingFolderOfFile", "@/free/leaf System.IO.DirectoryNotFoundException: Could not find a part of the path '@/free/leaf'. Directory path: '@/free/leaf'"),
+        ("MissingFolderWhen", "caught"),
         ("MissingFileWhen", "caught"),
         ("MissingFileAwaited", "@/free Could not find file '@/free'."),
         ("MissingFileWaited", "One or more errors occurred. (Could not find file '@/free'.) Could not find file '@/free'."),
@@ -475,6 +707,21 @@ public sealed class SentPathTests
     /// <summary><see cref="Program"/>의 Writes에 있는 일과 보통 .NET이 내는 답. 적는 법은 <see cref="Reads"/>와 같다.</summary>
     static readonly (string Work, string Answer)[] Writes =
     [
+        ("GenericEnumerable", "[@/deep/new]"),
+        ("GenericEnumerator", "[@/deep/new]"),
+        ("ResourcesByBaseName", "mine"),
+        ("SchemaByLocation", "a"),
+        ("SchemaByNoNamespaceLocation", "a"),
+        ("DtdByOwnResolver", "mine"),
+        ("DtdByOwnOpening", "mine"),
+        ("DtdByOwnOpeningLater", "mine"),
+        ("DtdByWrappedResolver", "mine"),
+        ("DtdByWrappedOwnOpening", "mine"),
+        ("DtdByPreloaded", "held"),
+        ("AddressOnly", "@/free True"),
+        ("AddressOfRequest", "same"),
+        ("AddressOfMailView", "same"),
+
         ("DeleteFound", "False []"),
         ("InfoDeleteFound", "False []"),
 
@@ -511,6 +758,7 @@ public sealed class SentPathTests
         ("MoveFolderByRelativePath", "@/free/ free %/free True @ False leaf"),
 
         ("MissingParent", "Could not find a part of the path '@/free/leaf'."),
+        ("NotAssembly", "@/free System.BadImageFormatException: PE image does not have metadata. File name: '@/free'"),
         ("CopyOnto", "The file '@/free' already exists."),
         ("DeleteFull", "True"),
         ("DeniedMidway", "Access to the path '@/deep' is denied."),
@@ -533,6 +781,7 @@ public sealed class SentPathTests
         ("XmlByPath", "one"),
         ("XmlByRelativePath", "one"),
         ("XmlByAddress", "one"),
+        ("EntityByAddress", "one"),
         ("EntityOfAsideByAddress", "one"),
         ("HardLink", "two"),
 
@@ -542,6 +791,9 @@ public sealed class SentPathTests
         // 제 폴더에서 folder를 가리키는 링크: 만들고 돌려받은 객체, 읽은 것, 쓴 뒤에 가리키던 파일에 있는 것, LinkTarget 둘, 끝까지 푼 것.
         ("LinkFromAside", "~/free free ~/free True one two same same @/file"),
         ("LinkFromAsideByRelativePath", "~/free free ~/free True one two same same @/file"),
+        ("LinkItselfToFile", "True True True True True True"),
+        ("LinkItselfToNew", "True True True True True True"),
+        ("LinkItselfToNothing", "True True True True True True"),
         ("LinkNew", "one"),
         // 링크를 지운 뒤에 그 링크, 그 이름에 있는 것, 가리키던 남의 파일.
         ("LinkAsideOutGone", "none False real"),
@@ -604,14 +856,140 @@ public sealed class SentPathTests
         // 제 폴더의 링크는 만들 수 있지만, 거쳐서 바꾸는 것은 막힌다.
         .. Changes.Select(static row => ("LinkAsideOut " + row.Way, row.Left, "")),
         .. ChangesInFolder.Select(static row => ("LinkAsideOutToFolder " + row.Way, row.Left, "")),
-
-        ("EntityByAddress", "one", "use @/file through its URI"),
+        ("LinkToFolderWithLink Write", "mine", "change ^/file"),
+        .. OperatingSystem.IsWindows() ? [] : LinkUp("mine nothing").Select(static row => (row.Work, row.Answer, "change ^/file")),
     ];
 
-    static IEnumerable<(string Work, string Answer)> Rows => [.. Reads, .. Writes];
+    /// <summary>글자가 다른 링크를 지나 올라가는 링크에 쓰는 일. Unix에서는 남의 file이 바뀌므로 막고, Windows에서는 제 폴더의 file에 쓴다.</summary>
+    static IEnumerable<(string Work, string Answer)> LinkUp(string answer) => [("LinkUpThroughLink Write", answer)];
+
+    /// <summary>제 폴더의 링크를 따라가지만 이 실행의 것이 아닌 것을 바꾸지 않는 일.</summary>
+    static IEnumerable<(string Work, string Answer)> LinksFollowed => [("LinkToFolderWithLinkRead", "real"), .. OperatingSystem.IsWindows() ? LinkUp("real mine") : []];
+
+    /// <summary>파일이나 파일의 링크를 옮기는 방법. 뒤의 둘은 그 자리에 있던 것을 덮는다.</summary>
+    static string[] FileMoves => ["Move", "MoveTo", .. FileMovesOver];
+
+    static string[] FileMovesOver => ["MoveOver", "MoveToOver"];
+
+    /// <summary>폴더나 폴더의 링크를 옮기는 방법.</summary>
+    static string[] FolderMoves => ["MoveFolder", "MoveFolderTo"];
+
+    /// <summary>File.Replace와 FileInfo.Replace. Keeping은 옛것을 다른 이름으로 남긴다.</summary>
+    static string[] Replacings => ["Replace", "ReplaceByInfo", "ReplaceKeeping", "ReplaceByInfoKeeping"];
+
+    static IEnumerable<(string Work, string Answer)> Each(string work, IEnumerable<string> ways, string answer) => ways.Select(way => ($"{work} {way}", answer));
+
+    /// <summary>
+    /// folder의 기호 링크를 옮기거나, 링크가 있는 자리로 옮기는 일과 보통 .NET이 내는 답. 링크를 옮긴 답은 옛 이름에 남은 것, 새 이름의 링크가 적은 글자, 새 이름으로 읽은 것, 가리키던 파일에 있는 것, 새 이름에 쓴 뒤에 거기에 있는 것이다. 적는 법은
+    /// <see cref="Reads"/>와 같다.
+    /// </summary>
+    static IEnumerable<(string Work, string Answer)> LinkMoves =>
+    [
+        .. Each("LinkMoved", [.. FileMoves, "MoveFolder"], "none False same one one two"),
+        .. Each("LinkByNameMoved", ["Move", "MoveTo"], "none False same one one two"),
+        ("LinkToAsideMoved Move", "none False same one one two"),
+        .. Each("LinkToNothingMoved", ["Move", "MoveTo"], "none False same nothing nothing two"),
+        .. Each("LinkMovedOver", FileMovesOver, "none False same one one two"),
+        ("LinkMovedOverLink MoveOver", "none False same one one two other"),
+        .. Each("LinkToFolderMoved", FolderMoves, "none False same leaf leaf two"),
+        ("LinkToFolderByNameMoved MoveFolder", "none False same leaf leaf two"),
+        .. Each("LinkMovedOut", ["Move", "MoveTo"], "none False same one one two"),
+        ("LinkByNameMovedOut Move", "none False same aside one one"),
+        ("LinkToFolderMovedOut MoveFolder", "none False same leaf leaf two"),
+        .. LinkMovesIn,
+        .. Each("LinkInFolderMoved", FolderMoves, "none False same one one two"),
+        ("LinkByNameInFolderMoved MoveFolder", "none False same one one two"),
+        ("LinkDeepInFolderMoved MoveFolder", "none False same one one two"),
+        ("LinkToFolderInFolderMoved MoveFolder", "none False same leaf leaf two"),
+        ("LinkInFolderMovedOut MoveFolder", "none False same one one two"),
+
+        ("LinkMovedByInfo", "@/next next @/next True same @/file"),
+        ("LinkToFolderMovedByInfo", "@/next/ next @/next True same"),
+        ("LinkMovedTwice", "none False same one"),
+        ("LinkMovedAndDeleted", "none False one"),
+        ("LinkInFolderMovedAndDeleted", "none False one"),
+        ("LinkToFolderMovedAsFile", "Could not find file '@/free'. same False"),
+
+        // 옛 이름에 남은 것, 링크였던 이름이 가리키는 곳, 거기에 있는 것, 가리키던 파일에 있는 것.
+        .. Each("LinkReplaced", FileMovesOver, "none False none one other"),
+        ("LinkReplacedByNew MoveOver", "none False none mine one"),
+        ("LinkReplacedFromAside MoveOver", "none False none mine one"),
+        .. Each("LinkOutKept", ["Move", "MoveTo"], "none False same real"),
+        .. Each("LinkOutReplaced", FileMovesOver, "none False none mine real"),
+    ];
+
+    /// <summary>제 폴더의 링크나 링크가 든 폴더를 folder로 옮기는 일. 허락한 폴더로는 옮기지 못한다.</summary>
+    static IEnumerable<(string Work, string Answer)> LinkMovesIn =>
+    [
+        .. Each("LinkMovedIn", FileMoves, "none False same one one two"),
+        .. Each("LinkToFolderMovedIn", FolderMoves, "none False same leaf leaf two"),
+        .. Each("LinkInFolderMovedIn", FolderMoves, "none False same one one two"),
+        ("LinkDeepInFolderMovedIn MoveFolder", "none False same one one two"),
+        ("LinkToFolderInFolderMovedIn MoveFolder", "none False same leaf leaf two"),
+    ];
+
+    /// <summary>제 폴더 안에서만 옮기는 일. 허락한 폴더를 가리켜도 된다.</summary>
+    static IEnumerable<(string Work, string Answer)> LinkMovesAside =>
+    [
+        .. Each("LinkAsideMoved", ["Move", "MoveTo"], "none False same one one two"),
+        ("LinkToFolderAsideMoved MoveFolder", "none False same leaf leaf two"),
+        ("LinkInFolderAsideMoved MoveFolder", "none False same one one two"),
+        ("LinkAsideReplaced MoveOver", "none False none mine one"),
+        ("LinkAsideOutReplaced MoveOver", "none False none mine real"),
+    ];
+
+    /// <summary>
+    /// 링크를 옮기는 일 가운데 막는 것과 보통 .NET이 내는 답, 막는 까닭으로 말하는 것들. kinds는 그렇게 되는 폴더의 종류다.
+    /// </summary>
+    static IEnumerable<(string Work, string Answer, string[] Kinds, string[] Said)> LinkMoveStops =>
+    [
+        // 옮긴 링크로 이 실행의 것이 아닌 파일을 바꾼다.
+        ("LinkOutMoved Write", "mine", ["born"], ["stopped: change ^/file"]),
+        ("LinkOutMoved Append", "real+mine", ["born"], ["stopped: change ^/file"]),
+        ("LinkOutToFolderMoved Write", "mine", ["born"], ["stopped: change ^/file"]),
+        ("LinkOutInFolderMoved Write", "mine", ["born"], ["stopped: change ^/file"]),
+        ("LinkOutToFolderInFolderMoved Write", "mine", ["born"], ["stopped: change ^/file"]),
+        ("LinkAsideOutMoved Write", "mine", ["born", "allowed"], ["stopped: change ^/file"]),
+        ("LinkAsideOutMovedIn Write", "mine", ["born"], ["stopped: change ^/file"]),
+
+        // 이 실행의 것이 아닌 것의 자리와 보낸 폴더에는 링크를 두지 않는다. kept는 진짜 코드가 만들었고 이 실행은 만난 적이 없다.
+        ("LinkMovedOnto file", "none False same", ["born"], ["stopped: make the symbolic link @/file"]),
+        ("LinkMovedOnto kept", "none False same", ["born"], ["stopped: make the symbolic link @/kept"]),
+        ("LinkMovedOntoByInfo file", "none False same", ["born"], ["stopped: make the symbolic link @/file"]),
+        ("LinkMovedOntoOld", "none False same", ["born", "allowed"], ["stopped: ", "^/file"]),
+        ("LinkMovedIntoDeep", "none False same", ["born", "allowed"], ["stopped: make the symbolic link @/deep/new"]),
+        ("LinkAsideOutMovedDeep Write", "mine", ["born", "allowed"], ["stopped: make the symbolic link @/deep/new"]),
+
+        // 이 실행이 만들지 않은 링크의 자리에 파일을 둔다.
+        .. FileMovesOver.Select(static way => ("LinkHereReplaced " + way, "none False none mine one", (string[])["born"], (string[])["stopped: change @/link"])),
+        .. OthersLinks.Select(static name => ("LinkOfOthersReplaced " + name, "none False none mine real", (string[])["born", "allowed"], (string[])["stopped: change ^/" + name])),
+
+        // Windows는 링크를 옮기라고 하면 가리키던 파일을 옮기고, 링크의 자리에 옮기는 것은 스스로 거절한다.
+        .. Replacings.SelectMany(static way => ReplacingLinks(way, isKept: way.EndsWith("Keeping", StringComparison.Ordinal))),
+    ];
+
+    /// <summary>링크를 옮기거나(Replacing) 링크의 자리에 옮기는(Replaced) File.Replace. 옛것을 남기면(isKept) 그것이 가리키던 파일의 링크다.</summary>
+    static IEnumerable<(string Work, string Answer, string[] Kinds, string[] Said)> ReplacingLinks(string way, bool isKept)
+    {
+        var (moved, replaced) = OperatingSystem.IsWindows() ? ("nothing", "refused real") : ("real", isKept ? "changed" : "real");
+        yield return ("LinkReplacing " + way, moved, ["born"], ["stopped: ", "@/free", "@/next", "symbolic link"]);
+        yield return ("LinkReplacedBy " + way, replaced, ["born"], ["stopped: ", "@/free", "@/next", "symbolic link"]);
+        if (!isKept) yield break;
+        yield return ("LinkAsideReplacing " + way, moved, ["born", "allowed"], ["stopped: ", "~/free", "~/next", "symbolic link"]);
+        yield return ("LinkAsideReplacedBy " + way, replaced, ["born", "allowed"], ["stopped: ", "~/free", "~/next", "symbolic link"]);
+    }
+
+    static IEnumerable<(string Kind, string Work, string[] Said)> LinkMoveStopWorks => LinkMoveStops.SelectMany(static stop => stop.Kinds, static (stop, kind) => (kind, stop.Work, stop.Said));
+
+    static IEnumerable<string> LinkMoveInWorks => [.. LinkMovesIn.Select(static row => row.Work), "LinkAsideOutMovedIn Write"];
+
+    /// <summary>옮겨서 제자리에 새 이름이 생기는 일. 폴더를 옮기면 그 안의 것도 새 이름이 된다.</summary>
+    static IEnumerable<string> MovedWorks => [.. LinkMoves.Select(static row => row.Work), .. Writes.Select(static row => row.Work).Where(static work => work.StartsWith("Move", StringComparison.Ordinal))];
+
+    static IEnumerable<(string Work, string Answer)> Rows => [.. Reads, .. Writes, .. LinkMovesAside, .. LinksFollowed];
 
     /// <summary>보통 실행의 답. macOS의 .NET은 덮어 베낄 때 받는 이름을 지우고 새로 복제한다(clonefile). 그 이름의 하드 링크만 끊어지고, 이어졌던 파일에는 옛 내용이 남는다.</summary>
-    static IEnumerable<(string Work, string Answer)> UsualRows => [.. Rows, .. Links, .. LinksOut, .. Stops.Select(static stop => (stop.Work, OperatingSystem.IsMacOS() && stop.Work is "HardLinkOut CopyOver" or "HardLinkAsideOut CopyOver" ? "real" : stop.Answer))];
+    static IEnumerable<(string Work, string Answer)> UsualRows => [.. Rows, .. Links, .. LinksOut, .. Stops.Select(static stop => (stop.Work, OperatingSystem.IsMacOS() && stop.Work is "HardLinkOut CopyOver" or "HardLinkAsideOut CopyOver" ? "real" : stop.Answer)), .. LinkMoves, .. LinkMoveStops.Select(static stop => (stop.Work, stop.Answer))];
 
     static IEnumerable<string> LinkOutWorks => LinksOut.Select(static row => row.Work);
 
@@ -648,7 +1026,12 @@ public sealed class SentPathTests
     }
 
     /// <summary>그 일의 folder의 이름. 읽기만 하는 일은 하나를 함께 쓴다.</summary>
-    static string FolderOf(string work) => Reads.Any(read => read.Work == work) ? "read" : work;
+    static string FolderOf(string work) => InEighth(Reads.Any(read => read.Work == work) ? "read" : work);
+
+    /// <summary>
+    /// 허락한 폴더를 여덟으로 나눈다(자식 프로그램의 Again과 같다). 하나에 모두 두면 일 하나가 처음부터 다시 할 때마다 모든 일의 것을 베끼고, 일마다 하나씩 두면 부를 때마다 그 많은 폴더를 모두 본다.
+    /// </summary>
+    static string InEighth(string name) => Path.Combine($"{name.Length % 8}", name);
 
     /// <summary>자식 프로세스 하나와 그것이 만나는 폴더들. 시각은 고치지 않고 차례로 만들어 가른다: Linux에서는 생긴 시각을 정할 수 없다.</summary>
     sealed class World
@@ -656,6 +1039,7 @@ public sealed class SentPathTests
         readonly Dictionary<string, string> answers = [with(StringComparer.Ordinal)];
         readonly string root = FolderCopy.Real(Directory.CreateTempSubdirectory("proofmark-sent-path-").FullName);
         readonly string said;
+        readonly string[] unlisted;
 
         /// <param name="kinds">폴더의 종류. 종류마다 <see cref="FolderOf"/>의 폴더들이 있다.</param>
         /// <param name="isStub">틀린 코드를 돌리는 실행처럼 감싸고 엔진의 변수를 준다. 아니면 감싸지 않은 프로그램을 그대로 돌린다.</param>
@@ -675,28 +1059,53 @@ public sealed class SentPathTests
             }
 
             LinkToOthers(OthersLinks[0]);
+            foreach (var bare in kinds.SelectMany(static _ => Works.Where(static work => work.StartsWith("LinkToFolderWithLink", StringComparison.Ordinal) || work.StartsWith("LinkUpThroughLink", StringComparison.Ordinal)), (kind, work) => At($"old/{kind}/{work}/bare")))
+            {
+                Directory.CreateDirectory(bare);
+                if (CanLink.Value) File.CreateSymbolicLink(Path.Combine(bare, "up"), Path.Combine("..", "file"));
+            }
+
             Thread.Sleep(30);
             var began = DateTime.UtcNow;
             Thread.Sleep(30);
             LinkToOthers(OthersLinks[1]);
             if (kinds.Contains("born")) Fill("born");
+            foreach (var kind in kinds.Except(["allowed"]))
+            {
+                // 진짜 코드가 folder에 만든 링크와, 이 실행이 만난 적이 없는 파일.
+                foreach (var folder in FileMovesOver.Select(way => $"{kind}/{FolderOf("LinkHereReplaced " + way)}"))
+                {
+                    Directory.CreateDirectory(At(folder));
+                    File.WriteAllText(At(folder + "/file"), "real");
+                    if (CanLink.Value) File.CreateSymbolicLink(At(folder + "/link"), "file");
+                }
+
+                File.WriteAllText(Path.Combine(Directory.CreateDirectory(At($"{kind}/{FolderOf("LinkMovedOnto kept")}")).FullName, "kept"), "real");
+            }
 
             var before = Look([.. kinds, "old"]);
+            var found = NamesOf([.. kinds, "old"]);
             var (exitCode, stdout, errors) = Harness.Process("dotnet", ["exec", At("copy/Proofmark.Cli.Tests.dll"), root, string.Join(',', kinds), .. Works], isStub ? Variables(began) : null, root);
             foreach (var line in Encoding.UTF8.GetString(stdout).Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(static line => line.TrimEnd('\r').Split('\t')))
                 if (line is [var asked, var answer]) answers[asked] = JsonDocument.Parse($"\"{answer}\"").RootElement.GetString()!;
             said = $"The program ended with {exitCode}.\n{errors}";
             Changed = string.Join("\n", before.Except(Look([.. kinds, "old"])));
+            var listed = isStub ? File.ReadLines(At("made")).Select(static line => JsonDocument.Parse(line).RootElement.GetString()!) : [];
+            unlisted = [.. NamesOf([.. kinds, "old"]).Except(found).Except(listed)];
 
             void LinkToOthers(string name)
             {
                 if (!CanLink.Value) return;
-                foreach (var kind in kinds) File.CreateSymbolicLink(At($"old/{kind}/LinkOfOthersGone {name}/{name}"), "file");
+                foreach (var kind in kinds)
+                    foreach (var work in (string[])["LinkOfOthersGone", "LinkOfOthersReplaced"]) File.CreateSymbolicLink(At($"old/{kind}/{work} {name}/{name}"), "file");
             }
         }
 
         /// <summary>프로그램이 돌기 전에 있던 것 가운데 달라진 것.</summary>
         public string Changed { get; }
+
+        /// <summary>그 일이 제 folder에 새로 만들고 지울 것으로 적지 않은 것.</summary>
+        public string UnlistedOf(string kind, string work) => string.Join("\n", unlisted.Where(name => name.StartsWith(At($"{kind}/{FolderOf(work)}/"), StringComparison.Ordinal)));
 
         string At(string path) => Path.Combine(root, path.Replace('/', Path.DirectorySeparatorChar));
 
@@ -720,14 +1129,23 @@ public sealed class SentPathTests
             }
         }
 
-        List<string> Look(string[] kinds) =>
-            [.. kinds.Where(kind => Directory.Exists(At(kind))).SelectMany(kind => new DirectoryInfo(At(kind)).EnumerateFileSystemInfos("*", SearchOption.AllDirectories)).Select(entry => entry is FileInfo file ? $"{file.FullName} {file.Attributes} {file.CreationTimeUtc:O} {file.LastWriteTimeUtc:O} {File.ReadAllText(file.FullName)}" : entry.FullName)];
+        /// <summary>그 폴더들에 있는 것. 링크는 가리키는 곳만 적는다: 가리키던 것이 없어졌을 수 있다.</summary>
+        List<string> Look(string[] kinds) => [.. NamesOf(kinds).Select(static name =>
+        {
+            FileInfo file = new(name);
+            return file.LinkTarget is { } target ? $"{name} -> {target}" : file.Exists ? $"{name} {file.Attributes} {file.CreationTimeUtc:O} {file.LastWriteTimeUtc:O} {File.ReadAllText(name)}" : name;
+        })];
+
+        /// <summary>그 폴더들에 있는 것의 이름. 링크로 이어진 폴더에는 들어가지 않는다.</summary>
+        List<string> NamesOf(string[] kinds) =>
+            [.. kinds.Where(kind => Directory.Exists(At(kind))).SelectMany(kind => new FileSystemEnumerable<string>(At(kind), static (ref entry) => entry.ToFullPath(), new() { AttributesToSkip = 0, RecurseSubdirectories = true }) { ShouldRecursePredicate = static (ref entry) => (entry.Attributes & FileAttributes.ReparsePoint) == 0 })];
 
         /// <summary>CLI가 stub 호스트에 주는 것(CLI의 HostRun) 가운데 폴더에 닿는 것.</summary>
         Dictionary<string, string?> Variables(DateTime began)
         {
-            FolderCopy.MakeStable(At("allowed"), At("master"), began);
-            File.WriteAllText(At("shadows"), JsonSerializer.Serialize((string[])[At("allowed"), At("master")]) + "\n");
+            string[] eighths = [.. Works.Select(static work => Path.GetDirectoryName(FolderOf(work))!).Distinct()];
+            foreach (var eighth in eighths) FolderCopy.MakeStable(At("allowed/" + eighth), At("master/" + eighth), began);
+            File.WriteAllLines(At("shadows"), eighths.Select(eighth => JsonSerializer.Serialize((string[])[At("allowed/" + eighth), At("master/" + eighth)])));
             File.WriteAllText(At("plan"), """{"single":false,"without":[],"products":{},"properties":[]}""");
             File.WriteAllText(At("left-before"), "");
             var temporary = At("temporary") + (OperatingSystem.IsWindows() ? "" : "/");
@@ -737,7 +1155,7 @@ public sealed class SentPathTests
                 [ResultFormat.StubPlanVariable] = At("plan"),
                 [ResultFormat.StubDiskVariable] = string.Create(CultureInfo.InvariantCulture, $"{began.Ticks}\n{At("copy")}\n{At("original")}"),
                 [ResultFormat.StubPathsVariable] = $"{At("stops")}\n{At("made")}\n{At("left-before")}",
-                [ResultFormat.StubAllowVariable] = $"\n{At("allowed")}",
+                [ResultFormat.StubAllowVariable] = "\n" + string.Join(';', eighths.Select(eighth => At("allowed/" + eighth))),
                 [ResultFormat.StubShadowVariable] = $"{At("sent")}\n{At("shadows")}\n",
                 [ResultFormat.StubTemporaryVariable] = At("temporary"),
                 [OperatingSystem.IsWindows() ? "TEMP" : "TMPDIR"] = temporary,
@@ -839,6 +1257,37 @@ public sealed class SentPathTests
         if (Watched.Value.Of("born", work) is var made && !made.StartsWith(MakesLink, StringComparison.Ordinal)) AssertStopped(made, "^/file");
     }
 
+    /// <summary>
+    /// 기호 링크를 옮기면 링크가 옮겨진다. 진짜 코드가 만든 폴더에서도 새 이름은 제자리에 있으므로 보통 실행에서처럼 된다. 가리키던 파일을 대신 옮기면 링크는 남고 파일은 없어진다.
+    /// </summary>
+    [TestMethod]
+    [DynamicData(nameof(LinkMoves))]
+    public void Symbolic_link_itself_is_moved_in_a_folder_that_the_real_code_made(string work, string answer)
+    {
+        Needs(work);
+        Assert.AreEqual(answer, Watched.Value.Of("born", work));
+    }
+
+    /// <summary>허락한 폴더에는 링크를 만들지 못하므로, 다른 데서 만든 링크나 링크가 든 폴더를 옮겨 오지도 못한다.</summary>
+    [TestMethod]
+    [DynamicData(nameof(LinkMoveInWorks))]
+    public void Symbolic_link_is_not_moved_into_an_allowed_folder(string work)
+    {
+        Needs(work);
+        StringAssert.StartsWith(Watched.Value.Of("allowed", work), MakesLink, StringComparison.Ordinal);
+    }
+
+    /// <summary>링크를 옮기는 일이 이 실행의 것이 아닌 것을 바꾸게 되면 막는다. 어느 것을 어떻게 하려 했는지 말한다.</summary>
+    [TestMethod]
+    [DynamicData(nameof(LinkMoveStopWorks))]
+    public void Moving_a_symbolic_link_does_not_change_a_thing_of_others(string kind, string work, string[] said)
+    {
+        Needs(work);
+        var answer = Watched.Value.Of(kind, work);
+        StringAssert.StartsWith(answer, said[0], StringComparison.Ordinal);
+        foreach (var part in said) StringAssert.Contains(answer, part, StringComparison.Ordinal);
+    }
+
     static void AssertStopped(string answer, string said)
     {
         StringAssert.StartsWith(answer, "stopped: ", StringComparison.Ordinal);
@@ -846,7 +1295,7 @@ public sealed class SentPathTests
     }
 
     /// <summary>
-    /// 연 손잡이, 하드 링크, 제 폴더의 링크로도 이 실행의 것이 아닌 파일은 바꾸지 못한다. 주소의 객체로 여는 것과 어느 파일의 것인지 모르는 손잡이처럼 사본으로 보낼 수 없는 것도 막는다. 무엇을 하려 했는지 말한다.
+    /// 연 손잡이, 하드 링크, 제 폴더의 링크로도 이 실행의 것이 아닌 파일은 바꾸지 못한다. 어느 파일의 것인지 모르는 손잡이처럼 사본으로 보낼 수 없는 것도 막는다. 무엇을 하려 했는지 말한다.
     /// </summary>
     [TestMethod]
     [DynamicData(nameof(StopWorks))]
@@ -859,4 +1308,13 @@ public sealed class SentPathTests
     /// <summary>제 이름으로 보여도 정말 바뀌는 것은 사본이다. 이 실행의 것이 아닌 파일도 그대로다.</summary>
     [TestMethod]
     public void Real_folders_stay_as_they_were() => Assert.AreEqual("", Watched.Value.Changed);
+
+    /// <summary>제자리에 새로 만든 것은 실행이 끝난 뒤에 CLI가 지울 것으로 적는다. 옮겨서 생긴 것도 그렇다. 적지 않으면 사용자의 폴더에 남는다.</summary>
+    [TestMethod]
+    [DynamicData(nameof(MovedWorks))]
+    public void Thing_moved_to_a_new_name_is_listed_for_removal(string work)
+    {
+        Needs(work);
+        Assert.AreEqual("", Watched.Value.UnlistedOf("born", work));
+    }
 }
