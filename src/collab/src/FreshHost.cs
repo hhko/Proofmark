@@ -22,11 +22,14 @@ internal static class FreshHost
     public const string Command = "call-one-property";
 
     /// <summary>
-    /// 기록의 줄. 앱을 읽고 메서드를 찾았으면 부르기 직전에 Called를 적는다. 그 앞에서 실패했으면 그 까닭이 첫 줄이다. 메서드가 끝나면 두 줄을 적는다: 그동안 제품에 대해 본 것(원래 코드면 <see cref="Answers.Told"/>이고 스택의 끝에 닿은 일이 있었으면 뒤에 Bottom이 붙는다, 틀린 코드면 Ran이나 NotRan이고, 답으로 만들지 못한 형식이 있으면 Unmade와 그 이름)과, 돌아왔는지 던졌는지다.
+    /// 기록의 줄. 앱을 읽고 메서드를 찾았으면 부르기 직전에 Called를 적는다. 그 앞에서 실패했으면 그 까닭이 첫 줄이다. 메서드가 끝나면 두 줄을 적는다: 그동안 제품에 대해 본 것(원래 코드면 <see cref="Answers.Told"/>이고 스택의 끝에 닿은 일이 있었으면 뒤에 Bottom이 붙는다, 틀린 코드면 Ran이나 NotRan이고, 답으로 만들지 못한 형식이 있으면 Unmade와 그 이름, 저를 담는 형식을 null로 끊었으면 Cut)과, 돌아왔는지 던졌는지다.
     /// 끝나기 전에 멈춘 것이면 까닭 한 줄만 적는다: 메모리의 한도에 닿음, 스택의 끝에 닿음, 돌지 못하는 틀린 코드가 낸 예외의 형식, 떨어진 Debug.Assert, 다른 스레드가 잡지 않은 예외의 형식.
     /// 그 줄이 없으면 이 프로세스가 볼 수 없는 방식으로 끝난 것이다.
     /// </summary>
-    public const string Called = "called", Ran = "ran", NotRan = "not ran", Unmade = "unmade ", Returned = "returned", Threw = "threw ", Full = "full", Bottom = "bottom", Broken = "broken ", Asserted = "asserted", Crashed = "crashed ";
+    public const string Called = "called", Ran = "ran", NotRan = "not ran", Unmade = "unmade ", Cut = "cut", Returned = "returned", Threw = "threw ", Full = "full", Bottom = "bottom", Broken = "broken ", Asserted = "asserted", Crashed = "crashed ";
+
+    /// <summary>틀린 코드에서 저를 담는 형식에 끝이 없게 하는 표시(<see cref="WrongCode.IsEndless"/>).</summary>
+    public const string Endless = "endless";
 
     /// <summary>답을 보기만 하고 감싸지 않게 하는 표시(<see cref="Answers"/>). 뒤에 먼저 펼쳐 볼 메서드의 번호를 쉼표로 잇는다.</summary>
     public const char AsGiven = '=';
@@ -52,16 +55,17 @@ internal static class FreshHost
     [SupportedOSPlatformGuard("linux")]
     public static bool DiesWithParent => OperatingSystem.IsWindows() || OperatingSystem.IsLinux();
 
-    /// <summary>인자: 기록 파일, 메모리의 한도(바이트), 앱의 출력 폴더, 고친 제품의 폴더, 답을 보는 메서드의 수(답을 감싸지 않을 것이면 뒤에 AsGiven과 먼저 펼쳐 볼 메서드의 번호들이 붙는다, 틀린 코드면 빈 글자이고, 스택의 끝에 닿아도 이어 갈 것이면 Bottom), property의 어셈블리 이름과 빌드, 메서드의 토큰, 첫 실행이 새로 고른 seed(없으면 빈 글자).</summary>
+    /// <summary>인자: 기록 파일, 메모리의 한도(바이트), 앱의 출력 폴더, 고친 제품의 폴더, 답을 보는 메서드의 수(답을 감싸지 않을 것이면 뒤에 AsGiven과 먼저 펼쳐 볼 메서드의 번호들이 붙는다, 틀린 코드면 빈 글자이고, 스택의 끝에 닿아도 이어 갈 것이면 Bottom, 저를 담는 형식에 끝이 없게 할 것이면 Endless, 둘 다면 Endless와 Bottom), property의 어셈블리 이름과 빌드, 메서드의 토큰, 첫 실행이 새로 고른 seed(없으면 빈 글자).</summary>
     public static int Run(string[] args)
     {
         if (args is not [Command, var file, var memory, var folder, var changed, var places, var assembly, var build, var token, var seed]) return ExitCodes.Usage;
         product = changed;
-        var isWrong = places is "" or Bottom;
+        var isWrong = places is "" or Bottom or Endless or Endless + Bottom;
+        WrongCode.IsEndless = places.StartsWith(Endless, StringComparison.Ordinal);
         report = File.OpenHandle(file, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
         LeaveNoTrace();
         EndWhenFull(LimitMemory(long.Parse(memory, CultureInfo.InvariantCulture)));
-        if (places != Bottom) SeeBottom(isWrong);
+        if (!isWrong || !places.EndsWith(Bottom, StringComparison.Ordinal)) SeeBottom(isWrong);
         if (isWrong) EndWhenUnanswered();
         else
         {
@@ -193,7 +197,7 @@ internal static class FreshHost
             last = Threw + error.GetType().FullName;
         }
 
-        End([.. Bytes(isWrong ? WrongCode.Unmade is { } type ? Unmade + type : WrongCode.HasRun ? Ran : NotRan : Answers.Told() + (metBottom ? Bottom : "")), .. Bytes(last)]);
+        End([.. Bytes(isWrong ? WrongCode.Unmade is { } type ? Unmade + type : WrongCode.IsCut ? Cut : WrongCode.HasRun ? Ran : NotRan : Answers.Told() + (metBottom ? Bottom : "")), .. Bytes(last)]);
     }
 
     /// <summary>엔진을 먼저 읽는다. 읽지 못하는 엔진을 메서드가 부를 때 알면, property가 던진 것과 가릴 수 없다.</summary>
